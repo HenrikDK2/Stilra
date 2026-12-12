@@ -6,7 +6,7 @@ Lead-approved crates only if own code isn't and can't be faster. `scripts/checks
 Interleave release runs on identical inputs; compare output equivalence, speed, memory, build/binary size, advisories. Record in register/commits, not duplicate tables; temp workspaces untracked.
 
 ## Accepted
-Check register before edits. Wayland protocol crates, PNG/WebP/JPEG decoders, HarfRust, approved keyring crypto (no own cipher), regex-lite (tools only). Refused: full regex (build time), rustybuzz/ttf-parser (unmaintained).
+Check register before edits. Wayland protocol crates, PNG/WebP/JPEG decoders, flate2 (report ZIPs), HarfRust, approved keyring crypto (no own cipher), regex-lite (tools only). Refused: full regex (build time), rustybuzz/ttf-parser (unmaintained).
 
 ## Own code kept
 GIF, SVG, keymap, D-Bus, X11, font rasterization, image processing. Share-real uses stilra-dbus, no FFI shim. BMP/ICO/TIFF/PNM/PipeWire undecided; evidence in register.

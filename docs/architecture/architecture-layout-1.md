@@ -14,7 +14,7 @@ packages/<component>/<crate>/
     wm-gpu/          lib `wm-gpu`: Vulkan renderer core: canvas, upload damage, capture readback, staging, shm import, device-loss recovery, GPU profiling, dumb-buffer mirror, `--renderer`
     wm-kms/          lib `wm-kms`: KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
     wm-capture/      lib `wm-capture`: capture targets (client-buffer views, function-pointer fd resolver), damage, copies, downscale, exclusion overlays, share rings, frames, trace
-    wm-session/      lib `wm-session`: resolve/spawn/respawn/reap session commands/companions (polkit, wm-portal, screenshot); `report`: sole issue-report zip writer (session logs/facts/config), std only
+    wm-session/      lib `wm-session`: resolve/spawn/respawn/reap session commands/companions (polkit, wm-portal, screenshot); `report`: sole issue-report zip writer (session logs/facts/config, DEFLATE)
     wm-input/        lib `wm-input`: seat state, key routing/delivery, modifiers, layouts, touch, pointer space, cursor themes
     wm-profile-probe/  lib `wm-profile-probe`: profiler sink (motion/surface/app-id instants; no State)
     wm-xwayland/     lib `wm-xwayland`: Xwayland process, X11 WM connection, clipboard bridge; compositor `XwmHost` (src/host.rs, 25 methods)

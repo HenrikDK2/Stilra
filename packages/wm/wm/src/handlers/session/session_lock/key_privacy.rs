@@ -55,7 +55,10 @@ fn key_recordings_are_opaque_even_while_locked() {
     })
     .unwrap();
     let bytes = std::fs::read(archive).unwrap();
-    let zip = String::from_utf8_lossy(&bytes);
+    let zip: String = report::read_test_archive(&bytes)
+        .into_iter()
+        .map(|(_, body)| String::from_utf8_lossy(&body).into_owned())
+        .collect();
     assert_eq!(zip.matches(r#""key-dispatch""#).count(), 8);
     assert!(!zip.contains(r#""arg0":101,"arg1":48,"#));
 }

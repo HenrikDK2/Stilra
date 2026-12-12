@@ -1072,6 +1072,7 @@ dependencies = [
 name = "stilra-profile"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "stilra-json",
  "stilra-os",
  "stilra-sys",
@@ -1670,6 +1671,7 @@ dependencies = [
 name = "wm-session"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "stilra-desktop",
  "stilra-log",
  "stilra-os",

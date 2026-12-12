@@ -121,3 +121,65 @@ fn unpack_stored_zip() {
     );
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn unpack_deflated_capture_checks_stream_lengths_and_crc() {
+    let root = scratch("deflate");
+    let archive = root.join("profile.zip");
+    let name = "recording/capture.json";
+    // Independent zlib raw DEFLATE of "{}".
+    let data = b"\xab\xae\x05\x00";
+    let crc = 0xa3a6_bf43;
+    let write = |payload: &[u8], size: u32, checksum: u32| {
+        zip::write_stored(&archive, &[(name, payload)]);
+        let mut bytes = fs::read(&archive).unwrap();
+        let central = 30 + name.len() + payload.len();
+        for method in [8, central + 10] {
+            bytes[method] = 8;
+            bytes[method + 6..method + 10].copy_from_slice(&checksum.to_le_bytes());
+            bytes[method + 14..method + 18].copy_from_slice(&size.to_le_bytes());
+        }
+        fs::write(&archive, bytes).unwrap();
+    };
+    write(data, 2, crc);
+    let directory = unpack(&archive).unwrap();
+    assert_eq!(fs::read(directory.join("capture.json")).unwrap(), b"{}");
+
+    for (payload, size, checksum) in [
+        (&data[..3], 2, crc),
+        (&b"\xab\xae\x05\x00!"[..], 2, crc),
+        (data, 1, crc),
+        (data, 3, crc),
+        (data, 2, 0),
+    ] {
+        write(payload, size, checksum);
+        assert!(unpack(&archive).is_err());
+        assert!(!root.join("profile-2").exists());
+    }
+    write(data, 2, crc);
+    let valid = fs::read(&archive).unwrap();
+    let central = 30 + name.len() + data.len();
+    for index in [8, central + 34, valid.len() - 2] {
+        let mut malformed = valid.clone();
+        malformed[index] ^= 1;
+        fs::write(&archive, malformed).unwrap();
+        assert!(unpack(&archive).is_err());
+        assert!(!root.join("profile-2").exists());
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn unpack_preserves_existing_directory_and_returns_confined_capture() {
+    let root = scratch("safe-zip");
+    let archive = root.join("profile.zip");
+    fs::create_dir(root.join("profile")).unwrap();
+    let existing = root.join("profile/existing");
+    fs::write(&existing, b"keep").unwrap();
+    zip::write_stored(&archive, &[("../recording/capture.json", b"{}")]);
+    let directory = unpack(&archive).unwrap();
+    assert_eq!(directory, root.join("profile-2/recording"));
+    assert_eq!(fs::read(directory.join("capture.json")).unwrap(), b"{}");
+    assert_eq!(fs::read(existing).unwrap(), b"keep");
+    fs::remove_dir_all(root).unwrap();
+}

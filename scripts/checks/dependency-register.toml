@@ -76,7 +76,7 @@ dependency = [
   { name = "png", use = "direct", by = ["stilra-image"], reason = "PNG decoder streamed row by row; replaced 553 own lines with 110; 1.5-2.9x faster, peak memory 0.64-1.0x own at 4K/8K, pixel-identical on every colour type, depth, Adam7 and tRNS", verdict = "keep" },
   { name = "zune-jpeg", use = "direct", by = ["stilra-image"], reason = "baseline and progressive JPEG decoder; replaced 804 own lines; 1.9-4.3x faster full decode, 1.1-2x baseline reduced decode; EXIF, limits and box reduction stay own", verdict = "keep" },
   { name = "zune-core", use = "transitive", by = ["zune-jpeg"], reason = "decoder options and byte stream types of zune-jpeg", verdict = "keep" },
-  { name = "flate2", use = "transitive", by = ["png"], reason = "zlib inflate frontend of png", verdict = "keep" },
+  { name = "flate2", use = "direct", by = ["png", "wm-session", "stilra-profile"], reason = "PNG inflate and streaming ZIP DEFLATE with CRC-32. The image codec has no streaming raw ZIP encoder", verdict = "keep" },
   { name = "fdeflate", use = "transitive", by = ["png"], reason = "fast inflate of png", verdict = "keep" },
   { name = "miniz_oxide", use = "transitive", by = ["png", "flate2", "fdeflate"], reason = "deflate backend of flate2 and png encoder paths", verdict = "keep" },
   { name = "zlib-rs", use = "transitive", by = ["flate2"], reason = "zlib backend feature of flate2", verdict = "keep" },

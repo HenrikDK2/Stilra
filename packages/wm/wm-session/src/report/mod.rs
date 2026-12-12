@@ -12,6 +12,9 @@ mod facts;
 pub mod logs;
 mod zip;
 
+#[cfg(feature = "testing")]
+pub use zip::read_all as read_test_archive;
+
 use std::{
     fs,
     io::{self, BufWriter},
@@ -194,6 +197,37 @@ mod tests {
             .into_iter()
             .map(|(name, _)| name)
             .collect()
+    }
+
+    #[test]
+    fn repetitive_profile_is_compressed_and_round_trips() {
+        let root = scratch("compression");
+        let frames = b"{\"frame\":12345}\n".repeat(65536);
+        let recording = root.join("rec");
+        fs::create_dir(&recording).unwrap();
+        fs::write(recording.join("frames.jsonl"), &frames).unwrap();
+        fs::write(recording.join("capture.json"), []).unwrap();
+        let path = write(&Request {
+            kind: Kind::Profile,
+            home: &root.join("home"),
+            logs: &root.join("logs"),
+            config: &root.join("config"),
+            now: UNIX_EPOCH,
+            stamp: "compressed",
+            live: "",
+            recording: Some(&recording),
+        })
+        .unwrap();
+        let archive = fs::read(path).unwrap();
+        assert!(
+            archive.len() < frames.len() / 4,
+            "zip size {}",
+            archive.len()
+        );
+        let members = zip::read_all(&archive);
+        assert!(members.contains(&("recording/frames.jsonl".into(), frames)));
+        assert!(members.contains(&("recording/capture.json".into(), Vec::new())));
+        fs::remove_dir_all(root).unwrap();
     }
 
     /// Only session logs, config and facts enter; app output and secret-named files stay out.

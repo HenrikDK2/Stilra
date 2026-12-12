@@ -48,7 +48,10 @@ fn report_modes_export_only_approved_fields() {
         })
         .unwrap();
         let data = fs::read(path).unwrap();
-        let archive = String::from_utf8_lossy(&data);
+        let archive: String = zip::read_all(&data)
+            .into_iter()
+            .map(|(name, body)| format!("{name}\n{}\n", String::from_utf8_lossy(&body)))
+            .collect();
         assert!(archive.contains("renderer: vulkan"));
         assert!(archive.contains("1920x1080"));
         assert!(archive.contains("msg=stalled"));

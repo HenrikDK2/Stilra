@@ -29,26 +29,6 @@ fn state_logs() -> PathBuf {
         .join("stilra/logs")
 }
 
-/// Member names and bodies of a stored zip, read from its central directory.
-fn members(path: &std::path::Path) -> Vec<(String, Vec<u8>)> {
-    let bytes = fs::read(path).expect("report zip");
-    let end = bytes.len() - 22;
-    let le16 = |at: usize| usize::from(u16::from_le_bytes([bytes[at], bytes[at + 1]]));
-    let le32 = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
-    let mut at = le32(end + 16);
-    let mut out = Vec::new();
-
-    for _ in 0..le16(end + 10) {
-        let (size, name_len, offset) = (le32(at + 24), le16(at + 28), le32(at + 42));
-        let name = String::from_utf8(bytes[at + 46..at + 46 + name_len].to_vec()).unwrap();
-        let data = offset + 30 + le16(offset + 26);
-        out.push((name, bytes[data..data + size].to_vec()));
-        at += 46 + name_len;
-    }
-
-    out
-}
-
 fn reports(journey: &Journey) -> Vec<PathBuf> {
     let mut found: Vec<_> = fs::read_dir(journey.home())
         .expect("home")
@@ -82,7 +62,7 @@ fn check_name(path: &std::path::Path) {
 }
 
 fn check_content(path: &std::path::Path) {
-    let members = members(path);
+    let members = wm_session::report::read_test_archive(&fs::read(path).expect("report zip"));
     let names: Vec<&str> = members.iter().map(|(name, _)| name.as_str()).collect();
     assert!(names.contains(&"report.txt"), "{names:?}");
     assert!(names.contains(&"logs/stilra-session.log"), "{names:?}");

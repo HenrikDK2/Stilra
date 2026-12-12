@@ -11,6 +11,7 @@ workspace = true
 testing = ["stilra-sys/test-switches"]
 
 [dependencies]
+flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend", "runtime_detection"] }
 stilra-desktop = { workspace = true }
 stilra-log.workspace = true
 stilra-os.workspace = true

@@ -1,7 +1,8 @@
 # Profile the desktop
 
 - In session: `stilra-profile record 30s`, reproduce. Manual: `start`, `status`, `stop`; `record`/`start` accept `--perf` (stacks), `--workload NAME` (label).
-- `record`, `stop`, dump shortcut: private (0600) `~/stilra-report-<date>-<time>.zip` = [issue report](../behavior/behavior-diagnostics.md#issue-report) + full uncompressed capture in `recording/`, no journal lines/pruning. Print/notify path; upload zip. Skip: `--no-zip` (dump: `STILRA_PROFILE_NO_ZIP=1`).
+- Analysis reads stored and DEFLATE ZIPs (under 4 GiB total expanded). Unpack beside the ZIP in a private directory, adding a numeric suffix if occupied.
+- `record`, `stop`, dump shortcut: private (0600) `~/stilra-report-<date>-<time>.zip` = [issue report](../behavior/behavior-diagnostics.md#issue-report) + full losslessly compressed capture in `recording/`, no journal lines/pruning. Print/notify path; upload zip. Skip: `--no-zip` (dump: `STILRA_PROFILE_NO_ZIP=1`).
 - Captures: `$XDG_STATE_HOME/stilra/profiles/` (default `~/.local/state/stilra/profiles/`). Check private app/window/path/symbol data before sharing.
 - Read `report.md` **At a glance** first ([diagnosis](diagnosis.md)); distributions: `report.json`; coverage: `collector.evidence.json`; timeline: `trace.json` in [Perfetto](https://ui.perfetto.dev). Keep raw component traces, `frames.jsonl`, `session.json`, `capture.json`, `samples.jsonl`, optional perf data. After raw changes: `stilra-profile report DIR`.
 

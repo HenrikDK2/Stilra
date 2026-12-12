@@ -1,8 +1,9 @@
-//! Unpack a profile zip (`stilra report --profile` writes stored entries only, no zip64).
+//! Unpack a profile zip (stored or DEFLATE, no ZIP64).
 
 use crate::host::value_error;
+use flate2::{CrcWriter, Decompress, FlushDecompress, Status};
 use std::fs::{self, File};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
@@ -34,47 +35,23 @@ fn bad(text: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, text.into())
 }
 
-const CRC_TABLE: [u32; 256] = {
-    let mut table = [0; 256];
-    let mut index = 0;
-
-    while index < 256 {
-        let mut crc = index as u32;
-        let mut bit = 0;
-
-        while bit < 8 {
-            crc = if crc & 1 != 0 {
-                (crc >> 1) ^ 0xedb8_8320
-            } else {
-                crc >> 1
-            };
-            bit += 1;
-        }
-
-        table[index] = crc;
-        index += 1;
-    }
-
-    table
-};
-
-/// CRC-32 (IEEE), as zip stores it, continued from `crc`.
-fn crc32(crc: u32, data: &[u8]) -> u32 {
-    !data.iter().fold(!crc, |crc, byte| {
-        CRC_TABLE[((crc ^ u32::from(*byte)) & 0xff) as usize] ^ (crc >> 8)
-    })
-}
-
 /// The central directory of `file`.
-fn entries(file: &mut File) -> io::Result<Vec<Entry>> {
+fn entries(file: &mut File) -> io::Result<(Vec<Entry>, u64)> {
     let length = file.seek(SeekFrom::End(0))?;
+    if length > u64::from(u32::MAX) {
+        return Err(bad("Archive exceeds classic ZIP limits"));
+    }
     let tail = length.min((END_SIZE + 65_535) as u64);
     file.seek(SeekFrom::Start(length - tail))?;
     let mut buffer = vec![0; tail as usize];
     file.read_exact(&mut buffer)?;
     let end = (0..=buffer.len().saturating_sub(END_SIZE))
         .rev()
-        .find(|at| buffer.len() >= END_SIZE && u32_at(&buffer, *at) == END_SIGNATURE)
+        .find(|&at| {
+            buffer.len() >= END_SIZE
+                && u32_at(&buffer, at) == END_SIGNATURE
+                && at + END_SIZE + usize::from(u16_at(&buffer, at + 20)) == buffer.len()
+        })
         .ok_or_else(|| bad("File is not a zip file"))?;
     let record = &buffer[end..];
     let (count, directory_size, directory_offset) =
@@ -84,18 +61,27 @@ fn entries(file: &mut File) -> io::Result<Vec<Entry>> {
         return Err(bad("zip64 archives are not supported"));
     }
 
+    // More than 65,534 report names of 256 bytes plus their headers.
+    if directory_size > 32 << 20 || u32_at(record, 4) != 0 || u16_at(record, 8) != count {
+        return Err(bad("Invalid or oversized central directory"));
+    }
     let location = length - tail + end as u64;
     // Bytes prepended to the archive shift every offset (zipfile's `concat`).
     let shift = location
         .checked_sub(u64::from(directory_size) + u64::from(directory_offset))
         .ok_or_else(|| bad("Bad offset for central directory"))?;
-    file.seek(SeekFrom::Start(u64::from(directory_offset) + shift))?;
+    let directory_start = file.seek(SeekFrom::Start(u64::from(directory_offset) + shift))?;
     let mut directory = vec![0; directory_size as usize];
     file.read_exact(&mut directory)?;
     let mut found = Vec::new();
     let mut at = 0;
-
-    while at + 46 <= directory.len() {
+    let mut expanded = 0;
+    let mut packed = 0;
+    let mut components = 0;
+    for _ in 0..count {
+        if at + 46 > directory.len() {
+            return Err(bad("Truncated central directory"));
+        }
         if u32_at(&directory, at) != CENTRAL_SIGNATURE {
             return Err(bad("Bad magic number for central directory"));
         }
@@ -106,20 +92,40 @@ fn entries(file: &mut File) -> io::Result<Vec<Entry>> {
         let name = directory
             .get(at + 46..at + 46 + name_length)
             .ok_or_else(|| bad("Truncated central directory"))?;
-        let name = String::from_utf8_lossy(name);
+        let name = std::str::from_utf8(name).map_err(|_| bad("Invalid ZIP name"))?;
+        let size = u64::from(u32_at(&directory, at + 24));
+        let stored_size = u64::from(u32_at(&directory, at + 20));
+        packed += stored_size;
+        expanded += size;
+        if packed > u64::from(directory_offset)
+            || expanded > u64::from(u32::MAX)
+            || size == u64::from(u32::MAX)
+            || u16_at(&directory, at + 34) != 0
+        {
+            return Err(bad("Invalid profile size or disk"));
+        }
+        // Include implicit directories in the budget. The writer uses at most three components.
+        let depth = name.split('/').count();
+        components += depth;
+        if name.contains('\0') || depth > 64 || components > 4 * usize::from(u16::MAX) {
+            return Err(bad("Invalid profile member path"));
+        }
         found.push(Entry {
-            name: name.split('\0').next().unwrap_or_default().to_owned(),
+            name: name.to_owned(),
             flags: u16_at(&directory, at + 8),
             method: u16_at(&directory, at + 10),
             crc: u32_at(&directory, at + 16),
-            stored_size: u64::from(u32_at(&directory, at + 20)),
-            size: u64::from(u32_at(&directory, at + 24)),
+            stored_size,
+            size,
             local_offset: u64::from(u32_at(&directory, at + 42)) + shift,
         });
         at += 46 + name_length + skip;
     }
 
-    Ok(found)
+    if at != directory.len() {
+        return Err(bad("Invalid central directory size"));
+    }
+    Ok((found, directory_start))
 }
 
 /// zipfile's `_extract_member` path: empty, `.` and `..` components dropped.
@@ -129,79 +135,104 @@ fn member_path(target: &Path, name: &str) -> PathBuf {
         .fold(target.to_path_buf(), |path, part| path.join(part))
 }
 
-fn extract(file: &mut File, entry: &Entry, target: &Path) -> io::Result<()> {
+/// Require the final block even when a truncated stream already produced all bytes.
+/// The input is capped at the packed size. Check expansion before every write.
+fn inflate(mut input: impl BufRead, output: &mut impl Write, entry: &Entry) -> io::Result<()> {
+    let mut decoder = Decompress::new(false);
+    let mut buffer = vec![0; 1 << 16];
+    loop {
+        let start = decoder.total_in();
+        let written = decoder.total_out();
+        let status = decoder.decompress(input.fill_buf()?, &mut buffer, FlushDecompress::None)?;
+        let consumed = (decoder.total_in() - start) as usize;
+        let produced = (decoder.total_out() - written) as usize;
+        if decoder.total_out() > entry.size {
+            return Err(bad("Too much decompressed data"));
+        }
+        input.consume(consumed);
+        output.write_all(&buffer[..produced])?;
+        if status == Status::StreamEnd {
+            if decoder.total_in() != entry.stored_size || decoder.total_out() != entry.size {
+                return Err(bad("Incorrect DEFLATE lengths"));
+            }
+            return Ok(());
+        }
+        if consumed == 0 && produced == 0 {
+            return Err(bad("Incomplete DEFLATE stream"));
+        }
+    }
+}
+
+fn extract(file: &mut File, entry: &Entry, target: &Path, directory_start: u64) -> io::Result<()> {
     let path = member_path(target, &entry.name);
-
-    if entry.name.ends_with('/') {
-        return fs::create_dir_all(&path);
-    }
-
-    if entry.flags & 1 != 0 {
-        return Err(bad(format!(
-            "File {} is encrypted, password required for extraction",
-            crate::py::repr_str(&entry.name)
-        )));
-    }
-
-    if entry.method != 0 || entry.stored_size != entry.size {
-        return Err(bad(format!(
-            "{}: compression method {} is not supported (profile zips are stored)",
-            entry.name, entry.method
-        )));
+    // UTF-8 names, data descriptor and DEFLATE tuning bits only.
+    if entry.flags & !0x080e != 0 || !matches!(entry.method, 0 | 8) {
+        return Err(bad("Unsupported ZIP flags or compression method"));
     }
 
     file.seek(SeekFrom::Start(entry.local_offset))?;
     let mut header = [0; 30];
     file.read_exact(&mut header)?;
-
-    if u32_at(&header, 0) != LOCAL_SIGNATURE {
-        return Err(bad("Bad magic number for file header"));
+    if u32_at(&header, 0) != LOCAL_SIGNATURE
+        || u16_at(&header, 6) != entry.flags
+        || u16_at(&header, 8) != entry.method
+        || (entry.flags & 8 == 0
+            && (u32_at(&header, 14) != entry.crc
+                || u64::from(u32_at(&header, 18)) != entry.stored_size
+                || u64::from(u32_at(&header, 22)) != entry.size))
+    {
+        return Err(bad("Inconsistent ZIP file header"));
+    }
+    let mut name = vec![0; usize::from(u16_at(&header, 26))];
+    file.read_exact(&mut name)?;
+    if name != entry.name.as_bytes() {
+        return Err(bad("Inconsistent ZIP name"));
+    }
+    let start = file.seek(SeekFrom::Current(i64::from(u16_at(&header, 28))))?;
+    if start + entry.stored_size > directory_start {
+        return Err(bad("Member overlaps central directory"));
     }
 
-    let skip = i64::from(u16_at(&header, 26)) + i64::from(u16_at(&header, 28));
-    file.seek(SeekFrom::Current(skip))?;
-
+    let mut input = file.take(entry.stored_size);
+    if entry.name.ends_with('/') {
+        if entry.size != 0 || entry.crc != 0 {
+            return Err(bad("Invalid ZIP directory"));
+        }
+        if entry.method == 8 {
+            inflate(BufReader::new(input), &mut io::sink(), entry)?;
+        } else if entry.stored_size != 0 {
+            return Err(bad("Invalid stored directory"));
+        }
+        return fs::create_dir_all(&path);
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-
-    let mut output = File::create(&path)?;
-    let mut remaining = entry.size;
-    let mut crc = 0;
-    let mut buffer = vec![0; 1 << 16];
-
-    while remaining > 0 {
-        let chunk = remaining.min(buffer.len() as u64) as usize;
-        file.read_exact(&mut buffer[..chunk])?;
-        crc = crc32(crc, &buffer[..chunk]);
-        output.write_all(&buffer[..chunk])?;
-        remaining -= chunk as u64;
+    let mut output = CrcWriter::new(File::create_new(&path)?);
+    if entry.method == 8 {
+        inflate(BufReader::new(input), &mut output, entry)?;
+    } else if entry.stored_size != entry.size || io::copy(&mut input, &mut output)? != entry.size {
+        return Err(bad("Incorrect stored ZIP size"));
     }
-
-    if crc != entry.crc {
+    if output.crc().sum() != entry.crc {
         return Err(bad(format!(
             "Bad CRC-32 for file {}",
             crate::py::repr_str(&entry.name)
         )));
     }
-
     Ok(())
 }
 
 /// Unpack a profile zip beside it (`NAME.zip` → `NAME/`); return the capture directory inside.
 pub fn unpack(archive: &Path) -> io::Result<PathBuf> {
     let mut file = File::open(archive).map_err(|error| crate::host::os_error(error, archive))?;
-    let found = entries(&mut file)?;
+    let (found, directory_start) = entries(&mut file)?;
     let target = archive.with_extension("");
-    let captures: Vec<&str> = found
+    let Some(capture) = found
         .iter()
         .map(|entry| entry.name.as_str())
         .filter(|name| name.ends_with("/capture.json"))
-        .collect();
-    let Some(capture) = captures
-        .iter()
-        .copied()
-        .reduce(|best, name| if name.len() < best.len() { name } else { best })
+        .min_by_key(|name| name.len())
     else {
         return Err(value_error(format!(
             "{} holds no capture.json",
@@ -209,17 +240,31 @@ pub fn unpack(archive: &Path) -> io::Result<PathBuf> {
         )));
     };
 
-    crate::host::remove_tree(&target);
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&target)
-        .map_err(|error| crate::host::os_error(error, &target))?;
-
+    let stage = stilra_os::file_tree::Stage::beside(archive)?;
+    let payload = stage.path().join("profile");
+    fs::DirBuilder::new().mode(0o700).create(&payload)?;
     for entry in &found {
-        extract(&mut file, entry, &target)?;
+        extract(&mut file, entry, &payload, directory_start)?;
     }
 
-    Ok(target.join(Path::new(capture).parent().unwrap_or(Path::new(""))))
+    // Only publish after every member validates. Never delete an existing sibling.
+    for attempt in 1..100 {
+        let mut name = target.as_os_str().to_owned();
+        if attempt > 1 {
+            name.push(format!("-{attempt}"));
+        }
+        let destination = PathBuf::from(name);
+        match stilra_sys::rename::exclusive(&payload, &destination) {
+            Ok(()) => {
+                let mut directory = member_path(&destination, capture);
+                directory.pop();
+                return Ok(directory);
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::other("Too many existing profile directories"))
 }
 
 #[cfg(test)]
@@ -229,7 +274,9 @@ pub fn write_stored(path: &Path, files: &[(&str, &[u8])]) {
 
     for (name, data) in files {
         let offset = out.len() as u32;
-        let crc = crc32(0, data);
+        let mut crc = flate2::Crc::new();
+        crc.update(data);
+        let crc = crc.sum();
         let mut head = Vec::new();
         head.extend(LOCAL_SIGNATURE.to_le_bytes());
         head.extend([20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -266,11 +313,11 @@ pub fn write_stored(path: &Path, files: &[(&str, &[u8])]) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn crc_matches_zlib() {
-        assert_eq!(crc32(0, b"123456789"), 0xcbf4_3926);
-        assert_eq!(crc32(crc32(0, b"1234"), b"56789"), 0xcbf4_3926);
+        let mut crc = flate2::Crc::new();
+        crc.update(b"1234");
+        crc.update(b"56789");
+        assert_eq!(crc.sum(), 0xcbf4_3926);
     }
 }

@@ -8,7 +8,7 @@
 - Plain logs, any pager. On startup delete logs/app output/crash logs unwritten 7 days.
 
 ## Issue report
-- One writer for report key (`Mod+Shift+F11`, action `report`), `stilra report`, crash/profiler. `~/stilra-report-YYYY-MM-DD-HH.MM.zip` local time, same minute suffix `-2`, `-3`; private (0600), uncompressed, atomic (partial never `.zip`).
+- One writer for report key (`Mod+Shift+F11`, action `report`), `stilra report`, crash/profiler. `~/stilra-report-YYYY-MM-DD-HH.MM.zip` local time, same minute suffix `-2`, `-3`; private (0600), DEFLATE-compressed, atomic (partial never `.zip`).
 - `report.txt` includes kind, time, build version and commit, system facts, renderer, shared memory mode, resolution, refresh, scale and HDR reference white. Omit monitor names and saved report text.
 - `logs/` keeps current-session timestamps, PIDs, levels and selected status messages from known components. Count repeated rows after filtering. Omit free text, continuation lines, crash details and arbitrary fields. `config/` keeps selected desktop and display switches from `config`, `config.managed` and `config.local`.
 - Profile ZIPs add supported recording files under `recording/`, including session segments, native traces and optional perf data. Review these attachments before sharing. Keyboard events use opaque IDs, but older recordings can contain keycodes.
