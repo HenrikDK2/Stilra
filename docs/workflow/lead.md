@@ -10,9 +10,10 @@
 - Owner test builds: requested merges, lint, workspace flow tests, release build, affected journeys; report SHA/failures. Owner controls settings/live tests.
 
 ## Dispatch
-- Plan, delegate, review, verify and integrate. The lead may make minor edits to agent instructions. Delegate all other edits and fixes, however small, unless the owner explicitly asks the lead to make that specific edit personally.
+- Plan, delegate, review, verify and integrate. Only minor agent instruction edits may be made directly unless the owner explicitly requests a specific personal edit.
+- Automatically spawn a new worker for every substantial owner request, including changes to ongoing tasks. Keep existing workers on scope.
 - Exact latest model ID; effort medium by default, higher for complex/high-risk work, lower only for simple proven tasks: Opus/Astra/Pro for compositor, low-level/unsafe, security; Haiku/Luna/Flash-Lite for measurements/inventories; Sonnet/Sol/Flash otherwise. Research: sonnet/flash.
-- Parallel only with disjoint owned paths and shared contracts/config/journey tables; else queue. One worker per mechanism/behavior and acceptance set. Review scope at ~150 calls; continue if productive. Owner additions need acceptance.
+- Parallelize independent work. Serialize overlapping edits. One worker per mechanism and acceptance set. Review at ~150 calls, continue if productive. Define acceptance for additions.
 
 ## Assignment format
 ```yaml
