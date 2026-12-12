@@ -26,6 +26,7 @@ const OPCODE_MAP_WINDOW: u8 = 8;
 const OPCODE_UNMAP_WINDOW: u8 = 10;
 const OPCODE_CONFIGURE_WINDOW: u8 = 12;
 const OPCODE_GET_GEOMETRY: u8 = 14;
+const OPCODE_QUERY_TREE: u8 = 15;
 const OPCODE_GRAB_KEY: u8 = 33;
 const OPCODE_GRAB_SERVER: u8 = 36;
 const OPCODE_UNGRAB_SERVER: u8 = 37;
@@ -51,7 +52,8 @@ const CREATE_WINDOW_SIZE: u32 = 1 | (1 << 16);
 /// GrabKey fields: asynchronous pointer and keyboard modes, owner_events false.
 const GRAB_MODE_ASYNC: u32 = 1;
 
-/// SetInputFocus revert_to value PointerRoot.
+/// SetInputFocus revert_to values.
+const REVERT_TO_NONE: u8 = 0;
 const REVERT_TO_POINTER_ROOT: u8 = 2;
 
 /// Optional-extension identifiers returned by QueryExtension.
@@ -185,13 +187,19 @@ impl Connection {
         self.request(OPCODE_GET_GEOMETRY, 0, &[id], &[])
     }
 
+    pub fn query_tree(&mut self, window: u32) -> Sequence {
+        self.request(OPCODE_QUERY_TREE, 0, &[window], &[])
+    }
+
+    /// The special focus target None is zero, not PointerRoot (one).
     pub fn set_input_focus(&mut self, window: u32, time: u32) -> Sequence {
-        self.request(
-            OPCODE_SET_INPUT_FOCUS,
-            REVERT_TO_POINTER_ROOT,
-            &[window, time],
-            &[],
-        )
+        let revert = if window == 0 {
+            REVERT_TO_NONE
+        } else {
+            REVERT_TO_POINTER_ROOT
+        };
+
+        self.request(OPCODE_SET_INPUT_FOCUS, revert, &[window, time], &[])
     }
 
     pub fn get_input_focus(&mut self) -> Sequence {
@@ -208,5 +216,29 @@ impl Connection {
 
     pub fn ungrab_server(&mut self) -> Sequence {
         self.request(OPCODE_UNGRAB_SERVER, 0, &[], &[])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unfocus_encodes_none_and_preserves_x_timestamp() {
+        let (socket, _peer) = UnixStream::pair().unwrap();
+        let mut connection = Connection::new(socket, None).unwrap();
+        connection.setup = Some(Setup {
+            resource_base: 0,
+            resource_mask: 0,
+            max_request_words: 3,
+            screens: Vec::new(),
+        });
+        connection.tx.clear();
+
+        connection.set_input_focus(0, 0x1234_5678).unwrap();
+        assert_eq!(
+            connection.tx,
+            [42, 0, 3, 0, 0, 0, 0, 0, 0x78, 0x56, 0x34, 0x12]
+        );
     }
 }

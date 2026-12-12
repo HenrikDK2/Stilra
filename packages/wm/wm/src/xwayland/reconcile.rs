@@ -67,6 +67,11 @@ impl State {
         }
 
         let mut transient_focus = None;
+        let keyboard_on_toplevel = s.focused.as_ref().is_none_or(|focused| {
+            s.surfaces.iter().any(|surface| {
+                &surface.obj == focused && Some(surface.id) == s.model.current()
+            })
+        });
 
         for i in 0..s.surfaces.len() {
             if !s.surfaces[i].mapped {
@@ -119,9 +124,16 @@ impl State {
                 }
             });
 
+            // A metadata/geometry update is not a new activation request. In
+            // particular, a transient must not take the keyboard from a layer or lock.
+            let parent_focused = parent.is_some_and(|p| Some(&p.obj) == s.focused.as_ref());
+            let independent = w.parent.is_none() && keyboard_on_toplevel;
+
             if !w.override_redirect
+                && !s.session_lock.locked()
+                && s.surfaces[i].rect.is_none()
                 && r.is_some()
-                && parent.is_none_or(|p| p.rect.is_none() || Some(p.id) == s.model.current())
+                && (parent_focused || independent)
             {
                 transient_focus = Some(s.surfaces[i].id);
             }
@@ -188,7 +200,11 @@ impl State {
                 }
             }
 
-            if Some(&surf.obj) == s.focused.as_ref() {
+            if surf.mapped
+                && surf.rect.is_some()
+                && !surf.x.override_redirect
+                && Some(&surf.obj) == s.focused.as_ref()
+            {
                 focus = id;
             }
 
@@ -205,6 +221,10 @@ impl State {
                 content: surf.rect.map(|_| surf.content()),
                 state,
             });
+        }
+
+        if focus == 0 && s.x.focus.window.is_some() {
+            s.x.focus.change(None);
         }
 
         s.resolve_effects();

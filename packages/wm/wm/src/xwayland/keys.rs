@@ -119,6 +119,16 @@ impl crate::State {
             return;
         }
 
+        if !self.surfaces.iter().any(|surface| {
+            surface.x.window == Some(window)
+                && surface.mapped
+                && surface.rect.is_some()
+                && Some(&surface.obj) == self.focused.as_ref()
+        }) {
+            self.x.focus.change(None);
+            return;
+        }
+
         self.x.focus.window = None;
 
         if self.x.focus.keys.is_empty() {

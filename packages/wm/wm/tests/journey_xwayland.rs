@@ -123,4 +123,113 @@ fn xwayland_buttons_hook() {
     });
 }
 
-stilra_journey::catalog!(XWAYLAND_BUTTONS, XWAYLAND_BUTTONS_HOOK);
+const XWAYLAND_WINE_FOCUS: Meta = Meta {
+    name: "xwayland_wine_focus",
+    risk: "first typed key and release vanish while a globally active X11 client takes focus",
+    doc: "docs/behavior/behavior-windowing.md#xwayland",
+    paths: &[
+        "libs/protocol/x11/src/requests.rs",
+        "packages/wm/wm/src/xwayland",
+        "packages/wm/wm-xwayland/src",
+    ],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "",
+};
+
+fn xword(packet: &[u8; 32], offset: usize) -> u32 {
+    u32::from_le_bytes(packet[offset..offset + 4].try_into().unwrap())
+}
+
+/// Wine's globally active ICCCM model: the WM may not set focus to the
+/// top-level; the client eventually grants focus to a child of that window.
+fn globally_active(
+    mut x: stilra_fakes::x11::X,
+    ready: std::sync::mpsc::Sender<u32>,
+    grant: std::sync::mpsc::Receiver<()>,
+    keys: std::sync::mpsc::Sender<[(u8, u8); 2]>,
+) {
+    let (parent, child, root) = (x.new_id(), x.new_id(), x.root);
+    x.create_window(parent, root, (300, 200), 2, &[0xff_00_00])
+        .unwrap();
+    x.set_class(parent, "journey-wine-focus").unwrap();
+    let hints = x.atom("WM_HINTS").unwrap();
+    let protocols = x.atom("WM_PROTOCOLS").unwrap();
+    let take_focus = x.atom("WM_TAKE_FOCUS").unwrap();
+    let mut hint_words = [0; 36];
+    hint_words[0] = 1; // InputHint present, input=False.
+    x.property(parent, hints, hints, 32, &hint_words).unwrap();
+    x.property(parent, protocols, 4, 32, &take_focus.to_le_bytes())
+        .unwrap();
+    x.create_window(child, parent, (150, 100), 2 | (1 << 11), &[0xff_00_00, 3])
+        .unwrap();
+    x.map(child).unwrap();
+    x.map(parent).unwrap();
+    let timestamp = loop {
+        let event = x.read32().unwrap();
+        assert_ne!(event[0], 0, "X11 error {}", event[1]);
+        if event[0] & 0x7f == 33
+            && xword(&event, 4) == parent
+            && xword(&event, 8) == protocols
+            && xword(&event, 12) == take_focus
+        {
+            break xword(&event, 16);
+        }
+    };
+    // Fence the WM requests before telling the harness that the offer arrived.
+    x.sync().unwrap();
+    ready.send(timestamp).unwrap();
+    if grant.recv().is_err() {
+        return;
+    }
+
+    let mut body = child.to_le_bytes().to_vec();
+    body.extend(timestamp.to_le_bytes());
+    x.request(42, 0, &body).unwrap(); // SetInputFocus(child, offer timestamp).
+    let mut received = [(0, 0); 2];
+    for key in &mut received {
+        loop {
+            let event = x.read32().unwrap();
+            assert_ne!(event[0], 0, "X11 error {}", event[1]);
+            if matches!(event[0] & 0x7f, 2 | 3) {
+                assert_eq!(xword(&event, 12), child, "key reached the focused child");
+                *key = (event[0] & 0x7f, event[1]);
+                break;
+            }
+        }
+    }
+    keys.send(received).unwrap();
+}
+
+#[test]
+fn xwayland_wine_focus() {
+    stilra_journey::run(&XWAYLAND_WINE_FOCUS, Options::default(), |journey| {
+        let home = journey.home();
+        let display = journey.listen_x11(&home);
+        let (ready, offered) = std::sync::mpsc::channel();
+        let (grant, accept) = std::sync::mpsc::channel();
+        let (keys, received) = std::sync::mpsc::channel();
+        x_client(&display, move |x| globally_active(x, ready, accept, keys));
+        xwayland::shows(journey, "the globally active window", [255, 0, 0]);
+        let mut timestamp = None;
+        serve_until(journey, "WM_TAKE_FOCUS", |_| {
+            timestamp = offered.try_recv().ok();
+            timestamp.is_some()
+        });
+        assert_ne!(timestamp.unwrap(), 0, "ICCCM requires a real X timestamp");
+
+        // The client is blocked on an explicit channel, not a sleep. Enter a
+        // complete key pair while it has not yet accepted the focus offer.
+        journey.key("a");
+        journey.frames(1);
+        grant.send(()).unwrap();
+        let mut actual = None;
+        serve_until(journey, "held key pair on X11 child", |_| {
+            actual = received.try_recv().ok();
+            actual.is_some()
+        });
+        assert_eq!(actual, Some([(2, 38), (3, 38)]));
+    });
+}
+
+stilra_journey::catalog!(XWAYLAND_BUTTONS, XWAYLAND_BUTTONS_HOOK, XWAYLAND_WINE_FOCUS);

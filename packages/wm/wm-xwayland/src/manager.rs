@@ -29,7 +29,8 @@ enum Reply {
     Owner,
     ClipboardOwner,
     SettingsOwner(u32),
-    Focus(u32),
+    Focus,
+    FocusParent(u8),
     Property(u32, u32),
 }
 
@@ -87,7 +88,7 @@ pub struct Manager {
     root: u32,
     owner: u32,
     focused: u32,
-    focus_reply: Option<(u16, u32)>,
+    focus_sync: focus::FocusSync,
     windows: HashMap<u32, Window>,
     writable: bool,
     early_events: Vec<Event>,
@@ -113,7 +114,7 @@ impl Manager {
             root: 0,
             owner: 0,
             focused: 0,
-            focus_reply: None,
+            focus_sync: Default::default(),
             atoms: None,
             windows: HashMap::new(),
             replies: HashMap::new(),
@@ -162,6 +163,7 @@ impl Manager {
                     self.conn.select_input(self.root, stilra_x11::ROOT_EVENTS)?;
                     self.owner = self.conn.allocate_id().ok_or(io::ErrorKind::InvalidData)?;
                     self.conn.create_window(self.owner, self.root)?;
+                    self.conn.select_input(self.owner, 1 << 22)?;
                     self.open_settings()?;
                     self.replies
                         .insert(self.conn.query_extension(b"Composite")?, Reply::Composite);
@@ -177,6 +179,7 @@ impl Manager {
                         continue;
                     }
 
+                    self.focus_error(sequence)?;
                     let tracked = matches!(
                         self.replies.remove(&sequence),
                         Some(
@@ -268,11 +271,14 @@ impl Manager {
                         self.conn
                             .composite_redirect_subwindows(ext, self.root, true)?;
                     }
-                    Some(Reply::Focus(window)) => {
-                        if self.focus_reply == Some((r.sequence, window)) {
-                            self.focus_reply = None;
-                            host.finish_focus(window);
-                        }
+                    Some(Reply::Focus) => {
+                        let (sequence, actual) = (r.sequence, r.id());
+                        self.checked_focus(sequence, actual, 0, host)?;
+                    }
+                    Some(Reply::FocusParent(depth)) => {
+                        let sequence = r.sequence;
+                        let parent = u32::from_le_bytes(r.bytes()[12..16].try_into().unwrap());
+                        self.checked_focus(sequence, parent, depth, host)?;
                     }
                     Some(Reply::Owner) => {
                         if r.id() != self.owner {
@@ -344,6 +350,7 @@ mod arrange;
 mod configure;
 mod dpi;
 mod events;
+mod focus;
 mod properties;
 mod root_cursor;
 mod window_state;

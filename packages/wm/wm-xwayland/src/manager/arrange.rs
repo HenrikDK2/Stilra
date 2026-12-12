@@ -32,7 +32,7 @@ impl Manager {
         } else {
             self.focused
         };
-        let a = self.atoms.as_ref().unwrap();
+        self.focused = focus;
 
         for key in host.x().events.drain(..) {
             let mut event = [0; 32];
@@ -47,31 +47,9 @@ impl Manager {
                 .send_event(key.window, if key.down { 1 } else { 2 }, &event)?;
         }
 
-        let dirty = host.x().focus.take_dirty(focus);
+        self.sync_focus(host)?;
+        let a = self.atoms.as_ref().unwrap();
         let time = host.x().focus.time();
-
-        if let Some(plan) = focus_plan(self.focused, focus, self.windows.get(&focus), dirty) {
-            self.focused = focus;
-
-            if let Some(target) = plan.set_input_focus {
-                self.conn.set_input_focus(target, time)?;
-            }
-
-            if plan.take_focus {
-                a.take_focus(&mut self.conn, focus, time)?;
-            }
-
-            if plan.set_active {
-                a.set_active(&mut self.conn, self.root, focus)?;
-            }
-        }
-
-        if host.x().focus.window == Some(focus) && self.focus_reply.is_none_or(|(_, w)| w != focus)
-        {
-            let seq = self.conn.get_input_focus()?;
-            self.focus_reply = Some((seq, focus));
-            self.replies.insert(seq, Reply::Focus(focus));
-        }
 
         for id in host.x().close.drain(..) {
             let Some(w) = self.windows.get(&id) else {
@@ -126,13 +104,13 @@ impl Manager {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct FocusPlan {
-    set_input_focus: Option<u32>,
-    take_focus: bool,
-    set_active: bool,
+pub(super) struct FocusPlan {
+    pub(super) set_input_focus: u32,
+    pub(super) take_focus: bool,
+    pub(super) set_active: bool,
 }
 
-fn focus_plan(
+pub(super) fn focus_plan(
     prev_focused: u32,
     focus: u32,
     window: Option<&Window>,
@@ -146,7 +124,7 @@ fn focus_plan(
 
     if focus == 0 {
         return Some(FocusPlan {
-            set_input_focus: Some(0),
+            set_input_focus: 0,
             take_focus: false,
             set_active: true,
         });
@@ -155,13 +133,8 @@ fn focus_plan(
     let accepts = window.is_none_or(|w| w.accepts_focus != Some(false));
     let take_focus = window.is_some_and(|w| w.take_focus);
 
-    let set_input_focus = if accepts {
-        Some(focus)
-    } else if changed {
-        Some(0)
-    } else {
-        None
-    };
+    // A late InputHint=false must also clear focus previously assigned directly.
+    let set_input_focus = if accepts { focus } else { 0 };
 
     Some(FocusPlan {
         set_input_focus,
@@ -194,7 +167,7 @@ mod tests {
         assert_eq!(
             focus_plan(10, 0, None, false),
             Some(FocusPlan {
-                set_input_focus: Some(0),
+                set_input_focus: 0,
                 take_focus: false,
                 set_active: true,
             })
@@ -204,7 +177,7 @@ mod tests {
         assert_eq!(
             focus_plan(0, 10, Some(&win(None, false)), false),
             Some(FocusPlan {
-                set_input_focus: Some(10),
+                set_input_focus: 10,
                 take_focus: false,
                 set_active: true,
             })
@@ -214,7 +187,7 @@ mod tests {
         assert_eq!(
             focus_plan(0, 10, Some(&win(Some(true), true)), false),
             Some(FocusPlan {
-                set_input_focus: Some(10),
+                set_input_focus: 10,
                 take_focus: true,
                 set_active: true,
             })
@@ -224,7 +197,7 @@ mod tests {
         assert_eq!(
             focus_plan(9, 10, Some(&win(Some(false), true)), false),
             Some(FocusPlan {
-                set_input_focus: Some(0),
+                set_input_focus: 0,
                 take_focus: true,
                 set_active: true,
             })
@@ -234,7 +207,7 @@ mod tests {
         assert_eq!(
             focus_plan(9, 10, Some(&win(Some(false), false)), false),
             Some(FocusPlan {
-                set_input_focus: Some(0),
+                set_input_focus: 0,
                 take_focus: false,
                 set_active: true,
             })
@@ -247,8 +220,18 @@ mod tests {
         assert_eq!(
             focus_plan(10, 10, Some(&win(Some(false), true)), true),
             Some(FocusPlan {
-                set_input_focus: None,
+                set_input_focus: 0,
                 take_focus: true,
+                set_active: false,
+            })
+        );
+
+        // A late no-input model cannot leave the old core focus behind.
+        assert_eq!(
+            focus_plan(10, 10, Some(&win(Some(false), false)), true),
+            Some(FocusPlan {
+                set_input_focus: 0,
+                take_focus: false,
                 set_active: false,
             })
         );
@@ -257,7 +240,7 @@ mod tests {
         assert_eq!(
             focus_plan(10, 10, Some(&win(Some(true), true)), true),
             Some(FocusPlan {
-                set_input_focus: Some(10),
+                set_input_focus: 10,
                 take_focus: true,
                 set_active: false,
             })

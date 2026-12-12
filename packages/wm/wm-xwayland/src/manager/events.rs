@@ -149,7 +149,8 @@ impl Manager {
             Event::MapRequest { window, .. } => {
                 host.trace("x_map_request", window.into());
                 self.windows.entry(window).or_default();
-                self.conn.select_input(window, 1 << 22)?;
+                // PropertyChange and FocusChange: client-assigned child focus can arrive late.
+                self.conn.select_input(window, (1 << 22) | (1 << 21))?;
 
                 for atom in a.window_properties() {
                     self.replies.insert(
@@ -159,6 +160,18 @@ impl Manager {
                 }
 
                 self.conn.map_window(window)?;
+            }
+            Event::Focus { window, .. } if window == self.focused => {
+                // A notification is only a wakeup, not proof of actual core focus.
+                self.query_focus(host)?;
+            }
+            Event::Property {
+                window,
+                atom,
+                time,
+                deleted: false,
+            } if window == self.owner && atom == a.check => {
+                self.note_focus_clock(time);
             }
             Event::Property {
                 window,
