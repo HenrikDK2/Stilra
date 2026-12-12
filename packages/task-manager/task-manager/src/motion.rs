@@ -7,6 +7,9 @@ use stilra_ui::interact::{EASE_NS, Ease, PointerFeedback};
 #[derive(Default)]
 pub(crate) struct Motion {
     duration: u64,
+    scroll_position: Option<(Hit, i32)>,
+    pub scroll_until: Option<u64>,
+    pub scroll_alpha: f32,
     now: u64,
     last: Option<Duration>,
     sample: Option<Transition>,
@@ -57,6 +60,38 @@ impl Motion {
             duration,
             ..Self::default()
         }
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.duration != 0
+    }
+
+    // Sample actual movement, including inertial scrolling, once per frame.
+    // The hold uses one deadline; only the fade needs animation frames.
+    fn scroll_indicator(&mut self, clock: u64, page: Hit, offset: i32) -> bool {
+        let previous = self.scroll_position.replace((page, offset));
+        match previous {
+            Some((last, position)) if last == page => {
+                if position != offset {
+                    self.scroll_until = Some(clock.saturating_add(650_000_000));
+                }
+            }
+            _ => self.scroll_until = None,
+        }
+        let Some(start) = self.scroll_until else {
+            self.scroll_alpha = 0.;
+            return false;
+        };
+        if clock < start {
+            self.scroll_alpha = 1.;
+            return false;
+        }
+        let fade = Transition::new(start, self.duration * 2);
+        self.scroll_alpha = 1. - fade.ease(clock);
+        if !fade.active(clock) {
+            self.scroll_until = None;
+        }
+        fade.active(clock)
     }
 
     pub fn selection(&self, hit: Hit, selected: bool) -> f32 {
@@ -117,7 +152,13 @@ impl App {
     /// Called only when a Wayland frame is available. The final frame paints
     /// the exact target and leaves no animation timer or further damage.
     pub fn animate(&mut self, clock: u64) -> bool {
-        if self.motion.duration == 0 {
+        let (page, offset) = if self.performance.active {
+            (Hit::Card(self.performance.metric), self.performance.offset)
+        } else {
+            (Hit::Processes, self.scroll.offset())
+        };
+        let fading = self.motion.scroll_indicator(clock, page, offset);
+        if !self.motion.enabled() {
             self.motion.closing_menu = None;
             self.motion.closing_dialog = None;
             return false;
@@ -147,7 +188,7 @@ impl App {
             m.sample = None;
         }
         m.pointer.update(hover, self.pressed == self.hover, now);
-        let mut moving = m.pointer.moving(now, |_| true) || m.sample.is_some();
+        let mut moving = fading || m.pointer.moving(now, |_| true) || m.sample.is_some();
         let selected = [
             if view.active {
                 Hit::Performance

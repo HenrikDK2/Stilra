@@ -158,3 +158,69 @@ fn refresh_does_not_glide_across_a_pause_or_a_replaced_interval() {
         assert_eq!(app.motion.sample(), 1.);
     }
 }
+
+#[test]
+fn scroll_indicator_holds_without_frames_retriggers_and_stops() {
+    const MS: u64 = 1_000_000;
+    let mut app = fixture();
+    app.motion = Motion::new(120 * MS);
+    app.animate(0);
+    app.reveal(19);
+    assert!(!app.animate(MS));
+    assert_eq!(app.motion.scroll_alpha, 1.);
+    assert_eq!(app.motion.scroll_until, Some(651 * MS));
+    assert!(!app.animate(600 * MS));
+    assert!(app.animate(771 * MS));
+    assert_eq!(app.motion.scroll_alpha, 0.5);
+    app.reveal(0);
+    assert!(!app.animate(772 * MS));
+    assert_eq!(app.motion.scroll_alpha, 1.);
+    assert!(app.animate(1422 * MS));
+    assert!(!app.animate(1662 * MS));
+    assert_eq!(app.motion.scroll_alpha, 0.);
+    assert_eq!(app.motion.scroll_until, None);
+    app.reveal(19);
+    app.animate(1670 * MS);
+    app.switch(Hit::Performance);
+    app.animate(1680 * MS);
+    assert_eq!(app.motion.scroll_alpha, 0.);
+    assert_eq!(app.motion.scroll_until, None);
+}
+
+#[test]
+fn reduced_motion_scroll_indicator_hides_on_one_deadline_for_wheel_finger_and_keys() {
+    use stilra_app::{
+        ui::Text,
+        wl::seat::{PointerEvent, ScrollSource},
+    };
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    for graph in [false, true] {
+        let mut app = fixture();
+        if graph {
+            app.switch(Hit::Performance);
+        }
+        app.pointer = Some(app.layout.list.center());
+        app.animate(0);
+        for source in [ScrollSource::Wheel, ScrollSource::Finger] {
+            app.pointer_event(
+                PointerEvent::Scroll {
+                    vertical: 10.,
+                    horizontal: 0.,
+                    source,
+                    notches: (0., 0.),
+                    stop: (false, false),
+                    time: 1,
+                },
+                &mut text,
+            );
+            assert!(!app.animate(1));
+            assert_eq!(app.motion.scroll_alpha, 1.);
+            assert!(!app.animate(650_000_001));
+            assert_eq!(app.motion.scroll_alpha, 0.);
+            assert_eq!(app.motion.scroll_until, None);
+        }
+        press(&mut app, key::END, key::NONE);
+        assert!(!app.animate(900_000_000));
+        assert_eq!(app.motion.scroll_alpha, 1.);
+    }
+}

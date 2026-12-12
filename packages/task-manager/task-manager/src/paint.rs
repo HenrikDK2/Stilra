@@ -27,6 +27,19 @@ fn alpha(color: Rgba, alpha: u8) -> Rgba {
     Rgba { alpha, ..color }
 }
 
+fn scroll_thumb(brush: &mut Brush, app: &App, track: Rect, offset: i32, max: i32) {
+    if max == 0 || app.motion.scroll_alpha == 0. {
+        return;
+    }
+    let mut theme = brush.theme.clone();
+    let ink = theme.border.lerp(theme.text2, 0.48);
+    theme.border = alpha(ink, (f32::from(ink.alpha) * app.motion.scroll_alpha) as u8);
+    brush
+        .painter
+        .widgets(brush.text, &theme)
+        .scroll_thumb(track, offset, max);
+}
+
 fn green(theme: &Theme) -> Rgba {
     if theme.prefers_dark() {
         Rgba::opaque(121, 212, 164)

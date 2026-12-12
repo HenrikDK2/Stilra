@@ -20,7 +20,7 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App) {
         4,
         charts.viewport.height - 8,
     );
-    brush.scroll_thumb_feedback(track, view.offset, charts.max_scroll, 0.48);
+    scroll_thumb(brush, app, track, view.offset, charts.max_scroll);
     let area = app.layout.footer;
     let theme = brush.theme;
     brush.frame(area, 0, alpha(theme.card, 4), None);

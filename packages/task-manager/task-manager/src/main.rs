@@ -160,7 +160,7 @@ impl App {
             self.layout.capacity(),
             self.visible.len(),
         );
-        self.scroll.set_animate(ScrollFeed::session_animates());
+        self.scroll.set_animate(self.motion.enabled());
         self.scroll.jump_to_row(first);
         self.layout.scroll_px = self.scroll.offset();
         if self.menu.is_some() {

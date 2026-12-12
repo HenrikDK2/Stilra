@@ -3,7 +3,7 @@ use crate::{Action, App, DEFAULT_SIZE, Hit, Key, Request, Snapshot, actions, met
 use std::{collections::BTreeSet, io, ops::ControlFlow};
 use stilra_app::{
     Completions, DesktopShell, Frost, FrostRegion, Lane, PixelCanvas, Runtime, SCROLL_FRAME_NS,
-    ScrollFeed, Size,
+    Size,
     text_field::{self, Clipboard},
     ui::{Shapes, Text, Theme},
     wl::{
@@ -125,7 +125,7 @@ pub fn run() -> io::Result<()> {
     app.motion = crate::motion::Motion::new(
         stilra_app::motion::MotionPreference::session().duration_ns(120),
     );
-    app.scroll.set_animate(ScrollFeed::session_animates());
+    app.scroll.set_animate(app.motion.enabled());
     let mut client = Client {
         app,
         shell,
@@ -237,12 +237,14 @@ impl Client {
         if self.app.icons.has_pending() && self.app.icons.load_next().is_some() {
             self.dirty = true;
         }
+        self.dirty |= self.app.motion.scroll_until.is_some_and(|due| due <= now);
         self.draw(now)?;
         let due = [
             self.next_sample.filter(|_| self.can_refresh()),
             self.seat.next_repeat(),
             self.app.notice_until,
             caret,
+            self.app.motion.scroll_until.filter(|&due| due > now),
             moving.then_some(now + SCROLL_FRAME_NS),
             self.app.icons.has_pending().then_some(now + 1_000_000),
         ];

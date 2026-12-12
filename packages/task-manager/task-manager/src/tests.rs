@@ -20,7 +20,7 @@ fn process(pid: u32, cpu: f64) -> Process {
     }
 }
 
-fn fixture() -> App {
+pub(crate) fn fixture() -> App {
     let mut app = App::new(DEFAULT_SIZE);
     app.received(Snapshot {
         processes: (0..20)

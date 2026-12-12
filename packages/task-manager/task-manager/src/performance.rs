@@ -10,7 +10,7 @@ pub(crate) use geometry::Charts;
 use series::Dashboard;
 use std::{sync::Arc, time::Duration};
 use stilra_app::{
-    ScrollDriver, ScrollFeed, keymap as key,
+    ScrollDriver, keymap as key,
     wl::{PointerEvent, monotonic_ns},
 };
 
@@ -165,7 +165,7 @@ impl App {
         view.driver.step(
             &mut view.offset,
             max,
-            ScrollFeed::session_animates(),
+            self.motion.enabled(),
             monotonic_ns(),
             f64::from(delta),
         );
@@ -194,7 +194,7 @@ impl App {
         let max = self.charts().max_scroll;
         let view = &mut self.performance;
         view.driver
-            .input(&mut view.offset, max, ScrollFeed::session_animates(), event);
+            .input(&mut view.offset, max, self.motion.enabled(), event);
         self.inspect_graph();
     }
 
@@ -205,6 +205,6 @@ impl App {
         let max = self.charts().max_scroll;
         let view = &mut self.performance;
         view.driver
-            .tick(&mut view.offset, max, ScrollFeed::session_animates(), now)
+            .tick(&mut view.offset, max, self.motion.enabled(), now)
     }
 }

@@ -116,3 +116,58 @@ fn compact_timeline_titles_and_axes_fit_above_the_footer_at_end() {
         assert!(section.cell(section.count - 1).bottom() + 36 <= charts.viewport.bottom());
     }
 }
+
+#[test]
+fn scrolling_shows_a_temporary_overlay_without_reflow_in_both_views() {
+    use stilra_ui::{Shapes, Widgets};
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let theme = Theme::default();
+    let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+    for graph in [false, true] {
+        let mut app = crate::tests::fixture();
+        if graph {
+            app.switch(Hit::Performance);
+        }
+        let layout = app.layout;
+        let view = if graph {
+            app.charts().viewport
+        } else {
+            layout.list
+        };
+        let x = if graph {
+            view.right() + 6
+        } else {
+            view.right() - 8
+        };
+        let strip = Rect::new(x - 4, view.y, 12, view.height);
+        let mut sample = |app: &mut App, clock| {
+            app.animate(clock);
+            let mut pixels = vec![0; (strip.width * strip.height) as usize];
+            let layout = app.layout;
+            widgets.draw(&mut pixels, strip, Scale::ONE, |brush| {
+                draw(brush, app, &layout)
+            });
+            pixels
+        };
+        let initial = sample(&mut app, 0);
+        let bright = |pixel: &u32| pixel & 255 > 75;
+        assert!(!initial.iter().any(bright));
+        if graph {
+            app.performance.offset = app.charts().max_scroll;
+        } else {
+            app.reveal(19);
+        }
+        let active = sample(&mut app, 10_000_000);
+        let idle = sample(&mut app, 2_000_000_000);
+        assert!(active.iter().any(bright), "graph {graph}");
+        assert!(!idle.iter().any(bright));
+        for (i, (a, b)) in active.iter().zip(idle).enumerate() {
+            if !(4..8).contains(&(i % 12)) {
+                assert_eq!(*a, b);
+            }
+        }
+        assert_eq!(layout.list, app.layout.list);
+        assert_eq!(layout.cards, app.layout.cards);
+    }
+}

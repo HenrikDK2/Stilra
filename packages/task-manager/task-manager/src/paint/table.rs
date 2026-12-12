@@ -35,6 +35,9 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) {
         values(brush, process, cells, row.width);
     }
     brush.painter.set_clip(clip);
+    let list = layout.list;
+    let track = Rect::new(list.right() - 8, list.y + 4, 4, list.height - 8);
+    super::scroll_thumb(brush, app, track, layout.scroll_px, app.scroll.max());
 }
 
 fn headers(brush: &mut Brush, app: &App, layout: &Layout) {
