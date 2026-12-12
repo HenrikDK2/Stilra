@@ -9,48 +9,41 @@ mod service;
 
 use crate::network::{Choice, Dialog};
 use service::{Answer, Job, Kind2, NAME, Service};
-use std::{collections::VecDeque, io, ops::ControlFlow, os::fd::AsFd, rc::Rc};
+use std::{collections::VecDeque, io, ops::ControlFlow, os::fd::AsFd};
 use stilra_dbus::{Connection, Message, Ownership, own_name};
-use stilra_sys::event::{Poll, SignalWatch};
+use stilra_sys::event::{Poll, SignalWatch, Timer};
 use zeroize::Zeroizing;
 
 const BUS: u64 = 1;
 const SIGNAL: u64 = 2;
 const PARENT: u64 = 3;
+const RETRY: u64 = 4;
 
 enum Outcome {
     Answered(Answer),
     Stopped,
 }
 
-struct Prompter {
+struct Prompter<'a> {
     bus: Connection,
     name: stilra_dbus::OwnedName,
     service: Service,
     pending: VecDeque<Message>,
-    poll: Rc<Poll>,
-    signals: SignalWatch,
+    poll: &'a Poll,
+    signals: &'a mut SignalWatch,
     stop: bool,
 }
 
-impl Prompter {
+impl Prompter<'_> {
     /// Read bus traffic and signals that are ready. Returns the callback whose
     /// prompt was stopped by its client, if any.
     fn pump(&mut self) -> io::Result<Option<service::Key>> {
         let mut stopped = None;
 
         while let Some(token) = self.poll.try_wait()? {
-            match token {
-                BUS => {
-                    self.bus.flush()?;
-                    self.pending.extend(self.bus.poll_read()?);
-                }
-                SIGNAL => {
-                    while self.signals.read()?.is_some() {}
-                    self.stop = true;
-                }
-                PARENT => self.stop = true,
-                _ => {}
+            self.requeue(token)?;
+            if self.stop {
+                return Ok(None);
             }
         }
 
@@ -108,7 +101,8 @@ impl Prompter {
         );
         // Closing the card without a button (Escape) declines.
         let mut outcome = Outcome::Answered(Answer::Declined);
-        let poll = self.poll.clone();
+        let poll = self.poll;
+        let mut failure = None;
 
         dialog.show("stilra-keyring-prompt", poll.as_fd(), |dialog| {
             let step = (|| {
@@ -150,18 +144,20 @@ impl Prompter {
             })();
 
             step.unwrap_or_else(|error| {
-                stilra_log::warn!("keyring", "prompt aborted: {error}");
-                self.stop = true;
+                failure = Some(error);
                 ControlFlow::Break(())
             })
         })?;
 
-        Ok(outcome)
+        failure.map_or(Ok(outcome), Err)
     }
 
     fn run(&mut self) -> io::Result<()> {
         while !self.stop {
             self.pump()?;
+            if self.stop {
+                break;
+            }
 
             if let Some(job) = self.service.jobs.pop_front() {
                 match self.present(&job)? {
@@ -173,7 +169,7 @@ impl Prompter {
                         self.service.answer(&mut self.bus, &job, Answer::Declined)?;
                     }
                 }
-            } else if self.service.jobs.is_empty() {
+            } else {
                 self.poll.wait().and_then(|token| self.requeue(token))?;
             }
         }
@@ -202,32 +198,59 @@ impl Prompter {
 
 pub fn run() -> io::Result<()> {
     stilra_sys::secret::disable_dumps()?;
-    let signals = SignalWatch::shutdown_only()?;
-
-    let mut bus = match Connection::session() {
-        Ok(bus) => bus,
-        Err(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-            ) =>
-        {
-            return Ok(());
-        }
-
-        Err(error) => return Err(error),
-    };
-
-    // Queue behind a stray gcr-prompter instead of giving up; it exits when idle.
-    let name = own_name(&mut bus, NAME, 0)?;
-    let poll = Rc::new(Poll::new()?);
+    let mut signals = SignalWatch::shutdown_only()?;
+    let poll = Poll::new()?;
     poll.watch(signals.as_fd(), SIGNAL)?;
 
-    if std::env::args().any(|arg| arg == "--watch-parent") {
+    let watch_parent = std::env::args().any(|arg| arg == "--watch-parent");
+    if watch_parent {
         poll.watch(std::io::stdin().as_fd(), PARENT)?;
     }
 
-    let mut prompter = Prompter {
+    // GetConnectionCredentials can return ProcessFD with the caller's pidfd.
+    let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").map_err(io::Error::other)?;
+    let mut delay = 0;
+    while let Err(error) = serve(&address, &poll, &mut signals) {
+        if signals.stop_requested() {
+            return Ok(());
+        }
+
+        match error.kind() {
+            io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
+                if !watch_parent && delay == 0 =>
+            {
+                // There may be no session bus at all on a standalone launch.
+                return Ok(());
+            }
+            io::ErrorKind::UnexpectedEof
+            | io::ErrorKind::BrokenPipe
+            | io::ErrorKind::ConnectionReset
+            | io::ErrorKind::ConnectionAborted
+            | io::ErrorKind::ConnectionRefused
+            | io::ErrorKind::NotFound
+            | io::ErrorKind::TimedOut => {}
+            _ => return Err(error),
+        }
+
+        // No client, exchange or pending reply can cross a bus restart. Keep
+        // logout responsive even if the session socket is missing for a while.
+        let retry = Timer::registered(&poll, RETRY)?;
+        delay = (delay * 2).clamp(100_000_000, 5_000_000_000);
+        retry.set(delay)?;
+        if poll.wait()? != RETRY {
+            while signals.read()?.is_some() {}
+            return Ok(());
+        }
+    }
+
+    Ok(())
+}
+
+fn serve(address: &str, poll: &Poll, signals: &mut SignalWatch) -> io::Result<()> {
+    let mut bus = Connection::connect_with_fds(address)?;
+    // Queue behind a stray gcr-prompter instead of giving up; it exits when idle.
+    let name = own_name(&mut bus, NAME, 0)?;
+    Prompter {
         bus,
         name,
         service: Service::default(),
@@ -235,9 +258,8 @@ pub fn run() -> io::Result<()> {
         poll,
         signals,
         stop: false,
-    };
-
-    prompter.run()
+    }
+    .run()
 }
 
 /// Child that serves the prompter beside the network secret agent. It ends when

@@ -5,7 +5,7 @@
 //! signals ignored and malformed exchanges refused. Output scale 1.15, as in the Python case.
 
 use std::io::Result;
-use stilra_dbus::{Kind, testing::TestBus};
+use stilra_dbus::{Kind, Message, Value, testing::TestBus};
 use stilra_fakes::bus::Peer;
 use stilra_fakes::exchange::Exchange;
 use stilra_fakes::prompter::{self, CALLBACK, NAME};
@@ -20,7 +20,7 @@ const KEYRING_PROMPT: Meta = Meta {
            prompting, seals back anything but the typed password, answers anything but no \
            on Escape, accepts a new password that does not match its confirmation or hides \
            the mismatch, trusts a forged NameOwnerChanged, shows a prompt for a malformed \
-           exchange, or leaves its prompt on screen",
+           exchange, loses the native unlock prompt after a bus disconnect, or leaves its prompt on screen",
     doc: "docs/behavior/behavior-session.md#polkit-agent",
     paths: &[
         "packages/polkit-auth/stilra-polkit/src/keyring.rs",
@@ -40,9 +40,20 @@ struct Keyring {
     exchange: Exchange,
 }
 
-fn launch(journey: &mut Journey, address: &str, any_caller: bool) -> (usize, Worker<Keyring>) {
+fn launch(
+    journey: &mut Journey,
+    address: &str,
+    any_caller: bool,
+    first: Option<TestBus>,
+) -> (usize, Worker<Keyring>) {
+    let endpoints = first
+        .as_ref()
+        .map(|bus| format!("{};{address}", bus.address()));
     let mut env = vec![
-        ("DBUS_SESSION_BUS_ADDRESS", address),
+        (
+            "DBUS_SESSION_BUS_ADDRESS",
+            endpoints.as_deref().unwrap_or(address),
+        ),
         ("WAYLAND_DEBUG", "client"),
     ];
 
@@ -51,6 +62,12 @@ fn launch(journey: &mut Journey, address: &str, any_caller: bool) -> (usize, Wor
     }
 
     let prompter = journey.launch_env(env!("CARGO_BIN_EXE_stilra-polkit"), &["--keyring"], &env);
+    if let Some(first) = first {
+        // Lose the registered connection before unlock. The very same child must
+        // claim the replacement bus and establish a new exchange there.
+        let mut peer = Peer::connect(first.address()).unwrap();
+        prompter::wait_owned(&mut peer, NAME).unwrap();
+    }
     let keyring = Keyring {
         peer: Peer::connect(address).expect("connect the keyring"),
         exchange: Exchange::new().expect("the keyring's exchange key"),
@@ -79,9 +96,34 @@ fn error_name(peer: &mut Peer, serial: u32) -> Result<String> {
 /// Without the fixture override the test process is no keyring daemon: refused and logged,
 /// with or without the Secret Service name.
 fn refuse_strangers(journey: &mut Journey, address: &str) {
-    let (prompter, worker) = launch(journey, address, false);
+    let (prompter, worker) = launch(journey, address, false, None);
     worker.run(journey, "strangers refused", |keyring| {
         let peer = &mut keyring.peer;
+        // Some buses omit ProcessFD from credential replies if the recipient
+        // didn't negotiate FDs. Probe delivery explicitly, even on those buses.
+        let mut probe = Message::call(
+            NAME,
+            prompter::PATH,
+            prompter::INTERFACE,
+            "BeginPrompting",
+            vec![Value::Fd(0)],
+        );
+        probe.fds.push(std::sync::Arc::new(
+            std::fs::File::open("/dev/null")?.into(),
+        ));
+        let owner = prompter::owner_of(peer, NAME)?;
+        let serial = peer.send(probe)?;
+        let reply = peer.reply_to(serial)?;
+        assert_eq!(
+            reply.sender.as_deref(),
+            Some(owner.as_str()),
+            "the prompter must receive descriptor-bearing messages"
+        );
+        assert!(
+            reply
+                .error_name
+                .is_some_and(|name| name.ends_with("AccessDenied"))
+        );
         let denied = prompter::begin_prompting(peer, CALLBACK)?;
         assert!(error_name(peer, denied)?.ends_with("AccessDenied"));
         peer.claim(SECRETS)?;
@@ -162,7 +204,7 @@ fn answer(
 /// The typed password comes back sealed with the exchange key; then, without a prompt, a
 /// forged NameOwnerChanged is ignored, a malformed exchange is refused, and prompting stops.
 fn unlock(journey: &mut Journey, address: &str, idle: &Frame) {
-    let (prompter, worker) = launch(journey, address, true);
+    let (prompter, worker) = launch(journey, address, true, Some(TestBus::start().unwrap()));
     begin(journey, &worker, false);
     shown(journey, prompter, idle);
     journey.text("correct horse");
@@ -199,7 +241,7 @@ fn unlock(journey: &mut Journey, address: &str, idle: &Frame) {
 
 /// Escape declines without a secret.
 fn cancel(journey: &mut Journey, address: &str, idle: &Frame) {
-    let (prompter, worker) = launch(journey, address, true);
+    let (prompter, worker) = launch(journey, address, true, None);
     begin(journey, &worker, false);
     shown(journey, prompter, idle);
     journey.key("Escape");
@@ -219,7 +261,7 @@ fn notice(frame: &Frame, card: Rect) -> usize {
 /// A new password and a different confirmation keep the form open with a red notice;
 /// Escape then declines without a secret.
 fn mismatch(journey: &mut Journey, address: &str, idle: &Frame) {
-    let (prompter, worker) = launch(journey, address, true);
+    let (prompter, worker) = launch(journey, address, true, None);
     begin(journey, &worker, true);
     let (before, card) = shown(journey, prompter, idle);
     assert_eq!(notice(&before, card), 0, "no notice before submitting");

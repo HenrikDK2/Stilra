@@ -146,7 +146,7 @@ impl Service {
         } else if member == "BeginPrompting" {
             self.watch(bus, &sender)?;
 
-            let fresh = !caller::allowed(bus, &sender, pending);
+            let fresh = !caller::allowed(bus, &sender, pending)?;
 
             if fresh {
                 stilra_log::warn!("keyring", "rejected prompter caller {sender}");

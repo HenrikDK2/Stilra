@@ -2,8 +2,14 @@
 //! owns `org.freedesktop.secrets`, or `gcr-ssh-agent` (SSH key passphrases), each
 //! running a root-owned program file.
 
-use std::{collections::VecDeque, fs, os::fd::AsRawFd, os::unix::fs::MetadataExt, path::PathBuf};
-use stilra_dbus::{Connection, Message, Value};
+use std::{
+    collections::VecDeque,
+    fs, io,
+    os::fd::{AsFd, AsRawFd, BorrowedFd},
+    os::unix::fs::MetadataExt,
+    path::PathBuf,
+};
+use stilra_dbus::{Connection, Kind, Message, Value};
 
 const BUS: &str = "org.freedesktop.DBus";
 const SECRETS: &str = "org.freedesktop.secrets";
@@ -11,9 +17,10 @@ const KEYRING: &str = "gnome-keyring-daemon";
 /// Owns no bus name; trusted by its program file alone.
 const SSH_AGENT: &str = "gcr-ssh-agent";
 
-struct Credentials {
+struct Credentials<'a> {
     uid: u32,
     pid: u32,
+    pidfd: Option<BorrowedFd<'a>>,
 }
 
 /// Look up `member` on the bus daemon, keeping unrelated messages for later dispatch.
@@ -22,7 +29,7 @@ fn ask(
     member: &str,
     name: &str,
     pending: &mut VecDeque<Message>,
-) -> Option<Message> {
+) -> io::Result<Message> {
     let request = Message::call(
         BUS,
         "/org/freedesktop/DBus",
@@ -39,38 +46,38 @@ fn ask(
 
         pending.remove(index)
     })
-    .ok()
 }
 
-fn credentials(
-    bus: &mut Connection,
-    sender: &str,
-    pending: &mut VecDeque<Message>,
-) -> Option<Credentials> {
-    let reply = ask(bus, "GetConnectionCredentials", sender, pending)?;
+fn credentials(reply: &Message) -> Option<Credentials<'_>> {
+    if reply.kind != Kind::Return {
+        return None;
+    }
     let dictionary = reply.body.first()?.as_dict_sv().ok()?;
     let number = |key| match dictionary.get(key) {
         Some(Value::U32(value)) => Some(*value),
         _ => None,
     };
 
-    // A pidfd names the process even if its pid is reused; prefer it when the bus gives one.
-    let from_fd = match dictionary.get("ProcessFD") {
-        Some(Value::Fd(index)) => reply
-            .fds
-            .get(*index as usize)
-            .and_then(|fd| fdinfo_pid(fd.as_raw_fd())),
-        _ => None,
+    // A stale ProcessFD must not silently fall back to a recycled PID.
+    let pidfd = match dictionary.get("ProcessFD") {
+        Some(Value::Fd(index)) => Some(reply.fds.get(*index as usize)?.as_fd()),
+        Some(_) => return None,
+        None => None,
+    };
+    let pid = match pidfd {
+        Some(fd) => fdinfo_pid(fd)?,
+        None => number("ProcessID")?,
     };
 
     Some(Credentials {
         uid: number("UnixUserID")?,
-        pid: from_fd.or_else(|| number("ProcessID"))?,
+        pid,
+        pidfd,
     })
 }
 
-fn fdinfo_pid(fd: i32) -> Option<u32> {
-    fs::read_to_string(format!("/proc/self/fdinfo/{fd}"))
+fn fdinfo_pid(fd: BorrowedFd<'_>) -> Option<u32> {
+    fs::read_to_string(format!("/proc/self/fdinfo/{}", fd.as_raw_fd()))
         .ok()?
         .lines()
         .find_map(|line| line.strip_prefix("Pid:"))
@@ -78,38 +85,45 @@ fn fdinfo_pid(fd: i32) -> Option<u32> {
 }
 
 /// May `sender` begin a prompt? Checked on every `BeginPrompting`, never cached.
-pub fn allowed(bus: &mut Connection, sender: &str, pending: &mut VecDeque<Message>) -> bool {
-    let Some(credentials) = credentials(bus, sender, pending) else {
-        return false;
+pub fn allowed(
+    bus: &mut Connection,
+    sender: &str,
+    pending: &mut VecDeque<Message>,
+) -> io::Result<bool> {
+    let reply = ask(bus, "GetConnectionCredentials", sender, pending)?;
+    let Some(credentials) = credentials(&reply) else {
+        return Ok(false);
     };
 
     if !same_user(&credentials) {
-        return false;
+        return Ok(false);
     }
 
     // Headless fixtures play the keyring from a test process.
     if stilra_sys::fixture_var!("STILRA_KEYRING_ANY_CALLER").is_some() {
-        return true;
+        return Ok(true);
     }
 
-    match trusted_program(credentials.pid) {
+    let trusted = match trusted_program(credentials.pid) {
         Some(SSH_AGENT) => true,
         Some(KEYRING) => {
-            let owner = ask(bus, "GetNameOwner", SECRETS, pending).and_then(|reply| {
-                match reply.body.first() {
-                    Some(Value::String(owner)) => Some(owner.clone()),
-                    _ => None,
-                }
-            });
-
-            owner.as_deref() == Some(sender)
+            let reply = ask(bus, "GetNameOwner", SECRETS, pending)?;
+            reply.kind == Kind::Return
+                && matches!(reply.body.first(), Some(Value::String(owner)) if owner == sender)
         }
         _ => false,
-    }
+    };
+
+    // The executable and bus-owner checks use a numeric PID or name. Ensure
+    // the original process did not disappear while those checks ran.
+    Ok(trusted
+        && credentials
+            .pidfd
+            .is_none_or(|fd| fdinfo_pid(fd) == Some(credentials.pid)))
 }
 
 /// The bus reports the peer's uid; it must match this process and the peer's own `/proc` owner.
-fn same_user(credentials: &Credentials) -> bool {
+fn same_user(credentials: &Credentials<'_>) -> bool {
     let own = fs::metadata("/proc/self").map(|meta| meta.uid());
     let peer = fs::metadata(format!("/proc/{}", credentials.pid)).map(|meta| meta.uid());
 
@@ -142,4 +156,29 @@ fn root_owned(path: &std::path::Path) -> bool {
 
     file.is_ok_and(|meta| meta.uid() == 0 && meta.mode() & 0o022 == 0)
         && directory.is_some_and(|meta| meta.is_ok_and(|meta| meta.uid() == 0))
+}
+
+#[test]
+fn an_unusable_process_descriptor_cannot_fall_back_to_a_recycled_pid() {
+    // Older buses only supply numeric credentials. If ProcessFD is supplied,
+    // a failed pidfd lookup must invalidate even an otherwise usable PID.
+    let numeric = [
+        ("ProcessID".into(), Value::U32(std::process::id())),
+        (
+            "UnixUserID".into(),
+            Value::U32(stilra_sys::peercred::effective_uid()),
+        ),
+    ];
+    let call = Message::bus("GetConnectionCredentials", vec![]);
+    let mut reply = call.reply(vec![Value::dict_sv(numeric.clone())]);
+    assert!(credentials(&reply).is_some());
+    reply.body = vec![Value::dict_sv(
+        numeric
+            .into_iter()
+            .chain([("ProcessFD".into(), Value::Fd(0))]),
+    )];
+    reply.fds.push(std::sync::Arc::new(
+        fs::File::open("/dev/null").unwrap().into(),
+    ));
+    assert!(credentials(&reply).is_none());
 }
