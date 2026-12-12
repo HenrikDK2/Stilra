@@ -4,6 +4,7 @@
     reason = "shared helpers are used by the parts as they land"
 )]
 
+pub mod agent_context;
 pub mod cargo;
 pub mod git;
 pub mod json;

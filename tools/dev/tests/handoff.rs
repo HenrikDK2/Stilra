@@ -26,10 +26,19 @@ fn run(repo: &Repo, args: &[&str]) {
 fn single_agent_handoff_reloads_and_guards_uncommitted_changes() {
     let repo = Repo::new("WIP", "handoff");
     repo.write(PATH, HANDOFF);
-    repo.write("docs/workflow/lead.md", "# Lead\n## Startup\n");
+    repo.write(
+        "docs/workflow/worker.md",
+        concat!(
+            "## Rules\nshared\n## Plan before editing\nplan\n",
+            "## Single-agent handoff\nsolo\n## Handoff\nevidence\n"
+        ),
+    );
     repo.commit("handoff");
 
-    let reload = repo.hook("reload-instructions", "{\"source\":\"compact\"}");
+    let reload = repo.hook(
+        "role-prompt",
+        "{\"session_id\":\"s\",\"prompt\":\"Fix tasks in handoff\"}",
+    );
     assert!(reload.stdout.contains("single agent, branch `WIP`"));
     assert!(stop(&repo, "compact-focus").stdout.contains(PATH));
     repo.write(PATH, &format!("{HANDOFF}- pending cleanup\n"));
@@ -56,4 +65,23 @@ fn handoff_writers_commit_the_document_under_docs() {
     let committed = repo.git(&["show", &format!("HEAD:{PATH}")]);
     assert!(committed.contains("cleanup") && committed.contains("running"));
     assert!(repo.git(&["status", "--porcelain"]).is_empty());
+}
+
+#[test]
+fn missing_role_context_blocks_tool_until_delivery() {
+    let repo = Repo::new("WIP", "role");
+    repo.write(
+        "docs/workflow/worker.md",
+        concat!(
+            "## Rules\nshared\n## Plan before editing\nplan\n",
+            "## Single-agent handoff\nsolo\n## Handoff\nevidence\n"
+        ),
+    );
+    let event = "{\"session_id\":\"new\",\"tool_name\":\"Bash\"}";
+    let first = repo.hook("role-guard", event);
+
+    support::assert_blocked(&first, "Required role instructions", "missing role");
+    support::assert_allowed(&repo.hook("role-guard", event), "delivered role");
+    repo.write("docs/workflow/worker.md", "# broken\n");
+    support::assert_blocked(&repo.hook("role-guard", event), "missing required section", "stale");
 }

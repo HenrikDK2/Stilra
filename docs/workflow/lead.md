@@ -2,7 +2,7 @@
 
 ## Startup
 - Normally lead uses `main`; workers use assigned outcome branches on a main SHA; squash gated work. An explicitly assigned branch takes precedence.
-- Resume [handoff](handoff.md) (SessionStart); reconcile branches, states, owner priorities. Read Owner and Merge below before acting; other sections on demand.
+- Hooks load this role at assignment or context loss. Resume [handoff](handoff.md); reconcile branches, states and owner priorities. Explicit lead assignment selects this role, not checkout authority. On resume, reconcile Workers and the uncommitted journal tail; retrieve other handoff sections only as needed.
 - `scripts/dev/lead-event "<line>"` (or `--file -`) journals to `.target/lead/journal.md`; `--commit [--section S]` commits/pushes handoff, `--sync` refreshes Workers. Stop hook requires handoff current/pushed. Resolve exact model IDs once per session in Base.
 
 ## Owner

@@ -142,6 +142,15 @@
   "hooks": {
     "PreToolUse": [
       {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" role-guard"
+          }
+        ]
+      },
+      {
         "matcher": "mcp__claude-code-remote__create_session",
         "hooks": [
           {
@@ -227,6 +236,16 @@
           {
             "type": "command",
             "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" reload-instructions"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" role-prompt"
           }
         ]
       }

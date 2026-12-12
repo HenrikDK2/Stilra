@@ -1,6 +1,6 @@
 # Task routing — lookup only
 
-Start with assigned contract IDs/gates. Prefix commands with `scripts/dev/dev`. Never load the raw [index](../context-index.json).
+Role rules arrive from hooks; start with assigned contract IDs/gates. For direct handoff work, use the injected active task and fetch further sections only as needed. Prefix commands with `scripts/dev/dev`. Never load the raw [index](../context-index.json).
 
 - `just tool task-context search 'query' --kind KIND --limit 8`: pointers, not bodies (spec, policy, layout, journey, trace, reference).
 - `just tool task-context show ID...`: complete canonical sections and required closure, each once; related IDs are optional. Use `--write-manifest .target/context-1.json`; later `--known .target/context-1.json` only while those exact bodies remain in context. After compaction/read loss, omit --known.

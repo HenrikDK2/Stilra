@@ -2,24 +2,10 @@
 //! and the SessionStart reload that restores the handoff after a compact.
 
 use super::io::{Out, context, git, lead_branch, root};
+use crate::common::agent_context::{self, Phase};
 use crate::common::json::Json;
 use crate::common::regex::Regex;
 use crate::common::repo::HANDOFF;
-use std::path::Path;
-
-/// Claude Code's hook context cap is 10,000 characters; keep slack for the JSON wrapper.
-const LIMIT: usize = 9800;
-/// Untracked event journal (`scripts/dev/lead-event`): newest lines shown after the handoff.
-const JOURNAL: &str = ".target/lead/journal.md";
-const JOURNAL_BYTES: usize = 1500;
-/// Sections dropped last when the handoff exceeds the cap, most important at the end.
-const DROP_LAST: [&str; 5] = [
-    "Workers",
-    "Decisions",
-    "Owner requests (open)",
-    "Next actions",
-    "Base",
-];
 
 const LEAD: &str = "Compaction summary for the lead, at most 6000 tokens. \
 Keep: the last owner message \
@@ -37,12 +23,6 @@ in a pushed commit body.";
 
 fn chars(text: &str, count: usize) -> String {
     text.chars().take(count).collect()
-}
-
-fn base_section(text: &str) -> &str {
-    let after = text.split_once("## Base").map_or(text, |(_, rest)| rest);
-
-    after.split("\n## ").next().unwrap_or("")
 }
 
 /// Handoff lines that describe work not yet started.
@@ -112,6 +92,16 @@ pub fn merge_check(event: &Json) -> Out {
         return Out::Pass;
     }
 
+    let session = event.get("session_id").as_str().unwrap_or("");
+    let branch = git(&["branch", "--show-current"]);
+
+    if agent_context::selected(&root(), session, &branch) != "lead" {
+        return context(
+            "PostToolUse",
+            "Continue the next gated handoff task yourself; do not delegate.",
+        );
+    }
+
     let lines: Vec<String> = waiting_lines(&text)
         .iter()
         .map(|l| format!("- {l}"))
@@ -134,171 +124,42 @@ pub fn merge_check(event: &Json) -> Out {
 }
 
 /// PreCompact: tell the compaction summary what to keep, so it stays short.
-pub fn compact_focus(_event: &Json) -> Out {
-    let root = root();
+pub fn compact_focus(event: &Json) -> Out {
+    let branch = git(&["branch", "--show-current"]);
+    let session = event.get("session_id").as_str().unwrap_or("");
 
-    if root.join(".target/worker/brief").is_file() {
-        return Out::Print(WORKER.into());
+    match agent_context::selected(&root(), session, &branch) {
+        "lead" => Out::Print(LEAD.into()),
+        "worker" => Out::Print(WORKER.into()),
+        _ => Out::Print(format!(
+            "Keep owner scope, current task, branch/SHA, gates, blockers and next action. \
+             Resume from {HANDOFF}; role rules reload automatically."
+        )),
     }
-
-    let Ok(text) = std::fs::read_to_string(root.join(HANDOFF)) else {
-        return Out::Pass;
-    };
-
-    if base_section(&text).contains(&format!("`{}`", git(&["branch", "--show-current"]))) {
-        return Out::Print(LEAD.into());
-    }
-
-    Out::Pass
 }
 
-/// Split before every line that starts with `## `, like `re.split(r"(?m)^(?=## )", text)`.
-fn sections(text: &str) -> Vec<&str> {
-    let mut cuts = vec![0];
-    let mut at = 0;
-
-    for line in text.split_inclusive('\n') {
-        if line.starts_with("## ") {
-            cuts.push(at);
-        }
-
-        at += line.len();
-    }
-
-    cuts.push(text.len());
-
-    cuts.windows(2).map(|w| &text[w[0]..w[1]]).collect()
-}
-
-/// Whole handoff sections that fit `budget` characters, naming any left out.
-fn fit(text: &str, budget: usize) -> String {
-    if text.chars().count() <= budget {
-        return text.to_string();
-    }
-
-    let parts = sections(text);
-    let titles: Vec<&str> = parts
-        .iter()
-        .map(|p| {
-            if p.trim().is_empty() {
-                ""
-            } else {
-                p.lines()
-                    .next()
-                    .unwrap_or("")
-                    .trim_start_matches(['#', ' '])
-            }
-        })
-        .collect();
-    // Least needed to resume first; anything unlisted goes before these.
-    let mut order: Vec<&str> = titles
-        .iter()
-        .copied()
-        .filter(|t| !DROP_LAST.contains(t))
-        .collect();
-    order.extend(DROP_LAST.iter().copied().filter(|t| titles.contains(t)));
-    let mut omitted: Vec<&str> = Vec::new();
-    let size = |omitted: &[&str]| -> usize {
-        parts
-            .iter()
-            .zip(&titles)
-            .filter(|(_, t)| !omitted.contains(t))
-            .map(|(p, _)| p.chars().count())
-            .sum()
-    };
-
-    while size(&omitted) > budget.saturating_sub(300) {
-        let Some(dropped) = order.iter().find(|n| !n.is_empty() && !omitted.contains(n)) else {
-            break;
-        };
-
-        omitted.push(dropped);
-    }
-
-    let kept: String = parts
-        .iter()
-        .zip(&titles)
-        .filter(|(_, t)| !omitted.contains(t))
-        .map(|(p, _)| *p)
-        .collect();
-    let note = format!(
-        "{}\n\nOmitted, over the 10,000-character hook cap (read `{HANDOFF}`): {}\n",
-        kept.trim_end(),
-        omitted.join(", ")
-    );
-
-    chars(&note, budget)
-}
-
-/// Newest whole journal lines within JOURNAL_BYTES, as a titled block ("" when empty).
-fn journal_tail(root: &Path) -> String {
-    let Ok(bytes) = std::fs::read(root.join(JOURNAL)) else {
-        return String::new();
-    };
-
-    let text = String::from_utf8_lossy(&bytes);
-    let (mut kept, mut size) = (Vec::new(), 0);
-
-    for line in text.lines().rev() {
-        size += line.len() + 1;
-
-        if size > JOURNAL_BYTES {
-            break;
-        }
-
-        kept.push(line);
-    }
-
-    if kept.is_empty() {
-        return String::new();
-    }
-
-    kept.reverse();
-
-    format!(
-        "\n## Journal (untracked, newest last)\n{}\n",
-        kept.join("\n")
-    )
-}
-
-/// SessionStart: restore the lead's handoff after a compact.
-pub fn reload(event: &Json) -> Out {
-    let Some((root, text)) = lead_handoff() else {
-        return Out::Pass;
-    };
-
+fn deliver(event: &Json, phase: Phase) -> Out {
+    let session = event.get("session_id").as_str().unwrap_or("");
+    let key = if phase == Phase::Start { "source" } else { "prompt" };
+    let request = event.get(key).as_str().unwrap_or("");
     let branch = git(&["branch", "--show-current"]);
 
-    if !text
-        .split("## Owner")
-        .next()
-        .unwrap_or("")
-        .contains(&format!("`{branch}`"))
-    {
-        return Out::Pass;
+    match agent_context::load(&root(), session, &branch, phase, request) {
+        Ok(Some(text)) if phase == Phase::Guard => Out::Block(text),
+        Ok(Some(text)) => context(phase.event(), &text),
+        Ok(None) => Out::Pass,
+        Err(error) => Out::Block(format!("Role instructions unavailable: {error}")),
     }
+}
 
-    // CLAUDE.md already loads AGENTS.md; point at the lead doc instead of injecting it.
-    let Ok(lead) = std::fs::read_to_string(root.join("docs/workflow/lead.md")) else {
-        return Out::Pass;
-    };
+pub fn reload(event: &Json) -> Out {
+    deliver(event, Phase::Start)
+}
 
-    let headings: Vec<&str> = lead
-        .lines()
-        .filter(|l| l.starts_with("## "))
-        .map(|l| l.trim_start_matches(['#', ' ']))
-        .collect();
-    let header = format!(
-        "Session {}: you are the lead. Resume from the handoff below; reread docs/workflow/lead.md \
-         sections as needed (`just section docs/workflow/lead.md <heading>`): {}.\n\n",
-        event.get("source").as_str().unwrap_or("start"),
-        headings.join(", ")
-    );
-    let journal = journal_tail(&root);
-    let space = LIMIT.saturating_sub(header.chars().count() + journal.chars().count());
+pub fn prompt(event: &Json) -> Out {
+    deliver(event, Phase::Prompt)
+}
 
-    context(
-        "SessionStart",
-        &format!("{header}{}{journal}", fit(&text, space)),
-    )
+pub fn guard(event: &Json) -> Out {
+    deliver(event, Phase::Guard)
 }

@@ -1,8 +1,9 @@
 # Handoff (single agent, branch `WIP`)
 
-Read first. You are the only agent: implement, verify, commit. Tick tasks below as you finish them (edit this file in the same commit). Merge history = `git log`; only live state here.
+Default direct assignment: single agent, implement, verify, commit. Explicit lead assignment follows [lead](lead.md); preserve owner scope. Tick tasks in the same commit. First unchecked task is next unless dependencies or owner priority say otherwise. Merge history = `git log`.
 
 ## Repository cleanup
+- Role delivery and reduced docs implemented on WIP. Runtime hook tests, focused Rust gates, independent review and matched agent trials still required before integration; see [hooks](hooks.md) and [docs maintenance](docs-maintenance.md).
 - [x] Keep the active handoff in `docs/workflow/handoff.md`; hooks and handoff writers share this path.
 - [x] Remove the refactor comparison workspace, migration report, research notes, obsolete journey porting module and duplicate integration example. Keep the active benchmark suite in `tools/bench`; current journey guidance lives in [testing](../testing/journey.md#writing-a-case).
 - [x] Keep Clippy configuration in `.cargo/clippy.toml` and Python configuration in `nix/tests/ruff.toml`; enforce root ownership in `check-guards`.
@@ -10,9 +11,9 @@ Read first. You are the only agent: implement, verify, commit. Tick tasks below 
 
 ## Start here
 1. `git checkout WIP` (`main` `cce536d` + 10 unverified `wip/*` branches merged). Prefix repo commands with `scripts/dev/dev` when Nix is available; otherwise use the toolchain pinned in `nix/rust-toolchain.toml` directly. Set `CARGO_TARGET_DIR` to a writable build directory (devbox: `/tmp/target-wip`), build `cargo build --locked -p stilra-dev`, then run `$CARGO_TARGET_DIR/debug/stilra-dev`. Product iteration profile: `bench-fast`.
-2. `check-guards` passes: shared handoff Markdown editing lives in `tools/common`; `tools/dev` is 24993 lines, below the unchanged 25000 ceiling. Workspace `cargo fmt --all -- --check` still fails at `packages/file-manager/files/src/app/input/keys.rs:265`; `check-quality` reports 11 existing UI/Files/panel files (spacing and that long line).
+2. At the root cleanup commit `ad27c4fd`, `check-guards` passed: shared handoff Markdown editing lives in `tools/common`; `tools/dev` is 24993 lines, below the unchanged 25000 ceiling. Workspace `cargo fmt --all -- --check` still fails at `packages/file-manager/files/src/app/input/keys.rs:265`; `check-quality` reports 11 existing UI/Files/panel files (spacing and that long line).
 2b. Reported product build blocker, not rerun during repository cleanup: `cargo check --workspace --all-targets --profile bench-fast` fails in `wm`, `packages/wm/wm/src/render/gpu/callbacks.rs:15,30,39` E0502 (`state.surfaces`/`state.trace` borrowed immutably then mutably; task 2). Fix first; more errors may appear afterwards.
-3. Work tasks in order below (1 build fix = task 2, then rest independent). One commit per task (squash the WIP snapshot), message style `<area>: <imperative summary>`, no `Co-Authored-By`/AI trailers.
+3. Work tasks in listed order (task 2 first, then task 1; rest independent). One commit per task (squash the WIP snapshot), message style `<area>: <imperative summary>`, no `Co-Authored-By`/AI trailers.
 4. When all tasks are done and gated: merge `WIP` into `main`, push `main`, delete `origin/wip/*` and `origin/WIP`, then update this file.
 
 ## Gate (per task, before commit)
@@ -24,8 +25,8 @@ Read first. You are the only agent: implement, verify, commit. Tick tasks below 
 
 ## Tasks
 Source branches `origin/wip/<name>` hold the same code, as reference only.
-- [ ] 1. wm-loop-pass (owner's last optimization pass): move ClientData/Dispatch out of `packages/wm/wm/src/testing/pass.rs` (332 -> <= 300). Tests `-p wm-kms -p wm --lib -p wm --test input_wake_pass`. Bench (`bench-fast`) baseline 1.609/2.619/5.062/44.011 us -> candidate 0.903/0.895/3.313/3.377 us; commit body needs numbers + `Perf-doc:` trailer.
 - [ ] 2. xwayland-cursor (FIX BUILD FIRST): Steam/XWayland windows don't get cursor shape changes (fine in Wayland windows). Fix cursor-surface frame callbacks in `backend/kms/timing.rs`, `render/gpu/callbacks.rs`; test `cursor_surface_callbacks_complete_in_gpu_callbacks`; audit other cursor paths. `-p wm --lib -p wm-xwayland`.
+- [ ] 1. wm-loop-pass (owner's last optimization pass): move ClientData/Dispatch out of `packages/wm/wm/src/testing/pass.rs` (332 -> <= 300). Tests `-p wm-kms -p wm --lib -p wm --test input_wake_pass`. Bench (`bench-fast`) baseline 1.609/2.619/5.062/44.011 us -> candidate 0.903/0.895/3.313/3.377 us; commit body needs numbers + `Perf-doc:` trailer.
 - [ ] 3. wine-input: Wine XWayland typing/focus; ICCCM `SetInputFocus(None, x_time)` + focus plan in `libs/protocol/x11/src/requests.rs`, `wm-xwayland/src/{keys.rs,manager/*}`, `wm/src/xwayland/reconcile.rs`. `-p stilra-x11 -p wm-xwayland -p wm --lib`.
 - [ ] 4. security-f2: split `libs/platform/os/src/permissions.rs` (329) <= 300. `is_trusted_mode` wrongly rejects `/nix/store` `0o1775` root:nixbld: accept it; reject `/tmp` `0o1777` and other writable dirs; fix `remove_elevated` parent-swap TOCTOU and `verified_tool` sticky-dir acceptance. `-p stilra-os -p files-ops`.
 - [ ] 5. files-fuse-ops (phone/USB Slice B): split `files-ops/src/devices.rs` (338) and `fileops/direct.rs` (305) <= 300; add tests. `-p files-ops`.

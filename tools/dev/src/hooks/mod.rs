@@ -48,6 +48,8 @@ const HOOKS: &[(&str, Hook)] = &[
     ("worker-stop-guard", stop_guards::worker),
     ("compact-focus", handoff::compact_focus),
     ("reload-instructions", handoff::reload),
+    ("role-prompt", handoff::prompt),
+    ("role-guard", handoff::guard),
 ];
 
 fn run(args: &[String]) -> ExitCode {
@@ -63,6 +65,10 @@ fn run(args: &[String]) -> ExitCode {
     let mut input = String::new();
     let read = std::io::stdin().read_to_string(&mut input);
     let fail_open = args[0] == "result-digest";
+    let required = matches!(
+        args[0].as_str(),
+        "role-prompt" | "role-guard" | "reload-instructions"
+    );
 
     let event = match (read, Json::parse(&input)) {
         (Ok(_), Ok(event)) => event,
@@ -70,21 +76,31 @@ fn run(args: &[String]) -> ExitCode {
         _ => {
             eprintln!("hook {}: stdin is not a JSON event", args[0]);
 
-            return ExitCode::FAILURE;
+            return if required {
+                ExitCode::from(2)
+            } else {
+                ExitCode::FAILURE
+            };
         }
     };
 
-    emit(execute(*hook, event))
+    emit(execute(*hook, event, required))
 }
 
 /// Run on a big stack: the regex matcher recurses once per repeated character.
-fn execute(hook: fn(&Json) -> Out, event: Json) -> Out {
+fn execute(hook: fn(&Json) -> Out, event: Json, required: bool) -> Out {
     std::thread::Builder::new()
         .stack_size(512 << 20)
         .spawn(move || hook(&event))
         .ok()
         .and_then(|handle| handle.join().ok())
-        .unwrap_or(Out::Pass)
+        .unwrap_or_else(|| {
+            if required {
+                Out::Block("Required role loader failed; repair it before proceeding.".into())
+            } else {
+                Out::Pass
+            }
+        })
 }
 
 fn emit(out: Out) -> ExitCode {

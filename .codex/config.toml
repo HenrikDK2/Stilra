@@ -19,12 +19,26 @@ enabled = false
 enabled = false
 
 [[hooks.SessionStart]]
-matcher = "^compact$"
+matcher = "startup|resume|clear|compact|fork"
 
 [[hooks.SessionStart.hooks]]
 type = "command"
 command = 'sh "$(git rev-parse --show-toplevel)/scripts/hooks/run.sh" reload-instructions'
-timeout = 3
+timeout = 30
+
+[[hooks.UserPromptSubmit]]
+[[hooks.UserPromptSubmit.hooks]]
+type = "command"
+command = 'sh "$(git rev-parse --show-toplevel)/scripts/hooks/run.sh" role-prompt'
+timeout = 30
+
+[[hooks.PreToolUse]]
+matcher = ".*"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = 'sh "$(git rev-parse --show-toplevel)/scripts/hooks/run.sh" role-guard'
+timeout = 30
 
 [[hooks.PreToolUse]]
 matcher = "^Bash$"

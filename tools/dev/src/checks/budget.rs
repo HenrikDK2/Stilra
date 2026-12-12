@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 const BUDGETS: &[(&str, usize, &[&str])] = &[
     ("worker", 4300, &["AGENTS.md", "docs/workflow/worker.md"]),
-    ("lead", 7500, &["AGENTS.md", "docs/workflow/lead.md"]),
+    ("lead", 6000, &["AGENTS.md", "docs/workflow/lead.md"]),
 ];
 
 fn problems() -> Result<Vec<String>> {

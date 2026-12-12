@@ -257,7 +257,7 @@ fn compact_and_reload_target_the_right_role() {
         &event("{\"source\":\"compact\"}", &repo),
     );
     assert!(
-        reload.stdout.contains("you are the lead") && reload.stdout.contains("Startup"),
+        reload.stdout.contains("You are the lead") && reload.stdout.contains("Startup"),
         "{}",
         reload.stdout
     );
@@ -268,9 +268,14 @@ fn compact_and_reload_target_the_right_role() {
             .stdout
             .starts_with("Compaction summary for a worker")
     );
-    assert_allowed(
-        &repo.hook("reload-instructions", &event("{}", &repo)),
-        "workers get no reload",
+    repo.write(
+        "docs/workflow/worker.md",
+        concat!(
+            "## Rules\nshared\n## Plan before editing\nplan\n",
+            "## Cloud worker\nworker only\n## Handoff\nevidence\n"
+        ),
     );
+    let worker = repo.hook("reload-instructions", &event("{}", &repo));
+    assert!(worker.stdout.contains("worker only") && !worker.stdout.contains("You are the lead"));
     let _ = assert_blocked;
 }

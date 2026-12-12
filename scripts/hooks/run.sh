@@ -3,8 +3,8 @@
 #
 # Runs `stilra-dev hook NAME` from the built tool (.target/debug/stilra-dev), building it first
 # when it is missing or older than tools/dev (cold build 0.8 s). When the tool cannot be built it
-# still enforces the git safety guard below itself and lets every other hook through with a
-# visible warning. POSIX sh only; this file is the single bootstrap the hook configs name.
+# still enforces the git safety guard and refuses role delivery/guard calls; other hooks
+# continue with a visible warning. POSIX sh only; this file is the single bootstrap the hook configs name.
 
 name=$1
 here=${0%/*}
@@ -29,6 +29,12 @@ fi
 warning="stilra-dev is not built and could not be built: hook '$name' is not enforced (only the git push guard is). Run: cargo build -p stilra-dev"
 printf '%s\n' "$warning" >&2
 input=$(cat)
+
+case "$name" in
+    role-prompt | role-guard | reload-instructions)
+        printf '%s\n' "Required role loader unavailable; build stilra-dev before proceeding." >&2
+        exit 2 ;;
+esac
 
 if [ "$name" = integration-push-guard ]; then
     # Only the lead pushes to an integration branch (main, refactor): same rule as the tool's
