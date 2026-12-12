@@ -10,7 +10,7 @@ use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, O
 const SEEK_LAUNCH_PATHS: Meta = Meta {
     name: "seek_launch_paths",
     risk: "Seek does not correct a typed typo to the app, draws the entry's absolute icon \
-           wrong, stretches an image result, or opens it with something but the default app",
+           wrong, opens an app folder in an editor, stretches an image result, or opens it with something but the default app",
     doc: "docs/behavior/behavior-capture.md#seek",
     paths: &["packages/launcher/stilra-seek", "libs/services/desktop"],
     clock: Clock::Virtual,
@@ -62,6 +62,7 @@ fn seek_launch_paths() {
                     launched.display()
                 ),
             );
+            check_app_folder(journey);
             let opened = recording_handler(journey, "image", "image/png");
 
             // A typo reaches the app, whose absolute icon is drawn in the row.
@@ -119,6 +120,38 @@ fn seek_launch_paths() {
                 photo.to_string_lossy()
             );
         },
+    );
+}
+
+// Without a configured directory default, prefer a file manager over an editor.
+fn check_app_folder(journey: &mut Journey) {
+    let applications = xdg("XDG_DATA_HOME").join("applications");
+    let opened = recording_handler(journey, "folder", "inode/directory");
+    let entry = applications.join("folder.desktop");
+    let text = std::fs::read_to_string(&entry).unwrap();
+    std::fs::write(
+        &entry,
+        text.replace("NoDisplay=true", "NoDisplay=true\\nCategories=System;FileManager;"),
+    )
+    .unwrap();
+    write(
+        &applications,
+        "editor.desktop",
+        "[Desktop Entry]\\nType=Application\\nName=AAA Editor\\nExec=false %f\\nMimeType=inode/directory;\\nCategories=TextEditor;\\n",
+    );
+    write(&xdg("XDG_CONFIG_HOME"), "mimeapps.list", "[Default Applications]\\n");
+
+    let seek = open_seek(journey, SEEK_EXE);
+    journey.text("firefox");
+    journey.until_frame("Firefox selected", |f| {
+        mark(f, 0) && near(at(f, 38, 98), SHADE)
+    });
+    journey.key("Ctrl+Return");
+    assert!(journey.until_exit(seek));
+    journey.until("the file manager to receive the app folder", |_| opened.exists());
+    assert_eq!(
+        std::fs::read_to_string(opened).unwrap(),
+        applications.to_string_lossy()
     );
 }
 
