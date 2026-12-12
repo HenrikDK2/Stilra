@@ -13,20 +13,30 @@ pub fn canvas_to_logical(outputs: &[Output], point: (f64, f64)) -> (f64, f64) {
 
 /// The output holding logical point `(x, y)`, else the nearest one.
 fn nearest_logical(outputs: &[Output], (x, y): (f64, f64)) -> &Output {
-    let distance = |rect: Rect| {
-        let dx = (f64::from(rect.x) - x)
-            .max(x - f64::from(rect.x + rect.w))
-            .max(0.);
-        let dy = (f64::from(rect.y) - y)
-            .max(y - f64::from(rect.y + rect.h))
-            .max(0.);
-        dx * dx + dy * dy
-    };
+    let mut nearest = &outputs[0];
+    let mut best = f64::INFINITY;
 
-    outputs
-        .iter()
-        .min_by(|a, b| distance(a.logical_rect()).total_cmp(&distance(b.logical_rect())))
-        .expect("outputs are never empty")
+    for output in outputs {
+        let rect = output.logical_rect();
+        let horizontal = f64::from(rect.x)..f64::from(rect.x + rect.w);
+        let vertical = f64::from(rect.y)..f64::from(rect.y + rect.h);
+
+        // Both outputs have zero distance at a shared edge. Only one owns it.
+        if horizontal.contains(&x) && vertical.contains(&y) {
+            return output;
+        }
+
+        let dx = (horizontal.start - x).max(x - horizontal.end).max(0.);
+        let dy = (vertical.start - y).max(y - vertical.end).max(0.);
+        let distance = dx * dx + dy * dy;
+
+        if distance < best {
+            nearest = output;
+            best = distance;
+        }
+    }
+
+    nearest
 }
 
 /// Logical point in the canvas: through the output that holds it, else
@@ -58,4 +68,29 @@ pub fn logical_bounds(outputs: &[Output]) -> Rect {
     }
 
     bounds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wm_output::{outputs::pack, scale::Scale};
+
+    #[test]
+    fn one_pixel_motion_crosses_a_shared_output_edge() {
+        for (position, start, step, expected) in [
+            ((800, 0), (799., 10.), (1., 0.), (800., 15.)),
+            ((0, 600), (10., 599.), (0., 1.), (815., 0.)),
+        ] {
+            let mut outputs = [Output::new(1, 800, 600), Output::new(2, 1200, 900)];
+            outputs[1].position = position;
+            outputs[1].scale = Scale::from_120(180);
+            pack(&mut outputs);
+
+            let (x, y) = canvas_to_logical(&outputs, start);
+            let target = (x + step.0, y + step.1);
+            assert_eq!(logical_to_canvas(&outputs, target), expected);
+            outputs.reverse();
+            assert_eq!(logical_to_canvas(&outputs, target), expected);
+        }
+    }
 }
