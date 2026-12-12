@@ -88,6 +88,9 @@ impl<'a> Seek<'a> {
             Input::Key(key) => match key.sym {
                 ESCAPE => self.intent = Intent::Closing,
                 RETURN | KP_ENTER => self.accept(key.mods.held() == KeyMods::CTRL),
+                // Retained rows belong to the previous query. Enter may wait for
+                // new results, but navigation must not pin an obsolete file.
+                DOWN | UP if self.results.stale => {}
                 DOWN if self.selected + 1 < self.results.rows.len() => {
                     self.select(self.selected + 1, layout, now);
                 }
@@ -99,6 +102,7 @@ impl<'a> Seek<'a> {
                     }
                 }
             },
+            Input::Pointer(_) if self.results.stale => {}
             Input::Pointer(PointerEvent::Button {
                 button: BUTTON_LEFT,
                 pressed: true,

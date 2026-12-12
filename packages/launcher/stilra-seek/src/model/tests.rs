@@ -153,3 +153,47 @@ fn other_modifiers_preserve_the_normal_action() {
         assert!(matches!(seek.action, Some(Action::App(_))));
     }
 }
+
+#[test]
+fn down_and_enter_before_refilter_reply_never_open_previous_file() {
+    use std::{os::fd::AsFd, time::Duration};
+
+    let search = Search::start(8).unwrap();
+    let worker = Worker::start(32).unwrap();
+    let mut seek = Seek::new(&search, &worker);
+    fixture(&mut seek);
+    seek.query.replace("no-file-matches-this-query-657982");
+    key(&mut seek, DOWN, KeyMods::NONE);
+    key(&mut seek, RETURN, KeyMods::NONE);
+    assert!(seek.results.stale && seek.action.is_none());
+
+    // A reply may be the initial apps snapshot or the completed file scan.
+    while seek.searching {
+        assert!(stilra_sys::event::wait_readable(search.as_fd(), Duration::from_secs(5)).unwrap());
+        let _ = seek.update(KeyMods::NONE);
+        assert!(seek.action.is_none(), "opened a previous query's file");
+    }
+    assert!(seek.results.rows.is_empty());
+    assert_eq!(seek.selected, 0);
+}
+
+#[test]
+fn click_on_pending_results_does_not_queue_an_open() {
+    let search = Search::start(8).unwrap();
+    let worker = Worker::start(32).unwrap();
+    let mut seek = Seek::new(&search, &worker);
+    fixture(&mut seek);
+    seek.query.replace("refilter");
+    seek.input(
+        Input::Pointer(PointerEvent::Button {
+            button: BUTTON_LEFT,
+            pressed: true,
+            x: 90.0,
+            y: 145.0,
+        }),
+        &Layout::new(Size::new(560, 272)),
+    );
+    assert!(seek.results.stale);
+    assert!(seek.intent == Intent::Editing);
+    assert!(seek.action.is_none());
+}
