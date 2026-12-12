@@ -52,6 +52,10 @@ impl History {
     }
 
     pub(super) fn restyle(&mut self, marks: &mut Vec<Mark>, index: usize, color: Rgba, width: i32) {
+        if marks[index].color == color && marks[index].width == width {
+            return;
+        }
+
         self.commit(
             marks,
             Change::Style {

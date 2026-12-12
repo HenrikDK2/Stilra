@@ -90,9 +90,13 @@ impl Annotations {
         if let Some(mut mark) = self.preview.take() {
             mark.text = text;
 
-            if mark.tool != Tool::Text || !mark.text.is_empty() {
-                self.history.add(&mut self.marks, mark);
+            if (mark.tool == Tool::Text && mark.text.is_empty())
+                || (mark.tool.effect() && mark.area().is_empty())
+            {
+                return;
             }
+
+            self.history.add(&mut self.marks, mark);
         }
     }
 

@@ -52,19 +52,21 @@ fn exported(folder: &Path) -> Option<std::path::PathBuf> {
     Some(first)
 }
 
-#[test]
-fn capture_region() {
+fn options() -> Options {
     // Print hands wm's own trusted socket to the editor. The harness creates the
     // editor's socket pair in this process, so its connect-time origin is this test
     // binary: the documented `share-direct` app rule names that executable instead.
     let exe = std::env::current_exe().expect("test binary path");
     let name = exe.to_string_lossy();
-    let options = Options {
+    Options {
         config: format!("app {name} {{\n share-direct = allow\n}}\n"),
         ..Options::default()
-    };
+    }
+}
 
-    stilra_journey::run(&CAPTURE_REGION, options, |journey| {
+#[test]
+fn capture_region() {
+    stilra_journey::run(&CAPTURE_REGION, options(), |journey| {
         let folder = journey.home().join("Pictures/Screenshots");
         pointer(journey, FROM);
         let before = journey.frame();
@@ -129,4 +131,58 @@ fn capture_region() {
     });
 }
 
-stilra_journey::catalog!(CAPTURE_REGION);
+const CAPTURE_HISTORY: Meta = Meta {
+    name: "capture_history",
+    risk: "choosing a mark's current color consumes Undo, or clicking an effect without a \
+           drag loses the mark waiting for Redo",
+    doc: "docs/behavior/behavior-capture.md#screenshots",
+    paths: CAPTURE_REGION.paths,
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "",
+};
+
+#[test]
+fn capture_history() {
+    use stilra_journey::{Frame, Pixels, panel::click};
+
+    stilra_journey::run(&CAPTURE_HISTORY, options(), |journey| {
+        pointer(journey, FROM);
+        journey.launch(env!("CARGO_BIN_EXE_screenshot"), &[]);
+        journey.until("the screenshot overlay", |j| {
+            j.layer("screenshot").is_some()
+        });
+        button(journey, true);
+        pointer(journey, TO);
+        button(journey, false);
+
+        let amber = |f: &Frame, area| {
+            f.pixels(area)
+                .any(|(_, _, [r, g, b])| r > 200 && g > 110 && b < 80)
+        };
+        let rectangle = |f: &Frame| amber(f, [370, 276, 12, 8]);
+        click(journey, (436, 752), BUTTON_LEFT); // Rectangle
+        pointer(journey, (320., 280.));
+        button(journey, true);
+        pointer(journey, (480., 390.));
+        button(journey, false);
+        journey.until_frame("drawn rectangle", rectangle);
+
+        click(journey, (372, 752), BUTTON_LEFT); // Select
+        click(journey, (400, 325), BUTTON_LEFT);
+        journey.until_frame("selected mark's amber swatch", |f| {
+            amber(f, [382, 625, 8, 8])
+        });
+        click(journey, (386, 629), BUTTON_LEFT);
+        journey.key("Ctrl+z");
+        journey.until_frame("one Undo removes the rectangle", |f| !rectangle(f));
+
+        click(journey, (660, 752), BUTTON_LEFT); // Pixelate
+        click(journey, (410, 335), BUTTON_LEFT);
+        journey.key("Ctrl+Shift+z");
+        journey.until_frame("Redo restores the rectangle", rectangle);
+        journey.key("Escape");
+    });
+}
+
+stilra_journey::catalog!(CAPTURE_REGION, CAPTURE_HISTORY);
