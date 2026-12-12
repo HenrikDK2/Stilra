@@ -9,6 +9,8 @@ const BUSY_TOKEN: u64 = u64::MAX - 1;
 
 impl App {
     pub(in crate::app) fn register_devices(&mut self, runtime: &Runtime<'static, Self>) {
+        self.register_gvfs(runtime);
+
         if let Ok(link) = runtime.prepare_service() {
             link.on_event(Self::devices_ready);
             link.observe_messages(|app, message| {

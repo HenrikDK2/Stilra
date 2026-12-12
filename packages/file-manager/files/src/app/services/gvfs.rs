@@ -29,7 +29,7 @@ impl Service for MountTracker {
 }
 
 impl App {
-    pub(super) fn register_gvfs(&mut self, runtime: &Runtime<'static, Self>) {
+    pub(in crate::app) fn register_gvfs(&mut self, runtime: &Runtime<'static, Self>) {
         if let Ok(link) = runtime.prepare_service::<MountTracker>() {
             link.on_event(|app, event| {
                 if matches!(

@@ -1,9 +1,10 @@
 mod gvfs;
 mod launch;
+mod mounts;
 mod replies;
 mod watch;
 
-use std::{fs::File, io, ops::ControlFlow, path::Path, sync::Arc};
+use std::{fs::File, ops::ControlFlow, path::Path, sync::Arc};
 
 use files_ops::{
     lanes::{Lanes, Priority},
@@ -150,7 +151,6 @@ pub(super) fn window(
     app.register_flash(&mut runtime)?;
 
     app.register_devices(&runtime);
-    app.register_gvfs(&runtime);
     app.watch_transfers(&mut runtime)?;
     runtime.on_readable(app_watch, move |app, watch| {
         watch::watched(app, watch, watch_clipboard)
@@ -225,30 +225,7 @@ impl App {
         if self.window.first_frame == window::FirstFrame::Presented {
             self.update_devices();
 
-            if self.services.gvfs_due.is_some_and(|due| now >= due) {
-                self.services.gvfs_due = None;
-                self.services.pending_mounts = Some(self.mounts.snapshot());
-            }
-
-            if let Some(mounts) = self.services.pending_mounts.take() {
-                if mounts
-                    .iter()
-                    .any(|mount| mount.filesystem == "fuse.gvfsd-fuse")
-                    && let Some(link) = &self.services.gvfs
-                {
-                    let _ = link.start();
-                }
-
-                self.queue_places();
-                self.lanes.cancel(DEVICES_TOKEN);
-                self.lanes.load(
-                    DEVICES_TOKEN,
-                    None,
-                    Priority::Visible,
-                    Task::Devices(mounts, self.settings.hidden_mounts.clone()),
-                );
-            }
-
+            self.queue_mounts(now);
             self.queue_metadata();
             self.queue_folder_size();
 
@@ -316,13 +293,6 @@ impl App {
                 Task::Places(self.settings.bookmarks.clone()),
             );
         }
-    }
-
-    fn update_mounts(&mut self, file: &mut File) -> io::Result<()> {
-        self.services.pending_mounts = Some(self.mounts.read(file)?);
-        self.reset_thumbnails();
-
-        Ok(())
     }
 
     pub fn space_after_change(&mut self) {

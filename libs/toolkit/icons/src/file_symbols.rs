@@ -34,6 +34,9 @@ const NAMES: &[(IconKind, &str)] = &[
     (IconKind::Play, "folder-videos"),
     (IconKind::Trash, "user-trash"),
     (IconKind::Drive, "drive-harddisk"),
+    (IconKind::Phone, "phone"),
+    (IconKind::UsbDrive, "drive-removable-media"),
+    (IconKind::Camera, "camera-photo"),
 ];
 
 /// Theme artwork for file views and their sidebars. Missing artwork uses the
