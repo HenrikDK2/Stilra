@@ -4,12 +4,11 @@ const INITIAL_LEAD_NS: u64 = 4_000_000;
 const MIN_LEAD_NS: u64 = 2_000_000;
 const MARGIN_NS: u64 = 500_000;
 const MISS_BUMP_NS: u64 = 1_000_000;
-const DECAY_NS: u64 = 50_000;
+const DECAY_NS: u64 = 100_000;
 const WINDOW: usize = 64;
+const BURST: usize = 8;
 
-/// Largest lead: 70 % of the period. The p99 of wake delay + compose + GPU completion
-/// exceeds half a period on busy frames; the lead only exceeds the demand it measured,
-/// so a quiet scene decays back (`DECAY_NS`).
+/// Leave at least 30% of the period for new commits unless the floor wins.
 fn cap(period: u64) -> u64 {
     (period / 10 * 7).max(MIN_LEAD_NS)
 }
@@ -20,7 +19,6 @@ fn cap(period: u64) -> u64 {
 struct Lead {
     samples: [u64; WINDOW],
     next: usize,
-    len: usize,
     held: u64,
 }
 
@@ -29,7 +27,6 @@ impl Lead {
         Self {
             samples: [0; WINDOW],
             next: 0,
-            len: 0,
             held: INITIAL_LEAD_NS,
         }
     }
@@ -38,17 +35,37 @@ impl Lead {
     fn push(&mut self, demand: u64, period: u64) {
         self.samples[self.next] = demand;
         self.next = (self.next + 1) % WINDOW;
-        self.len = (self.len + 1).min(WINDOW);
         self.held = self.target(period).max(self.held.saturating_sub(DECAY_NS));
     }
 
-    fn target(&self, period: u64) -> u64 {
-        let mut sorted = self.samples;
-        let sorted = &mut sorted[..self.len];
-        sorted.sort_unstable();
-        let p99 = sorted.get((self.len * 99).div_ceil(100).saturating_sub(1));
+    /// A late flip and its measured demand describe one frame. Counting both
+    /// would turn an isolated stall into evidence of repeated slow frames.
+    fn late_flip(&mut self, period: u64) {
+        let last = (self.next + WINDOW - 1) % WINDOW;
+        let bumped = self.get(period) + MISS_BUMP_NS;
+        self.samples[last] = self.samples[last].max(bumped);
+        self.held = (bumped + MARGIN_NS).min(cap(period));
+    }
 
-        p99.map_or(INITIAL_LEAD_NS, |p99| p99 + MARGIN_NS)
+    fn target(&self, period: u64) -> u64 {
+        // Nearest-rank p99 of 64 samples was always the maximum. Keep the
+        // peak for a short burst, then require a second high sample to hold
+        // that much lead. Unfilled slots are zero and cannot raise the floor.
+        let mut peak = 0;
+        let mut repeated = 0;
+        let mut recent = 0;
+        for age in 0..WINDOW {
+            let sample = self.samples[(self.next + WINDOW - 1 - age) % WINDOW];
+            repeated = repeated.max(peak.min(sample));
+            peak = peak.max(sample);
+            if age < BURST {
+                recent = recent.max(sample);
+            }
+        }
+
+        recent
+            .max(repeated)
+            .saturating_add(MARGIN_NS)
             .clamp(MIN_LEAD_NS, cap(period))
     }
 
@@ -164,7 +181,9 @@ impl Timing {
         if let Some(expected) = self.expected.take()
             && timestamp > expected + self.period / 2
         {
-            self.sample(self.lead() + MISS_BUMP_NS);
+            self.lead
+                .get_or_insert_with(Lead::new)
+                .late_flip(self.period);
         }
     }
 

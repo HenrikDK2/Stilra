@@ -1,6 +1,88 @@
 use super::*;
 
 const PERIOD_120: u64 = 8_333_333;
+
+#[test]
+fn lead_recovers_after_an_isolated_wake_stall_and_late_flip() {
+    let mut timing = Timing::new(120_000);
+    for _ in 0..100 {
+        timing.sample(430_000);
+    }
+
+    timing.observe(PERIOD_120, false);
+    let deadline = timing.deadline(PERIOD_120).unwrap();
+    timing.wake(deadline);
+    timing.woke(deadline + 4_590_000);
+    timing.compose_done(deadline + 4_890_000);
+    timing.gpu_done(deadline + 5_720_000);
+    timing.flip_landed(3 * PERIOD_120);
+    assert_eq!(timing.lead(), cap(PERIOD_120));
+
+    for _ in 1..BURST {
+        timing.sample(430_000);
+        assert_eq!(timing.lead(), cap(PERIOD_120));
+    }
+    for _ in BURST..=48 {
+        timing.sample(430_000);
+    }
+    assert_eq!(timing.lead(), MIN_LEAD_NS);
+    // At 120 Hz a commit 3 ms before refresh can now catch this frame.
+    let cutoff = timing.deadline(PERIOD_120).unwrap();
+    assert!(cutoff > 2 * PERIOD_120 - 3_000_000);
+}
+
+#[test]
+fn sustained_load_keeps_the_next_frame_ready_at_multiple_refresh_rates() {
+    for refresh in [60_000, 120_000, 240_000] {
+        let mut timing = Timing::new(refresh);
+        let period = timing.period;
+        let demand = period / 2;
+        for frame in 1..=160 {
+            let anchor = frame * period;
+            timing.observe(anchor, false);
+            let deadline = timing.deadline(anchor).unwrap();
+            let ready = deadline + demand;
+            if frame > 1 {
+                assert!(ready + MARGIN_NS <= anchor + period);
+            }
+            timing.wake(deadline);
+            timing.woke(deadline);
+            timing.compose_done(deadline + demand / 2);
+            timing.gpu_done(ready);
+            timing.flip_landed(timing.next_vblank(ready));
+        }
+    }
+}
+
+#[test]
+fn repeated_gpu_bursts_keep_their_margin_across_window_wraps() {
+    let mut timing = Timing::new(120_000);
+    for _ in 0..8 {
+        timing.sample(4_000_000);
+        for _ in 0..23 {
+            timing.sample(430_000);
+        }
+        timing.sample(4_000_000);
+        for _ in 0..23 {
+            timing.sample(430_000);
+            assert!(timing.lead() >= 4_000_000 + MARGIN_NS);
+        }
+    }
+}
+
+#[test]
+fn late_flip_without_a_long_fence_still_raises_the_next_lead() {
+    let mut timing = Timing::new(120_000);
+    timing.observe(PERIOD_120, false);
+    let deadline = timing.deadline(PERIOD_120).unwrap();
+    timing.wake(deadline);
+    timing.woke(deadline);
+    timing.frame_done(deadline + 100_000);
+    let before = timing.lead();
+    timing.flip_landed(3 * PERIOD_120);
+    assert!(timing.lead() >= before + MISS_BUMP_NS);
+}
+
 #[test]
 fn lead_stays_bounded_and_decays() {
     let mut timing = Timing::new(120_000);
