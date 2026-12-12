@@ -1,4 +1,4 @@
-use super::{*, virtual_fs::is_virtual_fs_in};
+use super::{virtual_fs::is_virtual_fs_in, *};
 use std::os::unix::fs::symlink;
 use stilra_os::file_tree::Stage;
 
@@ -32,6 +32,7 @@ fn gvfsd_fuse_mount_is_visible_and_classified_as_phone() {
         removable: true,
         ..system.clone()
     };
+
     let mut usb_only = usb;
     usb_only.points = vec![PathBuf::from("/run/media/me/USB")];
     assert_eq!(usb_only.kind_in(Some(runtime)), DeviceKind::Usb);
@@ -90,14 +91,26 @@ fn virtual_fs_recognizes_plain_fuse_and_fuseblk_but_not_nested_native_mounts() {
         23 22 8:2 / /fuse-fixture/native rw - ext4 /dev/sda2 rw\n\
         24 21 8:3 / /fuseblk-fixture rw - fuseblk /dev/sda3 rw\n";
 
-    assert!(is_virtual_fs_in(Path::new("/fuse-fixture/file"), mounts, None));
-    assert!(is_virtual_fs_in(Path::new("/fuseblk-fixture/file"), mounts, None));
+    assert!(is_virtual_fs_in(
+        Path::new("/fuse-fixture/file"),
+        mounts,
+        None
+    ));
+    assert!(is_virtual_fs_in(
+        Path::new("/fuseblk-fixture/file"),
+        mounts,
+        None
+    ));
     assert!(!is_virtual_fs_in(
         Path::new("/fuse-fixture/native/file"),
         mounts,
         None,
     ));
-    assert!(!is_virtual_fs_in(Path::new("/fuse-fixture-other/file"), mounts, None));
+    assert!(!is_virtual_fs_in(
+        Path::new("/fuse-fixture-other/file"),
+        mounts,
+        None
+    ));
 }
 
 #[test]

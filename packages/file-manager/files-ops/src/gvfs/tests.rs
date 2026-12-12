@@ -221,7 +221,12 @@ fn phone_uri_fields_and_empty_metadata_do_not_imply_mount() {
         ("mtp://pixel/", GvfsDeviceType::Mtp),
         ("afc://phone/", GvfsDeviceType::Afc),
     ] {
-        for field in ["URI:", "Activation URI:", "activation_root=", "default_location="] {
+        for field in [
+            "URI:",
+            "Activation URI:",
+            "activation_root=",
+            "default_location=",
+        ] {
             let sample = format!("Volume(0): Phone\n  {field}{uri}\n  Name: \n  URI: \n  Path: \n");
             let devices = parse_gio_mount_li(&sample);
             assert_eq!(devices.len(), 1);
