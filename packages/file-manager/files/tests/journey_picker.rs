@@ -232,6 +232,8 @@ fn picker_save_focus() {
         journey.text("empty");
         journey.key("Return");
         files_a::listed(journey, app, &f.empty, 0);
+        files_a::settle(journey);
+        journey.shot("save-name");
         journey.key("Return");
         files_a::picked(journey, app, &[bytes(&f.empty.join("report"))]);
     });
@@ -250,6 +252,8 @@ fn picker_replace() {
         let confirm = journey.until_frame("the replace confirmation", |f| {
             frame::max_difference(&before, f, area) > 40
         });
+        files_a::settle(journey);
+        journey.shot("save-replace");
         // The shared modal (432x148, centred) trails Cancel (88) then the primary Replace (124).
         let (accept, cancel) = ((cx + 130, cy + 34), (cx + 16, cy + 34));
 
