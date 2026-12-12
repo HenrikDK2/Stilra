@@ -26,7 +26,7 @@ use std::time::UNIX_EPOCH;
 const NIXOS_FONT_CONFIG: &str = "/etc/fonts/conf.d/00-nixos-cache.conf";
 
 /// Cache file below the cache home; bump the version when the format changes.
-const CACHE_FILE: &str = "stilra/font-index-v2";
+const CACHE_FILE: &str = "stilra/font-index-v3";
 
 /// Font roots of the NixOS system and default profiles.
 const SYSTEM_PROFILE_ROOTS: [&str; 3] = [
@@ -91,7 +91,15 @@ impl FontIndex {
             return Some(font.clone());
         }
 
-        let font = Font::parse(fs::read(path).ok()?)?;
+        let font = if self
+            .records
+            .get(path)
+            .is_some_and(|record| record.family == "Noto Color Emoji")
+        {
+            Font::load_color(path)?
+        } else {
+            Font::parse(fs::read(path).ok()?)?
+        };
         loaded.insert(path.to_path_buf(), font.clone());
 
         Some(font)
@@ -279,7 +287,7 @@ fn file_stamp(meta: &fs::Metadata) -> String {
     format!("{}-{modified}", meta.len())
 }
 
-/// Names of a TrueType-outline font file, or `None` for other files.
+/// Names of a TrueType outline or color bitmap font, or `None` for other files.
 fn read_record(path: &Path, stamp: String, length: u64) -> Option<Record> {
     let mut file = fs::File::open(path).ok()?;
     let mut header = [0; TABLE_RECORDS_START];
@@ -295,10 +303,10 @@ fn read_record(path: &Path, stamp: String, length: u64) -> Option<Record> {
     file.read_exact(&mut directory[TABLE_RECORDS_START..])
         .ok()?;
 
-    let outlines = table_range(&directory, b"glyf")?;
+    let glyphs = table_range(&directory, b"glyf").or_else(|| table_range(&directory, b"CBDT"))?;
     let names = table_range(&directory, b"name")?;
 
-    if outlines.end as u64 > length || names.end as u64 > length {
+    if glyphs.end as u64 > length || names.end as u64 > length {
         return None;
     }
 

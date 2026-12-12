@@ -1,3 +1,4 @@
+use stilra_font::text_units;
 use stilra_scale::Scale;
 
 use super::{Label, Style, cache::Lru, shaper::Shaper};
@@ -13,13 +14,27 @@ pub(super) fn line_end(
     style: Style,
     limit: i32,
 ) -> usize {
+    // Wrapping must make progress even when the first unit is too wide.
+    match fitting_end(shaper, ends, text, style, limit) {
+        0 => text_units(text).next().map_or(0, |(_, first)| first.len()),
+        end => end,
+    }
+}
+
+fn fitting_end(
+    shaper: &mut Shaper,
+    ends: &mut Lru<(Style, i32), usize>,
+    text: &str,
+    style: Style,
+    limit: i32,
+) -> usize {
     *ends.get_or_insert_with((style, limit), text, || {
         let mut boundaries = [0; MAX_LINE_CHARS + 1];
         let mut count = 0;
 
-        for (start, ch) in text.char_indices().take(MAX_LINE_CHARS) {
+        for (start, unit) in text_units(text).take(MAX_LINE_CHARS) {
             count += 1;
-            boundaries[count] = start + ch.len_utf8();
+            boundaries[count] = start + unit.len();
         }
 
         // A label is its rounded-up advance plus a one pixel margin per side.
@@ -30,7 +45,7 @@ pub(super) fn line_end(
             })
             .unwrap_or(count);
 
-        boundaries[first_wide.max(usize::from(count > 0))]
+        boundaries[first_wide]
     })
 }
 
@@ -42,7 +57,7 @@ pub(super) fn fit_label(
     style: Style,
     (limit, scale): (i32, Scale),
 ) -> Option<Label> {
-    let end = line_end(shaper, ends, text, style, limit);
+    let end = fitting_end(shaper, ends, text, style, limit);
 
     if end == text.len() {
         return shaper.shape(text, style);
@@ -50,7 +65,7 @@ pub(super) fn fit_label(
 
     let ellipsis = shaper.shape(ELLIPSIS, style)?.width();
     let ellipsis = scale.physical(scale.logical_ceil(ellipsis));
-    let end = line_end(shaper, ends, &text[..end], style, limit - ellipsis);
+    let end = fitting_end(shaper, ends, &text[..end], style, limit - ellipsis);
     let cut = format!("{}{ELLIPSIS}", &text[..end]);
 
     shaper.shape(&cut, style)

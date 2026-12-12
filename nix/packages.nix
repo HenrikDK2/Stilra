@@ -128,13 +128,15 @@ let
     '';
   };
 
+  panelFonts = "${pkgs.inter}/share:${pkgs.noto-fonts-color-emoji}/share";
+
   panel = component {
     pname = "panel";
     crates = [ "panel" ];
     # The default icon theme is installed, not part of the source tree.
     postInstall = ''
       wrapProgram $out/bin/panel \
-        --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share \
+        --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share:${panelFonts} \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.squashfs-tools pkgs.dwarfs ]}
     '';
   };
@@ -220,7 +222,7 @@ let
     postInstall = ''
       wrapProgram $out/bin/stilra-notify \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.dbus pkgs.pulseaudio ]} \
-        --suffix XDG_DATA_DIRS : ${pkgs.sound-theme-freedesktop}/share
+        --suffix XDG_DATA_DIRS : ${pkgs.sound-theme-freedesktop}/share:${panelFonts}
     '';
   };
 

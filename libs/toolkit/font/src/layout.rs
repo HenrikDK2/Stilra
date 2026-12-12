@@ -1,4 +1,4 @@
-use crate::Font;
+use crate::{Font, emoji, text_units};
 
 /// Largest supported pixel size.
 const MAX_PX: f32 = 1024.;
@@ -62,6 +62,11 @@ impl<'a> Face<'a> {
         })
     }
 
+    /// Whether this face supplies embedded color glyphs.
+    pub fn is_color(&self) -> bool {
+        self.font.color.is_some()
+    }
+
     /// Pixels per font design unit.
     #[inline]
     pub(crate) fn scale(&self) -> f32 {
@@ -89,12 +94,14 @@ pub struct Line {
 /// Horizontal single-line text layout over a primary face and its fallbacks.
 pub struct Layout<'a> {
     faces: Vec<Face<'a>>,
+    color: Option<usize>,
 }
 
 impl<'a> Layout<'a> {
     /// Ordered primary and fallback faces.
     pub fn new(faces: Vec<Face<'a>>) -> Option<Self> {
-        (!faces.is_empty()).then_some(Self { faces })
+        let color = faces.iter().position(|face| face.font.color.is_some());
+        (!faces.is_empty()).then_some(Self { faces, color })
     }
 
     pub fn face(&self, index: usize) -> Option<&Face<'a>> {
@@ -111,6 +118,23 @@ impl<'a> Layout<'a> {
             .unwrap_or((0, 0))
     }
 
+    fn color_unit(&self, text: &str, first: char) -> Option<(usize, usize)> {
+        let index = self.color?;
+        if !emoji::emoji_candidate(first)
+            && !text[first.len_utf8()..].starts_with(['\u{fe0f}', '\u{20e3}'])
+        {
+            return None;
+        }
+        self.faces[index].font.glyph(first)?;
+        let len = emoji::unit_len(text, first);
+        if text[first.len_utf8()..].starts_with('\u{fe0e}')
+            || (len == first.len_utf8() && first < '\u{1f000}' && self.find_glyph(first).0 != index)
+        {
+            return None;
+        }
+        Some((index, len))
+    }
+
     /// Shape the first line of `text` with the library, emitting one glyph per character.
     fn shape(&self, text: &str, mut emit: impl FnMut(Glyph)) -> f32 {
         let text = text.split('\n').next().unwrap_or("");
@@ -119,12 +143,17 @@ impl<'a> Layout<'a> {
 
         while start < text.len() {
             let first = text[start..].chars().next().unwrap();
+            if let Some((index, len)) = self.color_unit(&text[start..], first) {
+                width += self.shape_run(index, &text[start..start + len], width, &mut emit);
+                start += len;
+                continue;
+            }
             let (index, _) = self.find_glyph(first);
             // A run keeps one face and one script, as the shaping library expects.
             let mut script = None;
             let end = text[start..]
                 .char_indices()
-                .find(|&(_, ch)| {
+                .find(|&(at, ch)| {
                     let own = harfrust::unicode::script(ch as u32);
                     let weak = [
                         harfrust::Script::COMMON,
@@ -133,6 +162,7 @@ impl<'a> Layout<'a> {
                     ]
                     .contains(&own);
                     let split = self.find_glyph(ch).0 != index
+                        || (at != 0 && self.color_unit(&text[start + at..], ch).is_some())
                         || (!weak && script.is_some_and(|s| s != own));
                     script = script.or((!weak).then_some(own));
                     split
@@ -158,17 +188,26 @@ impl<'a> Layout<'a> {
         buffer.guess_segment_properties();
         buffer.set_direction(harfrust::Direction::LeftToRight);
 
-        let options = harfrust::ShapeOptions::new().features(&face.features);
+        let color = face.font.color.is_some();
+        let options = if color {
+            harfrust::ShapeOptions::new()
+        } else {
+            harfrust::ShapeOptions::new().features(&face.features)
+        };
         let ok = harfrust::shape(&shaper, &mut buffer, options).is_ok();
         let (infos, positions) = (buffer.glyph_infos(), buffer.glyph_positions());
         let mut width = 0.;
 
-        if ok && infos.len() == run.chars().count() {
+        let count = run.chars().count();
+        if ok && (infos.len() == count || (color && infos.len() < count)) {
             for (info, position) in infos.iter().zip(positions) {
                 let step = scale * position.x_advance as f32;
                 // The glyph itself; kerning moves the next pen position.
-                let advance =
-                    scale * shaper.glyph_h_advance(harfrust::GlyphId::new(info.glyph_id)) as f32;
+                let advance = if color {
+                    step
+                } else {
+                    scale * shaper.glyph_h_advance(harfrust::GlyphId::new(info.glyph_id)) as f32
+                };
                 emit(Glyph {
                     face: index,
                     id: info.glyph_id as u16,
@@ -176,6 +215,16 @@ impl<'a> Layout<'a> {
                     advance,
                 });
                 width += step;
+            }
+
+            // Keep the scalar-to-glyph indexing contract for wraps and selection.
+            for _ in infos.len()..count {
+                emit(Glyph {
+                    face: index,
+                    id: 0,
+                    x: origin + width,
+                    advance: 0.,
+                });
             }
 
             return width;
@@ -228,11 +277,9 @@ impl<'a> Layout<'a> {
 
         // Glyph ends bound the candidates; shaping the candidate settles kerning
         // against the ellipsis.
-        let ends: Vec<usize> = text
-            .char_indices()
-            .zip(self.line(text).glyphs)
-            .filter(|(_, glyph)| glyph.x + glyph.advance + ellipsis.advance <= width)
-            .map(|((index, ch), _)| index + ch.len_utf8())
+        let ends: Vec<usize> = units_with_glyphs(text, self.line(text))
+            .filter(|(_, _, glyph)| glyph.x + glyph.advance + ellipsis.advance <= width)
+            .map(|(index, unit, _)| index + unit.len())
             .collect();
         let mut end = 0;
 
@@ -279,8 +326,8 @@ impl<'a> Layout<'a> {
 
                 if cut == 0 {
                     // Not even one character fits: drop it and emit an empty line.
-                    let first = rest.chars().next().unwrap();
-                    rest = &rest[first.len_utf8()..];
+                    let (_, first) = text_units(rest).next().unwrap();
+                    rest = &rest[first.len()..];
                     result.push(String::new());
                 } else {
                     result.push(rest[..cut].trim_end().to_owned());
@@ -297,6 +344,12 @@ impl<'a> Layout<'a> {
     }
 }
 
+fn units_with_glyphs(text: &str, line: Line) -> impl Iterator<Item = (usize, &str, Glyph)> {
+    let mut glyphs = line.glyphs.into_iter();
+    text_units(text)
+        .map_while(move |(start, unit)| Some((start, unit, glyphs.nth(unit.chars().count() - 1)?)))
+}
+
 /// Byte index to break an overflowing line at.
 ///
 /// Prefers the last whitespace seen up to the first overflowing glyph, and
@@ -305,8 +358,8 @@ fn break_index(text: &str, line: Line, width: f32) -> usize {
     let mut fit_end = 0;
     let mut word_break = None;
 
-    for ((index, ch), glyph) in text.char_indices().zip(line.glyphs) {
-        if ch.is_whitespace() && index > 0 {
+    for (index, unit, glyph) in units_with_glyphs(text, line) {
+        if unit.starts_with(char::is_whitespace) && index > 0 {
             word_break = Some(index)
         }
 
@@ -314,7 +367,7 @@ fn break_index(text: &str, line: Line, width: f32) -> usize {
             break;
         }
 
-        fit_end = index + ch.len_utf8();
+        fit_end = index + unit.len();
     }
 
     word_break.unwrap_or(fit_end)

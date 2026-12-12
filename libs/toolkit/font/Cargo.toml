@@ -7,6 +7,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-image.workspace = true
 stilra-os = { workspace = true }
 stilra-raster = { workspace = true }
 harfrust = { version = "=0.16.2", default-features = false, features = ["std"] }

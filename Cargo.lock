@@ -818,6 +818,7 @@ name = "stilra-font"
 version = "0.1.0"
 dependencies = [
  "harfrust",
+ "stilra-image",
  "stilra-os",
  "stilra-raster",
  "stilra-test",

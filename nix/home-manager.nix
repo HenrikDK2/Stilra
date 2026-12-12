@@ -12,7 +12,7 @@ in {
       XCURSOR_SIZE = lib.mkIf (!pointerCursorEnabled) (lib.mkDefault cfg.cursor.size);
       STILRA_SEEK = lib.mkIf (!cfg.components.stilra-seek) "off";
     };
-    home.packages = [ stilraPackages.compositor stilraPackages.stilra-profile pkgs.inter ]
+    home.packages = [ stilraPackages.compositor stilraPackages.stilra-profile pkgs.inter pkgs.noto-fonts-color-emoji ]
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (_: enabled: enabled) cfg.components);
     xdg.configFile."xdg-desktop-portal/wm-portals.conf" = lib.mkIf (cfg.components.portal || cfg.components.files) {

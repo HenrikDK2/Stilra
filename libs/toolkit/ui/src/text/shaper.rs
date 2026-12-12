@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use stilra_font::{DEFAULT_FONT, DEFAULT_MONO};
 use stilra_font::{Face, Font, FontIndex, GlyphCache, Layout};
-use stilra_raster::Mask;
 
 /// Glyph bitmaps kept across labels.
 const GLYPH_CACHE: usize = 256;
@@ -48,6 +47,7 @@ struct Family {
     /// Scan system fonts when the configured file lacks a glyph; otherwise
     /// discovery only resolves a family name.
     discover_missing: bool,
+    emoji_checked: bool,
 }
 
 impl Family {
@@ -67,13 +67,33 @@ impl Family {
             fonts,
             fallbacks: Fallbacks::Missing,
             discover_missing: true,
+            emoji_checked: false,
+        }
+    }
+
+    fn refresh(&mut self, text: &str, index: &mut Option<FontIndex>) {
+        self.refresh_text(text, index);
+        if self.fallbacks == Fallbacks::Loaded
+            && !self.emoji_checked
+            && text.chars().any(stilra_font::emoji_candidate)
+        {
+            self.emoji_checked = true;
+            if let Some(font) = index
+                .as_ref()
+                .and_then(|index| index.load("Noto Color Emoji", "Regular"))
+            {
+                self.fonts.push(font);
+            }
         }
     }
 
     /// Loads fallback faces for `text`. A family without any face has nothing to draw
     /// with yet and scans on the spot; one that only lacks a glyph keeps its faces and
     /// waits for the worker instead of stalling the caller.
-    fn refresh(&mut self, text: &str, index: &mut Option<FontIndex>) {
+    fn refresh_text(&mut self, text: &str, index: &mut Option<FontIndex>) {
+        if self.fallbacks == Fallbacks::Loaded {
+            return;
+        }
         let covered = text
             .chars()
             .all(|ch| self.fonts.iter().any(|font| font.glyph(ch).is_some()));
@@ -84,7 +104,7 @@ impl Family {
             self.fonts.is_empty()
         };
 
-        if self.fallbacks == Fallbacks::Loaded || !needs_discovery {
+        if !needs_discovery {
             return;
         }
 
@@ -305,37 +325,31 @@ impl Shaper {
         let fonts = self.families.for_text(text, style);
         let layout = layout(fonts, style)?;
         let line = layout.line(text);
-        let advance = (line.width.ceil() as usize).min(MAX_MASK_WIDTH);
-        let width = advance + 2;
-        let height = (style.px * 2) as usize;
-        let mut mask = Mask::new(width, height);
+        let mut label = Label::new(line.width, style.px);
 
         for glyph in line.glyphs {
             let face = layout.face(glyph.face)?;
             let quarter = (glyph.x * 4.).round() as i32;
 
-            if quarter.div_euclid(4) > width as i32 {
+            if quarter.div_euclid(4) > label.width() {
                 break;
             }
 
             let phase = quarter.rem_euclid(4) as u8;
-            let bitmap = self.glyphs.get(face, glyph.id, phase, false)?;
-            let left = 1 + quarter.div_euclid(4) + bitmap.left;
-            let top = style.px + bitmap.top;
-
-            blend_glyph(&mut mask, &bitmap.mask, left, top);
+            if glyph.advance == 0. && face.is_color() {
+                continue;
+            }
+            let bitmap = match self.glyphs.get(face, glyph.id, phase, false) {
+                Some(bitmap) => bitmap,
+                None if face.is_color() => self.glyphs.get(layout.face(0)?, 0, phase, false)?,
+                None => return None,
+            };
+            label.add_glyph(bitmap, quarter.div_euclid(4));
         }
 
-        Some(Label {
-            mask,
-            px: style.px,
-            advance: advance as i32,
-        })
+        Some(label)
     }
 }
-
-/// Widest label mask in pixels: a pasted megabyte must not allocate a megabyte-wide row set.
-const MAX_MASK_WIDTH: usize = 16_384;
 
 /// Longest text one label shapes; the rest lies far beyond the widest mask.
 const MAX_SHAPED_BYTES: usize = 4096;
@@ -359,26 +373,4 @@ fn layout(fonts: &[Font], style: Style) -> Option<Layout<'_>> {
         .collect();
 
     Layout::new(faces)
-}
-
-/// Adds glyph coverage into `mask` with its top-left corner at `(left, top)`.
-fn blend_glyph(mask: &mut Mask, glyph: &Mask, left: i32, top: i32) {
-    for row in 0..glyph.height {
-        let y = top + row as i32;
-
-        if !(0..mask.height as i32).contains(&y) {
-            continue;
-        }
-
-        for column in 0..glyph.width {
-            let x = left + column as i32;
-
-            if (0..mask.width as i32).contains(&x) {
-                let source = glyph.pixels[row * glyph.width + column];
-                let target = &mut mask.pixels[y as usize * mask.width + x as usize];
-
-                *target = target.saturating_add(source);
-            }
-        }
-    }
 }

@@ -20,6 +20,8 @@ pub(crate) const SUBPIXEL_STEPS: u8 = 4;
 /// A rasterized glyph coverage mask and its position relative to the pen.
 pub struct Bitmap {
     pub mask: Mask,
+    /// Premultiplied ARGB for embedded color glyphs, shared with shaped labels.
+    pub color: Option<std::sync::Arc<stilra_image::thumbnail::Tile>>,
     pub left: i32,
     pub top: i32,
 }
@@ -52,6 +54,10 @@ impl Bounds {
 impl Face<'_> {
     /// Offset is in quarters of a pixel. Place the bitmap at the rounded baseline.
     pub fn raster(&self, id: u16, quarter: u8, darken: bool) -> Option<Bitmap> {
+        if let Some(source) = &self.font.color {
+            return source.raster(self, id);
+        }
+
         let mut budget = OUTLINE_GLYPH_BUDGET;
         let mut outline = self.font.outline(id, &self.coords, 0, &mut budget)?;
         let scale = self.scale();
@@ -71,6 +77,7 @@ impl Face<'_> {
         if outline.points.is_empty() {
             return Some(Bitmap {
                 mask: Mask::default(),
+                color: None,
                 left: 0,
                 top: 0,
             });
@@ -110,6 +117,7 @@ impl Face<'_> {
 
         Some(Bitmap {
             mask,
+            color: None,
             left: left as i32,
             top: top as i32,
         })

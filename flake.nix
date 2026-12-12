@@ -81,9 +81,9 @@
         STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
         JOURNEY_FONTS = "${pkgs.symlinkJoin {
           name = "stilra-journey-fonts";
-          paths = [ pkgs.inter pkgs.noto-fonts ];
+          paths = [ pkgs.inter pkgs.noto-fonts pkgs.noto-fonts-color-emoji ];
         }}/share/fonts";
-        FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.inter pkgs.noto-fonts ]; };
+        FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.inter pkgs.noto-fonts pkgs.noto-fonts-color-emoji ]; };
         XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";
         WM_APPS_MESA = "${pkgs.mesa}";
         # `stilra-tables`: sources of the checked-in keysym and filename-fold tables. The UCD

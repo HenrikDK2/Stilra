@@ -1,6 +1,8 @@
 //! Panel font discovery, OpenType outlines and horizontal text layout.
 mod bitmap;
+mod color;
 mod discovery;
+mod emoji;
 mod glyph_cache;
 mod gvar;
 mod layout;
@@ -10,8 +12,10 @@ mod variation;
 
 pub use bitmap::Bitmap;
 pub use discovery::FontIndex;
+pub use emoji::{emoji_candidate, text_units};
 pub use glyph_cache::GlyphCache;
 pub use layout::{Face, Glyph, Layout, Line};
+pub use stilra_image::thumbnail::Tile as ColorTile;
 
 /// Body font family used when the config names none.
 pub const DEFAULT_FONT: &str = "Inter";
@@ -52,7 +56,7 @@ const HHEA_NUMBER_OF_H_METRICS: usize = 34;
 /// Byte offset of `numGlyphs` in the `maxp` table.
 const MAXP_NUM_GLYPHS: usize = 4;
 
-/// A parsed TrueType-outline font sharing its file bytes.
+/// A parsed TrueType outline or OpenType color bitmap font sharing its file bytes.
 #[derive(Clone)]
 pub struct Font {
     data: Arc<[u8]>,
@@ -64,6 +68,7 @@ pub struct Font {
     count: u16,
     /// The same bytes in the shaping library, at the default weight.
     shaper: harfrust::Font,
+    color: Option<color::Source>,
 }
 
 /// Font file bytes shared with the shaping library.
@@ -94,8 +99,13 @@ impl Font {
         let metrics = table(&data, b"hhea")?.u16(HHEA_NUMBER_OF_H_METRICS)?;
         let count = table(&data, b"maxp")?.u16(MAXP_NUM_GLYPHS)?;
 
-        table(&data, b"glyf")?;
-        table(&data, b"loca")?;
+        let color = if table(&data, b"CBLC").is_some() && table(&data, b"CBDT").is_some() {
+            Some(color::Source::Embedded)
+        } else {
+            table(&data, b"glyf")?;
+            table(&data, b"loca")?;
+            None
+        };
         table(&data, b"hmtx")?;
 
         let valid = units > 0 && metrics > 0 && metrics <= count;
@@ -106,6 +116,7 @@ impl Font {
         valid.then_some(Self {
             data,
             shaper,
+            color,
             cmap,
             units,
             count,

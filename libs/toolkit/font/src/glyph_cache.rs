@@ -44,6 +44,12 @@ pub struct GlyphCache {
     clock: u64,
 }
 
+impl Bitmap {
+    fn bytes(&self) -> usize {
+        self.mask.pixels.capacity() + self.color.as_ref().map_or(0, |tile| tile.bytes())
+    }
+}
+
 impl GlyphCache {
     /// Bytes reserved for cached coverage masks.
     pub fn retained_bytes(&self) -> usize {
@@ -70,7 +76,11 @@ impl GlyphCache {
             id,
             px_bits: face.px.to_bits(),
             weight: face.weight,
-            quarter: quarter % SUBPIXEL_STEPS,
+            quarter: if face.font.color.is_some() {
+                0
+            } else {
+                quarter % SUBPIXEL_STEPS
+            },
             darken,
         };
 
@@ -80,7 +90,7 @@ impl GlyphCache {
             Some(&slot) => slot as usize,
             None => {
                 let bitmap = face.raster(id, quarter, darken)?;
-                let size = bitmap.mask.pixels.capacity();
+                let size = bitmap.bytes();
 
                 while !self.entries.is_empty()
                     && (self.entries.len() >= self.capacity || self.bytes + size > BYTE_BUDGET)
@@ -116,7 +126,7 @@ impl GlyphCache {
 
         let entry = self.entries.swap_remove(oldest);
         self.index.remove(&entry.key);
-        self.bytes -= entry.bitmap.mask.pixels.capacity();
+        self.bytes -= entry.bitmap.bytes();
 
         if let Some(moved) = self.entries.get(oldest) {
             self.index.insert(moved.key, oldest as u32);
