@@ -114,8 +114,8 @@ pub const SYS_EDGES: &[(&str, &[&str])] = &[
     ("stilra-sys-vulkan", &["stilra-sys"]),
 ];
 
-pub struct Graph {
-    pub packages: BTreeMap<String, Package>,
+pub struct Graph<'a> {
+    pub packages: BTreeMap<String, &'a Package>,
     pub groups: BTreeMap<String, String>,
     layers: BTreeMap<String, usize>,
 }
@@ -153,12 +153,12 @@ fn layer_of(relative: &std::path::Path) -> Result<usize> {
     }
 }
 
-impl Graph {
-    pub fn new(list: Vec<Package>) -> Result<Graph> {
+impl<'a> Graph<'a> {
+    pub fn new(list: &'a [Package]) -> Result<Self> {
         let mut groups = BTreeMap::new();
         let mut layers = BTreeMap::new();
 
-        for package in &list {
+        for package in list {
             let relative = repo::relative(&package.manifest)
                 .ok_or_else(|| format!("invalid package path: {}", package.manifest.display()))?;
             groups.insert(package.name.clone(), group_of(relative)?);
@@ -166,7 +166,7 @@ impl Graph {
         }
 
         let packages = list
-            .into_iter()
+            .iter()
             .map(|package| (package.name.clone(), package))
             .collect();
 
@@ -318,7 +318,7 @@ fn check(args: &[String]) -> Result<()> {
         _ => return Err("usage: check-crates [--references FILE]".to_string()),
     };
 
-    let found = verify()?;
+    let found = verify(&cargo::packages()?)?;
 
     if let Some(path) = references {
         let object = found
@@ -337,15 +337,15 @@ fn check(args: &[String]) -> Result<()> {
 }
 
 /// Include file -> crates that read it, from every workspace source; problems are dropped.
-pub fn references(list: Vec<Package>) -> Result<BTreeMap<String, Vec<String>>> {
+pub fn references(list: &[Package]) -> Result<BTreeMap<String, Vec<String>>> {
     let graph = Graph::new(list)?;
 
     Ok(crates_scan::scan(&graph, &mut Vec::new()))
 }
 
 /// Check the graph and print the summary. Returns the include references.
-pub fn verify() -> Result<BTreeMap<String, Vec<String>>> {
-    let graph = Graph::new(cargo::packages()?)?;
+pub fn verify(list: &[Package]) -> Result<BTreeMap<String, Vec<String>>> {
+    let graph = Graph::new(list)?;
     let mut problems = graph.dependency_problems();
     let found = crates_scan::scan(&graph, &mut problems);
 

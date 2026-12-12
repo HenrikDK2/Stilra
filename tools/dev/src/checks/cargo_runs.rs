@@ -1,6 +1,6 @@
 //! Scoped `cargo clippy` and per-package `cargo check`.
 
-use super::scope::{affected_set, branch_changes};
+use super::scope::{affected_members, affected_set, branch_changes};
 use crate::common::cargo::{self, Package};
 use crate::common::{Result, process};
 use std::collections::BTreeSet;
@@ -100,14 +100,18 @@ pub fn run_packages(args: &[String]) -> ExitCode {
 }
 
 fn packages(scoped: bool) -> Result<()> {
-    let mut names: Vec<String> = cargo::packages()?
+    let members = cargo::packages()?;
+    let mut names: Vec<String> = members
         .iter()
         .filter(|package| checked(package))
         .map(|package| package.name.clone())
         .collect();
     names.sort();
 
-    if scoped && let Some(affected) = affected_set(branch_changes().as_ref()) {
+    if scoped
+        && let Some(affected) =
+            branch_changes().and_then(|files| affected_members(&files, &members))
+    {
         names.retain(|name| affected.contains(name));
         println!("Package checks scoped to {} affected crates", names.len());
     }

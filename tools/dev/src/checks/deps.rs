@@ -176,9 +176,8 @@ fn read_toml(path: &str) -> Result<Value> {
     toml::parse(&text).map_err(|e| format!("{path}: {e}"))
 }
 
-pub fn check() -> Result<()> {
-    let packages = cargo::packages()?;
-    let bad = violations(&packages);
+pub fn check(packages: &[Package]) -> Result<()> {
+    let bad = violations(packages);
 
     if !bad.is_empty() {
         return Err(format!(
@@ -201,7 +200,7 @@ pub fn check() -> Result<()> {
 }
 
 pub fn run(_args: &[String]) -> ExitCode {
-    finish(check())
+    finish(cargo::packages().and_then(|packages| check(&packages)))
 }
 
 #[cfg(test)]

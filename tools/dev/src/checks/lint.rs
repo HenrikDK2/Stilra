@@ -1,9 +1,9 @@
 //! `lint lint|preflight|docs`: every repository rule in one run, all failures reported together.
 
 use super::cargo_runs::clippy;
-use super::crates;
 use super::rustfmt::run_format;
 use super::scope::{Changes, Directories, affected_crates, changed_files, directories};
+use super::{crates, deps};
 use crate::common::cargo::{self, Package};
 use crate::common::{Result, git, repo};
 use std::process::{Command, ExitCode};
@@ -105,8 +105,8 @@ fn preflight(mode: &str, rules: &mut Rules) {
         rules.tool(name, &[command]);
     }
 
-    if packages.is_some() {
-        rules.tool("dependency policy", &["check-deps"]);
+    if let Some(packages) = &packages {
+        rules.run("dependency policy", || deps::check(packages));
     }
 
     rules.tool("python style", &["check-python"]);
@@ -120,7 +120,7 @@ fn preflight(mode: &str, rules: &mut Rules) {
 
     let references = packages
         .as_ref()
-        .and_then(|_| rules.run("crate graph", crates::verify));
+        .and_then(|packages| rules.run("crate graph", || crates::verify(packages)));
 
     if mode != "docs" {
         rules.run("shaders", || run_child("./scripts/checks/shaders", &[]));

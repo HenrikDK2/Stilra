@@ -175,10 +175,13 @@ pub fn affected_crates(
 pub fn affected_set(changes: Option<&Changes>) -> Option<BTreeSet<String>> {
     let changes = changes?;
     let packages = cargo::packages().ok()?;
-    let directories = directories(&packages);
-    let references = crates::references(cargo::packages().ok()?).ok()?;
+    affected_members(changes, &packages)
+}
 
-    affected_crates(changes, &packages, &directories, &references)
+pub fn affected_members(changes: &Changes, packages: &[Package]) -> Option<BTreeSet<String>> {
+    let references = crates::references(packages).ok()?;
+
+    affected_crates(changes, packages, &directories(packages), &references)
 }
 
 /// `scope changes` prints the branch's paths NUL-separated; `scope affected` prints the affected
