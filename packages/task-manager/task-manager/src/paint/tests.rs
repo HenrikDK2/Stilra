@@ -52,3 +52,67 @@ fn card_readings_keep_their_units_at_intermediate_widths() {
         }
     }
 }
+
+#[test]
+fn logical_processor_heading_clears_the_pinned_toolbar_at_the_scroll_limit() {
+    use crate::metrics::DetailPoint;
+    use std::sync::Arc;
+    use stilra_ui::{Shapes, Widgets};
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let theme = Theme::default();
+    let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+    for size in [Size::new(1276, 796), DEFAULT_SIZE] {
+        let mut app = App::new(size);
+        let sample = Arc::new(DetailPoint {
+            cores: (0..3).map(|id| (id, Some(12.))).collect(),
+            ..Default::default()
+        });
+        app.snapshot.detail.current = sample.clone();
+        app.snapshot.detail.history.push(sample);
+        app.switch(Hit::Performance);
+        app.performance.offset = app.charts().max_scroll;
+        let charts = app.charts();
+        let strip = Rect::new(charts.viewport.x, charts.viewport.y, 180, 36);
+        for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
+            let frame = strip.scaled(scale);
+            let mut pixels = vec![0; (frame.width * frame.height) as usize];
+            widgets.draw(&mut pixels, strip, scale, |brush| {
+                performance::paint(brush, &mut app)
+            });
+            let ink: Vec<_> = pixels
+                .chunks_exact(frame.width as usize)
+                .enumerate()
+                .filter_map(|(y, row)| {
+                    row.iter()
+                        .any(|pixel| pixel & 255 > 140)
+                        .then_some(y as i32)
+                })
+                .collect();
+            assert!(
+                ink.len() as i32 >= scale.physical(11),
+                "{size:?} {scale:?}: {ink:?}"
+            );
+            assert!(ink[0] >= scale.physical(8), "{size:?} {scale:?}: {ink:?}");
+            assert!(ink.last().unwrap() < &(frame.height - 2));
+        }
+    }
+}
+
+#[test]
+fn compact_timeline_titles_and_axes_fit_above_the_footer_at_end() {
+    for size in [Size::new(480, 380), Size::new(590, 576)] {
+        let mut app = App::new(size);
+        app.switch(Hit::Performance);
+        app.performance.offset = app.charts().max_scroll;
+        let charts = app.charts();
+        let section = charts.sections.last().unwrap();
+        let first = if size.width == 480 {
+            section.count - section.columns
+        } else {
+            0
+        };
+        assert!(section.cell(first).y >= charts.viewport.y + 8, "{size:?}");
+        assert!(section.cell(section.count - 1).bottom() + 36 <= charts.viewport.bottom());
+    }
+}

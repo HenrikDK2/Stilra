@@ -1,9 +1,12 @@
+mod labels;
 use super::*;
 use crate::{metrics::DetailPoint, performance::series::Series};
+use labels::ink;
 use std::sync::Arc;
 use stilra_ui::widgets::Sparkline;
 
 struct Timeline<'a> {
+    viewport: Rect,
     history: &'a [Arc<DetailPoint>],
     opacity: u8,
     progress: f64,
@@ -15,7 +18,7 @@ struct Timeline<'a> {
 }
 
 impl<'a> Timeline<'a> {
-    fn new(app: &'a App, line: &'a mut Sparkline) -> Self {
+    fn new(app: &'a App, line: &'a mut Sparkline, viewport: Rect) -> Self {
         let view = &app.performance;
         let detail = &app.snapshot.detail;
         let history = view.history(detail);
@@ -38,6 +41,7 @@ impl<'a> Timeline<'a> {
             (127. + 128. * card.min(range)) as u8
         };
         Self {
+            viewport,
             history,
             opacity,
             progress,
@@ -72,12 +76,8 @@ impl<'a> Timeline<'a> {
             brush.separator(Rect::new(area.x, y, area.width, 1));
             if main && i % 2 == 0 {
                 let value = series.format(Some(series.max * (1. - f64::from(i) / 4.)));
-                brush.label_right(
-                    &value,
-                    SMALL,
-                    Rect::new(area.right(), y - 12, 72, 24),
-                    theme.text2,
-                );
+                let label = Rect::new(area.right(), y - 12, 72, 24);
+                brush.label_right(&value, SMALL, label, ink(self.viewport, label, theme.text2));
             }
             if main {
                 let x = area.x + i * (area.width - 1) / steps;
@@ -140,7 +140,7 @@ impl<'a> Timeline<'a> {
             } else {
                 "Unavailable"
             };
-            brush.caption(label, SMALL, area, theme.text2);
+            brush.caption(label, SMALL, area, ink(self.viewport, area, theme.text2));
         }
         if let Some(i) = self.cursor {
             let x = area.x + (x_at(i) * f64::from(area.width)).round() as i32;
@@ -159,70 +159,6 @@ impl<'a> Timeline<'a> {
             self.time_labels(brush, area, true);
         }
     }
-
-    fn time_labels(&self, brush: &mut Brush, area: Rect, main: bool) {
-        let theme = brush.theme;
-        let labels = Rect::new(area.x, area.bottom() + 12, area.width, 24);
-        brush.label_left(&ago(self.seconds), SMALL, labels, theme.text2);
-        brush.label_right("Now", SMALL, labels, theme.text2);
-        if main {
-            for i in 1..4 {
-                if i != 2 && area.width < 480 {
-                    continue;
-                }
-                let tick = Rect::new(
-                    labels.x + labels.width * i / 4 - 48,
-                    labels.y,
-                    96,
-                    labels.height,
-                );
-                brush.caption(
-                    &ago(self.seconds * (4 - i as u64) / 4),
-                    SMALL,
-                    tick,
-                    theme.text2,
-                );
-            }
-        }
-    }
-
-    fn small(
-        &mut self,
-        brush: &mut Brush,
-        cell: Rect,
-        color: Rgba,
-        series: &Series,
-        timeline: bool,
-    ) {
-        let theme = brush.theme;
-        let title = Rect { height: 28, ..cell };
-        let reading = self.reading(series);
-        let width = brush.text.measure(&reading, Style::new(14, 400)) + 12;
-        let name = brush.text.measure(&series.title, BODY);
-        if name + width > title.width {
-            brush.label_left(&series.title, SMALL, title.offset(0, -8), theme.text2);
-            brush.label_right(&reading, SMALL, title.offset(0, 10), theme.text1);
-        } else {
-            brush.label_left(&series.title, BODY, title, theme.text2);
-            brush.label_right(&reading, Style::new(14, 400), title, theme.text1);
-        }
-        let area = Charts::plot(cell);
-        self.draw(brush, area, color, series, false);
-        if timeline {
-            self.time_labels(brush, area, false);
-        }
-    }
-}
-
-fn ago(seconds: u64) -> String {
-    if seconds == 60 {
-        return "60 s ago".into();
-    }
-    match (seconds / 60, seconds % 60) {
-        (0, s) => format!("{s} s ago"),
-        (m, 0) => format!("{m} min ago"),
-        (m, s) => format!("{m}m {s}s ago"),
-    }
 }
 
 pub(super) fn paint(
@@ -237,20 +173,31 @@ pub(super) fn paint(
     brush.painter.set_clip(charts.viewport.intersection(clip));
     let metric = app.performance.metric;
     let color = metric.style(theme).2;
-    let mut time = Timeline::new(app, line);
+    let mut time = Timeline::new(app, line, charts.viewport);
     let heading = charts.hero_title;
-    brush.label_left(&data.main.title, Style::new(16, 400), heading, theme.text1);
+    brush.label_left(
+        &data.main.title,
+        Style::new(16, 400),
+        heading,
+        ink(charts.viewport, heading, theme.text1),
+    );
     brush.label_right(
         &time.reading(&data.main),
         Style::new(18, 400),
         heading,
-        color,
+        ink(charts.viewport, heading, color),
     );
     time.draw(brush, charts.hero, color, &data.main, true);
     for ((name, value), area) in data.facts.iter().zip(charts.facts) {
         let row = Rect { height: 24, ..area };
-        brush.label_left(name, BODY, row, theme.text2);
-        brush.label_left(value, Style::new(18, 400), row.offset(0, 28), theme.text1);
+        let reading = row.offset(0, 28);
+        brush.label_left(name, BODY, row, ink(charts.viewport, row, theme.text2));
+        brush.label_left(
+            value,
+            Style::new(18, 400),
+            reading,
+            ink(charts.viewport, reading, theme.text1),
+        );
     }
     let series = data.graphs.iter().chain(&data.extra).chain(&data.sensors);
     let palette = [
@@ -278,11 +225,15 @@ pub(super) fn paint(
             height: 1,
             ..section.area
         });
-        let title = Rect {
-            height: 80,
-            ..section.area
-        };
-        brush.label_left(section.title, Style::new(16, 400), title, theme.text1);
+        let title = section.heading(charts.viewport);
+        let mut band = charts.viewport;
+        band.height = band.height.min(section.cell(0).y - band.y);
+        brush.label_left(
+            section.title,
+            Style::new(16, 400),
+            title,
+            ink(band, title, theme.text1),
+        );
         for i in 0..section.count {
             let cell = section.cell(i);
             if !cell.intersects(brush.painter.clip()) {

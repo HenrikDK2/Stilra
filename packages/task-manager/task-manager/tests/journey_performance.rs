@@ -59,7 +59,7 @@ fn inspect_cpu(journey: &mut Journey, [x, y, w, h]: Rect) {
         frame::max_difference(&paused, f, caption) < 5
     });
 
-    let load = [x + 24, y + h - 295, 180, 41];
+    let load = [x + 24, y + h - 295, 180, 60];
     let top = journey.until_frame("a CPU graph at the top", |f| ink(f, heading));
     journey.key("End");
     let lower = journey.until_frame("load and scheduling graphs at the bottom", |f| {
@@ -69,6 +69,12 @@ fn inspect_cpu(journey: &mut Journey, [x, y, w, h]: Rect) {
         frame::max_difference(&top, &lower, [x + 24, y + 76, w - 48, 124]) < 5
             && frame::max_difference(&top, &lower, heading) < 5,
         "the resource row and CPU heading stay pinned"
+    );
+    // With many cores the last processor row can be visible without its
+    // section heading. Neither label should be cut by the pinned controls.
+    assert!(
+        !ink(&lower, [x + 24, y + 264, 180, 6]) && ink(&lower, [x + 24, y + 270, 180, 84]),
+        "processor labels start below the scroll viewport edge"
     );
     journey.shot("cpu-lower");
     journey.key("Home");

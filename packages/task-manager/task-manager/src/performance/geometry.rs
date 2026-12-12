@@ -27,6 +27,17 @@ pub(crate) struct Section {
 }
 
 impl Section {
+    /// Hold a heading below the pinned controls while its own header band
+    /// still has space. The first graph row always keeps its scroll position.
+    pub fn heading(&self, viewport: Rect) -> Rect {
+        Rect::new(
+            self.area.x,
+            (self.area.y + 28).max(viewport.y + 8),
+            self.area.width,
+            24,
+        )
+    }
+
     pub fn cell(&self, index: usize) -> Rect {
         let col = (index % self.columns) as i32;
         let row = (index / self.columns) as i32;
@@ -95,7 +106,18 @@ impl Charts {
             )
         });
         let body = Rect::new(left, facts[3].bottom() + 22, span, 0);
-        let sections = sections(view, detail, body);
+        let mut sections = sections(view, detail, body);
+        if let Some(last) = sections.last_mut()
+            && last.timeline
+        {
+            // At End reclaim the inter-section gap, then fit complete
+            // timeline rows including their captions on short windows.
+            let rows = last.count.div_ceil(last.columns) as i32;
+            let visible = (viewport.height / 160).clamp(1, rows);
+            let height = last.height.min((viewport.height - 12) / visible);
+            last.area.height -= 16 + rows * (last.height - height);
+            last.height = height;
+        }
         let bottom = sections.last().map_or(body.y, |s| s.area.bottom());
         let max_scroll = (bottom + view.offset - viewport.bottom()).max(0);
         let multiple_gpus = view.metric == Metric::Gpu && detail.current.gpus.len() > 1;
