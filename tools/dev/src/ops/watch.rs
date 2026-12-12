@@ -185,6 +185,7 @@ pub fn run(args: &[String]) -> ExitCode {
     };
 
     let tasks = orch_observe::load_tasks(repo::root());
+
     for name in &names {
         println!(
             "{}",

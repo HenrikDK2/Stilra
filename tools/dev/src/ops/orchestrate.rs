@@ -16,18 +16,33 @@ fn status_of(task: &Json) -> &str {
 }
 
 fn enqueue(root: &Path, branch: &str, tid: &str, runner: bool) -> Result<()> {
-    queue::enqueue(&[branch.to_string()], &[tid.to_string()], "orchestrate", None, &[])?;
+    queue::enqueue(
+        &[branch.to_string()],
+        &[tid.to_string()],
+        "orchestrate",
+        None,
+        &[],
+    )?;
+
     if runner {
-        let log = OpenOptions::new().create(true).append(true)
+        let log = OpenOptions::new()
+            .create(true)
+            .append(true)
             .open(root.join(".target/lead/queue-runner.log"))
             .map_err(|e| e.to_string())?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        Command::new(exe).arg0(queue::merge_name())
+        Command::new(exe)
+            .arg0(queue::merge_name())
             .args(["merge", "--queue", branch, "--tag", tid])
-            .current_dir(root).stdin(Stdio::null())
+            .current_dir(root)
+            .stdin(Stdio::null())
             .stdout(log.try_clone().map_err(|e| e.to_string())?)
-            .stderr(log).process_group(0).spawn().map_err(|e| e.to_string())?;
+            .stderr(log)
+            .process_group(0)
+            .spawn()
+            .map_err(|e| e.to_string())?;
     }
+
     Ok(())
 }
 
@@ -51,13 +66,14 @@ pub fn tick(root: &Path, now: Option<i64>, fetch: bool, runner: bool) -> Result<
         })
         .collect();
     let mut branches: Vec<String> = live.iter().map(|(_, b, _)| b.clone()).collect();
+
     for (_, _, base) in &live {
         if !base.is_empty() && base != "main" && !base.starts_with("origin/") {
             branches.push(base.clone());
-        } else if let Some(stripped) = base.strip_prefix("origin/") {
-            if stripped != "main" {
-                branches.push(stripped.to_string());
-            }
+        } else if let Some(stripped) = base.strip_prefix("origin/")
+            && stripped != "main"
+        {
+            branches.push(stripped.to_string());
         }
     }
 
@@ -184,6 +200,7 @@ fn wait(
 
         for branch in branches {
             let base = orch_observe::task_base_for_branch(branch, &tasks);
+
             if let Some(seen) = orch_observe::observe_base(root, branch, base.as_deref())
                 && seen.status.as_deref().is_some_and(|s| until.contains(&s))
             {
@@ -223,6 +240,7 @@ fn execute(args: &[String]) -> Result<u8> {
     let Some((command, rest)) = args.split_first() else {
         return Err("usage: orchestrate {run,tick,wait} ...".to_string());
     };
+
     let parsed = Args::parse(
         rest,
         &["--interval", "--hours", "--until", "--now"],
@@ -235,6 +253,7 @@ fn execute(args: &[String]) -> Result<u8> {
         h.parse()
             .map_err(|_| format!("--hours: invalid number {h:?}"))
     })?;
+
     match command.as_str() {
         "run" => println!(
             "{}",
@@ -267,6 +286,7 @@ fn execute(args: &[String]) -> Result<u8> {
             if parsed.positional.is_empty() {
                 return Err("wait: BRANCH... required".to_string());
             }
+
             let until: Vec<&str> = parsed
                 .value("--until")
                 .unwrap_or("done,blocked,waiting")
@@ -282,6 +302,7 @@ fn execute(args: &[String]) -> Result<u8> {
             ));
         }
     }
+
     Ok(0)
 }
 

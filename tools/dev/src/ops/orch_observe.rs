@@ -122,6 +122,7 @@ pub fn fetch(root: &Path, branches: &[String]) -> Vec<String> {
 
 pub fn resolve_base(base: Option<&str>) -> String {
     let b = base.unwrap_or("").trim();
+
     if b.is_empty() || b == "main" {
         "origin/main".to_string()
     } else if b.starts_with("origin/") || b.starts_with("refs/") {
@@ -185,18 +186,18 @@ pub fn task_base_for_branch(name: &str, tasks: &Json) -> Option<String> {
         let b = t.get("branch").as_str().unwrap_or("");
         let short_b = b.strip_prefix("origin/").unwrap_or(b);
         let short_name = name.strip_prefix("origin/").unwrap_or(name);
-        if b == name || short_b == short_name || b == format!("worker/{short_name}") {
-            if let Some(base) = t
+
+        if (b == name || short_b == short_name || b == format!("worker/{short_name}"))
+            && let Some(base) = t
                 .get("base")
                 .as_str()
                 .or_else(|| t.get("base_branch").as_str())
-            {
-                if !base.is_empty() {
-                    return Some(base.to_string());
-                }
-            }
+            && !base.is_empty()
+        {
+            return Some(base.to_string());
         }
     }
+
     None
 }
 
