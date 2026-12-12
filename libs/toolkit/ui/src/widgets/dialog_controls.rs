@@ -1,7 +1,5 @@
 use super::{Brush, Button, Modal};
-use crate::{IconKind, Rect, interact::State, text::Style};
-
-const SUBTITLE: Style = Style::new(13, 500);
+use crate::{IconKind, Rect, interact::State};
 
 /// A dialog heading with an icon, title and up to two subtitle lines.
 /// ```
@@ -14,53 +12,75 @@ pub struct DialogHeading<'a> {
     icon: IconKind,
     title: &'a str,
     subtitle: &'a str,
+    titles: Vec<String>,
     lines: Vec<String>,
 }
 
 impl<'a> DialogHeading<'a> {
-    pub const MAX_HEIGHT: i32 = 26 + 2 * 18;
+    const GAP: i32 = 2;
+    pub const MAX_HEIGHT: i32 = 2 * Modal::TITLE_LINE + Self::GAP + 2 * Modal::DETAIL_LINE;
 
     pub fn new(icon: IconKind, title: &'a str, subtitle: &'a str) -> Self {
         Self {
             icon,
             title,
             subtitle,
+            titles: Vec::new(),
             lines: Vec::new(),
         }
     }
 
     pub fn wrap(mut self, brush: &mut Brush, width: i32) -> Self {
+        let width = Modal::wrap_width(width - 48);
+        self.titles = brush.text.wrap(self.title, Modal::TITLE, width, 2).to_vec();
         self.lines = brush
             .text
-            .wrap(self.subtitle, SUBTITLE, (width - 48).max(1), 2)
+            .wrap(self.subtitle, Modal::BODY, width, 2)
             .to_vec();
         self
     }
 
     pub fn height(&self) -> i32 {
-        26 + self.lines.len().max(1) as i32 * 18
+        let title = self.titles.len().max(1) as i32 * Modal::TITLE_LINE;
+        if self.subtitle.is_empty() {
+            title.max(44)
+        } else {
+            title + Self::GAP + self.lines.len().max(1) as i32 * Modal::DETAIL_LINE
+        }
     }
 
     pub fn paint(&self, brush: &mut Brush, row: Rect) {
         let theme = brush.theme;
-        let icon = Rect::new(row.x, row.y, 36, 36);
-        brush.painter.fill(icon, 9, theme.card);
+        let icon = row.place(36, 36, 0., 0.5);
+        brush.painter.fill(icon, 8, theme.card);
         brush.painter.glyph(0, self.icon, icon, 22, theme.accent);
-        let text = Rect::new(row.x + 48, row.y, (row.width - 48).max(0), 24);
-        brush.label_left(self.title, Modal::TITLE, text, theme.text1);
-
-        let paint_subtitle = |brush: &mut Brush, index: usize, line: &str| {
-            let subtitle = Rect::new(text.x, text.y + 26 + index as i32 * 18, text.width, 18);
-            brush.label_left(line, SUBTITLE, subtitle, theme.text2);
-        };
-
-        if self.lines.is_empty() {
-            paint_subtitle(brush, 0, self.subtitle);
+        let mut line = Rect::new(
+            icon.right() + 12,
+            row.y,
+            (row.width - 48).max(0),
+            Modal::TITLE_LINE,
+        );
+        if self.subtitle.is_empty() {
+            line.y += (row.height - self.titles.len().max(1) as i32 * line.height) / 2;
+        }
+        for title in Self::lines(&self.titles, self.title) {
+            brush.label_left(title, Modal::TITLE, line, theme.text1);
+            line.y += line.height;
         }
 
-        for (index, line) in self.lines.iter().enumerate() {
-            paint_subtitle(brush, index, line);
+        line.y += Self::GAP;
+        line.height = Modal::DETAIL_LINE;
+        for subtitle in Self::lines(&self.lines, self.subtitle) {
+            brush.label_left(subtitle, Modal::BODY, line, theme.text2);
+            line.y += line.height;
         }
+    }
+
+    fn lines<'b>(wrapped: &'b [String], original: &'b str) -> impl Iterator<Item = &'b str> {
+        wrapped
+            .iter()
+            .map(String::as_str)
+            .chain((wrapped.is_empty() && !original.is_empty()).then_some(original))
     }
 }
 
@@ -222,4 +242,31 @@ pub(super) fn trailing_actions(row: Rect, gap: i32, [cancel, submit]: [i32; 2]) 
     let cancel = Rect::new(submit.x - gap - cancel, row.y, cancel, row.height);
 
     [cancel, submit]
+}
+
+#[test]
+fn narrow_credential_heading_grows_for_a_wrapped_title() {
+    use crate::{Scale, Shapes, Text, Theme, Widgets};
+
+    let mut text = Text::new("Inter", "monospace");
+    let area = Rect::new(0, 0, 400, 100);
+    let mut pixels = vec![0; (area.width * area.height) as usize];
+    Widgets::new(&mut text, &Theme::default(), &mut Shapes::default()).draw(
+        &mut pixels,
+        area,
+        Scale::ONE,
+        |brush| {
+            let heading = || {
+                DialogHeading::new(
+                    IconKind::Lock,
+                    "Administrator authentication",
+                    "Install updates",
+                )
+            };
+            let wide = heading().wrap(brush, 384);
+            let narrow = heading().wrap(brush, 240);
+            assert_eq!(narrow.height(), wide.height() + Modal::TITLE_LINE);
+            assert!(narrow.height() <= DialogHeading::MAX_HEIGHT);
+        },
+    );
 }

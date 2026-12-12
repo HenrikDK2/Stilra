@@ -21,7 +21,7 @@ impl FormNotice<'_> {
             Self::Error(label) => (label, brush.theme.danger),
         };
 
-        brush.label_left(label, Style::new(13, 500), row, color);
+        brush.label_left(label, super::Modal::BODY, row, color);
     }
 }
 
@@ -57,7 +57,7 @@ impl<'a> LabeledInput<'a> {
             ..self.row
         };
 
-        brush.label_left(self.label, Style::new(13, 500), label, brush.theme.text2);
+        brush.label_left(self.label, super::Modal::BODY, label, brush.theme.text2);
     }
 
     pub fn paint_text(
