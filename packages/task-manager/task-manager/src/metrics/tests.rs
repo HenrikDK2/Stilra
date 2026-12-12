@@ -83,12 +83,49 @@ fn unavailable_or_regressing_counters_produce_no_rates() {
 #[test]
 fn history_is_bounded_by_elapsed_time_even_after_many_manual_refreshes() {
     let mut sampler = Sampler::new();
-    for second in 0..180 {
+    let record = |sampler: &mut Sampler, second| {
+        sampler.record(DetailPoint {
+            at: Duration::from_secs(second),
+            ..DetailPoint::default()
+        })
+    };
+    for second in 0..1800 {
         for _ in 0..3 {
-            sampler.record(Duration::from_secs(second), Point::default());
+            record(&mut sampler, second);
         }
     }
-    assert_eq!(sampler.history.len(), 61);
-    let recent = sampler.record(Duration::from_secs(240), Point::default());
-    assert_eq!(recent.len(), 1);
+    let (summary, detail) = record(&mut sampler, 1799);
+    assert_eq!(detail.history.len(), 451);
+    assert_eq!(summary.len(), 31);
+    assert_eq!(detail.history[0].at, Duration::from_secs(899));
+    assert!(Arc::ptr_eq(&detail.current, detail.history.last().unwrap()));
+    let (summary, detail) = record(&mut sampler, 2700);
+    assert_eq!(detail.history.len(), 1);
+    assert_eq!(summary.len(), 1);
+}
+
+#[test]
+fn cores_survive_id_gaps_and_hotplug_without_spikes() {
+    let parse = |text: &str| system::parse_cpus(text.as_bytes()).unwrap();
+    let first = parse("cpu 8 0 0 12 0 0 0 0\ncpu2 1 0 0 9 0 0 0 0\ncpu5 7 0 0 3 0 0 0 0\n");
+    let next = parse("cpu 12 0 0 17 0 0 0 0\ncpu5 8 0 0 6 0 0 0 0\ncpu3 4 0 0 11 0 0 0 0\n");
+    assert_eq!(
+        next.usage(&system::Cpus::default()),
+        vec![(3, None), (5, None)]
+    );
+    assert_eq!(next.usage(&first), vec![(3, None), (5, Some(25.0))]);
+    assert_eq!(first.usage(&next), vec![(2, None), (5, None)]);
+}
+
+#[test]
+fn swap_can_be_disabled_missing_or_in_use() {
+    assert_eq!(
+        system::parse_memory("SwapTotal: 0 kB\nSwapFree: 0 kB").swap,
+        Some((0, 0))
+    );
+    assert_eq!(system::parse_memory("SwapTotal: 42 kB").swap, None);
+    assert_eq!(
+        system::parse_memory("SwapTotal: 42 kB\nSwapFree: 40 kB").swap,
+        Some((43008, 2048))
+    );
 }

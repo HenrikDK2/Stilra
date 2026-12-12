@@ -99,8 +99,8 @@ fn details(process: &Process) -> Vec<(String, String)> {
 
 impl App {
     pub fn dismiss(&mut self) {
-        self.menu = None;
-        self.dialog = None;
+        self.motion.closing_menu = self.menu.take();
+        self.motion.closing_dialog = self.dialog.take();
         self.pressed = Hit::None;
         self.focus = self.opener;
         self.track_pointer();

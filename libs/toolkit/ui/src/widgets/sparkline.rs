@@ -16,6 +16,7 @@ pub struct Sparkline {
     line: Path,
     fill: Path,
     mask: Mask,
+    columns: Mask,
 }
 
 impl Sparkline {
@@ -28,39 +29,66 @@ impl Sparkline {
         color: Rgba,
         samples: impl ExactSizeIterator<Item = Option<f64>>,
     ) {
+        if samples.len() < 2 {
+            return;
+        }
+        let intervals = (samples.len() - 1) as f64;
+        let points = samples.enumerate().map(|(index, sample)| {
+            sample.map(|value| (index as f64 / intervals, 0.05 + 0.87 * value.clamp(0., 1.)))
+        });
+        self.paint_points(brush, area, color, points);
+    }
+
+    /// Draw samples at explicit fractional coordinates, left to right with y
+    /// measured from the bottom. Use None to break the curve across gaps.
+    pub fn paint_points(
+        &mut self,
+        brush: &mut Brush,
+        area: Rect,
+        color: Rgba,
+        samples: impl Iterator<Item = Option<(f64, f64)>>,
+    ) {
         let rect = area.scaled(brush.painter.scale());
-        if samples.len() < 2 || rect.is_empty() || !area.intersects(brush.painter.clip()) {
+        if rect.is_empty() || !area.intersects(brush.painter.clip()) {
             return;
         }
         let height = rect.height as f32;
-        let step = rect.width as f32 / (samples.len() - 1) as f32;
-        let Self { line, fill, mask } = self;
+        // Scan along time. A horizontal scanline can intersect every spike
+        // in a dense graph, while a vertical one crosses only nearby segments.
+        // Keep all observations and the same antialiased path and stroke.
+        let Self {
+            line,
+            fill,
+            mask,
+            columns,
+        } = self;
         line.clear();
         fill.clear();
         let mut connected = false;
         let mut values = samples
-            .map(|sample| sample.filter(|n| n.is_finite()))
-            .enumerate()
+            .map(|sample| sample.filter(|(x, y)| x.is_finite() && y.is_finite()))
             .peekable();
-        while let Some((index, sample)) = values.next() {
-            let Some(sample) = sample else { continue };
-            let x = step * index as f32;
-            let y = height * (0.95 - 0.87 * sample.clamp(0., 1.) as f32);
+        while let Some(sample) = values.next() {
+            let Some((x, y)) = sample else { continue };
+            let x = rect.width as f32 * x.clamp(0., 1.) as f32;
+            let y = height * (1. - y.clamp(0., 1.) as f32);
             if connected {
-                line.line_to(x, y);
+                line.line_to(y, x);
             } else {
-                line.move_to(x, y);
-                fill.move_to(x, height);
+                line.move_to(y, x);
+                fill.move_to(height, x);
             }
-            fill.line_to(x, y);
-            connected = matches!(values.peek(), Some((_, Some(_))));
+            fill.line_to(y, x);
+            connected = matches!(values.peek(), Some(Some(_)));
             if !connected {
-                fill.line_to(x, height);
+                fill.line_to(height, x);
                 fill.close();
             }
         }
         mask.resize(rect.width as usize, rect.height as usize);
-        mask.fill(fill, FillRule::NonZero);
+        columns.resize(mask.height, mask.width);
+        columns.fill(fill, FillRule::NonZero);
+        transpose(columns, mask);
         for (index, row) in mask.pixels.chunks_mut(mask.width).enumerate() {
             let amount = (height - index as f32) / height;
             for coverage in row {
@@ -73,7 +101,51 @@ impl Sparkline {
             ..color
         };
         canvas.composite(mask, rect.x, rect.y, tint.into());
-        mask.stroke(line, 1.75 * height / area.height as f32, Cap::Round);
+        columns.stroke(line, 1.75 * height / area.height as f32, Cap::Round);
+        transpose(columns, mask);
         canvas.composite(mask, rect.x, rect.y, color.into());
+    }
+}
+
+fn transpose(columns: &Mask, rows: &mut Mask) {
+    for (x, column) in columns.pixels.chunks_exact(columns.width).enumerate() {
+        for (row, &coverage) in rows.pixels.chunks_exact_mut(rows.width).zip(column) {
+            row[x] = coverage;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Scale, Shapes, Text, Theme, Widgets};
+
+    #[test]
+    fn spike_and_missing_samples_survive_non_square_rasterization() {
+        let mut line = Sparkline::default();
+        let mut text = Text::new("Inter", "Noto Sans Mono");
+        let theme = Theme::default();
+        let mut shapes = Shapes::default();
+        for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
+            let area = Rect::new(0, 0, 604, 93);
+            let scaled = area.scaled(scale);
+            let mut pixels = vec![0; (scaled.width * scaled.height) as usize];
+            let samples = (0..451).map(|i| match i {
+                120..=160 => None,
+                300 => Some(1.),
+                _ => Some(0.25),
+            });
+            Widgets::new(&mut text, &theme, &mut shapes).draw(&mut pixels, area, scale, |brush| {
+                line.paint(brush, area, theme.accent, samples)
+            });
+            let has_ink = |x: i32, y: i32| {
+                pixels[(scale.physical(y) * scaled.width + scale.physical(x)) as usize] != 0
+            };
+            assert!(has_ink(402, 16));
+            assert!(!has_ink(390, 16));
+            assert!(has_ink(102, 80));
+            assert!(!has_ink(102, 20));
+            assert!(!has_ink(180, 80));
+        }
     }
 }

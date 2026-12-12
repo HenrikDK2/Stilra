@@ -114,15 +114,17 @@ pub fn run() -> io::Result<()> {
         .build();
     let look = stilra_config::Look::load();
     let readings = Completions::new(1)?;
-    let mut sampler = None;
-    let sample = readings.lane("task-metrics", 1, move |()| {
-        sampler.get_or_insert_with(Sampler::new).sample()
-    })?;
+    let mut sampler = Sampler::new();
+    let _cleanup = sampler.shutdown_guard();
+    let sample = readings.lane("task-metrics", 1, move |()| sampler.sample())?;
     runtime.on_completions(readings, Client::receive)?;
     let reports = Completions::new(1)?;
     let changes = reports.lane("task-control", 1, perform)?;
     runtime.on_completions(reports, Client::report)?;
     let mut app = App::new(DEFAULT_SIZE);
+    app.motion = crate::motion::Motion::new(
+        stilra_app::motion::MotionPreference::session().duration_ns(120),
+    );
     app.scroll.set_animate(ScrollFeed::session_animates());
     let mut client = Client {
         app,
@@ -226,7 +228,7 @@ impl Client {
         let (caret, damage) =
             text_field::advance(&mut self.app.query, self.app.focus == Hit::Search, now);
         self.dirty |= damage.is_some();
-        let (moved, moving) = self.app.scroll.tick(now);
+        let (moved, moving) = self.app.tick_scroll(now);
         if moved {
             self.app.layout.scroll_px = self.app.scroll.offset();
             self.app.track_pointer();
@@ -235,7 +237,7 @@ impl Client {
         if self.app.icons.has_pending() && self.app.icons.load_next().is_some() {
             self.dirty = true;
         }
-        self.draw()?;
+        self.draw(now)?;
         let due = [
             self.next_sample.filter(|_| self.can_refresh()),
             self.seat.next_repeat(),

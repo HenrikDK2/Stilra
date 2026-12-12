@@ -62,7 +62,7 @@ impl Client {
             .notify(format!("Copied details · {}", self.app.count()));
     }
 
-    pub(super) fn draw(&mut self) -> io::Result<()> {
+    pub(super) fn draw(&mut self, now: u64) -> io::Result<()> {
         if !self.dirty || !self.configured || !self.target.ready() {
             return Ok(());
         }
@@ -75,6 +75,7 @@ impl Client {
         else {
             return Ok(());
         };
+        let moving = self.app.animate(now);
         let layout = self.app.layout;
         self.canvas.paint(frame.size(), frame.pixels().0, |pixels| {
             pixels.fill(0);
@@ -93,7 +94,7 @@ impl Client {
             );
         });
         frame.present_with(SurfaceDamage::Full, true, |_| {});
-        self.dirty = false;
+        self.dirty = moving;
         Ok(())
     }
 }
@@ -175,9 +176,11 @@ impl SeatHandler for Client {
             return;
         }
         let hover = self.app.hover;
+        let inspected = self.app.performance.inspected;
         self.app.pointer_event(event, &mut self.text);
         if matches!(event, PointerEvent::Move { .. })
             && hover == self.app.hover
+            && inspected == self.app.performance.inspected
             && !matches!(self.app.pressed, Hit::Divider(_))
             && !self.app.query.pointer_dragging()
         {

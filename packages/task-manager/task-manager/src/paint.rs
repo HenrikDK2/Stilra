@@ -10,7 +10,9 @@ use stilra_ui::{
 use crate::{App, Hit, Layout};
 
 mod cards;
+mod footer;
 mod overlay;
+mod performance;
 mod table;
 #[cfg(test)]
 mod tests;
@@ -59,12 +61,37 @@ fn symbol(brush: &mut Brush, kind: IconKind, area: Rect, size: i32, color: Rgba)
         .paint(brush);
 }
 
-fn tile(brush: &mut Brush, area: Rect, state: State, fill: Rgba) {
-    let button = Button::flat_tile(area).fill(fill);
-    button.paint(brush, state);
-    if state.pressed && !state.disabled {
-        brush.frame(area, 8, brush.theme.hover, None);
-    }
+fn tint(app: &App, target: Hit) -> f32 {
+    let hover = app.hover == target;
+    app.motion
+        .tint(target, hover, hover && app.pressed == target)
+}
+
+fn tile(brush: &mut Brush, app: &App, target: Hit, area: Rect, fill: Rgba) {
+    Button::tile(area, fill)
+        .radius(8)
+        .focus_gap(0)
+        .pointer_tint(tint(app, target))
+        .paint(brush, state(app, target));
+}
+
+fn tab(brush: &mut Brush, app: &App, target: Hit, area: Rect, label: &str, style: Style) {
+    let selected = match target {
+        Hit::Filter(i) => app.filter == i,
+        Hit::TimeRange(i) => app.performance.range == i,
+        Hit::Performance => app.performance.active,
+        _ => !app.performance.active,
+    };
+    let amount = app.motion.selection(target, selected);
+    let mut theme = brush.theme.clone();
+    theme.text2 = theme.text2.lerp(theme.accent_text, amount);
+    brush.tint(area, 10, theme.soft, amount);
+    let mut local = brush.painter.widgets(brush.text, &theme);
+    let hover = tint(app, target);
+    Tab::new(area, label)
+        .style(style)
+        .pointer_tint(((hover - 0.65) / 0.35).max(0.))
+        .paint_feedback(&mut local, state(app, target), Some(hover * (1. - amount)));
 }
 
 pub(crate) fn draw(brush: &mut Brush, app: &mut App, layout: &Layout) {
@@ -72,10 +99,28 @@ pub(crate) fn draw(brush: &mut Brush, app: &mut App, layout: &Layout) {
     brush.popover(layout.bounds, 0, false);
     brush.frame(layout.bounds, 0, alpha(brush.theme.popover, 128), None);
     titlebar(brush, app, layout);
-    cards::paint(brush, &app.snapshot, layout.cards);
-    toolbar(brush, app, layout);
-    table::paint(brush, app, layout);
-    footer(brush, app, layout);
+    if app.performance.active {
+        performance::paint(brush, app);
+    } else {
+        cards::paint(brush, app, layout.cards);
+        toolbar(brush, app, layout);
+        table::paint(brush, app, layout);
+        footer::footer(brush, app, layout);
+    }
+    let page = if app.performance.active {
+        Hit::Performance
+    } else {
+        Hit::Processes
+    };
+    let arrival = app.motion.selection(page, true);
+    let top = layout.search.center().1 * 2;
+    let bounds = layout.bounds;
+    brush.tint(
+        Rect::new(0, top, bounds.width, bounds.height - top),
+        0,
+        alpha(brush.theme.popover, 68),
+        1. - arrival,
+    );
     overlay::paint(brush, app, layout);
 }
 
@@ -107,7 +152,9 @@ fn search_box(brush: &mut Brush, app: &App, layout: &Layout) {
     symbol(brush, IconKind::Search, icon, 16, theme.text2);
     search(layout).paint(brush, &app.query, focused);
     if !app.query.is_empty() {
-        Button::glyph(layout.clear, IconKind::Close, 1, 16).paint(brush, state(app, Hit::Clear));
+        Button::glyph(layout.clear, IconKind::Close, 1, 16)
+            .pointer_tint(tint(app, Hit::Clear))
+            .paint(brush, state(app, Hit::Clear));
     } else if area.width >= 260 && !focused {
         let shortcut = inset(area, 0, 8).place(42, 20, 1., 0.5);
         brush.frame(shortcut, 4, theme.empty, Some(theme.highlight));
@@ -118,7 +165,7 @@ fn search_box(brush: &mut Brush, app: &App, layout: &Layout) {
 fn titlebar(brush: &mut Brush, app: &App, layout: &Layout) {
     let theme = brush.theme;
     let height = layout.search.center().1 * 2;
-    let title = Rect::new(layout.edge, 0, layout.search.x - layout.edge - 8, height);
+    let title = Rect::new(layout.edge, 0, layout.tabs().x - layout.edge - 8, height);
     symbol(
         brush,
         IconKind::Activity,
@@ -135,7 +182,10 @@ fn titlebar(brush: &mut Brush, app: &App, layout: &Layout) {
             theme.text1,
         );
     }
-    search_box(brush, app, layout);
+    performance::tabs(brush, app);
+    if !app.performance.active {
+        search_box(brush, app, layout);
+    }
     let (label, icon) = if app.paused {
         ("Resume", IconKind::Play)
     } else {
@@ -146,13 +196,19 @@ fn titlebar(brush: &mut Brush, app: &App, layout: &Layout) {
         let x = (layout.minimize.x + layout.pause.right()) / 2;
         brush.separator(Rect::new(x, height / 2 - 8, 1, 16));
         Button::glyph(layout.minimize, IconKind::Minus, 0, 16)
+            .pointer_tint(tint(app, Hit::Minimize))
             .paint(brush, state(app, Hit::Minimize));
     }
     if !layout.close.is_empty() {
-        if app.hover == Hit::Close {
-            brush.frame(layout.close, 8, alpha(theme.danger, 150), None);
-        }
-        Button::glyph(layout.close, IconKind::Close, 0, 16).paint(brush, state(app, Hit::Close));
+        brush.tint(
+            layout.close,
+            8,
+            alpha(theme.danger, 150),
+            tint(app, Hit::Close),
+        );
+        Button::glyph(layout.close, IconKind::Close, 0, 16)
+            .pointer_tint(tint(app, Hit::Close))
+            .paint(brush, state(app, Hit::Close));
     }
     brush.separator(Rect::new(0, height - 1, layout.bounds.width, 1));
 }
@@ -175,7 +231,7 @@ fn action(brush: &mut Brush, app: &App, target: Hit, area: Rect, icon: IconKind,
     };
     let ink = if status.disabled { theme.text3 } else { ink };
     brush.frame(area, 8, fill, border);
-    tile(brush, area, status, Rgba::TRANSPARENT);
+    tile(brush, app, target, area, Rgba::TRANSPARENT);
     let (icon_area, caption, style) =
         action_content(brush.text, brush.painter.scale(), area, label);
     symbol(brush, icon, icon_area, 16, ink);
@@ -214,12 +270,14 @@ fn toolbar(brush: &mut Brush, app: &App, layout: &Layout) {
         "System",
     ];
     for (index, area) in layout.filters.into_iter().enumerate() {
-        let mut status = state(app, Hit::Filter(index));
-        status.selected = index == app.filter;
-        Tab::new(area, labels[index])
-            .style(if small { SMALL } else { BODY })
-            .pointer_tint(if status.pressed { 1. } else { 0. })
-            .paint(brush, status);
+        tab(
+            brush,
+            app,
+            Hit::Filter(index),
+            area,
+            labels[index],
+            if small { SMALL } else { BODY },
+        );
     }
     action(
         brush,
@@ -243,69 +301,4 @@ fn toolbar(brush: &mut Brush, app: &App, layout: &Layout) {
         IconKind::DoNotDisturb,
         &end,
     );
-}
-
-fn footer(brush: &mut Brush, app: &App, layout: &Layout) {
-    let theme = brush.theme;
-    let area = inset(layout.footer, layout.edge, layout.edge);
-    brush.frame(layout.footer, 0, alpha(theme.card, 4), None);
-    brush.separator(Rect {
-        height: 1,
-        ..layout.footer
-    });
-    let count = app.visible.len();
-    let label = if count == 1 { "process" } else { "processes" };
-    let selected = app.count();
-    let mut left = format!("{count} {label}");
-    let mut x = area.x + brush.text.measure(&left, SMALL);
-    brush.label_left(&left, SMALL, area, theme.text2);
-    if selected > 0 {
-        left = format!("  ·  {selected} selected");
-        brush.label_left(&left, SMALL, inset(area, x - area.x, 0), theme.accent_text);
-        x += brush.text.measure(&left, SMALL);
-    }
-    if area.width >= 700 {
-        let threads: u64 = app
-            .visible
-            .iter()
-            .map(|&i| u64::from(app.snapshot.processes[i].threads))
-            .sum();
-        brush.label_left(
-            &format!("  ·  {threads} threads"),
-            SMALL,
-            inset(area, x - area.x, 0),
-            theme.text2,
-        );
-    }
-    if area.width >= 560
-        && let Some(seconds) = app.snapshot.uptime_secs
-    {
-        let uptime = format!("Uptime {}h {}m", seconds / 3600, seconds / 60 % 60);
-        let width = brush.text.measure(&uptime, SMALL) + 20;
-        let clock = area.place(width, area.height, 0.55, 0.);
-        symbol(
-            brush,
-            IconKind::Clock,
-            clock.place(14, 14, 0., 0.5),
-            14,
-            theme.text2,
-        );
-        brush.label_right(&uptime, SMALL, clock, theme.text2);
-    }
-    let (status, color) = if app.error.is_some() {
-        ("Update failed", theme.danger)
-    } else if app.loading {
-        ("Loading", theme.text3)
-    } else if app.paused {
-        ("Paused", theme.accent_text)
-    } else {
-        ("Live · Every 2 s", green(theme))
-    };
-    let width = brush.text.measure(status, SMALL) + 16;
-    Badge::dot(
-        brush.painter,
-        area.place(width, 8, 1., 0.5).place(7, 7, 0., 0.),
-        color,
-    );
-    brush.label_right(status, SMALL, area, theme.text2);
 }

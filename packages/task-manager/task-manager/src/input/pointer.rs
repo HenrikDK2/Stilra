@@ -35,6 +35,14 @@ impl App {
             self.pointer = Some((x.floor() as i32, y.floor() as i32));
             self.track_pointer();
         }
+        if self.performance.active {
+            match event {
+                PointerEvent::Leave => self.performance.inspected = None,
+                PointerEvent::Move { .. } | PointerEvent::Enter { .. } => self.inspect_graph(),
+                PointerEvent::Scroll { .. } => return self.graph_wheel(event),
+                _ => {}
+            }
+        }
         if let Hit::Divider(right) = self.pressed {
             match event {
                 PointerEvent::Move { x, .. } => self.move_divider(right, x as i32, false),

@@ -1,0 +1,176 @@
+//! Presentation-only feedback. Hits, readings and process identity always use the current model.
+use crate::{App, Dialog, Hit, Key, Menu};
+use std::time::Duration;
+use stilra_app::motion::Transition;
+use stilra_ui::interact::{EASE_NS, Ease, PointerFeedback};
+
+#[derive(Default)]
+pub(crate) struct Motion {
+    duration: u64,
+    now: u64,
+    last: Option<Duration>,
+    sample: Option<Transition>,
+    pointer: PointerFeedback<Hit>,
+    choices: Vec<(Hit, Ease)>,
+    rows: Vec<(Key, Ease)>,
+    menu: Ease,
+    dialog: Ease,
+    levels: Ease,
+    pub closing_levels: Option<stilra_ui::Rect>,
+    pub closing_menu: Option<Menu>,
+    pub closing_dialog: Option<Dialog>,
+}
+
+fn ease(value: &mut Ease, on: bool, now: u64) -> bool {
+    value.set(on, now);
+    value.amount(now) != f32::from(on)
+}
+
+// Keep only selected items and those fading out. For rows the key includes
+// process start time, so refresh and sorting cannot reassign a transition.
+fn track<K: Copy + Eq>(
+    entries: &mut Vec<(K, Ease)>,
+    selected: impl Iterator<Item = K> + Clone,
+    now: u64,
+    initial: bool,
+) -> bool {
+    let mut moving = false;
+    entries.retain_mut(|(key, value)| {
+        let on = selected.clone().any(|k| k == *key);
+        let changing = ease(value, on, now);
+        moving |= changing;
+        on || changing
+    });
+    for key in selected {
+        if !entries.iter().any(|(k, _)| *k == key) {
+            let mut value = Ease::resting(initial);
+            moving |= ease(&mut value, true, now);
+            entries.push((key, value));
+        }
+    }
+    moving
+}
+
+impl Motion {
+    pub fn new(duration: u64) -> Self {
+        Self {
+            duration,
+            ..Self::default()
+        }
+    }
+
+    pub fn selection(&self, hit: Hit, selected: bool) -> f32 {
+        if self.last.is_none() {
+            return f32::from(selected);
+        }
+        self.choices
+            .iter()
+            .find(|(k, _)| *k == hit)
+            .map_or(0., |(_, e)| e.amount(self.now))
+    }
+
+    pub fn row(&self, key: Key, selected: bool) -> f32 {
+        if self.last.is_none() {
+            return f32::from(selected);
+        }
+        self.rows
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map_or(0., |(_, e)| e.amount(self.now))
+    }
+
+    pub fn tint(&self, hit: Hit, hover: bool, pressed: bool) -> f32 {
+        if self.last.is_some() {
+            return self.pointer.amount(hit, self.now);
+        }
+        if pressed {
+            1.
+        } else if hover {
+            0.65
+        } else {
+            0.
+        }
+    }
+
+    pub fn sample(&self) -> f64 {
+        self.sample.map_or(1., |t| f64::from(t.ease(self.now)))
+    }
+
+    pub fn popup(&self, dialog: bool) -> f32 {
+        if self.last.is_none() {
+            return 1.;
+        }
+        let value = if dialog { self.dialog } else { self.menu };
+        value.amount(self.now)
+    }
+
+    pub fn submenu(&self) -> f32 {
+        if self.last.is_none() {
+            1.
+        } else {
+            self.levels.amount(self.now)
+        }
+    }
+}
+
+impl App {
+    /// Called only when a Wayland frame is available. The final frame paints
+    /// the exact target and leaves no animation timer or further damage.
+    pub fn animate(&mut self, clock: u64) -> bool {
+        if self.motion.duration == 0 {
+            self.motion.closing_menu = None;
+            self.motion.closing_dialog = None;
+            return false;
+        }
+        let hover = self.enabled(self.hover).then_some(self.hover);
+        let view = &self.performance;
+        let m = &mut self.motion;
+        // Put toolkit easing and pointer feedback on the same session clock.
+        let now = (u128::from(clock) * u128::from(EASE_NS) / u128::from(m.duration)) as u64;
+        m.now = now;
+        let at = self.snapshot.detail.current.at;
+        let last = m.last.replace(at);
+        let initial = last.is_none();
+        if last.is_some_and(|prev| prev < at) && self.snapshot.history.len() >= 2 {
+            m.sample = Some(Transition::new(now, EASE_NS));
+        }
+        if view.inspected.is_some() || self.paused || m.sample.is_some_and(|t| !t.active(now)) {
+            m.sample = None;
+        }
+        m.pointer.update(hover, self.pressed == self.hover, now);
+        let mut moving = m.pointer.moving(now, |_| true) || m.sample.is_some();
+        let selected = [
+            if view.active {
+                Hit::Performance
+            } else {
+                Hit::Processes
+            },
+            Hit::Filter(self.filter),
+            Hit::Card(view.metric),
+            Hit::TimeRange(view.range),
+        ];
+        moving |= track(&mut m.choices, selected.into_iter(), now, initial);
+        if !view.active {
+            let rows = self
+                .scroll
+                .visible()
+                .map(|index| self.snapshot.processes[self.visible[index]].key)
+                .filter(|key| self.selection.contains(key));
+            moving |= track(&mut m.rows, rows, now, initial);
+        }
+        let levels = self.menu.as_ref().and_then(|menu| menu.levels);
+        moving |= ease(&mut m.menu, self.menu.is_some(), now);
+        moving |= ease(&mut m.dialog, self.dialog.is_some(), now);
+        moving |= ease(&mut m.levels, levels.is_some(), now);
+        if levels.is_some() || m.levels.amount(now) == 0. {
+            m.closing_levels = levels;
+        }
+        if self.menu.is_some() || m.menu.amount(now) == 0. {
+            m.closing_menu = None;
+        }
+        if self.dialog.is_some() || m.dialog.amount(now) == 0. {
+            m.closing_dialog = None;
+        }
+        moving
+    }
+}

@@ -47,6 +47,8 @@ notifications {
 - Swap only after decode, no blank/resized stage. `image-viewer { transition = none|fade|slide }` (slide default, 220 ms) applies to both, reload for next image. Reverse on back, discard stale decodes, coalesce rapid navigation. Reduced motion instant.
 
 # Task Manager
+- Ctrl+Tab switches between Processes and Performance. Select a resource card to open its graphs. Choose 1, 5 or 15 minutes. Pause freezes both views. Hover over a graph or use Left/Right to inspect the same sample across graphs. Escape clears inspection, then returns to Processes.
+- Scroll or use Page Up/Down to see each logical CPU, disk, interface or available GPU engine. On multi-GPU systems, activate the GPU model to cycle through devices. Missing readings leave gaps.
 - CPU percentages use total machine capacity. Memory shows resident bytes. Disk rates combine reads and writes. Network traffic is system-wide. Per-process network usage is unavailable.
 - Ctrl-click toggles individual processes. Shift-click selects a range. Suspend, resume, end and priority changes apply only to your own processes. Linux permissions can prevent raising priority.
 - Drag header dividers to resize columns. With a header focused, use Left/Right to move, Enter to sort and Ctrl+Left/Right to resize. Double-click a divider or press Ctrl+0 to reset widths.

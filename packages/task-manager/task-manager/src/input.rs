@@ -34,6 +34,9 @@ impl App {
                 self.query.restart_caret(monotonic_ns());
                 self.rebuild(true);
             }
+            Hit::Processes | Hit::Performance | Hit::Card(_) | Hit::TimeRange(_) | Hit::NextGpu => {
+                self.switch(hit)
+            }
             Hit::Pause => self.paused = !self.paused,
             Hit::Close => self.request = Some(Request::Close),
             Hit::Minimize => self.request = Some(Request::Minimize),
@@ -48,6 +51,16 @@ impl App {
     }
 
     fn tab(&mut self, reverse: bool) {
+        if self.performance.active {
+            let items: Vec<_> = self
+                .layout
+                .title_controls()
+                .chain(self.charts().controls())
+                .map(|(hit, _)| hit)
+                .collect();
+            self.focus = cycle(self.focus, &items, reverse);
+            return;
+        }
         let mut items: Vec<_> = self
             .layout
             .controls()
@@ -140,6 +153,33 @@ impl App {
         if self.menu.is_some() || self.dialog.is_some() {
             self.popup_key(sym, mods);
             return;
+        }
+        if mods.ctrl() && sym == key::TAB {
+            self.switch(if self.performance.active {
+                Hit::Processes
+            } else {
+                Hit::Performance
+            });
+            return;
+        }
+        if self.performance.active {
+            match (mods, sym) {
+                (key::CTRL, 102) => self.switch(Hit::Processes),
+                (key::CTRL, 119 | 113) => {
+                    self.request = Some(Request::Close);
+                    return;
+                }
+                (_, key::TAB) => {
+                    self.tab(mods.shift());
+                    return;
+                }
+                (_, key::ENTER | 32) => {
+                    self.activate(self.focus);
+                    return;
+                }
+                (key::NONE, _) => return self.graph_key(sym),
+                _ => return,
+            }
         }
         if self.focus == Hit::Search {
             let previous = self.query.value().to_owned();

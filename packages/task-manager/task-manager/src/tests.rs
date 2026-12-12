@@ -243,4 +243,7 @@ fn paused_changes_only_update_successful_identities_and_keep_sort_order() {
     assert!(!app.enabled(Hit::Item(4)));
     assert_eq!(app.row(1).nice, 0);
 }
+mod graphs;
 mod navigation;
+
+mod motion;

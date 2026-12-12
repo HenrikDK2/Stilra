@@ -68,7 +68,9 @@ fn headers(brush: &mut Brush, app: &App, layout: &Layout) {
             }
         }
         let button = Button::flat_tile(button_area).radius(4);
-        button.paint(brush, status);
+        button
+            .pointer_tint(super::tint(app, Hit::Column(index)))
+            .paint(brush, status);
         let sorted = app.sort == index;
         let ink = if sorted {
             theme.accent_text
@@ -132,22 +134,17 @@ fn empty(brush: &mut Brush, app: &App, layout: &Layout) {
 fn highlight(brush: &mut Brush, app: &App, row: Rect, index: usize) {
     let status = state(app, Hit::Row(index));
     let theme = brush.theme;
-    if app.selected(index) {
-        brush.frame(row, 0, alpha(theme.soft, 28), None);
-        brush.frame(Rect { width: 3, ..row }, 0, theme.accent, None);
-    }
-    if status.hover {
-        brush.frame(
-            row,
-            0,
-            if status.pressed {
-                theme.hover
-            } else {
-                theme.card
-            },
-            None,
-        );
-    }
+    let selection = app.motion.row(app.row(index).key, app.selected(index));
+    brush.tint(row, 0, alpha(theme.soft, 28), selection);
+    brush.tint(Rect { width: 3, ..row }, 0, theme.accent, selection);
+    let amount = super::tint(app, Hit::Row(index));
+    let press = ((amount - 0.65) / 0.35).max(0.);
+    brush.tint(
+        row,
+        0,
+        theme.card.lerp(theme.hover, press),
+        (amount / 0.65).min(1.),
+    );
     if status.focus && app.menu.is_none() && app.dialog.is_none() {
         brush.item_focus(row.inset(1), app.layout.list);
     }

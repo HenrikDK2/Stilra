@@ -1,18 +1,24 @@
 use stilra_ui::{Brush, IconKind, Rect, Rgba, text::Style, widgets::Button};
 
-use super::{BODY, SMALL, inset, state, symbol, tile};
+use super::{BODY, SMALL, inset, state, symbol};
 use crate::{App, Dialog, Hit, LEVELS, Layout, Menu};
 
 pub(super) fn paint(brush: &mut Brush, app: &App, layout: &Layout) {
-    if let Some(dialog) = &app.dialog {
-        brush.frame(layout.bounds, 0, brush.theme.overlay_scrim, None);
-        panel(brush, app, dialog);
-    } else if let Some(menu) = &app.menu {
-        context(brush, app, menu);
-    } else if let Some(message) = app
-        .notice
-        .as_ref()
-        .or(app.error.as_ref().filter(|_| !app.visible.is_empty()))
+    let menu = app.menu.as_ref().or(app.motion.closing_menu.as_ref());
+    let dialog = app.dialog.as_ref().or(app.motion.closing_dialog.as_ref());
+    if let Some(menu) = menu {
+        let opacity = app.motion.popup(false);
+        fade(brush, opacity, |brush| context(brush, app, menu, opacity));
+    }
+    if let Some(dialog) = dialog {
+        let opacity = app.motion.popup(true);
+        brush.tint(layout.bounds, 0, brush.theme.overlay_scrim, opacity);
+        fade(brush, opacity, |brush| panel(brush, app, dialog, opacity));
+    } else if menu.is_none()
+        && let Some(message) = app
+            .notice
+            .as_ref()
+            .or(app.error.as_ref().filter(|_| !app.visible.is_empty()))
     {
         let width = (brush.text.measure(message, BODY) + 32).min(layout.list.width - 24);
         let toast = layout.list.place(width, 44, 0.5, 1.).offset(0, -16);
@@ -21,7 +27,56 @@ pub(super) fn paint(brush: &mut Brush, app: &App, layout: &Layout) {
     }
 }
 
-fn context(brush: &mut Brush, app: &App, menu: &Menu) {
+// Fade theme tokens together without capturing the underlying window or
+// retaining any buffer. The original widget paint path takes over at rest.
+fn fade(brush: &mut Brush, opacity: f32, paint: impl FnOnce(&mut Brush)) {
+    if opacity == 1. {
+        return paint(brush);
+    }
+    if opacity <= 0. {
+        return;
+    }
+    let mut t = brush.theme.clone();
+    for color in [
+        &mut t.text1,
+        &mut t.text2,
+        &mut t.text3,
+        &mut t.accent_text,
+        &mut t.accent,
+        &mut t.soft,
+        &mut t.hover,
+        &mut t.card,
+        &mut t.danger,
+        &mut t.border,
+        &mut t.focus,
+        &mut t.separator,
+        &mut t.ink,
+    ] {
+        color.alpha = (f32::from(color.alpha) * opacity).round() as u8;
+    }
+    paint(&mut brush.painter.widgets(brush.text, &t));
+}
+
+fn backdrop(brush: &mut Brush, area: Rect, radius: i32, margin: i32, opacity: f32) {
+    if opacity == 1. {
+        brush.shadowed_popover(area, radius, margin);
+    } else {
+        let theme = brush.theme;
+        brush.tint(
+            area.inset(-margin / 2),
+            radius + margin / 2,
+            theme.shadow,
+            opacity * 0.35,
+        );
+        // Establish contrast before the foreground text becomes legible.
+        let coverage = 1. - (1. - opacity).powi(3);
+        let tint = super::alpha(theme.popover, (coverage * 255.).round() as u8);
+        brush.frame(area, radius, tint, Some(theme.border));
+    }
+    brush.frame(area.inset(1), radius - 1, brush.theme.card, None);
+}
+
+fn context(brush: &mut Brush, app: &App, menu: &Menu, opacity: f32) {
     let theme = brush.theme;
     let labels = [
         ("Details", IconKind::Properties, "Enter"),
@@ -32,8 +87,7 @@ fn context(brush: &mut Brush, app: &App, menu: &Menu) {
         ("End processes…", IconKind::DoNotDisturb, "Del"),
         ("Force end…", IconKind::Close, ""),
     ];
-    brush.shadowed_popover(menu.bounds, 12, 8);
-    brush.frame(menu.bounds.inset(1), 11, theme.card, None);
+    backdrop(brush, menu.bounds, 12, 8, opacity);
     let title = Rect {
         height: 42,
         ..menu.bounds
@@ -73,19 +127,21 @@ fn context(brush: &mut Brush, app: &App, menu: &Menu) {
             brush.label_right(shortcut, SMALL, content, theme.text2);
         }
     }
-    if let Some(levels) = menu.levels {
-        brush.shadowed_popover(levels, 12, 8);
-        brush.frame(levels.inset(1), 11, theme.card, None);
-        for (index, label) in LEVELS.into_iter().enumerate() {
-            let area = menu.choices[index];
-            let checked = menu.checked == Some(index);
-            let ink = menu_row(brush, app, area, Hit::Level(index), checked);
-            if checked {
-                let icon = inset(area, 10, 0).place(16, 16, 0., 0.5);
-                symbol(brush, IconKind::Check, icon, 16, ink);
+    if let Some(levels) = menu.levels.or(app.motion.closing_levels) {
+        let reveal = app.motion.submenu();
+        fade(brush, reveal, |brush| {
+            backdrop(brush, levels, 12, 8, opacity * reveal);
+            for (index, label) in LEVELS.into_iter().enumerate() {
+                let area = menu.choices[index];
+                let checked = menu.checked == Some(index);
+                let ink = menu_row(brush, app, area, Hit::Level(index), checked);
+                if checked {
+                    let icon = inset(area, 10, 0).place(16, 16, 0., 0.5);
+                    symbol(brush, IconKind::Check, icon, 16, ink);
+                }
+                brush.label_left(label, BODY, inset(area, 36, 8), ink);
             }
-            brush.label_left(label, BODY, inset(area, 36, 8), ink);
-        }
+        });
     }
 }
 
@@ -100,10 +156,11 @@ fn menu_row(brush: &mut Brush, app: &App, area: Rect, hit: Hit, active: bool) ->
     } else {
         Rgba::TRANSPARENT
     };
-    if highlight {
-        status.hover = false;
-    }
-    tile(brush, area, status, fill);
+    Button::tile(area, fill)
+        .radius(8)
+        .focus_gap(0)
+        .pointer_tint(if highlight { 0. } else { super::tint(app, hit) })
+        .paint(brush, status);
     if status.disabled {
         theme.text3
     } else if matches!(hit, Hit::Item(5 | 6)) {
@@ -115,12 +172,11 @@ fn menu_row(brush: &mut Brush, app: &App, area: Rect, hit: Hit, active: bool) ->
     }
 }
 
-fn panel(brush: &mut Brush, app: &App, dialog: &Dialog) {
+fn panel(brush: &mut Brush, app: &App, dialog: &Dialog, opacity: f32) {
     let theme = brush.theme;
     let area = dialog.bounds;
     let destructive = dialog.destructive();
-    brush.shadowed_popover(area, 16, 12);
-    brush.frame(area.inset(1), 15, theme.card, None);
+    backdrop(brush, area, 16, 12, opacity);
     let content = inset(area, 24, 24);
     let title = Rect {
         height: 58,
@@ -168,6 +224,7 @@ fn panel(brush: &mut Brush, app: &App, dialog: &Dialog) {
     Button::new(dialog.cancel, cancel)
         .radius(8)
         .focus_gap(2)
+        .pointer_tint(super::tint(app, Hit::Cancel))
         .paint(brush, state(app, Hit::Cancel));
     if let Some(action) = dialog.action {
         let confirm = Button::new(dialog.confirm, action)
@@ -179,6 +236,8 @@ fn panel(brush: &mut Brush, app: &App, dialog: &Dialog) {
         } else {
             confirm
         };
-        button.paint(brush, state(app, Hit::Confirm));
+        button
+            .pointer_tint(super::tint(app, Hit::Confirm))
+            .paint(brush, state(app, Hit::Confirm));
     }
 }

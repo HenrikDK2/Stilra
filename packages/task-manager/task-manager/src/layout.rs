@@ -9,7 +9,7 @@ pub(crate) struct Layout {
     pub pause: Rect,
     pub minimize: Rect,
     pub close: Rect,
-    pub cards: [Rect; 4],
+    pub cards: [Rect; 5],
     pub filters: [Rect; 4],
     pub details: Rect,
     pub end: Rect,
@@ -112,29 +112,47 @@ impl Layout {
         (self.list.height / self.row_h).max(1) as usize
     }
 
-    pub fn controls(&self) -> impl Iterator<Item = (Hit, Rect)> {
+    pub fn tabs(&self) -> Rect {
+        let width = if self.bounds.width < 550 { 192 } else { 220 };
+        let left = if self.bounds.width < 762 { 52 } else { 204 };
+        Rect::new(left, self.search.y, width, self.search.height)
+    }
+    pub fn title_controls(&self) -> impl Iterator<Item = (Hit, Rect)> {
+        let tabs = self.tabs().inset(2);
+        let half = tabs.width / 2;
         [
-            (Hit::Search, self.search),
-            (Hit::Clear, self.clear),
+            (Hit::Processes, tabs.place(half, tabs.height, 0., 0.)),
+            (Hit::Performance, tabs.place(half, tabs.height, 1., 0.)),
             (Hit::Pause, self.pause),
             (Hit::Minimize, self.minimize),
             (Hit::Close, self.close),
         ]
         .into_iter()
-        .chain(
-            self.filters
-                .into_iter()
-                .enumerate()
-                .map(|(i, r)| (Hit::Filter(i), r)),
-        )
-        .chain([(Hit::Details, self.details), (Hit::End, self.end)])
-        .chain(
-            self.headings()
-                .into_iter()
-                .enumerate()
-                .map(|(i, r)| (Hit::Column(i), r)),
-        )
         .filter(|(_, r)| !r.is_empty())
+    }
+    pub fn controls(&self) -> impl Iterator<Item = (Hit, Rect)> {
+        self.title_controls()
+            .chain([(Hit::Search, self.search), (Hit::Clear, self.clear)])
+            .chain(
+                crate::performance::Metric::ALL
+                    .into_iter()
+                    .zip(self.cards)
+                    .map(|(metric, area)| (Hit::Card(metric), area)),
+            )
+            .chain(
+                self.filters
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, r)| (Hit::Filter(i), r)),
+            )
+            .chain([(Hit::Details, self.details), (Hit::End, self.end)])
+            .chain(
+                self.headings()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, r)| (Hit::Column(i), r)),
+            )
+            .filter(|(_, r)| !r.is_empty())
     }
 }
 
@@ -165,6 +183,13 @@ impl App {
                 .map_or(Hit::None, Hit::Item);
         }
         let l = &self.layout;
+        if self.performance.active {
+            return l
+                .title_controls()
+                .chain(self.charts().controls())
+                .find(|(_, r)| contains(r))
+                .map_or(Hit::None, |(hit, _)| hit);
+        }
         if contains(&l.header)
             && let Some(i) = l
                 .dividers()
@@ -210,7 +235,11 @@ fn titlebar(w: i32, title: i32, narrow: bool) -> [Rect; 5] {
         pause_w,
         32,
     );
-    let search_left = if w < 550 { 52 } else { 196 };
+    let search_left = match w {
+        ..550 => 252,
+        550..762 => 284,
+        _ => 440,
+    };
     let search_w = (pause.x - 12 - search_left).clamp(0, 360);
     let search = Rect::new(
         ((w - search_w) / 2)
@@ -224,7 +253,7 @@ fn titlebar(w: i32, title: i32, narrow: bool) -> [Rect; 5] {
 
     [search, clear, pause, minimize, close]
 }
-fn metrics(w: i32, h: i32, edge: i32, title: i32) -> ([Rect; 4], i32) {
+fn metrics(w: i32, h: i32, edge: i32, title: i32) -> ([Rect; 5], i32) {
     let narrow = w < 690;
     let short = h < 650;
     let card_h = match (h, w) {
@@ -250,12 +279,16 @@ fn metrics(w: i32, h: i32, edge: i32, title: i32) -> ([Rect; 4], i32) {
             20
         };
     let span = w - edge * 2 + gap;
+    let count = if w >= 1032 { 5 } else { 4 };
     let cards = std::array::from_fn(|i| {
+        if i >= count as usize {
+            return Rect::default();
+        }
         let i = i as i32;
         Rect::from_edges(
-            edge + span * i / 4,
+            edge + span * i / count,
             top,
-            edge + span * (i + 1) / 4 - gap,
+            edge + span * (i + 1) / count - gap,
             top + card_h,
         )
     });

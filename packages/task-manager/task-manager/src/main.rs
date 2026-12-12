@@ -5,7 +5,9 @@ mod columns;
 mod input;
 mod layout;
 mod metrics;
+mod motion;
 mod paint;
+mod performance;
 mod popup;
 mod runtime;
 mod table;
@@ -44,6 +46,11 @@ fn level(nice: i32) -> usize {
 enum Hit {
     #[default]
     None,
+    Processes,
+    Performance,
+    Card(performance::Metric),
+    TimeRange(usize),
+    NextGpu,
     Search,
     Clear,
     Pause,
@@ -70,7 +77,9 @@ enum Request {
 }
 
 struct App {
+    motion: motion::Motion,
     layout: Layout,
+    performance: performance::Performance,
     columns: columns::Columns,
     icons: Icons,
     snapshot: Snapshot,
@@ -107,6 +116,8 @@ impl App {
         let layout = Layout::new(size);
         Self {
             layout,
+            motion: motion::Motion::default(),
+            performance: performance::Performance::default(),
             columns: columns::Columns::default(),
             icons: Icons::new(DEFAULT_THEME),
             snapshot: Snapshot::default(),

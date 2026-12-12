@@ -1,0 +1,206 @@
+//! Performance navigation and sample selection. History is collected by the
+//! sampler on both pages. Only materialize plots for the visible resource.
+mod geometry;
+pub(crate) mod series;
+use crate::{
+    App, Hit,
+    metrics::{Detail, DetailPoint, gpu::GpuSample},
+};
+pub(crate) use geometry::Charts;
+use series::Dashboard;
+use std::{sync::Arc, time::Duration};
+use stilra_app::{
+    ScrollDriver, ScrollFeed, keymap as key,
+    wl::{PointerEvent, monotonic_ns},
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Metric {
+    #[default]
+    Cpu,
+    Memory,
+    Disk,
+    Network,
+    Gpu,
+}
+
+impl Metric {
+    pub const ALL: [Self; 5] = [
+        Self::Cpu,
+        Self::Memory,
+        Self::Disk,
+        Self::Network,
+        Self::Gpu,
+    ];
+}
+
+#[derive(Default)]
+pub(crate) struct Performance {
+    pub line: stilra_ui::widgets::Sparkline,
+    pub active: bool,
+    pub metric: Metric,
+    pub range: usize,
+    pub offset: i32,
+    pub dashboard: Option<Dashboard>,
+    pub inspected: Option<Duration>,
+    gpu_id: Option<String>,
+    driver: ScrollDriver,
+}
+
+impl Performance {
+    pub fn seconds(&self) -> u64 {
+        [60, 300, 900][self.range]
+    }
+
+    pub fn history<'a>(&self, detail: &'a Detail) -> &'a [Arc<DetailPoint>] {
+        let start = detail
+            .current
+            .at
+            .saturating_sub(Duration::from_secs(self.seconds()));
+        &detail.history[detail.history.partition_point(|p| p.at < start)..]
+    }
+
+    pub fn gpu<'a>(&self, detail: &'a Detail) -> Option<&'a GpuSample> {
+        let gpus = &detail.current.gpus;
+        gpus.iter()
+            .find(|g| Some(&g.id) == self.gpu_id.as_ref())
+            .or_else(|| gpus.first())
+    }
+
+    pub fn refresh(&mut self, detail: &Detail) {
+        if self.active {
+            self.gpu_id = self.gpu(detail).map(|g| g.id.clone());
+            let history = self.history(detail);
+            if self
+                .inspected
+                .is_some_and(|at| !history.iter().any(|p| p.at == at))
+            {
+                self.inspected = None;
+            }
+            self.dashboard = Some(Dashboard::new(self.metric, self.gpu_id.as_deref(), history));
+        }
+    }
+
+    pub fn fraction(&self, detail: &Detail, at: Duration) -> f64 {
+        1. - detail.current.at.saturating_sub(at).as_secs_f64() / self.seconds() as f64
+    }
+
+    fn step_sample(&mut self, detail: &Detail, previous: bool) {
+        let history = self.history(detail);
+        let Some(last) = history.len().checked_sub(1) else {
+            return;
+        };
+        let index = history
+            .iter()
+            .position(|p| Some(p.at) == self.inspected)
+            .unwrap_or(last);
+        let target = if previous {
+            index.saturating_sub(1)
+        } else {
+            (index + 1).min(last)
+        };
+        self.inspected = Some(history[target].at);
+    }
+}
+
+impl App {
+    pub fn charts(&self) -> Charts {
+        Charts::new(&self.layout, &self.performance, &self.snapshot.detail)
+    }
+    pub fn switch(&mut self, hit: Hit) {
+        let detail = &self.snapshot.detail;
+        let view = &mut self.performance;
+        match hit {
+            Hit::Processes => view.active = false,
+            Hit::Performance => view.active = true,
+            Hit::Card(metric) => {
+                view.active = true;
+                view.metric = metric;
+            }
+            Hit::TimeRange(i) => view.range = i,
+            Hit::NextGpu => {
+                let gpus = &detail.current.gpus;
+                if let Some(i) = gpus
+                    .iter()
+                    .position(|gpu| Some(&gpu.id) == view.gpu_id.as_ref())
+                {
+                    view.gpu_id = Some(gpus[(i + 1) % gpus.len()].id.clone());
+                }
+            }
+            _ => return,
+        }
+        if !matches!(hit, Hit::TimeRange(_)) {
+            view.driver = ScrollDriver::default();
+            view.offset = 0;
+        }
+        view.inspected = None;
+        view.refresh(detail);
+        self.focus = hit;
+        self.click = None;
+        self.track_pointer();
+    }
+
+    pub fn graph_key(&mut self, sym: u32) {
+        let charts = self.charts();
+        let max = charts.max_scroll;
+        let view = &mut self.performance;
+        let delta = match sym {
+            key::UP => -96,
+            key::DOWN => 96,
+            key::HOME => -max,
+            key::END => max,
+            key::PAGE_UP => -charts.viewport.height,
+            key::PAGE_DOWN => charts.viewport.height,
+            key::LEFT | key::RIGHT => {
+                view.step_sample(&self.snapshot.detail, sym == key::LEFT);
+                return;
+            }
+            key::ESC if view.inspected.take().is_none() => return self.switch(Hit::Processes),
+            _ => return,
+        };
+        view.driver.step(
+            &mut view.offset,
+            max,
+            ScrollFeed::session_animates(),
+            monotonic_ns(),
+            f64::from(delta),
+        );
+    }
+
+    pub fn inspect_graph(&mut self) {
+        if !self.performance.active {
+            return;
+        }
+        let charts = self.charts();
+        let detail = &self.snapshot.detail;
+        let view = &mut self.performance;
+        self.performance.inspected = self.pointer.and_then(|(x, y)| {
+            let fraction = charts.locate(x, y)?;
+            let target = Duration::from_secs_f64((1. - fraction) * view.seconds() as f64);
+            let point = view
+                .history(detail)
+                .iter()
+                .min_by_key(|p| detail.current.at.saturating_sub(p.at).abs_diff(target))?;
+            (detail.current.at.saturating_sub(point.at).abs_diff(target) <= Duration::from_secs(2))
+                .then_some(point.at)
+        });
+    }
+
+    pub fn graph_wheel(&mut self, event: PointerEvent) {
+        let max = self.charts().max_scroll;
+        let view = &mut self.performance;
+        view.driver
+            .input(&mut view.offset, max, ScrollFeed::session_animates(), event);
+        self.inspect_graph();
+    }
+
+    pub fn tick_scroll(&mut self, now: u64) -> (bool, bool) {
+        if !self.performance.active {
+            return self.scroll.tick(now);
+        }
+        let max = self.charts().max_scroll;
+        let view = &mut self.performance;
+        view.driver
+            .tick(&mut view.offset, max, ScrollFeed::session_animates(), now)
+    }
+}

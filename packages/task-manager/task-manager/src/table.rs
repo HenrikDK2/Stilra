@@ -111,6 +111,10 @@ impl App {
 
     pub fn received(&mut self, snapshot: Snapshot) {
         self.snapshot = snapshot;
+        self.performance.refresh(&self.snapshot.detail);
+        if self.focus == Hit::NextGpu && self.snapshot.detail.current.gpus.len() < 2 {
+            self.focus = Hit::Card(self.performance.metric);
+        }
         self.error = None;
         self.loading = false;
         self.order(false);
