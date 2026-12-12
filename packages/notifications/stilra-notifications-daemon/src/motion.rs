@@ -41,7 +41,7 @@ struct Track<P> {
 pub struct Motion<P> {
     tracks: Vec<Track<P>>,
     /// Nanoseconds per second of animation; zero under reduced motion.
-    unit: u64,
+    pub(crate) unit: u64,
     pub edge: Edge,
 }
 
@@ -193,4 +193,54 @@ pub fn fade_rect(pixels: &mut [u32], stride: usize, (x, y, w, h): (i32, i32, i32
             *pixel = fade_pixel(*pixel, alpha);
         }
     }
+}
+
+/// Keep fades on the same timeline as the cards, without recomposing the stack.
+#[derive(Default)]
+pub struct ActionTint {
+    feedback: stilra_ui::interact::PointerFeedback<(u32, usize)>,
+    last: u64,
+    sample: u64,
+    pub pending: bool,
+}
+
+impl ActionTint {
+    pub fn step(&mut self, key: Option<(u32, usize)>, pressed: bool, now: u64, unit: u64) -> bool {
+        // Scale deltas, so a speed change cannot move the feedback clock backwards.
+        let elapsed = now.saturating_sub(self.last);
+        self.last = now;
+        if unit == 0 {
+            self.feedback = Default::default();
+            self.feedback.update(key, pressed, 0);
+            self.sample = 1_000_000_000;
+        } else {
+            self.sample = self
+                .sample
+                .saturating_add((u128::from(elapsed) * 1_000_000_000 / u128::from(unit)) as u64);
+            self.feedback.update(key, pressed, self.sample);
+        }
+        self.pending = self.feedback.moving(self.sample, |_| true);
+        self.pending
+    }
+
+    pub fn amount(&self, key: (u32, usize)) -> f32 {
+        self.feedback.amount(key, self.sample)
+    }
+}
+
+#[test]
+fn action_tint_redirects_and_finishes_without_extra_frames() {
+    let mut tint = ActionTint::default();
+    let key = (12, 1);
+    assert!(tint.step(Some(key), false, 0, 1_000_000_000));
+    assert!(tint.step(Some(key), false, 40_000_000, 1_000_000_000));
+    let half = tint.amount(key);
+    assert!(half > 0. && half < 0.65);
+    assert!(tint.step(None, false, 40_000_000, 1_000_000_000));
+    assert_eq!(tint.amount(key), half);
+    assert!(!tint.step(None, false, 120_000_000, 1_000_000_000));
+    assert_eq!(tint.amount(key), 0.);
+    assert!(!tint.step(Some(key), true, 120_000_000, 0));
+    assert_eq!(tint.amount(key), 1.);
+    assert_eq!(tint.amount((13, 1)), 0.);
 }

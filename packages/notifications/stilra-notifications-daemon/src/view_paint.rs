@@ -74,7 +74,7 @@ impl State {
                             self.stack.paint(
                                 brush,
                                 history,
-                                &self.pointer,
+                                (&self.pointer, &self.tint),
                                 &self.focus,
                                 &self.edit,
                             );

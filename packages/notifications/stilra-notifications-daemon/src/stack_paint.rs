@@ -91,7 +91,7 @@ impl Stack {
         &self,
         brush: &mut Brush,
         history: &Notifications,
-        pointer: &Interact,
+        (pointer, feedback): (&Interact, &crate::motion::ActionTint),
         focus: &Focus,
         edit: &TextEdit,
     ) {
@@ -153,11 +153,7 @@ impl Stack {
             let mut state = pointer.state(index);
             state.focus = focus.current() == Some(index);
 
-            let tint = match (state.hover, state.pressed) {
-                (true, true) => 1.,
-                (true, false) => 0.65,
-                (false, _) => 0.,
-            };
+            let tint = feedback.amount((target.card, index));
 
             let action = if target.command == Command::Dismiss(target.card) {
                 NoticeAction::Dismiss(1)

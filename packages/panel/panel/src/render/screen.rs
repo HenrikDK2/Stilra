@@ -97,6 +97,7 @@ pub struct Screen {
 
 #[derive(Default)]
 struct PointerPaint {
+    drawer: rail::DrawerFeedback,
     rail_pending: bool,
     drawer_pending: bool,
     motion: stilra_app::pointer::Motion,

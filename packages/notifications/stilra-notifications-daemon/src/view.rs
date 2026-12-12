@@ -2,7 +2,7 @@ use crate::{
     Result,
     bars::Bars,
     config::Config,
-    motion::{Edge, Motion},
+    motion::{ActionTint, Edge, Motion},
     service::Service,
     toast::{Card, Command, Stack},
 };
@@ -70,6 +70,7 @@ pub struct State {
     pub stack: Stack,
     base: Stack,
     motion: Motion<Card>,
+    tint: ActionTint,
     clock: FrameClock,
     animating: Pace,
     surface_height: i32,
@@ -127,6 +128,7 @@ impl State {
             base: Stack::default(),
             motion: Motion::new(Edge::Right),
             clock: FrameClock::new(),
+            tint: ActionTint::default(),
             animating: Pace::Idle,
             surface_height: 0,
             last_frame: 0,
@@ -215,6 +217,7 @@ impl State {
         self.role = None;
         self.placement = None;
         self.pointer = Interact::default();
+        self.tint = ActionTint::default();
         self.focus = Focus::default();
         self.pointer_inside = false;
         self.reply = None;
@@ -269,10 +272,22 @@ impl State {
             self.clock.reset();
         }
 
-        let frame = relayout || (animating && self.clock.ready());
+        let compose = relayout || (animating && self.clock.ready());
 
-        if frame {
+        if compose {
             self.compose(now);
+        }
+
+        let key = self.pointer.hovered().and_then(|index| {
+            let target = self.stack.targets.get(index)?;
+            target.label.as_ref().map(|_| (target.card, index))
+        });
+        let pressed = key.is_some_and(|(_, index)| self.pointer.pressed() == Some(index));
+        let pending = self.tint.pending;
+        let moving = self.tint.step(key, pressed, now, self.motion.unit);
+        let animating = animating || moving;
+        let frame = compose || (pending && (!moving || self.clock.ready()));
+        if frame {
             self.repaint();
         }
 

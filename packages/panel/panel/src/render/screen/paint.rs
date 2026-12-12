@@ -70,7 +70,7 @@ impl Screen {
         }
     }
 
-    fn sync_pointer_tints(&mut self, sample: u64) -> (bool, bool) {
+    fn sync_pointer_tints(&mut self, content: &Content, sample: u64) -> (bool, bool) {
         let enabled = sample != u64::MAX;
         let mut rail_moving = false;
 
@@ -87,9 +87,10 @@ impl Screen {
             rail.pointer_sample = sample;
         }
 
-        let drawer_moving = enabled
-            && (self.drawer_pointer.moving(sample, |_| true)
-                || self.card_pointer.moving(sample, |_| true));
+        let drawer_moving = self.sync_drawer_feedback(content, sample)
+            || enabled
+                && (self.drawer_pointer.moving(sample, |_| true)
+                    || self.card_pointer.moving(sample, |_| true));
 
         if self.pointer_paint.drawer_pending || drawer_moving {
             self.reflow.expose(self.glass);
@@ -126,7 +127,7 @@ impl Screen {
             .config
             .dock_motion
             .pointer_sample(&self.pointer_paint.motion, stilra_wlclient::monotonic_ns());
-        let (rail_moving, drawer_moving) = self.sync_pointer_tints(sample);
+        let (rail_moving, drawer_moving) = self.sync_pointer_tints(content, sample);
 
         self.sync_glass();
         let launching =

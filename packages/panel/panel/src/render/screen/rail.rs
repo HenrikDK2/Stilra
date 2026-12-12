@@ -1,7 +1,78 @@
 //! Rail pointer, keyboard and invalidation state of a screen.
 
 use super::*;
+use crate::drawer::{CONTROLS, MediaFocus, Zone};
 use crate::popup::Detail;
+use stilra_ui::interact::Ease;
+
+#[derive(Default)]
+pub(super) struct DrawerFeedback {
+    active: Option<[Ease; CONTROLS.len()]>,
+    title: Ease,
+    focus: PointerFeedback<usize>,
+    track: PointerFeedback<usize>,
+}
+
+fn ease(value: &mut Ease, target: bool, sample: u64) -> bool {
+    if sample == u64::MAX {
+        *value = Ease::resting(target);
+        return false;
+    }
+    value.set(target, sample);
+    value.amount(sample) != if target { 1. } else { 0. }
+}
+
+impl Screen {
+    pub(super) fn sync_drawer_feedback(&mut self, content: &Content, sample: u64) -> bool {
+        let feedback = &mut self.pointer_paint.drawer;
+        if self.drawer.is_none() {
+            *feedback = DrawerFeedback::default();
+            return false;
+        }
+        let targets = CONTROLS.map(|control| control.active(&content.services));
+        let active = feedback
+            .active
+            .get_or_insert_with(|| targets.map(Ease::resting));
+        let mut moving = false;
+        for (value, target) in active.iter_mut().zip(targets) {
+            moving |= ease(value, target, sample);
+        }
+
+        let focus = self.drawer_focus.current();
+        let title = self
+            .drawer_click
+            .is_some_and(|hit| hit.zone == Zone::MediaName)
+            || (focus == crate::drawer::slot_of(crate::popup::Control::Media)
+                && self.playback.focus == MediaFocus::Title);
+        moving |= ease(&mut feedback.title, title, sample);
+        let drag = self.slider_drag.map(|(slot, _)| slot);
+        let track = drag.or_else(|| {
+            self.drawer_click
+                .filter(|hit| matches!(hit.zone, Zone::Track(_) | Zone::Seek(_)))
+                .map(|hit| hit.index)
+        });
+        if sample == u64::MAX {
+            feedback.focus = Default::default();
+            feedback.track = Default::default();
+        }
+        let now = if sample == u64::MAX { 0 } else { sample };
+        feedback.focus.update(focus, false, now);
+        feedback.track.update(track, drag.is_some(), now);
+        moving || feedback.focus.moving(sample, |_| true) || feedback.track.moving(sample, |_| true)
+    }
+}
+
+#[test]
+fn redirected_selection_settles_without_a_tail() {
+    let mut value = Ease::resting(false);
+    assert!(ease(&mut value, true, 0));
+    let now = stilra_ui::interact::EASE_NS / 2;
+    assert!(ease(&mut value, false, now));
+    assert_eq!(value.amount(now), 0.5);
+    assert!(!ease(&mut value, false, now * 3));
+    assert!(!ease(&mut value, true, u64::MAX));
+    assert_eq!(value.amount(now * 3), 1.);
+}
 
 impl Screen {
     /// The drawer shares the rail's paint buffer. Keep it for quick reopens,
@@ -48,20 +119,16 @@ impl Screen {
         crate::paint::Marks {
             pointer: self.drawer_pointer,
             playback: self.playback,
-            media_name_hovered: self
-                .drawer_click
-                .is_some_and(|hit| hit.zone == crate::drawer::Zone::MediaName),
+            title: self.pointer_paint.drawer.title.amount(sample),
+            active: self
+                .pointer_paint
+                .drawer
+                .active
+                .unwrap_or_default()
+                .map(|value| value.amount(sample)),
+            keyboard: self.pointer_paint.drawer.focus,
+            track: self.pointer_paint.drawer.track,
             sample,
-            track: self.slider_drag.map(|(slot, _)| (slot, 1.)).or_else(|| {
-                self.drawer_click
-                    .filter(|hit| {
-                        matches!(
-                            hit.zone,
-                            crate::drawer::Zone::Track(_) | crate::drawer::Zone::Seek(_)
-                        )
-                    })
-                    .map(|hit| (hit.index, 0.65))
-            }),
             focus: self.drawer_focus.current(),
             open: self.drawer.and(self.expand.slot),
             battery: self.drawer_battery(),

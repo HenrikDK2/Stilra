@@ -7,10 +7,9 @@ use crate::{
 };
 
 use crate::drawer::{BUTTONS, MediaFocus, MediaState};
-use stilra_raster::IconKind;
 use stilra_ui::{
     interact::{PointerFeedback, State},
-    widgets::{Badge, SettingsTile, Slider, Tooltip},
+    widgets::{SettingsTile, Slider, Tooltip},
 };
 
 #[path = "drawer/header.rs"]
@@ -20,10 +19,12 @@ mod header;
 #[derive(Clone, Copy)]
 pub struct Marks {
     pub pointer: PointerFeedback<Hit>,
-    pub media_name_hovered: bool,
+    pub title: f32,
+    pub active: [f32; crate::drawer::CONTROLS.len()],
+    pub keyboard: PointerFeedback<usize>,
     pub playback: MediaState,
     pub sample: u64,
-    pub track: Option<(usize, f32)>,
+    pub track: PointerFeedback<usize>,
     pub focus: Option<usize>,
     /// Slot whose detail card shows under it.
     pub open: Option<usize>,
@@ -146,32 +147,18 @@ impl Painter<'_> {
         if layout.glass == body
             && let Some(slot) = crate::drawer::slot_of(Control::Media)
             && layout.tiles.shown(slot)
-            && (marks.media_name_hovered
-                || marks.focus == Some(slot) && marks.playback.focus == MediaFocus::Title)
+            && marks.title > 0.
         {
             let (_, name) = Control::Media.description(&content.services);
-            Tooltip::new(name).style(SettingsTile::TITLE).overflow_name(
-                &mut self.brush(&mut content.text, &content.config.theme),
-                layout.tiles.media.layout(layout.controls[slot]).title,
-                Rect::new(body.x + 6, 6, body.width - 12, body.bottom() - 6),
-            );
+            Tooltip::new(name)
+                .reveal(marks.title)
+                .style(SettingsTile::TITLE)
+                .overflow_name(
+                    &mut self.brush(&mut content.text, &content.config.theme),
+                    layout.tiles.media.layout(layout.controls[slot]).title,
+                    Rect::new(body.x + 6, 6, body.width - 12, body.bottom() - 6),
+                );
         }
-    }
-
-    /// Battery glyph and percentage in a pill at the left of the header.
-    fn battery_pill(&mut self, content: &mut Content, header: Rect, (level, charging): (u8, bool)) {
-        let theme = &content.config.theme;
-        // Full charge needs room for a third digit and the percent sign.
-        let width = if level == 100 { 84 } else { 76 };
-        let pill = Rect::new(header.x, header.y + 2, width, header.height - 4);
-        let low = level < 15 && !charging;
-        let color = if low { theme.danger } else { theme.text1 };
-
-        Badge::new(pill, &format!("{level} %"))
-            .style(Style::Title)
-            .tint(theme.card, color)
-            .leading_icon(IconKind::Battery { level, charging }, 180)
-            .paint(&mut self.brush(&mut content.text, theme));
     }
 
     fn tile(&mut self, content: &mut Content, row: Row) {
@@ -182,7 +169,7 @@ impl Painter<'_> {
             .indicator
             .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
         let mut setting = SettingsTile::new(row.rect, title, &subtitle, icon, 100 + row.slot)
-            .active(control.active(&content.services));
+            .activation(row.marks.active[row.slot]);
 
         if crate::drawer::has_chevron(control) {
             setting = setting.expander(row.open, crate::drawer::is_split(control), 120 + row.slot);
@@ -269,10 +256,7 @@ impl Painter<'_> {
             .pointer_tint(
                 row.tint(Zone::Icon),
                 row.tint(Zone::Chevron),
-                row.marks
-                    .track
-                    .filter(|(slot, _)| *slot == row.slot)
-                    .map_or(0., |(_, tint)| tint),
+                row.track_tint(),
             )
             .paint(&mut self.brush(&mut content.text, &content.config.theme));
     }
@@ -290,8 +274,24 @@ struct Row {
 }
 
 impl Row {
+    fn track_tint(self) -> f32 {
+        self.marks
+            .track
+            .amount(self.slot, self.marks.sample)
+            .max(self.focus_tint())
+    }
+
+    fn focus_tint(self) -> f32 {
+        self.marks.keyboard.amount(self.slot, self.marks.sample) * 0.5
+    }
+
     fn tint(self, zone: Zone) -> f32 {
-        self.marks.tint(self.slot, zone)
+        let tint = self.marks.tint(self.slot, zone);
+        if zone == Zone::Body {
+            tint.max(self.focus_tint())
+        } else {
+            tint
+        }
     }
 
     fn timeline(
@@ -307,11 +307,7 @@ impl Row {
         let at = playback.drag.unwrap_or(playback.position).clamp(0, length);
         let mut slider = Slider::fraction(track, at as f64 / length as f64);
         if seekable {
-            let tint = self
-                .marks
-                .track
-                .filter(|(slot, _)| *slot == self.slot)
-                .map_or(0., |(_, tint)| tint);
+            let tint = self.marks.track.amount(self.slot, self.marks.sample);
             slider = slider
                 .knob(10)
                 .focused(focus == Some(MediaFocus::Timeline))

@@ -14,7 +14,7 @@ pub struct SettingsTile<'a> {
     detail: &'a str,
     icon: IconKind,
     slot: usize,
-    active: bool,
+    active: f32,
     wide: bool,
     flat: bool,
     trailing_width: i32,
@@ -47,7 +47,7 @@ impl<'a> SettingsTile<'a> {
             detail,
             icon,
             slot,
-            active: false,
+            active: 0.,
             wide: false,
             flat: false,
             trailing_width: 14,
@@ -57,8 +57,13 @@ impl<'a> SettingsTile<'a> {
         }
     }
 
-    pub fn active(mut self, active: bool) -> Self {
-        self.active = active;
+    pub fn active(self, active: bool) -> Self {
+        self.activation(if active { 1. } else { 0. })
+    }
+
+    /// Sampled selection transition, from the neutral card to the accent fill.
+    pub fn activation(mut self, amount: f32) -> Self {
+        self.active = amount.clamp(0., 1.);
         self
     }
 
@@ -103,10 +108,15 @@ impl<'a> SettingsTile<'a> {
         let theme = brush.theme;
         let radius = if self.wide { 18 } else { area.height / 2 };
 
-        let (fill, mut ink, detail) = if self.active {
-            (theme.accent, theme.ink, theme.ink)
+        let fill = theme.card.lerp(theme.accent, self.active);
+        // Keep lettering solid: blending opposing inks can hide it at mid-transition.
+        let (mut ink, detail) = if self.active >= 0.45 {
+            (theme.ink, theme.ink)
         } else {
-            (theme.card, theme.text1, theme.text2)
+            (
+                theme.text1,
+                theme.text2.lerp(theme.text1, self.active / 0.45),
+            )
         };
 
         if self.flat {
@@ -211,14 +221,13 @@ impl<'a> SettingsTile<'a> {
         if expander.divider {
             let theme = brush.theme;
 
-            let ink = if self.active {
+            let ink = theme.separator.lerp(
                 Rgba {
                     alpha: 60,
                     ..theme.ink
-                }
-            } else {
-                theme.separator
-            };
+                },
+                self.active,
+            );
             brush
                 .painter
                 .line(Rect::new(left, cell.y + 4, 1, cell.height - 8), ink);

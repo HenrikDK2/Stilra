@@ -1,9 +1,25 @@
 use super::{Content, Marks, Painter, Rect, State, Style};
 use stilra_raster::IconKind;
 use stilra_ui::text::Style as TextStyle;
-use stilra_ui::widgets::{IconDisc, LevelRow, Reading, paint_readings};
+use stilra_ui::widgets::{Badge, IconDisc, LevelRow, Reading, paint_readings};
 
 impl Painter<'_> {
+    /// Battery glyph and percentage in a pill at the left of the header.
+    fn battery_pill(&mut self, content: &mut Content, header: Rect, (level, charging): (u8, bool)) {
+        let theme = &content.config.theme;
+        // Full charge needs room for a third digit and the percent sign.
+        let width = if level == 100 { 84 } else { 76 };
+        let pill = Rect::new(header.x, header.y + 2, width, header.height - 4);
+        let low = level < 15 && !charging;
+        let color = if low { theme.danger } else { theme.text1 };
+
+        Badge::new(pill, &format!("{level} %"))
+            .style(Style::Title)
+            .tint(theme.card, color)
+            .leading_icon(IconKind::Battery { level, charging }, 180)
+            .paint(&mut self.brush(&mut content.text, theme));
+    }
+
     pub(super) fn section_slider(&mut self, content: &mut Content, row: super::Row) {
         let Some(indicator) = row.indicator else {
             return;
@@ -19,7 +35,7 @@ impl Painter<'_> {
 
         LevelRow::new(track, level, 16)
             .focused(row.state.focus)
-            .track_tint(row.marks.track.map_or(0., |(_, tint)| tint))
+            .track_tint(row.track_tint())
             .reading(
                 level,
                 Rect::new(track.right() + 14, y, 36, 32),

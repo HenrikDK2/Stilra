@@ -17,6 +17,7 @@ pub struct Tooltip<'a> {
     title: &'a str,
     detail: &'a str,
     style: Style,
+    reveal: f32,
 }
 
 impl<'a> Tooltip<'a> {
@@ -25,6 +26,7 @@ impl<'a> Tooltip<'a> {
             title,
             detail: "",
             style: SettingsTile::TITLE,
+            reveal: 1.,
         }
     }
 
@@ -35,6 +37,12 @@ impl<'a> Tooltip<'a> {
 
     pub fn style(mut self, style: impl Into<Style>) -> Self {
         self.style = style.into();
+        self
+    }
+
+    /// Slide a complete overflow bubble toward its label within the available bounds.
+    pub fn reveal(mut self, amount: f32) -> Self {
+        self.reveal = amount.clamp(0., 1.);
         self
     }
 
@@ -99,10 +107,15 @@ impl<'a> Tooltip<'a> {
 
     /// Show a truncated label in a name bubble. Wrap when it cannot fit on one line.
     pub fn overflow_name(self, brush: &mut Brush, label: Rect, bounds: Rect) {
-        if self.title.is_empty() || bounds.width <= 2 * PADDING || bounds.height <= PADDING {
+        if self.reveal == 0.
+            || self.title.is_empty()
+            || bounds.width <= 2 * PADDING
+            || bounds.height <= PADDING
+        {
             return;
         }
 
+        let label = label.offset(0, -((1. - self.reveal) * 6.).round() as i32);
         let measured = brush.text.measure(self.title, self.style);
 
         if measured <= label.width {
@@ -139,5 +152,51 @@ impl<'a> Tooltip<'a> {
         let body = Rect::new(bounds.x + PADDING, y + 6, width, height - PADDING);
         brush.popover(area, RADIUS, true);
         brush.paragraph(self.title, self.style, body, lines, brush.theme.text1);
+    }
+}
+
+#[test]
+fn wrapped_reveal_preserves_the_whole_bubble() {
+    use crate::{Scale, Shapes, Text, Theme, Widgets};
+
+    let mut text = Text::new("Inter", "monospace");
+    for units in [120, 138, 240] {
+        let scale = Scale::from_units(units);
+        let area = Rect::new(0, 0, 224, 172);
+        let bounds = area.scaled(scale);
+        let mut paint = |amount| {
+            let mut pixels = vec![0; (bounds.width * bounds.height) as usize];
+            Widgets::new(&mut text, &Theme::default(), &mut Shapes::default()).draw(
+                &mut pixels,
+                area,
+                scale,
+                |brush| {
+                    let clip = brush.painter.clip();
+                    Tooltip::new(
+                        "A live performance at the studio with an instrumental introduction",
+                    )
+                    .reveal(amount)
+                    .overflow_name(
+                        brush,
+                        Rect::new(12, 144, 84, 18),
+                        area.inset(6),
+                    );
+                    assert_eq!(brush.painter.clip(), clip);
+                },
+            );
+            let mut occupied = pixels
+                .chunks(bounds.width as usize)
+                .enumerate()
+                .filter_map(|(y, row)| row.iter().any(|pixel| *pixel != 0).then_some(y));
+            occupied
+                .next()
+                .map(|top| (top, occupied.next_back().unwrap()))
+        };
+        assert_eq!(paint(0.), None);
+        let half = paint(0.5).unwrap();
+        let full = paint(1.).unwrap();
+        assert!(half.0 < full.0);
+        assert!(((half.1 - half.0) as i32 - (full.1 - full.0) as i32).abs() <= 1);
+        assert!(full.1 < scale.physical(144) as usize);
     }
 }
