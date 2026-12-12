@@ -17,6 +17,7 @@ pub(crate) struct Motion {
     pointer: PointerFeedback<Hit>,
     choices: Vec<(Hit, Ease)>,
     rows: Vec<(Key, Ease)>,
+    groups: Vec<(Key, Ease)>,
     menu: Ease,
     dialog: Ease,
     levels: Ease,
@@ -110,6 +111,16 @@ impl Motion {
             return f32::from(selected);
         }
         self.rows
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map_or(0., |(_, e)| e.amount(self.now))
+    }
+
+    pub fn disclosure(&self, key: Key, expanded: bool) -> f32 {
+        if self.last.is_none() {
+            return f32::from(expanded);
+        }
+        self.groups
             .iter()
             .find(|(k, _)| *k == key)
             .map_or(0., |(_, e)| e.amount(self.now))
@@ -212,9 +223,14 @@ impl App {
             let rows = self
                 .scroll
                 .visible()
-                .map(|index| self.snapshot.processes[self.visible[index]].key)
+                .filter_map(|index| {
+                    self.visible[index]
+                        .task(&self.snapshot.processes)
+                        .map(|p| p.key)
+                })
                 .filter(|key| self.selection.contains(key));
             moving |= track(&mut m.rows, rows, now, initial);
+            moving |= track(&mut m.groups, self.expanded.iter().copied(), now, initial);
         }
         let levels = self.menu.as_ref().and_then(|menu| menu.levels);
         moving |= ease(&mut m.menu, self.menu.is_some(), now);

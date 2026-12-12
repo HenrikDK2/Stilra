@@ -137,3 +137,42 @@ fn polkit_role_never_copies_other_arguments_or_incomplete_flags() {
     .unwrap();
     assert!(catalog.resolve(path, "stilra-polkit").is_none());
 }
+
+#[test]
+fn same_launcher_through_a_helper_groups_without_absorbing_another_application() {
+    use crate::{Scope, table::Kind};
+    let root = Sandbox::new("application-launchers");
+    let path = root.path();
+    install(path, "org.example.Browser", "Browser", "browser");
+    install(path, "org.example.Mail", "Mail", "mail");
+    let catalog = Catalog::scan(&Applications::scan(&[path.into()]));
+    let mut app = crate::tests::fixture();
+    let mut snapshot = app.snapshot.clone();
+    snapshot.processes.truncate(5);
+    for (row, (name, parent)) in snapshot.processes.iter_mut().zip([
+        ("browser", 1),
+        ("helper", 2_000_000),
+        ("browser", 2_000_001),
+        ("mail", 2_000_001),
+        ("browser", 1),
+    ]) {
+        row.identity = catalog.resolve(path, name);
+        row.parent_pid = parent;
+        if row.identity.is_none() {
+            row.scope = Scope::Background;
+        }
+    }
+    app.filter = 1;
+    app.received(snapshot);
+    assert_eq!(app.visible.len(), 3);
+    assert!(matches!(&app.visible[0].kind,Kind::Group(summary) if summary.count == 3));
+    app.toggle_group(0);
+    app.select_all();
+    let pids: Vec<_> = app.targets().map(|task| task.key.pid).collect();
+    assert_eq!(
+        pids,
+        [2_000_000, 2_000_001, 2_000_002, 2_000_003, 2_000_004]
+    );
+    assert!(matches!(app.visible[4].kind, Kind::Single));
+    assert!(matches!(app.visible[5].kind, Kind::Single));
+}

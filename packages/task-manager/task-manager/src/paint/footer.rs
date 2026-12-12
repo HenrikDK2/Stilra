@@ -7,7 +7,18 @@ pub(super) fn footer(brush: &mut Brush, app: &App, layout: &Layout) {
         height: 1,
         ..layout.footer
     });
-    let count = app.visible.len();
+    let top = || {
+        app.visible
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| !matches!(r.kind, crate::table::Kind::Member(_)))
+    };
+    let count: usize = top()
+        .map(|(_, r)| match &r.kind {
+            crate::table::Kind::Group(summary) => summary.count,
+            _ => 1,
+        })
+        .sum();
     let label = if count == 1 { "process" } else { "processes" };
     let selected = app.count();
     let mut left = format!("{count} {label}");
@@ -19,11 +30,7 @@ pub(super) fn footer(brush: &mut Brush, app: &App, layout: &Layout) {
         x += brush.text.measure(&left, SMALL);
     }
     if area.width >= 700 {
-        let threads: u64 = app
-            .visible
-            .iter()
-            .map(|&i| u64::from(app.snapshot.processes[i].threads))
-            .sum();
+        let threads: u64 = top().map(|(i, _)| u64::from(app.row(i).threads)).sum();
         brush.label_left(
             &format!("  ·  {threads} threads"),
             SMALL,

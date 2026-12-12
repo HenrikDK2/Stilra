@@ -29,7 +29,7 @@ impl Layout {
         let (w, h) = (size.width as i32, size.height as i32);
         let edge = match w {
             ..690 => 12,
-            690..=1000 => 16,
+            690..800 => 16,
             _ => 24,
         };
         let narrow = w < 690;
@@ -63,7 +63,8 @@ impl Layout {
         let header = Rect::new(0, end.bottom() + gap, w, 36);
         let widths = match w {
             ..690 => [43, 0, 20, 16, 21, 0, 0, 0],
-            690..861 => [29, 11, 15, 14, 15, 16, 0, 0],
+            690..800 => [29, 11, 15, 14, 15, 16, 0, 0],
+            800..861 => [31, 9, 13, 10, 12, 13, 0, 12],
             _ => [28, 8, 13, 14, 12, 12, 0, 13],
         };
         let mut percent = 0;
@@ -251,10 +252,10 @@ fn metrics(w: i32, h: i32, edge: i32, top: i32) -> [Rect; 5] {
     let card_h = match (h, w) {
         (..530, _) => 64,
         (..650, _) | (_, ..690) => 72,
-        (_, ..861) => 108,
+        (_, ..800) => 108,
         _ => 132,
     };
-    let gap = if w < 690 {
+    let gap = if w < 861 {
         8
     } else if w <= 1000 {
         12

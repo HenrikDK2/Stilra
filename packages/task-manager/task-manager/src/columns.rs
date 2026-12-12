@@ -21,7 +21,7 @@ impl Layout {
     fn profile(&self) -> usize {
         match self.bounds.width {
             ..690 => 0,
-            690..861 => 1,
+            690..800 => 1,
             _ => 2,
         }
     }

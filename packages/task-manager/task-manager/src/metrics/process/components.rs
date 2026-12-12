@@ -83,3 +83,70 @@ fn stilra_search_identifies_packaged_components_without_hiding_foreign_or_unveri
     let visible: Vec<_> = (0..app.visible.len()).map(|i| app.row(i).key.pid).collect();
     assert_eq!(visible, [5700, 5701, 5702, 5710, 5711, 5712]);
 }
+
+#[test]
+fn applications_disclose_descendants_without_selecting_hidden_processes() {
+    use stilra_app::{keymap as key, wl::KeyEvent};
+    let root = Sandbox::new("application-family");
+    let path = root.path();
+    fs::write(path.join("status"), "Uid: 1000 1000 1000 1000\n").unwrap();
+    let mut processes = Vec::new();
+    for (pid, parent, name) in [
+        (5000, 1, "Browser"),
+        (5001, 5000, "Web Content"),
+        (5002, 5001, "Worker"),
+    ] {
+        fs::write(
+            path.join("stat"),
+            format!("{pid} ({name}) S {parent} 2 3 4 5 0 7 8 9 10 101 20 30 40 19 0 9 0 12345 0"),
+        )
+        .unwrap();
+        let (mut row, _) = read_directory(
+            File::open(path).unwrap(),
+            pid,
+            1000,
+            &Catalog::default(),
+            &mut vec![],
+        )
+        .unwrap();
+        if pid == 5000 {
+            row.scope = Scope::Application;
+        }
+        processes.push(row);
+    }
+    let mut app = App::new(DEFAULT_SIZE);
+    app.received(Snapshot {
+        processes,
+        ..Snapshot::default()
+    });
+    let press = |app: &mut App, sym| {
+        app.key_event(KeyEvent {
+            key: 0,
+            sym,
+            text: None,
+            mods: key::NONE,
+            repeated: false,
+        });
+    };
+    assert_eq!(app.visible.len(), 3);
+    app.focus = crate::Hit::Filter(1);
+    press(&mut app, key::ENTER);
+    assert_eq!(app.visible.len(), 1);
+    press(&mut app, key::DOWN);
+    press(&mut app, key::DOWN);
+    press(&mut app, key::RIGHT);
+    assert_eq!(app.visible.len(), 4, "summary, main, child and grandchild");
+    assert_eq!(app.count(), 0);
+    app.select_all();
+    let targets: Vec<_> = app.targets().map(|p| p.key.pid).collect();
+    assert_eq!(targets, [5000, 5001, 5002]);
+    press(&mut app, key::LEFT);
+    assert_eq!(app.visible.len(), 1);
+    assert_eq!(app.count(), 0);
+    press(&mut app, key::DELETE);
+    assert!(app.dialog.is_none());
+    app.query = TextEdit::new("5002".into(), 0);
+    app.rebuild(true);
+    assert_eq!(app.visible.len(), 1);
+    assert_eq!(app.row(0).key.pid, 5002);
+}

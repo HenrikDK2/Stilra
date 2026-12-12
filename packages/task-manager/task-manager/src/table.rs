@@ -1,7 +1,15 @@
+mod tree;
 use crate::{App, Hit, LEVELS, Process, Request, Scope, Snapshot, actions, level, paint};
 use std::fmt::Write;
 use std::{cmp::Ordering, collections::BTreeSet};
 use stilra_app::wl::{KeyMods, monotonic_ns};
+pub(crate) use tree::{Kind, Row, RowKey};
+
+fn matches(process: &Process, needle: &str) -> bool {
+    needle.is_empty()
+        || process.matches_name(needle)
+        || process.key.pid.to_string().contains(needle)
+}
 
 fn compare(left_row: &Process, right_row: &Process, column: usize, descending: bool) -> Ordering {
     let order = match column {
@@ -74,10 +82,17 @@ impl App {
     }
 
     pub fn row(&self, index: usize) -> &Process {
-        &self.snapshot.processes[self.visible[index]]
+        let row = &self.visible[index];
+        match &row.kind {
+            Kind::Group(summary) => &summary.totals,
+            _ => &self.snapshot.processes[row.index],
+        }
+    }
+    pub fn row_key(&self, index: usize) -> RowKey {
+        self.visible[index].key(&self.snapshot.processes)
     }
     pub fn selected(&self, index: usize) -> bool {
-        self.selection.contains(&self.row(index).key)
+        !self.visible[index].group() && self.selection.contains(&self.row(index).key)
     }
     pub fn count(&self) -> usize {
         self.selection.len()
@@ -85,7 +100,7 @@ impl App {
     pub fn targets(&self) -> impl Iterator<Item = &Process> {
         self.visible
             .iter()
-            .map(|&index| &self.snapshot.processes[index])
+            .filter_map(|row| row.task(&self.snapshot.processes))
             .filter(|p| self.selection.contains(&p.key))
     }
     pub fn eligible(&self) -> impl Iterator<Item = &Process> {
@@ -95,7 +110,7 @@ impl App {
         let key = self.cursor?;
         self.visible
             .iter()
-            .position(|&i| self.snapshot.processes[i].key == key)
+            .position(|row| row.key(&self.snapshot.processes) == key)
     }
     pub fn enabled(&self, hit: Hit) -> bool {
         match hit {
@@ -122,6 +137,14 @@ impl App {
         if !std::sync::Arc::ptr_eq(&self.snapshot.icons, &snapshot.icons) {
             self.icons =
                 stilra_ui::icon::Icons::with_catalog(crate::DEFAULT_THEME, snapshot.icons.clone());
+        }
+        if !self.expanded.is_empty() {
+            self.expanded = snapshot
+                .processes
+                .iter()
+                .filter(|p| p.scope == Scope::Application && self.expanded.contains(&p.key))
+                .map(|p| p.key)
+                .collect();
         }
         self.snapshot = snapshot;
         self.performance.refresh(&self.snapshot.detail);
@@ -155,35 +178,30 @@ impl App {
         let follow = matches!(self.focus,Hit::Row(i) if self.scroll.visible().contains(&i));
         let needle = self.query.value().trim().to_lowercase();
         self.visible.clear();
-        let mut retained = BTreeSet::new();
-        for (i, p) in self.snapshot.processes.iter().enumerate() {
-            let group = match p.scope {
-                Scope::Application => 1,
-                Scope::Background => 2,
-                Scope::System => 3,
-            };
-            if self.filter != 0 && self.filter != group {
-                continue;
-            }
-            if !needle.is_empty()
-                && !p.matches_name(&needle)
-                && !p.key.pid.to_string().contains(&needle)
-            {
-                continue;
-            }
-            self.visible.push(i);
-            if self.selection.contains(&p.key) {
-                retained.insert(p.key);
+        let tasks = &self.snapshot.processes;
+        if self.filter == 1 {
+            self.applications(&needle);
+        } else {
+            for (i, p) in tasks.iter().enumerate() {
+                let show = match self.filter {
+                    2 => p.scope == Scope::Background,
+                    3 => p.scope == Scope::System,
+                    _ => true,
+                };
+                if show && matches(p, &needle) {
+                    self.visible.push(Row::single(i));
+                }
             }
         }
-        self.selection = retained;
+        let tasks = &self.snapshot.processes;
+        self.selection = self.targets().map(|p| p.key).collect();
         if self.current().is_none() {
-            self.cursor = self.selection.first().copied();
+            self.cursor = self.selection.first().copied().map(RowKey::Task);
         }
         if !self
             .visible
             .iter()
-            .any(|&i| Some(self.snapshot.processes[i].key) == self.anchor)
+            .any(|row| Some(row.key(tasks)) == self.anchor)
         {
             self.anchor = self.cursor;
         }
@@ -219,7 +237,7 @@ impl App {
     }
 
     pub fn select(&mut self, index: usize, mods: KeyMods) {
-        let key = self.row(index).key;
+        let key = self.row_key(index);
         if !mods.ctrl() {
             self.selection.clear();
         }
@@ -227,15 +245,18 @@ impl App {
             let anchor = self
                 .visible
                 .iter()
-                .position(|&i| Some(self.snapshot.processes[i].key) == self.anchor)
+                .position(|row| Some(row.key(&self.snapshot.processes)) == self.anchor)
                 .unwrap_or(index);
             for row in anchor.min(index)..=anchor.max(index) {
-                let key = self.row(row).key;
-                self.selection.insert(key);
+                if let RowKey::Task(task) = self.row_key(row) {
+                    self.selection.insert(task);
+                }
             }
         } else {
-            if !self.selection.insert(key) {
-                self.selection.remove(&key);
+            if let RowKey::Task(task) = key
+                && !self.selection.insert(task)
+            {
+                self.selection.remove(&task);
             }
             self.anchor = Some(key);
         }
@@ -250,10 +271,10 @@ impl App {
         self.selection = self
             .visible
             .iter()
-            .map(|&i| self.snapshot.processes[i].key)
+            .filter_map(|row| row.task(&self.snapshot.processes).map(|p| p.key))
             .collect();
         let index = self.current().unwrap_or(self.scroll.first());
-        self.cursor = Some(self.row(index).key);
+        self.cursor = Some(self.row_key(index));
         self.anchor = self.cursor;
         self.focus = Hit::Row(index);
         self.reveal(index);

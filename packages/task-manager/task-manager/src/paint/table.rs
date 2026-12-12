@@ -1,12 +1,14 @@
+mod name;
 use stilra_ui::{
     Brush, IconKind, Rect, Rgba,
-    icon::Icons,
     text::Style,
-    widgets::{Badge, Button, column_dividers},
+    widgets::{Badge, Button, Tooltip, column_dividers},
 };
 
 use super::{BODY, SMALL, alpha, green, inset, memory, percent, rate, state, symbol};
-use crate::{App, Hit, LEVELS, Layout, Process, Scope, level};
+use crate::{App, Hit, LEVELS, Layout, Process, level, table::Kind};
+
+const RSS_NOTE: &str = "Summed RSS · Shared pages may count more than once";
 
 const HEADINGS: [&str; 8] = [
     "Name", "PID", "Status", "CPU", "Memory", "Disk", "Network", "Priority",
@@ -19,25 +21,70 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) {
     if app.visible.is_empty() {
         empty(brush, app, layout);
     }
+    let tree = app.filter == 1 && app.query.value().trim().is_empty();
+    let mut tip = None;
     for index in app.scroll.visible() {
         let row = layout.row(index);
         if !row.intersects(brush.painter.clip()) {
             continue;
         }
+        let kind = &app.visible[index].kind;
+        if matches!(kind, Kind::Member(_)) {
+            brush.tint(row, 0, alpha(brush.theme.card, 4), 1.);
+        }
         highlight(brush, app, row, index);
-        let process = &app.snapshot.processes[app.visible[index]];
+        let process = &app.snapshot.processes[app.visible[index].index];
         let cells = layout.columns.map(|area| Rect {
             y: row.y,
             height: row.height,
             ..area
         });
-        name(brush, &mut app.icons, process, cells[0]);
-        values(brush, process, cells, row.width);
+        let disclosure = if matches!(kind, Kind::Group(_)) {
+            app.motion
+                .disclosure(process.key, app.expanded.contains(&process.key))
+        } else {
+            0.
+        };
+        let (label, style, title) = name::paint(
+            brush,
+            &mut app.icons,
+            process,
+            kind,
+            cells[0],
+            tree.then_some(disclosure),
+        );
+        let hit = Hit::Row(index);
+        let hover = app.hover == hit;
+        if hover
+            && matches!(kind, Kind::Group(_))
+            && app.pointer.is_some_and(|(x, y)| cells[4].contains(x, y))
+        {
+            tip = Some((Tooltip::new(RSS_NOTE), cells[4], false));
+        } else if tree && (hover || (app.hover == Hit::None && app.focus == hit)) {
+            tip = Some((Tooltip::new(title).style(style), label, true));
+        }
+        values(brush, app.row(index), kind, cells, row.width);
+        if let Kind::Member(branch) = kind {
+            let amount = app.motion.disclosure(branch.root, true);
+            brush.tint(row, 0, brush.theme.popover, 1. - amount);
+        }
     }
     brush.painter.set_clip(clip);
     let list = layout.list;
     let track = Rect::new(list.right() - 8, list.y + 4, 4, list.height - 8);
     super::scroll_thumb(brush, app, track, layout.scroll_px, app.scroll.max());
+    if app.menu.is_none() && app.dialog.is_none() {
+        let bounds = layout.bounds.inset(8);
+        if let Some((tooltip, area, overflow)) = tip {
+            if overflow {
+                tooltip.overflow_name(brush, area, bounds);
+            } else {
+                tooltip.above(brush, area, bounds);
+            }
+        } else if app.filter == 1 && app.focus == Hit::Column(4) {
+            Tooltip::new(RSS_NOTE).above(brush, layout.columns[4], bounds);
+        }
+    }
 }
 
 fn headers(brush: &mut Brush, app: &App, layout: &Layout) {
@@ -137,7 +184,11 @@ fn empty(brush: &mut Brush, app: &App, layout: &Layout) {
 fn highlight(brush: &mut Brush, app: &App, row: Rect, index: usize) {
     let status = state(app, Hit::Row(index));
     let theme = brush.theme;
-    let selection = app.motion.row(app.row(index).key, app.selected(index));
+    let selection = if app.visible[index].group() {
+        0.
+    } else {
+        app.motion.row(app.row(index).key, app.selected(index))
+    };
     brush.tint(row, 0, alpha(theme.soft, 28), selection);
     brush.tint(Rect { width: 3, ..row }, 0, theme.accent, selection);
     let amount = super::tint(app, Hit::Row(index));
@@ -159,42 +210,6 @@ fn highlight(brush: &mut Brush, app: &App, row: Rect, index: usize) {
     brush.frame(rule, 0, alpha(theme.separator, 11), None);
 }
 
-fn name(brush: &mut Brush, icons: &mut Icons, process: &Process, cell: Rect) {
-    let icon = cell.place(22, 22, 0., 0.5);
-    let theme = brush.theme;
-    let id = process.display_name().to_ascii_lowercase();
-    let themed = match id.as_str() {
-        "visual studio code" => "code",
-        "files" | "stilra-files" => "system-file-manager",
-        "terminal" => "utilities-terminal",
-        _ => &id,
-    };
-    let app_id = process.desktop_id().unwrap_or(themed);
-    if !brush.painter.app_icon(icons, app_id, icon, 20) {
-        let (glyph, ink) = match themed {
-            "task manager" | "stilra-task-man" => (IconKind::Activity, theme.accent_text),
-            "system-file-manager" => (IconKind::Folder, theme.accent_text),
-            "utilities-terminal" | "bash" | "zsh" | "sh" | "fish" => {
-                (IconKind::Terminal, theme.text1)
-            }
-            "pipewire" | "pulseaudio" => (IconKind::VolumeHigh, theme.text2),
-            _ => match process.scope {
-                Scope::System => (IconKind::Gear, theme.text3),
-                Scope::Background => (IconKind::Executable, theme.text2),
-                Scope::Application => (IconKind::Window, theme.accent_text),
-            },
-        };
-        symbol(brush, glyph, icon, 20, ink);
-    }
-    let label = inset(cell, if cell.width < 220 { 28 } else { 34 }, 16);
-    brush.label_left(
-        process.display_name(),
-        Style::new(14, 400),
-        label,
-        theme.text1,
-    );
-}
-
 fn status(brush: &mut Brush, process: &Process, cell: Rect, style: Style) {
     let theme = brush.theme;
     let dot = cell.place(7, 7, 0., 0.5);
@@ -207,11 +222,16 @@ fn status(brush: &mut Brush, process: &Process, cell: Rect, style: Style) {
     brush.label_left(process.status, style, inset(cell, 15, 8), theme.text2);
 }
 
-fn values(brush: &mut Brush, process: &Process, cells: [Rect; 8], width: i32) {
+fn values(brush: &mut Brush, process: &Process, kind: &Kind, cells: [Rect; 8], width: i32) {
     let theme = brush.theme;
     let style = if width >= 960 { BODY } else { SMALL };
     if !cells[1].is_empty() {
-        brush.label_left(&process.key.pid.to_string(), style, cells[1], theme.text2);
+        let pid = if matches!(kind, Kind::Group(_)) {
+            super::UNAVAILABLE.to_owned()
+        } else {
+            process.key.pid.to_string()
+        };
+        brush.label_left(&pid, style, cells[1], theme.text2);
     }
     status(brush, process, cells[2], style);
     let cpu = cells[3];
@@ -228,6 +248,10 @@ fn values(brush: &mut Brush, process: &Process, cells: [Rect; 8], width: i32) {
         }
     }
     if !cells[7].is_empty() {
+        if matches!(kind,Kind::Group(s) if s.mixed_priority) {
+            brush.label_left("Mixed", style, cells[7], theme.text2);
+            return;
+        }
         let priority = level(process.nice);
         let ink = if priority > 2 {
             theme.accent_text

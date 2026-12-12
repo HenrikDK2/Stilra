@@ -131,6 +131,10 @@ impl App {
             }
         } else if std::mem::take(&mut self.pressed) == hit && self.enabled(hit) {
             if let Hit::Row(index) = hit {
+                if self.visible[index].group() {
+                    self.toggle_group(index);
+                    return;
+                }
                 let key = self.row(index).key;
                 let now = monotonic_ns();
                 let double = self

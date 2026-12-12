@@ -3,6 +3,7 @@ use stilra_app::{keymap as key, wl::KeyEvent};
 
 fn process(pid: u32, cpu: f64) -> Process {
     Process {
+        parent_pid: 1,
         key: Key {
             pid,
             start_ticks: 12,
@@ -283,3 +284,4 @@ fn process_actions_and_priorities_use_popup_rows() {
     assert_eq!(menu.choices[4].y, menu.items[2].y);
     assert_eq!(menu.choices[4].bottom(), menu.choices[3].y);
 }
+mod applications;

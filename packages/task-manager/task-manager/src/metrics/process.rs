@@ -54,6 +54,7 @@ fn read_directory(
         bytes,
     };
     let row = Process {
+        parent_pid: stat.parent_pid,
         key: stat.key,
         uid,
         name: single_line(stat.name),
@@ -79,6 +80,7 @@ fn contents<'a>(path: &Path, file: &str, buffer: &'a mut Vec<u8>) -> Option<Cow<
 }
 
 struct Stat<'a> {
+    parent_pid: u32,
     key: Key,
     name: &'a str,
     kernel: bool,
@@ -96,13 +98,15 @@ fn parse_stat(text: &str) -> Option<Stat<'_>> {
     let (pid, name, rest) = stilra_task_manager::stat_fields(text)?;
     let mut fields = rest.split_ascii_whitespace();
     let state = fields.next()?.parse().ok()?; // 3
-    let flags: u64 = fields.nth(5)?.parse().ok()?; // 9
+    let parent_pid = fields.next()?.parse().ok()?; // 4
+    let flags: u64 = fields.nth(4)?.parse().ok()?; // 9
     let user: u64 = fields.nth(4)?.parse().ok()?; // 14
     let system = fields.next()?.parse().ok()?; // 15
     let nice = fields.nth(3)?.parse().ok()?; // 19
     let threads = fields.next()?.parse().ok()?; // 20
     let start_ticks = fields.nth(1)?.parse().ok()?; // 22
     Some(Stat {
+        parent_pid,
         key: Key {
             pid: pid.parse().ok()?,
             start_ticks,

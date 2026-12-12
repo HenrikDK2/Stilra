@@ -27,6 +27,7 @@ pub enum Scope {
 
 #[derive(Clone, Debug)]
 pub struct Process {
+    pub parent_pid: u32,
     pub key: Key,
     pub uid: u32,
     /// Sanitized kernel comm, retained for protection checks and search.

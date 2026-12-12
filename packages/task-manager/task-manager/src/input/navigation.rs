@@ -1,5 +1,5 @@
 use super::cycle;
-use crate::{App, Hit};
+use crate::{App, Hit, table::Kind};
 use stilra_app::{keymap as key, wl::KeyMods};
 
 impl App {
@@ -28,7 +28,7 @@ impl App {
 
     fn focus_row(&mut self, i: usize) {
         self.focus = Hit::Row(i);
-        self.cursor = Some(self.row(i).key);
+        self.cursor = Some(self.row_key(i));
         self.anchor = self.anchor.or(self.cursor);
     }
 
@@ -93,13 +93,45 @@ impl App {
         true
     }
 
+    pub(crate) fn toggle_group(&mut self, index: usize) {
+        let root = self.row(index).key;
+        self.focus_row(index);
+        self.click = None;
+        if !self.expanded.insert(root) {
+            self.expanded.remove(&root);
+        }
+        self.rebuild(false);
+    }
+
     pub(super) fn list_key(&mut self, sym: u32, mods: KeyMods) {
         let Some(last) = self.visible.len().checked_sub(1) else {
             return;
         };
         let index = self.current().unwrap_or(self.scroll.first());
         let page = self.layout.capacity();
+        let kind = &self.visible[index].kind;
+        let group = matches!(kind, Kind::Group(_));
+        let open = group && self.expanded.contains(&self.row(index).key);
         let target = match sym {
+            key::LEFT | key::RIGHT if !matches!(self.focus, Hit::Row(_)) => return,
+            key::RIGHT if open => index + 1,
+            key::LEFT if group && !open => return,
+            key::LEFT | key::RIGHT | key::ENTER | 32 if group => {
+                self.toggle_group(index);
+                return;
+            }
+            key::DELETE | 0xff67 | 0xffc7 if group => return,
+            key::LEFT => match kind {
+                Kind::Member(branch) => branch.parent,
+                _ => return,
+            },
+            key::RIGHT
+                if self.visible.get(index + 1).is_some_and(
+                    |row| matches!(row.kind, Kind::Member(b) if b.parent == index),
+                ) =>
+            {
+                index + 1
+            }
             key::DOWN if self.current().is_some() => (index + 1).min(last),
             key::DOWN => index,
             key::UP if index == 0 && mods == key::NONE && matches!(self.focus, Hit::Row(_)) => {

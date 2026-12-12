@@ -45,3 +45,64 @@ impl<'a> Disclosure<'a> {
         tile.focus(brush, state);
     }
 }
+
+/// A leading disclosure and the branch guides beneath its icon. The whole
+/// parent row is the activation target, including the reserved leading slot.
+#[derive(Clone, Copy)]
+pub struct TreeRow {
+    cell: Rect,
+}
+
+impl TreeRow {
+    pub fn new(cell: Rect) -> Self {
+        Self { cell }
+    }
+
+    /// Keep icons aligned even on leaves without a disclosure.
+    pub fn content(self) -> Rect {
+        let cell = self.cell;
+        Rect::from_edges(cell.x + 32, cell.y, cell.right(), cell.bottom())
+    }
+
+    /// Cross-fade between the closed and open signs as the rows appear.
+    pub fn disclosure(self, brush: &mut Brush, amount: f32) {
+        let area = self.cell.place(32, 32, 0., 0.5);
+        for (slot, icon, opacity) in [
+            (0, IconKind::ChevronRight, 1. - amount),
+            (1, IconKind::ChevronDown, amount),
+        ] {
+            if opacity > 0. {
+                let mut ink = brush.theme.text2;
+                ink.alpha = (f32::from(ink.alpha) * opacity) as u8;
+                brush.painter.glyph(slot, icon, area, 16, ink);
+            }
+        }
+    }
+
+    /// Draw an elbow and the guides for ancestors with more siblings.
+    /// Cap visual indentation to leave room for a readable label.
+    pub fn branch(self, brush: &mut Brush, depth: usize, continuing: u64, last: bool) -> Rect {
+        let cell = self.cell;
+        let x = self.content().x + 10;
+        let step = 24;
+        let levels = ((cell.right() - x - 76) / step).clamp(0, 63) as usize;
+        let level = depth.min(levels);
+        let mut ink = brush.theme.text2;
+        ink.alpha = 96;
+        for i in 0..level {
+            if continuing & (1 << i) != 0 {
+                brush
+                    .painter
+                    .line(Rect::new(x + i as i32 * step, cell.y, 1, cell.height), ink);
+            }
+        }
+        let x = x + level as i32 * step;
+        let y = cell.center().1;
+        let bottom = if last { y + 1 } else { cell.bottom() };
+        brush
+            .painter
+            .line(Rect::from_edges(x, cell.y, x + 1, bottom), ink);
+        brush.painter.line(Rect::new(x + 1, y, 16, 1), ink);
+        Rect::from_edges(x + step, cell.y, cell.right(), cell.bottom())
+    }
+}

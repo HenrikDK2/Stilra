@@ -2,6 +2,7 @@ use super::*;
 
 fn row() -> Process {
     Process {
+        parent_pid: 1,
         key: Key {
             pid: 55,
             start_ticks: 100,

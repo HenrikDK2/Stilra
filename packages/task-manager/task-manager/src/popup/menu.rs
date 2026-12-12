@@ -80,6 +80,9 @@ fn place(window: Rect, x: i32, y: i32, width: i32, rows: &[PopupItem<'_>]) -> Re
 
 impl App {
     pub fn open_menu(&mut self, index: usize, x: i32, y: i32) {
+        if self.visible[index].group() {
+            return;
+        }
         if !self.selected(index) {
             self.select(index, KeyMods::NONE);
         }
@@ -109,7 +112,7 @@ impl App {
         let surface = bounds.inset(-Popup::POPUP_SHADOW);
         let view = Popup::popup();
         let items = std::array::from_fn(|i| view.popup_row(surface, i + 1, |r| rows[r]));
-        self.cursor = Some(p.key);
+        self.cursor = Some(self.row_key(index));
         self.opener = Hit::Row(index);
         self.menu = Some(Menu {
             bounds,
