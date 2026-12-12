@@ -7,11 +7,7 @@ pub(super) fn submit(state: &mut State) {
     state.submit_feedback();
     let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
-    let cursor = state
-        .cursor
-        .source
-        .as_ref()
-        .and_then(|source| source.surface.as_ref());
+    let cursor = state.cursor.surface();
 
     for surface in &mut state.surfaces {
         let visible = surface.rect.is_some() && !hidden.contains(&surface.id);
@@ -36,11 +32,7 @@ pub(super) fn callbacks_only(state: &State) -> bool {
 pub(super) fn submit_callback_vblank(state: &mut State) {
     let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
-    let cursor = state
-        .cursor
-        .source
-        .as_ref()
-        .and_then(|source| source.surface.as_ref());
+    let cursor = state.cursor.surface();
 
     for surface in &mut state.surfaces {
         let pointer = cursor == Some(&surface.obj);
@@ -130,12 +122,7 @@ fn send_callbacks(surface: &mut crate::state::Surface, count: usize, ns: u64) {
 pub(crate) mod tests {
     use super::*;
     use crate::handlers::cursor_surface::Source;
-    use crate::session::spawn::{PortalPeer, Programs};
-    use crate::trace::Trace;
     use std::io::ErrorKind;
-    use std::os::unix::net::UnixStream;
-    use std::sync::Arc;
-    use std::time::Duration;
     use wayland_client::{
         Connection, Dispatch, EventQueue, QueueHandle, backend::WaylandError, protocol::*,
     };
@@ -211,29 +198,8 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn cursor_state() -> (Display<State>, State, CursorClient) {
-        let mut display: Display<State> = Display::new().unwrap();
-        let mut handle = display.handle();
-        crate::handlers::register(&handle, true, false).unwrap();
-        let signals =
-            stilra_sys::event::Signals::with_shutdown_deadline(Duration::from_secs(1)).unwrap();
-        let programs = Programs::new(
-            signals,
-            String::new(),
-            String::new(),
-            "test".into(),
-            None,
-            1,
-            Arc::new(PortalPeer),
-        )
-        .unwrap();
-        let mut state =
-            State::new(800, 600, programs, Trace::new(None, 64).unwrap(), 0, vec![]).unwrap();
-        let (server_sock, client_sock) = UnixStream::pair().unwrap();
-        client_sock.set_nonblocking(true).unwrap();
-        handle
-            .insert_client(server_sock, Arc::new(PortalPeer))
-            .unwrap();
-
+        let (harness, client_sock) = crate::testing::PassHarness::new(false);
+        let (mut display, mut state) = harness.into_parts();
         let conn = Connection::from_socket(client_sock).unwrap();
         let queue = conn.new_event_queue();
         let qh = queue.handle();
@@ -241,6 +207,7 @@ pub(crate) mod tests {
             queue,
             client: Client::default(),
         };
+
         let _registry = conn.display().get_registry(&qh, ());
         conn.flush().unwrap();
         display.dispatch_clients(&mut state).unwrap();
@@ -248,6 +215,7 @@ pub(crate) mod tests {
         client.receive();
 
         let compositor = client.client.compositor.as_ref().unwrap();
+
         // Only the first role-less surface is the current pointer image.
         // An unrelated role-less surface must stay throttled.
         for id in 0_usize..2 {
@@ -278,8 +246,9 @@ pub(crate) mod tests {
     fn cursor_surface_callbacks_complete_on_kms_flip_and_vblank() {
         let event = FlipEvent {
             sequence: 1,
-            tv_sec: 1,
-            tv_usec: 0,
+            seconds: 1,
+            microseconds: 0,
+            crtc: 0,
             user_data: 1,
             page_flip: true,
         };
@@ -295,6 +264,11 @@ pub(crate) mod tests {
         client.assert_done(&mut display, &[0]);
 
         let (mut display, mut state, mut client) = cursor_state();
+        let event = FlipEvent {
+            page_flip: false,
+            ..event
+        };
+
         submit_callback_vblank(&mut state);
         assert_eq!(state.surfaces[0].vblank_callbacks, 1);
         assert_eq!(state.surfaces[1].vblank_callbacks, 0);

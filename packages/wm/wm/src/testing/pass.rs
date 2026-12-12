@@ -53,6 +53,11 @@ impl PassHarness {
         (Self { display, state }, client_stream)
     }
 
+    #[cfg(test)]
+    pub(crate) fn into_parts(self) -> (Display<State>, State) {
+        (self.display, self.state)
+    }
+
     pub fn dispatch_and_flush(&mut self) {
         self.display.dispatch_clients(&mut self.state).unwrap();
         let _ = self.display.flush_clients();

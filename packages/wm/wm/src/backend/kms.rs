@@ -20,8 +20,6 @@ mod start;
 pub(crate) mod startup;
 mod target;
 mod timing;
-#[cfg(test)]
-pub(crate) use timing::tests::cursor_state;
 use crate::state::State;
 use buffer::Buffer;
 use phase::Phase;
@@ -32,6 +30,8 @@ pub(crate) use start::{Start, dry_run};
 use std::{cell::RefCell, io, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
 use stilra_sys_display::{drm, evdev};
+#[cfg(test)]
+pub(crate) use timing::tests::cursor_state;
 
 pub(crate) use buffer::{DUMB_BYTES, DUMB_PAINTED_BYTES};
 pub(crate) use target::Pixels;

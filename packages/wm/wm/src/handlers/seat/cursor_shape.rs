@@ -110,6 +110,12 @@ impl Default for Cursor {
 }
 
 impl Cursor {
+    /// Xwayland waits for frame callbacks on this role-less surface before
+    /// committing another cursor, even when no window needs repainting.
+    pub(crate) fn surface(&self) -> Option<&wayland_server::protocol::wl_surface::WlSurface> {
+        self.source.as_ref()?.surface.as_ref()
+    }
+
     /// The image to draw, hotspot included.
     pub fn image(&self) -> &Image {
         &self.image

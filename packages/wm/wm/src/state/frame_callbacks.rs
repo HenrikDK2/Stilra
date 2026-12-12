@@ -1,6 +1,5 @@
 use super::{State, Surface};
 use std::cell::{Cell, RefCell};
-use wayland_server::protocol::wl_surface::WlSurface;
 use wm_core::layout::Rect;
 
 /// The occluded surfaces of the last frame, keyed by what they depend on.
@@ -43,12 +42,6 @@ impl Occlusion {
 }
 
 impl State {
-    /// The role-less surface the pointer shows. It has no rect, but its frame callbacks
-    /// complete each frame as on KMS: Xwayland commits a new cursor only after one.
-    fn cursor_surface(&self) -> Option<WlSurface> {
-        self.cursor.source.as_ref()?.surface.clone()
-    }
-
     pub fn pending_callbacks(&self) -> bool {
         if self.dma_release.pending()
             // Running animations advance on the frame clock.
@@ -61,11 +54,7 @@ impl State {
         }
 
         let overview = self.render.anim.overview.visible();
-        let cursor = self
-            .cursor
-            .source
-            .as_ref()
-            .and_then(|source| source.surface.as_ref());
+        let cursor = self.cursor.surface();
         let mut waiting_placed = false;
 
         for surface in &self.surfaces {
@@ -295,11 +284,11 @@ impl State {
         }
 
         let hidden = self.occluded_ids();
-        let cursor = self.cursor_surface();
+        let cursor = self.cursor.surface();
 
         for s in &mut self.surfaces {
             frame.complete_on(s, &self.wl_outputs, s.output, &mut self.trace);
-            let pointer = cursor.as_ref() == Some(&s.obj);
+            let pointer = cursor == Some(&s.obj);
 
             if (s.rect.is_some() && !hidden.contains(&s.id)) || overview && s.mapped || pointer {
                 for cb in s

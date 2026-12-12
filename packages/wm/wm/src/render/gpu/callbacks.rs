@@ -1,15 +1,7 @@
-use crate::{
-    handlers::{cursor_shape::Cursor, presentation::Frame},
-    state::State,
-};
-use wayland_server::protocol::wl_surface::WlSurface;
-
-fn cursor_surface(cursor: &Cursor) -> Option<&WlSurface> {
-    cursor.source.as_ref()?.surface.as_ref()
-}
+use crate::{handlers::presentation::Frame, state::State};
 
 pub(super) fn submit(state: &mut State) {
-    let cursor = cursor_surface(&state.cursor);
+    let cursor = state.cursor.surface();
 
     for surface in &mut state.surfaces {
         if surface.rect.is_some() || cursor == Some(&surface.obj) {
@@ -24,7 +16,7 @@ pub(super) fn submit(state: &mut State) {
 pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
     let mut frame = Frame::software(&mut state.presentation_seq, refresh);
     let mut callbacks = false;
-    let cursor = cursor_surface(&state.cursor);
+    let cursor = state.cursor.surface();
 
     for surface in &mut state.surfaces {
         if refresh.is_some() && surface.submitted_feedback() {
@@ -51,7 +43,7 @@ impl State {
 
         let busy = self.gpu_busy();
         let primary = self.outputs[0].id;
-        let cursor = cursor_surface(&self.cursor);
+        let cursor = self.cursor.surface();
         let mut pending = 0;
 
         for surface in self
@@ -96,7 +88,7 @@ impl State {
         let now = (frame.ns / 1_000_000) as u32;
         let busy = self.gpu_busy();
         let direct = self.present_path() == crate::render::direct::PresentPath::Direct;
-        let cursor = cursor_surface(&self.cursor);
+        let cursor = self.cursor.surface();
 
         for surface in &mut self.surfaces {
             let active = if surface.rect.is_some() {
@@ -155,7 +147,7 @@ impl State {
         // Newer work may be in flight. Deliver only requests covered by a
         // previous fence and move the in-flight watermark by the same count.
         let now = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
-        let cursor = cursor_surface(&self.cursor);
+        let cursor = self.cursor.surface();
 
         for surface in &mut self.surfaces {
             let count = std::mem::take(&mut surface.completed_callbacks);
