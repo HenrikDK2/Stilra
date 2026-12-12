@@ -314,15 +314,25 @@ impl Entries {
         }
 
         if self.sort != Some(sort) {
-            self.ordered.clear();
-            self.ordered.extend(
-                entries.iter().enumerate().filter_map(|(index, entry)| {
-                    (entry.length > 0).then_some(EntryId(index as u32))
-                }),
-            );
-            self.ordered.sort_unstable_by(|left, right| {
+            let compare = |left: &EntryId, right: &EntryId| {
                 entries[left.0 as usize].compare(&entries[right.0 as usize], names, sort)
-            });
+            };
+            // Byte order already matches many numbered series. Verify natural
+            // order first, preserving the original sort for ties or mismatches.
+            if sort.column == Column::Name
+                && self
+                    .by_name
+                    .is_sorted_by(|left, right| compare(left, right).is_lt())
+            {
+                self.ordered.clone_from(&self.by_name);
+            } else {
+                self.ordered.clear();
+                self.ordered
+                    .extend(entries.iter().enumerate().filter_map(|(index, entry)| {
+                        (entry.length > 0).then_some(EntryId(index as u32))
+                    }));
+                self.ordered.sort_unstable_by(compare);
+            }
             self.sort = Some(sort);
         }
 
