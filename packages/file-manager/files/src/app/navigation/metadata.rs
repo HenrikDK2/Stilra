@@ -70,6 +70,8 @@ impl App {
         self.navigation.inflight_metadata = false;
         let change = self.metadata_for_change;
         let fade_from = self.animation_time();
+        // Removing a file can shift visible rows before the next filter pass.
+        let focus = crate::app::filter::Focus::capture(&self.list);
         let entries = &mut self.list.entries;
         let count = rows.len();
         let visible = self
@@ -131,7 +133,7 @@ impl App {
         }
 
         if reorder {
-            self.apply_filter();
+            self.apply_filter_preserving(focus);
             self.damage.add(self.layout.list.area());
             self.damage.add(self.layout.footer);
         }

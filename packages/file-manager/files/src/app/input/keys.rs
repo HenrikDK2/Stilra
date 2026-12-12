@@ -96,7 +96,7 @@ impl App {
         } else if !self.move_cursor(event)
             && let Some(text) = typed(event)
         {
-            self.filter.begin(&self.list.entries);
+            self.filter.begin(&self.list);
 
             if let Some(query) = self.filter.query.as_mut() {
                 query.insert(text);
@@ -179,7 +179,7 @@ impl App {
                     self.query_changed();
                 } else {
                     self.clear_sidebar_focus();
-                    self.filter.begin(&self.list.entries);
+                    self.filter.begin(&self.list);
                     self.damage.add(self.layout.path);
                     self.list_changed();
                 }
@@ -240,9 +240,17 @@ impl App {
 
     fn query_changed(&mut self) {
         let start = stilra_sys::time::monotonic_ns();
-        self.apply_filter();
-        self.list.scroll = 0;
-        self.list.cursor = (!self.list.entries.visible().is_empty()).then_some(0);
+        if self.filter.query.is_some() {
+            self.apply_filter_preserving(Default::default());
+            self.list.scroll = 0;
+            self.list.cursor = (!self.list.entries.visible().is_empty()).then_some(0);
+        } else {
+            self.apply_filter_preserving(self.filter.original_focus);
+            self.list.scroll = self
+                .list
+                .cursor
+                .map_or(0, |row| self.layout.list.reveal(row, 0));
+        }
         self.damage.add(self.layout.path);
         self.list_changed();
         self.trace.emit(format_args!(

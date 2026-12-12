@@ -35,6 +35,20 @@ meta!(
     ""
 );
 
+meta!(
+    SORT,
+    "sort_preserves_keyboard_range",
+    "Reversing the name order moves keyboard focus and the range anchor to another file",
+    ""
+);
+
+meta!(
+    FILTER,
+    "filter_restores_keyboard_focus",
+    "Leaving a filter places keyboard focus on a different file from the original selection",
+    ""
+);
+
 const FOCUS: [u8; 3] = [25, 231, 242];
 const PILL: [u8; 3] = [43, 82, 125];
 
@@ -211,4 +225,64 @@ fn cursor_selection_toggle() {
     });
 }
 
-stilra_journey::catalog!(FOCUS_ORDER, GRID_ARROWS, TOGGLE);
+fn small_folder(journey: &mut Journey) -> Rect {
+    let names = ["alpha", "beta", "gamma"].map(String::from);
+    let folder = files_a::folder(journey, "Sort", &names);
+    let app = files_a::launch(
+        journey,
+        env!("CARGO_BIN_EXE_files"),
+        &folder,
+        "view = list\nsidebar-width = 240\nlist-size = 42\n",
+    );
+    files_a::listed(journey, app, &folder, names.len());
+    journey.window("files").content.expect("laid out")
+}
+
+#[test]
+fn sort_preserves_keyboard_range() {
+    stilra_journey::run(&SORT, Options::default(), |journey: &mut Journey| {
+        let [x, y, w, h] = small_folder(journey);
+        let details = [x + 240, y + 84, w - 240, h - 114];
+        let row = |index| [x + 250, y + 96 + 42 * index, 100, 16];
+        journey.key("Home");
+        focused_item(journey, details);
+
+        // Alpha moves to the bottom. Shift+Up should extend from there to beta.
+        files_a::click(journey, x + 280, y + 68);
+        journey.until_frame("alpha is selected at the bottom", |frame| {
+            selected(frame, row(2)) && !selected(frame, row(0))
+        });
+        journey.key("Shift+Up");
+        // Shift alone can restore the keyboard ring before Up changes selection.
+        let frame = journey.until_frame("the selection changes after Shift+Up", |frame| {
+            ring(frame, details).is_some() && (selected(frame, row(1)) || !selected(frame, row(2)))
+        });
+        journey.shot("sorted-keyboard-range");
+        assert!(selected(&frame, row(1)), "Shift+Up missed beta");
+        assert!(selected(&frame, row(2)), "lost the anchor at alpha");
+        assert!(!selected(&frame, row(0)), "included gamma");
+    });
+}
+
+#[test]
+fn filter_restores_keyboard_focus() {
+    stilra_journey::run(&FILTER, Options::default(), |journey: &mut Journey| {
+        let [x, y, w, h] = small_folder(journey);
+        let details = [x + 240, y + 84, w - 240, h - 114];
+        journey.key("End");
+        let last = focused_item(journey, details);
+
+        journey.key("z");
+        journey.until_frame("no file matches the filter", |frame| {
+            ring(frame, details).is_none() && !selected(frame, last)
+        });
+        journey.key("Escape");
+        let frame = journey.until_frame("selection and keyboard focus return", |frame| {
+            selected(frame, last) && ring(frame, details).is_some()
+        });
+        assert_eq!(ring(&frame, details), Some(last));
+        journey.shot("filter-restored-focus");
+    });
+}
+
+stilra_journey::catalog!(FOCUS_ORDER, GRID_ARROWS, TOGGLE, SORT, FILTER);

@@ -129,6 +129,10 @@ impl App {
     }
 
     fn apply_filter(&mut self) {
+        self.apply_filter_preserving(filter::Focus::capture(&self.list));
+    }
+
+    fn apply_filter_preserving(&mut self, focus: filter::Focus) {
         self.cancel_marquee();
         self.sidebar.browsing = self.ops.picking_extract_folder();
         self.thumbnails.replan();
@@ -150,8 +154,7 @@ impl App {
             .list
             .scroll
             .clamp(0, self.layout.list.max_scroll(count));
-        self.list.cursor = self.list.cursor.filter(|&row| row < count);
-        self.list.anchor = self.list.anchor.filter(|&row| row < count);
+        focus.restore(&mut self.list);
     }
 
     fn configure_main(&mut self, configure: &stilra_app::wl::Configure) {
