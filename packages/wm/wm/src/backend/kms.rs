@@ -20,6 +20,8 @@ mod start;
 pub(crate) mod startup;
 mod target;
 mod timing;
+#[cfg(test)]
+pub(crate) use timing::tests::cursor_state;
 use crate::state::State;
 use buffer::Buffer;
 use phase::Phase;

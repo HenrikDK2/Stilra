@@ -132,14 +132,46 @@ pub(crate) mod tests {
     use crate::handlers::cursor_surface::Source;
     use crate::session::spawn::{PortalPeer, Programs};
     use crate::trace::Trace;
+    use std::io::ErrorKind;
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;
     use std::time::Duration;
-    use wayland_client::{Connection, Dispatch, QueueHandle, protocol::*};
+    use wayland_client::{
+        Connection, Dispatch, EventQueue, QueueHandle, backend::WaylandError, protocol::*,
+    };
     use wayland_server::Display;
 
+    #[derive(Default)]
     struct Client {
         compositor: Option<wl_compositor::WlCompositor>,
+        completed: Vec<usize>,
+    }
+
+    pub(crate) struct CursorClient {
+        queue: EventQueue<Client>,
+        client: Client,
+    }
+
+    impl CursorClient {
+        pub(crate) fn assert_done(&mut self, display: &mut Display<State>, expected: &[usize]) {
+            display.flush_clients().unwrap();
+            self.receive();
+            assert_eq!(self.client.completed, expected);
+        }
+
+        // Both socket ends live on this thread. A roundtrip would wait for a
+        // server that cannot dispatch the sync request until the wait ends.
+        fn receive(&mut self) {
+            if let Some(read) = self.queue.prepare_read() {
+                match read.read() {
+                    Ok(_) => {}
+                    Err(WaylandError::Io(error)) if error.kind() == ErrorKind::WouldBlock => {}
+                    Err(error) => panic!("read cursor events: {error}"),
+                }
+            }
+
+            self.queue.dispatch_pending(&mut self.client).unwrap();
+        }
     }
 
     impl Dispatch<wl_registry::WlRegistry, ()> for Client {
@@ -165,13 +197,25 @@ pub(crate) mod tests {
 
     wayland_client::delegate_noop!(Client: ignore wl_compositor::WlCompositor);
     wayland_client::delegate_noop!(Client: ignore wl_surface::WlSurface);
-    wayland_client::delegate_noop!(Client: ignore wl_callback::WlCallback);
+    impl Dispatch<wl_callback::WlCallback, usize> for Client {
+        fn event(
+            state: &mut Self,
+            _: &wl_callback::WlCallback,
+            _: wl_callback::Event,
+            id: &usize,
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            state.completed.push(*id);
+        }
+    }
 
-    pub(crate) fn cursor_state() -> (Display<State>, State, Connection, wl_surface::WlSurface) {
+    pub(crate) fn cursor_state() -> (Display<State>, State, CursorClient) {
         let mut display: Display<State> = Display::new().unwrap();
-        let handle = display.handle();
+        let mut handle = display.handle();
         crate::handlers::register(&handle, true, false).unwrap();
-        let signals = stilra_sys::event::Signals::with_shutdown_deadline(Duration::from_secs(1));
+        let signals =
+            stilra_sys::event::Signals::with_shutdown_deadline(Duration::from_secs(1)).unwrap();
         let programs = Programs::new(
             signals,
             String::new(),
@@ -185,24 +229,34 @@ pub(crate) mod tests {
         let mut state =
             State::new(800, 600, programs, Trace::new(None, 64).unwrap(), 0, vec![]).unwrap();
         let (server_sock, client_sock) = UnixStream::pair().unwrap();
+        client_sock.set_nonblocking(true).unwrap();
         handle
             .insert_client(server_sock, Arc::new(PortalPeer))
             .unwrap();
 
         let conn = Connection::from_socket(client_sock).unwrap();
-        let mut queue = conn.new_event_queue();
+        let queue = conn.new_event_queue();
         let qh = queue.handle();
-        let mut client = Client { compositor: None };
-        let _reg = conn.display().get_registry(&qh, ());
-        let _ = conn.flush();
+        let mut client = CursorClient {
+            queue,
+            client: Client::default(),
+        };
+        let _registry = conn.display().get_registry(&qh, ());
+        conn.flush().unwrap();
         display.dispatch_clients(&mut state).unwrap();
         display.flush_clients().unwrap();
-        queue.roundtrip(&mut client).unwrap();
+        client.receive();
 
-        let surface = client.compositor.as_ref().unwrap().create_surface(&qh, ());
-        let _cb = surface.frame(&qh, ());
-        surface.commit();
-        let _ = conn.flush();
+        let compositor = client.client.compositor.as_ref().unwrap();
+        // Only the first role-less surface is the current pointer image.
+        // An unrelated role-less surface must stay throttled.
+        for id in 0_usize..2 {
+            let surface = compositor.create_surface(&qh, ());
+            let _callback = surface.frame(&qh, id);
+            surface.commit();
+        }
+
+        conn.flush().unwrap();
         display.dispatch_clients(&mut state).unwrap();
 
         let obj = state.surfaces[0].obj.clone();
@@ -210,10 +264,14 @@ pub(crate) mod tests {
             surface: Some(obj),
             hotspot: (0, 0),
         });
-        assert_eq!(state.surfaces[0].committed_callbacks, 1);
-        assert!(state.surfaces[0].rect.is_none());
+        assert_eq!(state.surfaces.len(), 2);
 
-        (display, state, conn, surface)
+        for surface in &state.surfaces {
+            assert_eq!(surface.committed_callbacks, 1);
+            assert!(surface.rect.is_none());
+        }
+
+        (display, state, client)
     }
 
     #[test]
@@ -226,20 +284,24 @@ pub(crate) mod tests {
             page_flip: true,
         };
 
-        let (mut display, mut state, _conn, _surf) = cursor_state();
+        let (mut display, mut state, mut client) = cursor_state();
         submit(&mut state);
         assert_eq!(state.surfaces[0].submitted_callbacks, 1);
+        assert_eq!(state.surfaces[1].submitted_callbacks, 0);
         complete(&mut state, &event, 60_000, false);
-        display.flush_clients().unwrap();
         assert_eq!(state.surfaces[0].committed_callbacks, 0);
         assert!(state.surfaces[0].callbacks.is_empty());
+        assert_eq!(state.surfaces[1].committed_callbacks, 1);
+        client.assert_done(&mut display, &[0]);
 
-        let (mut display, mut state, _conn, _surf) = cursor_state();
+        let (mut display, mut state, mut client) = cursor_state();
         submit_callback_vblank(&mut state);
         assert_eq!(state.surfaces[0].vblank_callbacks, 1);
+        assert_eq!(state.surfaces[1].vblank_callbacks, 0);
         complete_callback_vblank(&mut state, &event);
-        display.flush_clients().unwrap();
         assert_eq!(state.surfaces[0].committed_callbacks, 0);
         assert!(state.surfaces[0].callbacks.is_empty());
+        assert_eq!(state.surfaces[1].committed_callbacks, 1);
+        client.assert_done(&mut display, &[0]);
     }
 }
