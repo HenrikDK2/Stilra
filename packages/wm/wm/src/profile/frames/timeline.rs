@@ -213,7 +213,16 @@ impl<'a> Timeline<'a> {
         for (name, value) in [
             ("input_arrival_ns", commits.input),
             ("input_to_photon_ns", input_to_photon),
-            ("input_dispatch_delay_ns", commits.input_dispatch_delay),
+            (
+                "input_dispatch_delay_ns",
+                commits.input_dispatch_delay.or(commits.device_delay),
+            ),
+            ("device_to_dispatch_ns", commits.device_delay),
+            (
+                "repaint_armed_ns",
+                frame.armed.map(|event| event.timestamp_ns),
+            ),
+            ("armed_deadline_ns", frame.armed.map(|event| event.args[1])),
             ("first_commit_applied_ns", commits.first_applied),
             ("last_commit_applied_ns", commits.last_applied),
             ("last_commit_received_ns", commits.last_received),
@@ -268,6 +277,16 @@ impl<'a> Timeline<'a> {
             optional(out, value)?;
         }
 
+        let timer = match (frame.armed, frame.wake) {
+            (Some(_), Some(_)) => "armed-and-woke",
+            (Some(_), None) => "wake-unobserved",
+            (None, Some(_)) => "arm-unobserved",
+            _ if frame.headless_composited.is_some() => "headless",
+            _ if variable => "variable-refresh",
+            _ if deadline.is_some() => "estimated-from-vblank",
+            _ => "unobserved",
+        };
+        write!(out, r#","repaint_timer_basis":"{timer}""#)?;
         frame.write_flags(out, variable, missed, stale, &causes, gpu_done_source)?;
         frame.write_present_mode(out, flip)?;
         write_atomic(out, &frame.commits)

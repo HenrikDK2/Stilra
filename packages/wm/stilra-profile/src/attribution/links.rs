@@ -90,7 +90,10 @@ fn dispatch_rows(
                 },
             );
 
-            let input = if kind == "key" && args["arg3"].truthy() {
+            let input = if args["arg3"]
+                .as_i64()
+                .is_some_and(|source| source > 0 && source <= dispatch)
+            {
                 args["arg3"].clone()
             } else {
                 Value::Null
@@ -208,6 +211,7 @@ fn input_links(events: &dyn Source, frames: &[Value], coverage: Option<&Value>) 
     for ((surface, receipt), slot) in candidates {
         let identity = (surface, Key::Int(i128::from(receipt)));
         let row = &mut rows[slot];
+        row.insert("join_basis", "next-same-surface-within-250ms");
         row.insert("commit_ns", receipt);
         row.insert(
             "applied_ns",
@@ -215,7 +219,7 @@ fn input_links(events: &dyn Source, frames: &[Value], coverage: Option<&Value>) 
         );
         row.insert("ready_ns", Value::from(index.ready.get(&identity).copied()));
 
-        let Some((present, frame, surface)) = presented.get(&identity) else {
+        let Some((_, frame, surface)) = presented.get(&identity) else {
             let end = row.get("delivery_ns").map_or(0, Value::i) + RESPONSE_NS;
             row.insert(
                 "status",
@@ -225,7 +229,8 @@ fn input_links(events: &dyn Source, frames: &[Value], coverage: Option<&Value>) 
         };
 
         row.insert("applied_ns", surface["commit_applied_ns"].clone());
-        row.insert("presented_ns", present.clone());
+        row.insert("presented_ns", frame["presented_ns"].clone());
+        row.insert("composited_ns", frame["composited_ns"].clone());
         row.insert("app_id", surface["app_id"].clone());
         row.insert("output", frame["output"].clone());
         row.insert("output_id", surface["output_id"].clone());

@@ -21,16 +21,31 @@ impl State {
             && self.drag_drop.is_none();
 
         if idle || exclusive && self.drag_drop.is_none() {
-            self.route_pointer(0, false);
+            self.route_pointer(0, false, None);
         }
     }
 
     pub fn pointer_button(&mut self, time: u32, button: u32, value: server_pointer::ButtonState) {
+        self.pointer_button_from_device(time, button, value, None);
+    }
+
+    pub(crate) fn pointer_button_from_device(
+        &mut self,
+        time: u32,
+        button: u32,
+        value: server_pointer::ButtonState,
+        source: Option<u64>,
+    ) {
         self.flush_motion();
         let down = value == server_pointer::ButtonState::Pressed;
         let dispatch = stilra_trace::profile::span!(
             "pointer-button-dispatch",
-            [u64::from(time), u64::from(button), u64::from(down), 0]
+            [
+                u64::from(time),
+                u64::from(button),
+                u64::from(down),
+                source.unwrap_or(0)
+            ]
         );
         self.note_input();
 
@@ -64,7 +79,7 @@ impl State {
         }
 
         if down && self.drag.is_none() {
-            self.route_pointer(time, false);
+            self.route_pointer(time, false, None);
         }
 
         self.serial = self.serial.wrapping_add(1);
@@ -116,7 +131,7 @@ impl State {
 
         if !down && self.drag.is_none() {
             self.overview_resume_pointer();
-            self.route_pointer(time, false);
+            self.route_pointer(time, false, None);
         }
     }
 
@@ -159,7 +174,7 @@ impl State {
     /// Real pointer motion: delivers it, then lets keyboard focus follow.
     pub fn motion(&mut self, time: u32, x: f64, y: f64) {
         let delta = self.logical_delta(self.hover.position, (x, y));
-        self.motion_with_delta(time, (x, y), delta, delta);
+        self.motion_with_delta(time, (x, y), delta, delta, None);
     }
 
     pub(crate) fn motion_with_delta(
@@ -168,6 +183,7 @@ impl State {
         position: (f64, f64),
         delta: (f64, f64),
         unaccelerated: (f64, f64),
+        source: Option<u64>,
     ) {
         // Every pointer source (evdev, virtual pointer, fixtures) lands here; the report keys
         // pointer-motion intervals off it.
@@ -193,7 +209,7 @@ impl State {
         }
 
         self.follow_output((x, y));
-        let hovered = self.route_pointer(time, true);
+        let hovered = self.route_pointer(time, true, source);
         self.focus_hovered(hovered);
     }
 
@@ -202,7 +218,7 @@ impl State {
         self.hover.position = (x, y);
 
         if !self.update_pointer_dnd(time) && !self.drag_motion(x as i32, y as i32) {
-            self.route_pointer(time, true);
+            self.route_pointer(time, true, None);
         }
     }
 
@@ -221,14 +237,19 @@ impl State {
 
     /// Delivers enter/motion to the surface under the pointer and returns
     /// the window it belongs to, if it is a focusable one.
-    fn route_pointer(&mut self, time: u32, send_motion: bool) -> Option<u32> {
+    fn route_pointer(&mut self, time: u32, send_motion: bool, source: Option<u64>) -> Option<u32> {
         if self.overview_pointer() {
             return None;
         }
 
         let dispatch = stilra_trace::profile::span!(
             "pointer-dispatch",
-            [u64::from(time), u64::from(send_motion), 0, 0]
+            [
+                u64::from(time),
+                u64::from(send_motion),
+                0,
+                source.unwrap_or(0)
+            ]
         );
         let (x, y) = self.hover.position;
         let hit = self.surface_at((x, y), None);

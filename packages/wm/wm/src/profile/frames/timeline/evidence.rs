@@ -25,6 +25,7 @@ impl FrameTimes {
         let lead = (refresh / 2).min(4_000_000);
         let deadline = frame
             .wake
+            .or(frame.armed)
             .map(|event| event.args[1])
             .or_else(|| planned.map(|time| time.saturating_sub(lead)));
         let target = planned.map(|planned| match input {

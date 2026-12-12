@@ -118,6 +118,7 @@ pub fn summarize_attribution(events: &Events, frames: &[Value]) -> Value {
             "latest_candidates" => last(links.iter().map(|row| (*row).clone()).collect(), 20),
         },
         "input_response" => obj! {
+            "basis" => "delivery linked by dispatch timestamp, response inferred from next same-surface commit within 250 ms, presentation requires feedback",
             "status_counts" => analysis.status_counts,
             "stages" => analysis.stages,
             "latest_misses" => last(misses, 20),

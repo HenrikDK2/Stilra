@@ -13,10 +13,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 /// Compositor event names with their own bucket.
-const NAMED: [&str; 13] = [
-    "key-dispatch",
-    "key-delivery-surface",
-    "client-commit",
+const NAMED: [&str; 10] = [
     "surface-commit",
     "event-handler",
     "capture-frame",
@@ -87,7 +84,9 @@ impl Export<'_> {
                 targets.push("repaint");
             }
 
-            if NAMED.contains(&name.as_str()) {
+            if NAMED.contains(&name.as_str())
+                || crate::attribution::FRAME_KINDS.contains(&name.as_str())
+            {
                 targets.push(&name);
             }
 

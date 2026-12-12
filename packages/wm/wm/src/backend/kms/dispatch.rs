@@ -201,6 +201,11 @@ impl Session<'_> {
                     continue;
                 }
 
+                let source = if stilra_trace::profile::enabled() {
+                    device.device.event_timestamp_ns(e)
+                } else {
+                    None
+                };
                 match (e.kind, e.code) {
                     // EV_LED / LED_NUML reports the kernel's effective indicator.
                     (0x11, 0) if device.typing_keyboard => s.set_num_lock(e.value != 0),
@@ -211,7 +216,7 @@ impl Session<'_> {
                             s.seat.devices.typing(at as u64);
                         }
                         if (272..=279).contains(&code) {
-                            s.pointer_button(
+                            s.pointer_button_from_device(
                                 time,
                                 code.into(),
                                 if down {
@@ -219,6 +224,7 @@ impl Session<'_> {
                                 } else {
                                     ButtonState::Released
                                 },
+                                source,
                             );
                             continue;
                         }
@@ -278,11 +284,6 @@ impl Session<'_> {
                         }
 
                         if down || s.seat.pressed[i] {
-                            let source = if stilra_trace::profile::enabled() {
-                                device.device.event_timestamp_ns(e)
-                            } else {
-                                None
-                            };
                             s.key_from_device(time, code.into(), down, id, source);
                         }
                     }
@@ -291,7 +292,7 @@ impl Session<'_> {
 
                         // Deltas are logical; the pointer stays on the outputs.
                         let delta = if code == 0 { (delta, 0.) } else { (0., delta) };
-                        s.pointer_relative(time, delta, delta);
+                        s.pointer_relative(time, delta, delta, source);
                     }
                     (2, code @ (6 | 8)) => {
                         s.note_input();

@@ -163,15 +163,20 @@ impl Session<'_> {
             };
         }
 
-        let Some(routed) = self.inputs[slot].as_mut().and_then(|d| d.routed.as_mut()) else {
+        let Some(device) = self.inputs[slot].as_ref() else {
             return;
         };
 
-        let Some(id) = routed.id else {
+        let Some(id) = device.routed.as_ref().and_then(|route| route.id) else {
             return;
         };
 
-        state.device_records(id, &records[..batch.len().min(records.len())]);
+        let monotonic = stilra_trace::profile::enabled()
+            && batch
+                .first()
+                .and_then(|event| device.device.event_timestamp_ns(event))
+                .is_some();
+        state.device_records_from(id, &records[..batch.len().min(records.len())], monotonic);
     }
 
     /// Releases the buttons a routed device held when it went away.

@@ -30,6 +30,10 @@ impl State {
 
     /// Decodes `records` of device `id` and delivers the events they produce.
     pub(crate) fn device_records(&mut self, id: usize, records: &[Raw]) {
+        self.device_records_from(id, records, false);
+    }
+
+    pub(crate) fn device_records_from(&mut self, id: usize, records: &[Raw], monotonic: bool) {
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
         // The registry leaves the state while events apply, so applying cannot reach it.
         let mut devices: Devices = std::mem::take(&mut self.seat.devices);
@@ -70,7 +74,7 @@ impl State {
                         .tablets
                         .pad_button(id, time, button, down)
                 }
-                _ => self.apply_input(id, time, raw.time_us, event),
+                _ => self.apply_input(id, time, raw.time_us, event, monotonic),
             });
         }
 
@@ -101,7 +105,9 @@ impl State {
         }
     }
 
-    fn apply_input(&mut self, id: usize, time: u32, raw_time: u64, event: Event) {
+    fn apply_input(&mut self, id: usize, time: u32, raw_time: u64, event: Event, monotonic: bool) {
+        // Routed motion can be batched. Timestamp the triggering record.
+        let source = monotonic.then(|| raw_time.saturating_mul(1000));
         match event {
             Event::Key { code, down } => self.key(time, u32::from(code), down),
             Event::Motion {
@@ -109,7 +115,7 @@ impl State {
                 dy,
                 unaccelerated,
             } => {
-                self.native_pointer_relative(time, (dx, dy), unaccelerated);
+                self.native_pointer_relative(time, (dx, dy), unaccelerated, source);
             }
             Event::Button { code, down } => {
                 let state = if down {
@@ -118,7 +124,7 @@ impl State {
                     ButtonState::Released
                 };
 
-                self.pointer_button(time, u32::from(code), state);
+                self.pointer_button_from_device(time, u32::from(code), state, source);
             }
             Event::Scroll { dx, dy } => self.pointer_scroll(time, dx, dy, AxisSource::Finger),
             Event::Wheel { dx, dy } => self.pointer_scroll(time, dx, dy, AxisSource::Wheel),
@@ -136,6 +142,7 @@ impl State {
         time: u32,
         delta: (f64, f64),
         unaccelerated: (f64, f64),
+        source: Option<u64>,
     ) {
         let output = self.output_at(self.hover.position);
         let transform = self.outputs[output].transform;
@@ -143,6 +150,7 @@ impl State {
             time,
             transform.point(delta, (0.0, 0.0)),
             transform.point(unaccelerated, (0.0, 0.0)),
+            source,
         );
     }
 
@@ -152,8 +160,15 @@ impl State {
         time: u32,
         delta: (f64, f64),
         unaccelerated: (f64, f64),
+        source: Option<u64>,
     ) {
-        self.motion_with_delta(time, self.pointer_moved_by(delta), delta, unaccelerated);
+        self.motion_with_delta(
+            time,
+            self.pointer_moved_by(delta),
+            delta,
+            unaccelerated,
+            source,
+        );
     }
 
     fn pointer_scroll(&mut self, time: u32, dx: f64, dy: f64, source: AxisSource) {

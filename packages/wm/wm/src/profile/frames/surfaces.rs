@@ -14,6 +14,7 @@ pub(super) struct Commits {
     pub buffer_ready: Option<u64>,
     pub input: Option<u64>,
     pub input_dispatch_delay: Option<u64>,
+    pub device_delay: Option<u64>,
     pub longest_ready: Option<u64>,
     pub oldest_received: Option<u64>,
     pub oldest_surface: Option<u64>,
@@ -36,7 +37,7 @@ pub(super) struct Surfaces<'a> {
 
 struct Input {
     delivery: u64,
-    arrival: u64,
+    arrival: Option<u64>,
     dispatch: u64,
 }
 
@@ -64,20 +65,14 @@ impl<'a> Surfaces<'a> {
 
         for sample in snapshot.samples() {
             match sample.name {
-                "evdev-input" if sample.args[1] == 1 => {
-                    kernel_input.insert((sample.thread, sample.args[2]), sample);
+                "key-dispatch" | "pointer-button-dispatch" | "pointer-dispatch"
+                    if sample.args[3] != 0 && sample.args[3] <= sample.timestamp_ns =>
+                {
+                    kernel_input.insert(sample.timestamp_ns, sample.args[3]);
                 }
                 "key-delivery-surface" | "pointer-delivery-surface" if sample.args[3] != 0 => {
-                    let [surface, code, _, dispatch] = sample.args;
-                    let arrival = (sample.name == "key-delivery-surface" || code != 0)
-                        .then(|| kernel_input.get(&(sample.thread, code)))
-                        .flatten()
-                        .filter(|input| {
-                            input.args[0] != 0
-                                && dispatch.saturating_sub(input.timestamp_ns) < 1_000_000
-                                && input.timestamp_ns <= dispatch
-                        })
-                        .map_or(dispatch, |input| input.args[0]);
+                    let [surface, _, _, dispatch] = sample.args;
+                    let arrival = kernel_input.get(&dispatch).copied();
                     inputs.entry(surface).or_default().push(Input {
                         delivery: sample.timestamp_ns,
                         arrival,
@@ -244,11 +239,15 @@ impl<'a> Surfaces<'a> {
                 if let Some(inputs) = self.inputs.get(&id) {
                     let before = inputs.partition_point(|input| input.delivery <= received);
 
-                    if let Some(input) = inputs[..before]
-                        .last()
-                        .filter(|input| input.delivery > previous)
-                    {
-                        commits.input = commits.input.max(Some(input.arrival));
+                    if let Some(input) = inputs[..before].last().filter(|input| {
+                        input.delivery > previous && received - input.delivery <= 250_000_000
+                    }) {
+                        commits.input = commits
+                            .input
+                            .max(Some(input.arrival.unwrap_or(input.dispatch)));
+                        commits.device_delay = commits
+                            .device_delay
+                            .max(input.arrival.map(|time| input.dispatch - time));
                         commits.input_dispatch_delay = commits
                             .input_dispatch_delay
                             .max(self.dispatch_delays.get(&input.dispatch).copied());
