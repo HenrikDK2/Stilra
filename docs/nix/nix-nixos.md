@@ -9,6 +9,6 @@ Import `inputs.stilra.nixosModules.stilra`.
 }
 ```
 
-- The module installs the Wayland session and enabled components. Portal activation is session-scoped; Files exposes FileManager1 only while running in Stilra.
-- Components default enabled; e.g. `programs.stilra.components.screenshot = false` omits screenshots. Match component toggles across NixOS and Home Manager profiles.
-- `programs.stilra.installDefaults = true` installs validated `/etc/stilra/config`; the user config wins. Greeter colors come from the system theme.
+- Installs Wayland session/enabled components. Portal activation session-scoped; Files exposes FileManager1 only in Stilra.
+- Components enabled by default; `programs.stilra.components.screenshot = false` omits screenshots. Match NixOS/Home Manager toggles.
+- `programs.stilra.installDefaults = true`: validated `/etc/stilra/config`; user config wins. Greeter colors use system theme.

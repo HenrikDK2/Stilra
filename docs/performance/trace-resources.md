@@ -1,5 +1,5 @@
 # Services and resources
-Numeric keys occupy `args.arg0`–`arg3` (unspecified zero). Requests scoped to process generation. Facade spans use Linux TID in arg3, including exit tails; image read uses recorder lane. Never equate `args.trace_lane` with TID.
+Numeric keys: `args.arg0`–`arg3` (unspecified = 0). Requests scoped to process generation. Facade spans incl. exit tails use Linux TID in arg3; image read uses recorder lane. `args.trace_lane` ≠ TID.
 
 | Kind | arg0 | arg1 | arg2 | arg3 |
 | --- | --- | --- | --- | --- |
@@ -19,10 +19,10 @@ Numeric keys occupy `args.arg0`–`arg3` (unspecified zero). Requests scoped to 
 | `service:capture-ready` | compositor stream ID | Wayland object ID | frame sequence | PTS in ns |
 | `service:portal-frame-ready` | portal ticket | Wayland object ID | frame sequence | PTS in ns |
 
-- `services.analyze_services(records)` uses one validated capture; `component_records(trace, component)`/`exit_records(tail)` adapt producer evidence. Join wallpaper read/decode on same lane within prepare span; startup/overlay to earliest confirmed `surface-presented` by owner generation; capture/portal readiness by unique object ID, sequence and PTS. Require known nonoverlapping time uncertainty. Rejected Files submissions may have no worker; PipeWire publish does not prove consumer use.
+- `services.analyze_services(records)`: one validated capture; `component_records(trace, component)`/`exit_records(tail)` adapt producer evidence. Join wallpaper read/decode on same lane in prepare span; startup/overlay to first confirmed `surface-presented` by owner generation; capture/portal readiness by unique object ID/sequence/PTS. Require known nonoverlapping time uncertainty. Rejected Files submissions may lack worker; PipeWire publish ≠ consumer use.
 - `resources.write_service_evidence(directory, events, capture, session, coverage, frames)` writes `services.evidence.json`; `service-latency` carries `args.origin`/`target`, origin process/time and target frame/output, `duration_ns`.
-- `resources.summarize_resources(samples, frames, ticks)` joins pid/started; `mean_runqueue_ns_per_schedule` is scheduler delay, `wakeups_per_s` voluntary-switch proxy. Energy intervals: domain, monotonic start/end ns, microjoules; reset/missing unknown, domains overlap.
-- `memory.summarize(samples, events, surfaces, idle_periods=())`: retained byte gauges `memory:<owner>`, `memory:Sample` completes inventory. Allocation/free lifetimes join by generation and allocation ID.
+- `resources.summarize_resources(samples, frames, ticks)`: join pid/started; `mean_runqueue_ns_per_schedule` scheduler delay, `wakeups_per_s` voluntary-switch proxy. Energy: domain, monotonic start/end ns, microjoules; reset/missing = unknown, domains overlap.
+- `memory.summarize(samples, events, surfaces, idle_periods=())`: retained bytes `memory:<owner>`, `memory:Sample` completes inventory. Join allocation/free by generation/allocation ID.
 
 # Legacy event stream
 `wm --trace <file>` writes `<CLOCK_MONOTONIC ns> <event> <arg>` on exit.
@@ -98,7 +98,7 @@ Numeric keys occupy `args.arg0`–`arg3` (unspecified zero). Requests scoped to 
 | `capture-stop` | `id=<n> reason=client\|user\|denied\|source-gone\|version\|error` | session ended |
 | `capture-consent` | `id=<n> exe=<path> answer=once\|session\|always\|deny` | consent answered (`id`: the direct session) |
 
-KMS `present_kernel_ns` follows `present`, using DRM monotonic timestamp. `wm-bench` stamps virtual keyboard sends with `stilra_sys::time::monotonic_ns()`.
+KMS `present_kernel_ns` after `present` = DRM monotonic timestamp. `wm-bench` virtual key sends use `stilra_sys::time::monotonic_ns()`.
 
 | Metric | Span |
 | --- | --- |

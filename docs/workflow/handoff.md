@@ -1,24 +1,24 @@
 # Handoff (single agent, branch `WIP`)
 
-Default direct assignment: single agent, implement, verify, commit. Explicit lead assignment follows [lead](lead.md); preserve owner scope. Tick tasks in the same commit. First unchecked task is next unless dependencies or owner priority say otherwise. Merge history = `git log`.
+Direct assignment: solo, implement/verify/commit. Explicit lead follows [lead](lead.md); preserve owner scope. Tick task in same commit. First unchecked unless dependencies/owner priority override. Merge history: `git log`.
 
 ## Repository cleanup
-- Root cleanup `ad27c4fd`: 135 focused tooling tests, fmt/clippy, guards, lines, attribution, docs/budget/routing passed. Full product/Nix/GPU checks were not run.
-- Agent context changes implemented on WIP: before integration run focused Rust tests/fmt/clippy, Claude/Codex hook smoke tests, docs/guards/budget checks, independent review and paired task trials per [docs maintenance](docs-maintenance.md). See [hooks](hooks.md). No product task was completed by this cleanup.
+- Root cleanup `ad27c4fd`: 135 focused tooling tests, fmt/clippy, guards, lines, attribution, docs/budget/routing passed. Full product/Nix/GPU not run.
+- WIP context changes: before integration, focused Rust tests/fmt/clippy, Claude/Codex hook smoke tests, docs/guards/budget checks, independent review, paired trials per [docs maintenance](docs-maintenance.md). [Hooks](hooks.md). No product task completed.
 
 ## Start here
-- Owner requested implementation/source review only; do not execute builds, tests or benchmarks in this handoff session. Owner will run locally. Keep all acceptance boxes unchecked; no integration or branch deletion until gates and independent acceptance.
+- This handoff session: implementation/source review only. No builds/tests/benchmarks; owner runs locally. All acceptance boxes unchecked. No integration/branch deletion until gates and independent acceptance.
 - `git checkout WIP` (main cce536d + 10 merged, unverified wip branches). Use `scripts/dev/dev`; without Nix use pinned `nix/rust-toolchain.toml`, CARGO_TARGET_DIR=/tmp/target-wip (or writable target), `cargo build --locked -p stilra-dev`. Iterate bench-fast.
-- Known blockers (not rerun): `cargo check --workspace --all-targets --profile bench-fast`: previous E0502 in `render/gpu/callbacks.rs` addressed by task 2 checkpoint; compile status unknown and other build errors may follow. Previous workspace fmt failure Files app/input/keys.rs:265; check-quality 11 UI/Files/panel files. Last check-guards green at ad27c4fd (tools/dev 24993/25000 lines).
-- Task 2 first, then 1, rest in order. One commit/task, `<area>: <imperative summary>`, no attribution trailers. Only after all tasks pass gates: merge/push main, delete origin/wip/* and origin/WIP; update handoff.
+- Known blockers (not rerun): `cargo check --workspace --all-targets --profile bench-fast`: task 2 checkpoint addresses E0502 in `render/gpu/callbacks.rs`; compile unknown, more errors possible. Prior workspace fmt failure Files app/input/keys.rs:265; check-quality 11 UI/Files/panel files. Last check-guards green ad27c4fd (tools/dev 24993/25000 lines).
+- Order: 2, 1, then rest. One commit/task, `<area>: <imperative summary>`, no attribution trailers. Only after all pass gates: merge/push main, delete origin/wip/* and origin/WIP, update handoff.
 
 ## Gate (per task, before commit)
-- `cargo fmt --check`; `cargo clippy -p CRATES --all-targets -- -D warnings`; named task tests. panel/stilra-notifications-daemon bin-only: --bins; panel tests must not link wm/stilra_journey (duplicate allocator).
+- `cargo fmt --check`; `cargo clippy -p CRATES --all-targets -- -D warnings`; named task tests. panel/stilra-notifications-daemon: --bins only; panel tests never link wm/stilra_journey (duplicate allocator).
 - `$CARGO_TARGET_DIR/debug/stilra-dev`: check-quality, check-lines (300 code lines/100 cols), check-guards (wm 67000 lines), check-attribution; UI check-ui-home, docs check-docs/check-budget. Follow [verification](verification.md).
-- Devbox cannot run Vulkan Fixture/journey_* (hostile_new_id, motion_cost), Nix eval or shaders lint (/dev/dri, VK_KHR_external_semaphore_fd, glslangValidator absent); disclose affected gates. No stored evidence; UI reuse in stilra_ui per [design](../architecture/design-language.md).
+- Devbox lacks /dev/dri, VK_KHR_external_semaphore_fd, glslangValidator: no Vulkan Fixture/journey_* (hostile_new_id, motion_cost), Nix eval or shaders lint. Disclose missing gates. No stored evidence; reuse stilra_ui per [design](../architecture/design-language.md).
 
 ## Tasks
-Source branches `origin/wip/<name>` are reference only. Read listed contracts via `just tool task-context show ID...`; expand only for affected dependencies.
+`origin/wip/<name>` branches: reference only. Load listed contracts with `just tool task-context show ID...`; expand for affected dependencies.
 - [ ] 2. xwayland-cursor (FIX BUILD FIRST): Steam/XWayland windows don't get cursor shape changes (fine in Wayland windows). Fix cursor-surface frame callbacks in `backend/kms/timing.rs`, `render/gpu/callbacks.rs`; test `cursor_surface_callbacks_complete_in_gpu_callbacks`; audit other cursor paths. `-p wm --lib -p wm-xwayland`. Contracts: input.cursor, window.xwayland, display.presentation.
   - Task 2 checkpoint `cf211b4` (unverified): GPU cursor lookup borrows only the cursor field, not all of State; fixed test-only fixture access, signal result and same-thread Wayland dispatch. Regressions cover KMS flip/vblank, GPU fence/tick and non-GPU callbacks, including a throttled unrelated role-less surface. Source-reviewed only: Rust/Nix/just unavailable; build, fmt/clippy, named tests, guards, failing-first/20-run journey evidence and independent acceptance pending. Keep task 2 first.
 - [ ] 1. wm-loop-pass (owner's last optimization pass): move ClientData/Dispatch out of `packages/wm/wm/src/testing/pass.rs` (332 -> <= 300). Tests `-p wm-kms -p wm --lib -p wm --test input_wake_pass`. Bench (`bench-fast`) baseline 1.609/2.619/5.062/44.011 us -> candidate 0.903/0.895/3.313/3.377 us; commit body needs numbers + `Perf-doc:` trailer. Contracts: performance.architecture, performance.resources, performance.measurement.
@@ -43,7 +43,7 @@ Source branches `origin/wip/<name>` are reference only. Read listed contracts vi
 - `x11-tray-proto` (needs 3): `libs/protocol/x11/src/{lib.rs,events*,requests*,wm/atoms.rs}` -> `xembed-tray-bridge` (new `packages/wm/xembed-tray/`) -> `wm-xwayland-tray-isolation` (needs 2; `wm-xwayland` + `wm-session/src/spawn/`).
 
 ## Context
-- Owner rules: focus on bug fixes/features, no more optimization after task 1; terse reports; disclose unverified gates; always merge finished gated work to `main` and push.
-- Renderer Vulkan-only + lavapipe fallback; Nix is the only install path; native gamut default for B-HDR.
+- Bug fixes/features only after task 1 (no optimization). Terse reports, disclose unverified gates; merge/push finished gated work to `main`.
+- Vulkan-only, lavapipe fallback; Nix-only install; B-HDR native gamut default.
 - Open notes: LGN-01 `TakeDevice`/`ReleaseDevice` still sync; WMH-08 inhibitor escape key = owner choice; UD fix `fb8d4be7` not independently re-reviewed; colour management intentionally skips protocol v1 `max_cll`/`max_fall` range error (mpv).
-- Unverified on owner hardware: see [owner acceptance checks](../testing/hardware-test.md#owner-acceptance-checks).
+- Hardware pending: [owner acceptance checks](../testing/hardware-test.md#owner-acceptance-checks).

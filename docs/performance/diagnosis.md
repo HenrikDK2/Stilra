@@ -1,14 +1,14 @@
 # Diagnosis
 
-`report.md` opens with **At a glance**: ranked findings, each with symptom, numbers, culprit (process, surface, app, pid, exe), root-cause class, code entry points and fix direction. **Episodes** and **Missing evidence** follow. `report.json` carries the same under `diagnosis` (`findings`, `episodes`, `missing_evidence`, `stage_legend`). Code lives in `the stilra-profile crate (`packages/wm/stilra-profile/src`)`.
+`report.md` **At a glance** ranks findings: symptom, numbers, culprit (process/surface/app/pid/exe), root-cause class, code entry points, fix direction. Then **Episodes**, **Missing evidence**. Same in `report.json` → `diagnosis` (`findings`, `episodes`, `missing_evidence`, `stage_legend`). Code: `packages/wm/stilra-profile/src`.
 
-- Entry points come from the span source map in [trace-contract](trace-contract.md#span-source-map). `cargo test -p stilra-profile evaluate` checks the map against Rust source and this page, then runs the defect corpus.
-- Rank: tier (3 deadline misses, 2 CPU cost, 1 waste or memory, 0 measurement quality), then cost in main-thread ms. An episode-scoped finding replaces the whole-capture one when it holds at least half its cost.
-- Stages are labelled `cpu` (main-thread self time, children subtracted) or `wait` (`fence`, `syncobj-wait`, `repaint-wait`: asynchronous, not CPU). Wait time never feeds a CPU rule.
-- Surfaces resolve to app_id, pid and process from `surface-owner`, `client-commit` arg1 and resource samples; `exe` needs the `exe` field in resource samples. Unresolved surfaces print as `? #id`.
+- Entry points: [span source map](trace-contract.md#span-source-map). `cargo test -p stilra-profile evaluate` checks map against Rust/this page, runs defect corpus.
+- Rank: tier (3 deadline misses, 2 CPU cost, 1 waste/memory, 0 measurement quality), then main-thread ms. Episode finding replaces whole-capture finding at ≥half its cost.
+- Stages: `cpu` (main-thread self time, subtract children), `wait` (`fence`, `syncobj-wait`, `repaint-wait`: async, not CPU). Never feed waits to CPU rules.
+- Resolve surface app_id/pid/process from `surface-owner`, `client-commit` arg1, resource samples. `exe` needs sample `exe` field. Unresolved: `? #id`.
 
 ## Episode detection
-Half-second buckets are classified, then adjacent equal labels merge. Priority: `window-grab` span (move or resize), `focus-change` event or a keyboard/pointer delivery-surface change (focus switching, keyboard or pointer), pointer motion with a button held (inferred drag), pointer motion, typing, one surface committing at a steady cadence (video/game), idle, compositor-only redraw, other client activity. Thresholds:
+Classify half-second buckets; merge adjacent equal labels. Priority: `window-grab` (move/resize), `focus-change` or keyboard/pointer delivery-surface change (focus switching), pointer motion with button held (inferred drag), pointer motion, typing, one steady-commit surface (video/game), idle, compositor-only redraw, other client activity. Thresholds:
 
 | Key | Value | Meaning |
 | --- | --- | --- |
@@ -19,12 +19,12 @@ Half-second buckets are classified, then adjacent equal labels merge. Priority: 
 | `idle_commits_per_s` | 1 | commits per second below which a quiet bucket is idle |
 | `idle_frames_per_s` | 2 | frames per second at or above which a quiet bucket is compositor-only redraw |
 
-Each episode lists main-thread CPU %, frames/s, commits/s, CPU and wait ms by stage, top surfaces and, when resource samples exist, CPU % per process (2 s sample resolution).
+Episode: main-thread CPU %, frames/s, commits/s, CPU/wait ms by stage, top surfaces, per-process CPU % if sampled (2 s resolution).
 
-**Input and no-input seconds** follows At a glance: a full second is an input second when the wm loop woke for an evdev or fake-input token (`spanmap.input_token`, per-second buckets of `wm.wakeups.json`). A capture with both kinds says it mixes input and idle; the no-input row gives wm CPU (user and kernel %, from resource-sample intervals wholly inside no-input seconds) and loop wakes/s by source for those seconds only. Judge idle cost from that row, not from episode or process totals. Without resource samples the CPU part says so.
+**Input and no-input seconds** after At a glance: input second = full second with evdev/fake-input wake (`spanmap.input_token`, per-second buckets in `wm.wakeups.json`). Both kinds → mixed input/idle. No-input row: wm user/kernel CPU % (sample intervals wholly within no-input seconds), wakes/s by source for those seconds only. Judge idle cost here, not episode/process totals. Mark missing CPU samples.
 
 ## Rules
-Every rule runs on the whole capture and on each non-idle episode of at least 1 s.
+Run every rule on full capture and each non-idle episode ≥1 s.
 
 | Rule | Fires when | Entry points |
 | --- | --- | --- |
@@ -68,10 +68,10 @@ Every rule runs on the whole capture and on each non-idle episode of at least 1 
 | `collector_cpu_percent` | 1.0 |
 | `events_per_s` | 50000 |
 
-Thresholds are starting points; change a value in code and here together, the check enforces both.
+Thresholds are starting points; change code/docs together (enforced).
 
 ## Missing evidence
-Each unknown names the flag or event that provides it: empty `samples.jsonl` (use `stilra-profile record`), absent `exe`, `focus-change`, `window-grab`, `frame-paint-area`, `commit-copy` events (absent from older wm builds; see the span source map), `record --perf` stacks, `STILRA_PROFILE_RING_MIB` after ring overwrite, incomplete frame coverage.
+Name missing flag/event: empty `samples.jsonl` → `stilra-profile record`; absent `exe`, `focus-change`, `window-grab`, `frame-paint-area`, `commit-copy` (older wm builds; span source map); stacks → `record --perf`; overwrite → `STILRA_PROFILE_RING_MIB`; incomplete frame coverage.
 
 ## Evaluation corpus
-`packages/wm/stilra-profile/src/evaluate/{corpus,cases}.rs` (run by `cargo test -p stilra-profile evaluate`) synthesize captures with one injected defect each, using the real trace names and argument layouts. The top finding must carry the expected rule, entry point and culprit surface; `fence-wait` (async wait only) and `clean-typing` must yield none. Add a case with every new rule or diagnosis fix; replace a case with a live-session capture when a client can reproduce the defect.
+`packages/wm/stilra-profile/src/evaluate/{corpus,cases}.rs` (`cargo test -p stilra-profile evaluate`): synthetic capture per injected defect, real trace names/args. Top finding must match rule, entry point, culprit surface; `fence-wait` (async only) and `clean-typing` yield none. New rule/fix needs case; replace with live-session capture when a client reproduces defect.

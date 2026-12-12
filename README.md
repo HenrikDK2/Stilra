@@ -1,71 +1,65 @@
 # Stilra
 
-> Stilra is in early development and is still unstable. Expect things to break.
-> I build it for my own use, and everyone is welcome to use it and contribute.
+> Stilra is early and unstable; expect breakage.
+> Built for my own use; everyone is welcome to use it and contribute.
 > See [For developers](#for-developers) to get started.
 
-Stilra is a tiling Wayland desktop for Linux. It brings together the `wm` compositor,
-a panel, the `files` file manager, on-screen indicators and a power menu (`osd`),
-a lock screen, wallpaper, and a screen-sharing portal.
-You can install the desktop as a bundle or install its packages individually.
+Stilra is a tiling Wayland desktop for Linux: `wm` compositor, panel, `files`
+file manager, indicators and power menu (`osd`), lock screen, wallpaper and
+screen-sharing portal. Install the bundle or individual packages.
 
 ## Requirements
 
 - The Nix flake targets x86_64 Linux. Enable Nix's `nix-command` and `flakes` features.
-- Stilra runs as a login session on a KMS display with a working graphics driver.
-  Every frame is drawn with Vulkan: on your GPU when it opens, otherwise on
-  lavapipe (Mesa's processor-based Vulkan driver, shipped with the Nix packages),
-  which is slow. The compositor does not start when neither is available.
-- Install a terminal and an app launcher if you want to use those shortcuts. The
-  terminal defaults to `alacritty` with `foot` as a fallback. The launcher defaults to `lookapp`.
+- Stilra needs a KMS login session and working graphics driver. Vulkan draws
+  every frame on the GPU, or on slower lavapipe (Mesa's CPU Vulkan driver,
+  included in the Nix packages). Without either, the compositor cannot start.
+- For terminal/launcher shortcuts, install those apps. Defaults: `alacritty`
+  (fallback `foot`) and `lookapp`.
 
 ## Install with Nix
 
-From a checkout of this repository, try Stilra without installing it, or put the
-desktop bundle in your Nix profile.
+From a checkout, try Stilra without installing, or install the bundle in your Nix profile:
 
 ```sh
 nix profile install .#desktop
 ```
 
-Replace `desktop` with `wm`, `panel`, `files`, `osd`, or `lock` to install just
-that package. The `wm` package includes the `wallpaper` and `wm-portal` programs,
-which you can enable or disable independently.
+Replace `desktop` with `wm`, `panel`, `files`, `osd` or `lock` for one package.
+`wm` includes `wallpaper` and `wm-portal`; enable/disable each independently.
 
-To use Stilra as an input in your own flake, add:
+For your own flake:
 
 ```nix
 inputs.stilra.url = "github:HenrikDK2/Stilra";
 ```
 
-With `stilra` in your flake's `outputs` arguments, use
-`stilra.packages.x86_64-linux.desktop` for the bundle or select an individual package
-from the same set.
+With `stilra` in `outputs` arguments, use `stilra.packages.x86_64-linux.desktop`
+for the bundle, or another package from the same set.
 
 ### Configure with Nix
 
-Import `homeManagerModules.stilra` and set `programs.stilra.enable = true` to
-manage your desktop settings in Nix. Import `nixosModules.stilra` to add the
-Wayland session and portal on NixOS. See [Configure Stilra with Nix](docs/nix/nix.md)
-for a full example and the nixpkgs license policy.
+For Nix-managed settings, import `homeManagerModules.stilra` and set
+`programs.stilra.enable = true`. `nixosModules.stilra` adds the NixOS Wayland
+session and portal. [Configure Stilra with Nix](docs/nix/nix.md): example and
+nixpkgs license policy.
 
 ## First start
 
-With the NixOS Stilra module enabled, choose **Stilra** in SDDM, GDM or LightDM.
-In a greetd session chooser select Stilra, or enter `stilra-session` as the command.
-From a local text-console login, run `stilra-session`. The session uses one connected
-output and your usual config. Press Ctrl+Alt+Backspace for an emergency logout, or
-Mod+Shift+E to quit normally. Select Plasma at the next login to switch back.
-Check `stilra-session.log` and `wm.log` under the [log directory](#troubleshooting)
-for startup errors. See the [first hardware test](docs/testing/hardware-test.md).
+With the NixOS module enabled, choose **Stilra** in SDDM/GDM/LightDM or greetd.
+In greetd you can enter `stilra-session`; from a local text login, run it directly.
+One connected output, usual config. Ctrl+Alt+Backspace emergency logout;
+Mod+Shift+E normal exit. Select Plasma next login to switch back.
+Startup errors: `stilra-session.log`/`wm.log` in the [log directory](#troubleshooting).
+[first hardware test](docs/testing/hardware-test.md).
 
 ## Login
 
-On NixOS, enable `services.stilra.greeter.enable` in `nixosModules.stilra` for Stilra’s greetd login screen. It preselects Stilra and lets you choose another installed Wayland session. With the option disabled, you can select Stilra from your existing display manager, including SDDM or GDM. The greetd login screen uses the compositor’s live KMS backend.
+On NixOS, `services.stilra.greeter.enable` in `nixosModules.stilra` enables the greetd login screen (live KMS). It preselects Stilra; other installed Wayland sessions remain available. Disable it to choose Stilra in your existing display manager (e.g. SDDM/GDM).
 
 ## Default shortcuts
 
-Mod is Super (usually the Windows key). The defaults are listed in the [keybinding spec](docs/behavior/behavior-input.md#keybindings).
+Mod = Super (usually Windows key). [Keybinding spec](docs/behavior/behavior-input.md#keybindings).
 
 | Shortcut | Action |
 | --- | --- |
@@ -95,15 +89,12 @@ Mod is Super (usually the Windows key). The defaults are listed in the [keybindi
 
 ## Configure Stilra
 
-The config file is `$XDG_CONFIG_HOME/stilra/config`, usually
-`~/.config/stilra/config`. On first start `wm` creates the default file if it is
-missing. Panel, wallpaper and the portal can add their own missing blocks.
-Settings you omit use built-in defaults. Run `wm --default-config` to print the
-compositor defaults.
+Config: `$XDG_CONFIG_HOME/stilra/config`, usually `~/.config/stilra/config`.
+First start creates missing defaults; panel, wallpaper and portal can add missing
+blocks. Unset settings use built-in defaults. `wm --default-config` prints compositor defaults.
 
-Edit existing blocks in the file. This example sets two launch commands,
-adjusts an output, changes two shortcuts, switches the panel to its light
-palette, and sets a wallpaper and accent color.
+Edit existing blocks. Example: launch commands, output, shortcuts, panel light
+palette, wallpaper and accent.
 
 ```text
 terminal = alacritty
@@ -132,21 +123,17 @@ theme {
 }
 ```
 
-`WM-1` is the first output. Use `Mod` in shortcut definitions to follow
-the current modifier. `none` removes a binding. Install `wofi` if you use the
-launcher example and replace the wallpaper path with your image.
+`WM-1`: first output. `Mod` follows the current modifier; `none` removes a binding.
+Install `wofi` for this launcher example and use your own wallpaper path.
 
-Save to apply valid changes while Stilra is running. To validate from a shell
-with the `wm` package installed, run:
+Save valid changes to reload live. With `wm` installed, validate:
 
 ```sh
 wm --check-config
 ```
 
-Pass a file path after `--check-config` to check a different file.
-Validation prints errors with line and column numbers without starting the
-compositor or writing a file. See the [config reference](docs/behavior/behavior-config.md)
-for more settings.
+Pass a path after `--check-config` for another file. Prints line/column errors
+without starting wm or writing. More: [config reference](docs/behavior/behavior-config.md).
 
 ## Choose your components
 
@@ -163,23 +150,19 @@ for more settings.
 
 ## Share your screen
 
-For apps that use the desktop portal, have a working session D-Bus, PipeWire
-1.6.11, WirePlumber, and `xdg-desktop-portal` on your system. The `wm` package ships Stilra's backend
-and registration files. The session needs to be able to find those files and
-select the `wm` backend for ScreenCast and Screenshot.
+Portal apps need working session D-Bus, PipeWire 1.6.11, WirePlumber and
+`xdg-desktop-portal`. `wm` ships backend/registration files; the session must find
+them and select the `wm` ScreenCast/Screenshot backend.
 
-Start sharing from your app, then choose a display, window, or region in the
-picker. The panel's LIVE indicator opens a list of active shares with stop
-controls. Press Mod+Shift+X to stop all captures. Apps that capture directly
-prompt for consent by default. See the [screen-sharing reference](docs/behavior/behavior-capture.md#screen-sharing).
+Start sharing in the app; pick display/window/region. Panel LIVE shows shares
+and Stop controls. Mod+Shift+X stops all captures. Direct capture asks for consent
+by default. [Screen-sharing reference](docs/behavior/behavior-capture.md#screen-sharing).
 
 ## Browse files
 
-Press Mod+E in Stilra, click Files in the panel if it is pinned, or run `files`
-in a Wayland session. For example, `files ~/Downloads` opens that folder.
-Press Enter to open the selected item, Alt+Up to go to its parent folder,
-or Ctrl+L to type a path. Type in the file list to filter it, use Ctrl+H to
-show hidden files, and use Ctrl+1 or Ctrl+2 to switch between list and grid.
+Open Files with Mod+E, its panel pin or `files` in Wayland (`files ~/Downloads`
+opens that folder). Enter opens selection, Alt+Up parent, Ctrl+L path. Type in the
+list to filter; Ctrl+H hidden files, Ctrl+1/2 list/grid.
 
 ## Troubleshooting
 
@@ -210,8 +193,8 @@ show hidden files, and use Ctrl+1 or Ctrl+2 to switch between list and grid.
 
 ## For developers
 
-See [docs/](docs/README.md) for behavior, architecture, testing and performance, and
-[AGENTS.md](AGENTS.md) for workspace instructions.
+[Docs](docs/README.md): behavior, architecture, testing, performance.
+[AGENTS.md](AGENTS.md): workspace instructions.
 
 ## License
 
