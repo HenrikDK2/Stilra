@@ -11,7 +11,7 @@
 
 ## Dispatch
 - Plan, delegate, review, verify and integrate. Only minor agent instruction edits may be made directly unless the owner explicitly requests a specific personal edit.
-- Automatically spawn a new worker for every substantial owner request, including changes to ongoing tasks. Keep existing workers on scope.
+- Spawn a fresh worker for each substantial request, including changes to ongoing tasks. A worker with a tiny assignment may take additional work from the lead. Keep both scopes clear.
 - Exact latest IDs. Owner overrides apply per session. Opus/Astra/Pro for compositor, low-level/unsafe, security. Haiku/Luna/Flash-Lite for measurements/inventories. Sonnet/Sol/Flash otherwise. Research: Sonnet/Flash.
 - Astra 6.3 defaults low, higher only for hard work. Others default medium, higher for complex/risky work, lower for simple proven tasks.
 - Parallelize independent work. Serialize overlapping edits. One worker per mechanism and acceptance set. Review at ~150 calls, continue if productive. Define acceptance for additions.
