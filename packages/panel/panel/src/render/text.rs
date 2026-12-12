@@ -30,10 +30,10 @@ impl From<Style> for stilra_ui::text::Style {
             Style::CompactTime => Self::new(17, WEIGHT),
             Style::DrawerTime => Self::new(46, WEIGHT),
             Style::Date => Self::mono(10).with_weight(WEIGHT),
-            Style::Title => Self::new(13, WEIGHT),
-            Style::Caption => Self::new(11, 500),
-            Style::Heading => Self::new(15, 700),
-            Style::Row => Self::new(13, 500),
+            Style::Title => stilra_ui::widgets::SettingsTile::TITLE,
+            Style::Caption => stilra_ui::widgets::SettingsTile::DETAIL,
+            Style::Heading => Self::new(15, 400),
+            Style::Row => Self::new(13, 400),
         }
     }
 }

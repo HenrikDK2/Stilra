@@ -1,7 +1,5 @@
 use crate::{Brush, IconKind, Rect, Rgba, interact::State, text::Style};
 
-const TITLE: Style = Style::new(13, 600);
-const DETAIL: Style = Style::new(11, 500);
 const GLYPH: i32 = 18;
 
 /// A dashboard setting with artwork, a title and a detail line.
@@ -32,7 +30,15 @@ struct Expander {
 }
 
 impl<'a> SettingsTile<'a> {
+    pub const TITLE: Style = super::BUTTON;
+    pub const DETAIL: Style = Style::new(11, 400);
     pub const CHEVRON_WIDTH: i32 = 36;
+
+    /// Shared trailing square for dashboard tiles and slider rows.
+    pub(super) fn chevron(area: Rect) -> Rect {
+        let side = Self::CHEVRON_WIDTH - 4;
+        area.place(side, side, 1., 0.5).offset(-4, 0)
+    }
 
     pub fn new(area: Rect, title: &'a str, detail: &'a str, icon: IconKind, slot: usize) -> Self {
         Self {
@@ -126,28 +132,38 @@ impl<'a> SettingsTile<'a> {
             let name = layout.title;
             (name.x, name.y, area.right() - name.right())
         } else if self.wide {
-            let art = Rect::new(area.x + 10, area.y + (area.height - 36) / 2, 36, 36);
+            let art = Rect::new(area.x + 12, area.center().1 - 16, 32, 32);
             brush.painter.fill(art, 12, theme.soft);
             brush
                 .painter
                 .glyph(self.slot, self.icon, art, GLYPH, theme.accent_text);
             (art.right() + 12, area.center().1 - 18, 0)
         } else {
-            let glyph = Rect::new(area.x + 12, area.y, 22, area.height);
+            let glyph = Rect::new(area.x + 8, area.y, 24, area.height);
             brush.painter.glyph(self.slot, self.icon, glyph, GLYPH, ink);
-            (area.x + 42, area.y + 8, 2)
+            (glyph.right() + 8, area.center().1 - 18, 0)
         };
 
         let trailing_width = if self.expander.is_some() {
-            Self::CHEVRON_WIDTH + if self.wide { 4 } else { 0 }
+            Self::CHEVRON_WIDTH + 8
         } else {
             self.trailing_width
         };
-        let width = area.right() - trailing_width - left - padding;
-        brush.label_left(self.title, TITLE, Rect::new(left, top, width, 19), ink);
+        let width = (area.right() - trailing_width - left - padding).max(0);
+        let top = if self.detail.is_empty() && self.transport.is_none() {
+            area.center().1 - 9
+        } else {
+            top
+        };
+        brush.label_left(
+            self.title,
+            Self::TITLE,
+            Rect::new(left, top, width, 19),
+            ink,
+        );
         brush.label_left(
             self.detail,
-            DETAIL,
+            Self::DETAIL,
             Rect::new(left, top + 19, width, 16),
             detail,
         );
@@ -186,11 +202,10 @@ impl<'a> SettingsTile<'a> {
     fn paint_expander(&self, brush: &mut Brush, expander: &Expander, ink: Rgba) {
         let area = self.area;
         let left = area.right() - Self::CHEVRON_WIDTH;
-        let width = Self::CHEVRON_WIDTH - if self.wide { 0 } else { 4 };
-        let cell = Rect::new(left, area.y, width, area.height);
+        let cell = Self::chevron(area);
 
         if let Some(tint) = self.tint {
-            brush.tint(cell.inset(3), 9, brush.theme.hover, tint[1]);
+            brush.tint(cell.inset(4), 12, brush.theme.hover, tint[1]);
         }
 
         if expander.divider {
@@ -206,7 +221,7 @@ impl<'a> SettingsTile<'a> {
             };
             brush
                 .painter
-                .line(Rect::new(left, area.y + 14, 1, area.height - 28), ink);
+                .line(Rect::new(left, cell.y + 4, 1, cell.height - 8), ink);
         }
 
         let icon = if expander.open {
@@ -265,5 +280,47 @@ impl TransportLayout {
             .enumerate()
             .map(move |(i, icon)| (i, self.enabled[i].then_some(icon)));
         super::Button::trailing(self.row, 4, slot, actions)
+    }
+}
+
+#[test]
+fn tile_chevrons_keep_hover_inside_the_square_control() {
+    use crate::{Scale, Shapes, Text, Theme, Widgets};
+
+    let theme = Theme::default();
+    let mut text = Text::new("Inter", "monospace");
+    for units in [120, 138, 240] {
+        let scale = Scale::from_units(units);
+        for (wide, width, height) in [(false, 190, 52), (true, 388, 48)] {
+            let area = Rect::new(0, 0, width, height);
+            let bounds = area.scaled(scale);
+            let control = area.place(32, 32, 1., 0.5).offset(-4, 0).scaled(scale);
+            let mut draw = |tint| {
+                let mut pixels = vec![0; (bounds.width * bounds.height) as usize];
+                Widgets::new(&mut text, &theme, &mut Shapes::default()).draw(
+                    &mut pixels,
+                    area,
+                    scale,
+                    |brush| {
+                        let tile = SettingsTile::new(area, "", "", IconKind::Bell, 0);
+                        let tile = if wide { tile.wide(0) } else { tile };
+                        tile.expander(false, !wide, 1)
+                            .pointer_tint(0., tint, [0.; 3])
+                            .paint(brush, State::default());
+                    },
+                );
+                pixels
+            };
+
+            let idle = draw(0.);
+            let hover = draw(1.);
+            assert_ne!(idle, hover);
+            for (i, (a, b)) in idle.iter().zip(hover).enumerate() {
+                if *a != b {
+                    let i = i as i32;
+                    assert!(control.contains(i % bounds.width, i / bounds.width));
+                }
+            }
+        }
     }
 }

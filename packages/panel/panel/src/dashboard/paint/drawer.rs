@@ -150,13 +150,11 @@ impl Painter<'_> {
                 || marks.focus == Some(slot) && marks.playback.focus == MediaFocus::Title)
         {
             let (_, name) = Control::Media.description(&content.services);
-            Tooltip::new(name)
-                .style(stilra_ui::text::Style::new(13, 600))
-                .overflow_name(
-                    &mut self.brush(&mut content.text, &content.config.theme),
-                    layout.tiles.media.layout(layout.controls[slot]).title,
-                    Rect::new(body.x + 6, 6, body.width - 12, body.bottom() - 6),
-                );
+            Tooltip::new(name).style(SettingsTile::TITLE).overflow_name(
+                &mut self.brush(&mut content.text, &content.config.theme),
+                layout.tiles.media.layout(layout.controls[slot]).title,
+                Rect::new(body.x + 6, 6, body.width - 12, body.bottom() - 6),
+            );
         }
     }
 

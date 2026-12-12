@@ -57,7 +57,7 @@ pub fn paint_readings<const N: usize>(
     area: Rect,
     readings: [Option<Reading>; N],
 ) -> bool {
-    const STYLE: Style = Style::new(13, 600);
+    const STYLE: Style = super::SettingsTile::TITLE;
     const INSET: i32 = 12;
     const GROUP_GAP: i32 = 12;
     const ICON_GAP: i32 = 4;

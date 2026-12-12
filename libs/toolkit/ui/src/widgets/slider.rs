@@ -214,7 +214,7 @@ impl Slider {
         }
 
         if let Some((open, slot)) = controls.expander {
-            let rect = Rect::new(area.right() - SIZE - 4, top, SIZE, SIZE);
+            let rect = SettingsTile::chevron(area);
 
             let icon = if open {
                 IconKind::ChevronUp
