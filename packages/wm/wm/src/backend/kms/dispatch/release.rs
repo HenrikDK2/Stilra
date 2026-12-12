@@ -7,23 +7,8 @@ impl Session<'_> {
 
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
 
-        for (code, down) in self.inputs[slot]
-            .as_mut()
-            .unwrap()
-            .pressed
-            .iter_mut()
-            .enumerate()
-        {
-            if !std::mem::take(down) {
-                continue;
-            }
-
-            self.held[code] -= 1;
-
-            if self.held[code] != 0 {
-                continue;
-            }
-
+        let keys = &mut self.inputs[slot].as_mut().unwrap().keys;
+        for code in keys.release(&mut self.held) {
             match code {
                 272..=279 => s.pointer_button(time, code as u32, ButtonState::Released),
                 59..=68 => {

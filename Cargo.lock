@@ -1565,6 +1565,7 @@ dependencies = [
  "stilra-keymap",
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-display",
  "stilra-trace",
  "wayland-server",
  "wm-core",

@@ -250,12 +250,7 @@ impl Session<'_> {
             touch = routed.as_ref().is_some_and(Routed::touch),
             "opened KMS input device"
         );
-        let mut pressed = [false; 280];
-
-        for code in [29, 97, 56, 100, 42, 54, 125, 126] {
-            pressed[code] = keys[code / 8] & (1 << (code % 8)) != 0;
-            self.held[code] += u32::from(pressed[code]);
-        }
+        let keys = super::key_state::KeyState::new(&keys, &mut self.held);
 
         if let Some(device) = &mut routed {
             device.register(state);
@@ -270,8 +265,7 @@ impl Session<'_> {
             path,
             node: metadata.into(),
             device,
-            pressed,
-            dropped: false,
+            keys,
             routed,
         });
 

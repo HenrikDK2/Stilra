@@ -1,4 +1,4 @@
-use super::{Session, plan::Result};
+use super::{Session, key_state::Record, plan::Result};
 use crate::{state::State, trace::Event};
 use std::io;
 use wayland_server::{
@@ -147,7 +147,7 @@ impl Session<'_> {
             };
 
             // Idle devices report SYN-only or zero-delta batches; they change nothing.
-            if is_noop(&batch[..count]) {
+            if !d.keys.dropped() && is_noop(&batch[..count]) {
                 continue;
             }
 
@@ -171,15 +171,10 @@ impl Session<'_> {
                 let down = e.value == 1;
                 let device = self.inputs[slot].as_mut().unwrap();
 
-                if device.typing_keyboard && e.kind == 1 && down && e.code < 256 {
-                    let at = e.seconds * 1_000_000 + e.microseconds;
-                    s.seat.devices.typing(at as u64);
-                }
-
-                if device.dropped {
-                    if (e.kind, e.code) == (0, 0) {
-                        device.dropped = false;
-
+                match device.keys.record(e) {
+                    Record::Ignore => continue,
+                    Record::Dispatch => {}
+                    Record::Resync => {
                         if let Some(enabled) = device.device.num_lock_led().ok().flatten() {
                             s.set_num_lock(enabled);
                         }
@@ -192,41 +187,25 @@ impl Session<'_> {
                         {
                             route.register(s);
                         }
+                        continue;
                     }
-
-                    continue;
                 }
 
-                if routed && matches!((e.kind, e.code), (0, 0) | (2, _) | (1, 272..=279)) {
+                if routed && matches!((e.kind, e.code), (0, 0) | (2 | 3, _) | (1, 272..=279)) {
                     self.route_records(slot, std::slice::from_ref(e), s);
                     continue;
                 }
 
                 match (e.kind, e.code) {
-                    (0, 3) => device.dropped = true,
                     // EV_LED / LED_NUML reports the kernel's effective indicator.
                     (0x11, 0) if device.typing_keyboard => s.set_num_lock(e.value != 0),
-                    (1, code) if matches!(code, 0..=255 | 272..=279) && (down || e.value == 0) => {
+                    (1, code) if device.keys.transition(e, &mut self.held) => {
                         let i = usize::from(code);
-                        let pressed = &mut device.pressed[i];
-
-                        if std::mem::replace(pressed, down) == down {
-                            continue;
+                        if device.typing_keyboard && down && code < 256 {
+                            let at = e.seconds * 1_000_000 + e.microseconds;
+                            s.seat.devices.typing(at as u64);
                         }
-
-                        let count = &mut self.held[i];
-
-                        if down {
-                            *count += 1
-                        } else {
-                            *count -= 1
-                        }
-
-                        if *count != u32::from(down) {
-                            continue;
-                        }
-
-                        if code >= 272 {
+                        if (272..=279).contains(&code) {
                             s.pointer_button(
                                 time,
                                 code.into(),

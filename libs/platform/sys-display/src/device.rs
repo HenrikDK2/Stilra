@@ -26,7 +26,7 @@ pub struct Card {
 
 #[derive(Debug)]
 pub struct Input {
-    /// Key codes below BTN_MISC, or the first tablet pad button.
+    /// Keyboard or consumer keys, or the first tablet pad button.
     pub keys_or_pad: bool,
     pub relative_pointer: bool,
     /// Absolute X/Y or multitouch positions: touchpad, touchscreen or tablet.
@@ -115,12 +115,7 @@ fn read_input(event_name: &str) -> io::Result<Input> {
     let relative = capability_word(&fs::read_to_string(capabilities.join("rel"))?, 0)?;
     let absolute = capability_word(&fs::read_to_string(capabilities.join("abs"))?, 0)?;
     let buttons = capability_word(&keys, BTN_LEFT / 64)? >> (BTN_LEFT % 64);
-    let keys_or_pad = keys
-        .split_whitespace()
-        .rev()
-        .take(4)
-        .any(|word| word.bytes().any(|byte| byte != b'0'))
-        || capability_word(&keys, 4)? & 1 != 0;
+    let keys_or_pad = keyboard_or_pad(&keys)?;
 
     Ok(Input {
         keys_or_pad,
@@ -130,6 +125,21 @@ fn read_input(event_name: &str) -> io::Result<Input> {
         node: Path::new(DEV_INPUT).join(event_name),
         name: name.trim_end().into(),
     })
+}
+
+fn keyboard_or_pad(keys: &str) -> io::Result<bool> {
+    let mut bits = [0; crate::evdev::KEY_COUNT / 8];
+    for (bytes, word) in bits
+        .as_chunks_mut::<8>()
+        .0
+        .iter_mut()
+        .zip(keys.split_whitespace().rev())
+    {
+        let word = u64::from_str_radix(word, 16).map_err(io::Error::other)?;
+        *bytes = word.to_le_bytes();
+    }
+
+    Ok(bits[0x100 / 8] & 1 != 0 || crate::evdev::keyboard_node(&bits))
 }
 
 /// Sysfs lists 64-bit capability words from the highest to the lowest.
@@ -159,3 +169,19 @@ pub(crate) fn check_node(file: &fs::File, major: u64) -> io::Result<()> {
 mod monitor;
 pub use monitor::DrmMonitor;
 pub mod vt;
+
+#[cfg(test)]
+mod tests {
+    use super::keyboard_or_pad;
+
+    #[test]
+    fn sysfs_words_preserve_macro_but_not_dpad_nodes() {
+        // KEY_MACRO1 is word 10 bit 16. BTN_DPAD_UP is word 8 bit 32.
+        assert!(keyboard_or_pad("10000 0 0 0 0 0 0 0 0 0 0\n").unwrap());
+        assert!(!keyboard_or_pad("10000 0 100000000 0 0 0 0 0 0 0 0").unwrap());
+        assert!(keyboard_or_pad("1 0 0 0 0").unwrap());
+        assert!(keyboard_or_pad("40000000").unwrap());
+        assert!(!keyboard_or_pad("0").unwrap());
+        assert!(keyboard_or_pad("invalid").is_err());
+    }
+}

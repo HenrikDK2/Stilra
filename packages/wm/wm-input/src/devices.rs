@@ -233,7 +233,7 @@ impl Devices {
 
         if device.keyboard
             && raw.kind == EV_KEY
-            && raw.code < BTN_LEFT
+            && stilra_sys_display::evdev::keyboard_code(raw.code)
             && (0..=1).contains(&raw.value)
         {
             let down = raw.value == 1;

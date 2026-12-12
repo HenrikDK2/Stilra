@@ -11,6 +11,7 @@ stilra-input = { workspace = true }
 stilra-keymap = { workspace = true }
 stilra-os = { workspace = true }
 stilra-sys = { workspace = true }
+stilra-sys-display = { workspace = true }
 stilra-trace.workspace = true
 wm-core = { workspace = true }
 wm-output = { workspace = true }

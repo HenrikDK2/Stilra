@@ -37,10 +37,8 @@ impl Routed {
         caps: &evdev::Capabilities,
     ) -> Option<Option<Self>> {
         let spec = match kind {
-            Kind::Keyboard if caps.mouse_events() => Spec::Mouse,
-
-            Kind::Keyboard => return Some(None),
-            Kind::Mouse => match (
+            Kind::Keyboard if !caps.mouse_events() => return Some(None),
+            Kind::Keyboard | Kind::Mouse => match (
                 axis_range(device, codes::ABS_X),
                 axis_range(device, codes::ABS_Y),
             ) {

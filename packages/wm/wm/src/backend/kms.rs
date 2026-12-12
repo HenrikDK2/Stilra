@@ -12,6 +12,7 @@ pub(crate) mod hdr_auto;
 mod hdr_metadata;
 pub(crate) mod hdr_switch;
 mod hotplug;
+mod key_state;
 mod pacing;
 use wm_kms::phase;
 pub(crate) use wm_kms::plan;
@@ -58,8 +59,7 @@ struct KeyboardPointer {
     path: std::path::PathBuf,
     node: hotplug::Node,
     device: evdev::Device,
-    pressed: [bool; 280],
-    dropped: bool,
+    keys: key_state::KeyState,
     /// Set for devices decoded by `input_devices` instead of inline.
     routed: Option<Routed>,
 }
@@ -76,7 +76,7 @@ pub struct Session<'a> {
     phase: Phase,
     inputs: Vec<Option<KeyboardPointer>>,
     hotplug: stilra_sys::inotify::DirectoryWatch,
-    held: [u32; 280],
+    held: key_state::Held,
     vt_keys: u16,
     buffers: [Buffer; 2],
     next: usize,
@@ -193,7 +193,7 @@ impl<'a> Session<'a> {
             phase: Phase::Active,
             inputs: vec![],
             hotplug,
-            held: [0; 280],
+            held: [0; evdev::KEY_COUNT],
             vt_keys: 0,
             buffers,
             next: 0,

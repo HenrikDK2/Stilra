@@ -4,7 +4,8 @@ use stilra_sys::syscall::{O_NONBLOCK, check, io_read, io_write, ioctl};
 
 mod kind;
 
-pub use kind::{AbsoluteRange, Kind};
+pub(crate) use kind::keyboard_node;
+pub use kind::{AbsoluteRange, Kind, keyboard_code};
 
 use std::{
     fs::{File, OpenOptions},
@@ -49,8 +50,9 @@ const ABS_Y: usize = 0x01;
 const ABS_MT_POSITION_X: usize = 0x35;
 const ABS_MT_POSITION_Y: usize = 0x36;
 
-/// `KEY_CNT / 8`: one bit per key code.
-const KEY_BITMAP_BYTES: usize = 96;
+/// Linux KEY_CNT, including interleaved BTN_* ranges.
+pub const KEY_COUNT: usize = 768;
+const KEY_BITMAP_BYTES: usize = KEY_COUNT / 8;
 /// One 64-bit word, enough for every relative axis.
 const RELATIVE_BITMAP_BYTES: usize = 8;
 /// `ABS_CNT / 8`: one bit per absolute axis.

@@ -9,7 +9,6 @@ use std::io;
 
 // linux/input-event-codes.h buttons that tell device classes apart.
 const BTN_0: usize = 0x100;
-const BTN_LEFT: usize = 0x110;
 const TABLET_TOOLS: [usize; 5] = [0x140, 0x141, 0x144, 0x146, 0x147];
 const BTN_TOOL_FINGER: usize = 0x145;
 const BTN_TOUCH: usize = 0x14a;
@@ -29,6 +28,38 @@ pub enum Kind {
     Tablet,
     /// Tablet buttons and rings.
     TabletPad,
+}
+
+/// Linux KEY_* ranges. The gaps include mouse, gamepad, tablet and D-pad
+/// buttons. Keep them out of the keyboard route even on composite devices.
+pub const fn keyboard_code(code: u16) -> bool {
+    matches!(code, 1..=0xff | 0x160..=0x1ba | 0x1bc..=0x1c3
+        | 0x1d0..=0x1e5 | 0x1f1..=0x1fa | 0x200..=0x21e
+        | 0x230..=0x232 | 0x240..=0x251 | 0x260..=0x289
+        | 0x290..=0x2ad | 0x2b0..=0x2b5 | 0x2b8..=0x2bc)
+}
+
+/// Shared by the sysfs prefilter and the final ioctl check. Consumer and
+/// macro keys can live on their own node. Do not claim a controller,
+/// stylus, tablet pad, power or sensor switch just for its extra keys.
+pub(crate) fn keyboard_node(keys: &[u8; super::KEY_BITMAP_BYTES]) -> bool {
+    let has = |start: usize, end: usize| keys[start / 8..end / 8].iter().any(|&byte| byte != 0);
+
+    // Retain already supported keyboard and system interfaces, even when
+    // they also advertise vendor buttons (e.g. BTN_0 on a macro keyboard).
+    if has(0, 0x100) {
+        return true;
+    }
+
+    if has(0x100, 0x110) || has(0x120, 0x160) || has(0x220, 0x230) || has(0x2c0, 0x300) {
+        return false;
+    }
+
+    (0x160..0x2c0).any(|code| {
+        keyboard_code(code)
+            && !matches!(code, 0x164 | 0x230..=0x232)
+            && has_code(keys, usize::from(code))
+    })
 }
 
 impl Capabilities {
@@ -61,13 +92,8 @@ impl Capabilities {
             return Some(Kind::Touchscreen);
         }
 
-        if self.has_key(BTN_LEFT) && self.relative.iter().any(|&byte| byte != 0) {
-            return Some(Kind::Mouse);
-        }
-
-        // Key codes below BTN_MISC feed the keyboard path, including the
-        // media keys exposed by a separate HID consumer control interface.
-        if self.keys[..BTN_0 / 8].iter().any(|&byte| byte != 0) {
+        // A keyboard with mouse buttons or motion also gets a pointer decoder.
+        if keyboard_node(&self.keys) {
             return Some(Kind::Keyboard);
         }
 
@@ -116,5 +142,53 @@ impl Device {
             maximum: field(2),
             resolution: field(5),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kind(keys: &[usize], mouse: bool) -> Option<Kind> {
+        let mut caps = Capabilities {
+            keys: [0; 96],
+            relative: [0; 8],
+            absolute: [0; 8],
+            properties: [0; 4],
+        };
+        for code in keys {
+            caps.keys[code / 8] |= 1 << (code % 8);
+        }
+        if mouse {
+            caps.relative[0] = 3;
+        }
+        caps.kind()
+    }
+
+    #[test]
+    fn extended_and_mixed_keyboard_nodes_keep_their_key_path() {
+        assert_eq!(kind(&[30, 0x100, 0x109], false), Some(Kind::Keyboard));
+        assert_eq!(kind(&[116], false), Some(Kind::Keyboard));
+        assert_eq!(kind(&[142], false), Some(Kind::Keyboard));
+        assert_eq!(kind(&[0x290], false), Some(Kind::Keyboard));
+        assert_eq!(kind(&[0x110, 0x113, 0x290], true), Some(Kind::Keyboard));
+        assert_eq!(kind(&[0x110, 0x113, 30], true), Some(Kind::Keyboard));
+        assert_eq!(kind(&[0x110, 0x113], true), Some(Kind::Mouse));
+    }
+
+    #[test]
+    fn controller_and_system_nodes_do_not_become_keyboards() {
+        for codes in [
+            &[0x164][..],
+            &[0x230],
+            &[0x130, 0x290],
+            &[0x220, 0x247],
+            &[0x2c0],
+            &[0x14b],
+            &[],
+        ] {
+            assert_eq!(kind(codes, false), None, "{codes:?}");
+        }
+        assert_eq!(kind(&[0x100, 0x290], false), Some(Kind::TabletPad));
     }
 }
