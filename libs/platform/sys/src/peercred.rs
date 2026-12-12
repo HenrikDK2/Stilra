@@ -60,6 +60,14 @@ impl PeerProcess {
         Ok(Self(unsafe { OwnedFd::from_raw_fd(fd) }))
     }
 
+    /// A pidfd becomes readable on exit. Poll failures cannot establish liveness.
+    pub fn is_alive(&self) -> bool {
+        matches!(
+            crate::event::wait_readable(self.0.as_fd(), std::time::Duration::ZERO),
+            Ok(false)
+        )
+    }
+
     pub fn suspend(&self) -> io::Result<()> {
         const SIGSTOP: i32 = 19;
         self.signal(SIGSTOP)

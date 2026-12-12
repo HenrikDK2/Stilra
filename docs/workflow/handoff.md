@@ -6,7 +6,6 @@
 
 Source references use revision `78433a0d`. Severity assumes the conditions in each task. Verify changes in isolated fixtures.
 
-- [ ] **Medium** Strengthen optional capture and panel allow rules. Executable names can match unrelated unsandboxed programs; saved paths can point to replacements. Verify ambiguous identities need fresh capture consent and cannot inherit panel control. Preserve the default capture prompt. See `packages/wm/wm/src/capture/policy.rs:1-6,219-245`.
 - [ ] **Medium** Limit virtual input to approved clients. Ordinary unsandboxed clients can reset idle lock timers and send events to sensitive prompts. Verify unauthorized events cannot change idle time or operate protected UI. Preserve approved accessibility input. See `packages/wm/wm/src/handlers/seat/virtual_keyboard.rs:2-48`, `virtual_pointer.rs:3-50` and `packages/wm/wm/src/session/idle/evaluate.rs:52-68`.
 - [ ] **Medium** Authorize the configured input method. If the slot is vacant, any unsandboxed client can register and receive keys for enabled text inputs. Verify unrelated clients cannot take the slot and the approved method receives no lock-screen presses. See `packages/wm/wm/src/handlers/seat/input_method/method.rs:98-123` and `grab.rs:26-35,63-102`.
 - [ ] **Medium** Limit clipboard management to approved consumers. Unfocused unsandboxed clients can subscribe to/replace clipboard and primary selections. Verify both data-control protocols enforce approval and ordinary focused paste works. See `packages/wm/wm/src/handlers/selection/data_control.rs:145-188` and `packages/wm/wm/src/handlers/mod.rs:45-59`.
@@ -18,6 +17,8 @@ Static review at `182e90f512ed4f6946365b85b1c6645882222213`. Verify each task wi
 
 
 ### Completed
+
+- [x] Direct capture and panel grants pin executable identity and check the live peer for new requests. Isolated peers verify matching, changed executable, replacement and ambiguous-name behavior. Old path-only grants require fresh consent. A cooperating client can still share its socket.
 
 - [x] Agent VM audits Cargo.lock against RustSec in the packages suite. An isolated advisory blocks the affected version and passes after an update.
 

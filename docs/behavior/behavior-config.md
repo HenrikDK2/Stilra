@@ -37,8 +37,9 @@
 - `tile-slot = 1..32` needs explicit workspace. First matching tiled window claims free reservation; never wait for earlier slots. Minimize/float retain; unmap, move drag/send release. Preserve order, swaps/manual drops; release removed reservations on reload.
 - `start = <command> [flags...]`, `delay = <duration>` (ms/s/m): quoted argv, no shell. Equal deadlines use config order. Reload starts new pairs once, cancels removed pending starts, keeps running apps.
 - `global-keys` forwards to unfocused apps unless wm binding wins; `exclusive-keys` wins over wm and focused client. Releases follow press recipients and unmap clears held keys.
-- `panel-control = allow|deny` (default deny) allows `wm_panel_v1` requests (e.g. `set_mode`) from unsandboxed clients whose executable basename at connect matches the block pattern; otherwise wm-launched panel only.
-- `share-direct = ask|allow|deny` matches executable basename; precedes saved approval and global direct policy. Reject non-UTF-8 paths; don't save approvals with newlines. `share-dmabuf = yes` permits portal DmaBuf for the app (default MemFd only).
+- `panel-control = allow|deny` (default deny) allows `wm_panel_v1` requests from matching unsandboxed clients. Otherwise only the wm-launched panel can act.
+- For either allow rule, use an absolute executable path or a basename resolving to one trusted installation on the compositor PATH. Grants require a live peer and matching path, device, inode and change time. Replacing the binary invalidates existing pins. Remove and re-add the rule to approve the replacement. Legacy path-only saved capture grants require fresh consent.
+- `share-direct = ask|allow|deny` matches executable name or absolute path and precedes saved approval and global direct policy. Reject non-UTF-8 paths; don't save approvals with newlines. `share-dmabuf = yes` permits portal DmaBuf for the app (default MemFd only).
 
 ## Default config reference
 

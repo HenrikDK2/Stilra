@@ -253,7 +253,7 @@ fn hdr_brightness() {
     stilra_journey::run(&HDR_BRIGHTNESS, options(), |journey| {
         let _log = stilra_log::init_session("wm");
         let exe = std::env::current_exe().unwrap();
-        let exe = exe.file_name().unwrap().to_string_lossy();
+        let exe = exe.to_string_lossy();
         let allow = format!("app {exe} {{\n panel-control = allow\n}}\n");
         let hdr = capture::hdr_config(true, "") + &allow;
         let state = capture::monitor_state(capture::SAM_ID);

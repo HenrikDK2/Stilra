@@ -56,9 +56,9 @@ fn exported(folder: &Path) -> Option<std::path::PathBuf> {
 fn capture_region() {
     // Print hands wm's own trusted socket to the editor. The harness creates the
     // editor's socket pair in this process, so its connect-time origin is this test
-    // binary: the documented `share-direct` app rule names that basename instead.
+    // binary: the documented `share-direct` app rule names that executable instead.
     let exe = std::env::current_exe().expect("test binary path");
-    let name = exe.file_name().expect("test binary name").to_string_lossy();
+    let name = exe.to_string_lossy();
     let options = Options {
         config: format!("app {name} {{\n share-direct = allow\n}}\n"),
         ..Options::default()

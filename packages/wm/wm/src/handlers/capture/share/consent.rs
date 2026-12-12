@@ -169,6 +169,12 @@ impl State {
 
         let id = pending.sessions.first().copied().unwrap_or(0);
         let exe = pending.exe.clone();
+        // The answer belongs to the executable shown when the prompt opened.
+        let answer = if origin.is_some_and(Origin::changed_image) {
+            Answer::Deny
+        } else {
+            answer
+        };
         let name = answer_name(answer);
 
         self.trace.push(Event::Capture(CaptureEvent::Consent {
@@ -194,7 +200,11 @@ impl State {
                             origin.allow_for_connection();
                         }
                     }
-                    Answer::Always => self.policy.save(&pending.exe),
+                    Answer::Always => {
+                        if let Some(origin) = origin {
+                            self.policy.save(origin);
+                        }
+                    }
                     _ => {}
                 }
 

@@ -6,12 +6,15 @@ fn panel_control_needs_a_matching_rule_and_is_denied_otherwise() {
     let (stream, _peer) = UnixStream::pair().unwrap();
     let mut policy = Policy::load();
     let origin = Origin::new(&stream, &policy);
-    let name = origin.exe.rsplit('/').next().unwrap().to_owned();
-
     assert!(!policy.panel_allowed(&origin, None));
     policy.panel_control = vec!["other".into()];
     assert!(!policy.panel_allowed(&origin, None));
-    policy.panel_control = vec![name];
+    let config = wm_core::config::Config::parse(
+        &format!("app {} {{\n panel-control = allow\n}}\n", origin.exe),
+        wm_core::keymap::Mods::SUPER,
+    )
+    .unwrap();
+    policy.configure(&wm_core::config::Screenshare::default(), &config.apps);
     assert!(policy.panel_allowed(&origin, None));
 }
 
@@ -24,8 +27,14 @@ fn only_complete_representable_grants_round_trip() {
         assert!(!recordable(invalid));
     }
 
-    let text = format!("{exe}\n/old\r\n\n/unfinished");
-    assert_eq!(saved_records(&text).collect::<Vec<_>>(), [exe]);
+    let record = format!("v2\t1\t2\t3\t4\t{exe}");
+    let text = format!("{exe}\n{record}\n/old\r\n\n{record}");
+    assert_eq!(
+        saved_records(&text)
+            .map(|image| image.record())
+            .collect::<Vec<_>>(),
+        [record]
+    );
 }
 
 #[test]
@@ -41,7 +50,7 @@ fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     let path = sandbox.join("share-direct");
     state.policy.file = Some(path.clone());
     state.policy.saved.clear();
-    state.policy.save(&origin.exe);
+    state.policy.save(&origin);
     let initial = std::fs::read(&path).unwrap();
     let mut share = Screenshare {
         direct: Some(Direct::Ask),
@@ -53,7 +62,10 @@ fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     };
     state.apply_apps(Vec::new(), share.clone());
     assert!(matches!(state.policy.verdict(Some(&origin)), Verdict::Ask));
-    state.policy.save("/other/client");
+    state.policy.saved.clear();
+    state.policy.save(&origin);
+    assert!(state.policy.saved.is_empty());
+    state.policy.saved = saved_records(std::str::from_utf8(&initial).unwrap()).collect();
     assert_eq!(std::fs::read(&path).unwrap(), initial);
     assert_eq!(state.policy.saved.len(), 1);
     let mut app = App::default();
@@ -70,4 +82,101 @@ fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     share.settings.remember = Remember::Never;
     state.apply_apps(Vec::new(), share);
     assert!(matches!(state.policy.verdict(Some(&origin)), Verdict::Ask));
+}
+
+#[test]
+fn isolated_capture_peer() {
+    use std::{
+        io::Read,
+        os::{fd::OwnedFd, unix::process::CommandExt},
+        process::Command,
+    };
+    if let Some(path) = std::env::var_os("ISOLATED_CAPTURE_PEER") {
+        let mut peer = UnixStream::connect(path).unwrap();
+        let mut byte = [0];
+        if peer.read(&mut byte).unwrap() == 1 && byte == [1] {
+            let input = OwnedFd::from(peer.try_clone().unwrap());
+            let error = Command::new("sh")
+                .args(["-c", "printf R; read -r line"])
+                .stdin(input)
+                .stdout(OwnedFd::from(peer))
+                .exec();
+            panic!("exec failed: {error}");
+        }
+    }
+}
+
+#[test]
+fn capture_and_panel_grants_do_not_follow_basenames_or_replacements() {
+    use super::{Direct, Verdict};
+    use std::{
+        fs,
+        io::{Read, Write},
+        os::unix::net::UnixListener,
+        process::Command,
+    };
+    use stilra_test::{HANG_TIMEOUT, KillOnDrop, Sandbox, Watchdog};
+    use wm_core::config::{App, Screenshare};
+
+    let _watchdog = Watchdog::start("capture peer", HANG_TIMEOUT);
+    let sandbox = Sandbox::new("capture-peer");
+    let listener = UnixListener::bind(sandbox.join("socket")).unwrap();
+    let executable = std::env::current_exe().unwrap();
+    let name = executable.file_name().unwrap();
+    let path = sandbox.join(name);
+    fs::copy(&executable, &path).unwrap();
+    let mut policy = Policy::load();
+    policy.file = Some(sandbox.join("grants"));
+    policy.saved.clear();
+    let connect = |policy: &Policy| {
+        let child = KillOnDrop::spawn(
+            Command::new(&path)
+                .arg("isolated_capture_peer")
+                .env("ISOLATED_CAPTURE_PEER", sandbox.join("socket")),
+        )
+        .unwrap();
+        let (socket, _) = listener.accept().unwrap();
+        let origin = Origin::new(&socket, policy);
+        assert_eq!(origin.pid, Some(child.id()));
+        (child, socket, origin)
+    };
+    let (_first, _socket, first) = connect(&policy);
+    let mut rule = App::default();
+    rule.pattern = name.to_str().unwrap().into();
+    rule.panel_control = true;
+    rule.share_direct = Some(Direct::Allow);
+    policy.configure(&Screenshare::default(), std::slice::from_ref(&rule));
+    assert!(matches!(policy.verdict(Some(&first)), Verdict::Ask));
+    assert!(!policy.panel_allowed(&first, None));
+
+    rule.pattern = path.to_str().unwrap().into();
+    policy.configure(&Screenshare::default(), std::slice::from_ref(&rule));
+    assert!(matches!(policy.verdict(Some(&first)), Verdict::Allow));
+    assert!(policy.panel_allowed(&first, None));
+    policy.save(&first);
+    policy.saved = saved_records(&fs::read_to_string(sandbox.join("grants")).unwrap()).collect();
+    assert_eq!(policy.saved.len(), 1);
+
+    let (_changed, mut peer, changed) = connect(&policy);
+    assert!(policy.panel_allowed(&changed, None));
+    changed.allow_for_connection();
+    peer.write_all(&[1]).unwrap();
+    let mut ready = [0];
+    peer.read_exact(&mut ready).unwrap();
+    assert_eq!(&ready, b"R");
+    assert!(changed.changed_image());
+    assert!(!policy.panel_allowed(&changed, None));
+    assert!(matches!(policy.verdict(Some(&changed)), Verdict::Ask));
+
+    let replacement = sandbox.join("replacement");
+    fs::copy(&executable, &replacement).unwrap();
+    fs::rename(replacement, &path).unwrap();
+    let (_second, _socket, second) = connect(&policy);
+    policy.configure(&Screenshare::default(), std::slice::from_ref(&rule));
+    for origin in [&first, &second] {
+        assert!(matches!(policy.verdict(Some(origin)), Verdict::Ask));
+        assert!(!policy.panel_allowed(origin, None));
+    }
+    policy.configure(&Screenshare::default(), &[]);
+    assert!(matches!(policy.verdict(Some(&second)), Verdict::Ask));
 }

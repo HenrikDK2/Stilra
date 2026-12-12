@@ -89,7 +89,7 @@ pub fn click(journey: &mut Journey, (x, y): (i32, i32), button: u32) {
 /// as their executable: the rule names it.
 pub fn panel_control() -> String {
     let exe = std::env::current_exe().expect("the test binary path");
-    let name = exe.file_name().expect("a file name").to_string_lossy();
+    let name = exe.to_string_lossy();
 
     format!("\napp {name} {{\n panel-control = allow\n}}\n")
 }

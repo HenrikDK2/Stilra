@@ -2,15 +2,20 @@
 //! ext-foreign-toplevel-list): who may capture, who is asked, who is refused.
 //!
 //! Behavior: `docs/behavior/behavior-capture.md` `# Screen sharing`,
-//! direct clients. A usability gate, not a
-//! sandbox: the client is identified by its executable, which a same-user process can spoof.
+//! direct clients. The executable identifies the connecting peer. A cooperating
+//! client can still share its connection with another process.
+
+mod grants;
+mod identity;
+use grants::{recordable, saved_file, saved_records};
+use identity::{Image, Peer};
 
 use super::{CaptureEvent, Source, StopReason};
 use crate::{handlers::share::consent::Pending, state::State, trace::Event};
 
 use std::{
+    collections::BTreeMap,
     fs,
-    io::{self, Write},
     os::unix::net::UnixStream,
     path::PathBuf,
     sync::atomic::{AtomicBool, Ordering},
@@ -41,6 +46,7 @@ pub(crate) struct Origin {
     pub(crate) process_start_ticks: Option<u64>,
     /// `/proc/<pid>/exe` at connect time; empty when it cannot be read.
     pub(crate) exe: String,
+    peer: Option<Peer>,
     /// The list global is not advertised: `deny` applied when the client connected.
     list_hidden: bool,
     trusted: bool,
@@ -78,10 +84,11 @@ impl Origin {
             .and_then(|path| path.into_os_string().into_string().ok())
             .unwrap_or_default();
 
-        Self {
+        let mut origin = Self {
             pid,
+            peer: pid.and_then(|pid| Peer::new(stream, pid, &exe)),
             process_start_ticks: pid.and_then(crate::profile::surfaces::owner_start_ticks),
-            list_hidden: invalid || policy.mode(&exe) == Direct::Deny,
+            list_hidden: invalid,
             trusted: false,
             panel: false,
             exe,
@@ -89,7 +96,17 @@ impl Origin {
             denied: AtomicBool::new(invalid),
             gone: AtomicBool::new(false),
             sandbox: None,
-        }
+        };
+        origin.list_hidden |= policy.mode(&origin) == Direct::Deny;
+        origin
+    }
+
+    fn image(&self) -> Option<&Image> {
+        self.peer.as_ref()?.current()
+    }
+
+    pub(crate) fn changed_image(&self) -> bool {
+        self.peer.is_some() && self.image().is_none()
     }
 
     /// Only set on the public socket while the panel's child PID is held by wm.
@@ -161,12 +178,13 @@ pub(crate) struct Policy {
     /// Used while the config sets no `screenshare.direct`.
     fallback: Direct,
     remember: Remember,
-    /// `share-direct` app rules: executable basename and mode. Set by config reload.
-    pub(crate) rules: Vec<(String, Direct)>,
-    /// `panel-control = allow` app rules: executable basenames that may send panel requests.
+    // Retain original pins across unrelated configuration reloads.
+    pins: BTreeMap<String, Option<Image>>,
+    rules: Vec<(String, Direct)>,
+    /// `panel-control = allow` app rules: executable rules that may send panel requests.
     panel_control: Vec<String>,
     /// Executables answered `always`, from `$XDG_STATE_HOME/stilra/share-direct`.
-    saved: Vec<String>,
+    saved: Vec<Image>,
     file: Option<PathBuf>,
     pub(crate) pending: Vec<Pending>,
     /// Lists that stay empty until their client is allowed.
@@ -186,13 +204,14 @@ impl Policy {
         let saved = file
             .as_ref()
             .and_then(|path| fs::read_to_string(path).ok())
-            .map(|text| saved_records(&text).map(String::from).collect())
+            .map(|text| saved_records(&text).collect())
             .unwrap_or_default();
 
         Self {
             default: fallback,
             fallback,
             remember: Remember::Ask,
+            pins: BTreeMap::new(),
             rules: Vec::new(),
             panel_control: Vec::new(),
             saved,
@@ -207,11 +226,21 @@ impl Policy {
         self.default = share.direct.unwrap_or(self.fallback);
         self.remember = share.settings.remember;
 
+        let mut previous = std::mem::take(&mut self.pins);
+        for app in apps
+            .iter()
+            .filter(|app| app.panel_control || app.share_direct == Some(Direct::Allow))
+        {
+            self.pins.entry(app.pattern.clone()).or_insert_with(|| {
+                previous
+                    .remove(&app.pattern)
+                    .unwrap_or_else(|| identity::resolve(&app.pattern))
+            });
+        }
         self.rules = apps
             .iter()
             .filter_map(|app| Some((app.pattern.clone(), app.share_direct?)))
             .collect();
-
         self.panel_control = apps
             .iter()
             .filter(|app| app.panel_control)
@@ -219,35 +248,48 @@ impl Policy {
             .collect();
     }
 
-    /// Whether `origin` may send panel requests: the launched panel, else an unsandboxed client
-    /// whose connect-time executable basename has a `panel-control = allow` rule.
-    pub(crate) fn panel_allowed(&self, origin: &Origin, panel_pid: Option<u32>) -> bool {
-        if origin.is_panel(panel_pid) {
-            return true;
-        }
-
-        let basename = origin.exe.rsplit('/').next().unwrap_or_default();
-
+    fn approved(&self, origin: &Origin, name: &str) -> bool {
         origin.sandbox.is_none()
-            && !basename.is_empty()
-            && self.panel_control.iter().any(|name| name == basename)
+            && self
+                .pins
+                .get(name)
+                .and_then(Option::as_ref)
+                .is_some_and(|pin| pin.path == origin.exe && Some(pin) == origin.image())
     }
 
-    /// Precedence: exe-basename rule, saved `always`, then `screenshare.direct`.
-    fn mode(&self, exe: &str) -> Direct {
-        let basename = exe.rsplit('/').next().unwrap_or(exe);
+    pub(crate) fn panel_allowed(&self, origin: &Origin, panel_pid: Option<u32>) -> bool {
+        origin.is_panel(panel_pid)
+            || self
+                .panel_control
+                .iter()
+                .any(|name| self.approved(origin, name))
+    }
 
-        if let Some((_, mode)) = self.rules.iter().find(|(name, _)| name == basename) {
-            return *mode;
+    /// Rules precede saved grants, then global policy. An unresolved allow rule
+    /// cannot grant access or override a more restrictive default.
+    fn mode(&self, origin: &Origin) -> Direct {
+        let basename = origin.exe.rsplit('/').next().unwrap_or_default();
+        for (name, mode) in &self.rules {
+            if *mode == Direct::Allow && self.approved(origin, name) {
+                return Direct::Allow;
+            }
+            if name == basename || name == &origin.exe {
+                return match mode {
+                    Direct::Allow if self.default == Direct::Deny => Direct::Deny,
+                    Direct::Allow => Direct::Ask,
+                    _ => *mode,
+                };
+            }
         }
-
         if self.remember == Remember::Ask
-            && !exe.is_empty()
-            && self.saved.iter().any(|saved| saved == exe)
+            && origin.sandbox.is_none()
+            && self
+                .saved
+                .iter()
+                .any(|saved| saved.path == origin.exe && Some(saved) == origin.image())
         {
             return Direct::Allow;
         }
-
         self.default
     }
 
@@ -268,29 +310,13 @@ impl Policy {
             return Verdict::Allow;
         }
 
-        match self.mode(&origin.exe) {
+        match self.mode(origin) {
             Direct::Allow => Verdict::Allow,
             Direct::Deny => Verdict::Deny,
-            Direct::Ask if origin.allowed.load(Ordering::Relaxed) => Verdict::Allow,
+            Direct::Ask if origin.allowed.load(Ordering::Relaxed) && origin.image().is_some() => {
+                Verdict::Allow
+            }
             Direct::Ask => Verdict::Ask,
-        }
-    }
-
-    /// Remember `exe` as always allowed; the answer still applies if the file cannot be written.
-    pub(crate) fn save(&mut self, exe: &str) {
-        if self.remember == Remember::Never
-            || !recordable(exe)
-            || self.saved.iter().any(|saved| saved == exe)
-        {
-            return;
-        }
-
-        self.saved.push(exe.to_owned());
-
-        if let Some(path) = &self.file
-            && let Err(error) = append_line(path, exe)
-        {
-            stilra_log::warn!("app", "share-direct save failed: {error}");
         }
     }
 
@@ -310,47 +336,6 @@ impl Policy {
     pub(crate) fn lists(&self, list: &ExtList) -> bool {
         self.gated.is_empty() || !self.gated.contains(list)
     }
-}
-
-/// `$XDG_STATE_HOME/stilra/share-direct`, else `$HOME/.local/state/stilra/share-direct`.
-fn saved_file() -> Option<PathBuf> {
-    let state = match std::env::var_os("XDG_STATE_HOME").filter(|value| !value.is_empty()) {
-        Some(state) => PathBuf::from(state),
-        None => PathBuf::from(std::env::var_os("HOME")?).join(".local/state"),
-    };
-
-    Some(state.join("stilra/share-direct"))
-}
-
-fn recordable(exe: &str) -> bool {
-    exe.starts_with('/') && !exe.contains(['\n', '\r', '\0'])
-}
-
-fn saved_records(text: &str) -> impl Iterator<Item = &str> {
-    text.split_inclusive('\n')
-        .filter_map(|line| line.strip_suffix('\n'))
-        .filter(|exe| recordable(exe))
-}
-
-fn append_line(path: &std::path::Path, exe: &str) -> io::Result<()> {
-    let directory = path.parent().expect("state file has a parent");
-    fs::create_dir_all(directory)?;
-    let guard = fs::File::open(directory)?;
-    guard.try_lock()?;
-
-    let saved = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(error),
-    };
-
-    stilra_os::AtomicWrite::private(path).write_with(|file| {
-        for record in saved_records(&saved).filter(|record| *record != exe) {
-            writeln!(file, "{record}")?;
-        }
-
-        writeln!(file, "{exe}")
-    })
 }
 
 impl State {

@@ -76,10 +76,9 @@ pub struct App {
     pub silent: bool,
     /// An explicit setting takes precedence over client placement hints.
     pub floating: Option<bool>,
-    /// `share-direct`: the mode for direct capture clients whose executable basename is `pattern`.
+    /// `share-direct`: policy for a matching executable path or name.
     pub share_direct: Option<super::Direct>,
-    /// `panel-control = allow`: the client whose executable basename is `pattern` may send
-    /// panel requests.
+    /// `panel-control = allow`: an unambiguous executable may send panel requests.
     pub panel_control: bool,
     /// `share-dmabuf`: portal sessions of frontend app id `pattern` are also offered DmaBuf.
     pub share_dmabuf: Option<bool>,
