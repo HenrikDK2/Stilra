@@ -14,9 +14,9 @@ use wayland_protocols::xdg::toplevel_icon::v1::server::{
 /// Icon sizes advertised to clients: the panel draws 32 px icons at scale 1 and 2.
 const PREFERRED_SIZES: [i32; 2] = [32, 64];
 
-/// Largest accepted image side and image count per icon.
+/// Largest accepted image side and maximum number of pixel copies attempted per icon.
 const MAX_SIDE: i32 = 512;
-const MAX_IMAGES: usize = 8;
+const MAX_COPY_ATTEMPTS: usize = 8;
 
 /// One square image: premultiplied ARGB8888 rows, `size * size` long.
 pub struct IconImage {
@@ -37,6 +37,8 @@ pub struct ToplevelIcon {
 pub struct IconDraft {
     icon: Arc<ToplevelIcon>,
     used: bool,
+    skipped_image: bool,
+    copy_attempts: usize,
 }
 
 /// Icons per toplevel surface id.
@@ -106,12 +108,24 @@ requests!(
                 init.init(id, Mutex::new(IconDraft::default()));
             }
             manager::Request::SetIcon { toplevel, icon } => {
-                let chosen = icon.and_then(|icon| {
-                    let mut draft = icon.data::<Mutex<IconDraft>>()?.lock().ok()?;
-                    draft.used = true;
+                let Some(icon) = icon else {
+                    state.set_toplevel_icon(&toplevel, None);
+                    return;
+                };
+                let Some(mut draft) = icon.data::<Mutex<IconDraft>>().and_then(|d| d.lock().ok())
+                else {
+                    return;
+                };
+                draft.used = true;
 
-                    Some(draft.icon.clone())
-                });
+                // An unsupported-only update keeps the current icon. An explicitly
+                // empty icon resets it, just like a null request.
+                let empty = draft.icon.name.is_none() && draft.icon.images.is_empty();
+                if empty && draft.skipped_image {
+                    return;
+                }
+
+                let chosen = (!empty).then(|| draft.icon.clone());
 
                 state.set_toplevel_icon(&toplevel, chosen);
             }
@@ -124,9 +138,10 @@ requests!(
     icon::XdgToplevelIconV1,
     Mutex<IconDraft>,
     |_state, object, req, data, _init| {
-        let Ok(mut draft) = data.lock() else {
+        let Ok(mut guard) = data.lock() else {
             return;
         };
+        let draft = &mut *guard;
 
         let changes = matches!(
             req,
@@ -145,30 +160,38 @@ requests!(
 
         match req {
             icon::Request::SetName { icon_name } => icon.name = Some(icon_name),
-            // Past the cap the buffer is not read at all.
-            icon::Request::AddBuffer { .. } if icon.images.len() >= MAX_IMAGES => {}
-            icon::Request::AddBuffer { buffer, scale } => match read_image(&buffer, scale) {
-                Some(image) => icon.images.push(image),
-                None => object.post_error(icon::Error::InvalidBuffer, "need a square shm buffer"),
-            },
+            icon::Request::AddBuffer { buffer, scale } => {
+                let Some(shm) = buffer.data::<Buffer>().filter(|shm| shm.w == shm.h) else {
+                    object.post_error(icon::Error::InvalidBuffer, "need a square shm buffer");
+                    return;
+                };
+
+                // Only the backing and shape are protocol requirements. Resource
+                // limits, unsupported formats and failed reads skip one variant.
+                match read_image(shm, scale, &mut draft.copy_attempts) {
+                    Some(image) => icon.images.push(image),
+                    None => draft.skipped_image = true,
+                }
+            }
             _ => {}
         }
     }
 );
 
 /// Copy a square shm buffer's pixels.
-fn read_image(buffer: &wl_buffer::WlBuffer, scale: i32) -> Option<IconImage> {
+fn read_image(shm: &Buffer, scale: i32, attempts: &mut usize) -> Option<IconImage> {
     let _tag = stilra_sys_profiling::heap_profile::Tag::new(
         stilra_sys_profiling::heap_profile::Subsystem::Icons,
     );
 
-    let shm = buffer.data::<Buffer>()?;
     let size = shm.w;
 
-    if shm.h != size || !(1..=MAX_SIDE).contains(&size) || shm.ten_bit {
+    if !(1..=MAX_SIDE).contains(&size) || shm.ten_bit || *attempts >= MAX_COPY_ATTEMPTS {
         return None;
     }
 
+    // Charge before allocating, even if a truncated pool makes the copy fail.
+    *attempts += 1;
     let row_bytes = size as usize * 4;
     let mut bytes = vec![0; row_bytes * size as usize];
 

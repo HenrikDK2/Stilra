@@ -18,7 +18,8 @@
 - Publish minimized/maximized/fullscreen for native/X11. Silent X11 activation cannot steal unrelated focus.
 
 # Toplevel icons
-- xdg_toplevel_icon_manager_v1: advertise 32/64; copy ≤8 square SHM images (1–512 px), immutable after assignment. Null clears; release with toplevel. Panel gets metadata/pixels.
+- xdg_toplevel_icon_manager_v1: advertise 32/64; attempt ≤8 square SHM image copies (1–512 px), immutable after assignment. Null or empty clears. Release with toplevel. Panel gets metadata/pixels.
+- Reject non-SHM or rectangular buffers. Skip unsupported or unreadable square images. If no usable image or name remains after skipping, keep the current icon.
 
 # XWayland
 - `--xwayland lazy|on|off` (lazy default): rootless server. Reserve display, restart on next connection after exit, clean sockets/authority. Nix server independent of PATH.

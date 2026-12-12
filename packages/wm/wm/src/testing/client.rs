@@ -4,6 +4,8 @@
 //! runs the handlers. Windows are xdg toplevels painted with one opaque shm colour;
 //! each configure is acked and answered with a buffer of the configured size.
 
+#[cfg(test)]
+mod icon;
 mod seat;
 
 use std::{
@@ -42,6 +44,8 @@ pub struct Handlers {
     input: Vec<(u32, bool)>,
     compositor: Option<WlCompositor>,
     shm: Option<wl_shm::WlShm>,
+    #[cfg(test)]
+    icons: Option<icon::Manager>,
     wm_base: Option<xdg_wm_base::XdgWmBase>,
     synced: u32,
     windows: Vec<Window>,
@@ -228,6 +232,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Handlers {
             }
             "wl_shm" => state.shm = Some(registry.bind(name, 1, qh, ())),
             "xdg_wm_base" => state.wm_base = Some(registry.bind(name, version.min(6), qh, ())),
+            #[cfg(test)]
+            "xdg_toplevel_icon_manager_v1" => state.icons = Some(registry.bind(name, 1, qh, ())),
             "wl_seat" => {
                 state.clipboard.seat = Some(registry.bind(name, version.min(5), qh, ()));
                 state.clipboard.bound(qh);
