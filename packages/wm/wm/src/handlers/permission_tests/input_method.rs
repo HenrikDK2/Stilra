@@ -99,3 +99,43 @@ fn input_method_needs_approval_and_never_grabs_locked_presses() {
     seat.pump();
     assert_eq!(seat.probe.keys, 2);
 }
+
+delegate_noop!(Probe: ignore wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2);
+
+#[test]
+fn revoked_popup_cannot_return_with_a_new_registration() {
+    use wm_core::layout::Rect;
+    let mut seat = TestSeat::new("input-method");
+    let q = &seat.queue.handle();
+    let manager = seat.bind::<Manager>();
+    let wl_seat = seat.bind::<WlSeat>();
+    let method = manager.get_input_method(&wl_seat, q, ());
+    let compositor = seat.bind::<WlCompositor>();
+    let _field = compositor.create_surface(q, ());
+    let surface = compositor.create_surface(q, ());
+    let _popup = method.get_input_popup_surface(&surface, q, ());
+    let input = seat
+        .bind::<ZwpTextInputManagerV3>()
+        .get_text_input(&wl_seat, q, ());
+    seat.pump();
+    let field = &mut seat.state.surfaces[0];
+    field.rect = Some(Rect::new(0, 0, 200, 200));
+    let id = field.id;
+    let popup = &mut seat.state.surfaces[1];
+    popup.mapped = true;
+    popup.image_w = 20;
+    popup.image_h = 20;
+    seat.state.change_focus(Some(id));
+    seat.pump();
+    input.enable();
+    input.commit();
+    seat.pump();
+    assert!(seat.state.surfaces[1].rect.is_some());
+    seat.configure("");
+    assert!(seat.state.surfaces[1].rect.is_none());
+    seat.configure("input-method");
+    let _new = manager.get_input_method(&wl_seat, q, ());
+    seat.pump();
+    assert_eq!(seat.probe.activations, 2);
+    assert!(seat.state.surfaces[1].rect.is_none());
+}

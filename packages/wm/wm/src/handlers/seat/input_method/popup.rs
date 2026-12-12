@@ -7,6 +7,8 @@ use wm_core::layout::Rect;
 
 /// The popup role of a surface.
 pub(crate) struct PopupRole {
+    /// A later registration, even on the same connection, cannot inherit this role.
+    method: method_object::ZwpInputMethodV2,
     pub(crate) role: popup_object::ZwpInputPopupSurfaceV2,
     /// Last `text_input_rectangle` sent, in popup-local logical coordinates.
     sent: Option<(i32, i32, i32, i32)>,
@@ -34,6 +36,7 @@ impl State {
     pub(super) fn ime_popup(
         &mut self,
         init: &mut DataInit<'_, Self>,
+        method: &method_object::ZwpInputMethodV2,
         id: New<popup_object::ZwpInputPopupSurfaceV2>,
         surface: wl_surface::WlSurface,
     ) {
@@ -51,7 +54,11 @@ impl State {
 
         // Popups draw above windows and layer surfaces.
         target.stack = 2;
-        target.ime_popup = Some(PopupRole { role, sent: None });
+        target.ime_popup = Some(PopupRole {
+            method: method.clone(),
+            role,
+            sent: None,
+        });
     }
 
     /// Places every popup by the active text field's cursor, or hides it.
@@ -74,7 +81,11 @@ impl State {
             };
 
             let size = (s.image_w, s.image_h);
-            let visible = s.mapped && size.0 > 0 && size.1 > 0;
+            let visible = s.mapped
+                && size.0 > 0
+                && size.1 > 0
+                && self.ime.is_method(&popup.method)
+                && can_use_method(&popup.method);
             let rect = cursor
                 .filter(|_| visible)
                 .map(|cursor| (cursor, place(cursor, size, bounds)));

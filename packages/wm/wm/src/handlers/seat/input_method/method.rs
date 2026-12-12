@@ -190,7 +190,7 @@ impl Dispatch<method_object::ZwpInputMethodV2, ()> for State {
                 after_length,
             } => method.pending.delete = (before_length, after_length),
             Commit { .. } => state.ime.method_commit(),
-            GetInputPopupSurface { id, surface } => state.ime_popup(init, id, surface),
+            GetInputPopupSurface { id, surface } => state.ime_popup(init, object, id, surface),
             GrabKeyboard { keyboard } => state.ime_grab(init, keyboard),
             _ => {}
         }
