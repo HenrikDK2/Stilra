@@ -1,5 +1,6 @@
 //! Repository checks (`just lint` runs them): one module per check, each listed in `COMMANDS`.
 
+mod advisories;
 mod attribution;
 mod budget;
 mod cargo_runs;
@@ -63,6 +64,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-vclock",
         help: "real-time reads outside the allowlist",
         run: vclock::run,
+    },
+    Command {
+        name: "check-advisories",
+        help: "audit Cargo.lock against RustSec [--no-fetch]",
+        run: advisories::run,
     },
     Command {
         name: "check-deps",

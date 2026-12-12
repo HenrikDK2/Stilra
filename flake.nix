@@ -65,7 +65,7 @@
         packages = with pkgs; [
           rust bubblewrap pkg-config mold foot just hyperfine perf strace bpftrace heaptrack glslang spirv-tools
           (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
-          dbus libxkbcommon wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest git python3 ruff
+          dbus libxkbcommon wayland-utils wlr-randr grim wtype weston cage cargo-audit cargo-bloat cargo-nextest git python3 ruff
           libarchive  # bsdtar: files archive extract and compress flows
           glibc.getent # Files ownership choices
           squashfs-tools # Files AppImage icons and journey fixture preparation

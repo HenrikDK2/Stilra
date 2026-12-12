@@ -65,6 +65,7 @@ jobs:
             scripts/dev/stilra-dev check-lines
             scripts/dev/stilra-dev check-guards
             scripts/dev/stilra-dev check-deps
+            scripts/dev/stilra-dev check-advisories
             scripts/dev/stilra-dev check-crates
             scripts/dev/stilra-dev check-quality
             scripts/dev/stilra-dev check-budget

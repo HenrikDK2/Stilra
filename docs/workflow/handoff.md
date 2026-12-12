@@ -22,7 +22,6 @@ Source references use revision `78433a0d`. Severity assumes the conditions in ea
 - [ ] **Low** Pin the trusted ZIP encryption helper for standalone Files. Outside the Nix wrapper, a user-controlled search path can select another password recipient. Verify only the packaged or trusted system helper receives credentials and a missing helper cancels encryption. See `packages/file-manager/files-ops/src/compress.rs:185-199,229-237`, `archiver.rs:35-49` and `nix/packages.nix:165-184`.
 - [ ] **Low** Erase temporary credential copies. Greeter serialization uses ordinary fills; the network agent keeps secrets in ordinary strings, potentially leaving memory residue. Verify sensitive buffers are securely cleared after success, cancellation and errors. See `libs/services/greetd/src/lib.rs:66-71,93-106`, `libs/services/network/src/secret_agent/profile.rs:17,213-245` and `libs/platform/sys/src/secret.rs:6-12`.
 - [ ] **Low** Protect network credentials during Secret Service transfers. Plain sessions expose passwords to authorized session-bus monitors. Verify encrypted exchange with supported providers and safe current-use behavior if protected storage is unavailable. See `libs/services/network/src/secret_agent/store/replies.rs:23-32` and `store.rs:173-182`.
-- [ ] **Low** Add advisory checks for locked dependencies. Workflow dependency policy checks can miss newly disclosed advisories. Verify an isolated advisory fixture flags an affected locked version and passes after an update. See `.github/workflows/agent-vm.yml:57-79` and `tools/dev/src/checks/mod.rs:67-71`.
 
 ### Security review of desktop apps and panel
 
@@ -39,6 +38,8 @@ Static review at `182e90f512ed4f6946365b85b1c6645882222213`. Verify each task wi
 - [ ] **Low** Budget tray menu memory across pages. Deep submenus retain parent labels and decoded icons; row and image limits apply separately to each page and icon. Verify total retained artwork, text and depth stay bounded and Back still works at the limit. See `libs/services/dbusmenu/src/lib.rs:54-84,184-188`, `packages/panel/panel/src/rail/tray.rs:267-279` and `packages/panel/panel/src/rail/tray_menu.rs:43-50,70-87`.
 
 ### Completed
+
+- [x] Agent VM audits Cargo.lock against RustSec in the packages suite. An isolated advisory blocks the affected version and passes after an update.
 
 - [x] Direct capture honors `remember=never` for new and existing saved grants. The isolated compositor policy test covers startup/reload configuration, explicit app rules and reenabling saved grants.
 

@@ -11,6 +11,7 @@ Private `scripts/dev/sandbox`: no real display/input, network, builds or Nix in 
 - [Test policy](../testing/policy.md): named risks, no stored evidence, zero known-red, no retry-to-pass (diagnostic reruns only), one pass by default.
 - `just lint`: `check-guards`, `check-quality`, `check-test-switches`, `check-crates`, `check-deps`. [Conventions](../architecture/architecture.md#conventions): rule, reason, check. Named exceptions in `scripts/checks/`; enforced caps/baselines only shrink, crate size advisory.
 - `check-packages`: builds `wm` without `testing` to catch gated-module build errors.
+- Run `scripts/dev/dev just tool check-advisories` outside the sandbox to refresh RustSec and audit `Cargo.lock`. Use `--no-fetch` with a local database. Agent VM runs the online check in its packages suite on manual dispatch and selected branches. Main has no continuous advisory gate. Local tests use an isolated offline fixture.
 
 ## Assigned gates
 - `just verdict`: changes since green (`.target/verdict-green`). Manifest/lockfile/build script/Nix/tooling/unknown changes run all.
