@@ -42,6 +42,10 @@ pub(crate) struct RowDiff {
     epoch: u32,
 }
 
+fn mostly_unknown(rows: &[u64]) -> bool {
+    rows.iter().filter(|&&hash| hash == UNKNOWN).count() > rows.len() / 2
+}
+
 impl Surface {
     /// Whether a commit with this damage is diffed by row hash: it damages the whole
     /// image, is large enough to leave the event loop and the diff has not been failing.
@@ -54,7 +58,9 @@ impl Surface {
     /// Whether the diff has paid for this surface: its commits are hashed without
     /// reserving staging for a copy that is not expected.
     pub(crate) fn diff_proven(&self) -> bool {
-        self.diff_score > 0
+        // Without a usable baseline the next copy must be full. Let the
+        // worker reserve staging rather than copying on the event loop.
+        self.diff_score > 0 && !self.row_hashes.is_empty() && !mostly_unknown(&self.row_hashes)
     }
 
     /// The table no longer describes the texture (another image, pixels read back).
@@ -91,6 +97,10 @@ impl Surface {
             self.diff_score = match (diff.bands.is_some(), self.diff_score) {
                 (true, score) => (score + 1).min(4),
                 (false, score) if score > 1 => score - 1,
+                // A thin partial update may invalidate most rows. This full
+                // copy seeds their hashes but says nothing about future edits.
+                // Give that baseline one try. A second miss still backs off.
+                (false, 0 | 1) if mostly_unknown(&self.row_hashes) => -1,
                 (false, _) => DIFF_RETRY,
             };
         }
