@@ -9,6 +9,7 @@ mod tone;
 use std::{
     ffi::OsString,
     fs, io,
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -74,7 +75,10 @@ impl Environment {
         PLAYERS.iter().find_map(|name| {
             std::env::split_paths(&self.path)
                 .map(|dir| dir.join(name))
-                .find(|path| path.is_file())
+                .find(|path| {
+                    path.metadata()
+                        .is_ok_and(|info| info.is_file() && info.permissions().mode() & 0o111 != 0)
+                })
         })
     }
 

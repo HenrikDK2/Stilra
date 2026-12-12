@@ -166,8 +166,10 @@ fn panel_microphone_cue() {
         for name in ["device-added.wav", "device-removed.wav"] {
             write(&sounds, name, "fixture");
         }
+        // A non-executable file is not an installed player.
+        write(&home, "pw-play", "placeholder");
         stilra_journey::lockgreet::executable(
-            &home.join("pw-play"),
+            &home.join("paplay"),
             "#!/bin/sh\nprintf '%s\\n' \"${1##*/}\" >> \"$HOME/cues\"\n",
         );
         journey.launch_env(
