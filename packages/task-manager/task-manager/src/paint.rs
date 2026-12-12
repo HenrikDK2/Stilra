@@ -28,16 +28,7 @@ fn alpha(color: Rgba, alpha: u8) -> Rgba {
 }
 
 fn scroll_thumb(brush: &mut Brush, app: &App, track: Rect, offset: i32, max: i32) {
-    if max == 0 || app.motion.scroll_alpha == 0. {
-        return;
-    }
-    let mut theme = brush.theme.clone();
-    let ink = theme.border.lerp(theme.text2, 0.48);
-    theme.border = alpha(ink, (f32::from(ink.alpha) * app.motion.scroll_alpha) as u8);
-    brush
-        .painter
-        .widgets(brush.text, &theme)
-        .scroll_thumb(track, offset, max);
+    brush.scroll_thumb_opacity(track, offset, max, 0.48, app.motion.scroll_alpha);
 }
 
 fn green(theme: &Theme) -> Rgba {
@@ -95,16 +86,17 @@ fn tab(brush: &mut Brush, app: &App, target: Hit, area: Rect, label: &str, style
         Hit::TimeRange(i) => app.performance.range == i,
         _ => false,
     };
-    let amount = app.motion.selection(target, selected);
-    let mut theme = brush.theme.clone();
-    theme.text2 = theme.text2.lerp(theme.accent_text, amount);
-    brush.tint(area, 10, theme.soft, amount);
-    let mut local = brush.painter.widgets(brush.text, &theme);
-    let hover = tint(app, target);
     Tab::new(area, label)
         .style(style)
-        .pointer_tint(((hover - 0.65) / 0.35).max(0.))
-        .paint_feedback(&mut local, state(app, target), Some(hover * (1. - amount)));
+        .selection_amount(app.motion.selection(target, selected))
+        .pointer_tint(tint(app, target))
+        .paint(
+            brush,
+            State {
+                selected,
+                ..state(app, target)
+            },
+        );
 }
 
 pub(crate) fn draw(brush: &mut Brush, app: &mut App, layout: &Layout) {

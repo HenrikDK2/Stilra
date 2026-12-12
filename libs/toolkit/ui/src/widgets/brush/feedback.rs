@@ -19,17 +19,30 @@ impl Brush<'_, '_> {
 
     /// Tint the thumb while its track is hovered or dragged.
     pub fn scroll_thumb_feedback(&mut self, track: Rect, scroll: i32, max_scroll: i32, tint: f32) {
-        if max_scroll == 0 || track.is_empty() {
+        self.scroll_thumb_opacity(track, scroll, max_scroll, tint, 1.);
+    }
+
+    /// A fading thumb with independently sampled contrast and visibility.
+    pub fn scroll_thumb_opacity(
+        &mut self,
+        track: Rect,
+        scroll: i32,
+        max_scroll: i32,
+        tint: f32,
+        opacity: f32,
+    ) {
+        if max_scroll == 0 || track.is_empty() || opacity <= 0. {
             return;
         }
 
         let height = (track.height * track.height / (track.height + max_scroll))
             .clamp(track.height.min(16), track.height);
         let y = track.y + (track.height - height) * scroll / max_scroll;
-        self.painter.fill(
+        self.tint(
             Rect::new(track.x, y, track.width, height),
             track.width / 2,
             self.theme.border.lerp(self.theme.text2, tint),
+            opacity,
         );
     }
 

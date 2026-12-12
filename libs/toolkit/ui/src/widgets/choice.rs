@@ -31,6 +31,7 @@ pub struct Tab<'a> {
     underline: bool,
     style: Option<Style>,
     tint: f32,
+    selection: Option<f32>,
 }
 
 impl<'a> Tab<'a> {
@@ -41,6 +42,7 @@ impl<'a> Tab<'a> {
             underline: false,
             style: None,
             tint: 0.0,
+            selection: None,
         }
     }
 
@@ -51,6 +53,13 @@ impl<'a> Tab<'a> {
 
     pub fn pointer_tint(mut self, tint: f32) -> Self {
         self.tint = tint;
+        self
+    }
+
+    /// Animate a pill's fill and ink together. Pointer hover recedes as
+    /// selection grows, while a press remains visible on the selected tab.
+    pub fn selection_amount(mut self, amount: f32) -> Self {
+        self.selection = Some(amount.clamp(0., 1.));
         self
     }
 
@@ -72,8 +81,14 @@ impl<'a> Tab<'a> {
     pub fn paint_feedback(&self, brush: &mut Brush, state: State, tint: Option<f32>) {
         let theme = brush.theme;
 
+        let selection = self.selection.filter(|_| !self.underline);
+        let mut hover = self.tint;
+        if let Some(amount) = selection {
+            brush.tint(self.rect, 10, theme.soft, amount);
+            hover = ((self.tint - 0.65) / 0.35).clamp(0., 1.);
+        }
         if !state.disabled {
-            brush.tint(self.rect, 10, theme.hover, self.tint);
+            brush.tint(self.rect, 10, theme.hover, hover);
         }
 
         // The inset focus contour replaces the accent rule on an underlined
@@ -86,7 +101,7 @@ impl<'a> Tab<'a> {
         if state.selected && self.underline && !state.focus {
             let line = Rect::new(self.rect.x, self.rect.bottom() - 2, self.rect.width, 2);
             brush.painter.line(line, theme.accent);
-        } else if state.selected {
+        } else if state.selected && selection.is_none() {
             brush.painter.fill(face, 10, theme.soft);
         }
 
@@ -96,13 +111,15 @@ impl<'a> Tab<'a> {
             } else {
                 0.0
             };
-            brush.tint(self.rect, 10, theme.hover, tint.unwrap_or(legacy));
+            let feedback = selection.map_or(legacy, |amount| self.tint * (1. - amount));
+            brush.tint(self.rect, 10, theme.hover, tint.unwrap_or(feedback));
         }
 
         let ink = match (state.disabled, state.selected) {
             (true, _) => theme.text3,
-            (false, true) => theme.accent_text,
-            (false, false) => theme.text2,
+            (false, active) => theme
+                .text2
+                .lerp(theme.accent_text, selection.unwrap_or(f32::from(active))),
         };
 
         let style = if let Some(style) = self.style {
@@ -294,35 +311,5 @@ impl<'a> Tabs<'a> {
     }
 }
 
-#[test]
-fn focused_tabs_leave_a_clear_gap_above_the_continuous_divider() {
-    use crate::{Scale, Shapes, Text, Theme, Widgets};
-
-    let mut text = Text::new("Inter", "monospace");
-    let tabs = [
-        (Rect::new(8, 8, 120, 32), "Devices"),
-        (Rect::new(136, 8, 120, 32), "Applications"),
-    ];
-    let area = Rect::new(0, 0, 264, 48);
-    for units in [120, 138, 240] {
-        let scale = Scale::from_units(units);
-        let bounds = area.scaled(scale);
-        for selected in 0..tabs.len() {
-            let mut pixels = vec![0; (bounds.width * bounds.height) as usize];
-            Widgets::new(&mut text, &Theme::default(), &mut Shapes::default()).draw(
-                &mut pixels,
-                area,
-                scale,
-                |brush| {
-                    Tabs::paint_strip(brush, &tabs, selected, true, |_| 0.);
-                },
-            );
-            let column = scale.physical(tabs[selected].0.center().0) as usize;
-            let pixel = |y: i32| pixels[y as usize * bounds.width as usize + column];
-            let line = scale.physical_span(tabs[0].0.bottom() - 1, 1).0;
-            assert_ne!(pixel(line), 0);
-            assert!((line - scale.physical(2)..line).all(|y| pixel(y) == 0));
-            assert_ne!(pixel(line - scale.physical(3)), 0);
-        }
-    }
-}
+#[cfg(test)]
+mod tests;
