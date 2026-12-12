@@ -66,6 +66,16 @@ fn default_handler(path: &Path) -> Option<Launch> {
 
     handlers
         .default
-        .or_else(|| handlers.apps.first().copied())?
+        .or_else(|| {
+            if mime == "inode/directory" {
+                handlers
+                    .apps
+                    .iter()
+                    .copied()
+                    .find(|app| app.categories.iter().any(|category| category == "FileManager"))
+            } else {
+                handlers.apps.first().copied()
+            }
+        })?
         .launch_with_terminal(&[path.to_str()?])
 }
