@@ -7,7 +7,9 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-bin=${STILRA_DEV_BIN:-$root/.target/debug/stilra-dev}
+target=${CARGO_TARGET_DIR:-.target}
+[[ "$target" = /* ]] || target=$root/$target
+bin=${STILRA_DEV_BIN:-$target/debug/stilra-dev}
 
 if [ -z "${STILRA_DEV_BIN:-}" ]; then
   if [ ! -x "$bin" ] || [ -n "$(find "$root/tools/dev" "$root/tools/common" "$root/Cargo.toml" "$root/Cargo.lock" -newer "$bin" \( -name '*.rs' -o -name 'Cargo.*' \) -print -quit)" ]; then
