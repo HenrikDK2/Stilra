@@ -71,6 +71,21 @@ impl<H> Seat<H> {
 
     /// New modifiers after `key` changed, when `key` is a modifier key.
     pub fn held_modifiers(&self, key: u32) -> Option<[u32; 4]> {
+        self.modifier_change(key, self.mods)
+    }
+
+    /// Rebuild the depressed masks from currently held keys when removing
+    /// a virtual modifier override. Keep the saved locks and group.
+    pub fn restore_modifiers(&self, mut mods: [u32; 4]) -> [u32; 4] {
+        for key in [42, 56, 125, 29] {
+            if let Some(updated) = self.modifier_change(key, mods) {
+                mods = updated;
+            }
+        }
+        mods
+    }
+
+    fn modifier_change(&self, key: u32, mut mods: [u32; 4]) -> Option<[u32; 4]> {
         let (mask, left, right) = match key {
             42 | 54 => (SHIFT, 42, 54),
             56 | 100 => (ALT, 56, 100),
@@ -79,7 +94,6 @@ impl<H> Seat<H> {
             _ => return None,
         };
 
-        let mut mods = self.mods;
         mods[0] &= !mask;
 
         if self.pressed[left] || self.pressed[right] {

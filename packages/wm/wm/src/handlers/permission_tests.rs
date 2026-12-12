@@ -123,6 +123,28 @@ mod virtual_input {
     delegate_noop!(Probe: ignore Lock);
 
     #[test]
+    fn dropping_virtual_modifiers_uses_current_physical_keys() {
+        for initially_held in [true, false] {
+            let mut seat = TestSeat::new("virtual-input");
+            let q = &seat.queue.handle();
+            let keyboard = seat.bind::<KeyboardManager>().create_virtual_keyboard(
+                &seat.bind::<WlSeat>(),
+                q,
+                (),
+            );
+            if initially_held {
+                seat.state.key(1, 29, true);
+            }
+            keyboard.modifiers(1, 0, 0, 0);
+            seat.pump();
+            seat.state.key(2, 29, !initially_held);
+            seat.configure("");
+            let expected = if initially_held { 0 } else { 4 };
+            assert_eq!(seat.state.seat.mods[0], expected);
+        }
+    }
+
+    #[test]
     fn revocation_releases_held_virtual_buttons_and_modifiers() {
         use wayland_client::protocol::wl_pointer::ButtonState;
         let mut seat = TestSeat::new("virtual-input");

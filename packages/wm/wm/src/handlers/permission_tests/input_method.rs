@@ -71,7 +71,7 @@ fn input_method_needs_approval_and_never_grabs_locked_presses() {
         .get_text_input(&wl_seat, q, ());
     seat.pump();
     assert_eq!(seat.probe.unavailable, 2);
-    let id = seat.state.surfaces.iter().next().unwrap().id;
+    let id = seat.state.surfaces.first().unwrap().id;
     seat.state.change_focus(Some(id));
     seat.pump();
     input.enable();

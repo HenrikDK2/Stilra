@@ -13,6 +13,7 @@ pub(crate) struct VirtualInput {
     keymap: Option<(Keyboard, File, u32)>,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum Refresh {
     Disconnected,
     Policy,
@@ -108,6 +109,14 @@ impl State {
     }
 
     pub(crate) fn refresh_virtual_input(&mut self, reason: Refresh) {
+        let devices = &self.seat.handlers.virtual_input;
+        if devices.keys.is_empty()
+            && devices.buttons.is_empty()
+            && devices.modifiers.is_none()
+            && devices.keymap.is_none()
+        {
+            return;
+        }
         let seen = self.idle.input_seen;
         let mut held = std::mem::take(&mut self.seat.handlers.virtual_input);
         if held
@@ -116,7 +125,7 @@ impl State {
             .is_some_and(|(device, _)| reason.expires(device))
             && let Some((_, original)) = held.modifiers.take()
         {
-            self.source_modifiers(original);
+            self.source_modifiers(self.seat.restore_modifiers(original));
         }
         held.keys.retain(|(key, device)| {
             if !reason.expires(device) {
