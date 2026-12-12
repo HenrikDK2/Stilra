@@ -3,6 +3,31 @@ use super::*;
 const PERIOD_120: u64 = 8_333_333;
 
 #[test]
+fn cached_peaks_match_full_history_with_ties_expiry_and_late_flips() {
+    let mut lead = Lead::new();
+    let mut history = [0; WINDOW];
+    let mut seed = 41_u32;
+    for frame in 0..4096 {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let demand = u64::from(seed >> 28) * 350_000;
+        history.rotate_right(1);
+        history[0] = demand;
+        lead.push(demand, PERIOD_120);
+        if frame % 17 == 0 {
+            history[0] = demand.max(lead.get(PERIOD_120) + MISS_BUMP_NS);
+            lead.late_flip(PERIOD_120);
+        }
+
+        let mut sorted = history;
+        sorted.sort_unstable();
+        let recent = *history[..BURST].iter().max().unwrap();
+        let expected =
+            (recent.max(sorted[WINDOW - 2]) + MARGIN_NS).clamp(MIN_LEAD_NS, cap(PERIOD_120));
+        assert_eq!(lead.target(PERIOD_120), expected, "frame {frame}");
+    }
+}
+
+#[test]
 fn lead_recovers_after_an_isolated_wake_stall_and_late_flip() {
     let mut timing = Timing::new(120_000);
     for _ in 0..100 {

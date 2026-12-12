@@ -19,6 +19,7 @@ fn cap(period: u64) -> u64 {
 struct Lead {
     samples: [u64; WINDOW],
     next: usize,
+    peaks: [usize; 2],
     held: u64,
 }
 
@@ -27,19 +28,15 @@ impl Lead {
         Self {
             samples: [0; WINDOW],
             next: 0,
+            peaks: [0, 1],
             held: INITIAL_LEAD_NS,
         }
     }
 
     /// Rises at once, decays by `DECAY_NS` per frame.
     fn push(&mut self, demand: u64, period: u64) {
-        self.samples[self.next] = demand;
+        self.replace(self.next, demand);
         self.next = (self.next + 1) % WINDOW;
-        // Expiring samples can only lower the target. At the floor a
-        // cheap frame only needs to advance the history.
-        if self.held == MIN_LEAD_NS && demand <= MIN_LEAD_NS - MARGIN_NS {
-            return;
-        }
         self.held = self.target(period).max(self.held.saturating_sub(DECAY_NS));
     }
 
@@ -48,28 +45,41 @@ impl Lead {
     fn late_flip(&mut self, period: u64) {
         let last = (self.next + WINDOW - 1) % WINDOW;
         let bumped = self.get(period) + MISS_BUMP_NS;
-        self.samples[last] = self.samples[last].max(bumped);
+        self.replace(last, self.samples[last].max(bumped));
         self.held = (bumped + MARGIN_NS).min(cap(period));
     }
 
-    fn target(&self, period: u64) -> u64 {
-        // Nearest-rank p99 of 64 samples was always the maximum. Keep the
-        // peak for a short burst, then require a second high sample to hold
-        // that much lead. Unfilled slots are zero and cannot raise the floor.
-        let mut peak = 0;
-        let mut repeated = 0;
-        let mut recent = 0;
-        for age in 0..WINDOW {
-            let sample = self.samples[(self.next + WINDOW - 1 - age) % WINDOW];
-            repeated = repeated.max(peak.min(sample));
-            peak = peak.max(sample);
-            if age < BURST {
-                recent = recent.max(sample);
+    /// Only losing one of the two largest samples can expose an unknown peak.
+    fn replace(&mut self, slot: usize, demand: u64) {
+        let [first, second] = self.peaks;
+        let threshold = self.samples[second];
+        self.samples[slot] = demand;
+        if demand >= threshold {
+            self.peaks = [if slot == first { second } else { first }, slot];
+        } else if slot == first || slot == second {
+            let other = if slot == first { second } else { first };
+            let mut runner = slot;
+            for i in 0..WINDOW {
+                if i != other && self.samples[i] > self.samples[runner] {
+                    runner = i;
+                }
             }
+            self.peaks = [other, runner];
+        } else {
+            return;
         }
 
-        recent
-            .max(repeated)
+        if self.samples[self.peaks[1]] >= self.samples[self.peaks[0]] {
+            self.peaks.swap(0, 1);
+        }
+    }
+
+    fn target(&self, period: u64) -> u64 {
+        // Only the largest sample can exceed the runner-up. Use that
+        // isolated peak only while it is still in the short burst window.
+        let [peak, repeated] = self.peaks;
+        let age = (self.next + WINDOW - 1 - peak) % WINDOW;
+        self.samples[if age < BURST { peak } else { repeated }]
             .saturating_add(MARGIN_NS)
             .clamp(MIN_LEAD_NS, cap(period))
     }
