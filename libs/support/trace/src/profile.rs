@@ -29,6 +29,7 @@ pub fn sample_ring_memory() {
 }
 
 /// Bytes the trace rings may grow to, bytes allocated so far and bytes holding events.
+/// After stop, reports the ring sizes at the end of the recording.
 pub fn ring_bytes() -> (usize, usize, usize) {
     recorder::ring_bytes()
 }

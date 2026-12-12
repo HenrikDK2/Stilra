@@ -37,5 +37,32 @@ fn deferred_dump_renders_off_the_control_thread() {
     let mut out = Vec::new();
     snapshot.write_chrome(&mut out).unwrap();
     assert!(!out.is_empty());
-    profile::stop();
+
+    // A second dump can still be waiting for shared producers when stop runs.
+    std::thread::spawn(|| stilra_trace::instant!("worker"))
+        .join()
+        .unwrap();
+    let pending = profile::snapshot_deferred();
+    let rings = profile::ring_bytes();
+    let stopped = profile::stop();
+    assert_eq!(profile::ring_bytes(), rings);
+
+    let deferred = std::thread::spawn(move || pending.finish()).join().unwrap();
+    let events = |snapshot: &profile::Snapshot| {
+        snapshot
+            .samples()
+            .iter()
+            .map(|sample| sample.name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(events(&deferred), ["urgent", "ordinary", "worker"]);
+    assert_eq!(events(&stopped), events(&deferred));
+    assert!(std::ptr::eq(stopped.samples(), profile::stop().samples()));
+
+    profile::start();
+    assert_eq!(profile::ring_bytes(), (reserved, 0, 0));
+    stilra_trace::instant!("restart");
+    assert_eq!(events(&profile::stop()), ["restart"]);
+    assert_eq!(profile::ring_bytes().2, size_of::<profile::Sample>());
+    assert_eq!(events(&stopped), events(&deferred));
 }

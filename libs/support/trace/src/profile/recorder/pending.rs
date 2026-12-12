@@ -1,7 +1,7 @@
 //! A recording whose expensive half runs off the control thread.
 use super::{
-    CONTROL, PRODUCER, Producer, RINGS, Sample, Snapshot, UNREGISTERED_DROPS, enabled, visit_lanes,
-    with_local,
+    CONTROL, Lane, PRODUCER, Producer, RINGS, Sample, Snapshot, UNREGISTERED_DROPS, enabled,
+    visit_lanes, with_local,
 };
 
 use std::sync::atomic::Ordering::Relaxed;
@@ -107,12 +107,35 @@ impl Pending {
     }
 }
 
+// Earlier pending dumps already copied the private lanes. Shared lanes must
+// remain readable for their workers in finish().
+fn take_private(lanes: &mut [Lane], window: std::ops::Range<u64>) -> Vec<Sample> {
+    let mut samples = Vec::new();
+
+    for lane in lanes {
+        let mut events = std::mem::take(&mut lane.samples);
+        if samples.is_empty() {
+            samples = events;
+        } else {
+            samples.append(&mut events);
+        }
+    }
+
+    samples.retain(|sample| window.contains(&sample.timestamp_ns));
+    samples
+}
+
 pub(super) fn collect_local(started_ns: u64) -> Pending {
     let ended_ns = monotonic_ns();
     let mut samples = Vec::new();
     let mut overwritten = 0usize;
 
     with_local(|lanes| {
+        if !enabled() {
+            samples = take_private(&mut *lanes.borrow_mut(), started_ns..ended_ns);
+            return;
+        }
+
         for lane in lanes.borrow().iter() {
             samples.extend(
                 lane.samples
@@ -166,6 +189,31 @@ fn deferred(cutoff: u64) -> Pending {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stopping_consumes_only_private_storage_and_keeps_wrapped_lane_order() {
+        let mut lanes = [Lane::new(2), Lane::new(3)];
+        for id in 0..6 {
+            lanes[id / 3].push(Sample {
+                name: "test",
+                timestamp_ns: [0, 7, 7, 7, 10, 4][id],
+                duration_ns: None,
+                args: [id as u64, 0, 0, 0],
+                thread: 1,
+                counter: false,
+            });
+        }
+        let ids = |samples: Vec<Sample>| {
+            samples
+                .iter()
+                .map(|event| event.args[0])
+                .collect::<Vec<_>>()
+        };
+        let stopped = take_private(&mut lanes, 5..10);
+        assert_eq!(ids(stopped), [2, 1, 3]);
+        assert_eq!(lanes[0].overwritten, 1);
+        assert!(lanes.iter().all(|lane| lane.samples.capacity() == 0));
+    }
 
     #[test]
     fn stopped_cutoffs_keep_ties_in_order_and_share_only_untrimmed_storage() {

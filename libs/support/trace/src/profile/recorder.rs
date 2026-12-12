@@ -137,6 +137,7 @@ struct Control {
     epoch: usize,
     started_ns: u64,
     snapshot: Snapshot,
+    stopped_rings: Option<(usize, usize, usize)>,
 }
 
 /// A stopped recording. Repeated stops return the same recording until start.
@@ -206,6 +207,7 @@ pub fn enabled() -> bool {
 pub fn start() {
     let mut control = CONTROL.lock().unwrap();
     control.snapshot = Snapshot::default();
+    control.stopped_rings = None;
     EPOCH.store(0, SeqCst);
     session::prepare(CONTROL_THREAD.get().is_some());
     let rings = RINGS.get_or_init(|| {
@@ -225,7 +227,7 @@ pub fn start() {
     }
 
     with_local(|lanes| lanes.borrow_mut().iter_mut().for_each(Lane::clear));
-    debug_assert!(ring_bytes().0 <= ring_budget());
+    debug_assert!(live_ring_bytes().0 <= ring_budget());
     stilra_sys::event::set_wakeup_counting(true);
     super::cpu::start();
     UNREGISTERED_DROPS.store(0, Relaxed);
@@ -241,6 +243,8 @@ pub fn stop() -> Snapshot {
     if EPOCH.swap(0, SeqCst) != 0 {
         stilra_sys::event::set_wakeup_counting(false);
         super::cpu::stop();
+        // Preserve the recording's diagnostics before consuming the private lanes.
+        control.stopped_rings = Some(live_ring_bytes());
         control.snapshot = collect(control.started_ns);
     }
 
@@ -290,6 +294,16 @@ fn visit_lanes(mut visit: impl FnMut(&Lane)) {
 
 /// Bytes the lanes may grow to, bytes allocated so far and bytes holding events.
 pub(super) fn ring_bytes() -> (usize, usize, usize) {
+    if !enabled()
+        && let Some(rings) = CONTROL.lock().unwrap().stopped_rings
+    {
+        return rings;
+    }
+
+    live_ring_bytes()
+}
+
+fn live_ring_bytes() -> (usize, usize, usize) {
     let mut reserved = 0;
     let mut resident = 0;
     let mut occupied = 0;
