@@ -40,12 +40,19 @@ pub struct Sampler {
 }
 
 impl Sampler {
-    /// Read a new observation, reopening any failed handle on the next sample.
-    pub fn read(&mut self) -> Sample {
+    /// Prime a CPU delta before the first visible reading. Memory is instantaneous.
+    pub fn cpu_baseline(&mut self) -> Sample {
         Sample {
             cpu: cached_prefix(&mut self.stat, "/proc/stat", aggregate_cpu),
-            ram: cached_prefix(&mut self.meminfo, "/proc/meminfo", ram),
+            ram: None,
         }
+    }
+
+    /// Read a new observation, reopening any failed handle on the next sample.
+    pub fn read(&mut self) -> Sample {
+        let mut sample = self.cpu_baseline();
+        sample.ram = cached_prefix(&mut self.meminfo, "/proc/meminfo", ram);
+        sample
     }
 }
 

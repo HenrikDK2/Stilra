@@ -116,10 +116,11 @@ impl Monitor {
         inbox.recv().ok()
     }
 
-    fn observe(&mut self) -> Observation {
+    fn observe(&mut self, baseline: bool) -> Observation {
         let sample = match &self.fixture {
             // Journeys replace fixture files atomically between observations.
             Some(path) => Sample::read(path),
+            None if baseline => self.sampler.cpu_baseline(),
             None => self.sampler.read(),
         };
 
@@ -130,7 +131,7 @@ impl Monitor {
     }
 
     fn measure(&mut self) -> (u64, Option<Usage>) {
-        let observation = self.observe();
+        let observation = self.observe(false);
         let previous = self.previous.replace(observation);
         let sample = observation.sample;
 
@@ -173,7 +174,7 @@ impl Monitor {
                 self.previous = None;
                 self.sampler = Sampler::default();
             }
-            Activity::Tray { prime: true } => self.previous = Some(self.observe()),
+            Activity::Tray { prime: true } => self.previous = Some(self.observe(true)),
             Activity::Tray { prime: false } => {}
         }
     }
