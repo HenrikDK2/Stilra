@@ -61,7 +61,7 @@ jobs:
         if: matrix.suite == 'packages'
         run: |
           nix develop --no-write-lock-file -c bash -eu -c '
-            cargo test --locked -p stilra-dev -p stilra-tool-common
+            cargo test --locked -p stilra-dev -p stilra-tool-common -p stilra-login
             cargo fmt -p stilra-dev -p stilra-tool-common -- --check
             cargo clippy --locked -p stilra-dev -p stilra-tool-common --all-targets -- -D warnings
             cargo build --locked -p stilra-dev
@@ -93,9 +93,17 @@ jobs:
           fi
           driver=$(nix build --no-link --print-out-paths --no-write-lock-file --print-build-logs \
             .#checks.x86_64-linux.session.driver)
-          XDG_RUNTIME_DIR=$(mktemp -d)
-          export XDG_RUNTIME_DIR
-          "$driver/bin/nixos-test-driver" -o "$XDG_RUNTIME_DIR" 2>&1 | tee "$RUNNER_TEMP/session.log"
-          if grep -F 'vm-test REDUCED' "$RUNNER_TEMP/session.log"; then
-            exit 1
+          runs=1
+          if [[ $GITHUB_REF_NAME == agent-vm-stress-* ]]; then
+            runs=20
           fi
+          for ((run=1; run<=runs; run++)); do
+            echo "KVM session $run/$runs"
+            XDG_RUNTIME_DIR=$(mktemp -d)
+            export XDG_RUNTIME_DIR
+            "$driver/bin/nixos-test-driver" -o "$XDG_RUNTIME_DIR" 2>&1 |
+              tee "$RUNNER_TEMP/session-$run.log"
+            if grep -F 'vm-test REDUCED' "$RUNNER_TEMP/session-$run.log"; then
+              exit 1
+            fi
+          done
