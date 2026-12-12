@@ -16,6 +16,7 @@ Include nested/shared components; cite rule names in reviews. Before edits/revie
 - **Design tokens**: use configured colors/radii/spacing/type; default accent orange; fixture colors test-only.
 - **Layout stability**: set order/size/position before paint; reserve space for late data. Reorder only on user sort/reload; keep old view during bounded load.
 - **Grid alignment / Gestalt continuity**: align headers/cells, popovers/triggers, menus/grid; clear trigger-to-popover path.
+- **Shared gutters** — Align the visible left and right edges of stacked cards, toolbars and panels. Check equal gaps at narrow and wide sizes, including fractional scale and selected states.
 - **Local consistency**: match nearby weight/baseline/groups/feedback. Pickers reuse Files navigation/thumbnails/selection; omit browsing-only disk/item counts.
 - **8-point spacing system**: symmetric 4/8 px, consistent icon/divider gaps, square chevrons, ≥24 px label/shortcut gap. Readings closer to own icon; fit full values/units (100% battery); balanced insets.
 - **Visual hierarchy / restraint**: few accents, light surfaces, equal peer primary button height/weight, floating tools hug rows; no stacked outlined settings buttons.
