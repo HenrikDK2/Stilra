@@ -57,6 +57,24 @@ jobs:
             done
           ' | tee "$RUNNER_TEMP/viewer.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 20
+      - name: Verify repository tooling and policies
+        if: matrix.suite == 'packages'
+        run: |
+          nix develop --no-write-lock-file -c bash -eu -c '
+            cargo test --locked -p stilra-dev -p stilra-tool-common
+            cargo fmt -p stilra-dev -p stilra-tool-common -- --check
+            cargo clippy --locked -p stilra-dev -p stilra-tool-common --all-targets -- -D warnings
+            cargo build --locked -p stilra-dev
+            scripts/dev/stilra-dev check-lines
+            scripts/dev/stilra-dev check-guards
+            scripts/dev/stilra-dev check-deps
+            scripts/dev/stilra-dev check-crates
+            scripts/dev/stilra-dev check-quality
+            scripts/dev/stilra-dev check-budget
+            scripts/dev/stilra-dev check-docs
+            scripts/dev/stilra-dev docs-context check
+            scripts/dev/stilra-dev task-context check
+          '
       - name: Build locked package and module checks
         if: matrix.suite == 'packages'
         run: |

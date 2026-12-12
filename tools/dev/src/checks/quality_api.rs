@@ -1,4 +1,4 @@
-//! Declaration-level readability rules: single-letter API names and unformatted macros.
+//! Declaration-level readability rules: API and test names.
 
 use super::quality::Issue;
 use crate::common::rx::re;
@@ -73,35 +73,6 @@ pub fn test_names(masked: &str) -> Vec<Issue> {
             let start = found.get(1).map_or(0, |name| name.start());
 
             issues.push(("vague-test-name", masked[..start].matches('\n').count() + 1));
-        }
-    }
-
-    issues
-}
-
-pub fn macro_issues(masked_lines: &[&str]) -> Vec<Issue> {
-    let declaration = re(r"\bmacro_rules!\s*\w+\s*([(\{\[])");
-    let mut depth = 0i64;
-    let mut issues = Vec::new();
-
-    for (index, line) in masked_lines.iter().enumerate() {
-        let content = line.trim_start();
-        let opening = declaration
-            .captures(content)
-            .and_then(|c| c.get(1))
-            .map(|m| m.start());
-
-        if opening.is_none() && depth == 0 {
-            continue;
-        }
-
-        let body = opening.map_or(content, |start| &content[start..]);
-
-        depth += body.bytes().filter(|b| b"({[".contains(b)).count() as i64;
-        depth -= body.bytes().filter(|b| b")}]".contains(b)).count() as i64;
-
-        if (opening.is_some() && depth == 0) || body.contains("=>{") {
-            issues.push(("unformatted-macro", index + 1));
         }
     }
 

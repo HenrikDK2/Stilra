@@ -10,8 +10,8 @@
 - Owner test builds: requested merges, lint, workspace flow tests, release build, affected journeys; report SHA/failures. Owner controls settings/live tests.
 
 ## Dispatch
-- Do small cohesive tasks directly; independent tasks via cloud sessions, no code subagents. Respect solo assignments. Exact latest model ID, medium effort: Opus/Astra/Pro for compositor, low-level/unsafe, security; Haiku/Luna/Flash-Lite for measurements/inventories; Sonnet/Sol/Flash otherwise. Research: sonnet/flash.
-- Parallel only with disjoint owned paths and shared contracts/config/journey tables; else queue. One worker per mechanism/behavior and acceptance set, ≤150 calls. Owner additions need acceptance.
+- Do small cohesive tasks directly; independent tasks via cloud sessions, no code subagents. Respect solo assignments. Exact latest model ID; effort medium by default, higher for complex/high-risk work, lower only for simple proven tasks: Opus/Astra/Pro for compositor, low-level/unsafe, security; Haiku/Luna/Flash-Lite for measurements/inventories; Sonnet/Sol/Flash otherwise. Research: sonnet/flash.
+- Parallel only with disjoint owned paths and shared contracts/config/journey tables; else queue. One worker per mechanism/behavior and acceptance set. Review scope at ~150 calls; continue if productive. Owner additions need acceptance.
 
 ## Assignment format
 ```yaml
@@ -31,11 +31,11 @@ Optional `known`, `plan`, `unknowns`, `constraints`: only facts not inferable fr
 - Archive degraded workers or idle >1 h with separable work; delta brief retains owner directives, branch/SHA, goal, acceptance, open facts.
 
 ## Context
-- Owner's 300K window: no early rotation/compaction. Batch `explore`/`read`; output ≤2 KB if possible, raw evidence local. Worker messages only for decisions; status in trailers/digest. [Token measurement](token-usage.md).
+- Use owner's 300K window; compact/rotate when quality or cost benefits, after a recoverable checkpoint. Batch `explore`/`read`; output ≤2 KB if possible, raw evidence local. Worker messages only for decisions; status in trailers/digest. [Token measurement](token-usage.md).
 
 ## Merge
 - Review report/diff. `scripts/dev/merge --queue BRANCH... --tag TAG...` (one tag each): FIFO, conflict/Perf-doc check, scratch squash, `gate --changed`, gated push. `--status`: queue. Plain multi-merge: one gate, bisect failure.
-- Main moved: rebase+lint disjoint changes; refuse overlaps. No retries/tolerated red. One tier-2 journey per checkout. [Independent acceptance](verification.md#independent-acceptance); verify deployed SHA before reporting shipped.
+- Main moved: rebase+lint disjoint changes; refuse overlaps. No tolerated red or retry-to-pass; diagnostic reruns allowed. One tier-2 journey per checkout. [Independent acceptance](verification.md#independent-acceptance); verify deployed SHA before reporting shipped.
 
 ## Review
 Inspect native-scale artifacts/edge cases yourself; return defects, recheck fixes. Owner approves new designs. Triage profiler [improvement reports](../performance/profiling.md#improvement-report).

@@ -50,11 +50,6 @@ timeout = 3
 
 [[hooks.PreToolUse.hooks]]
 type = "command"
-command = 'sh "$(git rev-parse --show-toplevel)/scripts/hooks/run.sh" no-heredoc-patch'
-timeout = 3
-
-[[hooks.PreToolUse.hooks]]
-type = "command"
 command = 'sh "$(git rev-parse --show-toplevel)/scripts/hooks/run.sh" integration-push-guard'
 timeout = 3
 

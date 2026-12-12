@@ -8,8 +8,6 @@ use crate::common::cargo::{self, Package};
 use crate::common::{Result, git, repo};
 use std::process::{Command, ExitCode};
 
-const FIXABLE_ROOTS: &[&str] = &["scripts", "packages", "libs", "tools"];
-
 struct Rules {
     failed: Vec<String>,
 }
@@ -56,21 +54,6 @@ fn run_child(program: &str, args: &[&str]) -> Result<()> {
     } else {
         Err(String::new())
     }
-}
-
-fn fixable(changes: Option<&Changes>) -> Vec<String> {
-    changes
-        .into_iter()
-        .flatten()
-        .filter(|path| {
-            let first = path.iter().next().and_then(|part| part.to_str());
-
-            path.extension().is_some_and(|ext| ext == "rs")
-                && first.is_some_and(|part| FIXABLE_ROOTS.contains(&part))
-                && repo::root().join(path).is_file()
-        })
-        .map(|path| path.display().to_string())
-        .collect()
 }
 
 fn manifests_changed(changes: Option<&Changes>) -> bool {
@@ -124,14 +107,6 @@ fn preflight(mode: &str, rules: &mut Rules) {
 
     if packages.is_some() {
         rules.tool("dependency policy", &["check-deps"]);
-    }
-
-    let files = fixable(changes);
-
-    if mode == "lint" && !files.is_empty() {
-        let mut args = vec!["check-quality", "--fix"];
-        args.extend(files.iter().map(String::as_str));
-        rules.tool("code quality fix", &args);
     }
 
     rules.tool("python style", &["check-python"]);

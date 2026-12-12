@@ -6,12 +6,13 @@ Solo by default: implement, verify, commit. Explicit lead: [lead](lead.md). Keep
 - WIP through `f8bfea45` includes the ten branch checkpoints and embedded viewer. Acceptance boxes cover integration, including [independent acceptance](verification.md#independent-acceptance). Keep WIP until gates pass.
 - Rust 1.100.1 without Nix: workspace all-target bench-fast check, fmt, strict Clippy, shader comparison, 141 tooling tests, both configured hook smoke sequences, 173 focused product tests, 4 input wake tests and manual wake benchmark passed. Independent review covered privileged paths, direct transfers and agent hooks. Transfer blockers addressed and re-reviewed.
 - [Agent VM](dev-shell.md#agent-verification) runs on WIP pushes. Use its desktop job for process_vm and Vulkan coverage, packages for Nix checks and session for full KVM. Check all jobs at the candidate SHA. On restricted Debian agents, scripts/dev/agent-shm also runs the shared-memory regression under QEMU.
-- Next: finish branch gates, affected journeys with failing-first and 20/20 evidence, [paired context trials](docs-maintenance.md) and independent integration acceptance. Keep owner hardware checks separate.
+- Agent policy update: unit-test scope, 300-line file limit and third-party speed rule unchanged. Tooling tests, independent hook/settings review and paired trials needed for revised policies.
+- Next: finish branch gates, affected journeys with failing-first and assigned 20/20 evidence, [paired context trials](docs-maintenance.md) and independent integration acceptance. Keep owner hardware checks separate.
 - Use `scripts/dev/dev`; without Nix use `nix/rust-toolchain.toml`, a writable CARGO_TARGET_DIR and `cargo build --locked -p stilra-dev`. One commit per task, no attribution trailers.
 
 ## Gate (per task, before commit)
 - `cargo fmt --check`; `cargo clippy -p CRATES --all-targets -- -D warnings`; named task tests. panel/stilra-notifications-daemon: --bins only; panel tests never link wm/stilra_journey (duplicate allocator).
-- `$CARGO_TARGET_DIR/debug/stilra-dev`: check-quality, check-lines (300 code lines/100 cols), check-guards (wm 67000 lines), check-attribution; UI check-ui-home, docs check-docs/check-budget. Follow [verification](verification.md).
+- `$CARGO_TARGET_DIR/debug/stilra-dev`: check-quality, check-lines (300 code lines), check-guards (crate size advisory), check-attribution; UI check-ui-home, docs check-docs/check-budget. Follow [verification](verification.md).
 
 ## Tasks
 - [ ] 2. xwayland-cursor `a7f55bc8`: KMS, GPU callback and software tests passed. Verify Steam/XWayland shape changes. Contracts: input.cursor, window.xwayland, display.presentation.

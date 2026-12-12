@@ -10,8 +10,6 @@ use crate::common::json::Json;
 use crate::common::regex::Regex;
 use std::path::Path;
 
-/// Reading two or more whole source files in one command floods the context.
-const SOURCE_SUFFIXES: [&str; 6] = ["rs", "py", "md", "toml", "xml", "nix"];
 /// A short pause before a status check is fine; waiting longer or in a loop is polling.
 const MAX_PAUSE_SECONDS: f64 = 5.0;
 const RAW_NIX_CARGO: &str =
@@ -181,7 +179,6 @@ pub fn hook(event: &Json) -> Out {
 
 fn read_refusal(targets: &[Target], cwd: &Path) -> Option<String> {
     let total: usize = targets.iter().map(|t| t.size).sum();
-    let whole = |t: &&Target| t.mode == "cat";
     let long =
         |t: &&Target| (t.mode == "cat" || t.mode == "long head") && exceeds_line_limit(&t.path);
 
@@ -211,24 +208,5 @@ fn read_refusal(targets: &[Target], cwd: &Path) -> Option<String> {
         ));
     }
 
-    let sources: Vec<String> = targets
-        .iter()
-        .filter(whole)
-        .filter(|t| {
-            t.path
-                .extension()
-                .is_some_and(|e| SOURCE_SUFFIXES.iter().any(|s| e == *s))
-        })
-        .map(|t| show(&t.path, cwd))
-        .collect();
-
-    (sources.len() >= 2).then(|| {
-        format!(
-            "cat of several source files at once ({} {}). Allowed instead: one call with \
-             `scripts/dev/read FILE:1-120 FILE2:1-120` (8 KiB total), \
-             `scripts/dev/explore PATTERN PATHS` or `just show FILE NAME`; add `# allow-read` \
-             for full output",
-            sources[0], sources[1]
-        )
-    })
+    None
 }

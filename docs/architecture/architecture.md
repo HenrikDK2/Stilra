@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | Libs depend on own/lower layer (platform < support < protocol < toolkit < services < facade); components on own crates/libs; tools on no workspace crate | no cycles, fewer rebuilds | `check-crates` (`LAYERS`, `COMPONENTS`; reason per exception) |
 | Extracted wm-* depend only on lower tiers, never wm | no access to State | `check-crates` (`COMPONENT_TIERS`) |
-| Crate ≤25000 source lines; larger wm, tools/dev, stilra-profile ratchet down | reviewable compile units | `check-guards`, `scripts/checks/crate-size-caps` |
+| Crate size target 25000 source lines; review growth, split by ownership, not size alone | reviewable compile units | `check-guards` advice, `scripts/checks/crate-size-caps` |
 | File ≤300 code lines; function ≤100; complexity 25, nesting 6, arguments 6 | focused code units | `check-lines`, `line-limit-exempt`, clippy (`Cargo.toml`, `.cargo/clippy.toml`) |
 | Unsafe only in five sys* crates behind safe wrappers; no `#![allow(unsafe_code)]` elsewhere; fixed `SYS_EDGES` | clear audit boundary, fewer sys builds | workspace `unsafe_code = "deny"`, `check-crates` (`UNSAFE_CRATES`, `UNSAFE_FILES`) |
 | Keep policy State-free; wm implements host trait (`XwmHost`) for focus/layout/clipboard. Field context structs are lighter but incomplete | isolated/testable policy | `COMPONENT_TIERS`, review |
@@ -25,7 +25,7 @@
 | No visual/recorded evidence in git (images, frame dumps, .trace, profile bundles, plans) | no stale evidence/bloated history | `check-guards` allowlist; commits and `<target>/journey-shots/` |
 | Third-party crates registered ([dependencies](dependencies.md)) | own code kept if faster/can be faster | `check-deps` |
 
-Explain named exceptions in `scripts/checks/` or `tools/dev/src/checks/`; caps/baselines only shrink.
+Explain named exceptions in `scripts/checks/` or `tools/dev/src/checks/`; enforced caps/baselines only shrink; crate size targets may change with rationale.
 
 ## Wm notes
 - wm-gpu: renderer core; wm's `render::gpu::Renderer`: scene caches/State glue. wm-kms/wm-capture/wm-session: State-free cores; wm owns devices/streams/glue. Capture fd resolver: function pointer, not generic.

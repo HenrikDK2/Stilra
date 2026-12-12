@@ -1,107 +1,21 @@
-//! Gate readability regressions by file and rule (Rust sources).
-//!
-//!   check-quality                 fail when a file has more findings of a rule than its baseline
-//!   check-quality --baseline      record all current counts
-//!   check-quality --update        lower existing limits
-//!   check-quality --fix [FILES]   insert missing blank lines (only FILES when named)
-//!
-//! Rules: packed-items, multi-statement, unformatted-macro, body-spacing, single-letter-api,
-//! vague-test-name (a test name states behaviour: two words, not "works"),
-//! long-line (over 100 characters). Baseline: scripts/checks/quality-baseline, one
-//! `count rule path` per line.
+//! Gate meaningful API and test names; rustfmt owns formatting.
+//! `--baseline` records counts; `--update` only lowers them. Named paths check only those files.
 
-use super::quality_api::{api_names, macro_issues, test_names};
+use super::quality_api::{api_names, test_names};
 use super::quality_mask::mask;
-use super::quality_spacing::rust_spacing;
-use crate::common::rx::re;
 use crate::common::{Result, finish, git, repo};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::ExitCode;
 
 const BASELINE: &str = "scripts/checks/quality-baseline";
-const BLANK_LINE_RULES: &[&str] = &["packed-items", "body-spacing"];
 
 pub type Issue = (&'static str, usize);
 
-fn is_item(line: &str) -> bool {
-    re(concat!(
-        r"^(?:(?:pub(?:\([^)]*\))?\s+)?(?:async\s+|unsafe\s+|const\s+|extern\s+)*",
-        r"(?:fn|struct|enum|trait|impl|mod|type|use|const|static|union|macro_rules)\b|#\[|///)"
-    ))
-    .is_match(line)
-}
-
-/// Ignore array lengths and repeats, including nested array types.
-fn statement_count(line: &str) -> usize {
-    let mut brackets = 0usize;
-    let mut statements = 0;
-
-    for byte in line.bytes() {
-        match byte {
-            b'[' => brackets += 1,
-            b']' => brackets = brackets.saturating_sub(1),
-            b';' if brackets == 0 => statements += 1,
-            _ => {}
-        }
-    }
-
-    statements
-}
-
-fn rust_issues(source: &str) -> Vec<Issue> {
-    let masked = mask(source);
-    let masked_lines: Vec<&str> = masked.lines().collect();
-    let source_lines: Vec<&str> = source.lines().collect();
-    let mut previous = "";
-    let mut issues = Vec::new();
-
-    for (index, line) in masked_lines.iter().enumerate() {
-        let number = index + 1;
-        let content = line.trim_start();
-
-        let item_line = if content.is_empty() {
-            source_lines[index]
-        } else {
-            line
-        };
-
-        if previous == "}" || previous == "};" {
-            if is_item(item_line) {
-                issues.push(("packed-items", number));
-            }
-        } else if previous == "    }" && item_line.starts_with("    ") && is_item(&item_line[4..]) {
-            issues.push(("packed-items", number));
-        }
-
-        if statement_count(content) >= 2 {
-            issues.push(("multi-statement", number));
-        }
-
-        previous = line.trim_end();
-    }
-
-    issues.extend(macro_issues(&masked_lines));
-    issues.extend(
-        rust_spacing(source, &masked)
-            .into_iter()
-            .map(|number| ("body-spacing", number)),
-    );
-    issues.extend(api_names(&masked));
-    issues.extend(test_names(&masked));
-
-    issues
-}
-
 fn inspect_source(source: &str) -> Vec<Issue> {
-    let mut issues = rust_issues(source);
-
-    for (index, line) in source.split_inclusive('\n').enumerate() {
-        if line.trim_end_matches(['\r', '\n']).chars().count() > 100 {
-            issues.push(("long-line", index + 1));
-        }
-    }
-
+    let masked = mask(source);
+    let mut issues = api_names(&masked);
+    issues.extend(test_names(&masked));
     issues.sort_unstable();
 
     issues
@@ -113,35 +27,9 @@ fn read(path: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Findings for one file; with `fix`, insert the missing blank lines first.
-pub fn inspect(path: &str, fix: bool) -> Result<Vec<Issue>> {
-    let source = read(path)?;
-    let issues = inspect_source(&source);
-    let gaps: std::collections::BTreeSet<usize> = issues
-        .iter()
-        .filter(|(rule, _)| BLANK_LINE_RULES.contains(rule))
-        .map(|(_, n)| *n)
-        .collect();
-
-    if !fix || gaps.is_empty() {
-        return Ok(issues);
-    }
-
-    let mut lines: Vec<String> = source.split_inclusive('\n').map(String::from).collect();
-
-    for number in gaps.into_iter().rev() {
-        let newline = if lines[number - 1].ends_with("\r\n") {
-            "\r\n"
-        } else {
-            "\n"
-        };
-
-        lines.insert(number - 1, newline.to_string());
-    }
-
-    std::fs::write(repo::root().join(path), lines.concat()).map_err(|e| format!("{path}: {e}"))?;
-
-    inspect(path, false)
+/// Findings for one file; never rewrites source.
+fn inspect(path: &str) -> Result<Vec<Issue>> {
+    Ok(inspect_source(&read(path)?))
 }
 
 pub fn rust_sources() -> Result<Vec<String>> {
@@ -196,7 +84,7 @@ fn scan(paths: &[String]) -> Result<Vec<(String, Vec<Issue>)>> {
             .map(|part| {
                 scope.spawn(move || {
                     part.iter()
-                        .map(|path| inspect(path, false).map(|issues| (path.clone(), issues)))
+                        .map(|path| inspect(path).map(|issues| (path.clone(), issues)))
                         .collect::<Result<Vec<_>>>()
                 })
             })
@@ -220,16 +108,7 @@ pub fn check(paths: &[String], mode: &str) -> Result<()> {
     let mut counts: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut locations: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
 
-    let findings = if mode == "--fix" {
-        paths
-            .iter()
-            .map(|path| inspect(path, true).map(|issues| (path.clone(), issues)))
-            .collect::<Result<Vec<_>>>()?
-    } else {
-        scan(paths)?
-    };
-
-    for (path, issues) in findings {
+    for (path, issues) in scan(paths)? {
         for (rule, number) in issues {
             let key = (path.clone(), rule.to_string());
 
@@ -290,16 +169,20 @@ pub fn run(args: &[String]) -> ExitCode {
         .cloned()
         .collect();
 
-    // Fixing named files only, so agents never touch modules they do not own.
-    if mode == "--fix" && !named.is_empty() {
-        return finish(
-            named
-                .iter()
-                .try_for_each(|path| inspect(path, true).map(drop)),
-        );
+    // Legacy --fix is a read-only check. Rustfmt owns formatting now.
+    let mode = if mode == "--fix" { "" } else { mode };
+
+    if !matches!(mode, "" | "--baseline" | "--update") || (!named.is_empty() && !mode.is_empty()) {
+        eprintln!("usage: check-quality [FILES...|--baseline|--update]");
+
+        return ExitCode::from(2);
     }
 
-    finish(rust_sources().and_then(|paths| check(&paths, mode)))
+    finish(if named.is_empty() {
+        rust_sources().and_then(|paths| check(&paths, mode))
+    } else {
+        check(&named, mode)
+    })
 }
 
 #[cfg(test)]
@@ -314,27 +197,18 @@ mod tests {
     }
 
     #[test]
-    fn packed_items_and_multi_statement() {
-        assert_eq!(rules("fn a() {\n}\nfn b() {\n}\n"), ["packed-items"]);
-        assert_eq!(
-            rules("fn a() {\n    let x = 1; let y = 2;\n}\n"),
-            ["multi-statement"]
-        );
-        assert!(rules("fn a() {\n    let z = [0u8; 4];\n}\n").is_empty());
+    fn formatting_is_not_a_quality_gate() {
+        assert!(rules("fn first() {}\nfn second() {}\n").is_empty());
+        let compact = "fn sample() {\n    let v = 1; let z = 2;\n    if v > 0 { drop(z); }\n}\n";
+        assert!(rules(compact).is_empty());
+        assert!(rules(&format!("// {}\n", "é".repeat(120))).is_empty());
     }
 
     #[test]
-    fn blocks_need_a_blank_line_and_names_need_words() {
-        let blocked = "fn a() {\n    let v = 1;\n    if v > 0 {\n        drop(v);\n    }\n}\n";
-
-        assert!(rules(blocked).contains(&"body-spacing"));
+    fn names_still_explain_api_and_test_behavior() {
         assert_eq!(rules("fn a(q: u8) {}\n"), ["single-letter-api"]);
         assert!(rules("fn a(x: u8, name: u8) {}\n").is_empty());
-    }
-
-    #[test]
-    fn long_lines_count_characters() {
-        assert_eq!(rules(&format!("// {}\n", "é".repeat(98))), ["long-line"]);
-        assert!(rules(&format!("// {}\n", "é".repeat(90))).is_empty());
+        assert_eq!(rules("#[test]\nfn works() {}\n"), ["vague-test-name"]);
+        assert!(rules("#[test]\nfn restores_focus() {}\n").is_empty());
     }
 }

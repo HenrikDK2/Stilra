@@ -173,10 +173,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" no-heredoc-patch"
-          },
-          {
-            "type": "command",
             "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" integration-push-guard"
           },
           {

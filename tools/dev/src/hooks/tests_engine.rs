@@ -1,7 +1,6 @@
-//! The regex and shell-split engines the guards stand on, plus the Python write scanner.
+//! The regex and shell-split engines the guards stand on.
 
 use super::digest_shape::{cents, clip_text, quoted};
-use super::pyscan::writes_file;
 use crate::common::json::Json;
 use crate::common::regex::Regex;
 use crate::common::shlex;
@@ -78,37 +77,6 @@ fn shlex_splits_and_quotes_like_python() {
     assert_eq!(shlex::quote("it's"), "'it'\"'\"'s'");
     assert_eq!(shlex::quote("safe-1.rs"), "safe-1.rs");
     assert_eq!(shlex::quote(""), "''");
-}
-
-#[test]
-fn python_write_scan_reads_calls_not_strings() {
-    for body in [
-        "Path('x').write_text('y')",
-        "p.write_bytes(b'')",
-        "open('x', 'w').write('1')",
-        "open('x', mode='a')",
-        "f = open(path, 'x')",
-        "with open(p, \"w\") as f:\n    f.write('a')",
-    ] {
-        assert!(writes_file(body), "{body}");
-    }
-
-    for body in [
-        "print(\"open(p, 'w')\")",
-        "open('x')",
-        "open('x', 'r')",
-        "open('x', 'rb')",
-        "# open('x', 'w')\nprint(1)",
-        "def write_text(self): pass",
-        "print(f'{x}')",
-    ] {
-        assert!(!writes_file(body), "{body}");
-    }
-
-    assert!(
-        writes_file("open('x', 'w'\nunterminated 'string"),
-        "falls back to the pattern"
-    );
 }
 
 #[test]

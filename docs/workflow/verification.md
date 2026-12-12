@@ -6,11 +6,11 @@ Private `scripts/dev/sandbox`: no real display/input, network, builds or Nix in 
 ## Interactions and regressions
 - Check affected real interactions, renderers, scales, journeys. Synthetic clients only for otherwise unreachable paths.
 - [Test policy](../testing/policy.md#shape): real visible interactions, no synthetic layout assertions; inspect native shots.
-- Observable change: freeze test-only checkpoint on assigned base before product edits. Plant product fault for red, then prove green with identical approved tests. Only intended assertion failure counts, not setup failure/panic. [Journey commands](../testing/journey.md#agent-quick-reference).
+- Observable change: freeze test-only checkpoint on assigned base before edits. Prove intended red on original defect; plant a targeted product fault only if needed. Prove green with identical approved tests. Setup failure/panic is not red. [Journey commands](../testing/journey.md#agent-quick-reference).
 
 ## Test policy
-- [Test policy](../testing/policy.md): named risks, no stored evidence, zero known-red, no retries, 20/20 per case.
-- `just lint` runs `check-guards`, `check-quality`, `check-test-switches`, `check-crates`, `check-deps`. [Conventions](../architecture/architecture.md#conventions): rule, reason, check. Named exceptions in `scripts/checks/`; caps/baselines only shrink.
+- [Test policy](../testing/policy.md): named risks, no stored evidence, zero known-red, diagnostic reruns only, risk-based repeats.
+- `just lint` runs `check-guards`, `check-quality`, `check-test-switches`, `check-crates`, `check-deps`. [Conventions](../architecture/architecture.md#conventions): rule, reason, check. Named exceptions in `scripts/checks/`; enforced caps/baselines only shrink, crate size is advisory.
 - `check-packages` builds `wm` without `testing` to catch gated-module build errors.
 
 ## Assigned gates
@@ -30,4 +30,4 @@ Assigned gates first; [route](task-routing.md) extra applicable checks. Selectio
 ## Independent acceptance
 - Every merge, including lead's: lead reruns gates on staged squash (`scripts/dev/merge`), checks diff/report for acceptance, gaps, test integrity, reuse, invariants. Author's results never count as acceptance.
 - Security diff (privilege, auth, sandbox, lock, session, crypto, untrusted input, new IPC/protocol surface, secrets, agent-gating hooks/settings): fresh read-only reviewer (not author, worker model) before merge. Lead alone only for ≤~100 changed lines. Other diffs need no separate reviewer.
-- Never weaken/rewrite tests/gates to pass. Rerun approved baseline changes. Missing evidence/review/approval blocks integration.
+- Never weaken/rewrite tests/gates to pass. Owner-approved policy changes are separate from product fixes; rerun approved baseline changes. Missing evidence/review/approval blocks integration.

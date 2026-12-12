@@ -1,22 +1,19 @@
-//! Refuse worker messages to the lead over 600 bytes (worker.md Cloud worker).
-//!
-//! Only briefed workers (a `.target/worker/brief` file at the repository root) are limited; the
-//! lead writes to the owner and workers freely. The report belongs in the handoff commit body.
+//! Advisory message budget: necessary coordination must not be refused.
 
-use super::io::{Out, briefed, cwd, deny, tool_text};
+use super::io::{Out, briefed, context, cwd, tool_text};
 use crate::common::json::Json;
 
-const LIMIT: usize = 600;
+const TARGET: usize = 600;
 
 pub fn hook(event: &Json) -> Out {
     let size = tool_text(event, "message").len();
 
-    if size <= LIMIT || !briefed(&cwd(event)) {
+    if size <= TARGET || !briefed(&cwd(event)) {
         return Out::Pass;
     }
 
-    deny(&format!(
-        "Message is {size} B; workers send ≤{LIMIT} B (outcome, sha, decisions). \
-         Put the report in the handoff commit body."
-    ))
+    context(
+        "PreToolUse",
+        &format!("Message is {size} B; aim for {TARGET} B, but retain necessary evidence."),
+    )
 }

@@ -16,7 +16,7 @@ Assignment is the plan. Compare risky/new designs, test unknowns, escalate scope
 ## Cloud worker
 - Copy acceptance to `.target/worker/brief`; Stop needs handoff. Long job: PID in `.target/worker/waiting`; run `timeout 590 tail --pid=PID -f /dev/null` in foreground. Never end with own job running.
 - Iterate with `just verdict`; assigned gates or `just gate --changed`. Only private `just session run <cmd>` (lavapipe); logs `.target/logs/`.
-- Push assigned branch (`git push -u origin HEAD`) within 20 min, at milestones/end. No other branch/tag. Only blocked/waiting messages to lead (≤600 B). Waiting turn ends only `waiting`; handoff: `waiting: <question sent>`.
+- Push assigned branch (`git push -u origin HEAD`) within 20 min, at milestones/end. No other branch/tag. Only blocked/waiting messages to lead; aim ≤600 B, include necessary evidence/decisions. Waiting turn ends only `waiting`; handoff: `waiting: <question sent>`.
 
 ## Handoff
 Last commit body: cause (file:line), fix, red/green/break-check, requested numbers, gates, out-of-scope paths, leftovers. Delegated trailers: `Worker-Status: done|blocked|waiting`, `Worker-Gates: gate=exit`, `Worker-Ask: <question>`. Restart from pushed checkpoint; no destructive reset. Profiler: [improvement report](../performance/profiling.md#improvement-report).

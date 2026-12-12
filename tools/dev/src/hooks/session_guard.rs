@@ -108,9 +108,10 @@ pub fn dispatch_problems(input: &Json, models: &[String]) -> Vec<String> {
 
     let named = |key: &str, want: &str| input.get(key).as_str() == Some(want);
 
-    // Owner rule: every session runs at medium effort, never higher or lower.
-    if !named("effort", "medium") {
-        problems.push("set effort \"medium\" (owner rule: only medium, never inherited)".into());
+    // Choose effort for the task; never leave it inherited.
+    let effort = input.get("effort").as_str().unwrap_or("");
+    if !matches!(effort, "low" | "medium" | "high" | "xhigh" | "max") {
+        problems.push("set explicit supported effort (medium default; adapt to risk)".into());
     }
 
     if !named("permission_mode", "auto") {

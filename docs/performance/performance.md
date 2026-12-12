@@ -37,6 +37,6 @@
 ### Workflow
 
 - [Investigation procedure](investigation.md): measure dominant cost, testable hypothesis before edit. Remove redundant work, improve algorithm/layout before specialization/parallelism; reuse mechanisms.
-- Research best practice (API docs, papers, maintainers) and pinned peer code (wm: wlroots, sway, KWin, Hyprland, Mutter, Smithay) before optimization design.
-- Best achievable fit for measured cost, not first improvement. Report URLs/rejected options.
+- Research primary docs and pinned peer code for novel, risky or uncertain optimization designs; obvious measured fixes need no broad survey.
+- Best achievable fit for measured cost, not first improvement. Report relevant sources/rejected options.
 - Attributable changes; test correctness, transitions, fallbacks. Claim gains only with repeatable evidence and acceptable latency/memory tradeoffs; report uncertainty, commands, revisions, conditions.

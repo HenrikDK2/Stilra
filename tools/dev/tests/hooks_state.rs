@@ -29,7 +29,7 @@ fn denied(run: &support::Run, needle: &str, what: &str) {
 // --- message-size-guard ------------------------------------------------------------------------
 
 #[test]
-fn message_guard_denies_long_worker_messages_only() {
+fn message_guard_advises_without_blocking_long_messages() {
     let repo = Repo::new("worker/x", "w");
     let long = format!("{{\"message\":\"{}\"}}", "x".repeat(601));
     let edge = format!("{{\"message\":\"{}\"}}", "x".repeat(600));
@@ -40,16 +40,13 @@ fn message_guard_denies_long_worker_messages_only() {
         "unbriefed lead may write long",
     );
     repo.write(".target/worker/brief", "- [ ] a\n");
-    denied(
-        &repo.hook("message-size-guard", &event(&long, &repo)),
-        "Message is 601 B",
-        "briefed, long",
-    );
-    denied(
-        &repo.hook("message-size-guard", &event(&wide, &repo)),
-        "Message is 602 B",
-        "bytes, not chars",
-    );
+    for (input, size) in [(&long, 601), (&wide, 602)] {
+        let run = repo.hook("message-size-guard", &event(input, &repo));
+        assert_eq!(run.code, 0);
+        assert!(run.stdout.contains("additionalContext"));
+        assert!(run.stdout.contains(&format!("Message is {size} B")));
+        assert!(!run.stdout.contains("permissionDecision"));
+    }
     assert_allowed(
         &repo.hook("message-size-guard", &event(&edge, &repo)),
         "exactly 600 B",
@@ -109,6 +106,11 @@ fn session_guard_requires_dispatch_fields() {
 
     assert_allowed(&session(&repo, &head, GOOD), "complete dispatch");
 
+    for effort in ["low", "high", "xhigh", "max"] {
+        let input = GOOD.replace("medium", effort);
+        assert_allowed(&session(&repo, &head, &input), effort);
+    }
+
     for (rest, needle) in [
         ("\"model\":\"claude-x-1\"", "set outcome_branch"),
         (&GOOD.replace("claude-x-1", "sonnet"), "is not an exact ID"),
@@ -116,7 +118,8 @@ fn session_guard_requires_dispatch_fields() {
             &GOOD.replace("claude-x-1", "claude-y-9"),
             "not on the handoff Base",
         ),
-        (&GOOD.replace("medium", "high"), "set effort \\\"medium\\\""),
+        (&GOOD.replace("medium", "inherit"), "set explicit supported effort"),
+        (&GOOD.replace("medium", "unknown"), "set explicit supported effort"),
         (&GOOD.replace("auto", "default"), "set permission_mode"),
         (&GOOD.replace("stilra-perf", "other"), "add tag"),
         (&GOOD.replace("acceptance:", "goal:"), "`acceptance:` key"),

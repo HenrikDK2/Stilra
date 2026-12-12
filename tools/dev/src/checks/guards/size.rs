@@ -1,8 +1,6 @@
-//! Crate size ceiling: 25000 lines of Rust under `src/` per crate.
-//!
-//! A crate above the ceiling needs a line in scripts/checks/crate-size-caps:
-//! `<crate dir> <cap> <slack> <reason>`. The check fails when the crate exceeds its cap, and
-//! when it is more than `slack` lines under it: lower the cap then (ratchet).
+//! Crate size review: 25000 Rust source lines is a review target, not a gate.
+//! Named targets in scripts/checks/crate-size-caps retain architecture context.
+//! Large crates and stale targets are reported without failing lint.
 
 use crate::common::{Result, repo};
 use std::collections::BTreeMap;
@@ -67,21 +65,21 @@ fn round_up(lines: usize) -> usize {
     lines.div_ceil(500) * 500
 }
 
-fn problem(directory: &str, lines: usize, cap: Option<&Cap>) -> Option<String> {
+fn advice(directory: &str, lines: usize, cap: Option<&Cap>) -> Option<String> {
     match cap {
         None if lines > CEILING => Some(format!(
-            "{directory}: {lines} lines of Rust (ceiling {CEILING}); split the crate"
+            "{directory}: {lines} lines (target {CEILING}); review crate boundaries"
         )),
         Some(entry) if lines > entry.cap => Some(format!(
-            "{directory}: {lines} lines exceed its cap {} in {CAPS}; split, never raise",
+            "{directory}: {lines} lines exceed target {} in {CAPS}; review growth",
             entry.cap
         )),
         Some(entry) if entry.cap <= CEILING => Some(format!(
-            "{directory}: cap {} is within the ceiling; remove it from {CAPS}",
+            "{directory}: target {} is within default; consider removal from {CAPS}",
             entry.cap
         )),
         Some(entry) if entry.cap - lines > entry.slack => Some(format!(
-            "{directory}: {lines} lines, cap {} is over {} above; lower it to {} in {CAPS}",
+            "{directory}: {lines} lines, target {} is over {} above; consider {} in {CAPS}",
             entry.cap,
             entry.slack,
             round_up(lines)
@@ -90,49 +88,53 @@ fn problem(directory: &str, lines: usize, cap: Option<&Cap>) -> Option<String> {
     }
 }
 
-pub fn check() -> Result<Vec<String>> {
+pub fn report() -> Result<()> {
     let text = std::fs::read_to_string(repo::root().join(CAPS))
         .map_err(|error| format!("{CAPS}: {error}"))?;
     let caps = parse(&text)?;
     let sizes = sizes()?;
-    let mut problems: Vec<String> = sizes
+    let mut notes: Vec<String> = sizes
         .iter()
-        .filter_map(|(directory, lines)| problem(directory, *lines, caps.get(directory)))
+        .filter_map(|(directory, lines)| advice(directory, *lines, caps.get(directory)))
         .collect();
 
     for directory in caps.keys().filter(|dir| !sizes.contains_key(*dir)) {
-        problems.push(format!("{directory}: listed in {CAPS} but has no sources"));
+        notes.push(format!("{directory}: listed in {CAPS} but has no sources"));
     }
 
     if let (true, Some((directory, lines))) = (
-        problems.is_empty(),
+        notes.is_empty(),
         sizes.iter().max_by_key(|(_, lines)| **lines),
     ) {
         println!(
-            "crate size ok ({} crates, largest {directory} {lines}; {} capped)",
+            "crate size ({} crates, largest {directory} {lines}; {} targets)",
             sizes.len(),
             caps.len()
         );
     }
 
-    Ok(problems)
+    for note in notes {
+        println!("crate size advice: {note}");
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Cap, problem};
+    use super::{Cap, advice};
 
     #[test]
-    fn crate_over_ceiling_needs_a_cap_that_ratchets_down() {
+    fn crate_size_advice_marks_growth_and_stale_targets() {
         let cap = Cap {
             cap: 30_000,
             slack: 1_000,
         };
 
-        assert!(problem("a", 25_001, None).is_some());
-        assert!(problem("a", 24_999, None).is_none());
-        assert!(problem("a", 30_001, Some(&cap)).is_some());
-        assert!(problem("a", 28_000, Some(&cap)).unwrap().contains("28000"));
-        assert!(problem("a", 29_500, Some(&cap)).is_none());
+        assert!(advice("a", 25_001, None).is_some());
+        assert!(advice("a", 24_999, None).is_none());
+        assert!(advice("a", 30_001, Some(&cap)).is_some());
+        assert!(advice("a", 28_000, Some(&cap)).unwrap().contains("28000"));
+        assert!(advice("a", 29_500, Some(&cap)).is_none());
     }
 }

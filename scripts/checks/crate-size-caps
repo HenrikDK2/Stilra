@@ -1,6 +1,6 @@
-# <crate dir> <cap> <slack> <reason>
-# Ceiling: 25000 lines of Rust under src/ per crate. A crate over it is listed here with a cap
-# it may not exceed; once it is more than <slack> lines under the cap, lower the cap (ratchet).
+# <crate dir> <target> <slack> <reason>
+# Advisory review target: 25000 Rust src/ lines by default. Review growth beyond a target
+# or a stale target above size + slack. Split by ownership, not to satisfy a line count.
 packages/wm/wm 67000 1000 compositor root still being split into wm-* crates (S6); cap follows each extraction
 tools/bench 32500 1000 benchmark runtime, stage runners and report layer; split further later
 packages/wm/stilra-profile 26000 1000 S12E 1:1 port of 10.3k Python lines: ~1.8k test-only evaluate corpus, rest analysis modules (JSON value in libs/support/json); no dropped feature remains

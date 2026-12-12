@@ -51,7 +51,7 @@ fn launch(root: &Path, repo: &Repo, name: &str, command: &str) -> Run {
     }
 }
 
-const PLANTED: [(&str, &str, &str); 5] = [
+const PLANTED: [(&str, &str, &str); 4] = [
     (
         "integration-push-guard",
         "git push origin HEAD:main",
@@ -61,11 +61,6 @@ const PLANTED: [(&str, &str, &str); 5] = [
         "integration-push-guard",
         "git push --force origin refactor",
         "only the lead pushes to `refactor`",
-    ),
-    (
-        "no-heredoc-patch",
-        "cat <<EOF > src.rs\nx\nEOF",
-        "heredoc writes",
     ),
     ("token-guard", "sleep 30", "sleep over 5 s"),
     ("token-guard", "cargo test", "without --quiet"),
@@ -100,6 +95,13 @@ fn launcher_with_the_built_tool_blocks_every_planted_violation() {
         .code,
         0
     );
+    let scripted = launch(
+        &root,
+        &repo,
+        "no-heredoc-patch",
+        "cat <<EOF > src.rs\nx\nEOF",
+    );
+    support::assert_allowed(&scripted, "legacy hook allows scripted edits");
 }
 
 #[test]

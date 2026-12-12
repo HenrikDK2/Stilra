@@ -6,11 +6,8 @@
 1 single-letter-api packages/wm/wm/src/backend/kms/draw.rs
 2 single-letter-api packages/wm/wm/src/backend/kms/draw/cursor.rs
 3 single-letter-api packages/wm/wm-kms/src/plan.rs
-1 long-line packages/wm/wm-kms/src/plan/inputs.rs
 2 single-letter-api packages/wm/wm/src/config.rs
-2 long-line packages/wm/wm/src/handlers/mod.rs
 1 single-letter-api packages/wm/wm/src/handlers/mod.rs
-1 unformatted-macro packages/wm/wm/src/handlers/mod.rs
 1 single-letter-api packages/wm/wm/src/handlers/output/globals.rs
 2 single-letter-api packages/wm/wm/src/handlers/seat/virtual_keyboard.rs
 1 single-letter-api packages/wm/wm/src/handlers/seat/virtual_pointer.rs
@@ -26,14 +23,10 @@
 6 single-letter-api packages/wm/wm/src/render/hdr_surface.rs
 2 single-letter-api packages/wm/wm/src/render/output_color.rs
 1 single-letter-api packages/wm/wm/src/render/visibility.rs
-1 long-line packages/wm/wm/src/trace.rs
 1 single-letter-api packages/wm/wm/src/xwayland/interactive.rs
-1 long-line packages/wm/wm/tests/support/client_events.rs
 3 single-letter-api packages/wm/wm/tests/support/client_events.rs
 5 single-letter-api packages/wm/wm/tests/support/color_client.rs
 7 single-letter-api packages/wm/wm/tests/support/color_patch.rs
-1 long-line packages/wm/wm/tests/support/color_representation_client.rs
-1 long-line packages/wm/wm/tests/support/dmabuf_client.rs
 4 single-letter-api packages/wm/wm/tests/support/dmabuf_client.rs
 5 single-letter-api packages/wm/wm/tests/support/effect_client.rs
 1 single-letter-api packages/wm/wm/tests/support/presentation_client.rs

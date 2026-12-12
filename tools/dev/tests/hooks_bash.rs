@@ -72,10 +72,10 @@ fn push_guard_lets_the_lead_push() {
     }
 }
 
-// --- no-heredoc-patch: heredocs that write files -----------------------------------------------
+// --- Legacy hook: allow scripted edits -----------------------------------------------
 
 #[test]
-fn heredoc_blocks_file_writes() {
+fn heredoc_allows_scripted_file_writes() {
     let repo = worker();
 
     for command in [
@@ -89,11 +89,7 @@ fn heredoc_blocks_file_writes() {
         "python3 - <<EOF\nf = open('x', mode='a')\nEOF",
         "python3 - <<EOF\nPath('x').write_bytes(b'')\nEOF",
     ] {
-        assert_blocked(
-            &repo.bash("no-heredoc-patch", command),
-            "Blocked: heredoc writes",
-            command,
-        );
+        assert_allowed(&repo.bash("no-heredoc-patch", command), command);
     }
 }
 
@@ -247,7 +243,7 @@ fn token_guard_blocks_whole_reads_of_long_files() {
 }
 
 #[test]
-fn token_guard_blocks_big_output_and_several_sources() {
+fn token_guard_limits_bytes_not_number_of_sources() {
     let repo = worker();
     repo.write("a.rs", &"a".repeat(6000));
     repo.write("b.rs", &"b".repeat(6000));
@@ -259,10 +255,9 @@ fn token_guard_blocks_big_output_and_several_sources() {
     );
     repo.write("c.md", "x\n");
     repo.write("d.md", "y\n");
-    assert_blocked(
+    assert_allowed(
         &repo.bash("token-guard", "cat c.md d.md"),
-        "several source files",
-        "two sources",
+        "two small sources",
     );
     assert_allowed(&repo.bash("token-guard", "cat c.md"), "one small source");
 }

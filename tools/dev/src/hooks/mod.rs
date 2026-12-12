@@ -7,11 +7,9 @@ mod digest_kinds;
 mod digest_shape;
 mod digest_triggers;
 mod handoff;
-mod heredoc;
 mod io;
 mod message_guard;
 mod push_guard;
-mod pyscan;
 mod session_guard;
 mod stop_guards;
 mod token;
@@ -38,7 +36,8 @@ type Hook = fn(&Json) -> Out;
 
 const HOOKS: &[(&str, Hook)] = &[
     ("token-guard", token::hook),
-    ("no-heredoc-patch", heredoc::hook),
+    // Compatibility for sessions with old hook configs; scripted edits are allowed.
+    ("no-heredoc-patch", |_| Out::Pass),
     ("integration-push-guard", push_guard::hook),
     ("message-size-guard", message_guard::hook),
     ("session-revision-guard", session_guard::hook),

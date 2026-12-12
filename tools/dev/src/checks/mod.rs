@@ -23,7 +23,6 @@ mod pystyle;
 mod quality;
 mod quality_api;
 mod quality_mask;
-mod quality_spacing;
 mod rustfmt;
 mod scope;
 mod sources;
@@ -42,7 +41,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "check-guards",
-        help: "crate size, stored files, sockets, error convention, journey risk [--baseline]",
+        help: "stored files, sockets, errors, journey risk; crate size advice [--baseline]",
         run: guards::run,
     },
     Command {
@@ -92,7 +91,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "check-quality",
-        help: "readability rules per file against the baseline [--baseline|--update|--fix [FILES]]",
+        help: "API/test names against baseline [FILES...|--baseline|--update]",
         run: quality::run,
     },
     Command {
