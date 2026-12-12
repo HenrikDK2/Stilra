@@ -7,8 +7,6 @@ const WEIGHT: u16 = 600;
 pub enum Style {
     Mode,
     Workspace,
-    Time,
-    CompactTime,
     DrawerTime,
     Date,
     /// Dashboard tile title.
@@ -26,8 +24,6 @@ impl From<Style> for stilra_ui::text::Style {
         match style {
             Style::Mode => Self::new(10, WEIGHT),
             Style::Workspace => Self::mono(12).with_weight(WEIGHT),
-            Style::Time => Self::new(20, WEIGHT),
-            Style::CompactTime => Self::new(17, WEIGHT),
             Style::DrawerTime => Self::new(46, WEIGHT),
             Style::Date => Self::mono(10).with_weight(WEIGHT),
             Style::Title => stilra_ui::widgets::SettingsTile::TITLE,

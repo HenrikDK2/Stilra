@@ -4,8 +4,6 @@ mod app_menu;
 mod calendar;
 #[path = "../dashboard/paint/card.rs"]
 mod card;
-#[path = "../rail/paint/clock.rs"]
-mod clock;
 #[path = "../dashboard/paint/detail.rs"]
 mod detail;
 #[path = "../rail/paint/dock_icon.rs"]
@@ -16,7 +14,6 @@ mod drawer;
 mod tray;
 
 pub use card::CardView;
-pub use clock::paint_clock;
 pub use drawer::Marks;
 #[path = "../dashboard/paint/live.rs"]
 mod live;
@@ -34,7 +31,7 @@ use stilra_raster::IconKind;
 use stilra_ui::{
     Brush, Rect, Text, Theme,
     interact::State,
-    widgets::{Badge, Button, DockMark},
+    widgets::{Badge, Button, Clock, DockMark},
 };
 
 /// Rail width in logical pixels; also its exclusive zone.
@@ -336,7 +333,13 @@ fn rail_label(
             } else {
                 &clock.hour24
             };
-            paint_clock(brush, rail.compact, rect, hour, &clock.minute, colors);
+            Clock::paint_tile(
+                brush,
+                rect,
+                rail.compact,
+                [hour, &clock.minute],
+                [colors.text, colors.detail],
+            );
         }
         Kind::Layout(layout) => brush.label(layout.as_str(), Style::Caption, rect, colors.text),
         _ => {}

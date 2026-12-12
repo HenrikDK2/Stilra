@@ -18,17 +18,6 @@ pub const fn separator_rise(compact: bool) -> i32 {
     if compact { 2 } else { 7 }
 }
 
-/// Logical gap between the hour and minute digits of the stacked clock.
-pub const CLOCK_GAP: i32 = 6;
-
-/// Top rows of `lines` (1 or 2) digit lines of `ink` rows, `gap` rows apart, centred in a
-/// `slot`-row cell; the padding above and below differs by at most one row.
-pub fn clock_ink_tops(slot: i32, ink: i32, gap: i32, lines: i32) -> [i32; 2] {
-    let top = (slot - (ink * lines + gap * (lines - 1))) / 2;
-
-    [top, top + ink + gap]
-}
-
 /// Ten icon slots (including the chevron), the keyboard layout label and the muted microphone.
 pub const SLOTS: usize = 12;
 

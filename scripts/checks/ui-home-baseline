@@ -4,7 +4,6 @@
 packages/panel/panel/src/dashboard/paint/card.rs|primitive|1|dashboard card hand-painting via the panel-local Painter
 packages/panel/panel/src/dashboard/paint/card/audio.rs|primitive|2|audio card rules and device glyph painted by hand
 packages/panel/panel/src/dashboard/paint/live.rs|primitive|1|live card item glyph painted by hand
-packages/panel/panel/src/rail/paint/clock.rs|text|3|rail clock ink-digit layout (paint_clock) so the clock never shifts; belongs in ui Clock
 packages/panel/panel/src/rail/paint/dock_icon.rs|primitive|1|dock badge glyph placed by hand
 packages/panel/panel/src/render/paint.rs|primitive|2|rail tile painting through the panel-local Painter
 packages/panel/panel/src/render/paint.rs|shadow|1|panel-local Painter wrapper type around the ui painter
