@@ -75,7 +75,7 @@ pub struct ImageView {
     heading: Heading,
     settings: ImageMotion,
     pending: Option<Frame>,
-    scroll: f64,
+    scroll: swipe::Scroll,
     failed: bool,
     pointer: Option<(i32, i32)>,
     focus: Option<Control>,
@@ -97,7 +97,7 @@ impl ImageView {
             heading: Heading::Next,
             settings: source.motion(),
             pending: None,
-            scroll: 0.0,
+            scroll: swipe::Scroll::default(),
             failed: false,
             pointer: None,
             focus: None,
@@ -126,14 +126,16 @@ impl ImageView {
         true
     }
 
-    fn step_target(&self, control: Control) -> Option<usize> {
+    fn step_target(&self, control: Control, steps: usize) -> Option<usize> {
         let count = self.paths.len();
 
         match control {
-            Control::Previous if self.selected < count => self.selected.checked_sub(1),
+            Control::Previous if self.selected > 0 && self.selected < count => {
+                Some(self.selected.saturating_sub(steps))
+            }
             Control::Next if count > 1 && self.selected < count => {
-                let next = self.selected + 1;
-                Some(if next < count { next } else { 0 })
+                let next = (self.selected + steps) % count;
+                (next != self.selected).then_some(next)
             }
             _ => None,
         }

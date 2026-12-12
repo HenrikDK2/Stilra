@@ -15,6 +15,7 @@ impl ImageView {
         source: &mut impl ImageSource,
         event: ImageInput,
     ) -> Option<Control> {
+        let mut steps = 1;
         let control = match event {
             ImageInput::Key { sym, shift, ctrl } => match sym {
                 0xff1b => Some(Control::Close),
@@ -56,20 +57,22 @@ impl ImageView {
             ImageInput::Leave => {
                 self.pointer = None;
                 self.outside_press = None;
-                self.scroll = 0.0;
+                self.scroll = Default::default();
                 None
             }
             ImageInput::Scroll {
                 vertical,
                 notches,
                 stop,
-            } => super::swipe::flip(&mut self.scroll, vertical, notches, stop).map(|next| {
-                if next {
-                    Control::Next
-                } else {
-                    Control::Previous
+            } => {
+                let delta = self.scroll.steps(vertical, notches, stop);
+                steps = delta.unsigned_abs() as usize;
+                match delta {
+                    0 => None,
+                    1.. => Some(Control::Next),
+                    _ => Some(Control::Previous),
                 }
-            }),
+            }
             ImageInput::Release(x, y) => {
                 self.track_outside(layout, x, y);
                 self.outside_press.take().map(|_| Control::Close)
@@ -91,7 +94,7 @@ impl ImageView {
 
         match control {
             Control::Previous | Control::Next => {
-                if let Some(index) = self.step_target(control) {
+                if let Some(index) = self.step_target(control, steps) {
                     let heading = if control == Control::Next {
                         Heading::Next
                     } else {

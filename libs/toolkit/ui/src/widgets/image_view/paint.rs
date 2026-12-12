@@ -72,7 +72,7 @@ impl Layout {
         match control {
             Control::Open => self.standalone,
             Control::Close => true,
-            Control::Previous | Control::Next => view.step_target(control).is_some(),
+            Control::Previous | Control::Next => view.step_target(control, 1).is_some(),
         }
     }
 }

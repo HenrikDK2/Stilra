@@ -110,3 +110,55 @@ fn slide_preserves_both_aspect_ratios_and_damage_clip() {
     assert_eq!(height(80, red), 111);
     assert_eq!(height(224, green), 200);
 }
+
+#[test]
+fn fractional_wheel_frames_do_not_skip_images_or_load_too_early() {
+    let mut source = Source(TransitionStyle::None);
+    let paths = ["a.png", "b.png", "c.png", "d.png"].map(PathBuf::from);
+    let mut view = ImageView::new(paths.into(), 0, &mut source);
+    let layout = Layout::new(Rect::new(0, 0, 800, 600), true);
+    let mut scroll = |value120: i32| {
+        let input = ImageInput::Scroll {
+            vertical: f64::from(value120) / 8.0,
+            notches: f64::from(value120) / 120.0,
+            stop: false,
+        };
+        view.input(&layout, &mut source, input);
+        view.selected
+    };
+
+    for _ in 0..3 {
+        assert_eq!(scroll(30), 0);
+    }
+    assert_eq!(scroll(30), 1);
+    assert_eq!(scroll(300), 3);
+    assert_eq!(scroll(60), 0);
+    assert_eq!(scroll(360), 3);
+    assert_eq!(scroll(-240), 1);
+    assert_eq!(scroll(-240), 0);
+}
+
+#[test]
+fn wheel_detents_and_touchpad_gestures_keep_separate_thresholds() {
+    let mut source = Source(TransitionStyle::None);
+    let paths = ["a.png", "b.png", "c.png", "d.png"].map(PathBuf::from);
+    let mut view = ImageView::new(paths.into(), 0, &mut source);
+    let layout = Layout::new(Rect::new(0, 0, 800, 600), false);
+    let mut scroll = |vertical, notches, stop| {
+        view.input(
+            &layout,
+            &mut source,
+            ImageInput::Scroll {
+                vertical,
+                notches,
+                stop,
+            },
+        );
+        view.selected
+    };
+    assert_eq!(scroll(15.0, 1.0, false), 1);
+    assert_eq!(scroll(42.0, 0.0, false), 2);
+    assert_eq!(scroll(42.0, 0.0, false), 2);
+    assert_eq!(scroll(0.0, 0.0, true), 2);
+    assert_eq!(scroll(42.0, 0.0, false), 3);
+}
