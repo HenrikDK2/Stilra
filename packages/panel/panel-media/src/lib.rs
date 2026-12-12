@@ -190,7 +190,7 @@ impl Media {
 
         for mut message in bus.poll_read_packed()? {
             if let Some(history) = &mut self.history
-                && history.dispatch(bus, &message)?
+                && history.dispatch(bus, &mut message)?
             {
                 changes.push(Change::Notifications);
             }

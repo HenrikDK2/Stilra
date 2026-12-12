@@ -28,7 +28,8 @@ impl Client {
         &self.snapshot
     }
 
-    pub fn dispatch(&mut self, bus: &mut Connection, message: &Message) -> io::Result<bool> {
+    /// Consumes decoded strings and images in a matching history reply.
+    pub fn dispatch(&mut self, bus: &mut Connection, message: &mut Message) -> io::Result<bool> {
         if self.watch.handle(bus, message)?.is_some() {
             self.pending = None;
             self.dirty = true;
@@ -50,7 +51,7 @@ impl Client {
             self.refresh(bus)?;
         } else if self.pending.is_some() && message.reply_serial == self.pending {
             self.pending = None;
-            self.snapshot = Notifications::from_snapshot(&message.body).unwrap_or_default();
+            self.snapshot = Notifications::from_snapshot(&mut message.body).unwrap_or_default();
             self.refresh(bus)?;
             return Ok(true);
         }

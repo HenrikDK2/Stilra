@@ -1,7 +1,8 @@
-use std::{cell::OnceCell, collections::BTreeMap, io::Read};
+use std::{borrow::Cow, cell::OnceCell, collections::BTreeMap, io::Read};
 use stilra_dbus::{Type, Value};
 
 const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_EDGE: usize = 96;
 const BITS_PER_SAMPLE: i32 = 8;
 
 /// Raw `image-data` hint: RGB or RGBA bytes with row stride.
@@ -88,6 +89,21 @@ impl Image {
             return None;
         };
 
+        let (data, layout) = fields.split_last()?;
+        Self::parse_pixels(layout, Cow::Borrowed(data))
+    }
+
+    /// The panel owns its snapshot reply. Move packed image data into history.
+    pub(crate) fn take_snapshot(value: &mut Value) -> Option<Self> {
+        let Value::Struct(fields) = value else {
+            return None;
+        };
+
+        let data = fields.pop()?;
+        Self::parse_pixels(fields, Cow::Owned(data))
+    }
+
+    fn parse_pixels(layout: &[Value], data: Cow<'_, Value>) -> Option<Self> {
         let [
             Value::I32(width),
             Value::I32(height),
@@ -95,8 +111,7 @@ impl Image {
             Value::Bool(alpha),
             Value::I32(BITS_PER_SAMPLE),
             Value::I32(channels),
-            data,
-        ] = fields.as_slice()
+        ] = layout
         else {
             return None;
         };
@@ -113,7 +128,7 @@ impl Image {
             .checked_mul(*height as usize - 1)?
             .checked_add(row_len)?;
 
-        let length = match data {
+        let length = match data.as_ref() {
             Value::Bytes(bytes) => bytes.len(),
             Value::Array(Type::Basic('y'), bytes) => bytes.len(),
             _ => return None,
@@ -127,10 +142,40 @@ impl Image {
             return None;
         }
 
-        let edge = (*width).max(*height).max(96) as usize;
-        let out_width = (*width as usize * 96 / edge).max(1);
-        let out_height = (*height as usize * 96 / edge).max(1);
+        let edge = ((*width).max(*height) as usize).max(MAX_EDGE);
+        let out_width = (*width as usize * MAX_EDGE / edge).max(1);
+        let out_height = (*height as usize * MAX_EDGE / edge).max(1);
         let channels = expected_channels as usize;
+        let image = |pixels| {
+            Some(Self {
+                width: out_width as u32,
+                height: out_height as u32,
+                stride: out_width * channels,
+                alpha: *alpha,
+                pixels,
+                paint_pixels: OnceCell::new(),
+            })
+        };
+
+        if edge == MAX_EDGE
+            && let Value::Bytes(bytes) = data.as_ref()
+        {
+            let pixels = if stride == row_len {
+                match data {
+                    Cow::Owned(Value::Bytes(pixels)) => pixels,
+                    _ => bytes.clone(),
+                }
+            } else {
+                let mut pixels = Vec::with_capacity(out_height * row_len);
+                for row in bytes.chunks(stride) {
+                    pixels.extend_from_slice(&row[..row_len]);
+                }
+                pixels
+            };
+            return image(pixels);
+        }
+
+        let data = data.as_ref();
         let mut pixels = Vec::with_capacity(out_width * out_height * channels);
 
         let mut append_pixel = |offset| {
@@ -150,22 +195,18 @@ impl Image {
             Some(())
         };
 
+        let mut offsets = [0; MAX_EDGE];
+        for (x, offset) in offsets[..out_width].iter_mut().enumerate() {
+            *offset = x * *width as usize / out_width * channels;
+        }
         for y in 0..out_height {
-            for x in 0..out_width {
-                let offset = y * *height as usize / out_height * stride
-                    + x * *width as usize / out_width * channels;
-                append_pixel(offset)?;
+            let row = y * *height as usize / out_height * stride;
+            for x in &offsets[..out_width] {
+                append_pixel(row + x)?;
             }
         }
 
-        Some(Self {
-            width: out_width as u32,
-            height: out_height as u32,
-            stride: out_width * channels,
-            alpha: *alpha,
-            pixels,
-            paint_pixels: OnceCell::new(),
-        })
+        image(pixels)
     }
 
     pub(crate) fn reference(value: &Value) -> Option<Self> {
