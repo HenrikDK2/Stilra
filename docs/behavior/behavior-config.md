@@ -19,7 +19,7 @@
 - `profile toggle` (alias `profile-dump`): [recording shortcut](behavior-input.md#keybindings).
 - `profile-session-max = MiB` (default 2048, 16–1048576): disk cap for `STILRA_PROFILE=1` in `~/.local/state/stilra/profiles/session-<boot>-<pid>/`; prune oldest first, mark in report.
 - `output { }`: common settings; `output NAME { }`: per-output overrides. See [display](behavior-display.md).
-- `gaps { inner, outer }`: nonnegative logical pixels (default zero), before layout; ignore for fullscreen/floating. Layout-specific gaps override common.
+- `gaps { inner, outer }`: nonnegative logical pixels (defaults: inner 8, outer 12), before layout; ignore for fullscreen/floating. Layout-specific gaps override common.
 - `layout NAME`, `keybinds`, `app ID` and `app tag:NAME` define layout, shortcut and application policy.
 
 ## Layout rules
