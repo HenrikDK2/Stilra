@@ -8,19 +8,28 @@ Stilra is a tiling Wayland desktop for Linux, written in Rust.
 
 ## Features
 
-- Compositor: automatic tiling, ten workspaces, workspace previews, floating
-  windows, configurable layouts and XWayland support.
-- Seek: application and file search, calculator.
-- Panel: dock, calendar, notifications, media controls, audio, brightness
-  and network controls.
-- Files: list and grid views, thumbnails, bookmarks, archives, Trash, file
-  properties and file pickers.
-- Capture: screenshot editor with drawing, text, blur and pixelation;
-  screen sharing with source selection and privacy controls.
-- Display: fractional scaling, HDR, VRR and night color where supported.
-- Configuration: live reload, themes, wallpaper and keybindings.
-- Session: lock screen, power menu, PolicyKit authentication and optional
-  greetd login screen.
+- **The compositor** tiles windows automatically across ten workspaces.
+  Preview workspaces, customize layouts, float windows and run X11 apps
+  through XWayland.
+- **Seek** finds apps and files and doubles as a calculator.
+- **The panel** includes a dock, calendar and controls for audio, brightness
+  and networking. Media controls let you jump to a point in a recording.
+- **Notifications** support history and inline replies in compatible apps.
+  The panel alerts you when an internet or VPN connection fails.
+- **Files** offers list and grid views, thumbnails, bookmarks, archives with
+  optional ZIP encryption, Trash, file properties and file pickers.
+- **Task Manager** shows running processes and performance graphs for CPU,
+  memory, disk, network and GPU usage where available.
+- **The screenshot editor** lets you draw, add text, blur and pixelate.
+- **Screen sharing** lets you choose a display, window or region and switch
+  to private mode during a share.
+- **Display settings** include fractional scaling, HDR, VRR and night color
+  where supported.
+- **Configuration** reloads as you change themes, wallpaper and keybindings.
+- **Global shortcuts** let approved apps respond to keys and mouse buttons
+  while in the background.
+- **Session controls** include a lock screen, power menu, PolicyKit
+  authentication and an optional greetd login screen.
 
 ## Requirements
 
@@ -113,14 +122,22 @@ Mod is Super by default (usually the Windows key).
 | Mod+N / Mod+S | Calendar / system dashboard |
 | Mod+Shift+Space | Switch keyboard layout |
 | Volume, mute and brightness keys | Adjust the setting |
-| Super+M | Mute / unmute the microphone |
+| Super+M or microphone mute key | Mute / unmute the microphone |
 | Print / Shift+Print | Screenshot editor / save the full output |
 | Mod+Shift+P / Mod+Shift+X | Toggle sharing privacy / stop all captures |
 | Ctrl+Alt+Delete | Open Task Manager |
 | Mod+L / Mod+Escape | Lock the session / open the power menu |
+| Mod+Shift+F11 | Save a diagnostic report |
 | Mod+Shift+E | Exit Stilra |
 
 See the [full keybinding reference](docs/behavior/behavior-input.md#keybindings).
+
+### Global app shortcuts
+
+Apps can ask to use shortcuts while in the background. Run `stilra shortcuts`
+to list registered shortcuts. Run `stilra shortcuts manage APP`, replacing
+`APP` with an app ID from the list. In the editor, assign a key or mouse
+button, or remove a binding.
 
 ## Configure Stilra
 
@@ -213,13 +230,25 @@ Open Files with **Mod+E** or run `files ~/Downloads`. Enter opens a selected
 item, Alt+Up goes to the parent folder, Ctrl+L enters a path, Ctrl+H shows
 hidden files and Ctrl+1 / Ctrl+2 switches between list and grid.
 
+To password-protect files, choose **Compress**, select **.zip** and turn on
+**Encrypt**. AES-256 protects file contents. Names and metadata remain visible.
+Use a ZIP reader that supports AES encryption to open the archive.
+
 See the [Files reference](docs/behavior/behavior-files.md) for more.
 
 ## Monitor processes
 
-Search for **Task Manager** in Seek or run `stilra-task-manager`.
-[Task Manager](docs/behavior/behavior-surfaces.md#task-manager) shows resource
-usage and lets you manage several processes at once.
+Press **Ctrl+Alt+Delete**, search for **Task Manager** in Seek or run
+`stilra-task-manager`. Select a resource card to see its graphs over the last
+1, 5 or 15 minutes. **Ctrl+Tab** switches between the graphs and Processes.
+
+Use **Ctrl+F** to find a process and **Enter** to open Details and inspect
+its command line. Ctrl-click to select individual processes or Shift-click
+to select a range. You can suspend, resume or end your own processes and
+adjust their priority. Linux permissions can limit priority increases.
+
+See the [Task Manager reference](docs/behavior/behavior-surfaces.md#task-manager)
+for more controls.
 
 ## Troubleshooting
 
