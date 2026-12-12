@@ -120,18 +120,28 @@ pub fn fetch(root: &Path, branches: &[String]) -> Vec<String> {
     wanted
 }
 
-pub fn conflicts(root: &Path, reference: &str) -> bool {
-    raw(
-        root,
-        &["merge-tree", "--write-tree", "origin/main", reference],
-    )
-    .status
-    .code()
+pub fn resolve_base(base: Option<&str>) -> String {
+    let b = base.unwrap_or("").trim();
+
+    if b.is_empty() || b == "main" {
+        "origin/main".to_string()
+    } else if b.starts_with("origin/") || b.starts_with("refs/") {
+        b.to_string()
+    } else {
+        format!("origin/{b}")
+    }
+}
+
+pub fn conflicts_base(root: &Path, base: &str, reference: &str) -> bool {
+    let base_ref = resolve_base(Some(base));
+    raw(root, &["merge-tree", "--write-tree", &base_ref, reference])
+        .status
+        .code()
         == Some(1)
 }
 
 /// Observation of `origin/branch`, or `None` when the branch does not exist.
-pub fn observe(root: &Path, branch: &str) -> Option<Seen> {
+pub fn observe_base(root: &Path, branch: &str, base: Option<&str>) -> Option<Seen> {
     let reference = format!("origin/{branch}");
     let record = quiet(root, &["log", "-1", "--format=%H%x00%ct%x00%B", &reference]);
 
@@ -139,13 +149,14 @@ pub fn observe(root: &Path, branch: &str) -> Option<Seen> {
         return None;
     }
 
+    let base_ref = resolve_base(base);
     let mut parts = record.splitn(3, '\0');
     let sha = parts.next().unwrap_or("").to_string();
     let stamp: i64 = parts.next().unwrap_or("0").parse().unwrap_or(0);
     let body = parts.next().unwrap_or("");
     let ahead: i64 = quiet(
         root,
-        &["rev-list", "--count", &format!("origin/main..{reference}")],
+        &["rev-list", "--count", &format!("{base_ref}..{reference}")],
     )
     .parse()
     .unwrap_or(0);
@@ -156,9 +167,38 @@ pub fn observe(root: &Path, branch: &str) -> Option<Seen> {
         ..parse_status(body)
     };
 
-    seen.conflict = seen.status.as_deref() == Some("done") && conflicts(root, &reference);
+    seen.conflict =
+        seen.status.as_deref() == Some("done") && conflicts_base(root, &base_ref, &reference);
 
     Some(seen)
+}
+
+pub fn load_tasks(root: &Path) -> Json {
+    let path = root.join(".target/lead/state/tasks.json");
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| Json::parse(&text).ok())
+        .unwrap_or(Json::Obj(Vec::new()))
+}
+
+pub fn task_base_for_branch(name: &str, tasks: &Json) -> Option<String> {
+    for (_, t) in tasks.fields() {
+        let b = t.get("branch").as_str().unwrap_or("");
+        let short_b = b.strip_prefix("origin/").unwrap_or(b);
+        let short_name = name.strip_prefix("origin/").unwrap_or(name);
+
+        if (b == name || short_b == short_name || b == format!("worker/{short_name}"))
+            && let Some(base) = t
+                .get("base")
+                .as_str()
+                .or_else(|| t.get("base_branch").as_str())
+            && !base.is_empty()
+        {
+            return Some(base.to_string());
+        }
+    }
+
+    None
 }
 
 /// Merge queue entries by branch; the newest entry per branch wins.

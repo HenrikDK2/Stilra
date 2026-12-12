@@ -193,3 +193,28 @@ fn digest_is_bounded_and_overflow_is_named() {
             ))
     );
 }
+
+#[test]
+fn test_resolve_base() {
+    use super::orch_observe::resolve_base;
+    assert_eq!(resolve_base(None), "origin/main");
+    assert_eq!(resolve_base(Some("")), "origin/main");
+    assert_eq!(resolve_base(Some("main")), "origin/main");
+    assert_eq!(resolve_base(Some("origin/main")), "origin/main");
+    assert_eq!(resolve_base(Some("worker/b")), "origin/worker/b");
+    assert_eq!(resolve_base(Some("origin/worker/b")), "origin/worker/b");
+    assert_eq!(resolve_base(Some("refs/heads/foo")), "refs/heads/foo");
+}
+
+#[test]
+fn test_task_base_for_branch() {
+    use super::orch_observe::task_base_for_branch;
+    let json =
+        Json::parse(r#"{"A":{"branch":"worker/a","base":"worker/b"},"B":{"branch":"worker/b"}}"#)
+            .unwrap();
+    assert_eq!(
+        task_base_for_branch("worker/a", &json).as_deref(),
+        Some("worker/b")
+    );
+    assert_eq!(task_base_for_branch("worker/b", &json), None);
+}

@@ -1,9 +1,4 @@
-//! `orchestrate run|tick|wait`: poll branches, advance the task DAG, wake the lead only with a
-//! digest.
-//!
-//! `run` returns (re-invoking the lead) only when a digest item needs the model, when no task is
-//! live, or after H hours. `wait` exits when one of the branches declares a listed status.
-//! It never merges, pushes or deletes; it only queues `merge=auto` tasks into the merge queue.
+//! `orchestrate run|tick|wait`: poll branches, advance DAG, wake lead with digest.
 
 use super::args::Args;
 use super::store::{DIR, Store, TERMINAL};
@@ -35,7 +30,7 @@ fn enqueue(root: &Path, branch: &str, tid: &str, runner: bool) -> Result<()> {
             .append(true)
             .open(root.join(".target/lead/queue-runner.log"))
             .map_err(|e| e.to_string())?;
-        let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         Command::new(exe)
             .arg0(queue::merge_name())
             .args(["merge", "--queue", branch, "--tag", tid])
@@ -45,7 +40,7 @@ fn enqueue(root: &Path, branch: &str, tid: &str, runner: bool) -> Result<()> {
             .stderr(log)
             .process_group(0)
             .spawn()
-            .map_err(|error| error.to_string())?;
+            .map_err(|e| e.to_string())?;
     }
 
     Ok(())
@@ -55,30 +50,43 @@ fn enqueue(root: &Path, branch: &str, tid: &str, runner: bool) -> Result<()> {
 pub fn tick(root: &Path, now: Option<i64>, fetch: bool, runner: bool) -> Result<(String, usize)> {
     let now = now.unwrap_or_else(|| i64::try_from(util::now()).unwrap_or(0));
     let mut store = Store::open(root, u64::try_from(now).unwrap_or(0))?;
-    let live: Vec<(String, String)> = store
+    let live: Vec<(String, String, String)> = store
         .tasks
         .fields()
         .iter()
         .filter(|(_, t)| !TERMINAL.contains(&status_of(t)) && status_of(t) != "planned")
         .filter_map(|(tid, t)| {
-            t.get("branch")
+            let branch = t.get("branch").as_str().filter(|b| !b.is_empty())?;
+            let base = t
+                .get("base")
                 .as_str()
-                .filter(|b| !b.is_empty())
-                .map(|b| (tid.clone(), b.to_string()))
+                .or_else(|| t.get("base_branch").as_str())
+                .unwrap_or("");
+            Some((tid.clone(), branch.to_string(), base.to_string()))
         })
         .collect();
-    let branches: Vec<String> = live.iter().map(|(_, branch)| branch.clone()).collect();
+    let mut branches: Vec<String> = live.iter().map(|(_, b, _)| b.clone()).collect();
+
+    for (_, _, base) in &live {
+        if !base.is_empty() && base != "main" && !base.starts_with("origin/") {
+            branches.push(base.clone());
+        } else if let Some(stripped) = base.strip_prefix("origin/")
+            && stripped != "main"
+        {
+            branches.push(stripped.to_string());
+        }
+    }
 
     let present = if fetch && !branches.is_empty() {
         orch_observe::fetch(root, &branches)
     } else {
-        branches.clone()
+        live.iter().map(|(_, b, _)| b.clone()).collect()
     };
     let observed: BTreeMap<String, orch_observe::Seen> = live
         .iter()
-        .filter(|(_, branch)| present.contains(branch))
-        .filter_map(|(tid, branch)| {
-            orch_observe::observe(root, branch).map(|seen| (tid.clone(), seen))
+        .filter(|(_, branch, _)| present.contains(branch))
+        .filter_map(|(tid, branch, base)| {
+            orch_observe::observe_base(root, branch, Some(base)).map(|seen| (tid.clone(), seen))
         })
         .collect();
     let (updates, items, actions) = orch::step(
@@ -185,12 +193,15 @@ fn wait(
     hours: f64,
 ) -> (u8, String) {
     let deadline = hours_deadline(hours);
+    let tasks = orch_observe::load_tasks(root);
 
     loop {
         orch_observe::fetch(root, branches);
 
         for branch in branches {
-            if let Some(seen) = orch_observe::observe(root, branch)
+            let base = orch_observe::task_base_for_branch(branch, &tasks);
+
+            if let Some(seen) = orch_observe::observe_base(root, branch, base.as_deref())
                 && seen.status.as_deref().is_some_and(|s| until.contains(&s))
             {
                 let sha: String = seen.sha.chars().take(8).collect();
@@ -236,7 +247,7 @@ fn execute(args: &[String]) -> Result<u8> {
         &["--no-runner", "--no-fetch"],
     )?;
     let root = repo::root();
-    std::env::set_current_dir(root).map_err(|error| error.to_string())?;
+    std::env::set_current_dir(root).map_err(|e| e.to_string())?;
     let interval = parsed.number("--interval", 120)?;
     let hours: f64 = parsed.value("--hours").map_or(Ok(6.0), |h| {
         h.parse()
@@ -283,7 +294,6 @@ fn execute(args: &[String]) -> Result<u8> {
                 .collect();
             let (code, text) = wait(root, &parsed.positional, &until, interval, hours);
             println!("{text}");
-
             return Ok(code);
         }
         other => {
