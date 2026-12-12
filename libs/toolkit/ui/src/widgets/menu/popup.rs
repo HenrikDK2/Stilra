@@ -199,7 +199,7 @@ impl Menu {
 
 pub(super) fn separator(brush: &mut Brush, row: Rect, y: i32) {
     let ink = brush.theme.separator;
-    brush.painter.line(
+    brush.painter.horizontal_rule(
         Rect::new(row.x + 4, y, row.width - 8, 1),
         crate::Rgba {
             alpha: ink.alpha.saturating_mul(2),
