@@ -10,7 +10,7 @@ pub(super) struct Cpu {
     pub idle: u64,
     pub user: u64,
     pub system: u64,
-    pub iowait: u64,
+    pub iowait: Option<u64>,
     pub steal: u64,
 }
 
@@ -25,7 +25,9 @@ impl Cpu {
             idle: self.idle.checked_sub(before.idle)?,
             user: self.user.checked_sub(before.user)?,
             system: self.system.checked_sub(before.system)?,
-            iowait: self.iowait.checked_sub(before.iowait)?,
+            // Linux can revise iowait down while combined idle and total
+            // still advance. Only the wait breakdown is missing then.
+            iowait: self.iowait?.checked_sub(before.iowait?),
             steal: self.steal.checked_sub(before.steal)?,
         })
     }
@@ -107,7 +109,7 @@ fn parse_cpu<'a>(mut fields: impl Iterator<Item = &'a str>) -> Option<Cpu> {
         idle,
         user,
         system,
-        iowait,
+        iowait: Some(iowait),
         steal,
     })
 }
@@ -191,7 +193,7 @@ mod tests {
                 idle: 24,
                 user: 11,
                 system: 5,
-                iowait: 4,
+                iowait: Some(4),
                 steal: 0
             })
         );

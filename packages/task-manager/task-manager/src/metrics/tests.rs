@@ -133,3 +133,48 @@ fn swap_can_be_disabled_missing_or_in_use() {
         Some((43008, 2048))
     );
 }
+
+#[test]
+fn kernel_iowait_correction_preserves_valid_core_and_process_cpu() {
+    let parse = |values: &str| {
+        let stat = format!("cpu {values}\ncpu0 {values}\n");
+        system::parse_cpus(stat.as_bytes()).unwrap()
+    };
+    let mut before = Reading {
+        cpu: parse("10 0 5 75 10 0 0 0"),
+        ..Reading::default()
+    };
+    let mut task = row();
+    before.processes.insert(
+        task.key,
+        Counters {
+            ticks: 2,
+            bytes: None,
+        },
+    );
+    // The kernel reclassified some wait as idle. Total idle still advanced by 15.
+    let now = Reading {
+        cpu: parse("14 0 6 92 8 0 0 0"),
+        ..Reading::default()
+    };
+    let delta = now
+        .cpu
+        .aggregate
+        .unwrap()
+        .since(before.cpu.aggregate.unwrap());
+    let point = now.details(&before.cpu, delta, 1.0, details::Details::default(), vec![]);
+    assert_eq!(point.summary.cpu, Some(25.0));
+    assert_eq!(point.cores, [(0, Some(25.0))]);
+    assert_eq!(point.cpu_iowait, None);
+    assert_eq!(point.cpu_user, Some(20.0));
+    before.apply(
+        &mut task,
+        Counters {
+            ticks: 5,
+            bytes: None,
+        },
+        delta.map(|cpu| cpu.total),
+        1.0,
+    );
+    assert_eq!(task.cpu, Some(15.0));
+}

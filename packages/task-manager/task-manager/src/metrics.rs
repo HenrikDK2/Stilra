@@ -260,7 +260,7 @@ impl Reading {
             cores: self.cpu.usage(before),
             cpu_user: delta.and_then(|cpu| percent(cpu.user, cpu.total)),
             cpu_system: delta.and_then(|cpu| percent(cpu.system, cpu.total)),
-            cpu_iowait: delta.and_then(|cpu| percent(cpu.iowait, cpu.total)),
+            cpu_iowait: delta.and_then(|cpu| percent(cpu.iowait?, cpu.total)),
             cpu_steal: delta.and_then(|cpu| percent(cpu.steal, cpu.total)),
             load_1: load[0],
             load_5: load[1],
