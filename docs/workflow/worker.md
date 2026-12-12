@@ -21,4 +21,6 @@ Assignment is the plan. Compare risky/new designs, test unknowns, escalate scope
 - Push assigned branch (`git push -u origin HEAD`) within 20 min, at milestones/end. No other branch/tag. Keep reports brief. Escalate blockers and pending decisions. Waiting turn ends only `waiting`. Handoff: `waiting: <question sent>`.
 
 ## Handoff
+For optimization assignments, follow the [desktop performance scope](../performance/performance.md) before choosing a target.
+
 Last commit body: cause (file:line), fix, red/green/break-check, requested numbers, gates, out-of-scope paths, leftovers. Delegated trailers: `Worker-Status: done|blocked|waiting`, `Worker-Gates: gate=exit`, `Worker-Ask: <question>`. Restart from pushed checkpoint; no destructive reset. Profiler: [improvement report](../performance/profiling.md#improvement-report).
