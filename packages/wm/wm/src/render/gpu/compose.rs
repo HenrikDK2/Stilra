@@ -241,7 +241,7 @@ impl Renderer {
             if fresh || repaint {
                 let mut upload = surfaces::upload_rects(surf.id, &[bounds], bounds);
                 uploads.gpu_upload_boundary(0);
-                pinned::write(&mut uploads, surf, bounds, pixels)?;
+                pinned::write(&mut uploads, surf, bounds, pixels, width)?;
                 surfaces::upload_routes(&mut upload, &mut uploads, surf.id);
                 uploads.gpu_upload_boundary(surf.id);
             } else if let Some((_, damage)) = self.core.damage.get(&surf.id) {
@@ -255,7 +255,7 @@ impl Renderer {
                     let mut upload = surfaces::upload_rects(surf.id, &self.core.merged, bounds);
                     uploads.gpu_upload_boundary(0);
 
-                    pinned::write_all(&mut uploads, surf, &self.core.merged, pixels)?;
+                    pinned::write_all(&mut uploads, surf, &self.core.merged, pixels, width)?;
                     surfaces::upload_routes(&mut upload, &mut uploads, surf.id);
                     uploads.gpu_upload_boundary(surf.id);
                 }

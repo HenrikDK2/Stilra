@@ -3,7 +3,7 @@
 //! The commit already copied the client's damage into `Surface::pixels`. A large
 //! surface's pages are imported as a transfer buffer, so composition records one GPU
 //! copy instead of a second CPU copy into staging.
-use crate::state::Surface;
+use crate::state::{PixelStorage, Surface};
 use std::io::Result;
 use stilra_sys_vulkan::vk::Uploads;
 use wm_core::layout::Rect;
@@ -16,11 +16,12 @@ pub(super) fn write_all(
     uploads: &mut Uploads<'_>,
     surface: &Surface,
     rects: &[Rect],
-    pixels: &[u8],
+    pixels: &PixelStorage,
+    width: i32,
 ) -> Result<()> {
     rects
         .iter()
-        .try_for_each(|&rect| write(uploads, surface, rect, pixels))
+        .try_for_each(|&rect| write(uploads, surface, rect, pixels, width))
 }
 
 /// Uploads `rect` of texture `surface.id`, from the pinned pixels when possible and
@@ -29,7 +30,8 @@ pub(super) fn write(
     uploads: &mut Uploads<'_>,
     surface: &Surface,
     rect: Rect,
-    pixels: &[u8],
+    pixels: &PixelStorage,
+    width: i32,
 ) -> Result<()> {
     let rows = rect.y as usize..(rect.y + rect.h) as usize;
     let rect = super::scene::area(rect);
@@ -39,10 +41,9 @@ pub(super) fn write(
         .is_some_and(|rows| rows.iter().any(Option::is_some));
 
     if !solid
-        && surface.pixels.len() >= MIN_PINNED_BYTES
-        && std::ptr::eq(pixels.as_ptr(), surface.pixels.as_ptr())
-        && let Some((pin, offset)) = surface.pixels.pin()
-        && uploads.write_pinned(surface.id, rect, &pin, offset, surface.image_w as usize * 4)?
+        && pixels.len() >= MIN_PINNED_BYTES
+        && let Some((pin, offset)) = pixels.pin()
+        && uploads.write_pinned(surface.id, rect, &pin, offset, width as usize * 4)?
     {
         return Ok(());
     }

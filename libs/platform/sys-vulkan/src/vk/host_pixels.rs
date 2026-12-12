@@ -183,6 +183,11 @@ impl Canvas {
                 .map(|(_, pixels)| pixels),
         );
     }
+
+    /// Drops orphaned imports immediately once no GPU submission is in flight.
+    pub(super) fn drop_orphaned_pixels(&mut self) {
+        self.pixels.retain(|_, pixels| !pixels.pin.is_orphaned());
+    }
 }
 
 impl Uploads<'_> {

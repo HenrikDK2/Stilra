@@ -168,6 +168,7 @@ impl Canvas {
         self.slot.confirm_completion()?;
         self.retired.clear();
         self.retired_pixels.clear();
+        self.drop_orphaned_pixels();
         self.retired_sources.clear();
         self.commits.complete();
         self.effects.reap_completed();
@@ -195,6 +196,7 @@ impl Canvas {
 
         self.retired.clear();
         self.retired_pixels.clear();
+        self.drop_orphaned_pixels();
         self.retired_sources.clear();
         self.dmabufs.rewind();
         self.uploads.rewind();

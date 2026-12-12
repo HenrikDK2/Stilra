@@ -7,7 +7,17 @@ use std::rc::Rc;
 
 /// Smallest reusable staging chunk. Round growth up to reuse space across damage sizes.
 const MIN_CHUNK_SIZE: usize = 64 * 1024;
+/// Above this, chunks grow in multiples of 1 MiB instead of doubling (matches `commit_pool`).
+const LARGE_CHUNK_STEP: usize = 1 << 20;
 const RETAINED_BYTES: usize = 512 * 1024;
+
+fn chunk_capacity(size: usize) -> usize {
+    if size > LARGE_CHUNK_STEP {
+        size.next_multiple_of(LARGE_CHUNK_STEP)
+    } else {
+        size.next_power_of_two().max(MIN_CHUNK_SIZE)
+    }
+}
 
 /// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
 const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
@@ -93,7 +103,7 @@ impl UploadRing {
         let grew = self.index == self.chunks.len();
 
         if grew {
-            let capacity = size.next_power_of_two().max(MIN_CHUNK_SIZE);
+            let capacity = chunk_capacity(size);
             let staging = Staging::new(graphics.clone(), capacity, BUFFER_USAGE_TRANSFER_SRC)?;
             self.chunks.push(Chunk { staging, used: 0 });
         }
@@ -272,5 +282,18 @@ impl Drop for Staging {
             (functions.destroy_buffer)(dev, self.buffer, null());
             (functions.free_memory)(dev, self.memory, null());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_chunks_round_to_one_mib_instead_of_doubling() {
+        assert_eq!(chunk_capacity(1), MIN_CHUNK_SIZE);
+        assert_eq!(chunk_capacity(300 * 1024), 512 * 1024);
+        assert_eq!(chunk_capacity(LARGE_CHUNK_STEP), LARGE_CHUNK_STEP);
+        assert_eq!(chunk_capacity(42 * (1 << 20) + 4096), 43 * (1 << 20));
     }
 }
