@@ -22,7 +22,7 @@ use wayland_server::{
     backend::{ClientData, ClientId, DisconnectReason},
 };
 
-use wm_core::config::{App, Direct};
+use wm_core::config::{App, Direct, Remember, Screenshare};
 
 /// A toplevel list global resource.
 pub(crate) type ExtList = foreign::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
@@ -160,6 +160,7 @@ pub(crate) struct Policy {
     pub(crate) default: Direct,
     /// Used while the config sets no `screenshare.direct`.
     fallback: Direct,
+    remember: Remember,
     /// `share-direct` app rules: executable basename and mode. Set by config reload.
     pub(crate) rules: Vec<(String, Direct)>,
     /// `panel-control = allow` app rules: executable basenames that may send panel requests.
@@ -191,6 +192,7 @@ impl Policy {
         Self {
             default: fallback,
             fallback,
+            remember: Remember::Ask,
             rules: Vec::new(),
             panel_control: Vec::new(),
             saved,
@@ -201,8 +203,9 @@ impl Policy {
     }
 
     /// Applies `screenshare.direct` and the apps' `share-direct` rules; startup and every reload.
-    pub(crate) fn configure(&mut self, direct: Option<Direct>, apps: &[App]) {
-        self.default = direct.unwrap_or(self.fallback);
+    pub(crate) fn configure(&mut self, share: &Screenshare, apps: &[App]) {
+        self.default = share.direct.unwrap_or(self.fallback);
+        self.remember = share.settings.remember;
 
         self.rules = apps
             .iter()
@@ -238,7 +241,10 @@ impl Policy {
             return *mode;
         }
 
-        if !exe.is_empty() && self.saved.iter().any(|saved| saved == exe) {
+        if self.remember == Remember::Ask
+            && !exe.is_empty()
+            && self.saved.iter().any(|saved| saved == exe)
+        {
             return Direct::Allow;
         }
 
@@ -272,7 +278,10 @@ impl Policy {
 
     /// Remember `exe` as always allowed; the answer still applies if the file cannot be written.
     pub(crate) fn save(&mut self, exe: &str) {
-        if !recordable(exe) || self.saved.iter().any(|saved| saved == exe) {
+        if self.remember == Remember::Never
+            || !recordable(exe)
+            || self.saved.iter().any(|saved| saved == exe)
+        {
             return;
         }
 

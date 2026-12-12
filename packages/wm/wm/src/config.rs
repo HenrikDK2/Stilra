@@ -134,7 +134,7 @@ impl State {
         screenshare: wm_core::config::Screenshare,
     ) {
         self.model.configure_tile_slots(&apps);
-        self.policy.configure(screenshare.direct, &apps);
+        self.policy.configure(&screenshare, &apps);
         self.configure_share(screenshare.settings);
         self.apps = apps;
         self.capture.exclude.set_rules(screenshare.exclude);

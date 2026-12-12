@@ -24,5 +24,5 @@ Reload screenshare block; new negotiation uses current options. Ignore unknown k
 - direct=ask|allow|deny (ask default), app rules override.
 - max-fps=auto|15..240; resize=fit|resize; stream-size=auto|native|half|1080p (auto half above 3840 px width).
 - border=yes controls ring; hide-notifications pauses eligible toast display/expiry during LIVE, restores still-open after.
-- remember=never disables saved grants; keepalive resends last buffer after configured idle (off default).
+- remember=never disables saving and reusing portal and direct grants on startup and reload. Explicit app rules still apply. Keepalive resends last buffer after configured idle (off default).
 - exclude [preset] block: case-sensitive app-id/title/layer with leading/trailing `*`; mode=mask (default) or cosmetic blur (app-ID only). password-managers/notifications presets mask only.

@@ -27,3 +27,42 @@ fn only_complete_representable_grants_round_trip() {
     let text = format!("{exe}\n/old\r\n\n/unfinished");
     assert_eq!(saved_records(&text).collect::<Vec<_>>(), [exe]);
 }
+
+#[test]
+fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
+    use super::{Direct, Verdict};
+    use wm_core::config::{App, Remember, Screenshare};
+
+    let sandbox = stilra_test::Sandbox::new("share-direct-never");
+    let (harness, _client) = crate::testing::PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    let (stream, _peer) = UnixStream::pair().unwrap();
+    let origin = Origin::new(&stream, &state.policy);
+    let path = sandbox.join("share-direct");
+    state.policy.file = Some(path.clone());
+    state.policy.saved.clear();
+    state.policy.save(&origin.exe);
+    let initial = std::fs::read(&path).unwrap();
+    let mut share = Screenshare::default();
+    share.direct = Some(Direct::Ask);
+    share.settings.remember = Remember::Never;
+    state.apply_apps(Vec::new(), share.clone());
+    assert!(matches!(state.policy.verdict(Some(&origin)), Verdict::Ask));
+    state.policy.save("/other/client");
+    assert_eq!(std::fs::read(&path).unwrap(), initial);
+    assert_eq!(state.policy.saved.len(), 1);
+    let mut app = App::default();
+    app.pattern = origin.exe.rsplit('/').next().unwrap().to_owned();
+    app.share_direct = Some(Direct::Deny);
+    state.apply_apps(vec![app], share.clone());
+    assert!(matches!(state.policy.verdict(Some(&origin)), Verdict::Deny));
+    share.settings.remember = Remember::Ask;
+    state.apply_apps(Vec::new(), share.clone());
+    assert!(matches!(
+        state.policy.verdict(Some(&origin)),
+        Verdict::Allow
+    ));
+    share.settings.remember = Remember::Never;
+    state.apply_apps(Vec::new(), share);
+    assert!(matches!(state.policy.verdict(Some(&origin)), Verdict::Ask));
+}
