@@ -76,7 +76,18 @@ impl Canvas {
     /// them in order. Earlier copies that `rect` overwrites are dropped.
     pub fn commit_reserve(&mut self, id: u32, rect: Area) -> Result<&mut [u8]> {
         let size = rect.width as usize * rect.height as usize * BYTES_PER_PIXEL;
-        let free = self.commits.take(id, size);
+        // An identical pending upload is unsubmitted and fully replaced. Move its
+        // buffer to the tail so intervening overlaps still paint in commit order.
+        let replaced = self.commits.pending.get_mut(&id).and_then(|list| {
+            let index = list.iter().position(|old| {
+                old.area.x == rect.x
+                    && old.area.y == rect.y
+                    && old.area.width == rect.width
+                    && old.area.height == rect.height
+            })?;
+            Some(list.remove(index).staging)
+        });
+        let free = replaced.or_else(|| self.commits.take(id, size));
         let hit = free.is_some();
 
         let staging = match free {

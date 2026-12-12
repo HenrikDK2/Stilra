@@ -126,3 +126,35 @@ fn a_commit_covered_by_a_later_one_is_dropped() {
         "the covered buffer is reused"
     );
 }
+
+#[test]
+fn replacing_a_covered_copy_keeps_the_newest_pixels_last() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    submit(&mut canvas, false);
+    let left = Area {
+        width: 20,
+        ..full()
+    };
+    let right = Area {
+        x: 12,
+        width: 20,
+        ..full()
+    };
+    canvas.commit_reserve(ID, left).unwrap().fill(1);
+    canvas.commit_reserve(ID, right).unwrap().fill(2);
+    let used = canvas.memory().uploads;
+    canvas.commit_reserve(ID, left).unwrap().fill(3);
+    assert_eq!(canvas.memory().uploads, used);
+    assert_eq!(canvas.commit_extent(ID).0, 2);
+
+    submit(&mut canvas, true);
+    let mut after = base_pixels();
+    canvas.read_texture(ID, &mut after).unwrap();
+    for row in after.as_chunks::<{ WIDTH as usize * 4 }>().0 {
+        assert_eq!(&row[..80], &[3; 80]);
+        assert_eq!(&row[80..], &[2; 48]);
+    }
+}
