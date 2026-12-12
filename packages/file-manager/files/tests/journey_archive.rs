@@ -181,11 +181,15 @@ fn archive_extract() {
         });
         journey.shot("archive-menu");
 
-        for _ in 0..4 {
-            journey.key("Down");
+        // Centre of the fourth row in the menu anchored at (600, 190).
+        journey.input(Input::PointerTo { x: 700.0, y: 322.0 });
+        for down in [true, false] {
+            journey.input(Input::Button {
+                code: BUTTON_LEFT,
+                down,
+            });
         }
 
-        journey.key("Return");
         let second = folder.join("good (2)/good.txt");
         journey.until("the archive to move to Trash after extraction", |_| {
             !good.exists() && second.exists()
