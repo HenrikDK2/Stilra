@@ -28,8 +28,17 @@ in {
     services.udisks2.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
     services.gvfs.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
     services.usbmuxd.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
-    security.polkit.enable = lib.mkIf (cfg.components.stilra-task-manager && cfg.components.polkit)
-      (lib.mkDefault true);
+    security.polkit = lib.mkIf (cfg.components.stilra-task-manager && cfg.components.polkit) {
+      enable = lib.mkDefault true;
+      enablePkexecWrapper = lib.mkDefault true;
+    };
+    # Stilra's agent invokes the distribution PAM helper directly, not its socket unit.
+    security.wrappers.polkit-agent-helper-1 = lib.mkIf (cfg.components.polkit && config.security.polkit.enable) {
+      source = lib.mkDefault "${lib.getLib config.security.polkit.package}/lib/polkit-1/polkit-agent-helper-1";
+      owner = lib.mkDefault "root";
+      group = lib.mkDefault "root";
+      setuid = lib.mkDefault true;
+    };
     security.pam.services.stilra-lock = lib.mkIf cfg.components.lock {};
     services.displayManager.sessionPackages = [ stilraPackages.compositor ];
     systemd.packages = [ stilraPackages.compositor ];
