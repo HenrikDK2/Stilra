@@ -1,17 +1,19 @@
-use super::{App, Focus, Kind, Mode, Path, PathBuf, PointerTarget, Target};
+use super::{App, Focus, Kind, Mode, Path, PathBuf, Picker, PointerTarget, Rect, Target};
 
-impl App {
-    pub(in crate::app) fn picker_pointer_target(&self, x: i32, y: i32) -> PointerTarget {
-        let Some(picker) = &self.picker else {
-            return PointerTarget::Outside;
-        };
-
-        if let Some(save) = picker.save.as_ref().filter(|save| save.replacing()) {
+impl Picker {
+    pub(in crate::app) fn pointer_target(
+        &self,
+        footer: Rect,
+        x: i32,
+        y: i32,
+        enabled: impl FnOnce() -> bool,
+    ) -> PointerTarget {
+        if let Some(save) = self.save.as_ref().filter(|save| save.replacing()) {
             return PointerTarget::Captured(save.replace_button(x, y).map(Target::Replace));
         }
 
-        if let Some((area, dropdown)) = picker.dropdown {
-            if let Some(focus) = picker.menu {
+        if let Some((area, dropdown)) = self.dropdown {
+            if let Some(focus) = self.menu {
                 return PointerTarget::Captured(
                     dropdown
                         .options(focus)
@@ -25,20 +27,25 @@ impl App {
             }
         }
 
-        if !self.layout.footer.contains(x, y) {
+        if !footer.contains(x, y) {
             return PointerTarget::Outside;
         }
 
+        if self.save.is_some() && super::save::Save::field(footer).contains(x, y) {
+            return PointerTarget::Text;
+        }
+
         PointerTarget::Captured(
-            picker
-                .buttons
+            self.buttons
                 .iter()
                 .position(|button| button.contains(x, y))
-                .filter(|&index| index == 0 || self.picker_enabled())
+                .filter(|&index| index == 0 || enabled())
                 .map(Target::Footer),
         )
     }
+}
 
+impl App {
     pub(in crate::app) fn picker_enabled(&self) -> bool {
         self.picker.as_ref().is_some_and(|picker| {
             if let Some(save) = &picker.save {
@@ -134,8 +141,14 @@ impl App {
             let focused = super::save::Save::field(self.layout.footer).contains(x, y);
             self.damage.add(self.layout.footer);
 
-            if focused {
+            if focused && picker.menu.is_none() {
                 picker.focus = Focus::Name;
+                if self.pathbar.edit.take().is_some() {
+                    self.damage.add(self.layout.path);
+                }
+                if self.filter.close(&mut self.list.entries) {
+                    self.path_text_changed(false);
+                }
                 return true;
             }
         }

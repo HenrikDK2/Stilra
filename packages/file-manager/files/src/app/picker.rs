@@ -25,6 +25,7 @@ pub(super) enum Target {
 }
 
 pub(super) enum PointerTarget {
+    Text,
     Outside,
     Captured(Option<Target>),
 }
@@ -130,13 +131,19 @@ impl Picker {
             || (kind == Kind::File && !self.mode().directories_only() && self.accepts(name))
     }
 
+    fn footer_focus(&self, header_edit: bool) -> Option<Focus> {
+        (!header_edit && !self.modal()).then_some(self.focus)
+    }
+
     pub fn paint(
         &mut self,
         brush: &mut Brush,
         layout: Layout,
         enabled: bool,
+        header_edit: bool,
         tint: impl Fn(Target) -> f32,
     ) {
+        let focus = self.footer_focus(header_edit);
         let footer = layout.footer;
         brush.separator(Rect::new(footer.x, footer.y, footer.width, 1));
         let row = Rect::new(
@@ -147,14 +154,14 @@ impl Picker {
         );
 
         if let Some(save) = &mut self.save {
-            save.paint(brush, layout, self.focus == Focus::Name);
+            save.paint(brush, layout, focus == Some(Focus::Name));
         }
 
         self.buttons = DialogActions::new(self.mode().label())
             .enabled(enabled)
-            .focus(match self.focus {
-                Focus::Cancel => Some(0),
-                Focus::Submit => Some(1),
+            .focus(match focus {
+                Some(Focus::Cancel) => Some(0),
+                Some(Focus::Submit) => Some(1),
                 _ => None,
             })
             .pointer_tint([tint(Target::Footer(0)), tint(Target::Footer(1))])
@@ -176,7 +183,7 @@ impl Picker {
             self.label(self.filter),
             State {
                 selected: self.menu.is_some(),
-                focus: self.focus == Focus::Filter,
+                focus: focus == Some(Focus::Filter),
                 ..State::default()
             },
             Some(tint(Target::Filter)),
@@ -221,21 +228,5 @@ impl Picker {
     }
 }
 
-#[test]
-fn save_name_returns_in_both_tab_directions_and_skips_disabled_submit() {
-    let mut request = PickerRequest::files(".", vec![]);
-    request.mode = Mode::SaveFile;
-    let mut picker = Picker::new(request);
-    assert_eq!(picker.focus, Focus::Name);
-    for (reverse, next) in [
-        (false, Focus::Cancel),
-        (true, Focus::Name),
-        (true, Focus::List),
-        (true, Focus::Cancel),
-    ] {
-        picker.tab(reverse, false);
-        assert_eq!(picker.focus, next);
-    }
-    picker.tab(false, true);
-    assert_eq!(picker.focus, Focus::Submit);
-}
+#[cfg(test)]
+mod tests;

@@ -283,10 +283,16 @@ impl App {
             return PointerHit::None;
         }
 
-        if let picker::PointerTarget::Captured(target) = self.picker_pointer_target(x, y) {
-            return target.map_or(PointerHit::None, |key| {
-                PointerHit::Action(Action::Picker(key))
-            });
+        if let Some(picker) = &self.picker {
+            match picker.pointer_target(self.layout.footer, x, y, || self.picker_enabled()) {
+                picker::PointerTarget::Text => return PointerHit::Text,
+                picker::PointerTarget::Captured(target) => {
+                    return target.map_or(PointerHit::None, |key| {
+                        PointerHit::Action(Action::Picker(key))
+                    });
+                }
+                picker::PointerTarget::Outside => {}
+            }
         }
 
         let header = HeaderButton::ALL.into_iter().find(|&button| {
