@@ -155,7 +155,7 @@ impl App {
             self.list.entries.set_directory_size(scan.id, bytes)
         };
 
-        if bytes.is_none() {
+        if blank && bytes.is_none() {
             return;
         }
 

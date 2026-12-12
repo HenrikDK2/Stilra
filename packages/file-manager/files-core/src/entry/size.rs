@@ -87,9 +87,7 @@ impl Entries {
         let entry = &mut self.entries[id.0 as usize];
         entry.directory_measured = true;
 
-        if let Some(bytes) = bytes {
-            entry.size = bytes.min(UNKNOWN_SIZE - 1);
-        }
+        entry.size = measured_size(bytes);
     }
 
     /// Records a completed scan, including unavailable results. Returns the row move, if any.
@@ -104,7 +102,12 @@ impl Entries {
 
         let index = id.0 as usize;
         self.entries[index].directory_measured = true;
-        let bytes = bytes?.min(UNKNOWN_SIZE - 1);
+        let bytes = measured_size(bytes);
+
+        if self.entries[index].size == bytes {
+            return None;
+        }
+
         let Some(sort) = self.sort.filter(|sort| sort.column == Column::Size) else {
             self.entries[index].size = bytes;
             return None;
@@ -128,6 +131,11 @@ impl Entries {
             (from != to).then_some((from, to))
         })
     }
+}
+
+// An inherited total is provisional. A failed scan must leave the size blank.
+fn measured_size(bytes: Option<u64>) -> u64 {
+    bytes.map_or(UNKNOWN_SIZE, |value| value.min(UNKNOWN_SIZE - 1))
 }
 
 fn insertion(rows: &[EntryId], entries: &[Entry], names: &[u8], id: EntryId, sort: Sort) -> usize {
@@ -156,5 +164,59 @@ fn move_row(
         let after = from + insertion(&rows[from + 1..], entries, names, id, sort);
         rows[from..=after].rotate_left(1);
         after
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Kind;
+
+    fn reloading() -> (Entries, EntryId, EntryId) {
+        let mut previous = Entries::default();
+        let id = previous.push("Books".as_ref(), Kind::Directory).unwrap();
+        previous.set_directory_size(id, Some(50));
+
+        let mut entries = Entries::default();
+        let books = entries.push("Books".as_ref(), Kind::Directory).unwrap();
+        let music = entries.push("Music".as_ref(), Kind::Directory).unwrap();
+        entries.inherit_directory_sizes(&previous);
+        entries.set_directory_size(music, Some(80));
+        entries.view(
+            Sort {
+                column: Column::Size,
+                ..Sort::default()
+            },
+            false,
+            "",
+        );
+        assert_eq!(entries.size(books), Some(50));
+        assert_eq!(entries.visible(), &[books, music]);
+
+        (entries, books, music)
+    }
+
+    #[test]
+    fn failed_rescan_blanks_inherited_size_without_moving_settled_rows() {
+        let (mut entries, books, music) = reloading();
+        entries.set_directory_size_in_place(books, None);
+        assert_eq!(entries.size(books), None);
+        assert_eq!(entries.visible(), &[books, music]);
+        assert!(!entries.needs_directory_size(books));
+    }
+
+    #[test]
+    fn live_sort_moves_failed_rescan_to_unknown_sizes_and_allows_refresh() {
+        let (mut entries, books, music) = reloading();
+        let movement = entries.set_directory_size(books, None);
+        assert_eq!(entries.size(books), None);
+        assert_eq!(movement, Some((0, 1)));
+        assert_eq!(entries.visible(), &[music, books]);
+        assert!(!entries.needs_directory_size(books));
+
+        entries.reset_directory_size(books);
+        entries.set_directory_size(books, Some(25));
+        assert_eq!(entries.size(books), Some(25));
+        assert_eq!(entries.visible(), &[books, music]);
     }
 }
