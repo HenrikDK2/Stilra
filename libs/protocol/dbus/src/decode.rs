@@ -19,6 +19,7 @@ pub(crate) struct Reader<'bytes> {
     pub little: bool,
     /// Array elements still allowed in this message; see `MAX_DECODED_ITEMS`.
     pub items: usize,
+    pub packed_bytes: bool,
 }
 
 impl Reader<'_> {
@@ -156,6 +157,14 @@ impl Reader<'_> {
 
         if length > MAX_ARRAY_SIZE || end > self.bytes.len() {
             return Err(invalid());
+        }
+
+        if self.packed_bytes && *element_type == Type::Basic(code::BYTE) {
+            if length != 0 && depth > MAX_VALUE_DEPTH {
+                return Err(invalid());
+            }
+            self.items = self.items.checked_sub(length).ok_or_else(invalid)?;
+            return Ok(Value::Bytes(self.take(length)?.to_vec()));
         }
 
         let full = self.bytes;

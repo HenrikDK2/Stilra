@@ -44,6 +44,7 @@ fn decoder_survives_damaged_messages() {
 
     robustness("dbus", &[&call, &signal], |bytes| {
         let _ = Message::decode(bytes);
+        let _ = Message::decode_packed(bytes);
     });
 }
 
@@ -148,6 +149,7 @@ fn packed_bytes_match_array_encoding_and_decode_as_an_array() {
         message.body[1] = Value::Variant(Box::new(Value::Bytes(bytes)));
         let frame = message.encode().unwrap();
         assert_eq!(frame, expected);
+        assert_eq!(Message::decode_packed(&frame).unwrap().body, message.body);
         assert_eq!(Message::decode(&frame).unwrap().body, body);
     }
 }
@@ -167,4 +169,20 @@ fn packed_bytes_obey_array_size_and_element_depth_limits() {
         message.body = vec![value];
         assert_eq!(message.encode().is_ok(), empty);
     }
+}
+
+#[test]
+fn packed_decode_checks_byte_lengths_and_shared_item_budget() {
+    let mut frame = byte_array_frame(3);
+    let at = frame.len() - 7;
+    frame[at..at + 4].copy_from_slice(&4u32.to_le_bytes());
+    assert!(Message::decode_packed(&frame).is_err());
+    assert!(Message::decode_packed(&byte_array_frame((2 << 20) + 1)).is_err());
+
+    let mut message = sample();
+    message.body = vec![Value::Bytes(vec![7; 2 << 20]), Value::Bytes(vec![])];
+    let frame = message.encode().unwrap();
+    assert_eq!(Message::decode_packed(&frame).unwrap().body, message.body);
+    message.body.push(Value::Bytes(vec![1]));
+    assert!(Message::decode_packed(&message.encode().unwrap()).is_err());
 }

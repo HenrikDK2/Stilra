@@ -163,7 +163,7 @@ impl Type {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Byte(u8),
-    /// Compact outbound `ay`. Decoding still returns an array of byte values.
+    /// Compact `ay`. The default decoder returns an array of byte values.
     Bytes(Vec<u8>),
     Bool(bool),
     I16(i16),

@@ -205,10 +205,19 @@ impl Message {
 
     /// Decode exactly one complete message in either byte order.
     pub fn decode(bytes: &[u8]) -> Result<Self> {
-        Self::decode_with_fds(bytes, Vec::new())
+        Self::decode_with_fds(bytes, Vec::new(), false)
     }
 
-    pub(crate) fn decode_with_fds(bytes: &[u8], fds: Vec<OwnedFd>) -> Result<Self> {
+    /// Like [Self::decode], returning [Value::Bytes] for body byte arrays.
+    pub fn decode_packed(bytes: &[u8]) -> Result<Self> {
+        Self::decode_with_fds(bytes, Vec::new(), true)
+    }
+
+    pub(crate) fn decode_with_fds(
+        bytes: &[u8],
+        fds: Vec<OwnedFd>,
+        packed_bytes: bool,
+    ) -> Result<Self> {
         let layout = frame(bytes)?;
 
         if layout.total_size != bytes.len() {
@@ -224,6 +233,7 @@ impl Message {
             pos: SERIAL_OFFSET,
             little: bytes[0] == LITTLE_ENDIAN,
             items: MAX_DECODED_ITEMS,
+            packed_bytes: false,
         };
 
         message.serial = reader.word(4)? as u32;
@@ -238,6 +248,7 @@ impl Message {
 
         message.fds = fds.into_iter().map(Arc::new).collect();
         reader.bytes = bytes;
+        reader.packed_bytes = packed_bytes;
         reader.align(HEADER_ALIGNMENT)?;
         debug_assert_eq!(reader.pos, layout.body_start);
 
@@ -297,6 +308,7 @@ pub(crate) fn frame(bytes: &[u8]) -> Result<Frame> {
         pos: BODY_LENGTH_OFFSET,
         little: bytes[0] == LITTLE_ENDIAN,
         items: MAX_DECODED_ITEMS,
+        packed_bytes: false,
     };
 
     let body_size = reader.word(4)? as usize;

@@ -99,7 +99,7 @@ impl Service {
     fn public_ready(&mut self) -> io::Result<()> {
         self.bus.flush()?;
 
-        for message in self.bus.poll_read()? {
+        for message in self.bus.poll_read_packed()? {
             let was_dnd = self.server.history().dnd();
             let changes = self.server.dispatch(&mut self.bus, &message)?;
 

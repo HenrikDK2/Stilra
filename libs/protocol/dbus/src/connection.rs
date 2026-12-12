@@ -254,7 +254,7 @@ impl Connection {
     }
 
     /// Parse buffered input: first the SASL reply, then complete messages.
-    fn consume(&mut self, messages: &mut Vec<Message>) -> Result<()> {
+    fn consume(&mut self, messages: &mut Vec<Message>, packed_bytes: bool) -> Result<()> {
         if self.authentication != Authentication::Complete && !self.consume_auth_reply()? {
             return Ok(());
         }
@@ -272,6 +272,7 @@ impl Connection {
             messages.push(Message::decode_with_fds(
                 &bytes[..message_size],
                 std::mem::take(&mut self.input_fds),
+                packed_bytes,
             )?);
             consumed += message_size
         }
@@ -337,6 +338,15 @@ impl Connection {
 
     /// Drain readable frames. Discard the connection after an error.
     pub fn poll_read(&mut self) -> Result<Vec<Message>> {
+        self.read_messages(false)
+    }
+
+    /// Like [Self::poll_read], returning [Value::Bytes] for body byte arrays.
+    pub fn poll_read_packed(&mut self) -> Result<Vec<Message>> {
+        self.read_messages(true)
+    }
+
+    fn read_messages(&mut self, packed_bytes: bool) -> Result<Vec<Message>> {
         let mut messages = Vec::new();
         let mut chunk = [0; READ_CHUNK_SIZE];
 
@@ -346,7 +356,7 @@ impl Connection {
                 Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
                 Ok(received) => {
                     self.input.extend_from_slice(&chunk[..received]);
-                    self.consume(&mut messages)?
+                    self.consume(&mut messages, packed_bytes)?
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,

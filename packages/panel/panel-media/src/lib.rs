@@ -188,7 +188,7 @@ impl Media {
         let bus = self.bus.as_mut().unwrap();
         bus.flush()?;
 
-        for mut message in bus.poll_read()? {
+        for mut message in bus.poll_read_packed()? {
             if let Some(history) = &mut self.history
                 && history.dispatch(bus, &message)?
             {

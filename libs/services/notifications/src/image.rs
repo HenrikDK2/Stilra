@@ -95,7 +95,7 @@ impl Image {
             Value::Bool(alpha),
             Value::I32(BITS_PER_SAMPLE),
             Value::I32(channels),
-            Value::Array(Type::Basic('y'), bytes),
+            data,
         ] = fields.as_slice()
         else {
             return None;
@@ -113,11 +113,16 @@ impl Image {
             .checked_mul(*height as usize - 1)?
             .checked_add(row_len)?;
 
+        let length = match data {
+            Value::Bytes(bytes) => bytes.len(),
+            Value::Array(Type::Basic('y'), bytes) => bytes.len(),
+            _ => return None,
+        };
+
         if stride < row_len
-            || needed_len > bytes.len()
-            || bytes.len() > MAX_IMAGE_BYTES
-            || (bytes.len() != needed_len
-                && Some(bytes.len()) != stride.checked_mul(*height as usize))
+            || needed_len > length
+            || length > MAX_IMAGE_BYTES
+            || (length != needed_len && Some(length) != stride.checked_mul(*height as usize))
         {
             return None;
         }
@@ -128,17 +133,28 @@ impl Image {
         let channels = expected_channels as usize;
         let mut pixels = Vec::with_capacity(out_width * out_height * channels);
 
+        let mut append_pixel = |offset| {
+            let range = offset..offset + channels;
+            match data {
+                Value::Bytes(bytes) => pixels.extend_from_slice(&bytes[range]),
+                Value::Array(_, bytes) => {
+                    for value in &bytes[range] {
+                        let Value::Byte(byte) = value else {
+                            return None;
+                        };
+                        pixels.push(*byte);
+                    }
+                }
+                _ => return None,
+            }
+            Some(())
+        };
+
         for y in 0..out_height {
             for x in 0..out_width {
                 let offset = y * *height as usize / out_height * stride
                     + x * *width as usize / out_width * channels;
-                for value in &bytes[offset..offset + channels] {
-                    let Value::Byte(byte) = value else {
-                        return None;
-                    };
-
-                    pixels.push(*byte);
-                }
+                append_pixel(offset)?;
             }
         }
 
@@ -230,5 +246,40 @@ impl Image {
             pixels,
             paint_pixels: OnceCell::new(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use stilra_dbus::Message;
+
+    #[test]
+    fn padded_image_matches_in_both_decoders_and_rejects_truncation() {
+        let mut message = Message::signal("/a", "org.example.I", "Changed", vec![]);
+        message.serial = 1;
+        for length in [6, 7, 8, 9] {
+            message.body = vec![Value::Struct(vec![
+                Value::I32(1),
+                Value::I32(2),
+                Value::I32(4),
+                Value::Bool(false),
+                Value::I32(8),
+                Value::I32(3),
+                Value::Bytes((0..length).collect()),
+            ])];
+            let wire = message.encode().unwrap();
+            for decode in [Message::decode, Message::decode_packed] {
+                let body = decode(&wire).unwrap().body;
+                let image = Image::parse(&body[0]);
+                if matches!(length, 7 | 8) {
+                    let image = image.unwrap();
+                    assert_eq!(image.pixels, [0, 1, 2, 4, 5, 6]);
+                    image.paint(|_, pixels| assert_eq!(pixels, [0xff000102, 0xff040506]));
+                } else {
+                    assert!(image.is_none());
+                }
+            }
+        }
     }
 }
