@@ -1,6 +1,6 @@
 //! Fast bilinear path for untransformed 8-bit buffers: per-column taps are
-//! computed once per area, and vertical enlargement reuses horizontally
-//! filtered rows.
+//! computed once per area. Tiled filtering reuses horizontal weights and
+//! any source rows shared between adjacent output rows.
 
 use super::resample::{Area, Source};
 use super::surface::Placement;
@@ -12,8 +12,9 @@ const WEIGHT_ONE: u32 = 1 << WEIGHT_BITS;
 /// The even bytes stay in the low word; the odd bytes move to the high word.
 const EVEN: u32 = 0x00ff_00ff;
 const ODD: u32 = 0xff00_ff00;
-/// Limit the scratch footprint while writing contiguous runs of destination rows.
-const TILE_COLUMNS: usize = 1024;
+/// Each horizontal filter block generates four pixels (16 bytes).
+const BLOCK_PIXELS: usize = 4;
+const BLOCK_BYTES: usize = BLOCK_PIXELS * 4;
 
 /// One destination column or row: the first source index and the weight of
 /// the next one.
@@ -105,11 +106,31 @@ pub(super) fn normal(
     let column_taps = taps(columns.clone(), target_w, crop_x, crop_w, source.width);
     let row_taps = taps(rows.clone(), target_h, crop_y, crop_h, source.height);
 
-    if target_h > crop_h && columns.len() >= 64 && rows.len() >= 8 {
+    // Two output pixels can share a four-pixel source span up to 2:1.
+    // Enlargement also benefits from row reuse on the scalar fallback.
+    let enlarge = target_h > crop_h;
+    let tiled = if enlarge {
+        columns.len() >= 64
+    } else {
+        columns.len() >= 32
+            && crop_w <= target_w.saturating_mul(2)
+            && std::is_x86_feature_detected!("avx2")
+    };
+
+    if tiled && rows.len() >= 8 {
         let stride = target_w as usize * 4;
         let offset = rows.start as usize * stride + columns.start as usize * 4;
         let end = offset + (rows.len() - 1) * stride + columns.len() * 4;
-        enlarge_rows(
+        // A wide tile keeps a full scaled window in one pass. Keep setup
+        // small for narrow damage and the original tile for enlargement.
+        let filter = if !enlarge && columns.len() > 1024 && rows.len() >= 64 {
+            filter_rows::<768>
+        } else if !enlarge && columns.len() <= 128 {
+            filter_rows::<32>
+        } else {
+            filter_rows::<256>
+        };
+        filter(
             pixels,
             source_stride,
             &mut target[offset..end],
@@ -145,7 +166,7 @@ pub(super) fn normal(
     true
 }
 
-fn enlarge_rows(
+fn filter_rows<const BLOCKS: usize>(
     source: &[[u8; 4]],
     source_stride: usize,
     target: &mut [u8],
@@ -153,14 +174,14 @@ fn enlarge_rows(
     columns: &[Tap],
     rows: &[Tap],
 ) {
-    let mut filtered = [[0; TILE_COLUMNS * 4]; 2];
+    let mut filtered = [[[0; BLOCK_BYTES]; BLOCKS]; 2];
 
-    for (tile, taps) in columns.chunks(TILE_COLUMNS).enumerate() {
+    for (tile, taps) in columns.chunks(BLOCKS * BLOCK_PIXELS).enumerate() {
         let mut cached = [usize::MAX; 2];
-        let left = tile * TILE_COLUMNS * 4;
+        let left = tile * BLOCKS * BLOCK_BYTES;
         let bytes = taps.len() * 4;
         let (groups, tail) = taps.as_chunks::<4>();
-        let filter = HorizontalFilter::<{ TILE_COLUMNS / 4 }>::new(
+        let filter = HorizontalFilter::<BLOCKS>::new(
             source_stride,
             groups
                 .iter()
@@ -175,7 +196,9 @@ fn enlarge_rows(
                 if cached[slot] != index {
                     let start = index * source_stride;
                     let input = &source[start..start + source_stride];
-                    let output = filtered[slot][..bytes].as_chunks_mut::<4>().0;
+                    let output = filtered[slot].as_flattened_mut()[..bytes]
+                        .as_chunks_mut::<4>()
+                        .0;
                     let (output_groups, output_tail) = output.as_chunks_mut::<4>();
 
                     if filter
@@ -191,8 +214,8 @@ fn enlarge_rows(
                 }
             }
 
-            let upper = &filtered[row.index % 2][..bytes];
-            let lower = &filtered[row.next % 2][..bytes];
+            let upper = &filtered[row.index % 2].as_flattened()[..bytes];
+            let lower = &filtered[row.next % 2].as_flattened()[..bytes];
             let out = &mut out[left..left + bytes];
 
             if row.index == row.next {
