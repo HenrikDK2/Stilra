@@ -94,7 +94,7 @@ fn user_dirs_entry(variable: &str) -> Option<PathBuf> {
     parse_user_dir(&text, &home, variable)
 }
 
-/// Reads one absolute or home-relative assignment from an XDG user-dirs file.
+/// Reads the last valid absolute or home-relative assignment from an XDG user-dirs file.
 ///
 /// ```text
 /// use std::path::Path;
@@ -103,14 +103,14 @@ fn user_dirs_entry(variable: &str) -> Option<PathBuf> {
 /// assert_eq!(dir.unwrap(), Path::new("/home/sam/My Downloads"));
 /// ```
 pub fn parse_user_dir(text: &str, home: &Path, variable: &str) -> Option<PathBuf> {
-    text.lines().find_map(|line| {
+    text.lines().rev().find_map(|line| {
         let (key, value) = line.split_once('=')?;
 
         if key.trim() != variable {
             return None;
         }
 
-        let value = value.trim().trim_matches('"');
+        let value = user_dir_value(value.trim())?;
 
         if value == "$HOME" {
             return Some(home.to_owned());
@@ -124,6 +124,30 @@ pub fn parse_user_dir(text: &str, home: &Path, variable: &str) -> Option<PathBuf
             .starts_with('/')
             .then(|| PathBuf::from(unescape_user_dir(value)))
     })
+}
+
+/// A quoted assignment ends at the first unescaped quote. A comment
+/// may follow it. Keep accepting plain paths from older configurations.
+fn user_dir_value(value: &str) -> Option<&str> {
+    let Some(quoted) = value.strip_prefix('"') else {
+        return Some(value);
+    };
+    let mut chars = quoted.char_indices();
+
+    while let Some((index, character)) = chars.next() {
+        match character {
+            '\\' => {
+                chars.next()?;
+            }
+            '"' => {
+                let tail = chars.as_str().trim_start();
+                return (tail.is_empty() || tail.starts_with('#')).then_some(&quoted[..index]);
+            }
+            _ => {}
+        }
+    }
+
+    None
 }
 
 fn unescape_user_dir(value: &str) -> String {

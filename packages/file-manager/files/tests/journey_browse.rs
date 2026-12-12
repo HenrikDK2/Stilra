@@ -138,4 +138,55 @@ fn browse() {
     });
 }
 
-stilra_journey::catalog!(BROWSE);
+const USER_DIRS: Meta = Meta {
+    name: "configured_user_folders",
+    risk: "Escaped names disappear from Places or the location bar opens an outdated XDG folder",
+    doc: "docs/behavior/behavior-files.md#navigation-and-devices",
+    paths: &[
+        "libs/platform/os/src/xdg.rs",
+        "packages/file-manager/files-ops/src/places.rs",
+    ],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "",
+};
+
+#[test]
+fn configured_user_folders() {
+    stilra_journey::run(&USER_DIRS, Options::default(), |journey: &mut Journey| {
+        let home = journey.home();
+        let desktop = home.join(r#"Desk #1 "Work""#);
+        let downloads = home.join("Receipts");
+        std::fs::create_dir(&desktop).expect("desktop");
+        std::fs::create_dir(&downloads).expect("downloads");
+        std::fs::write(desktop.join("photo.png"), solid_png(0xeb15a1)).expect("image");
+        std::fs::write(
+            xdg("XDG_CONFIG_HOME").join("user-dirs.dirs"),
+            r#"XDG_DESKTOP_DIR="$HOME/Desk #1 \"Work\""
+XDG_DOWNLOAD_DIR="$HOME/"
+XDG_DOWNLOAD_DIR="$HOME/Receipts" # updated
+XDG_DOWNLOAD_DIR="relative"
+"#,
+        )
+        .expect("user directories");
+        let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
+        files_a::listed_dir(journey, app, &home);
+        settled(journey);
+
+        // Desktop follows Home in Places.
+        files_a::click(journey, 100, 140);
+        journey.until_frame("photo from the configured desktop", |frame| {
+            shows_thumbnail(frame, FIRST_ROW)
+        });
+        journey.shot("desktop-place");
+
+        journey.key("Ctrl+l");
+        journey.key("Ctrl+a");
+        journey.key("Shift+4");
+        journey.text("XDG_DOWNLOAD_DIR");
+        journey.key("Return");
+        files_a::listed(journey, app, &downloads, 0);
+    });
+}
+
+stilra_journey::catalog!(BROWSE, USER_DIRS);
