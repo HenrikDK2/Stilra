@@ -32,12 +32,13 @@ impl Rail {
 
     /// The lowest y the apps may reach: above the LIVE chip when shown, else the status group.
     pub(crate) fn dock_limit(&self) -> i32 {
-        let live = self.widgets.iter().find_map(|widget| match widget.kind {
-            Kind::Live(count) if count > 0 => Some(widget.rect.y),
-            _ => None,
-        });
+        let widget = &self.widgets[self.live_index()];
+        let limit = match widget.kind {
+            Kind::Live(count) if count > 0 => widget.rect.y,
+            _ => self.tray_top,
+        };
 
-        live.unwrap_or(self.tray_top) - GAP
+        limit - GAP
     }
 
     fn set_overflow(&mut self, index: usize, overflow: bool) -> bool {

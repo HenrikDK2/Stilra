@@ -87,7 +87,9 @@ impl Rail {
         desktop: &crate::desktop::Desktop,
         status: &impl Status,
     ) -> Self {
-        let mut widgets = Vec::new();
+        // The fixed tail contains the tray, LIVE chip, status slots and clock.
+        let tail = crate::tray::SLOTS + 1 + status::SLOTS + 1;
+        let mut widgets = Vec::with_capacity(plan.numbers.len() + plan.apps.len() + tail);
         // Every control keeps its design size; on short outputs `fit_dock` hides the app
         // tiles that would reach the status group.
         let rect = Rect::new;

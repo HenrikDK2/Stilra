@@ -13,17 +13,14 @@ const HEIGHT: i32 = 44;
 const GAP: i32 = 8;
 
 impl Rail {
-    fn live_index(&self) -> Option<usize> {
-        self.widgets
-            .iter()
-            .position(|widget| matches!(widget.kind, Kind::Live(_)))
+    /// Rail::new reserves one LIVE slot immediately after the tray, even when hidden.
+    pub(crate) fn live_index(&self) -> usize {
+        self.tray_start() + crate::tray::SLOTS
     }
 
     /// Moves the chip above the status group. True when a visible chip moved.
     pub fn reposition_live(&mut self) -> bool {
-        let Some(index) = self.live_index() else {
-            return false;
-        };
+        let index = self.live_index();
 
         let rect = Rect::new(9, self.tray_top - GAP - HEIGHT, WIDTH, HEIGHT);
         let widget = &mut self.widgets[index];
@@ -35,9 +32,7 @@ impl Rail {
 
     /// Shows `count` sessions (0 hides the chip). True when painting must change.
     pub fn set_live(&mut self, count: u16, open: bool) -> bool {
-        let Some(index) = self.live_index() else {
-            return false;
-        };
+        let index = self.live_index();
 
         let moved = self.reposition_live();
 

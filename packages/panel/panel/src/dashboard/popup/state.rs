@@ -83,17 +83,11 @@ impl Screen {
                 .and_then(|index| rail.widgets.get(index)),
             // Status detail cards open inside the dashboard.
             Detail::Status(_) => None,
-            Detail::Calendar => rail
-                .widgets
-                .iter()
-                .find(|widget| matches!(widget.kind, crate::widgets::Kind::Clock)),
+            Detail::Calendar => rail.widgets.last(),
             Detail::AppTip(index) | Detail::AppMenu(index) | Detail::Previews(index) => {
                 rail.widgets.get(index)
             }
-            Detail::Live => rail
-                .widgets
-                .iter()
-                .find(|widget| matches!(widget.kind, crate::widgets::Kind::Live(_))),
+            Detail::Live => rail.widgets.get(rail.live_index()),
         }?;
 
         Some(Rect::new(
