@@ -53,6 +53,7 @@ Include nested/shared components; cite rule names in reviews. Before edits/revie
 - **Status readings**: distinguish value/capability/activity; consistent compact/expanded readings; estimates only from service.
 
 ### Scroll behavior
+- **Text at scroll boundaries** — Keep headings and labels fully readable with padding clear of pinned controls. Reject clipped glyphs in settled views. Inspect both viewport edges after wheel scrolling, Home, End, Page Up/Down, focus changes and resizing at 1×, 1.15× and 2×. Include a regression check for any clipping found.
 
 - **Scroll feel**: stilra_ui::scroll::Scroller + stilra_app::ScrollFeed; eased accelerating wheel, 1:1 touchpad+fling, hard clamp, keyboard/reveal glide, reduced motion jumps, no idle frames. No local scroll math: integer offset ScrollDriver, fixed rows ScrollWindow, menus Menu::set_frame + scroll_tick. Clip viewport; frames only during animation (SCROLL_FRAME_NS or Motion::keep).
 
