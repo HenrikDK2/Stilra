@@ -46,6 +46,7 @@ fn status_with(count: usize) -> TestStatus {
     for slot in 0..count.min(icons.len()) {
         indicators[slot] = indicator(icons[slot]);
     }
+
     indicators[9] = indicator(IconKind::ChevronRight);
 
     TestStatus { indicators }
@@ -101,6 +102,7 @@ fn single_column_places_status_centered_above_chevron() {
 
     let rects = visible_status_rects(&rail);
     assert_eq!(rects.len(), 5);
+
     for (row, rect) in rects.iter().enumerate() {
         assert_eq!(
             *rect,
@@ -237,8 +239,14 @@ fn status_over_capacity_hides_tray_until_space_returns() {
         .expect("capacity change damages both layouts");
     assert!(damage.contains(22, 92) && damage.contains(22, 120));
     assert_eq!(rail.tray_top, 108);
-    assert_eq!(rail.widgets[tray_start].rect, Rect::new(10, 108, CELL, CELL));
-    assert_eq!(rail.widgets[chevron - 3].rect, Rect::new(38, 108, CELL, CELL));
+    assert_eq!(
+        rail.widgets[tray_start].rect,
+        Rect::new(10, 108, CELL, CELL)
+    );
+    assert_eq!(
+        rail.widgets[chevron - 3].rect,
+        Rect::new(38, 108, CELL, CELL)
+    );
     assert_eq!(rail.hit(22, 120), Some(tray_start));
     assert_eq!(rail.hit(50, 120), Some(chevron - 3));
     assert_eq!(rail.hit(35, 120), None);
@@ -268,6 +276,7 @@ fn short_rail_overflows_dock_above_unified_grid() {
             },
         ],
     };
+
     let mut rail = Rail::new(410, plan, &desktop, &status);
     let dock_start = rail.dock_start();
     let first = rail.widgets[dock_start].rect.center();
