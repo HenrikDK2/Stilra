@@ -201,7 +201,7 @@ impl Services {
 
                 self.media.audio_command(AudioCommand::Volume(volume_raw(
                     percent as u16,
-                    VolumeRounding::Down,
+                    VolumeRounding::Up,
                 )))
             }
             Control::Microphone => {

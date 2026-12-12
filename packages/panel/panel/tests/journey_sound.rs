@@ -6,7 +6,7 @@ use stilra_fakes::pulse_answer::Event;
 use stilra_fakes::pulse_state::Mic;
 use stilra_journey::frame::{self, Rect};
 use stilra_journey::panel::{Events, click, panel_control, pulse_socket};
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Journey, Meta, Options, Pixels};
+use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options, Pixels};
 
 const PANEL_SOUND: Meta = Meta {
     name: "panel_sound",
@@ -61,6 +61,20 @@ fn panel_sound() {
                 .count()
                 > 15
         });
+
+        // Opposite wheel steps should return to the original 50% volume.
+        journey.input(Input::PointerTo {
+            x: f64::from(SPEAKER.0),
+            y: f64::from(SPEAKER.1),
+        });
+        journey.frames(2);
+        for (notches, percent) in [(1, 55), (-1, 50)] {
+            journey.input(Input::Wheel { notches });
+            let Event::Volume(raw) = events.until(journey, "speaker wheel step", |_| true) else {
+                panic!("wheel did not adjust output volume");
+            };
+            assert_eq!(raw * 100 / 65_536, percent, "displayed volume after wheel");
+        }
 
         // The Sound icon opens the full Devices card; the output slider writes the volume.
         click(journey, SPEAKER, BUTTON_LEFT);
