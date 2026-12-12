@@ -135,6 +135,7 @@ pub(crate) use seat::input_lock;
 pub(crate) use seat::input_method;
 pub(crate) use seat::pointer_gestures;
 pub(crate) use seat::tablet;
+pub(crate) use seat::virtual_input::{Refresh as VirtualRefresh, VirtualInput};
 pub(crate) use selection::dnd;
 pub(crate) use selection::dnd_grab;
 pub(crate) use session::security_context;

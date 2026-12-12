@@ -123,6 +123,31 @@ mod virtual_input {
     delegate_noop!(Probe: ignore Lock);
 
     #[test]
+    fn revocation_releases_held_virtual_buttons_and_modifiers() {
+        use wayland_client::protocol::wl_pointer::ButtonState;
+        let mut seat = TestSeat::new("virtual-input");
+        let q = &seat.queue.handle();
+        let keyboard =
+            seat.bind::<KeyboardManager>()
+                .create_virtual_keyboard(&seat.bind::<WlSeat>(), q, ());
+        let pointer = seat
+            .bind::<PointerManager>()
+            .create_virtual_pointer(None, q, ());
+        keyboard.key(1, 42, 1);
+        keyboard.modifiers(1, 0, 0, 0);
+        pointer.button(1, 272, ButtonState::Pressed);
+        seat.pump();
+        assert!(seat.state.seat.pressed[42]);
+        assert_eq!(seat.state.seat.pointer_focus.buttons_held, 1);
+        seat.state.idle.input_seen = false;
+        seat.configure("");
+        assert!(!seat.state.seat.pressed[42]);
+        assert_eq!(seat.state.seat.mods[0], 0);
+        assert_eq!(seat.state.seat.pointer_focus.buttons_held, 0);
+        assert!(!seat.state.idle.input_seen);
+    }
+
+    #[test]
     fn virtual_input_defaults_to_hidden_and_rechecks_held_objects() {
         let ordinary = TestSeat::new("");
         assert!(

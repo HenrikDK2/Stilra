@@ -136,6 +136,7 @@ impl State {
         self.model.configure_tile_slots(&apps);
         self.policy.configure(&screenshare, &apps);
         self.recheck_input_method();
+        self.refresh_virtual_input(crate::handlers::VirtualRefresh::Policy);
         self.clipboard_cleanup(true);
         self.configure_share(screenshare.settings);
         self.apps = apps;

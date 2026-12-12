@@ -21,6 +21,7 @@ requests!(
     |s, pointer, req, _ud, _init| {
         use zwlr_virtual_pointer_v1::Request::*;
         if !access::can_inject(s, pointer) {
+            s.refresh_virtual_input(VirtualRefresh::Policy);
             return;
         }
         s.serial = s.serial.wrapping_add(1);
@@ -55,7 +56,7 @@ requests!(
                 time,
                 button,
                 state: WEnum::Value(value),
-            } => s.pointer_button(time, button, value),
+            } => s.virtual_button(pointer, time, button, value),
             Axis {
                 time,
                 axis: WEnum::Value(axis),

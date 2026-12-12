@@ -7,6 +7,7 @@ impl State {
         self.color_protocol.cleanup();
         self.forget_dead_consents();
         self.clipboard_cleanup(false);
+        self.refresh_virtual_input(crate::handlers::VirtualRefresh::Disconnected);
         self.cursor_cleanup();
         self.activation_cleanup();
         self.foreign_links.prune();

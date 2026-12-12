@@ -214,6 +214,9 @@ impl State {
             object.finished();
             return;
         }
+        if !was_locked {
+            self.refresh_virtual_input(crate::handlers::VirtualRefresh::Lock);
+        }
         self.session_lock.locked = true;
         self.session_lock.owner = Some(object.clone());
         self.trace.push(Event::Number("lock-client", 1));
