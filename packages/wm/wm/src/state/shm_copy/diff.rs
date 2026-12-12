@@ -140,6 +140,7 @@ pub(crate) fn diff(
     epoch: u32,
 ) -> Option<RowDiff> {
     let (width, rows) = (rect.w as usize * 4, rect.h as usize);
+    let mut sample = crate::profile::pixels::Rows::begin(map, width, stride, rows, 1);
     let mut hashes = Vec::with_capacity(rows);
 
     // One pass over the pool pages in place: no kernel copy into scratch first.
@@ -186,6 +187,12 @@ pub(crate) fn diff(
     }
 
     bands.extend(open.map(|(start, end)| band(rect, start, end)));
+
+    if let Some(sample) = &mut sample
+        && known
+    {
+        sample.changed(count);
+    }
 
     Some(RowDiff {
         hashes,

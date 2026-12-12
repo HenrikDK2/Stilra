@@ -193,6 +193,11 @@ impl Mapping {
         self.uncached.load(Relaxed)
     }
 
+    /// Non-consuming observation of the sweep flag. A recent read does not prove residency.
+    pub fn recently_read(&self) -> bool {
+        self.read.load(Relaxed)
+    }
+
     /// Whether the mapping was read since the last call or full discard.
     pub fn take_read(&self) -> bool {
         self.read.swap(false, Relaxed)

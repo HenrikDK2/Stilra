@@ -1,4 +1,5 @@
 //! Aggregate retained observations as the merge streams them, without another event list.
+mod pixels;
 use crate::json::{Dict, Value};
 use crate::{obj, trace};
 use std::collections::BTreeMap;
@@ -44,6 +45,8 @@ impl Costs {
         let args = &event["args"];
         let arg = |key: &str| args[key].i();
         match name {
+            "shm-rows" => self.rows(event),
+            "scale-path" => self.scaling(event),
             "surface-scene" if arg("arg3") > 0 => {
                 self.add(
                     event,
@@ -138,7 +141,15 @@ pub fn markdown(data: &Value) -> Vec<String> {
         "## Work by path".into(),
         "Retained observations only. Missing paths are unobserved. Areas count repeated draws. Wall time includes waits. See work_costs in report.json for all paths and peak timestamps.".into(),
     ];
-    for group in ["visibility", "scene", "HDR"] {
+    for group in [
+        "visibility",
+        "scene",
+        "HDR",
+        "SHM",
+        "SHM CPU",
+        "changed",
+        "scaling",
+    ] {
         let rows = data[group].items();
         if rows.is_empty() {
             lines.push(format!("- {group} — unavailable"));
@@ -156,4 +167,19 @@ pub fn markdown(data: &Value) -> Vec<String> {
         }
     }
     lines
+}
+
+#[test]
+fn separates_row_pitch_and_keeps_unknown_change_counts_absent() {
+    let mut costs = Costs::default();
+    for (pitch, changed) in [(12, 0), (16, 1)] {
+        costs.observe(true, "shm-rows", &obj! {"dur" => 1.5, "args" => obj! {
+            "arg0" => (12_i64 << 32) + pitch, "arg1" => (8_i64 << 32) + changed, "arg2" => 1, "arg3" => 0
+        }});
+    }
+    let report = costs.summary();
+    assert_eq!(report["SHM"].items().len(), 2);
+    assert_eq!(report["changed"].items().len(), 1);
+    assert_eq!(report["changed"].items()[0]["total"].i(), 0);
+    assert!(report["SHM CPU"].is_null());
 }

@@ -7,6 +7,7 @@ pub(crate) mod issue;
 mod memory;
 pub(crate) mod motion;
 mod offload;
+pub(crate) mod pixels;
 mod private;
 pub(crate) use wm_session::report;
 mod retention;

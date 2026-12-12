@@ -1,0 +1,92 @@
+//! Numeric evidence for SHM and scale work. No clocks or image reads off capture.
+use crate::{scale::surface::Placement, state::Surface};
+use stilra_sys::{memory::Mapping, scheduling::thread_cpu_ns};
+use stilra_trace::profile::{self, Span};
+
+pub(crate) struct Rows {
+    span: Span,
+    rows: u64,
+    cpu: u64,
+}
+
+impl Rows {
+    pub(crate) fn begin(
+        map: &Mapping,
+        row: usize,
+        stride: usize,
+        rows: usize,
+        backend: u64,
+    ) -> Option<Self> {
+        let span = profile::span!(
+            "shm-rows",
+            [
+                (row as u64) << 32 | stride as u64,
+                (rows as u64) << 32,
+                backend | u64::from(map.recently_read()) << 8,
+                0,
+            ]
+        )?;
+        let cpu = if row.saturating_mul(rows) >= 64 * 1024 {
+            thread_cpu_ns()
+        } else {
+            0
+        };
+        Some(Self {
+            span,
+            rows: rows as u64,
+            cpu,
+        })
+    }
+
+    pub(crate) fn changed(&mut self, count: usize) {
+        self.span.set_arg(1, self.rows << 32 | (count as u64 + 1));
+    }
+}
+
+impl Drop for Rows {
+    fn drop(&mut self) {
+        if self.cpu != 0
+            && let Some(delta) = thread_cpu_ns().checked_sub(self.cpu)
+        {
+            self.span.set_arg(3, delta + 1);
+        }
+    }
+}
+
+pub(crate) fn scaling(
+    surface: &Surface,
+    placement: Placement,
+    route: u64,
+    size: (i32, i32),
+) -> Option<Span> {
+    profile::span!("scale-path", {
+        use wayland_server::Resource;
+        let size = if route == 3 {
+            surface
+                .dma
+                .current
+                .as_ref()
+                .and_then(|b| b.data::<crate::handlers::linux_dmabuf::Image>())
+                .map_or((0, 0), |image| (image.width, image.height))
+        } else {
+            size
+        };
+        let pair = |(w, h): (i32, i32)| (w as u64) << 16 | h as u64;
+        let (x, y, w, h) = placement.crop;
+        let flags = route
+            | u64::from(placement.transform.0) << 4
+            | u64::from(surface.alpha) << 8
+            | u64::from(surface.ten_bit) << 9;
+        let damage = surface
+            .damage
+            .iter()
+            .map(|r| (r.w.max(0) as u64) * (r.h.max(0) as u64))
+            .sum::<u64>();
+        [
+            surface.id.into(),
+            pair(size) << 32 | pair(placement.physical),
+            pair((x, y)) << 32 | pair((w, h)),
+            flags << 48 | damage.min((1 << 48) - 1),
+        ]
+    })
+}

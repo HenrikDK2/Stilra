@@ -156,6 +156,12 @@ impl Surface {
                 };
 
                 let placement = self.scaling.placement.as_ref().unwrap();
+                let _scale = crate::profile::pixels::scaling(
+                    self,
+                    *placement,
+                    4,
+                    (native.width, native.height),
+                );
                 let (width, height) = placement.physical;
                 let mut pixels = PixelStorage::new(width as usize * height as usize * 4);
                 resample(&source, placement, &mut pixels, (0, 0, width, height));

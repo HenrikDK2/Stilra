@@ -16,6 +16,17 @@ pub(crate) fn copy_into(
         return false;
     }
 
+    let _rows = stilra_trace::profile::enabled().then(|| {
+        let backend = if stride == row && !map.cached_reads_refused() {
+            2
+        } else if map.sealed() {
+            3
+        } else {
+            4
+        };
+        crate::profile::pixels::Rows::begin(map, row, stride, dst.len() / row, backend)
+    });
+
     // One vector for the entire packed range. Keep the cached file read on
     // systems that support it so those pages can stay out of the WM's RSS.
     if stride == row && !map.cached_reads_refused() {

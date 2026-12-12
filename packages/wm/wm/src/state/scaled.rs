@@ -184,6 +184,12 @@ impl State {
         };
 
         if crate::gpu::dmabuf::samples_current(&self.render.gpu, surface) {
+            let _scale = crate::profile::pixels::scaling(
+                surface,
+                placement,
+                3,
+                (surface.image_w, surface.image_h),
+            );
             surface.project_sampled_damage(placement);
             return;
         }
@@ -191,10 +197,22 @@ impl State {
         if let Some(gpu) = &mut self.render.gpu
             && surface.can_sample_native(placement)
         {
+            let _scale = crate::profile::pixels::scaling(
+                surface,
+                placement,
+                2,
+                (surface.image_w, surface.image_h),
+            );
             surface.defer_resample(gpu, placement);
             return;
         }
 
+        let _scale = crate::profile::pixels::scaling(
+            surface,
+            placement,
+            1,
+            (surface.image_w, surface.image_h),
+        );
         let (width, height) = placement.physical;
         let bytes = width as usize * height as usize * 4;
         let mut physical = surface

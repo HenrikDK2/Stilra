@@ -57,6 +57,7 @@ impl Buffer {
         let src = self.offset + y * self.stride + x;
         let dst = y * stride + x;
 
+        let _rows = crate::profile::pixels::Rows::begin(&self.map, width, self.stride, rows, 5);
         let track_solid = self.alpha && !solid_rows.is_empty();
 
         if !new_image && !track_solid && width == stride && self.stride > width {
@@ -156,6 +157,9 @@ impl Buffer {
         let stride = image_width * 4;
         let batch = (scratch.len() / width).min(16);
         let rows = rect.h as usize;
+        let mut sample =
+            crate::profile::pixels::Rows::begin(&self.map, width, self.stride, rows, 6);
+        let mut changed = 0;
         let mut open: Option<(usize, usize)> = None;
 
         for first in (0..rows).step_by(batch.max(1)) {
@@ -178,6 +182,7 @@ impl Buffer {
                     continue;
                 }
 
+                changed += 1;
                 dest.copy_from_slice(row);
 
                 if self.alpha && !solid_rows.is_empty() && width == stride {
@@ -196,6 +201,9 @@ impl Buffer {
         }
 
         bands.extend(open.map(|(start, end)| band(rect, start, end)));
+        if let Some(sample) = &mut sample {
+            sample.changed(changed);
+        }
         Some(bands)
     }
 }
