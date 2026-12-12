@@ -18,7 +18,7 @@ In the files block (defaults first):
 
 ## Files archive and device settings
 - extract-here=smart|flat; compress-format=zip|tar.gz|tar.xz|tar (persist successful choice). compress-level { zip 0..9, gzip 1..9, xz 0..9 }, Normal per format (unset bsdtar defaults, e.g. 6); Fast=1, Best=9. archiver=bsdtar (command/path; Nix PATH).
-- devices { hide = /boot /efi; show-unmounted = yes }: hide by mount point/label; unmounted needs UDisks2. Use native one-setting-per-line grammar.
+- `devices` block: `hide = /boot /efi` (mount points/labels); `show-unmounted = yes` needs UDisks2.
 
 ## Files keys and custom menus
 ```
@@ -98,7 +98,7 @@ files {
 - The device label is right-aligned 14 px from the right edge (mirroring the status text's left inset), capped at 216 px with an ellipsis; the usage gauge sits a fixed gap before it and the status text yields, never negative width. Pickers draw their own footer without the device label.
 
 ## AppImage artwork
-- Type 2 AppImage artwork without execution: SquashFS (unsquashfs) or DwarFS (uruntime/sharun, dwarfsextract), both Nix PATH. Order .DirIcon (≤8 archive symlink hops, absolute = archive root, no escape) → root .desktop Icon= name in root/usr/share/pixmaps/usr/share/icons/*/*/apps PNG/SVG → any such image (themed nearest 128 px). Supports non-executable files, gzip/xz/zstd/lz4 SquashFS, padded runtimes; no type 1 ISO 9660. Honor thumbnail limits/cache; generic executable fallback.
+- Type 2 AppImage artwork without execution: SquashFS (unsquashfs) or DwarFS (uruntime/sharun, dwarfsextract), both Nix PATH. Order .DirIcon (≤8 archive symlink hops, absolute = archive root, no escape) → root .desktop `Icon=` name as PNG/SVG in root, `usr/share/pixmaps` or `usr/share/icons/*/*/apps` → any such image (themed nearest 128 px). Supports non-executable files, gzip/xz/zstd/lz4 SquashFS, padded runtimes; no type 1 ISO 9660. Honor thumbnail limits/cache; generic executable fallback.
 - Untrusted archive: child reads open fd, bounded stdout (listing 4 MiB, DwarFS tar 96 MiB, icon thumbnail byte limit; skip oversize unread), 20 s wall kill, no extraction to disk. Log once/file Info category=appimage, path, reason (missing magic, exit/stderr, absent icon, limit, timeout).
 
 ## Trace events

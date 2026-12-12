@@ -3,7 +3,7 @@
 Full HDR contract: signalling, content switching, gamut, luminance, monitor state, metadata, tuning and runtime control. Retrieve only affected sections for scoped work.
 
 ## HDR signalling and capability
-- Default (unset): automatic KMS HDR (BT.2020 PQ, 10 bpc, XR30) requires EDID HDR block, PQ static metadata type 1, BT2020RGB colorimetry, connector HDR_OUTPUT_METADATA and Colorspace BT2020_RGB, max bpc ≥10, primary XR30. Otherwise SDR: first missing item in status (`hdr-capable=no (reason)`) and log (`HDR not used (auto): reason`).
+- Default (unset): automatic KMS HDR (BT.2020 PQ, 10 bpc, XR30) requires EDID HDR block, PQ with static metadata type 1, BT2020RGB colorimetry, connector HDR_OUTPUT_METADATA and Colorspace BT2020_RGB, max bpc ≥10, primary XR30. Otherwise SDR: first missing item in status (`hdr-capable=no (reason)`) and log (`HDR not used (auto): reason`).
 - `hdr = off|no` / `--hdr off` forces SDR; `on|yes` / `--hdr on` skips only three EDID checks (warnings), not connector/bpc/format checks. `hdr = auto` is content switching. Precedence: runtime `stilra hdr on|auto|off` > named output > common output > CLI > EDID default.
 - Refused modeset: SDR, `SDR (HDR modeset rejected): reason`. Restore original HDR_OUTPUT_METADATA, Colorspace and max bpc on SDR/exit, including replans. Headless switches per output and re-describes to clients. KMS: one output, no hotplug or laptop HDR backlight control.
 
@@ -23,7 +23,7 @@ Full HDR contract: signalling, content switching, gamut, luminance, monitor stat
 - Log resolved `reference_white=N (source)`; report in hdr status, trace `output-color white= source=`, profile session.json output_color.
 
 ## HDR monitor state
-- $XDG_STATE_HOME/stilra/monitors/<identity>: EDID manufacturer/product/serial (add connector if no serial); key=value, ≤4096 bytes. Unknown key, bad value or oversize: ignore whole file, log once/process. Keys white, gamut, brightness, metadata, notes. White and gamut=native apply; brightness records panel percentage. Brightness changes write state, never config.
+- `$XDG_STATE_HOME/stilra/monitors/<identity>`: EDID manufacturer/product/serial (add connector if no serial); key=value, ≤4096 bytes. Unknown key, bad value or oversize: ignore whole file, log once/process. Keys white, gamut, brightness, metadata, notes. White and gamut=native apply; brightness records panel percentage. Brightness changes write state, never config.
 
 ## HDR metadata
 - `hdr-metadata = average` (default): EDID primaries/white (BT.2020/D65 if invalid), mastering maximum = MaxCLL = MaxFALL = EDID max frame-average luminance (else SDR white × brightness/100, min 1). Mastering minimum = config min > EDID > 0.005. Static average prevents monitor dimming from peak announcements; does not follow brightness.
