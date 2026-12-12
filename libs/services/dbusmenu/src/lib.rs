@@ -52,6 +52,9 @@ impl Row {
         };
 
         let icon_data = match properties.get("icon-data") {
+            Some(Value::Bytes(bytes)) if bytes.len() <= 256 * 1024 => {
+                stilra_icons::PixelIcon::png(bytes)
+            }
             Some(Value::Array(_, bytes)) if bytes.len() <= 256 * 1024 => {
                 let bytes: Vec<_> = bytes
                     .iter()

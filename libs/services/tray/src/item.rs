@@ -155,12 +155,7 @@ fn pixels(value: &Value) -> Option<PixelIcon> {
         return None;
     };
 
-    let [
-        Value::I32(width),
-        Value::I32(height),
-        Value::Array(_, bytes),
-    ] = fields.as_slice()
-    else {
+    let [Value::I32(width), Value::I32(height), Value::Bytes(bytes)] = fields.as_slice() else {
         return None;
     };
 
@@ -175,15 +170,32 @@ fn pixels(value: &Value) -> Option<PixelIcon> {
         .as_chunks::<4>()
         .0
         .iter()
-        .map(|argb| {
-            let byte = |index| match argb[index] {
-                Value::Byte(value) => value,
-                _ => 0,
-            };
-
-            u32::from_be_bytes([byte(0), byte(1), byte(2), byte(3)])
-        })
+        .copied()
+        .map(u32::from_be_bytes)
         .collect();
 
     PixelIcon::argb(*width as usize, *height as usize, pixels)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packed_pixmap_keeps_argb_byte_order_and_checks_length() {
+        let icon = |bytes| {
+            pixels(&Value::Struct(vec![
+                Value::I32(2),
+                Value::I32(1),
+                Value::Bytes(bytes),
+            ]))
+        };
+        let mut bytes = vec![255, 1, 2, 3, 127, 4, 5, 6];
+        assert_eq!(
+            icon(bytes.clone()),
+            PixelIcon::argb(2, 1, vec![0xff010203, 0x7f040506])
+        );
+        bytes.pop();
+        assert!(icon(bytes).is_none());
+    }
 }

@@ -133,7 +133,7 @@ impl Tray {
     pub fn dispatch(&mut self) -> io::Result<bool> {
         let mut changed = false;
 
-        for message in self.bus.poll_read()? {
+        for message in self.bus.poll_read_packed()? {
             changed |= self.handle(&message)?;
         }
 
