@@ -173,6 +173,11 @@ impl Animations {
         self.fades
             .retain(|f| !(f.id == surface.id && f.handle == handle));
 
+        // A reversal before the first color change needs no more frame ticks.
+        if shown == to {
+            return false;
+        }
+
         // Indicator fades are slower and eased at both ends than other motion.
         let focus = self.settings.focus;
         let motion = wm_core::config::Motion {
@@ -200,7 +205,6 @@ impl Animations {
                 }
 
                 if surface.border
-                    && shown != to
                     && let Some(rect) = surface.visual.map(super::Visual::visible).or(surface.rect)
                 {
                     crate::render::outline::Outline::for_surface(surface, rect)
