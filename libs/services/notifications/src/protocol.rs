@@ -84,7 +84,7 @@ impl Notifications {
         let popup = !self.dnd && !self.privacy_held;
         let resident = matches!(hints.get("resident"), Some(Value::Bool(true)));
         let keeps = resident || matches!(hints.get("value"), Some(Value::I32(0..=100)));
-        let deadline = self.expiration(*timeout, urgency, popup, keeps);
+        let (deadline, lifetime) = self.expiration(*timeout, urgency, popup, keeps);
 
         let sound = if self.policy.sound
             && popup
@@ -123,7 +123,7 @@ impl Notifications {
             seen: Seen::Unread,
             popup,
             deadline,
-            lifetime: crate::expiry::lifetime(deadline),
+            lifetime,
         };
 
         self.history.insert(previous.unwrap_or(0), item);
@@ -137,14 +137,25 @@ impl Notifications {
         call.reply(vec![Value::U32(id)])
     }
 
-    fn expiration(&self, timeout: i32, urgency: u8, popup: bool, keeps: bool) -> Option<Instant> {
+    fn expiration(
+        &self,
+        timeout: i32,
+        urgency: u8,
+        popup: bool,
+        keeps: bool,
+    ) -> (Option<Instant>, Duration) {
         let delay_ms = self.policy.delay_ms(timeout, urgency, keeps);
 
-        (delay_ms > 0).then(|| {
-            let start = if popup { self.held_since } else { None }
-                .unwrap_or_else(stilra_sys::time::instant);
-            start + Duration::from_millis(delay_ms as u64) / stilra_os::time::scale()
-        })
+        if delay_ms <= 0 {
+            return (None, Duration::ZERO);
+        }
+
+        // A held stack uses the start of the hold as its clock. New arrivals
+        // still get their full lifetime when the stack resumes.
+        let start =
+            if popup { self.held_since } else { None }.unwrap_or_else(stilra_sys::time::instant);
+        let lifetime = Duration::from_millis(delay_ms as u64) / stilra_os::time::scale();
+        (Some(start + lifetime), lifetime)
     }
 
     /// Answers one call on the notification object. Returns the reply (unless the

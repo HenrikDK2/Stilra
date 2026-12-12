@@ -18,13 +18,6 @@ pub enum Sticky {
     Never,
 }
 
-/// How long a popup with `deadline` was set to live, measured from now.
-pub(crate) fn lifetime(deadline: Option<std::time::Instant>) -> std::time::Duration {
-    deadline.map_or(std::time::Duration::ZERO, |at| {
-        at.saturating_duration_since(stilra_sys::time::instant())
-    })
-}
-
 impl Policy {
     /// Popup lifetime in milliseconds for a `Notify` timeout; 0 stays until dismissed.
     pub(crate) fn delay_ms(&self, timeout: i32, urgency: u8, keeps: bool) -> i32 {
@@ -48,5 +41,49 @@ impl Policy {
             explicit if self.honor_exact => explicit,
             explicit => explicit.clamp(CLIENT_MIN_MS, CLIENT_MAX_MS),
         }
+    }
+}
+
+#[test]
+fn arrivals_and_replacements_during_a_long_hover_count_down_after_resume() {
+    use crate::{NAME, Notifications, notifications::PATH, strings};
+    use std::time::Duration;
+    use stilra_dbus::{Message, Value};
+
+    let mut notes = Notifications::default();
+    let mut call = Message::call(
+        NAME,
+        PATH,
+        NAME,
+        "Notify",
+        vec![
+            Value::String("Messages".into()),
+            Value::U32(0),
+            Value::String(String::new()),
+            Value::String("Conversation".into()),
+            Value::String(String::new()),
+            strings(&[]),
+            Value::dict_sv([]),
+            Value::I32(4000),
+        ],
+    );
+    call.sender = Some(":1.100".into());
+    let now = stilra_sys::time::instant();
+    let lifetime = Duration::from_secs(4) / stilra_os::time::scale();
+    let hover = Duration::from_secs(10);
+
+    for resume in [now - hover, now] {
+        notes.hold_toasts(false, true, resume - hover);
+        notes.handle(&call, &mut vec![]);
+        assert!(notes.deadline().is_none());
+        let toast = notes.toasts().next().unwrap();
+        assert_eq!(notes.time_left(toast, resume), Some(1.0));
+        call.body[1] = Value::U32(toast.id);
+        notes.hold_toasts(false, false, resume);
+        let toast = notes.toasts().next().unwrap();
+        assert_eq!(notes.deadline(), Some(resume + lifetime));
+        assert_eq!(notes.time_left(toast, resume + lifetime / 2), Some(0.5));
+        assert_eq!(notes.time_left(toast, resume + lifetime), Some(0.0));
+        assert_eq!(notes.history().len(), 1);
     }
 }
