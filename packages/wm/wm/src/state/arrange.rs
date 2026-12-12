@@ -18,7 +18,10 @@ fn damage_arrangement(
         && border
         && let Some(area) = rect
     {
-        crate::render::outline::Outline::for_surface(surface, area).damage_color(dirty);
+        // Handle mode keeps both outlines transparent across activation.
+        // Style transitions separately invalidate each retargeted mark.
+        crate::render::outline::Outline::for_surface(surface, area)
+            .damage_mark(dirty, surface.handle_style);
     }
 
     surface.tiled_outline = tiled_outline;

@@ -17,3 +17,4 @@ pub mod blend;
 pub mod color;
 pub mod color_hdr;
 pub mod color_lut;
+pub mod row_hash;
