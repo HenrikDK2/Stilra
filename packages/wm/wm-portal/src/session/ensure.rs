@@ -165,7 +165,11 @@ fn compositor_gone(error: &(dyn Error + 'static)) -> bool {
             return true;
         }
 
-        next = error.source();
+        // wayland-backend 0.3 exposes its inner I/O error only through cause().
+        next = match error.downcast_ref::<WaylandError>() {
+            Some(WaylandError::Io(inner)) => Some(inner),
+            _ => error.source(),
+        };
     }
 
     false
@@ -174,6 +178,17 @@ fn compositor_gone(error: &(dyn Error + 'static)) -> bool {
 #[cfg(test)]
 mod shutdown_tests {
     use super::*;
+
+    #[test]
+    fn wayland_reset_during_portal_activation_is_shutdown() {
+        let reset = WaylandError::Io(io::ErrorKind::ConnectionReset.into());
+        assert!(compositor_gone(&reset));
+        assert!(compositor_gone(&wayland_client::DispatchError::Backend(
+            reset
+        )));
+        let denied = WaylandError::Io(io::ErrorKind::PermissionDenied.into());
+        assert!(!compositor_gone(&denied));
+    }
 
     #[test]
     fn reset_and_closed_sockets_are_shutdown_not_faults() {
