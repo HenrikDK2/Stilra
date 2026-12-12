@@ -10,7 +10,7 @@ Full contract: core and all groups.
 
 Include nested/shared components; cite rule names in reviews. Before edits/review, load `design.core` and groups: `design.popovers` for popovers, menus, dialogs, tooltips, pickers; `design.lists` for sidebars, lists, grids, tables, settings, sizing, readings; `design.scroll` for scrolling. If unsure, load all `design.principles`.
 
-- **Component reuse** — Build the entire GUI from shared stilra_ui components. Extend existing widgets for missing states or behavior. Keep app data and actions in apps and common wiring in stilra_app. Check actual callers for duplicate layout, painting and input handling. The check-ui-home baseline may only shrink.
+- **Component reuse** — Before building a view, map each control to a shared stilra_ui widget. Extend it first if anything is missing. The widget owns internal layout, hit testing, styling, focus, selection and transition rendering. Apps supply data, actions and state. Keep common wiring in stilra_app. Reject local copies of widget behavior, including theme overrides that recreate states. Keep check-ui-home free of exceptions.
 - **Progressive disclosure**: primary action first on open/reopen, peer choices together; explicit details, keep selection on close.
 - **Frosted surfaces**: blur every translucent backdrop; one contour for blur/tint/border/shadow/animated clip; crisp foreground.
 - **Design tokens**: use configured colors/radii/spacing/type; default accent orange; fixture colors test-only.
