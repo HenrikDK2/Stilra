@@ -137,3 +137,25 @@ fn many_opacity_groups_below_the_caps_still_render() {
 
     assert_eq!(render_within(source, 20), Some(Ok(())));
 }
+
+#[test]
+fn gradient_nan_stop_offset_does_not_panic() {
+    let source = format!(
+        "{OPEN}<defs><linearGradient id=\"g\">\
+         <stop offset=\"NaN\" stop-color=\"red\"/>\
+         <stop offset=\"1\" stop-color=\"blue\"/>\
+         </linearGradient></defs>\
+         <rect width=\"16\" height=\"16\" fill=\"url(#g)\"/></svg>"
+    );
+
+    assert_eq!(render_within(source, 20), Some(Ok(())));
+}
+
+#[test]
+fn repeated_ampersands_do_not_stall_entity_decoding() {
+    let mut source = format!("{OPEN}<title>");
+    source.push_str(&"&".repeat(256 * 1024));
+    source.push_str("</title><rect width=\"16\" height=\"16\"/></svg>");
+
+    assert_eq!(render_within(source, 20), Some(Ok(())));
+}

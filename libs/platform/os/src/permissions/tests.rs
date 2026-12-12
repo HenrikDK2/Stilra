@@ -174,3 +174,26 @@ fn verified_tool_rejects_mutable_parent_alias_to_a_trusted_directory() {
     assert!(real.is_ok());
     assert!(redirected.is_err());
 }
+
+#[test]
+fn elevated_target_rejects_mutable_relative_and_symlink_ancestors() {
+    let dir = temp_dir("chown-target");
+    let real_parent = dir.join("real");
+    fs::create_dir_all(&real_parent).unwrap();
+    let file = real_parent.join("file");
+    fs::write(&file, b"x").unwrap();
+    let link_parent = dir.join("link");
+    symlink(&real_parent, &link_parent).unwrap();
+
+    for path in [
+        file.as_path(),
+        &link_parent.join("file"),
+        Path::new("relative/file"),
+        Path::new("/tmp/../etc/passwd"),
+        Path::new("/"),
+    ] {
+        assert!(verified_elevated_target(path, "untrusted").is_err());
+    }
+
+    fs::remove_dir_all(&dir).unwrap();
+}

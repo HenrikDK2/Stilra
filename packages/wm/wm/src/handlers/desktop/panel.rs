@@ -239,30 +239,61 @@ impl State {
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, WmPanelV1, _>(WmPanelV1::interface().version, ());
 }
-restricted!(WmPanelV1, |state, obj| {
-    state.flush_panel();
 
-    for i in 0..10 {
-        state.refresh_sketch(i);
-        state.panel.sketches[i].send(&obj, i);
+fn is_trusted_panel(state: &State, client: &Client) -> bool {
+    client
+        .get_data::<crate::capture::policy::Origin>()
+        .is_some_and(|origin| {
+            state
+                .policy
+                .panel_allowed(origin, state.programs.panel_pid())
+        })
+}
+
+impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
+    fn bind(
+        state: &mut Self,
+        _: &DisplayHandle,
+        client: &Client,
+        new: wayland_server::New<WmPanelV1>,
+        _: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let obj = init.init(new, ());
+
+        if !is_trusted_panel(state, client) {
+            return;
+        }
+
+        state.flush_panel();
+
+        for i in 0..10 {
+            state.refresh_sketch(i);
+            state.panel.sketches[i].send(&obj, i);
+        }
+
+        obj.done();
+        state.send_capture_state(&obj);
+        state.send_color_to(&obj);
+        state.send_keyboard_layout(&obj);
+
+        if obj.version() >= 6 {
+            obj.session_actions(
+                state.programs.has_spawn(LOCK_COMMAND).into(),
+                state.programs.has_spawn(POWER_COMMAND).into(),
+            );
+        }
+
+        state.send_panel_icons(&obj);
+        state.panel.clients.push(obj);
+        state.panel.icons_dirty = true;
     }
 
-    obj.done();
-    state.send_capture_state(&obj);
-    state.send_color_to(&obj);
-    state.send_keyboard_layout(&obj);
-
-    if obj.version() >= 6 {
-        obj.session_actions(
-            state.programs.has_spawn(LOCK_COMMAND).into(),
-            state.programs.has_spawn(POWER_COMMAND).into(),
-        );
+    fn can_view(client: Client, _: &()) -> bool {
+        crate::handlers::security_context::unrestricted(&client)
     }
+}
 
-    state.send_panel_icons(&obj);
-    state.panel.clients.push(obj);
-    state.panel.icons_dirty = true;
-});
 impl Dispatch<WmPanelV1, ()> for State {
     fn request(
         state: &mut State,
@@ -274,13 +305,7 @@ impl Dispatch<WmPanelV1, ()> for State {
         init: &mut DataInit<'_, State>,
     ) {
         // The global is bound by any unsandboxed client; only the launched panel may act.
-        let trusted = client
-            .get_data::<crate::capture::policy::Origin>()
-            .is_some_and(|origin| {
-                state
-                    .policy
-                    .panel_allowed(origin, state.programs.panel_pid())
-            });
+        let trusted = is_trusted_panel(state, client);
 
         // Preview creates a session object that must be initialised even when refused, so it
         // always reaches `preview_window`: that admits only the launched panel and stops every
@@ -342,12 +367,16 @@ impl Dispatch<WmPanelV1, ()> for State {
     }
 
     fn destroyed(state: &mut State, _: wayland_server::backend::ClientId, obj: &WmPanelV1, _: &()) {
+        let was_registered = state.panel.clients.iter().any(|client| client == obj);
         state.panel.clients.retain(|client| client != obj);
-        state.peek_window(None);
 
-        if state.panel.clients.is_empty() {
-            state.panel.sketches = Default::default();
-            state.panel.icons.clear();
+        if was_registered {
+            state.peek_window(None);
+
+            if state.panel.clients.is_empty() {
+                state.panel.sketches = Default::default();
+                state.panel.icons.clear();
+            }
         }
     }
 }

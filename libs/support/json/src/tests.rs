@@ -49,3 +49,16 @@ fn duplicate_keys_keep_first_position_and_last_value() {
 
     assert_eq!(dumps(&value, Style::Compact), r#"{"a":3,"b":2}"#);
 }
+
+#[test]
+fn deeply_nested_json_is_rejected_without_stack_overflow() {
+    let deep_list = format!("{}{}", "[".repeat(512), "]".repeat(512));
+    assert!(parse(deep_list.as_bytes()).is_err());
+
+    let deep_object = format!(
+        "{}{}",
+        "{\"a\":".repeat(512),
+        "1".to_owned() + &"}".repeat(512)
+    );
+    assert!(parse(deep_object.as_bytes()).is_err());
+}

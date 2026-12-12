@@ -132,13 +132,12 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
             manager::Request::CreatePointerCursorSession {
                 session, source, ..
             } => {
-                // A denied client gets a cursor session without events; its
-                // capture session stops. `ask` clients get events only while
-                // allowed (`State::report_cursors`).
+                // Only already-allowed clients may allocate cursor sessions; denied or
+                // unapproved (`ask`) clients cannot exhaust the global capture session cap.
                 let source = source.data::<Source>().copied();
                 let admitted = source.is_some()
                     && state.capture.live() < MAX_SESSIONS
-                    && state.admit(client) != Verdict::Deny;
+                    && state.admit(client) == Verdict::Allow;
                 let id = admitted.then(|| state.capture.allocate_id());
 
                 let data = CursorData {

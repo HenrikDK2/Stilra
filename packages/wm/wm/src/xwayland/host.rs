@@ -87,6 +87,15 @@ impl XwmHost for State {
         std::mem::take(&mut self.clipboard.native_changed)
     }
 
+    fn x_clipboard_allowed(&self) -> bool {
+        !self.session_lock.locked()
+            && self.focused.as_ref().is_some_and(|focused| {
+                self.surfaces
+                    .iter()
+                    .any(|surface| &surface.obj == focused && surface.x.window.is_some())
+            })
+    }
+
     fn has_native_text(&self) -> bool {
         self.clipboard.native_text().is_some()
     }
@@ -98,6 +107,10 @@ impl XwmHost for State {
     }
 
     fn send_native_text(&mut self, fd: BorrowedFd<'_>) -> bool {
+        if !self.x_clipboard_allowed() {
+            return false;
+        }
+
         let Some((source, mime)) = self.clipboard.native_text() else {
             return false;
         };
@@ -112,7 +125,11 @@ impl XwmHost for State {
     }
 
     fn set_x_text(&mut self, text: Option<Arc<[u8]>>) {
-        State::set_x_text(self, text);
+        match text {
+            Some(text) if self.x_clipboard_allowed() => State::set_x_text(self, Some(text)),
+            None if self.clipboard.x_text.is_some() => State::set_x_text(self, None),
+            _ => {}
+        }
     }
 
     fn finish_focus(&mut self, window: u32) {

@@ -325,7 +325,7 @@ pub fn run() -> io::Result<()> {
     // Keyring unlock prompts share this session's lifetime; dropping the child closes its pipe.
     let _keyring = crate::keyring::spawn();
 
-    if std::env::args().nth(1).as_deref() == Some("--watch-parent") {
+    if std::env::args().any(|arg| arg == "--watch-parent") {
         agent.watch_stop(io::stdin().as_fd())?;
     }
 

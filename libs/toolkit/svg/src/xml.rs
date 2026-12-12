@@ -225,6 +225,9 @@ impl Parser<'_> {
     }
 }
 
+/// Longest entity this decoder accepts (`&#x10ffff;` / `&#1114111;` + `;`).
+const MAX_ENTITY_SCAN: usize = 16;
+
 fn decode_entities(text: &str) -> String {
     if !text.contains('&') {
         return text.to_owned();
@@ -237,7 +240,8 @@ fn decode_entities(text: &str) -> String {
         decoded.push_str(&rest[..start]);
         rest = &rest[start..];
 
-        match rest
+        let scan_end = rest.floor_char_boundary(rest.len().min(MAX_ENTITY_SCAN));
+        match rest[..scan_end]
             .find(';')
             .and_then(|end| entity(&rest[1..end]).map(|c| (c, end)))
         {

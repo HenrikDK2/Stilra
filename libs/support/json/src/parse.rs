@@ -25,7 +25,11 @@ impl From<ParseError> for std::io::Error {
 
 /// Parse one JSON document.
 pub fn parse(text: &[u8]) -> Result<Value, ParseError> {
-    let mut parser = Parser { text, at: 0 };
+    let mut parser = Parser {
+        text,
+        at: 0,
+        depth: 0,
+    };
     let value = parser.value()?;
     parser.space();
 
@@ -47,11 +51,14 @@ pub fn parse_lines(text: &[u8]) -> Result<Vec<Value>, ParseError> {
 pub(super) struct Parser<'a> {
     pub(super) text: &'a [u8],
     pub(super) at: usize,
+    pub(super) depth: usize,
 }
 
 /// Objects at most this large deduplicate keys on insert (Python keeps the last value at the
 /// first position); larger ones append, as no producer repeats keys there.
 const DEDUP_LIMIT: usize = 64;
+/// Maximum container nesting depth before rejecting input to prevent stack overflow.
+const MAX_DEPTH: usize = 128;
 
 impl Parser<'_> {
     pub(super) fn error(&self, what: &'static str) -> ParseError {
@@ -97,7 +104,23 @@ impl Parser<'_> {
         }
     }
 
+    fn enter(&mut self) -> Result<(), ParseError> {
+        if self.depth >= MAX_DEPTH {
+            return Err(self.error("nesting too deep"));
+        }
+
+        self.depth += 1;
+        Ok(())
+    }
+
     fn object(&mut self) -> Result<Value, ParseError> {
+        self.enter()?;
+        let result = self.object_body();
+        self.depth -= 1;
+        result
+    }
+
+    fn object_body(&mut self) -> Result<Value, ParseError> {
         self.at += 1;
         let mut dict = Dict::new();
         self.space();
@@ -147,6 +170,13 @@ impl Parser<'_> {
     }
 
     fn list(&mut self) -> Result<Value, ParseError> {
+        self.enter()?;
+        let result = self.list_body();
+        self.depth -= 1;
+        result
+    }
+
+    fn list_body(&mut self) -> Result<Value, ParseError> {
         self.at += 1;
         let mut items = Vec::new();
         self.space();

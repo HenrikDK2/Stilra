@@ -208,9 +208,18 @@ impl Uploads<'_> {
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
         let (width, height, _) = texture.dimensions;
-        let end = (rect.y as usize + rect.height as usize)
-            .checked_sub(1)
-            .map(|last| offset + last * stride + (rect.x as usize + rect.width as usize) * 4);
+        // The last byte read, when the rect's origin is in the image and nothing wraps.
+        let end = usize::try_from(rect.x)
+            .ok()
+            .zip(usize::try_from(rect.y).ok())
+            .and_then(|(x, y)| {
+                let right = x.checked_add(rect.width as usize)?.checked_mul(4)?;
+                let last = y.checked_add(rect.height as usize)?.checked_sub(1)?;
+
+                last.checked_mul(stride)?
+                    .checked_add(offset)?
+                    .checked_add(right)
+            });
 
         if texture.pixel_bytes != 4
             || canvas.host_pixels_failed
@@ -220,8 +229,13 @@ impl Uploads<'_> {
             || rect.height == 0
             || rect.x < 0
             || rect.y < 0
-            || rect.x as u32 + rect.width > width
-            || rect.y as u32 + rect.height > height
+            || (rect.x as u32)
+                .checked_add(rect.width)
+                .is_none_or(|right| right > width)
+            || (rect.y as u32)
+                .checked_add(rect.height)
+                .is_none_or(|bottom| bottom > height)
+            || (stride / 4) < rect.width as usize
             || end.is_none_or(|end| end > pin.len())
         {
             return Ok(false);

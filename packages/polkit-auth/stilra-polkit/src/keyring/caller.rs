@@ -130,13 +130,29 @@ fn same_user(credentials: &Credentials<'_>) -> bool {
     own.is_ok_and(|own| own == credentials.uid && peer.is_ok_and(|peer| peer == own))
 }
 
-/// A known program, as a root-owned file nobody else can write. Nix wraps programs as
-/// `.name-wrapped`, and a replaced executable reads ` (deleted)`.
+/// A known program, as a root-owned file nobody else can write, under root-owned
+/// non-writable ancestor directories. Nix wraps programs as `.name-wrapped`, and
+/// a replaced executable reads ` (deleted)`.
 fn trusted_program(pid: u32) -> Option<&'static str> {
-    let link = fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    let exe = format!("/proc/{pid}/exe");
+    let running = fs::metadata(&exe).ok()?;
 
+    if !running.is_file() || running.uid() != 0 || running.mode() & 0o022 != 0 {
+        return None;
+    }
+
+    let link = fs::read_link(&exe).ok()?;
     let text = link.to_string_lossy();
-    let path = PathBuf::from(text.strip_suffix(" (deleted)").unwrap_or(&text));
+    let (clean, deleted) = match text.strip_suffix(" (deleted)") {
+        Some(stripped) => (stripped, true),
+        None => (text.as_ref(), false),
+    };
+    let path = PathBuf::from(clean);
+
+    if !path.is_absolute() {
+        return None;
+    }
+
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -147,15 +163,34 @@ fn trusted_program(pid: u32) -> Option<&'static str> {
         .into_iter()
         .find(|program| *program == name)?;
 
-    root_owned(&path).then_some(program)
+    if !trusted_ancestors(&path) {
+        return None;
+    }
+
+    if !deleted {
+        let on_disk = fs::symlink_metadata(&path).ok()?;
+
+        if on_disk.dev() != running.dev() || on_disk.ino() != running.ino() {
+            return None;
+        }
+    }
+
+    Some(program)
 }
 
-fn root_owned(path: &std::path::Path) -> bool {
-    let file = fs::metadata(path);
-    let directory = path.parent().map(fs::metadata);
+fn trusted_ancestors(path: &std::path::Path) -> bool {
+    let Some(parent) = path.parent() else {
+        return false;
+    };
 
-    file.is_ok_and(|meta| meta.uid() == 0 && meta.mode() & 0o022 == 0)
-        && directory.is_some_and(|meta| meta.is_ok_and(|meta| meta.uid() == 0))
+    parent.ancestors().all(|dir| {
+        fs::symlink_metadata(dir).is_ok_and(|meta| {
+            meta.is_dir()
+                && meta.uid() == 0
+                && (meta.mode() & 0o022 == 0
+                    || dir == std::path::Path::new("/nix/store") && meta.mode() & 0o7777 == 0o1775)
+        })
+    })
 }
 
 #[test]
@@ -181,4 +216,13 @@ fn an_unusable_process_descriptor_cannot_fall_back_to_a_recycled_pid() {
         fs::File::open("/dev/null").unwrap().into(),
     ));
     assert!(credentials(&reply).is_none());
+}
+
+#[test]
+fn untrusted_ancestors_and_unprivileged_self_are_rejected() {
+    assert!(!trusted_ancestors(std::path::Path::new(
+        "/tmp/gcr-ssh-agent"
+    )));
+    assert!(!trusted_ancestors(std::path::Path::new("gcr-ssh-agent")));
+    assert!(trusted_program(std::process::id()).is_none());
 }

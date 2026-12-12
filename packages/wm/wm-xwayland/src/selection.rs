@@ -142,7 +142,7 @@ impl Selection {
             return Ok(());
         }
 
-        if host.has_native_text() {
+        if host.x_clipboard_allowed() && host.has_native_text() {
             if target == atoms.targets {
                 let mut bytes = [0; 8];
                 bytes[..4].copy_from_slice(&atoms.targets.to_le_bytes());

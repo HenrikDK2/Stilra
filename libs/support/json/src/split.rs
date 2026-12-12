@@ -13,7 +13,11 @@ pub type Split = (Value, Option<Vec<Range<usize>>>);
 /// Parse the object `text`, leaving out member `key` when it is an array; return the object
 /// and the byte ranges of that array's elements (`None` when the member is absent or no array).
 pub fn parse_split(text: &[u8], key: &str) -> Result<Split, ParseError> {
-    let mut parser = Parser { text, at: 0 };
+    let mut parser = Parser {
+        text,
+        at: 0,
+        depth: 0,
+    };
     parser.space();
 
     if text.get(parser.at) != Some(&b'{') {

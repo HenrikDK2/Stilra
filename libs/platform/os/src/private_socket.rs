@@ -53,8 +53,8 @@ pub fn read_line(stream: &UnixStream, limit: u64) -> io::Result<String> {
     Ok(line)
 }
 
-/// Refuse a socket directory another user could plant a socket in: it must be owned by this
-/// user and not group- or world-writable (`$XDG_RUNTIME_DIR` is 0700; `/tmp` is refused).
+/// Refuse a socket directory another user could traverse or plant a socket in: it must be
+/// owned by this user and accessible only to them (`$XDG_RUNTIME_DIR` is 0700; `/tmp` is refused).
 fn check_parent(path: &Path) -> io::Result<()> {
     let parent = path
         .parent()
@@ -62,7 +62,7 @@ fn check_parent(path: &Path) -> io::Result<()> {
         .unwrap_or_else(|| Path::new("."));
     let meta = std::fs::metadata(parent)?;
 
-    if meta.uid() != stilra_sys::peercred::effective_uid() || meta.mode() & 0o022 != 0 {
+    if meta.uid() != stilra_sys::peercred::effective_uid() || meta.mode() & 0o077 != 0 {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             format!("{} is not a private directory", parent.display()),
@@ -152,6 +152,16 @@ mod tests {
         let error = bind_stream(&dir.join("a")).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         assert!(bind_datagram(&dir.join("b")).is_err());
+
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(
+            bind_stream(&dir.join("a")).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            bind_datagram(&dir.join("b")).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
 
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
         let listener = bind_stream(&dir.join("a")).unwrap();

@@ -97,12 +97,15 @@ impl State {
         let marks = self.indicator_marks(current);
 
         for s in &mut self.surfaces {
-            if s.drag_icon
-                || s.sub.is_some()
-                || s.popup.is_some()
-                || s.ime_popup.is_some()
-                || s.x.floating
-            {
+            if s.x.floating {
+                if locked && let Some(old) = s.rect.take() {
+                    self.dirty.add(old);
+                }
+
+                continue;
+            }
+
+            if s.drag_icon || s.sub.is_some() || s.popup.is_some() || s.ime_popup.is_some() {
                 continue;
             }
 

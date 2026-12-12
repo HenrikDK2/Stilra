@@ -321,7 +321,22 @@ fn layout(directory: &Directory<'_>, width: usize, height: usize) -> Result<Layo
 
     dimensions(unit.0, unit.1)?;
 
-    let expected = width.div_ceil(unit.0) * height.div_ceil(unit.1);
+    let tiles_across = width.div_ceil(unit.0);
+    let tiles_down = height.div_ceil(unit.1);
+
+    if tiled {
+        let total_width = tiles_across
+            .checked_mul(unit.0)
+            .ok_or("unsupported image dimensions")?;
+        let total_height = tiles_down
+            .checked_mul(unit.1)
+            .ok_or("unsupported image dimensions")?;
+        dimensions(total_width, total_height)?;
+    }
+
+    let expected = tiles_across
+        .checked_mul(tiles_down)
+        .ok_or("unsupported image dimensions")?;
     let offsets = directory.values(offsets)?.ok_or("missing tiff offsets")?;
     let counts = directory
         .values(counts)?

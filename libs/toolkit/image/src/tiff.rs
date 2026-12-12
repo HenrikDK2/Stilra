@@ -34,14 +34,34 @@ pub fn size(bytes: &[u8]) -> Result<(usize, usize), Error> {
 
 pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
     let plan = ifd::plan(bytes)?;
+    let (unit_width, unit_height) = plan.layout.unit;
+    let units_across = plan.width.div_ceil(unit_width);
+    let total_decoded = if plan.layout.tiled {
+        plan.layout
+            .units
+            .len()
+            .checked_mul(unit_width)
+            .and_then(|pixels| pixels.checked_mul(unit_height))
+            .and_then(|pixels| pixels.checked_mul(plan.samples))
+    } else {
+        plan.width
+            .checked_mul(plan.height)
+            .and_then(|pixels| pixels.checked_mul(plan.samples))
+    }
+    .ok_or("unsupported image dimensions")?;
+
+    if plan.layout.units.len() > 1
+        && total_decoded > FREE_UNIT_BYTES
+        && total_decoded / max_expansion(plan.compression) > bytes.len()
+    {
+        return Err("TIFF image larger than its data allows");
+    }
+
     let mut image = Image {
         width: plan.width,
         height: plan.height,
         pixels: vec![0; plan.width * plan.height],
     };
-
-    let (unit_width, unit_height) = plan.layout.unit;
-    let units_across = plan.width.div_ceil(unit_width);
 
     for (index, &(offset, length)) in plan.layout.units.iter().enumerate() {
         let left = index % units_across * unit_width;

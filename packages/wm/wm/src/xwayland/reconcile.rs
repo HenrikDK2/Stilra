@@ -147,10 +147,10 @@ impl State {
                 .and_then(|id| s.surfaces.iter().find(|p| p.x.window == Some(id)));
             let parent_id = parent.map(|surface| surface.id);
 
-            let base = if s.surfaces[i].x.transient_minimized {
+            let base = if s.session_lock.locked() || s.surfaces[i].x.transient_minimized {
                 None
             } else {
-                parent.and_then(|p| p.rect).or_else(|| Some(s.bounds()))
+                parent.map_or_else(|| Some(s.bounds()), |p| p.rect)
             };
 
             // X root units: output pixels at native scale, logical units otherwise.

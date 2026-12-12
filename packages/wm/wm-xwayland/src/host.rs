@@ -77,6 +77,8 @@ pub trait XwmHost {
     fn clipboard_writes(&mut self) -> Vec<(File, Arc<[u8]>)>;
     /// Takes whether the native clipboard text changed since the last call.
     fn take_native_changed(&mut self) -> bool;
+    /// Whether an XWayland client may currently read or write the clipboard.
+    fn x_clipboard_allowed(&self) -> bool;
     fn has_native_text(&self) -> bool;
     /// Marks native text as changed when there is any, so X learns the owner.
     fn announce_native_text(&mut self);

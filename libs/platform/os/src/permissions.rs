@@ -104,11 +104,23 @@ pub fn change_owner(
         return Ok(());
     }
 
+    let mut verified_targets = Vec::with_capacity(paths.len());
+
+    for path in paths {
+        verified_targets.push(
+            verified_elevated_target(
+                path,
+                "Refusing elevated ownership change under mutable or non-root ancestor",
+            )?
+            .0,
+        );
+    }
+
     let chown = verified_tool(&chown)?;
     let elevated = Command::new(verified_tool(&find_tool("pkexec")?)?)
         .arg(chown)
         .args(args)
-        .args(paths)
+        .args(&verified_targets)
         .stdin(Stdio::null())
         .output()?;
 
@@ -216,13 +228,13 @@ fn proc_fd_child(dir: &File, name: &OsStr) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd())).join(name)
 }
 
-/// Re-check one path by walking its ancestor chain via `O_PATH | O_DIRECTORY | O_NOFOLLOW`.
-/// Refuses `/`, symlinks in ancestors, mount points, changed entries, and any
-/// mutable ancestor, including non-root-owned children of the sticky Nix store.
-fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
+/// Walk `path`'s ancestor chain via `O_PATH | O_DIRECTORY | O_NOFOLLOW` and open the
+/// target itself with `O_PATH | O_NOFOLLOW`. Refuses relative paths, `.`/`..`, `/`,
+/// symlinks in ancestors, and any mutable or non-root-owned ancestor (including
+/// non-root-owned children of the sticky Nix store).
+fn verified_elevated_target(path: &Path, untrusted: &str) -> io::Result<(PathBuf, File, File)> {
     let refuse = |why: &str| io::Error::other(format!("{}: {why}", path.display()));
-    let unnamed = || refuse("Not a removable path");
-    let untrusted = "Refusing elevated delete under mutable or non-root ancestor";
+    let unnamed = || refuse("Not a valid elevated target path");
 
     if !path.is_absolute()
         || path
@@ -260,12 +272,6 @@ fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
 
     let target = open_path(&proc_fd_child(&dir, name), 0)?;
     let target_meta = target.metadata()?;
-    let now = Seen::from_metadata(&target_meta);
-
-    if now != seen {
-        return Err(refuse("Changed since the error"));
-    }
-
     let parent_meta = dir.metadata()?;
 
     // The sticky store protects only root-owned children from its build group.
@@ -274,7 +280,26 @@ fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
         return Err(refuse(untrusted));
     }
 
-    let target_path = locked_parent.join(name);
+    Ok((locked_parent.join(name), dir, target))
+}
+
+/// Re-check one path by walking its ancestor chain via `O_PATH | O_DIRECTORY | O_NOFOLLOW`.
+/// Refuses `/`, symlinks in ancestors, mount points, changed entries, and any
+/// mutable ancestor, including non-root-owned children of the sticky Nix store.
+fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
+    let refuse = |why: &str| io::Error::other(format!("{}: {why}", path.display()));
+    let (target_path, dir, target) = verified_elevated_target(
+        path,
+        "Refusing elevated delete under mutable or non-root ancestor",
+    )?;
+    let target_meta = target.metadata()?;
+    let now = Seen::from_metadata(&target_meta);
+
+    if now != seen {
+        return Err(refuse("Changed since the error"));
+    }
+
+    let parent_meta = dir.metadata()?;
     let mounts = fs::read("/proc/self/mountinfo")?;
 
     if parent_meta.dev() != now.dev

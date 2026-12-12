@@ -196,7 +196,18 @@ impl Thumbnail {
         self.image.pixels.clear();
 
         for line in y..y + height {
-            let offset = slot.offset + line as usize * slot.stride + x as usize * 4;
+            let Some(offset) = (line as usize)
+                .checked_mul(slot.stride)
+                .and_then(|row_offset| slot.offset.checked_add(row_offset))
+                .and_then(|row_offset| {
+                    (x as usize)
+                        .checked_mul(4)
+                        .and_then(|col_offset| row_offset.checked_add(col_offset))
+                })
+            else {
+                self.image.width = 0;
+                return std::mem::replace(&mut self.visible, false);
+            };
 
             if slot.memory.read(offset, row).is_err() {
                 self.image.width = 0;
@@ -229,14 +240,16 @@ impl Drop for Thumbnail {
     }
 }
 
-/// A crop inside the announced maximum that also fits the fixed row buffer;
-/// a later Constraints event may announce a larger maximum than `MAX_WIDTH`.
+/// A crop inside the announced maximum that also fits the fixed thumbnail bounds;
+/// a later Constraints event may announce a larger maximum than `MAX_WIDTH` / `MAX_HEIGHT`.
 fn crop_fits(maximum: (u32, u32), (x, y): (u32, u32), (width, height): (u32, u32)) -> bool {
     width != 0
         && height != 0
         && width <= MAX_WIDTH
-        && x.saturating_add(width) <= maximum.0
-        && y.saturating_add(height) <= maximum.1
+        && height <= MAX_HEIGHT
+        && x.checked_add(width).is_some_and(|right| right <= maximum.0)
+        && y.checked_add(height)
+            .is_some_and(|bottom| bottom <= maximum.1)
 }
 
 #[cfg(test)]
@@ -246,7 +259,10 @@ mod tests {
     #[test]
     fn crop_wider_than_row_buffer_is_rejected_even_inside_a_large_maximum() {
         assert!(!crop_fits((4096, 4096), (0, 0), (MAX_WIDTH + 1, 1)));
-        assert!(crop_fits((4096, 4096), (0, 0), (MAX_WIDTH, 1)));
+        assert!(!crop_fits((4096, 4096), (0, 0), (1, MAX_HEIGHT + 1)));
+        assert!(!crop_fits((u32::MAX, u32::MAX), (0, u32::MAX), (1, 1)));
+        assert!(!crop_fits((u32::MAX, u32::MAX), (u32::MAX, 0), (1, 1)));
+        assert!(crop_fits((4096, 4096), (0, 0), (MAX_WIDTH, MAX_HEIGHT)));
         assert!(!crop_fits((320, 200), (1, 0), (320, 1)));
         assert!(!crop_fits((320, 200), (0, 0), (0, 1)));
     }

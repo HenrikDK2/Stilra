@@ -206,6 +206,23 @@ fn unit_larger_than_its_data_allows_is_rejected_before_allocation() {
     );
 }
 
+#[test]
+fn tiled_grid_larger_than_pixel_limit_is_rejected() {
+    let spec = Spec {
+        compression: Compression::Deflate,
+        tile: Some((1, 1)),
+        size: (1000, 1),
+        ..Spec::default()
+    };
+
+    let mut file = build(&spec, &vec![0; 1000 * 3]);
+    assert!(decode(&file).is_ok());
+
+    // Claim 1000 tiles of height 100_000 (100M tile pixels for a 1000x1 image).
+    patch_tag(&mut file, 323, 100_000);
+    assert!(decode(&file).is_err());
+}
+
 /// `cargo test --release -p stilra-image --test tiff -- --ignored --nocapture`
 #[test]
 #[ignore = "benchmark: run in release mode"]

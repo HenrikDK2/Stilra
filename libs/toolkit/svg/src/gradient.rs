@@ -130,13 +130,14 @@ fn coordinate(value: Option<&str>, default: f32, unit: f32) -> f32 {
         return default;
     };
 
-    match text.strip_suffix('%') {
-        Some(percent) => percent
-            .trim()
-            .parse::<f32>()
-            .map_or(default, |p| p / 100. * unit),
-        None => text.trim_end_matches("px").parse().unwrap_or(default),
-    }
+    let parsed = match text.strip_suffix('%') {
+        Some(percent) => percent.trim().parse::<f32>().ok().map(|p| p / 100. * unit),
+        None => text.trim_end_matches("px").parse().ok(),
+    };
+
+    parsed
+        .filter(|number| number.is_finite())
+        .unwrap_or(default)
 }
 
 fn shape(
