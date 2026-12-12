@@ -21,6 +21,7 @@ const MEDIA: Meta = Meta {
     replaces: "media controls from the panel dashboard journey",
 };
 
+const DURATION_US: i64 = 240_000_000;
 const OBJECT: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 
@@ -39,7 +40,7 @@ fn properties(live: bool) -> Vec<(&'static str, Value)> {
         ),
     ];
     if !live {
-        track.push(("mpris:length", Value::I64(240_000_000)));
+        track.push(("mpris:length", Value::I64(DURATION_US)));
     }
     vec![
         ("Metadata", props(track)),
@@ -127,11 +128,28 @@ fn panel_media() {
         });
         journey.shot("recording");
 
-        click(journey, (331, 730), BUTTON_LEFT);
+        let [left, top, width, height] = timeline;
+        click(
+            journey,
+            (left + 3 * width / 4, top + height / 2),
+            BUTTON_LEFT,
+        );
         let seek = events.until(journey, "an absolute seek", |m| {
             m.member.as_deref() == Some("SetPosition")
         });
-        assert_eq!(seek.body, [path("/concert"), Value::I64(180_000_000)]);
+        let [track, Value::I64(at)] = seek.body.as_slice() else {
+            panic!("unexpected SetPosition body {:?}", seek.body);
+        };
+        assert_eq!(track, &path("/concert"));
+        assert!((0..DURATION_US).contains(at));
+        // Normalizing an absolute device coordinate and flooring the local
+        // pointer can land on the preceding native column.
+        let expected = 3 * DURATION_US / 4;
+        let column_us = (DURATION_US + i64::from(width) - 1) / i64::from(width);
+        assert!(
+            (expected - column_us..=expected).contains(at),
+            "seeked to {at} µs"
+        );
         journey.until_frame("the updated position", |frame| {
             accent(frame, timeline) > 600
         });
