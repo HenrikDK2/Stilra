@@ -11,7 +11,7 @@ use stilra_os::file_tree::{self, CopyOptions, Stage};
 use stilra_sys::rename::exclusive;
 
 use super::{
-    Answer, Kind, Progress, trash,
+    Answer, Kind, Progress, direct, trash,
     undo::{Change, Copied},
 };
 
@@ -146,6 +146,10 @@ impl<'a> Transfer<'a> {
     }
 
     fn replace(&self) -> io::Result<Conflict> {
+        if direct::is_virtual(self.source, self.destination) {
+            return direct::replace(self.kind, self.source, self.destination, self.progress)
+                .map(Conflict::Changed);
+        }
         let stage = if self.kind == Kind::Copy {
             Some(prepare(
                 self.source,
@@ -159,13 +163,11 @@ impl<'a> Transfer<'a> {
             None
         };
         let backup = trash::put(self.destination, &self.progress.cancel)?;
-
         let result = if let Some(stage) = &stage {
             publish_copy(stage, self.destination)
         } else {
             self.publish(self.destination)
         };
-
         match result {
             Ok(mut changes) => {
                 changes.insert(0, Change::Trash(backup));
@@ -179,6 +181,9 @@ impl<'a> Transfer<'a> {
     }
 
     fn publish(&self, destination: &Path) -> io::Result<Vec<Change>> {
+        if direct::is_virtual(self.source, destination) {
+            return direct::publish(self.kind, self.source, destination, self.progress);
+        }
         match self.kind {
             Kind::Copy => {
                 let stage = prepare(self.source, destination, &self.progress.cancel, |bytes| {

@@ -1,4 +1,5 @@
 pub mod clipboard;
+mod direct;
 mod elevate;
 mod engine;
 pub(super) use engine::Engine;
@@ -24,6 +25,7 @@ use undo::{Change, Created, History};
 
 pub use progress::Progress;
 pub use transfer::Details;
+pub use trash::TrashUnsupported;
 pub(crate) use undo::Copied;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
