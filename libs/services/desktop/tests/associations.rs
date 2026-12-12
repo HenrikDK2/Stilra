@@ -10,6 +10,7 @@ fn document_handler_priority() {
         sandbox
             .apply_xdg(&mut child)
             .args(["--exact", "document_handler_priority"])
+            .env("XDG_CURRENT_DESKTOP", "Fixture")
             .env("XDG_DATA_DIRS", sandbox.join("system-data"))
             .env("XDG_CONFIG_DIRS", sandbox.join("system-config"))
             .env("STILRA_TEST_DOCUMENT_HANDLER", "1")
@@ -159,6 +160,25 @@ fn check_preferences(pdf: &str, config: &str) {
     );
     check(
         "[Removed Associations]\napplication/pdf=firefox.desktop;",
+        "reader",
+    );
+
+    // Desktop-specific lists can set defaults but cannot alter associations.
+    let desktop = "config/fixture-mimeapps.list";
+    fs::write(
+        desktop,
+        "[Added Associations]\napplication/pdf=reader.desktop;\n\
+         [Removed Associations]\napplication/pdf=firefox.desktop;\n",
+    )
+    .unwrap();
+    check("", "firefox");
+    fs::write(
+        desktop,
+        "[Default Applications]\napplication/pdf=reader.desktop;\n",
+    )
+    .unwrap();
+    check(
+        "[Default Applications]\napplication/pdf=firefox.desktop;\n",
         "reader",
     );
 }

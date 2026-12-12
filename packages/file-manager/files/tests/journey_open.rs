@@ -214,9 +214,14 @@ fn open_associated() {
             );
             let config = xdg("XDG_CONFIG_HOME").join("mimeapps.list");
             let before = std::fs::read(&config).ok();
-            // Keep system PDF handlers and machine-wide defaults out of this case.
-            let empty = journey.home().join("empty");
-            let private = empty.to_str().unwrap();
+            // A system association cannot remove the user's own reader.
+            let system = journey.home().join("system");
+            write(
+                &system.join("applications"),
+                "mimeapps.list",
+                "[Removed Associations]\napplication/pdf=reader.desktop;\n",
+            );
+            let private = system.to_str().unwrap();
             let app = journey.launch_env(
                 env!("CARGO_BIN_EXE_files"),
                 &[folder.to_str().unwrap()],

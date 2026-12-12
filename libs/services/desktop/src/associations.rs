@@ -98,10 +98,8 @@ impl<'a> MimeHandlers<'a> {
         mime: &str,
         available: impl Fn(&DesktopEntry) -> bool,
     ) -> (Self, usize) {
-        let contents: Vec<String> = association_paths()
-            .into_iter()
-            .filter_map(|path| fs::read_to_string(path).ok())
-            .collect();
+        let directories = application_dirs();
+        let contents = association_files(&directories);
         let mut default = None;
         let mut apps: Vec<&DesktopEntry> = Vec::new();
 
@@ -134,7 +132,7 @@ impl<'a> MimeHandlers<'a> {
     /// Handlers configured for exactly one MIME type.
     fn level(
         applications: &'a Applications,
-        contents: &[String],
+        contents: &[AssociationFile<'_>],
         mime: &str,
         available: &impl Fn(&DesktopEntry) -> bool,
     ) -> Self {
@@ -143,25 +141,40 @@ impl<'a> MimeHandlers<'a> {
         let mut added = Vec::new();
         let mut decided = HashSet::new();
 
-        for content in contents {
-            defaults.extend(ids(content, "Default Applications", mime));
-
-            for id in ids(content, "Removed Associations", mime) {
-                decided.insert(id);
-            }
-
-            for id in ids(content, "Added Associations", mime) {
-                if decided.insert(id.clone()) {
-                    added.push(id);
-                }
-            }
-        }
-
         let find = |id: &str| {
             applications
                 .entry(id.strip_suffix(".desktop")?)
                 .filter(|app| !app.hidden && app.exec.is_some())
         };
+
+        for file in contents {
+            let content = &file.content;
+            defaults.extend(ids(content, "Default Applications", mime));
+
+            let Some(earlier) = file.earlier_dirs else {
+                continue;
+            };
+            let applies = |id: &str| {
+                earlier.is_empty()
+                    || find(id).is_some_and(|app| {
+                        !earlier
+                            .iter()
+                            .any(|dir| app.path.parent() == Some(dir.as_path()))
+                    })
+            };
+
+            for id in ids(content, "Removed Associations", mime) {
+                if applies(&id) {
+                    decided.insert(id);
+                }
+            }
+
+            for id in ids(content, "Added Associations", mime) {
+                if applies(&id) && decided.insert(id.clone()) {
+                    added.push(id);
+                }
+            }
+        }
 
         let default = defaults.iter().find_map(|id| {
             (!decided.contains(id) || added.contains(id))
@@ -254,29 +267,48 @@ fn ids(content: &str, group: &str, mime: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn association_paths() -> Vec<PathBuf> {
+struct AssociationFile<'a> {
+    content: String,
+    // Desktop-specific lists set defaults only. Other lists can change
+    // associations except for entries installed in higher-priority directories.
+    earlier_dirs: Option<&'a [PathBuf]>,
+}
+
+fn association_files(directories: &[PathBuf]) -> Vec<AssociationFile<'_>> {
     let desktops = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let config_dirs = env::var_os("XDG_CONFIG_DIRS")
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "/etc/xdg".into());
-    let mut paths = Vec::new();
+    let mut files = Vec::new();
+    let mut read = |path, earlier_dirs| {
+        if let Ok(content) = fs::read_to_string(path) {
+            files.push(AssociationFile {
+                content,
+                earlier_dirs,
+            });
+        }
+    };
 
-    for dir in xdg::config_home()
+    for (index, dir) in xdg::config_home()
         .into_iter()
         .chain(env::split_paths(&config_dirs).filter(|path| path.is_absolute()))
-        .chain(application_dirs())
+        .map(|dir| (0, dir))
+        .chain(directories.iter().cloned().enumerate())
     {
         for desktop in desktops
             .split(':')
             .filter(|name| !name.is_empty() && !name.contains('/'))
         {
-            paths.push(dir.join(format!("{}-mimeapps.list", desktop.to_ascii_lowercase())));
+            read(
+                dir.join(format!("{}-mimeapps.list", desktop.to_ascii_lowercase())),
+                None,
+            );
         }
 
-        paths.push(dir.join("mimeapps.list"));
+        read(dir.join("mimeapps.list"), Some(&directories[..index]));
     }
 
-    paths
+    files
 }
 
 fn edit(content: &str, group: &str, mime: &str, id: &str, insert: bool) -> String {
