@@ -34,3 +34,8 @@ pub fn from_name(name: &str) -> Option<u32> {
 pub fn to_char(keysym: u32) -> Option<char> {
     crate::keysym::to_char(keysym)
 }
+
+/// An XKB name for this symbol, if the table has one. Aliases share a name.
+pub fn name(keysym: u32) -> Option<&'static str> {
+    crate::keysym::name(keysym)
+}

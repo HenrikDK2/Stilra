@@ -27,7 +27,7 @@ impl GlobalShortcuts {
             .values()
             .filter(|session| session.app_id == app_id)
         {
-            for bound in &session.bound {
+            for bound in session.bound.iter().filter(|bound| !bound.focused) {
                 let item = items.entry(&bound.id).or_insert_with(|| BindItem {
                     id: bound.id.clone(),
                     description: bound.id.clone(),
@@ -54,6 +54,7 @@ impl GlobalShortcuts {
             ticket: self.next_ticket,
             app_id: app_id.into(),
             manage: true,
+            focus_available: false,
             items: self.managed_items(app_id),
         };
 

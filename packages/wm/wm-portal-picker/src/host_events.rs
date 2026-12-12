@@ -136,18 +136,13 @@ impl Host {
 
             Event::Key(Kind::Bind, key) => self.bind_input(|bind| bind.ui.key(&key)),
             Event::Key(Kind::Access, key) => self.access_input(|dialog| dialog.key(key)),
-            Event::Button(Kind::Bind, code) => self.bind_input(|bind| bind.ui.button(code)),
+            Event::BindModifiers(mods) => self.bind_modifiers(mods),
+            Event::Button(Kind::Bind, code) => self.bind_button(code),
             Event::Button(..) => false,
             Event::Pointer(Kind::Access, pointer) => {
                 self.access_input(|dialog| dialog.pointer(pointer))
             }
-            Event::Pointer(Kind::Bind, pointer) if self.field_pointer(Kind::Bind, pointer) => true,
-            Event::Pointer(Kind::Bind, pointer) => self.bind_input(|bind| {
-                let size = bind.surface.size();
-
-                bind.ui
-                    .pointer(size.width as i32, size.height as i32, pointer)
-            }),
+            Event::Pointer(Kind::Bind, pointer) => self.bind_pointer(pointer),
             Event::Key(Kind::Consent, key) => {
                 self.consent_input(|consent| consent.consent.key(&key))
             }

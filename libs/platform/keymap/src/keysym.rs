@@ -66,6 +66,26 @@ fn hex(text: &str) -> Option<u32> {
     u32::from_str_radix(text, 16).ok()
 }
 
+/// Build the reverse table only for clients that need to name keys.
+/// The first spelling in keysyms.txt wins when names are aliases.
+pub(crate) fn name(keysym: u32) -> Option<&'static str> {
+    static NAMES: OnceLock<HashMap<u32, &'static str>> = OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        let mut names = HashMap::new();
+
+        for (&name, &value) in &tables().by_name {
+            names
+                .entry(value)
+                .and_modify(|first: &mut &'static str| *first = (*first).min(name))
+                .or_insert(name);
+        }
+
+        names
+    });
+
+    names.get(&keysym).copied()
+}
+
 /// Keysym for a name: table names, `U20AC` and `0x1008ff13` forms.
 pub(crate) fn from_name(name: &str) -> Option<u32> {
     if let Some(&value) = tables().by_name.get(name) {

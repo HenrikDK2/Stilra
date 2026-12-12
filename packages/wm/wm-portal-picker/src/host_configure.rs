@@ -53,12 +53,7 @@ impl Host {
             Kind::Picker => {
                 self.preselect();
             }
-            Kind::Consent | Kind::Access => {}
-            Kind::Bind => {
-                if let Some(bind) = &mut self.bind {
-                    bind.ui.resize(height);
-                }
-            }
+            Kind::Consent | Kind::Access | Kind::Bind => {}
             Kind::Color => {
                 if let Some(active) = &mut self.active {
                     active

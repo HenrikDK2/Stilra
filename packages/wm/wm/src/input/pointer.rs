@@ -69,6 +69,7 @@ impl State {
 
         self.serial = self.serial.wrapping_add(1);
 
+        let focus_before_click = self.focused.clone();
         if self.drag_button(button, down) {
             self.overview_resume_pointer();
             return;
@@ -90,6 +91,9 @@ impl State {
         }
 
         if down {
+            if self.focused == focus_before_click {
+                self.focused_shortcut_button(time, button);
+            }
             self.pass_xbutton(time, button);
         }
 

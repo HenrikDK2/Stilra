@@ -6,7 +6,7 @@ use super::{
 };
 
 use stilra_wlclient::{
-    BUTTON_LEFT, KeyEvent, PointerEvent, Seat, SeatHandler,
+    BUTTON_LEFT, KeyEvent, KeyMods, PointerEvent, Seat, SeatHandler,
     wayland_client::{Proxy, protocol::wl_surface::WlSurface},
 };
 
@@ -58,15 +58,27 @@ impl SeatHandler for State {
         self.events.push(Event::Pointer(kind, report));
     }
 
+    fn modifiers_changed(&mut self, kind: Kind, mods: KeyMods) {
+        if kind == Kind::Bind {
+            // Keep wire order when a whole chord arrives in one dispatch.
+            self.events.push(Event::BindModifiers(mods.held()));
+        }
+    }
+
+    fn keyboard_leave(&mut self, kind: Kind) {
+        self.modifiers_changed(kind, KeyMods::NONE);
+    }
+
     fn key_event(&mut self, kind: Kind, event: KeyEvent) {
-        // A key the keymap cannot resolve carries nothing the picker handles.
-        if event.sym == 0 {
+        // The shortcut recorder can use physical keys with no keysym.
+        if event.sym == 0 && kind != Kind::Bind {
             return;
         }
 
         self.events.push(Event::Key(
             kind,
             Key {
+                code: event.key,
                 sym: event.sym,
                 text: event.text,
                 mods: event.mods,

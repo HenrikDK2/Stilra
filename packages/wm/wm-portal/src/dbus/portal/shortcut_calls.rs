@@ -10,7 +10,10 @@ use stilra_dbus::Message;
 
 impl Portal {
     /// Runs `step` on the shortcut sessions with the services they need.
-    fn with_shortcuts<R>(&mut self, step: impl FnOnce(&mut GlobalShortcuts, &mut Env) -> R) -> R {
+    pub(super) fn with_shortcuts<R>(
+        &mut self,
+        step: impl FnOnce(&mut GlobalShortcuts, &mut Env) -> R,
+    ) -> R {
         let mut env = Env {
             bus: &mut self.bus,
             wm: self.wm.as_mut(),

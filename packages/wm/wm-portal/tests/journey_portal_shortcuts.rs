@@ -38,7 +38,8 @@ const BUTTON: Meta = Meta {
     replaces: "python journey portal_buttons.py bind_button_shortcut (case portal, step \
                'bind a global shortcut to the extra mouse button')",
 };
-stilra_journey::catalog!(KEY, BUTTON);
+mod shortcuts;
+stilra_journey::catalog!(KEY, BUTTON, shortcuts::PAGES, shortcuts::MOUSE);
 
 const SHORTCUTS: &str = "org.freedesktop.impl.portal.GlobalShortcuts";
 const MANAGE: &str = "org.stilra.PortalShortcuts";
@@ -46,24 +47,25 @@ const APP: &str = "org.stilra.JourneyCapture";
 const SESSION: &str = "/org/freedesktop/portal/desktop/session/1_1/keys";
 const SIZE: (i32, i32) = (1670, 939);
 /// Bind dialog points (portal_cases.py, portal_buttons.py; logical = output pixels here).
-/// One shortcut hides search: trigger 867-1027 x 437-469, Allow 903-1027 x 525-557.
-const RECORD: (i32, i32) = (947, 453);
-const ALLOW: (i32, i32) = (965, 541);
+/// Keep targets inside both layouts: verified sessions include an extra line
+/// about focused shortcuts, moving the row and actions 10 px lower.
+const RECORD: (i32, i32) = (1027, 478);
+const ALLOW: (i32, i32) = (989, 582);
 /// Search shown (Ctrl+F): the card grows and rows and actions move down by this.
 const SEARCH: i32 = 20;
-/// Manage: trigger 827-939, Remove 947-1027 at y 441-473; Save 903-1027 at y 497-529.
-const REMOVE: (i32, i32) = (987, 457);
-const SAVE: (i32, i32) = (965, 513);
+/// The manage editor omits the permission question and persistence checkbox.
+const REMOVE: (i32, i32) = (1003, 475);
+const SAVE: (i32, i32) = (989, 539);
 const BTN_EXTRA: u32 = 276;
-/// The first row's label and trigger button, search hidden.
-const ROW_LABEL: Rect = [643, 444, 80, 18];
-const TRIGGER_RECT: Rect = [893, 438, 108, 30];
-/// The manage editor's row label and trigger button.
-const MANAGE_LABEL: Rect = [643, 448, 80, 18];
-const MANAGE_TRIGGER: Rect = [833, 442, 100, 30];
-/// The row label and trigger button with search shown (`SEARCH` lower).
-const SEARCH_LABEL: Rect = [643, 464, 80, 18];
-const SEARCH_TRIGGER: Rect = [893, 458, 108, 30];
+/// The first row's label and keycaps, search hidden.
+const ROW_LABEL: Rect = [635, 463, 100, 30];
+const TRIGGER_RECT: Rect = [870, 459, 128, 38];
+/// The manage editor's row label and keycaps.
+const MANAGE_LABEL: Rect = [635, 465, 100, 20];
+const MANAGE_TRIGGER: Rect = [787, 459, 120, 32];
+/// The row label and keycaps with search shown (`SEARCH` lower).
+const SEARCH_LABEL: Rect = [635, 483, 100, 30];
+const SEARCH_TRIGGER: Rect = [870, 479, 128, 38];
 
 fn s(text: &str) -> Value {
     Value::String(text.into())
@@ -174,13 +176,6 @@ fn signal(journey: &mut Journey, desk: &mut Desk, member: &'static str) -> Messa
     desk.until_message(journey, &format!("the {member} signal"), |m| {
         m.kind == Kind::Signal && m.member.as_deref() == Some(member)
     })
-}
-
-fn button(journey: &mut Journey, code: u32) {
-    for down in [true, false] {
-        journey.input(Input::Button { code, down });
-        journey.advance(std::time::Duration::ZERO);
-    }
 }
 
 #[test]
@@ -328,7 +323,7 @@ fn portal_shortcut_button() {
             40,
             |j| {
                 portalshare::click(j, RECORD.0, RECORD.1);
-                button(j, BTN_EXTRA);
+                shortcuts::button(j, BTN_EXTRA);
             },
         );
         portalshare::click(journey, ALLOW.0, ALLOW.1);
@@ -339,15 +334,18 @@ fn portal_shortcut_button() {
             "extra button not recorded"
         );
 
-        button(journey, BTN_EXTRA);
+        shortcuts::button(journey, BTN_EXTRA);
 
-        for member in ["Activated", "Deactivated"] {
-            let message = signal(journey, &mut desk, member);
-            assert_eq!(
-                message.body[..2],
-                [Value::Path(SESSION.into()), s("push-to-talk")],
-                "{member} for the wrong shortcut"
-            );
-        }
+        shortcuts::verify(journey, &mut desk, "push-to-talk");
     });
+}
+
+#[test]
+fn portal_shortcut_pages() {
+    shortcuts::portal_shortcut_pages();
+}
+
+#[test]
+fn portal_shortcut_mouse_chords() {
+    shortcuts::portal_shortcut_mouse_chords();
 }

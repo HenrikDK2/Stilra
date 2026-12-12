@@ -142,6 +142,11 @@ fn key_code(name: &str) -> Option<u32> {
         "tab" => KEY_TAB,
         "escape" | "esc" => KEY_ESC,
         "backspace" => KEY_BACKSPACE,
+        "home" => 102,
+        "pageup" | "page-up" | "page_up" | "prior" | "pgup" => 104,
+        "end" => 107,
+        "pagedown" | "page-down" | "page_down" | "next" | "pgdn" => 109,
+        "insert" => 110,
         "delete" => KEY_DELETE,
         "print" => KEY_PRINT,
         "up" => KEY_UP,
@@ -232,5 +237,6 @@ fn raw_key_code(name: &str) -> Option<u32> {
     name.strip_prefix("code")?
         .parse()
         .ok()
-        .filter(|code| *code < KEY_CODE_LIMIT)
+        // A raw key must not bypass the modifier requirement for primary clicks.
+        .filter(|code| *code < KEY_CODE_LIMIT && !PRIMARY_BUTTONS.contains(code))
 }

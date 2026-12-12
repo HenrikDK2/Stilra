@@ -4,6 +4,7 @@
 #[derive(Debug)]
 pub enum Awaiting {
     Environment(crate::environment::Step),
+    ShortcutOwner(u64),
     Scope {
         unit: String,
     },

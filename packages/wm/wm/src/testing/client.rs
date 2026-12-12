@@ -4,6 +4,8 @@
 //! runs the handlers. Windows are xdg toplevels painted with one opaque shm colour;
 //! each configure is acked and answered with a buffer of the configured size.
 
+mod seat;
+
 use std::{
     io::{self, Write},
     os::{fd::AsFd, unix::net::UnixStream},
@@ -37,6 +39,7 @@ pub struct WindowId(pub usize);
 
 #[derive(Default)]
 pub struct Handlers {
+    input: Vec<(u32, bool)>,
     compositor: Option<WlCompositor>,
     shm: Option<wl_shm::WlShm>,
     wm_base: Option<xdg_wm_base::XdgWmBase>,

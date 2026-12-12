@@ -39,6 +39,7 @@ pub enum Event {
     Scale,
     BufferScale(Kind, WlSurface, i32),
     Key(Kind, Key),
+    BindModifiers(stilra_wlclient::KeyMods),
     Pointer(Kind, Pointer),
     /// A button other than the left one went down (evdev code).
     Button(Kind, u32),

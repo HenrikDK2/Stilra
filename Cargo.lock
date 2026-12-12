@@ -1647,6 +1647,7 @@ dependencies = [
  "stilra-ui",
  "stilra-wlclient",
  "wayland-client",
+ "wm-core",
 ]
 
 [[package]]

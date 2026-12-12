@@ -2,13 +2,12 @@
 //! connection. Picker and stream seams complete without fds of their own in
 //! this slice, so their queues drain after every event batch.
 use crate::{
-    bus::{Awaiting, Bus},
+    bus::Bus,
     capture::WmRequest,
     environment,
     frontend::{ACCESS_DENIED, Frontend, OwnerChange},
     grants::Grants,
     picker::{self, Picker},
-    revoke,
     screencast::{self, GrantNotice, ScreenCast, Services},
     screenshot::{self, Screenshots},
     shortcuts::{self, GlobalShortcuts},
@@ -72,7 +71,9 @@ pub struct Portal {
 
 /// Runs until the bus connection fails. Exit 1 when the name is taken.
 pub fn serve() -> io::Result<()> {
-    let mut bus = Bus::session()?;
+    // Negotiate Unix descriptors for the bus broker's authenticated ProcessFD.
+    let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").map_err(io::Error::other)?;
+    let mut bus = Bus::new(stilra_dbus::Connection::connect_with_fds(&address)?);
     // The bus answers one connection's calls in order: the frontend owner is
     // known before the name appears, so the first frontend call passes.
     let frontend = Frontend::watch(&mut bus)?;
@@ -325,25 +326,6 @@ impl Portal {
         }
 
         Ok(())
-    }
-
-    fn method_reply(&mut self, reply: &Message) -> io::Result<()> {
-        match self.bus.take_awaiting(reply) {
-            Some(Awaiting::Environment(step)) => environment::reply(&mut self.bus, step, reply),
-            Some(Awaiting::Revoke(step)) => revoke::reply(&mut self.bus, step, reply),
-            Some(Awaiting::Scope { unit }) => {
-                if reply.kind == Kind::Error {
-                    stilra_log::debug!(
-                        "app",
-                        "wm-portal: scope {unit} failed: {:?}",
-                        reply.error_name
-                    );
-                }
-
-                Ok(())
-            }
-            Some(Awaiting::Nothing) | None => Ok(()),
-        }
     }
 
     /// Owning the name makes the portal ready: environment push, wm ready.

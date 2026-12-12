@@ -29,6 +29,7 @@ impl State {
             return;
         }
 
+        self.share.shortcuts.leaving_focus(next.as_ref());
         self.profile_focus_change(id);
         self.foreign.changed();
         self.panel.dirty = true;
@@ -130,6 +131,10 @@ impl State {
         self.update_modifiers(key);
         self.indicator_modifiers(self.seat.mods[0]);
 
+        if !down {
+            self.portal_shortcut_release(time, key);
+        }
+
         if self.dnd_key(key, down) {
             return;
         }
@@ -141,10 +146,7 @@ impl State {
 
         if !down {
             match std::mem::take(&mut self.seat.routes[i]) {
-                KeyRoute::Binding => {
-                    self.portal_shortcut_release(time, key);
-                    return;
-                }
+                KeyRoute::Binding => return,
                 KeyRoute::Pass => {
                     self.release_pass(time, key);
                     return;
@@ -194,7 +196,7 @@ impl State {
         }
 
         // No wm action: a portal GlobalShortcuts trigger may own the combo.
-        if shortcuts && self.portal_shortcut_press(time, key, combo) {
+        if shortcuts && self.global_shortcut_press(time, combo) {
             self.seat.routes[i] = KeyRoute::Binding;
             return;
         }
@@ -204,6 +206,9 @@ impl State {
             return;
         }
 
+        if shortcuts {
+            self.focused_shortcut_key(time, combo);
+        }
         self.deliver_key(time, key, down, dispatch.as_ref());
     }
 }

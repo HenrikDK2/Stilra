@@ -1,6 +1,8 @@
 //! Portal reactions to wm requests and to finished picker and stream work.
 use super::Portal;
 use crate::{
+    bus::Awaiting,
+    environment,
     grants::Persist,
     revoke::{self, Revoked},
     scope,
@@ -9,8 +11,30 @@ use crate::{
 };
 
 use std::io;
+use stilra_dbus::{Kind, Message};
 
 impl Portal {
+    pub(super) fn method_reply(&mut self, reply: &Message) -> io::Result<()> {
+        match self.bus.take_awaiting(reply) {
+            Some(Awaiting::Environment(step)) => environment::reply(&mut self.bus, step, reply),
+            Some(Awaiting::Revoke(step)) => revoke::reply(&mut self.bus, step, reply),
+            Some(Awaiting::ShortcutOwner(ticket)) => self
+                .with_shortcuts(|shortcuts, env| shortcuts.owner_credentials(ticket, reply, env)),
+            Some(Awaiting::Scope { unit }) => {
+                if reply.kind == Kind::Error {
+                    stilra_log::debug!(
+                        "app",
+                        "wm-portal: scope {unit} failed: {:?}",
+                        reply.error_name
+                    );
+                }
+
+                Ok(())
+            }
+            Some(Awaiting::Nothing) | None => Ok(()),
+        }
+    }
+
     /// Handles wm's private connection. Returns false once wm is gone: the
     /// portal belongs to that wm and exits with it.
     pub(super) fn wm_ready(&mut self) -> io::Result<bool> {
@@ -66,6 +90,11 @@ impl Portal {
                 WmEvent::Consent(request) => self.picker.consent(request),
                 WmEvent::ConsentCancelled(object) => self.picker.consent_cancelled(&object),
                 WmEvent::MaxFps(max_fps) => self.streams.set_max_fps(max_fps),
+                WmEvent::ShortcutOwner { session, available } => {
+                    self.with_shortcuts(|shortcuts, env| {
+                        shortcuts.owner_status(&session, available, env)
+                    })?
+                }
                 WmEvent::ShortcutStatus { session, id, bound } => {
                     self.shortcut_status(&session, &id, bound)?
                 }

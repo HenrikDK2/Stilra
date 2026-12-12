@@ -7,7 +7,7 @@ use stilra_ui::interact::{PointerFeedback, PointerHit};
 
 impl BindUi {
     pub fn pointer_hit(&self, _: i32, _: i32, x: i32, y: i32) -> PointerHit<Hit> {
-        let Some(areas) = self.areas() else {
+        let Some(areas) = self.areas else {
             return PointerHit::None;
         };
 
@@ -43,6 +43,7 @@ impl BindUi {
         height: i32,
         event: Pointer,
     ) -> (Reply, Option<BindOutcome>) {
+        self.nav = super::Navigation::Pointer;
         let mut feedback = self.feedback;
         let (changed, action) =
             event.feedback(&mut feedback, |x, y| self.pointer_hit(width, height, x, y));

@@ -21,3 +21,6 @@ stilra-keymap = { workspace = true }
 stilra-raster = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client", "thumbnails"] }
 wayland-client = "0.31"
+
+[dev-dependencies]
+wm-core.workspace = true

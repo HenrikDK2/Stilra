@@ -47,6 +47,10 @@ pub enum WmEvent {
         key: crate::capture::Key,
         event: crate::capture::CaptureEvent,
     },
+    ShortcutOwner {
+        session: String,
+        available: bool,
+    },
     /// Answer to `bind_shortcut`: wm holds the trigger or rejected it.
     ShortcutStatus {
         session: String,
@@ -211,7 +215,7 @@ impl Dispatch<WlRegistry, ()> for State {
         } = event
             && interface == "wm_share_v1"
         {
-            let version = version.min(4);
+            let version = version.min(5);
 
             state.share = Some(registry.bind(name, version, queue, ()));
             state.share_version = version;
@@ -254,6 +258,12 @@ impl Dispatch<WmShareV1, ()> for State {
                 source_kind: u32::from(source_kind),
                 label: source_label,
             })),
+            wm_share_v1::Event::ShortcutOwner { session, available } => {
+                state.events.push(WmEvent::ShortcutOwner {
+                    session,
+                    available: available != 0,
+                })
+            }
             wm_share_v1::Event::ShortcutStatus { session, id, bound } => {
                 state.events.push(WmEvent::ShortcutStatus {
                     session,

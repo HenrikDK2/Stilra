@@ -80,7 +80,7 @@ pub(crate) struct Bind {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmShareV1, _>(4, ());
+    display.create_global::<State, WmShareV1, _>(5, ());
 }
 
 impl GlobalDispatch<WmShareV1, ()> for State {
@@ -205,7 +205,20 @@ impl Dispatch<WmShareV1, Bind> for State {
                 session,
                 id,
                 trigger,
-            } => state.bind_shortcut(bind, session, id, &trigger),
+            } => state.bind_shortcut(bind, session, id, &trigger, shortcuts::Scope::Global),
+            manager::Request::CheckShortcut {
+                session,
+                id,
+                trigger,
+            } => state.bind_shortcut(bind, session, id, &trigger, shortcuts::Scope::Check),
+            manager::Request::BindFocusedShortcut {
+                session,
+                id,
+                trigger,
+            } => state.bind_shortcut(bind, session, id, &trigger, shortcuts::Scope::Focused),
+            manager::Request::IdentifyShortcutOwner { session, process } => {
+                state.identify_shortcut_owner(bind, session, process)
+            }
             manager::Request::UnbindShortcuts { session } => state.unbind_shortcuts(bind, &session),
             manager::Request::SetIdleInhibit { handle, enabled } => {
                 let key = (bind.id(), handle);

@@ -5,7 +5,7 @@
     See Screen sharing in docs/behavior/behavior-capture.md.
   </copyright>
 
-  <interface name="wm_share_v1" version="4">
+  <interface name="wm_share_v1" version="5">
     <description summary="screen sharing between wm and wm-portal">
       Advertised only on the private connection wm hands to the wm-portal process
       it spawns (WAYLAND_SOCKET). Any other client never sees this global.
@@ -350,6 +350,40 @@
       </description>
       <arg name="handle" type="string"/>
       <arg name="enabled" type="uint"/>
+    </request>
+
+    <request name="identify_shortcut_owner" since="5">
+      <description summary="pin the session to a verified native toplevel client">
+        The private portal supplies the bus broker's process descriptor for the frontend's
+        session sender. wm matches Wayland peer credentials and reports whether
+        focused shortcuts are available. unbind_shortcuts releases the association.
+      </description>
+      <arg name="session" type="string"/>
+      <arg name="process" type="fd" summary="ProcessFD from GetConnectionCredentials"/>
+    </request>
+
+    <event name="shortcut_owner" since="5">
+      <arg name="session" type="string"/>
+      <arg name="available" type="uint"/>
+    </event>
+
+    <request name="check_shortcut" since="5">
+      <description summary="check for conflicts without capturing a trigger">
+        Replaces any prior binding of this ID. Answers with shortcut_status.
+      </description>
+      <arg name="session" type="string"/>
+      <arg name="id" type="string"/>
+      <arg name="trigger" type="string"/>
+    </request>
+
+    <request name="bind_focused_shortcut" since="5">
+      <description summary="bind only while the pinned client has keyboard focus">
+        Like bind_shortcut, but fails without a verified owner. Losing focus
+        immediately ends any held activation.
+      </description>
+      <arg name="session" type="string"/>
+      <arg name="id" type="string"/>
+      <arg name="trigger" type="string"/>
     </request>
   </interface>
 

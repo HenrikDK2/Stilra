@@ -172,7 +172,11 @@ impl GlobalShortcuts {
         self.sessions
             .iter()
             .filter(|(_, session)| {
-                session.app_id == app_id && session.bound.iter().any(|bound| bound.id == id)
+                session.app_id == app_id
+                    && session
+                        .bound
+                        .iter()
+                        .any(|bound| bound.id == id && !bound.focused)
             })
             .map(|(path, _)| path.clone())
             .collect()

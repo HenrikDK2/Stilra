@@ -6,6 +6,7 @@
 //! A bound shortcut is remembered when the user keeps Remember on; the next
 //! BindShortcuts of the same app and id restores that trigger instead of the
 //! app's preference. Writes replace the file atomically.
+use super::trigger::MAX_FIELD;
 use crate::grants::{escape, state_file, unescape, write_atomic};
 
 use std::{fs, io, path::PathBuf};
@@ -13,7 +14,6 @@ use std::{fs, io, path::PathBuf};
 const HEADER: &str = "wm-share-shortcuts 1";
 
 /// Bounds on what any bus peer can make the file hold.
-const MAX_FIELD: usize = 256;
 const MAX_ENTRIES: usize = 1024;
 
 /// One remembered trigger.
@@ -160,7 +160,11 @@ fn parse_line(line: &str) -> Option<Entry> {
     let fields: Vec<String> = line.split('\t').map(unescape).collect::<Option<_>>()?;
     let [app_id, shortcut_id, trigger] = <[String; 3]>::try_from(fields).ok()?;
 
-    if app_id.is_empty() || shortcut_id.is_empty() || trigger.is_empty() {
+    if app_id.is_empty()
+        || shortcut_id.is_empty()
+        || trigger.is_empty()
+        || trigger.len() > MAX_FIELD
+    {
         return None;
     }
 

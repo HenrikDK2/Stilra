@@ -4,20 +4,11 @@
 //! key name joined by `+`, for example `CTRL+ALT+a`, `LOGO+Return`, `F5`. The
 //! key may instead be an evdev pointer button, `BTN_EXTRA` or `CTRL+BTN_SIDE`.
 
-/// XKB names of punctuation keys and the character wm's combo parser knows.
-const PUNCTUATION: [(&str, &str); 11] = [
-    ("minus", "-"),
-    ("equal", "="),
-    ("comma", ","),
-    ("period", "."),
-    ("slash", "/"),
-    ("semicolon", ";"),
-    ("apostrophe", "'"),
-    ("grave", "`"),
-    ("backslash", "\\"),
-    ("bracketleft", "["),
-    ("bracketright", "]"),
-];
+mod keyboard;
+pub(crate) use keyboard::physical_key;
+
+/// Maximum UTF-8 bytes per field in the portal's shortcut store.
+pub const MAX_FIELD: usize = 256;
 
 /// Pointer buttons a trigger can name instead of a key: evdev code, the
 /// `BTN_*` spelling (an extension: the XDG spec only has keys) and its title.
@@ -32,19 +23,10 @@ pub const BUTTONS: [(u32, &str, &str); 8] = [
     (0x117, "BTN_TASK", "Task Button"),
 ];
 
-/// The trigger spelling of a pointer button the dialog may record: every
-/// button but left and right, which are clicks.
-pub fn recordable_button(code: u32) -> Option<&'static str> {
-    BUTTONS
-        .iter()
-        .find(|(button, _, _)| *button == code && !(0x110..=0x111).contains(button))
-        .map(|&(_, name, _)| name)
-}
-
 /// A parsed trigger.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Trigger {
-    /// wm combo text: `ctrl+alt+a`, `super+return`.
+    /// wm combo text: `ctrl+alt+code30`, `super+code28`.
     pub combo: String,
     /// Shown to the user: `Ctrl+Alt+A`.
     pub description: String,
@@ -54,8 +36,11 @@ impl Trigger {
     /// `None` for an empty trigger, an unknown modifier or a missing key.
     /// Whether wm knows the key is wm's answer to `bind_shortcut`.
     pub fn parse(text: &str) -> Option<Self> {
-        let mut parts: Vec<&str> = text.split('+').collect();
-        let key = parts.pop().filter(|key| !key.is_empty())?;
+        if text.len() > MAX_FIELD {
+            return None;
+        }
+        let mut parts = text.split('+');
+        let key = parts.next_back().filter(|key| !key.is_empty())?;
 
         let mut combo = Vec::new();
         let mut description = Vec::new();
@@ -71,6 +56,10 @@ impl Trigger {
                 _ => return None,
             };
 
+            if combo.iter().any(|name| name == wm_name) {
+                return None;
+            }
+
             combo.push(wm_name.to_owned());
             description.push(shown.to_owned());
         }
@@ -85,8 +74,9 @@ impl Trigger {
                 description.push((*title).to_owned());
             }
             None => {
-                combo.push(key_name(key));
-                description.push(key_title(key));
+                let (code, title) = keyboard::resolve(key);
+                combo.push(code);
+                description.push(title);
             }
         }
 
@@ -97,21 +87,15 @@ impl Trigger {
     }
 }
 
-/// The wm spelling of an XKB key name.
-fn key_name(key: &str) -> String {
-    let lowercase = key.to_ascii_lowercase();
+#[cfg(test)]
+mod tests {
+    use super::Trigger;
 
-    PUNCTUATION
-        .iter()
-        .find(|(xkb, _)| *xkb == lowercase)
-        .map_or(lowercase, |(_, character)| (*character).to_owned())
-}
-
-/// A single letter in capitals, any other name as written.
-fn key_title(key: &str) -> String {
-    if key.chars().count() == 1 {
-        key.to_uppercase()
-    } else {
-        key.to_owned()
+    #[test]
+    fn trigger_limit_counts_utf8_bytes_before_parsing() {
+        let limit = "é".repeat(128);
+        assert!(Trigger::parse(&limit).is_some());
+        assert!(Trigger::parse(&format!("{limit}x")).is_none());
+        assert!(Trigger::parse(&"+".repeat(65_536)).is_none());
     }
 }

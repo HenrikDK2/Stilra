@@ -19,6 +19,8 @@ pub struct BindRequest {
     /// Own ticket space: one open dialog per call.
     pub ticket: u64,
     pub app_id: String,
+    /// wm verified the session's Wayland client for a focus-only binding.
+    pub focus_available: bool,
     pub manage: bool,
     pub items: Vec<BindItem>,
 }

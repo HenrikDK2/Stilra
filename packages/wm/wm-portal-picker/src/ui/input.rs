@@ -3,6 +3,7 @@
 /// A pressed key after keymap lookup.
 #[derive(Clone, Copy, Debug)]
 pub struct Key {
+    pub code: u32,
     pub sym: u32,
     pub text: Option<char>,
     pub mods: stilra_wlclient::KeyMods,

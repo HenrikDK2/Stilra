@@ -1,10 +1,10 @@
 //! BindShortcuts: parsing the request, asking wm to judge each trigger, the
 //! approval dialog and the answer.
 //!
-//! Every trigger is bound in wm first, tentatively: wm's verdict marks the
-//! conflicts the dialog shows. Nothing fires before approval because only
-//! shortcuts in the session's `bound` list produce signals. An app whose
-//! shortcuts are all remembered skips the dialog.
+//! wm v5 checks conflicts without taking input. Older versions bind tentatively.
+//! Only the final, confirmed scope can produce signals.
+mod answer;
+mod owner;
 use super::{
     Bound, Env, GlobalShortcuts, bound_response,
     request::{Request, parse_requests},
@@ -36,12 +36,15 @@ enum Approval {
     NotNeeded,
     Needed,
     Given,
+    Focused,
 }
 
 /// A shortcut of a call being judged and approved.
 struct Item {
     id: String,
     description: String,
+    /// App preference, independent of stored global settings or dialog edits.
+    preferred: String,
     /// The trigger in the spec's spelling; what the store remembers.
     trigger: String,
     trigger_description: String,
@@ -58,6 +61,8 @@ pub struct Pending {
     /// The dialog is up.
     pub(super) asking: bool,
     approval: Approval,
+    /// None while resolving the caller via D-Bus and wm.
+    focus_available: Option<bool>,
     remember: bool,
     items: Vec<Item>,
 }
@@ -67,6 +72,7 @@ impl Item {
         Self {
             id: request.id,
             description: request.description,
+            preferred: request.preferred_trigger,
             trigger,
             trigger_description: String::new(),
             verdict: Verdict::Waiting,
@@ -75,21 +81,24 @@ impl Item {
     }
 
     /// Sends the trigger to wm; the verdict follows as `shortcut_status`.
-    fn bind(&mut self, session: &str, wm: Option<&mut WmLink>) {
+    fn bind(&mut self, session: &str, wm: Option<&mut WmLink>, approval: Approval) {
         self.verdict = Verdict::Rejected;
         self.trigger_description.clear();
 
-        if self.trigger.is_empty() {
-            self.verdict = Verdict::Bound;
-            return;
-        }
-
         let Some(trigger) = Trigger::parse(&self.trigger) else {
-            stilra_log::info!(
-                "action",
-                trigger = self.trigger.as_str(),
-                "global shortcut trigger does not parse"
-            );
+            // A blank or invalid replacement must also release any older wm grab.
+            if let Some(wm) = wm {
+                wm.bind_shortcut(session, &self.id, "");
+            }
+            if self.trigger.is_empty() {
+                self.verdict = Verdict::Bound;
+            } else {
+                stilra_log::info!(
+                    "action",
+                    trigger = self.trigger.as_str(),
+                    "global shortcut trigger does not parse"
+                );
+            }
             return;
         };
 
@@ -97,7 +106,13 @@ impl Item {
             return;
         };
 
-        wm.bind_shortcut(session, &self.id, &trigger.combo);
+        match approval {
+            Approval::Needed if wm.focused_shortcuts_supported() => {
+                wm.check_shortcut(session, &self.id, &trigger.combo)
+            }
+            Approval::Focused => wm.bind_focused_shortcut(session, &self.id, &trigger.combo),
+            _ => wm.bind_shortcut(session, &self.id, &trigger.combo),
+        }
 
         self.trigger_description = trigger.description;
         self.verdict = Verdict::Waiting;
@@ -119,6 +134,16 @@ impl GlobalShortcuts {
             return env.bus.send(response(call, RESPONSE_OTHER, vec![]));
         };
 
+        // An older request or management edit must not decide a later binding's scope.
+        if self
+            .pending
+            .iter()
+            .any(|pending| pending.session == session_handle)
+            || self.edits.iter().any(|edit| edit.session == session_handle)
+        {
+            return env.bus.send(response(call, RESPONSE_OTHER, vec![]));
+        }
+
         let supported = env.wm.as_deref().is_some_and(WmLink::shortcuts_supported);
         let mut all_remembered = true;
         let mut items = Vec::new();
@@ -135,22 +160,31 @@ impl GlobalShortcuts {
             items.push(Item::new(request, trigger));
         }
 
-        for item in &mut items {
-            item.bind(session_handle, env.wm.as_deref_mut());
-        }
-
         self.next_ticket += 1;
+        let mut focus_available = Some(false);
+        let approval = if supported && !all_remembered {
+            if env
+                .wm
+                .as_deref()
+                .is_some_and(WmLink::focused_shortcuts_supported)
+            {
+                focus_available = owner::lookup(session_handle, self.next_ticket, env)?;
+            }
+            Approval::Needed
+        } else {
+            Approval::NotNeeded
+        };
+        for item in &mut items {
+            item.bind(session_handle, env.wm.as_deref_mut(), approval);
+        }
 
         let pending = Pending {
             call: call.clone(),
             session: session_handle.into(),
             ticket: self.next_ticket,
             asking: false,
-            approval: if supported && !all_remembered {
-                Approval::Needed
-            } else {
-                Approval::NotNeeded
-            },
+            approval,
+            focus_available,
             remember: true,
             items,
         };
@@ -192,14 +226,6 @@ impl GlobalShortcuts {
             }
         }
 
-        if pending
-            .items
-            .iter()
-            .any(|item| item.verdict == Verdict::Waiting)
-        {
-            return Ok(());
-        }
-
         let pending = self.pending.remove(index);
 
         self.advance(pending, env)
@@ -208,10 +234,11 @@ impl GlobalShortcuts {
     /// Every verdict is in: opens the dialog, reopens it for refused edits,
     /// or answers the call.
     fn advance(&mut self, mut pending: Pending, env: &mut Env) -> io::Result<()> {
-        if pending
-            .items
-            .iter()
-            .any(|item| item.verdict == Verdict::Waiting)
+        if pending.focus_available.is_none()
+            || pending
+                .items
+                .iter()
+                .any(|item| item.verdict == Verdict::Waiting)
         {
             self.pending.push(pending);
             return Ok(());
@@ -229,7 +256,7 @@ impl GlobalShortcuts {
         let asks = match pending.approval {
             Approval::NotNeeded => false,
             Approval::Needed => true,
-            Approval::Given => refused_edit,
+            Approval::Given | Approval::Focused => refused_edit,
         };
 
         if asks {
@@ -250,6 +277,7 @@ impl GlobalShortcuts {
                 ticket: pending.ticket,
                 app_id,
                 manage: false,
+                focus_available: pending.focus_available == Some(true),
                 items,
             });
 
@@ -260,107 +288,6 @@ impl GlobalShortcuts {
         }
 
         self.finish(pending, env)
-    }
-
-    /// The user answered the dialog of `ticket`.
-    pub fn bind_answer(
-        &mut self,
-        ticket: u64,
-        outcome: BindOutcome,
-        env: &mut Env,
-    ) -> io::Result<()> {
-        if self.management_answer(ticket, &outcome, env)? {
-            return Ok(());
-        }
-
-        let Some(index) = self
-            .pending
-            .iter()
-            .position(|pending| pending.asking && pending.ticket == ticket)
-        else {
-            return Ok(());
-        };
-
-        let mut pending = self.pending.remove(index);
-
-        pending.asking = false;
-
-        let BindOutcome::Allow { triggers, remember } = outcome else {
-            return self.deny(pending, env);
-        };
-
-        pending.approval = Approval::Given;
-        pending.remember = remember;
-
-        for (id, trigger) in triggers {
-            let session = pending.session.clone();
-
-            let Some(item) = pending.items.iter_mut().find(|item| item.id == id) else {
-                continue;
-            };
-
-            if item.trigger == trigger {
-                continue;
-            }
-
-            item.trigger = trigger;
-            item.edited = true;
-            item.bind(&session, env.wm.as_deref_mut());
-
-            // An emptied trigger also drops the tentative bind.
-            if item.trigger.is_empty()
-                && let Some(wm) = env.wm.as_deref_mut()
-            {
-                wm.bind_shortcut(&session, &item.id, "");
-            }
-        }
-
-        self.advance(pending, env)
-    }
-
-    /// The user refused: wm forgets the tentative binds and the app hears 1.
-    fn deny(&mut self, pending: Pending, env: &mut Env) -> io::Result<()> {
-        if let Some(wm) = env.wm.as_deref_mut() {
-            for item in &pending.items {
-                if !item.trigger.is_empty() {
-                    wm.bind_shortcut(&pending.session, &item.id, "");
-                }
-            }
-        }
-
-        env.bus
-            .send(response(&pending.call, RESPONSE_CANCELLED, vec![]))
-    }
-
-    /// Approved: bound shortcuts join the session and, when asked, the store.
-    fn finish(&mut self, pending: Pending, env: &mut Env) -> io::Result<()> {
-        let Some(session) = self.sessions.get_mut(&pending.session) else {
-            return Ok(());
-        };
-
-        for item in pending.items {
-            if item.verdict != Verdict::Bound {
-                continue;
-            }
-
-            if pending.approval == Approval::Given && !item.trigger.is_empty() {
-                if pending.remember {
-                    self.store
-                        .remember(&session.app_id, &item.id, &item.trigger);
-                } else {
-                    self.store.forget(&session.app_id, &item.id);
-                }
-            }
-
-            session.bound.push(Bound {
-                id: item.id,
-                description: item.description,
-                trigger: item.trigger,
-                trigger_description: item.trigger_description,
-            });
-        }
-
-        env.bus.send(bound_response(&pending.call, session))
     }
 
     fn session_app(&self, session: &str) -> String {

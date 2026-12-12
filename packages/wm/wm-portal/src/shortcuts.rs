@@ -8,6 +8,7 @@
 //! out of the answer. wm reports presses and releases, which leave as
 //! `Activated` and `Deactivated` signals. `manage` edits or revokes triggers
 //! later and sends `ShortcutsChanged`.
+//! v5 also supports session-only shortcuts pinned to a verified focused Wayland client.
 //! Without wm, or with a wm older than v2, nothing with a trigger binds.
 mod bind;
 mod manage;
@@ -25,7 +26,10 @@ use crate::{
 use bind::Pending;
 use manage::{Edit, Management};
 pub use manage::{MANAGE, edits_without_dialog};
-use std::{collections::BTreeMap, io};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io,
+};
 use stilra_dbus::{Interface, Message, Type, Value};
 use store::Store;
 
@@ -52,6 +56,7 @@ pub struct Env<'a> {
 #[derive(Clone)]
 struct Bound {
     id: String,
+    focused: bool,
     description: String,
     /// The trigger in the XDG spelling; empty when none.
     trigger: String,
@@ -61,6 +66,9 @@ struct Bound {
 
 struct Session {
     app_id: String,
+    frontend: String,
+    /// Only activations actually delivered can produce a matching release.
+    active: BTreeSet<String>,
     bound: Vec<Bound>,
 }
 
@@ -156,8 +164,13 @@ impl GlobalShortcuts {
             return env.bus.send(response(call, RESPONSE_OTHER, vec![]));
         }
 
+        let Some(frontend) = call.sender.clone() else {
+            return env.bus.send(response(call, RESPONSE_OTHER, vec![]));
+        };
         let session = Session {
             app_id: app_id.into(),
+            frontend,
+            active: BTreeSet::new(),
             bound: Vec::new(),
         };
 
@@ -211,20 +224,25 @@ impl GlobalShortcuts {
 
     /// wm reports a pressed or released shortcut: `Activated` or `Deactivated`.
     pub fn activated(
-        &self,
+        &mut self,
         session: &str,
         id: &str,
         time: u32,
         pressed: bool,
         env: &mut Env,
     ) -> io::Result<()> {
-        // Shortcuts still waiting for approval stay silent.
-        let approved = self
-            .sessions
-            .get(session)
-            .is_some_and(|session| session.bound.iter().any(|bound| bound.id == id));
+        let Some(owner) = self.sessions.get_mut(session) else {
+            return Ok(());
+        };
 
-        if !approved {
+        // New presses require a confirmed binding. Finish a previous press
+        // even when a rebind or revocation has already removed it.
+        let report = if pressed {
+            owner.bound.iter().any(|bound| bound.id == id) && owner.active.insert(id.into())
+        } else {
+            owner.active.remove(id)
+        };
+        if !report {
             return Ok(());
         }
 
@@ -237,12 +255,10 @@ impl GlobalShortcuts {
             Value::dict_sv([]),
         ];
 
-        env.bus.send(Message::signal(
-            super::portal::OBJECT_PATH,
-            INTERFACE,
-            member,
-            body,
-        ))
+        let mut signal = Message::signal(super::portal::OBJECT_PATH, INTERFACE, member, body);
+        // Only the frontend that created this session forwards its activations.
+        signal.destination = Some(owner.frontend.clone());
+        env.bus.send(signal)
     }
 }
 

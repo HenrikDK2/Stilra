@@ -6,6 +6,7 @@ use super::{
     host::{ActiveBind, Host},
     keys::Reply,
     surface::Kind,
+    ui::input::Pointer,
 };
 
 impl Host {
@@ -21,6 +22,33 @@ impl Host {
 
         self.bind_decide(outcome);
         reply == Reply::Redraw
+    }
+
+    pub(super) fn bind_modifiers(&mut self, mods: stilra_wlclient::KeyMods) -> bool {
+        if let Some(bind) = &mut self.bind {
+            bind.ui.mods = mods;
+        }
+        false
+    }
+
+    pub(super) fn bind_button(&mut self, code: u32) -> bool {
+        self.bind.as_mut().is_some_and(|bind| bind.ui.button(code))
+    }
+
+    pub(super) fn bind_pointer(&mut self, pointer: Pointer) -> bool {
+        if matches!(pointer, Pointer::Down(..)) && self.bind_button(stilra_wlclient::BUTTON_LEFT) {
+            return true;
+        }
+
+        if self.field_pointer(Kind::Bind, pointer) {
+            return true;
+        }
+
+        self.bind_input(|bind| {
+            let size = bind.surface.size();
+            bind.ui
+                .pointer(size.width as i32, size.height as i32, pointer)
+        })
     }
 
     /// Shows the dialog once the overlay globals are bound; asks for them first.
@@ -68,7 +96,7 @@ impl Host {
 
         self.bind = Some(ActiveBind {
             ticket: request.ticket,
-            ui: BindUi::new(request.app_id, request.items, request.manage),
+            ui: BindUi::new(request),
             motion: stilra_app::pointer::Motion::new(),
             surface,
             frost: stilra_app::FrostRegion::default(),
