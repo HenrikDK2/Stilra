@@ -105,9 +105,9 @@ pub(super) fn reading_styles(
         if unit.is_empty() || text.line_end(unit, suffix, area, scale) == unit.len() {
             return (style, suffix, area);
         }
-        if style.px > suffix.px {
+        if style.px > suffix.px.max(11) {
             style.px -= 1;
-        } else if suffix.px > 11 {
+        } else if suffix.px > 10 {
             suffix.px -= 1;
         } else {
             return (Style::new(size, 400), suffix, Rect::default());
