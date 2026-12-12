@@ -108,7 +108,7 @@ pub use controls::TrackId;
 /// One MPRIS player. Position is anchored to the last property or seek event.
 ///
 /// ```
-/// use std::{hash::{BuildHasher, RandomState}, sync::LazyLock, time::Instant};
+/// use std::time::Instant;
 /// use stilra_mpris::Player;
 ///
 /// fn track_label(player: &Player) -> String {
