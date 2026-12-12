@@ -52,11 +52,19 @@ impl App {
         }
 
         let binding = Binding::event(event);
-        let action = binding.resolve(&self.settings.bindings, Action::default_binding);
+        let overrides = &self.settings.bindings;
+        let action = binding.resolve(overrides, Action::default_binding);
 
         if self.pathbar.edit.is_some() {
             if let Some(action @ (Action::Focus | Action::FocusPrev)) = action {
-                self.perform(action);
+                if binding.parts() == (stilra_app::keymap::NONE, bindings::TAB)
+                    && !overrides.iter().any(|(key, _)| *key == binding)
+                    && self.pathbar.can_complete(self.current())
+                {
+                    self.path_submit(true);
+                } else {
+                    self.perform(action);
+                }
                 return;
             }
 
@@ -210,7 +218,7 @@ impl App {
 
         match path_key_action(edit, event) {
             PathKeyAction::Submit => self.path_submit(false),
-            PathKeyAction::Edited => {}
+            PathKeyAction::Edited => self.pathbar.invalidate_completion(),
             PathKeyAction::Pass => return false,
         }
 
@@ -262,6 +270,7 @@ impl App {
 
     pub(in crate::app) fn path_text_changed(&mut self, editing_path: bool) {
         if editing_path {
+            self.pathbar.invalidate_completion();
             self.damage.add(self.layout.path);
         } else {
             self.query_changed();

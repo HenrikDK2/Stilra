@@ -15,6 +15,7 @@ impl App {
 
         let value = edit.value();
         self.pathbar.request = self.pathbar.request.wrapping_add(1);
+        self.pathbar.attempted_completion = complete;
         let expand = value.starts_with('~') || value.contains('$');
 
         if !expand && !complete {
@@ -52,10 +53,17 @@ impl App {
 
         if let Some(value) = self.pathbar.edit.as_mut()
             && let Ok(Some(path)) = result
+            && let Some(text) = path.to_str()
         {
-            value.select_all();
-            value.replace(&path.to_string_lossy());
-            value.insert('/');
+            // Expansion can exceed the field limit. Never show a truncated path.
+            let mut completed = stilra_app::ui::TextEdit::default();
+            completed.replace(text);
+            completed.insert('/');
+            if completed.value().len() != text.len() + 1 {
+                return;
+            }
+
+            *value = completed;
             value.restart_caret(stilra_app::wl::monotonic_ns());
             self.damage.add(self.layout.path);
             self.trace

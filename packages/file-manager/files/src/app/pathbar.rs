@@ -22,7 +22,8 @@ use super::navigation::Direction;
 pub(super) struct PathBar {
     pub edit: Option<TextEdit>,
     pub failed: bool,
-    pub request: u64,
+    request: u64,
+    attempted_completion: bool,
     pub needs_frame: bool,
     crumbs: Breadcrumb<PathBuf>,
 }
@@ -32,11 +33,27 @@ const ENTRY_STYLE: Style = Style::new(14, 450);
 impl PathBar {
     pub fn edit(&mut self, path: &Path) {
         self.crumbs.clear_pointer();
-        self.request = self.request.wrapping_add(1);
+        self.invalidate_completion();
         let mut edit = TextEdit::new(path.to_string_lossy().into_owned(), 0);
         edit.end();
         self.edit = Some(edit);
         self.failed = false;
+    }
+
+    pub fn invalidate_completion(&mut self) {
+        self.request = self.request.wrapping_add(1);
+        self.attempted_completion = false;
+    }
+
+    /// Try plain Tab once per edited prefix. The next Tab can still leave
+    /// the editor, including when a match is ambiguous or the disk is slow.
+    pub fn can_complete(&self, current: &Path) -> bool {
+        !self.attempted_completion
+            && self.edit.as_ref().is_some_and(|edit| {
+                let value = edit.value();
+                !matches!(value.rsplit('/').next(), Some("" | "." | ".."))
+                    && value != current.to_string_lossy()
+            })
     }
 
     pub fn query_active(&self, query: &PathQuery) -> bool {

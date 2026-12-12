@@ -189,4 +189,43 @@ XDG_DOWNLOAD_DIR="relative"
     });
 }
 
-stilra_journey::catalog!(BROWSE, USER_DIRS);
+const COMPLETE: Meta = Meta {
+    name: "complete_directory",
+    risk: "Tab discards the edited location instead of completing the only matching directory",
+    doc: "docs/behavior/behavior-files.md#navigation-and-devices",
+    paths: &[
+        "packages/file-manager/files/src/app/pathbar",
+        "packages/file-manager/files/src/app/input",
+    ],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "",
+};
+
+#[test]
+fn complete_directory() {
+    stilra_journey::run(&COMPLETE, Options::default(), |journey: &mut Journey| {
+        let home = journey.home();
+        let folder = home.join("Project photos");
+        std::fs::create_dir(&folder).expect("folder");
+        std::fs::write(home.join("Project notes.txt"), "").expect("file");
+        std::fs::write(folder.join("photo.png"), solid_png(0xeb15a1)).expect("image");
+        let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
+        files_a::listed_dir(journey, app, &home);
+        journey.key("Ctrl+l");
+        journey.key("Ctrl+a");
+        journey.key("Shift+4");
+        journey.text("HOME/Proj");
+        journey.key("Tab");
+        let completion = format!("files-path-completed path={folder:?}");
+        journey.until("Tab to complete the directory", |j| {
+            j.app(app).log().contains(&completion)
+        });
+        journey.key("Return");
+        journey.until_frame("photo from the completed directory", |frame| {
+            shows_thumbnail(frame, FIRST_ROW)
+        });
+    });
+}
+
+stilra_journey::catalog!(BROWSE, USER_DIRS, COMPLETE);
