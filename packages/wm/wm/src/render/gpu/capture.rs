@@ -3,6 +3,7 @@
 use crate::state::State;
 use std::io::Result;
 use stilra_sys::event::Poll;
+use stilra_sys_vulkan::vk::CapturePlanes;
 use wm_core::pixels::Pixels;
 pub(crate) use wm_gpu::capture::CAPTURE;
 use wm_gpu::capture::CaptureTargets;
@@ -20,6 +21,16 @@ pub(super) fn record(readback: &mut wm_gpu::capture::Readback, state: &mut State
 }
 
 impl State {
+    pub(super) fn gpu_capture_planes(&self) -> CapturePlanes {
+        if !self.capture.reads_frame() {
+            CapturePlanes::Disabled
+        } else if self.has_pq_pixels() {
+            CapturePlanes::SceneAndPq
+        } else {
+            CapturePlanes::Scene
+        }
+    }
+
     pub(crate) fn gpu_capture_ready(&self) -> bool {
         self.render
             .gpu

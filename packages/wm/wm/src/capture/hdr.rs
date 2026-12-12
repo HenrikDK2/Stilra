@@ -13,12 +13,16 @@ use wayland_server::Resource;
 impl State {
     /// Whether a new session may offer the HDR format now.
     pub(crate) fn hdr_capture_available(&self) -> bool {
-        self.capture.exclude.is_empty()
-            && self
-                .render
-                .output_color
-                .as_ref()
-                .is_some_and(|output| matches!(output.pixels, Pixels::Memory(_)))
+        self.capture.exclude.is_empty() && self.has_pq_pixels()
+    }
+
+    /// Keep a readable PQ image current even while exclusions temporarily
+    /// prevent offering it. Scanout-only outputs never supply PQ to clients.
+    pub(crate) fn has_pq_pixels(&self) -> bool {
+        self.render
+            .output_color
+            .as_ref()
+            .is_some_and(|output| matches!(output.pixels, Pixels::Memory(_)))
     }
 
     /// Copies the PQ words of the output into `capture.hdr_bytes`, one frame.

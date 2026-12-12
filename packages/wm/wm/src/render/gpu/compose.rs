@@ -149,7 +149,7 @@ impl Renderer {
 
         self.core
             .capture
-            .prepare(&mut uploads, state.capture.reads_frame())?;
+            .prepare(&mut uploads, state.gpu_capture_planes())?;
         let mapped = |id| self.retention.texture(id).is_some();
 
         let uses_lut = state.render.sdr_output.is_some() || color::cube(state).is_some();

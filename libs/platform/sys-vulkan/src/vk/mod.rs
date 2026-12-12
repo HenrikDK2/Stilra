@@ -54,6 +54,7 @@ mod pipeline_build;
 mod pipelines;
 mod quad;
 mod readback;
+pub use readback::CapturePlanes;
 mod scanout;
 mod sdr;
 pub use scanout::ScanoutImage;

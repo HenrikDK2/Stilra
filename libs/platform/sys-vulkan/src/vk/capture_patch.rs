@@ -29,17 +29,14 @@ impl Uploads<'_> {
             return Err(Error::other("capture patch without a capture readback"));
         };
 
-        let area = layer.area;
-        let inside = area.x >= capture.x
-            && area.y >= capture.y
-            && area.x as i64 + i64::from(area.width) <= capture.x as i64 + i64::from(capture.width)
-            && area.y as i64 + i64::from(area.height)
-                <= capture.y as i64 + i64::from(capture.height);
-
-        if !inside {
+        if !super::readback::inside(layer.area, capture) {
             return Err(Error::other("capture patch outside the readback"));
         }
 
+        // Patch offsets use the stride of the bounding rectangle, including gaps.
+        if canvas.capture_copies.len() > 1 {
+            canvas.single_capture(capture);
+        }
         canvas.capture_patches.push(layer);
 
         Ok(())

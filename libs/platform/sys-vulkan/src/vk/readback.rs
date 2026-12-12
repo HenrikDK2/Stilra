@@ -23,15 +23,39 @@ const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
 /// Bytes per BGRA8 pixel or A2R10G10B10 code word.
 const BYTES_PER_CODE: usize = 4;
 
+/// Images needed by capture clients, independent of the display encoding.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CapturePlanes {
+    Disabled,
+    Scene,
+    SceneAndPq,
+}
+
 impl Uploads<'_> {
     /// Download the changed scene region into packed rows in a persistent mapping.
-    /// The first download initializes the full image and returns its area.
-    pub fn capture_output(&mut self, enabled: bool, damage: Option<Area>) -> Result<Option<Area>> {
+    /// `damage` bounds all `regions`. The first download initializes the full
+    /// image. Returns the bounds to use for exclusion patches.
+    pub fn capture_output(
+        &mut self,
+        planes: CapturePlanes,
+        damage: Option<Area>,
+        regions: impl Iterator<Item = Area>,
+    ) -> Result<Option<Area>> {
         let canvas = &mut self.canvas;
 
-        if !enabled {
-            canvas.capture = None;
+        if canvas.capture_area.is_some() {
+            return Err(Error::other("duplicate capture readback"));
+        }
+
+        canvas.capture_planes = planes;
+
+        if planes != CapturePlanes::SceneAndPq {
+            // Reopening PQ must initialize all codes even after partial damage.
             canvas.capture_codes = None;
+        }
+
+        if planes == CapturePlanes::Disabled {
+            canvas.capture = None;
             return Ok(None);
         }
 
@@ -41,13 +65,7 @@ impl Uploads<'_> {
 
         let extent = canvas.target.extent;
 
-        if area.x < 0
-            || area.y < 0
-            || area.width == 0
-            || area.height == 0
-            || area.width > extent.width.saturating_sub(area.x as u32)
-            || area.height > extent.height.saturating_sub(area.y as u32)
-        {
+        if !inside(area, canvas.full_readback_area()) {
             return Err(Error::other("readback damage outside the output"));
         }
 
@@ -58,6 +76,11 @@ impl Uploads<'_> {
                 extent.width as usize * extent.height as usize * BYTES_PER_CODE,
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             )?);
+            canvas.single_capture(area);
+        } else if planes == CapturePlanes::Scene {
+            canvas.pack_capture(area, regions)?;
+        } else {
+            canvas.single_capture(area);
         }
 
         canvas.capture_area = Some(area);
@@ -67,6 +90,33 @@ impl Uploads<'_> {
 }
 
 impl Canvas {
+    pub(super) fn single_capture(&mut self, area: Area) {
+        self.capture_copies.clear();
+        self.capture_copies.push(download(area, 0));
+    }
+
+    /// Keep a single transfer command, packing each region into its own bytes.
+    /// Even overlapping source rectangles then have disjoint destinations.
+    fn pack_capture(&mut self, bounds: Area, regions: impl Iterator<Item = Area>) -> Result<()> {
+        self.capture_copies.clear();
+        let mut offset = 0;
+        for region in regions {
+            if !inside(region, bounds) {
+                return Err(Error::other("readback region outside the damage"));
+            }
+            if bytes(region) >= bytes(bounds) - offset {
+                self.single_capture(bounds);
+                return Ok(());
+            }
+            self.capture_copies.push(download(region, offset));
+            offset += bytes(region);
+        }
+        if self.capture_copies.len() < 2 {
+            self.single_capture(bounds);
+        }
+        Ok(())
+    }
+
     /// Synchronous explicit dump. Normal presentation never maps the attachment.
     pub fn dump(&mut self) -> Result<Vec<u8>> {
         if self.target.layout == Layout::Undefined {
@@ -93,7 +143,7 @@ impl Canvas {
             self.target.image,
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             &staging,
-            self.full_readback_area(),
+            &[download(self.full_readback_area(), 0)],
         );
         self.transition(
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -120,38 +170,23 @@ impl Canvas {
         }
     }
 
-    fn record_download(&self, image: Handle, layout: u32, staging: &Staging, area: Area) {
-        let copy = BufferImageCopy {
-            buffer_offset: 0,
-            buffer_row_length: 0,
-            image_subresource: ImageSubresourceLayers {
-                aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
-                layer_count: 1,
-                ..Default::default()
-            },
-            image_offset: Offset3D {
-                x: area.x,
-                y: area.y,
-                z: 0,
-            },
-            image_extent: Extent3D {
-                width: area.width,
-                height: area.height,
-                depth: 1,
-            },
-            buffer_image_height: 0,
-        };
-
-        // SAFETY: image is in a transfer-readable layout. The selected rectangle
-        // is within the image and fits, packed, at the beginning of staging.
+    fn record_download(
+        &self,
+        image: Handle,
+        layout: u32,
+        staging: &Staging,
+        copies: &[BufferImageCopy],
+    ) {
+        // SAFETY: image is transfer-readable. Each checked region fits within
+        // the image, and its packed destination ends within staging.
         unsafe {
             (self.target.graphics.functions.download)(
                 self.slot.command,
                 image,
                 layout,
                 staging.buffer,
-                1,
-                &copy,
+                copies.len() as u32,
+                copies.as_ptr(),
             )
         };
     }
@@ -159,7 +194,7 @@ impl Canvas {
     pub(super) fn record_capture(&mut self) {
         if let (Some(staging), Some(area)) = (&self.capture, self.capture_area) {
             if let Some(scene) = &self.sdr {
-                self.record_codes(scene.image, staging, area);
+                self.record_codes(scene.image, staging, &self.capture_copies);
                 self.record_capture_patches(staging, area);
                 self.record_host_read_barrier();
                 self.slot.gpu_boundary("gpu-capture-readback");
@@ -174,7 +209,7 @@ impl Canvas {
                 self.target.image,
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 staging,
-                area,
+                &self.capture_copies,
             );
             self.transition(
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -186,15 +221,27 @@ impl Canvas {
         }
     }
 
-    /// Completed scene area and packed BGRA rows. Call after the capture fence signals.
-    pub fn captured_output(&self) -> Result<Option<(Area, &[u8])>> {
-        if !self.capture_ready {
-            return Ok(None);
-        }
+    /// Completed scene regions and packed BGRA rows. Call after the capture fence signals.
+    pub fn captured_output(&self) -> Result<impl Iterator<Item = (Area, &[u8])>> {
+        let (copies, data) = if self.capture_ready
+            && let Some(staging) = &self.capture
+        {
+            self.completed()?;
+            (self.capture_copies.as_slice(), staging.dump_bytes())
+        } else {
+            (&[][..], &[][..])
+        };
 
-        self.completed()?;
-
-        Ok(captured_rows(self.capture.as_ref(), self.capture_area))
+        Ok(copies.iter().map(move |copy| {
+            let area = Area {
+                x: copy.image_offset.x,
+                y: copy.image_offset.y,
+                width: copy.image_extent.width,
+                height: copy.image_extent.height,
+            };
+            let start = copy.buffer_offset as usize;
+            (area, &data[start..start + bytes(area)])
+        }))
     }
 
     /// Synchronous dump of the PQ code image as native XRGB2101010 words;
@@ -213,7 +260,7 @@ impl Canvas {
 
         self.slot.begin()?;
         self.acquire_pq();
-        self.record_codes(image, &staging, self.full_readback_area());
+        self.record_codes(image, &staging, &[download(self.full_readback_area(), 0)]);
         self.record_host_read_barrier();
         self.release_pq();
         let submission = self.slot.submit();
@@ -240,7 +287,7 @@ impl Canvas {
 
         self.slot.begin()?;
         self.acquire_pq();
-        self.record_codes(image, &staging, self.full_readback_area());
+        self.record_codes(image, &staging, &[download(self.full_readback_area(), 0)]);
         self.record_host_read_barrier();
         self.release_pq();
         let submission = self.slot.submit();
@@ -266,8 +313,9 @@ impl Canvas {
     }
 
     pub(super) fn record_capture_codes(&mut self) -> Result<()> {
-        if let (Some(staging), Some(image), Some(mut area)) =
-            (&self.capture, self.code_image(), self.capture_area)
+        if self.capture_planes == CapturePlanes::SceneAndPq
+            && let (Some(staging), Some(image), Some(mut area)) =
+                (&self.capture, self.code_image(), self.capture_area)
         {
             if self.capture_codes.is_none() {
                 area = self.full_readback_area();
@@ -278,7 +326,11 @@ impl Canvas {
                 )?);
             }
 
-            self.record_codes(image, self.capture_codes.as_ref().unwrap(), area);
+            self.record_codes(
+                image,
+                self.capture_codes.as_ref().unwrap(),
+                &[download(area, 0)],
+            );
             self.slot.gpu_boundary("gpu-capture-readback");
             self.capture_codes_area = Some(area);
         }
@@ -286,7 +338,7 @@ impl Canvas {
         Ok(())
     }
 
-    fn record_codes(&self, image: Handle, staging: &Staging, area: Area) {
+    fn record_codes(&self, image: Handle, staging: &Staging, copies: &[BufferImageCopy]) {
         let graphics = &self.target.graphics;
 
         let barrier = ImageMemoryBarrier {
@@ -306,7 +358,7 @@ impl Canvas {
             record_image_barrier(graphics, self.slot.command, &barrier);
         }
 
-        self.record_download(image, VK_IMAGE_LAYOUT_GENERAL, staging, area);
+        self.record_download(image, VK_IMAGE_LAYOUT_GENERAL, staging, copies);
     }
 
     /// Records a barrier making transfer writes visible to host reads.
@@ -342,4 +394,42 @@ fn captured_rows(staging: Option<&Staging>, area: Option<Area>) -> Option<(Area,
     let len = area.width as usize * area.height as usize * BYTES_PER_CODE;
 
     Some((area, &staging.dump_bytes()[..len]))
+}
+
+pub(super) fn inside(area: Area, bounds: Area) -> bool {
+    area.width != 0
+        && area.height != 0
+        && area.x >= bounds.x
+        && area.y >= bounds.y
+        && i64::from(area.x) + i64::from(area.width)
+            <= i64::from(bounds.x) + i64::from(bounds.width)
+        && i64::from(area.y) + i64::from(area.height)
+            <= i64::from(bounds.y) + i64::from(bounds.height)
+}
+
+fn bytes(area: Area) -> usize {
+    area.width as usize * area.height as usize * BYTES_PER_CODE
+}
+
+fn download(area: Area, offset: usize) -> BufferImageCopy {
+    BufferImageCopy {
+        buffer_offset: offset as u64,
+        buffer_row_length: 0,
+        image_subresource: ImageSubresourceLayers {
+            aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
+            layer_count: 1,
+            ..Default::default()
+        },
+        image_offset: Offset3D {
+            x: area.x,
+            y: area.y,
+            z: 0,
+        },
+        image_extent: Extent3D {
+            width: area.width,
+            height: area.height,
+            depth: 1,
+        },
+        buffer_image_height: 0,
+    }
 }

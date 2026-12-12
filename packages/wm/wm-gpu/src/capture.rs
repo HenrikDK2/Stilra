@@ -1,10 +1,10 @@
 //! Publish completed GPU scene pixels to screencopy and portal readers.
-use crate::{COMPLETE, Renderer, area};
+use crate::{COMPLETE, Renderer, area, coalesce};
 use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 use stilra_sys::event::Poll;
-use stilra_sys_vulkan::vk::{Area, Uploads};
+use stilra_sys_vulkan::vk::{Area, CapturePlanes, Uploads};
 use wm_core::layout::Rect;
 use wm_core::pixels::PixelStorage;
 
@@ -16,6 +16,8 @@ pub struct Readback {
     fence: Option<OwnedFd>,
     watched: bool,
     damage: Option<Rect>,
+    /// Scene damage, bounded by the source damage list plus any pending frame.
+    regions: Vec<Rect>,
     /// When the render fence of the frame in flight signalled.
     signalled_ns: Option<u64>,
 }
@@ -52,14 +54,19 @@ impl Readback {
     pub fn record(&mut self, dirty: Option<impl Iterator<Item = Rect>>, bounds: Rect) {
         self.fence = None;
 
-        self.damage = dirty.and_then(|dirty| {
-            self.damage
-                .into_iter()
-                .chain(dirty)
-                .reduce(Rect::union)
-                .map(|damage| damage.clip(bounds))
-                .filter(|damage| !damage.is_empty())
-        });
+        let Some(dirty) = dirty else {
+            self.damage = None;
+            self.regions.clear();
+            return;
+        };
+
+        let changes = self
+            .damage
+            .into_iter()
+            .chain(dirty)
+            .map(|rect| rect.clip(bounds));
+        coalesce::coalesce(changes, coalesce::UPLOAD, &mut self.regions);
+        self.damage = self.regions.iter().copied().reduce(Rect::union);
     }
 
     /// The readback of the frame in flight waits for its fence.
@@ -72,9 +79,13 @@ impl Readback {
         self.fence.is_some()
     }
 
-    pub fn prepare(&mut self, uploads: &mut Uploads<'_>, enabled: bool) -> Result<()> {
+    pub fn prepare(&mut self, uploads: &mut Uploads<'_>, planes: CapturePlanes) -> Result<()> {
         self.damage = uploads
-            .capture_output(enabled, self.damage.map(area))?
+            .capture_output(
+                planes,
+                self.damage.map(area),
+                self.regions.iter().copied().map(area),
+            )?
             .map(|area| Rect::new(area.x, area.y, area.width as i32, area.height as i32));
 
         Ok(())
@@ -194,10 +205,7 @@ impl Renderer {
 
         let _readback = stilra_trace::profile::span!("capture-readback");
 
-        let Some((area, bytes)) = self.canvas.captured_output()? else {
-            return Ok(());
-        };
-
+        let regions = self.canvas.captured_output()?;
         let codes = self.canvas.captured_codes()?;
         let stride = w as usize * 4;
         let frame_len = stride * h as usize;
@@ -206,7 +214,9 @@ impl Renderer {
             *targets.frame = PixelStorage::output(frame_len);
         }
 
-        copy_plane(targets.frame, stride, area, bytes);
+        for (area, bytes) in regions {
+            copy_plane(targets.frame, stride, area, bytes);
+        }
 
         let Some((area, codes)) = codes else {
             return Ok(());

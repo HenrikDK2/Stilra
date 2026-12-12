@@ -81,6 +81,9 @@ pub struct Canvas {
     /// Region written to the persistent capture mappings by this submission.
     pub(super) capture_area: Option<Area>,
     pub(super) capture_ready: bool,
+    /// Packed BGRA regions. The same offsets drive transfer and host unpacking.
+    pub(super) capture_copies: Vec<BufferImageCopy>,
+    pub(super) capture_planes: super::CapturePlanes,
     pub(super) capture_codes: Option<Staging>,
     pub(super) capture_codes_area: Option<Area>,
     /// Layers copied over the capture readback after the frame copy.
@@ -123,6 +126,8 @@ impl Canvas {
             capture: None,
             capture_area: None,
             capture_ready: false,
+            capture_copies: Vec::new(),
+            capture_planes: super::CapturePlanes::Disabled,
             capture_codes: None,
             capture_codes_area: None,
             capture_patches: Vec::new(),
@@ -166,6 +171,7 @@ impl Canvas {
         self.slot.begin()?;
         self.commits.complete();
         self.capture_area = None;
+        self.capture_copies.clear();
         self.capture_ready = false;
         self.capture_codes_area = None;
         self.capture_patches.clear();
