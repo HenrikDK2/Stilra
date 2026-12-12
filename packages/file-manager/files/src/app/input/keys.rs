@@ -1,4 +1,4 @@
-use stilra_app::{text_field, ui::grid::Step, wl::KeyEvent};
+use stilra_app::{text_field, wl::KeyEvent};
 
 use super::super::{
     App,
@@ -58,6 +58,25 @@ impl App {
             return;
         }
 
+        if event.mods.ctrl()
+            && !event.mods.alt()
+            && !event.mods.logo()
+            && event.sym == 32
+            && self.pathbar.edit.is_none()
+            && !self.input.sidebar_focused
+        {
+            let multi = self
+                .picker
+                .as_ref()
+                .is_none_or(|picker| picker.mode().multiple_selection());
+
+            if super::focus::toggle_list_cursor(&mut self.list, multi) {
+                self.list_changed();
+            }
+
+            return;
+        }
+
         let binding = Binding::event(event);
         let action = binding.resolve(&self.settings.bindings, Action::default_binding);
 
@@ -92,6 +111,7 @@ impl App {
                     | Action::Filter
                     | Action::Hidden
                     | Action::Focus
+                    | Action::FocusPrev
                     | Action::Close
                     | Action::ViewList
                     | Action::ViewGrid
@@ -157,12 +177,8 @@ impl App {
                 self.list_changed();
             }
             Action::Terminal => self.terminal(self.current().to_owned()),
-            Action::Focus => {
-                self.input.sidebar_action = false;
-                self.input.sidebar_focused = !self.input.sidebar_focused;
-                self.damage.add(self.layout.sidebar);
-                self.list_changed();
-            }
+            Action::Focus => self.perform_focus(false),
+            Action::FocusPrev => self.perform_focus(true),
             Action::NewWindow => self.new_window(),
             Action::Close => self.window.closed = true,
             Action::ViewList => self.set_grid(false),
@@ -174,91 +190,15 @@ impl App {
         }
     }
 
-    fn move_cursor(&mut self, event: KeyEvent) -> bool {
-        if event.mods.alt() || event.mods.logo() {
-            return false;
-        }
-
-        if self.move_sidebar_action(event.sym) {
-            return true;
-        }
-
-        let count = self.list.entries.visible().len();
-        let grid = self.settings.grid.active && !self.input.sidebar_focused;
-
-        let page = if grid {
-            self.layout
-                .list
-                .visible(count, self.list.scroll)
-                .len()
-                .max(1) as isize
-        } else {
-            (self.layout.list.area().height / self.layout.list.cell_height()).max(1) as isize
-        };
-
-        let shift = match event.sym {
-            bindings::UP => -1,
-            bindings::DOWN => 1,
-            bindings::PAGE_UP => -page,
-            bindings::PAGE_DOWN => page,
-            bindings::HOME => isize::MIN,
-            bindings::END => isize::MAX,
-            bindings::LEFT | bindings::RIGHT if grid => 0,
-            _ => return false,
-        };
-
-        if self.input.sidebar_focused {
-            self.input.sidebar_action = false;
-            self.input.sidebar_cursor = self.sidebar.keyboard_index(
-                self.layout.sidebar,
-                self.input.sidebar_cursor.saturating_add_signed(shift),
-            );
-            self.damage.add(self.layout.sidebar);
-        } else if count > 0 {
-            let index = self
-                .list
-                .cursor
-                .map_or(0, |index| {
-                    let step = match event.sym {
-                        bindings::UP => Some(Step::Up),
-                        bindings::DOWN => Some(Step::Down),
-                        bindings::LEFT => Some(Step::Left),
-                        bindings::RIGHT => Some(Step::Right),
-                        _ => None,
-                    };
-
-                    if grid && let Some(step) = step {
-                        self.layout.list.step(index, count, step)
-                    } else {
-                        index.saturating_add_signed(shift)
-                    }
-                })
-                .min(count - 1);
-            let range = self
-                .picker
-                .as_ref()
-                .is_none_or(|picker| picker.mode().multiple_selection());
-            self.list
-                .choose(index, self.layout, false, range && event.mods.shift());
-            self.list_changed();
-        }
-
-        true
-    }
-
     fn path_key(&mut self, event: KeyEvent) -> bool {
-        match event.sym {
-            bindings::ENTER | bindings::TAB => self.path_submit(event.sym == bindings::TAB),
-            _ => {
-                if !self
-                    .pathbar
-                    .edit
-                    .as_mut()
-                    .is_some_and(|edit| text_field::key(edit, event))
-                {
-                    return false;
-                }
-            }
+        let Some(edit) = self.pathbar.edit.as_mut() else {
+            return false;
+        };
+
+        match path_key_action(edit, event) {
+            PathKeyAction::Submit => self.path_submit(false),
+            PathKeyAction::Edited => {}
+            PathKeyAction::Pass => return false,
         }
 
         self.damage.add(self.layout.path);
@@ -313,4 +253,21 @@ fn typed(event: KeyEvent) -> Option<char> {
         .then_some(event.text)
         .flatten()
         .filter(|character| !character.is_control())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PathKeyAction {
+    Submit,
+    Edited,
+    Pass,
+}
+
+pub(super) fn path_key_action(edit: &mut stilra_app::ui::TextEdit, event: KeyEvent) -> PathKeyAction {
+    if event.sym == bindings::ENTER && !event.mods.alt() && !event.mods.logo() {
+        PathKeyAction::Submit
+    } else if text_field::key(edit, event) {
+        PathKeyAction::Edited
+    } else {
+        PathKeyAction::Pass
+    }
 }

@@ -105,8 +105,8 @@ impl List {
         };
 
         if range {
-            self.entries
-                .select_range(self.anchor.unwrap_or(index), index);
+            let anchor = *self.anchor.get_or_insert(self.cursor.unwrap_or(index));
+            self.entries.select_range(anchor, index);
         } else {
             self.entries.select(id, toggle);
             self.anchor = Some(index);
@@ -241,9 +241,14 @@ impl List {
                 |index| {
                     let id = self.entries.visible()[index];
                     let selection = self.selection(index, id, self.entries.selected(id), now);
-                    (selection, (id, selection))
+                    (selection, (index, id, selection))
                 },
-                |brush, row, (id, selection)| {
+                |brush, row, (index, id, selection)| {
+                    if self.cursor == Some(index) {
+                        brush
+                            .painter
+                            .ring(cursor_ring_rect(row), 8, 1, brush.theme.focus);
+                    }
                     self.paint_entry(
                         brush,
                         layout,
@@ -318,4 +323,13 @@ pub(super) fn bytes(count: u64) -> String {
     }
 
     format!("{count} B")
+}
+
+pub(super) fn cursor_ring_rect(row: Rect) -> Rect {
+    Rect::new(
+        row.x + 4,
+        row.y + 2,
+        (row.width - 8).max(0),
+        (row.height - 4).max(0),
+    )
 }
