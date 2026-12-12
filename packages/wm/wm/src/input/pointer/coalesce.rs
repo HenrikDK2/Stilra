@@ -3,7 +3,7 @@
 //! times per 120 Hz frame for positions it never draws; Mutter compresses motion per
 //! frame the same way (clutter motion event compression).
 //!
-//! The first motion after a quiet interval goes out at once. Later ones within the
+//! The first motion on a surface or after a quiet interval goes out at once. Later ones within the
 //! interval replace a single pending position, which a timer sends at the interval's
 //! end. Every other pointer event (enter, leave, button, axis, frame) first flushes the
 //! pending motion, so clients see the same event order with fewer intermediate
@@ -123,6 +123,13 @@ impl State {
         self.arm_motion(0);
     }
 
+    /// Finish the old surface's motion before leave. The next surface
+    /// should not wait for the previous surface's coalescing deadline.
+    pub(super) fn finish_surface_motion(&mut self) {
+        self.flush_motion();
+        self.motion_out.sent_ns = 0;
+    }
+
     /// The hold timer fired.
     pub(crate) fn motion_timer_fired(&mut self) {
         if let Some(timer) = &mut self.motion_out.timer {
@@ -194,6 +201,27 @@ mod tests {
         assert_eq!(interval(8_335_000), 4_167_500);
         assert_eq!(interval(16_666_667), MAX_INTERVAL_NS);
         assert_eq!(interval(2_000_000), MIN_INTERVAL_NS);
+    }
+
+    #[test]
+    fn leaving_flushes_the_old_position_and_starts_a_fresh_interval() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let old = state.surfaces[0].obj.clone();
+        let next = state.surfaces[1].obj.clone();
+        state.hover.over = Some(old.clone());
+        state.motion_out.held = Some(Held {
+            surface: old,
+            time: 1,
+            local: (4.0, 5.0),
+            dispatch_ns: 0,
+        });
+        state.pointer_leave();
+        assert!(state.motion_out.held.is_none());
+        assert_eq!(state.motion_out.sent_ns, 0);
+        state.hover.over = Some(next.clone());
+        state.deliver_motion(next, 2, (6.0, 7.0), 0);
+        assert!(state.motion_out.held.is_none());
+        assert_ne!(state.motion_out.sent_ns, 0);
     }
 
     #[test]

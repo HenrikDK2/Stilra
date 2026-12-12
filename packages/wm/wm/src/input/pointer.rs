@@ -154,7 +154,7 @@ impl State {
     }
 
     pub(crate) fn pointer_leave(&mut self) {
-        self.flush_motion();
+        self.finish_surface_motion();
 
         if let Some(old) = &self.hover.over
             && old.is_alive()
