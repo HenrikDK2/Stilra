@@ -34,6 +34,15 @@ impl Visible {
                 break;
             }
 
+            // A static surface draws and occludes only inside its tile.
+            // Animated surfaces can be elsewhere, even without a layout tile.
+            if surface.visual.is_none()
+                && let Some(tile) = surface.rect
+                && tile.clip(damage).is_empty()
+            {
+                continue;
+            }
+
             let start = self.pieces.len();
             self.pieces.extend_from_slice(&self.open);
             self.spans[index] = start..self.pieces.len();

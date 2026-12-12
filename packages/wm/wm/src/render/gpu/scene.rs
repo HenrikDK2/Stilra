@@ -79,7 +79,13 @@ fn paint_rects(
     let mut stack: Vec<(i8, &Surface)> = Vec::new();
 
     for layer in layers.clone() {
-        stack.extend(scene.paint_stage(layer, split).map(|s| (layer, s)));
+        // A window leaving its workspace can still paint at its animated tile.
+        stack.extend(
+            scene
+                .paint_stage(layer, split)
+                .filter(|s| s.rect.is_some() || s.visual.is_some())
+                .map(|s| (layer, s)),
+        );
     }
 
     let mut visibility = super::occlusion::Visible::default();
