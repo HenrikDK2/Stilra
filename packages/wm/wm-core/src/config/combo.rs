@@ -1,6 +1,8 @@
 //! Shortcut text such as `Mod+Shift+Return` parsed into modifier bits and an evdev key code.
 
-use crate::keymap::{KEY_DOWN, KEY_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP, Mods};
+use crate::keymap::{
+    KEY_DELETE, KEY_DOWN, KEY_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP, Mods,
+};
 
 // Evdev key codes for named keys the default keymap does not bind.
 const KEY_ESC: u32 = 1;
@@ -140,6 +142,7 @@ fn key_code(name: &str) -> Option<u32> {
         "tab" => KEY_TAB,
         "escape" | "esc" => KEY_ESC,
         "backspace" => KEY_BACKSPACE,
+        "delete" => KEY_DELETE,
         "print" => KEY_PRINT,
         "up" => KEY_UP,
         "down" => KEY_DOWN,

@@ -116,6 +116,7 @@ Mod is Super by default (usually the Windows key).
 | Super+M | Mute / unmute the microphone |
 | Print / Shift+Print | Screenshot editor / save the full output |
 | Mod+Shift+P / Mod+Shift+X | Toggle sharing privacy / stop all captures |
+| Ctrl+Alt+Delete | Open Task Manager |
 | Mod+L / Mod+Escape | Lock the session / open the power menu |
 | Mod+Shift+E | Exit Stilra |
 

@@ -7,6 +7,7 @@
 | Mod+Return | terminal (`--terminal`, `WM_TERMINAL`; see [config](behavior-config.md#top-level-settings)) |
 | Mod+Space (default Super+Space) | launcher (`--launcher`, `WM_LAUNCHER`) |
 | Mod+E | spawn files |
+| Ctrl+Alt+Delete | spawn `stilra-task-manager` |
 | Mod+L | spawn lock |
 | Mod+Escape | spawn `osd power` |
 | Print, Shift+Print | screenshot editor, save full output |

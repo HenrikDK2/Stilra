@@ -66,7 +66,7 @@ impl std::ops::BitOrAssign for Mods {
 }
 
 /// Commands of the built-in `spawn` bindings: the first entries of `Keys::commands`.
-pub const DEFAULT_COMMANDS: [&str; 9] = [
+pub const DEFAULT_COMMANDS: [&str; 10] = [
     "files",
     "osd power",
     "osd volume-up",
@@ -76,6 +76,7 @@ pub const DEFAULT_COMMANDS: [&str; 9] = [
     "osd brightness-up",
     "osd brightness-down",
     "lock",
+    "stilra-task-manager",
 ];
 
 /// Index of the built-in `files` command in `Keys::commands`.
@@ -96,6 +97,7 @@ const MEDIA_COMMANDS: [(u32, usize); 6] = [
 
 /// Index of the built-in `lock` command in `Keys::commands`.
 pub const LOCK_COMMAND: usize = 8;
+const TASK_MANAGER_COMMAND: usize = 9;
 
 // Linux evdev key codes (`linux/input-event-codes.h`).
 const KEY_1: u32 = 2;
@@ -121,6 +123,7 @@ pub(crate) const KEY_UP: u32 = 103;
 pub(crate) const KEY_LEFT: u32 = 105;
 pub(crate) const KEY_RIGHT: u32 = 106;
 pub(crate) const KEY_DOWN: u32 = 108;
+pub(crate) const KEY_DELETE: u32 = 111;
 
 /// Returns the default action for a key press.
 ///
@@ -128,6 +131,10 @@ pub(crate) const KEY_DOWN: u32 = 108;
 /// `binding_mod` or `binding_mod | SHIFT` except for fixed system shortcuts.
 pub fn lookup(binding_mod: Mods, modifiers: Mods, key: u32) -> Option<Action> {
     use Action::*;
+
+    if modifiers == Mods::CTRL | Mods::ALT && key == KEY_DELETE {
+        return Some(Spawn(TASK_MANAGER_COMMAND));
+    }
 
     if modifiers == Mods::ALT && key == KEY_F4 {
         return Some(Close);
