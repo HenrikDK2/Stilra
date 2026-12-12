@@ -97,7 +97,7 @@ impl Pending {
                 }
 
                 samples.extend(super::session::collect(started_ns, ended_ns));
-                samples.sort_by_key(|sample| sample.timestamp_ns);
+                sort_events(&mut samples);
                 // A block sealed while the lanes were copied appears in both places.
                 samples.dedup_by(|b, a| {
                     (a.timestamp_ns, a.thread, a.name, a.args, a.duration_ns)
@@ -114,6 +114,27 @@ impl Pending {
                 }
             }
         }
+    }
+}
+
+// Long ordered runs merge cheaply. Frequent backwards timestamps (nested
+// spans) instead move entire 88-byte events repeatedly. In large captures
+// sample four blocks for disorder and sort compact timestamp/index pairs
+// above ~1.6% reversals. Both paths preserve input order at equal times.
+fn sort_events(samples: &mut [Sample]) {
+    let time = |sample: &Sample| sample.timestamp_ns;
+    if samples.len() >= 16_384
+        && samples
+            .chunks_exact(samples.len() / 4)
+            .flat_map(|chunk| chunk[..256].windows(2))
+            .filter(|pair| time(&pair[1]) < time(&pair[0]))
+            .take(16)
+            .count()
+            == 16
+    {
+        samples.sort_by_cached_key(time);
+    } else {
+        samples.sort_by_key(time);
     }
 }
 
@@ -213,6 +234,30 @@ fn deferred(cutoff: u64) -> Pending {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nested_spans_sort_stably_across_the_large_capture_threshold() {
+        for count in [16_380, 16_384, 65_536] {
+            let mut events: Vec<_> = (0..count)
+                .map(|id| Sample {
+                    name: "nested",
+                    timestamp_ns: (id / 2) ^ 1,
+                    duration_ns: Some(123),
+                    args: [id, 0, 0, 0],
+                    thread: 1,
+                    counter: false,
+                })
+                .collect();
+
+            sort_events(&mut events);
+
+            // Each pair shares a timestamp. Sorting swaps adjacent pairs,
+            // keeping both events within each pair in their original order.
+            for (index, event) in events.iter().enumerate() {
+                assert_eq!(event.args[0], index as u64 ^ 2);
+            }
+        }
+    }
 
     #[test]
     fn stopping_consumes_only_private_storage_and_keeps_wrapped_lane_order() {
