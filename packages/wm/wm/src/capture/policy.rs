@@ -53,6 +53,7 @@ pub(crate) struct Origin {
     list_hidden: bool,
     trusted: bool,
     panel: bool,
+    pub(crate) png_writer: bool,
     /// Allowed until the client disconnects (consent answer `session`).
     allowed: AtomicBool,
     /// Consent was denied: later sessions stop at creation, no second dialog.
@@ -94,6 +95,7 @@ impl Origin {
             list_hidden: invalid,
             trusted: false,
             panel: false,
+            png_writer: false,
             exe,
             allowed: AtomicBool::new(false),
             denied: AtomicBool::new(invalid),

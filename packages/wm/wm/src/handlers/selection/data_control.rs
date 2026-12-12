@@ -36,6 +36,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 pub(crate) trait ControlSource: Send + Sync {
     fn id(&self) -> ObjectId;
     fn is_alive(&self) -> bool;
+    fn authorized(&self) -> bool;
     fn mimes(&self) -> Vec<String>;
     fn send(&self, mime: &str, fd: OwnedFd);
     fn cancel(&self);
@@ -148,7 +149,12 @@ macro_rules! control_protocol {
     ($manager:ident::$Manager:ident, $device:ident::$Device:ident,
      $source:ident::$Source:ident, $offer:ident::$Offer:ident,
      primary since $primary_since:expr) => {
-        restricted!($manager::$Manager);
+        use crate::capture::policy::access;
+        global_impl!(
+            $manager::$Manager,
+            |_state, _object| {},
+            visible = access::clipboard
+        );
 
         requests!($manager::$Manager, (), |s, _obj, req, _ud, init| {
             match req {
@@ -157,6 +163,12 @@ macro_rules! control_protocol {
                 }
                 $manager::Request::GetDataDevice { id, .. } => {
                     let device = init.init(id, ());
+                    if !access::can_manage(&device) {
+                        if !device.client().as_ref().is_some_and(access::clipboard) {
+                            device.finished();
+                        }
+                        return;
+                    }
                     device.announce(s.clipboard.owner().as_ref());
                     device.announce_primary(s.clipboard.primary.owner().as_ref());
                     s.clipboard.controls.push(Box::new(device));
@@ -168,21 +180,31 @@ macro_rules! control_protocol {
         requests!(
             $source::$Source,
             SourceMimes,
-            |_s, _obj, req, mimes, _init| {
-                if let $source::Request::Offer { mime_type } = req {
+            |_s, source, req, mimes, _init| {
+                if let $source::Request::Offer { mime_type } = req
+                    && access::can_publish(source, &mime_type)
+                {
                     mimes.add(mime_type);
                 }
             }
         );
 
-        requests!($device::$Device, (), |s, _obj, req, _ud, _init| {
+        requests!($device::$Device, (), |s, device, req, _ud, _init| {
+            let manager = access::can_manage(device);
             match req {
                 $device::Request::SetSelection { source } => {
+                    if !manager
+                        && !source.as_ref().is_some_and(|s| {
+                            access::can_publish(device, "image/png") && s.mimes() == ["image/png"]
+                        })
+                    {
+                        return;
+                    }
                     s.control_select(
                         source.map(|source| Arc::new(source) as Arc<dyn ControlSource>),
                     );
                 }
-                $device::Request::SetPrimarySelection { source } => {
+                $device::Request::SetPrimarySelection { source } if manager => {
                     s.control_select_primary(
                         source.map(|source| Arc::new(source) as Arc<dyn ControlSource>),
                     );
@@ -215,8 +237,9 @@ macro_rules! control_protocol {
         requests!(
             $offer::$Offer,
             Option<Owner>,
-            |s, _obj, req, owner, _init| {
+            |s, offer, req, owner, _init| {
                 if let $offer::Request::Receive { mime_type, fd } = req
+                    && access::can_manage(offer)
                     && let Some(owner) = owner
                 {
                     owner.send(&mime_type, fd, &mut s.clipboard.writes);
@@ -233,14 +256,21 @@ macro_rules! control_protocol {
                 Resource::is_alive(self)
             }
 
+            fn authorized(&self) -> bool {
+                self.client().as_ref().is_some_and(access::clipboard)
+            }
+
             fn mimes(&self) -> Vec<String> {
                 self.data::<SourceMimes>()
+                    .filter(|_| self.authorized())
                     .map(SourceMimes::list)
                     .unwrap_or_default()
             }
 
             fn send(&self, mime: &str, fd: std::os::fd::OwnedFd) {
-                $source::$Source::send(self, mime.to_owned(), std::os::fd::AsFd::as_fd(&fd));
+                if access::can_publish(self, mime) {
+                    $source::$Source::send(self, mime.to_owned(), std::os::fd::AsFd::as_fd(&fd));
+                }
             }
 
             fn cancel(&self) {
@@ -250,7 +280,7 @@ macro_rules! control_protocol {
 
         impl ControlDevice for $device::$Device {
             fn is_alive(&self) -> bool {
-                Resource::is_alive(self)
+                Resource::is_alive(self) && access::can_manage(self)
             }
 
             fn announce(&self, owner: Option<&Owner>) {

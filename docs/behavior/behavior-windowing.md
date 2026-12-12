@@ -25,7 +25,8 @@
 - `--xwayland lazy|on|off` (lazy default): rootless server. Reserve display, restart on next connection after exit, clean sockets/authority. Nix server independent of PATH.
 - Native/X11 share layout/focus/state/workspaces. Respect transient geometry, override-redirect placement and frame extents (_GTK_FRAME_EXTENTS then _NET_FRAME_EXTENTS).
 - Bridge UTF-8 clipboard ≤240 KiB; native advertised MIME types. Separate primary selection; respect focus, owner lifetime, drag serial/action.
-- Data-control selections follow protocol, independent of screen-sharing policy. --xwayland-keys rules|none|all (rules default): unfocused key forwarding. Unless none, middle/extra buttons (BTN_MIDDLE..BTN_TASK, never left/right) over native windows also sent to Xwayland as XInput2 raw events (e.g. Discord recorder). Button only, no position/motion or core click to X window. Never locked/greeter.
+- Both ext and wlr data-control managers require [clipboard approval](behavior-config.md), independent of screen sharing. The wm-launched screenshot and portal can publish PNG clipboard images without reading selections. Focused paste remains available without approval.
+- --xwayland-keys rules|none|all (rules default): unfocused key forwarding. Unless none, middle/extra buttons (BTN_MIDDLE..BTN_TASK, never left/right) over native windows also sent to Xwayland as XInput2 raw events (e.g. Discord recorder). Button only, no position/motion or core click to X window. Never locked/greeter.
 
 # Small protocols
 - wl_compositor v6, wl_subcompositor v1, wl_shm v1, wl_seat v5, wl_data_device_manager v3, xdg_wm_base v3, wl_output v4, zxdg_output_manager_v1 v3, zwlr_layer_shell_v1 v4.

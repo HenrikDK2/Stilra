@@ -13,6 +13,7 @@ use wm_core::{config::Config, keymap::Mods};
 #[derive(Default)]
 struct Probe {
     globals: BTreeMap<String, u32>,
+    selections: clipboard::Selections,
     unavailable: usize,
     activations: usize,
     keys: usize,
@@ -172,4 +173,5 @@ mod virtual_input {
         }
     }
 }
+mod clipboard;
 mod input_method;

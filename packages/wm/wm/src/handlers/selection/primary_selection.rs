@@ -112,7 +112,11 @@ requests!(
 impl Primary {
     /// Who owns the primary selection now, if anyone.
     pub(super) fn owner(&self) -> Option<Owner> {
-        if let Some(control) = self.control.as_ref().filter(|c| c.is_alive()) {
+        if let Some(control) = self
+            .control
+            .as_ref()
+            .filter(|c| c.is_alive() && c.authorized())
+        {
             return Some(Owner::Control(control.clone()));
         }
 
@@ -219,12 +223,15 @@ impl State {
     }
 
     /// Drops dead devices; clears the selection when its owner died.
-    pub fn primary_cleanup(&mut self) {
+    pub fn primary_cleanup(&mut self, policy_changed: bool) {
         let primary = &mut self.clipboard.primary;
         primary.devices.retain(Resource::is_alive);
 
         let source_died = primary.source.as_ref().is_some_and(|s| !s.is_alive());
-        let control_died = primary.control.as_ref().is_some_and(|c| !c.is_alive());
+        let control_died = primary
+            .control
+            .as_ref()
+            .is_some_and(|c| !c.is_alive() || (policy_changed && !c.authorized()));
 
         if source_died || control_died {
             primary.source = None;

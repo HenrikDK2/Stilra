@@ -82,6 +82,8 @@ pub struct App {
     pub panel_control: bool,
     /// Allow virtual keyboard and headless virtual pointer input.
     pub virtual_input: bool,
+    /// Allow unfocused clipboard and primary selection management.
+    pub clipboard_control: bool,
     /// Allow the input method to register on this seat.
     pub input_method: bool,
     /// `share-dmabuf`: portal sessions of frontend app id `pattern` are also offered DmaBuf.

@@ -181,7 +181,11 @@ impl Clipboard {
 
     /// Who owns the selection now, if anyone.
     pub(super) fn owner(&self) -> Option<Owner> {
-        if let Some(control) = self.control.as_ref().filter(|c| c.is_alive()) {
+        if let Some(control) = self
+            .control
+            .as_ref()
+            .filter(|c| c.is_alive() && c.authorized())
+        {
             return Some(Owner::Control(control.clone()));
         }
 
@@ -253,8 +257,12 @@ impl State {
         }
     }
 
-    pub fn clipboard_cleanup(&mut self) {
-        self.primary_cleanup();
+    pub fn clipboard_cleanup(&mut self, policy_changed: bool) {
+        // Full executable checks belong on reload and use, never every frame.
+        if policy_changed {
+            self.clipboard.controls.retain(|device| device.is_alive());
+        }
+        self.primary_cleanup(policy_changed);
         self.clipboard.devices.retain(Resource::is_alive);
 
         if self
@@ -273,7 +281,7 @@ impl State {
             .clipboard
             .control
             .as_ref()
-            .is_some_and(|c| !c.is_alive())
+            .is_some_and(|c| !c.is_alive() || (policy_changed && !c.authorized()))
         {
             self.clipboard.native_changed = true;
             self.clipboard.control = None;

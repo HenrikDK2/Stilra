@@ -6,7 +6,6 @@
 
 Source references use revision `78433a0d`. Severity assumes the conditions in each task. Verify changes in isolated fixtures.
 
-- [ ] **Medium** Limit clipboard management to approved consumers. Unfocused unsandboxed clients can subscribe to/replace clipboard and primary selections. Verify both data-control protocols enforce approval and ordinary focused paste works. See `packages/wm/wm/src/handlers/selection/data_control.rs:145-188` and `packages/wm/wm/src/handlers/mod.rs:45-59`.
 - [ ] **Low** Verify the packaged ZIP helper. Files now pins bsdtar at build time in Nix and checks trusted system locations elsewhere. Isolated tests reject PATH, runtime overrides, missing and untrusted helpers. Run the existing AES-256 round-trip test in the Nix dev shell and verify the installed wrapper.
 
 ### Security review of desktop apps and panel
@@ -15,6 +14,8 @@ Static review at `182e90f512ed4f6946365b85b1c6645882222213`. Verify each task wi
 
 
 ### Completed
+
+- [x] Both data-control protocols require explicit clipboard approval. Private Wayland tests cover hidden managers, approved selections, revoked devices and offers, focused paste and a PNG-only writer. Graphical portal and screenshot copies remain unverified.
 
 - [x] Input methods require explicit executable approval. A private Wayland test verifies refusal on an empty seat, approved registration, grabs, revocation, re-registration and no locked presses. Packaged input methods and graphical tests remain unverified.
 

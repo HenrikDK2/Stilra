@@ -1,13 +1,14 @@
 use std::{ffi::OsString, io, os::unix::net::UnixStream, path::PathBuf};
 
 use stilra_desktop::{executable, is_executable};
-use stilra_sys::inherit::descriptor;
+use stilra_sys::{inherit::descriptor, peercred::PeerProcess};
 
 use super::Programs;
 
 pub(super) struct Screenshot {
     binary: Option<PathBuf>,
     request: Option<bool>,
+    writers: Vec<(u32, PeerProcess)>,
 }
 
 impl Screenshot {
@@ -20,11 +21,22 @@ impl Screenshot {
         Self {
             binary,
             request: None,
+            writers: Vec::new(),
         }
     }
 }
 
 impl Programs {
+    /// The copy thread opens a separate client while the managed child is alive.
+    pub fn png_writer(&self, pid: u32) -> bool {
+        self.portal.pid() == Some(pid)
+            || self
+                .screenshot
+                .writers
+                .iter()
+                .any(|(child, process)| *child == pid && process.is_alive())
+    }
+
     pub fn request_screenshot(&mut self, full: bool) {
         if self.screenshot.binary.is_some() {
             self.screenshot.request = Some(full);
@@ -49,7 +61,12 @@ impl Programs {
         let mut launch = self.session_command(binary.as_os_str(), args, &self.socket);
         let fd = descriptor(launch.command_mut(), client)?;
         launch.command_mut().env("WAYLAND_SOCKET", fd.to_string());
-        self.children.spawn(&mut launch)?;
+        let pid = self.children.spawn(&mut launch)?;
+        let writers = &mut self.screenshot.writers;
+        writers.retain(|(_, process)| process.is_alive());
+        if let Ok(process) = PeerProcess::from_pid(pid) {
+            writers.push((pid, process));
+        }
 
         Ok(())
     }

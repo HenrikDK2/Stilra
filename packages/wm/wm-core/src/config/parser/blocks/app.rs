@@ -92,6 +92,7 @@ fn apply_app_setting(app: &mut App, key: &str, value: Word, errors: &mut Vec<Dia
         "share-direct" => app.share_direct = direct(value, errors),
         "panel-control" => app.panel_control = permission(value, errors),
         "virtual-input" => app.virtual_input = permission(value, errors),
+        "clipboard-control" => app.clipboard_control = permission(value, errors),
         "input-method" => app.input_method = permission(value, errors),
         "share-dmabuf" => app.share_dmabuf = Some(is_yes(value, "a share-dmabuf setting", errors)),
         _ => {}

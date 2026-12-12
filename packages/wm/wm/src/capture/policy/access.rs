@@ -8,6 +8,7 @@ use wm_core::config::{App, Direct};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Access {
     VirtualInput,
+    Clipboard,
     InputMethod,
 }
 
@@ -22,6 +23,7 @@ impl Policy {
             if !app.panel_control
                 && app.share_direct != Some(Direct::Allow)
                 && !app.virtual_input
+                && !app.clipboard_control
                 && !app.input_method
             {
                 continue;
@@ -34,6 +36,9 @@ impl Policy {
             let Some(image) = target else { continue };
             if app.input_method {
                 grants.push((Access::InputMethod, image.clone()));
+            }
+            if app.clipboard_control {
+                grants.push((Access::Clipboard, image.clone()));
             }
             if app.virtual_input {
                 grants.push((Access::VirtualInput, image.clone()));
@@ -81,4 +86,27 @@ pub(crate) fn can_use_method(object: &impl Resource) -> bool {
     object
         .client()
         .is_some_and(|client| approved(&client, Access::InputMethod))
+}
+
+fn png_writer(client: &Client) -> bool {
+    client.get_data::<Origin>().is_some_and(|origin| {
+        origin.png_writer && origin.sandbox.is_none() && origin.image().is_some()
+    })
+}
+
+pub(crate) fn clipboard(client: &Client) -> bool {
+    approved(client, Access::Clipboard) || png_writer(client)
+}
+
+pub(crate) fn can_manage(object: &impl Resource) -> bool {
+    object
+        .client()
+        .is_some_and(|client| approved(&client, Access::Clipboard))
+}
+
+/// Managed screenshot clients can only publish a PNG, never subscribe or clear.
+pub(crate) fn can_publish(object: &impl Resource, mime: &str) -> bool {
+    object.client().is_some_and(|client| {
+        approved(&client, Access::Clipboard) || (mime == "image/png" && png_writer(&client))
+    })
 }
