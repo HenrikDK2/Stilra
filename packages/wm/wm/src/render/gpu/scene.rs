@@ -98,6 +98,17 @@ fn paint_rects(
 
         dirty_px += pixels(damage);
         visibility.compute(state, &stack, damage);
+        if report {
+            stilra_trace::profile::instant!("scene-cover", {
+                let open: u64 = visibility.open.iter().copied().map(pixels).sum();
+                [
+                    pixels(damage),
+                    pixels(damage).saturating_sub(open),
+                    open,
+                    state.seq.wrapping_add(1),
+                ]
+            });
+        }
 
         // Start at the highest surface that supplies every damaged pixel.
         let first = visibility::top_cover(
@@ -239,7 +250,7 @@ pub(super) fn draw(
         return Ok(());
     }
 
-    let _draw = stilra_trace::profile::span!("surface-scene", [surface.id.into(), 0, 0, 0]);
+    let mut draw = stilra_trace::profile::span!("surface-scene", [surface.id.into(), 0, 0, 1]);
 
     if focus {
         frame.gpu_boundary("gpu-scene", 0);
@@ -294,12 +305,19 @@ pub(super) fn draw(
             color[3] = 255;
         }
 
-        solid(frame, &place, clip, color, opacity)
-    } else if super::lazy::without_texture(surface) {
-        Ok(())
-    } else {
-        blit(frame, surface.id, &place, clip, opacity)
-    }?;
+        solid(frame, &place, clip, color, opacity)?;
+        if let Some(span) = &mut draw
+            && opacity != 0.
+            && color != [0; 4]
+        {
+            record_draw(span, state, surface, &place, clip, focus, Some(color[3]));
+        }
+    } else if !super::lazy::without_texture(surface) {
+        blit(frame, surface.id, &place, clip, opacity)?;
+        if let Some(span) = &mut draw {
+            record_draw(span, state, surface, &place, clip, focus, None);
+        }
+    }
 
     if place.outline.rounded() {
         border(frame, place.outline, clip, color)?;
@@ -373,4 +391,45 @@ pub(super) fn blit(
     }
 
     Ok(())
+}
+
+/// Only inspect declarations while recording. A moving or scaled image need not
+/// sample the same local rectangle as the scissor, so leave its alpha unknown.
+fn record_draw(
+    span: &mut stilra_trace::profile::Span,
+    state: &State,
+    surface: &Surface,
+    place: &Placement,
+    clip: Rect,
+    focus: bool,
+    solid: Option<u8>,
+) {
+    let area = place.image.clip(place.content).clip(clip);
+    if !visible(area) {
+        return;
+    }
+    let animated = surface.visual.is_some();
+    let scaled = surface.scaling.placement.is_some()
+        || (place.image.w, place.image.h) != (surface.image_w, surface.image_h);
+    let alpha = match solid {
+        Some(255) => 2,
+        Some(_) => 1,
+        None if !surface.alpha => 0,
+        None if !animated && !scaled && visibility::opaque_image(surface, area) => 3,
+        None => 1,
+    };
+    let translucent = place.opacity < 1. || state.render.effects_enabled && !surface.full_opacity();
+    let flags = alpha
+        | u64::from(translucent) << 2
+        | u64::from(place.outline.rounded()) << 3
+        | u64::from(animated) << 4
+        | u64::from(state.capture.exclude.hides(surface.id)) << 5
+        | u64::from(scaled) << 6
+        | u64::from(place.image.clip(place.content) != place.image) << 7
+        | u64::from(surface.stack == -2) << 8
+        | u64::from(!focus) << 9
+        | u64::from(effects::filtered(state.render.effects_enabled, surface)) << 10;
+    span.set_arg(1, pixels(area));
+    span.set_arg(2, flags);
+    span.set_arg(3, if solid.is_some() { 3 } else { 2 });
 }

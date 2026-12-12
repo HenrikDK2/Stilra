@@ -36,6 +36,7 @@ pub(super) fn build(
         merged,
     } = parts;
     let trace::Merged {
+        work,
         dropped,
         overwritten,
         applied,
@@ -61,6 +62,7 @@ pub(super) fn build(
     let overwritten_wm = overwritten.get("wm.trace.json").map_or(0, Value::i);
     let mut data = Dict::new();
     data.insert("version", 1);
+    data.insert("work_costs", work.summary());
     data.insert("session_span", span);
     data.insert("session", session_data.clone());
     data.insert("capture", capture.clone());

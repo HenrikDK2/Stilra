@@ -1,0 +1,159 @@
+//! Aggregate retained observations as the merge streams them, without another event list.
+use crate::json::{Dict, Value};
+use crate::{obj, trace};
+use std::collections::BTreeMap;
+
+#[derive(Default)]
+pub struct Costs(BTreeMap<&'static str, BTreeMap<(String, &'static str), Totals>>);
+
+#[derive(Default)]
+struct Totals {
+    count: i64,
+    total: i64,
+    peak: Option<i64>,
+    peak_ns: Option<i64>,
+}
+
+impl Costs {
+    fn add(
+        &mut self,
+        event: &Value,
+        group: &'static str,
+        path: impl Into<String>,
+        unit: &'static str,
+        amount: i64,
+    ) {
+        let totals = self
+            .0
+            .entry(group)
+            .or_default()
+            .entry((path.into(), unit))
+            .or_default();
+        totals.count += 1;
+        totals.total = totals.total.saturating_add(amount);
+        if totals.peak.is_none_or(|peak| amount > peak) {
+            totals.peak = Some(amount);
+            totals.peak_ns = event["ts"].truthy().then(|| trace::stamp(event));
+        }
+    }
+
+    pub fn observe(&mut self, compositor: bool, name: &str, event: &Value) {
+        if !compositor {
+            return;
+        }
+        let args = &event["args"];
+        let arg = |key: &str| args[key].i();
+        match name {
+            "surface-scene" if arg("arg3") > 0 => {
+                self.add(
+                    event,
+                    "scene",
+                    scene(arg("arg2"), arg("arg3")),
+                    "px",
+                    arg("arg1"),
+                );
+            }
+            "scene-cover" => {
+                self.add(event, "visibility", "damaged", "px", arg("arg0"));
+                self.add(
+                    event,
+                    "visibility",
+                    "covered by occluders",
+                    "px",
+                    arg("arg1"),
+                );
+                self.add(event, "visibility", "background fill", "px", arg("arg2"));
+            }
+            "hdr-pass" => {
+                let pass = match arg("arg0") {
+                    1 => "COLOR frame",
+                    2 => "COLOR native",
+                    3 => "ENCODE",
+                    4 => "ENCODE ICC",
+                    _ => return,
+                };
+                self.add(
+                    event,
+                    "HDR",
+                    format!("{pass} TF {} → {}", arg("arg2"), arg("arg3")),
+                    "px",
+                    arg("arg1"),
+                );
+            }
+            _ => {}
+        }
+    }
+
+    pub fn summary(self) -> Value {
+        let mut data = Dict::new();
+        for (group, paths) in self.0 {
+            let mut rows: Vec<_> = paths.into_iter().map(|((path, unit), totals)| obj! {
+                "path" => path, "unit" => unit, "count" => totals.count,
+                "total" => totals.total, "peak" => totals.peak, "peak_at_ns" => totals.peak_ns
+            }).collect();
+            rows.sort_by_key(|row| std::cmp::Reverse(row["total"].i()));
+            data.insert(group, rows);
+        }
+        Value::Dict(data)
+    }
+}
+
+fn scene(flags: i64, shader: i64) -> String {
+    if shader == 1 {
+        return "visit without image draw".into();
+    }
+    let mut path = match shader {
+        2 => "BLIT",
+        3 => "FILL",
+        _ => "unknown",
+    }
+    .to_owned();
+    path.push_str(match flags & 3 {
+        3 => " declared opaque",
+        1 => " unknown alpha",
+        0 => " opaque format",
+        _ => " opaque solid",
+    });
+    for (bit, label) in [
+        (4, " translucent"),
+        (8, " rounded"),
+        (16, " animated"),
+        (32, " excluded"),
+        (64, " scaled"),
+        (128, " cropped"),
+        (256, " background"),
+        (512, " backdrop"),
+        (1024, " filtered"),
+    ] {
+        if flags & bit != 0 {
+            path.push_str(label);
+        }
+    }
+    path
+}
+
+pub fn markdown(data: &Value) -> Vec<String> {
+    let mut lines = vec![
+        String::new(),
+        "## Work by path".into(),
+        "Retained observations only. Missing paths are unobserved. Areas count repeated draws. Wall time includes waits. See work_costs in report.json for all paths and peak timestamps.".into(),
+    ];
+    for group in ["visibility", "scene", "HDR"] {
+        let rows = data[group].items();
+        if rows.is_empty() {
+            lines.push(format!("- {group} — unavailable"));
+        }
+        for row in rows.iter().take(6) {
+            lines.push(format!(
+                "- {group} · {} — {} observations, {} {} total, {} {} peak",
+                row["path"].s(),
+                row["count"].i(),
+                row["total"].i(),
+                row["unit"].s(),
+                row["peak"].i(),
+                row["unit"].s()
+            ));
+        }
+    }
+    lines
+}

@@ -64,3 +64,8 @@ After profiler work handoff, send lead `profiler:` (report only). Rank gaps: pro
 - Overhead: observer effect, smart triggers, query CLI, Perfetto flows, versioned schema.
 
 End: top 3, hardware-only items.
+
+## Work by path
+- `report.json` `work_costs` groups retained observations by path and unit, with count, sum, peak and first observed peak time in monotonic ns. Missing groups are unavailable. Check producer loss and clock coverage before comparing.
+- `scene-cover` records damage, occluded and background fill pixels before drawing, then next frame ID. Compare with `surface-scene` (surface, image scissor px, flags, 1 visit only/2 BLIT/3 FILL, 0 legacy unknown). Flags low two bits classify opaque format, unknown alpha, opaque solid or full opaque declaration over an unscaled, stationary sample. Higher bits mark opacity reduction, rounded outline, animation, capture exclusion, scaling, content clip, background layer, backdrop pass and filter. Areas can overlap. They exclude borders, snapshots and overlays and do not establish removable overdraw.
+- `hdr-pass` records COLOR frame/native and ENCODE/ICC (1–4), px and source/destination transform codes (source bit 8 forces opaque). Counts reflect recorded rectangles, not GPU duration.

@@ -57,6 +57,7 @@ fn head(data: &Value, lines: &mut Vec<String>) {
     lines.extend(idle_budget::markdown(&data["idle_budget"]));
     lines.extend(idle_budget::shm_routes::markdown(&data["shm_routes"]));
     lines.extend(idle_motion::markdown(&data["idle_motion"]));
+    lines.extend(crate::work::markdown(&data["work_costs"]));
     lines.push(String::new());
     lines.push("## Findings".into());
     lines.extend(

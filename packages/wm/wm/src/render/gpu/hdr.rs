@@ -210,6 +210,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
 
     for &damage in &pq {
         light.frame(area(damage), &frame)?;
+        record_pass(1, damage, &frame);
 
         // Bottom to top, so translucent images blend over lower ones once.
         for surface in scene.ordered() {
@@ -238,6 +239,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
             let transform = shader(&transform, path != "over");
             let texture = native_texture(surface.id);
             light.texture(texture, area(buffer), area(clip), &transform)?;
+            record_pass(2, clip, &transform);
         }
     }
 
@@ -292,12 +294,30 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         params
     });
 
-    light.submit(
+    let result = light.submit(
         pq.iter().copied().map(area),
         icc.as_ref().map(|params| (super::color::LUT, params)),
         (&frame, &shown),
         super::scene::indicator(state, true),
-    )
+    );
+    if result.is_ok() && stilra_trace::profile::enabled() {
+        for damage in pq {
+            record_pass(if icc.is_some() { 4 } else { 3 }, damage, &frame);
+        }
+    }
+    result
+}
+
+fn record_pass(pass: u64, damage: Rect, color: &Color) {
+    stilra_trace::profile::instant!(
+        "hdr-pass",
+        [
+            pass,
+            super::occlusion::pixels(damage),
+            u64::from(color.src_tf),
+            u64::from(color.dst_tf),
+        ]
+    );
 }
 
 /// Mixed outputs: the dump shows SDR outputs from the SDR target, each 8-bit code

@@ -57,6 +57,7 @@ mod surface_report;
 mod tally;
 mod trace;
 mod trace_counters;
+mod work;
 
 use std::process::ExitCode;
 
