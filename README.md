@@ -22,26 +22,6 @@ Stilra is a tiling Wayland desktop environment for Linux, written in Rust.
 - Session: lock screen, power menu, PolicyKit authentication and optional
   greetd login screen.
 
-## Current development (WIP)
-
-[WIP](https://github.com/HenrikDK2/Stilra/tree/WIP) is the development branch;
-[main](https://github.com/HenrikDK2/Stilra/tree/main) is the default branch.
-
-| Area | What's changing |
-| --- | --- |
-| XWayland | Cursor updates in Steam and keyboard focus/input in Wine |
-| Files | Phone and USB device support (GVFS/MTP/AFC), file transfers, undo and keyboard navigation |
-| Security | Elevated file operations and Nix helper validation |
-| Panel | Tray/status icon grid and notification artwork |
-| Internals | Compositor event loop, developer tooling and documentation |
-
-These are development checkpoints, not verified fixes. The full WIP build,
-regression checks and hardware acceptance are still pending. Notification
-artwork handling needs further work. Device sidebar integration, smoother
-image viewer transitions and X11 system tray support are planned.
-
-See the [active handoff](docs/workflow/handoff.md) for the detailed WIP status.
-
 ## Requirements
 
 - x86_64 Linux with [Nix](https://nixos.org/download/), `nix-command` and flakes
@@ -265,8 +245,7 @@ Start with [AGENTS.md](AGENTS.md) for workspace instructions and the
 [documentation index](docs/README.md) for behavior, architecture, testing,
 performance and Nix integration.
 
-See the [WIP handoff](docs/workflow/handoff.md) for current work and
-[desktop journeys](docs/testing/journey.md) for testing. Keep tests isolated
+See [desktop journeys](docs/testing/journey.md) for testing. Keep tests isolated
 from your live desktop.
 
 ## License
