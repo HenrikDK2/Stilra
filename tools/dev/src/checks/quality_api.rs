@@ -56,6 +56,10 @@ const STUB_WORDS: &[&str] = &[
 
 /// `#[test]` functions whose name is a single word or only stub words and digits.
 pub fn test_names(masked: &str) -> Vec<Issue> {
+    if !masked.contains("#[test]") {
+        return Vec::new();
+    }
+
     let test = re(r"#\[test\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)");
     let mut issues = Vec::new();
 

@@ -85,3 +85,35 @@ fn quality_checks_names_without_rewriting_formatting() {
     assert_ne!(run.code, 0);
     assert!(run.stderr.contains("vague-test-name"));
 }
+
+#[test]
+fn attribution_reads_tracked_working_files_and_exempts_hook_literals() {
+    let repo = Repo::new("worker/attribution", "attribution");
+    let path = "tools/sample/source with spaces.rs";
+    let marker = concat!("co-authored", "-by: example");
+    repo.write(path, "");
+    repo.write("scripts/hooks/commit-msg", marker);
+    repo.commit("tracked fixtures");
+    repo.write("untracked.rs", marker);
+    assert_eq!(check(&repo, &["check-attribution"]).code, 0);
+
+    repo.write(path, marker);
+    let run = check(&repo, &["check-attribution"]);
+    assert_ne!(run.code, 0);
+    assert!(run.stderr.contains(path));
+}
+
+#[test]
+fn docs_check_keeps_plain_path_references_and_rejects_missing_targets() {
+    let repo = Repo::new("worker/paths", "paths");
+    let path = ["docs", "asset.txt"].join("/");
+    repo.write(&path, "asset");
+    repo.write("scripts/tool", &path);
+    repo.commit("plain path fixture");
+    assert_eq!(check(&repo, &["check-docs"]).code, 0);
+
+    repo.write("scripts/tool", &format!("{path}\n{path}missing"));
+    let run = check(&repo, &["check-docs"]);
+    assert_ne!(run.code, 0);
+    assert!(run.stderr.contains("scripts/tool"));
+}

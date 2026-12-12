@@ -52,26 +52,9 @@ fn offending_commits() -> Result<Vec<String>> {
 }
 
 fn offending_files() -> Result<Vec<String>> {
-    let tracked = process::stdout("git", &["ls-files", "-z", "--cached"])?;
-    let mut names: Vec<String> = tracked
-        .split(|b| *b == 0)
-        .filter(|n| !n.is_empty())
-        .map(|n| String::from_utf8_lossy(n).into_owned())
-        .filter(|n| !ALLOWED_FILES.contains(&n.as_str()))
-        .filter(|n| std::fs::symlink_metadata(n).is_ok_and(|m| m.is_file()))
-        .collect();
-    names.sort();
-    let mut args = vec![
-        "--literal-pathspecs",
-        "grep",
-        "-lz",
-        "-i",
-        "-E",
-        FILE_PATTERN,
-        "--",
-    ];
-    args.extend(names.iter().map(String::as_str));
-    let output = process::capture("git", &args)?;
+    // Git grep already selects tracked paths. Check the few matches instead of
+    // statting every file and passing the entire index back as literal pathspecs.
+    let output = process::capture("git", &["grep", "-lz", "-i", "-E", FILE_PATTERN, "--"])?;
 
     if !matches!(output.status.code(), Some(0 | 1)) {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
@@ -82,6 +65,8 @@ fn offending_files() -> Result<Vec<String>> {
         .split(|b| *b == 0)
         .filter(|n| !n.is_empty())
         .map(|n| String::from_utf8_lossy(n).into_owned())
+        .filter(|n| !ALLOWED_FILES.contains(&n.as_str()))
+        .filter(|n| std::fs::symlink_metadata(n).is_ok_and(|m| m.is_file()))
         .collect())
 }
 

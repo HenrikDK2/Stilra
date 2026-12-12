@@ -175,7 +175,9 @@ fn named(files: &[String], candidates: &[&String], reached: &BTreeSet<String>) -
             .iter()
             .any(|root| path == root || path.starts_with(&format!("{root}/")));
 
-        if let Some(text) = is_code.then(|| read(path)).flatten() {
+        if let Some(text) = is_code.then(|| read(path)).flatten()
+            && text.contains("docs/")
+        {
             names.extend(
                 candidates
                     .iter()
@@ -237,6 +239,10 @@ fn dangling_doc_paths(files: &[String]) -> Vec<String> {
         let Some(text) = read(path) else {
             continue;
         };
+
+        if !text.contains("docs/") {
+            continue;
+        }
 
         for hit in find_unless_preceded(pattern, &text, |c| {
             c.is_alphanumeric() || "_/.-".contains(c)

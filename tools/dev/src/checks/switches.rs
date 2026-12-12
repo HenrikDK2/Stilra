@@ -74,9 +74,10 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-fn sources() -> Result<(Vec<Source>, Vec<Source>)> {
+/// All sources for macro discovery and the length of the shipped prefix to lint.
+fn sources() -> Result<(Vec<Source>, usize)> {
     let output = process::capture("git", GIT_ARGS)?;
-    let shipped: Vec<Source> = String::from_utf8_lossy(&output.stdout)
+    let mut all: Vec<Source> = String::from_utf8_lossy(&output.stdout)
         .split_whitespace()
         .map(|name| (name.to_string(), read(&repo::root().join(name))))
         .collect();
@@ -85,9 +86,10 @@ fn sources() -> Result<(Vec<Source>, Vec<Source>)> {
     rust_files(&repo::root().join("libs/support"), &mut support);
 
     let extra = support.iter().map(|path| (String::new(), read(path)));
-    let all = shipped.iter().cloned().chain(extra).collect();
+    let shipped = all.len();
+    all.extend(extra);
 
-    Ok((shipped, all))
+    Ok((all, shipped))
 }
 
 /// Names passed to the switch macros anywhere in the workspace. Generic names (`USER` as a
@@ -97,6 +99,7 @@ fn switch_names(sources: &[Source]) -> BTreeSet<String> {
 
     sources
         .iter()
+        .filter(|(_, text)| text.contains("_var!(") || text.contains("test_string!("))
         .flat_map(|(_, text)| {
             macros
                 .captures_iter(text)
@@ -119,7 +122,7 @@ fn source_problems(sources: &[Source], names: &BTreeSet<String>) -> Vec<String> 
         }
 
         for (index, line) in text.lines().enumerate() {
-            if line.trim_start().starts_with("//") {
+            if !line.contains('"') || line.trim_start().starts_with("//") {
                 continue;
             }
 
@@ -205,7 +208,7 @@ fn self_test(names: &BTreeSet<String>) -> bool {
 }
 
 fn execute(args: &[String]) -> Result<bool> {
-    let (shipped, all) = sources()?;
+    let (all, shipped) = sources()?;
     let names = switch_names(&all);
 
     let issues = match args.first().map(String::as_str) {
@@ -236,7 +239,7 @@ fn execute(args: &[String]) -> Result<bool> {
 
             binary_problems(&binaries, &names)
         }
-        _ => source_problems(&shipped, &names),
+        _ => source_problems(&all[..shipped], &names),
     };
 
     for issue in &issues {
@@ -256,11 +259,22 @@ pub fn run(args: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_always, source_problems};
+    use super::{is_always, source_problems, switch_names};
     use std::collections::BTreeSet;
 
     fn names() -> BTreeSet<String> {
         ["WM_TEST_PLANTED".to_string()].into()
+    }
+
+    #[test]
+    fn multiline_macro_names_still_protect_other_files() {
+        let sources = [
+            ("harness.rs".into(), "fixture_var!(\n \"SOME_KEY\")".into()),
+            ("ship.rs".into(), "unrelated();\nf(\"SOME_KEY\");".into()),
+        ];
+        let names = switch_names(&sources);
+        assert!(names.contains("SOME_KEY"));
+        assert!(source_problems(&sources[1..], &names)[0].starts_with("ship.rs:2:"));
     }
 
     #[test]
