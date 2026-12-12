@@ -173,3 +173,56 @@ fn scrolling_shows_a_temporary_overlay_without_reflow_in_both_views() {
 }
 
 mod trends;
+
+#[test]
+fn hover_damage_covers_changed_pixels_and_restores_the_previous_row() {
+    use stilra_ui::{Shapes, Widgets};
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    for units in [120, 138, 240] {
+        let scale = Scale::from_units(units);
+        let mut app = crate::tests::fixture();
+        app.filter = 1;
+        app.snapshot.processes[0].name = "Long application name ".repeat(9);
+        app.rebuild(true);
+        app.resize(Size::new(480, 400));
+        app.select(1, stilra_app::keymap::NONE);
+        app.layout.scroll_px = 7;
+        let layout = app.layout;
+        let bounds = layout.bounds.scaled(scale);
+        let mut before = vec![0; (bounds.width * bounds.height) as usize];
+        let mut previous = Hit::None;
+        let mut last_tip = Rect::default();
+        for hover in [Hit::None, Hit::Row(0), Hit::Row(1), Hit::None] {
+            app.hover = hover;
+            let mut pixels = vec![0; before.len()];
+            let tip = Widgets::new(&mut text, &Theme::default(), &mut Shapes::default()).draw(
+                &mut pixels,
+                layout.bounds,
+                scale,
+                |brush| draw(brush, &mut app, &layout),
+            );
+            if previous != hover {
+                let area = crate::runtime::hover_rows(&layout, previous, hover);
+                assert!(!area.is_empty() && area.height <= 2 * layout.row_h);
+                if hover == Hit::Row(0) {
+                    assert!(!tip.is_empty());
+                }
+                let damage =
+                    crate::runtime::hover_damage(layout.bounds, area, last_tip, tip).scaled(scale);
+                assert_ne!(before, pixels);
+                for (i, (a, b)) in before.iter().zip(&pixels).enumerate() {
+                    if a != b {
+                        let (x, y) = (i as i32 % bounds.width, i as i32 / bounds.width);
+                        assert!(
+                            damage.contains(x, y),
+                            "{units}: ({x},{y}) outside {damage:?}"
+                        );
+                    }
+                }
+            }
+            previous = hover;
+            before = pixels;
+            last_tip = tip;
+        }
+    }
+}

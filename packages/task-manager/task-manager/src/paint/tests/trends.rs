@@ -276,3 +276,66 @@ fn refresh_jitter_leaves_a_full_flat_trace_steady_at_the_left_edge() {
     assert!(app.performance.plot_damage.is_empty());
     assert!(graph_regions(&app).iter().all(|region| region.is_empty()));
 }
+
+#[test]
+fn hover_and_last_graph_tick_repair_nonadjacent_rows() {
+    use stilra_ui::interact::EASE_NS;
+    let mut app = crate::tests::fixture();
+    app.motion = Motion::new(EASE_NS);
+    app.resize(Size::new(700, 600));
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let theme = Theme::default();
+    let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+    let scale = Scale::from_units(138);
+    let layout = app.layout;
+    let size = layout.bounds.scaled(scale);
+    let mut displayed = vec![0; (size.width * size.height) as usize];
+    append(&mut app, 2, Some(0.2));
+    append(&mut app, 4, Some(0.5));
+    app.animate(0);
+    widgets.draw(&mut displayed, layout.bounds, scale, |brush| {
+        draw(brush, &mut app, &layout)
+    });
+    append(&mut app, 6, Some(0.1));
+    let mut rows = Rect::default();
+    for (tick, hover) in [
+        (1, Hit::None),
+        (1_900_000_000, Hit::Row(0)),
+        (1_950_000_000, Hit::Row(4)),
+        (2_000_000_001, Hit::None),
+        (2_500_000_000, Hit::None),
+    ] {
+        rows = rows.union(crate::runtime::hover_rows(&layout, app.hover, hover));
+        app.hover = hover;
+        app.animate(tick);
+        let plot = graph_regions(&app)[0];
+        let mut current = vec![0; displayed.len()];
+        assert!(
+            widgets
+                .draw(&mut current, layout.bounds, scale, |brush| draw(
+                    brush, &mut app, &layout
+                ))
+                .is_empty()
+        );
+        if tick == 1 {
+            displayed = current;
+            continue;
+        }
+        let damage =
+            crate::runtime::hover_damage(layout.bounds, rows, Rect::default(), Rect::default());
+        rows = app.motion.row_fades;
+        if tick == 2_000_000_001 {
+            assert!(!plot.is_empty());
+        }
+        for area in [damage, plot] {
+            let r = area.scaled(scale);
+            for y in r.y..r.bottom() {
+                let start = (y * size.width + r.x) as usize;
+                let range = start..start + r.width as usize;
+                displayed[range.clone()].copy_from_slice(&current[range]);
+            }
+        }
+        assert!(displayed == current, "stale pixels at {tick}");
+    }
+}

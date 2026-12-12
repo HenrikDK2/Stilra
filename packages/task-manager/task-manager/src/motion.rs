@@ -14,6 +14,7 @@ pub(crate) struct Motion {
     last: Option<Duration>,
     sample: Option<Transition>,
     pub graphs_only: bool,
+    pub row_fades: stilra_ui::Rect,
     pointer: PointerFeedback<Hit>,
     choices: Vec<(Hit, Ease)>,
     rows: Vec<(Key, Ease)>,
@@ -169,6 +170,7 @@ impl App {
         } else {
             (Hit::Processes, self.scroll.offset())
         };
+        self.motion.row_fades = Default::default();
         let fading = self.motion.scroll_indicator(clock, page, offset);
         if !self.motion.enabled() {
             self.motion.closing_menu = None;
@@ -204,7 +206,7 @@ impl App {
             m.sample = None;
         }
         m.pointer.update(hover, self.pressed == self.hover, now);
-        let mut moving = fading || m.pointer.moving(now, |_| true);
+        let mut moving = fading || m.pointer.moving(now, |hit| !matches!(hit, Hit::Row(_)));
         let selected = [
             if view.active {
                 Hit::Performance
@@ -246,6 +248,19 @@ impl App {
         }
         if self.dialog.is_some() || m.dialog.amount(now) == 0. {
             m.closing_dialog = None;
+        }
+        // A sample may require a full frame while a row is fading. Resume
+        // narrow damage on the following frame if no other transition remains.
+        if !moving && m.pointer.moving(now, |hit| matches!(hit, Hit::Row(_))) {
+            moving = true;
+            if !view.active {
+                for index in self.scroll.visible() {
+                    if m.pointer.moving(now, |hit| hit == Hit::Row(index)) {
+                        m.row_fades = m.row_fades.union(self.layout.row(index));
+                    }
+                }
+                m.row_fades = m.row_fades.intersection(self.layout.list);
+            }
         }
         m.graphs_only = !moving && m.sample.is_some();
         moving || m.sample.is_some()

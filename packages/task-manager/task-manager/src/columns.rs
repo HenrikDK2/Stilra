@@ -116,13 +116,15 @@ impl App {
         self.columns.drag = Some((x, self.layout.widths()));
     }
 
-    pub fn cancel_press(&mut self) {
+    pub fn cancel_press(&mut self) -> bool {
+        let changed = self.pressed != Hit::None || self.columns.drag.is_some();
         if let Some((_, widths)) = self.columns.drag.take() {
             self.layout.place_columns(widths);
             self.columns.click = None;
             self.track_pointer();
         }
         self.pressed = Hit::None;
+        changed
     }
 
     pub fn move_divider(&mut self, right: usize, x: i32, released: bool) {

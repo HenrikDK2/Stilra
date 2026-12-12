@@ -225,3 +225,17 @@ fn reduced_motion_scroll_indicator_hides_on_one_deadline_for_wheel_finger_and_ke
         assert_eq!(app.motion.scroll_alpha, 1.);
     }
 }
+
+#[test]
+fn fading_scrollbar_forces_full_repaint_during_row_hover() {
+    let mut app = fixture();
+    app.motion = Motion::new(EASE_NS);
+    app.animate(0);
+    app.reveal(19);
+    app.animate(1);
+    let start = app.motion.scroll_until.unwrap();
+    app.hover = Hit::Row(19);
+    assert!(app.animate(start + 1));
+    assert!(app.motion.row_fades.is_empty());
+    assert!(!app.motion.graphs_only);
+}

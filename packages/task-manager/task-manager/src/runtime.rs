@@ -10,7 +10,7 @@ use std::{io, ops::ControlFlow};
 use stilra_app::{
     Completions, DesktopShell, Frost, FrostRegion, Lane, Runtime, SCROLL_FRAME_NS, Size,
     text_field::{self, Clipboard},
-    ui::{Shapes, Text, Theme},
+    ui::{Rect, Shapes, Text, Theme},
     wl::{
         self, BufferedSurface, Seat, Window,
         cursor_shapes::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1, monotonic_ns,
@@ -38,6 +38,14 @@ fn submit(sample: &Lane<()>) -> io::Result<()> {
         .map_err(|_| io::Error::other("Sampler unavailable"))
 }
 
+// None marks a new or entirely invalid slot. Otherwise remember the
+// changes since this particular buffer was last displayed.
+#[derive(Clone, Copy, Default)]
+struct Repair {
+    cards: Rect,
+    rows: Rect,
+}
+
 struct Client {
     app: App,
     shell: DesktopShell<Self>,
@@ -45,7 +53,7 @@ struct Client {
     seat: Seat<()>,
     cursor: Option<WpCursorShapeManagerV1>,
     clipboard: Option<Clipboard>,
-    target: BufferedSurface<bool>,
+    target: BufferedSurface<Option<Repair>>,
     size: Size,
     frost: Frost,
     region: FrostRegion,
@@ -61,6 +69,8 @@ struct Client {
     title: protocol::Titlebar,
     configured: bool,
     dirty: bool,
+    hover_rows: Rect,
+    tooltip: Rect,
     closed: bool,
 }
 
@@ -138,6 +148,8 @@ pub fn run() -> io::Result<()> {
         title: protocol::Titlebar::default(),
         configured: false,
         dirty: true,
+        hover_rows: Rect::default(),
+        tooltip: Rect::default(),
         closed: false,
     };
     runtime.run_until(&mut client, Client::update)
@@ -242,4 +254,24 @@ impl Client {
         ];
         Ok(ControlFlow::Continue(due.into_iter().flatten().min()))
     }
+}
+
+/// Only a move between rows or blank space can skip full-window damage.
+pub(crate) fn hover_rows(layout: &crate::Layout, old: Hit, new: Hit) -> Rect {
+    let mut band = Rect::default();
+    for hit in [old, new] {
+        match hit {
+            Hit::None => (),
+            Hit::Row(index) => band = band.union(layout.row(index)),
+            _ => return Rect::default(),
+        }
+    }
+    band.intersection(layout.list)
+}
+
+pub(crate) fn hover_damage(bounds: Rect, rows: Rect, old_tip: Rect, new_tip: Rect) -> Rect {
+    rows.union(old_tip)
+        .union(new_tip)
+        .inset(-1)
+        .intersection(bounds)
 }

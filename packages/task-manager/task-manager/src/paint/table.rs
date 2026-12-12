@@ -14,7 +14,8 @@ const HEADINGS: [&str; 8] = [
     "Name", "PID", "Status", "CPU", "Memory", "Disk", "Network", "Priority",
 ];
 
-pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) {
+/// Return the bubble bounds so the next hover can erase it.
+pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) -> Rect {
     headers(brush, app, layout);
     let clip = brush.painter.clip();
     brush.painter.set_clip(layout.list.intersection(clip));
@@ -77,14 +78,15 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) {
         let bounds = layout.bounds.inset(8);
         if let Some((tooltip, area, overflow)) = tip {
             if overflow {
-                tooltip.overflow_name(brush, area, bounds);
-            } else {
-                tooltip.above(brush, area, bounds);
+                return tooltip.paint_overflow_name(brush, area, bounds);
             }
-        } else if app.filter == 1 && app.focus == Hit::Column(4) {
-            Tooltip::new(RSS_NOTE).above(brush, layout.columns[4], bounds);
+            return tooltip.paint_above(brush, area, bounds);
+        }
+        if app.filter == 1 && app.focus == Hit::Column(4) {
+            return Tooltip::new(RSS_NOTE).paint_above(brush, layout.columns[4], bounds);
         }
     }
+    Rect::default()
 }
 
 fn headers(brush: &mut Brush, app: &App, layout: &Layout) {

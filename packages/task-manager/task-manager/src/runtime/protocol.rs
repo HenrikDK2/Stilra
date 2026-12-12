@@ -1,11 +1,11 @@
-use super::Client;
+use super::{Client, Repair};
 use crate::{Hit, paint};
 use std::io;
 use stilra_app::{
     Size,
     text_field::{Clipboard, ClipboardClient, Paste},
     ui::{
-        Widgets,
+        Rect, Widgets,
         interact::{PointerHit, ResizeCursor},
     },
     wl::{
@@ -65,7 +65,9 @@ impl Client {
     pub(super) fn draw(&mut self, now: u64) -> io::Result<()> {
         if !self.configured
             || !self.target.can_repaint(self.size)
-            || (!self.dirty && self.next_graph.is_none_or(|due| now < due))
+            || (!self.dirty
+                && self.hover_rows.is_empty()
+                && self.next_graph.is_none_or(|due| now < due))
         {
             return Ok(());
         }
@@ -80,28 +82,67 @@ impl Client {
         };
         let moving = self.app.animate(now);
         let layout = self.app.layout;
-        // A non-graph event invalidates the static content in *all* slots.
-        // Repaint each stale or newly allocated buffer once before reusing it.
-        if self.dirty {
-            frame.update_history(|valid| *valid = false);
-        }
-        let (target, valid) = frame.pixels();
-        let regions = if *valid {
-            paint::graph_regions(&self.app)
+        let rows = if self.dirty {
+            Rect::default()
         } else {
-            [layout.bounds, Default::default()]
+            self.hover_rows
         };
+        let old_tooltip = self.tooltip;
+        // Drawing advances each trend, including its final frame.
+        let mut graphs = paint::graph_regions(&self.app);
+        let cards = graphs[0];
+        if self.dirty {
+            frame.update_history(|slot| *slot = None);
+        }
+        let (target, slot) = frame.pixels();
+        let mut band = layout.bounds;
+        if let Some(repair) = slot {
+            graphs[0] = graphs[0].union(repair.cards);
+            band = repair.rows.union(rows);
+            if !band.is_empty() {
+                let anchor = if self.app.hover == Hit::None {
+                    self.app.focus
+                } else {
+                    self.app.hover
+                };
+                band = band.union(super::hover_rows(&layout, Hit::None, anchor));
+                band = super::hover_damage(layout.bounds, band, old_tooltip, Rect::default());
+                if band.y <= layout.cards[0].bottom() {
+                    band = layout.bounds;
+                }
+            }
+        }
         self.frost.paint(
             (&mut self.region, surface, queue),
             &mut self.shapes,
-            !*valid,
+            band == layout.bounds,
             |shapes| {
                 let mut widgets = Widgets::new(&mut self.text, &self.theme, shapes);
-                for region in regions.into_iter().filter(|r| !r.is_empty()) {
-                    let physical = region.scaled(scale);
+                while !band.is_empty() {
+                    let physical = band.scaled(scale);
                     self.canvas
                         .resize(physical.width as usize * physical.height as usize, 0);
-                    if *valid {
+                    self.canvas.fill(0);
+                    self.tooltip = widgets.draw(&mut self.canvas, band, scale, |brush| {
+                        paint::draw(brush, &mut self.app, &layout)
+                    });
+                    // A newly wrapped tooltip may extend beyond this slot's
+                    // previous footprint. Repaint before submitting any pixels.
+                    if band != layout.bounds
+                        && !self.tooltip.is_empty()
+                        && self.tooltip.intersection(band) != self.tooltip
+                    {
+                        band = layout.bounds;
+                        continue;
+                    }
+                    target.copy_pixels(physical.y as usize * physical.width as usize, &self.canvas);
+                    break;
+                }
+                if band != layout.bounds {
+                    for region in graphs.into_iter().filter(|r| !r.is_empty()) {
+                        let physical = region.scaled(scale);
+                        self.canvas
+                            .resize(physical.width as usize * physical.height as usize, 0);
                         paint::graph_frame(
                             &mut widgets,
                             &mut self.canvas,
@@ -109,23 +150,47 @@ impl Client {
                             scale,
                             &mut self.app,
                         );
-                    } else {
-                        self.canvas.fill(0);
-                        widgets.draw(&mut self.canvas, region, scale, |brush| {
-                            paint::draw(brush, &mut self.app, &layout)
-                        });
+                        target.copy_pixels(
+                            physical.y as usize * physical.width as usize,
+                            &self.canvas,
+                        );
                     }
-                    target.copy_pixels(physical.y as usize * physical.width as usize, &self.canvas);
                 }
             },
         );
-        *valid = true;
-        let damage = regions[0].union(regions[1]);
-        frame.present_with(stilra_app::buffer_damage(damage, scale), true, |_| {});
+        let partial = !rows.is_empty();
+        let damage = if partial {
+            super::hover_damage(layout.bounds, rows, old_tooltip, self.tooltip)
+        } else if band == layout.bounds {
+            layout.bounds
+        } else {
+            graphs[0].union(graphs[1])
+        };
+        if !self.app.performance.active {
+            frame.update_history(|slot| {
+                if let Some(repair) = slot {
+                    repair.cards = repair.cards.union(cards);
+                    if partial {
+                        repair.rows = repair.rows.union(damage);
+                    }
+                }
+            });
+        }
+        *frame.pixels().1 = Some(Repair::default());
+        frame.present_with(stilra_app::buffer_damage(damage, scale), true, |surface| {
+            // Damage the moving plot separately so the toolbar between the two
+            // bands stays untouched. This request uses surface coordinates.
+            if partial && !cards.is_empty() {
+                let r = cards.inset(-1).intersection(layout.bounds);
+                surface.damage(r.x, r.y, r.width, r.height);
+            }
+        });
         // Pace slow trends separately from interactive transitions and wait
         // for the compositor callback before arming another timer.
         let graph = self.app.motion.graphs_only;
-        self.dirty = moving && !graph;
+        let follow = moving && !graph;
+        self.hover_rows = self.app.motion.row_fades;
+        self.dirty = follow && self.hover_rows.is_empty();
         self.next_graph = (graph
             && paint::graph_regions(&self.app)
                 .iter()
@@ -164,7 +229,11 @@ impl ScaleHandler for Client {
 impl XdgHandler for Client {
     type Key = ();
     fn xdg_configure(&mut self, _: (), config: Configure) {
-        self.title.maximized = config.states.contains(wl::xdg::State::Maximized);
+        // The protocol layer acknowledged this configure. Activation alone
+        // does not change any widgets in the client.
+        let maximized = config.states.contains(wl::xdg::State::Maximized);
+        self.dirty |= !self.configured || maximized != self.title.maximized;
+        self.title.maximized = maximized;
         let size = config.size;
         if size.width != 0 {
             self.size.width = size.width;
@@ -179,9 +248,9 @@ impl XdgHandler for Client {
             )
         {
             self.app.resize(self.size);
+            self.dirty = true;
         }
         self.configured = true;
-        self.dirty = true;
     }
     fn xdg_close(&mut self, _: ()) {
         self.closed = true;
@@ -226,6 +295,16 @@ impl SeatHandler for Client {
         if matches!(event, PointerEvent::Button { .. }) {
             self.target.request_input_repaint();
         }
+        let row_motion = !self.dirty
+            && matches!(
+                event,
+                PointerEvent::Enter { .. } | PointerEvent::Move { .. } | PointerEvent::Leave
+            )
+            && !self.app.performance.active
+            && self.app.pressed == Hit::None
+            && self.app.menu.is_none()
+            && self.app.dialog.is_none()
+            && !self.app.query.pointer_dragging();
         let hover = self.app.hover;
         let inspected = self.app.performance.inspected;
         self.app.pointer_event(event, &mut self.text);
@@ -238,6 +317,13 @@ impl SeatHandler for Client {
             return;
         }
         self.update_cursor();
+        if row_motion && self.app.request.is_none() {
+            let rows = super::hover_rows(&self.app.layout, hover, self.app.hover);
+            if !rows.is_empty() {
+                self.hover_rows = self.hover_rows.union(rows);
+                return;
+            }
+        }
         self.handle();
     }
     fn key_event(&mut self, _: (), event: KeyEvent) {
@@ -269,12 +355,12 @@ impl SeatHandler for Client {
     }
     fn keyboard_leave(&mut self, _: ()) {
         self.app.mods = KeyMods::NONE;
-        self.app.cancel_press();
+        self.dirty |= self.app.cancel_press();
         if self.app.menu.is_some() {
+            self.dirty = true;
             self.app.dismiss();
         }
         self.update_cursor();
-        self.dirty = true;
     }
 }
 

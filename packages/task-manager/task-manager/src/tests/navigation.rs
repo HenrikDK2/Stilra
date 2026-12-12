@@ -23,6 +23,10 @@ fn divider_drag_clamps_even_outside_the_window_and_never_sorts() {
         app.pointer_event(PointerEvent::Move { x: -1000., y }, &mut text);
         let name = app.layout.columns[0].width;
         assert!(name >= 100 && name < original[0].width);
+        assert!(app.cancel_press());
+        assert_eq!(app.layout.columns, original);
+        assert!(!app.cancel_press());
+        app.pointer_event(button(true, x), &mut text);
         app.pointer_event(button(false, x - 36.), &mut text);
         assert_eq!(app.layout.columns[0].width, original[0].width - 36);
         assert_eq!(app.sort, 3);

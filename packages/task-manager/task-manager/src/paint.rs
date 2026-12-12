@@ -100,12 +100,12 @@ fn tab(brush: &mut Brush, app: &App, target: Hit, area: Rect, label: &str, style
         );
 }
 
-pub(crate) fn draw(brush: &mut Brush, app: &mut App, layout: &Layout) {
+pub(crate) fn draw(brush: &mut Brush, app: &mut App, layout: &Layout) -> Rect {
     performance::backdrop(brush, layout.bounds);
-    contents(brush, app, layout);
+    contents(brush, app, layout)
 }
 
-fn contents(brush: &mut Brush, app: &mut App, layout: &Layout) {
+fn contents(brush: &mut Brush, app: &mut App, layout: &Layout) -> Rect {
     let clip = brush.painter.clip();
     if clip.y < layout.cards[0].y {
         titlebar(brush, app, layout);
@@ -113,13 +113,14 @@ fn contents(brush: &mut Brush, app: &mut App, layout: &Layout) {
     cards::paint(brush, app, layout.cards);
     if clip.bottom() <= layout.cards[0].bottom() {
         overlay::paint(brush, app, layout);
-        return;
+        return Rect::default();
     }
+    let mut tooltip = Rect::default();
     if app.performance.active {
         performance::paint(brush, app);
     } else {
         toolbar(brush, app, layout);
-        table::paint(brush, app, layout);
+        tooltip = table::paint(brush, app, layout);
         footer::footer(brush, app, layout);
     }
     let page = if app.performance.active {
@@ -137,6 +138,7 @@ fn contents(brush: &mut Brush, app: &mut App, layout: &Layout) {
         1. - arrival,
     );
     overlay::paint(brush, app, layout);
+    tooltip
 }
 
 pub(crate) fn search(layout: &Layout) -> TextField<'static> {

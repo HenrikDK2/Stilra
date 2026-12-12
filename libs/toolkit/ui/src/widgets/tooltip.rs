@@ -92,8 +92,13 @@ impl<'a> Tooltip<'a> {
 
     /// Fit a one-line shortcut hint above its anchor, with equal label insets.
     pub fn above(self, brush: &mut Brush, anchor: Rect, bounds: Rect) {
+        self.paint_above(brush, anchor, bounds);
+    }
+
+    /// Draw above the anchor and return the area a later frame must restore.
+    pub fn paint_above(self, brush: &mut Brush, anchor: Rect, bounds: Rect) -> Rect {
         if self.title.is_empty() || bounds.is_empty() {
-            return;
+            return Rect::default();
         }
 
         let width = (brush.text.measure(self.title, self.style) + 2 * PADDING).min(bounds.width);
@@ -103,28 +108,33 @@ impl<'a> Tooltip<'a> {
         let area = Rect::new(x, y, width, height);
         brush.popover(area, RADIUS, true);
         brush.label_ellipsized(self.title, self.style, area, brush.theme.text1);
+        area
     }
 
     /// Show a truncated label in a name bubble. Wrap when it cannot fit on one line.
     pub fn overflow_name(self, brush: &mut Brush, label: Rect, bounds: Rect) {
+        self.paint_overflow_name(brush, label, bounds);
+    }
+
+    /// Return the actual bubble bounds, or an empty rectangle if the label fits.
+    pub fn paint_overflow_name(self, brush: &mut Brush, label: Rect, bounds: Rect) -> Rect {
         if self.reveal == 0.
             || self.title.is_empty()
             || bounds.width <= 2 * PADDING
             || bounds.height <= PADDING
         {
-            return;
+            return Rect::default();
         }
 
         let label = label.offset(0, -((1. - self.reveal) * 6.).round() as i32);
         let measured = brush.text.measure(self.title, self.style);
 
         if measured <= label.width {
-            return;
+            return Rect::default();
         }
 
         if measured + 2 * PADDING <= bounds.width && bounds.height >= 32 {
-            self.above(brush, label, bounds);
-            return;
+            return self.paint_above(brush, label, bounds);
         }
 
         let width = bounds.width - 2 * PADDING;
@@ -133,7 +143,7 @@ impl<'a> Tooltip<'a> {
         let lines = (scale.physical(bounds.height - PADDING) / style.line()).max(0) as usize;
 
         if lines == 0 {
-            return;
+            return Rect::default();
         }
 
         let (_, physical_width) = scale.physical_span(bounds.x + PADDING, width);
@@ -143,7 +153,7 @@ impl<'a> Tooltip<'a> {
             .len() as i32;
 
         if count == 0 {
-            return;
+            return Rect::default();
         }
 
         let height = (scale.logical_ceil(count * style.line()) + PADDING).min(bounds.height);
@@ -152,6 +162,7 @@ impl<'a> Tooltip<'a> {
         let body = Rect::new(bounds.x + PADDING, y + 6, width, height - PADDING);
         brush.popover(area, RADIUS, true);
         brush.paragraph(self.title, self.style, body, lines, brush.theme.text1);
+        area
     }
 }
 
