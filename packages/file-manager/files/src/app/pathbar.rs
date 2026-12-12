@@ -1,3 +1,4 @@
+mod crumbs;
 mod query;
 
 use std::path::{Path, PathBuf};
@@ -57,8 +58,14 @@ impl PathBar {
     }
 
     pub fn layout(&mut self, area: Rect, path: &Path, text: &mut Text, scale: Scale) {
-        self.crumbs
-            .layout(area, scale, text, path.ancestors(), crumb_label);
+        crumbs::layout(
+            self,
+            area,
+            path,
+            stilra_os::xdg::home().as_deref(),
+            text,
+            scale,
+        );
     }
 
     pub fn paint(
@@ -89,18 +96,6 @@ impl PathBar {
 
     pub fn moving(&self, now: u64) -> bool {
         self.crumbs.moving(now)
-    }
-}
-
-fn crumb_label(path: &Path) -> Crumb<'_> {
-    if path == Path::new("/") {
-        Crumb::Icon(IconKind::Home)
-    } else {
-        Crumb::Text(
-            path.file_name()
-                .unwrap_or(path.as_os_str())
-                .to_string_lossy(),
-        )
     }
 }
 
