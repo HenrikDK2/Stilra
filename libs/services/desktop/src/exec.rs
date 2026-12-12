@@ -202,12 +202,21 @@ fn parse_words(exec: &str) -> (Vec<String>, bool) {
 }
 
 fn has_file_code(word: &str) -> bool {
-    word.contains("%f") || word.contains("%F") || word.contains("%u") || word.contains("%U")
+    // Consume both characters of %% so %%F stays literal during file detection.
+    let mut chars = word.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '%' && matches!(chars.next(), Some('f' | 'F' | 'u' | 'U')) {
+            return true;
+        }
+    }
+    false
 }
 
 /// A word that is exactly a list code becomes one argument per target; others substitute in place.
 fn expand_word(word: &str, context: &Context) -> Vec<OsString> {
     match word {
+        // An explicitly quoted empty argument survives even when absent field codes vanish.
+        "" => return vec![OsString::new()],
         "%F" => return context.paths.clone(),
         "%U" => return context.urls.clone(),
         "%i" => return icon_arguments(context.entry),

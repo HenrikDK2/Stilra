@@ -247,4 +247,56 @@ fn open_associated() {
     );
 }
 
-stilra_journey::catalog!(OPEN_DEFAULT, OPEN_ASSOCIATED);
+const OPEN_LITERAL: Meta = Meta {
+    name: "open_with_literal_percent",
+    risk: "An escaped date format hides a document argument or drops an explicit empty option",
+    paths: &[
+        "libs/services/desktop/src/exec.rs",
+        "packages/file-manager/files/src/app/open_with.rs",
+    ],
+    replaces: "",
+    ..OPEN_DEFAULT
+};
+
+#[test]
+fn open_with_literal_percent() {
+    stilra_journey::run(
+        &OPEN_LITERAL,
+        Options::default(),
+        |journey: &mut Journey| {
+            let folder = folder(journey);
+            let document = write(&folder, "with spaces.pdf", "%PDF-1.7\n");
+            let data = xdg("XDG_DATA_HOME");
+            write(&data.join("mime"), "globs2", "100:application/pdf:*.pdf\n");
+            let handler = stilra_journey::lockgreet::executable(
+                &journey.home().join("record"),
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/temp\"; mv \"$HOME/temp\" \"$HOME/opened\"\n",
+            );
+            write(
+                &data.join("applications"),
+                "reader.desktop",
+                &format!(
+                    "[Desktop Entry]\nType=Application\nName=Reader\nExec=\"{}\" --date=%%F --prefix \"\"\nMimeType=application/pdf;\n",
+                    handler.display()
+                ),
+            );
+            write(
+                &xdg("XDG_CONFIG_HOME"),
+                "mimeapps.list",
+                "[Default Applications]\napplication/pdf=reader.desktop;\n",
+            );
+
+            let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+            files_a::listed(journey, app, &folder, 1);
+            journey.key("Home");
+            journey.key("Return");
+            let args = recorded(journey, &journey.home().join("opened"), "Enter");
+            assert_eq!(
+                args,
+                format!("--date=%F\n--prefix\n\n{}\n", document.display())
+            );
+        },
+    );
+}
+
+stilra_journey::catalog!(OPEN_DEFAULT, OPEN_ASSOCIATED, OPEN_LITERAL);
