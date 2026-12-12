@@ -95,35 +95,53 @@ pub(super) fn read(path: &Path, mime: &str, stop: &AtomicBool) -> (Vec<String>, 
         } else if (mime.starts_with("audio/") || mime.starts_with("video/"))
             && file.rewind().is_ok()
         {
-            details = media(file, stop);
+            details = media(file, stop, || Command::new("ffprobe"));
         }
     }
 
     (details, preview)
 }
 
-fn media(file: fs::File, stop: &AtomicBool) -> Vec<String> {
-    let mut command = Command::new("ffprobe");
-    command
-        .args([
-            "-v",
-            "error",
-            "-protocol_whitelist",
-            "pipe",
-            "-probesize",
-            "262144",
-            "-analyzeduration",
-            "500000",
-            "-show_entries",
-            "format=duration,bit_rate:stream=codec_name,codec_type,width,height",
-            "-of",
-            "compact=p=1:nk=0",
-            "-i",
-            "pipe:0",
-        ])
-        .stdin(file);
+fn media(mut file: fs::File, stop: &AtomicBool, probe: impl Fn() -> Command) -> Vec<String> {
+    let run = |input: fs::File, protocol: &str, url: &str| {
+        let mut command = probe();
+        command
+            .args([
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                protocol,
+                "-probesize",
+                "262144",
+                "-analyzeduration",
+                "500000",
+                "-show_entries",
+                "format=duration,bit_rate:stream=codec_name,codec_type,width,height",
+                "-of",
+                "compact=p=1:nk=0",
+                "-i",
+                url,
+            ])
+            .stdin(input);
 
-    let Ok(result) = output_until(command, stop) else {
+        output_until(command, stop)
+    };
+
+    // fd: keeps stdin seekable for duration and bitrate. Older ffprobe
+    // versions reject the protocol before reading the shared file offset.
+    let first = file.try_clone().and_then(|input| run(input, "fd", "fd:"));
+    let result = first.and_then(|result| {
+        if !result.status.success()
+            && result.stdout.is_empty()
+            && !stop.load(Ordering::Relaxed)
+            && file.stream_position()? == 0
+        {
+            run(file, "pipe", "pipe:0")
+        } else {
+            Ok(result)
+        }
+    });
+    let Ok(result) = result else {
         return Vec::new();
     };
 
@@ -295,4 +313,42 @@ fn drive_model(id: &str) -> Option<String> {
     let model = fs::read_to_string(disk.join("device/model")).ok()?;
 
     Some(model.trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seekable_media_reports_duration_and_older_probes_keep_codec_details() {
+        let path = std::env::temp_dir().join(format!("media-details-{}", std::process::id()));
+        fs::write(&path, "sample\n").unwrap();
+        let stop = AtomicBool::new(false);
+        let read = |version| {
+            media(fs::File::open(&path).unwrap(), &stop, || {
+                let mut probe = Command::new("sh");
+                // Model a format whose duration needs a seek to the end.
+                probe.args([
+                    "-c",
+                    r#"
+                    for input; do :; done
+                    if [ "$input" = fd: ] && [ "$0" = old ]; then exit 1; fi
+                    read -r sample
+                    [ "$sample" = sample ] || exit 1
+                    echo 'stream|codec_name=opus|codec_type=audio'
+                    if [ "$input" = fd: ]; then echo 'format|duration=2'; fi
+                "#,
+                    version,
+                ]);
+
+                probe
+            })
+        };
+
+        let current = read("current");
+        let older = read("old");
+        fs::remove_file(path).unwrap();
+        assert_eq!(current, ["Audio codec  opus", "Duration  2 s"]);
+        assert_eq!(older, ["Audio codec  opus"]);
+    }
 }
