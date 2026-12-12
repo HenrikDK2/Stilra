@@ -52,7 +52,7 @@ pub enum Event {
     PinchBegin {
         fingers: u32,
     },
-    /// `scale` is relative to the start, `rotation` in degrees clockwise.
+    /// `scale` is relative to the start, `rotation` in degrees clockwise since the last update.
     PinchUpdate {
         dx: f64,
         dy: f64,

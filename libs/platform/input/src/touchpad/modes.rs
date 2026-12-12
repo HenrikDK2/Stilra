@@ -1,6 +1,6 @@
 //! What the fingers on the pad currently do.
 
-use super::{POINTER_PX_PER_MM, Touchpad};
+use super::{Geometry, POINTER_PX_PER_MM, Touchpad};
 use crate::{Event, ScrollMethod};
 
 /// Scroll pixels for one millimetre of finger travel.
@@ -28,7 +28,7 @@ pub(super) enum Mode {
     Scroll,
     Pinch {
         start_distance: f64,
-        start_angle: f64,
+        last_angle: f64,
     },
     Hold {
         fingers: u32,
@@ -37,11 +37,15 @@ pub(super) enum Mode {
     Swipe,
 }
 
-fn separation(pair: ((f64, f64), (f64, f64))) -> (f64, f64) {
-    let ((ax, ay), (bx, by)) = pair;
-    let (dx, dy) = (bx - ax, by - ay);
+impl Geometry {
+    /// Finger distance in mm and clockwise angle in degrees.
+    fn separation(self, pair: ((f64, f64), (f64, f64))) -> (f64, f64) {
+        let ((ax, ay), (bx, by)) = pair;
+        let (dx, dy) = self.millimetres(bx - ax, by - ay);
+        let unit = 1.0 / self.units_per_mm_x.max(self.units_per_mm_y);
 
-    (dx.hypot(dy).max(1.0), dy.atan2(dx).to_degrees())
+        (dx.hypot(dy).max(unit), dy.atan2(dx).to_degrees())
+    }
 }
 
 impl Touchpad {
@@ -61,8 +65,10 @@ impl Touchpad {
             1 if !self.drag.held() && self.edge_scroll_start() => Mode::EdgeScroll,
             1 => Mode::Pointer,
             2 => {
-                let (start_distance, start_angle) =
-                    self.slots.pair().map_or((1.0, 0.0), separation);
+                let (start_distance, start_angle) = self
+                    .slots
+                    .pair()
+                    .map_or((1.0, 0.0), |pair| self.geometry.separation(pair));
 
                 Mode::Undecided {
                     scrolled_mm: 0.0,
@@ -158,10 +164,10 @@ impl Touchpad {
             return;
         };
 
-        let (distance, _) = separation(now);
-        let (last_distance, _) = separation(before);
+        let (distance, _) = self.geometry.separation(now);
+        let (last_distance, _) = self.geometry.separation(before);
         *scrolled_mm += dx.hypot(dy);
-        *spread_mm += (distance - last_distance).abs() / self.geometry.units_per_mm_x;
+        *spread_mm += (distance - last_distance).abs();
 
         if *scrolled_mm < DECIDE_MM && *spread_mm < DECIDE_MM {
             return;
@@ -173,7 +179,7 @@ impl Touchpad {
             self.tap.spend();
             self.mode = Mode::Pinch {
                 start_distance,
-                start_angle,
+                last_angle: start_angle,
             };
             out(Event::PinchBegin { fingers: 2 });
             self.pinch(dx, dy, out);
@@ -190,21 +196,25 @@ impl Touchpad {
         let (
             Mode::Pinch {
                 start_distance,
-                start_angle,
+                last_angle,
             },
             Some(pair),
-        ) = (self.mode, self.slots.pair())
+        ) = (&mut self.mode, self.slots.pair())
         else {
             return;
         };
 
-        let (distance, angle) = separation(pair);
+        let (distance, angle) = self.geometry.separation(pair);
+
+        // Wayland scale is absolute, but each turn starts at the last update.
+        let rotation = (angle - *last_angle + 180.0).rem_euclid(360.0) - 180.0;
+        *last_angle = angle;
 
         out(Event::PinchUpdate {
             dx: dx * POINTER_PX_PER_MM,
             dy: dy * POINTER_PX_PER_MM,
-            scale: distance / start_distance,
-            rotation: angle - start_angle,
+            scale: distance / *start_distance,
+            rotation,
         });
     }
 
@@ -229,5 +239,55 @@ impl Touchpad {
         self.mode = Mode::Swipe;
         out(Event::HoldEnd { cancelled: true });
         out(Event::SwipeBegin { fingers });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Event, Raw, Settings, Touchpad, codes::*};
+
+    #[test]
+    fn pinch_reports_incremental_turns_and_absolute_scale_on_unequal_axes() {
+        let mut pad = Touchpad::new(Settings::default(), 1000, 10, 20);
+        let mut updates = Vec::new();
+        // Half the separation in mm. Cross the angle wrap, pause, then reverse.
+        let frames = [(0, 8), (-9, 12), (-15, 0), (-9, -12), (-9, -12), (-15, 0)];
+
+        for (frame, (x, y)) in frames.into_iter().enumerate() {
+            let mut feed = |kind, code, value| {
+                let raw = Raw {
+                    time_us: frame as u64 * 8_000,
+                    kind,
+                    code,
+                    value,
+                };
+
+                pad.event(raw, &mut |event| {
+                    if let Event::PinchUpdate {
+                        rotation, scale, ..
+                    } = event
+                    {
+                        updates.push((rotation, scale));
+                    }
+                });
+            };
+
+            for (slot, sign) in [(0, -1), (1, 1)] {
+                feed(EV_ABS, ABS_MT_SLOT, slot);
+                if frame == 0 {
+                    feed(EV_ABS, ABS_MT_TRACKING_ID, slot + 1);
+                }
+                feed(EV_ABS, ABS_MT_POSITION_X, 500 + sign * x * 10);
+                feed(EV_ABS, ABS_MT_POSITION_Y, 600 + sign * y * 20);
+            }
+            feed(EV_SYN, SYN_REPORT, 0);
+        }
+
+        let turns = [36.87, 53.13, 53.13, 0.0, -53.13];
+        assert_eq!(updates.len(), turns.len());
+        for ((rotation, scale), expected) in updates.into_iter().zip(turns) {
+            assert!((rotation - expected).abs() < 0.01, "rotation {rotation}");
+            assert!((scale - 1.875).abs() < 1e-6, "scale {scale}");
+        }
     }
 }
