@@ -71,3 +71,19 @@ fn task_progress_does_not_repeat_role_rules() {
     assert!(!next.contains("solo only"));
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn handoff_defaults_to_solo_unless_lead_was_explicitly_assigned() {
+    let root = fixture("intent");
+    fs::write(root.join("docs/workflow/handoff.md"), "# Handoff\n## Base\n- `main`\n").unwrap();
+    load(&root, "a", "main", Phase::Prompt, "Inspect state").unwrap();
+    let direct = load(&root, "a", "main", Phase::Prompt, "Fix tasks in handoff")
+        .unwrap()
+        .unwrap();
+    assert!(direct.contains("solo only"));
+    load(&root, "a", "main", Phase::Prompt, "You are the lead.").unwrap();
+    assert!(load(&root, "a", "main", Phase::Prompt, "Fix tasks in handoff")
+        .unwrap()
+        .is_none());
+    fs::remove_dir_all(root).unwrap();
+}

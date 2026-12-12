@@ -50,7 +50,7 @@ fn options(args: &[String]) -> Result<Options> {
     let mut found = Options {
         positional: Vec::new(),
         kind: None,
-        limit: 12,
+        limit: 8,
         offset: 0,
         known: None,
         write_manifest: None,

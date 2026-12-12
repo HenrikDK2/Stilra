@@ -4,8 +4,9 @@ use crate::common::{Result, finish, repo};
 use std::process::ExitCode;
 
 const BUDGETS: &[(&str, usize, &[&str])] = &[
-    ("worker", 4300, &["AGENTS.md", "docs/workflow/worker.md"]),
-    ("lead", 6000, &["AGENTS.md", "docs/workflow/lead.md"]),
+    ("root", 1300, &["AGENTS.md"]),
+    ("worker", 3900, &["AGENTS.md", "docs/workflow/worker.md"]),
+    ("lead", 5600, &["AGENTS.md", "docs/workflow/lead.md"]),
 ];
 
 fn problems() -> Result<Vec<String>> {

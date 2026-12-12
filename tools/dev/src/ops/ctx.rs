@@ -4,7 +4,7 @@
 //!     ctx show NAME                one item's source + parent, siblings, callees
 //!     ctx outline FILE|DIR|CRATE   items with spans (crate/dir: public items only)
 //!     ctx impact NAME|FILE         definitions, callers, tests, crates, journey cases
-//!     ctx pack TASK... [--budget N] best code for a task under N tokens (default 2000)
+//!     ctx pack TASK... [--budget N] best code for a task under N tokens (default 800)
 //!     ctx index                    parse the tree and print index stats
 //!
 //! NAME is `name`, `Type::name` or `path/suffix.rs:name`. The index is rebuilt from the working
@@ -69,7 +69,7 @@ fn dispatch(command: &str, rest: &[String]) -> Result<(String, i32)> {
         )),
         "pack" => {
             need("task")?;
-            let budget = args.number("--budget", 2000)?;
+            let budget = args.number("--budget", 800)?;
 
             Ok((
                 ctx_pack::pack(&view, &positional.join(" "), budget, Some(&history()?)).0,

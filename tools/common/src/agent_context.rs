@@ -2,7 +2,11 @@
 
 use crate::{Result, repo::HANDOFF, sha256};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+#[path = "agent_context_stamp.rs"]
+mod stamp;
+use stamp::{Stamp, read_stamp, save, stamp_path};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -56,6 +60,7 @@ fn assignment(prompt: &str) -> Option<Role> {
             ("you are the lead", Role::Lead),
             ("you're the lead", Role::Lead),
             ("you are lead", Role::Lead),
+            ("you're lead", Role::Lead),
             ("act as the lead", Role::Lead),
             ("act as lead", Role::Lead),
             ("role: lead", Role::Lead),
@@ -142,14 +147,15 @@ fn instructions(root: &Path, role: Role) -> Result<String> {
 fn handoff_requested(prompt: &str) -> bool {
     let prompt = prompt.to_lowercase();
 
-    prompt.split(['\n', '.', '!', ';']).any(|part| {
+    prompt.split(['\n', '.', ',', '!', ';']).any(|part| {
         let part = part.trim().trim_start_matches("please ");
         let first = part.split_whitespace().next().unwrap_or("");
 
         !part.ends_with('?')
             && part.contains("handoff")
             && [
-                "fix", "implement", "work", "complete", "finish", "continue", "do", "execute", "resume",
+                "fix", "implement", "work", "complete", "finish", "continue", "do",
+                "execute", "resume",
             ]
             .contains(&first)
     })
@@ -197,51 +203,12 @@ fn handoff_context(text: &str, role: Role) -> String {
         out.push_str("Reconcile Workers and the uncommitted journal when resuming lead work.\n");
     }
 
+    out.push_str("Resolve task contract IDs with just tool task-context show before editing.\n");
     out.push_str("Implement authorized work; read other handoff sections only if needed. ");
     out.push_str("After each gated commit, tick the task and retrieve the next open item.\n");
     out.push_str("When Tasks is complete, inspect Then before integrating.\n");
 
     out
-}
-
-#[derive(Default)]
-struct Stamp {
-    role: Option<Role>,
-    active: bool,
-    rules: String,
-    work: String,
-}
-
-fn stamp_path(root: &Path, session: &str) -> Option<PathBuf> {
-    (!session.is_empty()).then(|| {
-        root.join(".target/agent-context")
-            .join(sha256::hex(session.as_bytes()))
-    })
-}
-
-/// No prompt, transcript or source text is stored.
-fn read_stamp(path: Option<&Path>) -> Stamp {
-    let Some(raw) = path.and_then(|path| fs::read_to_string(path).ok()) else {
-        return Stamp::default();
-    };
-    let mut fields = raw.split_whitespace();
-
-    Stamp {
-        role: fields.next().and_then(Role::parse),
-        active: fields.next() == Some("handoff"),
-        rules: fields.next().unwrap_or("").to_string(),
-        work: fields.next().unwrap_or("").to_string(),
-    }
-}
-
-fn save(path: &Path, role: Role, active: bool, rules: &str, work: &str) -> Result<()> {
-    let parent = path.parent().ok_or("missing context directory")?;
-    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
-    let mode = if active { "handoff" } else { "task" };
-    fs::write(&temp, format!("{} {mode} {rules} {work}\n", role.name()))
-        .map_err(|e| e.to_string())?;
-    fs::rename(&temp, path).map_err(|e| e.to_string())
 }
 
 /// Reload only changed context; Start restores it after compaction, resume or clear.
@@ -271,13 +238,15 @@ pub fn load(
     let role = if worker {
         Role::Worker
     } else {
-        explicit.or(stamp.role).unwrap_or_else(|| {
-            if requested {
-                Role::Solo
-            } else {
-                default_role(branch, &handoff)
-            }
-        })
+        explicit
+            .or(stamp.role.filter(|_| stamp.assigned))
+            .unwrap_or_else(|| {
+                if requested {
+                    Role::Solo
+                } else {
+                    stamp.role.unwrap_or_else(|| default_role(branch, &handoff))
+                }
+            })
     };
     let active = role != Role::Worker
         && !handoff.is_empty()
@@ -301,7 +270,7 @@ pub fn load(
         body.push_str(&work);
     }
 
-    if requested && handoff.is_empty() && role != Role::Worker {
+    if (requested || stamp.active) && handoff.is_empty() && role != Role::Worker {
         return Err(format!("requested handoff is missing: {HANDOFF}"));
     }
 
@@ -311,17 +280,29 @@ pub fn load(
         );
     }
 
-    if body.is_empty() {
+    let assigned = !worker && (explicit.is_some() || stamp.assigned);
+
+    if body.is_empty() && assigned == stamp.assigned && active == stamp.active {
         return Ok(None);
     }
 
     if let Some(path) = path {
-        save(&path, role, active, &rule_hash, &work_hash)?;
+        save(
+            &path,
+            role,
+            &Stamp {
+                role: Some(role),
+                active,
+                assigned,
+                rules: rule_hash,
+                work: work_hash,
+            },
+        )?;
     } else if phase == Phase::Guard {
         return Err("missing session_id; cannot establish role delivery".into());
     }
 
-    Ok(Some(body))
+    Ok((!body.is_empty()).then_some(body))
 }
 
 /// The selected role is advisory for workflow reminders, never authorization.
