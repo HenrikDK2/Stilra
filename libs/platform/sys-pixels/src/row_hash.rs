@@ -14,55 +14,95 @@ pub fn append(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) 
         return false;
     }
 
-    // SAFETY: AES support was checked above. SSE2 is baseline on x86-64.
-    unsafe { append_aes(image, stride, width, hashes) }
+    if is_x86_feature_detected!("vaes") && is_x86_feature_detected!("avx2") {
+        // SAFETY: the checks above cover AES, VAES and AVX2.
+        unsafe { append_wide(image, stride, width, hashes) }
+    } else {
+        // SAFETY: AES was checked above. SSE2 is baseline on x86-64.
+        unsafe { append_aes(image, stride, width, hashes) }
+    }
     true
 }
 
-#[target_feature(enable = "aes")]
-unsafe fn append_aes(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) {
+#[target_feature(enable = "aes,vaes,avx2")]
+fn append_wide(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) {
+    // VAES processes two independent 128-bit chains per register. Keep the
+    // same seed and byte order as append_aes, with lane 1 in the low half.
+    let first_seed = _mm256_set_epi64x(width as i64, 2, width as i64, 1);
+    let second_seed = _mm256_set_epi64x(width as i64, 4, width as i64, 3);
     for row in image.chunks(stride) {
-        let row = &row[..width];
-        let (blocks, tail) = row.as_chunks::<64>();
-        let seed = _mm_set_epi64x(width as i64, 1);
-        let mut lanes = [1, 2, 3, 4].map(|lane| _mm_set_epi64x(width as i64, lane));
+        let (blocks, tail) = row[..width].as_chunks::<64>();
+        let (mut first, mut second) = (first_seed, second_seed);
+        for block in blocks {
+            let (left, right) = block.split_at(32);
+            // SAFETY: both halves contain exactly 32 readable bytes.
+            unsafe {
+                first = _mm256_aesenc_epi128(first, _mm256_loadu_si256(left.as_ptr().cast()));
+                second = _mm256_aesenc_epi128(second, _mm256_loadu_si256(right.as_ptr().cast()));
+            }
+        }
+        let lanes = [
+            _mm256_castsi256_si128(first),
+            _mm256_extracti128_si256::<1>(first),
+            _mm256_castsi256_si128(second),
+            _mm256_extracti128_si256::<1>(second),
+        ];
+        hashes.push(finish(width, lanes, tail));
+    }
+}
+
+#[target_feature(enable = "aes")]
+fn append_aes(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) {
+    let seeds = [1, 2, 3, 4].map(|lane| _mm_set_epi64x(width as i64, lane));
+    for row in image.chunks(stride) {
+        let (blocks, tail) = row[..width].as_chunks::<64>();
+        let mut lanes = seeds;
 
         // Four independent chains hide round latency. Feed every byte into
         // an ordered chain, including repeated runs of solid pixels.
         for block in blocks {
-            for (lane, bytes) in lanes.iter_mut().zip(block.as_chunks::<16>().0) {
-                // SAFETY: each chunk contains exactly 16 readable bytes.
-                let pixels = unsafe { _mm_loadu_si128(bytes.as_ptr().cast()) };
-                *lane = _mm_aesenc_si128(*lane, pixels);
-            }
+            mix_block(&mut lanes, block);
         }
-
-        // Never feed pixels twice: overlapping the last block can cancel a
-        // change when adjacent lanes are folded together.
-        if !tail.is_empty() {
-            let mut padded = [0; 64];
-            padded[..tail.len()].copy_from_slice(tail);
-            for (lane, bytes) in lanes.iter_mut().zip(padded.as_chunks::<16>().0) {
-                // SAFETY: each chunk contains exactly 16 readable bytes.
-                let pixels = unsafe { _mm_loadu_si128(bytes.as_ptr().cast()) };
-                *lane = _mm_aesenc_si128(*lane, pixels);
-            }
-        }
-
-        // Mix each lane before reduction so a repeated pixel change in
-        // several lanes cannot cancel directly at the final round key.
-        for lane in &mut lanes {
-            *lane = _mm_aesenc_si128(_mm_aesenc_si128(*lane, seed), seed);
-        }
-        let left = _mm_aesenc_si128(lanes[0], lanes[1]);
-        let right = _mm_aesenc_si128(lanes[2], lanes[3]);
-        let mut mixed = _mm_aesenc_si128(left, right);
-        // Diffuse the final input through both halves before truncating.
-        for _ in 0..4 {
-            mixed = _mm_aesenc_si128(mixed, seed);
-        }
-        hashes.push((_mm_cvtsi128_si64(mixed) as u64).max(1));
+        hashes.push(finish(width, lanes, tail));
     }
+}
+
+#[inline]
+#[target_feature(enable = "aes")]
+fn mix_block(lanes: &mut [__m128i; 4], block: &[u8; 64]) {
+    let (chunks, _) = block.as_chunks::<16>();
+    for (i, lane) in lanes.iter_mut().enumerate() {
+        // SAFETY: each chunk contains exactly 16 readable bytes.
+        let pixels = unsafe { _mm_loadu_si128(chunks[i].as_ptr().cast()) };
+        *lane = _mm_aesenc_si128(*lane, pixels);
+    }
+}
+
+#[inline]
+#[target_feature(enable = "aes")]
+fn finish(width: usize, mut lanes: [__m128i; 4], tail: &[u8]) -> u64 {
+    let seed = _mm_set_epi64x(width as i64, 1);
+    // Never feed pixels twice: overlapping the last block can cancel a
+    // change when adjacent lanes are folded together.
+    if !tail.is_empty() {
+        let mut padded = [0; 64];
+        padded[..tail.len()].copy_from_slice(tail);
+        mix_block(&mut lanes, &padded);
+    }
+
+    // Mix each lane before reduction so a repeated pixel change in
+    // several lanes cannot cancel directly at the final round key.
+    for lane in &mut lanes {
+        *lane = _mm_aesenc_si128(_mm_aesenc_si128(*lane, seed), seed);
+    }
+    let left = _mm_aesenc_si128(lanes[0], lanes[1]);
+    let right = _mm_aesenc_si128(lanes[2], lanes[3]);
+    let mut mixed = _mm_aesenc_si128(left, right);
+    // Diffuse the final input through both halves before truncating.
+    for _ in 0..4 {
+        mixed = _mm_aesenc_si128(mixed, seed);
+    }
+    (_mm_cvtsi128_si64(mixed) as u64).max(1)
 }
 
 #[cfg(test)]
@@ -73,8 +113,51 @@ mod tests {
     fn fallback_leaves_the_row_table_untouched() {
         let mut hashes = vec![42];
         assert!(!append(&[0; 32], 32, 32, &mut hashes));
+        assert!(!append(&[0; 64], 0, 64, &mut hashes));
         assert!(!append(&[0; 127], 64, 64, &mut hashes));
         assert_eq!(hashes, [42]);
+    }
+
+    #[test]
+    fn unaligned_strided_rows_match_packed_aes_for_every_tail() {
+        if !is_x86_feature_detected!("aes") {
+            return;
+        }
+
+        for width in (64..128).chain([1024, 2937, 2944, 5888].map(|pixels| pixels * 4)) {
+            let stride = width + 7;
+            let bytes: Vec<_> = (0..1 + 2 * stride + width)
+                .map(|i| (i * 7 % 251) as u8)
+                .collect();
+            let image = &bytes[1..];
+            let mut expected = vec![42];
+            for row in image.chunks(stride) {
+                // SAFETY: AES was checked above. Each row has at least width bytes.
+                unsafe { append_aes(&row[..width], width, width, &mut expected) };
+            }
+
+            let mut hashes = vec![42];
+            assert!(append(image, stride, width, &mut hashes));
+            assert_eq!(hashes, expected, "row width {width}");
+        }
+    }
+
+    #[test]
+    fn packed_rows_preserve_full_and_partial_block_hashes() {
+        if !is_x86_feature_detected!("aes") {
+            return;
+        }
+
+        // Reference values from the original four-chain AES kernel.
+        let row: Vec<_> = (0..191).map(|i| (i * 7 % 251) as u8).collect();
+        let mut hashes = Vec::new();
+        for width in [64, 65, 191] {
+            assert!(append(&row[..width], width, width, &mut hashes));
+        }
+        assert_eq!(
+            hashes,
+            [0x68c45481034f72d2, 0x40cd0eb79567a193, 0x866f7e3cfadb4832]
+        );
     }
 
     #[test]
