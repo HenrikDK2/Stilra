@@ -9,9 +9,8 @@
 
 use super::io::{Out, git, lead_branch, root, stop_block};
 use crate::common::json::Json;
+use crate::common::repo::HANDOFF;
 use std::path::Path;
-
-const HANDOFF: &str = ".agents/lead-handoff.md";
 
 fn pid_alive(pid: u32) -> bool {
     Path::new(&format!("/proc/{pid}")).exists()
@@ -74,30 +73,11 @@ fn lead_refusal() -> Option<String> {
 
     let last = git(&["log", "-1", "--format=%H", "--", &spec]);
 
-    let mut later = if last.is_empty() {
+    let later = if last.is_empty() {
         "1".to_string()
     } else {
         git(&["rev-list", "--count", &format!("{last}..HEAD")])
     };
-
-    // Commits that only touch .agents/ (plans, handoff itself) carry no state to record.
-    let outside = if last.is_empty() {
-        "x".to_string()
-    } else {
-        git(&[
-            "diff",
-            "--name-only",
-            &last,
-            "HEAD",
-            "--",
-            ":/",
-            ":(top,exclude).agents",
-        ])
-    };
-
-    if later != "0" && outside.is_empty() {
-        later = "0".into();
-    }
 
     if later != "0" {
         return Some(format!(

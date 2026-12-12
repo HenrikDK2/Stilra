@@ -1,6 +1,6 @@
 # Performance
 
-- [Usage profile](usage-profile.md); [research](../research/performance-rationale.md) is lookup only.
+- [Usage profile](usage-profile.md).
 - Optimize latency, cadence, throughput, memory and energy; preserve behavior, security and quality. Never hide load with arbitrary sleeps, delayed input, skipped checks or dropped required work.
 
 ### Architecture

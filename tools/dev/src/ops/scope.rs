@@ -101,13 +101,13 @@ fn crate_references() -> Option<BTreeMap<String, Vec<String>>> {
 /// Top-level directories whose change can alter any crate's build or test: run everything.
 const GLOBAL_DIRECTORIES: [&str; 5] = [".cargo", "nix", "tools", "scripts", ".github"];
 
-/// File names that are not crate sources and cannot affect a test: docs and plans.
+/// File names that are not crate sources and cannot affect a test: documentation.
 fn is_prose(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "md")
         || path
             .components()
             .next()
-            .is_some_and(|c| c.as_os_str() == "docs" || c.as_os_str() == ".agents")
+            .is_some_and(|c| c.as_os_str() == "docs")
 }
 
 /// Affected package names for an explicit change list; None means the whole workspace.
@@ -288,7 +288,7 @@ mod tests {
             Some(vec!["colour".into()])
         );
         assert_eq!(
-            pick(&[".agents/plan.md", "README.md", "AGENTS.md"], &[]),
+            pick(&["docs/workflow/handoff.md", "README.md", "AGENTS.md"], &[]),
             Some(Vec::new())
         );
     }

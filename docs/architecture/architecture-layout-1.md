@@ -1,6 +1,6 @@
 # Layout — part 1
 
-`nix/sunity-cursors.nix` packages the upstream cursor theme used by the compositor. `bench/dependency-bench/` is a standalone workspace of own-versus-library benches ([dependencies](dependencies.md)).
+`nix/sunity-cursors.nix` packages the upstream cursor theme used by the compositor.
 
 ```
 packages/<component>/<crate>/

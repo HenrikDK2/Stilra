@@ -1,11 +1,10 @@
 //! Nothing stored in git that is evidence: images, frame dumps, profile bundles, plan docs.
 //!
 //! Frames go to `<target>/journey-shots/` and stay out of git. Product assets and decoder test
-//! inputs are named below with the reason; everything else fails. Plans and decisions live in
-//! `.agents/` only.
+//! inputs are named below with the reason; everything else fails. Scratch plans stay untracked.
 
 use crate::common::rx::re;
-use crate::common::{Result, git};
+use crate::common::{Result, git, repo};
 use std::path::Path;
 
 const EXTENSIONS: &[&str] = &[
@@ -45,7 +44,7 @@ fn is_plan_document(name: &str) -> bool {
         .any(|part| ["plans", "decisions", "adr"].contains(&part));
     let document = DOCUMENTS.contains(&extension(name).as_str());
 
-    !name.starts_with(".agents/") && (directory || (document && words.is_match(stem)))
+    directory || (document && words.is_match(stem))
 }
 
 pub fn check() -> Result<Vec<String>> {
@@ -54,6 +53,8 @@ pub fn check() -> Result<Vec<String>> {
     let names = git::working_files(&[])?;
 
     for name in names.iter().filter(|name| Path::new(name).is_file()) {
+        problems.extend(repo::layout_problem(name));
+
         if EXTENSIONS.contains(&extension(name).as_str()) {
             match ALLOWED
                 .iter()
@@ -68,7 +69,7 @@ pub fn check() -> Result<Vec<String>> {
 
         if is_plan_document(name) {
             problems.push(format!(
-                "{name}: plans and decisions belong in .agents/ only"
+                "{name}: scratch plans stay untracked; record decisions in the active handoff"
             ));
         }
     }
@@ -89,10 +90,10 @@ mod tests {
     use super::is_plan_document;
 
     #[test]
-    fn plan_documents_outside_agents_are_flagged() {
+    fn stored_plan_documents_are_flagged() {
         assert!(is_plan_document("notes/refactor-plan.md"));
         assert!(is_plan_document("notes/decisions/0001.md"));
-        assert!(!is_plan_document(".agents/plan-refactor.md"));
+        assert!(is_plan_document(".agents/plan-refactor.md"));
         assert!(!is_plan_document("packages/wm/wm-kms/src/plan.rs"));
     }
 }

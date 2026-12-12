@@ -2,16 +2,22 @@
 
 Read first. You are the only agent: implement, verify, commit. Tick tasks below as you finish them (edit this file in the same commit). Merge history = `git log`; only live state here.
 
+## Repository cleanup
+- [x] Keep the active handoff in `docs/workflow/handoff.md`; hooks and handoff writers share this path.
+- [x] Remove the refactor comparison workspace, migration report, research notes, obsolete journey porting module and duplicate integration example. Keep the active benchmark suite in `tools/bench`; current journey guidance lives in [testing](../testing/journey.md#writing-a-case).
+- [x] Keep Clippy configuration in `.cargo/clippy.toml` and Python configuration in `nix/tests/ruff.toml`; enforce root ownership in `check-guards`.
+- Verified with Rust 1.100.1: 135 tests for `stilra-dev` and `stilra-tool-common`, focused fmt/clippy, `check-guards`, `check-lines`, `check-attribution`, `check-docs`, `check-budget` and context routing. `docs-context check` has two existing advisory size findings and no missing links. Full product build and Nix/GPU/hardware checks remain unverified here.
+
 ## Start here
-1. `git checkout WIP` (= `main` `cce536d` + 10 unverified `wip/*` branches merged, no conflicts). Prefix repo commands with `scripts/dev/dev` when available; devbox has no `nix`/`just`, so use `cargo` + `.target/debug/stilra-dev` (build it: `cargo build -p stilra-dev`). Use `CARGO_TARGET_DIR=/tmp/target-wip`, profile `bench-fast`.
-2. `check-guards` fails: `tools/dev` 25083 lines > 25000 ceiling (from orch-base-fix; trim in task 8).
-2b. Build is BROKEN: `cargo check --workspace --all-targets --profile bench-fast` fails in `wm`, `packages/wm/wm/src/render/gpu/callbacks.rs:15,30,39` E0502 (`state.surfaces`/`state.trace` borrowed immutably then mutably; from task 2). Fix first; more errors may appear in other crates afterwards.
+1. `git checkout WIP` (`main` `cce536d` + 10 unverified `wip/*` branches merged). Prefix repo commands with `scripts/dev/dev` when Nix is available; otherwise use the toolchain pinned in `nix/rust-toolchain.toml` directly. Set `CARGO_TARGET_DIR` to a writable build directory (devbox: `/tmp/target-wip`), build `cargo build --locked -p stilra-dev`, then run `$CARGO_TARGET_DIR/debug/stilra-dev`. Product iteration profile: `bench-fast`.
+2. `check-guards` passes: shared handoff Markdown editing lives in `tools/common`; `tools/dev` is 24993 lines, below the unchanged 25000 ceiling. Workspace `cargo fmt --all -- --check` still fails at `packages/file-manager/files/src/app/input/keys.rs:265`; `check-quality` reports 11 existing UI/Files/panel files (spacing and that long line).
+2b. Reported product build blocker, not rerun during repository cleanup: `cargo check --workspace --all-targets --profile bench-fast` fails in `wm`, `packages/wm/wm/src/render/gpu/callbacks.rs:15,30,39` E0502 (`state.surfaces`/`state.trace` borrowed immutably then mutably; task 2). Fix first; more errors may appear afterwards.
 3. Work tasks in order below (1 build fix = task 2, then rest independent). One commit per task (squash the WIP snapshot), message style `<area>: <imperative summary>`, no `Co-Authored-By`/AI trailers.
 4. When all tasks are done and gated: merge `WIP` into `main`, push `main`, delete `origin/wip/*` and `origin/WIP`, then update this file.
 
 ## Gate (per task, before commit)
 - `cargo fmt --check`; `cargo clippy -p <crates> --all-targets -- -D warnings`; tests named per task.
-- `.target/debug/stilra-dev check-quality`, `check-lines` (`.rs` <= 300 code lines, <= 100 cols), `check-guards` (`packages/wm/wm/src/` <= 67000 lines), `check-attribution`; `check-ui-home` for UI; `check-docs`/`check-budget` after editing docs.
+- `$CARGO_TARGET_DIR/debug/stilra-dev check-quality`, `check-lines` (`.rs` <= 300 code lines, <= 100 cols), `check-guards` (`packages/wm/wm/src/` <= 67000 lines), `check-attribution`; `check-ui-home` for UI; `check-docs`/`check-budget` after editing docs.
 - `panel` and `stilra-notifications-daemon` are bin-only: use `--bins`. Panel tests must not pull `wm`/`stilra_journey` (duplicate `#[global_allocator]`).
 - Cannot run on devbox: Vulkan `Fixture`/`journey_*` tests (`hostile_new_id`, `motion_cost`), `nix` eval, `shaders` lint (no `/dev/dri`, `VK_KHR_external_semaphore_fd`, `glslangValidator`). State this in commit bodies of affected tasks.
 - No stored screenshots/dumps/binaries. UI components go in `stilra_ui` (reuse first; `docs/architecture/design-language.md`).
@@ -25,7 +31,7 @@ Source branches `origin/wip/<name>` hold the same code, as reference only.
 - [ ] 5. files-fuse-ops (phone/USB Slice B): split `files-ops/src/devices.rs` (338) and `fileops/direct.rs` (305) <= 300; add tests. `-p files-ops`.
 - [ ] 6. files-gvfs-monitor (Slice C): drop `unsafe libc::getuid` (`gvfs.rs:127`), `is_empty()` calls (`:194`,`:239`), unused statvfs import (`loader.rs:29`), false mounted state from mtp/afc URI (`:233`), `set_var` test race (`:287`). `-p files-ops`.
 - [ ] 7. files-kbd-nav (Files keyboard navigation best practices): grid LEFT/RIGHT (`focus.rs:72-97`), pathbar Tab trap (`input/keys.rs:53`), cursor focus ring (`list.rs:243`, `grid/paint.rs:44`), Ctrl+Space toggle (`Entries::select(id,true)` already toggles), real tests replacing `focus_cycling_order` stub. `-p files`.
-- [ ] 8. orch-base-fix: `tools/dev` fmt, body-spacing (`orch_observe.rs:125,188,200`, `orchestrate.rs:20,31,54,187,226,238,270,285`, `watch.rs:188`), collapsible_if (`orch_observe.rs:188,189`, `orchestrate.rs:57`). `-p stilra-dev`.
+- [ ] 8. orch-base-fix: focused `stilra-dev` fmt, clippy and tests pass; the size guard is fixed. Complete acceptance of the merged orchestration changes and full branch gates after the remaining product failures are resolved.
 - [ ] 9. panel-notice-icon: card shows `entry.image`, else sender app icon, else omit the 40x40 gray tile; left-align text/body/buttons; subtle bell glyph beside app name. Fix `notice.rs:52` E0308, `:53` nesting, `rows.rs:29,36` INSET vs TEXT by `has_art`, `ui/widgets/notification.rs` <= 300 (356 now). Tests via `Widgets::new(&mut text,&theme,&mut shapes).draw(pixels,region,scale,|brush|..)` (`Brush::new` does not exist). `-p stilra-ui -p panel --bins`; clippy also `-p stilra-notifications-daemon`.
 - [ ] 10. panel-tray-layout: tray + status icons in one 2-column grid, consistent alignment, normalized size/padding (`rail/paint/tray.rs`, `rail/widgets/status.rs`, `GLYPH=20 CELL=24 PITCH=28`). `grid_cell` i32 cast, capacity `total_capacity.saturating_sub(status_count)`, restore 2 deleted comments, fix test imports, real rect/overflow tests. `-p panel --bins`.
 - [ ] 11. files-viewer (not started, no WIP): `packages/file-manager/files/src/app/viewer.rs` (close at `:116` sets `viewer.view = None`): smoothness, close animation, click outside exits (click vs drag), no aspect warp on image switch. Preserve `#![forbid(unsafe_code)]` and `Overlay::dialog`. `-p stilra-ui -p stilra-app -p files -p image-viewer`.
@@ -35,10 +41,7 @@ Source branches `origin/wip/<name>` hold the same code, as reference only.
 - `x11-tray-proto` (needs 3): `libs/protocol/x11/src/{lib.rs,events*,requests*,wm/atoms.rs}` -> `xembed-tray-bridge` (new `packages/wm/xembed-tray/`) -> `wm-xwayland-tray-isolation` (needs 2; `wm-xwayland` + `wm-session/src/spawn/`).
 
 ## Context
-- Merged on `main`: `49caeed` nix-devices (Slice A), `d60f7dd` notif-flake, `0fa73a2` sni-context-menu.
 - Owner rules: focus on bug fixes/features, no more optimization after task 1; terse reports; disclose unverified gates; always merge finished gated work to `main` and push.
 - Renderer Vulkan-only + lavapipe fallback; Nix is the only install path; native gamut default for B-HDR.
 - Open notes: LGN-01 `TakeDevice`/`ReleaseDevice` still sync; WMH-08 inhibitor escape key = owner choice; UD fix `fb8d4be7` not independently re-reviewed; colour management intentionally skips protocol v1 `max_cll`/`max_fall` range error (mpv).
-- Unverified on owner hardware (`docs/migration-2026-12.md` section d): real GPU/KMS, KVM VM test, mpv vaapi + HDR journeys, bench/churn, sandbox launcher, profiler Nix build, `notification_expiry`.
-- Disk: ~70 GB; prune `.target/lead/gate-wt/.target`, `.target/flow` when low.
-- Model quota: Claude 5h limit and Pro per-model quotas were exhausted earlier; if blocked, switch model tier.
+- Unverified on owner hardware: see [owner acceptance checks](../testing/hardware-test.md#owner-acceptance-checks).

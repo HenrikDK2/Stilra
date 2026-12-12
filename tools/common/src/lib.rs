@@ -7,6 +7,7 @@
 pub mod cargo;
 pub mod git;
 pub mod json;
+pub mod markdown;
 pub mod process;
 pub mod regex;
 pub mod regex_run;

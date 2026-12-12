@@ -262,7 +262,7 @@ fn provenance_tags(markdown_files: &[&String]) -> Vec<String> {
         re(r"(?i)\((?:owner|user)(?: rule|,? \d{4}-\d{2}-\d{2}|,? \d{2}:\d{2})[^)]*\)");
     let mut tagged = Vec::new();
 
-    for source in markdown_files.iter().filter(|s| !s.starts_with(".agents/")) {
+    for source in markdown_files {
         let text = re(r"`[^`\n]*`")
             .replace_all(&read_lossy(source), "")
             .into_owned();

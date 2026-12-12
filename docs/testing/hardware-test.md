@@ -31,11 +31,13 @@ Inspect `--dry-run --hdr on` properties, XR30/PQ and restore values. Live verify
 - Scroll a large SHM window (terminal, editor) under `stilra-profile`: `commit-copy` path 3 with 0 bytes, `surface-upload-path` pinned bytes equal to the damage, lower `commit-copy` and upload staging time; no tearing, stale rows or black frames, also while resizing, minimizing, capturing and after output off/on.
 - A hidden or occluded window that keeps committing gets its buffers back within 100 ms (no client stall); closing clients returns `Unevictable`/`Shmem` in `/proc/meminfo` to the baseline. Many SHM clients together pin at most 512 MiB.
 
-## Owner checks after the 2026-12 refactor
-The cloud could not prove these; each needs the owner's hardware. Details and context: [migration](../migration-2026-12.md#d-owner-hardware-checks).
+## Owner acceptance checks
+These remain unverified in the cloud and need the owner's hardware.
 - Real GPU and KMS: every frame composes on Vulkan (no CPU path); lavapipe KMS (`WM_VK_RENDER_NODE=0` or `--renderer software`) shows correct frames in dumb buffers, XR30 SDR and HDR.
 - VM session with KVM: `just vm-test` full run (without KVM it prints `vm-test REDUCED`).
 - `dmabuf-gpu` and `gpu-dmabuf` (no render node in cloud); churn Vulkan retained-textures row; multi-monitor replug timing.
+- mpv hardware decoding (`vaapi`, `gpu-next`) with HDR and SDR video; HDR journeys.
+- A session started through `scripts/dev/session`, the Nix profiler build, and `notification_expiry`.
 - `bench capture` (fails near 590 s at base too) and `share-real` at 5120 (stalls at base too).
 - `bench-ram` rows not measured in cloud: portal-shortcuts, screenshot-clipboard, greeter variants.
 - `stilra-profile` sandbox live; the `wm-xwayland` clipboard bridge (no journey); `profile-gpu` pixel-ledger gap (1 of 30).

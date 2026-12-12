@@ -1,39 +1,16 @@
 //! `lead-event ["line" | --file F|-] [--commit [--section NAME] [--no-push]]` and `--sync`.
 //! Default: one timestamped line in the untracked journal. `--commit`: also append `- line` to
-//! `## NAME` (default Workers) of `.agents/lead-handoff.md`, commit only that file and push.
+//! `## NAME` (default Workers) of the active handoff, commit only that file and push.
 
 use super::args::Args;
 use super::lead_git::{git, quiet};
 use super::{journal, state_view};
+use crate::common::markdown::append_item;
+use crate::common::repo::HANDOFF;
 use crate::common::{Result, finish, repo};
 use std::fs;
 use std::io::Read;
 use std::process::{Command, ExitCode};
-
-const HANDOFF: &str = ".agents/lead-handoff.md";
-
-/// `text` with `- line` appended to the end of `## section`.
-pub fn insert(text: &str, section: &str, line: &str) -> Result<String> {
-    let mut lines: Vec<&str> = text.trim_end_matches('\n').split('\n').collect();
-    let heading = format!("## {section}");
-    let start = lines
-        .iter()
-        .position(|l| *l == heading)
-        .ok_or_else(|| format!("no `{heading}` section in {HANDOFF}"))?
-        + 1;
-    let mut end = (start..lines.len())
-        .find(|&i| lines[i].starts_with("## "))
-        .unwrap_or(lines.len());
-
-    while end > start && lines[end - 1].trim().is_empty() {
-        end -= 1;
-    }
-
-    let entry = format!("- {line}");
-    lines.insert(end, &entry);
-
-    Ok(lines.join("\n") + "\n")
-}
 
 /// Context-budget problems, from the `check-budget` command's own output.
 fn budget_warnings() -> Vec<String> {
@@ -59,7 +36,8 @@ fn budget_warnings() -> Vec<String> {
 fn record(section: &str, line: &str, push: bool) -> Result<String> {
     let path = repo::root().join(HANDOFF);
     let text = fs::read_to_string(&path).map_err(|error| error.to_string())?;
-    fs::write(&path, insert(&text, section, line)?).map_err(|error| error.to_string())?;
+    let updated = append_item(&text, section, line).map_err(|why| format!("{HANDOFF}: {why}"))?;
+    fs::write(&path, updated).map_err(|error| error.to_string())?;
     let subject: String = line.chars().take(60).collect();
     git(&[
         "commit",
@@ -154,20 +132,4 @@ pub fn run(args: &[String]) -> ExitCode {
     }
 
     finish(event(args))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::insert;
-
-    #[test]
-    fn appends_at_the_end_of_the_named_section() {
-        let text = "# H\n\n## Workers\n- a\n\n## Next\n- n\n";
-
-        assert_eq!(
-            insert(text, "Workers", "b").unwrap(),
-            "# H\n\n## Workers\n- a\n- b\n\n## Next\n- n\n"
-        );
-        assert!(insert(text, "Nope", "b").is_err());
-    }
 }

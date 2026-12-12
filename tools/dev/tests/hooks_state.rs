@@ -102,7 +102,7 @@ fn session_guard_requires_dispatch_fields() {
     let repo = Repo::new("main", "r");
     repo.with_origin();
     repo.write(
-        ".agents/lead-handoff.md",
+        "docs/workflow/handoff.md",
         "## Base\n- Models `claude-x-1`\n",
     );
     let head = repo.git(&["rev-parse", "HEAD"]);
@@ -140,7 +140,7 @@ const HANDOFF: &str = "# H\n## Base\n- branch `lead`\n## Workers\nnone\n";
 
 fn lead() -> Repo {
     let repo = Repo::new("lead", "l");
-    repo.write(".agents/lead-handoff.md", HANDOFF);
+    repo.write("docs/workflow/handoff.md", HANDOFF);
     repo.commit("handoff");
     repo.with_origin();
 
@@ -152,7 +152,7 @@ fn lead_stop_guard_keeps_the_handoff_current() {
     let repo = lead();
     assert_allowed(&stop(&repo, "lead-stop-guard"), "clean");
 
-    repo.write(".agents/lead-handoff.md", &format!("{HANDOFF}edit\n"));
+    repo.write("docs/workflow/handoff.md", &format!("{HANDOFF}edit\n"));
     blocked_stop(
         &stop(&repo, "lead-stop-guard"),
         "Commit and push the edited",
@@ -169,7 +169,7 @@ fn lead_stop_guard_keeps_the_handoff_current() {
         "stale handoff",
     );
 
-    repo.write(".agents/lead-handoff.md", &format!("{HANDOFF}edit2\n"));
+    repo.write("docs/workflow/handoff.md", &format!("{HANDOFF}edit2\n"));
     repo.commit("handoff again");
     blocked_stop(
         &stop(&repo, "lead-stop-guard"),
@@ -179,12 +179,10 @@ fn lead_stop_guard_keeps_the_handoff_current() {
     repo.git(&["push", "-q", "origin", "HEAD"]);
     assert_allowed(&stop(&repo, "lead-stop-guard"), "synced");
 
-    repo.write(".agents/plan.md", "plan\n");
-    repo.commit("plan only");
-    repo.git(&["push", "-q", "origin", "HEAD"]);
+    repo.write(".target/plan.md", "plan\n");
     assert_allowed(
         &stop(&repo, "lead-stop-guard"),
-        ".agents-only commits carry no state",
+        "untracked scratch plans carry no committed state",
     );
 }
 
@@ -210,7 +208,7 @@ fn lead_stop_guard_lets_running_gates_finish_and_skips_workers() {
 fn lead_merge_check_lists_waiting_work_after_a_merge() {
     let repo = lead();
     repo.write(
-        ".agents/lead-handoff.md",
+        "docs/workflow/handoff.md",
         "## Base\n- `lead`\n- queued: thing A\n- done: thing B\n",
     );
     let merged = concat!(
@@ -243,7 +241,7 @@ fn compact_and_reload_target_the_right_role() {
     let repo = lead();
     repo.write("docs/workflow/lead.md", "# Lead\n## Startup\nx\n");
     repo.write(
-        ".agents/lead-handoff.md",
+        "docs/workflow/handoff.md",
         "# H `lead`\n## Owner\no\n## Base\n- `lead`\n",
     );
     let compact = stop(&repo, "compact-focus");

@@ -121,7 +121,7 @@ fn line(name: &str, tasks: &Json) -> String {
 
 /// `worker/<name>` branches mentioned in the handoff Workers section.
 fn named() -> Vec<String> {
-    let Ok(text) = fs::read_to_string(repo::root().join(".agents/lead-handoff.md")) else {
+    let Ok(text) = fs::read_to_string(repo::root().join(repo::HANDOFF)) else {
         return Vec::new();
     };
 

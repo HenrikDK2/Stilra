@@ -2,8 +2,8 @@
 
 ## Startup
 - The lead branch is `main`: work, merge, push there. Workers use outcome branches on a `main` SHA; the lead squash-merges them.
-- Resume from [`HANDOFF.md`](../../HANDOFF.md) (SessionStart prints it). Reconcile it with session states, branches, owner priorities before acting.
-- Log owner requests and decisions: `scripts/dev/lead-event "<line>"` (`--file -`: stdin) writes the untracked journal `.target/lead/journal.md` (SessionStart shows its tail); `orchestrate` journals worker state changes. Milestones: `lead-event --commit [--section S] "<line>"` commits and pushes the handoff (`--sync`: Workers from state); the Stop hook refuses to end a turn while non-`.agents/` commits postdate it or it is unpushed.
+- Resume from the [handoff](handoff.md) (SessionStart prints it). Reconcile it with session states, branches, owner priorities before acting.
+- Log owner requests and decisions: `scripts/dev/lead-event "<line>"` (`--file -`: stdin) writes the untracked journal `.target/lead/journal.md` (SessionStart shows its tail); `orchestrate` journals worker state changes. Milestones: `lead-event --commit [--section S] "<line>"` commits and pushes the handoff (`--sync`: Workers from state); the Stop hook refuses to end a turn while commits postdate it or it is unpushed.
 - Once per session, resolve each tier's latest model ID into handoff Base; docs name no versions.
 
 ## Owner

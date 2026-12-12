@@ -19,7 +19,6 @@
 //! One case per process (nextest): [`run`] re-executes the test once into a private
 //! environment (see `env.rs`), the compositor fixture once more for its clock page.
 //! State and input go through the fixture; looks are checked on frame pixels.
-//! Porting a Python case: see [`porting`].
 
 mod app;
 pub mod appsmisc;
@@ -37,7 +36,6 @@ pub mod lockgreet;
 pub mod notify;
 pub mod panel;
 pub mod portalshare;
-pub mod porting;
 mod shot;
 
 pub use app::App;

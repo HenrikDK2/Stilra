@@ -7,13 +7,13 @@
 - Each test isolates itself: private sandbox, sockets, buses and directories, no real display, input, network or Nix, no use of the live desktop. Unexpected warnings or errors fail the case.
 
 ## Nothing stored
-No image, frame dump, `.trace`, profile bundle, zip or plan document in git. Frames are written on demand by `journey.shot(name)` to `<target>/journey-shots/<case>/`; numbers and findings go in commit bodies; plans and decisions live in `.agents/`. Allowed: decoder test inputs and the demo wallpaper, named with reasons in `check-guards`. Why: stored evidence rots, bloats history and is judged by eye. Visual changes are inspected from a fresh shot, not a stored reference.
+No image, frame dump, `.trace`, profile bundle, zip or plan document in git. Frames are written on demand by `journey.shot(name)` to `<target>/journey-shots/<case>/`; numbers and findings go in commit bodies; scratch plans stay under `.target/`. Allowed: decoder test inputs and the demo wallpaper, named with reasons in `check-guards`. Why: stored evidence rots, bloats history and is judged by eye. Visual changes are inspected from a fresh shot, not a stored reference.
 
 ## Zero known-red, 20/20
 - There is no tolerated-red list and no retry. A failed case fails the gate; it is fixed, not re-run. Why: a case that may fail proves nothing.
-- Every case passes 20 of 20 runs (the refactor's acceptance bar; new cases report their x20 result in the commit body).
+- Every case passes 20 of 20 runs; new cases report their x20 result in the commit body.
 - A flaky case is classified, then fixed at its cause. Timing: move to the virtual clock or an event channel. Product race: fix the product. Bad assertion: rewrite it. Never add sleeps or retries.
 - Failing-first: for a behavior change, plant the product fault by hand; only the intended assertion failure counts, not a setup failure or panic.
 
 ## What cloud cannot prove
-The cloud has no GPU or render node, no KVM, no real display and a 4 vCPU shared host; Vulkan is lavapipe. Software-rendered results do not prove physical-GPU gains. Owner hardware checks are listed in [hardware](hardware-test.md#owner-checks-after-the-2026-12-refactor) and [migration](../migration-2026-12.md#d-owner-hardware-checks).
+The cloud has no GPU or render node, no KVM, no real display and a 4 vCPU shared host; Vulkan is lavapipe. Software-rendered results do not prove physical-GPU gains. See [owner acceptance checks](hardware-test.md#owner-acceptance-checks).

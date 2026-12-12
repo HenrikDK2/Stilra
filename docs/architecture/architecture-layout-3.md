@@ -57,14 +57,16 @@
     json/            lib `stilra-json`: insertion-ordered JSON value with Python `json` output, behind the profiler reports
     keyfile/         lib `stilra-keyfile`: the one key-file (ini) parser behind desktop entries, config & mime data
     fakes/           lib & bin `stilra-fakes` (dev only): fake session-bus services (NetworkManager, UDisks, polkit, keyring, Pulse, greetd, file chooser) & X11 clients for journeys
-    journey/         lib `stilra-journey` (dev only): tier-1 Rust journey harness on a private compositor with a virtual clock; `src/porting.rs` explains how to write a case
+    journey/         lib `stilra-journey` (dev only): tier-1 Rust journey harness on a private compositor with a virtual clock
     journey-boot/    lib & bin `journey-boot` (dev only): tier-2 real-session cases (greeter, lock, terminal, notifications, profiler, Firefox, dmabuf), `gate`, `ram`
 tools/
-  dev/               bin `stilra-dev`: repository tool; depends on no workspace crate
+  dev/               bin `stilra-dev`: repository tool; depends only on `stilra-tool-common`
     src/checks/      lint rules & guard rails (`check-*`, `lint`), context index (`docs-context`, `task-context`)
     src/ops/         `read`, `explore`, `section`, `layout`, `ctx`, `gate`, `verdict`, `test-crates`, `merge`, `orchestrate`, `state`, `lead-event`, `token-ledger`, `transcript-stats`, `watch`, `start`
     src/hooks/       agent & git hooks (`stilra-dev hook NAME`), result digests, token & push guards
-    src/common/      shared helpers (cargo, git, JSON, TOML, regex-lite, process)
     tests/           hook & launcher tests
-  bench/             bin `stilra-bench`: the bench suite and analysis (`just bench` areas); `stilra-dev` never depends on it <!-- verify at S17 -->
+  common/            shared tool helpers (cargo, git, JSON, TOML, regex-lite, process)
+  launch/            bin `stilra-launch`: private sessions, sandboxes and target seeding
+  tables/            bin `stilra-tables`: checked-in table generators
+  bench/             bin `stilra-bench`: the bench suite and analysis (`just bench` areas); `stilra-dev` never depends on it
 ```

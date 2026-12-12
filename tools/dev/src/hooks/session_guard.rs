@@ -9,6 +9,7 @@
 use super::io::{Out, context, deny, git, root, run_git};
 use crate::common::json::Json;
 use crate::common::regex::Regex;
+use crate::common::repo::HANDOFF;
 
 const ALIASES: [&str; 7] = ["", "sonnet", "opus", "haiku", "fable", "inherit", "default"];
 const BRIEF_BYTES: usize = 4000;
@@ -62,7 +63,7 @@ fn refusal(revision: &str) -> Option<String> {
 
 /// Model IDs the lead resolved this session (handoff Base `- Models` line).
 fn resolved_models() -> Vec<String> {
-    let Ok(handoff) = std::fs::read_to_string(root().join(".agents/lead-handoff.md")) else {
+    let Ok(handoff) = std::fs::read_to_string(root().join(HANDOFF)) else {
         return Vec::new();
     };
 

@@ -115,7 +115,7 @@ pub fn land(sha: &str, base: &str, work: Option<&Path>) -> Result<()> {
         .collect();
     let other: Vec<&String> = moved
         .iter()
-        .filter(|path| !path.starts_with(".agents/"))
+        .filter(|path| path.as_str() != repo::HANDOFF)
         .collect();
 
     if let Some(first) = other.first() {

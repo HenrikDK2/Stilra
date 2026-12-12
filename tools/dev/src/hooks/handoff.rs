@@ -1,12 +1,12 @@
-//! Hooks around the lead handoff (`.agents/lead-handoff.md`): merge reminder, compaction focus,
+//! Hooks around the lead handoff: merge reminder, compaction focus,
 //! and the SessionStart reload that restores the handoff after a compact.
 
 use super::io::{Out, context, git, lead_branch, root};
 use crate::common::json::Json;
 use crate::common::regex::Regex;
+use crate::common::repo::HANDOFF;
 use std::path::Path;
 
-const HANDOFF: &str = ".agents/lead-handoff.md";
 /// Claude Code's hook context cap is 10,000 characters; keep slack for the JSON wrapper.
 const LIMIT: usize = 9800;
 /// Untracked event journal (`scripts/dev/lead-event`): newest lines shown after the handoff.
@@ -27,7 +27,7 @@ verbatim; open owner asks and rulings not yet in the handoff; the worker table \
 (name, session id, branch, state, what it waits on); pending merges and running gates \
 with log paths; decisions made since the last handoff update; the next action. Drop: \
 tool outputs, file contents, logs, diffs, resolved discussion, and anything recoverable \
-from .agents/lead-handoff.md or git log (both are re-read after compaction).";
+from docs/workflow/handoff.md or git log (both are re-read after compaction).";
 const WORKER: &str = "Compaction summary for a worker, at most 4000 tokens. \
 Keep: the goal and acceptance \
 items (state of each from .target/worker/brief), files changed and why, failing checks \
@@ -126,7 +126,7 @@ pub fn merge_check(event: &Json) -> Out {
         "PostToolUse",
         &format!(
             "Merged into the lead branch. Check for work not yet started (handoff, plans in \
-             .agents/, audit leftovers, worker follow-up reports) whose blockers this merge \
+             .target/, audit leftovers, worker follow-up reports) whose blockers this merge \
              removed or whose paths no longer overlap open branches; dispatch what makes sense \
              now and record it in the handoff. Candidate lines:\n{listing}"
         ),
@@ -222,7 +222,7 @@ fn fit(text: &str, budget: usize) -> String {
         .map(|(p, _)| *p)
         .collect();
     let note = format!(
-        "{}\n\nOmitted, over the 10,000-character hook cap (read `.agents/lead-handoff.md`): {}\n",
+        "{}\n\nOmitted, over the 10,000-character hook cap (read `{HANDOFF}`): {}\n",
         kept.trim_end(),
         omitted.join(", ")
     );

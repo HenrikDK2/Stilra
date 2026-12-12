@@ -3,6 +3,7 @@
 use super::args::Args;
 use super::store::{Store, TERMINAL};
 use super::{pyjson, util};
+use crate::common::markdown::replace_section;
 use crate::common::{Result, finish, json::Json, repo};
 use std::fs;
 use std::process::ExitCode;
@@ -124,30 +125,6 @@ pub fn view(tasks: &Json, facts: &Json) -> String {
     ]);
 
     lines.join("\n") + "\n"
-}
-
-/// `text` with the body of `## section` replaced by `body` lines.
-pub fn replace_section(text: &str, section: &str, body: &[String]) -> Result<String> {
-    let lines: Vec<&str> = text.trim_end_matches('\n').split('\n').collect();
-    let heading = format!("## {section}");
-    let start = lines
-        .iter()
-        .position(|line| *line == heading)
-        .ok_or("ValueError: section not in list")?
-        + 1;
-    let end = (start..lines.len())
-        .find(|&i| lines[i].starts_with("## "))
-        .unwrap_or(lines.len());
-    let mut kept: Vec<String> = lines[..start].iter().map(ToString::to_string).collect();
-    kept.extend(body.iter().cloned());
-
-    if end < lines.len() {
-        kept.push(String::new());
-    }
-
-    kept.extend(lines[end..].iter().map(ToString::to_string));
-
-    Ok(kept.join("\n") + "\n")
 }
 
 /// The handoff `## Workers` body: one line per live task.
@@ -293,7 +270,7 @@ fn query(store: &Store, parsed: &Args) -> String {
 }
 
 fn handoff(store: &Store) -> Result<String> {
-    let path = store.root.join(".agents/lead-handoff.md");
+    let path = store.root.join(repo::HANDOFF);
     let text = fs::read_to_string(&path).map_err(|error| error.to_string())?;
     let body = handoff_lines(&store.tasks);
     fs::write(&path, replace_section(&text, "Workers", &body)?)
@@ -347,16 +324,5 @@ mod tests {
             Facts: 0 (`scripts/dev/state get fact:KEY`, `state query`)\n"
         );
         assert!(!ready(&first, "B") && handoff_lines(&Json::Obj(vec![])) == ["- none"]);
-    }
-
-    #[test]
-    fn replace_section_keeps_the_rest_of_the_handoff() {
-        let text = "# H\n\n## Workers\n- old\n\n## Next\n- n\n";
-        let body = vec!["- new".to_string()];
-
-        assert_eq!(
-            replace_section(text, "Workers", &body).unwrap(),
-            "# H\n\n## Workers\n- new\n\n## Next\n- n\n"
-        );
     }
 }
