@@ -31,7 +31,7 @@ const NAMES: [(&str, Choice<'static>); 21] = [
     ("properties", Choice::Properties),
     ("compress", Choice::Compress),
     ("extract-here", Choice::ExtractHere),
-    ("extract-folder", Choice::ExtractFolder),
+    ("extract-trash", Choice::ExtractTrash),
     ("flash", Choice::Flash),
     ("new-folder", Choice::NewFolder),
     ("new-file", Choice::NewFile),

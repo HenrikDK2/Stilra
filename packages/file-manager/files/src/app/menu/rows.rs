@@ -171,7 +171,7 @@ impl<'a> Declaration<'a> {
         let extract = matches!(
             self.kind,
             MenuKind::Archive {
-                extract_enabled: true,
+                source: Some(_),
                 ..
             }
         );
@@ -187,7 +187,7 @@ impl<'a> Declaration<'a> {
                 Choice::Open.row(),
                 Choice::OpenWith.submenu(),
                 Choice::ExtractHere.enabled_row(extract),
-                Choice::ExtractFolder.enabled_row(extract),
+                Choice::ExtractTrash.enabled_row(extract && matches!(trash, MenuItem::Row(_))),
                 Choice::Cut.row(),
                 Choice::Copy.row(),
                 Choice::Rename.row(),

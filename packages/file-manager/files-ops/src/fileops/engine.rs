@@ -7,6 +7,10 @@ impl Engine {
     pub fn run(&mut self, mut job: Job) -> (Job, Notice) {
         let notice = self.advance(&mut job);
 
+        if matches!(notice, Notice::Error(_)) {
+            job.archive_to_trash = None;
+        }
+
         if matches!(notice, Notice::Done(_)) {
             job.stage = None;
         }
@@ -80,6 +84,7 @@ impl Engine {
             let answer = job.answer.take();
 
             if answer == Some(Answer::Skip) {
+                job.archive_to_trash = None;
                 Self::completed(job);
                 continue;
             }
@@ -128,6 +133,27 @@ impl Engine {
             && let Some(notice) = job.flush_elevated()
         {
             return notice;
+        }
+
+        Self::finish(job)
+    }
+
+    fn finish(job: &mut Job) -> Notice {
+        if let Some(source) = &job.archive_to_trash
+            && job.progress.archive_skipped.lock().unwrap().is_empty()
+            && !job.changes.is_empty()
+        {
+            match trash::put_unchanged(&source.0, &job.progress.cancel, source.1) {
+                Ok(stored) => job.changes.push(Change::Trash(stored)),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                    return Notice::Done("cancel");
+                }
+                Err(error) => {
+                    job.archive_warning =
+                        Some(format!("Could not move the archive to Trash: {error}"));
+                    return Notice::Done("error");
+                }
+            }
         }
 
         Notice::Done("ok")

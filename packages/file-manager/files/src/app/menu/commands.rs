@@ -7,15 +7,16 @@ use stilra_app::ui::{
 use super::super::sidebar::bookmarks::MenuAction as Bookmark;
 use super::{super::bindings::Action, Command, MenuData, MenuKind};
 
-pub(in crate::app) enum ExtractDestination {
+pub(in crate::app) enum ExtractAction {
     Here,
     ChooseFolder,
+    TrashArchive(files_ops::fileops::Stamp),
 }
 
 impl MenuKind {
-    pub fn archive(press_serial: u32, extract_enabled: bool) -> Self {
+    pub fn archive(press_serial: u32, source: Option<files_ops::fileops::Stamp>) -> Self {
         Self::Archive {
-            extract_enabled,
+            source,
             press_serial,
         }
     }
@@ -46,7 +47,7 @@ pub(in crate::app) enum Choice<'a> {
     Delete,
     Compress,
     ExtractHere,
-    ExtractFolder,
+    ExtractTrash,
     Flash,
     NewFolder,
     NewFile,
@@ -103,8 +104,17 @@ impl MenuData {
             Choice::Trash => Command::Operation(Action::Trash),
             Choice::Delete => Command::Operation(Action::Delete),
             Choice::Compress => Command::Compress(path()?),
-            Choice::ExtractHere => Command::Extract(path()?, ExtractDestination::Here),
-            Choice::ExtractFolder => Command::Extract(path()?, ExtractDestination::ChooseFolder),
+            Choice::ExtractHere => Command::Extract(path()?, ExtractAction::Here),
+            Choice::ExtractTrash => {
+                let MenuKind::Archive {
+                    source: Some(stamp),
+                    ..
+                } = self.kind
+                else {
+                    return None;
+                };
+                Command::Extract(path()?, ExtractAction::TrashArchive(stamp))
+            }
             Choice::Flash => Command::Flash(path()?),
             Choice::NewFolder => Command::Operation(Action::NewFolder),
             Choice::NewFile => Command::Operation(Action::NewFile),
@@ -152,8 +162,8 @@ impl Choice<'_> {
             Self::Flash => "Flash to drive…",
             Self::Paste => "Paste",
             Self::PasteInto => "Paste into",
-            Self::ExtractHere => "Extract here",
-            Self::ExtractFolder => "Extract to folder…",
+            Self::ExtractHere => "Extract",
+            Self::ExtractTrash => "Extract and Trash Archive",
             Self::OpenWith => "Open With",
             Self::Edit => "Open in editor",
             Self::SortMenu => "Sort by",
@@ -214,7 +224,11 @@ impl Choice<'_> {
         );
         row.destructive = matches!(
             self,
-            Self::Trash | Self::Delete | Self::RemoveBookmark | Self::EmptyTrash
+            Self::Trash
+                | Self::ExtractTrash
+                | Self::Delete
+                | Self::RemoveBookmark
+                | Self::EmptyTrash
         );
 
         let (icon, shortcut) = match self {
@@ -227,9 +241,9 @@ impl Choice<'_> {
             Self::Paste | Self::PasteInto => (IconKind::Clipboard, "Ctrl+V"),
             Self::Rename | Self::RenameBookmark => (IconKind::Edit, "F2"),
             Self::Trash => (IconKind::Trash, "Delete"),
-            Self::EmptyTrash => (IconKind::Trash, ""),
+            Self::EmptyTrash | Self::ExtractTrash => (IconKind::Trash, ""),
             Self::Delete | Self::RemoveBookmark => (IconKind::Close, shortcut),
-            Self::Compress | Self::ExtractHere | Self::ExtractFolder => (IconKind::Archive, ""),
+            Self::Compress | Self::ExtractHere => (IconKind::Archive, ""),
             Self::Properties | Self::DeviceProperties => (IconKind::Properties, "Alt+Enter"),
             Self::NewFolder => (IconKind::NewFolder, "Ctrl+Shift+N"),
             Self::NewFile => (IconKind::File, ""),

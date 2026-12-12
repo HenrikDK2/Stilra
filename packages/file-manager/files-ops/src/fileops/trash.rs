@@ -6,7 +6,7 @@ use std::{
     sync::atomic::AtomicBool,
 };
 
-use super::transfer::checkpoint;
+use super::{Stamp, transfer::checkpoint};
 
 mod empty;
 pub(crate) use empty::{contains, roots};
@@ -18,11 +18,19 @@ pub(super) struct Stored {
     record: PathBuf,
     contents: String,
     direct: bool,
+    archive: Option<Box<Stamp>>,
 }
 
 impl Stored {
     pub fn apply(&self, forward: bool) -> io::Result<()> {
         let cancel = AtomicBool::new(false);
+        if let Some(expected) = &self.archive {
+            expected.verify_move(if forward {
+                &self.source
+            } else {
+                &self.destination
+            })?;
+        }
 
         if forward {
             write_record(&self.record, &self.contents)?;
@@ -83,12 +91,29 @@ impl std::fmt::Display for TrashUnsupported {
 impl std::error::Error for TrashUnsupported {}
 
 pub(super) fn put(source: &Path, cancel: &AtomicBool) -> io::Result<Stored> {
-    put_with(source, cancel, crate::devices::is_virtual_fs)
+    put_with(source, cancel, None, crate::devices::is_virtual_fs)
+}
+
+pub(super) fn put_unchanged(
+    source: &Path,
+    cancel: &AtomicBool,
+    stamp: Stamp,
+) -> io::Result<Stored> {
+    let mut stored = put_with(source, cancel, Some(stamp), crate::devices::is_virtual_fs)?;
+    // A replacement may have raced the final lstat. Use the same exclusive
+    // restore as Undo, leaving the recovery record intact if the path is busy.
+    if let Err(error) = stamp.verify_move(&stored.destination) {
+        stored.archive = None;
+        stored.apply(false)?;
+        return Err(error);
+    }
+    Ok(stored)
 }
 
 fn put_with(
     source: &Path,
     cancel: &AtomicBool,
+    expected: Option<Stamp>,
     is_virtual: impl FnOnce(&Path) -> bool,
 ) -> io::Result<Stored> {
     checkpoint(cancel)?;
@@ -100,7 +125,7 @@ fn put_with(
     let uid = effective_uid()?;
     let location = location(source, uid)?;
 
-    put_at(source, cancel, uid, location, false)
+    put_at(source, cancel, uid, location, false, expected)
 }
 
 /// Undoing a copy onto a device preserves the copied data in the local home Trash,
@@ -136,6 +161,7 @@ pub(super) fn put_for_undo(source: &Path, cancel: &AtomicBool) -> io::Result<Sto
         effective_uid()?,
         (root, source.to_owned(), true),
         true,
+        None,
     )
 }
 
@@ -145,6 +171,7 @@ fn put_at(
     uid: u32,
     (root, original, home): (PathBuf, PathBuf, bool),
     direct: bool,
+    expected: Option<Stamp>,
 ) -> io::Result<Stored> {
     let files = root.join("files");
     let info = root.join("info");
@@ -190,7 +217,19 @@ fn put_at(
             Err(error) => return Err(error),
         }
 
-        match move_entry(source, &candidate, direct, cancel) {
+        // Writing the Trash record can block. Recheck the selected file and
+        // cancellation at the rename, including after any name collision.
+        let result = (|| {
+            if let Some(stamp) = expected
+                && Stamp::from(&source.symlink_metadata()?) != stamp
+            {
+                return Err(io::Error::other("The archive changed during extraction"));
+            }
+            checkpoint(cancel)?;
+            move_entry(source, &candidate, direct, cancel)
+        })();
+
+        match result {
             Ok(()) => {
                 return Ok(Stored {
                     source: source.into(),
@@ -198,6 +237,7 @@ fn put_at(
                     record,
                     contents,
                     direct,
+                    archive: expected.map(Box::new),
                 });
             }
             Err(error) => {

@@ -74,6 +74,7 @@ files {
 
 ## Application launching and menus
 - Open MIME default, then parent defaults (most specific first), else chooser/supported extraction. Open With: exact MIME first, set default.
+- Archive menu: Extract (`extract-here`) keeps the source. Extract and Trash Archive (`extract-trash`) uses the same placement and moves the unchanged source to Trash only after complete extraction without skips, errors or cancellation. Undo restores both in one step. Shift+Enter (`extract-to`) still chooses a folder.
 - Launch executable/AppImage in its folder; grant owner execute bit to non-executable AppImages. Activation token if available; survive Files exit; report errors.
 - Shared menus: delayed submenu hover, pointer-aim tolerance, keyboard, Escape/Left dismissal. Pointer-opened menus start unselected.
 

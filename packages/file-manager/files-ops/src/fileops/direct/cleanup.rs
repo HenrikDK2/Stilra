@@ -3,28 +3,10 @@
 use std::{
     fs::{self, Metadata},
     io,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
-#[derive(Debug, PartialEq)]
-struct Stamp {
-    identity: (u64, u64),
-    size: u64,
-    modified: (i64, i64),
-    changed: (i64, i64),
-}
-
-impl From<&Metadata> for Stamp {
-    fn from(item: &Metadata) -> Self {
-        Self {
-            identity: (item.dev(), item.ino()),
-            size: item.len(),
-            modified: (item.mtime(), item.mtime_nsec()),
-            changed: (item.ctime(), item.ctime_nsec()),
-        }
-    }
-}
+use crate::fileops::Stamp;
 
 #[derive(Debug)]
 pub(super) struct Copy {

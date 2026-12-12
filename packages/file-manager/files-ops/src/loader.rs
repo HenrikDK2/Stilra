@@ -34,7 +34,7 @@ pub type BookmarkResult = io::Result<Option<(usize, Bookmark)>>;
 #[derive(Clone, Copy)]
 pub enum FileAction {
     Run,
-    Extract,
+    Extract(crate::fileops::Stamp),
     OpenWith,
     ArchiveOnly(bool),
 }
@@ -201,8 +201,8 @@ impl Task {
                     FileAction::ArchiveOnly(crate::archiver::probe(&path).is_some())
                 } else if stilra_desktop::is_runnable_file(&path) {
                     FileAction::Run
-                } else if crate::archiver::probe(&path).is_some() {
-                    FileAction::Extract
+                } else if let Some((_, stamp)) = crate::archiver::probe(&path) {
+                    FileAction::Extract(stamp)
                 } else {
                     FileAction::OpenWith
                 };

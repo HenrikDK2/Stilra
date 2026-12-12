@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     fs, io,
     path::{Component, Path, PathBuf},
     sync::atomic::Ordering,
@@ -11,7 +12,30 @@ pub(super) fn verify_children(root: &Path, progress: &Progress) -> io::Result<Ve
         .read_dir()?
         .map(|entry| entry.map(|entry| entry.path()))
         .collect::<io::Result<Vec<_>>>()?;
-    verify(root, items, false, progress)
+    verify(root, items, false, progress, None)
+}
+
+/// Account for listed members against the actual staged tree, without following
+/// archive symlinks. Duplicate paths cannot all survive publication.
+pub(super) struct Expected {
+    entries: HashMap<PathBuf, u64>,
+    sizes_unknown: bool,
+    unique: bool,
+}
+
+impl Expected {
+    pub fn new(listing: &crate::archiver::Listing) -> Self {
+        let entries: HashMap<_, _> = listing.entries.iter().cloned().collect();
+        Self {
+            unique: entries.len() == listing.entries.len() && !entries.is_empty(),
+            entries,
+            sizes_unknown: listing.sizes_unknown,
+        }
+    }
+
+    pub fn complete(&self) -> bool {
+        self.unique && self.entries.keys().all(|path| path.as_os_str().is_empty())
+    }
 }
 
 pub(super) fn verify(
@@ -19,6 +43,7 @@ pub(super) fn verify(
     items: Vec<PathBuf>,
     wrapped: bool,
     progress: &Progress,
+    mut expected: Option<&mut Expected>,
 ) -> io::Result<Vec<PathBuf>> {
     let mut pending = items.clone();
     let mut skipped = Vec::new();
@@ -29,6 +54,15 @@ pub(super) fn verify(
         }
 
         let data = path.symlink_metadata()?;
+
+        if let Some(expected) = &mut expected {
+            let relative = path.strip_prefix(root).expect("staged member");
+            if let Some(size) = expected.entries.get(relative)
+                && (expected.sizes_unknown || !data.is_file() || data.len() == *size)
+            {
+                expected.entries.remove(relative);
+            }
+        }
 
         if data.is_dir() {
             for entry in path.read_dir()? {

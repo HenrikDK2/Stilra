@@ -12,7 +12,9 @@ mod undo;
 
 use std::{
     collections::VecDeque,
-    fs, io,
+    fs::{self, Metadata},
+    io,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering},
 };
@@ -22,6 +24,41 @@ use extract::Extraction;
 use stilra_os::file_tree::Stage;
 use transfer::{Conflict, Transfer};
 use undo::{Change, Created, History};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stamp {
+    identity: (u64, u64),
+    size: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl From<&Metadata> for Stamp {
+    fn from(item: &Metadata) -> Self {
+        Self {
+            identity: (item.dev(), item.ino()),
+            size: item.len(),
+            modified: (item.mtime(), item.mtime_nsec()),
+            changed: (item.ctime(), item.ctime_nsec()),
+        }
+    }
+}
+
+impl Stamp {
+    /// A rename changes ctime. The object and data must still match.
+    fn verify_move(self, path: &Path) -> io::Result<()> {
+        let now = Self::from(&path.symlink_metadata()?);
+        if now
+            != (Self {
+                changed: now.changed,
+                ..self
+            })
+        {
+            return Err(io::Error::other("The archive was replaced or changed"));
+        }
+        Ok(())
+    }
+}
 
 pub use progress::Progress;
 pub use transfer::Details;
@@ -103,6 +140,8 @@ pub struct Job {
     changes: Vec<Change>,
     answer: Option<Answer>,
     extract: Option<Extraction>,
+    archive_to_trash: Option<Box<(PathBuf, Stamp)>>,
+    pub archive_warning: Option<String>,
     stage: Option<Stage>,
     pub(crate) compress: Option<Box<Compression>>,
     answers: [Option<Answer>; 2],
@@ -137,10 +176,21 @@ impl Job {
             answer: None,
             answers: [None; 2],
             extract: None,
+            archive_to_trash: None,
+            archive_warning: None,
             stage: None,
             compress: None,
             elevation: Default::default(),
         }
+    }
+
+    /// Whether the sidebar Trash count needs refreshing after this operation.
+    pub fn affects_trash(&self) -> bool {
+        self.archive_to_trash.is_some()
+            || matches!(
+                self.kind,
+                Kind::Delete | Kind::EmptyTrash | Kind::Trash | Kind::Undo | Kind::Redo
+            )
     }
 
     pub fn answer(&mut self, answer: Answer, all: Option<bool>) {
@@ -219,7 +269,7 @@ impl Job {
             Conflict::Ask(details) => return Ok(Some(details)),
             Conflict::Changed(mut changes) => self.changes.append(&mut changes),
             Conflict::Merged => self.merge(source, destination)?,
-            Conflict::Skipped => {}
+            Conflict::Skipped => self.archive_to_trash = None,
         }
 
         Ok(None)

@@ -14,7 +14,7 @@ pub(in crate::app) enum MenuKind {
         runnable: bool,
     },
     Archive {
-        extract_enabled: bool,
+        source: Option<files_ops::fileops::Stamp>,
         press_serial: u32,
     },
     Folder,
@@ -43,7 +43,7 @@ pub(in crate::app) enum Command {
     Operation(Action),
     EmptyTrash,
     PasteInto(PathBuf),
-    Extract(PathBuf, commands::ExtractDestination),
+    Extract(PathBuf, commands::ExtractAction),
     Compress(PathBuf),
     Flash(PathBuf),
     Bookmark(crate::app::sidebar::bookmarks::MenuAction, PathBuf),

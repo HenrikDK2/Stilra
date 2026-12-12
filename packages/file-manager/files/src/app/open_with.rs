@@ -18,7 +18,7 @@ use stilra_desktop::{DesktopEntry, Launch};
 
 use super::{
     App,
-    menu::{MenuKind, PopupMenu, commands::ExtractDestination},
+    menu::{MenuKind, PopupMenu, commands::ExtractAction},
 };
 
 #[derive(Default)]
@@ -130,7 +130,7 @@ impl App {
     }
 
     pub(super) fn open_with_default(&mut self, path: PathBuf, action: FileAction) {
-        let intent = if matches!(action, FileAction::Extract) {
+        let intent = if matches!(action, FileAction::Extract(_)) {
             ApplicationIntent::OpenArchive
         } else {
             ApplicationIntent::Open
@@ -173,7 +173,7 @@ impl App {
             if let Some(app) = &choices.default {
                 self.launch_file(app, &path);
             } else if matches!(intent, ApplicationIntent::OpenArchive) {
-                self.begin_extract(path, ExtractDestination::Here);
+                self.begin_extract(path, ExtractAction::Here);
             } else if !matches!(intent, ApplicationIntent::Open)
                 || !choices.handlers.iter().any(|app| app.id == "image-viewer")
                 || !self.show_viewer(&path)

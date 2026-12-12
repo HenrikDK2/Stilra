@@ -6,14 +6,15 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
-use stilra_journey::appsmisc::rows::{BODY, ROW_Y, compress_dialog};
+use stilra_journey::appsmisc::rows::{BODY, BUTTON_RIGHT, ROW_Y, click, compress_dialog};
 use stilra_journey::files_b::settled;
 use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options, Pixels, frame};
 
 const EXTRACT: Meta = Meta {
     name: "archive_extract",
     risk: "Enter on a zip extracts nothing, the wrong members or into another folder, or an \
-           archive with a damaged payload extracts without any error shown",
+           archive with a damaged payload extracts without any error shown, or trashing the \
+           archive loses the original or cannot be undone with its extraction",
     doc: "docs/behavior/behavior-files.md#application-launching-and-menus",
     paths: &[
         "packages/file-manager/files/src/app",
@@ -164,6 +165,39 @@ fn archive_extract() {
         journey.until("the extract to finish", |j| {
             j.app(files).log().contains("files-op-done kind=extract")
         });
+        let original = std::fs::read(&good).expect("ordinary extraction keeps the archive");
+
+        // Rows: good/, bad.zip, good.zip. Choose Extract and Trash Archive.
+        journey.until("Files to list the new folder", |j| {
+            j.app(files).log().contains("files-frame n=3 ")
+        });
+        let before_menu = journey.frame();
+        click(journey, ROW_Y[2], BUTTON_RIGHT);
+        journey.until("the archive context menu", |j| {
+            j.app(files).log().contains("files-menu-ready")
+        });
+        journey.until_frame("the menu to appear", |now| {
+            frame::max_difference(&before_menu, now, [615, 240, 160, 160]) > 20
+        });
+        journey.shot("archive-menu");
+
+        for _ in 0..4 {
+            journey.key("Down");
+        }
+
+        journey.key("Return");
+        let second = folder.join("good (2)/good.txt");
+        journey.until("the archive to move to Trash after extraction", |_| {
+            !good.exists() && second.exists()
+        });
+        assert_eq!(std::fs::read(&second).unwrap(), b"good payload");
+        journey.key("Ctrl+z");
+        journey.until(
+            "Undo to restore the archive and remove only its new copy",
+            |_| good.exists() && !second.exists(),
+        );
+        assert_eq!(std::fs::read(good).unwrap(), original);
+        assert!(member.exists());
     });
 }
 

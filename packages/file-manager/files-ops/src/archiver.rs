@@ -18,16 +18,18 @@ use stilra_sys::{
 
 use crate::fileops::Progress;
 
-pub fn probe(path: &Path) -> Option<Format> {
+pub fn probe(path: &Path) -> Option<(Format, crate::fileops::Stamp)> {
     let source = open_regular(path).ok()?;
+    let stamp = crate::fileops::Stamp::from(&source.metadata().ok()?);
     let mut bytes = [0; 512];
     let length = source.take(512).read(&mut bytes).ok()?;
 
-    if length == 0 {
+    let format = if length == 0 {
         Format::from_suffix(path)
     } else {
         Format::sniff(&bytes[..length])
-    }
+    }?;
+    Some((format, stamp))
 }
 
 pub fn executable(program: &OsStr) -> Option<PathBuf> {

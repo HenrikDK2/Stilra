@@ -210,14 +210,14 @@ impl App {
                 self.ops.dialog = None;
                 self.space_after_change();
 
-                if matches!(
-                    job.kind,
-                    Kind::Delete | Kind::EmptyTrash | Kind::Trash | Kind::Undo | Kind::Redo
-                ) {
+                if job.affects_trash() {
                     self.queue_places();
                 }
 
                 if job.kind == Kind::Extract {
+                    if let Some(message) = job.archive_warning {
+                        self.report(message);
+                    }
                     self.report_skipped_extract(&job.progress);
                 }
 

@@ -12,8 +12,9 @@ use stilra_sys::{fs::statvfs, rename::exclusive};
 
 use crate::{
     archiver::{Archiver, probe},
+    extract_verify::Expected,
     fileops::{
-        Answer, Item, Job, Kind, Progress,
+        Answer, Item, Job, Kind, Progress, Stamp,
         undo::{Change, Copied},
     },
 };
@@ -35,6 +36,7 @@ struct Payload {
     destination: PathBuf,
     items: Vec<PathBuf>,
     wrapped: bool,
+    complete: bool,
 }
 
 impl Job {
@@ -49,19 +51,38 @@ impl Job {
         job
     }
 
+    pub fn extract_and_trash(
+        source: PathBuf,
+        command: Vec<String>,
+        mode: HereMode,
+        stamp: Stamp,
+    ) -> Self {
+        let mut job = Self::extract(source.clone(), command, Placement::Here(mode));
+        job.archive_to_trash = Some(Box::new((source, stamp)));
+        job
+    }
+
     pub(super) fn prepare_extract(&mut self) -> io::Result<bool> {
         let Some(extract) = self.extract.as_ref() else {
             return Ok(true);
         };
 
-        let Some(payload) =
-            extract.prepare(&self.progress, self.answer == Some(Answer::Proceed))?
+        let Some(payload) = extract.prepare(
+            &self.progress,
+            self.answer == Some(Answer::Proceed),
+            self.archive_to_trash.as_ref().map(|source| source.1),
+        )?
         else {
             return Ok(false);
         };
 
         if self.progress.cancel.load(Ordering::Relaxed) {
             return Err(io::Error::from(io::ErrorKind::Interrupted));
+        }
+
+        if !payload.complete && self.archive_to_trash.take().is_some() {
+            self.archive_warning =
+                Some("Archive kept because some entries could not be verified".into());
         }
 
         if payload.wrapped {
@@ -96,8 +117,17 @@ pub(super) struct Extraction {
 }
 
 impl Extraction {
-    fn prepare(&self, progress: &Progress, approved: bool) -> io::Result<Option<Payload>> {
-        let format = probe(&self.source).ok_or_else(|| io::Error::other("Unrecognized archive"))?;
+    fn prepare(
+        &self,
+        progress: &Progress,
+        approved: bool,
+        original: Option<Stamp>,
+    ) -> io::Result<Option<Payload>> {
+        let (format, stamp) =
+            probe(&self.source).ok_or_else(|| io::Error::other("Unrecognized archive"))?;
+        if original.is_some_and(|expected| expected != stamp) {
+            return Err(io::Error::other("The selected archive has changed"));
+        }
         let mut archiver = Archiver::new(&self.command, format)?;
         let (mut destination, parent, mut wrapped) = self.destination()?;
 
@@ -125,6 +155,7 @@ impl Extraction {
         let prefix = format!(".{short_stem}.extract-");
         let mut stage = Stage::with_prefix(&parent, &prefix)?;
 
+        let mut expected = original.map(|_| Expected::new(&listing));
         if let Err(error) = archiver.extract(&self.source, stage.path(), listing, progress) {
             if !archiver.fallback(&error) {
                 return Err(error);
@@ -132,6 +163,7 @@ impl Extraction {
 
             drop(stage);
             let listing = archiver.list(&self.source, &progress.child)?;
+            expected = original.map(|_| Expected::new(&listing));
             stage = Stage::with_prefix(&parent, &prefix)?;
             archiver.extract(&self.source, stage.path(), listing, progress)?;
         }
@@ -148,9 +180,16 @@ impl Extraction {
             }
         }
 
-        let items = crate::extract_verify::verify(stage.path(), items, wrapped, progress)?;
+        let items = crate::extract_verify::verify(
+            stage.path(),
+            items,
+            wrapped,
+            progress,
+            expected.as_mut(),
+        )?;
 
         Ok(Some(Payload {
+            complete: !items.is_empty() && expected.as_ref().is_none_or(Expected::complete),
             stage,
             destination,
             items,
@@ -235,3 +274,7 @@ fn needs_confirmation(listing: &crate::archiver::Listing, compressed: u64) -> bo
     listing.sizes_unknown
         || listing.bytes > 1 << 30 && listing.bytes > compressed.saturating_mul(1000)
 }
+
+#[cfg(test)]
+#[path = "extract/tests.rs"]
+mod tests;

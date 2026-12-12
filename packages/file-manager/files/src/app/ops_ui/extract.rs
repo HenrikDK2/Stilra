@@ -20,7 +20,7 @@ use stilra_sys::time::monotonic_ns;
 use super::{
     super::{
         layout::Layout,
-        menu::{MenuKind, commands::ExtractDestination},
+        menu::{MenuKind, commands::ExtractAction},
     },
     App, Operations,
 };
@@ -148,16 +148,16 @@ impl App {
 
         match (intent, action) {
             (ArchiveIntent::Open, FileAction::Run) => self.run_file(&path),
-            (ArchiveIntent::Open, FileAction::Extract | FileAction::OpenWith) => {
+            (ArchiveIntent::Open, FileAction::Extract(_) | FileAction::OpenWith) => {
                 self.open_with_default(path, action)
             }
             (ArchiveIntent::Folder, FileAction::ArchiveOnly(true)) => {
-                self.begin_extract(path, ExtractDestination::ChooseFolder);
+                self.begin_extract(path, ExtractAction::ChooseFolder);
             }
             (ArchiveIntent::Menu(at, serial), action) => {
                 let enabled = self.ops.archive.available;
 
-                let kind = if matches!(action, FileAction::Extract) {
+                let kind = if let FileAction::Extract(stamp) = action {
                     self.trace
                         .emit(format_args!("files-archive-menu enabled={enabled}"));
 
@@ -167,7 +167,7 @@ impl App {
                         ));
                     }
 
-                    MenuKind::archive(serial, enabled)
+                    MenuKind::archive(serial, enabled.then_some(stamp))
                 } else {
                     MenuKind::context(serial, matches!(action, FileAction::Run))
                 };
@@ -177,13 +177,20 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn begin_extract(&mut self, source: PathBuf, to: ExtractDestination) {
+    pub(in crate::app) fn begin_extract(&mut self, source: PathBuf, to: ExtractAction) {
         if !self.ops.archive.available {
             self.report("Install libarchive (bsdtar)".into());
             return;
         }
 
-        if matches!(to, ExtractDestination::ChooseFolder) {
+        if let ExtractAction::TrashArchive(stamp) = to {
+            self.enqueue(Job::extract_and_trash(
+                source,
+                self.settings.archiver.clone(),
+                self.settings.extract_here,
+                stamp,
+            ));
+        } else if matches!(to, ExtractAction::ChooseFolder) {
             let name = stilra_os::archive::stem(&source)
                 .to_string_lossy()
                 .into_owned();
