@@ -19,6 +19,7 @@ Include nested/shared components; cite rule names in reviews. Before edits/revie
 - **Shared gutters** — Align the visible left and right edges of stacked cards, toolbars and panels. Check equal gaps at narrow and wide sizes, including fractional scale and selected states.
 - **Local consistency**: match nearby weight/baseline/groups/feedback. Pickers reuse Files navigation/thumbnails/selection; omit browsing-only disk/item counts.
 - **8-point spacing system**: symmetric 4/8 px, consistent icon/divider gaps, square chevrons, ≥24 px label/shortcut gap. Readings closer to own icon; fit full values/units (100% battery); balanced insets.
+- **Stacked content** — Leave clear, consistent space between distinct elements and balanced padding around the group. When content wraps or grows, expand the container to preserve those gaps. Check visible edges at narrow widths and fractional scales.
 - **Visual hierarchy / restraint**: few accents, light surfaces, equal peer primary button height/weight, floating tools hug rows; no stacked outlined settings buttons.
 - **Typography**: regular Inter, no substitutes/heavy bold; physical-pixel baselines.
 - **Iconography**: shared task-grouped vectors; accessible names, hover/keyboard labels, usable targets.
