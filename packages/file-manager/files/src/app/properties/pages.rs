@@ -14,7 +14,7 @@ use crate::app::list::bytes;
 
 pub(super) const BODY: Style = Style::new(14, 400);
 pub(super) const CAPTION: Style = Style::new(13, 400);
-pub(super) const NAME: Style = Style::new(21, 600);
+pub(super) const NAME: Style = Style::new(21, 400);
 
 #[derive(Clone, Copy)]
 pub(super) struct Page(pub Rect);

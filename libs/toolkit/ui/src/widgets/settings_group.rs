@@ -69,8 +69,12 @@ impl SettingsGroup {
 
         brush.label_left(
             title,
-            Style::new(12, 600),
-            Rect::new(self.area.x + 8, self.area.y, self.area.width - 16, 20),
+            super::Modal::DETAIL,
+            Rect {
+                y: self.area.y,
+                height: 20,
+                ..self.row(0)
+            },
             brush.theme.text2,
         );
         brush.painter.fill(
@@ -153,6 +157,9 @@ impl SettingsGroup {
 
         if let Some(action) = action {
             Button::new(action_area, action)
+                .kind(super::Kind::Plain)
+                .fill(brush.theme.card)
+                .radius(8)
                 .pointer_tint(self.tint)
                 .paint(brush, Default::default());
         }

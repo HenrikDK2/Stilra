@@ -52,7 +52,7 @@ impl DialogFrame {
 
     /// Close button beside the title.
     pub fn close(self) -> Rect {
-        Rect::new(self.0.right() - 54, self.0.y + 9, 32, 32)
+        Rect::new(self.0.right() - self.inset() - 32, self.0.y + 9, 32, 32)
     }
 
     /// Title strip that moves the window when dragged.
@@ -112,11 +112,11 @@ impl DialogFrame {
         let title_area = Rect::new(
             self.0.x + self.inset(),
             self.0.y + 8,
-            (self.0.width - 90).max(0),
+            (self.0.width - 2 * self.inset() - 40).max(0),
             34,
         );
 
-        brush.label_ellipsized(title, Style::new(15, 600), title_area, brush.theme.text1);
+        brush.label_left(title, Style::new(15, 400), title_area, brush.theme.text1);
         super::Button::icon(self.close(), crate::IconKind::Close, 0)
             .pointer_tint(close_tint)
             .paint(brush, Default::default());
