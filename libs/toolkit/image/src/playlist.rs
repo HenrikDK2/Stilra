@@ -8,8 +8,8 @@ use std::{
 
 use stilra_os::random;
 
-/// File extensions the image decoder understands, compared case-insensitively.
-const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "pgm", "ppm", "pnm"];
+/// File extensions included in wallpaper folder scans, compared case-insensitively.
+const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "webp", "pgm", "ppm", "pnm"];
 
 /// Images of one output and the position in them.
 pub struct Playlist {

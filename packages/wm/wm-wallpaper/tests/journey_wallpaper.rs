@@ -22,6 +22,13 @@ const WALLPAPER_CUT: Meta = Meta {
     ..WALLPAPER_SLIDESHOW
 };
 
+const WEBP_FOLDER: Meta = Meta {
+    name: "wallpaper_webp_folder",
+    risk: "A wallpaper folder containing only WebP photos shows the fallback color",
+    replaces: "",
+    ..WALLPAPER_SLIDESHOW
+};
+
 const WALLPAPER_DEFAULT: Meta = Meta {
     name: "wallpaper_default",
     risk: "the owner wallpaper block (path = @default, solid #1e1e2e) does not paint behind \
@@ -200,4 +207,40 @@ fn wallpaper_default() {
     );
 }
 
-stilra_journey::catalog!(WALLPAPER_SLIDESHOW, WALLPAPER_CUT, WALLPAPER_DEFAULT);
+#[test]
+fn wallpaper_webp_folder() {
+    stilra_journey::run(&WEBP_FOLDER, Options::default(), |journey: &mut Journey| {
+        let slides = journey.home().join("slides");
+        let nested = slides.join("photos");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(
+            nested.join("green.WeBp"),
+            include_bytes!("../../../../libs/toolkit/image/tests/images/webp-green.webp"),
+        )
+        .unwrap();
+        let config = journey.root().join("wallpaper.conf");
+        fs::write(
+            &config,
+            format!(
+                "wallpaper {{\npath = {}\nmode = tile\ncolor = #123456\n}}\n",
+                slides.display()
+            ),
+        )
+        .unwrap();
+
+        launch(journey, &config);
+        let green = [0, 255, 0];
+        let frame = journey.until_frame("the wallpaper to appear", |frame| {
+            desktop_is(frame, green) || desktop_is(frame, [0x12, 0x34, 0x56])
+        });
+        journey.shot("webp-folder");
+        assert!(desktop_is(&frame, green), "the folder scan skipped WebP");
+    });
+}
+
+stilra_journey::catalog!(
+    WALLPAPER_SLIDESHOW,
+    WALLPAPER_CUT,
+    WALLPAPER_DEFAULT,
+    WEBP_FOLDER
+);
