@@ -39,6 +39,6 @@
 ### Workflow
 
 - [Investigation procedure](investigation.md): measure dominant cost, testable hypothesis before edit. Remove redundant work, improve algorithm/layout before specialization/parallelism; reuse mechanisms.
-- Research primary docs and pinned peer code for novel, risky or uncertain optimization designs; obvious measured fixes need no broad survey.
-- Best achievable fit for measured cost, not first improvement. Report relevant sources/rejected options.
+- Research novel, risky or uncertain changes before editing. When gains stall in any area, study relevant techniques in primary sources and compare competing implementations at pinned revisions. Cite sources and explain which tradeoffs apply.
+- Before closing that area, benchmark a different approach from the research against the best correct result on the same workload. Compare CPU, RAM and latency. Continue if gains repeat. Otherwise report the result or what blocked the retry.
 - Attributable changes; test correctness, transitions, fallbacks. Claim gains only with repeatable evidence and acceptable latency/memory tradeoffs; report uncertainty, commands, revisions, conditions.
