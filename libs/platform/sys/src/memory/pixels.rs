@@ -110,6 +110,21 @@ impl PixelMemory {
         }
     }
 
+    /// Fresh storage for a dense image. All pages will be written, so Linux can
+    /// use transparent huge pages to reduce the number of first-write faults.
+    pub fn for_full_write(len: usize) -> Self {
+        let mut pixels = Self::new(len);
+
+        if len >= 2 * 1024 * 1024 {
+            // MADV_HUGEPAGE from <asm-generic/mman-common.h>. Only a hint.
+            const MADV_HUGEPAGE: i32 = 14;
+            // SAFETY: this new private anonymous mapping owns the entire page range.
+            unsafe { super::madvise(pixels.as_mut_ptr().cast(), len, MADV_HUGEPAGE) };
+        }
+
+        pixels
+    }
+
     /// Bytes of the storage that are resident: mapped pages nobody wrote count nothing.
     pub fn resident_bytes(&self) -> usize {
         let map = self.map.as_ref();

@@ -100,12 +100,30 @@ fn commit_copy_reaches_texture_without_a_cpu_copy() {
         "readback overlays commits not yet uploaded"
     );
 
+    let size = expected.len();
+    assert!(canvas.read_texture_pixels(ID, size - 4).is_err());
+    assert!(canvas.read_texture_pixels(ID + 1, size).is_err());
+    let mut owned = canvas.read_texture_pixels(ID, size).unwrap();
+    assert_eq!(
+        &owned[..],
+        expected,
+        "owned readback overlays both pending commits"
+    );
+    assert!(canvas.commit_pending(ID));
+    owned[0] ^= 0xff;
+
     submit(&mut canvas, true);
     assert!(!canvas.commit_pending(ID));
 
     let mut after = vec![0; before.len()];
     canvas.read_texture(ID, &mut after).unwrap();
     assert_eq!(after, expected, "the frame uploaded the commits");
+    drop(canvas);
+    assert_eq!(owned[0], expected[0] ^ 0xff);
+    assert_eq!(&owned[1..], &expected[1..], "pixels outlive the renderer");
+    owned
+        .resize(size / 2)
+        .expect("no lingering destination pin");
 }
 
 #[test]

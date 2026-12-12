@@ -6,11 +6,13 @@
 //! needs them.
 use super::canvas::{Area, Canvas};
 use super::ffi::*;
+use super::host_pixels::HostPixels;
 use super::staging::Staging;
 use super::texture::{
     VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
 };
+use stilra_sys::memory::PixelMemory;
 
 use super::commit_pool::{BUFFER_USAGE_TRANSFER_SRC, Pending, bucket};
 use super::commit_stats::CommitStats;
@@ -26,6 +28,11 @@ fn covers(outer: Area, inner: Area) -> bool {
         && outer.y <= inner.y
         && outer.x + outer.width as i32 >= inner.x + inner.width as i32
         && outer.y + outer.height as i32 >= inner.y + inner.height as i32
+}
+
+pub(super) enum Destination {
+    Pages(HostPixels),
+    Staging(Staging),
 }
 
 impl Canvas {
@@ -162,9 +169,48 @@ impl Canvas {
         self.commits.release(id);
     }
 
+    /// Rebuilds packed BGRA pixels in fresh storage, including unsubmitted commits.
+    /// Only private, unpublished pages can be a GPU destination. A failed transfer
+    /// must never leave a caller holding memory that the device may still write.
+    pub fn read_texture_pixels(&mut self, id: u32, size: usize) -> Result<PixelMemory> {
+        let (image, width, height) = self.read_source(id, size)?;
+        self.slot.confirm_completion()?;
+        let mut pixels = PixelMemory::for_full_write(size);
+        let imported = pixels.pin().and_then(|pin| {
+            HostPixels::import(&self.target.graphics, &pin, BUFFER_USAGE_TRANSFER_DST).ok()
+        });
+
+        if let Some(host) = imported {
+            self.download_texture(image, width, height, Destination::Pages(host))?;
+            self.overlay_commits(id, width, &mut pixels);
+        } else {
+            self.read_texture(id, &mut pixels)?;
+        }
+
+        Ok(pixels)
+    }
+
     /// Reads texture `id` as packed BGRA rows into `out`, then overlays the commits
     /// no frame has uploaded yet. Waits for the frame in flight.
     pub fn read_texture(&mut self, id: u32, out: &mut [u8]) -> Result<()> {
+        let (image, width, height) = self.read_source(id, out.len())?;
+        self.slot.wait()?;
+        let staging = Staging::readback(
+            self.target.graphics.clone(),
+            out.len(),
+            BUFFER_USAGE_TRANSFER_DST,
+        )?;
+        let staging = Destination::Staging(staging);
+        if let Destination::Staging(result) =
+            self.download_texture(image, width, height, staging)?
+        {
+            out.copy_from_slice(result.dump_bytes());
+        }
+        self.overlay_commits(id, width, out);
+        Ok(())
+    }
+
+    fn read_source(&self, id: u32, len: usize) -> Result<(Handle, u32, u32)> {
         let texture = self
             .textures
             .get(&id)
@@ -172,24 +218,37 @@ impl Canvas {
         let (width, height, _) = texture.dimensions;
         let size = width as usize * height as usize * BYTES_PER_PIXEL;
 
-        if texture.pixel_bytes != BYTES_PER_PIXEL || out.len() != size {
+        if texture.pixel_bytes != BYTES_PER_PIXEL || len != size {
             return Err(Error::other("texture readback size mismatch"));
         }
 
-        let image = texture.image;
-        self.slot.wait()?;
-        let staging = Staging::readback(
-            self.target.graphics.clone(),
-            size,
-            BUFFER_USAGE_TRANSFER_DST,
-        )?;
-        self.slot.begin()?;
-        self.record_texture_read(image, &staging, width, height);
-        let submission = self.slot.submit();
-        self.slot.wait()?;
-        drop(submission?);
-        out.copy_from_slice(&staging.dump_bytes()[..size]);
+        Ok((texture.image, width, height))
+    }
 
+    fn download_texture(
+        &mut self,
+        image: Handle,
+        width: u32,
+        height: u32,
+        target: Destination,
+    ) -> Result<Destination> {
+        let buffer = match &target {
+            Destination::Pages(host) => host.buffer,
+            Destination::Staging(staging) => staging.buffer,
+        };
+        self.slot.begin()?;
+        self.record_texture_read(image, buffer, width, height);
+        let submission = self.slot.submit();
+        if let Err(error) = self.slot.wait() {
+            // Do not publish or free pages until this submission has completed.
+            self.slot.unfinished_read = Some(Box::new(target));
+            return Err(error);
+        }
+        drop(submission?);
+        Ok(target)
+    }
+
+    fn overlay_commits(&self, id: u32, width: u32, out: &mut [u8]) {
         for pending in self.commits.pending.get(&id).into_iter().flatten() {
             let area = pending.area;
             let row = area.width as usize * BYTES_PER_PIXEL;
@@ -201,11 +260,9 @@ impl Canvas {
                 out[dst..dst + row].copy_from_slice(&source[y * row..(y + 1) * row]);
             }
         }
-
-        Ok(())
     }
 
-    fn record_texture_read(&self, image: Handle, staging: &Staging, width: u32, height: u32) {
+    fn record_texture_read(&self, image: Handle, buffer: Handle, width: u32, height: u32) {
         let barrier = MemoryBarrier {
             src_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT,
             dst_access_mask: 0x800,
@@ -247,7 +304,7 @@ impl Canvas {
                 self.slot.command,
                 image,
                 VK_IMAGE_LAYOUT_GENERAL,
-                staging.buffer,
+                buffer,
                 1,
                 &copy,
             );

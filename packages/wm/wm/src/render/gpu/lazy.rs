@@ -1,6 +1,6 @@
 //! Commit-time copies into upload staging for surfaces that keep no CPU pixels.
 use super::{Renderer, scene};
-use crate::state::{State, Surface};
+use crate::state::{PixelStorage, State, Surface};
 use std::io::Result;
 use stilra_sys_vulkan::vk::{DetachedRows, Uploads};
 use wm_core::layout::Rect;
@@ -77,16 +77,19 @@ impl Renderer {
         )
     }
 
-    /// Reads texture `id` and its pending commits into `out`.
+    /// Reads texture `id` and its pending commits into fresh storage.
     /// Waits for the frame in flight: a `texture-readback` span (surface, bytes) on the
     /// main thread is a stall the profile should name.
-    pub(crate) fn read_pixels(&mut self, id: u32, out: &mut [u8]) -> Result<()> {
+    pub(crate) fn read_pixels(&mut self, id: u32, bytes: usize) -> Result<PixelStorage> {
         let _span =
-            stilra_trace::profile::span!("texture-readback", [id.into(), out.len() as u64, 0, 0]);
+            stilra_trace::profile::span!("texture-readback", [id.into(), bytes as u64, 0, 0]);
         // A buffer held for a GPU copy is a pending commit too.
         self.flush_shm_hold(id);
 
-        self.core.canvas.read_texture(id, out)
+        self.core
+            .canvas
+            .read_texture_pixels(id, bytes)
+            .map(PixelStorage::from)
     }
 
     /// The replacement renderer uploads every surface's pixels, including blurred ones.

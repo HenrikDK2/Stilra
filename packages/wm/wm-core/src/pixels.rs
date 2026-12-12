@@ -14,6 +14,15 @@ pub struct PixelStorage {
     region: std::ops::Range<usize>,
 }
 
+impl From<stilra_sys::memory::PixelMemory> for PixelStorage {
+    fn from(bytes: stilra_sys::memory::PixelMemory) -> Self {
+        Self {
+            region: 0..bytes.len(),
+            bytes,
+        }
+    }
+}
+
 impl PixelStorage {
     /// Resident bytes, as the kernel charges them: a profiler gauge of the mapped length
     /// counts storage that was sized but never written (sampled dma-buf fallbacks).
@@ -22,10 +31,7 @@ impl PixelStorage {
     }
 
     pub fn new(len: usize) -> Self {
-        Self {
-            bytes: stilra_sys::memory::PixelMemory::new(len),
-            region: 0..len,
-        }
+        stilra_sys::memory::PixelMemory::new(len).into()
     }
 
     pub fn output(len: usize) -> Self {

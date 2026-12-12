@@ -210,16 +210,19 @@ impl State {
             .map_or((surface.image_w, surface.image_h), |image| {
                 (image.width, image.height)
             });
-        let mut pixels = PixelStorage::new(width.max(0) as usize * height.max(0) as usize * 4);
-        let read = gpu.read_pixels(surface.id, &mut pixels);
+        let bytes = width.max(0) as usize * height.max(0) as usize * 4;
+        let read = gpu.read_pixels(surface.id, bytes);
         self.render.gpu = Some(gpu);
         let surface = &mut self.surfaces[index];
 
-        if let Err(error) = read {
-            stilra_log::warn!("renderer", "cannot read back corner pixels: {error}");
+        let pixels = match read {
+            Ok(pixels) => pixels,
+            Err(error) => {
+                stilra_log::warn!("renderer", "cannot read back corner pixels: {error}");
 
-            return surface.outline_corners;
-        }
+                return surface.outline_corners;
+            }
+        };
 
         surface.restore_pixels(pixels);
         let corners = Corners::from_surface(surface);

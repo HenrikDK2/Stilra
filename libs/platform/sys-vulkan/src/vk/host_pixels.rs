@@ -1,4 +1,4 @@
-//! Client-independent CPU pixels imported as transfer sources.
+//! Client-independent CPU pixels imported as transfer buffers.
 //!
 //! A surface's pixel pages become a Vulkan buffer through host-pointer import, so a
 //! texture upload is one GPU copy from those pages: no second CPU copy into staging.
@@ -21,29 +21,31 @@ const IMAGE_LAYOUT_GENERAL: u32 = 1;
 const HOST_ALLOCATION: u32 = 0x80;
 /// `VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT`.
 const FEATURE_IMPORTABLE: u32 = 0x4;
+/// `VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT`.
+const DEDICATED_ONLY: u32 = 0x1;
 /// `VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT`.
 const HOST_COHERENT_MEMORY: u32 = 0x2 | 0x4;
 
 /// A pinned pixel region and the buffer that aliases its pages.
 pub(super) struct HostPixels {
     graphics: Rc<QuadPipelines>,
-    buffer: Handle,
+    pub(super) buffer: Handle,
     memory: Handle,
     /// Keeps the pages mapped until the last submission using the buffer completes.
     pin: PixelPin,
 }
 
 impl HostPixels {
-    /// Imports `pin` as one transfer-source buffer. Fails when the device cannot
+    /// Imports `pin` as one transfer buffer. Fails when the device cannot
     /// import pages aligned at less than its minimum import alignment.
-    fn import(graphics: &Rc<QuadPipelines>, pin: &PixelPin) -> Result<Self> {
+    pub(super) fn import(graphics: &Rc<QuadPipelines>, pin: &PixelPin, usage: u32) -> Result<Self> {
         let device = &graphics.device;
 
         if !device.host_import {
             return Err(Error::other("host pointer import unsupported"));
         }
 
-        let alignment = host_alignment(graphics)?;
+        let alignment = host_alignment(graphics, usage)?;
         // SAFETY: Linux getpagesize has no preconditions and returns a positive power of two.
         let page = unsafe { getpagesize() } as usize;
 
@@ -68,7 +70,7 @@ impl HostPixels {
         let info = BufferCreateInfo {
             p_next: from_ref(&external).cast(),
             size: size as u64,
-            usage: BUFFER_USAGE_TRANSFER_SRC,
+            usage,
             ..Default::default()
         };
 
@@ -103,6 +105,11 @@ impl HostPixels {
         };
 
         requirements.memory_type_bits &= types.memory_type_bits;
+        if requirements.size > size as u64 {
+            return Err(Error::other(
+                "pixel mapping too short for buffer requirements",
+            ));
+        }
         requirements.size = size as u64;
         pixels.memory = graphics.allocate_memory_preferred(
             requirements,
@@ -137,10 +144,10 @@ impl Drop for HostPixels {
 }
 
 /// Minimum alignment of imported host pointers, or an error when buffers cannot import.
-fn host_alignment(graphics: &QuadPipelines) -> Result<usize> {
+fn host_alignment(graphics: &QuadPipelines, usage: u32) -> Result<usize> {
     let device = &graphics.device;
     let query = PhysicalDeviceExternalBufferInfo {
-        usage: BUFFER_USAGE_TRANSFER_SRC,
+        usage,
         handle_type: HOST_ALLOCATION,
         ..Default::default()
     };
@@ -160,7 +167,8 @@ fn host_alignment(graphics: &QuadPipelines) -> Result<usize> {
 
     let features = caps.external_memory_properties.external_memory_features;
 
-    if features & FEATURE_IMPORTABLE == 0 {
+    // This path does not create dedicated allocations.
+    if features & FEATURE_IMPORTABLE == 0 || features & DEDICATED_ONLY != 0 {
         return Err(Error::other("host buffer import unsupported"));
     }
 
@@ -247,7 +255,7 @@ impl Uploads<'_> {
             .is_some_and(|pixels| pixels.pin.same_pages(pin));
 
         if !current {
-            match HostPixels::import(&canvas.target.graphics, pin) {
+            match HostPixels::import(&canvas.target.graphics, pin, BUFFER_USAGE_TRANSFER_SRC) {
                 Ok(pixels) => {
                     canvas
                         .retired_pixels
