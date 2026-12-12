@@ -56,7 +56,7 @@ impl App {
         let dates = super::list::Dates::new(self.update_list_date(), &self.zone);
         let theme = &self.settings.look.theme;
         let current = self.navigation.history.path();
-        let (layout, grid, thumbs) = (self.layout, self.settings.grid, &self.thumbnails);
+        let (layout, grid) = (self.layout, self.settings.grid);
         let count = self.list.entries.visible().len();
         let query = self.filter.query.as_ref();
 
@@ -65,38 +65,28 @@ impl App {
         let body_drop = drop_highlight.filter(|area| !layout.path.contains(area.x, area.y));
         let marquee = self.marquee_rect();
         let picker_enabled = self.picker_enabled();
-        let retained_rows = self.retained_rows_available();
-        let cursor = if self.input.keyboard_active
-            && self.input.keyboard_navigation
-            && !self.input.sidebar_focused
-            && self.pathbar.edit.is_none()
-            && self.filter.query.is_none()
-        {
-            self.list.cursor
-        } else {
-            None
-        };
+        let cursor = self.list_focus();
         let (item_animation, renaming) = self.list.item_state(start, self.renaming());
-        let view_toggle = &mut self.view_toggle;
-        let window = &mut self.window;
-        let (list, sidebar, pathbar, text) =
-            (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
         let cut = self.ops.cut_names(current);
-        let row_labels = (self.status.as_str(), query.map(|edit| edit.value()));
+        let settled = self.retained_rows_available()
+            && item_animation.is_none()
+            && cut.is_none()
+            && drop_highlight.or(marquee).is_none();
         let view = super::viewport::View {
             layout,
-            list,
+            list: &self.list,
             theme,
             background,
             dates,
             cursor,
-            settled: retained_rows
-                && item_animation.is_none()
-                && cut.is_none()
-                && marquee.is_none()
-                && drop_highlight.is_none(),
+            settled,
         };
 
+        let view_toggle = &mut self.view_toggle;
+        let window = &mut self.window;
+        let (list, sidebar, pathbar, text) =
+            (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
+        let row_labels = (self.status.as_str(), query.map(|edit| edit.value()));
         let viewport = window.prepare_list_paint(
             view,
             text,
@@ -135,18 +125,13 @@ impl App {
                 }
 
                 if !viewport {
-                    if grid.active && count != 0 {
-                        grid.paint(
-                            brush, layout, list, thumbs, (item_animation, renaming, cursor),
-                        );
-                    } else {
-                        let tiles = (&thumbs.tiles, item_animation, cursor);
-                        list.paint_rows(brush, layout, row_labels, dates, tiles);
-                    }
-
-                    if let Some(names) = cut {
-                        list.paint_cut(brush, layout, names, background);
-                    }
+                    view.paint_content(
+                        brush,
+                        (grid, &self.thumbnails),
+                        row_labels,
+                        (item_animation, renaming),
+                        cut,
+                    );
                 }
 
                 if let Some(picker) = &mut self.picker {
@@ -171,6 +156,18 @@ impl App {
 
             if viewport { slots.max(2) } else { slots }
         }))
+    }
+
+    fn list_focus(&self) -> Option<usize> {
+        if self.input.keyboard_navigation()
+            && !self.input.sidebar_focused
+            && self.pathbar.edit.is_none()
+            && self.filter.query.is_none()
+        {
+            self.list.cursor
+        } else {
+            None
+        }
     }
 
     fn can_paint(&mut self) -> bool {

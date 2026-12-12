@@ -208,3 +208,17 @@ fn fade(color: Rgba, opacity: f32) -> Rgba {
         ..color
     }
 }
+
+impl Brush<'_, '_> {
+    /// Draw a keyboard cursor inside a list or grid viewport without changing selection.
+    pub fn item_focus(&mut self, rect: Rect, viewport: Rect) {
+        let original = self.painter.clip();
+        let clip = original.intersection(viewport);
+
+        if !clip.is_empty() && rect.intersects(clip) {
+            self.painter.set_clip(clip);
+            self.painter.ring(rect, 8, 1, self.theme.focus);
+            self.painter.set_clip(original);
+        }
+    }
+}

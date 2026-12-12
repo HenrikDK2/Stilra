@@ -4,10 +4,12 @@ use stilra_app::{ui::grid::Step, wl::KeyEvent};
 impl App {
     pub(super) fn perform_focus(&mut self, prev: bool) {
         self.input.sidebar_action = false;
+
         if self.pathbar.edit.take().is_some() {
             self.input.sidebar_focused = prev;
         } else if self.input.sidebar_focused {
             self.input.sidebar_focused = false;
+
             if !prev {
                 self.pathbar.edit(self.navigation.history.path());
             }
@@ -18,13 +20,15 @@ impl App {
                 self.input.sidebar_focused = true;
             }
         }
+
         if !self.input.sidebar_focused
             && self.pathbar.edit.is_none()
             && self.list.cursor.is_none()
             && !self.list.entries.visible().is_empty()
         {
             self.list.cursor = Some(0);
-            self.list.reveal(0, self.layout, stilra_sys::time::monotonic_ns());
+            self.list
+                .reveal(0, self.layout, stilra_sys::time::monotonic_ns());
         }
 
         self.damage.add(self.layout.sidebar);
@@ -33,7 +37,14 @@ impl App {
     }
 
     pub(in crate::app) fn set_keyboard_navigation(&mut self, keyboard: bool) {
-        if std::mem::replace(&mut self.input.keyboard_navigation, keyboard) != keyboard {
+        let mode = if keyboard {
+            super::Navigation::Keyboard
+        } else {
+            super::Navigation::Pointer
+        };
+
+        if self.input.navigation != mode {
+            self.input.navigation = mode;
             self.damage.add(self.layout.sidebar);
             self.damage.add(self.layout.list.area());
         }
@@ -92,6 +103,7 @@ impl App {
                 bindings::RIGHT => Some(Step::Right),
                 _ => None,
             };
+
             let index = if grid && let Some(step) = step {
                 self.layout.list.step(base, count, step)
             } else {
@@ -115,6 +127,7 @@ impl App {
                         .is_none_or(|picker| picker.mode().multiple_selection());
                 self.list.choose(index, self.layout, false, range);
             }
+
             self.list_changed();
         }
 
@@ -126,11 +139,13 @@ pub(super) fn toggle_list_cursor(list: &mut List, multiple: bool) -> bool {
     let Some(index) = list.cursor else {
         return false;
     };
+
     let Some(&id) = list.entries.visible().get(index) else {
         return false;
     };
 
     list.entries.select(id, multiple);
     list.anchor = Some(index);
+
     true
 }

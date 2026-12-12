@@ -10,6 +10,7 @@ use super::{
     window::Window,
 };
 
+#[derive(Clone, Copy)]
 pub(super) struct View<'a> {
     pub layout: Layout,
     pub list: &'a List,
@@ -18,6 +19,35 @@ pub(super) struct View<'a> {
     pub dates: Dates<'a>,
     pub cursor: Option<usize>,
     pub settled: bool,
+}
+
+impl View<'_> {
+    pub fn paint_content(
+        self,
+        brush: &mut stilra_app::ui::Brush,
+        (grid, thumbs): (super::grid::Grid, &super::grid::Thumbnails),
+        labels: (&str, Option<&str>),
+        (now, renaming): (Option<u64>, Option<usize>),
+        cut: Option<&std::collections::HashSet<std::ffi::OsString>>,
+    ) {
+        let Self {
+            list,
+            layout,
+            cursor,
+            ..
+        } = self;
+
+        if grid.active && !list.entries.visible().is_empty() {
+            grid.paint(brush, layout, list, thumbs, (now, renaming, cursor));
+        } else {
+            let tiles = (&thumbs.tiles, now, cursor);
+            list.paint_rows(brush, layout, labels, self.dates, tiles);
+        }
+
+        if let Some(names) = cut {
+            list.paint_cut(brush, layout, names, self.background);
+        }
+    }
 }
 
 impl Window {

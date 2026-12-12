@@ -251,10 +251,9 @@ impl List {
                         (id, selection),
                         (dates, tiles.and_then(|tiles| tiles.get(id)), now),
                     );
+
                     if cursor == Some(index) {
-                        brush
-                            .painter
-                            .ring(cursor_ring_rect(row), 8, 1, brush.theme.focus);
+                        brush.item_focus(cursor_ring_rect(row), view);
                     }
                 },
             );

@@ -49,6 +49,7 @@ fn start(journey: &mut Journey, view: &str) -> Rect {
         &format!("view = {view}\nsidebar-width = 240\n"),
     );
     files_a::listed(journey, app, &folder, names.len());
+
     journey.window("files").content.expect("laid out")
 }
 
@@ -60,6 +61,7 @@ fn ring(frame: &Frame, area: Rect) -> Option<Rect> {
     let [left, top, right, bottom] = points.fold([x, y, x, y], |[l, t, r, b], (x, y, _)| {
         [l.min(x), t.min(y), r.max(x), b.max(y)]
     });
+
     Some([left, top, right - left + 1, bottom - top + 1])
 }
 
@@ -67,6 +69,7 @@ fn focus_in(journey: &mut Journey, areas: [Rect; 3], expected: usize) {
     journey.until_frame("exactly the expected pane has keyboard focus", |f| {
         areas.iter().enumerate().all(|(index, &area)| {
             let pixels = f.count(area, FOCUS, 8);
+
             if index == expected {
                 pixels >= 10
             } else {
@@ -132,11 +135,13 @@ fn grid_arrow_navigation() {
 
         journey.key("Ctrl+Right");
         let next = journey.until_frame("Right moves to the adjacent tile", |f| {
-            ring(f, grid).is_some_and(|r| r[0] > first[0] && r[1] == first[1])
-                && selected(f, first)
+            ring(f, grid).is_some_and(|r| r[0] > first[0] && r[1] == first[1]) && selected(f, first)
         });
         let second = ring(&next, grid).expect("second tile");
-        assert!(!selected(&next, second), "Ctrl+Right selected the second tile");
+        assert!(
+            !selected(&next, second),
+            "Ctrl+Right selected the second tile"
+        );
 
         journey.key("Ctrl+Down");
         journey.until_frame("Down moves to the same column below", |f| {
@@ -183,12 +188,16 @@ fn cursor_selection_toggle() {
             ring(f, details).is_some_and(|r| r[1] > first[1]) && selected(f, first)
         });
         let second = ring(&next, details).expect("second row");
-        assert!(!selected(&next, second), "Ctrl+Down selected the second row");
+        assert!(
+            !selected(&next, second),
+            "Ctrl+Down selected the second row"
+        );
 
         journey.key("Ctrl+space");
-        journey.until_frame("Ctrl+Space adds the cursor without clearing the first row", |f| {
-            ring(f, details) == Some(second) && selected(f, first) && selected(f, second)
-        });
+        journey.until_frame(
+            "Ctrl+Space adds the cursor without clearing the first row",
+            |f| ring(f, details) == Some(second) && selected(f, first) && selected(f, second),
+        );
         journey.shot("details-multiple-selection");
         journey.key("Ctrl+space");
         journey.until_frame("Ctrl+Space removes only the cursor row", |f| {

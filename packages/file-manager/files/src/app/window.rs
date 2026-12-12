@@ -233,9 +233,7 @@ impl SeatHandler for App {
     }
 
     fn pointer_event(&mut self, role: Role, event: PointerEvent) {
-        if role == Role::Main
-            && matches!(event, PointerEvent::Button { pressed: true, .. })
-        {
+        if role == Role::Main && matches!(event, PointerEvent::Button { pressed: true, .. }) {
             self.set_keyboard_navigation(false);
         }
 

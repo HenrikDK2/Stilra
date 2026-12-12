@@ -27,6 +27,13 @@ use super::{
     navigation::Direction,
 };
 
+#[derive(Default, PartialEq)]
+pub(super) enum Navigation {
+    #[default]
+    Pointer,
+    Keyboard,
+}
+
 #[derive(Default)]
 pub(super) struct Input {
     pub mods: KeyMods,
@@ -42,11 +49,15 @@ pub(super) struct Input {
     pub(super) sidebar_action: bool,
     pub(super) scroll_feed: stilra_app::ScrollFeed,
     pub keyboard_active: bool,
-    pub keyboard_navigation: bool,
+    navigation: Navigation,
     pub(super) header_feedback: feedback::HeaderFeedback,
 }
 
 impl Input {
+    pub(super) fn keyboard_navigation(&self) -> bool {
+        self.keyboard_active && self.navigation == Navigation::Keyboard
+    }
+
     pub(super) fn position(&self) -> (i32, i32) {
         self.at
     }
