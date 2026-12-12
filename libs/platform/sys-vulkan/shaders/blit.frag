@@ -20,6 +20,11 @@ vec4 sampleCropped() {
     return floor(mix(top, bottom, weight.y) * 255.0 + 0.5) / 255.0;
 }
 void main() {
+    // A unit opacity multiplier leaves the sampled alpha intact for blending.
+    if (p.opacity == 1.0 && p.signalGain == 1.0 && p.cropSize.x == 0) {
+        pixel = texture(source, uv);
+        return;
+    }
     vec4 sampleColor = p.cropSize.x > 0 ? sampleCropped() : texture(source, uv);
     if (p.signalGain != 1.0) {
         sampleColor.rgb = min(sampleColor.rgb, vec3(sampleColor.a)) * p.signalGain;
