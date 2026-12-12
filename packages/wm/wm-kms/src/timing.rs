@@ -35,6 +35,11 @@ impl Lead {
     fn push(&mut self, demand: u64, period: u64) {
         self.samples[self.next] = demand;
         self.next = (self.next + 1) % WINDOW;
+        // Expiring samples can only lower the target. At the floor a
+        // cheap frame only needs to advance the history.
+        if self.held == MIN_LEAD_NS && demand <= MIN_LEAD_NS - MARGIN_NS {
+            return;
+        }
         self.held = self.target(period).max(self.held.saturating_sub(DECAY_NS));
     }
 
