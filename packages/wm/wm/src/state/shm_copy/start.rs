@@ -18,7 +18,7 @@ impl State {
         let bounds = Rect::new(0, 0, buffer.w, buffer.h);
 
         if !surface.has_role()
-            || rect_bytes(&clipped(surface.damage.iter(), bounds)) < THRESHOLD
+            || !large_damage(surface.damage.iter(), bounds)
             || self.retain_candidate(index)
             || !self.shm_copy_gate(index, buffer)
         {
@@ -128,7 +128,8 @@ impl State {
         // small and copy when the commit applies. Should most rows change after all,
         // that one commit copies on the event loop.
         let hash_only = diff.is_some() && surface.diff_proven();
-        let bytes = if hash_only { 0 } else { rect_bytes(&damage) };
+        let to_copy: &[Rect] = if hash_only { &[] } else { &damage };
+        let bytes = to_copy.iter().map(rect_bytes).sum::<usize>();
         let copies = &mut self.shm_copies;
         let gpu = self.render.gpu.as_mut()?;
 
@@ -136,10 +137,10 @@ impl State {
             return None;
         }
 
-        let mut regions = Vec::with_capacity(damage.len());
+        let mut regions = Vec::with_capacity(to_copy.len());
 
-        for &rect in damage.iter().filter(|_| !hash_only) {
-            match gpu.commit_detach(id, rect.w as usize * rect.h as usize * 4) {
+        for &rect in to_copy {
+            match gpu.commit_detach(id, rect_bytes(&rect)) {
                 Ok(rows) => regions.push((rect, rows)),
                 Err(_) => {
                     give_back(&mut Some(gpu), id, regions);

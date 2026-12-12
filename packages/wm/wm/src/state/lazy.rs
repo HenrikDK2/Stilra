@@ -4,7 +4,7 @@
 //! staging and the surface keeps no `Surface::pixels`. Readers that need the pixels
 //! call `materialize_pixels`, which reads the texture back.
 use super::shm_copy::Prepared;
-use super::{PixelStorage, Rect, State, Surface};
+use super::{Damage, PixelStorage, Rect, State, Surface};
 use crate::handlers::Buffer;
 use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
@@ -41,6 +41,29 @@ pub(crate) mod gate {
     // 1 << 19 was DIFF: a surface whose row diff paid kept its pixels to diff against.
     // Textured-only commits diff against a table of row hashes (`shm_copy::diff`).
     pub const CORNERS: u32 = 1 << 20;
+}
+
+/// Take the prepared vector when possible. Only an exact match within the
+/// staging limit lets the commit use the worker's rows or hashes.
+fn take_damage(
+    current: &Damage,
+    bounds: Rect,
+    waiting: usize,
+    prepared: Option<&mut Prepared>,
+) -> (Vec<Rect>, bool) {
+    let clipped = || super::shm_copy::clipped_rects(current.iter(), bounds);
+    let Some(Prepared::Copied { damage, .. } | Prepared::Hashed { damage, .. }) = prepared else {
+        return (clipped().collect(), false);
+    };
+
+    let mut damage = std::mem::take(damage);
+    if waiting + damage.len() <= COMMIT_LIMIT && clipped().eq(damage.iter().copied()) {
+        return (damage, true);
+    }
+
+    damage.clear();
+    damage.extend(clipped());
+    (damage, false)
 }
 
 impl State {
@@ -188,14 +211,13 @@ impl State {
 
         // A deferred commit may bring its rows, copied off the event loop.
         let prepared = self.applying_copy.take_if(|(id, _)| *id == surface.id);
-        let prepared = prepared.map(|(_, ticket)| self.shm_copies.take(&ticket));
+        let mut prepared = prepared.map(|(_, ticket)| self.shm_copies.take(&ticket));
 
         if matches!(prepared, Some(Prepared::Superseded)) {
             // The newer commit applying next in this dispatch copies this damage.
             return true;
         }
 
-        let mut damages = super::shm_copy::clipped(surface.damage.iter(), bounds);
         // Changed row bands that replace the damage (`shm_copy::diff`), once diffed.
         let mut diffed = None;
 
@@ -203,21 +225,17 @@ impl State {
         // every waiting commit: the buffer holds the newest pixels everywhere, and
         // sliding damage cannot grow the list without bound (SYS-03).
         let (waiting, extent) = gpu.commit_extent(surface.id);
+        let (mut damages, matches) =
+            take_damage(&surface.damage, bounds, waiting, prepared.as_mut());
 
         let unused = match prepared {
-            Some(Prepared::Hashed {
-                damage,
-                regions,
-                diff,
-            }) if waiting + damages.len() <= COMMIT_LIMIT && damage == damages => {
+            Some(Prepared::Hashed { regions, diff, .. }) if matches => {
                 diffed = surface.take_row_diff(Some(diff)).map(Some);
                 regions
             }
             Some(Prepared::Copied {
-                damage,
-                mut regions,
-                diff,
-            }) if waiting + damages.len() <= COMMIT_LIMIT && damage == damages => {
+                mut regions, diff, ..
+            }) if matches => {
                 surface.take_row_diff(diff);
                 diffed = Some(None);
 
@@ -374,3 +392,6 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
