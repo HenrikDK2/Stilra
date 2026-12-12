@@ -1,0 +1,153 @@
+//! Draw an individual placed image and record its actual scissor and pass.
+use super::super::lazy;
+use super::effects::Backdrops;
+use super::{area, blit, border, effects, pixels, premultiplied, solid, visible};
+use crate::render::{animated::Placement, visibility};
+use crate::state::{State, Surface};
+use std::io::{Error, Result};
+use stilra_sys_vulkan::vk::Paint;
+use wm_core::layout::Rect;
+
+pub(in super::super) fn draw(
+    state: &State,
+    frame: &mut Paint<'_>,
+    surface: &Surface,
+    damage: Rect,
+    backdrops: &Backdrops,
+    focus: bool,
+) -> Result<()> {
+    // Animated windows draw at their animated rectangle and opacity.
+    if state.overlay_shows(surface.id) {
+        return Ok(());
+    }
+
+    let Some(place) = Placement::of(surface) else {
+        return Ok(());
+    };
+
+    let clip = place.tile.clip(damage);
+
+    if !visible(clip) {
+        return Ok(());
+    }
+
+    let mut draw = stilra_trace::profile::span!("surface-scene", [surface.id.into(), 0, 0, 1]);
+
+    if focus {
+        frame.gpu_boundary("gpu-scene", 0);
+    }
+
+    // Backdrops show every border in the inactive color.
+    let color = place.border.map(|color| {
+        if focus {
+            color
+        } else {
+            premultiplied(surface.outline_color(false))
+        }
+    });
+
+    if !place.outline.rounded() {
+        border(frame, place.outline, clip, color)?;
+    }
+
+    if focus && color.is_some() && surface.handle_color[3] != 0 {
+        // The bar reaches a little above the tile, into the gap.
+        let bar = place.outline.handle_rect().clip(damage);
+
+        if visible(bar) {
+            frame.fill(area(bar), premultiplied(surface.handle_color))?;
+        }
+    }
+
+    let content = place.content.clip(clip);
+
+    if state.render.effects_enabled && surface.force_opaque && visible(content) {
+        frame.fill(area(content), [0.0, 0.0, 0.0, 1.0])?;
+    }
+
+    if effects::filtered(state.render.effects_enabled, surface) {
+        for rect in effects::pieces(surface, clip) {
+            let blurred = backdrops
+                .get(&surface.id)
+                .ok_or_else(|| Error::other("backdrop not prepared"))?;
+            frame.blurred(blurred, area(rect))?;
+        }
+    }
+
+    let opacity = if state.render.effects_enabled {
+        place.opacity * f32::from(surface.effects.opacity) / 100.0
+            * (surface.alpha_modifier.current() as f32 / u32::MAX as f32)
+    } else {
+        place.opacity
+    };
+
+    if let Some(mut color) = surface.solid_pixel {
+        if state.render.effects_enabled && surface.force_opaque {
+            color[3] = 255;
+        }
+
+        solid(frame, &place, clip, color, opacity)?;
+        if let Some(span) = &mut draw
+            && opacity != 0.
+            && color != [0; 4]
+        {
+            record_draw(span, state, surface, &place, clip, focus, Some(color[3]));
+        }
+    } else if !lazy::without_texture(surface) {
+        blit(frame, surface.id, &place, clip, opacity)?;
+        if let Some(span) = &mut draw {
+            record_draw(span, state, surface, &place, clip, focus, None);
+        }
+    }
+
+    if place.outline.rounded() {
+        border(frame, place.outline, clip, color)?;
+    }
+
+    if focus {
+        frame.gpu_boundary("gpu-scene-surface", surface.id);
+    }
+
+    Ok(())
+}
+
+/// Only inspect declarations while recording. A moving or scaled image need not
+/// sample the same local rectangle as the scissor, so leave its alpha unknown.
+fn record_draw(
+    span: &mut stilra_trace::profile::Span,
+    state: &State,
+    surface: &Surface,
+    place: &Placement,
+    clip: Rect,
+    focus: bool,
+    solid: Option<u8>,
+) {
+    let area = place.image.clip(place.content).clip(clip);
+    if !visible(area) {
+        return;
+    }
+    let animated = surface.visual.is_some();
+    let scaled = surface.scaling.placement.is_some()
+        || (place.image.w, place.image.h) != (surface.image_w, surface.image_h);
+    let alpha = match solid {
+        Some(255) => 2,
+        Some(_) => 1,
+        None if !surface.alpha => 0,
+        None if !animated && !scaled && visibility::opaque_image(surface, area) => 3,
+        None => 1,
+    };
+    let translucent = place.opacity < 1. || state.render.effects_enabled && !surface.full_opacity();
+    let flags = alpha
+        | u64::from(translucent) << 2
+        | u64::from(place.outline.rounded()) << 3
+        | u64::from(animated) << 4
+        | u64::from(state.capture.exclude.hides(surface.id)) << 5
+        | u64::from(scaled) << 6
+        | u64::from(place.image.clip(place.content) != place.image) << 7
+        | u64::from(surface.stack == -2) << 8
+        | u64::from(!focus) << 9
+        | u64::from(effects::filtered(state.render.effects_enabled, surface)) << 10;
+    span.set_arg(1, pixels(area));
+    span.set_arg(2, flags);
+    span.set_arg(3, if solid.is_some() { 3 } else { 2 });
+}

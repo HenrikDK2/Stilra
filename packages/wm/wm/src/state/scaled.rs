@@ -1,15 +1,14 @@
 //! Commit-time placement of buffers that do not match physical size.
 
+mod error;
+use error::post_placement_error;
 mod gpu;
 mod texture;
 
 use super::{PixelStorage, Rect, State};
 use crate::handlers::{single_pixel_buffer::SolidPixel, viewporter::Swapped};
 use crate::scale::resample::{Source, resample};
-use crate::scale::surface::Invalid;
-use wayland_protocols::wp::viewporter::server::wp_viewport;
 use wayland_server::Resource;
-use wayland_server::protocol::wl_surface;
 
 /// Largest buffer side imported for resampling.
 pub(crate) const MAX_SIDE: i32 = 8192;
@@ -371,33 +370,5 @@ fn fill_solid_rows(surface: &mut super::Surface) {
         if let Some(color) = solid.take() {
             row.as_chunks_mut::<4>().0.fill(color);
         }
-    }
-}
-
-fn post_placement_error(
-    surface: &wl_surface::WlSurface,
-    viewport: Option<&wp_viewport::WpViewport>,
-    problem: Invalid,
-) {
-    match (problem, viewport) {
-        (Invalid::TooLarge, Some(viewport)) => {
-            viewport.post_error(wp_viewport::Error::BadSize, "destination too large")
-        }
-        (Invalid::TooLarge, None) => {
-            surface.post_error(wl_surface::Error::InvalidSize, "surface too large")
-        }
-        (Invalid::BufferSize, _) => surface.post_error(
-            wl_surface::Error::InvalidSize,
-            "buffer size is not a multiple of the buffer scale",
-        ),
-        (Invalid::SourceSize, Some(viewport)) => viewport.post_error(
-            wp_viewport::Error::BadSize,
-            "source size is not integer and no destination is set",
-        ),
-        (Invalid::OutOfBuffer, Some(viewport)) => viewport.post_error(
-            wp_viewport::Error::OutOfBuffer,
-            "source rectangle extends outside the buffer",
-        ),
-        (_, None) => surface.post_error(0u32, "invalid viewport"),
     }
 }

@@ -121,7 +121,7 @@ pub(super) const HEAD: &[Span] = &[
         "surface-scene",
         "cpu",
         "scene",
-        &[("packages/wm/wm/src/render/gpu/scene.rs", "draw")],
+        &[("packages/wm/wm/src/render/gpu/scene/draw.rs", "draw")],
     ),
     (
         "surface-import",
