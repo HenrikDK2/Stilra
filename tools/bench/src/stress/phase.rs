@@ -1,6 +1,6 @@
 //! Stress diagnostics beside the unmodified profile report.
 use super::Input;
-use super::evidence::{frames, switches};
+use super::evidence::{cursor, frames, switches};
 use crate::common::{Result, json::Json};
 use crate::proc::{cpu_time, sample};
 use crate::stage::trace::clock_ns;
@@ -68,7 +68,11 @@ impl Phase {
     }
 
     fn switches(&self, events: &[Json]) -> String {
-        let result = switches(events, &self.sent);
+        let result = if self.name == "cursor A/B" {
+            cursor(events, &self.sent, &self.lags)
+        } else {
+            switches(events, &self.sent)
+        };
         let sent = self.sent.len();
         let changed = result.latency_ms.len();
         let expected = sent.saturating_sub(1);
@@ -124,6 +128,29 @@ fn coverage(folder: &Path) -> Result<()> {
     }
 }
 
+fn shell_summary(rows: &mut Vec<String>, phases: &[Phase], events: &[Json]) {
+    if let Some(dashboard) = phases.iter().find(|p| p.name == "Dashboard") {
+        rows.push(
+            "\nInteractive run with panel and animations enabled. Compare only with matching runs."
+                .into(),
+        );
+        let restored = super::evidence::focus_restored(&dashboard.window, events);
+        rows.push(format!(
+            "Dashboard opened and dismissed. Focus restoration: {restored}."
+        ));
+        rows.push(if phases.iter().any(|p| p.name == "Super+W") {
+            "Super+W cycled occupied workspaces and released Super.".into()
+        } else {
+            "Super+W skipped (fewer than two workspaces requested or populated).".into()
+        });
+        rows.push(if phases.iter().any(|p| p.name == "app preview") {
+            "Dock preview opened and a live image was hovered.".into()
+        } else {
+            "Dock preview skipped (no visible running tile).".into()
+        });
+    }
+}
+
 fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> Vec<String> {
     let mut rows = vec![
         "# WM stress".into(),
@@ -140,11 +167,11 @@ fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> Vec<String> 
     }
     if !events.is_empty() {
         rows.extend([
-            "\nKeyboard send to WM focus change, including queued input. Late means after the next tap. Reversals require the same two nonempty surfaces.\n".into(),
+            "\nSend to WM focus change. Cursor trials require motion and focus within the same roundtrip. Late means after the next input. Reversals require the same two nonempty surfaces.\n".into(),
             "| trial | sent | dispatched | changed | reversals | late | p50 ms | p99 ms | coverage |".into(),
             "|---|---:|---:|---:|---:|---:|---:|---:|---|".into(),
         ]);
-        for name in ["focus A/B", "workspace"] {
+        for name in ["cursor A/B", "focus A/B", "workspace"] {
             if let Some(phase) = phases.iter().find(|p| p.name == name) {
                 rows.push(phase.switches(events));
             } else {
@@ -153,6 +180,7 @@ fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> Vec<String> 
         }
     }
 
+    shell_summary(&mut rows, phases, events);
     let log = fs::read_to_string(folder.join("frames.jsonl"))
         .map_err(|e| e.to_string())
         .and_then(|text| frames(&text));
@@ -256,7 +284,7 @@ pub(super) fn report(
             println!("{row}");
         }
     }
-    // The just recipe tails the last 40 lines. Keep phase diagnostics together at the end.
+    // The just recipe tails the last 64 lines. Keep phase diagnostics together at the end.
     stress_spans::glance(&kept);
     let path = kept.join("stress.md");
     let text = rows.join("\n") + "\n";

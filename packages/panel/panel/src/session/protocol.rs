@@ -211,27 +211,47 @@ impl LayerHandler for State {
 }
 
 /// Frame callback of a popup commit, requested in measure mode only.
-pub struct PopupFrame;
+pub struct PopupFrame(pub Option<(i32, bool)>);
 
 impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, PopupFrame> for State {
     fn event(
         _: &mut Self,
         _: &wayland_client::protocol::wl_callback::WlCallback,
         _: wayland_client::protocol::wl_callback::Event,
-        _: &PopupFrame,
+        frame: &PopupFrame,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
         eprintln!("popup-frame-ready");
+        if let Some((top, hovered)) = frame.0 {
+            eprintln!("preview-frame {top} {hovered}");
+        }
     }
 }
 
 /// A measured commit and the drawer edge it painted, if any.
-pub struct MeasuredFrame(pub Option<i32>);
+pub struct MeasuredFrame(Option<i32>, Option<bool>);
+
+impl MeasuredFrame {
+    pub fn new(edge: Option<i32>, screen: &Screen) -> Self {
+        let dashboard = match screen.drawer {
+            None => Some(false),
+            Some(crate::drawer::View::Dashboard)
+                if !screen.section_closing
+                    && !screen.section_motion.moving()
+                    && screen.drawer_layout().glass.height > 0 =>
+            {
+                Some(true)
+            }
+            _ => None,
+        };
+        Self(edge, dashboard)
+    }
+}
 
 impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, MeasuredFrame> for State {
     fn event(
-        _: &mut Self,
+        state: &mut Self,
         _: &wayland_client::protocol::wl_callback::WlCallback,
         _: wayland_client::protocol::wl_callback::Event,
         frame: &MeasuredFrame,
@@ -239,9 +259,48 @@ impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, MeasuredFrame> 
         _: &QueueHandle<Self>,
     ) {
         eprintln!("panel-frame-ready");
+        if let Some(dashboard) = frame.1
+            && stilra_sys::test_var!("WM_PANEL_MEASURE").is_some_and(|v| v == "stress")
+        {
+            state.report_rail(dashboard);
+        }
 
         if let Some(y) = frame.0 {
             eprintln!("drawer-glass {y}");
         }
+    }
+}
+
+impl State {
+    /// Single-output stress session. Only numeric geometry and state cross the pipe.
+    fn report_rail(&self, dashboard: bool) {
+        use crate::widgets::Kind;
+        let Some(active) = self.desktop.active_number() else {
+            return;
+        };
+        let Some(rail) = self
+            .screens
+            .iter()
+            .find_map(|(_, screen)| screen.rail.as_ref())
+        else {
+            return;
+        };
+        let tile = rail
+            .widgets
+            .iter()
+            .find_map(|widget| match widget.kind {
+                Kind::Dock(app) if !widget.overflow && app.count > 0 => {
+                    Some(widget.rect.center().1)
+                }
+                _ => None,
+            })
+            .unwrap_or(0);
+        let mut centers = self.desktop.sketch[active - 1]
+            .iter()
+            .filter(|r| r.width > 0 && r.height > 0)
+            .map(|r| r.center());
+        let (x, y) = centers.next().unwrap_or_default();
+        let (u, v) = centers.find(|&center| center != (x, y)).unwrap_or_default();
+        eprintln!("rail-frame {active} {dashboard} {tile} {x} {y} {u} {v}");
     }
 }

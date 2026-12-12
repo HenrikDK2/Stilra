@@ -330,7 +330,7 @@ impl Screen {
 
         start.map(|start| {
             let edge = drawer.filter(|_| full).map(|layout| layout.glass.y);
-            surface.frame(queue, crate::protocol::MeasuredFrame(edge));
+            surface.frame(queue, crate::protocol::MeasuredFrame::new(edge, self));
             (start, backing_bytes)
         })
     }

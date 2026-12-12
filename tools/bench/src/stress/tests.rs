@@ -106,3 +106,63 @@ fn queued_focus_is_matched_to_its_own_tap_and_pair_drift_is_visible() {
     assert_eq!(result.late, 1);
     assert_eq!(result.returns, 0);
 }
+
+#[test]
+fn pointer_roundtrip_alone_or_a_late_focus_does_not_prove_a_switch() {
+    use crate::fixture_io::Scratch;
+    use std::fs;
+
+    let scratch = Scratch::new("stress-cursor").unwrap();
+    let folder = scratch.path().join("capture");
+    let out = scratch.path().join("out");
+    fs::create_dir(&folder).unwrap();
+    fs::write(
+        folder.join("wm.trace.json"),
+        r#"[
+      {"name":"pointer-motion","ph":"i","ts":1100},
+      {"name":"focus-change","ph":"i","ts":1150,"args":{"arg0":7,"arg1":9,"arg2":2}},
+      {"name":"pointer-motion","ph":"i","ts":2100},
+      {"name":"focus-change","ph":"i","ts":2300,"args":{"arg0":9,"arg1":7,"arg2":2}},
+      {"name":"pointer-motion","ph":"i","ts":3100},
+      {"name":"focus-change","ph":"i","ts":3150,"args":{"arg0":9,"arg1":7,"arg2":0}}
+    ]"#,
+    )
+    .unwrap();
+    let phase = super::Phase {
+        name: "cursor A/B",
+        window: 1_000_000..4_000_000,
+        cpu_ns: None,
+        pss_kib: None,
+        lags: vec![0.2; 3],
+        sent: vec![1_000_000, 2_000_000, 3_000_000],
+    };
+    super::report(&folder, &out, &[phase], 0).unwrap();
+    let report = fs::read_to_string(out.join("capture/stress.md")).unwrap();
+    assert!(
+        report.contains("| cursor A/B | 3 | 3 | 1 | 0/2 | 0 | 0.15 | 0.15 | incomplete focus |")
+    );
+}
+
+#[test]
+fn dashboard_dismissal_must_restore_the_openers_surface_in_the_same_phase() {
+    use super::evidence::focus_restored;
+    let changes = events();
+    assert_eq!(
+        focus_restored(&(1_000_000..3_000_000), &changes),
+        "confirmed"
+    );
+    assert_eq!(
+        focus_restored(&(1_000_000..2_000_000), &changes),
+        "incomplete"
+    );
+    assert_eq!(focus_restored(&(0..500_000), &changes), "no focus evidence");
+    let mut broken = changes;
+    broken[3] = Json::parse(
+        r#"{"name":"focus-change","ph":"i","ts":2590,"args":{"arg0":9,"arg1":8,"arg2":2}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        focus_restored(&(1_000_000..3_000_000), &broken),
+        "incomplete"
+    );
+}

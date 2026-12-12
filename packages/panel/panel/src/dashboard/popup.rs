@@ -300,7 +300,11 @@ impl Popup {
 
             if start.is_some() {
                 // The reply tells flows the compositor presented this commit.
-                surface.frame(queue, crate::protocol::PopupFrame);
+                let preview = data
+                    .previews
+                    .filter(|_| matches!(self.detail, Detail::Previews(_)))
+                    .map(|cards| (self.top, cards.hovering_image()));
+                surface.frame(queue, crate::protocol::PopupFrame(preview));
             }
         });
         self.dirty = false;

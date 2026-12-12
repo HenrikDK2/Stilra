@@ -227,7 +227,7 @@ fn filler(bin: &Path, index: usize) -> (PathBuf, Vec<String>, Vec<(String, Strin
 
     (
         bin.join("wm-bench"),
-        vec!["surface".into(), mode.into()],
+        vec!["surface".into(), mode.into(), "stress".into()],
         env,
     )
 }

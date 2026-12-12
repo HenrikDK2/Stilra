@@ -74,6 +74,11 @@ impl State {
         if content.measure {
             // Flows wait for this line: the rail now reflects the window count.
             eprintln!("desktop windows {}", self.desktop.window_count());
+            if stilra_sys::test_var!("WM_PANEL_MEASURE").is_some_and(|v| v == "stress")
+                && let Some(number) = self.desktop.active_number()
+            {
+                eprintln!("active-workspace {number}");
+            }
         }
 
         let plan = content.plan(&self.desktop);

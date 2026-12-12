@@ -321,9 +321,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
     let top = xdg_surface.get_toplevel(queue_handle, ());
 
-    if args.get(1).is_some_and(|argument| argument == "fullscreen") {
-        top.set_fullscreen(None);
-    }
+    toplevel::configure(&top, args.get(1).map(String::as_str));
 
     if args.get(1).is_some_and(|argument| argument == "tearing") {
         let manager = globals.bind::<WpTearingControlManagerV1, _, _>(queue_handle, 1..=1, ())?;

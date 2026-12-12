@@ -13,7 +13,7 @@ use std::fs;
 use std::io::BufReader;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 
 pub struct Session {
     pub path: PathBuf,
@@ -23,6 +23,7 @@ pub struct Session {
     env: Vec<(String, Option<String>)>,
     children: Vec<Child>,
     wm_stdout: Option<BufReader<ChildStdout>>,
+    pub wm_stderr: Option<BufReader<ChildStderr>>,
 }
 
 impl Session {
@@ -85,6 +86,7 @@ impl Session {
             env: vars,
             children: Vec::new(),
             wm_stdout: None,
+            wm_stderr: None,
         };
 
         let plain: Vec<(&str, &str)> = env.iter().filter_map(|(k, v)| Some((*k, (*v)?))).collect();
@@ -160,7 +162,7 @@ impl Session {
         }
 
         self.wm_stdout = Some(first);
-        std::mem::forget(proc.stderr.take());
+        self.wm_stderr = proc.stderr.take();
 
         Ok(())
     }

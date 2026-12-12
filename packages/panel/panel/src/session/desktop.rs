@@ -78,6 +78,12 @@ pub struct Desktop {
 }
 
 impl Desktop {
+    pub(crate) fn active_number(&self) -> Option<usize> {
+        (0..10)
+            .find(|&i| self.workspace(i) == Workspace::Active)
+            .map(|i| i + 1)
+    }
+
     /// Open windows eligible for the dock.
     pub fn window_count(&self) -> usize {
         self.windows.len()

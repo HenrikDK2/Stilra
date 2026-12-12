@@ -208,8 +208,8 @@ bench-idle *args:
     @cargo build --quiet --locked -p stilra-bench
     @scripts/dev/run --tail 40 bench-idle -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench-idle "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
-# Agent stress run: ~100 windows (Firefox, Files, foot, fillers) at 5120x1440 scale 1.15, mouse focus, reorder,
-# send to workspace, toggles; prints lag/CPU per phase and the profile's "At a glance". Reports in .target/stress.
+# Agent stress run: ~100 windows (Firefox, Files, foot, fillers) at 5120x1440 scale 1.15, cursor bursts, Dashboard, previews,
+# Super+W, reorders, sends and toggles; prints lag/CPU per phase and the profile's "At a glance". Reports in .target/stress.
 [positional-arguments]
 bench-stress *args:
     #!/usr/bin/env bash
@@ -225,15 +225,15 @@ bench-stress *args:
             esac
             shift 2
         done
-        local bins=(--bin wm --bin stilra --bin wm-bench --bin stilra-profile)
+        local bins=(--bin wm --bin stilra --bin wm-bench --bin stilra-profile --bin panel)
         # Keep -p files for identical feature resolution, even without the executable.
         [[ $files =~ ^[+]?0+$ ]] || bins+=(--bin files)
-        cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" -p wm -p wm-bench -p files -p stilra-profile "${bins[@]}"
+        cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" -p wm -p wm-bench -p files -p stilra-profile -p panel "${bins[@]}"
     }
     build_stress "$@"
     cargo build --quiet --locked -p stilra-bench
     target=${CARGO_TARGET_DIR:-.target}
-    scripts/dev/run --tail 40 bench-stress -- scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
+    scripts/dev/run --tail 64 bench-stress -- scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
 
 # Per-process memory of the real desktop at each state in a private sandbox (`journey-boot ram`): BASE [CANDIDATE] directories
 # from bench-ram-snapshot (default: a fresh build), --pairs N, --output FILE (JSON lines), --greeter-only. Lists states NOT MEASURED.

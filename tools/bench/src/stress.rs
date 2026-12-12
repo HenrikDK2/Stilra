@@ -1,14 +1,15 @@
 //! `bench-stress`: a short, heavy desktop session for agents to profile and optimize the
 //! compositor. One private headless wm at the owner's output (5120x1440, scale 1.15, animations
 //! on) gets ~100 windows over several workspaces: Firefox, Files, foot and `wm-bench` fillers
-//! with scale-2 buffers (see `stress_load`). Then rounds of mouse focus sweeps, reorders, focus
-//! moves, sends to other workspaces, layout, fullscreen and float toggles and drags.
+//! with scale-2 buffers (see `stress_load`). Exercise cursor-only focus bursts, Super+W,
+//! Dashboard and dock previews, then sweep, reorder, send, toggle and drag windows.
 //!
 //! Probe the mixed actions with timed pointer roundtrips. Dedicated keyboard trials and
 //! no-input intervals avoid pointer nudges. Join their monotonic timestamps to the kept trace.
 
 mod evidence;
 mod phase;
+mod shell;
 #[cfg(test)]
 mod tests;
 
@@ -19,7 +20,6 @@ use crate::session::Session;
 use crate::slot;
 use crate::stress_load::{Kind, Launcher, Mix};
 use phase::{Phase, measure, report};
-use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -130,20 +130,25 @@ impl Input {
 
     /// Move the pointer and time the compositor's roundtrip.
     fn point(&mut self, x: i32, y: i32) -> Result<()> {
-        self.at = (x.clamp(0, self.size.0 - 1), y.clamp(0, self.size.1 - 1));
         let started = Instant::now();
-        self.pointer
-            .send(&format!("move {} {}\n", self.at.0, self.at.1))?;
-        let mut line = String::new();
-        let stdout = self.pointer.stdout.as_mut().ok_or("pointer stdout")?;
-
-        if stdout.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
-            return Err("pointer injector exited (compositor gone?)".into());
-        }
-
+        self.motion(x, y)?;
         self.lags.push(started.elapsed().as_secs_f64() * 1000.0);
-
         Ok(())
+    }
+
+    fn motion(&mut self, x: i32, y: i32) -> Result<u64> {
+        self.at = (x.clamp(0, self.size.0 - 1), y.clamp(0, self.size.1 - 1));
+        self.command(&format!("move {} {}", self.at.0, self.at.1))
+    }
+
+    /// The pointer stream acknowledges only after a compositor roundtrip.
+    fn command(&mut self, command: &str) -> Result<u64> {
+        self.pointer.send(&format!("{command}\n"))?;
+        self.pointer
+            .wait_stdout("")?
+            .trim()
+            .parse::<u64>()
+            .map_err(|e| format!("pointer acknowledgement: {e}"))
     }
 
     /// Drain the stream even outside the trials so long runs cannot fill its pipe.
@@ -169,13 +174,9 @@ impl Input {
     }
 
     fn drag(&mut self, x: i32, y: i32) -> Result<()> {
-        self.pointer.send(&format!("drag left {x} {y}\n"))?;
-        let mut line = String::new();
-        let stdout = self.pointer.stdout.as_mut().ok_or("pointer stdout")?;
-        stdout.read_line(&mut line).map_err(|e| e.to_string())?;
-        self.at = (x, y);
-
-        Ok(())
+        self.command(&format!("drag left {x} {y}"))?;
+        self.point(x + self.size.0 / 8, y + self.size.1 / 8)?;
+        self.command("button left up").map(|_| ())
     }
 }
 
@@ -211,9 +212,17 @@ fn body(args: &[String]) -> Result<()> {
     let options = parse(args)?;
     slot::claim()?;
     let scale: f64 = options.scale.parse().map_err(|e| format!("--scale: {e}"))?;
-    let config = format!("output {{\n scale = {}\n}}\n", options.scale);
+    let mut config = format!("output {{\n scale = {}\n}}\n", options.scale);
+    let mut env = Vec::new();
+    if options.rounds > 0 {
+        config.push_str("panel = on\n");
+        env.extend([("WM_PANEL_MEASURE", "stress"), ("WM_TEST_ANIMATIONS", "on")]);
+    }
     let bin = &options.bin;
-    let mut session = Session::start(bin, &["--size", &options.size], &[], Some(&config))?;
+    let mut session = Session::start(bin, &["--size", &options.size], &env, Some(&config))?;
+    let mut panel = (options.rounds > 0)
+        .then(|| shell::Panel::start(&mut session))
+        .transpose()?;
     let pid = session.wm_pid;
     let mut input = Input::start(&mut session, bin, &options.size, scale)?;
     let mut launcher = Launcher::new(&session, bin)?;
@@ -269,8 +278,15 @@ fn body(args: &[String]) -> Result<()> {
         Ok(())
     })?);
 
-    if options.rounds > 0 {
+    if let Some(panel) = &mut panel {
         trials(pid, &mut input, workspaces, &mut phases)?;
+        panel.exercise(
+            pid,
+            &mut input,
+            &mut phases,
+            options.rounds,
+            workspaces.min(plan.len()),
+        )?;
     }
     phases.push(measure("actions", pid, &mut input, |input| {
         for round in 0..options.rounds {
@@ -321,7 +337,7 @@ fn actions(input: &mut Input, workspace: usize, workspaces: usize, round: usize)
             "Right"
         };
         input.key(&format!("Super+Shift+{side}"), 60)?;
-        input.key(&format!("Super+{side}"), 40)?;
+        input.point(if side == "Left" { w / 3 } else { w * 2 / 3 }, h / 2)?;
     }
 
     let target = workspace % workspaces + 1;
@@ -334,7 +350,6 @@ fn actions(input: &mut Input, workspace: usize, workspaces: usize, round: usize)
     input.drag(w / 3, h / 3)?;
     input.drag(w * 2 / 3, h / 2)?;
     input.key("Super+T", 180)?;
-    input.key("Super+Up", 40)?;
-
-    input.key("Super+Down", 40)
+    input.point(w / 2, h / 4)?;
+    input.point(w / 2, h * 3 / 4)
 }

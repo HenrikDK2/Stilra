@@ -4,6 +4,15 @@ use crate::{MAX_DIMENSION, surface_mode::Mode};
 use wayland_client::{Connection, Dispatch, QueueHandle};
 use wayland_protocols::xdg::shell::client::xdg_toplevel;
 
+pub(super) fn configure(top: &xdg_toplevel::XdgToplevel, option: Option<&str>) {
+    match option {
+        // Give fillers a dock group even in stress runs without installed apps.
+        Some("stress") => top.set_app_id("wm-bench".into()),
+        Some("fullscreen") => top.set_fullscreen(None),
+        _ => {}
+    }
+}
+
 /// State `activate-frames` keeps between toplevel configures and frame callbacks.
 #[derive(Default)]
 pub(super) struct Activation {

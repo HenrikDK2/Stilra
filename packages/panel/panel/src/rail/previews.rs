@@ -193,6 +193,13 @@ impl Previews {
         }
     }
 
+    /// Measurement of the painted card, excluding a placeholder or the close button.
+    pub(crate) fn hovering_image(&self) -> bool {
+        matches!(self.target(), Some(Target::Activate(id)) if self.sources.iter().any(
+            |(handle, source)| handle.id().protocol_id() == id && source.image().is_some()
+        ))
+    }
+
     fn window_at(&self, index: usize) -> Option<&WindowHandle> {
         self.windows.get(index)?.handle.as_ref()
     }
