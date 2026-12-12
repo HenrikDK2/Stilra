@@ -1,3 +1,6 @@
+mod details;
+pub use details::DetailList;
+
 use std::ops::Range;
 
 use crate::scroll::{Scroller, Tuning};

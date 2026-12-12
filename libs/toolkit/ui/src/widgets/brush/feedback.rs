@@ -37,7 +37,9 @@ impl Brush<'_, '_> {
 
         let height = (track.height * track.height / (track.height + max_scroll))
             .clamp(track.height.min(16), track.height);
-        let y = track.y + (track.height - height) * scroll / max_scroll;
+        // Long, wrapped documents can scroll by millions of pixels.
+        let travel = i64::from(track.height - height);
+        let y = track.y + (travel * i64::from(scroll) / i64::from(max_scroll)) as i32;
         self.tint(
             Rect::new(track.x, y, track.width, height),
             track.width / 2,

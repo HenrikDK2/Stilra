@@ -7,7 +7,14 @@ use stilra_ui::{
 use super::{BODY, inset, state, symbol};
 use crate::{App, Dialog, Hit, Layout, Menu};
 
-pub(super) fn paint(brush: &mut Brush, app: &App, layout: &Layout) {
+pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) {
+    if let Some(dialog) = &mut app.dialog {
+        let previous = dialog.bounds;
+        dialog.layout_details(brush, layout.bounds, app.motion.enabled());
+        if previous != dialog.bounds {
+            app.track_pointer();
+        }
+    }
     let menu = app.menu.as_ref().or(app.motion.closing_menu.as_ref());
     let dialog = app.dialog.as_ref().or(app.motion.closing_dialog.as_ref());
     if let Some(menu) = menu {
@@ -139,7 +146,7 @@ fn panel(brush: &mut Brush, app: &App, dialog: &Dialog, opacity: f32) {
     backdrop(brush, area, 16, 12, opacity);
     let content = inset(area, 24, 24);
     let title = Rect {
-        height: 58,
+        height: dialog.header,
         ..content
     };
     let (heading, ink) = if destructive {
@@ -156,28 +163,32 @@ fn panel(brush: &mut Brush, app: &App, dialog: &Dialog, opacity: f32) {
     );
     let separator = Rect::new(content.x, title.bottom(), content.width, 1);
     brush.separator(separator);
-    for (index, (label, value)) in dialog.lines.iter().enumerate() {
-        let row = Rect::new(
-            content.x,
-            content.y + 64 + 28 * index as i32,
-            content.width,
-            28,
-        );
-        if label.is_empty() {
-            brush.label_left(value, BODY, row, theme.text2);
-        } else {
-            let width = brush.text.measure(value, BODY).min(row.width - 112);
-            brush.label_left(label, BODY, inset(row, 0, width + 16), theme.text2);
-            brush.label_right(
-                value,
-                BODY,
-                inset(row, row.width - width - 4, 0),
-                theme.text1,
+    if let Some(list) = &dialog.list {
+        list.paint(brush, dialog.body, &dialog.lines);
+    } else {
+        for (index, (label, value)) in dialog.lines.iter().enumerate() {
+            let row = Rect::new(
+                content.x,
+                content.y + 64 + 28 * index as i32,
+                content.width,
+                28,
             );
+            if label.is_empty() {
+                brush.label_left(value, BODY, row, theme.text2);
+            } else {
+                let width = brush.text.measure(value, BODY).min(row.width - 112);
+                brush.label_left(label, BODY, inset(row, 0, width + 16), theme.text2);
+                brush.label_right(
+                    value,
+                    BODY,
+                    inset(row, row.width - width - 4, 0),
+                    theme.text1,
+                );
+            }
         }
     }
     brush.separator(Rect {
-        y: area.bottom() - 70,
+        y: area.bottom() - dialog.footer,
         ..separator
     });
     let cancel = if destructive { "Cancel" } else { "Close" };

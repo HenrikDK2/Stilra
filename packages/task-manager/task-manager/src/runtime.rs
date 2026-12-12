@@ -1,4 +1,5 @@
 mod protocol;
+use crate::popup::command;
 use crate::{Action, App, DEFAULT_SIZE, Hit, Key, Request, Snapshot, actions, metrics::Sampler};
 use std::{collections::BTreeSet, io, ops::ControlFlow};
 use stilra_app::{
@@ -32,6 +33,7 @@ struct Client {
     theme: Theme,
     sample: Lane<()>,
     changes: Lane<(Action, Vec<Key>, usize)>,
+    commands: command::Reader,
     next_sample: Option<u64>,
     title: protocol::Titlebar,
     configured: bool,
@@ -118,6 +120,11 @@ pub fn run() -> io::Result<()> {
     let _cleanup = sampler.shutdown_guard();
     let sample = readings.lane("task-metrics", 1, move |()| sampler.sample())?;
     runtime.on_completions(readings, Client::receive)?;
+    let replies = Completions::new(1)?;
+    let commands = command::Reader::new(&replies, &look.font, &look.mono)?;
+    runtime.on_completions(replies, |client, reply| {
+        client.dirty |= client.commands.receive(&mut client.app, reply);
+    })?;
     let reports = Completions::new(1)?;
     let changes = reports.lane("task-control", 1, perform)?;
     runtime.on_completions(reports, Client::report)?;
@@ -144,6 +151,7 @@ pub fn run() -> io::Result<()> {
         theme: look.theme,
         sample,
         changes,
+        commands,
         next_sample: Some(0),
         title: protocol::Titlebar::default(),
         configured: false,
@@ -215,6 +223,7 @@ impl Client {
         }
         let now = monotonic_ns();
         wl::seat::dispatch_repeats(self, now);
+        self.dirty |= self.commands.request(&mut self.app);
         if self.can_refresh() && self.next_sample.is_some_and(|due| due <= now) {
             self.sample
                 .submit(())

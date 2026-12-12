@@ -77,8 +77,16 @@ impl App {
                 y,
             } => self.button(button, pressed, x as i32, y as i32),
             PointerEvent::Scroll { vertical, .. } => {
-                if self.dialog.is_some() && vertical != 0.0 {
-                    self.next_detail(vertical < 0.0);
+                if let Some(dialog) = &mut self.dialog {
+                    if let Some(list) = &mut dialog.list
+                        && list.scroll.max() > 0
+                    {
+                        list.scroll.feed(|s| {
+                            self.feed.apply(s, event);
+                        });
+                    } else if vertical != 0.0 {
+                        self.next_detail(vertical < 0.0);
+                    }
                 } else if self.menu.is_none()
                     && self
                         .pointer

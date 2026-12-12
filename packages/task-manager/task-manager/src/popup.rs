@@ -1,6 +1,7 @@
 use crate::{Action, App, Hit, LEVELS, NICE, Process, Request, Scope, level, paint};
-use stilra_app::ui::Rect;
+use stilra_app::ui::{Brush, Rect, widgets::DetailList};
 
+pub(crate) mod command;
 mod menu;
 pub(crate) use menu::{LEVEL_SPACE, Menu};
 
@@ -13,6 +14,11 @@ pub(crate) struct Dialog {
     pub action: Option<&'static str>,
     change: Option<Action>,
     page: usize,
+    pub list: Option<DetailList>,
+    pub pending_command: Option<command::Ticket>,
+    pub body: Rect,
+    pub header: i32,
+    pub footer: i32,
 }
 
 impl Dialog {
@@ -30,14 +36,50 @@ impl Dialog {
             action,
             change: None,
             page: 0,
+            list: None,
+            pending_command: None,
+            body: Rect::default(),
+            header: 58,
+            footer: 70,
         }
     }
 
     pub fn place(&mut self, window: Rect) {
+        if self.list.is_some() {
+            // The first paint measures the value at the actual output scale.
+            // Keep the previous hit geometry until that frame is ready.
+            return;
+        }
         let height = 140 + 28 * self.lines.len() as i32;
         let area = window.place((window.width - 32).min(440), height, 0.5, 0.5);
+        self.buttons(area);
+    }
+
+    pub fn layout_details(&mut self, brush: &mut Brush, window: Rect, animate: bool) {
+        let Some(list) = &mut self.list else {
+            return;
+        };
+        let compact = window.height < 460;
+        self.header = if compact { 48 } else { 56 };
+        self.footer = if compact { 56 } else { 64 };
+        let chrome = self.header + self.footer + 16;
+        let width = (window.width - 32).min(568);
+        let room = Rect::new(0, 0, width - 48, window.height - 32 - chrome);
+        let height = list.layout(brush.text, brush.painter.scale(), room, &self.lines);
+        list.scroll.set_animate(animate);
+        let area = window.place(width, chrome + height, 0.5, 0.5);
+        self.body = Rect::new(area.x + 24, area.y + self.header + 8, room.width, height);
+        self.buttons(area);
+    }
+
+    fn buttons(&mut self, area: Rect) {
         let right = area.right() - 24;
-        let y = area.bottom() - 54;
+        let y = area.bottom()
+            - if self.destructive() {
+                54
+            } else {
+                (self.footer + 32) / 2
+            };
         self.bounds = area;
         self.confirm = if self.action.is_some() {
             Rect::new(right - 124, y, 124, 32)
@@ -106,8 +148,12 @@ impl App {
             p.display_name().to_owned()
         };
         let mut dialog = Dialog::new(title, details(p), multiple.then_some("Next"));
+        dialog
+            .lines
+            .push(("Command line".into(), "Loading…".into()));
+        dialog.pending_command = Some(command::Ticket::new(p.key));
+        dialog.list = Some(DetailList::default());
         dialog.page = page;
-        dialog.place(self.layout.bounds);
         self.dialog = Some(dialog);
         self.focus = Hit::Cancel;
         self.hover = Hit::None;
@@ -227,3 +273,6 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

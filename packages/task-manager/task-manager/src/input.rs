@@ -104,6 +104,25 @@ impl App {
             self.focus = Hit::Item(2);
             return;
         }
+        if let Some(dialog) = &mut self.dialog
+            && let Some(list) = &mut dialog.list
+            && list.scroll.max() > 0
+        {
+            let step = match sym {
+                key::UP => -list.pitch(),
+                key::DOWN => list.pitch(),
+                key::HOME => -list.scroll.max(),
+                key::END => list.scroll.max(),
+                key::PAGE_UP => -dialog.body.height,
+                key::PAGE_DOWN => dialog.body.height,
+                _ => 0,
+            };
+            if step != 0 {
+                list.scroll
+                    .feed(|s| s.scroll_by(monotonic_ns(), f64::from(step)));
+                return;
+            }
+        }
         match sym {
             key::ESC => self.dismiss(),
             key::ENTER | 32 => self.activate(self.focus),

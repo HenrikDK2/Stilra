@@ -63,7 +63,7 @@ pub use menu::{
 mod picker;
 mod scroll_window;
 /// Scroll offset window over a fixed-height row list.
-pub use scroll_window::ScrollWindow;
+pub use scroll_window::{DetailList, ScrollWindow};
 mod preview_tile;
 mod pulse_glow;
 mod readings;

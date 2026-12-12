@@ -212,6 +212,9 @@ impl App {
     }
 
     pub fn tick_scroll(&mut self, now: u64) -> (bool, bool) {
+        if let Some(list) = self.dialog.as_mut().and_then(|d| d.list.as_mut()) {
+            return list.tick(now);
+        }
         if !self.performance.active {
             return self.scroll.tick(now);
         }
