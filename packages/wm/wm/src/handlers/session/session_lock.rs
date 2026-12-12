@@ -224,6 +224,7 @@ impl State {
         }
 
         self.session_lock.locked = false;
+        self.reveal_desktop();
         self.panel_capture_changed();
         self.session_lock.owner = None;
         self.capture_lock_changed();

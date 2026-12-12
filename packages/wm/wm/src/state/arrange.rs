@@ -102,6 +102,7 @@ impl State {
                 None
             } else if locked || s.lock.is_some() {
                 // Locked: only lock surfaces show. Unlocked: lock surfaces are gone.
+                self.render.anim.reveal_lock(s, lock_output, &self.theme);
                 lock_output
             } else if s.layer.is_some() {
                 Some(s.arranged_layer_rect())

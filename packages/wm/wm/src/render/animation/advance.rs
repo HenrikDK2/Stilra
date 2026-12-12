@@ -38,6 +38,7 @@ impl State {
             return;
         }
 
+        self.advance_session(now);
         self.advance_tracks(now);
         self.advance_ghosts(now);
         self.advance_fades(now);

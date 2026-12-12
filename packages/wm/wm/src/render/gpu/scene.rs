@@ -153,6 +153,12 @@ fn paint_rects(
             }
         }
 
+        for (rect, color) in state.render.anim.session_shades(damage) {
+            if visible(rect) {
+                frame.fill(area(rect), premultiplied(color.to_u32().to_be_bytes()))?;
+            }
+        }
+
         super::banner::draw(state, frame, damage)?;
 
         if let Some(flash) = state

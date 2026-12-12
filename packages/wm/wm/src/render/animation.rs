@@ -11,6 +11,7 @@ pub(crate) mod indicator;
 mod path;
 mod peek;
 mod preview;
+mod session;
 mod workspace_swipe;
 pub(crate) use preview::Zone;
 pub(crate) use workspace_swipe::PreviewEnd;
@@ -78,6 +79,7 @@ pub struct Animations {
     fades: Vec<Fade>,
     pub(crate) indicator: indicator::Indicator,
     preview: preview::Preview,
+    session: Vec<session::Reveal>,
     pub(crate) peek: peek::Peek,
     /// Workspace shown at the last arrangement.
     workspace: usize,
@@ -123,9 +125,16 @@ impl Animations {
         self.tracks.iter().map(|track| (track.id, track.kind))
     }
 
+    /// These effects cover the scene. Hardware planes and native HDR paths
+    /// above the composed image would bypass them.
+    pub(crate) fn scene_overlay(&self) -> bool {
+        self.overview.visible() || !self.session.is_empty()
+    }
+
     /// Any animation runs and needs the frame clock.
     pub fn active(&self) -> bool {
-        !self.tracks.is_empty()
+        !self.session.is_empty()
+            || !self.tracks.is_empty()
             || !self.ghosts.is_empty()
             || !self.fades.is_empty()
             || self.preview.active()
@@ -154,7 +163,7 @@ impl Animations {
             || self.preview.shown.is_some()
             || self.peek.shown()
             || self.swipe.active()
-            || self.overview.visible()
+            || self.scene_overlay()
     }
 
     /// Clock for a motion starting at `now`; `None` when the motion is off.

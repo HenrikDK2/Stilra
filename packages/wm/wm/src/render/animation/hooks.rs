@@ -222,6 +222,7 @@ impl State {
     pub(crate) fn cancel_animations_for_lock(&mut self) {
         self.render.anim.tracks.clear();
         self.render.anim.ghosts.clear();
+        self.render.anim.session.clear();
         self.render.anim.fades.clear();
         self.render.anim.preview = Default::default();
 

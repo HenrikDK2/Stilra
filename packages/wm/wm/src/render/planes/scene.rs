@@ -158,7 +158,7 @@ impl State {
         if self.banner.is_some()
             || self.bell_flash_rect().is_some()
             || self.veil_active()
-            || self.render.anim.overview.visible()
+            || self.render.anim.scene_overlay()
         {
             layers.push(Layer {
                 yuv: None,
