@@ -106,7 +106,11 @@ fn install_page(
     menu.stack.replace(menu_view(&menu.rows));
 }
 
-pub(super) fn navigate(parents: &mut Vec<i32>, next: Option<i32>) -> Option<i32> {
+pub(super) fn navigate(parents: &mut Vec<i32>, depth: usize, next: Option<i32>) -> Option<i32> {
+    // A pending submenu is not an ancestor. Another request from the visible
+    // page supersedes it before its D-Bus layout can join the stack.
+    parents.truncate(depth);
+
     if let Some(page) = next {
         if parents.len() + 1 >= MAX_PAGES {
             return None;
@@ -147,7 +151,10 @@ fn back_works_with_a_full_tray_stack() {
         install_page(&mut menu, 9, depth, &rows);
         if depth < 7 {
             let page = (depth + 1) as i32;
-            assert_eq!(navigate(&mut parents, Some(page)), Some(page));
+            assert_eq!(
+                navigate(&mut parents, menu.stack.parents(), Some(page)),
+                Some(page)
+            );
             menu.stack.opening = Some(usize::from(depth > 0));
         }
     }
@@ -155,7 +162,7 @@ fn back_works_with_a_full_tray_stack() {
     assert_eq!(menu.parent_rows.len(), 7);
     assert!(menu.rows[0].enabled && menu.rows[0].label == "Back");
     assert!(!menu.rows[1].enabled);
-    assert_eq!(navigate(&mut parents, Some(8)), None);
+    assert_eq!(navigate(&mut parents, menu.stack.parents(), Some(8)), None);
     assert_eq!(parents.len(), 7);
     let mut artwork = 0;
     let mut text = 0;
@@ -169,7 +176,10 @@ fn back_works_with_a_full_tray_stack() {
     assert_eq!(artwork, 8 << 20);
     assert_eq!(text, 8 * 4 * 512 + 7 * 4);
     for page in (0..7).rev() {
-        assert_eq!(navigate(&mut parents, None), Some(page));
+        assert_eq!(
+            navigate(&mut parents, menu.stack.parents(), None),
+            Some(page)
+        );
         install_page(&mut menu, 9, parents.len(), std::slice::from_ref(&row));
         assert_eq!(menu.stack.parents(), parents.len());
         assert_eq!(menu.parent_rows.len(), parents.len());

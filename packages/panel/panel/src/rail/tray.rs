@@ -272,7 +272,7 @@ impl Screen {
                     return Ok(());
                 };
                 if *item == id {
-                    if let Some(page) = menu::navigate(parents, page) {
+                    if let Some(page) = menu::navigate(parents, menu.stack.parents(), page) {
                         tray.show_page(id, page)?;
                     } else {
                         menu.stack.opening = None;

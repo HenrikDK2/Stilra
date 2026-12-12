@@ -10,13 +10,13 @@ use stilra_journey::{Clock, Frame, Journey, Meta, Options, Pixels};
 const PANEL_TRAY: Meta = Meta {
     name: "panel_tray",
     risk: "the panel hosts no watcher, shows a passive item, never paints an active item's \
-           pixmap, or keeps an item after its owner disconnects",
+           pixmap, keeps a departed item, or treats a pending tray submenu as a parent",
     doc: "docs/behavior/behavior-panel.md#tray-and-status-layout",
     paths: &["packages/panel/panel", "libs/services/tray"],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey panel_tray.py (registration, passive hiding and disconnect; \
-                column layouts, tooltips, menus and tray order not yet ported)",
+                column layouts, tooltips and tray order not yet ported)",
 };
 
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
@@ -48,6 +48,7 @@ fn properties(id: &str, status: &str, color: [u8; 3]) -> Value {
     ]);
 
     Value::dict_sv([
+        ("Menu".into(), Value::Path("/Menu".into())),
         ("Id".to_owned(), Value::String(id.to_owned())),
         ("Status".to_owned(), Value::String(status.to_owned())),
         ("IconPixmap".to_owned(), Value::Array(icons, vec![icon])),
@@ -91,6 +92,91 @@ fn register(peer: &mut ScriptedPeer, properties: Value) {
     peer.bus
         .send(request.reply(vec![properties]))
         .expect("answer GetAll");
+}
+
+fn menu_call(journey: &mut Journey, peer: &mut ScriptedPeer, method: &str, page: i32) -> Message {
+    let mut call = None;
+    journey.until(&format!("{method} for {page}"), |_| {
+        call = peer
+            .bus
+            .poll_read()
+            .unwrap()
+            .into_iter()
+            .find(|m| m.member.as_deref() == Some(method));
+        call.is_some()
+    });
+    let request = call.unwrap();
+    assert_eq!(request.body[0], Value::I32(page), "{method}");
+    request
+}
+
+fn requested_layout(journey: &mut Journey, peer: &mut ScriptedPeer, page: i32) -> Message {
+    let show = menu_call(journey, peer, "AboutToShow", page);
+    peer.bus.send(show.reply(vec![Value::Bool(false)])).unwrap();
+    menu_call(journey, peer, "GetLayout", page)
+}
+
+fn send_layout(peer: &mut ScriptedPeer, layout: &Message, page: i32) {
+    let rows = [(1, "First"), (2, "Second")].map(|(id, label)| {
+        Value::Variant(Box::new(Value::Struct(vec![
+            Value::I32(page * 10 + id),
+            Value::dict_sv([
+                ("label".into(), Value::String(label.into())),
+                ("children-display".into(), Value::String("submenu".into())),
+            ]),
+            Value::Array(Type::Basic('v'), vec![]),
+        ])))
+    });
+    let root = Value::Struct(vec![
+        Value::I32(page),
+        Value::dict_sv([]),
+        Value::Array(Type::Basic('v'), rows.into()),
+    ]);
+    peer.bus
+        .send(layout.reply(vec![Value::U32(1), root]))
+        .unwrap();
+}
+
+fn open_page(journey: &mut Journey, peer: &mut ScriptedPeer, frame: &Frame, page: i32, x: i32) {
+    let layout = requested_layout(journey, peer, page);
+    send_layout(peer, &layout, page);
+    journey.until_frame("the requested menu page", |f| {
+        stilra_journey::frame::max_difference(f, frame, [x, 560, 140, 236]) > 50
+    });
+}
+
+/// A slow first submenu must not become the parent of a faster sibling.
+fn switch_pending_submenu(journey: &mut Journey, peer: &mut ScriptedPeer, frame: &Frame) {
+    let (x, y, _) = frame
+        .pixels(RAIL)
+        .find(|&(_, _, pixel): &(i32, i32, [u8; 3])| {
+            stilra_journey::frame::distance(pixel, MAGENTA) < 6
+        })
+        .unwrap();
+    stilra_journey::panel::click(journey, (x + 4, y + 4), 273);
+    open_page(journey, peer, frame, 0, 76);
+    journey.key("Home");
+    journey.key("Right");
+    let delayed = requested_layout(journey, peer, 1);
+    journey.key("End");
+    journey.key("Right");
+    open_page(journey, peer, frame, 2, 188);
+    send_layout(peer, &delayed, 1);
+
+    // The next row must still belong to Second after First's late reply.
+    journey.key("End");
+    journey.key("Right");
+    open_page(journey, peer, frame, 22, 300);
+    journey.shot("nested");
+    journey.key("Left");
+    let second = requested_layout(journey, peer, 2);
+    send_layout(peer, &second, 2);
+    journey.key("Left");
+    let root = requested_layout(journey, peer, 0);
+    send_layout(peer, &root, 0);
+    journey.until_frame("return to the root menu", |f| {
+        stilra_journey::frame::max_difference(f, frame, [196, 560, 300, 236]) < 40
+    });
 }
 
 #[test]
@@ -138,6 +224,7 @@ fn panel_tray() {
         drop(second);
         let gone = journey.until_frame("the departed item to leave", |f| !shows(f, CYAN));
         assert!(shows(&gone, MAGENTA), "the remaining item stays");
+        switch_pending_submenu(journey, &mut first, &gone);
     });
 }
 
