@@ -1,11 +1,11 @@
 //! bench-stress kept capture: copies it under `.target/stress` and ranks the compositor main
-//! thread's costliest CPU spans in its `wm.trace.json`, so a stall names its stage without
+//! thread's costliest wall spans in its `wm.trace.json`, so a stall names its stage without
 //! opening the report.
 
 use crate::common::Result;
 use crate::common::json::Json;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Trace thread id of the compositor's event loop.
@@ -15,17 +15,14 @@ const GPU_JOB: &str = "gpu-";
 /// Spans that contain others; their time is already in the stage spans.
 const ENCLOSING: [&str; 2] = ["event-handler", "compose"];
 
-/// Markdown rows of the `limit` main-thread CPU spans with the most total time.
-pub fn table(capture: &Path, limit: usize) -> Result<Vec<String>> {
+pub fn trace(capture: &Path) -> Result<Json> {
     let path = capture.join("wm.trace.json");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let trace = Json::parse(&text)?;
+    Json::parse(&text)
+}
 
-    let events = match trace.get("traceEvents").items() {
-        [] => trace.items(),
-        events => events,
-    };
-
+/// Markdown rows of the `limit` main-thread wall spans with the most total time.
+pub fn table(events: &[Json], limit: usize) -> Vec<String> {
     let mut spans: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
 
     for event in events {
@@ -66,11 +63,11 @@ pub fn table(capture: &Path, limit: usize) -> Result<Vec<String>> {
         ));
     }
 
-    Ok(rows)
+    rows
 }
 
-/// Copy the capture folder under `out`, print its span table and "At a glance" section.
-pub fn keep(folder: &Path, out: &Path) -> Result<()> {
+/// Copy the capture folder under `out`.
+pub fn keep(folder: &Path, out: &Path) -> Result<PathBuf> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let name = folder.file_name().ok_or("capture folder has no name")?;
     let kept = out.join(name);
@@ -85,11 +82,10 @@ pub fn keep(folder: &Path, out: &Path) -> Result<()> {
         return Err(format!("could not copy {}", folder.display()));
     }
 
-    match table(&kept, 10) {
-        Ok(rows) => rows.iter().for_each(|row| println!("{row}")),
-        Err(error) => println!("no span table: {error}"),
-    }
+    Ok(kept)
+}
 
+pub fn glance(kept: &Path) {
     let report = kept.join("report.md");
     let text = std::fs::read_to_string(&report).unwrap_or_default();
     let glance: Vec<&str> = text
@@ -104,6 +100,4 @@ pub fn keep(folder: &Path, out: &Path) -> Result<()> {
     for line in glance {
         println!("{line}");
     }
-
-    Ok(())
 }

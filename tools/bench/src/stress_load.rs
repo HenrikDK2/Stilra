@@ -7,7 +7,8 @@ use crate::common::Result;
 use crate::session::Session;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
 
 /// Counts of each client kind; fillers make up the rest of `windows`.
 pub struct Mix {
@@ -90,6 +91,9 @@ pub struct Launcher {
     page: PathBuf,
     folder: PathBuf,
     firefox: usize,
+    pending: Vec<Receiver<()>>,
+    budget: Duration,
+    pub unconfirmed: usize,
 }
 
 impl Launcher {
@@ -102,7 +106,23 @@ impl Launcher {
             page,
             folder: populate(&session.path)?,
             firefox: 0,
+            pending: Vec::new(),
+            budget: Duration::from_secs(10),
+            unconfirmed: 0,
         })
+    }
+
+    /// Wait before switching workspaces. A cold renderer can take longer to map the
+    /// first batch than the harness takes to spawn it. All batches share one budget.
+    pub fn wait_for_fillers(&mut self) {
+        let start = Instant::now();
+        for ready in self.pending.drain(..) {
+            let remaining = self.budget.saturating_sub(start.elapsed());
+            if ready.recv_timeout(remaining).is_err() {
+                self.unconfirmed += 1;
+            }
+        }
+        self.budget = self.budget.saturating_sub(start.elapsed());
     }
 
     pub fn launch(&mut self, session: &mut Session, kind: Kind) -> Result<()> {
@@ -150,21 +170,26 @@ impl Launcher {
 
         let mut proc = session.spawn(&program, &args, &env, quiet)?;
 
-        // Never block a client on a full pipe: drain both streams in the background.
-        for stream in [
-            proc.stdout
-                .take()
-                .map(|s| Box::new(s) as Box<dyn std::io::Read + Send>),
-            proc.stderr
-                .take()
-                .map(|s| Box::new(s) as Box<dyn std::io::Read + Send>),
-        ]
-        .into_iter()
-        .flatten()
-        {
+        // Drain both streams even if focus never arrives. Only a synthetic client
+        // speaks this protocol. Its keyboard enter proves that it has mapped.
+        if let Some(mut out) = proc.stdout.take() {
+            let ready = matches!(kind, Kind::Filler(_)).then(|| {
+                let (tx, rx) = mpsc::channel();
+                self.pending.push(rx);
+                tx
+            });
             std::thread::spawn(move || {
-                let mut stream = stream;
-                let _ = std::io::copy(&mut stream, &mut std::io::sink());
+                if let Some(ready) = ready
+                    && crate::client::wait_line(&mut out, "enter").is_ok()
+                {
+                    let _ = ready.send(());
+                }
+                let _ = std::io::copy(&mut out, &mut std::io::sink());
+            });
+        }
+        if let Some(mut err) = proc.stderr.take() {
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut err, &mut std::io::sink());
             });
         }
 
@@ -210,6 +235,26 @@ fn filler(bin: &Path, index: usize) -> (PathBuf, Vec<String>, Vec<(String, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_missing_enter_does_not_hide_out_of_order_confirmations() {
+        let (first, waiting) = mpsc::channel();
+        let (last, ready) = mpsc::channel();
+        last.send(()).unwrap();
+        let mut launcher = Launcher {
+            bin: PathBuf::new(),
+            page: PathBuf::new(),
+            folder: PathBuf::new(),
+            firefox: 0,
+            pending: vec![waiting, ready],
+            budget: Duration::ZERO,
+            unconfirmed: 0,
+        };
+        launcher.wait_for_fillers();
+        assert_eq!(launcher.unconfirmed, 1);
+        assert!(first.send(()).is_err());
+        assert!(launcher.pending.is_empty());
+    }
 
     #[test]
     fn plan_spreads_apps_between_fillers() {

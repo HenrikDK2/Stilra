@@ -4,18 +4,21 @@
 //! with scale-2 buffers (see `stress_load`). Then rounds of mouse focus sweeps, reorders, focus
 //! moves, sends to other workspaces, layout, fullscreen and float toggles and drags.
 //!
-//! Lag metric: after every action a virtual-pointer motion is sent and its roundtrip timed;
-//! a blocked compositor loop shows as a long roundtrip. The profile collector records the whole
-//! run; its `report.md` (the owner's profile format) is kept under `--out` and its "At a glance"
-//! section printed.
+//! Probe the mixed actions with timed pointer roundtrips. Dedicated keyboard trials and
+//! no-input intervals avoid pointer nudges. Join their monotonic timestamps to the kept trace.
+
+mod evidence;
+mod phase;
+#[cfg(test)]
+mod tests;
 
 use crate::client::{Pipes, Proc};
 use crate::collector::Collector;
 use crate::common::{Result, finish};
-use crate::proc::cpu_time;
 use crate::session::Session;
 use crate::slot;
 use crate::stress_load::{Kind, Launcher, Mix};
+use phase::{Phase, measure, report};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -25,9 +28,6 @@ const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
     "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--out DIR]"
 );
-/// A roundtrip above this counts as a visible hitch (two frames at 120 Hz is 16.7 ms).
-const HITCH_MS: f64 = 50.0;
-
 struct Options {
     bin: PathBuf,
     mix: Mix,
@@ -96,6 +96,7 @@ struct Input {
     size: (i32, i32),
     at: (i32, i32),
     lags: Vec<f64>,
+    sent: Vec<u64>,
 }
 
 impl Input {
@@ -123,6 +124,7 @@ impl Input {
             size,
             at: (size.0 / 2, size.1 / 2),
             lags: Vec::new(),
+            sent: Vec::new(),
         })
     }
 
@@ -144,10 +146,23 @@ impl Input {
         Ok(())
     }
 
+    /// Drain the stream even outside the trials so long runs cannot fill its pipe.
+    fn tap(&mut self, combo: &str, interval_ms: u64) -> Result<()> {
+        self.keys.send(&format!("{combo}\n"))?;
+        let stamp = self.keys.wait_stdout("")?;
+        self.sent.push(
+            stamp
+                .trim()
+                .parse()
+                .map_err(|e| format!("keyboard timestamp: {e}"))?,
+        );
+        std::thread::sleep(Duration::from_millis(interval_ms));
+        Ok(())
+    }
+
     /// Press `combo`, let it act, then probe the loop with a one-pixel nudge.
     fn key(&mut self, combo: &str, settle_ms: u64) -> Result<()> {
-        self.keys.send(&format!("{combo}\n"))?;
-        std::thread::sleep(Duration::from_millis(settle_ms));
+        self.tap(combo, settle_ms)?;
         let (x, y) = self.at;
 
         self.point(x + 1, y)
@@ -164,52 +179,28 @@ impl Input {
     }
 }
 
-/// One phase's cost: wall time, compositor CPU and roundtrip lag.
-struct Phase {
-    name: &'static str,
-    wall: f64,
-    cpu: f64,
-    lags: Vec<f64>,
-}
-
-impl Phase {
-    fn row(&self) -> String {
-        let mut lags = self.lags.clone();
-        lags.sort_by(f64::total_cmp);
-        let pick = |q: f64| lags.get(((lags.len() as f64 - 1.0) * q).round() as usize);
-        let ms = |v: Option<&f64>| v.map_or("-".into(), |v| format!("{v:.1}"));
-        let hitches = lags.iter().filter(|v| **v > HITCH_MS).count();
-
-        format!(
-            "| {} | {:.1} | {:.2} ({:.0}% core) | {} | {} | {} | {} | {hitches} |",
-            self.name,
-            self.wall,
-            self.cpu,
-            100.0 * self.cpu / self.wall.max(0.001),
-            lags.len(),
-            ms(pick(0.5)),
-            ms(pick(0.95)),
-            ms(lags.last()),
-        )
+fn trials(pid: u32, input: &mut Input, workspaces: usize, phases: &mut Vec<Phase>) -> Result<()> {
+    phases.push(measure("control", pid, input, |_| {
+        std::thread::sleep(Duration::from_secs(1));
+        Ok(())
+    })?);
+    phases.push(measure("focus A/B", pid, input, |input| {
+        for _ in 0..6 {
+            input.tap("Super+Right", 100)?;
+            input.tap("Super+Left", 100)?;
+        }
+        Ok(())
+    })?);
+    if workspaces > 1 {
+        phases.push(measure("workspace", pid, input, |input| {
+            for _ in 0..3 {
+                input.tap("Super+2", 160)?;
+                input.tap("Super+1", 160)?;
+            }
+            Ok(())
+        })?);
     }
-}
-
-fn measure(
-    name: &'static str,
-    pid: u32,
-    input: &mut Input,
-    body: impl FnOnce(&mut Input) -> Result<()>,
-) -> Result<Phase> {
-    let (started, cpu) = (Instant::now(), cpu_time(pid)?);
-    let before = input.lags.len();
-    body(input)?;
-
-    Ok(Phase {
-        name,
-        wall: started.elapsed().as_secs_f64(),
-        cpu: (cpu_time(pid)? - cpu) as f64 / 1e9,
-        lags: input.lags[before..].to_vec(),
-    })
+    Ok(())
 }
 
 pub fn run(args: &[String]) -> ExitCode {
@@ -257,6 +248,7 @@ fn body(args: &[String]) -> Result<()> {
             let workspace = index * workspaces / plan.len() + 1;
 
             if workspace != shown {
+                launcher.wait_for_fillers();
                 input.key(&format!("Super+{workspace}"), 250)?;
                 shown = workspace;
             }
@@ -265,12 +257,21 @@ fn body(args: &[String]) -> Result<()> {
             input.point(input.at.0, input.at.1)?;
         }
 
-        // Let the real apps finish starting and the last fillers map.
+        launcher.wait_for_fillers();
+        // Let the real apps finish starting.
         std::thread::sleep(Duration::from_secs(4));
-
+        if options.rounds > 0 {
+            // Start the pair from the left edge, including on centered ultrawide layouts.
+            input.tap("Super+1", 250)?;
+            input.tap("Super+Left", 100)?;
+            input.tap("Super+Left", 100)?;
+        }
         Ok(())
     })?);
 
+    if options.rounds > 0 {
+        trials(pid, &mut input, workspaces, &mut phases)?;
+    }
     phases.push(measure("actions", pid, &mut input, |input| {
         for round in 0..options.rounds {
             for workspace in 1..=workspaces {
@@ -281,24 +282,20 @@ fn body(args: &[String]) -> Result<()> {
         Ok(())
     })?);
 
-    phases.push(measure("idle", pid, &mut input, |input| {
-        for _ in 0..20 {
-            std::thread::sleep(Duration::from_millis(100));
-            input.point(input.at.0, input.at.1)?;
-        }
-
-        Ok(())
-    })?);
-
-    collector.stop()?;
-    println!("| phase | wall s | wm CPU s | probes | lag p50 ms | p95 | max | > {HITCH_MS} ms |");
-    println!("|---|---:|---:|---:|---:|---:|---:|---:|");
-
-    for phase in &phases {
-        println!("{}", phase.row());
+    for (name, ms) in [("settle", 750), ("idle", 2000)] {
+        phases.push(measure(name, pid, &mut input, |_| {
+            std::thread::sleep(Duration::from_millis(ms));
+            Ok(())
+        })?);
     }
 
-    crate::stress_spans::keep(&collector.folder, &options.out)
+    collector.stop()?;
+    report(
+        &collector.folder,
+        &options.out,
+        &phases,
+        launcher.unconfirmed,
+    )
 }
 
 /// One workspace's share of a round: focus by mouse, reorder, move focus, send, layout,
