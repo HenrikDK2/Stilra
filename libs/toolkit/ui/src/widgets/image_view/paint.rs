@@ -5,7 +5,7 @@ use crate::{
     widgets::{Brush, Button, Modal},
 };
 
-use super::{Control, Frame, Heading, ImageInput, ImageSource, ImageView, TransitionStyle};
+use super::{Control, Frame, Heading, ImageView, TransitionStyle};
 
 const STAGE: Rgba = Rgba::new(24, 24, 24, 255);
 
@@ -17,10 +17,10 @@ const STAGE: Rgba = Rgba::new(24, 24, 24, 255);
 /// ```
 pub struct Layout {
     outer: Rect,
-    card: Rect,
+    pub(super) card: Rect,
     stage: Rect,
-    buttons: [(Control, Rect); 4],
-    standalone: bool,
+    pub(super) buttons: [(Control, Rect); 4],
+    pub(super) standalone: bool,
 }
 
 impl Layout {
@@ -68,7 +68,7 @@ impl Layout {
         }
     }
 
-    fn available(&self, view: &ImageView, control: Control) -> bool {
+    pub(super) fn available(&self, view: &ImageView, control: Control) -> bool {
         match control {
             Control::Open => self.standalone,
             Control::Close => true,
@@ -78,101 +78,27 @@ impl Layout {
 }
 
 impl ImageView {
-    pub fn input(
-        &mut self,
-        layout: &Layout,
-        source: &mut impl ImageSource,
-        event: ImageInput,
-    ) -> Option<Control> {
-        let control = match event {
-            ImageInput::Key { sym, shift, ctrl } => match sym {
-                0xff1b => Some(Control::Close),
-                0xff51 | 0xff52 => Some(Control::Previous),
-                0xff53 | 0xff54 => Some(Control::Next),
-                0xff09 | 0xfe20 => {
-                    let mut controls = layout
-                        .buttons
-                        .iter()
-                        .map(|(control, _)| *control)
-                        .filter(|&control| layout.available(self, control));
-                    self.focus = if shift || sym == 0xfe20 {
-                        controls
-                            .rev()
-                            .skip_while(|control| self.focus.is_some_and(|focus| focus != *control))
-                            .nth(usize::from(self.focus.is_some()))
-                    } else {
-                        controls
-                            .find(|control| self.focus.is_none_or(|focus| focus == *control))
-                            .and_then(|current| {
-                                if self.focus.is_some() {
-                                    controls.next()
-                                } else {
-                                    Some(current)
-                                }
-                            })
-                    };
-                    None
-                }
-                0xff0d | 0xff8d | 0x20 => self.focus,
-                0x6f if ctrl && layout.standalone => Some(Control::Open),
-                _ => None,
-            },
-            ImageInput::Move(x, y) => {
-                self.pointer = Some((x as i32, y as i32));
-                None
-            }
-            ImageInput::Leave => {
-                self.pointer = None;
-                self.scroll = 0.0;
-                None
-            }
-            ImageInput::Scroll {
-                vertical,
-                notches,
-                stop,
-            } => super::swipe::flip(&mut self.scroll, vertical, notches, stop).map(|next| {
-                if next {
-                    Control::Next
-                } else {
-                    Control::Previous
-                }
-            }),
-            ImageInput::Press(x, y) => {
-                self.focus = None;
-                layout
-                    .buttons
-                    .iter()
-                    .find(|(_, area)| area.contains(x as i32, y as i32))
-                    .map(|(control, _)| *control)
-            }
-        };
-
-        let control = control?;
-
-        match control {
-            Control::Previous | Control::Next => {
-                if let Some(index) = self.step_target(control) {
-                    let heading = if control == Control::Next {
-                        Heading::Next
-                    } else {
-                        Heading::Previous
-                    };
-                    self.select(index, heading, source);
-                }
-
-                None
-            }
-            Control::Open | Control::Close => layout.available(self, control).then_some(control),
-        }
-    }
-
     /// Draw at monotonic time `now`, which times any running transition.
     pub fn paint(&self, brush: &mut Brush, layout: &Layout, now: u64) {
-        let card = layout.card;
+        let exit = self.exit_progress(now);
+        let shifted;
 
         if !layout.standalone {
-            Modal::paint_scrim(brush, layout.outer);
+            let mut scrim = brush.theme.overlay_scrim;
+            scrim.alpha = (f64::from(scrim.alpha) * (1.0 - exit)).round() as u8;
+            brush.painter.fill(layout.outer, 0, scrim);
         }
+
+        // Translate the whole card. Its stage and both fitted images keep their size.
+        let layout = if exit > 0.0 {
+            let distance = layout.outer.bottom() - layout.card.y;
+            let dy = (f64::from(distance) * exit * exit).round() as i32;
+            shifted = Layout::new(layout.outer.offset(0, dy), false);
+            &shifted
+        } else {
+            layout
+        };
+        let card = layout.card;
 
         Modal::at(card, 1).paint_card(brush);
         brush.painter.fill(layout.stage, 0, STAGE);
@@ -273,7 +199,7 @@ impl ImageView {
             -1
         };
         let outer = brush.painter.clip();
-        brush.painter.set_clip(stage);
+        brush.painter.set_clip(outer.intersection(stage));
 
         if let Some(frame) = &self.base {
             let outgoing = Rect::new(

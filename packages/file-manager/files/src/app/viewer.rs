@@ -105,6 +105,16 @@ impl App {
             return false;
         };
 
+        if view.closing() {
+            if matches!(input, Input::Key(_)) {
+                viewer.view = None;
+                self.invalidate();
+                return false;
+            }
+
+            return true;
+        }
+
         if view_input(input).and_then(|event| {
             view.input(
                 &Layout::new(self.layout.full, false),
@@ -113,7 +123,13 @@ impl App {
             )
         }) == Some(Control::Close)
         {
-            viewer.view = None;
+            let now = monotonic_ns();
+            view.begin_close(now);
+
+            if view.closed(now) {
+                viewer.view = None;
+            }
+
             self.trace.emit(format_args!("files-viewer-closed"));
         }
 
@@ -127,10 +143,16 @@ impl App {
             return;
         }
 
-        if let Some(view) = self.viewer.as_mut().and_then(|viewer| viewer.view.as_mut())
+        if let Some(viewer) = &mut self.viewer
+            && let Some(view) = &mut viewer.view
             && view.animating()
         {
-            view.advance(now);
+            if view.closed(now) {
+                viewer.view = None;
+            } else {
+                view.advance(now);
+            }
+
             self.invalidate();
         }
     }

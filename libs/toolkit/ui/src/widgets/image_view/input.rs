@@ -1,0 +1,108 @@
+use super::{Control, Heading, ImageInput, ImageSource, ImageView, Layout};
+
+impl ImageView {
+    fn track_outside(&mut self, layout: &Layout, x: f64, y: f64) {
+        if let Some((start_x, start_y)) = self.outside_press
+            && (layout.card.contains(x as i32, y as i32) || (x - start_x).hypot(y - start_y) > 4.0)
+        {
+            self.outside_press = None;
+        }
+    }
+
+    pub fn input(
+        &mut self,
+        layout: &Layout,
+        source: &mut impl ImageSource,
+        event: ImageInput,
+    ) -> Option<Control> {
+        let control = match event {
+            ImageInput::Key { sym, shift, ctrl } => match sym {
+                0xff1b => Some(Control::Close),
+                0xff51 | 0xff52 => Some(Control::Previous),
+                0xff53 | 0xff54 => Some(Control::Next),
+                0xff09 | 0xfe20 => {
+                    let mut controls = layout
+                        .buttons
+                        .iter()
+                        .map(|(control, _)| *control)
+                        .filter(|&control| layout.available(self, control));
+                    self.focus = if shift || sym == 0xfe20 {
+                        controls
+                            .rev()
+                            .skip_while(|control| self.focus.is_some_and(|focus| focus != *control))
+                            .nth(usize::from(self.focus.is_some()))
+                    } else {
+                        controls
+                            .find(|control| self.focus.is_none_or(|focus| focus == *control))
+                            .and_then(|current| {
+                                if self.focus.is_some() {
+                                    controls.next()
+                                } else {
+                                    Some(current)
+                                }
+                            })
+                    };
+                    None
+                }
+                0xff0d | 0xff8d | 0x20 => self.focus,
+                0x6f if ctrl && layout.standalone => Some(Control::Open),
+                _ => None,
+            },
+            ImageInput::Move(x, y) => {
+                self.pointer = Some((x as i32, y as i32));
+                self.track_outside(layout, x, y);
+                None
+            }
+            ImageInput::Leave => {
+                self.pointer = None;
+                self.outside_press = None;
+                self.scroll = 0.0;
+                None
+            }
+            ImageInput::Scroll {
+                vertical,
+                notches,
+                stop,
+            } => super::swipe::flip(&mut self.scroll, vertical, notches, stop).map(|next| {
+                if next {
+                    Control::Next
+                } else {
+                    Control::Previous
+                }
+            }),
+            ImageInput::Release(x, y) => {
+                self.track_outside(layout, x, y);
+                self.outside_press.take().map(|_| Control::Close)
+            }
+            ImageInput::Press(x, y) => {
+                self.focus = None;
+                self.outside_press = (!layout.standalone
+                    && !layout.card.contains(x as i32, y as i32))
+                .then_some((x, y));
+                layout
+                    .buttons
+                    .iter()
+                    .find(|(_, area)| area.contains(x as i32, y as i32))
+                    .map(|(control, _)| *control)
+            }
+        };
+
+        let control = control?;
+
+        match control {
+            Control::Previous | Control::Next => {
+                if let Some(index) = self.step_target(control) {
+                    let heading = if control == Control::Next {
+                        Heading::Next
+                    } else {
+                        Heading::Previous
+                    };
+                    self.select(index, heading, source);
+                }
+
+                None
+            }
+            Control::Open | Control::Close => layout.available(self, control).then_some(control),
+        }
+    }
+}

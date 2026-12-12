@@ -41,7 +41,7 @@ notifications {
 - `osd power`: Lock, Log out, Suspend, Restart, Power off. Confirm logout/restart/power off; Escape backs out. Delegate power/authentication to system services.
 
 # Image Viewer
-- Supported associated images without explicit MIME default open in Files viewer. Standalone path or single-file picker; Escape restores Files selection/scroll.
+- Supported associated images without explicit MIME default open in Files viewer. Standalone path or single-file picker; Escape or a click outside the card dismisses the embedded viewer and restores Files selection/scroll. Drags never dismiss it.
 - Supported neighbors in directory/view order: Next wraps, Previous stops at first; single image disables navigation.
 - Decoding follows [image decoding](behavior-rendering.md#image-decoding): damaged but recoverable PNG, JPEG and WebP files open with what decodes.
 - Swap only after decode, no blank/resized stage. `image-viewer { transition = none|fade|slide }` (slide default, 220 ms) applies to both, reload for next image. Reverse on back, discard stale decodes, coalesce rapid navigation. Reduced motion instant.

@@ -1,9 +1,12 @@
 //! Image navigation and presentation over decoded pictures. Decoding, the clock and
 //! input adaptation belong to the host; it feeds this view through [`ImageSource`].
 
+mod input;
 mod motion;
 mod paint;
 mod swipe;
+#[cfg(test)]
+mod tests;
 
 use std::path::{Path, PathBuf};
 
@@ -45,6 +48,7 @@ pub enum ImageInput {
         stop: bool,
     },
     Press(f64, f64),
+    Release(f64, f64),
 }
 
 /// A control routed back to the host window.
@@ -75,6 +79,8 @@ pub struct ImageView {
     failed: bool,
     pointer: Option<(i32, i32)>,
     focus: Option<Control>,
+    outside_press: Option<(f64, f64)>,
+    closing: Option<u64>,
 }
 
 impl ImageView {
@@ -95,6 +101,8 @@ impl ImageView {
             failed: false,
             pointer: None,
             focus: None,
+            outside_press: None,
+            closing: None,
         }
     }
 
@@ -178,8 +186,38 @@ impl ImageView {
         ));
     }
 
+    /// Begin an embedded dismissal. The host can discard the view immediately
+    /// when motion is disabled. Late decodes must not change the departing frame.
+    pub fn begin_close(&mut self, now: u64) {
+        self.closing.get_or_insert(now);
+        self.request = None;
+        self.pending = None;
+    }
+
+    pub fn closing(&self) -> bool {
+        self.closing.is_some()
+    }
+
+    fn exit_progress(&self, now: u64) -> f64 {
+        let Some(start) = self.closing else {
+            return 0.0;
+        };
+
+        if self.settings.style == TransitionStyle::None {
+            return 1.0;
+        }
+
+        let duration = self.settings.duration as f64 * (140.0 / 220.0);
+
+        (now.saturating_sub(start) as f64 / duration).min(1.0)
+    }
+
+    pub fn closed(&self, now: u64) -> bool {
+        self.exit_progress(now) >= 1.0
+    }
+
     pub fn animating(&self) -> bool {
-        self.motion.is_some()
+        self.closing() || self.motion.is_some()
     }
 
     pub fn advance(&mut self, now: u64) {

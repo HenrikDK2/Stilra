@@ -75,11 +75,17 @@ pub fn view_input(input: Input) -> Option<ImageInput> {
             stop: stop.1,
         },
         Input::Pointer(PointerEvent::Button {
-            pressed: true,
+            pressed,
             button: BUTTON_LEFT,
             x,
             y,
-        }) => ImageInput::Press(x, y),
+        }) => {
+            if pressed {
+                ImageInput::Press(x, y)
+            } else {
+                ImageInput::Release(x, y)
+            }
+        }
         _ => return None,
     })
 }
