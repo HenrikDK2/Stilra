@@ -67,11 +67,27 @@ impl Screen {
         queue: &QueueHandle<State>,
         now: u64,
         measure: bool,
+        solids: Option<&crate::WpSinglePixelBufferManagerV1>,
     ) -> Result<()> {
         let size = view.size();
         let width = size.width as usize;
         let settings = self.settings.as_ref().unwrap();
         let (effect, duration, interval) = (settings.effect, settings.duration, settings.interval);
+        let before_commit =
+            |surface: &stilra_wlclient::wayland_client::protocol::wl_surface::WlSurface| {
+                if measure {
+                    surface.frame(queue, crate::protocol::MeasureFrame);
+                }
+            };
+        // A missing path and solid mode both make the playlist empty by
+        // construction. Keep failed decodes and slideshows on the image path.
+        if (settings.path.is_none() || settings.mode == stilra_image::Mode::Solid)
+            && let Some(manager) = solids
+            && view.present_solid(manager, settings.color, before_commit)
+        {
+            self.finish_transition(now, effect, duration, interval);
+            return Ok(());
+        }
         let slide = Slide {
             old: self.current.as_deref().filter(|pixels| !pixels.is_empty()),
             new: self.next.as_ref().unwrap(),
@@ -97,11 +113,7 @@ impl Screen {
 
                 (damage, self.transition.running())
             },
-            |surface| {
-                if measure {
-                    surface.frame(queue, crate::protocol::MeasureFrame);
-                }
-            },
+            before_commit,
         )?;
 
         if presented && !self.transition.running() {

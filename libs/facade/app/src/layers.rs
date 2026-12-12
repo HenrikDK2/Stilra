@@ -22,6 +22,7 @@ use wayland_protocols::wp::{
         wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
         wp_fractional_scale_v1::WpFractionalScaleV1,
     },
+    single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
     viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
 };
 
@@ -184,6 +185,7 @@ impl<V: OutputModel> LayerViews<V> {
                     &mut entry.model,
                     ViewFrame {
                         logical: entry.logical,
+                        has_viewport: self.scaling.is_fractional(),
                         layer,
                         target,
                         queue,
@@ -255,6 +257,7 @@ impl<V: OutputModel> LayerViews<V> {
 /// Repaint opportunity for a configured view. Held slots skip the paint closure.
 pub struct ViewFrame<'a, D, H> {
     logical: Size,
+    has_viewport: bool,
     layer: &'a LayerSurface,
     target: &'a mut BufferedSurface<H>,
     queue: &'a QueueHandle<D>,
@@ -319,7 +322,47 @@ where
         Ok(true)
     }
 
+    /// Present an opaque RGB fill using the layer's existing viewport. If
+    /// unavailable, return false so the caller can paint its usual SHM frame.
+    pub fn present_solid(
+        &mut self,
+        manager: &WpSinglePixelBufferManagerV1,
+        rgb: u32,
+        before_commit: impl FnOnce(&WlSurface),
+    ) -> bool
+    where
+        D: Dispatch<WlBuffer, ()>,
+    {
+        if !self.has_viewport || !self.target.ready() {
+            return false;
+        }
+        let Some(scale) = self.target.surface_scale_mut() else {
+            return false;
+        };
+        let surface = self.layer.surface();
+        let buffer = pixel_buffer(manager, rgb | 0xff00_0000, self.queue);
+        scale.place(surface, self.logical);
+        surface.attach(Some(&buffer), 0, 0);
+        surface.damage(0, 0, i32::MAX, i32::MAX);
+        before_commit(surface);
+        surface.commit();
+        buffer.destroy();
+        true
+    }
+
     pub fn free_memory(&mut self) {
         self.target.free_memory();
     }
+}
+
+pub(crate) fn pixel_buffer<D: Dispatch<WlBuffer, ()> + 'static>(
+    manager: &WpSinglePixelBufferManagerV1,
+    color: u32,
+    queue: &QueueHandle<D>,
+) -> WlBuffer {
+    let [alpha, red, green, blue] = color
+        .to_be_bytes()
+        .map(|value| u32::from(value) * 0x0101_0101);
+
+    manager.create_u32_rgba_buffer(red, green, blue, alpha, queue, ())
 }

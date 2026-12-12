@@ -157,10 +157,6 @@ impl SolidProtocols {
         });
         input.destroy();
 
-        let [alpha, red, green, blue] = color
-            .to_be_bytes()
-            .map(|value| u32::from(value) * 0x0101_0101);
-
         Some(SolidOverlay {
             content,
             pieces,
@@ -174,7 +170,7 @@ impl SolidProtocols {
             cache: self.cache.as_ref().map_or_else(Weak::new, Rc::downgrade),
             bytes: 0,
             blank: manager.create_u32_rgba_buffer(0, 0, 0, 0, queue, ()),
-            background: manager.create_u32_rgba_buffer(red, green, blue, alpha, queue, ()),
+            background: crate::layers::pixel_buffer(manager, color, queue),
             color,
             committed: None,
         })

@@ -20,6 +20,7 @@ use stilra_wlclient::{
     layer::{Anchor, Layer},
     monotonic_ns,
     wayland_client::QueueHandle,
+    wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
 };
 
 use stilra_sys::event::Signals;
@@ -59,6 +60,7 @@ struct Ready {
 struct State {
     compositor: Option<u32>,
     options: Options,
+    solids: Option<WpSinglePixelBufferManagerV1>,
     /// Request frame callbacks for flow measurements.
     measure: bool,
     screens: LayerViews<Screen>,
@@ -120,7 +122,7 @@ impl State {
                 let paint_due = screen.current.is_none() || now >= screen.deadline;
 
                 if screen.next.is_some() && paint_due {
-                    screen.paint(&mut view, queue, now, self.measure)?;
+                    screen.paint(&mut view, queue, now, self.measure, self.solids.as_ref())?;
                 }
 
                 let settings = screen.settings.as_ref().unwrap();
@@ -281,6 +283,7 @@ fn run(options: Options) -> Result<()> {
         compositor: globals.compositor_pid(),
         options,
         measure: stilra_sys::test_var!("WM_WALLPAPER_MEASURE").is_some(),
+        solids: globals.try_bind(&queue, 1),
         screens: LayerViews::bind(&globals, &queue)?,
         jobs,
     };
