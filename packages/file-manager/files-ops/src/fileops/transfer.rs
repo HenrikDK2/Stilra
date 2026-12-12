@@ -104,7 +104,8 @@ impl<'a> Transfer<'a> {
             existing,
             incoming: self.metadata.clone(),
             same_file,
-            replace_allowed: self.kind != Kind::Extract,
+            replace_allowed: self.kind != Kind::Extract
+                && !crate::devices::is_virtual_fs(self.destination),
             existing_preview: None,
             incoming_preview: None,
             other_conflicts: 0,
@@ -116,7 +117,7 @@ impl<'a> Transfer<'a> {
             Some(Answer::Skip) => Ok(Conflict::Skipped),
             Some(Answer::Keep) => self.keep_both(),
             Some(Answer::Merge) if folders && !same_file => Ok(Conflict::Merged),
-            Some(Answer::Replace) if !folders && !same_file && self.kind != Kind::Extract => {
+            Some(Answer::Replace) if !folders && !same_file && details.replace_allowed => {
                 self.replace()
             }
             _ => {

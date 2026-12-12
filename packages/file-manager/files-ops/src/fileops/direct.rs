@@ -64,27 +64,15 @@ pub(super) fn replace(
     destination: &Path,
     progress: &Progress,
 ) -> io::Result<Vec<Change>> {
-    // A native destination still has the normal, reversible Trash backup even
-    // when the source needs direct FUSE reads.
-    if !crate::devices::is_virtual_fs(destination) {
-        return replace_native(kind, source, destination, progress);
+    // Never destroy an existing item on a device that cannot keep a Trash backup.
+    if crate::devices::is_virtual_fs(destination) {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "Replace is not reversible on this device; keep both items instead",
+        ));
     }
 
-    let advance = |bytes| {
-        progress.bytes.fetch_add(bytes, Ordering::Relaxed);
-    };
-
-    match kind {
-        Kind::Copy => {
-            copy_tree(source, destination, true, &progress.cancel, &advance)?;
-            Ok(vec![Change::Copy(Copied::new(destination, destination)?)])
-        }
-        Kind::Move | Kind::Rename => {
-            move_path(source, destination, true, &progress.cancel, &advance)?;
-            Ok(vec![Change::Move(source.into(), destination.into())])
-        }
-        _ => unreachable!(),
-    }
+    replace_native(kind, source, destination, progress)
 }
 
 fn replace_native(

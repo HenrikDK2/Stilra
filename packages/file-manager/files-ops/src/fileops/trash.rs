@@ -17,31 +17,45 @@ pub(super) struct Stored {
     destination: PathBuf,
     record: PathBuf,
     contents: String,
+    direct: bool,
 }
 
 impl Stored {
     pub fn apply(&self, forward: bool) -> io::Result<()> {
-        use stilra_sys::rename::exclusive;
+        let cancel = AtomicBool::new(false);
 
         if forward {
             write_record(&self.record, &self.contents)?;
 
-            if let Err(error) = exclusive(&self.source, &self.destination) {
+            if let Err(error) = move_entry(&self.source, &self.destination, self.direct, &cancel) {
                 fs::remove_file(&self.record)?;
                 return Err(error);
             }
         } else {
-            exclusive(&self.destination, &self.source)?;
+            move_entry(&self.destination, &self.source, self.direct, &cancel)?;
 
             if let Err(error) = fs::remove_file(&self.record)
                 && error.kind() != io::ErrorKind::NotFound
             {
-                exclusive(&self.source, &self.destination)?;
+                move_entry(&self.source, &self.destination, self.direct, &cancel)?;
                 return Err(error);
             }
         }
 
         Ok(())
+    }
+}
+
+fn move_entry(
+    source: &Path,
+    destination: &Path,
+    direct: bool,
+    cancel: &AtomicBool,
+) -> io::Result<()> {
+    if direct {
+        super::direct::move_path(source, destination, false, cancel, &|_| {})
+    } else {
+        stilra_sys::rename::exclusive(source, destination)
     }
 }
 
@@ -73,7 +87,49 @@ fn put_with(
     }
 
     let uid = effective_uid()?;
-    let (root, original, home) = location(source, uid)?;
+    let location = location(source, uid)?;
+
+    put_at(source, cancel, uid, location, false)
+}
+
+/// Undoing a copy onto a device preserves the copied data in the local home Trash,
+/// even though the device cannot host its own Trash directory.
+pub(super) fn put_for_undo(source: &Path, cancel: &AtomicBool) -> io::Result<Stored> {
+    checkpoint(cancel)?;
+
+    if !crate::devices::is_virtual_fs(source) {
+        return put(source, cancel);
+    }
+
+    let data = stilra_os::xdg::data_home()
+        .ok_or_else(|| io::Error::other("Local Trash location unavailable"))?;
+
+    if !data.is_absolute() || !source.is_absolute() || crate::devices::is_virtual_fs(&data) {
+        return Err(io::Error::other("A local Trash is required to undo this copy"));
+    }
+
+    fs::create_dir_all(&data)?;
+    let root = data.join("Trash");
+    if crate::devices::is_virtual_fs(&root) {
+        return Err(io::Error::other("A local Trash is required to undo this copy"));
+    }
+
+    put_at(
+        source,
+        cancel,
+        effective_uid()?,
+        (root, source.to_owned(), true),
+        true,
+    )
+}
+
+fn put_at(
+    source: &Path,
+    cancel: &AtomicBool,
+    uid: u32,
+    (root, original, home): (PathBuf, PathBuf, bool),
+    direct: bool,
+) -> io::Result<Stored> {
     let files = root.join("files");
     let info = root.join("info");
 
@@ -118,16 +174,29 @@ fn put_with(
             Err(error) => return Err(error),
         }
 
-        match stilra_sys::rename::exclusive(source, &candidate) {
+        match move_entry(source, &candidate, direct, cancel) {
             Ok(()) => {
                 return Ok(Stored {
                     source: source.into(),
                     destination: candidate,
                     record,
                     contents,
+                    direct,
                 });
             }
             Err(error) => {
+                // A direct move can publish a complete backup before source removal
+                // fails. Keep its record so that no recovery data is discarded.
+                if direct
+                    && error.kind() != io::ErrorKind::AlreadyExists
+                    && candidate.symlink_metadata().is_ok()
+                {
+                    return Err(io::Error::other(format!(
+                        "{error}; recovery data kept at {}",
+                        candidate.display()
+                    )));
+                }
+
                 fs::remove_file(record)?;
 
                 if error.kind() != io::ErrorKind::AlreadyExists {
@@ -241,44 +310,4 @@ fn write_record(path: &Path, contents: &str) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn trash_unsupported_error_formats_and_downcasts() {
-        let error = io::Error::new(io::ErrorKind::Unsupported, TrashUnsupported);
-        assert_eq!(error.kind(), io::ErrorKind::Unsupported);
-        assert!(
-            error
-                .get_ref()
-                .is_some_and(|inner| inner.is::<TrashUnsupported>())
-        );
-        assert!(error.to_string().contains("delete permanently"));
-    }
-
-    #[test]
-    fn virtual_fs_path_is_rejected_before_exdev() {
-        let virtual_path = Path::new("/run/user/1000/gvfs/mtp:host=Phone/DCIM/photo.jpg");
-        let cancel = AtomicBool::new(false);
-        let error = put_with(virtual_path, &cancel, |path| path == virtual_path)
-            .err()
-            .expect("virtual path must fail");
-        assert_eq!(error.kind(), io::ErrorKind::Unsupported);
-        assert!(
-            error
-                .get_ref()
-                .is_some_and(|inner| inner.is::<TrashUnsupported>())
-        );
-    }
-
-    #[test]
-    fn cancelled_trash_does_not_probe_virtual_filesystem() {
-        let cancel = AtomicBool::new(true);
-        let error = put_with(Path::new("/unused"), &cancel, |_| {
-            panic!("cancelled Trash must not probe the filesystem")
-        })
-        .err()
-        .expect("cancelled Trash must fail");
-        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
-    }
-}
+mod tests;

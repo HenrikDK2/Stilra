@@ -89,7 +89,7 @@ impl Change {
 
 pub(crate) struct Copied {
     path: PathBuf,
-    identity: (u64, u64),
+    identity: Cell<(u64, u64)>,
     stored: RefCell<Option<trash::Stored>>,
 }
 
@@ -98,7 +98,7 @@ impl Copied {
         let metadata = staged.symlink_metadata()?;
         Ok(Self {
             path: path.into(),
-            identity: (metadata.dev(), metadata.ino()),
+            identity: Cell::new((metadata.dev(), metadata.ino())),
             stored: RefCell::default(),
         })
     }
@@ -108,15 +108,17 @@ impl Copied {
 
         if forward {
             stored.as_ref().expect("copy was undone").apply(false)?;
+            let metadata = self.path.symlink_metadata()?;
+            self.identity.set((metadata.dev(), metadata.ino()));
             *stored = None;
         } else {
             let metadata = self.path.symlink_metadata()?;
 
-            if (metadata.dev(), metadata.ino()) != self.identity {
+            if (metadata.dev(), metadata.ino()) != self.identity.get() {
                 return Err(io::Error::other("Copied item has been replaced"));
             }
 
-            *stored = Some(trash::put(&self.path, cancel)?);
+            *stored = Some(trash::put_for_undo(&self.path, cancel)?);
         }
 
         Ok(())
