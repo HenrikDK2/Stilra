@@ -82,7 +82,6 @@ fn paint_rects(
         stack.extend(scene.paint_stage(layer, split).map(|s| (layer, s)));
     }
 
-    let surfaces: Vec<&Surface> = stack.iter().map(|(_, s)| *s).collect();
     let mut visibility = super::occlusion::Visible::default();
     let (mut painted, mut dirty_px) = (0u64, 0u64);
 
@@ -92,12 +91,12 @@ fn paint_rects(
         }
 
         dirty_px += pixels(damage);
-        visibility.compute(state, &surfaces, damage);
+        visibility.compute(state, &stack, damage);
 
         // Start at the highest surface that supplies every damaged pixel.
         let first = visibility::top_cover(
             state,
-            scene.ordered(),
+            stack.iter().map(|(_, surface)| *surface),
             damage,
             state.render.effects_enabled,
             false,

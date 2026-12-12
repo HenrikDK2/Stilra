@@ -8,14 +8,13 @@ use wm_core::layout::Rect;
 /// `cached_blur` lets a surface whose blur cache fills `area` count as cover.
 pub(crate) fn top_cover<'a>(
     state: &State,
-    ordered: impl Iterator<Item = &'a Surface>,
+    mut ordered: impl DoubleEndedIterator<Item = &'a Surface>,
     area: Rect,
     effects: bool,
     cached_blur: bool,
 ) -> Option<u32> {
     ordered
-        .filter(|surface| covers(state, surface, area, effects, cached_blur))
-        .last()
+        .rfind(|surface| covers(state, surface, area, effects, cached_blur))
         .map(|surface| surface.id)
 }
 

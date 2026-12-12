@@ -21,14 +21,19 @@ pub(super) struct Visible {
 impl Visible {
     /// Splits `damage` for `stack`, bottom to top: each surface keeps the
     /// damage not covered by an opaque surface above it.
-    pub fn compute(&mut self, state: &State, stack: &[&Surface], damage: Rect) {
+    pub fn compute(&mut self, state: &State, stack: &[(i8, &Surface)], damage: Rect) {
         self.pieces.clear();
         self.spans.clear();
         self.spans.resize(stack.len(), 0..0);
         self.open.clear();
         self.open.push(damage);
 
-        for (index, surface) in stack.iter().enumerate().rev() {
+        for (index, (_, surface)) in stack.iter().enumerate().rev() {
+            // Lower surfaces already have empty spans.
+            if self.open.is_empty() {
+                break;
+            }
+
             let start = self.pieces.len();
             self.pieces.extend_from_slice(&self.open);
             self.spans[index] = start..self.pieces.len();
