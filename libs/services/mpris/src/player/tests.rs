@@ -263,3 +263,31 @@ fn players_bound_retained_metadata_without_redirecting_actions() {
     players.replace(&mut panel.bus, change(65, true)).unwrap();
     assert!(players.players.contains_key(&change(65, true).name));
 }
+
+#[test]
+fn bounded_titles_preserve_identity_across_reused_track_paths() {
+    use crate::Transport;
+    let prefix = "a".repeat(1024);
+    let first = format!("{prefix}a");
+    let other = format!("{prefix}b");
+    for (old, next) in [
+        (&first, &prefix),
+        (&prefix, &first),
+        (&first, &other),
+        (&first, &first),
+    ] {
+        let mut player = recording();
+        player.playback = Playback::Paused;
+        player.update(&Value::dict_sv([metadata(old, 120_000_000)]), None);
+        player.seek(60_000_000);
+        let pending = Transport::SetPosition(player.seek_target().unwrap(), 10);
+        let changed = player.update(&Value::dict_sv([metadata(next, 120_000_000)]), None);
+        assert_eq!(changed, old != next);
+        assert_eq!(player.title, prefix);
+        assert_eq!(
+            player.current_position_us(),
+            if changed { 0 } else { 60_000_000 }
+        );
+        assert_eq!(player.command(pending).is_some(), !changed);
+    }
+}

@@ -1,4 +1,8 @@
-use std::time::Instant;
+use std::{
+    hash::{BuildHasher, RandomState},
+    sync::LazyLock,
+    time::Instant,
+};
 use stilra_dbus::{Type, Value};
 
 const MICROS_PER_SECOND: f64 = 1_000_000.0;
@@ -104,7 +108,7 @@ pub use controls::TrackId;
 /// One MPRIS player. Position is anchored to the last property or seek event.
 ///
 /// ```
-/// use std::time::Instant;
+/// use std::{hash::{BuildHasher, RandomState}, sync::LazyLock, time::Instant};
 /// use stilra_mpris::Player;
 ///
 /// fn track_label(player: &Player) -> String {
@@ -133,6 +137,7 @@ pub struct Player {
     /// Track id; a change resets the position.
     track: Option<String>,
     track_id: TrackId,
+    oversized_title: Option<(usize, u64)>,
     capabilities: Capabilities,
 }
 
@@ -151,6 +156,7 @@ impl Player {
             position: 0,
             anchor: Instant::now(),
             track: None,
+            oversized_title: None,
             track_id: TrackId::new(),
             capabilities: Capabilities::default(),
             ready: false,
@@ -245,9 +251,16 @@ impl Player {
         let fields = TrackFields::read_fields(|key| metadata.get(key));
         let title = fields.title.unwrap_or_default();
 
-        // Browsers can reuse one object path across videos.
-        let changed = self.title != title || self.track.as_deref() != fields.track;
-        // Compare the full identity above even when only a prefix is displayed.
+        // Browsers can reuse one object path across videos. Keep a keyed
+        // fingerprint of titles that do not fit in the displayed label.
+        let oversized = (title.len() > TITLE_BYTES).then(|| {
+            static KEY: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+            (title.len(), KEY.hash_one(title))
+        });
+        let changed = self.track.as_deref() != fields.track
+            || self.oversized_title != oversized
+            || (oversized.is_none() && self.title != title);
+        self.oversized_title = oversized;
         copy_label(&mut self.title, title, TITLE_BYTES);
 
         let artists = fields
