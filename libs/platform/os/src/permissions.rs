@@ -2,11 +2,19 @@
 
 use std::{
     ffi::OsStr,
-    fs, io,
-    os::unix::fs::MetadataExt,
+    fs::{self, File, OpenOptions},
+    io,
+    os::{
+        fd::AsRawFd,
+        unix::fs::{MetadataExt, OpenOptionsExt},
+    },
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
 };
+
+const O_NOFOLLOW: i32 = 0o400000;
+const O_DIRECTORY: i32 = 0o200000;
+const O_PATH: i32 = 0o10000000;
 
 /// Apply changes to the given mode bits. Recursive changes visit children
 /// before changing directory access. Symbolic links are skipped.
@@ -122,32 +130,55 @@ fn find_tool(name: &str) -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::other(format!("Could not find {name}")))
 }
 
-/// Helper path in its canonical directory whose every ancestor is root-owned
-/// and not group/world-writable. The final name stays unresolved because
-/// multicall binaries (coreutils) dispatch on it. A sticky root-owned
-/// directory (the Nix store) passes because other users cannot replace its
-/// root-owned entries.
-fn verified_tool(tool: &Path) -> io::Result<PathBuf> {
-    let name = tool
-        .file_name()
-        .ok_or_else(|| io::Error::other("Could not verify the system helper"))?;
-    let tool = tool
-        .parent()
-        .ok_or_else(|| io::Error::other("Could not verify the system helper"))?
-        .canonicalize()?
-        .join(name);
+fn is_trusted_mode(uid: u32, mode: u32) -> bool {
+    uid == 0 && mode & 0o022 == 0
+}
 
-    if tool.ancestors().all(|path| {
-        fs::metadata(path).is_ok_and(|item| {
-            item.uid() == 0 && (item.mode() & 0o022 == 0 || item.mode() & 0o1000 != 0)
-        })
-    }) {
-        Ok(tool)
-    } else {
-        Err(io::Error::other(
-            "Could not verify the system ownership helper",
-        ))
+fn is_trusted_entry(item: &fs::Metadata) -> bool {
+    is_trusted_mode(item.uid(), item.mode())
+}
+
+fn trusted_dir_chain(dir: &Path) -> bool {
+    dir.ancestors()
+        .all(|path| fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && is_trusted_entry(&m)))
+}
+
+/// Helper path in its canonical directory whose every ancestor is root-owned
+/// and not group/world-writable (sticky bit does not exempt writable dirs).
+/// The final name stays unresolved because multicall binaries (coreutils)
+/// dispatch on it, while any symlink target and its ancestors are verified.
+fn verified_tool(tool: &Path) -> io::Result<PathBuf> {
+    let refuse = || io::Error::other("Could not verify the system helper");
+    let name = tool.file_name().ok_or_else(refuse)?;
+    let parent = tool.parent().ok_or_else(refuse)?.canonicalize()?;
+
+    if !trusted_dir_chain(&parent) {
+        return Err(refuse());
     }
+
+    let resolved = parent.join(name);
+    let link_meta = fs::symlink_metadata(&resolved).map_err(|_| refuse())?;
+
+    if link_meta.uid() != 0 {
+        return Err(refuse());
+    }
+
+    if link_meta.is_symlink() {
+        let target = resolved.canonicalize().map_err(|_| refuse())?;
+        let target_meta = fs::symlink_metadata(&target).map_err(|_| refuse())?;
+        let target_parent = target.parent().ok_or_else(refuse)?;
+
+        if !target_meta.is_file()
+            || !is_trusted_entry(&target_meta)
+            || !trusted_dir_chain(target_parent)
+        {
+            return Err(refuse());
+        }
+    } else if !link_meta.is_file() || !is_trusted_entry(&link_meta) {
+        return Err(refuse());
+    }
+
+    Ok(resolved)
 }
 
 /// What a path looked like when a local delete failed.
@@ -162,18 +193,23 @@ impl Seen {
     pub fn of(path: &Path) -> io::Result<Self> {
         let item = fs::symlink_metadata(path)?;
 
-        Ok(Self {
+        Ok(Self::from_metadata(&item))
+    }
+
+    fn from_metadata(item: &fs::Metadata) -> Self {
+        Self {
             kind: item.mode() & 0o170000,
             dev: item.dev(),
             ino: item.ino(),
-        })
+        }
     }
 }
 
 /// Permanently remove the named paths as root through the system polkit
 /// agent: `pkexec <rm> -rf --one-file-system -- <paths>`. Each path is
-/// checked again against what the failed local attempt saw. Exit 126
-/// (authentication dismissed) is `ErrorKind::Interrupted`.
+/// verified via non-symlink dirfd traversal and requires every ancestor to be
+/// root-owned and non-group/world-writable so non-root processes cannot swap
+/// symlinks during polkit authentication. Exit 126 is `ErrorKind::Interrupted`.
 pub fn remove_elevated(items: &[(PathBuf, Seen)]) -> io::Result<()> {
     remove_through(OsStr::new("pkexec"), items)
 }
@@ -190,10 +226,15 @@ fn remove_through(pkexec: &OsStr, items: &[(PathBuf, Seen)]) -> io::Result<()> {
     }
 
     let rm = verified_tool(&find_tool("rm")?)?;
+
+    invoke_remove(pkexec, &rm, &targets)
+}
+
+fn invoke_remove(pkexec: &OsStr, rm: &Path, targets: &[PathBuf]) -> io::Result<()> {
     let elevated = Command::new(pkexec)
         .arg(rm)
         .args(["-rf", "--one-file-system", "--"])
-        .args(&targets)
+        .args(targets)
         .stdin(Stdio::null())
         .output()?;
 
@@ -215,102 +256,74 @@ fn remove_through(pkexec: &OsStr, items: &[(PathBuf, Seen)]) -> io::Result<()> {
     }
 }
 
-/// Re-check one path and return its parent-canonical form. Refuses `/`,
-/// mount points and entries that changed since the error.
+fn open_path(path: &Path, flags: i32) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(O_PATH | O_NOFOLLOW | flags)
+        .open(path)
+}
+
+fn proc_fd_child(dir: &File, name: &OsStr) -> PathBuf {
+    PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd())).join(name)
+}
+
+/// Re-check one path by walking its ancestor chain via `O_PATH | O_DIRECTORY | O_NOFOLLOW`.
+/// Refuses `/`, symlinks in ancestors, mount points, changed entries, and any
+/// ancestor that is non-root-owned or group/world-writable.
 fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
     let refuse = |why: &str| io::Error::other(format!("{}: {why}", path.display()));
     let unnamed = || refuse("Not a removable path");
-    let name = path
-        .file_name()
-        .filter(|_| path.components().all(|part| part != Component::ParentDir))
-        .ok_or_else(unnamed)?;
-    let path = path
-        .parent()
-        .ok_or_else(unnamed)?
-        .canonicalize()?
-        .join(name);
-    let now = Seen::of(&path)?;
+    let untrusted = "Refusing elevated delete under mutable or non-root ancestor";
+
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|part| matches!(part, Component::ParentDir | Component::CurDir))
+    {
+        return Err(unnamed());
+    }
+
+    let name = path.file_name().ok_or_else(unnamed)?;
+    let parent = path.parent().ok_or_else(unnamed)?;
+
+    let mut dir = open_path(Path::new("/"), O_DIRECTORY)?;
+    let root_meta = dir.metadata()?;
+
+    if !root_meta.is_dir() || !is_trusted_entry(&root_meta) {
+        return Err(refuse(untrusted));
+    }
+
+    let mut locked_parent = PathBuf::from("/");
+
+    for component in parent.components() {
+        let Component::Normal(part) = component else {
+            continue;
+        };
+
+        dir = open_path(&proc_fd_child(&dir, part), O_DIRECTORY)?;
+        let meta = dir.metadata()?;
+
+        if !meta.is_dir() || !is_trusted_entry(&meta) {
+            return Err(refuse(untrusted));
+        }
+
+        locked_parent.push(part);
+    }
+
+    let target = open_path(&proc_fd_child(&dir, name), 0)?;
+    let target_meta = target.metadata()?;
+    let now = Seen::from_metadata(&target_meta);
 
     if now != seen {
         return Err(refuse("Changed since the error"));
     }
 
-    let parent = path.parent().ok_or_else(unnamed)?;
-
-    if fs::metadata(parent)?.dev() != now.dev {
+    if dir.metadata()?.dev() != now.dev {
         return Err(refuse("Mount points are not removed"));
     }
 
-    Ok(path)
+    Ok(locked_parent.join(name))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::os::unix::fs::PermissionsExt;
-
-    fn fixture(code: i32) -> (PathBuf, PathBuf, PathBuf, Vec<(PathBuf, Seen)>) {
-        let dir = PathBuf::from(format!(
-            "/tmp/remove-elevated-{}-{code}-{}",
-            std::process::id(),
-            crate::random::hex(4).unwrap()
-        ));
-        fs::create_dir_all(dir.join("tree/inner")).unwrap();
-        fs::write(dir.join("tree/inner/file"), b"x").unwrap();
-        fs::write(dir.join("-dash"), b"x").unwrap();
-        let log = dir.join("log");
-        let pkexec = dir.join("pkexec");
-        let body = format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n\
-             if [ {code} = 0 ]; then exec \"$@\"; fi\nexit {code}\n",
-            log.display()
-        );
-        fs::write(&pkexec, body).unwrap();
-        fs::set_permissions(&pkexec, fs::Permissions::from_mode(0o755)).unwrap();
-        let items = ["tree", "-dash"]
-            .map(|name| {
-                let path = dir.join(name);
-                let seen = Seen::of(&path).unwrap();
-                (path, seen)
-            })
-            .to_vec();
-
-        (dir, pkexec, log, items)
-    }
-
-    #[test]
-    fn dismissed_authentication_is_a_cancel() {
-        let (dir, pkexec, _, items) = fixture(126);
-        let error = remove_through(pkexec.as_os_str(), &items).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
-        assert!(dir.join("tree").exists());
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn failed_authentication_is_an_error() {
-        let (dir, pkexec, _, items) = fixture(127);
-        let error = remove_through(pkexec.as_os_str(), &items).unwrap_err();
-        assert_ne!(error.kind(), io::ErrorKind::Interrupted);
-        assert!(dir.join("tree").exists());
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn changed_or_unsafe_paths_never_reach_pkexec() {
-        let (dir, pkexec, log, items) = fixture(0);
-        fs::remove_dir_all(dir.join("tree")).unwrap();
-        fs::write(dir.join("tree"), b"now a file").unwrap();
-        let error = remove_through(pkexec.as_os_str(), &items).unwrap_err();
-        assert!(error.to_string().contains("Changed"), "{error}");
-
-        for path in ["/", "/proc"] {
-            let path = PathBuf::from(path);
-            let seen = Seen::of(&path).unwrap();
-            assert!(remove_through(pkexec.as_os_str(), &[(path, seen)]).is_err());
-        }
-
-        assert!(!log.exists());
-        fs::remove_dir_all(dir).unwrap();
-    }
-}
+mod tests;
