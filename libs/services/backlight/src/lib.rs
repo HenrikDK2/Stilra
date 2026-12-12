@@ -150,8 +150,41 @@ impl Backlight {
     pub fn step(&mut self, percent: i16, minimum_raw: u32) -> u32 {
         let target = i64::from(self.percent()) + i64::from(percent);
         let level = (target.clamp(0, 100) * i64::from(self.maximum) / 100) as u32;
+        // On coarse displays one raw level can exceed the requested step.
+        // Never let rounding leave a key press stuck between the limits.
+        let level = match percent {
+            1.. => level.max(self.current.saturating_add(1)),
+            ..0 => level.min(self.current.saturating_sub(1)),
+            0 => self.current,
+        };
         self.current = level.max(minimum_raw).min(self.maximum);
 
         self.current
     }
+}
+
+#[test]
+fn five_percent_keys_reach_both_limits_on_coarse_backlights() {
+    let root = std::env::temp_dir().join(format!("backlight-steps-{}", std::process::id()));
+    let device = root.join("panel");
+    fs::create_dir(&root).unwrap();
+    fs::create_dir(&device).unwrap();
+    fs::write(device.join("brightness"), "1\n").unwrap();
+
+    for maximum in [7, 10, 15, 20] {
+        fs::write(device.join("max_brightness"), maximum.to_string()).unwrap();
+        let mut light = Backlight::builder()
+            .requested_level()
+            .discover(&root)
+            .unwrap();
+        for level in 2..=maximum {
+            assert_eq!(light.step(5, 1), level);
+        }
+        assert_eq!(light.step(5, 1), maximum);
+        for level in (1..maximum).rev() {
+            assert_eq!(light.step(-5, 1), level);
+        }
+        assert_eq!(light.step(-5, 1), 1);
+    }
+    fs::remove_dir_all(root).unwrap();
 }
