@@ -301,6 +301,7 @@ impl State {
             .map(|r| r.center());
         let (x, y) = centers.next().unwrap_or_default();
         let (u, v) = centers.find(|&center| center != (x, y)).unwrap_or_default();
-        eprintln!("rail-frame {active} {dashboard} {tile} {x} {y} {u} {v}");
+        let windows = self.desktop.window_count();
+        eprintln!("rail-frame {active} {dashboard} {tile} {x} {y} {u} {v} {windows}");
     }
 }

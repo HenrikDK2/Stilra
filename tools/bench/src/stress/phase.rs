@@ -37,7 +37,7 @@ pub(super) fn measure(
     })
 }
 
-fn ms(values: &[f64], fraction: f64) -> String {
+pub(super) fn ms(values: &[f64], fraction: f64) -> String {
     if values.is_empty() {
         return "-".into();
     }
@@ -100,13 +100,16 @@ impl Phase {
         let mut handlers = 0;
         let mut commits = 0;
         let mut input = 0;
-        for event in events {
-            let Some(us) = event.get("ts").as_f64() else {
-                continue;
-            };
-            if !self.window.contains(&((us * 1000.0).round() as i64)) {
-                continue;
-            }
+        // The profiler exports samples in monotonic order. Walk each phase once.
+        let index = |at| {
+            events.partition_point(|event| {
+                event
+                    .get("ts")
+                    .as_f64()
+                    .is_some_and(|us| ((us * 1000.0).round() as i64) < at)
+            })
+        };
+        for event in &events[index(self.window.start)..index(self.window.end)] {
             match event.get("name").as_str() {
                 Some("event-handler") => handlers += 1,
                 Some("client-commit") => commits += 1,
@@ -128,27 +131,35 @@ fn coverage(folder: &Path) -> Result<()> {
     }
 }
 
-fn shell_summary(rows: &mut Vec<String>, phases: &[Phase], events: &[Json]) {
-    if let Some(dashboard) = phases.iter().find(|p| p.name == "Dashboard") {
-        rows.push(
-            "\nInteractive run with panel and animations enabled. Compare only with matching runs."
-                .into(),
-        );
-        let restored = super::evidence::focus_restored(&dashboard.window, events);
-        rows.push(format!(
-            "Dashboard opened and dismissed. Focus restoration: {restored}."
-        ));
-        rows.push(if phases.iter().any(|p| p.name == "Super+W") {
-            "Super+W cycled occupied workspaces and released Super.".into()
-        } else {
-            "Super+W skipped (fewer than two workspaces requested or populated).".into()
-        });
-        rows.push(if phases.iter().any(|p| p.name == "app preview") {
-            "Dock preview opened and a live image was hovered.".into()
-        } else {
-            "Dock preview skipped (no visible running tile).".into()
-        });
+fn trials(rows: &mut Vec<String>, phases: &[Phase], events: &[Json]) {
+    // Keep late focus events, but don't scan the entire multi-window trace
+    // for every injected pointer or keyboard event.
+    let input: Vec<_> = events
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.get("name").as_str(),
+                Some("pointer-motion" | "key-dispatch" | "focus-change")
+            )
+        })
+        .cloned()
+        .collect();
+    if !events.is_empty() {
+        rows.extend([
+            "\nSend to WM focus change. Cursor trials require motion and focus within the same roundtrip. Late means after the next input. Reversals require the same two nonempty surfaces.\n".into(),
+            "| trial | sent | dispatched | changed | reversals | late | p50 ms | p99 ms | coverage |".into(),
+            "|---|---:|---:|---:|---:|---:|---:|---:|---|".into(),
+        ]);
+        for name in ["cursor A/B", "focus A/B", "workspace"] {
+            if let Some(phase) = phases.iter().find(|p| p.name == name) {
+                rows.push(phase.switches(&input));
+            } else {
+                rows.push(format!("| {name} | - | - | - | - | - | - | - | skipped |"));
+            }
+        }
     }
+
+    super::shell::summary(rows, phases, &input);
 }
 
 fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> Vec<String> {
@@ -160,42 +171,31 @@ fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> Vec<String> 
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|".into(),
     ];
     rows.extend(phases.iter().map(Phase::row));
-    if let Err(error) = coverage(folder) {
+    let coverage = coverage(folder);
+    if let Err(error) = &coverage {
         rows.push(format!(
             "WARNING: incomplete coverage ({error}). Counts are observations only."
         ));
     }
-    if !events.is_empty() {
-        rows.extend([
-            "\nSend to WM focus change. Cursor trials require motion and focus within the same roundtrip. Late means after the next input. Reversals require the same two nonempty surfaces.\n".into(),
-            "| trial | sent | dispatched | changed | reversals | late | p50 ms | p99 ms | coverage |".into(),
-            "|---|---:|---:|---:|---:|---:|---:|---:|---|".into(),
-        ]);
-        for name in ["cursor A/B", "focus A/B", "workspace"] {
-            if let Some(phase) = phases.iter().find(|p| p.name == name) {
-                rows.push(phase.switches(events));
-            } else {
-                rows.push(format!("| {name} | - | - | - | - | - | - | - | skipped |"));
-            }
-        }
-    }
-
-    shell_summary(&mut rows, phases, events);
+    trials(&mut rows, phases, events);
     let log = fs::read_to_string(folder.join("frames.jsonl"))
         .map_err(|e| e.to_string())
         .and_then(|text| frames(&text));
+    let mut complete = coverage.is_ok() && !events.is_empty() && log.is_ok();
     if let Ok(log) = &log {
         let expected = events
             .iter()
             .filter(|e| e.get("name").as_str() == Some("output-frame"))
             .count();
         if !events.is_empty() && log.len() != expected {
+            complete = false;
             rows.push(format!(
                 "\nWARNING: frame coverage mismatch ({} rows, {expected} output-frame events).",
                 log.len()
             ));
         }
     }
+    super::animation::summary(&mut rows, phases, events, complete);
     if let Err(error) = &log {
         rows.push(format!(
             "Frame evidence unavailable (frames.jsonl: {error})"
@@ -259,6 +259,7 @@ pub(super) fn report(
     out: &Path,
     phases: &[Phase],
     unconfirmed: usize,
+    missing: usize,
 ) -> Result<()> {
     let kept = stress_spans::keep(folder, out)?;
     let trace = stress_spans::trace(&kept);
@@ -270,6 +271,11 @@ pub(super) fn report(
         Err(_) => &[],
     };
     let mut rows = diagnostics(&kept, phases, events);
+    if missing > 0 {
+        rows.push(format!(
+            "WARNING: {missing} planned windows unconfirmed by the panel at startup."
+        ));
+    }
     if unconfirmed > 0 {
         rows.push(format!("\nWARNING: {unconfirmed} fillers had no keyboard enter before the workspace boundary. Placement unconfirmed."));
     }
@@ -284,7 +290,7 @@ pub(super) fn report(
             println!("{row}");
         }
     }
-    // The just recipe tails the last 64 lines. Keep phase diagnostics together at the end.
+    // The just recipe tails the last 80 lines. Keep phase diagnostics together at the end.
     stress_spans::glance(&kept);
     let path = kept.join("stress.md");
     let text = rows.join("\n") + "\n";

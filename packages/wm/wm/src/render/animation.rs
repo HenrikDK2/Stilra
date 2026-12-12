@@ -119,8 +119,7 @@ impl Animations {
         self.settings.enabled &= !self.test_off;
     }
 
-    /// Running window animations as `(window id, kind)`: test builds only.
-    #[cfg(feature = "testing")]
+    /// Running window animations as `(window id, kind)` for headless diagnostics.
     pub(crate) fn running_tracks(&self) -> impl Iterator<Item = (u32, &'static str)> + '_ {
         self.tracks.iter().map(|track| (track.id, track.kind))
     }

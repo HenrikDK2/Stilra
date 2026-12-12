@@ -1,0 +1,159 @@
+//! Interactive sequences. Keep every motion and probe when changing the pacing.
+use super::{Input, Phase, Result, measure};
+use std::time::Duration;
+
+const BURSTS: usize = 6;
+const STEP_MS: u64 = 70;
+const RECOVERY_MS: u64 = 750;
+const REVERSALS: [&str; 4] = [
+    "Super+Tab",
+    "Super+Shift+Tab",
+    "Super+Shift+Right",
+    "Super+Shift+Left",
+];
+
+pub(super) fn animations(
+    pid: u32,
+    input: &mut Input,
+    rounds: usize,
+    phases: &mut Vec<Phase>,
+) -> Result<()> {
+    phases.push(measure("animations", pid, input, |input| {
+        // Return from the overview to the first, most populated workspace.
+        // Reversing before the default 180 ms retile ends retargets moving tiles.
+        input.tap("Super+1", STEP_MS)?;
+        input.tap("Super+Left", STEP_MS)?;
+        for _ in 0..rounds {
+            for _ in 0..BURSTS {
+                for key in REVERSALS {
+                    input.tap(key, STEP_MS)?;
+                }
+            }
+        }
+        Ok(())
+    })?);
+    phases.push(measure("animation recovery", pid, input, |_| {
+        std::thread::sleep(Duration::from_millis(RECOVERY_MS));
+        Ok(())
+    })?);
+    Ok(())
+}
+
+/// Keep the default 1.6s focus hold and 150ms indicator fade in the
+/// measured settle phase. Spawn-only runs have no animated focus trial.
+pub(super) fn no_input(rounds: usize) -> [(&'static str, u64); 2] {
+    let settle = if rounds == 0 { 750 } else { 2000 };
+    [("settle", settle), ("idle", 2000)]
+}
+
+enum Action {
+    Key(String, u64),
+    Point(i32, i32, u64),
+    Drag(i32, i32),
+}
+
+/// One workspace's share of a round. Probe every key and keep the 8x3 sweep.
+fn sequence((w, h): (i32, i32), workspace: usize, workspaces: usize, round: usize) -> Vec<Action> {
+    use Action::*;
+    let mut steps = vec![Key(format!("Super+{workspace}"), 80)];
+    for row in 0..3 {
+        for column in 0..8 {
+            let x = w * (2 * column + 1) / 16;
+            let y = h * (2 * row + 1) / 6;
+            steps.push(Point(x, y, 16));
+        }
+    }
+    for step in 0..4 {
+        let left = (step + round).is_multiple_of(2);
+        let side = if left { "Left" } else { "Right" };
+        steps.push(Key(format!("Super+Shift+{side}"), 45));
+        steps.push(Point(if left { w / 3 } else { w * 2 / 3 }, h / 2, 0));
+    }
+    let target = workspace % workspaces + 1;
+    steps.extend([
+        Key(format!("Super+Shift+{target}"), 80),
+        Key("Super+Tab".into(), 100),
+        Key("Super+Shift+Tab".into(), 100),
+        Key("Super+F".into(), 100),
+        Key("Super+F".into(), 100),
+        Key("Super+T".into(), 90),
+        Drag(w / 3, h / 3),
+        Drag(w * 2 / 3, h / 2),
+        Key("Super+T".into(), 90),
+        Point(w / 2, h / 4, 0),
+        Point(w / 2, h * 3 / 4, 0),
+    ]);
+    steps
+}
+
+pub(super) fn actions(
+    pid: u32,
+    input: &mut Input,
+    workspaces: usize,
+    rounds: usize,
+) -> Result<Phase> {
+    measure("actions", pid, input, |input| {
+        for round in 0..rounds {
+            for workspace in 1..=workspaces {
+                play(input, workspace, workspaces, round)?;
+            }
+        }
+        Ok(())
+    })
+}
+
+fn play(input: &mut Input, workspace: usize, workspaces: usize, round: usize) -> Result<()> {
+    for step in sequence(input.size, workspace, workspaces, round) {
+        match step {
+            Action::Key(combo, ms) => input.key(&combo, ms)?,
+            Action::Point(x, y, ms) => {
+                input.point(x, y)?;
+                if ms > 0 {
+                    std::thread::sleep(Duration::from_millis(ms));
+                }
+            }
+            Action::Drag(x, y) => input.drag(x, y)?,
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn default_mixed_actions_and_rapid_reversals_fit_eighteen_seconds_of_pacing() {
+    // Leave the rest of the minute for launch, input roundtrips, shell checks,
+    // trials, idle and reporting. Never truncate a slow run to meet that target.
+    let options = super::parse(&[".".into()]).unwrap();
+    let [(_, settle), (_, idle)] = no_input(options.rounds);
+    assert!(
+        settle > 1600 + 150,
+        "idle includes the focus indicator fade"
+    );
+    assert_eq!(idle, 2000);
+    assert_eq!(no_input(0), [("settle", 750), ("idle", 2000)]);
+    let mut keys = 0;
+    let mut probes = 0;
+    let mut drags = 0;
+    let mut ms = 0;
+    for round in 0..options.rounds {
+        for workspace in 1..=options.workspaces {
+            for step in sequence((5120, 1440), workspace, options.workspaces, round) {
+                match step {
+                    Action::Key(_, delay) => {
+                        keys += 1;
+                        ms += delay;
+                    }
+                    Action::Point(_, _, delay) => {
+                        probes += 1;
+                        ms += delay;
+                    }
+                    Action::Drag(..) => drags += 1,
+                }
+            }
+        }
+    }
+    assert_eq!((keys, probes, drags), (120, 300, 20));
+    let reversals = options.rounds * BURSTS * REVERSALS.len();
+    assert!(reversals >= 48);
+    ms += (2 + reversals as u64) * STEP_MS + RECOVERY_MS;
+    assert!(ms <= 18_000, "{ms} ms scheduled");
+}

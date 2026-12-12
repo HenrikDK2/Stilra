@@ -13,6 +13,7 @@ pub struct Collector {
     /// Capture folder printed by `start`.
     pub folder: PathBuf,
     stopped: bool,
+    stop_args: &'static [&'static str],
 }
 
 impl Collector {
@@ -51,6 +52,7 @@ impl Collector {
             env,
             folder: PathBuf::new(),
             stopped: false,
+            stop_args: &["stop"],
         };
 
         let verb: &[&str] = if perf {
@@ -75,10 +77,17 @@ impl Collector {
         Ok(collector)
     }
 
+    /// Keep the full profile folder without creating an upload archive in the
+    /// temporary session home. This applies to early-error cleanup as well.
+    pub fn without_archive(mut self) -> Self {
+        self.stop_args = &["stop", "--no-zip"];
+        self
+    }
+
     pub fn stop(&mut self) -> Result<()> {
         self.stopped = true;
         let status = self
-            .run(&["stop"])
+            .run(self.stop_args)
             .stdout(Stdio::null())
             .status()
             .map_err(|e| e.to_string())?;
@@ -94,7 +103,7 @@ impl Drop for Collector {
     fn drop(&mut self) {
         if !self.stopped {
             let _ = self
-                .run(&["stop"])
+                .run(self.stop_args)
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .status();

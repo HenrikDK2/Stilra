@@ -81,7 +81,7 @@ fn kept_report_distinguishes_missing_evidence_from_zero_latency() {
         lags: vec![],
         sent: vec![2_000_000],
     };
-    super::report(&folder, &out, &[phase], 1).unwrap();
+    super::report(&folder, &out, &[phase], 1, 0).unwrap();
     let report = fs::read_to_string(out.join("capture/stress.md")).unwrap();
     assert!(report.contains("2 overwritten trace entries"));
     assert!(report.contains("Placement unconfirmed"));
@@ -136,7 +136,7 @@ fn pointer_roundtrip_alone_or_a_late_focus_does_not_prove_a_switch() {
         lags: vec![0.2; 3],
         sent: vec![1_000_000, 2_000_000, 3_000_000],
     };
-    super::report(&folder, &out, &[phase], 0).unwrap();
+    super::report(&folder, &out, &[phase], 0, 0).unwrap();
     let report = fs::read_to_string(out.join("capture/stress.md")).unwrap();
     assert!(
         report.contains("| cursor A/B | 3 | 3 | 1 | 0/2 | 0 | 0.15 | 0.15 | incomplete focus |")
@@ -165,4 +165,86 @@ fn dashboard_dismissal_must_restore_the_openers_surface_in_the_same_phase() {
         focus_restored(&(1_000_000..3_000_000), &broken),
         "incomplete"
     );
+}
+
+#[test]
+fn animation_requires_overlapping_completed_retiles_and_no_motion_after_recovery() {
+    use crate::fixture_io::Scratch;
+    use std::fs;
+
+    let scratch = Scratch::new("stress-animation").unwrap();
+    let folder = scratch.path().join("capture");
+    fs::create_dir(&folder).unwrap();
+    fs::write(
+        folder.join("profiler.json"),
+        r#"{"trace_rings":{"overwritten":0}}"#,
+    )
+    .unwrap();
+    let phase = |name, window, sent| super::Phase {
+        name,
+        window,
+        cpu_ns: None,
+        pss_kib: None,
+        lags: vec![],
+        sent,
+    };
+    let phases = [
+        phase(
+            "animations",
+            0..500_000_000,
+            vec![0, 100_000_000, 200_000_000, 300_000_000],
+        ),
+        phase("animation recovery", 500_000_000..800_000_000, vec![]),
+        phase("idle", 800_000_000..1_000_000_000, vec![]),
+    ];
+    let run = |tiles, idle, missing| {
+        let mut events = Vec::new();
+        let mut frames = String::new();
+        for (seq, us) in [10_000, 110_000, 210_000, 310_000, 510_000, 810_000]
+            .into_iter()
+            .enumerate()
+        {
+            let count = if seq < 4 {
+                tiles
+            } else if seq == 5 {
+                idle
+            } else {
+                0
+            };
+            let active = usize::from(count > 0);
+            if missing != "idle" || seq != 5 {
+                events.push(format!(r#"{{"name":"headless-motion","ph":"i","ts":{us},"args":{{"arg0":{seq},"arg1":{count},"arg2":{active}}}}}"#));
+            }
+            if missing == "completions" && seq != 0 {
+                continue;
+            }
+            let at = us + 100;
+            events.push(format!(
+                r#"{{"name":"headless-composited","ph":"i","ts":{at},"args":{{"arg0":{seq}}}}}"#
+            ));
+            events.push(format!(r#"{{"name":"output-frame","ph":"i","ts":{at}}}"#));
+            frames.push_str(&format!("{{\"frame_ns\":{at}000,\"miss_reason\":null}}\n"));
+        }
+        fs::write(folder.join("frames.jsonl"), frames).unwrap();
+        fs::write(
+            folder.join("wm.trace.json"),
+            format!("[{}]", events.join(",")),
+        )
+        .unwrap();
+        let out = scratch.path().join(format!("out-{tiles}-{idle}-{missing}"));
+        super::report(&folder, &out, &phases, 0, 0).unwrap();
+        fs::read_to_string(out.join("capture/stress.md")).unwrap()
+    };
+    let healthy = run(3, 0, "none");
+    assert!(healthy.contains("Animation coverage confirmed"));
+    assert!(healthy.contains("| animations | 4 | 4 | 4 | 3 | 100.00 | 100.00 |"));
+    for report in [
+        run(0, 0, "none"),
+        run(1, 0, "none"),
+        run(3, 2, "none"),
+        run(3, 0, "completions"),
+        run(3, 0, "idle"),
+    ] {
+        assert!(report.contains("Animation coverage incomplete"));
+    }
 }

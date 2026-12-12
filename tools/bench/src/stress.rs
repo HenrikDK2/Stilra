@@ -2,16 +2,19 @@
 //! compositor. One private headless wm at the owner's output (5120x1440, scale 1.15, animations
 //! on) gets ~100 windows over several workspaces: Firefox, Files, foot and `wm-bench` fillers
 //! with scale-2 buffers (see `stress_load`). Exercise cursor-only focus bursts, Super+W,
-//! Dashboard and dock previews, then sweep, reorder, send, toggle and drag windows.
+//! Dashboard and dock previews. Reverse layout animations under load, then sweep,
+//! reorder, send, toggle and drag windows.
 //!
 //! Probe the mixed actions with timed pointer roundtrips. Dedicated keyboard trials and
 //! no-input intervals avoid pointer nudges. Join their monotonic timestamps to the kept trace.
 
+mod animation;
 mod evidence;
 mod phase;
 mod shell;
 #[cfg(test)]
 mod tests;
+mod workload;
 
 use crate::client::{Pipes, Proc};
 use crate::collector::Collector;
@@ -205,10 +208,21 @@ fn trials(pid: u32, input: &mut Input, workspaces: usize, phases: &mut Vec<Phase
 }
 
 pub fn run(args: &[String]) -> ExitCode {
-    finish(body(args))
+    let start = Instant::now();
+    let result = body(args);
+    let elapsed = start.elapsed().as_secs_f64();
+    if let Ok(workload) = &result {
+        println!(
+            "bench-stress workload {:.2} s through idle, elapsed {elapsed:.2} s including setup, profile and teardown",
+            workload.as_secs_f64()
+        );
+    } else {
+        eprintln!("bench-stress failed after {elapsed:.2} s");
+    }
+    finish(result.map(|_| ()))
 }
 
-fn body(args: &[String]) -> Result<()> {
+fn body(args: &[String]) -> Result<Duration> {
     let options = parse(args)?;
     slot::claim()?;
     let scale: f64 = options.scale.parse().map_err(|e| format!("--scale: {e}"))?;
@@ -240,13 +254,9 @@ fn body(args: &[String]) -> Result<()> {
         options.scale
     );
     let cli = Some(bin.join("stilra-profile"));
-    // The collector zips through `stilra report`, a sibling of the compositor.
-    let path = format!(
-        "{}:{}",
-        bin.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
-    let mut collector = Collector::start(&session, &[("PATH", &path)], options.perf, cli)?;
+    let mut collector = Collector::start(&session, &[], options.perf, cli)?.without_archive();
+    let capture = Instant::now();
+    let mut missing = 0;
     let workspaces = options.workspaces;
     let mut phases = Vec::new();
 
@@ -267,13 +277,15 @@ fn body(args: &[String]) -> Result<()> {
         }
 
         launcher.wait_for_fillers();
-        // Let the real apps finish starting.
-        std::thread::sleep(Duration::from_secs(4));
-        if options.rounds > 0 {
+        if let Some(panel) = &mut panel {
+            missing = panel.wait_for_windows(plan.len());
             // Start the pair from the left edge, including on centered ultrawide layouts.
             input.tap("Super+1", 250)?;
             input.tap("Super+Left", 100)?;
             input.tap("Super+Left", 100)?;
+        } else {
+            // The spawn-only comparison deliberately runs without the panel.
+            std::thread::sleep(Duration::from_secs(4));
         }
         Ok(())
     })?);
@@ -287,69 +299,30 @@ fn body(args: &[String]) -> Result<()> {
             options.rounds,
             workspaces.min(plan.len()),
         )?;
+        workload::animations(pid, &mut input, options.rounds, &mut phases)?;
     }
-    phases.push(measure("actions", pid, &mut input, |input| {
-        for round in 0..options.rounds {
-            for workspace in 1..=workspaces {
-                actions(input, workspace, workspaces, round)?;
-            }
-        }
+    phases.push(workload::actions(
+        pid,
+        &mut input,
+        workspaces,
+        options.rounds,
+    )?);
 
-        Ok(())
-    })?);
-
-    for (name, ms) in [("settle", 750), ("idle", 2000)] {
+    for (name, ms) in workload::no_input(options.rounds) {
         phases.push(measure(name, pid, &mut input, |_| {
             std::thread::sleep(Duration::from_millis(ms));
             Ok(())
         })?);
     }
 
+    let workload = capture.elapsed();
     collector.stop()?;
     report(
         &collector.folder,
         &options.out,
         &phases,
         launcher.unconfirmed,
-    )
-}
-
-/// One workspace's share of a round: focus by mouse, reorder, move focus, send, layout,
-/// fullscreen, float and drag.
-fn actions(input: &mut Input, workspace: usize, workspaces: usize, round: usize) -> Result<()> {
-    input.key(&format!("Super+{workspace}"), 260)?;
-    let (w, h) = input.size;
-
-    // Focus follows the mouse across a 8x3 grid of tiles.
-    for row in 0..3 {
-        for column in 0..8 {
-            let x = w * (2 * column + 1) / 16;
-            let y = h * (2 * row + 1) / 6;
-            input.point(x, y)?;
-            std::thread::sleep(Duration::from_millis(35));
-        }
-    }
-
-    for step in 0..4 {
-        let side = if (step + round).is_multiple_of(2) {
-            "Left"
-        } else {
-            "Right"
-        };
-        input.key(&format!("Super+Shift+{side}"), 60)?;
-        input.point(if side == "Left" { w / 3 } else { w * 2 / 3 }, h / 2)?;
-    }
-
-    let target = workspace % workspaces + 1;
-    input.key(&format!("Super+Shift+{target}"), 120)?;
-    input.key("Super+Tab", 200)?;
-    input.key("Super+Shift+Tab", 200)?;
-    input.key("Super+F", 220)?;
-    input.key("Super+F", 220)?;
-    input.key("Super+T", 180)?;
-    input.drag(w / 3, h / 3)?;
-    input.drag(w * 2 / 3, h / 2)?;
-    input.key("Super+T", 180)?;
-    input.point(w / 2, h / 4)?;
-    input.point(w / 2, h * 3 / 4)
+        missing,
+    )?;
+    Ok(workload)
 }

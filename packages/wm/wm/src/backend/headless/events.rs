@@ -113,7 +113,21 @@ impl Events {
             if input.is_some() && !state.gpu_busy() {
                 state.flush_before_compose(input)?;
             }
+            // Snapshot the tracks belonging to this submission. Dispatches before
+            // fence completion can retarget them or finish them entirely.
+            let profile = stilra_trace::profile::enabled() && !state.gpu_busy();
             state.headless_compose(poll, measure)?;
+            if profile && state.gpu_busy() {
+                let motion = &state.render.anim;
+                let retiles = motion
+                    .running_tracks()
+                    .filter(|(_, kind)| *kind == "retile")
+                    .count();
+                stilra_trace::profile::instant!(
+                    "headless-motion",
+                    [state.seq + 1, retiles as u64, u64::from(motion.active()), 0]
+                );
+            }
             self.arm(state)?;
         }
 

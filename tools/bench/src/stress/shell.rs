@@ -1,6 +1,7 @@
 //! Drive the WM-launched panel. The measurement stream carries no application names or keys.
 
 use super::{Input, Phase, Result, Session, measure};
+use crate::common::json::Json;
 use crate::stage::trace::clock_ns;
 use std::io::BufRead;
 use std::sync::mpsc::{self, Receiver};
@@ -14,6 +15,7 @@ struct Rail {
     dashboard: bool,
     tile: i32,
     centers: [Point; 2],
+    windows: usize,
 }
 
 enum Frame {
@@ -33,6 +35,7 @@ fn frame(line: &str) -> Option<Frame> {
                 (fields.next()?.parse().ok()?, fields.next()?.parse().ok()?),
                 (fields.next()?.parse().ok()?, fields.next()?.parse().ok()?),
             ],
+            windows: fields.next()?.parse().ok()?,
         })),
         "active-workspace" => Some(Frame::Workspace(fields.next()?.parse().ok()?)),
         "preview-frame" => Some(Frame::Preview(
@@ -94,6 +97,25 @@ impl Panel {
                 self.rail = rail;
             }
         }
+    }
+
+    /// One count per foreign toplevel, including multiple windows on a single tile.
+    /// Keep a bounded grace period for slow real applications. A shortfall must
+    /// remain visible even if the existing filler placement checks all passed.
+    pub fn wait_for_windows(&mut self, expected: usize) -> usize {
+        self.refresh();
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while self.rail.windows < expected && Instant::now() < deadline {
+            match self
+                .stream
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
+                Ok(Frame::Rail(rail)) => self.rail = rail,
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
+        expected.saturating_sub(self.rail.windows)
     }
 
     pub fn exercise(
@@ -232,5 +254,28 @@ impl Panel {
         input.point(input.size.0 * 3 / 4, input.size.1 / 2)?;
         std::thread::sleep(Duration::from_millis(350));
         Ok(())
+    }
+}
+
+pub(super) fn summary(rows: &mut Vec<String>, phases: &[Phase], events: &[Json]) {
+    if let Some(dashboard) = phases.iter().find(|p| p.name == "Dashboard") {
+        rows.push(
+            "\nInteractive run with panel and animations enabled. Compare only with matching runs."
+                .into(),
+        );
+        let restored = super::evidence::focus_restored(&dashboard.window, events);
+        rows.push(format!(
+            "Dashboard opened and dismissed. Focus restoration: {restored}."
+        ));
+        rows.push(if phases.iter().any(|p| p.name == "Super+W") {
+            "Super+W cycled occupied workspaces and released Super.".into()
+        } else {
+            "Super+W skipped (fewer than two workspaces requested or populated).".into()
+        });
+        rows.push(if phases.iter().any(|p| p.name == "app preview") {
+            "Dock preview opened and a live image was hovered.".into()
+        } else {
+            "Dock preview skipped (no visible running tile).".into()
+        });
     }
 }
