@@ -34,7 +34,8 @@ Optional `known`, `plan`, `unknowns`, `constraints`: only facts not inferable fr
 - Archive degraded workers or idle >1 h with separable work; delta brief retains owner directives, branch/SHA, goal, acceptance, open facts.
 
 ## Context
-- Use owner's 300K window; compact/rotate when quality or cost benefits, after a recoverable checkpoint. Batch `explore`/`read`; output ≤2 KB if possible, raw evidence local. Worker messages only for decisions; status in trailers/digest. [Token measurement](token-usage.md).
+- Checkpoint before compaction. Batch reads, aim for ≤2 KB, keep raw evidence local. [Token measurement](token-usage.md).
+- Review each design preview and show it to the owner immediately. Label mockups, screenshots and unverified states. Follow up on missing previews.
 
 ## Merge
 - Review report/diff. `scripts/dev/merge --queue BRANCH... --tag TAG...` (one tag each): FIFO, conflict/Perf-doc check, scratch squash, `gate --changed`, gated push. `--status`: queue. Plain multi-merge: one gate, bisect failure.
