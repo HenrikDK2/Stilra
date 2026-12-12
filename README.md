@@ -1,45 +1,36 @@
 # Stilra
 
-A keyboard-friendly tiling Wayland desktop for Linux, written in Rust.
+Stilra is a tiling Wayland desktop environment for Linux, written in Rust.
+I build it for my own use. It is still in early development and unstable.
 
-I'm building Stilra for my own daily use. The idea is to have windows,
-workspaces, search, files and system controls that feel like parts of the
-same desktop, rather than a collection of separate tools.
+## Features
 
-> **Early development.** Expect bugs and unfinished features. Keep another
-> working desktop available. Feedback and contributions are welcome.
-
-## What you can do
-
-- **Work with windows:** automatic tiling, ten workspaces, live workspace
-  previews, floating windows and configurable layouts. XWayland lets you
-  run X11 applications alongside native Wayland apps.
-- **Find things quickly:** Seek searches apps, files and folders, and doubles
-  as a calculator.
-- **Manage your desktop:** a left-side panel with an app dock, calendar,
-  notifications, media controls, sound, brightness and network controls.
-- **Work with files:** a file manager with list/grid views, thumbnails,
-  bookmarks, archives, Trash, file properties and file pickers.
-- **Capture and share:** a screenshot editor with drawing, text, blur and
-  pixelation, plus screen sharing with a source picker and privacy controls.
-- **Make it yours:** live configuration, themes, wallpaper, custom shortcuts,
-  fractional scaling, HDR, VRR and night color where supported. The desktop
-  also includes a lock screen, power menu and authentication dialogs.
+- Compositor: automatic tiling, ten workspaces, workspace previews, floating
+  windows, configurable layouts and XWayland support.
+- Seek: application and file search, calculator.
+- Panel: dock, calendar, notifications, media controls, audio, brightness
+  and network controls.
+- Files: list and grid views, thumbnails, bookmarks, archives, Trash, file
+  properties and file pickers.
+- Capture: screenshot editor with drawing, text, blur and pixelation;
+  screen sharing with source selection and privacy controls.
+- Display: fractional scaling, HDR, VRR and night color where supported.
+- Configuration: live reload, themes, wallpaper and keybindings.
+- Session: lock screen, power menu, PolicyKit authentication and optional
+  greetd login screen.
 
 ## Current development (WIP)
 
 [WIP](https://github.com/HenrikDK2/Stilra/tree/WIP) is the development branch;
 [main](https://github.com/HenrikDK2/Stilra/tree/main) is the default branch.
 
-Work currently in progress:
-
 | Area | What's changing |
 | --- | --- |
 | XWayland | Cursor updates in Steam and keyboard focus/input in Wine |
 | Files | Phone and USB device support (GVFS/MTP/AFC), file transfers, undo and keyboard navigation |
-| Security | Safer elevated file operations and Nix helper resolution |
-| Panel | Consistent tray/status icon layout and notification artwork |
-| Internals | Compositor event-loop work and simpler developer tooling and documentation |
+| Security | Elevated file operations and Nix helper validation |
+| Panel | Tray/status icon grid and notification artwork |
+| Internals | Compositor event loop, developer tooling and documentation |
 
 These are development checkpoints, not verified fixes. The full WIP build,
 regression checks and hardware acceptance are still pending. Notification
@@ -69,7 +60,7 @@ Install the desktop bundle from the default branch:
 nix profile install github:HenrikDK2/Stilra#desktop
 ```
 
-To try WIP instead (it may not build or run correctly yet):
+Development branch (may not build or run):
 
 ```sh
 nix profile install github:HenrikDK2/Stilra/WIP#desktop
@@ -196,7 +187,7 @@ For Home Manager setups, edit managed settings in Nix. See the
 [config reference](docs/behavior/behavior-config.md) for layouts, app rules,
 shortcuts, display settings and more.
 
-## Choose your components
+## Packages
 
 Install the full desktop or select individual Nix packages:
 
