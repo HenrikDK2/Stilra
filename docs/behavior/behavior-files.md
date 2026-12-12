@@ -1,23 +1,23 @@
 # Files
 
 ## Launch and picker
-- `Mod+E`, dock or `files [--config FILE] [path]`. Use `org.freedesktop.FileManager1` in Stilra, `org.stilra.Files` standalone. Forward later launches to owner; exit after last window. No D-Bus: independent.
-- Native/portal pickers reuse navigation/views/thumbnails. Single/multiple files, folders, filters, save filename. Cancel returns no selection; confirm replace. Caller writes; portal handles access.
+- `Mod+E`, dock or `files [--config FILE] [path]`. D-Bus: `org.freedesktop.FileManager1` in Stilra, `org.stilra.Files` standalone. Forward later launches to owner; exit after last window. Without D-Bus, independent instances.
+- Native/portal pickers reuse navigation/views/thumbnails; single/multiple files, folders, filters, save filename. Cancel returns no selection; confirm replace. Caller writes; portal handles access.
 
 ## Configuration and custom actions
-Reload shared files/theme/font/terminal live. Invalid component settings: warn, keep defaults.
+Reload shared files/theme/font/terminal live; warn and keep defaults for invalid component settings.
 
 ## Files view settings
 Files block (defaults first):
 - view=list|grid; sort=name|size|modified|type (+ " desc" reverses); folders-first=yes, hidden=no, single-click=no, translucent=no.
-- details-widths: Name Size Modified Type, logical px (e.g. 320 72 96 48); omitted auto. sidebar-width=240 (160–480 logical px); double-click: 200–2000 ms, omitted GTK gtk-double-click-time or 500.
+- details-widths: Name Size Modified Type, logical px (e.g. 320 72 96 48; omitted auto); sidebar-width=240 (160–480 logical px); double-click: 200–2000 ms (omitted GTK gtk-double-click-time or 500).
 - list-size=42 (34/38/42/52); grid-size=192 (96/144/192/224).
 - thumbnails=local|all|none; thumbnail-max=64MB (oversize image keeps type glyph; videos exempt); thumbnail-pixels=50MP; thumbnail-cache=256MB (disk LRU).
 - terminal=inherit (wm resolution) or argv; editor=auto (text MIME default, installed TextEditor entries) or desktop ID; bookmarks=gtk ($XDG_CONFIG_HOME/gtk-3.0/bookmarks) or own ($XDG_STATE_HOME/wm/files-bookmarks).
 
 ## Files archive and device settings
-- extract-here=smart|flat; compress-format=zip|tar.gz|tar.xz|tar (persist successful choice). compress-level { zip 0..9, gzip 1..9, xz 0..9 }, Normal per format (unset bsdtar defaults, e.g. 6); Fast=1, Best=9. archiver=bsdtar (command/path; Nix PATH).
-- Compress offers `Encrypt` for .zip archives. A matching password of 1–255 UTF-8 bytes protects nonempty file contents with AES-256. Names and metadata remain visible. Folders and empty files may accompany regular files, but links, special files and empty-only selections are rejected. Encrypted jobs use system bsdtar over a private input pipe, bypass custom archiver commands, and never save the password. Open the result with an AES-capable ZIP reader.
+- extract-here=smart|flat; compress-format=zip|tar.gz|tar.xz|tar (persist successful choice). compress-level { zip 0..9, gzip 1..9, xz 0..9 }: Normal per format (unset bsdtar defaults, e.g. 6); Fast=1, Best=9. archiver=bsdtar (command/path; Nix PATH).
+- ZIP `Encrypt`: matching password of 1–255 UTF-8 bytes protects nonempty file contents with AES-256; names/metadata remain visible. Folders/empty files may accompany regular files; reject links, special files, empty-only selections. Use system bsdtar via private input pipe, bypass custom archiver, never save password. Requires AES-capable ZIP reader.
 - `devices` block: `hide = /boot /efi` (mount points/labels); `show-unmounted = yes` needs UDisks2.
 
 ## Files keys and custom menus
@@ -38,27 +38,27 @@ files {
     }
 }
 ```
-- Keys override defaults; none removes. Custom argv, no shell; cwd item folder. %f path, %d folder, %n bare name (use -- before it), %% literal. Optional menu lists show only named built-in/custom IDs in order; none hides all. Skip inapplicable, report invalid IDs.
+- Keys override defaults; none removes. Custom argv, no shell; cwd item folder. %f path, %d folder, %n bare name (use -- before it), %% literal. Optional menu lists show only named built-in/custom IDs in order; none hides all. Skip inapplicable IDs, report invalid ones.
 
 ## Views and persistence
-- Ctrl+1/2 or header toggles Details/Grid. Configured sort column/direction; back/forward history. Persist view/sort/hidden/zoom. External hidden-file reveal affects one window only.
+- Ctrl+1/2 or header toggles Details/Grid. Configured sort column/direction; back/forward history. Persist view/sort/hidden/zoom per view. External hidden-file reveal affects one window only.
 - Local dates (`Today HH:MM`); align headers/cells, tabular sizes/dates.
 
 ## Selection and view geometry
 - Shared selection/hover/press, consistent spacing. Grid: two truncated lines; focused name wraps fully at tile width, pill per line, ease/scroll into view. Rename wrapped text in place, no box; Details highlights full row.
-- Drag empty space to select intersecting items; Shift adds, Ctrl toggles. Release keeps selection, Escape/focus loss restores. Drag selected items to transfer.
-- Compute recursive logical folder sizes async, visible first. Don't follow links/cross filesystems; blank pending/failed. List immediately, order until resort. Reuse sizes, cancel stale work, keep old view until reload ready.
+- Drag empty space to select intersecting items; Shift adds, Ctrl toggles. Release keeps selection, Escape/focus loss restores. Drag selection to transfer.
+- Compute recursive logical folder sizes async, visible first. Don't follow links/cross filesystems; blank pending/failed. List immediately, keep order until resort. Reuse sizes, cancel stale work, keep old view until reload ready.
 
 ## Creation and resizing
 - New folder (Ctrl+Shift+N)/file: inline naming, exclusive create (no overwrite), Escape cancels. Undo new file only while empty.
-- Live resize sidebar (160–480 logical px)/Details columns. Keep sort/preferred widths across narrow layouts/restarts. Picker shares controls; device capacity readable.
+- Live resize sidebar ([width limits](#files-view-settings))/Details columns. Keep sort/preferred widths across narrow layouts/restarts. Picker shares controls; device capacity readable.
 
 ## Pointer activation and zoom
-- Double-click: compositor timestamps, config interval or GTK default (fallback 500 ms). Single-click config, title-area maximize.
-- Ctrl+scroll, Ctrl+=/-, Ctrl+0 adjust/reset zoom. Reuse previews while new sizes load; persist zoom per view.
+- Double-click uses compositor timestamps and [configured interval](#files-view-settings). Single-click config; title-area maximize.
+- Ctrl+scroll, Ctrl+=/-, Ctrl+0 adjust/reset zoom. Reuse previews while new sizes load.
 
 ## Navigation and devices
-- Breadcrumbs keep current name, collapse middle if needed. Ctrl+L edit, Tab directory completion, Enter open. Expand `~`, `~user`, supported HOME/XDG variables without shell; unknown expressions literal.
+- Breadcrumbs keep current name, collapse middle as needed. Ctrl+L edit, Tab directory completion, Enter open. Expand `~`, `~user`, supported HOME/XDG variables without shell; unknown expressions literal.
 - List root/eligible mounted devices, excluding boot/EFI, loops, subtree bind mounts. Respect device visibility.
 - Collapse Places/Bookmarks/Devices. Bookmark with Ctrl+D or folder drag to Bookmarks row edge/heading or Devices heading (append). No Bookmark entry in folder context menu.
 
@@ -69,13 +69,13 @@ files {
 - Drag `text/uri-list` with artwork/count/action feedback. Outline accepting targets; hover folder to open, edges to scroll. Default move within volume, copy across volumes or from another client; Ctrl copies, Shift moves, Ctrl+Shift links within Files.
 
 ## Properties and permissions
-- Alt+Enter: one transient Properties. Rename name/F2, preserve extension selection, Escape cancels. Type/location/preview/timestamps/link target/logical+allocated sizes/cancellable recursive counts. Open containing folder, keep dialog.
+- Alt+Enter: one transient Properties. Rename name/F2, preserve extension selection, Escape cancels. Type/location/preview/timestamps/link target/logical+allocated sizes/cancellable recursive counts. Open containing folder without closing dialog.
 - MIME associations set default app. Searchable owner/group, mixed bits, explicit Apply, polkit if needed; recursive edits/errors.
 - Regular files: available media metadata, SHA-256/MD5. Storage: filesystem/mount/device/capacity. Hide irrelevant tabs.
 
 ## Application launching and menus
-- Open with the MIME default, then parent defaults (most specific first), then supported extraction or the image viewer. For common documents and media, try the first available exact association (added before advertised) with one standalone file or URI argument. Otherwise show the chooser. Never infer execution of scripts or programs, or save an inferred choice. Open With: exact MIME first, set default.
-- Archive menu: Extract (`extract-here`) keeps the source. Extract and Trash Archive (`extract-trash`) uses the same placement and moves the unchanged source to Trash only after complete extraction without skips, errors or cancellation. Undo restores both in one step. Shift+Enter (`extract-to`) still chooses a folder.
+- Open with MIME default → parent defaults (most specific first) → supported extraction or image viewer. Common documents/media: try first available exact association (added before advertised) with one standalone file/URI argument. Otherwise chooser. Never infer execution of scripts/programs or save inferred choice. Open With: exact MIME first, set default.
+- Archive menu: Extract (`extract-here`) retains source. Extract and Trash Archive (`extract-trash`): same placement, Trash unchanged source only after complete extraction without skips/errors/cancellation. Undo restores both in one step. Shift+Enter (`extract-to`) chooses folder.
 - Launch executable/AppImage in its folder; grant owner execute bit to non-executable AppImages. Activation token if available; survive Files exit; report errors.
 - Shared menus: delayed submenu hover, pointer-aim tolerance, keyboard, Escape/Left dismissal. Pointer-opened menus start unselected.
 
@@ -91,8 +91,8 @@ files {
 - No usable decoder: type icon, one warning/cause, no respawn.
 
 ## File icons
-- Regular-file MIME icon in list/grid/picker/drag/Properties. Infer by name (shared globs2 + known names e.g. LICENSE/README as text), loader worker only, never contents/paint. Directory/link/special icons generic.
-- Theme names follow `type-subtype`, the type's `<generic-icon>`, then `<top>-x-generic`; without art, built-in archive, video, audio, image, text or executable glyphs. Load art lazily with bounded cache; repaint tiles on arrival. `stilra_desktop::file_category(name)` gives the category from the name alone.
+- Regular-file MIME icon in list/grid/picker/drag/Properties. Infer by name (shared globs2 + known names, e.g. LICENSE/README as text), loader worker only, never contents/paint. Directory/link/special icons generic.
+- Theme names: `type-subtype` → type's `<generic-icon>` → `<top>-x-generic` → fallback built-in archive/video/audio/image/text/executable glyphs. Lazy art loading, bounded cache, repaint tiles on arrival. `stilra_desktop::file_category(name)` returns category from name alone.
 - Archive names follow extractor suffixes (`.tar.gz`, `.zip`, …, any case); bare suffix `.zip` is not an archive.
 
 ## Footer
@@ -100,7 +100,7 @@ files {
 
 ## AppImage artwork
 - Type 2 AppImage artwork without execution: SquashFS (unsquashfs) or DwarFS (uruntime/sharun, dwarfsextract), both Nix PATH. Order .DirIcon (≤8 archive symlink hops, absolute = archive root, no escape) → root .desktop `Icon=` name as PNG/SVG in root, `usr/share/pixmaps` or `usr/share/icons/*/*/apps` → any such image (themed nearest 128 px). Supports non-executable files, gzip/xz/zstd/lz4 SquashFS, padded runtimes; no type 1 ISO 9660. Honor thumbnail limits/cache; generic executable fallback.
-- Untrusted archive: child reads open fd, bounded stdout (listing 4 MiB, DwarFS tar 96 MiB, icon thumbnail byte limit; skip oversize unread), 20 s wall kill, no extraction to disk. Log once/file Info category=appimage, path, reason (missing magic, exit/stderr, absent icon, limit, timeout).
+- Untrusted archive: child reads open fd; bounded stdout (listing 4 MiB, DwarFS tar 96 MiB, icon thumbnail byte limit; skip oversize unread), 20 s wall kill, no disk extraction. Log once/file Info category=appimage, path, reason (missing magic, exit/stderr, absent icon, limit, timeout).
 
 ## Trace events
 `WM_FILES_TRACE=1` emits one event per stderr line.

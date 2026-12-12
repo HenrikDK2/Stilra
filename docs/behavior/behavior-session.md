@@ -1,14 +1,14 @@
 # Session environment
 - `stilra-session`: Wayland (`DesktopNames=wm`), KMS default; `STILRA_SESSION_BACKEND=headless`/`STILRA_HEADLESS_RENDERER` for private sessions. Reject unknown backend before env import.
-- Import login shell/PATH/XDG/Wayland/XWayland/`STILRA_SESSION=1` into D-Bus/systemd before `stilra-session.target`/`graphical-session.target`. On any exit: forward shutdown, reap wm, stop targets, clear session vars. Ctrl+Alt+Backspace always exits.
-- Children: Wayland env/Ozone hints; portal needs Stilra marker/`wm-portals.conf`. Settings portal publishes scheme/accent. Keep toolkit preferences; never edit other desktop configs.
-- Independent `app-wm-<desktop_id>-<random>.scope` tied to session; Unix sessions without systemd. Survive launcher restart, stop session scopes on logout. [Logs](behavior.md#diagnostics).
+- Import login shell/PATH/XDG/Wayland/XWayland/`STILRA_SESSION=1` into D-Bus/systemd before `stilra-session.target`/`graphical-session.target`. Any exit: forward shutdown, reap wm, stop targets, clear session vars. Ctrl+Alt+Backspace always exits.
+- Children: Wayland env/Ozone hints; portal needs Stilra marker/`wm-portals.conf`. Settings portal publishes scheme/accent. Preserve toolkit preferences; never edit other desktop configs.
+- Independent `app-wm-<desktop_id>-<random>.scope` tied to session; Unix sessions without systemd. Survive launcher restart, stop session scopes on logout. [Logs](behavior-diagnostics.md#diagnostics).
 - Start portal (`WM_PORTAL`), wallpaper, panel, lock watcher if enabled/available; degrade if missing. RTKit/local priority fallback honors inherited safety limits; log RLIMIT_RTTIME soft/hard.
-- Realtime: RLIMIT_RTTIME soft half RTKit max, below hard; keep tighter inherited limits. SIGXCPU before SIGKILL: demote to SCHED_OTHER async-signal-safely, log running phase in main loop; request realtime after quiet 10 s.
+- Realtime: RLIMIT_RTTIME soft = half RTKit max, below hard; keep tighter inherited limits. SIGXCPU before SIGKILL: demote to SCHED_OTHER async-signal-safely, log running phase in main loop; request realtime after quiet 10 s.
 - Worker serializes/writes profiles; main loop renders only `State`-bound files, yields between steps.
 - wm lowers own `oom_score_adj` if permitted (CAP_SYS_RESOURCE); children raised to 200 so clients die first.
 - wm SIGKILL without shutdown: log cause hint (cgroup `memory.events` `oom_kill` growth = OOM; else possible RLIMIT_RTTIME/external kill), write crash log.
-- Abnormal wm exit (nonzero/non-stop signal, no shutdown): detached `stilra report --crash`, `systemd-run --user --collect` unit `stilra-report-<stamp>` if manager available (survives teardown), else own process group; nice 19, idle I/O, never root/awaited. Wait 30 s for crash loop; 60 s debounce across sessions (log-dir stamp). Write [issue report](behavior-diagnostics.md#issue-report) `~/stilra-report-<stamp>.zip`, best-effort `notify-send` "Crash report saved: <path>". Startup prunes logs unwritten 7 days.
+- Abnormal wm exit (nonzero/non-stop signal, no shutdown): detached `stilra report --crash`, `systemd-run --user --collect` unit `stilra-report-<stamp>` if manager available (survives teardown), else own process group; nice 19, idle I/O, never root/awaited. Wait 30 s for crash loop; 60 s debounce across sessions (log-dir stamp). Write [issue report](behavior-diagnostics.md#issue-report) `~/stilra-report-<stamp>.zip`, best-effort `notify-send` "Crash report saved: <path>". [Log pruning](behavior-diagnostics.md#diagnostics) at startup.
 - `wm-portal --ensure`: absent portal/compositor → warning, exit 1, no crash log.
 
 # State across restarts
@@ -49,8 +49,8 @@ idle {
 
 # Session lock
 - `ext_session_lock_manager_v1` locks immediately, accepts one live owner and one lock surface per output. Hide non-lock content, block its input/shortcuts. Output capture shows lock; window/portal shares black. Never publish in-flight pre-lock pixels. New outputs blank until lock surface maps.
-- Lock-client crash/protocol failure: fail closed, allow replacement. Only current owner can unlock; reject invalid roles/duplicates/destroy while locked.
-- At lock or resize, blur each output’s last fully presented Stilra wallpaper, including its placement and color. Never capture the desktop. Without a live wallpaper preview, use the configured still or a solid fallback.
+- Lock-client crash/protocol failure: fail closed; allow replacement. Only current owner unlocks; reject invalid roles/duplicates/destroy while locked.
+- At lock/resize, blur each output’s last fully presented Stilra wallpaper, including placement/color. Never capture desktop. No live wallpaper preview: configured still or solid fallback.
 - `lock` displays clock, account/avatar, masked password and Caps Lock. UID account identity, compositor keymap. Enter runs `stilra-lock` PAM; require auth and account success. Empty field can request configured fingerprint auth. Missing helper fails closed.
 - NixOS installs PAM service; standalone/Home Manager require `/etc/pam.d/stilra-lock`. `lock --watch [--sleep on|off]` handles logind Lock/sleep delay; release inhibitor after confirmed drawn frame, reacquire on resume.
 
@@ -62,13 +62,13 @@ idle {
 # Polkit agent
 - Optional `stilra-polkit` starts with session; register with system authority, unregister at teardown. One per session; no authority → quiet exit. Queue challenges; exclusive dialog with eligible account, action details, progress, masked/echo fields.
 - Only distribution helper verifies credentials; ≤3 attempts, fresh helper on failure. Cancel/Escape/authority cancellation/teardown discard credentials, stop helper. No idle polling.
-- Enable `programs.stilra.components.polkit` and NixOS `security.polkit.enable`. NixOS defaults the latter on when both Task Manager and the agent are selected. An explicit `false` overrides this default. Home Manager and standalone installs need host Polkit, logind and the distribution helper. Test overrides require fixture marker.
+- Enable `programs.stilra.components.polkit` and NixOS `security.polkit.enable` (defaults on when both Task Manager and agent selected; explicit `false` overrides). Home Manager/standalone need host Polkit, logind and distribution helper. Test overrides require fixture marker.
 - Independent `stilra-ssh-askpass`: absolute `SSH_ASKPASS` path. Mask secrets, return submitted answer only; cancel fails.
 
 # NetworkManager secret agent
 - Register with current NetworkManager owner, repeat on restart. Secret Service owns remembered credentials using `connection-uuid`, `setting-name`, `setting-key`. Password login should unlock keyring through PAM; configure provider for non-NixOS sessions.
-- Prompt only if permitted and needed; group missing fields, mask secrets, support VPN challenge hints/editable identity. Wi-Fi uses centered card; VPN movable floating dialog. Coalesce identical requests; cancel on Escape, NM cancellation or logout.
-- Honor remember/not-saved/one-time. Save/delete via Secret Service; if locked/unavailable, allow current-use credentials only. Never rely on another desktop's private wallet.
+- Prompt only if permitted/needed; group missing fields, mask secrets, support VPN challenge hints/editable identity. Wi-Fi centered card; VPN movable floating dialog. Coalesce identical requests; cancel on Escape, NM cancellation or logout.
+- Honor remember/not-saved/one-time. Save/delete via Secret Service; locked/unavailable permits current-use credentials only. Never rely on another desktop's private wallet.
 - Keyring prompter: one `stilra-polkit --keyring` child (stdin pipe, parent lifetime), queued claim of `org.gnome.keyring.SystemPrompter`; takes over when gcr exits. Negotiate Unix descriptors for caller credentials. On session bus loss, drop prompts and exchanges, reclaim the name with backoff and check callers anew. gcr Prompter/Callback password/confirm: native title/message/description, masked password (+ confirmation for new keyring, reject mismatch); Escape/Cancel=no, Enter=yes. FIFO one at a time; StopPrompting or bus departure drops client's prompts.
 - Keyring passwords only over gcr `sx-aes-1` (1536-bit IKE DH, HKDF-SHA256, AES-128-CBC); reject public keys 0/1/p-1/out-of-range/oversize, malformed text/bad padding. Only user's gnome-keyring-daemon (owns `org.freedesktop.secrets`) or gcr-ssh-agent, root-owned program files. Zero secrets, never log.
 - Update changed identity via authorized NetworkManager profile before reply; remember controls saved vs runtime changes. Report authorization failure, restart activation if old identity snapshot requires it; cancel/deactivate pending VPN on user cancel.
