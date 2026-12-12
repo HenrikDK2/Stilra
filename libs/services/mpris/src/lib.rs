@@ -236,11 +236,12 @@ impl Players {
             return player.ready;
         }
 
-        let desktop_entry = player.desktop_entry.take();
-        *player = Player::new(request.name, request.owner);
-        player.desktop_entry = desktop_entry;
-        player.update(props, self.artwork_filter);
-        player.ready = true;
+        let mut snapshot = Player::new(request.name, request.owner);
+        snapshot.desktop_entry = player.desktop_entry.take();
+        snapshot.update(props, self.artwork_filter);
+        snapshot.retain_seek_target(player);
+        snapshot.ready = true;
+        *player = snapshot;
 
         true
     }

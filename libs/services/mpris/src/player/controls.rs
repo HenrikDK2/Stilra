@@ -68,6 +68,21 @@ impl Player {
             .then_some(self.track_id)
     }
 
+    /// A property refresh during a drag need not cancel the seek. Match the
+    /// same path and full title identity as incremental metadata updates.
+    pub(crate) fn retain_seek_target(&mut self, previous: &Self) {
+        if previous.ready
+            && self.owner == previous.owner
+            && self.track == previous.track
+            && self.title == previous.title
+            && self.oversized_title == previous.oversized_title
+            && self.seek_target().is_some()
+            && let Some(target) = previous.seek_target()
+        {
+            self.track_id = target;
+        }
+    }
+
     pub(crate) fn command(&self, command: Transport) -> Option<Message> {
         let [previous, toggle, next] = self.transport_buttons();
         let (member, body) = match command {
