@@ -118,8 +118,14 @@ fn session_guard_requires_dispatch_fields() {
             &GOOD.replace("claude-x-1", "claude-y-9"),
             "not on the handoff Base",
         ),
-        (&GOOD.replace("medium", "inherit"), "set explicit supported effort"),
-        (&GOOD.replace("medium", "unknown"), "set explicit supported effort"),
+        (
+            &GOOD.replace("medium", "inherit"),
+            "set explicit supported effort",
+        ),
+        (
+            &GOOD.replace("medium", "unknown"),
+            "set explicit supported effort",
+        ),
         (&GOOD.replace("auto", "default"), "set permission_mode"),
         (&GOOD.replace("stilra-perf", "other"), "add tag"),
         (&GOOD.replace("acceptance:", "goal:"), "`acceptance:` key"),

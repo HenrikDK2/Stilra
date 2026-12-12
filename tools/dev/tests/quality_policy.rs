@@ -34,6 +34,12 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
         repo.write(name, "");
     }
 
+    // The guard rejects unused socket exceptions, even in a miniature workspace.
+    repo.write(
+        "packages/wm/wm-xwayland/src/server.rs",
+        "fn listen(path: &str) { let _ = UnixListener::bind(path); }\n",
+    );
+
     let body: String = (0..250)
         .map(|index| format!("const ITEM_{index}: usize = {index};\n"))
         .collect();

@@ -5,7 +5,7 @@ Rules: [performance](performance.md). Report fields: [profiling](profiling.md), 
 ## Procedure
 1. Fetch origin main; pin base SHA/renderer/profile/scenario. Isolated repeats, same machine.
 2. Measure before reading code: `just bench-idle` (empty, scale2-shm-30hz, callback-loop, desktop), `just bench` (frames/damage %/full-output frames/PSS), smaps/strace/perf. `just bench-stress`: ~100 windows (Firefox, Files, foot, scale-2 fillers), 5120x1440 scale 1.15, focus/reorder/send/toggle; per-phase time, CPU, roundtrip p50/p95/max, >50 ms hitches; report in `.target/stress`.
-3. Attribute cost; research primary docs/pinned peers when design is novel, risky or uncertain. Record relevant URLs/rejected options.
+3. Attribute cost; research primary documentation and pinned peers when design is novel, risky or uncertain. Record relevant URLs/rejected options.
 4. Freeze failing base gate, fix, rerun identical gate; report wakes/faults/latency tradeoffs.
 5. Regression checks: `just lint`, crate tests, journeys windows/hdr_identity/hdr_cursor (nextest), `just journey profile-gpu`, `just bench-idle`.
 6. Each finding: evidence, fix/no fix and why, below threshold/not wm cost, hardware gaps.
