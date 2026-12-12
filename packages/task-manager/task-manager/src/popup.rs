@@ -1,20 +1,8 @@
 use crate::{Action, App, Hit, LEVELS, NICE, Process, Request, Scope, level, paint};
-use stilra_app::{ui::Rect, wl::KeyMods};
+use stilra_app::ui::Rect;
 
-const MENU_WIDTH: i32 = 232;
-const LEVEL_WIDTH: i32 = 166;
-const GAP: i32 = 8;
-const MARGIN: i32 = 8;
-pub(crate) const LEVEL_SPACE: i32 = LEVEL_WIDTH + GAP + MARGIN;
-
-pub(crate) struct Menu {
-    pub bounds: Rect,
-    pub title: String,
-    pub items: [Rect; 7],
-    pub levels: Option<Rect>,
-    pub choices: [Rect; 5],
-    pub checked: Option<usize>,
-}
+mod menu;
+pub(crate) use menu::{LEVEL_SPACE, Menu};
 
 pub(crate) struct Dialog {
     pub bounds: Rect,
@@ -104,69 +92,6 @@ impl App {
         self.pressed = Hit::None;
         self.focus = self.opener;
         self.track_pointer();
-    }
-
-    pub fn open_menu(&mut self, index: usize, x: i32, y: i32) {
-        if !self.selected(index) {
-            self.select(index, KeyMods::NONE);
-        }
-        let p = self.row(index);
-        let checked = self
-            .eligible()
-            .map(|p| level(p.nice))
-            .next()
-            .filter(|&value| self.eligible().all(|p| level(p.nice) == value));
-        let skipped = self.count() - self.eligible().count();
-        let title = match (self.count(), skipped) {
-            (1, 0) => p.name.clone(),
-            (1, _) => format!("{} · Protected", p.name),
-            (n, 0) => format!("{n} selected"),
-            (n, _) => format!("{n} selected · {skipped} protected"),
-        };
-        let bounds = self.layout.bounds;
-        let x = x.clamp(MARGIN, (bounds.width - MENU_WIDTH - MARGIN).max(MARGIN));
-        // Reserve a complete side for the submenu before the parent opens.
-        let x = if x < LEVEL_SPACE {
-            x.min((bounds.width - MENU_WIDTH - LEVEL_SPACE).max(8))
-        } else {
-            x
-        };
-        let y = y.clamp(8, (bounds.height - 323).max(8));
-        self.cursor = Some(p.key);
-        self.opener = Hit::Row(index);
-        self.menu = Some(Menu {
-            bounds: Rect::new(x, y, MENU_WIDTH, 315),
-            title,
-            items: [47, 81, 126, 160, 194, 239, 273].map(|dy| Rect::new(x + 7, y + dy, 218, 34)),
-            levels: None,
-            choices: Default::default(),
-            checked,
-        });
-        self.focus = Hit::Item(0);
-        self.hover = Hit::None;
-        self.pressed = Hit::None;
-    }
-
-    pub fn levels(&mut self, keyboard: bool) {
-        if !self.enabled(Hit::Item(2)) {
-            return;
-        }
-        let Some(menu) = &mut self.menu else {
-            return;
-        };
-        let window = self.layout.bounds;
-        let x = if menu.bounds.right() + LEVEL_SPACE <= window.width {
-            menu.bounds.right() + GAP
-        } else {
-            (menu.bounds.x - LEVEL_WIDTH - GAP).max(MARGIN)
-        };
-        let y = (menu.items[2].y - 7).clamp(8, (window.height - 192).max(8));
-        menu.levels = Some(Rect::new(x, y, LEVEL_WIDTH, 184));
-        menu.choices =
-            std::array::from_fn(|i| Rect::new(x + 7, y + 7 + (4 - i as i32) * 34, 152, 34));
-        if keyboard {
-            self.focus = Hit::Level(menu.checked.unwrap_or(4));
-        }
     }
 
     pub fn show_details(&mut self, page: usize) {

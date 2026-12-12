@@ -36,6 +36,8 @@ pub struct PopupItem<'a> {
 pub(super) enum Kind {
     Action,
     Submenu,
+    SubmenuLeft,
+    Heading,
     Separator,
 }
 
@@ -87,9 +89,22 @@ impl<'a> PopupItem<'a> {
         self
     }
 
+    /// A noninteractive title above the actions.
+    pub const fn heading(title: &'a str) -> Self {
+        let mut item = Self::new(title).enabled(false);
+        item.kind = Kind::Heading;
+        item
+    }
+
+    /// The child opens on the left when the right edge is too close.
+    pub const fn submenu_left(mut self) -> Self {
+        self.kind = Kind::SubmenuLeft;
+        self
+    }
+
     /// Whether the row opens a submenu.
     pub const fn is_submenu(&self) -> bool {
-        matches!(self.kind, Kind::Submenu)
+        matches!(self.kind, Kind::Submenu | Kind::SubmenuLeft)
     }
 
     pub(in crate::widgets::menu) const fn is_enabled_row(&self) -> bool {

@@ -85,7 +85,7 @@ impl Menu {
         let next = match code {
             KEY_HOME => (0..count).find(|&index| enabled(index)),
             KEY_END => (0..count).rev().find(|&index| enabled(index)),
-            KEY_RIGHT if self.focus < count && items(self.focus).kind == Kind::Submenu => {
+            KEY_RIGHT if self.focus < count && items(self.focus).is_submenu() => {
                 return MenuAction::Activate(self.focus);
             }
             KEY_ENTER | KEY_SPACE if self.focus < count && !enabled(self.focus) => {

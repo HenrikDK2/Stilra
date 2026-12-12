@@ -1,7 +1,11 @@
-use stilra_ui::{Brush, IconKind, Rect, Rgba, text::Style, widgets::Button};
+use stilra_ui::{
+    Brush, IconKind, Rect,
+    text::Style,
+    widgets::{Button, Menu as Popup, PopupItem},
+};
 
-use super::{BODY, SMALL, inset, state, symbol};
-use crate::{App, Dialog, Hit, LEVELS, Layout, Menu};
+use super::{BODY, inset, state, symbol};
+use crate::{App, Dialog, Hit, Layout, Menu};
 
 pub(super) fn paint(brush: &mut Brush, app: &App, layout: &Layout) {
     let menu = app.menu.as_ref().or(app.motion.closing_menu.as_ref());
@@ -38,6 +42,7 @@ fn fade(brush: &mut Brush, opacity: f32, paint: impl FnOnce(&mut Brush)) {
     }
     let mut t = brush.theme.clone();
     for color in [
+        &mut t.shadow,
         &mut t.text1,
         &mut t.text2,
         &mut t.text3,
@@ -77,99 +82,54 @@ fn backdrop(brush: &mut Brush, area: Rect, radius: i32, margin: i32, opacity: f3
 }
 
 fn context(brush: &mut Brush, app: &App, menu: &Menu, opacity: f32) {
-    let theme = brush.theme;
-    let labels = [
-        ("Details", IconKind::Properties, "Enter"),
-        ("Copy details", IconKind::Copy, "Ctrl+C"),
-        ("Set priority", IconKind::ChevronUp, ""),
-        ("Suspend", IconKind::Pause, ""),
-        ("Resume", IconKind::Play, ""),
-        ("End processes…", IconKind::DoNotDisturb, "Del"),
-        ("Force end…", IconKind::Close, ""),
-    ];
-    backdrop(brush, menu.bounds, 12, 8, opacity);
-    let title = Rect {
-        height: 42,
-        ..menu.bounds
-    };
-    brush.label_left(&menu.title, SMALL, inset(title, 16, 16), theme.accent_text);
-    for index in [0, 2, 5] {
-        let y = menu.items[index].y - 5;
-        brush.separator(Rect::new(menu.bounds.x + 12, y, menu.bounds.width - 24, 1));
+    let left = menu.bounds.right() + crate::popup::LEVEL_SPACE > app.layout.bounds.right();
+    let mut rows = Menu::actions(&menu.title, app.eligible().count() == 1, left);
+    for (index, item) in rows[1..].iter_mut().enumerate() {
+        item.enabled = app.enabled(Hit::Item(index));
     }
-    for (index, (label, glyph, shortcut)) in labels.into_iter().enumerate() {
-        let area = menu.items[index];
-        let open = index == 2 && menu.levels.is_some();
-        let ink = menu_row(brush, app, area, Hit::Item(index), open);
-        let content = inset(area, 10, 10);
-        let label = if index == 5 && app.eligible().count() == 1 {
-            "End process…"
-        } else {
-            label
-        };
-        symbol(brush, glyph, content.place(16, 16, 0., 0.5), 16, ink);
-        brush.label_left(label, BODY, inset(content, 26, 48), ink);
-        if index == 2 {
-            let arrow =
-                if menu.bounds.right() + crate::popup::LEVEL_SPACE > app.layout.bounds.right() {
-                    IconKind::ChevronLeft
-                } else {
-                    IconKind::ChevronRight
-                };
-            symbol(
-                brush,
-                arrow,
-                content.place(16, 16, 1., 0.5),
-                16,
-                theme.text2,
-            );
-        } else {
-            brush.label_right(shortcut, SMALL, content, theme.text2);
-        }
-    }
+    page(brush, app, menu.bounds, opacity, &rows, |i| {
+        if i == 0 { Hit::None } else { Hit::Item(i - 1) }
+    });
     if let Some(levels) = menu.levels.or(app.motion.closing_levels) {
         let reveal = app.motion.submenu();
         fade(brush, reveal, |brush| {
-            backdrop(brush, levels, 12, 8, opacity * reveal);
-            for (index, label) in LEVELS.into_iter().enumerate() {
-                let area = menu.choices[index];
-                let checked = menu.checked == Some(index);
-                let ink = menu_row(brush, app, area, Hit::Level(index), checked);
-                if checked {
-                    let icon = inset(area, 10, 0).place(16, 16, 0., 0.5);
-                    symbol(brush, IconKind::Check, icon, 16, ink);
-                }
-                brush.label_left(label, BODY, inset(area, 36, 8), ink);
-            }
+            let rows = menu.priorities();
+            page(brush, app, levels, opacity * reveal, &rows, |i| {
+                Hit::Level(rows.len() - 1 - i)
+            });
         });
     }
 }
 
-fn menu_row(brush: &mut Brush, app: &App, area: Rect, hit: Hit, active: bool) -> Rgba {
-    let theme = brush.theme;
-    let mut status = state(app, hit);
-    let focused = status.focus && app.hover == Hit::None;
-    status.focus = false;
-    let highlight = focused || (active && hit == Hit::Item(2));
-    let fill = if highlight {
-        theme.soft
-    } else {
-        Rgba::TRANSPARENT
-    };
-    Button::tile(area, fill)
-        .radius(8)
-        .focus_gap(0)
-        .pointer_tint(if highlight { 0. } else { super::tint(app, hit) })
-        .paint(brush, status);
-    if status.disabled {
-        theme.text3
-    } else if matches!(hit, Hit::Item(5 | 6)) {
-        theme.danger
-    } else if active || focused {
-        theme.accent_text
-    } else {
-        theme.text1
-    }
+fn page(
+    brush: &mut Brush,
+    app: &App,
+    bounds: Rect,
+    opacity: f32,
+    rows: &[PopupItem<'_>],
+    hit: impl Fn(usize) -> Hit,
+) {
+    let mut view = Popup::popup().quiet_focus();
+    view.popup_tints((0..rows.len()).map(|i| {
+        let target = hit(i);
+        if target == Hit::None {
+            0.
+        } else if (target == app.focus && app.hover == Hit::None)
+            || (target == Hit::Item(2) && app.menu.as_ref().is_some_and(|m| m.levels.is_some()))
+        {
+            1.
+        } else {
+            super::tint(app, target)
+        }
+    }));
+    view.popup_opacity(opacity);
+    view.paint_popup(
+        brush,
+        bounds.inset(-Popup::POPUP_SHADOW),
+        None,
+        rows.len(),
+        |i| rows[i],
+    );
 }
 
 fn panel(brush: &mut Brush, app: &App, dialog: &Dialog, opacity: f32) {

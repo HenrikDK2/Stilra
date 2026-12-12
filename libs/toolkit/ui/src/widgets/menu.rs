@@ -77,6 +77,7 @@ pub struct Menu {
     /// Host frame clock and motion preference, see [`Menu::set_frame`].
     frame: Option<(u64, bool)>,
     hover: Option<usize>,
+    popup_opacity: Option<f32>,
     popup_tint: Option<(usize, f32)>,
     tints: Vec<f32>,
     pointer_feedback: Option<(PointerFeedback<usize>, u64)>,

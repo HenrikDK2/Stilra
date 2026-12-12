@@ -56,3 +56,27 @@ fn section_rules_are_one_device_pixel_at_every_row_origin() {
         }
     }
 }
+
+#[test]
+fn embedded_popup_and_measured_popup_share_rows_and_focus() {
+    use crate::widgets::MenuAction;
+    let rows = [
+        PopupItem::heading("2 selected"),
+        PopupItem::new("Details").section(),
+        PopupItem::new("Priority").submenu_left().section(),
+    ];
+    let mut text = Text::new("Inter", "monospace");
+    let (width, height) = Menu::popup_size(&mut text, Scale::ONE, rows.len(), |i| rows[i]);
+    assert_eq!(height, Menu::popup_height(&rows));
+    let area = Rect::new(0, 0, width, height);
+    let mut menu = Menu::popup();
+    assert_eq!(menu.shown_focus(rows.len(), &|i| rows[i]), Some(1));
+    let priority = menu.popup_row(area, 2, |i| rows[i]);
+    assert_eq!(priority.bottom(), area.bottom() - Menu::POPUP_ROW_INSET);
+    menu.hover_popup(area, Some(priority.center()), rows.len(), |i| rows[i]);
+    assert_eq!(
+        menu.key_popup(area, crate::widgets::menu::KEY_RIGHT, rows.len(), |i| rows
+            [i]),
+        MenuAction::Activate(2)
+    );
+}

@@ -131,14 +131,14 @@ fn task_manager_priority() {
         });
 
         click(journey, row, BUTTON_RIGHT);
-        let (left, priority) = (row.0, row.1 + 143);
+        let (left, priority) = (row.0, row.1 + 136);
         let priority_area = [left + 36, priority - 11, 124, 22];
         journey.until_frame("the priority action", |f| label(f, priority_area));
         journey.input(Input::PointerTo {
             x: f64::from(left + 170),
             y: f64::from(priority),
         });
-        let choice = |i| [left + 278, priority - 11 + i * 34, 116, 22];
+        let choice = |i| [left + 278, priority - 11 + i * 32, 116, 22];
         let menu = journey.until_frame("five priority choices", |f| {
             (0..5).all(|i| label(f, choice(i)))
         });
@@ -155,7 +155,7 @@ fn task_manager_priority() {
         journey.frames(2);
         journey.input(Input::PointerTo {
             x: f64::from(left + 320),
-            y: f64::from(priority + 34),
+            y: f64::from(priority + 32),
         });
         let hover = [left + 252, priority + 26, 12, 16];
         journey.until_frame("hover a priority after crossing the menu gap", |f| {

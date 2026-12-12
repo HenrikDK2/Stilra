@@ -8,6 +8,7 @@ use crate::{IconKind, Rect, Scale, Text, text::Style, widgets::Brush};
 
 const INSET: i32 = 8;
 const SHADOW: i32 = 4;
+const RADIUS: i32 = 12;
 const SECTION: i32 = 8;
 const ICON: i32 = 16;
 const GAP: i32 = 24;
@@ -23,6 +24,32 @@ pub use item::{PopupIcon, PopupItem};
 impl Menu {
     /// Distance between the surface edge and its first menu row.
     pub const POPUP_ROW_INSET: i32 = INSET + SHADOW;
+
+    /// Space outside the visible contour on each side.
+    pub const POPUP_SHADOW: i32 = SHADOW;
+
+    /// Full surface height for an embedded popup with a fixed width.
+    pub fn popup_height(rows: &[PopupItem<'_>]) -> i32 {
+        2 * Self::POPUP_ROW_INSET + super::scroll::content_height(rows.len(), &|i| rows[i])
+    }
+
+    /// Fade the popup surface when the host fades the foreground palette.
+    pub fn popup_opacity(&mut self, amount: f32) {
+        self.popup_opacity = Some(amount.clamp(0., 1.));
+    }
+
+    fn popup_surface(&self, brush: &mut Brush, area: Rect) {
+        let body = area.inset(SHADOW);
+        let opacity = self.popup_opacity.unwrap_or(1.);
+        if opacity == 1. {
+            brush.shadowed_popover(body, RADIUS, SHADOW);
+        } else {
+            brush.popover_shadow(body, RADIUS, SHADOW);
+            let mut fill = Brush::solid_window_color(brush.theme, false);
+            fill.alpha = ((1. - (1. - opacity).powi(3)) * 255.).round() as u8;
+            brush.frame(body, RADIUS, fill, Some(brush.theme.border));
+        }
+    }
 
     /// Paint a pointer-driven popup with a sampled row tint.
     /// ```
@@ -51,7 +78,7 @@ impl Menu {
 
             let trailing = if !item.shortcut.is_empty() {
                 GAP + label_width(text, item.shortcut, SHORTCUT, scale)
-            } else if item.kind == Kind::Submenu {
+            } else if item.is_submenu() {
                 INSET + ICON
             } else {
                 0
@@ -105,7 +132,7 @@ impl Menu {
         count: usize,
         items: impl Fn(usize) -> PopupItem<'a>,
     ) {
-        brush.shadowed_popover(area.inset(SHADOW), 12, SHADOW);
+        self.popup_surface(brush, area);
         let inner = area.inset(Self::POPUP_ROW_INSET);
         let clip = brush.painter.clip();
         brush.painter.set_clip(clip.intersection(inner));
@@ -176,7 +203,7 @@ impl Menu {
         items: &[super::MenuItem<'a>],
         #[cfg(feature = "icons")] mut icons: Option<&mut Icons>,
     ) {
-        brush.shadowed_popover(area.inset(SHADOW), 12, SHADOW);
+        self.popup_surface(brush, area);
         self.paint_items(
             brush,
             area.inset(Self::POPUP_ROW_INSET),
@@ -231,6 +258,11 @@ fn draw_row(
 ) {
     brush.tint(row, 8, brush.theme.hover, tint);
 
+    if item.kind == Kind::Heading {
+        brush.label_left(item.label, LABEL, row.inset(INSET), brush.theme.accent_text);
+        return;
+    }
+
     let ink = if !item.enabled {
         brush.theme.text3
     } else if item.destructive {
@@ -265,11 +297,14 @@ fn draw_row(
         let shortcut = Rect::new(label.right() - width, row.y, width, row.height);
         brush.label_left(item.shortcut, SHORTCUT, shortcut, brush.theme.text2);
         label.width -= width + GAP;
-    } else if item.kind == Kind::Submenu {
+    } else if item.is_submenu() {
         let arrow = Rect::new(label.right() - ICON, row.y, ICON, row.height);
-        brush
-            .painter
-            .glyph(0, IconKind::ChevronRight, arrow, ICON, ink);
+        let direction = if item.kind == Kind::SubmenuLeft {
+            IconKind::ChevronLeft
+        } else {
+            IconKind::ChevronRight
+        };
+        brush.painter.glyph(0, direction, arrow, ICON, ink);
         label.width -= INSET + ICON;
     }
 

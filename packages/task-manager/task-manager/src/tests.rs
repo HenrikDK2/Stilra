@@ -247,3 +247,17 @@ mod graphs;
 mod navigation;
 
 mod motion;
+
+#[test]
+fn process_actions_and_priorities_use_popup_rows() {
+    use stilra_ui::widgets::Menu as Popup;
+    let mut app = fixture();
+    app.open_menu(2, 20, 40);
+    app.levels(true);
+    let menu = app.menu.as_ref().unwrap();
+    for row in menu.items.iter().chain(&menu.choices) {
+        assert_eq!(row.height, Popup::POPUP_ROW_HEIGHT);
+    }
+    assert_eq!(menu.choices[4].y, menu.items[2].y);
+    assert_eq!(menu.choices[4].bottom(), menu.choices[3].y);
+}
