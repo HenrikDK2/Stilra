@@ -65,4 +65,20 @@ fn deferred_dump_renders_off_the_control_thread() {
     assert_eq!(events(&profile::stop()), ["restart"]);
     assert_eq!(profile::ring_bytes().2, size_of::<profile::Sample>());
     assert_eq!(events(&stopped), events(&deferred));
+
+    profile::start();
+    let cutoff = stilra_sys::time::monotonic_ns();
+    profile::interval("before", 0, 7, [0; 4]);
+    profile::interval("after", u64::MAX, 7, [0; 4]);
+    profile::interval("inside", cutoff, 7, [0; 4]);
+    let mut full = profile::snapshot_deferred();
+    let rolling = profile::snapshot_since_deferred(cutoff);
+    full.backfill_interval("early-dump", 0, [0; 4]);
+    full.backfill_interval("late-dump", u64::MAX, [0; 4]);
+    assert_eq!(
+        events(&full.finish()),
+        ["early-dump", "inside", "late-dump"]
+    );
+    assert_eq!(events(&rolling.finish()), ["inside"]);
+    assert_eq!(events(&profile::stop()), ["inside"]);
 }

@@ -21,6 +21,9 @@ enum PendingState {
     /// Recording was live: local lanes copied, shared lanes still to read.
     Live {
         samples: Vec<Sample>,
+        // Whole-lane copies are filtered on the dump thread. Intervals
+        // backfilled after this prefix belong even outside the window.
+        unfiltered: usize,
         started_ns: u64,
         ended_ns: u64,
         copy_ns: u64,
@@ -70,11 +73,18 @@ impl Pending {
             PendingState::Stopped { snapshot, cutoff } => snapshot.since(cutoff),
             PendingState::Live {
                 mut samples,
+                unfiltered,
                 started_ns,
                 ended_ns,
                 copy_ns,
             } => {
                 let begun = monotonic_ns();
+                let window = started_ns..ended_ns;
+                samples
+                    .extract_if(..unfiltered, |sample| {
+                        !window.contains(&sample.timestamp_ns)
+                    })
+                    .for_each(drop);
 
                 for ring in RINGS.get().into_iter().flatten() {
                     let lane = ring.samples.lock().unwrap();
@@ -125,10 +135,11 @@ fn take_private(lanes: &mut [Lane], window: std::ops::Range<u64>) -> Vec<Sample>
     samples
 }
 
-pub(super) fn collect_local(started_ns: u64) -> Pending {
+pub(super) fn collect_local(started_ns: u64, defer_filter: bool) -> Pending {
     let ended_ns = monotonic_ns();
     let mut samples = Vec::new();
     let mut overwritten = 0usize;
+    let mut unfiltered = 0;
 
     with_local(|lanes| {
         if !enabled() {
@@ -136,13 +147,25 @@ pub(super) fn collect_local(started_ns: u64) -> Pending {
             return;
         }
 
-        for lane in lanes.borrow().iter() {
-            samples.extend(
-                lane.samples
-                    .iter()
-                    .filter(|sample| (started_ns..ended_ns).contains(&sample.timestamp_ns))
-                    .copied(),
-            );
+        let lanes = lanes.borrow();
+        if defer_filter {
+            // Reserve a slot for dump-block so backfill won't double the allocation.
+            let count = lanes.iter().map(|lane| lane.samples.len()).sum::<usize>();
+            samples.reserve_exact(count + 1);
+            for lane in lanes.iter() {
+                samples.extend_from_slice(&lane.samples);
+            }
+            unfiltered = samples.len();
+        } else {
+            // A rolling dump can cover very little of a large recording.
+            for lane in lanes.iter() {
+                samples.extend(
+                    lane.samples
+                        .iter()
+                        .filter(|sample| (started_ns..ended_ns).contains(&sample.timestamp_ns))
+                        .copied(),
+                );
+            }
         }
     });
     visit_lanes(|lane| overwritten = overwritten.saturating_add(lane.overwritten));
@@ -150,6 +173,7 @@ pub(super) fn collect_local(started_ns: u64) -> Pending {
     Pending {
         state: PendingState::Live {
             samples,
+            unfiltered,
             started_ns,
             ended_ns,
             copy_ns: monotonic_ns().saturating_sub(ended_ns),
@@ -173,7 +197,7 @@ fn deferred(cutoff: u64) -> Pending {
     let control = CONTROL.lock().unwrap();
 
     if enabled() {
-        collect_local(cutoff.max(control.started_ns))
+        collect_local(cutoff.max(control.started_ns), cutoff <= control.started_ns)
     } else {
         Pending {
             dropped: control.snapshot.dropped,
@@ -227,6 +251,7 @@ mod tests {
         };
         let recording = Pending {
             state: PendingState::Live {
+                unfiltered: 0,
                 samples: vec![sample(7, 3), sample(2, 1), sample(7, 2), sample(9, 4)],
                 started_ns: 1,
                 ended_ns: 10,

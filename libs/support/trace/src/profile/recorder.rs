@@ -317,7 +317,7 @@ fn live_ring_bytes() -> (usize, usize, usize) {
 }
 
 fn collect(started_ns: u64) -> Snapshot {
-    pending::collect_local(started_ns).finish()
+    pending::collect_local(started_ns, false).finish()
 }
 
 fn claim() -> Option<Producer> {
