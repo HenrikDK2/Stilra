@@ -12,6 +12,7 @@ pub fn deliver_key<H, S: InputSurface, D: Detail>(
     ctx: InputContext<'_, H, S, D>,
     sink: &mut impl InputSink,
     (time, key, down): (u32, u32, bool),
+    id: wm_core::trace::InputId,
     dispatch: Option<&stilra_trace::profile::Span>,
 ) -> bool {
     let i = key as usize;
@@ -47,7 +48,7 @@ pub fn deliver_key<H, S: InputSurface, D: Detail>(
                 ctx.focused
                     .and_then(|focused| ctx.surfaces.iter().find(|s| s.obj() == focused))
                     .map_or(0, |surface| u64::from(surface.id())),
-                u64::from(key),
+                id.value(),
                 u64::from(serial),
                 dispatch.map_or(0, stilra_trace::profile::Span::timestamp_ns),
             ]
@@ -55,7 +56,7 @@ pub fn deliver_key<H, S: InputSurface, D: Detail>(
 
         #[cfg(feature = "input-trace")]
         if down {
-            ctx.trace.keyboard_queued(key);
+            ctx.trace.keyboard_queued(id);
         }
     }
 

@@ -297,3 +297,6 @@ impl State {
         self.repoint(0, x, y);
     }
 }
+
+#[cfg(test)]
+mod key_privacy;

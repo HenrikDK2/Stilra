@@ -28,6 +28,17 @@ pub trait Detail: Sized {
     fn profile(event: &Event<Self>) -> Option<(&'static str, [u64; 4])>;
 }
 
+/// One input observation, independent of the key, device and recipient.
+/// The private constructor keeps raw keycodes out of the recording API.
+#[derive(Clone, Copy)]
+pub struct InputId(u64);
+
+impl InputId {
+    pub fn value(self) -> u64 {
+        self.0
+    }
+}
+
 pub enum Event<D: Detail> {
     Dmabuf(u32, [u8; 4], u64, std::sync::Arc<str>, bool),
     HdrSurface(u32, &'static str),
@@ -38,7 +49,7 @@ pub enum Event<D: Detail> {
     ColorRepresentation(D::ColorRepresentation),
     Color(D::Color),
     Float(u32, bool),
-    Key(u32, bool),
+    Key(InputId, bool),
     Config(&'static str),
     Action(&'static str),
     Number(&'static str, u64),
@@ -52,6 +63,7 @@ pub enum Event<D: Detail> {
 
 pub struct Trace<D: Detail> {
     events: stilra_trace::Trace<Event<D>>,
+    input_id: u64,
     #[cfg(feature = "input-trace")]
     keyboard_flush_pending: bool,
 }
@@ -60,9 +72,16 @@ impl<D: Detail> Trace<D> {
     pub fn new(path: Option<PathBuf>, capacity: usize) -> io::Result<Self> {
         Ok(Self {
             events: stilra_trace::Trace::new(path, capacity)?,
+            // Disjoint from pointer buttons and legacy keycodes in mixed traces.
+            input_id: u64::from(u32::MAX),
             #[cfg(feature = "input-trace")]
             keyboard_flush_pending: false,
         })
+    }
+
+    pub fn next_input_id(&mut self) -> InputId {
+        self.input_id += 1;
+        InputId(self.input_id)
     }
 
     /// Whether events are recorded; callers skip building costly events otherwise.
@@ -71,9 +90,9 @@ impl<D: Detail> Trace<D> {
     }
 
     #[cfg(feature = "input-trace")]
-    pub fn keyboard_queued(&mut self, key: u32) {
+    pub fn keyboard_queued(&mut self, id: InputId) {
         if self.enabled() {
-            self.push(Event::Number("keyboard-queued", key.into()));
+            self.push(Event::Number("keyboard-queued", id.value()));
             self.keyboard_flush_pending = true;
         }
     }
@@ -96,8 +115,8 @@ impl<D: Detail> Trace<D> {
     }
 
     // The corresponding key-dispatch span already records this in the profiler.
-    pub fn key(&mut self, key: u32, down: bool) {
-        self.events.push(Event::Key(key, down));
+    pub fn key(&mut self, id: InputId, down: bool) {
+        self.events.push(Event::Key(id, down));
     }
 
     pub fn write(&self) -> io::Result<()> {
@@ -124,7 +143,7 @@ impl<D: Detail> Trace<D> {
             ),
             Event::Config(status) => writeln!(out, "{ns} config {status}"),
             Event::Float(id, on) => writeln!(out, "{ns} float {id}:{}", u8::from(*on)),
-            Event::Key(k, p) => writeln!(out, "{ns} key_in {k}:{}", u8::from(*p)),
+            Event::Key(id, p) => writeln!(out, "{ns} key_in {}:{}", id.value(), u8::from(*p)),
             Event::Action(name) => writeln!(out, "{ns} action {name}"),
             Event::Number(k, n) => writeln!(out, "{ns} {k} {n}"),
             Event::Text(text) => writeln!(out, "{ns} {text}"),
@@ -147,7 +166,7 @@ impl<D: Detail> Trace<D> {
 fn profile_event<D: Detail>(event: &Event<D>) -> Option<(&'static str, [u64; 4])> {
     match event {
         Event::Number(name, value) => Some((name, [*value, 0, 0, 0])),
-        Event::Key(key, down) => Some(("key_in", [u64::from(*key), u64::from(*down), 0, 0])),
+        Event::Key(id, down) => Some(("key_in", [id.value(), u64::from(*down), 0, 0])),
         _ => D::profile(event),
     }
 }

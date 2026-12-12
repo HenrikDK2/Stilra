@@ -59,13 +59,17 @@ pub(crate) use seat_context;
 
 impl State {
     #[cold]
-    pub(super) fn profile_dispatch_delay(&self, key: u32, dispatch: &stilra_trace::profile::Span) {
+    pub(super) fn profile_dispatch_delay(
+        &self,
+        id: wm_core::trace::InputId,
+        dispatch: &stilra_trace::profile::Span,
+    ) {
         if self.fake_kms_clock
             && stilra_sys::test_string!("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Some("input")
         {
             let _delay = stilra_trace::profile::span!(
                 "input-dispatch-delay",
-                [dispatch.timestamp_ns(), u64::from(key), 0, 0]
+                [dispatch.timestamp_ns(), id.value(), 0, 0]
             );
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
@@ -76,11 +80,12 @@ impl State {
         time: u32,
         key: u32,
         down: bool,
+        id: wm_core::trace::InputId,
         dispatch: Option<&stilra_trace::profile::Span>,
     ) {
         let ctx: InputContext<'_, _, Surface, _> = seat_context!(self);
         let mut sink = XFocus(&mut self.x.focus);
-        let held = wm_input::route::deliver_key(ctx, &mut sink, (time, key, down), dispatch);
+        let held = wm_input::route::deliver_key(ctx, &mut sink, (time, key, down), id, dispatch);
         self.record_key_grab(key, down && !held);
     }
 }

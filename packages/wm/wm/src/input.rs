@@ -97,26 +97,34 @@ impl State {
     }
 
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
-        self.key_from_device(time, key, down, None);
+        let id = self.trace.next_input_id();
+        self.key_from_device(time, key, down, id, None);
     }
 
-    pub(crate) fn key_from_device(&mut self, time: u32, key: u32, down: bool, source: Option<u64>) {
+    pub(crate) fn key_from_device(
+        &mut self,
+        time: u32,
+        key: u32,
+        down: bool,
+        id: wm_core::trace::InputId,
+        source: Option<u64>,
+    ) {
         let dispatch = stilra_trace::profile::span!(
             "key-dispatch",
             [
                 u64::from(time),
-                u64::from(key),
+                id.value(),
                 u64::from(down),
                 source.unwrap_or(0)
             ]
         );
 
         if let Some(dispatch) = &dispatch {
-            self.profile_dispatch_delay(key, dispatch);
+            self.profile_dispatch_delay(id, dispatch);
         }
 
         self.note_input();
-        self.trace.key(key, down);
+        self.trace.key(id, down);
         let i = key as usize;
 
         if i >= self.seat.pressed.len() {
@@ -209,6 +217,6 @@ impl State {
         if shortcuts {
             self.focused_shortcut_key(time, combo);
         }
-        self.deliver_key(time, key, down, dispatch.as_ref());
+        self.deliver_key(time, key, down, id, dispatch.as_ref());
     }
 }

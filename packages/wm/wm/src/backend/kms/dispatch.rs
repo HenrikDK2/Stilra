@@ -7,6 +7,7 @@ use wayland_server::{
 };
 
 use stilra_sys_display::evdev;
+use wm_core::trace::InputId;
 
 mod chord;
 mod noop;
@@ -14,13 +15,19 @@ mod release;
 use noop::is_noop;
 
 #[inline]
-fn profile_input(device: &evdev::Device, event: &evdev::InputEvent, slot: usize) {
+fn profile_input(device: &evdev::Device, event: &evdev::InputEvent, slot: usize, id: InputId) {
     stilra_trace::profile::instant!(
         "evdev-input",
         [
             device.event_timestamp_ns(event).unwrap_or(0),
             u64::from(event.kind),
-            u64::from(event.code),
+            // EV_KEY includes keyboard input even on routed devices. Only the
+            // mouse button range is dispatched as pointer events below.
+            if event.kind == 1 && !(272..=279).contains(&event.code) {
+                id.value()
+            } else {
+                u64::from(event.code)
+            },
             slot as u64,
         ]
     );
@@ -157,7 +164,7 @@ impl Session<'_> {
             if device.routed.as_ref().is_some_and(|route| !route.keyboard) {
                 if stilra_trace::profile::enabled() {
                     for event in &batch[..count] {
-                        profile_input(&device.device, event, slot);
+                        profile_input(&device.device, event, slot, s.trace.next_input_id());
                     }
                 }
 
@@ -166,7 +173,8 @@ impl Session<'_> {
             }
 
             for e in &batch[..count] {
-                profile_input(&self.inputs[slot].as_ref().unwrap().device, e, slot);
+                let id = s.trace.next_input_id();
+                profile_input(&self.inputs[slot].as_ref().unwrap().device, e, slot, id);
                 let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
                 let down = e.value == 1;
                 let device = self.inputs[slot].as_mut().unwrap();
@@ -242,7 +250,7 @@ impl Session<'_> {
                         let shift = binding && held(42, 54);
 
                         if chord::exit_chord(s.session_lock.locked(), down, code, ctrl_alt, shift) {
-                            s.trace.push(Event::Key(code.into(), true));
+                            s.trace.push(Event::Key(id, true));
                             s.trace.push(Event::Action("exit"));
                             s.exit = true;
                             return Ok(());
@@ -253,7 +261,7 @@ impl Session<'_> {
                             let bit = 1 << (vt - 1);
 
                             if down && ctrl_alt {
-                                s.trace.push(Event::Key(code.into(), true));
+                                s.trace.push(Event::Key(id, true));
                                 self.vt_keys |= bit;
                                 stilra_log::info!("logind", vt = vt, "switch VT");
                                 let result = self.devices.borrow_mut().seat.switch_vt(vt.into());
@@ -266,7 +274,7 @@ impl Session<'_> {
                             }
 
                             if !down && self.vt_keys & bit != 0 {
-                                s.trace.push(Event::Key(code.into(), false));
+                                s.trace.push(Event::Key(id, false));
                                 self.vt_keys &= !bit;
                                 continue;
                             }
@@ -278,7 +286,7 @@ impl Session<'_> {
                             } else {
                                 None
                             };
-                            s.key_from_device(time, code.into(), down, source);
+                            s.key_from_device(time, code.into(), down, id, source);
                         }
                     }
                     (2, code @ 0..=1) => {

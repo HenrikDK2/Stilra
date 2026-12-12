@@ -14,16 +14,10 @@ use crate::stage::session::{Session, WARMUP, WORKERS};
 use crate::stage::trace::clock_ns;
 use std::sync::atomic::Ordering;
 
-// Linux evdev key codes of the injected combos, as reported by the compositor trace.
-const KEY_ENTER: u32 = 28;
-const KEY_LEFT: u32 = 105;
-const KEY_RIGHT: u32 = 106;
-
 /// Combo to inject and the client event that ends the trial.
 #[derive(Debug, PartialEq)]
 pub struct Step {
     pub combo: &'static str,
-    pub key_code: u32,
     pub other: bool,
     pub event: &'static str,
 }
@@ -33,7 +27,6 @@ pub fn next_step(index: usize, paired: bool, size: &str) -> Result<Step> {
     if !paired {
         return Ok(Step {
             combo: "Super+Return",
-            key_code: KEY_ENTER,
             other: false,
             event: "leave",
         });
@@ -42,18 +35,14 @@ pub fn next_step(index: usize, paired: bool, size: &str) -> Result<Step> {
     let (width, height) = parse_size(size)?;
     // Ultrawide outputs use the centered layout: the second window sits right of the anchor.
     let mirrored = width >= 3 * height;
-    let right = ("Super+Right", KEY_RIGHT);
-    let left = ("Super+Left", KEY_LEFT);
-
-    let (combo, key_code) = if index.is_multiple_of(2) != mirrored {
-        right
+    let combo = if index.is_multiple_of(2) != mirrored {
+        "Super+Right"
     } else {
-        left
+        "Super+Left"
     };
 
     Ok(Step {
         combo,
-        key_code,
         other: index % 2 == 1,
         event: "enter",
     })
@@ -122,7 +111,6 @@ fn inject(
             trials.push(Trial {
                 send_ns: sent,
                 cutoff_ns: end,
-                key_code: step.key_code,
                 timed_out,
             });
         }

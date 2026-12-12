@@ -16,7 +16,6 @@ const LAUNCH_METRICS: [&str; 5] = [
 pub struct Trial {
     pub send_ns: i64,
     pub cutoff_ns: i64,
-    pub key_code: u32,
     pub timed_out: bool,
 }
 
@@ -106,15 +105,19 @@ fn push(spans: &mut Spans, name: &str, value: i64) {
 /// Append the span durations of one trial; the error names the missing event.
 fn record(spans: &mut Spans, trial: &Trial, events: &[Event], focus: bool) -> Result<(), String> {
     let missing = |name: &str| name.to_owned();
-    let key_in = find(
-        events,
-        "key_in",
-        None,
-        Some(&format!("{}:1", trial.key_code)),
-    )
-    .map_err(missing)?;
     let wanted = if focus { "focus" } else { "terminal" };
-    let action = find(events, "action", Some(key_in), Some(wanted)).map_err(missing)?;
+    let action = find(events, "action", None, Some(wanted)).map_err(missing)?;
+    // The modifier arrives first. The last press before the action triggered it.
+    let key_in = events[..action]
+        .iter()
+        .rposition(|event| {
+            event.name == "key_in"
+                && event
+                    .arg
+                    .strip_suffix(":1")
+                    .is_some_and(|id| id.parse::<u64>().is_ok())
+        })
+        .ok_or_else(|| missing("key_in"))?;
 
     let (spawn, effect) = if focus {
         (
@@ -205,7 +208,6 @@ mod tests {
         Trial {
             send_ns,
             cutoff_ns,
-            key_code: 105,
             timed_out,
         }
     }
@@ -255,5 +257,18 @@ mod tests {
 
         assert_eq!((events.len(), malformed), (1, 2));
         assert_eq!(events[0].arg, "a b ");
+    }
+
+    #[test]
+    fn action_timing_uses_the_last_press_before_the_action() {
+        let events = "10 key_in 5000000001:1\n20 key_in 5000000002:1\n21 focus 7\n24 action focus\n25 key_in 5000000003:0\n30 frame x\n";
+        let result = analyze(events, &[trial(1, 40, false)], "focus");
+        assert!(result.failures.is_empty(), "{:?}", result.failures);
+        assert!(
+            result
+                .metrics
+                .write()
+                .contains(r#""dispatch":{"n":1,"min":4,"#)
+        );
     }
 }

@@ -62,7 +62,7 @@ Numeric keys: `args.arg0`–`arg3` (unspecified = 0). Scope requests by process 
 | `output-focus` | output name | pointer crossed onto another output, which takes keyboard focus |
 | `output-move` | `<window id> <output name>` | floating window dropped on another output joined its workspace |
 | `output-removed` / `output-added` | output name | output turned off / on (`output NAME { enabled }`) |
-| `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |
+| `key_in` | `<opaque event id>:<0\|1>` | key read from backend |
 | `config` | `ok` or `error` | saved configuration applied or rejected |
 | `pass` | window id | key forwarded to an unfocused keyboard |
 | `action` | action name | dispatch finished (spawn: `exec` requested); also a workspace activate committed over `ext_workspace_manager_v1` (`workspace`) |

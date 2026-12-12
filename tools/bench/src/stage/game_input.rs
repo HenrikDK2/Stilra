@@ -219,61 +219,8 @@ fn report_misses(trace: &[TraceEvent], stamps: &Stamps, flips: &[i64], count: us
 
 type Stage = (&'static str, Vec<i64>);
 
-/// Matching trace stamps, one per key press within `[first press, end)`.
-fn matching(
-    trace: &[TraceEvent],
-    presses: &[i64],
-    end: i64,
-    event: (&str, Option<&str>),
-) -> Result<Vec<i64>> {
-    let found: Vec<i64> = trace
-        .iter()
-        .filter(|e| e.name == event.0 && event.1.is_none_or(|a| e.arg == a))
-        .filter(|e| presses[0] <= e.stamp && e.stamp < end)
-        .map(|e| e.stamp)
-        .collect();
-    let limits = presses.iter().skip(1).chain(std::iter::once(&end));
-    let aligned = presses
-        .iter()
-        .zip(limits)
-        .zip(&found)
-        .all(|((a, b), t)| a <= t && t < b);
-
-    if found.len() != presses.len() || !aligned {
-        return Err(format!("unmatched {} in key response", event.0));
-    }
-
-    Ok(found)
-}
-
-fn stages(trace: &[TraceEvent], stamps: &Stamps, flips: &[i64], end: i64) -> Result<Vec<Stage>> {
-    let presses = &stamps.presses[WARMUP..];
-    let find = |name, argument| matching(trace, presses, end, (name, argument));
-    let traced = trace.iter().any(|e| e.name == "kms-latch");
-    let mut stages: Vec<Stage> = vec![
-        ("virtual key", presses.to_vec()),
-        ("dispatch", find("key_in", Some("30:1"))?),
-    ];
-
-    if traced {
-        stages.push(("queued", find("keyboard-queued", Some("30"))?));
-        stages.push(("flush", find("keyboard-flush", None)?));
-    }
-
-    stages.push(("received", stamps.receipts[WARMUP..].to_vec()));
-    stages.push(("commit", stamps.commits[WARMUP..].to_vec()));
-
-    if traced {
-        stages.push(("ready", find("kms-ready", None)?));
-        stages.push(("latch", find("kms-latch", None)?));
-    } else {
-        stages.push(("frame", find("frame", None)?));
-    }
-
-    stages.push(("flip", flips.to_vec()));
-
-    Ok(stages)
-}
+mod stages;
+use stages::stages;
 
 fn elapsed(from: i64, to: i64, target: &str) -> Result<f64> {
     // Kernel flip timestamps discard sub-microsecond precision.
@@ -345,3 +292,6 @@ fn rows(
 
     Ok(result)
 }
+
+#[cfg(test)]
+mod tests;
