@@ -39,6 +39,7 @@ fn osd_volume() {
 
         let fake = Pulse::start(&pulse_socket(), config, false).expect("start the Pulse fake");
         let mut events = Events::forward(move || fake.next_event());
+        journey.freeze_apps(true);
         let before = journey.frame();
         journey.launch(env!("CARGO_BIN_EXE_osd"), &["volume-up"]);
 
@@ -53,6 +54,19 @@ fn osd_volume() {
             width > 20 && height > 20 && x + width / 2 > 400 && y > 400,
             "the indicator sits low on the screen: {x},{y} {width}x{height}"
         );
+
+        // Sink notifications can lag behind successive key presses.
+        for (command, expected) in [
+            ("volume-up", Event::Volume(39_321)), // 60%
+            ("mute", Event::SinkMuted(true)),
+            ("volume-down", Event::Volume(FIFTY_FIVE)),
+            ("mute", Event::SinkMuted(false)),
+        ] {
+            let client = journey.launch(env!("CARGO_BIN_EXE_osd"), &[command]);
+            assert!(journey.until_exit(client), "forward {command}");
+            let next = events.until(journey, "the next audio key", |_| true);
+            assert_eq!(next, expected, "{command} before sink notification");
+        }
     });
 }
 

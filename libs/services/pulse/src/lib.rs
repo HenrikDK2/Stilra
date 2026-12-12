@@ -145,6 +145,10 @@ impl Client {
 
     fn request(&mut self, cmd: u32, args: &[u8]) -> io::Result<()> {
         let tag = self.wire.send(cmd, args)?;
+        // An older list must not undo newer volume keys or a device change.
+        if cmd == OUTPUTS && self.snapshot.available {
+            self.pending.retain(|_, query| *query != OUTPUTS);
+        }
         self.pending.insert(tag, cmd);
 
         Ok(())

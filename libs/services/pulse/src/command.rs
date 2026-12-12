@@ -1,5 +1,5 @@
 use super::{
-    AudioCommand, Client, Endpoint,
+    AudioCommand, Client, Endpoint, OUTPUTS,
     wire::{self, TAG_FALSE, TAG_NULL, TAG_TRUE, number, string},
 };
 
@@ -44,6 +44,26 @@ impl Client {
         };
 
         self.wire.send(command, &args)?;
+
+        // The next key or wheel notch can arrive before Pulse reports this
+        // change. Start it at the requested level, then read back the sink
+        // even if the server clamps or rejects the write without an event.
+        if matches!(cmd, AudioCommand::Volume(_) | AudioCommand::Mute(_)) {
+            let snapshot = &mut self.snapshot;
+            if let Some(sink) = snapshot
+                .outputs
+                .iter_mut()
+                .find(|sink| Some(&sink.name) == snapshot.default_name.as_ref())
+            {
+                match cmd {
+                    AudioCommand::Volume(volume) => sink.volume.fill(volume),
+                    AudioCommand::Mute(mute) => sink.muted = mute,
+                    _ => {}
+                }
+            }
+
+            self.request(OUTPUTS, &[])?;
+        }
 
         Ok(())
     }
