@@ -174,6 +174,11 @@ in pkgs.testers.nixosTest {
         r"GPU Vulkan initialization failed: no matching Vulkan 1\.2 device with dma-buf and external semaphore fd support for dev_t \d+; composing on lavapipe",
         "The guest's virtio display has no GPU Vulkan device; the compositor draws on lavapipe",
     )
+    virtio_scanout = (
+        "kms",
+        re.escape("kms: GPU scanout targets unavailable (No such device (os error 19)); dumb buffers"),
+        "The 2D virtio device cannot import lavapipe scanout images and uses DRM dumb buffers",
+    )
     lavapipe_notice = (
         "config",
         r"No graphics card is available, so the screen is drawn by the processor\. Animations and video may be slow\.",
@@ -191,7 +196,7 @@ in pkgs.testers.nixosTest {
         "pkexec cancel and authenticate", "lock and unlock", "logout to Weston",
         "alternate-session rejection", "keyring unlock after reboot",
     ]
-    kms_rules = [kms_lavapipe, lavapipe_notice, guest_frame_budget]
+    kms_rules = [kms_lavapipe, virtio_scanout, lavapipe_notice, guest_frame_budget]
     logs = machine.shared_dir / "guest"
     guard = LogGuard(logs)
     with guard:
@@ -213,6 +218,8 @@ in pkgs.testers.nixosTest {
                       "the greeter user and waits for a DRM output). NOT run: " + ", ".join(skipped))
                 raise SystemExit(0)
             machine.succeed("${pkgs.kmod}/bin/modprobe virtio_gpu")
+            for category, pattern, _ in (kms_lavapipe, virtio_scanout):
+                event(f"category={category} msg={pattern}$", "SYSLOG_IDENTIFIER=stilra-greeter")
             greeter()
             assert machine.succeed(compositor).strip() == pid
         guard.begin("soft reboot at the greeter", kms_rules)
