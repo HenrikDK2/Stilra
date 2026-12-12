@@ -10,6 +10,14 @@ Rules: [performance](performance.md). Report: [profiling](profiling.md), [diagno
 5. After all bottlenecks, rerun stress; verify combined changes: `just lint`, crate tests, windows/hdr_identity/hdr_cursor journeys, `just journey profile-gpu`, `just bench-idle`. New profile starts next sweep.
 6. Each finding: evidence, fix/no fix and why (below threshold/not WM cost), hardware gaps.
 
+## Interactive stress checks
+
+Mixed launches allow up to 400 ms each for Firefox, Files and foot. Only a matching child PID, executable, Wayland client and mapped app ID end that wait early. The final window count check stays separate. Spawn-only retains the full delay.
+
+After the mixed workload and idle interval, separate private sessions exercise the shipped shortcuts and desktop apps. Inspect `.target/stress/desktop.md` for mapped surfaces, confirmed actions, missing cases and durations. Reproduce with `just bench-stress --desktop-only`. The 1280×800 probe uses fixture devices, cancels private service dialogs and stops at lock, greeter and power UI. It does not authenticate, change real hardware or request power operations. `--terminals 0` uses a fixture window for the terminal shortcut.
+
+`STILRA_BENCH_PROFILE=release scripts/dev/dev just bench-stress --focus-only` replays the separate Firefox and Task Manager comparison. Inspect `.target/stress/firefox-focus.md` for stationary, within-window and crossing intervals, WM CPU and recovery. Confirm both process identities and exact focus transitions before interpreting CPU. The mixed runner excludes this comparison with `--firefox 0`. Spawn-only `--rounds 0` excludes both checks. Incomplete probes fail and total elapsed includes these sessions.
+
 ## Attribution
 | Question | Evidence |
 | --- | --- |

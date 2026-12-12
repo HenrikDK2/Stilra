@@ -59,6 +59,7 @@ impl Config {
 pub struct State {
     pub config: Config,
     pub volume: u32,
+    pub sink_muted: bool,
     pub default_source: Vec<u8>,
     pub stream_volume: u32,
     pub stream_muted: bool,
@@ -78,6 +79,7 @@ impl State {
 
         Self {
             volume: 32768,
+            sink_muted: false,
             default_source: default_source.into(),
             stream_volume: 32768,
             stream_muted: false,
@@ -107,8 +109,16 @@ impl State {
     pub fn sinks(&self) -> Vec<u8> {
         let config = &self.config;
         let monitor = string(b"monitor");
-        let speakers =
-            |label: &[u8]| device(1, b"analog", label, (self.volume, false), 8, &monitor);
+        let speakers = |label: &[u8]| {
+            device(
+                1,
+                b"analog",
+                label,
+                (self.volume, self.sink_muted),
+                8,
+                &monitor,
+            )
+        };
 
         if !config.dashboard {
             return speakers(b"Speakers");

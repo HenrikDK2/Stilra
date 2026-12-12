@@ -77,7 +77,7 @@ fn call(
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-fn notify(address: &str, title: &str, body: &str) -> Result<()> {
+pub(crate) fn notify(address: &str, title: &str, body: &str) -> Result<()> {
     let params = [
         "Bench",
         "uint32 0",
@@ -98,7 +98,7 @@ fn notify(address: &str, title: &str, body: &str) -> Result<()> {
     .map(|_| ())
 }
 
-fn wait_owner(address: &str) -> Result<()> {
+pub(crate) fn wait_owner(address: &str) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(15);
 
     while Instant::now() < deadline {

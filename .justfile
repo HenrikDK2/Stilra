@@ -214,26 +214,41 @@ bench-idle *args:
 bench-stress *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    # Match stress::parse: only --no-perf has no value, the last --files wins.
+    # Match stress::parse: the last --files / --rounds wins.
     # Forward every argument unchanged so the runner still reports invalid inputs.
     build_stress() {
-        local files=default
-        while (( $# >= 2 )); do
+        local files=default rounds=default mode=default
+        while (( $# )); do
             case "$1" in
                 --no-perf) shift; continue ;;
-                --files) files=$2 ;;
+                --desktop-only|--focus-only) mode=$1; shift; continue ;;
+                --files) files=${2-} ;;
+                --rounds) rounds=${2-} ;;
             esac
+            (( $# >= 2 )) || break
             shift 2
         done
         local bins=(--bin wm --bin stilra --bin wm-bench --bin stilra-profile --bin panel)
         # Keep -p files for identical feature resolution, even without the executable.
-        [[ $files =~ ^[+]?0+$ ]] || bins+=(--bin files)
-        cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" -p wm -p wm-bench -p files -p stilra-profile -p panel "${bins[@]}"
+        local packages=(-p wm -p wm-bench -p files -p stilra-profile -p panel)
+        if [[ $mode == --focus-only ]]; then
+            packages+=(-p stilra-task-manager)
+            bins+=(--bin stilra-task-manager)
+        elif [[ $mode == --desktop-only || ! $rounds =~ ^[+]?0+$ ]]; then
+            packages+=(-p wm-wallpaper -p stilra-seek -p image-viewer -p stilra-task-manager -p lock -p osd
+                       -p screenshot -p stilra-greeter -p stilra-polkit -p stilra-notifications-daemon -p stilra-fakes -p wm-portal)
+            bins+=(--bin files --bin wallpaper --bin stilra-seek --bin image-viewer --bin stilra-task-manager
+                   --bin lock --bin osd --bin screenshot --bin stilra-greeter --bin stilra-ssh-askpass
+                   --bin stilra-notify --bin stilra-fakes --bin stilra-polkit --bin wm-portal)
+        else
+            [[ $files =~ ^[+]?0+$ ]] || bins+=(--bin files)
+        fi
+        cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${packages[@]}" "${bins[@]}"
     }
     build_stress "$@"
     cargo build --quiet --locked -p stilra-bench
     target=${CARGO_TARGET_DIR:-.target}
-    scripts/dev/run --tail 80 bench-stress -- scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
+    scripts/dev/run --tail 220 bench-stress -- scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
 
 # Per-process memory of the real desktop at each state in a private sandbox (`journey-boot ram`): BASE [CANDIDATE] directories
 # from bench-ram-snapshot (default: a fresh build), --pairs N, --output FILE (JSON lines), --greeter-only. Lists states NOT MEASURED.

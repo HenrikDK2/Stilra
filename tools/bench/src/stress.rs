@@ -9,8 +9,12 @@
 //! no-input intervals avoid pointer nudges. Join their monotonic timestamps to the kept trace.
 
 mod animation;
+mod desktop;
 mod evidence;
+mod firefox;
+mod options;
 mod phase;
+mod scene;
 mod shell;
 #[cfg(test)]
 mod tests;
@@ -27,70 +31,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-const USAGE: &str = concat!(
-    "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
-    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--out DIR]"
-);
-struct Options {
-    bin: PathBuf,
-    mix: Mix,
-    workspaces: usize,
-    rounds: usize,
-    size: String,
-    scale: String,
-    perf: bool,
-    out: PathBuf,
-}
-
-fn parse(args: &[String]) -> Result<Options> {
-    let bin = PathBuf::from(args.first().ok_or(USAGE)?);
-    let mut options = Options {
-        bin: bin
-            .canonicalize()
-            .map_err(|e| format!("{}: {e}", bin.display()))?,
-        mix: Mix {
-            windows: 100,
-            firefox: 3,
-            files: 4,
-            terminals: 6,
-        },
-        workspaces: 5,
-        rounds: 2,
-        size: "5120x1440".into(),
-        scale: "1.15".into(),
-        perf: true,
-        out: PathBuf::from(".target/stress"),
-    };
-
-    let mut rest = args[1..].iter();
-
-    while let Some(flag) = rest.next() {
-        if flag == "--no-perf" {
-            options.perf = false;
-            continue;
-        }
-
-        let value = rest
-            .next()
-            .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))?;
-        let count = || value.parse::<usize>().map_err(|e| format!("{flag}: {e}"));
-
-        match flag.as_str() {
-            "--windows" => options.mix.windows = count()?,
-            "--firefox" => options.mix.firefox = count()?,
-            "--files" => options.mix.files = count()?,
-            "--terminals" => options.mix.terminals = count()?,
-            "--workspaces" => options.workspaces = count()?.clamp(1, 9),
-            "--rounds" => options.rounds = count()?,
-            "--size" => options.size = value.clone(),
-            "--scale" => options.scale = value.clone(),
-            "--out" => options.out = PathBuf::from(value),
-            _ => return Err(format!("unknown flag {flag}\n{USAGE}")),
-        }
-    }
-
-    Ok(options)
-}
+use options::{Options, parse};
 
 /// Keyboard stream and pointer injector, with the timed pointer roundtrips.
 struct Input {
@@ -213,7 +154,7 @@ pub fn run(args: &[String]) -> ExitCode {
     let elapsed = start.elapsed().as_secs_f64();
     if let Ok(workload) = &result {
         println!(
-            "bench-stress workload {:.2} s through idle, elapsed {elapsed:.2} s including setup, profile and teardown",
+            "bench-stress workload {:.2} s, elapsed {elapsed:.2} s including setup, desktop probes, profile and teardown",
             workload.as_secs_f64()
         );
     } else {
@@ -225,6 +166,33 @@ pub fn run(args: &[String]) -> ExitCode {
 fn body(args: &[String]) -> Result<Duration> {
     let options = parse(args)?;
     slot::claim()?;
+    std::fs::create_dir_all(&options.out).map_err(|e| e.to_string())?;
+    if options.focus_only {
+        let start = Instant::now();
+        firefox::run(&options)?;
+        return Ok(start.elapsed());
+    }
+    if options.desktop_only {
+        let start = Instant::now();
+        desktop::run(&options.bin, &options.out, options.mix.terminals > 0)?;
+        return Ok(start.elapsed());
+    }
+    let elapsed = mixed(&options)?;
+    if options.rounds == 0 {
+        println!("Spawn-only run excludes desktop and Firefox focus checks.");
+        return Ok(elapsed);
+    }
+    let desktop = desktop::run(&options.bin, &options.out, options.mix.terminals > 0);
+    if options.mix.firefox > 0 {
+        firefox::run(&options)?;
+    } else {
+        println!("Firefox pair excluded by --firefox 0.");
+    }
+    desktop?;
+    Ok(elapsed)
+}
+
+fn mixed(options: &Options) -> Result<Duration> {
     let scale: f64 = options.scale.parse().map_err(|e| format!("--scale: {e}"))?;
     let mut config = format!("output {{\n scale = {}\n}}\n", options.scale);
     let mut env = Vec::new();
@@ -272,7 +240,8 @@ fn body(args: &[String]) -> Result<Duration> {
                 shown = workspace;
             }
 
-            launcher.launch(&mut session, *kind)?;
+            let client = launcher.launch(&mut session, *kind)?;
+            shell::pace(panel.as_mut(), client, *kind);
             input.point(input.at.0, input.at.1)?;
         }
 

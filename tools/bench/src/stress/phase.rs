@@ -121,7 +121,7 @@ impl Phase {
     }
 }
 
-fn coverage(folder: &Path) -> Result<()> {
+pub(super) fn coverage(folder: &Path) -> Result<()> {
     let text = fs::read_to_string(folder.join("profiler.json")).map_err(|e| e.to_string())?;
     let profile = Json::parse(&text)?;
     match profile.get("trace_rings").get("overwritten").as_f64() {
@@ -162,7 +162,7 @@ fn trials(rows: &mut Vec<String>, phases: &[Phase], events: &[Json]) {
     super::shell::summary(rows, phases, &input);
 }
 
-fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> Vec<String> {
+pub(super) fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> Vec<String> {
     let mut rows = vec![
         "# WM stress".into(),
         "CPU and end PSS include profiling. Lag measures pointer roundtrips. A dash means unavailable.".into(),

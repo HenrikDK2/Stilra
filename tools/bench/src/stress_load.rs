@@ -125,7 +125,7 @@ impl Launcher {
         self.budget = self.budget.saturating_sub(start.elapsed());
     }
 
-    pub fn launch(&mut self, session: &mut Session, kind: Kind) -> Result<()> {
+    pub fn launch(&mut self, session: &mut Session, kind: Kind) -> Result<u32> {
         let quiet = Pipes {
             stdin: false,
             stdout: true,
@@ -193,12 +193,7 @@ impl Launcher {
             });
         }
 
-        // Real apps start slowly; give each a head start so launches do not pile up.
-        if !matches!(kind, Kind::Filler(_)) {
-            std::thread::sleep(Duration::from_millis(400));
-        }
-
-        Ok(())
+        Ok(proc.pid)
     }
 }
 

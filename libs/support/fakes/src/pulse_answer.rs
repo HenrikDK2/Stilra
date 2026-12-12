@@ -10,6 +10,7 @@ pub const GET_SINK_INPUT_INFO_LIST: u32 = 30;
 pub const SUBSCRIBE: u32 = 35;
 pub const SET_SINK_VOLUME: u32 = 36;
 pub const SET_SINK_INPUT_VOLUME: u32 = 37;
+pub const SET_SINK_MUTE: u32 = 39;
 pub const SET_SOURCE_MUTE: u32 = 40;
 pub const SET_DEFAULT_SOURCE: u32 = 45;
 pub const SET_SINK_INPUT_MUTE: u32 = 69;
@@ -18,6 +19,7 @@ pub const SET_SINK_INPUT_MUTE: u32 = 69;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     Volume(u32),
+    SinkMuted(bool),
     SourceMuted(bool),
     PlaybackVolume(u32),
     DefaultSource(String),
@@ -33,6 +35,7 @@ impl Event {
     pub fn line(&self) -> String {
         match self {
             Self::Volume(volume) => format!("volume {volume}"),
+            Self::SinkMuted(muted) => format!("sink muted={}", u8::from(*muted)),
             Self::SourceMuted(muted) => format!("source mic muted={}", u8::from(*muted)),
             Self::PlaybackVolume(volume) => format!("playback volume {volume}"),
             Self::DefaultSource(name) => format!("default source {name}"),
@@ -72,6 +75,17 @@ pub fn answer(state: &mut State, command: u32, body: &[u8]) -> Outcome {
 
             state.volume = tail_number(body);
             Ok((vec![], vec![], Some(Event::Volume(state.volume))))
+        }
+        SET_SINK_MUTE => {
+            let valid = [
+                [number(1), b"N0".to_vec()].concat(),
+                [number(1), b"N1".to_vec()].concat(),
+            ];
+            if !valid.iter().any(|expected| expected == body) {
+                return Err(format!("sink mute body {body:?}"));
+            }
+            state.sink_muted = body.ends_with(b"1");
+            Ok((vec![], vec![], Some(Event::SinkMuted(state.sink_muted))))
         }
         SET_SOURCE_MUTE if config.microphone() => {
             let valid = [
@@ -136,4 +150,15 @@ pub fn answer(state: &mut State, command: u32, body: &[u8]) -> Outcome {
         }
         _ => Err(format!("unexpected command {command}")),
     }
+}
+
+#[test]
+fn sink_mute_tracks_only_the_fixture_output() {
+    let mut state = State::new(crate::pulse_state::Config::default());
+    let request = |index| [number(index), b"N1".to_vec()].concat();
+    assert!(answer(&mut state, SET_SINK_MUTE, &request(10)).is_err());
+    assert!(!state.sink_muted);
+    let (_, _, event) = answer(&mut state, SET_SINK_MUTE, &request(1)).unwrap();
+    assert_eq!(event, Some(Event::SinkMuted(true)));
+    assert!(state.sink_muted);
 }

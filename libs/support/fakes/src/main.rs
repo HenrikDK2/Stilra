@@ -1,10 +1,12 @@
 //! `stilra-fakes udisks ADDRESS DEVICE MOUNT` and `stilra-fakes pulse SOCKET [--microphone]
-//! [--dashboard] [--device-list]`: the Python peers' command lines and output lines, served by
+//! [--dashboard] [--device-list] [--key-feedback]`: the Python peers' command lines and output lines, served by
 //! the library fakes. Both print `ready` once they serve.
 
+mod stress;
 use std::io::{BufRead, Write};
 use std::path::Path;
 use stilra_fakes::pulse::{Pulse, PulseConfig};
+use stilra_fakes::pulse_answer::Event;
 use stilra_fakes::udisks::Udisks;
 
 fn ready() {
@@ -57,7 +59,13 @@ fn pulse(arguments: &[String]) -> std::io::Result<()> {
     ready();
 
     loop {
-        println!("{}", fake.next_event().line());
+        let event = fake.next_event();
+        // Keep the indicator's subscription current across successive key
+        // presses. Other journeys control their own subscription events.
+        if has("--key-feedback") && matches!(event, Event::Volume(_) | Event::SinkMuted(_)) {
+            fake.emit(0x10, 1);
+        }
+        println!("{}", event.line());
         let _ = std::io::stdout().flush();
     }
 }
@@ -111,6 +119,7 @@ fn main() {
     let result = match arguments.first().map(String::as_str) {
         Some("udisks") => udisks(&arguments[1..]),
         Some("pulse") => pulse(&arguments[1..]),
+        Some("stress-dialog") => stress::run(&arguments[1..]),
         Some("wl-window") => wl_window(&arguments[1..]),
         Some(client @ ("x11-activate" | "x11-buttons" | "x11-cursor" | "x11-dri3")) => {
             x11(client, &arguments[1..])

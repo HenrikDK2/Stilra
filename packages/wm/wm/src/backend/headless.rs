@@ -1,5 +1,6 @@
 mod events;
 mod rotated;
+mod stress;
 
 pub use events::Events;
 
@@ -12,6 +13,13 @@ use std::{
 pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     let tmp = path.with_added_extension("tmp");
     let mut out = BufWriter::new(File::create(&tmp)?);
+    if let Some(spec) =
+        stilra_sys::fixture_var!("WM_TEST_STRESS").and_then(|s| s.into_string().ok())
+    {
+        stress::write(&mut out, s, &spec)?;
+        out.flush()?;
+        return std::fs::rename(tmp, path);
+    }
     let (w, h) = (s.w, s.h);
     let mut rgb = Vec::new();
 

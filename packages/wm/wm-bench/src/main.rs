@@ -10,6 +10,7 @@ mod portal_cli;
 #[cfg(test)]
 mod portal_tests;
 mod presentation;
+mod share_session;
 mod slot_buffers;
 mod surface;
 mod surface_mode;
@@ -51,7 +52,7 @@ const USAGE: &str = "usage: wm-bench COMMAND\n\
     commands:\n\
     \x20 wallpaper WxH SEED PATH\n\
     \x20 key [tap:|down:|up:]COMBO...\n\
-    \x20 stream\n\
+    \x20 stream\n\x20 share-session\n\
     \x20 pointer [move X Y | button left|right down|up | scroll DY | drag left|right X Y]\n\
     \x20 surface [still|animate|gated [FRAMES]|commits|step|\
     keys|ready-keys|ready-motion|key-frames|pacing-frames]\n\
@@ -139,6 +140,7 @@ fn main() -> Result<()> {
         Some("surface-callbacks") => surface_probe::pending_callbacks(),
         Some("surface") => surface::run(command_args),
         Some("stream") => keyboard::run(&[], true),
+        Some("share-session") => share_session::run(),
         Some("portal") => std::process::exit(portal_cli::main(command_args)?),
         Some("latency" | "resources") => exec_dev_driver(&args),
         _ => {

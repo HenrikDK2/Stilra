@@ -1,8 +1,10 @@
 //! Drive the WM-launched panel. The measurement stream carries no application names or keys.
 
+mod launch;
 use super::{Input, Phase, Result, Session, measure};
 use crate::common::json::Json;
 use crate::stage::trace::clock_ns;
+pub(super) use launch::pace;
 use std::io::BufRead;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -19,6 +21,7 @@ struct Rail {
 }
 
 enum Frame {
+    Mapped(u32, super::Kind),
     Rail(Rail),
     Preview(i32, bool),
     Workspace(usize),
@@ -55,9 +58,11 @@ impl Panel {
     pub fn start(session: &mut Session) -> Result<Self> {
         let log = session.wm_stderr.take().ok_or("missing compositor log")?;
         let (sender, stream) = mpsc::channel();
+        let wm = session.wm_pid;
         std::thread::spawn(move || {
+            let mut maps = launch::Maps::default();
             for line in log.lines().map_while(std::result::Result::ok) {
-                if let Some(frame) = frame(&line) {
+                if let Some(frame) = frame(&line).or_else(|| maps.observe(wm, &line)) {
                     let _ = sender.send(frame);
                 }
             }
@@ -279,3 +284,6 @@ pub(super) fn summary(rows: &mut Vec<String>, phases: &[Phase], events: &[Json])
         });
     }
 }
+
+#[cfg(test)]
+mod tests;
