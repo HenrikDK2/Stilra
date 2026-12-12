@@ -45,7 +45,7 @@ Include nested/shared components; cite rule names in reviews. Before edits/revie
 
 - **Sidebar rhythm**: quiet disclosure headers, aligned labels, one icon/chevron column, consistent open/closed gaps; hover never changes geometry.
 - **List-row settings pattern**: label left, actions beside item, frequent controls inline; no one-choice selectors/redundant headings.
-- **Table alignment**: compact leading header inset, values directly below incl. numbers; icon space only for icons; sort/resize preserve text edges.
+- **Table alignment**: left-align every header, including numeric columns, with a consistent inset. Place sort arrows after labels. Keep values under their headings and verify alignment across the whole row before and after sorting or resizing.
 - **Header focus**: align focus outlines with column dividers, never text bounds. Keep labels and sort arrows inside with padding. Focus each header using the keyboard before and after resizing at 1×, 1.15× and 2×. Reject clipping, gaps and double strokes.
 - **Content-fit sizing**: related items together; separate name/control/full-reading budgets; ellipsis with hover/keyboard reveal; no horizontal scroll/empty tips.
 - **Status readings**: distinguish value/capability/activity; consistent compact/expanded readings; estimates only from service.
