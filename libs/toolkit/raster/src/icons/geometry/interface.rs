@@ -113,6 +113,20 @@ pub(super) fn build(kind: IconKind, outline: &mut Path) {
             polyline(outline, &[(6., 14.), (11., 14.)]);
             outline.circle(17., 14., 0.6);
         }
+        IconKind::Phone => {
+            rounded_rect(outline, 6., 2., 12., 20., 2.5);
+            polyline(outline, &[(10.5, 18.5), (13.5, 18.5)]);
+        }
+        IconKind::UsbDrive => {
+            rounded_rect(outline, 6., 8., 12., 14., 2.);
+            polyline(outline, &[(8., 8.), (8., 2.), (16., 2.), (16., 8.)]);
+            polyline(outline, &[(10., 18.), (14., 18.)]);
+        }
+        IconKind::Camera => {
+            rounded_rect(outline, 2., 7., 20., 14., 2.);
+            polyline(outline, &[(7., 7.), (9., 4.), (15., 4.), (17., 7.)]);
+            outline.circle(12., 14., 4.);
+        }
         IconKind::Monitor => {
             rounded_rect(outline, 3., 4.5, 18., 12., 2.);
             polyline(outline, &[(9., 20.), (15., 20.)]);

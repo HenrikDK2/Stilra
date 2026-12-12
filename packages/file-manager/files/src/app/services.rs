@@ -1,3 +1,4 @@
+mod gvfs;
 mod launch;
 mod replies;
 mod watch;
@@ -44,6 +45,8 @@ pub(super) struct Services {
     places_pending: bool,
     pub(super) text_pending: bool,
     pending_mounts: Option<Vec<Mount>>,
+    gvfs: Option<stilra_app::system_bus::SystemHandle<'static, App, gvfs::MountTracker>>,
+    gvfs_due: Option<u64>,
     space_due: Option<u64>,
     trim_due: Option<u64>,
     tile_symbols_requested: bool,
@@ -147,6 +150,7 @@ pub(super) fn window(
     app.register_flash(&mut runtime)?;
 
     app.register_devices(&runtime);
+    app.register_gvfs(&runtime);
     app.watch_transfers(&mut runtime)?;
     runtime.on_readable(app_watch, move |app, watch| {
         watch::watched(app, watch, watch_clipboard)
@@ -221,7 +225,20 @@ impl App {
         if self.window.first_frame == window::FirstFrame::Presented {
             self.update_devices();
 
+            if self.services.gvfs_due.is_some_and(|due| now >= due) {
+                self.services.gvfs_due = None;
+                self.services.pending_mounts = Some(self.mounts.snapshot());
+            }
+
             if let Some(mounts) = self.services.pending_mounts.take() {
+                if mounts
+                    .iter()
+                    .any(|mount| mount.filesystem == "fuse.gvfsd-fuse")
+                    && let Some(link) = &self.services.gvfs
+                {
+                    let _ = link.start();
+                }
+
                 self.queue_places();
                 self.lanes.cancel(DEVICES_TOKEN);
                 self.lanes.load(
@@ -273,6 +290,7 @@ impl App {
             listing_due,
             self.services.trim_due,
             self.services.space_due,
+            self.services.gvfs_due,
             self.operation_deadline(now),
             caret_due,
             self.drag_deadline(now),

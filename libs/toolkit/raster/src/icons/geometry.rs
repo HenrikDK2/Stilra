@@ -110,8 +110,8 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         Logout => logout(outline),
         Restart => restart(outline),
         Home | Folder | File | Executable | ArchiveFile | VideoFile | AudioFile | ImageFile
-        | TextFile | Download | Picture | Trash | Drive | Search | List | Minus | Close | Eject
-        | Monitor => interface::build(kind, outline),
+        | TextFile | Download | Picture | Trash | Drive | Phone | UsbDrive | Camera | Search
+        | List | Minus | Close | Eject | Monitor => interface::build(kind, outline),
         Archive | Bookmark | Clipboard | Copy | Cut | Edit | Keyboard | NewFolder | NewWindow
         | Pin | Properties | Run | Sort | Terminal | Window | WindowMinimize => {
             menus::build(kind, outline)

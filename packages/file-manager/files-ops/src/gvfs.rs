@@ -49,6 +49,12 @@ fn discover_with(gio: &Path, gvfs_dir: Option<&Path>) -> Vec<GvfsDevice> {
     devices
 }
 
+pub(crate) fn mounted_devices(dir: &Path) -> Vec<GvfsDevice> {
+    let mut devices = Vec::new();
+    merge_gvfs_dir(&mut devices, dir);
+    devices
+}
+
 fn merge_gvfs_dir(devices: &mut Vec<GvfsDevice>, dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -56,7 +62,10 @@ fn merge_gvfs_dir(devices: &mut Vec<GvfsDevice>, dir: &Path) {
 
     for entry in entries.flatten() {
         let path = entry.path();
-        let Some(name) = path.is_dir().then(|| path.file_name()?.to_str()).flatten() else {
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
 

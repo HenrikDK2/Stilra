@@ -18,7 +18,7 @@ impl Mounts {
         file.seek(SeekFrom::Start(0))?;
         self.source.clear();
         file.read_to_end(&mut self.source)?;
-        let mounts: Vec<_> = mountinfo::parse(&self.source).collect();
+        let mounts = self.snapshot();
         self.points.clear();
         self.points.extend(
             mounts
@@ -29,6 +29,10 @@ impl Mounts {
             .sort_unstable_by_key(|(point, _)| std::cmp::Reverse(point.as_os_str().len()));
 
         Ok(mounts)
+    }
+
+    pub fn snapshot(&self) -> Vec<Mount> {
+        mountinfo::parse(&self.source).collect()
     }
 
     pub fn device(&self, path: &Path) -> Option<Device> {

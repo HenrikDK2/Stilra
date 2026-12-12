@@ -8,8 +8,9 @@ use std::{
 use stilra_os::mountinfo::Mount;
 
 mod virtual_fs;
+use crate::gvfs::{self, GvfsDeviceType};
+use virtual_fs::is_gvfs_fuse;
 pub use virtual_fs::is_virtual_fs;
-use virtual_fs::{is_gvfs_fuse, is_gvfs_path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeviceKind {
@@ -17,11 +18,13 @@ pub enum DeviceKind {
     Drive,
     Usb,
     Phone,
+    Camera,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Drive {
     pub name: String,
+    pub gvfs: Option<GvfsDeviceType>,
     pub points: Vec<PathBuf>,
     pub devices: BTreeSet<[u32; 2]>,
     pub labels: BTreeMap<PathBuf, String>,
@@ -34,18 +37,14 @@ pub struct Drive {
 
 impl Drive {
     pub fn kind(&self) -> DeviceKind {
-        self.kind_in(stilra_os::xdg::runtime_dir().as_deref())
-    }
-
-    fn kind_in(&self, runtime_dir: Option<&Path>) -> DeviceKind {
         if self.points.iter().any(|point| point == Path::new("/")) {
             DeviceKind::System
-        } else if self
-            .points
-            .iter()
-            .any(|point| is_gvfs_path(point, runtime_dir))
-        {
-            DeviceKind::Phone
+        } else if let Some(kind) = self.gvfs {
+            match kind {
+                GvfsDeviceType::Mtp | GvfsDeviceType::Afc => DeviceKind::Phone,
+                GvfsDeviceType::Gphoto2 => DeviceKind::Camera,
+                GvfsDeviceType::Other => DeviceKind::Drive,
+            }
         } else if self.removable {
             DeviceKind::Usb
         } else {
@@ -68,7 +67,28 @@ fn group_in(mut mounts: Vec<Mount>, hidden: &[String], runtime_dir: Option<&Path
             continue;
         }
 
-        let gvfs = is_gvfs_fuse(&mount, runtime_dir);
+        // The FUSE bridge stays mounted even when empty. Its children
+        // share one device number but each has its own navigable root.
+        if is_gvfs_fuse(&mount, runtime_dir) {
+            for device in gvfs::mounted_devices(&mount.point) {
+                if let Some(point) = device.mount_point
+                    && visible_point(&point, hidden)
+                {
+                    drives.insert(
+                        point.as_os_str().to_owned(),
+                        Drive {
+                            name: device.name,
+                            gvfs: Some(device.device_type),
+                            points: vec![point],
+                            devices: BTreeSet::from([mount.device]),
+                            ..Drive::default()
+                        },
+                    );
+                }
+            }
+            continue;
+        }
+
         let disk = block_name(mount.device)
             .or_else(|| {
                 mount
@@ -83,19 +103,11 @@ fn group_in(mut mounts: Vec<Mount>, hidden: &[String], runtime_dir: Option<&Path
         let drive = drives.entry(disk.clone()).or_insert_with(|| Drive {
             name: if system {
                 "System".into()
-            } else if gvfs {
-                "Phone".into()
             } else {
                 model(&disk)
             },
-            points: Vec::new(),
-            devices: BTreeSet::new(),
-            labels: BTreeMap::new(),
             removable: disk_removable(&disk),
-            service: None,
-            size: 0,
-            can_unmount: false,
-            can_eject: false,
+            ..Drive::default()
         });
         drive.devices.insert(mount.device);
 

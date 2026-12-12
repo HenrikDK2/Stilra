@@ -3,7 +3,7 @@ mod rows;
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use files_ops::devices::Drive;
+use files_ops::devices::{DeviceKind, Drive};
 use stilra_app::ui::{
     Brush, IconKind, Rect, Rgba,
     interact::State,
@@ -188,6 +188,15 @@ pub(super) fn sum(drive: &Drive, spaces: &BTreeMap<PathBuf, Space>) -> Option<Sp
     Some(Space { total, available })
 }
 
+fn icon(kind: DeviceKind) -> IconKind {
+    match kind {
+        DeviceKind::System | DeviceKind::Drive => IconKind::Drive,
+        DeviceKind::Usb => IconKind::UsbDrive,
+        DeviceKind::Phone => IconKind::Phone,
+        DeviceKind::Camera => IconKind::Camera,
+    }
+}
+
 pub(super) fn paint(
     devices: &Devices,
     brush: &mut Brush,
@@ -202,7 +211,7 @@ pub(super) fn paint(
     SectionList::<3>::paint_icon_link(
         brush,
         Rect::new(area.x, area.y, area.width, 32),
-        IconKind::Drive,
+        icon(drive.kind()),
         name(drive, spaces),
         State::default(),
         (controls(area, drive).count() as i32 * CONTROL_WIDTH, 0.0),
@@ -269,5 +278,19 @@ pub(super) fn paint(
                 .pointer_tint(tint(terminal))
                 .paint(brush, State::default());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sidebar_icons_match_devices() {
+        assert_eq!(icon(DeviceKind::System), IconKind::Drive);
+        assert_eq!(icon(DeviceKind::Drive), IconKind::Drive);
+        assert_eq!(icon(DeviceKind::Usb), IconKind::UsbDrive);
+        assert_eq!(icon(DeviceKind::Phone), IconKind::Phone);
+        assert_eq!(icon(DeviceKind::Camera), IconKind::Camera);
     }
 }

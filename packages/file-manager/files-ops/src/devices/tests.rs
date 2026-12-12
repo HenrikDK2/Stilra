@@ -3,28 +3,50 @@ use std::os::unix::fs::symlink;
 use stilra_os::file_tree::Stage;
 
 #[test]
-fn gvfsd_fuse_mount_is_visible_and_classified_as_phone() {
-    let runtime = Path::new("/run/user/1000");
-    let mounts = stilra_os::mountinfo::parse(
-        b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
-          88 21 0:55 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n\
-          89 21 0:56 / /tmp/other-gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n",
-    )
-    .collect();
-
-    let drives = group_in(mounts, &[], Some(runtime));
-    assert_eq!(drives.len(), 2);
-
-    let phone = drives
+fn empty_gvfs_bridge_is_not_a_device() {
+    let stage = Stage::with_prefix(Path::new("/tmp"), ".gvfs-").unwrap();
+    let runtime = stage.path();
+    let bridge = runtime.join("gvfs");
+    fs::create_dir(&bridge).unwrap();
+    let info = format!(
+        "21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
+         88 21 0:55 / {} rw - fuse.gvfsd-fuse gvfsd-fuse rw\n",
+        bridge.display()
+    );
+    let scan = |hidden: &[String]| {
+        group_in(
+            stilra_os::mountinfo::parse(info.as_bytes()).collect(),
+            hidden,
+            Some(runtime),
+        )
+    };
+    let drives = scan(&[]);
+    assert_eq!(drives.len(), 1);
+    let phone = bridge.join("mtp:host=Pixel");
+    fs::create_dir(&phone).unwrap();
+    let connected = scan(&[]);
+    let row = connected
         .iter()
-        .find(|drive| drive.kind_in(Some(runtime)) == DeviceKind::Phone)
-        .expect("gvfsd-fuse mount should be visible as Phone");
-    assert_eq!(phone.points, [PathBuf::from("/run/user/1000/gvfs")]);
-    assert_eq!(phone.name, "Phone");
+        .find(|drive| drive.kind() == DeviceKind::Phone)
+        .unwrap();
+    assert_eq!(row.points, std::slice::from_ref(&phone));
+    assert_eq!(scan(&[phone.display().to_string()]).len(), 1);
+    fs::remove_dir(&phone).unwrap();
+    assert_eq!(scan(&[]).len(), 1);
+    fs::create_dir(&phone).unwrap();
+    fs::create_dir(bridge.join("afc:host=iPhone")).unwrap();
+    fs::create_dir(bridge.join("smb-share:server=nas")).unwrap();
+    assert_eq!(
+        scan(&[])
+            .iter()
+            .filter(|drive| drive.kind() == DeviceKind::Phone)
+            .count(),
+        2
+    );
 
     let system = drives
         .iter()
-        .find(|drive| drive.kind_in(Some(runtime)) == DeviceKind::System)
+        .find(|drive| drive.kind() == DeviceKind::System)
         .expect("root mount should be System");
     assert_eq!(system.name, "System");
 
@@ -35,10 +57,10 @@ fn gvfsd_fuse_mount_is_visible_and_classified_as_phone() {
 
     let mut usb_only = usb;
     usb_only.points = vec![PathBuf::from("/run/media/me/USB")];
-    assert_eq!(usb_only.kind_in(Some(runtime)), DeviceKind::Usb);
+    assert_eq!(usb_only.kind(), DeviceKind::Usb);
 
     usb_only.removable = false;
-    assert_eq!(usb_only.kind_in(Some(runtime)), DeviceKind::Drive);
+    assert_eq!(usb_only.kind(), DeviceKind::Drive);
 }
 
 #[test]

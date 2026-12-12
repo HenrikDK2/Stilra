@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, path::PathBuf};
+use std::collections::BTreeMap;
 
 use files_ops::devices::{Drive, visible_point};
 use stilra_udisks::Disk;
@@ -102,14 +102,7 @@ fn empty(disk: &Disk) -> Drive {
             .filter(|label| !label.is_empty())
             .unwrap_or("Drive")
             .into(),
-        points: Vec::<PathBuf>::new(),
-        devices: Default::default(),
-        labels: BTreeMap::new(),
-        removable: false,
-        service: None,
-        size: 0,
-        can_unmount: false,
-        can_eject: false,
+        ..Drive::default()
     }
 }
 
