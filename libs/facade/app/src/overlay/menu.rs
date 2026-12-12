@@ -40,6 +40,7 @@ impl Overlay {
             window: None,
             top_inset: None,
             top_fraction: None,
+            animation_frames: false,
         }
     }
 
@@ -72,6 +73,7 @@ pub struct Menu<'a> {
     window: Option<(&'a str, stilra_ui::Rect)>,
     top_inset: Option<i32>,
     top_fraction: Option<f64>,
+    animation_frames: bool,
 }
 
 impl<'a> Menu<'a> {
@@ -110,6 +112,13 @@ impl<'a> Menu<'a> {
     /// ```
     pub fn movable(mut self, title: &'a str, drag: stilra_ui::Rect) -> Self {
         self.window = Some((title, drag));
+        self
+    }
+
+    /// Request compositor frames while a timed update has a deadline.
+    /// The deadline remains a fallback when frame callbacks are delayed.
+    pub fn animation_frames(mut self) -> Self {
+        self.animation_frames = true;
         self
     }
 
@@ -203,6 +212,7 @@ impl<'a> Menu<'a> {
         let mut text = stilra_ui::Text::new(&look.font, &look.mono);
         let mut had_focus = false;
         let mut feedback = PointerFeedback::default();
+        let mut fallback = None;
         let mut token_deadline = None;
         let mut token = None;
         session.run(|window| {
@@ -272,7 +282,17 @@ impl<'a> Menu<'a> {
             // A plain menu can gain focus just after submitting its first frame.
             let focus_changed = field.is_some() && had_focus != focused;
 
-            if dirty || field_changed || pointer_changed || focus_changed {
+            let animating = self.animation_frames && model_deadline.is_some();
+            let animation_changed =
+                animating != fallback.is_some() || fallback.is_some_and(|deadline| now >= deadline);
+            let repaint =
+                dirty || field_changed || pointer_changed || focus_changed || animation_changed;
+            // Keep the original deadline across unrelated wakes such as buffer releases.
+            if repaint {
+                fallback = model_deadline.filter(|_| animating);
+            }
+
+            if repaint {
                 window.invalidate();
             } else if let Some(rect) = damage
                 && let Some(view) = &mut window.view
@@ -283,7 +303,7 @@ impl<'a> Menu<'a> {
             had_focus = focused;
 
             let bounds = self.bounds.map(|bounds| bounds(window.size()));
-            window.draw_region(bounds, Some((&feedback, now)), |painter, _| {
+            window.draw_region(bounds, Some((&feedback, now, animating)), |painter, _| {
                 paint(
                     model,
                     &mut painter.widgets(&mut text, &look.theme),
@@ -293,7 +313,11 @@ impl<'a> Menu<'a> {
                 )
             })?;
             Ok(ControlFlow::Continue(
-                deadline.into_iter().chain(model_deadline).min(),
+                deadline
+                    .into_iter()
+                    .chain(model_deadline)
+                    .chain(fallback)
+                    .min(),
             ))
         })?;
         Ok((compositor, token))

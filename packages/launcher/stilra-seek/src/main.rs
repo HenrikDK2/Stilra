@@ -20,6 +20,7 @@ fn run() -> stilra_app::overlay::Result<()> {
 
     let (_, token) = Overlay::dialog("stilra-seek", Size::new(560, 272))
         .top_fraction(0.25)
+        .animation_frames()
         .wake_on(search.as_fd())
         .wake_on(artwork.as_fd())
         .run_edit_timed(

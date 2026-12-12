@@ -6,7 +6,6 @@ pub struct Motion {
     results_at: Option<u64>,
     previous_height: i32,
     now: u64,
-    was_moving: bool,
 }
 
 impl Motion {
@@ -17,19 +16,16 @@ impl Motion {
             results_at: None,
             previous_height: height,
             now: 0,
-            was_moving: false,
         }
     }
 
-    pub fn update(&mut self, now: u64) -> (bool, Option<u64>) {
+    pub fn update(&mut self, now: u64) -> Option<u64> {
         self.now = now;
         let moving = [(self.selection_at, 140), (self.results_at, 140)]
             .into_iter()
             .any(|(start, duration)| self.transition(start, duration).active(now));
-        let dirty = moving || self.was_moving;
-        self.was_moving = moving;
 
-        (dirty, moving.then_some(now + 16_666_667))
+        moving.then_some(now + crate::scrolling::FRAME_NS)
     }
 
     pub fn select(&mut self, now: u64) {

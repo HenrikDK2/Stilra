@@ -17,7 +17,7 @@ impl Overlay {
     pub(super) fn draw_region(
         &mut self,
         bounds: Option<stilra_ui::Rect>,
-        pointer: Option<(&PointerFeedback<usize>, u64)>,
+        pointer: Option<(&PointerFeedback<usize>, u64, bool)>,
         paint: impl FnOnce(&mut Painter, Size),
     ) -> Result<()> {
         let Some(view) = self.view.as_mut().filter(|view| view.pending()) else {
@@ -41,10 +41,11 @@ impl Overlay {
         let root = view.surface().clone();
         let motion = &mut self.pointer_motion;
         let mut request_frame = || {
-            if let Some((feedback, now)) = pointer
+            if let Some((feedback, now, animating)) = pointer
                 && let Some(motion) = motion
             {
                 motion.present(feedback, now, &root, queue);
+                motion.keep(animating, &root, queue);
             }
         };
 

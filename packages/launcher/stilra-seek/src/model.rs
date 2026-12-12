@@ -159,14 +159,11 @@ impl<'a> Seek<'a> {
             return ControlFlow::Break(activation.map_or(MenuExit::Dismiss, MenuExit::Activate));
         }
 
-        let (moving, deadline) = self.motion.update(now);
+        let deadline = self.motion.update(now);
         let (scrolled, gliding) = self.scrolling.tick(&mut self.scroll, now);
         let deadline = deadline.or(gliding.then_some(now + crate::scrolling::FRAME_NS));
 
-        ControlFlow::Continue((
-            std::mem::take(&mut self.dirty) || moving || scrolled || gliding,
-            deadline,
-        ))
+        ControlFlow::Continue((std::mem::take(&mut self.dirty) || scrolled, deadline))
     }
 
     pub fn pointer_id(&self, index: usize) -> usize {
