@@ -1,13 +1,23 @@
 use std::{cmp::Reverse, path::Path};
 
 use super::{
-    PathMatch, typo,
+    PathMatch,
+    typo::Token,
     usage::{Score, Scores, Usage},
 };
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Quality {
+    Exact,
+    Prefix,
+    Substring,
+    Identifier,
+    Typo { edits: usize, identifier: bool },
+}
+
 pub(super) struct Query<'a> {
     text: &'a str,
-    tokens: Vec<&'a str>,
+    tokens: Vec<Token<'a>>,
     parent: Option<&'a str>,
 }
 
@@ -24,45 +34,58 @@ impl<'a> Query<'a> {
             });
         Self {
             text: name,
-            tokens: name.split_whitespace().collect(),
+            tokens: name.split_whitespace().map(Token::new).collect(),
             parent,
         }
     }
 
-    pub fn app(&self, name: &str, id: &str) -> Option<u8> {
+    pub fn app(&self, name: &str, id: &str) -> Option<Quality> {
         if self.parent.is_some() || self.tokens.is_empty() {
             return None;
         }
 
-        match self.name(name) {
-            direct @ Some(0..=2) => direct,
-            _ if self.tokens.iter().all(|word| id.contains(word)) => Some(3),
-            Some(_) => Some(4),
-            None if self.fuzzy(id) => Some(5),
-            None => None,
+        let display = self.name(name);
+        if matches!(
+            display,
+            Some(Quality::Exact | Quality::Prefix | Quality::Substring)
+        ) {
+            return display;
         }
+
+        let identifier = self.edits(id).map(|edits| match edits {
+            0 => Quality::Identifier,
+            _ => Quality::Typo {
+                edits,
+                identifier: true,
+            },
+        });
+        display.into_iter().chain(identifier).min()
     }
 
-    pub fn name(&self, name: &str) -> Option<u8> {
+    pub fn could_match(&self, letters: u32) -> bool {
+        self.tokens.iter().all(|token| token.could_match(letters))
+    }
+
+    pub fn name(&self, name: &str) -> Option<Quality> {
         if self.tokens.is_empty() {
             None
         } else if name == self.text {
-            Some(0)
+            Some(Quality::Exact)
         } else if name.starts_with(self.text) {
-            Some(1)
-        } else if self.tokens.iter().all(|word| name.contains(word)) {
-            Some(2)
-        } else if self.fuzzy(name) {
-            Some(3)
+            Some(Quality::Prefix)
         } else {
-            None
+            self.edits(name).map(|edits| match edits {
+                0 => Quality::Substring,
+                _ => Quality::Typo {
+                    edits,
+                    identifier: false,
+                },
+            })
         }
     }
 
-    fn fuzzy(&self, name: &str) -> bool {
-        self.tokens
-            .iter()
-            .all(|word| name.contains(word) || typo::matches(name, word))
+    fn edits(&self, name: &str) -> Option<usize> {
+        self.tokens.iter().map(|token| token.edits(name)).sum()
     }
 
     pub fn includes_parent(&self, parent: &Path) -> bool {
@@ -82,7 +105,7 @@ impl<'a> Query<'a> {
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Rank {
-    name: u8,
+    name: Quality,
     activity: Reverse<Score>,
     file: bool,
     depth: usize,
@@ -105,7 +128,7 @@ impl<'a> Ranked<'a> {
 
     pub fn consider(
         &mut self,
-        quality: u8,
+        quality: Quality,
         parent: &Path,
         directory: bool,
         path: impl FnOnce() -> std::path::PathBuf,

@@ -108,8 +108,46 @@ fn seek_launch_paths() {
                 photo.to_string_lossy(),
                 "the click opens the photo with its default app"
             );
+
+            std::fs::remove_file(&opened).unwrap();
+            check_long_typos(journey, &icon);
+            journey.until("the corrected photo path to reach the handler", |_| {
+                opened.exists()
+            });
+            assert_eq!(
+                std::fs::read_to_string(opened).unwrap(),
+                photo.to_string_lossy()
+            );
         },
     );
+}
+
+// Enter verifies that an earlier partial query did not leave a stale row.
+fn check_long_typos(journey: &mut Journey, icon: &std::path::Path) {
+    // A swap and a missing letter still find a long application name.
+    write(
+        &xdg("XDG_DATA_HOME").join("applications"),
+        "mail.desktop",
+        &format!(
+            "[Desktop Entry]\nType=Application\nName=Thunderbird\nIcon={}\nExec=true\n",
+            icon.display()
+        ),
+    );
+    let seek = open_seek(journey, SEEK_EXE);
+    journey.text("thnudrbird");
+    journey.until_frame("Thunderbird for two edits", |f| {
+        mark(f, 0) && near(at(f, 38, 98), SHADE)
+    });
+    journey.key("Return");
+    assert!(journey.until_exit(seek));
+
+    let seek = open_seek(journey, SEEK_EXE);
+    journey.text("quasar phtoo.png");
+    journey.until_frame("a transposition before the extension", |f| {
+        mark(f, 0) && near(at(f, 28, 98), RED) && near(at(f, 47, 98), BLUE)
+    });
+    journey.key("Return");
+    assert!(journey.until_exit(seek));
 }
 
 stilra_journey::catalog!(SEEK_LAUNCH_PATHS);

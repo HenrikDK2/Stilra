@@ -10,7 +10,7 @@ use stilra_os::xdg;
 
 use super::{
     rank::{Query, Ranked},
-    steam,
+    steam, typo,
 };
 
 /// Incrementally index basenames under one root. Retain one directory handle
@@ -36,6 +36,7 @@ struct Scan {
 struct Name {
     directory: usize,
     is_directory: bool,
+    letters: u32,
     original: Box<OsStr>,
     folded: Option<Box<str>>,
 }
@@ -47,12 +48,15 @@ impl Name {
             .filter(|text| text.is_ascii() && !text.bytes().any(|byte| byte.is_ascii_uppercase()))
             .is_none()
             .then(|| original.to_string_lossy().to_lowercase().into_boxed_str());
-        Self {
+        let mut name = Self {
+            letters: 0,
             directory,
             is_directory,
             original,
             folded,
-        }
+        };
+        name.letters = typo::letters(name.searchable());
+        name
     }
 
     fn searchable(&self) -> &str {
@@ -146,6 +150,10 @@ impl FileNames {
 
     pub(super) fn matches(&self, range: Range<usize>, query: &Query<'_>, ranked: &mut Ranked<'_>) {
         for name in &self.indexed[range] {
+            if !query.could_match(name.letters) {
+                continue;
+            }
+
             let Some(quality) = query.name(name.searchable()) else {
                 continue;
             };

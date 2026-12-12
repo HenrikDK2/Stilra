@@ -1,35 +1,150 @@
-/// A word with one substitution, dropped/extra character, or swapped neighbors.
-/// Short queries and non-ASCII text use the caller's literal matching.
-pub(super) fn matches(text: &str, query: &str) -> bool {
-    if query.len() < 4 || !query.is_ascii() {
-        return false;
-    }
-
-    text.split(|character: char| !character.is_alphanumeric())
-        .any(|word| {
-            let word = word.as_bytes();
-            [query.len(), query.len() - 1, query.len() + 1]
-                .into_iter()
-                .filter_map(|length| word.get(..length))
-                .any(|prefix| prefix.is_ascii() && one_edit(prefix, query.as_bytes()))
-        })
+/// Short tokens stay literal. Longer ones can afford a second typo without
+/// flooding Seek's small result list with unrelated names.
+pub(super) struct Token<'a> {
+    text: &'a str,
+    budget: u8,
+    letters: u32,
+    head: u32,
 }
 
-fn one_edit(mut left: &[u8], mut right: &[u8]) -> bool {
-    while let ([a, left_tail @ ..], [b, right_tail @ ..]) = (left, right) {
-        if a != b {
-            break;
+impl<'a> Token<'a> {
+    pub fn new(text: &'a str) -> Self {
+        let budget = match text.chars().count() {
+            0..=3 => 0,
+            4..=7 => 1,
+            _ => 2,
+        };
+        Self {
+            text,
+            budget,
+            letters: letters(text),
+            head: text
+                .chars()
+                .take(3)
+                .fold(0, |mask, c| mask | 1_u32.rotate_left(c as u32)),
         }
-
-        left = left_tail;
-        right = right_tail;
     }
 
-    match (left, right) {
-        ([_, tail @ ..], other) if tail.len() == other.len() => tail == other,
-        (other, [_, tail @ ..]) if tail.len() == other.len() => tail == other,
-        ([_, a @ ..], [_, b @ ..]) if a == b => true,
-        ([a, b, tail @ ..], [c, d, rest @ ..]) => a == d && b == c && tail == rest,
-        _ => false,
+    pub fn could_match(&self, letters: u32) -> bool {
+        (self.letters & !letters).count_ones() <= u32::from(self.budget)
+    }
+
+    pub fn edits(&self, name: &str) -> Option<usize> {
+        if name.contains(self.text) {
+            return Some(0);
+        }
+        if self.budget == 0 {
+            return None;
+        }
+
+        // Anchor at word starts but keep the suffix intact so a query such
+        // as "repotr.pdf" can match across the extension separator.
+        let ascii = self.text.is_ascii() && name.is_ascii();
+        let mut after_separator = true;
+        let mut best = None;
+        for (index, ch) in name.char_indices() {
+            let alphanumeric = ch.is_alphanumeric();
+            let at_start = after_separator && alphanumeric;
+            after_separator = !alphanumeric;
+            if !at_start {
+                continue;
+            }
+
+            // Even two edits leave at least one of the first three query
+            // characters in the first three candidate characters.
+            let suffix = &name[index..];
+            if suffix
+                .chars()
+                .take(3)
+                .any(|c| self.head & 1_u32.rotate_left(c as u32) != 0)
+            {
+                let matches = |limit| {
+                    if ascii {
+                        within(suffix.bytes(), self.text.bytes(), limit)
+                    } else {
+                        within(suffix.chars(), self.text.chars(), limit)
+                    }
+                };
+                if matches(1) {
+                    return Some(1);
+                }
+                if self.budget == 2 && best.is_none() && matches(2) {
+                    best = Some(2);
+                }
+            }
+        }
+        best
+    }
+}
+
+/// Compare a prefix, branching only on a mismatch. At most two edits, so
+/// neither recursion depth nor temporary storage grows with the query.
+fn within<I: Iterator + Clone>(mut word: I, mut query: I, budget: u8) -> bool
+where
+    I::Item: Eq,
+{
+    loop {
+        let before_query = query.clone();
+        let Some(want) = query.next() else {
+            return true;
+        };
+        let before_word = word.clone();
+        let Some(got) = word.next() else {
+            return query.take(usize::from(budget)).count() < usize::from(budget);
+        };
+        if want == got {
+            continue;
+        }
+        // After the last edit the remainder must be a literal prefix.
+        let matches = |mut word: I, mut query: I| {
+            if budget == 1 {
+                query.all(|want| word.next() == Some(want))
+            } else {
+                within(word, query, budget - 1)
+            }
+        };
+        // Substitution, extra query or candidate letter, then a swap.
+        return matches(word.clone(), query.clone())
+            || matches(before_word, query.clone())
+            || matches(word.clone(), before_query)
+            || (word.next() == Some(want) && query.next() == Some(got) && matches(word, query));
+    }
+}
+
+/// Each missing bit requires at least one deletion or substitution. Hash
+/// collisions only admit extra candidates for the full check. Use one bit
+/// per scalar (not byte), so a multibyte typo costs just one edit.
+pub(super) fn letters(text: &str) -> u32 {
+    text.chars().fold(0, |mask, ch| {
+        // Keep digits and separators from filling the bits for a..z.
+        let bit = match ch {
+            'a'..='z' => ch as u32 - 'a' as u32,
+            _ => 26 + ch as u32 % 6,
+        };
+        mask | (1 << bit)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Token, letters};
+
+    // The journey keyboard only types US layout characters.
+    #[test]
+    fn multibyte_characters_count_once_for_typo_limits_and_filtering() {
+        for (query, name, edits) in [
+            ("猫写真", "猫真写", None),
+            ("猫の写真", "猫の真写", Some(1)),
+            ("münhcen", "münchen", Some(1)),
+            ("résumé", "resume", None),
+            ("библиоткеа", "библиотека", Some(1)),
+            ("école", "ecole", Some(1)),
+        ] {
+            let token = Token::new(query);
+            if edits.is_some() {
+                assert!(token.could_match(letters(name)), "{query}");
+            }
+            assert_eq!(token.edits(name), edits, "{query}");
+        }
     }
 }
