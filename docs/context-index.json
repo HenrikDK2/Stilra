@@ -147,6 +147,16 @@
       ],
       "aliases": [
         "HDR brightness night light tone mapping"
+      ],
+      "requires": [
+        "display.hdr.capability",
+        "display.hdr.content",
+        "display.hdr.gamut",
+        "display.hdr.white",
+        "display.hdr.state",
+        "display.hdr.metadata",
+        "display.hdr.tuning",
+        "display.hdr.control"
       ]
     },
     "display.color": {
@@ -821,7 +831,10 @@
       "heading": "Configuration and custom actions",
       "requires": [
         "files.base",
-        "config.sources"
+        "config.sources",
+        "files.config.view",
+        "files.config.devices",
+        "files.config.actions"
       ],
       "related": [
         "files.views",
@@ -872,7 +885,7 @@
       "heading": "Creation and resizing",
       "requires": [
         "files.selection",
-        "files.config"
+        "files.config.view"
       ],
       "related": [
         "session.persistence",
@@ -889,7 +902,7 @@
       "heading": "Pointer activation and zoom",
       "requires": [
         "files.selection",
-        "files.config"
+        "files.config.view"
       ],
       "related": [
         "input.cursor"
@@ -1590,6 +1603,140 @@
       ],
       "aliases": [
         "focus outline handle keyboard modifier"
+      ]
+    },
+    "display.hdr.capability": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-display.md",
+      "heading": "HDR signalling and capability",
+      "aliases": [
+        "HDR EDID KMS XR30 connector modeset capability"
+      ]
+    },
+    "display.hdr.content": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-display.md",
+      "heading": "HDR content switching",
+      "aliases": [
+        "HDR auto content visibility switching hysteresis XWayland"
+      ],
+      "requires": [
+        "display.hdr.capability"
+      ]
+    },
+    "display.hdr.gamut": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-display.md",
+      "heading": "SDR gamut and HDR composition",
+      "aliases": [
+        "SDR native gamut sRGB gamma tone mapping HDR identity dither"
+      ],
+      "related": [
+        "display.color",
+        "display.hdr.white"
+      ]
+    },
+    "display.hdr.white": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-display.md",
+      "heading": "HDR white and brightness",
+      "aliases": [
+        "reference-white SDR brightness slider DDC SDR max"
+      ],
+      "related": [
+        "display.hdr.state",
+        "display.hdr.metadata",
+        "display.hdr.tuning"
+      ]
+    },
+    "display.hdr.state": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-display.md",
+      "heading": "HDR monitor state",
+      "aliases": [
+        "per-monitor state EDID identity persisted brightness"
+      ]
+    },
+    "display.hdr.metadata": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-display.md",
+      "heading": "HDR metadata",
+      "aliases": [
+        "InfoFrame MaxCLL MaxFALL mastering average content"
+      ],
+      "related": [
+        "display.hdr.white",
+        "display.hdr.capability"
+      ]
+    },
+    "display.hdr.tuning": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-display.md",
+      "heading": "HDR output tuning",
+      "aliases": [
+        "night light temperature vividness ICC brightness tuning"
+      ],
+      "related": [
+        "display.hdr.white",
+        "display.hdr.metadata",
+        "display.color"
+      ]
+    },
+    "display.hdr.control": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-display.md",
+      "heading": "HDR runtime control",
+      "aliases": [
+        "stilra hdr status persist runtime override toggle control socket"
+      ],
+      "requires": [
+        "display.hdr.capability"
+      ]
+    },
+    "files.config.view": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-files.md",
+      "heading": "Files view settings",
+      "requires": [
+        "files.base",
+        "config.sources"
+      ],
+      "related": [
+        "files.views",
+        "files.selection"
+      ],
+      "aliases": [
+        "column details sidebar widths zoom double-click sorting thumbnails editor bookmarks"
+      ]
+    },
+    "files.config.devices": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-files.md",
+      "heading": "Files archive and device settings",
+      "requires": [
+        "files.base",
+        "config.sources"
+      ],
+      "related": [
+        "files.navigation"
+      ],
+      "aliases": [
+        "archive compression extract device hidden unmounted UDisks2"
+      ]
+    },
+    "files.config.actions": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-files.md",
+      "heading": "Files keys and custom menus",
+      "requires": [
+        "files.base",
+        "config.sources"
+      ],
+      "related": [
+        "files.applications"
+      ],
+      "aliases": [
+        "custom action menu keyboard shortcut argv path placeholders"
       ]
     }
   }
