@@ -2,15 +2,24 @@ name: Agent VM
 on:
   workflow_dispatch:
   push:
-    branches: [agent-vm, 'agent-vm/**']
+    branches: [WIP, agent-vm, 'agent-vm-*']
 
 permissions:
   contents: read
 
 jobs:
   verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [desktop, packages, session]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -18,20 +27,50 @@ jobs:
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Evaluate locked flake
         run: nix flake check --no-build --no-write-lock-file
-      - name: Test shared memory and private Vulkan compositor
+      - name: Build private test environment
+        if: matrix.suite == 'desktop'
         run: |
-          nix develop --no-write-lock-file -c bash -eu -o pipefail -c '
-            export JOURNEY_GPU=cpu
-            export CARGO_INCREMENTAL=0
+          nix develop --no-write-lock-file -c bash -eu -c '
             cargo fetch --locked
             cargo flow-build --locked -p image-viewer -p files
-            cargo flow-test --locked -p wm --lib quiet_pools_are_unmapped_one_sweep_after_their_last_read
-            cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
           '
-      - name: Build Nix checks and run NixOS session
+      - name: Exercise shared memory
+        if: matrix.suite == 'desktop'
         run: |
-          test -r /dev/kvm && test -w /dev/kvm || {
-            echo 'Full session verification requires KVM access.'
+          nix develop --no-write-lock-file -c cargo flow-test --locked -p wm --lib \
+            quiet_pools_are_unmapped_one_sweep_after_their_last_read | tee "$RUNNER_TEMP/shm.log"
+          grep -F 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/shm.log"
+      - name: Drive Files in the private Vulkan compositor
+        if: matrix.suite == 'desktop'
+        run: |
+          nix develop --no-write-lock-file -c bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
+          ' | tee "$RUNNER_TEMP/viewer.log"
+          grep -F 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log"
+      - name: Build locked package and module checks
+        if: matrix.suite == 'packages'
+        run: |
+          nix build --no-link --no-write-lock-file --print-build-logs \
+            .#checks.x86_64-linux.{config,files-archiver,greeter-module}
+      - name: Run full NixOS session with KVM
+        if: matrix.suite == 'session'
+        run: |
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            if ! command -v setfacl >/dev/null; then
+              sudo apt-get update
+              sudo apt-get install -y acl
+            fi
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          driver=$(nix build --no-link --print-out-paths --no-write-lock-file --print-build-logs \
+            .#checks.x86_64-linux.session.driver)
+          XDG_RUNTIME_DIR=$(mktemp -d)
+          export XDG_RUNTIME_DIR
+          "$driver/bin/nixos-test-driver" -o "$XDG_RUNTIME_DIR" 2>&1 | tee "$RUNNER_TEMP/session.log"
+          if grep -F 'vm-test REDUCED' "$RUNNER_TEMP/session.log"; then
             exit 1
-          }
-          nix flake check --no-write-lock-file --print-build-logs
+          fi

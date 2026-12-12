@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Run the actual WM test under a stock guest kernel when the agent lacks process_vm_*.
+# Debian 13 amd64. No root, KVM, host filesystem mounts or guest network required.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+test_name=handlers::surface::shm::warm::tests::quiet_pools_are_unmapped_one_sweep_after_their_last_read
+
+cargo test --locked -p wm --lib --no-run --message-format=json >"$work/build.json"
+binary=$(python3 - "$work/build.json" <<'PYTHON'
+import json
+import sys
+
+with open(sys.argv[1]) as stream:
+    (binary,) = (
+        entry["executable"]
+        for entry in map(json.loads, stream)
+        if entry["reason"] == "compiler-artifact" and entry["target"]["name"] == "wm"
+        and entry.get("executable") and entry["profile"]["test"]
+    )
+print(binary)
+PYTHON
+)
+
+# A private apt index works even on agents with empty /var/lib/apt/lists.
+cd "$work"
+mkdir -p lists/partial cache/archives/partial guest/{bin,dev,sys,proc,tmp}
+options=(-o "Dir::State::lists=$work/lists" -o "Dir::Cache=$work/cache" -o Acquire::Languages=none)
+apt-get "${options[@]}" update
+kernel=$(apt-cache "${options[@]}" depends linux-image-amd64 |
+    awk '$1 == "Depends:" && $2 ~ /^linux-image-[0-9]/ {print $2}')
+[[ $kernel =~ ^linux-image-[a-zA-Z0-9.+~-]+$ ]]
+apt-get "${options[@]}" download "$kernel" busybox-static cpio seabios \
+    qemu-system-x86 qemu-system-common qemu-system-data libslirp0 libcapstone5 \
+    libfdt1 libaio1t64 liburing2 libpmem1 libndctl6 libdaxctl1 libvdeplug2t64 libexecs1
+for package in *.deb; do
+    dpkg-deb -x "$package" local
+done
+
+cp local/usr/bin/busybox guest/bin/
+ln -s busybox guest/bin/sh
+strip -o guest/bin/wm-test "$binary"
+ldd "$binary" | awk '/=> \// {print $3} $1 ~ /^\// {print $1}' |
+    xargs -r cp -L --parents -t guest
+cat >guest/init <<'INIT'
+#!/bin/sh
+export PATH=/bin
+mount_fs() {
+    busybox mount -t "$1" "$1" "$2" || busybox poweroff -f
+}
+mount_fs proc /proc
+mount_fs sysfs /sys
+mount_fs devtmpfs /dev
+wm-test "$(busybox cat /test-name)" --exact --nocapture
+echo "TEST_EXIT=$?"
+busybox poweroff -f
+INIT
+printf '%s\n' "$test_name" >guest/test-name
+chmod +x guest/init
+(cd guest && find . -print0 | ../local/usr/bin/cpio --null -o -H newc --owner=0:0 |
+    gzip -1 > ../guest.gz)
+export LD_LIBRARY_PATH="$work/local/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+timeout 120 local/usr/bin/qemu-system-x86_64 -L local/usr/share/qemu \
+    -bios local/usr/share/seabios/bios-256k.bin -nodefaults -no-reboot \
+    -machine accel=tcg -cpu max -m 1536 -nographic -serial stdio \
+    -kernel local/boot/vmlinuz-* -initrd guest.gz -append 'console=ttyS0 quiet panic=1' |
+    tr -d '\r' | tee serial.log
+grep -Fxq 'TEST_EXIT=0' serial.log
+grep -Fq 'test result: ok. 1 passed; 0 failed' serial.log
