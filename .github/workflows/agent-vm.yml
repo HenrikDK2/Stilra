@@ -37,19 +37,26 @@ jobs:
       - name: Exercise shared memory
         if: matrix.suite == 'desktop'
         run: |
-          nix develop --no-write-lock-file -c cargo flow-test --locked -p wm --lib \
-            quiet_pools_are_unmapped_one_sweep_after_their_last_read | tee "$RUNNER_TEMP/shm.log"
-          grep -F 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/shm.log"
+          nix develop --no-write-lock-file -c cargo flow-test --locked -p wm --lib |
+            tee "$RUNNER_TEMP/shm.log"
+          grep -F 'quiet_pools_are_unmapped_one_sweep_after_their_last_read ... ok' \
+            "$RUNNER_TEMP/shm.log"
       - name: Drive Files in the private Vulkan compositor
         if: matrix.suite == 'desktop'
         run: |
           nix develop --no-write-lock-file -c bash -eu -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
             test -r "${icds[0]}"
+            # Match the sandbox font root inside the private test environment.
+            test -d "$JOURNEY_FONTS"
+            export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
+            for run in {1..20}; do
+              echo "Viewer slide $run/20"
+              cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
+            done
           ' | tee "$RUNNER_TEMP/viewer.log"
-          grep -F 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log"
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 20
       - name: Build locked package and module checks
         if: matrix.suite == 'packages'
         run: |

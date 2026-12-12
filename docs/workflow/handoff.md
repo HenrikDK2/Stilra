@@ -5,8 +5,8 @@ Solo by default: implement, verify, commit. Explicit lead: [lead](lead.md). Keep
 ## Integration status
 - WIP through `f8bfea45` includes the ten branch checkpoints and embedded viewer. Acceptance boxes cover integration, including [independent acceptance](verification.md#independent-acceptance). Keep WIP until gates pass.
 - Rust 1.100.1 without Nix: workspace all-target bench-fast check, fmt, strict Clippy, shader comparison, 141 tooling tests, both configured hook smoke sequences, 173 focused product tests, 4 input wake tests and manual wake benchmark passed. Independent review covered privileged paths, direct transfers and agent hooks. Transfer blockers addressed and re-reviewed.
-- Blocked: WM library 60 passed, 1 ignored, 1 failed. `quiet_pools_are_unmapped_one_sweep_after_their_last_read` hit ENOSYS for both process_vm calls. `viewer_slide` failed at fixture boot: Mesa 25.0.7 lavapipe lacks required external semaphore fd support. No Nix, DRI or KVM on this host.
-- Next: use a supported Nix host for full branch gates, affected journeys with failing-first and 20/20 evidence, session/VM checks, [paired context trials](docs-maintenance.md) and independent integration acceptance. Do not waive failed checks. Keep owner hardware checks separate.
+- [Agent VM](dev-shell.md#agent-verification) runs on WIP pushes. Use its desktop job for process_vm and Vulkan coverage, packages for Nix checks and session for full KVM. Check all jobs at the candidate SHA. On restricted Debian agents, scripts/dev/agent-shm also runs the shared-memory regression under QEMU.
+- Next: finish branch gates, affected journeys with failing-first and 20/20 evidence, [paired context trials](docs-maintenance.md) and independent integration acceptance. Keep owner hardware checks separate.
 - Use `scripts/dev/dev`; without Nix use `nix/rust-toolchain.toml`, a writable CARGO_TARGET_DIR and `cargo build --locked -p stilra-dev`. One commit per task, no attribution trailers.
 
 ## Gate (per task, before commit)
