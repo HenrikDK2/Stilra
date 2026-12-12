@@ -41,17 +41,20 @@ impl Image {
             for row in 0..height {
                 let start = row * self.stride;
                 let data = &self.pixels[start..start + width * channels];
-                pixels.extend(data.chunks_exact(channels).map(|pixel| {
-                    let alpha = pixel.get(3).copied().unwrap_or(255);
-                    let premultiply =
-                        |channel| ((u32::from(channel) * u32::from(alpha) + 127) / 255) as u8;
-                    u32::from_be_bytes([
-                        alpha,
-                        premultiply(pixel[0]),
-                        premultiply(pixel[1]),
-                        premultiply(pixel[2]),
-                    ])
-                }));
+                if self.alpha {
+                    pixels.extend(data.as_chunks::<4>().0.iter().map(|&[r, g, b, a]| {
+                        let premultiply =
+                            |channel: u8| ((u32::from(channel) * u32::from(a) + 127) / 255) as u8;
+                        u32::from_be_bytes([a, premultiply(r), premultiply(g), premultiply(b)])
+                    }));
+                } else {
+                    pixels.extend(
+                        data.as_chunks::<3>()
+                            .0
+                            .iter()
+                            .map(|&[r, g, b]| u32::from_be_bytes([255, r, g, b])),
+                    );
+                }
             }
             pixels
         });
@@ -291,36 +294,4 @@ impl Image {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use stilra_dbus::Message;
-
-    #[test]
-    fn padded_image_matches_in_both_decoders_and_rejects_truncation() {
-        let mut message = Message::signal("/a", "org.example.I", "Changed", vec![]);
-        message.serial = 1;
-        for length in [6, 7, 8, 9] {
-            message.body = vec![Value::Struct(vec![
-                Value::I32(1),
-                Value::I32(2),
-                Value::I32(4),
-                Value::Bool(false),
-                Value::I32(8),
-                Value::I32(3),
-                Value::Bytes((0..length).collect()),
-            ])];
-            let wire = message.encode().unwrap();
-            for decode in [Message::decode, Message::decode_packed] {
-                let body = decode(&wire).unwrap().body;
-                let image = Image::parse(&body[0]);
-                if matches!(length, 7 | 8) {
-                    let image = image.unwrap();
-                    assert_eq!(image.pixels, [0, 1, 2, 4, 5, 6]);
-                    image.paint(|_, pixels| assert_eq!(pixels, [0xff000102, 0xff040506]));
-                } else {
-                    assert!(image.is_none());
-                }
-            }
-        }
-    }
-}
+mod tests;
