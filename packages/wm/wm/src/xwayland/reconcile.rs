@@ -68,9 +68,9 @@ impl State {
 
         let mut transient_focus = None;
         let keyboard_on_toplevel = s.focused.as_ref().is_none_or(|focused| {
-            s.surfaces.iter().any(|surface| {
-                &surface.obj == focused && Some(surface.id) == s.model.current()
-            })
+            s.surfaces
+                .iter()
+                .any(|surface| &surface.obj == focused && Some(surface.id) == s.model.current())
         });
 
         for i in 0..s.surfaces.len() {

@@ -165,9 +165,11 @@ fn globally_active(
         .unwrap();
     x.map(child).unwrap();
     x.map(parent).unwrap();
+
     let timestamp = loop {
         let event = x.read32().unwrap();
         assert_ne!(event[0], 0, "X11 error {}", event[1]);
+
         if event[0] & 0x7f == 33
             && xword(&event, 4) == parent
             && xword(&event, 8) == protocols
@@ -176,9 +178,11 @@ fn globally_active(
             break xword(&event, 16);
         }
     };
+
     // Fence the WM requests before telling the harness that the offer arrived.
     x.sync().unwrap();
     ready.send(timestamp).unwrap();
+
     if grant.recv().is_err() {
         return;
     }
@@ -187,10 +191,12 @@ fn globally_active(
     body.extend(timestamp.to_le_bytes());
     x.request(42, 0, &body).unwrap(); // SetInputFocus(child, offer timestamp).
     let mut received = [(0, 0); 2];
+
     for key in &mut received {
         loop {
             let event = x.read32().unwrap();
             assert_ne!(event[0], 0, "X11 error {}", event[1]);
+
             if matches!(event[0] & 0x7f, 2 | 3) {
                 assert_eq!(xword(&event, 12), child, "key reached the focused child");
                 *key = (event[0] & 0x7f, event[1]);
@@ -198,6 +204,7 @@ fn globally_active(
             }
         }
     }
+
     keys.send(received).unwrap();
 }
 

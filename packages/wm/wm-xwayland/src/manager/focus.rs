@@ -85,6 +85,7 @@ impl Manager {
         sync.generation = delivery.generation();
         sync.dirty = false;
         sync.input = desired != 0 && (plan.set_input_focus == desired || plan.take_focus);
+
         self.query_focus(host)
     }
 
@@ -138,9 +139,11 @@ impl Manager {
         let Some((_, ticket)) = sync.reply.filter(|(seq, _)| *seq == sequence) else {
             return Ok(());
         };
+
         sync.reply = None;
 
         let delivery = &mut host.x().focus;
+
         if delivery.pending() != Some(ticket)
             || !sync.current(self.focused, ticket)
             || delivery.dirty_windows.contains(&ticket.0)

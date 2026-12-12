@@ -59,20 +59,7 @@ pub(super) fn apply_property(
                     .any(|id| id == atoms.dialog || id == atoms.utility)
             }
             value if atom == atoms.gtk_frame_extents || atom == atoms.net_frame_extents => {
-                let old = window.extents();
-
-                let extents = match value {
-                    Some(Metadata::FrameExtents(extents)) => Some(extents),
-                    _ => None,
-                };
-
-                if atom == atoms.gtk_frame_extents {
-                    window.gtk_extents = extents;
-                } else {
-                    window.net_extents = extents;
-                }
-
-                window.extents_changed |= window.extents() != old;
+                apply_extents(window, atom == atoms.gtk_frame_extents, value);
                 state.x().windows_changed |= window.extents_changed;
             }
             Some(Metadata::Hints { flags, input, .. }) => {
@@ -131,6 +118,23 @@ pub(super) fn apply_property(
     }
 
     Ok(())
+}
+
+fn apply_extents(window: &mut Window, gtk: bool, value: Option<Metadata<'_>>) {
+    let old = window.extents();
+
+    let extents = match value {
+        Some(Metadata::FrameExtents(extents)) => Some(extents),
+        _ => None,
+    };
+
+    if gtk {
+        window.gtk_extents = extents;
+    } else {
+        window.net_extents = extents;
+    }
+
+    window.extents_changed |= window.extents() != old;
 }
 
 fn apply_pid(window: &mut Window, state: &mut impl XwmHost, id: u32, value: Option<Metadata<'_>>) {
