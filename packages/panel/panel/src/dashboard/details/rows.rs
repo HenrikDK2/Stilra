@@ -45,6 +45,7 @@ pub(super) fn snapshot(
     control: Option<Control>,
     services: &Services,
     applications: bool,
+    ready: impl FnMut(&str) -> bool,
 ) -> Vec<Row> {
     let mut rows = Rows::default();
 
@@ -55,7 +56,7 @@ pub(super) fn snapshot(
         Some(Control::Ethernet) => ethernet(&mut rows, services),
         Some(Control::Vpn) => vpn(&mut rows, services),
         Some(Control::Bluetooth) => bluetooth(&mut rows, services),
-        Some(Control::Notifications) => rows.0 = super::notices::rows(services),
+        Some(Control::Notifications) => rows.0 = super::notices::rows(services, ready),
         _ => {}
     }
 

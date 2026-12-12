@@ -4,7 +4,7 @@
 
 use super::{Content, Painter, Rect, Row, State};
 use crate::details::Kind;
-use crate::details::notices::{BODY, HEAD, INSET, TEXT, TEXT_END};
+use crate::details::notices::{APP_ICON_SIZE, BODY, HEAD, INSET, TEXT, TEXT_END};
 use stilra_raster::IconKind;
 use stilra_ui::widgets::{NoticeAction, NoticeArt, NotificationCard, paint_action};
 
@@ -17,9 +17,6 @@ const CLOSE_ROOM: i32 = 28;
 /// Glyph cache slots for Mark read buttons and inline bell glyphs.
 const CLOSE_SLOT: usize = 330;
 const BELL_SLOT: usize = 360;
-/// Logical icon size rendered inside the 40x40 app icon art slot.
-const APP_ICON_SIZE: i32 = 32;
-
 impl Painter<'_> {
     /// One part of a notification entry. `tint` is the pointer feedback for buttons.
     pub(super) fn notice_row(
@@ -101,6 +98,7 @@ impl Painter<'_> {
             let paint_image = |brush: &mut stilra_ui::Brush, area: Rect, radius: i32| {
                 image.paint(|size, pixels| brush.painter.image_fit(area, radius, size, pixels));
             };
+
             card.art(slot, NoticeArt::Image(&paint_image))
                 .paint(&mut brush);
         } else if has_art && !row.note.is_empty() {
@@ -109,6 +107,7 @@ impl Painter<'_> {
                     .painter
                     .app_icon(icons, &row.note, area, APP_ICON_SIZE);
             };
+
             card.art(slot, NoticeArt::AppIcon(&mut paint_app_icon))
                 .paint(&mut brush);
         } else {

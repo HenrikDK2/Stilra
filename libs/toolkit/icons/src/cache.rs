@@ -102,3 +102,34 @@ impl Cache {
         self.entries.len()
     }
 }
+
+#[test]
+fn layout_only_reserves_space_for_a_ready_raster() {
+    let mut icons = super::Icons::default();
+    let key = |size| Key {
+        app_id: "mail".into(),
+        size,
+        scale: 1,
+    };
+
+    assert!(!icons.ready("", 32, true));
+    assert!(!icons.ready("mail", 32, false));
+    assert!(!icons.has_pending());
+    assert!(!icons.ready("mail", 32, true));
+    assert!(!icons.ready("mail", 32, true));
+    assert!(icons.requests.pop_front() == Some(key(32)));
+    assert!(!icons.has_pending());
+
+    icons.cache.insert(key(32), None);
+    assert!(!icons.ready("mail", 32, true));
+    assert!(!icons.has_pending());
+    icons.cache.insert(
+        key(48),
+        Some(Raster {
+            side: 48,
+            pixels: vec![0; 48 * 48],
+        }),
+    );
+    assert!(icons.ready("mail", 48, false));
+    assert!(!icons.ready("mail", 32, false));
+}

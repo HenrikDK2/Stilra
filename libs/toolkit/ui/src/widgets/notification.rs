@@ -139,6 +139,7 @@ impl<'a> NotificationCard<'a> {
 
         if !self.app.is_empty() {
             let mut app_x = x;
+
             if let Some((slot, kind)) = self.inline_glyph {
                 let glyph_rect = Rect::new(x, top, INLINE_GLYPH, APP.line());
                 brush
@@ -146,6 +147,7 @@ impl<'a> NotificationCard<'a> {
                     .glyph(slot, kind, glyph_rect, INLINE_GLYPH, brush.theme.text3);
                 app_x += INLINE_GLYPH + INLINE_GLYPH_GAP;
             }
+
             let area = Rect::new(app_x, top, (width - (app_x - x)).max(0), APP.line());
             brush.label_left(self.app, APP, area, brush.theme.text2);
             top += APP.line() + 2;

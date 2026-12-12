@@ -10,7 +10,6 @@ mod slide;
 use crate::{
     popup::{Control, Detail},
     screen::Screen,
-    services::Services,
 };
 
 use panel_system::bluetooth::{DeviceAction, PairingPrompt};
@@ -126,6 +125,8 @@ pub enum CardFocus {
 #[derive(Default)]
 pub struct Options {
     pub control: Option<Control>,
+    pub refresh_rows: bool,
+    pub refresh_art: bool,
     pub rows: Vec<Row>,
     pub selected: usize,
     /// Text entry open in the list, and what it is for.
@@ -191,7 +192,11 @@ impl Screen {
         }
     }
 
-    pub fn refresh_details(&mut self, services: &Services, service_event: bool) {
+    pub fn refresh_details(&mut self, content: &mut crate::Content) {
+        let services = &content.services;
+        let service_event = std::mem::take(&mut self.options.refresh_rows);
+        let art_changed = std::mem::take(&mut self.options.refresh_art);
+
         let control = match self.detail {
             Some(Detail::Status(control)) => Some(control),
             _ => None,
@@ -202,7 +207,10 @@ impl Screen {
         let next_audio = self.options.next_audio.take();
         let page_changed = next_audio.is_some();
 
-        if !switched && next_audio.is_none() && (!service_event || control.is_none()) {
+        if !switched
+            && next_audio.is_none()
+            && (!(service_event || art_changed) || control.is_none())
+        {
             return;
         }
 
@@ -220,7 +228,10 @@ impl Screen {
             self.options.audio = page;
         }
 
-        let rows = rows::snapshot(control, services, self.options.applications());
+        let side = self.scale.physical(notices::APP_ICON_SIZE) as u32;
+        let rows = rows::snapshot(control, services, self.options.applications(), |app| {
+            content.icons.ready(app, side, switched || service_event)
+        });
 
         let pairing = if control == Some(Control::Bluetooth) {
             self.refresh_pairing(services, &rows)

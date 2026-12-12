@@ -307,6 +307,7 @@ mod tests {
             width: 80,
             first: true,
         };
+
         let btn_art = notice_rect(card, button, 120, true).unwrap();
         let btn_no_art = notice_rect(card, button, 120, false).unwrap();
         assert_eq!(btn_art.x, left + TEXT + 12);
@@ -315,35 +316,33 @@ mod tests {
 
     #[test]
     fn card_rows_tracks_has_art_per_notice_entry() {
-        let options = Options {
-            control: Some(Control::Notifications),
-            rows: vec![
-                make_row(Kind::Notice {
-                    id: 1,
-                    height: 120,
-                    has_art: true,
-                }),
-                make_row(Kind::Line),
-                make_row(Kind::Button {
-                    x: 0,
-                    width: 64,
-                    first: true,
-                }),
-                make_row(Kind::Gap),
-                make_row(Kind::Notice {
-                    id: 2,
-                    height: 120,
-                    has_art: false,
-                }),
-                make_row(Kind::Line),
-                make_row(Kind::Button {
-                    x: 0,
-                    width: 64,
-                    first: true,
-                }),
-            ],
-            ..Options::default()
-        };
+        let mut options = Options::default();
+        options.control = Some(Control::Notifications);
+        options.rows = vec![
+            make_row(Kind::Notice {
+                id: 1,
+                height: 120,
+                has_art: true,
+            }),
+            make_row(Kind::Line),
+            make_row(Kind::Button {
+                x: 0,
+                width: 64,
+                first: true,
+            }),
+            make_row(Kind::Gap),
+            make_row(Kind::Notice {
+                id: 2,
+                height: 120,
+                has_art: false,
+            }),
+            make_row(Kind::Line),
+            make_row(Kind::Button {
+                x: 0,
+                width: 64,
+                first: true,
+            }),
+        ];
         let rect = Rect::new(0, 0, 360, 400);
         let rects: Vec<Rect> = Card::new(rect, &options, false)
             .rows(&options)

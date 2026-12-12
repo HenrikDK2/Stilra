@@ -38,13 +38,7 @@ thread_local! {
     static MEASURE: RefCell<Text> = RefCell::new(Text::new("Inter", "monospace"));
 }
 
-pub(crate) fn app_icon_resolves(app: &str) -> bool {
-    if app.is_empty() {
-        return false;
-    }
-    let apps = stilra_desktop::Applications::installed();
-    apps.icon_name(app).is_some() || apps.find(app).is_some() || apps.user_entry(app).is_some()
-}
+pub const APP_ICON_SIZE: i32 = 32;
 
 /// Width of the text column inside an entry card.
 fn text_width(has_art: bool) -> i32 {
@@ -68,14 +62,15 @@ fn row(label: impl Into<String>, action: Option<Action>, kind: Kind) -> Row {
 }
 
 /// Entries newest first, then Clear all below two or more.
-pub(super) fn rows(services: &Services) -> Vec<Row> {
+pub(super) fn rows(services: &Services, mut ready: impl FnMut(&str) -> bool) -> Vec<Row> {
     let notifications = services.media.notifications();
     let mut rows = Vec::new();
 
     MEASURE.with_borrow_mut(|text| {
         for entry in notifications.history() {
-            let has_art = entry.image.is_some() || app_icon_resolves(&entry.app);
+            let has_art = entry.image.is_some() || ready(&entry.app);
             let tw = text_width(has_art);
+
             let lines: Vec<String> = if entry.body.is_empty() {
                 Vec::new()
             } else {

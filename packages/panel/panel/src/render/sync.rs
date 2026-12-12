@@ -16,7 +16,7 @@ impl State {
         self.update_rails(indicators, services.muted_source());
 
         for (_, screen) in self.screens.iter_mut() {
-            screen.refresh_details(services, true);
+            screen.options.refresh_rows = true;
             screen.update_controls(services, &indicators);
         }
     }
@@ -116,7 +116,7 @@ impl State {
                 screen.set_scale(frame.scale());
                 screen.set_session_actions(self.session_actions);
                 screen.set_resource_usage(self.resources.usage);
-                screen.refresh_details(&content.services, false);
+                screen.refresh_details(content);
                 screen.check_app_menu();
                 screen.sync_live(&self.live);
                 screen.paint(frame, queue, content, (&self.desktop, &self.frost))?;

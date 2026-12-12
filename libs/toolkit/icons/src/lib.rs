@@ -188,6 +188,31 @@ impl Icons {
         true
     }
 
+    /// Whether paint can draw this icon now. Only queue a miss on a new layout,
+    /// never when remeasuring after a cache completion (which can evict other icons).
+    pub fn ready(&mut self, app_id: &str, side: u32, request: bool) -> bool {
+        if app_id.is_empty() {
+            return false;
+        }
+
+        if self
+            .windows
+            .get(app_id)
+            .is_some_and(|icon| icon.pixels.is_some())
+        {
+            return true;
+        }
+
+        match self.cache.get(app_id, side, 1) {
+            Lookup::Hit(_) => true,
+            Lookup::Unknown if request => {
+                self.request(app_id, side, 1);
+                false
+            }
+            _ => false,
+        }
+    }
+
     fn get(&mut self, app_id: &str, size: u32, scale: u32) -> Option<&Raster> {
         // Looked up twice so the miss path can borrow `self` mutably.
         match self.cache.get(app_id, size, scale) {

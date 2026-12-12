@@ -90,6 +90,13 @@ impl Screen {
 
     /// Repaints the dock widgets and open detail card that show `app_id`.
     pub fn invalidate_app_icon(&mut self, app_id: &str) {
+        if self.options.control == Some(crate::popup::Control::Notifications)
+            && self.options.rows.iter().any(|row| row.note == app_id)
+        {
+            self.options.refresh_art = true;
+            self.damage_detail();
+        }
+
         if let Some(ghost) = self.dock_preview.ghost
             && self
                 .dock_preview

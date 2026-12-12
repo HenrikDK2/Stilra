@@ -30,6 +30,7 @@ fn notification_card_art_image_and_app_icon_invoke_callbacks() {
             let paint_image = |_brush: &mut Brush, rect: Rect, radius: i32| {
                 image_slot.set(Some((rect, radius)));
             };
+
             NotificationCard::new(area, content)
                 .app("Mail")
                 .title(&["New message".to_owned()])
@@ -39,6 +40,7 @@ fn notification_card_art_image_and_app_icon_invoke_callbacks() {
             let mut paint_app = |_brush: &mut Brush, rect: Rect, radius: i32| {
                 app_icon_slot.set(Some((rect, radius)));
             };
+
             NotificationCard::new(area, content)
                 .app("Mail")
                 .title(&["New message".to_owned()])

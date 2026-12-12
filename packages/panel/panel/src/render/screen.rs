@@ -303,6 +303,7 @@ impl Screen {
     pub fn set_scale(&mut self, scale: Scale) {
         if self.scale != scale {
             self.scale = scale;
+            self.options.refresh_rows = true;
             self.popup.take();
             self.reset();
         }
@@ -329,6 +330,7 @@ impl Screen {
         }
 
         if next.icon_theme != old.icon_theme {
+            self.options.refresh_rows = true;
             self.reset();
             return;
         }
