@@ -1,11 +1,11 @@
 # Task routing — lookup only
 
-Role rules arrive from hooks; start with assigned contract IDs/gates. For direct handoff work, use the injected active task and fetch further sections only as needed. Prefix commands with `scripts/dev/dev`. Never load the raw [index](../context-index.json).
+Hooks deliver role and active task. Start with assigned contracts/gates; fetch more only as needed. Use `scripts/dev/dev` prefix. Never load raw [index](../context-index.json).
 
-- `just tool task-context search 'query' --kind KIND --limit 8`: pointers, not bodies (spec, policy, layout, journey, trace, reference).
-- `just tool task-context show ID...`: complete canonical sections and required closure, each once; related IDs are optional. Use `--write-manifest .target/context-1.json`; later `--known .target/context-1.json` only while those exact bodies remain in context. After compaction/read loss, omit --known.
-- `scripts/dev/ctx find TERMS`, `ctx pack TASK --budget 800` (estimated tokens), `ctx impact NAME`, `ctx show NAME`: source, callers, crates and tests. Expand budget only when needed. `just layout WORD` is a coarse ownership map; source discovery uses ctx or Git, not static file inventories.
-- `just tool task-context gates defect rendering`: extra gate policy; retain exact assigned gates and authority.
+- `just tool task-context search 'query' --kind KIND --limit 8`: pointers (spec, policy, layout, journey, trace, reference).
+- `just tool task-context show ID...`: full canonical sections + required closure once; related optional. `--write-manifest .target/context-1.json`; later `--known .target/context-1.json` only while exact bodies remain in context. Omit after compact/read loss.
+- `scripts/dev/ctx find TERMS`, `ctx pack TASK --budget 800` (estimated tokens), `ctx impact NAME`, `ctx show NAME`: source/callers/crates/tests. Expand as needed. `just layout WORD`: coarse ownership; discover source via ctx/Git, not inventories.
+- `just tool task-context gates defect rendering`: extra gate policy; retain assigned gates/authority.
 
 | Task | Start with | Expand if affected |
 | --- | --- | --- |
@@ -19,4 +19,4 @@ Role rules arrive from hooks; start with assigned contract IDs/gates. For direct
 | Docs | [Maintenance](docs-maintenance.md) | affected canonical sections |
 
 ## Context budget
-Start with ~800 estimated tokens of code plus required contract bodies (never truncate); expand to 2000 or more for complex tasks. Read ranges and batch independent lookups. Keep raw logs local. Avoid repeated retained sections; resolve stale routing against code/contracts. [Measurement](token-usage.md).
+Start ~800 estimated code tokens + full required contracts; expand to 2000+ if needed. Batch ranges, keep raw logs local. Avoid rereads; resolve stale routing against code/contracts. [Measurement](token-usage.md).

@@ -1,21 +1,20 @@
 # Backends
 
-`--backend headless [--size WxH]` renders to memory with virtual input for tests and benchmarks.
+`--backend headless [--size WxH]`: memory rendering, virtual test/bench input.
 
 ## Renderer selection and recovery
-- Every frame composes on Vulkan; there is no CPU compositor. `--renderer vulkan|auto|software`: `auto` (default) tries the GPU on KMS and uses lavapipe (Mesa's CPU Vulkan driver) on headless; `vulkan` tries the GPU everywhere; `software` means lavapipe. A GPU that fails to open falls back to lavapipe with a logged reason and a once-per-session notice on a display. Without lavapipe the compositor fails to start with an error naming the missing driver. `WM_VK_RENDER_NODE` chooses a render node or `0` for lavapipe. Nix packages ship Mesa's lavapipe and the NixOS module enables `hardware.graphics`.
-- Preserve equivalent SDR/HDR, effects and capture on GPU and lavapipe. Publish capture only after its fence completes.
-- Vulkan loss: log/trace once, release GPU resources, repaint on lavapipe; a lavapipe that cannot open is fatal. Preserve available client pixels (failed imports may be black); continue capture. Retry `--gpu-retry COUNT[:SECONDS]` (default `1:5`; `0` disables); restore supported modifiers and repaint on recovery.
+- Vulkan only, no CPU compositor. `--renderer vulkan|auto|software`: auto (default) GPU on KMS/lavapipe (CPU Vulkan) on headless; vulkan tries GPU everywhere; software = lavapipe. GPU open failure falls back to lavapipe, logs reason, display notice once/session. No lavapipe = fatal naming missing driver. `WM_VK_RENDER_NODE` selects node or 0 for lavapipe. Nix ships lavapipe; NixOS enables hardware.graphics.
+- GPU/lavapipe equivalent SDR/HDR, effects, capture. Publish capture after fence completion.
+- Vulkan loss: log/trace once, release GPU resources, repaint on lavapipe (failure fatal). Preserve available pixels (failed imports may be black); continue capture. `--gpu-retry COUNT[:SECONDS]` default 1:5 (0 disables); restore supported modifiers/repaint on recovery.
 - Headless fault injection: `WM_TEST_DEVICE_LOST=<submit|fence|import|copy>:<file>`; optional `WM_TEST_DEVICE_LOST_EVENTS=<socket>`.
 
 ## Scanout planning and test controls
-- Use primary, overlay and cursor planes for eligible opaque content, respecting geometry, color, effects, format/modifier, z-order and acquire fences. Compose incompatible content; cache refused plane/format/modifier combinations.
-- `--planes default[,overlays=N][,cursor=off|SIZE][,primary=FMT+FMT][,noscale][,tiled]` and `--kms-fake default|reject=PLANE:FOURCC[:MOD],noimport=FOURCC` model KMS capabilities and refusals in headless tests.
-- `--scanout auto|off` (KMS default off pending [hardware validation](../testing/hardware-test.md#direct-scanout-unverified-on-hardware)): present eligible client dma-bufs without CPU wait or copy; import only when composition/capture requires pixels. Release after all use. Validate changed plane layouts; fall back on refusal.
-- Vulkan composed KMS frames use compatible exported scanout targets and render fences when available, otherwise dumb buffers. Track target catch-up damage; deliver feedback on flip/vblank.
-- `WM_TEST_TIME_SCALE` scales headless product deadlines, not frame pacing.
+- Eligible opaque content on primary/overlay/cursor planes: respect geometry, color, effects, format/modifier, z-order, acquire fences. Compose incompatible content; cache refused plane/format/modifier combinations.
+- `--planes default[,overlays=N][,cursor=off|SIZE][,primary=FMT+FMT][,noscale][,tiled]` and `--kms-fake default|reject=PLANE:FOURCC[:MOD],noimport=FOURCC`: headless KMS capabilities/refusals.
+- `--scanout auto|off` (KMS default off pending [hardware validation](../testing/hardware-test.md#direct-scanout-unverified-on-hardware)): direct eligible client dma-bufs, no CPU wait/copy. Import only for composition/capture; release after all use. Validate changed plane layouts, fall back on refusal.
+- Vulkan KMS composition: compatible exported scanout targets/render fences, else dumb buffers. Track target catch-up damage; feedback on flip/vblank.
+- `WM_TEST_TIME_SCALE`: headless product deadlines only, not frame pacing.
 
 ## KMS
-- `--backend kms` leases logind DRM/input devices and presents on one connected output. Pause releases device use; resume accepts replacements. First completed flip disarms startup timeout; fatal display failure ends session.
-- `--dry-run` and `--kms-snapshot DIR` inspect plans without live presentation. HDR scanout remains hardware-unverified. Per KMS connector: `output NAME { hdr = on|auto|off }` (`yes`, `no` alias `on`, `off`), else `output { hdr }`, else `--hdr on|off`, else automatic (HDR when the EDID reports PQ type 1 and the connector offers `HDR_OUTPUT_METADATA`, `Colorspace` BT2020_RGB, `max bpc` 10 and XR30). Startup logs `HDR on: <committed properties>` or the fallback reason (warn if explicit, info if automatic). Retry rejected HDR modes in SDR and restore connector properties on VT release/exit.
-
+- `--backend kms`: lease logind DRM/input, present one connected output. Pause releases use; resume accepts replacements. First completed flip disarms startup timeout; fatal display failure ends session.
+- `--dry-run`, `--kms-snapshot DIR`: inspect plans without live presentation. HDR scanout hardware-unverified. HDR precedence: named output hdr=on|auto|off (yes/no alias on/off), common output hdr, --hdr on|off, else auto. Auto requires EDID PQ type 1, HDR_OUTPUT_METADATA, Colorspace BT2020_RGB, max bpc 10, XR30. Log `HDR on: <committed properties>` or fallback reason (explicit warn, auto info). Retry rejected HDR in SDR; restore connector properties on VT release/exit.

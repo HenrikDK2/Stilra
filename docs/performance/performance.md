@@ -1,42 +1,42 @@
 # Performance
 
 - [Usage profile](usage-profile.md).
-- Optimize latency, cadence, throughput, memory and energy; preserve behavior, security and quality. Never hide load with arbitrary sleeps, delayed input, skipped checks or dropped required work.
+- Improve latency, cadence, throughput, memory, energy; preserve behavior/security/quality. No hiding load with sleeps, delayed input, skipped checks or dropped required work.
 
 ### Architecture
 
-- No syscall per loop turn for bookkeeping: publish liveness/stall state in an atomic and let one coarse background check read it.
-- Own authoritative state once; update derived state incrementally when inputs change.
-- Schedule from presentation feedback; park between events/deadlines and disarm completed timers. No idle redraws or wakeups without pending work.
-- Keep input/render paths nonblocking. Bound queued/running work and payload bytes; handle overload without blocking input. Cancel obsolete work safely; check input generations before applying results. Preserve event order, protocol semantics and client progress.
-- Give requests that stage nothing a fast path decided from an explicit "state staged" mark set by every staging request; prove mark completeness by a test over all handlers and compare fast and full paths in test runs.
+- No per-turn bookkeeping syscall: atomic liveness/stall state, coarse background check.
+- One authoritative state; derived state updates incrementally on input changes.
+- Schedule from presentation feedback, park until events/deadlines, disarm finished timers; no idle redraw/wake.
+- Nonblocking input/render. Bound queued/running work and payload bytes; overload must not block input. Cancel obsolete work safely, check input generation before applying results. Preserve event order, protocol semantics, client progress.
+- Fast path for unstaged requests uses explicit "state staged" mark set by every staging request. Test mark completeness over all handlers; compare fast/full paths in test runs.
 
 ### Rendering
 
 - Skip invisible/unchanged painting, not required commits, captures, callbacks or buffer releases. Coalesce only replaceable updates.
-- Separate scene and target damage; track old/new bounds, effect dependencies and target-buffer history. Use committed surface/buffer transforms; repaint fully when validity is unknown or cheaper.
-- Keep data resident; use supported acceleration/direct presentation with fallback. Replace broad waits only with correct completion tracking; never remove required synchronization.
-- Keep one copy of client pixels: when a GPU texture exists, commits go straight to upload staging and pixel readers read the texture back on demand; never assume a CPU copy exists.
-- Batch compatible operations and reuse valid intermediates without delaying presentation.
+- Separate scene/target damage: old/new bounds, effects, buffer history. Use committed surface/buffer transforms; full repaint if validity unknown or cheaper.
+- Keep data resident; supported acceleration/direct presentation with fallback. Replace broad waits only with correct completion tracking; retain required synchronization.
+- One client pixel copy: existing GPU texture → commits straight to staging; pixel readers read texture back on demand, never assume CPU copy.
+- Batch compatible operations/reuse valid intermediates without delaying presentation.
 
 ### Resources
 
-- Define owners, complete cache keys, invalidation, bounds and eviction before adding caches/pools; release obsolete resources after final use. Balance reuse/recreation cost against memory pressure.
-- Pages of another process's memory read through a mapping count in the reader's RSS: keep them mapped while reads continue, unmap them after a quiet period timed from the last read, never per read.
-- If allocation/copying is hot, reuse bounded buffers and improve data locality. Avoid oversized preallocation or repeated shrink/regrow; distinguish retained capacity from leaks.
-- Event-loop turns and callback-only client cycles allocate nothing and make no syscalls beyond the wake, the client read/write and the vblank request; gate syscalls and allocations per cycle, counting only what the protocol library itself adds as the floor.
+- Caches/pools need owner, complete key, invalidation, bounds, eviction; release obsolete resources after final use. Balance reuse/recreation vs memory pressure.
+- Reading mapped peer pages counts in reader RSS; keep mapped while reads continue, unmap after quiet period from last read, not per read.
+- Hot allocation/copy: reuse bounded buffers, improve locality. No oversized preallocation or shrink/regrow cycles; distinguish retained capacity/leak.
+- Event-loop turns/callback-only cycles: no allocation or syscall except wake, client read/write, vblank request. Gate per-cycle syscalls/allocations, protocol library's own additions only as floor.
 
 ### Measurement
 
-- Repeat isolated, pinned baseline/candidate runs with equivalent optimized builds, renderer, workload, settings and instrumentation; report variance.
-- Test affected scenarios: sustained idle, focus changes, window movement, and cold/warm/sustained workloads. Measure relevant CPU, memory including PSS, GPU, wakeups, frame misses and p50/p99 input-to-presentation latency; label unavailable metrics and proxies.
-- Bench clients must carry the properties a fast path tests: pixel format and alpha, real change versus claimed damage, visibility, buffer scale. A path proven only with opaque, fully changing buffers is unproven for real applications.
-- Build profile: iterate with `bench-fast` (no LTO, within about 5% of release wm CPU); take reported and gate numbers with `STILRA_BENCH_PROFILE=release`, never mixing profiles in one comparison. See [build profile](../workflow/verification.md#build-profile).
-- Use consistent clocks and actual presentation feedback; CPU submission time is not GPU completion. Account for profiler overhead. Software-rendered results do not prove physical-GPU gains.
+- Repeat isolated pinned base/candidate with equivalent optimized builds, renderer, workload, settings, instrumentation; report variance.
+- Cover sustained idle, focus, movement, cold/warm/sustained workloads as affected. Relevant CPU, PSS/memory, GPU, wakes, frame misses, p50/p99 input-to-present; label unavailable metrics/proxies.
+- Bench clients match fast-path properties: format/alpha, actual change vs claimed damage, visibility, buffer scale. Opaque full changes don't prove real apps.
+- `bench-fast` iteration (no LTO, within ~5% of release wm CPU); `STILRA_BENCH_PROFILE=release` for reported/gate numbers. Never mix profiles. [Build profile](../workflow/verification.md#build-profile).
+- Consistent clocks, real presentation feedback; submission ≠ GPU completion. Account for profiler overhead. Software results don't prove physical-GPU gains.
 
 ### Workflow
 
-- Follow the [investigation procedure](investigation.md). Identify the dominant measured cost and state a testable hypothesis before editing. Remove redundant work and improve algorithms/data layout before specialization or parallelism; reuse existing mechanisms.
-- Before designing an optimization, research best practice online (web search: API docs, papers, maintainer write-ups) and read how comparable projects implement it (wm: wlroots, sway, KWin, Hyprland, Mutter, Smithay) at a pinned commit.
-- Aim for the best achievable result, not the first fix that helps: pick the best fit for the measured cost; report source URLs and why candidates were rejected.
-- Make attributable changes; test correctness, transitions and fallbacks. Claim gains only with repeatable evidence and acceptable latency/memory tradeoffs; report uncertainty, commands, revisions and conditions.
+- [Investigation procedure](investigation.md): measure dominant cost, testable hypothesis before edit. Remove redundant work, improve algorithm/layout before specialization/parallelism; reuse mechanisms.
+- Research best practices (API docs, papers, maintainers) and pinned comparable code (wm: wlroots, sway, KWin, Hyprland, Mutter, Smithay) before optimization design.
+- Best achievable fit for measured cost, not first improvement; report source URLs/rejected alternatives.
+- Attributable changes; test correctness, transitions, fallbacks. Claim gains only with repeatable evidence and acceptable latency/memory tradeoffs; report uncertainty, commands, revisions, conditions.

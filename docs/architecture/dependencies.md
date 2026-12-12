@@ -1,15 +1,15 @@
 # Third-party dependencies
 
 ## Rule
-Lead-approved crates only where own code is not and cannot be faster. The canonical register is `scripts/checks/dependency-register.toml`: direct/transitive dependency, reason, verdict, own-code comparison and measurements. `check-deps` rejects missing or stale locked entries and missing reasons/verdicts.
+Lead-approved crates only when own code isn't and can't be faster. `scripts/checks/dependency-register.toml` is canonical: direct/transitive dependency, reason, verdict, own-code comparison, measurements. `check-deps` rejects missing/stale locked entries or missing reasons/verdicts.
 
-Measure own vs candidate on identical inputs with interleaved release repeats; record output equivalence, speed, memory, build/binary size and advisories there. Temporary comparison workspaces remain untracked. Historical results belong in the register and commits, not a second table.
+Interleave release repeats on identical inputs; compare equivalence, speed, memory, build/binary size, advisories. Record in register/commits; temporary workspaces untracked, no duplicate table.
 
 ## Accepted
-Wayland protocol crates; PNG/WebP/JPEG decoders; HarfRust shaping; approved keyring crypto (no own cipher); regex-lite for repository tools only. Full regex refused for build time; rustybuzz/ttf-parser refused as unmaintained. Consult register before changing dependencies.
+Wayland protocol crates, PNG/WebP/JPEG decoders, HarfRust, approved keyring crypto (no own cipher), regex-lite (tools only). Full regex refused (build time); rustybuzz/ttf-parser refused (unmaintained). Check register before changes.
 
 ## Own code kept
-GIF, SVG, keymap, D-Bus, X11, font rasterization and image processing remain own code. Share-real uses stilra-dbus, no FFI shim. BMP/ICO/TIFF/PNM and PipeWire comparisons are undecided. See register for measured rationale.
+GIF, SVG, keymap, D-Bus, X11, font rasterization, image processing. Share-real uses stilra-dbus, no FFI shim. BMP/ICO/TIFF/PNM/PipeWire comparisons undecided; measured rationale in register.
 
 ## Jpeg deviation
-`zune-jpeg` is accepted despite slower progressive reduced decode and full RGB memory for reduced images: full baseline/progressive decode is faster. Own EXIF, header/size limits and box-average reduction remain; recoverable damaged entropy decodes partially. Preserve these semantics per [image decoding](../behavior/behavior-rendering.md#image-decoding).
+`zune-jpeg`: faster full baseline/progressive decode despite slower reduced progressive decode/full RGB memory. Own EXIF, header/size limits, box-average reduction; partial decode of recoverable damaged entropy. [Image decoding](../behavior/behavior-rendering.md#image-decoding).

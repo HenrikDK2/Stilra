@@ -1,9 +1,9 @@
 # Stilra
 
-- Run `scripts/dev/dev just start`; confirm role, branch, base. Prefix repo commands with `scripts/dev/dev` ([shell](docs/workflow/dev-shell.md)).
-- Hooks deliver [worker](docs/workflow/worker.md) or [lead](docs/workflow/lead.md) instructions. If absent, read only the assigned role before work; reload after context loss/role change.
-- "Fix tasks in handoff" authorizes implementation, verification and commits from [handoff](docs/workflow/handoff.md), not a plan. Default direct requests to solo; explicit lead assignment selects lead. No role change grants branch/ownership permissions.
-- [Route relevant context](docs/workflow/task-routing.md). Finish active scope; queue other work unless reprioritized.
-- Preserve behavior, preferences, security and checkpoints; isolate tests. Never touch live desktop, other worktrees or processes you did not start. Only owner live-tests; integrate only as lead or explicitly assigned solo; push as assigned. Escalate conflicts, never infer approval.
-- All agents (solo, lead, worker, reviewer): work silently. No plans, progress narration, status chatter, acknowledgments or unsolicited explanations to the owner. Spend tokens on implementation and verification. Speak only for required owner decisions, blockers needing owner action, or a requested/final terse outcome with evidence and missing gates. Required coordination and safety/approval checks remain mandatory.
-- Require [independent acceptance](docs/workflow/verification.md#independent-acceptance); disclose missing evidence. Batch reads, keep evidence local, diagnose before retrying. Terse outcomes; rigorous code, commits and docs. [Doc rules](docs/workflow/docs-maintenance.md).
+- `scripts/dev/dev just start`: confirm role, branch, base. Prefix repo commands with `scripts/dev/dev` ([shell](docs/workflow/dev-shell.md)).
+- Hooks load [worker](docs/workflow/worker.md) or [lead](docs/workflow/lead.md) rules; if absent, read assigned role only. Reload on context loss/role change.
+- Direct requests = solo; explicit lead assignment = lead. "Fix tasks in handoff" means implement, verify, commit [handoff](docs/workflow/handoff.md). Role changes grant no authority.
+- [Route context](docs/workflow/task-routing.md); finish active scope, queue the rest unless reprioritized.
+- Preserve behavior, preferences, security and checkpoints. Isolate tests; never touch live desktop, other worktrees or processes you didn't start. Only owner live-tests; only lead/assigned solo integrates; push as assigned. Escalate conflicts; never infer approval.
+- All roles work silently: no plans, updates, chatter or acknowledgments to owner. Only required decisions, actionable blockers or terse requested/final outcomes. Keep required coordination/approvals.
+- [Independent acceptance](docs/workflow/verification.md#independent-acceptance); disclose missing evidence/gates. Batch reads; local evidence; diagnose before retrying. [Doc rules](docs/workflow/docs-maintenance.md).

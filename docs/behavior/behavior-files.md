@@ -2,11 +2,11 @@
 
 
 ## Launch and picker
-- `Mod+E`, dock or `files [--config FILE] [path]`. Use `org.freedesktop.FileManager1` in Stilra, `org.stilra.Files` standalone. Forward later invocations to the owner; exit after last window. Without D-Bus, run independently.
-- Native and portal pickers reuse folder navigation, views and thumbnails. Support single/multiple files, folders, filters and save filename; return no selection on cancel. Confirm replacing existing save targets; caller writes the file. Portal handles document access.
+- `Mod+E`, dock or `files [--config FILE] [path]`. Use `org.freedesktop.FileManager1` in Stilra, `org.stilra.Files` standalone. Forward later invocations to owner; exit after last window. No D-Bus: independent.
+- Native/portal pickers reuse navigation, views, thumbnails. Single/multiple files, folders, filters, save filename; cancel returns no selection. Confirm replacing targets; caller writes, portal handles access.
 
 ## Configuration and custom actions
-Read shared files, theme, font and terminal settings; reload live. Invalid component settings warn and retain defaults.
+Shared files/theme/font/terminal settings reload live. Invalid component settings warn, keep defaults.
 
 ## Files view settings
 In the files block (defaults first):
@@ -41,42 +41,42 @@ files {
 - Keys override defaults; none removes. Custom command is argv (no shell), cwd item folder: %f path, %d folder, %n bare name (use -- before it), %% literal. Optional menu lists show only named built-in/custom IDs in order; none hides all. Skip inapplicable entries, diagnose invalid IDs.
 
 ## Views and persistence
-- Ctrl+1/2 or header toggles Details/Grid. Sort by configured column and direction; support back/forward history. Preserve view, sorting, hidden state and zoom across restarts. External hidden-file reveal stays local to the window.
-- Show dates in local time; today uses `Today HH:MM`. Headers and cells share alignment; use tabular sizes and dates.
+- Ctrl+1/2 or header toggles Details/Grid. Configured sort column/direction; back/forward history. Persist view/sort/hidden/zoom. External hidden-file reveal window-local.
+- Local dates (`Today HH:MM`); align headers/cells, tabular sizes/dates.
 
 ## Selection and view geometry
-- Shared selection/hover/press feedback, consistent spacing. Grid: two truncated caption lines; focused item overlays full wrapped name at tile width with selection pill behind each line, eased/scrolled into view. Rename edits wrapped text in place, no box; Details highlights full rows.
-- Blank-space drag selects intersected items; Shift adds, Ctrl toggles. Release keeps selection, Escape/focus loss restores it. Drag selected items to transfer them.
-- Recursive logical folder sizes async, visible first; never follow links or cross filesystems. Pending/failed blank. List immediately, keep order until resort; reuse sizes, cancel stale work, retain old view until reload ready.
+- Shared selection/hover/press, consistent spacing. Grid: two truncated lines; focused name fully wraps at tile width, selection pill per line, eased/scrolled into view. Rename wrapped text in place, no box; Details highlights full row.
+- Blank-space drag selects intersections; Shift adds, Ctrl toggles. Release keeps; Escape/focus loss restores. Drag selected items to transfer.
+- Async recursive logical folder sizes, visible first; no links or filesystem crossing. Pending/failed blank. List immediately, order until resort; reuse sizes, cancel stale work, keep old view until reload ready.
 
 ## Creation and resizing
-- New folder (Ctrl+Shift+N) and New file use inline naming. Create exclusively; never overwrite. Escape cancels. Undo new file only while empty.
-- Resize sidebar (160–480 logical px) and Details columns live; preserve sort order and preferred widths across narrow layouts and restarts. Picker shares these controls. Keep device capacity readable.
+- New folder (Ctrl+Shift+N)/file: inline naming, exclusive create (no overwrite), Escape cancels. Undo new file only while empty.
+- Live resize sidebar (160–480 logical px)/Details columns. Preserve sort/preferred widths across narrow layouts/restarts. Picker shares controls; device capacity readable.
 
 ## Pointer activation and zoom
 - Double-click uses compositor timestamps, configured interval or GTK default (500 ms fallback). Support single-click configuration and title-area maximize.
-- Ctrl+scroll, Ctrl+=/-, Ctrl+0 adjust/reset view-specific zoom. Reuse previews while new sizes load; persist zoom independently for each view.
+- Ctrl+scroll, Ctrl+=/-, Ctrl+0 adjust/reset zoom. Reuse previews while new sizes load; persist zoom per view.
 
 ## Navigation and devices
-- Breadcrumbs retain current name and collapse middle segments as needed. Ctrl+L edits path; Tab completes directories; Enter opens. Expand `~`, `~user` and supported HOME/XDG variables without shell execution; unknown expressions stay literal.
+- Breadcrumbs keep current name, collapse middle as needed. Ctrl+L edit, Tab directory completion, Enter open. Expand `~`, `~user`, supported HOME/XDG variables without shell; unknown expressions literal.
 - List root and eligible mounted devices, excluding boot/EFI, loops and subtree bind mounts. Respect device visibility settings.
 - Places, Bookmarks and Devices are collapsible. Ctrl+D and dragging a folder into Bookmarks (onto a row edge, the heading or the Devices heading to append) create bookmarks; the folder context menu has no Bookmark entry.
 
 ## Trash and drag operations
-- Count supported Trash directories across mounted volumes. Empty and permanent deletion require one confirmation (Cancel focused first); show progress and errors, refresh count, remove matching trash records. Broken metadata must not prevent payload deletion.
+- Count supported Trash across mounted volumes. Empty/permanent delete: one confirmation (Cancel focused), progress/errors, refresh count, remove matching records. Broken metadata cannot block payload deletion.
 - Trash/delete/empty-trash EACCES/EPERM offers "Delete with administrator rights"; Cancel focused, Retry/Skip remain. Never automatic. Trash warns permanent deletion (root cannot write user's 0700 Trash); second confirmation names count, no undo. "Apply to all remaining permission errors" batches later permission errors into one `pkexec rm -rf --one-file-system --` (one password prompt). Wrong Trash owner/mode: explanatory error, no elevation.
 - `permissions::remove_elevated` shares change_owner hardening (canonical rm directory, root-owned ancestors, stdin null); re-lstat, refuse /, mounts, changed type/inode. Exit 126 stays in error dialog; 127/other failure reports error, later Cancel logs status=error. Remove user .trashinfo, refresh count, never undo.
 - Transfer `text/uri-list` with drag artwork, count and action feedback. Outline accepting targets, hover folders to open and edges to scroll. Default move within volume, copy across volumes or from another client; Ctrl copies, Shift moves, Ctrl+Shift links within Files.
 
 ## Properties and permissions
-- Alt+Enter opens one transient Properties dialog. Rename via name/F2; preserve extension selection, cancel with Escape. Show type, location, preview, timestamps, link target, logical/allocated sizes and cancellable recursive counts. Open containing folder without closing Properties.
-- Change default app through MIME associations. Show searchable owner/group choices, mixed permission bits and explicit Apply; use polkit if needed. Support recursive edits and report errors.
+- Alt+Enter: one transient Properties. Rename name/F2, preserve extension selection, Escape cancels. Type/location/preview/timestamps/link target/logical+allocated sizes/cancellable recursive counts. Open containing folder without closing.
+- MIME associations set default app. Searchable owner/group, mixed bits, explicit Apply, polkit if needed; recursive edits/errors.
 - Show available media metadata and SHA-256/MD5 for regular files. Storage shows filesystem, mount, device and capacity. Hide irrelevant tabs.
 
 ## Application launching and menus
-- Open MIME default, then parent MIME defaults (most specific first); otherwise chooser or supported archive extraction. Open With lists exact-type associations first and supports setting default.
-- Launch executable/AppImage from its folder, granting owner execute permission to non-executable AppImages. Pass activation token when available; apps survive Files exit. Report launch errors.
-- Shared menus support delayed submenu hover, pointer-aim tolerance, keyboard navigation and Escape/Left dismissal. Pointer-opened menus start without selected row.
+- Open MIME default, then parent defaults (most specific first), else chooser/supported extraction. Open With: exact-type first, set default.
+- Launch executable/AppImage in its folder; grant owner execute bit to non-executable AppImages. Activation token if available; survive Files exit; report errors.
+- Shared menus: delayed submenu hover, pointer-aim tolerance, keyboard, Escape/Left dismissal. Pointer-opened starts unselected.
 
 ## Program icons
 - .exe/.dll: in-process PE icon, never load executable; lowest RT_GROUP_ICON, smallest image ≥ tile else largest, PNG/DIB+AND mask. No thumbnail-max limit; same image-tile scope/cache. Bounds-checked, fixed-depth; caps 256 directory entries, 96 sections, 64 images, 1 MiB/image, 4 MiB read. No panic; failure keeps type icon.
@@ -87,7 +87,7 @@ files {
 - No thumbnail-max limit. Skip empty/<2 s old files; decoder timeout 10 s (SIGTERM, SIGKILL after 1 s); PNG ≤32 MiB and thumbnail-pixels. Discard changed file.
 - local excludes network/FUSE/removable decoders. Argv-only child, own process group, idle priority, separate one-worker lane (never delay image tiles); kill on folder/view change.
 - Paint filmstrip, not cached: shadow-color side bands 17% frame height, evenly spaced rounded holes reveal tile; aspect-fit frame between bands. Holes scale with frame/output. List bands ≥3 physical px, 2–3 holes; plain only if <6 physical px tall. Photos/drag/Properties unchanged.
-- With no usable decoder the type icon stays; one warning is logged per cause and nothing is re-spawned.
+- No usable decoder: type icon, one warning/cause, no respawn.
 
 ## File icons
 - Regular-file MIME icon in list/grid/picker/drag/Properties. Infer by name (shared globs2 + known names e.g. LICENSE/README as text), loader worker only, never contents/paint. Directory/link/special icons generic.
@@ -95,7 +95,7 @@ files {
 - Archive names (`.tar.gz`, `.zip`, …, any case) follow the extractor's suffix list; a bare suffix like `.zip` is not an archive.
 
 ## Footer
-- The device label is right-aligned 14 px from the right edge (mirroring the status text's left inset), capped at 216 px with an ellipsis; the usage gauge sits a fixed gap before it and the status text yields, never negative width. Pickers draw their own footer without the device label.
+- Device label right inset 14 px (matches status left), max 216 px + ellipsis. Gauge fixed gap before label; status yields, never negative width. Picker footer has no device label.
 
 ## AppImage artwork
 - Type 2 AppImage artwork without execution: SquashFS (unsquashfs) or DwarFS (uruntime/sharun, dwarfsextract), both Nix PATH. Order .DirIcon (≤8 archive symlink hops, absolute = archive root, no escape) → root .desktop `Icon=` name as PNG/SVG in root, `usr/share/pixmaps` or `usr/share/icons/*/*/apps` → any such image (themed nearest 128 px). Supports non-executable files, gzip/xz/zstd/lz4 SquashFS, padded runtimes; no type 1 ISO 9660. Honor thumbnail limits/cache; generic executable fallback.
