@@ -117,13 +117,23 @@ fn resolve_helper(mut base: PathBuf, path: &Path, links: &mut u8) -> io::Result<
 /// but check every component that the retained name can actually traverse.
 pub fn verified_tool(tool: &Path) -> io::Result<PathBuf> {
     let name = tool.file_name().ok_or_else(refuse)?;
-    let parent = tool.parent().ok_or_else(refuse)?.canonicalize()?;
+    if !tool.is_absolute() {
+        return Err(refuse());
+    }
+
+    // Verify the supplied chain before following it. Canonicalizing first
+    // would hide a mutable parent redirecting to a different trusted tool.
+    let mut links = 40;
+    let parent = resolve_helper(
+        PathBuf::from("/"),
+        tool.parent().ok_or_else(refuse)?,
+        &mut links,
+    )?;
 
     if !trusted_dir_chain(&parent) {
         return Err(refuse());
     }
 
-    let mut links = 40;
     let target = resolve_helper(parent.clone(), Path::new(name), &mut links)?;
     let item = fs::symlink_metadata(target)?;
 

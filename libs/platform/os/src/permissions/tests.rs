@@ -160,3 +160,17 @@ fn rejects_symlink_parent_swap_and_unsafe_paths() {
     assert!(!log.exists());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn verified_tool_rejects_mutable_parent_alias_to_a_trusted_directory() {
+    let dir = temp_dir("tool-parent");
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o777)).unwrap();
+    let rm = find_tool("rm").unwrap();
+    let alias = dir.join("bin");
+    symlink(rm.parent().unwrap(), &alias).unwrap();
+    let real = verified_tool(&rm);
+    let redirected = verified_tool(&alias.join("rm"));
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(real.is_ok());
+    assert!(redirected.is_err());
+}
