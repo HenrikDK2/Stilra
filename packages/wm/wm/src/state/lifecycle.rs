@@ -192,15 +192,22 @@ impl State {
 
     /// Applies a null buffer commit. Returns whether a mapped surface was unmapped.
     pub(super) fn unmap_surface(&mut self, index: usize) -> bool {
+        if self.surfaces[index].mapped {
+            self.animate_close(index);
+        }
+
+        // If no snapshot read the texture, release its pending uploads now.
+        if self.surfaces[index].lazy {
+            self.drop_lazy(index);
+        }
+
         let s = &mut self.surfaces[index];
+        s.discard_image();
 
         if !s.mapped {
-            s.discard_image();
             return false;
         }
 
-        self.animate_close(index);
-        let s = &mut self.surfaces[index];
         crate::input::release_window(
             &mut self.seat.keyboards,
             s.id,
@@ -221,7 +228,6 @@ impl State {
             s.stack = s.initial_layer;
         }
 
-        s.discard_image();
         self.model.remove(s.id);
         s.resize_serial = None;
         s.ever_floated = false;

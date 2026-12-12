@@ -77,8 +77,8 @@ impl State {
         surface.forget_native_texture();
     }
 
-    /// A commit that is not an shm buffer reads the pixels first, or just forgets
-    /// the texture when the surface unmaps.
+    /// A non-SHM replacement reads the old pixels first. On a null attachment
+    /// only an eligible close animation needs them, decided at unmap.
     pub(super) fn leave_lazy_for_other_buffer(&mut self, index: usize, shm: bool) {
         let s = &mut self.surfaces[index];
 
@@ -88,13 +88,28 @@ impl State {
 
         s.shm_source = None;
 
-        if s.lazy {
-            // A closing window keeps its last pixels for the close animation.
-            if s.pending.as_set().is_some() || s.mapped {
-                self.materialize_pixels(index);
-            } else {
-                self.drop_lazy(index);
-            }
+        if s.lazy && s.pending.as_set().is_some() {
+            self.materialize_pixels(index);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::handlers::staged::Update;
+
+    #[test]
+    fn detach_without_a_renderer_forgets_the_old_texture_hashes() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let surface = &mut state.surfaces[1];
+        surface.mapped = true;
+        surface.lazy = true;
+        surface.has_committed_buffer = true;
+        surface.row_hashes = vec![47, 42];
+        surface.pending = Update::Clear;
+        state.apply_commit(1);
+        let surface = &state.surfaces[1];
+        assert!(!surface.mapped);
+        assert!(surface.row_hashes.is_empty());
     }
 }
