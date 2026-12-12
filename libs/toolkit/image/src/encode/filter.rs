@@ -36,6 +36,19 @@ impl Candidates {
         above: &[u8],
         output: &mut Vec<u8>,
     ) {
+        // Up scores zero for identical rows. Earlier filters can tie
+        // only on an all-zero row, where None wins over Sub and Up.
+        if raw == above {
+            let kind = if raw.iter().all(|&byte| byte == 0) {
+                FILTER_NONE
+            } else {
+                FILTER_UP
+            };
+            output.push(kind);
+            output.resize(output.len() + raw.len(), 0);
+            return;
+        }
+
         let prefix = bytes_per_pixel.min(raw.len());
         let above = &above[..raw.len()];
         self.sub[..prefix].copy_from_slice(&raw[..prefix]);
@@ -91,8 +104,16 @@ impl Candidates {
 
 /// Sum of absolute values of `row` read as signed bytes.
 fn magnitude(row: &[u8]) -> u64 {
-    row.iter()
-        .map(|&byte| u64::from((byte as i8).unsigned_abs()))
+    // Each signed byte contributes at most 128. Groups of 256 fit in
+    // u16, letting the compiler sum more bytes per vector instruction.
+    row.chunks(256)
+        .map(|group| {
+            let sum: u16 = group
+                .iter()
+                .map(|&byte| u16::from((byte as i8).unsigned_abs()))
+                .sum();
+            u64::from(sum)
+        })
         .sum()
 }
 
@@ -108,5 +129,27 @@ fn paeth(left: u8, up: u8, upper_left: u8) -> u8 {
         up
     } else {
         upper_left
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_scanlines_keep_the_first_zero_score_filter() {
+        let mut candidates = Candidates::new(6);
+        for (row, kind) in [([0; 6], FILTER_NONE), ([0, 0, 0, 0, 0, 1], FILTER_UP)] {
+            let mut output = Vec::new();
+            candidates.filter_row(3, &row, &row, &mut output);
+            assert_eq!(output, [kind, 0, 0, 0, 0, 0, 0]);
+        }
+    }
+
+    #[test]
+    fn signed_row_scores_include_every_minus_128_byte() {
+        for len in [255, 256, 257, 511, 512, 513, 15_360] {
+            assert_eq!(magnitude(&vec![128; len]), 128 * len as u64);
+        }
     }
 }
