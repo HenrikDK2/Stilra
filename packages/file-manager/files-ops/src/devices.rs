@@ -7,6 +7,14 @@ use std::{
 
 use stilra_os::mountinfo::Mount;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceKind {
+    System,
+    Drive,
+    Usb,
+    Phone,
+}
+
 #[derive(Clone)]
 pub struct Drive {
     pub name: String,
@@ -20,16 +28,43 @@ pub struct Drive {
     pub can_eject: bool,
 }
 
-pub fn group(mut mounts: Vec<Mount>, hidden: &[String]) -> Vec<Drive> {
+impl Drive {
+    pub fn kind(&self) -> DeviceKind {
+        self.kind_in(stilra_os::xdg::runtime_dir().as_deref())
+    }
+
+    fn kind_in(&self, runtime_dir: Option<&Path>) -> DeviceKind {
+        if self.points.iter().any(|point| point == Path::new("/")) {
+            DeviceKind::System
+        } else if self
+            .points
+            .iter()
+            .any(|point| is_gvfs_path(point, runtime_dir))
+        {
+            DeviceKind::Phone
+        } else if self.removable {
+            DeviceKind::Usb
+        } else {
+            DeviceKind::Drive
+        }
+    }
+}
+
+pub fn group(mounts: Vec<Mount>, hidden: &[String]) -> Vec<Drive> {
+    group_in(mounts, hidden, stilra_os::xdg::runtime_dir().as_deref())
+}
+
+fn group_in(mut mounts: Vec<Mount>, hidden: &[String], runtime_dir: Option<&Path>) -> Vec<Drive> {
     mounts.sort_unstable_by_key(|mount| mount.point.as_os_str().len());
     let mut known = BTreeSet::new();
     let mut drives: BTreeMap<OsString, Drive> = BTreeMap::new();
 
     for mount in mounts {
-        if !visible(&mount, hidden) || !known.insert(mount.device) {
+        if !visible_in(&mount, hidden, runtime_dir) || !known.insert(mount.device) {
             continue;
         }
 
+        let gvfs = is_gvfs_fuse(&mount, runtime_dir);
         let disk = block_name(mount.device)
             .or_else(|| {
                 mount
@@ -44,6 +79,8 @@ pub fn group(mut mounts: Vec<Mount>, hidden: &[String]) -> Vec<Drive> {
         let drive = drives.entry(disk.clone()).or_insert_with(|| Drive {
             name: if system {
                 "System".into()
+            } else if gvfs {
+                "Phone".into()
             } else {
                 model(&disk)
             },
@@ -68,7 +105,51 @@ pub fn group(mut mounts: Vec<Mount>, hidden: &[String]) -> Vec<Drive> {
     drives.into_values().collect()
 }
 
-fn visible(mount: &Mount, hidden: &[String]) -> bool {
+/// Returns `true` when `path` resides on a FUSE filesystem or under `$XDG_RUNTIME_DIR/gvfs`.
+pub fn is_virtual_fs(path: &Path) -> bool {
+    let runtime = stilra_os::xdg::runtime_dir();
+    let Ok(mounts) = fs::read("/proc/self/mountinfo") else {
+        return is_gvfs_path(path, runtime.as_deref());
+    };
+
+    is_virtual_fs_in(path, &mounts, runtime.as_deref())
+}
+
+fn is_virtual_fs_in(path: &Path, mountinfo: &[u8], runtime_dir: Option<&Path>) -> bool {
+    let resolved = resolve_for_mount(path);
+    let check = resolved.as_deref().unwrap_or(path);
+
+    if is_gvfs_path(check, runtime_dir) || is_gvfs_path(path, runtime_dir) {
+        return true;
+    }
+
+    stilra_os::mountinfo::parse(mountinfo)
+        .filter(|mount| check.starts_with(&mount.point))
+        .max_by_key(|mount| mount.point.components().count())
+        .is_some_and(|mount| mount.filesystem.starts_with("fuse."))
+}
+
+fn resolve_for_mount(path: &Path) -> Option<PathBuf> {
+    if let Ok(canonical) = path.canonicalize() {
+        return Some(canonical);
+    }
+
+    let parent = path.parent()?.canonicalize().ok()?;
+    Some(match path.file_name() {
+        Some(name) => parent.join(name),
+        None => parent,
+    })
+}
+
+fn is_gvfs_path(path: &Path, runtime_dir: Option<&Path>) -> bool {
+    runtime_dir.is_some_and(|dir| path.starts_with(dir.join("gvfs")))
+}
+
+fn is_gvfs_fuse(mount: &Mount, runtime_dir: Option<&Path>) -> bool {
+    mount.filesystem == "fuse.gvfsd-fuse" && is_gvfs_path(&mount.point, runtime_dir)
+}
+
+fn visible_in(mount: &Mount, hidden: &[String], runtime_dir: Option<&Path>) -> bool {
     let point = &mount.point;
 
     if !visible_point(point, hidden) {
@@ -79,6 +160,7 @@ fn visible(mount: &Mount, hidden: &[String]) -> bool {
         || ["/run/media", "/media", "/mnt"]
             .iter()
             .any(|path| point.starts_with(path))
+        || is_gvfs_fuse(mount, runtime_dir)
         // A bind of a subtree, such as a read-only /nix/store, is no device root.
         || (mount.root == Path::new("/")
             && mount.source.starts_with("/dev")
@@ -186,4 +268,71 @@ pub fn blocking_process(points: &[PathBuf]) -> Option<String> {
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gvfsd_fuse_mount_is_visible_and_classified_as_phone() {
+        let runtime = Path::new("/run/user/1000");
+        let mounts = stilra_os::mountinfo::parse(
+            b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
+              88 21 0:55 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n\
+              89 21 0:56 / /tmp/other-gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n",
+        )
+        .collect();
+
+        let drives = group_in(mounts, &[], Some(runtime));
+        assert_eq!(drives.len(), 2);
+
+        let phone = drives
+            .iter()
+            .find(|drive| drive.kind_in(Some(runtime)) == DeviceKind::Phone)
+            .expect("gvfsd-fuse mount should be visible as Phone");
+        assert_eq!(phone.points, [PathBuf::from("/run/user/1000/gvfs")]);
+        assert_eq!(phone.name, "Phone");
+
+        let system = drives
+            .iter()
+            .find(|drive| drive.kind_in(Some(runtime)) == DeviceKind::System)
+            .expect("root mount should be System");
+        assert_eq!(system.name, "System");
+
+        let usb = Drive {
+            removable: true,
+            ..system.clone()
+        };
+        let mut usb_only = usb;
+        usb_only.points = vec![PathBuf::from("/run/media/me/USB")];
+        assert_eq!(usb_only.kind_in(Some(runtime)), DeviceKind::Usb);
+
+        usb_only.removable = false;
+        assert_eq!(usb_only.kind_in(Some(runtime)), DeviceKind::Drive);
+    }
+
+    #[test]
+    fn is_virtual_fs_detects_fuse_and_gvfs_paths() {
+        let runtime = Path::new("/run/user/1000");
+        let mountinfo = b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
+            88 21 0:55 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n\
+            90 21 0:57 / /mnt/ssh rw - fuse.sshfs user@host:/ rw\n";
+
+        assert!(is_virtual_fs_in(
+            Path::new("/run/user/1000/gvfs/mtp:host=Pixel/DCIM/a.jpg"),
+            mountinfo,
+            Some(runtime),
+        ));
+        assert!(is_virtual_fs_in(
+            Path::new("/mnt/ssh/notes.txt"),
+            mountinfo,
+            Some(runtime),
+        ));
+        assert!(!is_virtual_fs_in(
+            Path::new("/home/user/notes.txt"),
+            mountinfo,
+            Some(runtime),
+        ));
+    }
 }

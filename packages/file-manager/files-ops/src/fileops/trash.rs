@@ -45,8 +45,25 @@ impl Stored {
     }
 }
 
+/// Structured error returned when trashing a path on a virtual/FUSE filesystem.
+#[derive(Debug)]
+pub struct TrashUnsupported;
+
+impl std::fmt::Display for TrashUnsupported {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Trash is not supported on this device; delete permanently instead")
+    }
+}
+
+impl std::error::Error for TrashUnsupported {}
+
 pub(super) fn put(source: &Path, cancel: &AtomicBool) -> io::Result<Stored> {
     checkpoint(cancel)?;
+
+    if crate::devices::is_virtual_fs(source) {
+        return Err(io::Error::new(io::ErrorKind::Unsupported, TrashUnsupported));
+    }
+
     let uid = effective_uid()?;
     let (root, original, home) = location(source, uid)?;
     let files = root.join("files");
@@ -213,4 +230,36 @@ fn write_record(path: &Path, contents: &str) -> io::Result<()> {
     }
 
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trash_unsupported_error_formats_and_downcasts() {
+        let error = io::Error::new(io::ErrorKind::Unsupported, TrashUnsupported);
+        assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+        assert!(
+            error
+                .get_ref()
+                .is_some_and(|inner| inner.is::<TrashUnsupported>())
+        );
+        assert!(error.to_string().contains("delete permanently"));
+    }
+
+    #[test]
+    fn virtual_fs_path_is_rejected_before_exdev() {
+        let virtual_path = Path::new("/run/user/1000/gvfs/mtp:host=Phone/DCIM/photo.jpg");
+        let cancel = AtomicBool::new(false);
+        let error = put_with(virtual_path, &cancel, true)
+            .err()
+            .expect("virtual path must fail");
+        assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+        assert!(
+            error
+                .get_ref()
+                .is_some_and(|inner| inner.is::<TrashUnsupported>())
+        );
+    }
 }
