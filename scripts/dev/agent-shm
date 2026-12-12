@@ -62,7 +62,7 @@ chmod +x guest/init
     gzip -1 > ../guest.gz)
 export LD_LIBRARY_PATH="$work/local/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 timeout 120 local/usr/bin/qemu-system-x86_64 -L local/usr/share/qemu \
-    -bios local/usr/share/seabios/bios-256k.bin -nodefaults -no-reboot \
+    -bios local/usr/share/seabios/bios-256k.bin -nodefaults -nic none -no-reboot \
     -machine accel=tcg -cpu max -m 1536 -nographic -serial stdio \
     -kernel local/boot/vmlinuz-* -initrd guest.gz -append 'console=ttyS0 quiet panic=1' |
     tr -d '\r' | tee serial.log
