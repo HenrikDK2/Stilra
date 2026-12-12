@@ -64,6 +64,13 @@ impl Propagation {
             |id, area, _| changes.push((id, area)),
         );
 
+        // Geometry history also damages moved windows. Only filtered backdrops
+        // need the per-change walks above those windows and client commits.
+        if changes.is_empty() || !enabled || !scene.surfaces.iter().any(|s| filtered(enabled, s)) {
+            changes.clear();
+            return;
+        }
+
         let mut next = 0;
 
         while let Some(&(source, area)) = changes.get(next) {
