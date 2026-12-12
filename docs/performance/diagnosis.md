@@ -1,46 +1,46 @@
 # Diagnosis
 
-`report.md` **At a glance** ranks findings: symptom, numbers, culprit (process/surface/app/pid/exe), root-cause class, code entry points, fix direction. Then **Episodes**, **Missing evidence**. Same in `report.json` → `diagnosis` (`findings`, `episodes`, `missing_evidence`, `stage_legend`). Code: `packages/wm/stilra-profile/src`.
+`report.md` **At a glance**: ranked symptom, cost, culprit (process/surface/app/pid/exe), cause, entry points, fix direction. Then **Episodes**, **Missing evidence**. `report.json` → `diagnosis` (`findings`, `episodes`, `missing_evidence`, `stage_legend`). Code: `packages/wm/stilra-profile/src`.
 
-- Entry points: [span source map](trace-contract.md#span-source-map). `cargo test -p stilra-profile evaluate` checks map against Rust/this page, runs defect corpus.
-- Rank: tier (3 deadline misses, 2 CPU cost, 1 waste/memory, 0 measurement quality), then main-thread ms. Episode finding replaces capture finding at ≥half its cost.
-- Stages: `cpu` (main-thread self time, subtract children), `wait` (`fence`, `syncobj-wait`, `repaint-wait`: async, not CPU). Never feed waits to CPU rules.
-- Surface app_id/pid/process from `surface-owner`, `client-commit` arg1, resource samples. `exe` needs sample `exe` field. Unresolved: `? #id`.
+- Entry points: [span source map](trace-contract.md#span-source-map); tested by [evaluation corpus](#evaluation-corpus).
+- Rank: tier (3 deadline misses, 2 CPU, 1 waste/memory, 0 evidence quality), then main-thread ms. Episode replaces capture finding at ≥half its cost.
+- Stages: `cpu` = main-thread self time (exclude children); `wait` = async, never CPU rules (`fence`, `syncobj-wait`, `repaint-wait`).
+- Surface app_id/pid/process: `surface-owner`, `client-commit` arg1, resource samples (`exe` field for executable). Unresolved: `? #id`.
 
 ## Episode detection
-Classify half-second buckets, merge equal neighbors. Priority: `window-grab` (move/resize), `focus-change` or keyboard/pointer delivery-surface change (focus switching), pointer motion with button held (inferred drag), pointer motion, typing, one steady-commit surface (video/game), idle, compositor-only redraw, other client activity. Thresholds:
+Classify 0.5 s buckets; merge equal neighbors. Priority: `window-grab` (move/resize), `focus-change` or key/pointer delivery-surface change, pointer motion + held button (inferred drag), pointer motion, typing, steady single-surface commits (video/game), idle, compositor-only redraw, other client activity.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `typing_keys_per_s` | 3 | key dispatches per second for typing |
-| `pointer_motion_per_s` | 8 | pointer dispatches per second for motion |
-| `cadence_min_hz` | 24 | lowest commit rate counted as video/game cadence |
-| `cadence_max_cv` | 0.35 | largest commit-interval variation for cadence |
-| `idle_commits_per_s` | 1 | commits per second below which a quiet bucket is idle |
-| `idle_frames_per_s` | 2 | frames per second at or above which a quiet bucket is compositor-only redraw |
+| `typing_keys_per_s` | 3 | key dispatches/s |
+| `pointer_motion_per_s` | 8 | pointer dispatches/s |
+| `cadence_min_hz` | 24 | min video/game commit Hz |
+| `cadence_max_cv` | 0.35 | max commit-interval CV |
+| `idle_commits_per_s` | 1 | quiet bucket idle below commits/s |
+| `idle_frames_per_s` | 2 | quiet bucket redraw at or above frames/s |
 
-Episode: main-thread CPU %, frames/s, commits/s, CPU/wait ms by stage, top surfaces, per-process CPU % if sampled (2 s resolution).
+Episode: main-thread CPU %, frames/s, commits/s, stage CPU/wait ms, top surfaces, process CPU % if sampled (2 s).
 
-**Input and no-input seconds** after At a glance: input second = full second with evdev/fake-input wake (`spanmap.input_token`, per-second buckets in `wm.wakeups.json`). Both → mixed input/idle. No-input row: wm user/kernel CPU % (sample intervals wholly within no-input seconds), wakes/s by source for those seconds only. Use this idle cost, not episode/process totals. Mark missing CPU samples.
+**Input and no-input seconds**: full second with evdev/fake-input wake = input (`spanmap.input_token`, `wm.wakeups.json` buckets); both → mixed input/idle. No-input row: wm user/kernel CPU % (sample intervals wholly in no-input seconds), wakes/s by source. Use this idle cost, not episode/process totals; flag missing CPU samples.
 
 ## Rules
-Rules run on full capture and each non-idle episode ≥1 s.
+Evaluate full capture and non-idle episodes ≥1 s.
 
 | Rule | Fires when | Entry points |
 | --- | --- | --- |
-| `main-thread-copy` | a surface has `commit_min_count` commits, mean `client-commit` span at least `commit_mean_ns` and at least `commit_min_core_percent` of a core | `client-commit`, `surface-readback` for dma-buf |
-| `full-damage` | at least `full_damage_share` of a surface's commits damage its whole buffer, buffer at least `full_damage_min_px` | `surface-buffer-geometry` |
-| `full-upload` | at least `upload_full_share` of a surface's uploads are `surface-full-upload` | `surface-full-upload` |
-| `overdraw` | `frame-paint-area` painted/damaged pixels at least `overdraw_ratio` | `damage`, `upload` |
-| `no-change-frames` | at least `no_change_frame_share` of at least `no_change_min_frames` frames list the same surface commits as the frame before | `repaint-scheduled`, `compose` |
-| `idle-wakeups` | an idle episode of 2 s wakes the main loop at least `idle_handlers_per_s`, or an idle-gap process reaches `idle_process_wakeups_per_s` voluntary switches | wake token source |
-| `frame-callback-rate` | `frame-callbacks` per second reaches `callback_over_refresh` times refresh | `frame-callbacks` |
-| `commit-storm` | a surface commits at `storm_over_refresh` times refresh, or all surfaces reach `storm_total_per_s` | `client-commit` |
-| `duplicate-copy` | a surface retains a CPU image (`Surface pixel copy`, `Surface DMA-BUF fallback image`, `Surface parked unscaled pixels` or `Surface CPU reader copy`, summed) and `Surface Vulkan texture`, both at least `duplicate_min_mib` MiB | `surface-full-upload` |
-| `memory-growth` | process PSS grows `growth_min_mib` MiB and `growth_min_percent` % over `growth_min_seconds` s | none |
-| `process-cpu` | a process in the resource samples (rolling history included) uses `process_cpu_core_percent` % of a core over at least 2 s; the symptom lists the five busiest | none |
-| `profiler-overhead` | ring overwrote or dropped events, collector at `collector_cpu_percent` % of a core, or `events_per_s` retained events/s | none |
-| `compose-cost` | compose self time reaches `compose_min_core_percent` % of a core; names the dominant stage span | the stage span |
+| `main-thread-copy` | surface commits ≥ `commit_min_count`, mean `client-commit` ≥ `commit_mean_ns`, core % ≥ `commit_min_core_percent` | `client-commit`, `surface-readback` for dma-buf |
+| `full-damage` | surface whole-buffer damage share ≥ `full_damage_share`, buffer px ≥ `full_damage_min_px` | `surface-buffer-geometry` |
+| `full-upload` | surface `surface-full-upload` share ≥ `upload_full_share` | `surface-full-upload` |
+| `overdraw` | `frame-paint-area` painted/damaged px ≥ `overdraw_ratio` | `damage`, `upload` |
+| `no-change-frames` | ≥ `no_change_frame_share` of ≥ `no_change_min_frames` frames repeat previous surface commits | `repaint-scheduled`, `compose` |
+| `idle-wakeups` | 2 s idle episode loop wakes/s ≥ `idle_handlers_per_s`, or idle-gap process voluntary switches/s ≥ `idle_process_wakeups_per_s` | wake token source |
+| `frame-callback-rate` | `frame-callbacks`/s ≥ `callback_over_refresh` × refresh | `frame-callbacks` |
+| `commit-storm` | surface commits/s ≥ `storm_over_refresh` × refresh or total ≥ `storm_total_per_s` | `client-commit` |
+| `duplicate-copy` | surface retains CPU image (sum `Surface pixel copy`, `Surface DMA-BUF fallback image`, `Surface parked unscaled pixels`, `Surface CPU reader copy`) and `Surface Vulkan texture`, each ≥ `duplicate_min_mib` MiB | `surface-full-upload` |
+| `memory-growth` | process PSS growth ≥ `growth_min_mib` MiB and ≥ `growth_min_percent` % over ≥ `growth_min_seconds` s | none |
+| `process-cpu` | sampled process (incl. rolling history) core % ≥ `process_cpu_core_percent` over ≥2 s; list five busiest | none |
+| `profiler-overhead` | ring overwrite/drop, collector core % ≥ `collector_cpu_percent`, or retained events/s ≥ `events_per_s` | none |
+| `compose-cost` | compose self core % ≥ `compose_min_core_percent`; name dominant stage span | the stage span |
 | `deadline` | existing frame-miss findings (`compose_over_budget`, `repaint_timer_late`, `fence`, `scanout`) | cause span |
 
 | Key | Value |
@@ -68,10 +68,10 @@ Rules run on full capture and each non-idle episode ≥1 s.
 | `collector_cpu_percent` | 1.0 |
 | `events_per_s` | 50000 |
 
-Starting thresholds; change code/docs together (enforced).
+Thresholds: change code/docs together (enforced).
 
 ## Missing evidence
-Name missing flag/event: empty `samples.jsonl` → `stilra-profile record`; absent `exe`, `focus-change`, `window-grab`, `frame-paint-area`, `commit-copy` (older wm builds; span source map); stacks → `record --perf`; overwrite → `STILRA_PROFILE_RING_MIB`; incomplete frame coverage.
+Name missing flag/event: empty `samples.jsonl` → `stilra-profile record`; missing `exe`, `focus-change`, `window-grab`, `frame-paint-area`, `commit-copy` → check build/[span map](trace-contract.md#span-source-map); stacks → `record --perf`; overwrite → `STILRA_PROFILE_RING_MIB`; incomplete frame coverage.
 
 ## Evaluation corpus
-`packages/wm/stilra-profile/src/evaluate/{corpus,cases}.rs` (`cargo test -p stilra-profile evaluate`): one synthetic capture per injected defect, real trace names/args. Top finding must match rule, entry point, culprit surface; `fence-wait` (async only) and `clean-typing` yield none. New rule/fix needs case; use live-session capture when client reproduces defect.
+`packages/wm/stilra-profile/src/evaluate/{corpus,cases}.rs` (`cargo test -p stilra-profile evaluate` checks span map against Rust/docs): synthetic capture per defect, real trace names/args. Top finding must match rule/entry/culprit surface; `fence-wait` (async only), `clean-typing` yield none. New rule/fix needs case; use live capture for client-reproduced defects.
