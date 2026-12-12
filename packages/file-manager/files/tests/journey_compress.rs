@@ -7,6 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use stilra_journey::files_b::settled;
+use stilra_journey::frame::Pixels;
 use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, frame};
 
 const COMPRESS_MENU: Meta = Meta {
@@ -267,13 +268,25 @@ fn compress_encrypted() {
         journey.key("Tab");
         journey.text("strawberrz");
         journey.key("Return");
-        settled(journey);
+        // Wait for the app to paint all ten masked dots in each field.
+        // Match their solid centers, avoiding anti-aliased edges and the caret.
+        let masked = |frame: &Frame| {
+            [429, 469].into_iter().all(|y| {
+                (0..10)
+                    .all(|slot| frame.uniform([654 + slot * 14, y, 4, 4], frame::rgb(0xeceef2), 8))
+            })
+        };
+        journey.until_frame("two masked values and an invalid confirmation", |frame| {
+            masked(frame) && frame.count([656, 455, 268, 1], frame::rgb(0xff6b5e), 12) > 250
+        });
         journey.shot("mismatch");
         let archive = folder.join("d.zip");
         assert!(!archive.exists());
         journey.key("BackSpace");
         journey.text("y");
-        settled(journey);
+        journey.until_frame("matching passwords enable Compress", |frame| {
+            masked(frame) && frame.mean([836, 532, 12, 12])[0] > 170.0
+        });
         journey.shot("confirmed");
         journey.key("Return");
         journey.until("protected archive", |_| archive.exists());
