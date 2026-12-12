@@ -1,7 +1,7 @@
 use std::os::unix::fs::{PermissionsExt, symlink};
 
-use super::*;
 use super::trusted::is_trusted_mode;
+use super::*;
 
 fn temp_dir(label: &str) -> PathBuf {
     let dir = PathBuf::from(format!(

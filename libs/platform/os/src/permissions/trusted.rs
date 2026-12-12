@@ -39,9 +39,7 @@ fn trusted_dir_mode(path: &Path, uid: u32, gid: u32, mode: u32, nixbld: Option<u
     uid == 0
         && mode & 0o170000 == 0o040000
         && (is_trusted_mode(uid, mode)
-            || path == Path::new("/nix/store")
-                && mode & 0o7777 == 0o1775
-                && nixbld == Some(gid))
+            || path == Path::new("/nix/store") && mode & 0o7777 == 0o1775 && nixbld == Some(gid))
 }
 
 /// The Nix store is the sole writable-directory exception. Its sticky bit protects
@@ -151,6 +149,12 @@ mod tests {
         assert!(!trusted_dir_mode(store, 1000, 30000, 0o41775, build_group));
         assert!(!trusted_dir_mode(store, 0, 30001, 0o41775, build_group));
         assert!(!trusted_dir_mode(store, 0, 30000, 0o41775, None));
-        assert!(!trusted_dir_mode(Path::new("/tmp"), 0, 30000, 0o41775, build_group));
+        assert!(!trusted_dir_mode(
+            Path::new("/tmp"),
+            0,
+            30000,
+            0o41775,
+            build_group
+        ));
     }
 }

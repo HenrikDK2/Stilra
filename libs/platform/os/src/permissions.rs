@@ -158,6 +158,7 @@ pub fn remove_elevated(items: &[(PathBuf, Seen)]) -> io::Result<()> {
     }
 
     let pkexec = verified_tool(&find_tool("pkexec")?)?;
+
     remove_through(pkexec.as_os_str(), items)
 }
 
@@ -265,6 +266,7 @@ fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
     }
 
     let parent_meta = dir.metadata()?;
+
     // The sticky store protects only root-owned children from its build group.
     // Never hand pkexec a mutable name even when its inode matched before auth.
     if parent_meta.mode() & 0o022 != 0 && target_meta.uid() != 0 {
