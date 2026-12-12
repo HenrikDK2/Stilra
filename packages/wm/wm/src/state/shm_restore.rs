@@ -1,50 +1,56 @@
-//! Pixels of a textured-only surface after its texture is lost with the device.
+//! Restoring a texture-only surface from its last shm attachment.
 //!
-//! The compositor holds no copy and has released the client's buffer. A client that is
-//! not animating usually still has that buffer, unchanged, so the image is read from it
-//! again. Nothing is held for this: the surface keeps a weak handle, and a buffer the
-//! client destroyed (or resized, or one in another format) leaves the surface to the
-//! repaint request (`Surface::request_repaint`). A client drawing its next frame into the
-//! buffer shows that frame early, until the commit that was coming anyway.
-//!
-//! KWin restores from the buffer too, but keeps shm buffers unreleased until replaced
-//! (v6.2.0 `src/wayland/surface.cpp` `applyState`, `shmclientbuffer.cpp`), which costs
-//! every client a second buffer. wlroots 0.18 releases on upload and stays blank until
-//! the next commit (`types/wlr_compositor.c` `surface_commit_state`).
+//! A client may destroy its wl_buffer as soon as we send release. For commits
+//! with a complete row hash table we can still check a snapshot of the backing
+//! against the committed image. Keep that buffer's server data (including its
+//! pool budget charge), never a DirectPresent lease that would delay release.
+//! Other commits can only use a still-live wl_buffer as before.
 
-use super::{PixelStorage, Rect, State, Surface};
+use super::{PixelStorage, Rect, State, Surface, shm_copy::diff};
 use crate::handlers::Buffer;
-use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
+use wayland_server::{Resource, Weak};
+
+pub(super) enum Source {
+    Live(Weak<WlBuffer>),
+    Hashed(WlBuffer),
+}
 
 impl Surface {
-    /// Remembers the shm buffer of the commit being applied, without holding it.
     pub(super) fn note_shm_source(&mut self, buffer: &WlBuffer) {
-        self.shm_source = Some(buffer.downgrade());
+        self.shm_source = Some(
+            if self.lazy && !self.row_hashes.is_empty() && !self.row_hashes.contains(&diff::UNKNOWN)
+            {
+                Source::Hashed(buffer.clone())
+            } else {
+                Source::Live(buffer.downgrade())
+            },
+        );
+    }
+
+    /// Once the hashes are gone we cannot verify a destroyed buffer.
+    pub(super) fn release_hashed_source(&mut self) {
+        if let Some(Source::Hashed(buffer)) = &self.shm_source {
+            self.shm_source = Some(Source::Live(buffer.downgrade()));
+        }
     }
 }
 
 impl State {
-    /// Reads the image of surface `index` back from the client's last shm buffer into
-    /// freshly allocated pixels. False leaves the surface without an image.
+    /// Publish only a complete image. A truncated or reused pool leaves the
+    /// surface to the repaint request.
     pub(super) fn reimport_lost_pixels(&mut self, index: usize) -> bool {
         let surface = &self.surfaces[index];
-        let source = surface
-            .shm_source
-            .as_ref()
-            .and_then(|weak| weak.upgrade().ok());
-
-        let Some(resource) = source else {
-            return false;
+        let (resource, verify) = match &surface.shm_source {
+            Some(Source::Live(weak)) => (weak.upgrade().ok(), false),
+            Some(Source::Hashed(buffer)) => (Some(buffer.clone()), true),
+            None => return false,
         };
-
-        let Some(buffer) = resource.data::<Buffer>() else {
+        let Some(buffer) = resource.as_ref().and_then(Resource::data::<Buffer>) else {
             return false;
         };
 
         let limit = self.import_limit(index);
-        let surface = &mut self.surfaces[index];
-
         if buffer.w > limit.0
             || buffer.h > limit.1
             || buffer.alpha != surface.alpha
@@ -56,38 +62,134 @@ impl State {
             return false;
         }
 
-        // The buffer-size image first, as a commit imports it; then the shown image.
-        let bounds = Rect::new(0, 0, buffer.w, buffer.h);
-        let scratch = buffer.w as usize * buffer.h.min(16) as usize * 4;
-
-        if buffer.alpha && self.row_scratch.len() < scratch {
-            self.row_scratch = PixelStorage::new(scratch);
+        let stride = buffer.w as usize * 4;
+        let rows = buffer.h as usize;
+        let mut pixels = PixelStorage::new(stride * rows);
+        if !buffer.map.copy_rows(
+            buffer.offset,
+            buffer.stride,
+            &mut pixels,
+            stride,
+            stride,
+            rows,
+        ) || (verify && !matches_commit(&pixels, stride, &surface.row_hashes))
+        {
+            return false;
         }
 
+        let surface = &mut self.surfaces[index];
         surface.scaling.other = None;
         surface.scaling.gpu_pixels = None;
-        surface.pixels = PixelStorage::new(buffer.w as usize * buffer.h as usize * 4);
+        surface.pixels = pixels;
         surface.solid_rows.clear();
-        surface.set_shm_image(bounds, buffer);
+        surface.set_shm_image(Rect::new(0, 0, buffer.w, buffer.h), buffer);
+        surface.pixels_lost = false;
+        self.show_buffer_image(index);
 
-        let read = buffer.copy_damage(
-            bounds,
-            buffer.w as usize,
-            true,
-            &mut surface.pixels,
-            &mut surface.solid_rows,
-            &mut self.row_scratch,
-        );
-
-        if read {
-            surface.pixels_lost = false;
-            self.show_buffer_image(index);
-
-            if let Some(rect) = self.surfaces[index].rect {
-                self.dirty.add(rect);
-            }
+        if let Some(rect) = self.surfaces[index].rect {
+            self.dirty.add(rect);
         }
 
-        read
+        true
+    }
+}
+
+/// Check the private copy, so a client cannot change it between check and use.
+fn matches_commit(pixels: &[u8], stride: usize, expected: &[u64]) -> bool {
+    let mut hashes = Vec::with_capacity(expected.len());
+    if stilra_sys_pixels::row_hash::append(pixels, stride, stride, &mut hashes) {
+        hashes == expected
+    } else {
+        pixels
+            .chunks_exact(stride)
+            .map(diff::hash)
+            .eq(expected.iter().copied())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{os::unix::fs::FileExt, sync::Arc};
+
+    #[test]
+    fn destroyed_buffer_must_still_match_every_committed_row() {
+        for changed in [false, true] {
+            let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
+            let handle = display.handle();
+            let surface = &mut state.surfaces[1];
+            let client = surface.obj.client().unwrap();
+            let buffer = Buffer::test_shm(&client, 32, 3);
+            let file = buffer.file.clone();
+            let mapping = Arc::downgrade(&buffer.map);
+            let image = [0x67; 32 * 4 * 3];
+            file.write_all_at(&image, 0).unwrap();
+            let bounds = Rect::new(0, 0, buffer.w, buffer.h);
+            surface.set_shm_image(bounds, &buffer);
+            surface.lazy = true;
+            surface.row_hashes = diff::diff(&buffer.map, 0, buffer.stride, bounds, &[], 0)
+                .unwrap()
+                .hashes;
+            let resource = client
+                .create_resource::<WlBuffer, _, State>(&handle, 1, buffer)
+                .unwrap();
+            surface.note_shm_source(&resource);
+            handle
+                .backend_handle()
+                .destroy_object::<State>(&resource.id())
+                .unwrap();
+            drop(resource);
+            // Drain the pending destructor even though this client has no requests ready.
+            if let Err(error) = display
+                .backend()
+                .dispatch_single_client(&mut state, client.id())
+            {
+                assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
+            }
+
+            assert!(mapping.upgrade().is_some());
+            if changed {
+                // A client repurposed the final pixel of its released pool.
+                file.write_all_at(&[0x99], image.len() as u64 - 1).unwrap();
+            }
+
+            state.forget_lazy_pixels();
+            let surface = &state.surfaces[1];
+            assert_eq!(surface.pixels_lost, changed);
+            if changed {
+                assert!(surface.pixels.iter().all(|&pixel| pixel == 0));
+            } else {
+                assert_eq!(&*surface.pixels, &image);
+            }
+            assert!(
+                mapping.upgrade().is_none(),
+                "recovery left the pool charged"
+            );
+        }
+    }
+
+    #[test]
+    fn detach_releases_recovery_source_and_partial_hashes_never_hold_it() {
+        let (display, mut state, _client) = crate::backend::kms::cursor_state();
+        let surface = &mut state.surfaces[1];
+        let client = surface.obj.client().unwrap();
+        let resource = client
+            .create_resource::<WlBuffer, _, State>(
+                &display.handle(),
+                1,
+                Buffer::test_shm(&client, 2, 1),
+            )
+            .unwrap();
+        surface.lazy = true;
+        surface.row_hashes = vec![diff::UNKNOWN];
+        surface.note_shm_source(&resource);
+        assert!(matches!(surface.shm_source, Some(Source::Live(_))));
+
+        surface.row_hashes[0] = diff::hash(&[0; 8]);
+        surface.note_shm_source(&resource);
+        assert!(matches!(surface.shm_source, Some(Source::Hashed(_))));
+        surface.pending = crate::handlers::staged::Update::Clear;
+        state.leave_lazy_for_other_buffer(1, false);
+        assert!(state.surfaces[1].shm_source.is_none());
     }
 }

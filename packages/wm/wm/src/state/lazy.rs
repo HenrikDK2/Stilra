@@ -376,14 +376,16 @@ impl State {
             if surface.lazy {
                 let bytes = surface.image_w.max(0) as usize * surface.image_h.max(0) as usize * 4;
                 surface.lazy = false;
-                surface.forget_row_hashes();
                 surface.pixels_lost = true;
-                surface.pixels = PixelStorage::new(bytes);
                 surface.forget_native_texture();
 
                 if !self.reimport_lost_pixels(index) {
-                    asked |= self.surfaces[index].request_repaint(&mut self.serial);
+                    let surface = &mut self.surfaces[index];
+                    surface.pixels = PixelStorage::new(bytes);
+                    asked |= surface.request_repaint(&mut self.serial);
                 }
+
+                self.surfaces[index].forget_row_hashes();
             }
         }
 

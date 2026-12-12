@@ -118,6 +118,7 @@ impl State {
                 s.geometry = None;
                 s.hdr = None;
                 s.held = None;
+                s.shm_source = None;
                 s.pixels = PixelStorage::default();
                 s.lazy = false;
                 s.solid_rows = Vec::new();

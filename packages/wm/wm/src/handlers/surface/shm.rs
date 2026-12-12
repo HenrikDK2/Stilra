@@ -236,3 +236,27 @@ impl Dispatch<wl_buffer::WlBuffer, Buffer> for State {
         state.shm_retirement.stage(buffer);
     }
 }
+
+#[cfg(test)]
+impl Buffer {
+    pub(crate) fn test_shm(client: &Client, w: i32, h: i32) -> Self {
+        let stride = w as usize * 4;
+        let size = stride * h as usize;
+        let file = Arc::new(stilra_sys::memory::anonymous_file().unwrap());
+        file.set_len(size as u64).unwrap();
+        let pool = budget::BUDGET.pool(&client.id(), 1).unwrap();
+
+        Self {
+            lease: pool.map(size).unwrap().buffer().unwrap(),
+            map: Arc::new(Mapping::new(&file, size).unwrap()),
+            file,
+            offset: 0,
+            stride,
+            w,
+            h,
+            uses: Default::default(),
+            alpha: false,
+            ten_bit: false,
+        }
+    }
+}

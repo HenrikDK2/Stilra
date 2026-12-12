@@ -17,6 +17,8 @@ impl State {
             return false;
         }
 
+        self.surfaces[index].note_shm_source(attachment.buffer());
+
         if discard {
             // The surface's pixel storage holds the initial image for rendering.
             attachment.shm().map.discard_resident_pages();
@@ -28,7 +30,6 @@ impl State {
     fn import_shm_image(&mut self, index: usize, attachment: &DirectPresent, retain: bool) -> bool {
         let output = self.bounds();
         let buffer = attachment.shm();
-        self.surfaces[index].note_shm_source(attachment.buffer());
 
         if let Some(done) = self.import_without_pixels(index, attachment, retain) {
             return done;

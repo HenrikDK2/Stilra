@@ -59,6 +59,7 @@ impl Surface {
 
     /// The table no longer describes the texture (another image, pixels read back).
     pub(crate) fn forget_row_hashes(&mut self) {
+        self.release_hashed_source();
         self.row_hashes = Vec::new();
         self.row_epoch = self.row_epoch.wrapping_add(1);
     }

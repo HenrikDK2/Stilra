@@ -80,9 +80,15 @@ impl State {
     /// A commit that is not an shm buffer reads the pixels first, or just forgets
     /// the texture when the surface unmaps.
     pub(super) fn leave_lazy_for_other_buffer(&mut self, index: usize, shm: bool) {
-        let s = &self.surfaces[index];
+        let s = &mut self.surfaces[index];
 
-        if s.lazy && !shm && !s.pending.is_preserved() {
+        if shm || s.pending.is_preserved() {
+            return;
+        }
+
+        s.shm_source = None;
+
+        if s.lazy {
             // A closing window keeps its last pixels for the close animation.
             if s.pending.as_set().is_some() || s.mapped {
                 self.materialize_pixels(index);
