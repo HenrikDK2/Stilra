@@ -40,18 +40,19 @@ impl State {
         let mut joined = Vec::new();
 
         if let Some(at) = queued {
-            let old = &mut copies.records[at];
+            let old = &copies.records[at];
             // Nothing may wait between the two: it could hold the newer one back.
             let adjacent = surface
                 .dma
                 .tail_copy()
                 .is_some_and(|tail| tail.id == old.id);
 
-            if !(plain && old.plain && adjacent && cancel(&old.state)) {
+            if !(plain && old.plain && adjacent && copies.cancel_queued(old.id)) {
                 // One queued already, and it must apply alone or just started.
                 return None;
             }
 
+            let old = &mut copies.records[at];
             old.superseded = true;
             self.trace.push(crate::trace::Event::Number(
                 "shm-copy-superseded",

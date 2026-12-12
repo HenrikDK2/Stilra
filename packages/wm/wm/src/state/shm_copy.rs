@@ -225,7 +225,7 @@ impl ShmCopies {
             return Prepared::Inline(Vec::new());
         };
 
-        if self.records[index].in_flight() && !cancel(&self.records[index].state) {
+        if self.records[index].in_flight() && !self.cancel_queued(ticket.id) {
             // The worker still writes it: `sweep` frees it once collected.
             return Prepared::Inline(Vec::new());
         }
@@ -264,6 +264,16 @@ impl ShmCopies {
             }
             Prepared::Superseded => {}
         }
+    }
+
+    /// Drop the entire queued job before returning its staging. Just changing
+    /// its state leaves the row targets borrowed until the worker catches up,
+    /// so DetachedRows would have to leak the mappings to protect the writer.
+    fn cancel_queued(&self, id: u64) -> bool {
+        self.worker
+            .as_ref()
+            .and_then(|worker| worker.remove_queued(|job| job.id == id))
+            .is_some()
     }
 
     /// The newest queued copy of `surface` that a plain commit may supersede.
@@ -337,3 +347,6 @@ mod tests {
         assert!(large_damage([outside, top, bottom].into_iter(), bounds));
     }
 }
+
+#[cfg(test)]
+mod cancellation;

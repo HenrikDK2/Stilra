@@ -108,6 +108,16 @@ impl<T: Send + 'static, J: Send + 'static> Background<T, J> {
         self.shared.wake.notify_one();
     }
 
+    /// Withdraw the first matching job before the worker takes it. The predicate
+    /// runs under the queue lock. The caller owns the job again on success and
+    /// no completion will be posted for it.
+    pub fn remove_queued(&self, matches: impl FnMut(&J) -> bool) -> Option<J> {
+        let mut inbox = self.shared.inbox.lock().unwrap();
+        let index = inbox.jobs.iter().position(matches)?;
+
+        inbox.jobs.remove(index)
+    }
+
     /// Take the results of every job finished so far, oldest first.
     ///
     /// Also resets the descriptor's readiness; results that arrive later make
