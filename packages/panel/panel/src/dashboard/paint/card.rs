@@ -172,6 +172,11 @@ impl Painter<'_> {
             );
         }
 
+        let outer = self.ui.clip();
+        if view.control == Control::Notifications {
+            self.ui.set_clip(outer.intersection(card.list_viewport()));
+        }
+
         for (index, rect) in card.rows(options) {
             let row = &options.rows[index];
             let selected =
@@ -198,7 +203,7 @@ impl Painter<'_> {
                     (percent, muted),
                     (selected, mute, track),
                 );
-            } else if view.control == Control::Notifications && row.kind != Kind::Item {
+            } else if view.control == Control::Notifications {
                 self.notice_row(content, (index, rect), row, (tint, selected));
             } else if view.control == Control::Volume {
                 self.audio_row(content, (index, rect), row, (tint, selected));
@@ -221,6 +226,11 @@ impl Painter<'_> {
 
         if let Some(overflow) = card.overflow(options) {
             self.overflow_marks(content, card.rect, &overflow);
+        }
+
+        if view.control == Control::Notifications {
+            self.ui.set_clip(outer);
+            self.notice_footer(content, view, options);
         }
     }
 

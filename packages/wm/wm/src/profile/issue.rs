@@ -82,16 +82,5 @@ pub(crate) fn hotkey(state: &mut State) {
         Err(error) => format!("Report failed: {error}"),
     };
 
-    stilra_log::info!("report", "{message}");
-    announce(state, &message);
-}
-
-fn announce(state: &mut State, message: &str) {
-    if let Err(error) =
-        state
-            .programs
-            .run_session(&["notify-send", "-t", "5000", "Stilra report", message])
-    {
-        stilra_log::warn!("report", "notify-send unavailable ({error}): {message}");
-    }
+    super::announce(state, "report", "Report", &message);
 }

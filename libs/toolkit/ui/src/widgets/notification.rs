@@ -77,7 +77,12 @@ impl<'a> NotificationCard<'a> {
     }
 
     pub fn app(mut self, app: &'a str) -> Self {
-        self.app = app;
+        // The default sender names the delivery tool, not the originating app.
+        // Keep the protocol identity intact for matching and icon lookup.
+        self.app = match app {
+            "notify-send" => "Notification",
+            _ => app,
+        };
         self
     }
 

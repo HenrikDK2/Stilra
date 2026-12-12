@@ -1,6 +1,6 @@
 //! List geometry and the visible window of a detail card.
 
-use super::{BOTTOM, Card, ENTRY, ROW, trust};
+use super::{Card, ENTRY, ROW, notices, trust};
 use crate::details::notices::{ACTIONS, GAP, HEAD, INSET, LINE, TEXT, TEXT_END};
 use crate::details::{Kind, Options};
 use crate::popup::Control;
@@ -48,6 +48,10 @@ fn notice_rect(card: Rect, kind: Kind, y: i32, has_art: bool) -> Option<Rect> {
 /// Room for both headings, four outputs and the first input.
 const DEVICES_LIST_MAX: i32 = SECTION + INPUT_SECTION + 5 * ROW;
 
+pub(super) fn list_len(options: &Options) -> usize {
+    options.rows.len() - usize::from(notices::has_clear_all(options))
+}
+
 pub(super) fn row_height(options: &Options, index: usize) -> i32 {
     let row = &options.rows[index];
 
@@ -90,7 +94,7 @@ pub struct Overflow {
 
 impl Card {
     pub fn overflow(&self, options: &Options) -> Option<Overflow> {
-        if self.end - self.first >= options.rows.len() {
+        if self.end - self.first >= list_len(options) {
             return None;
         }
 
@@ -100,14 +104,15 @@ impl Card {
             .map_or(0, |top| top + row_height(options, tops.len() - 1));
         let above = tops[self.first];
         let end = tops.get(self.end).copied().unwrap_or(total);
-        let top = self.rect.y + self.heading_height() + 4;
+        let viewport = self.list_viewport();
+        let top = viewport.y + 4;
 
         Some(Overflow {
             track: Rect::new(
                 self.rect.right() - 7,
                 top,
                 3,
-                (self.rect.bottom() - BOTTOM - 4 - top).max(0),
+                (viewport.bottom() - 4 - top).max(0),
             ),
             above,
             below: total - end,
@@ -119,7 +124,7 @@ impl Card {
 pub fn row_tops(options: &Options) -> Vec<i32> {
     let mut y = 0;
 
-    (0..options.rows.len())
+    (0..list_len(options))
         .map(|index| {
             let top = y;
             y += row_height(options, index);
@@ -133,18 +138,29 @@ impl Card {
     pub fn rows<'a>(&self, options: &'a Options) -> impl Iterator<Item = (usize, Rect)> + 'a {
         let card = *self;
         let mut y = self.rect.y + self.heading_height();
-        let mut has_art = options
-            .rows
-            .get(..card.first)
-            .and_then(|before| {
-                before.iter().rev().find_map(|row| match row.kind {
-                    Kind::Notice { has_art, .. } => Some(has_art),
-                    _ => None,
-                })
-            })
-            .unwrap_or(true);
+        let mut has_art = false;
+        // A body can be taller than the viewport. Keep its clipped card surface
+        // behind the remaining lines, without replaying its offscreen controls.
+        let mut head = card.first;
+        let mut top = y;
+        while head > 0
+            && matches!(
+                options.rows[head].kind,
+                Kind::Close | Kind::Line | Kind::Button { .. } | Kind::Gap
+            )
+        {
+            head -= 1;
+            top -= row_height(options, head);
+        }
+        let continuation = if head < card.first {
+            let kind = options.rows[head].kind;
+            has_art = matches!(kind, Kind::Notice { has_art: true, .. });
+            notice_rect(card.rect, kind, top, has_art).map(|rect| (head, rect))
+        } else {
+            None
+        };
 
-        (card.first..card.end).map(move |index| {
+        let rows = (card.first..card.end).map(move |index| {
             if let Kind::Notice { has_art: art, .. } = options.rows[index].kind {
                 has_art = art;
             }
@@ -185,7 +201,8 @@ impl Card {
             rect.y += options.slide.offset(index);
 
             (index, rect)
-        })
+        });
+        continuation.into_iter().chain(rows)
     }
 }
 
@@ -198,73 +215,6 @@ pub(super) fn list_limit(options: &Options) -> i32 {
     } else {
         LIST_MAX
     }
-}
-
-impl Card {
-    /// First row after one wheel step down (`down`) or up from the shown window.
-    pub fn scrolled(&self, options: &Options, down: bool) -> usize {
-        if down {
-            (self.first + 1).min(options.rows.len().saturating_sub(1))
-        } else {
-            self.first.saturating_sub(1)
-        }
-    }
-}
-
-/// First and end index of the rows that fit the list: from the wheel position, else
-/// keeping the selection visible.
-pub(super) fn window(options: &Options, entry: bool) -> (usize, usize) {
-    let rows = &options.rows;
-    let limit = list_limit(options);
-    let extra = |index: usize| {
-        if entry && index == options.selected {
-            ENTRY
-        } else {
-            0
-        }
-    };
-
-    let span = |from: usize, to: usize| -> i32 {
-        (from..to)
-            .map(|index| row_height(options, index) + extra(index))
-            .sum()
-    };
-
-    let selected = options.selected.min(rows.len().saturating_sub(1));
-    let mut first = 0;
-
-    if let Some(scroll) = options.scroll {
-        // The wheel moved the list itself; the last rows end it.
-        while first < scroll && span(first, rows.len()) > limit {
-            first += 1;
-        }
-    } else {
-        while first < selected && span(first, selected + 1) > limit {
-            first += 1;
-        }
-    }
-
-    if first > 0 && rows.get(first).is_some_and(trust) {
-        first -= 1;
-    }
-
-    // Start at an entry head so its card, image and summary stay visible.
-    while first > 0
-        && matches!(
-            rows[first].kind,
-            Kind::Close | Kind::Line | Kind::Button { .. } | Kind::Gap
-        )
-    {
-        first -= 1;
-    }
-
-    let mut end = first;
-
-    while end < rows.len() && span(first, end + 1) <= limit {
-        end += 1;
-    }
-
-    (first, end.max((first + 1).min(rows.len())))
 }
 
 #[cfg(test)]

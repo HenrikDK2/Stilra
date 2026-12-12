@@ -61,6 +61,14 @@ fn row(label: impl Into<String>, action: Option<Action>, kind: Kind) -> Row {
     }
 }
 
+/// Clear all is last in keyboard order but outside the scrolling list.
+pub fn has_clear_all(options: &super::Options) -> bool {
+    matches!(
+        options.rows.last().and_then(|row| row.action.as_ref()),
+        Some(Action::ClearAll)
+    )
+}
+
 /// Entries newest first, then Clear all below two or more.
 pub(super) fn rows(services: &Services, mut ready: impl FnMut(&str) -> bool) -> Vec<Row> {
     let notifications = services.media.notifications();

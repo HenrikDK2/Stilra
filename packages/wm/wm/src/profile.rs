@@ -259,14 +259,14 @@ impl Control {
 /// daemon, and the wm log, which keeps the message when `notify-send` cannot run. Never a banner:
 /// a banner makes every frame CPU-composed while it shows.
 fn notify(state: &mut State, message: &str) {
-    stilra_log::info!("profile", "{message}");
+    announce(state, "profile", "Profile", message);
+}
 
-    if let Err(error) =
-        state
-            .programs
-            .run_session(&["notify-send", "-t", "5000", "Stilra profile", message])
-    {
-        stilra_log::warn!("profile", "notify-send unavailable ({error}): {message}");
+fn announce(state: &mut State, category: &str, title: &str, message: &str) {
+    stilra_log::info!(category, "{message}");
+    let command = ["notify-send", "-a", "Stilra", "-t", "5000", title, message];
+    if let Err(error) = state.programs.run_session(&command) {
+        stilra_log::warn!(category, "notify-send unavailable ({error}): {message}");
     }
 }
 

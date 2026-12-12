@@ -248,7 +248,14 @@ impl Screen {
         }
 
         // The selection follows its row when the list reorders, for example after a scan.
-        let previous = self.options.rows.get(self.options.selected);
+        // An unfocused history has no selection to preserve. Otherwise an
+        // arrival while opening can scroll the newest card out of view.
+        let previous = self.options.rows.get(self.options.selected).filter(|_| {
+            control != Some(Control::Notifications)
+                || self.options.focus == CardFocus::Row
+                || self.options.reply.is_some()
+                || self.options.scroll.is_some()
+        });
         let kept = previous.and_then(|old| {
             rows.iter().position(|row| {
                 row.selectable()

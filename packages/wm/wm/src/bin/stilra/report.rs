@@ -35,7 +35,7 @@ fn stamp() -> String {
 
 fn notify(message: &str) {
     let _ = Command::new("notify-send")
-        .args(["-t", "5000", "Stilra report", message])
+        .args(["-a", "Stilra", "-t", "5000", "Report", message])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

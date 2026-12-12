@@ -2,7 +2,7 @@
 //! summary, full body, action buttons and the Mark read button. The card itself is the
 //! shared `NotificationCard`; this maps history rows onto it.
 
-use super::{Content, Painter, Rect, Row, State};
+use super::{CardHit, CardView, Content, Options, Painter, Rect, Row, State};
 use crate::details::Kind;
 use crate::details::notices::{APP_ICON_SIZE, BODY, HEAD, INSET, TEXT, TEXT_END};
 use stilra_raster::IconKind;
@@ -51,7 +51,7 @@ impl Painter<'_> {
                 NoticeAction::Dismiss(CLOSE_SLOT + index % 24),
                 (state, tint),
             ),
-            Kind::Button { .. } => paint_action(
+            Kind::Button { .. } | Kind::Item => paint_action(
                 &mut brush,
                 rect,
                 &row.label,
@@ -59,6 +59,26 @@ impl Painter<'_> {
                 (state, tint),
             ),
             _ => {}
+        }
+    }
+
+    pub(super) fn notice_footer(
+        &mut self,
+        content: &mut Content,
+        view: CardView,
+        options: &Options,
+    ) {
+        if let Some(button) = view.card.clear_all() {
+            let index = options.rows.len() - 1;
+            self.notice_row(
+                content,
+                (index, button),
+                &options.rows[index],
+                (
+                    view.tint(CardHit::Row(index)),
+                    options.focus == crate::details::CardFocus::Row && index == options.selected,
+                ),
+            );
         }
     }
 

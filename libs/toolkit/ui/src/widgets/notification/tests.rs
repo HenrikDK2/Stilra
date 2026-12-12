@@ -82,3 +82,16 @@ fn notification_card_no_art_renders_inline_bell_glyph_beside_app_name() {
         "expected inline bell glyph pixels inside {glyph_box:?}"
     );
 }
+
+#[test]
+fn notification_source_does_not_advertise_the_delivery_tool() {
+    let source = |name| {
+        NotificationCard::new(Rect::default(), Rect::default())
+            .app(name)
+            .app
+    };
+    assert_eq!(source("notify-send"), "Notification");
+    assert_eq!(source("Stilra"), "Stilra");
+    assert_eq!(source("Mail"), "Mail");
+    assert_eq!(source(""), "");
+}

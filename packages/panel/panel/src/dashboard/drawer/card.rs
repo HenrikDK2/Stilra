@@ -1,13 +1,16 @@
 //! Geometry of the detail card that opens under a dashboard row.
 
-use crate::details::{Action, Kind, LevelTarget, Options, Prompt, Row};
+use crate::details::{Action, Kind, LevelTarget, Options, Prompt, Row, notices};
 use crate::popup::Control;
 use stilra_ui::{Rect, widgets::DialogActions};
 
 #[path = "card/rows.rs"]
 mod rows;
+use rows::row_height;
 pub use rows::{Overflow, row_tops};
-use rows::{row_height, window};
+#[path = "card/window.rs"]
+mod window;
+use window::window;
 
 /// Card header: round icon, title and the optional switch.
 const HEADER: i32 = 56;
@@ -15,6 +18,7 @@ const ROW: i32 = 36;
 /// Password or reply field under the selected row.
 const ENTRY: i32 = 40;
 const BOTTOM: i32 = 8;
+const FOOTER: i32 = 40;
 /// Line shown when the list is empty.
 const EMPTY: i32 = 36;
 const ICON: i32 = 32;
@@ -88,6 +92,7 @@ pub struct Card {
     pub rect: Rect,
     first: usize,
     end: usize,
+    clear_all: bool,
     /// The text entry sits under the selected row.
     entry: bool,
     control: Option<Control>,
@@ -97,12 +102,18 @@ pub struct Card {
 impl Card {
     pub fn new(rect: Rect, options: &Options, standalone: bool) -> Self {
         let entry = options.reply.is_some();
-        let (first, end) = window(options, entry);
+        let clear_all = notices::has_clear_all(options);
+        let mut limit = rows::list_limit(options);
+        if options.control == Some(Control::Notifications) && rect.height > 0 {
+            limit = limit.min((rect.height - HEADER - BOTTOM).max(0));
+        }
+        let (first, end) = window(options, (limit - if clear_all { FOOTER } else { 0 }).max(0));
 
         Self {
             rect,
             first,
             end,
+            clear_all,
             entry,
             control: options.control,
             standalone,
@@ -114,17 +125,35 @@ impl Card {
         let card = Self::new(Rect::default(), options, false);
 
         // An overflowing list keeps one height while it scrolls.
-        let list: i32 = if card.end - card.first < options.rows.len() {
+        let list: i32 = if card.end - card.first < rows::list_len(options) {
             rows::list_limit(options)
         } else {
             (card.first..card.end)
                 .map(|index| row_height(options, index))
-                .sum()
+                .sum::<i32>()
+                + card.footer_height()
         };
         let entry = if card.entry { ENTRY } else { 0 };
         let list = if options.rows.is_empty() { EMPTY } else { list };
 
         card.heading_height() + list + entry + BOTTOM
+    }
+
+    fn footer_height(&self) -> i32 {
+        if self.clear_all { FOOTER } else { 0 }
+    }
+
+    pub fn list_viewport(&self) -> Rect {
+        let top = self.rect.y + self.heading_height();
+        let bottom = self.rect.bottom() - BOTTOM - self.footer_height();
+        Rect::new(self.rect.x, top, self.rect.width, (bottom - top).max(0))
+    }
+
+    pub fn clear_all(&self) -> Option<Rect> {
+        const WIDTH: i32 = 88;
+        let y = self.rect.bottom() - BOTTOM - 32;
+        (self.clear_all && y >= self.rect.y + HEADER)
+            .then(|| Rect::new(self.rect.right() - notices::INSET - WIDTH, y, WIDTH, 32))
     }
 
     /// The round icon of the header.
@@ -224,6 +253,15 @@ impl Card {
 
         if self.has_switch() && self.switch().contains(x, y) {
             return Some(CardHit::Switch);
+        }
+
+        if self.control == Some(Control::Notifications) {
+            if self.clear_all().is_some_and(|button| button.contains(x, y)) {
+                return Some(CardHit::Row(options.rows.len() - 1));
+            }
+            if !self.list_viewport().contains(x, y) {
+                return None;
+            }
         }
 
         if self.control == Some(Control::Volume) {

@@ -6,13 +6,13 @@ use stilra_dbus::{Type, Value};
 use stilra_journey::frame::Rect;
 use stilra_journey::notify::{Desk, Note};
 use stilra_journey::panel::{click, panel_control};
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Journey, Meta, Options, Pixels};
+use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options, Pixels};
 use stilra_notifications::Server;
 
 const NOTICE_CARD: Meta = Meta {
     name: "panel_notice_card",
     risk: "the history entry omits the notification image, cuts the body to fewer lines, or \
-           shows no action buttons",
+           shows no action buttons, or overflowing history hides Clear all and blocks scrolling",
     doc: "docs/behavior/behavior-panel.md#dashboard-and-system-popovers",
     paths: &["packages/panel/panel", "packages/panel/panel-media"],
     clock: Clock::Virtual,
@@ -87,7 +87,7 @@ fn panel_notice_card() {
                 .action("default", "Open")
                 .action("later", "Later")
                 .timeout(0)
-                .hint("image-data", image),
+                .hint("image-data", image.clone()),
         );
         let before = journey.until_frame("the unread dot on the bell", |f| {
             f.pixels([38, 674, 12, 12])
@@ -126,7 +126,52 @@ fn panel_notice_card() {
             bright(&card, [170, 744, 40, 16], 150) > 10,
             "the action button has no label"
         );
+        overflowing_history(journey, &mut desk, image);
     });
+}
+
+fn overflowing_history(journey: &mut Journey, desk: &mut Desk, image: Value) {
+    click(journey, (36, 688), BUTTON_LEFT);
+    journey.until_frame("the history to close", |f| magenta(f, AREA) == 0);
+    for index in 1..=6 {
+        desk.notify(
+            journey,
+            Note::new(&format!("Message {index}"), "Short body"),
+        );
+    }
+    desk.notify(
+        journey,
+        Note::new("Long message", &"Line of a long body\n".repeat(26)).hint("image-data", image),
+    );
+
+    click(journey, (36, 688), BUTTON_LEFT);
+    let image_slot = [108, 374, 40, 40];
+    let footer = [378, 756, 68, 34];
+    let full = journey.until_frame("the newest card at the top of a full history", |f| {
+        magenta(f, image_slot) > 1200
+    });
+    journey.shot("full");
+    assert!(bright(&full, footer, 150) > 10, "Clear all is hidden");
+
+    journey.input(Input::PointerTo { x: 220., y: 460. });
+    journey.input(Input::Wheel { notches: -1 });
+    let scrolled = journey.until_frame("the wheel to move past the image", |f| {
+        magenta(f, image_slot) == 0
+    });
+    assert!(
+        bright(&scrolled, footer, 150) > 10,
+        "Clear all scrolled away"
+    );
+    journey.shot("scrolled");
+
+    click(journey, (408, 774), BUTTON_LEFT);
+    journey.until("Clear all to remove even the offscreen entries", |j| {
+        desk.snapshot(j).1.is_empty()
+    });
+    assert!(
+        !desk.snapshot(journey).0,
+        "Clear all toggled Do not disturb"
+    );
 }
 
 stilra_journey::catalog!(NOTICE_CARD);
