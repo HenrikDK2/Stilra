@@ -197,12 +197,22 @@ impl TimerSampler {
 
         self.threads.retain(|thread| {
             if thread.retiring {
-                Self::slot(thread.slot).state.store(FREE, Release);
+                release_slot(Self::slot(thread.slot));
             }
 
             !thread.retiring
         });
     }
+}
+
+fn release_slot(slot: &Slot) {
+    slot.state.store(RETIRING, Release);
+
+    while slot.in_handler.load(Acquire) != 0 {
+        std::hint::spin_loop();
+    }
+
+    slot.state.store(FREE, Release);
 }
 
 impl Drop for TimerSampler {
@@ -213,7 +223,7 @@ impl Drop for TimerSampler {
                 unsafe { timer_delete(thread.timer) };
             }
 
-            Self::slot(thread.slot).state.store(FREE, Release);
+            release_slot(Self::slot(thread.slot));
         }
     }
 }

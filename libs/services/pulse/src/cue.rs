@@ -115,13 +115,19 @@ pub fn plan(cue: Cue, environment: &Environment) -> Option<Plan> {
             file,
             generated: false,
         },
-        None => Plan {
-            player,
-            file: environment
-                .scratch
-                .join(format!("stilra-cue-{}-{cue:?}.wav", std::process::id())),
-            generated: true,
-        },
+        None => {
+            static NEXT_CUE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let seq = NEXT_CUE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
+            Plan {
+                player,
+                file: environment.scratch.join(format!(
+                    "stilra-cue-{}-{seq}-{cue:?}.wav",
+                    std::process::id()
+                )),
+                generated: true,
+            }
+        }
     })
 }
 

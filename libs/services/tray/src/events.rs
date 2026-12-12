@@ -40,9 +40,16 @@ impl Tray {
             return Ok(false);
         }
 
-        if self.snapshot.is_some() && self.snapshot == message.reply_serial {
+        if self.snapshot.is_some()
+            && self.snapshot == message.reply_serial
+            && reply_from(message, self.watcher_owner.owner(NAME))
+        {
             self.snapshot = None;
-            return self.receive_snapshot(message);
+            return if message.kind == Kind::Return {
+                self.receive_snapshot(message)
+            } else {
+                Ok(false)
+            };
         }
 
         if !self.watcher_name.owned()
@@ -55,17 +62,17 @@ impl Tray {
             return Ok(false);
         }
 
-        if message.sender.as_deref() == Some(BUS) {
-            return self.bus_event(message);
-        }
-
         let mut changed = false;
 
         for entry in &mut self.registrations {
-            if entry.pending.is_some() && entry.pending == message.reply_serial {
+            if entry.pending.is_some()
+                && entry.pending == message.reply_serial
+                && reply_from(message, Some(&entry.owner))
+            {
                 entry.pending = None;
 
-                if let Some(item) = Item::decode(entry.handle, message)
+                if message.kind == Kind::Return
+                    && let Some(item) = Item::decode(entry.handle, message)
                     && entry.item.as_ref() != Some(&item)
                 {
                     if entry.item.as_ref().and_then(|old| old.menu.as_ref()) != item.menu.as_ref()
@@ -91,6 +98,10 @@ impl Tray {
             {
                 entry.refresh(&mut self.bus)?;
             }
+        }
+
+        if message.sender.as_deref() == Some(BUS) {
+            return self.bus_event(message);
         }
 
         if let Some((_, menu)) = &mut self.menu {
@@ -297,6 +308,12 @@ impl Tray {
             self.menu = None;
         }
     }
+}
+
+fn reply_from(message: &Message, owner: Option<&str>) -> bool {
+    matches!(message.kind, Kind::Return | Kind::Error)
+        && (message.sender.as_deref() == owner && owner.is_some()
+            || message.kind == Kind::Error && message.sender.as_deref() == Some(BUS))
 }
 
 fn valid_address(name: &str, path: &str) -> bool {

@@ -196,18 +196,27 @@ impl Menu {
     }
 
     pub fn handle(&mut self, bus: &mut Connection, message: &Message) -> io::Result<bool> {
-        if self.about.is_some() && self.about == message.reply_serial {
+        let from_owner = matches!(message.kind, Kind::Return | Kind::Error)
+            && (message.sender.as_deref() == Some(&self.owner)
+                || message.kind == Kind::Error
+                    && message.sender.as_deref() == Some("org.freedesktop.DBus"));
+
+        if self.about.is_some() && self.about == message.reply_serial && from_owner {
             self.about = None;
             self.refresh(bus)?;
-        } else if self.layout.is_some() && self.layout == message.reply_serial {
+        } else if self.layout.is_some() && self.layout == message.reply_serial && from_owner {
             self.layout = None;
 
-            let rows = match message.body.as_slice() {
-                [Value::U32(_), Value::Struct(root)] => match root.as_slice() {
-                    [Value::I32(_), _, Value::Array(_, children)] => page_rows(children),
+            let rows = if message.kind == Kind::Return {
+                match message.body.as_slice() {
+                    [Value::U32(_), Value::Struct(root)] => match root.as_slice() {
+                        [Value::I32(_), _, Value::Array(_, children)] => page_rows(children),
+                        _ => Vec::new(),
+                    },
                     _ => Vec::new(),
-                },
-                _ => Vec::new(),
+                }
+            } else {
+                Vec::new()
             };
 
             let changed = self.rows != rows || self.shown_parent != Some(self.parent);

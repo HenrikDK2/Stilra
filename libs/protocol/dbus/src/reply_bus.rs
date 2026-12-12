@@ -73,6 +73,30 @@ impl<T> ReplyTracker<T> {
         None
     }
 
+    /// Take a reply only when its sender matches the pending entry's expected owner (or the
+    /// bus broker for `Kind::Error`). Wrong-sender replies leave the pending entry intact.
+    pub fn take_from_owner(
+        &mut self,
+        message: &Message,
+        owner_of: impl FnOnce(&T) -> Option<&str>,
+    ) -> Option<T> {
+        if !matches!(message.kind, Kind::Return | Kind::Error) {
+            return None;
+        }
+
+        let serial = message.reply_serial?;
+        let sender = message.sender.as_deref()?;
+        let expected = owner_of(self.awaiting.get(&serial)?);
+
+        if Some(sender) == expected
+            || message.kind == Kind::Error && sender == "org.freedesktop.DBus"
+        {
+            return self.awaiting.remove(&serial);
+        }
+
+        None
+    }
+
     /// Discard every pending context, for example when a service owner changes.
     pub fn clear(&mut self) {
         self.awaiting.clear();
@@ -157,5 +181,33 @@ impl<T> ReplyBus<T> {
 impl<T> AsFd for ReplyBus<T> {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.connection.as_fd()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn take_from_owner_keeps_pending_entry_when_another_peer_spoofs_serial() {
+        let mut tracker = ReplyTracker::default();
+        tracker.awaiting.insert(7, ":1.42");
+
+        let mut spoof = Message::call("a.b", "/", "a.b", "M", vec![]).reply(vec![]);
+        spoof.reply_serial = Some(7);
+        spoof.sender = Some(":1.99".into());
+        assert!(
+            tracker
+                .take_from_owner(&spoof, |owner| Some(*owner))
+                .is_none()
+        );
+
+        let mut real = Message::call("a.b", "/", "a.b", "M", vec![]).reply(vec![]);
+        real.reply_serial = Some(7);
+        real.sender = Some(":1.42".into());
+        assert_eq!(
+            tracker.take_from_owner(&real, |owner| Some(*owner)),
+            Some(":1.42")
+        );
     }
 }

@@ -14,7 +14,7 @@ use std::{
     ptr,
     sync::{
         OnceLock,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
     },
 };
 
@@ -41,8 +41,17 @@ const SIGINFO_ADDRESS: usize = 16;
 /// Ranges guarded at once; one per concurrent copy job is plenty.
 const GUARDS: usize = 32;
 
-/// One guarded address range; `base` 0 marks a free entry.
+const FREE: u8 = 0;
+const CLAIMED: u8 = 1;
+const READY: u8 = 2;
+const CLOSING: u8 = 3;
+
+/// One guarded address range. `state` transitions `FREE -> CLAIMED -> READY -> CLOSING -> FREE`,
+/// and `readers` pins a `READY` entry while `on_bus` inspects or remaps it so `Drop` never
+/// releases the mapping or recycles the slot under an active handler.
 struct Entry {
+    state: AtomicU8,
+    readers: AtomicUsize,
     base: AtomicUsize,
     len: AtomicUsize,
     faulted: AtomicBool,
@@ -51,6 +60,8 @@ struct Entry {
 impl Entry {
     const fn free() -> Self {
         Self {
+            state: AtomicU8::new(FREE),
+            readers: AtomicUsize::new(0),
             base: AtomicUsize::new(0),
             len: AtomicUsize::new(0),
             faulted: AtomicBool::new(false),
@@ -79,17 +90,17 @@ impl FaultGuard<'_> {
             .iter()
             .find(|entry| {
                 entry
-                    .base
-                    .compare_exchange(0, usize::MAX, Ordering::Acquire, Ordering::Relaxed)
+                    .state
+                    .compare_exchange(FREE, CLAIMED, Ordering::Acquire, Ordering::Relaxed)
                     .is_ok()
             })
             .ok_or_else(|| io::Error::other("too many fault guards"))?;
 
-        // Publish the length before the real base, so the handler never pairs
-        // a matching base with a stale length.
+        // Publish base and len before READY so a pinned handler always sees a consistent pair.
         entry.faulted.store(false, Ordering::Relaxed);
+        entry.base.store(base as usize, Ordering::Relaxed);
         entry.len.store(len, Ordering::Relaxed);
-        entry.base.store(base as usize, Ordering::Release);
+        entry.state.store(READY, Ordering::Release);
 
         Ok(Self {
             entry,
@@ -110,7 +121,13 @@ impl FaultGuard<'_> {
 
 impl Drop for FaultGuard<'_> {
     fn drop(&mut self) {
-        self.entry.base.store(0, Ordering::Release);
+        self.entry.state.store(CLOSING, Ordering::Release);
+
+        while self.entry.readers.load(Ordering::Acquire) != 0 {
+            std::hint::spin_loop();
+        }
+
+        self.entry.state.store(FREE, Ordering::Release);
     }
 }
 
@@ -151,16 +168,28 @@ extern "C" fn on_bus(_signal: i32, info: *const u8, _context: *mut c_void) {
     let address = unsafe { info.add(SIGINFO_ADDRESS).cast::<usize>().read_unaligned() };
 
     for entry in &ENTRIES {
-        let base = entry.base.load(Ordering::Acquire);
-        let len = entry.len.load(Ordering::Relaxed);
-
-        if base == 0 || base == usize::MAX || address < base || address - base >= len {
+        if entry.state.load(Ordering::Acquire) != READY {
             continue;
         }
 
-        // SAFETY: the guard's owner keeps [base, base + len) mapped and only writes
-        // to it through raw pointers; MAP_FIXED swaps the pages in place, so those
-        // writes land in private zero pages instead of faulting.
+        entry.readers.fetch_add(1, Ordering::AcqRel);
+
+        if entry.state.load(Ordering::Acquire) != READY {
+            entry.readers.fetch_sub(1, Ordering::Release);
+            continue;
+        }
+
+        let base = entry.base.load(Ordering::Relaxed);
+        let len = entry.len.load(Ordering::Relaxed);
+
+        if address < base || address - base >= len {
+            entry.readers.fetch_sub(1, Ordering::Release);
+            continue;
+        }
+
+        // SAFETY: the entry is pinned by `readers > 0`, so the guard's owner keeps
+        // `[base, base + len)` mapped until we release it; MAP_FIXED swaps the pages
+        // in place so the retrying write lands in private zero pages.
         let replaced = unsafe {
             mmap(
                 base as *mut c_void,
@@ -172,8 +201,14 @@ extern "C" fn on_bus(_signal: i32, info: *const u8, _context: *mut c_void) {
             )
         };
 
-        if replaced as isize != -1 {
+        let ok = replaced as isize != -1;
+        if ok {
             entry.faulted.store(true, Ordering::Release);
+        }
+
+        entry.readers.fetch_sub(1, Ordering::Release);
+
+        if ok {
             return;
         }
 

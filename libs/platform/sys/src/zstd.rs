@@ -105,13 +105,22 @@ pub fn compress(data: &[u8], level: i32) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Largest single-frame output `decompress` will allocate upfront.
+const MAX_DECOMPRESSED_BYTES: u64 = 256 << 20;
+/// Decoded size always allowed before checking compressed-to-raw expansion ratio.
+const FREE_DECOMPRESSED_BYTES: u64 = 1 << 20;
+const MAX_EXPANSION: u64 = 1024;
+
 /// Decompress one frame whose header records its size.
 pub fn decompress(data: &[u8]) -> Option<Vec<u8>> {
     let lib = library()?;
     // SAFETY: `data` is valid for its length.
     let size = unsafe { (lib.content_size)(data.as_ptr().cast(), data.len()) };
 
-    if size >= CONTENT_ERROR || size > 1 << 32 {
+    if size >= CONTENT_ERROR
+        || size > MAX_DECOMPRESSED_BYTES
+        || (size > FREE_DECOMPRESSED_BYTES && size / MAX_EXPANSION > data.len() as u64)
+    {
         return None;
     }
 

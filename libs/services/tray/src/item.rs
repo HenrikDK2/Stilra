@@ -55,6 +55,19 @@ impl Icon {
     }
 }
 
+/// Cap SNI string fields so one hostile tray item cannot bloat panel memory.
+const MAX_STRING_BYTES: usize = 4096;
+/// Cap total decoded ARGB pixmap bytes across all icon slots of a single tray item.
+const MAX_ITEM_PIXMAP_BYTES: usize = 2 * 1024 * 1024;
+
+fn bounded(text: &str) -> String {
+    if text.len() <= MAX_STRING_BYTES {
+        text.to_owned()
+    } else {
+        text[..text.floor_char_boundary(MAX_STRING_BYTES)].to_owned()
+    }
+}
+
 impl Item {
     pub(super) fn decode(handle: ItemId, reply: &Message) -> Option<Self> {
         let (Kind::Return, [properties]) = (reply.kind, reply.body.as_slice()) else {
@@ -63,30 +76,36 @@ impl Item {
 
         let properties = properties.as_dict_sv().ok()?;
         let string = |key| match properties.get(key) {
-            Some(Value::String(value)) => value.clone(),
+            Some(Value::String(value)) => bounded(value),
             _ => String::new(),
         };
 
         let theme_path = string("IconThemePath");
-        let icon = |name, pixmap| {
+        let mut pixmap_budget = MAX_ITEM_PIXMAP_BYTES;
+        let mut icon = |name, pixmap| {
             let name = string(name);
+            let pixmaps = match properties.get(pixmap) {
+                Some(Value::Array(_, images)) => images
+                    .iter()
+                    .take(16)
+                    .filter_map(|image| pixels(image, &mut pixmap_budget))
+                    .collect(),
+                _ => Vec::new(),
+            };
 
             Icon {
                 private: private_paths(&theme_path, &name),
                 symbolic: symbolic_paths(&theme_path, &name),
                 name,
-                pixmaps: match properties.get(pixmap) {
-                    Some(Value::Array(_, images)) => {
-                        images.iter().take(16).filter_map(pixels).collect()
-                    }
-                    _ => Vec::new(),
-                },
+                pixmaps,
             }
         };
 
         let tooltip = match properties.get("ToolTip") {
             Some(Value::Struct(fields)) => match fields.as_slice() {
-                [_, _, Value::String(title), Value::String(text)] => (title.clone(), text.clone()),
+                [_, _, Value::String(title), Value::String(text)] => {
+                    (bounded(title), bounded(text))
+                }
                 _ => Default::default(),
             },
             _ => Default::default(),
@@ -108,7 +127,11 @@ impl Item {
             theme_path,
             item_is_menu: properties.get("ItemIsMenu") == Some(&&Value::Bool(true)),
             menu: match properties.get("Menu") {
-                Some(Value::Path(path)) if path != "/NO_DBUSMENU" => Some(path.clone()),
+                Some(Value::Path(path))
+                    if path != "/NO_DBUSMENU" && path.len() <= MAX_STRING_BYTES =>
+                {
+                    Some(path.clone())
+                }
                 _ => None,
             },
         })
@@ -150,7 +173,7 @@ fn private_paths(root: &str, name: &str) -> Vec<String> {
         .collect()
 }
 
-fn pixels(value: &Value) -> Option<PixelIcon> {
+fn pixels(value: &Value, budget: &mut usize) -> Option<PixelIcon> {
     let Value::Struct(fields) = value else {
         return None;
     };
@@ -162,9 +185,12 @@ fn pixels(value: &Value) -> Option<PixelIcon> {
     if !(1..=512).contains(width)
         || !(1..=512).contains(height)
         || bytes.len() != (*width * *height * 4) as usize
+        || bytes.len() > *budget
     {
         return None;
     }
+
+    *budget -= bytes.len();
 
     let pixels = bytes
         .as_chunks::<4>()
@@ -183,19 +209,28 @@ mod tests {
 
     #[test]
     fn packed_pixmap_keeps_argb_byte_order_and_checks_length() {
-        let icon = |bytes| {
-            pixels(&Value::Struct(vec![
-                Value::I32(2),
-                Value::I32(1),
-                Value::Bytes(bytes),
-            ]))
+        let icon = |bytes, budget: &mut usize| {
+            pixels(
+                &Value::Struct(vec![Value::I32(2), Value::I32(1), Value::Bytes(bytes)]),
+                budget,
+            )
         };
+        let mut budget = MAX_ITEM_PIXMAP_BYTES;
         let mut bytes = vec![255, 1, 2, 3, 127, 4, 5, 6];
         assert_eq!(
-            icon(bytes.clone()),
+            icon(bytes.clone(), &mut budget),
             PixelIcon::argb(2, 1, vec![0xff010203, 0x7f040506])
         );
+        assert_eq!(budget, MAX_ITEM_PIXMAP_BYTES - 8);
+
+        let mut tiny = 4;
+        assert!(icon(bytes.clone(), &mut tiny).is_none());
+
         bytes.pop();
-        assert!(icon(bytes).is_none());
+        assert!(icon(bytes, &mut budget).is_none());
+        assert_eq!(
+            bounded(&"a".repeat(MAX_STRING_BYTES + 100)).len(),
+            MAX_STRING_BYTES
+        );
     }
 }

@@ -42,7 +42,12 @@ requests!(
             let output_id = output
                 .as_ref()
                 .map(crate::handlers::output::output_id)
-                .unwrap_or_else(|| s.outputs[s.model.focused_monitor()].id);
+                .unwrap_or_else(|| {
+                    s.outputs
+                        .get(s.model.focused_monitor())
+                        .or_else(|| s.outputs.first())
+                        .map_or(0, |o| o.id)
+                });
 
             if let Some(surf) = s.prepare(&surface) {
                 surf.initial_layer = stack(layer);

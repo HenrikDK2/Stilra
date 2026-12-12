@@ -37,7 +37,8 @@ impl Region {
     }
 
     /// The same area as non-overlapping rectangles, so a surface drawn
-    /// through them blends once per pixel.
+    /// through them blends once per pixel. Falls back to the bounding box
+    /// if splitting would exceed `MAX_RECTS`.
     pub fn disjoint(&self) -> Self {
         let mut result = Self::default();
 
@@ -47,12 +48,47 @@ impl Region {
 
             for placed in &result.0 {
                 remaining.subtract(*placed);
+                if remaining.is_empty() {
+                    break;
+                }
+            }
+
+            if result.0.len() + remaining.0.len() > MAX_RECTS {
+                return self.bounding_box();
             }
 
             result.0.extend(remaining.0);
         }
 
         result
+    }
+
+    fn bounding_box(&self) -> Self {
+        let mut iter = self.0.iter().copied();
+        let Some(first) = iter.next() else {
+            return Self::default();
+        };
+        let (mut min_x, mut min_y) = (first.x, first.y);
+        let (mut max_x, mut max_y) = (
+            first.x.saturating_add(first.w),
+            first.y.saturating_add(first.h),
+        );
+
+        for rect in iter {
+            min_x = min_x.min(rect.x);
+            min_y = min_y.min(rect.y);
+            max_x = max_x.max(rect.x.saturating_add(rect.w));
+            max_y = max_y.max(rect.y.saturating_add(rect.h));
+        }
+
+        let mut bounds = Self::default();
+        bounds.add(Rect::new(
+            min_x,
+            min_y,
+            max_x.saturating_sub(min_x),
+            max_y.saturating_sub(min_y),
+        ));
+        bounds
     }
 
     pub fn subtract(&mut self, cut: Rect) {
@@ -143,6 +179,21 @@ mod tests {
 
         let start = std::time::Instant::now();
         region.cache_coverage(Rect::new(0, 0, 2000, 50));
+        assert!(start.elapsed() < std::time::Duration::from_millis(100));
+    }
+
+    #[test]
+    fn disjoint_overlapping_grid_stays_bounded() {
+        let mut region = Region::default();
+
+        for i in 0..128 {
+            region.add(Rect::new(i * 2, 0, 1, 256));
+            region.add(Rect::new(0, i * 2, 256, 1));
+        }
+
+        let start = std::time::Instant::now();
+        let disjoint = region.disjoint();
+        assert!(disjoint.len() <= MAX_RECTS);
         assert!(start.elapsed() < std::time::Duration::from_millis(100));
     }
 }

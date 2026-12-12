@@ -6,17 +6,25 @@
 use crate::handlers::protocol_trace::ProtocolEvent;
 use crate::handlers::*;
 use crate::trace::Event;
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 use wayland_protocols::xdg::toplevel_icon::v1::server::{
     xdg_toplevel_icon_manager_v1 as manager, xdg_toplevel_icon_v1 as icon,
 };
+use wayland_server::backend::ClientId;
 
 /// Icon sizes advertised to clients: the panel draws 32 px icons at scale 1 and 2.
 const PREFERRED_SIZES: [i32; 2] = [32, 64];
 
-/// Largest accepted image side and maximum number of pixel copies attempted per icon.
+/// Largest accepted image side, per-icon copy attempts, and per-client retained+draft budget.
 const MAX_SIDE: i32 = 512;
 const MAX_COPY_ATTEMPTS: usize = 8;
+const MAX_CLIENT_ICON_BYTES: usize = 16 * 1024 * 1024;
 
 /// One square image: premultiplied ARGB8888 rows, `size * size` long.
 pub struct IconImage {
@@ -25,11 +33,22 @@ pub struct IconImage {
     pub pixels: Vec<u32>,
 }
 
-/// An icon as the client set it.
+/// An icon as the client set it. Releases its pixel charge back to its client's
+/// budget when the last `Arc<ToplevelIcon>` (both draft and toplevel) drops.
 #[derive(Default)]
 pub struct ToplevelIcon {
     pub name: Option<String>,
     pub images: Vec<IconImage>,
+    budget: Option<Arc<AtomicUsize>>,
+    charged_bytes: usize,
+}
+
+impl Drop for ToplevelIcon {
+    fn drop(&mut self) {
+        if let Some(budget) = &self.budget {
+            budget.fetch_sub(self.charged_bytes, Ordering::Relaxed);
+        }
+    }
 }
 
 /// Icon under construction; frozen once a toplevel uses it.
@@ -41,13 +60,24 @@ pub struct IconDraft {
     copy_attempts: usize,
 }
 
-/// Icons per toplevel surface id.
+/// Icons per toplevel surface id, plus per-client icon pixel byte counters.
 #[derive(Default)]
 pub struct ToplevelIcons {
     icons: Vec<(u32, Arc<ToplevelIcon>)>,
+    client_bytes: HashMap<ClientId, Arc<AtomicUsize>>,
 }
 
 impl ToplevelIcons {
+    fn client_budget(&mut self, client: ClientId) -> Arc<AtomicUsize> {
+        self.client_bytes.retain(|_, counter| {
+            Arc::strong_count(counter) > 1 || counter.load(Ordering::Relaxed) > 0
+        });
+        self.client_bytes
+            .entry(client)
+            .or_insert_with(|| Arc::new(AtomicUsize::new(0)))
+            .clone()
+    }
+
     fn remove(&mut self, surface: u32) -> bool {
         let Some(index) = self.icons.iter().position(|(id, _)| *id == surface) else {
             return false;
@@ -134,10 +164,16 @@ requests!(
     }
 );
 
-requests!(
-    icon::XdgToplevelIconV1,
-    Mutex<IconDraft>,
-    |_state, object, req, data, _init| {
+impl Dispatch<icon::XdgToplevelIconV1, Mutex<IconDraft>> for State {
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        object: &icon::XdgToplevelIconV1,
+        req: icon::Request,
+        data: &Mutex<IconDraft>,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
         let Ok(mut guard) = data.lock() else {
             return;
         };
@@ -166,17 +202,36 @@ requests!(
                     return;
                 };
 
+                let budget = icon
+                    .budget
+                    .get_or_insert_with(|| state.toplevel_icons.client_budget(client.id()))
+                    .clone();
+                let current = budget.load(Ordering::Relaxed);
+                let fits = usize::try_from(shm.w)
+                    .ok()
+                    .and_then(|side| side.checked_mul(side)?.checked_mul(4))
+                    .and_then(|need| current.checked_add(need))
+                    .is_some_and(|total| total <= MAX_CLIENT_ICON_BYTES);
+
                 // Only the backing and shape are protocol requirements. Resource
                 // limits, unsupported formats and failed reads skip one variant.
-                match read_image(shm, scale, &mut draft.copy_attempts) {
-                    Some(image) => icon.images.push(image),
+                match fits
+                    .then(|| read_image(shm, scale, &mut draft.copy_attempts))
+                    .flatten()
+                {
+                    Some(image) => {
+                        let used = image.pixels.len() * 4;
+                        budget.fetch_add(used, Ordering::Relaxed);
+                        icon.charged_bytes += used;
+                        icon.images.push(image);
+                    }
                     None => draft.skipped_image = true,
                 }
             }
             _ => {}
         }
     }
-);
+}
 
 /// Copy a square shm buffer's pixels.
 fn read_image(shm: &Buffer, scale: i32, attempts: &mut usize) -> Option<IconImage> {

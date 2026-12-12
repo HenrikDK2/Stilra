@@ -120,11 +120,11 @@ impl State {
                     .map(Surface::content);
 
                 match content {
-                    Some(rect) => Motion::To(
+                    Some(rect) if rect.w > 0 && rect.h > 0 => Motion::To(
                         x.clamp(f64::from(rect.x), f64::from(rect.x + rect.w - 1)),
                         y.clamp(f64::from(rect.y), f64::from(rect.y + rect.h - 1)),
                     ),
-                    None => Motion::To(x, y),
+                    _ => Motion::To(x, y),
                 }
             }
         }

@@ -149,8 +149,8 @@ requests!(
 
         state.input_lock.add_constraint(object, surface, oneshot);
 
-        let over = state.hover.over.clone();
-        state.input_lock.sync_constraints(over.as_ref());
+        let target = state.constraint_target();
+        state.input_lock.sync_constraints(target.as_ref());
     }
 );
 

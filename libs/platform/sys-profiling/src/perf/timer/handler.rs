@@ -39,6 +39,7 @@ const USER_LIMIT: usize = 0x0000_8000_0000_0000;
 pub(super) const FREE: u32 = 0;
 pub(super) const CLAIMED: u32 = 1;
 pub(super) const ARMED: u32 = 2;
+pub(super) const RETIRING: u32 = 3;
 
 unsafe extern "C" {
     pub(super) fn timer_create(clock: i32, event: *mut [u64; 8], timer: *mut usize) -> i32;
@@ -76,6 +77,7 @@ pub(super) struct Sample {
 #[repr(C)]
 pub(super) struct Slot {
     pub(super) state: AtomicU32,
+    pub(super) in_handler: AtomicU32,
     pub(super) tid: AtomicU32,
     pub(super) head: AtomicU32,
     pub(super) tail: AtomicU32,
@@ -262,6 +264,19 @@ unsafe fn record(slot: &Slot, context: *mut u8) {
         return;
     }
 
+    slot.in_handler.fetch_add(1, AcqRel);
+
+    if slot.state.load(Acquire) == ARMED {
+        // SAFETY: `in_handler > 0` pins the slot against `release_slot` until we decrement below.
+        unsafe { record_pinned(slot, context) };
+    }
+
+    slot.in_handler.fetch_sub(1, Release);
+}
+
+/// # Safety
+/// Caller must hold `slot.in_handler > 0` while `slot.state == ARMED`; `context` must be valid.
+unsafe fn record_pinned(slot: &Slot, context: *mut u8) {
     let head = slot.head.load(Relaxed);
     let tail = slot.tail.load(Acquire);
 
@@ -280,8 +295,8 @@ unsafe fn record(slot: &Slot, context: *mut u8) {
         }
     };
 
-    // SAFETY: this handler is the sole producer for the slot, and the consumer reads the entry
-    // only after `head` is published below.
+    // SAFETY: this handler is the sole producer for the pinned slot, and the consumer reads
+    // the entry only after `head` is published below.
     let entry = unsafe { &mut *slot.samples[head as usize % RING].get() };
     // SAFETY: see `walk`.
     let len = unsafe {

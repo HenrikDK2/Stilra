@@ -244,6 +244,8 @@ impl State {
     /// At a surface commit: keeps the pixels of a role-less surface and
     /// refreshes the pointer when this is the cursor surface.
     pub(crate) fn commit_cursor_surface(&mut self, index: usize) {
+        const MAX_CLIENT_CURSOR_BYTES: usize = 8 * 1024 * 1024;
+
         let surface = &mut self.surfaces[index];
 
         if surface.has_role() {
@@ -263,6 +265,8 @@ impl State {
                 if buffer.data::<dmabuf::Image>().is_some() {
                     self.dma_release.retire(Some(buffer.clone()));
                 }
+
+                self.trim_client_cursor_cache(index, MAX_CLIENT_CURSOR_BYTES);
             }
             crate::handlers::staged::Update::Clear => surface.cursor_pixels = None,
             crate::handlers::staged::Update::Preserve => {
@@ -281,6 +285,44 @@ impl State {
 
         if shown {
             self.apply_client_cursor();
+        }
+    }
+
+    fn trim_client_cursor_cache(&mut self, keep_index: usize, limit: usize) {
+        let keep_id = self.surfaces[keep_index].obj.id();
+        let active = self
+            .cursor
+            .source
+            .as_ref()
+            .and_then(|source| source.surface.as_ref())
+            .map(Resource::id);
+        let mut total: usize = self
+            .surfaces
+            .iter()
+            .filter(|surface| surface.obj.id().same_client_as(&keep_id))
+            .filter_map(|surface| surface.cursor_pixels.as_ref())
+            .map(|pixels| pixels.image.pixels.len() * 4)
+            .sum();
+
+        if total <= limit {
+            return;
+        }
+
+        for (index, surface) in self.surfaces.iter_mut().enumerate() {
+            if total <= limit {
+                break;
+            }
+
+            if index == keep_index
+                || !surface.obj.id().same_client_as(&keep_id)
+                || active.as_ref().is_some_and(|id| *id == surface.obj.id())
+            {
+                continue;
+            }
+
+            if let Some(evicted) = surface.cursor_pixels.take() {
+                total = total.saturating_sub(evicted.image.pixels.len() * 4);
+            }
         }
     }
 }

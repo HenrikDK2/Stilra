@@ -196,7 +196,10 @@ impl Players {
             return Ok(msg.kind == Kind::Signal);
         }
 
-        if let Some(request) = self.pending.take_awaiting(msg) {
+        if let Some(request) = self
+            .pending
+            .take_from_owner(msg, |request| Some(request.owner.as_str()))
+        {
             if msg.kind == Kind::Error {
                 return Ok(false);
             }
