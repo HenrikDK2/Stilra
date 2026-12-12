@@ -35,12 +35,20 @@ pub struct Options {
     pub lock_on_sleep: bool,
 }
 
+/// Only a managed lock delegates readiness and recovery to the compositor.
+#[derive(Default, Debug, PartialEq, Eq)]
+enum Supervision {
+    #[default]
+    Standalone,
+    Watching,
+    Managed,
+}
+
 /// Whether the lock screen process runs and has sent its first frame.
 #[derive(Default)]
 struct Screen {
     running: bool,
-    supervised: bool,
-    managed_lock: bool,
+    supervision: Supervision,
     generation: u64,
     drawn: bool,
     /// A request is pending until accepted by the compositor or completed locally.
@@ -74,7 +82,8 @@ fn after_exit(clean: bool, failures: u32) -> Retry {
 
 impl Screen {
     fn child_drawn(&mut self, generation: u64) {
-        if self.generation == generation && !self.managed_lock && self.running {
+        if self.generation == generation && self.supervision != Supervision::Managed && self.running
+        {
             self.drawn = true;
         }
     }
@@ -85,7 +94,7 @@ impl Screen {
 
     fn ended(&mut self, clean: bool) -> Retry {
         self.running = false;
-        if self.supervised && !self.wanted {
+        if self.supervision != Supervision::Standalone && !self.wanted {
             return Retry::Stop;
         }
         self.drawn = false;
@@ -114,7 +123,7 @@ impl Watcher {
             return Ok(());
         };
 
-        if state.managed_lock {
+        if state.supervision == Supervision::Managed {
             return Ok(());
         }
 
@@ -265,7 +274,11 @@ impl Options {
         let mut watcher = Watcher {
             options,
             screen: Arc::new(Mutex::new(Screen {
-                supervised: status.is_some(),
+                supervision: if status.is_some() {
+                    Supervision::Watching
+                } else {
+                    Supervision::Standalone
+                },
                 ..Screen::default()
             })),
             wake,
@@ -310,13 +323,13 @@ impl Options {
 
 #[cfg(test)]
 mod tests {
-    use super::{Retry, Screen, after_exit};
+    use super::{Retry, Screen, Supervision, after_exit};
     use std::time::Duration;
 
     #[test]
     fn supervised_child_exit_cannot_restart_a_recovered_lock() {
         let mut screen = Screen {
-            supervised: true,
+            supervision: Supervision::Watching,
             running: true,
             wanted: false,
             drawn: true,

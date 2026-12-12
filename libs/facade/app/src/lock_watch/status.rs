@@ -1,7 +1,7 @@
 //! One-way notifications from the compositor on the managed watcher's stdin.
 //! L reserves recovery for the compositor, D confirms a mapped lock surface,
 //! U ends that lock. The watcher can never grant access to the desktop.
-use super::{Result, Screen};
+use super::{Result, Screen, Supervision};
 use std::{
     io::{self, Read},
     os::{fd::AsFd, unix::net::UnixStream},
@@ -34,12 +34,12 @@ pub(super) fn receive(channel: &mut UnixStream, screen: &Mutex<Screen>) -> Resul
         for &status in &buffer[..n] {
             match status {
                 b'L' | b'D' => {
-                    state.managed_lock = true;
+                    state.supervision = Supervision::Managed;
                     state.wanted = false;
                     state.drawn = status == b'D';
                 }
                 b'U' => {
-                    state.managed_lock = false;
+                    state.supervision = Supervision::Watching;
                     state.drawn = false;
                     state.running = false;
                     state.generation = state.generation.wrapping_add(1);
@@ -56,7 +56,7 @@ fn retry_and_suspend_follow_the_replacement_until_unlock() {
     let (mut wm, mut watcher) = UnixStream::pair().unwrap();
     watcher.set_nonblocking(true).unwrap();
     let screen = Mutex::new(Screen {
-        supervised: true,
+        supervision: Supervision::Watching,
         wanted: true,
         ..Screen::default()
     });
@@ -65,13 +65,19 @@ fn retry_and_suspend_follow_the_replacement_until_unlock() {
         receive(watcher, &screen).unwrap();
         let state = screen.lock().unwrap();
         assert!(!state.release_delay(false));
-        (state.managed_lock, state.wanted, state.release_delay(true))
+        (
+            state.supervision == Supervision::Managed,
+            state.wanted,
+            state.release_delay(true),
+        )
     };
     assert_eq!(event(&mut wm, &mut watcher, b"L"), (true, false, false));
     assert_eq!(event(&mut wm, &mut watcher, b"D"), (true, false, true));
     assert_eq!(event(&mut wm, &mut watcher, b"L"), (true, false, false));
     assert_eq!(event(&mut wm, &mut watcher, b"DU"), (false, false, false));
-    assert_eq!(screen.lock().unwrap().generation, 1);
+    let state = screen.lock().unwrap();
+    assert_eq!(state.supervision, Supervision::Watching);
+    assert_eq!(state.generation, 1);
 }
 
 #[test]
@@ -80,7 +86,7 @@ fn refused_child_during_sleep_keeps_retry_and_delay_until_own_frame() {
     let (_wm, mut watcher) = UnixStream::pair().unwrap();
     watcher.set_nonblocking(true).unwrap();
     let screen = Mutex::new(Screen {
-        supervised: true,
+        supervision: Supervision::Watching,
         wanted: true,
         running: true,
         ..Screen::default()
@@ -96,4 +102,22 @@ fn refused_child_during_sleep_keeps_retry_and_delay_until_own_frame() {
     state.child_drawn(0);
     assert!(state.release_delay(true));
     assert!(!state.release_delay(false));
+}
+
+#[test]
+fn standalone_child_owns_readiness_and_retries_until_clean_exit() {
+    use super::Retry;
+    let mut screen = Screen {
+        running: true,
+        wanted: true,
+        ..Screen::default()
+    };
+    screen.child_drawn(0);
+    assert!(screen.release_delay(true));
+    assert!(matches!(screen.ended(false), Retry::After(_)));
+    assert!(screen.wanted);
+    assert!(!screen.release_delay(true));
+    screen.running = true;
+    assert_eq!(screen.ended(true), Retry::Stop);
+    assert!(!screen.wanted);
 }
