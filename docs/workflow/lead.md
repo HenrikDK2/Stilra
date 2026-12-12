@@ -42,7 +42,9 @@ Optional `known`, `plan`, `unknowns`, `constraints`: only facts not inferable fr
 - Main moved: rebase+lint disjoint changes; refuse overlaps. No tolerated red or retry-to-pass; diagnostic reruns allowed. One tier-2 journey per checkout. [Independent acceptance](verification.md#independent-acceptance); verify deployed SHA before reporting shipped.
 
 ## Review
-Inspect native-scale artifacts/edge cases yourself; return defects, recheck fixes. Owner approves new designs. Triage profiler [improvement reports](../performance/profiling.md#improvement-report).
+Check native UI and edge cases against owner requirements, feedback and approved designs. Return gaps to workers and recheck until met. Flag unverified items.
+
+Owner approves new designs. Triage profiler [improvement reports](../performance/profiling.md#improvement-report).
 
 ## Session cleanup
 Record open work and proven recurring failures (one rule/check each), then archive landed/superseded sessions. Only then delete origin worker branches.
