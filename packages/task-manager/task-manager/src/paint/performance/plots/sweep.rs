@@ -1,12 +1,19 @@
 use super::*;
 
 impl Timeline<'_> {
-    pub(super) fn trace(&mut self, brush: &mut Brush, area: Rect, color: Rgba, series: &Series) {
+    pub(super) fn trace(
+        &mut self,
+        brush: &mut Brush,
+        area: Rect,
+        color: Rgba,
+        series: &Series,
+        axis: Axis,
+    ) {
         let color = alpha(color, self.opacity);
         let history = self.history;
         let view = &self.app.performance;
         let detail = &self.app.snapshot.detail;
-        let points = |progress, shift: f64| {
+        let points = |progress| {
             series.samples.iter().enumerate().flat_map(move |(i, &v)| {
                 let gap = i > 0
                     && history[i]
@@ -20,24 +27,33 @@ impl Timeline<'_> {
                     } else {
                         value
                     };
-                    let x = (view.fraction(detail, history[i].at) + shift).min(1.);
+                    let age = detail.current.at.saturating_sub(history[i].at);
+                    let x = axis.x(age, progress);
                     let y = (2. + (value / series.max).clamp(0., 1.) * f64::from(area.height - 4))
                         / f64::from(area.height);
                     (x, y)
                 });
+                // A single current value is a flat guide. Both ends refer
+                // to that one observation, never to an invented earlier one.
+                let guide = point
+                    .filter(|_| axis.span == 0.)
+                    .map(|(_, y)| Some((0., y)));
                 gap.then_some(None)
                     .into_iter()
+                    .chain(guide)
                     .chain(std::iter::once(point))
             })
         };
         // Linear interpolation is a sliding viewport over a single path.
         // Cache its two coverage masks for this dashboard only. Keep the
         // final frame, resizes and very large plots on the direct path.
-        if self.progress < 1. && history.len() > 1 {
+        if self.progress < 1. && axis.scrolling() {
+            let step = self.interval / axis.span;
+            let shift = (1. - self.progress) * step;
             let scale = brush.painter.scale();
             let rect = area.scaled(scale);
             let extended = Rect {
-                width: area.width + (self.step * f64::from(area.width)).ceil() as i32 + 1,
+                width: area.width + (step * f64::from(area.width)).ceil() as i32 + 1,
                 ..area
             };
             let width = extended.scaled(scale).width;
@@ -49,7 +65,7 @@ impl Timeline<'_> {
                 let extend = |(x, y): (f64, f64)| {
                     ((x * f64::from(rect.width) + margin) / f64::from(width), y)
                 };
-                let samples = points(1., 0.).map(|point| point.map(extend));
+                let samples = points(1.).map(|point| point.map(extend));
                 series.strip.get_or_init(|| {
                     view.strip_pixels.set(pixels);
                     (key, self.line.strip(extended, scale, samples))
@@ -63,12 +79,12 @@ impl Timeline<'_> {
                     area,
                     color,
                     strip,
-                    margin - self.shift * f64::from(rect.width),
+                    margin - shift * f64::from(rect.width),
                 );
                 return;
             }
         }
         self.line
-            .paint_points(brush, area, color, points(self.progress, self.shift));
+            .paint_points(brush, area, color, points(self.progress));
     }
 }

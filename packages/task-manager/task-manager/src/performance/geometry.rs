@@ -154,17 +154,18 @@ impl Charts {
             )
     }
 
-    pub fn locate(&self, x: i32, y: i32) -> Option<f64> {
+    pub fn locate(&self, x: i32, y: i32) -> Option<(usize, f64)> {
         if !self.viewport.contains(x, y) {
             return None;
         }
-        let mut plots = std::iter::once(self.hero).chain(
+        let plots = std::iter::once(self.hero).chain(
             self.sections
                 .iter()
                 .flat_map(|s| (0..s.count).map(|i| Self::plot(s.cell(i)))),
         );
-        let plot = plots.find(|r| r.contains(x, y))?;
-        Some(f64::from(x - plot.x) / f64::from(plot.width))
+        let (index, plot) = plots.enumerate().find(|(_, r)| r.contains(x, y))?;
+        let fraction = f64::from(x - plot.x) / f64::from((plot.width - 1).max(1));
+        Some((index, fraction))
     }
 
     pub fn plot(cell: Rect) -> Rect {

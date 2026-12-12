@@ -32,12 +32,16 @@ impl Timeline<'_> {
         }
     }
 
-    pub(super) fn time_labels(&self, brush: &mut Brush, area: Rect, main: bool) {
+    pub(super) fn time_labels(&self, brush: &mut Brush, area: Rect, main: bool, span: f64) {
         let theme = brush.theme;
         let labels = Rect::new(area.x, area.bottom() + 12, area.width, 24);
         let color = ink(self.viewport, labels, theme.text2);
-        brush.label_left(&ago(self.seconds), SMALL, labels, color);
+
         brush.label_right("Now", SMALL, labels, color);
+        if span == 0. {
+            return;
+        }
+        brush.label_left(&ago(span), SMALL, labels, color);
         if main {
             for i in 1..4 {
                 if i != 2 && area.width < 480 {
@@ -49,7 +53,7 @@ impl Timeline<'_> {
                     96,
                     labels.height,
                 );
-                brush.caption(&ago(self.seconds * (4 - i as u64) / 4), SMALL, tick, color);
+                brush.caption(&ago(span * f64::from(4 - i) / 4.), SMALL, tick, color);
             }
         }
     }
@@ -99,12 +103,27 @@ impl Timeline<'_> {
         let area = Charts::plot(cell);
         self.draw(brush, area, color, series, false);
         if timeline {
-            self.time_labels(brush, area, false);
+            self.time_labels(
+                brush,
+                area,
+                false,
+                series.axis(self.seconds, self.interval).span,
+            );
         }
     }
 }
 
-fn ago(seconds: u64) -> String {
+fn ago(span: f64) -> String {
+    // The priming read can be only 160 ms after launch. Give each
+    // quarter tick its own label even during this first short interval.
+    if span < 1. {
+        return format!("{:.0} ms ago", span * 1000.);
+    }
+    let tenths = (span * 10.).round() as u64;
+    if span < 60. && !tenths.is_multiple_of(10) {
+        return format!("{span:.1} s ago");
+    }
+    let seconds = span.round() as u64;
     if seconds == 60 {
         return "60 s ago".into();
     }
@@ -113,4 +132,15 @@ fn ago(seconds: u64) -> String {
         (m, 0) => format!("{m} min ago"),
         (m, s) => format!("{m}m {s}s ago"),
     }
+}
+
+#[test]
+fn age_labels_cover_priming_then_seconds_and_full_windows() {
+    assert_eq!(ago(0.16), "160 ms ago");
+    assert_eq!(ago(0.04), "40 ms ago");
+    assert_eq!(ago(2.5), "2.5 s ago");
+    assert_eq!(ago(10.001), "10 s ago");
+    assert_eq!(ago(60.), "60 s ago");
+    assert_eq!(ago(300.), "5 min ago");
+    assert_eq!(ago(900.), "15 min ago");
 }

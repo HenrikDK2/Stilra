@@ -1,4 +1,6 @@
 //! Project the selected time window once, preserving gaps and hardware identity.
+mod axis;
+pub(crate) use axis::Axis;
 mod devices;
 mod format;
 #[cfg(test)]
@@ -27,6 +29,7 @@ pub(crate) struct Series {
     pub title: String,
     pub samples: Vec<Option<f64>>,
     pub max: f64,
+    elapsed: f64,
     unit: Unit,
     total: Option<u64>,
 }
@@ -61,7 +64,12 @@ impl Window<'_> {
             .map(|point| get(point).filter(|n| n.is_finite()))
             .collect();
         let peak = samples.iter().copied().flatten().fold(0., f64::max);
+        let first = samples.iter().position(Option::is_some).unwrap_or(0);
+        let elapsed = self.0.last().map_or(0., |latest| {
+            latest.at.saturating_sub(self.0[first].at).as_secs_f64()
+        });
         Series {
+            elapsed,
             strip: Default::default(),
             title: title.into(),
             samples,

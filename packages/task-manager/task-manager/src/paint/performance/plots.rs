@@ -1,7 +1,10 @@
 mod labels;
 mod sweep;
 use super::*;
-use crate::{metrics::DetailPoint, performance::series::Series};
+use crate::{
+    metrics::DetailPoint,
+    performance::series::{Axis, Series},
+};
 use labels::ink;
 use std::sync::Arc;
 use stilra_ui::widgets::Sparkline;
@@ -12,8 +15,7 @@ struct Timeline<'a> {
     moving: Rect,
     opacity: u8,
     progress: f64,
-    step: f64,
-    shift: f64,
+    interval: f64,
     app: &'a App,
     cursor: Option<usize>,
     seconds: u64,
@@ -34,7 +36,6 @@ impl<'a> Timeline<'a> {
         } else {
             app.motion.sample()
         };
-        let step = interval / view.seconds() as f64;
         let cursor = history.iter().position(|p| Some(p.at) == view.inspected);
         let card = app.motion.selection(Hit::Card(view.metric), true);
         let range = app.motion.selection(Hit::TimeRange(view.range), true);
@@ -49,8 +50,7 @@ impl<'a> Timeline<'a> {
             moving: Rect::default(),
             opacity,
             progress,
-            step,
-            shift: (1. - progress) * step,
+            interval,
             app,
             cursor,
             seconds: view.seconds(),
@@ -70,20 +70,21 @@ impl<'a> Timeline<'a> {
     }
 
     // A flat line filling the time window looks the same after scrolling.
-    // Short histories still grow from the right, and real gaps must move.
+    // Skip initial missing readings, but allow real gaps to move.
     fn moves(&self, series: &Series) -> bool {
         let Some((_, past)) = series.samples.split_last() else {
             return false;
         };
-        if self.progress == 1. || !past.iter().any(Option::is_some) {
+        if self.progress == 1. {
             return false;
         }
-        let start = self.history[0].at;
-        let end = self.history[past.len() - 1].at;
-        end.saturating_sub(start).as_secs() < self.seconds
-            || series.samples.iter().any(|&value| value != past[0])
-            || self
-                .history
+        let Some(first) = past.iter().position(Option::is_some) else {
+            return false;
+        };
+        series.samples[first..]
+            .iter()
+            .any(|&value| value != past[first])
+            || self.history[first..]
                 .windows(2)
                 .any(|p| p[1].at.saturating_sub(p[0].at).as_secs_f64() > 4.)
     }
@@ -112,14 +113,10 @@ impl<'a> Timeline<'a> {
             }
         }
         let history = self.history;
-        let shift = self.shift;
-        let app = self.app;
-        let x_at = |i: usize| {
-            (app.performance
-                .fraction(&app.snapshot.detail, history[i].at)
-                + shift)
-                .min(1.)
-        };
+        let axis = series.axis(self.seconds, self.interval);
+        let end = self.app.snapshot.detail.current.at;
+        let progress = self.progress;
+        let x_at = |i: usize| axis.x(end.saturating_sub(history[i].at), progress);
         // Limit interpolation to adjacent refreshes. A pause should leave
         // blank space on a true time axis, even across a manual refresh.
         let position = |i: usize, v: f64| {
@@ -128,8 +125,9 @@ impl<'a> Timeline<'a> {
                 (2. + (v / series.max).clamp(0., 1.) * f64::from(height)) / f64::from(area.height),
             )
         };
-        self.trace(brush, area, color, series);
-        if let Some((i, &Some(value))) = series.samples.iter().enumerate().next_back()
+        self.trace(brush, area, color, series, axis);
+        if axis.span > 0.
+            && let Some((i, &Some(value))) = series.samples.iter().enumerate().next_back()
             && (i == 0
                 || series.samples[i - 1].is_none()
                 || history[i]
@@ -154,8 +152,8 @@ impl<'a> Timeline<'a> {
             };
             brush.caption(label, SMALL, area, ink(self.viewport, area, theme.text2));
         }
-        if let Some(i) = self.cursor {
-            let x = area.x + (x_at(i) * f64::from(area.width)).round() as i32;
+        if let Some(i) = self.cursor.filter(|&i| x_at(i) >= 0.) {
+            let x = area.x + (x_at(i) * f64::from(area.width - 1)).round() as i32;
             brush.frame(
                 Rect::new(x, area.y, 1, area.height),
                 0,
@@ -168,7 +166,7 @@ impl<'a> Timeline<'a> {
             }
         }
         if main {
-            self.time_labels(brush, area, true);
+            self.time_labels(brush, area, true, axis.span);
         }
     }
 }
@@ -287,3 +285,6 @@ pub(super) fn paint(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod startup;

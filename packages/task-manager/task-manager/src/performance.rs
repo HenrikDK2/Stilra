@@ -109,10 +109,6 @@ impl Performance {
         }
     }
 
-    pub fn fraction(&self, detail: &Detail, at: Duration) -> f64 {
-        1. - detail.current.at.saturating_sub(at).as_secs_f64() / self.seconds() as f64
-    }
-
     fn step_sample(&mut self, detail: &Detail, previous: bool) {
         let history = self.history(detail);
         let Some(last) = history.len().checked_sub(1) else {
@@ -208,8 +204,15 @@ impl App {
         let detail = &self.snapshot.detail;
         let view = &mut self.performance;
         self.performance.inspected = self.pointer.and_then(|(x, y)| {
-            let fraction = charts.locate(x, y)?;
-            let target = Duration::from_secs_f64((1. - fraction) * view.seconds() as f64);
+            let (index, fraction) = charts.locate(x, y)?;
+            let data = view.dashboard.as_ref()?;
+            let series = std::iter::once(&data.main)
+                .chain(&data.graphs)
+                .chain(&data.extra)
+                .chain(&data.sensors)
+                .nth(index)?;
+            let span = series.axis(view.seconds(), 0.).span;
+            let target = Duration::from_secs_f64((1. - fraction) * span);
             let point = view
                 .history(detail)
                 .iter()

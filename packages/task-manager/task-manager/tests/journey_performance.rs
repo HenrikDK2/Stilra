@@ -97,17 +97,27 @@ fn resources(journey: &mut Journey, [x, y, w, _]: Rect) -> Frame {
                 && frame::max_difference(&previous, f, graph) > 80
         });
         journey.shot(resource);
+        if resource == "memory" {
+            // Short history spans the chart even on initial load.
+            for left in [x + 36, x + w - 136] {
+                assert!(
+                    previous
+                        .pixels([left, y + 344, 24, 196])
+                        .any(|(_, _, [r, g, b])| b > 150 && b.saturating_sub(g) > 35 && b > r)
+                );
+            }
+        }
     }
 
-    // The leftmost time label changes with the selected window.
-    let axis = [x + 24, y + 532, 112, 52];
+    // Only the preset selection changes when paused with a short history.
+    let axis = [x + w - 216, y + 214, 192, 36];
     click(journey, (x + w - 120, y + 232), BUTTON_LEFT);
-    let five = journey.until_frame("five minute time axis", |f| {
+    let five = journey.until_frame("five minute preset", |f| {
         frame::max_difference(&previous, f, axis) > 65
     });
     journey.key("Tab");
     journey.key("Return");
-    journey.until_frame("fifteen minute time axis", |f| {
+    journey.until_frame("fifteen minute preset", |f| {
         frame::max_difference(&five, f, axis) > 65
     })
 }
