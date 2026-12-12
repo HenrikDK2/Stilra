@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod actions;
+mod columns;
 mod input;
 mod layout;
 mod metrics;
@@ -52,6 +53,7 @@ enum Hit {
     Details,
     End,
     Column(usize),
+    Divider(usize),
     Row(usize),
     Reset,
     Item(usize),
@@ -69,6 +71,7 @@ enum Request {
 
 struct App {
     layout: Layout,
+    columns: columns::Columns,
     icons: Icons,
     snapshot: Snapshot,
     visible: Vec<usize>,
@@ -104,6 +107,7 @@ impl App {
         let layout = Layout::new(size);
         Self {
             layout,
+            columns: columns::Columns::default(),
             icons: Icons::new(DEFAULT_THEME),
             snapshot: Snapshot::default(),
             visible: Vec::new(),
@@ -137,7 +141,9 @@ impl App {
 
     fn resize(&mut self, size: Size) {
         let first = self.scroll.first();
+        self.cancel_press();
         self.layout = Layout::new(size);
+        self.restore_columns();
         self.scroll = ScrollWindow::new(
             self.layout.row_h,
             self.layout.capacity(),
@@ -146,13 +152,14 @@ impl App {
         self.scroll.set_animate(ScrollFeed::session_animates());
         self.scroll.jump_to_row(first);
         self.layout.scroll_px = self.scroll.offset();
-        self.pressed = Hit::None;
         if self.menu.is_some() {
             self.dismiss();
         }
         if let Some(dialog) = self.dialog.as_mut() {
             dialog.place(self.layout.bounds);
         }
+        self.repair_focus();
+        self.track_pointer();
     }
 
     fn notify(&mut self, message: String) {

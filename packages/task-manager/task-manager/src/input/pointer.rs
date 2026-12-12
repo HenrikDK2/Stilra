@@ -18,6 +18,9 @@ impl App {
             Hit::Item(_) => {
                 if let Some(menu) = &mut self.menu {
                     menu.levels = None;
+                    if matches!(self.focus, Hit::Level(_)) {
+                        self.focus = Hit::Item(2);
+                    }
                 }
             }
             _ => {}
@@ -31,6 +34,23 @@ impl App {
         if let Some((x, y)) = event.position() {
             self.pointer = Some((x.floor() as i32, y.floor() as i32));
             self.track_pointer();
+        }
+        if let Hit::Divider(right) = self.pressed {
+            match event {
+                PointerEvent::Move { x, .. } => self.move_divider(right, x as i32, false),
+                PointerEvent::Button {
+                    button: wl::BUTTON_LEFT,
+                    pressed: false,
+                    x,
+                    ..
+                } => self.move_divider(right, x as i32, true),
+                PointerEvent::Leave => {
+                    self.pointer = None;
+                    self.cancel_press();
+                }
+                _ => {}
+            }
+            return;
         }
         if self.query.pointer_dragging() || self.hover == Hit::Search {
             text_field::pointer(&mut self.query, text, event);
@@ -88,7 +108,9 @@ impl App {
         }
         if pressed {
             self.pressed = if self.enabled(hit) { hit } else { Hit::None };
-            if hit == Hit::Search {
+            if matches!(hit, Hit::Divider(_)) {
+                self.begin_resize(x);
+            } else if hit == Hit::Search {
                 self.focus = hit;
                 self.query.restart_caret(monotonic_ns());
             }

@@ -1,3 +1,4 @@
+mod navigation;
 mod pointer;
 use crate::{App, Hit, Request};
 use stilra_app::{
@@ -64,9 +65,8 @@ impl App {
         if self.focus == Hit::Search {
             self.query.restart_caret(monotonic_ns());
         }
-        if let Hit::Row(index) = self.focus {
-            self.cursor = Some(self.row(index).key);
-            self.reveal(index);
+        if let Hit::Row(_) = self.focus {
+            self.return_to_table();
         }
     }
 
@@ -83,9 +83,18 @@ impl App {
         match sym {
             key::ESC => self.dismiss(),
             key::ENTER | 32 => self.activate(self.focus),
+            key::LEFT | key::RIGHT if self.dialog.as_ref().is_some_and(|d| d.destructive()) => {
+                self.focus = if sym == key::LEFT {
+                    Hit::Cancel
+                } else {
+                    Hit::Confirm
+                };
+            }
             key::LEFT | key::RIGHT if self.dialog.is_some() => self.next_detail(sym == key::LEFT),
             key::RIGHT if self.focus == Hit::Item(2) => self.levels(true),
-            key::DELETE if self.menu.is_some() => self.activate(Hit::End),
+            key::DELETE if self.menu.is_some() => {
+                self.activate(if mods.shift() { Hit::Item(6) } else { Hit::End })
+            }
             99 if mods.ctrl() && self.menu.is_some() => self.activate(Hit::Item(1)),
             key::TAB | key::UP | key::DOWN | key::HOME | key::END => {
                 let mut items: Vec<Hit> = if self.dialog.is_some() {
@@ -111,52 +120,20 @@ impl App {
         }
     }
 
-    fn list_key(&mut self, sym: u32, mods: KeyMods) {
-        let Some(last) = self.visible.len().checked_sub(1) else {
-            return;
-        };
-        let index = self.current().unwrap_or(self.scroll.first());
-        let page = self.layout.capacity();
-        let target = match sym {
-            key::DOWN if self.current().is_some() => (index + 1).min(last),
-            key::DOWN => index,
-            key::UP => index.saturating_sub(1),
-            key::HOME => 0,
-            key::END => last,
-            key::PAGE_UP => index.saturating_sub(page),
-            key::PAGE_DOWN => (index + page).min(last),
-            0xff67 | 0xffc7 if sym == 0xff67 || mods.shift() => {
-                self.open_menu(
-                    index,
-                    self.layout.bounds.width / 4,
-                    self.layout.row(index).center().1,
-                );
-                return;
-            }
-            key::DELETE if self.count() == 0 => return,
-            key::ENTER | key::DELETE | 32 => {
-                if (sym == key::ENTER && !self.selected(index)) || sym == 32 {
-                    self.select(index, mods);
-                }
-                if sym == key::ENTER {
-                    self.activate(Hit::Details);
-                }
-                if sym == key::DELETE {
-                    self.activate(if mods.shift() { Hit::Item(6) } else { Hit::End });
-                }
-                return;
-            }
-            _ => return,
-        };
-        self.select(target, if mods.shift() { mods } else { KeyMods::NONE });
-        self.reveal(target);
-    }
-
     pub fn key_event(&mut self, event: KeyEvent) {
         let (mods, sym) = Binding::event(event).parts();
+        if self.pressed != Hit::None {
+            if sym == key::ESC {
+                self.cancel_press();
+            }
+            return;
+        }
         if event.repeated
             && self.focus != Hit::Search
-            && !matches!(sym, key::UP | key::DOWN | key::PAGE_DOWN | key::PAGE_UP)
+            && !matches!(
+                sym,
+                key::LEFT | key::RIGHT | key::UP | key::DOWN | key::PAGE_DOWN | key::PAGE_UP
+            )
         {
             return;
         }
@@ -178,7 +155,11 @@ impl App {
                 return;
             }
         }
+        if mods.alt() || mods.logo() || self.navigate_group(sym, mods) {
+            return;
+        }
         match (mods, sym) {
+            (key::CTRL, 48) => self.reset_columns(),
             (key::CTRL, 102) => {
                 self.focus = Hit::Search;
                 self.query.select_all();
@@ -189,11 +170,13 @@ impl App {
             (key::CTRL, 119 | 113) => self.request = Some(Request::Close),
             (_, key::TAB) => self.tab(mods.shift()),
             (_, key::ESC) if !self.query.is_empty() => self.activate(Hit::Clear),
+            (_, key::ESC) if self.focus == Hit::Search => self.return_to_table(),
             (_, key::ESC) => {
                 self.selection.clear();
-                self.focus = Hit::None;
-                self.cursor = None;
-                self.anchor = None;
+                self.anchor = self.cursor;
+                if !matches!(self.focus, Hit::Row(_)) {
+                    self.return_to_table();
+                }
             }
             (_, key::ENTER | 32) if !matches!(self.focus, Hit::None | Hit::Row(_)) => {
                 self.activate(self.focus)

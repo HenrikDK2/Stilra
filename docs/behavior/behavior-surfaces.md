@@ -49,3 +49,5 @@ notifications {
 # Task Manager
 - CPU percentages use total machine capacity. Memory shows resident bytes. Disk rates combine reads and writes. Network traffic is system-wide. Per-process network usage is unavailable.
 - Ctrl-click toggles individual processes. Shift-click selects a range. Suspend, resume, end and priority changes apply only to your own processes. Linux permissions can prevent raising priority.
+- Drag header dividers to resize columns. With a header focused, use Left/Right to move, Enter to sort and Ctrl+Left/Right to resize. Double-click a divider or press Ctrl+0 to reset widths.
+- Ctrl+F focuses search. Escape clears the query, then returns to the table. Use arrows, Home/End or Page Up/Down to navigate. Shift extends a range, Ctrl moves without changing selection and Ctrl+Space toggles the focused row. Enter opens details and Shift+F10 opens the process menu.

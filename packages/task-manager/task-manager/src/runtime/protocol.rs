@@ -4,7 +4,10 @@ use std::io;
 use stilra_app::{
     Size,
     text_field::{Clipboard, ClipboardClient, Paste},
-    ui::{Widgets, interact::PointerHit},
+    ui::{
+        Widgets,
+        interact::{PointerHit, ResizeCursor},
+    },
     wl::{
         self, Configure, KeyEvent, KeyMods, PointerEvent, Scale, ScaleHandler, Seat, SeatHandler,
         SurfaceDamage, XdgHandler,
@@ -175,24 +178,17 @@ impl SeatHandler for Client {
         self.app.pointer_event(event, &mut self.text);
         if matches!(event, PointerEvent::Move { .. })
             && hover == self.app.hover
+            && !matches!(self.app.pressed, Hit::Divider(_))
             && !self.app.query.pointer_dragging()
         {
             return;
         }
-        let hit = match self.app.hover {
-            Hit::Search => PointerHit::Text,
-            hit if self.app.enabled(hit) => PointerHit::Action(hit),
-            _ => PointerHit::None,
-        };
-        self.seat.set_pointer_cursor(
-            self.cursor.as_ref(),
-            &self.shell.queue,
-            stilra_app::pointer::shape(hit),
-        );
+        self.update_cursor();
         self.handle();
     }
     fn key_event(&mut self, _: (), event: KeyEvent) {
         if self.app.focus == Hit::Search
+            && !matches!(self.app.pressed, Hit::Divider(_))
             && let Some(clipboard) = &mut self.clipboard
             && clipboard.key(
                 &self.shell.queue,
@@ -207,6 +203,7 @@ impl SeatHandler for Client {
             return;
         }
         self.app.key_event(event);
+        self.update_cursor();
         self.handle();
     }
     fn modifiers_changed(&mut self, _: (), mods: KeyMods) {
@@ -214,10 +211,27 @@ impl SeatHandler for Client {
     }
     fn keyboard_leave(&mut self, _: ()) {
         self.app.mods = KeyMods::NONE;
-        self.app.pressed = Hit::None;
+        self.app.cancel_press();
         if self.app.menu.is_some() {
             self.app.dismiss();
         }
+        self.update_cursor();
         self.dirty = true;
+    }
+}
+
+impl Client {
+    fn update_cursor(&mut self) {
+        let hit = match self.app.hover {
+            Hit::Divider(_) => PointerHit::Resize(ResizeCursor::Horizontal),
+            Hit::Search => PointerHit::Text,
+            hit if self.app.enabled(hit) => PointerHit::Action(hit),
+            _ => PointerHit::None,
+        };
+        self.seat.set_pointer_cursor(
+            self.cursor.as_ref(),
+            &self.shell.queue,
+            stilra_app::pointer::shape(hit),
+        );
     }
 }

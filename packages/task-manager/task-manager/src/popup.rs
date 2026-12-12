@@ -28,6 +28,10 @@ pub(crate) struct Dialog {
 }
 
 impl Dialog {
+    pub fn destructive(&self) -> bool {
+        self.change.is_some()
+    }
+
     fn new(title: String, lines: Vec<(String, String)>, action: Option<&'static str>) -> Self {
         Self {
             bounds: Rect::default(),

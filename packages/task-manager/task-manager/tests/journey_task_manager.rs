@@ -9,7 +9,8 @@ use stilra_journey::{
 const TASK_MANAGER: Meta = Meta {
     name: "task_manager_priority",
     risk: "Filtering hides matching processes, right-click loses a multi-selection, or the \
-           priority submenu fails to expose all five levels or closes while crossing the gap",
+           priority submenu closes while crossing the gap, or keyboard and pointer input \
+           cannot select rows and resize columns",
     doc: "docs/behavior/behavior-surfaces.md#task-manager",
     paths: &["packages/task-manager/task-manager"],
     clock: Clock::Virtual,
@@ -41,6 +42,52 @@ fn label(frame: &Frame, area: Rect) -> bool {
         > 12
 }
 
+/// Use the visible PID column as a reference. Both short worker names
+/// finish before this strip even when the name column is narrowed.
+fn resize_columns(journey: &mut Journey, [x, y, w, _]: Rect) {
+    let pid = |frame: &Frame| {
+        frame
+            .pixels([x + 200, y + 312, w / 3 - 200, 20])
+            .filter(|(_, _, [r, g, _])| *r > 145 && *g > 145)
+            .map(|(x, _, _)| x)
+            .min()
+    };
+    let original = pid(&journey.frame()).expect("first worker PID");
+    journey.key("Shift+Tab");
+    journey.key("Home");
+    journey.key("Ctrl+Left");
+    journey.key("Ctrl+Left");
+    journey.until_frame("keyboard narrows the name column", |frame| {
+        pid(frame).is_some_and(|x| x < original - 8)
+    });
+    journey.key("Ctrl+0");
+    journey.until_frame("reset keyboard resize", |frame| {
+        pid(frame) == Some(original)
+    });
+
+    let divider = x + 24 + ((w - 48) * 28 + 50) / 100 - 12;
+    let drag = |x| Input::PointerTo {
+        x: f64::from(x),
+        y: f64::from(y + 282),
+    };
+    journey.input(drag(divider));
+    journey.frames(2);
+    journey.input(Input::Button {
+        code: BUTTON_LEFT,
+        down: true,
+    });
+    journey.input(drag(divider - 50));
+    journey.input(Input::Button {
+        code: BUTTON_LEFT,
+        down: false,
+    });
+    journey.until_frame("drag moves the PID column with its divider", |frame| {
+        pid(frame).is_some_and(|x| x.abs_diff(original - 50) <= 2)
+    });
+    journey.key("Ctrl+0");
+    journey.until_frame("reset dragged column", |frame| pid(frame) == Some(original));
+}
+
 #[test]
 fn task_manager_priority() {
     stilra_journey::run(&TASK_MANAGER, Options::default(), |journey| {
@@ -51,7 +98,8 @@ fn task_manager_priority() {
                 .iter()
                 .any(|w| w.app_id.as_deref() == Some(APP_ID) && w.content.is_some())
         });
-        let [x, y, _, _] = journey.window(APP_ID).content.expect("window content");
+        let content = journey.window(APP_ID).content.expect("window content");
+        let [x, y, _, _] = content;
         let name = |row| [x + 60, y + 310 + row * 44, 170, 24];
         journey.until_frame("live process names", |f| label(f, name(2)));
         // A CPU percentage needs a second sample. The initial dash is shorter.
@@ -123,6 +171,21 @@ fn task_manager_priority() {
         journey.until_frame("return to the selected processes", |f| {
             !label(f, priority_area) && selected(f, 0) && selected(f, 1)
         });
+        journey.key("Ctrl+Down");
+        journey.key("Ctrl+space");
+        let toggled = journey.until_frame("toggle the second selection", |f| {
+            // Ignore the inset keyboard focus ring on the now unselected row.
+            frame::max_difference(f, &filtered, [x, y + 360, 1, 12]) < 80
+        });
+        assert!(
+            selected(&toggled, 0),
+            "moving the cursor preserves the first selection"
+        );
+        journey.key("Ctrl+space");
+        journey.until_frame("restore the second selection", |f| {
+            selected(f, 0) && selected(f, 1)
+        });
+        resize_columns(journey, content);
         assert!(
             journey.app(app).exited().is_none(),
             "Task Manager stays open"

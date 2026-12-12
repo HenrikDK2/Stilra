@@ -135,6 +135,7 @@ impl App {
     }
 
     pub fn rebuild(&mut self, reset: bool) {
+        let follow = matches!(self.focus,Hit::Row(i) if self.scroll.visible().contains(&i));
         let needle = self.query.value().trim().to_lowercase();
         self.visible.clear();
         let mut retained = BTreeSet::new();
@@ -162,6 +163,13 @@ impl App {
         if self.current().is_none() {
             self.cursor = self.selection.first().copied();
         }
+        if !self
+            .visible
+            .iter()
+            .any(|&i| Some(self.snapshot.processes[i].key) == self.anchor)
+        {
+            self.anchor = self.cursor;
+        }
         if let Hit::Row(_) = self.focus {
             self.focus = self.current().map_or(Hit::None, Hit::Row);
         }
@@ -170,6 +178,9 @@ impl App {
             self.scroll.jump_to_row(0);
         }
         self.layout.scroll_px = self.scroll.offset();
+        if follow || !matches!(self.focus, Hit::Row(_)) {
+            self.repair_focus();
+        }
         self.track_pointer();
     }
 
@@ -228,6 +239,7 @@ impl App {
         self.cursor = Some(self.row(index).key);
         self.anchor = self.cursor;
         self.focus = Hit::Row(index);
+        self.reveal(index);
     }
 
     pub fn reveal(&mut self, index: usize) {

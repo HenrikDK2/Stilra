@@ -118,7 +118,7 @@ fn menu_row(brush: &mut Brush, app: &App, area: Rect, hit: Hit, active: bool) ->
 fn panel(brush: &mut Brush, app: &App, dialog: &Dialog) {
     let theme = brush.theme;
     let area = dialog.bounds;
-    let destructive = !matches!(dialog.action, None | Some("Next"));
+    let destructive = dialog.destructive();
     brush.shadowed_popover(area, 16, 12);
     brush.frame(area.inset(1), 15, theme.card, None);
     let content = inset(area, 24, 24);

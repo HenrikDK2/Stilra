@@ -47,12 +47,27 @@ fn headers(brush: &mut Brush, app: &App, layout: &Layout) {
         height: 1,
         ..area
     });
+    let headings = layout.headings();
+    let mut dividers = layout.dividers();
     for (index, column) in layout.columns.into_iter().enumerate() {
         if column.is_empty() {
             continue;
         }
         let status = state(app, Hit::Column(index));
-        let button = Button::flat_tile(column.inset(2)).radius(4);
+        let heading = headings[index];
+        // Replace the two divider strokes with the ring. Include the
+        // right-hand pixel because rectangles have an exclusive end.
+        let mut tile = heading.inset(2);
+        if status.focus {
+            tile.x = heading.x;
+            tile.width = heading.width + 1;
+            for x in &mut dividers {
+                if *x == Some(heading.x) || *x == Some(heading.right()) {
+                    *x = None;
+                }
+            }
+        }
+        let button = Button::flat_tile(tile).radius(4);
         button.paint(brush, status);
         let numeric = index >= 3;
         let sorted = app.sort == index;
@@ -90,16 +105,11 @@ fn headers(brush: &mut Brush, app: &App, layout: &Layout) {
             brush.label_left(title, SMALL, column, ink);
         }
     }
-    let dividers = layout
-        .columns
-        .into_iter()
-        .enumerate()
-        .skip(1)
-        .map(|(i, column)| {
-            let pad = if layout.bounds.width >= 960 { 12 } else { 6 };
-            (!column.is_empty()).then_some(column.x + if i < 3 { -pad } else { pad })
-        });
-    column_dividers(brush, area, dividers, None);
+    let active = match (app.pressed, app.hover) {
+        (Hit::Divider(i), _) | (_, Hit::Divider(i)) => Some(i),
+        _ => None,
+    };
+    column_dividers(brush, area, dividers, active);
 }
 
 fn empty(brush: &mut Brush, app: &App, layout: &Layout) {
@@ -147,7 +157,7 @@ fn highlight(brush: &mut Brush, app: &App, row: Rect, index: usize) {
             None,
         );
     }
-    if status.focus && app.menu.is_none() && app.dialog.is_none() && !status.hover {
+    if status.focus && app.menu.is_none() && app.dialog.is_none() {
         brush.item_focus(row.inset(1), app.layout.list);
     }
     let rule = Rect {
@@ -232,3 +242,6 @@ fn values(brush: &mut Brush, process: &Process, cells: [Rect; 8], width: i32) {
         brush.label_right(LEVELS[priority], style, cells[7], ink);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -129,7 +129,7 @@ impl Layout {
         )
         .chain([(Hit::Details, self.details), (Hit::End, self.end)])
         .chain(
-            self.columns
+            self.headings()
                 .into_iter()
                 .enumerate()
                 .map(|(i, r)| (Hit::Column(i), r)),
@@ -165,6 +165,14 @@ impl App {
                 .map_or(Hit::None, Hit::Item);
         }
         let l = &self.layout;
+        if contains(&l.header)
+            && let Some(i) = l
+                .dividers()
+                .into_iter()
+                .position(|center| center.is_some_and(|cx| x.abs_diff(cx) <= 6))
+        {
+            return Hit::Divider(i);
+        }
         if contains(&l.list) {
             if self.visible.is_empty() && contains(&l.reset) && self.enabled(Hit::Reset) {
                 return Hit::Reset;
