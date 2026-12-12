@@ -26,7 +26,7 @@ use crate::{
     gvfs::{self, GvfsAction, GvfsDevice},
     listing::{self, Metadata},
     places::{self, Place},
-    statvfs, thumb,
+    thumb,
 };
 
 pub type BookmarkResult = io::Result<Option<(usize, Bookmark)>>;
