@@ -169,28 +169,38 @@ impl Message {
 
     /// Encode the wire bytes. Send the attached descriptors via SCM_RIGHTS.
     pub fn encode(&self) -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        self.encode_into(&mut out, false)?;
+        Ok(out)
+    }
+
+    pub(crate) fn encode_into(&self, out: &mut Vec<u8>, sensitive: bool) -> Result<()> {
         self.validate()?;
 
-        let mut out = vec![LITTLE_ENDIAN, self.kind as u8, self.flags, PROTOCOL_VERSION];
+        out.extend([LITTLE_ENDIAN, self.kind as u8, self.flags, PROTOCOL_VERSION]);
         out.extend([0; 4]);
         out.extend(self.serial.to_le_bytes());
         out.extend([0; 4]);
 
-        self.put_header_fields(&mut out)?;
+        self.put_header_fields(out)?;
         let fields_length = out.len() - FIXED_HEADER_SIZE;
 
         if fields_length > MAX_ARRAY_SIZE {
             return Err(invalid());
         }
 
-        write_u32(&mut out, FIELDS_LENGTH_OFFSET, fields_length);
+        write_u32(out, FIELDS_LENGTH_OFFSET, fields_length);
 
-        pad(&mut out, HEADER_ALIGNMENT);
+        pad(out, HEADER_ALIGNMENT);
         let body_start = out.len();
+        if sensitive {
+            out.try_reserve(self.body.iter().map(crate::sensitive::capacity).sum())
+                .map_err(|_| invalid())?;
+        }
 
         for value in &self.body {
             validate_fd_indices(value, self.fds.len())?;
-            put(&mut out, value, 0)?
+            put(out, value, 0)?
         }
 
         if out.len() > MAX_MESSAGE_SIZE {
@@ -198,9 +208,9 @@ impl Message {
         }
 
         let body_size = out.len() - body_start;
-        write_u32(&mut out, BODY_LENGTH_OFFSET, body_size);
+        write_u32(out, BODY_LENGTH_OFFSET, body_size);
 
-        Ok(out)
+        Ok(())
     }
 
     /// Decode exactly one complete message in either byte order.

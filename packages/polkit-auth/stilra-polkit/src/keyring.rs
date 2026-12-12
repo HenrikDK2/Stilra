@@ -4,6 +4,7 @@
 
 mod caller;
 mod exchange;
+pub(crate) use exchange::network_exchange;
 mod lifetime;
 mod service;
 

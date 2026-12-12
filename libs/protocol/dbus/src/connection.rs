@@ -1,19 +1,21 @@
+mod output;
 use crate::{
-    Message, Value, address, invalid,
+    Message, address, invalid,
     message::{FIXED_HEADER_SIZE, frame},
 };
+use output::Outgoing;
 
 use std::{
     collections::VecDeque,
-    io::{self, Read, Result, Write},
+    io::{self, Read, Result},
     os::{
         fd::{AsFd, BorrowedFd, OwnedFd},
         unix::{fs::MetadataExt, net::UnixStream},
     },
-    sync::Arc,
 };
 
-use stilra_sys::ancillary;
+use crate::sensitive;
+use stilra_sys::{ancillary, secret::erase};
 
 const SESSION_BUS_VARIABLE: &str = "DBUS_SESSION_BUS_ADDRESS";
 const SYSTEM_BUS_VARIABLE: &str = "DBUS_SYSTEM_BUS_ADDRESS";
@@ -52,20 +54,6 @@ enum Authentication {
     Complete,
 }
 
-struct Outgoing {
-    bytes: Vec<u8>,
-    fds: Vec<Arc<OwnedFd>>,
-}
-
-impl From<Vec<u8>> for Outgoing {
-    fn from(bytes: Vec<u8>) -> Self {
-        Self {
-            bytes,
-            fds: Vec::new(),
-        }
-    }
-}
-
 /// Socket connect is synchronous. Authentication and Hello advance on readiness.
 /// Match the Hello reply (serial 1) to obtain the unique bus name.
 pub struct Connection {
@@ -75,6 +63,7 @@ pub struct Connection {
     input: Vec<u8>,
     /// Encoded messages waiting to be written, oldest first.
     output: VecDeque<Outgoing>,
+    sensitive: bool,
     negotiate_fds: bool,
     fd_enabled: bool,
     input_fds: Vec<OwnedFd>,
@@ -84,6 +73,14 @@ pub struct Connection {
     next_serial: u32,
 }
 
+impl Drop for Connection {
+    fn drop(&mut self) {
+        if self.sensitive {
+            erase(&mut self.input);
+        }
+    }
+}
+
 impl AsFd for Connection {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.socket.as_fd()
@@ -91,6 +88,12 @@ impl AsFd for Connection {
 }
 
 impl Connection {
+    /// Erase inbound wire storage, outbound bodies and queued frames. Enable
+    /// before sending credentials. Call [Message::erase_body] on decoded replies.
+    pub fn protect_credentials(&mut self) {
+        self.sensitive = true;
+    }
+
     pub fn session() -> Result<Self> {
         Self::connect(&session_address()?)
     }
@@ -145,6 +148,7 @@ impl Connection {
             authentication: Authentication::Writing,
             input: Vec::new(),
             output: VecDeque::from([auth_request.into()]),
+            sensitive: false,
             negotiate_fds,
             fd_enabled: false,
             input_fds: Vec::new(),
@@ -155,102 +159,6 @@ impl Connection {
         connection.send(Message::bus("Hello", vec![]))?;
 
         Ok(connection)
-    }
-
-    /// Assign the next serial, queue the message, and try to flush.
-    pub fn send(&mut self, mut message: Message) -> Result<u32> {
-        let serial = self.next_serial;
-        message.serial = serial;
-
-        if message.fds.len() > ancillary::MAX_FDS || !message.fds.is_empty() && !self.negotiate_fds
-        {
-            return Err(invalid());
-        }
-
-        self.output.push_back(Outgoing {
-            bytes: message.encode()?,
-            fds: message.fds,
-        });
-        self.next_serial = serial.wrapping_add(1).max(1);
-        self.flush()?;
-
-        Ok(serial)
-    }
-
-    pub fn request_name(&mut self, name: &str, flags: u32) -> Result<u32> {
-        self.send(Message::bus(
-            "RequestName",
-            vec![Value::String(name.into()), Value::U32(flags)],
-        ))
-    }
-
-    pub fn add_match(&mut self, rule: &str) -> Result<u32> {
-        self.send(Message::bus("AddMatch", vec![Value::String(rule.into())]))
-    }
-
-    pub fn remove_match(&mut self, rule: &str) -> Result<u32> {
-        self.send(Message::bus(
-            "RemoveMatch",
-            vec![Value::String(rule.into())],
-        ))
-    }
-
-    /// Output is pending and not blocked waiting for the SASL reply.
-    pub fn wants_write(&self) -> bool {
-        !self.output.is_empty()
-            && !matches!(
-                self.authentication,
-                Authentication::AwaitingReply | Authentication::AwaitingNegotiation
-            )
-    }
-
-    /// Call on writable readiness while wants_write() is true.
-    pub fn flush(&mut self) -> Result<()> {
-        while self.wants_write() {
-            let front = self.output.front().unwrap();
-
-            let bytes = &front.bytes[self.offset..];
-
-            let written = if front.fds.is_empty() || self.offset != 0 {
-                self.socket.write(bytes)
-            } else if self.fd_enabled {
-                let fds: Vec<_> = front.fds.iter().map(|fd| fd.as_fd()).collect();
-                ancillary::send(&self.socket, bytes, &fds)
-            } else {
-                return Err(io::Error::other("D-Bus Unix FD negotiation rejected"));
-            };
-
-            match written {
-                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-                Ok(written) => self.advance_output(written),
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(error),
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Record `written` bytes of the front buffer and drop it once complete.
-    fn advance_output(&mut self, written: usize) {
-        self.offset += written;
-
-        let front_length = self.output.front().map_or(0, |front| front.bytes.len());
-
-        if self.offset != front_length {
-            return;
-        }
-
-        self.output.pop_front();
-
-        self.authentication = match self.authentication {
-            Authentication::Writing => Authentication::AwaitingReply,
-            Authentication::WritingNegotiation => Authentication::AwaitingNegotiation,
-            state => state,
-        };
-
-        self.offset = 0
     }
 
     /// Parse buffered input: first the SASL reply, then complete messages.
@@ -277,7 +185,11 @@ impl Connection {
             consumed += message_size
         }
 
-        self.input.drain(..consumed);
+        if self.sensitive {
+            sensitive::discard(&mut self.input, consumed);
+        } else {
+            self.input.drain(..consumed);
+        }
 
         Ok(())
     }
@@ -348,6 +260,16 @@ impl Connection {
 
     fn read_messages(&mut self, packed_bytes: bool) -> Result<Vec<Message>> {
         let mut messages = Vec::new();
+        if let Err(error) = self.read_available(packed_bytes, &mut messages) {
+            if self.sensitive {
+                messages.iter_mut().for_each(Message::erase_body);
+            }
+            return Err(error);
+        }
+        Ok(messages)
+    }
+
+    fn read_available(&mut self, packed_bytes: bool, messages: &mut Vec<Message>) -> Result<()> {
         let mut chunk = [0; READ_CHUNK_SIZE];
 
         loop {
@@ -355,8 +277,13 @@ impl Connection {
                 Ok(0) if !messages.is_empty() && self.input.is_empty() => break,
                 Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
                 Ok(received) => {
-                    self.input.extend_from_slice(&chunk[..received]);
-                    self.consume(&mut messages, packed_bytes)?
+                    if self.sensitive {
+                        sensitive::append(&mut self.input, &chunk[..received]);
+                        erase(&mut chunk[..received]);
+                    } else {
+                        self.input.extend_from_slice(&chunk[..received]);
+                    }
+                    self.consume(messages, packed_bytes)?
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
@@ -364,7 +291,7 @@ impl Connection {
             }
         }
 
-        Ok(messages)
+        Ok(())
     }
 
     fn read_chunk(&mut self, chunk: &mut [u8]) -> Result<usize> {

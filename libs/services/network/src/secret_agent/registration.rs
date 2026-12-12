@@ -8,8 +8,8 @@ use std::io;
 use stilra_dbus::{Kind, Message, Value};
 
 impl SecretAgent {
-    pub(super) fn message(&mut self, mut call: Message) -> io::Result<()> {
-        if let Some(change) = self.watch.handle(&mut self.bus, &call)? {
+    pub(super) fn message(&mut self, call: &mut Message) -> io::Result<()> {
+        if let Some(change) = self.watch.handle(&mut self.bus, call)? {
             return self.register(change.owner);
         }
 
@@ -23,10 +23,7 @@ impl SecretAgent {
             }
         }
 
-        if self.identity_reply(&mut call)?
-            || self.restart_reply(&call)?
-            || self.vpn_cancel_reply(&mut call)?
-        {
+        if self.identity_reply(call)? || self.restart_reply(call)? || self.vpn_cancel_reply(call)? {
             return Ok(());
         }
 
@@ -105,7 +102,7 @@ impl SecretAgent {
             return Ok(());
         };
 
-        call.body.clear();
+        call.erase_body();
         let mut request = request;
 
         if let Request::Get(get) = &mut request
@@ -115,7 +112,7 @@ impl SecretAgent {
         }
 
         self.enqueue(Job {
-            calls: vec![call],
+            calls: vec![call.clone()],
             uuid,
             name,
             request,

@@ -8,7 +8,7 @@ name = "stilra-fakes"
 path = "src/main.rs"
 
 [dependencies]
-# owner 2026-12-09 exception, scripts/checks/check-deps.py: test fake only, never in product.
+# Test peers for gcr and Secret Service only (tools/dev/src/checks/deps.rs).
 aes = { version = "=0.8.4", default-features = false }
 cbc = { version = "=0.1.2", default-features = false, features = ["alloc", "block-padding"] }
 crypto-bigint = { version = "=0.7.12", default-features = false, features = ["alloc", "zeroize"] }

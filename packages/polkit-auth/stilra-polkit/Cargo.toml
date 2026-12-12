@@ -13,7 +13,7 @@ stilra-polkit-agent.workspace = true
 stilra-network = { workspace = true, features = ["secret-agent"] }
 stilra-sys.workspace = true
 stilra-os.workspace = true
-# owner 2026-12-09: K3 gcr secret-exchange only (see scripts/checks/check-deps.py)
+# Shared keyring exchange for gcr and Secret Service (tools/dev/src/checks/deps.rs).
 aes = { version = "=0.8.4", default-features = false }
 cbc = { version = "=0.1.2", default-features = false, features = ["alloc", "block-padding"] }
 crypto-bigint = { version = "=0.7.12", default-features = false, features = ["alloc", "zeroize"] }

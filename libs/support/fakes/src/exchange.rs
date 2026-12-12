@@ -15,7 +15,12 @@ use hkdf::Hkdf;
 use sha2::Sha256;
 use std::io::{self, Read};
 
-const BITS: u32 = 1536;
+const SERVICE_PRIME: &str = concat!(
+    "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74",
+    "020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F1437",
+    "4FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED",
+    "EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE65381FFFFFFFFFFFFFFFF",
+);
 const BYTES: usize = 192;
 const PRIME_HEX: &str = concat!(
     "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74",
@@ -82,6 +87,7 @@ fn trim(bytes: &[u8]) -> &[u8] {
 
 /// One side of the exchange. `receive` yields the plaintext secret of the peer's message.
 pub struct Exchange {
+    width: usize,
     private: BoxedUint,
     params: BoxedMontyParams,
     public: Vec<u8>,
@@ -98,24 +104,36 @@ impl Exchange {
     }
 
     /// A fixed private exponent, for known-answer tests. The top bit is cleared.
-    pub fn with_private(mut private: [u8; BYTES]) -> io::Result<Self> {
-        private[0] &= 0x7f;
-        let mut prime = [0u8; BYTES];
+    pub fn with_private(private: [u8; BYTES]) -> io::Result<Self> {
+        Self::group(private, PRIME_HEX)
+    }
 
-        for (at, pair) in PRIME_HEX.as_bytes().chunks(2).enumerate() {
+    pub fn session() -> io::Result<Self> {
+        let mut private = [0; 128];
+        std::fs::File::open("/dev/urandom")?.read_exact(&mut private)?;
+        Self::group(private, SERVICE_PRIME)
+    }
+
+    fn group<const N: usize>(mut private: [u8; N], hex: &str) -> io::Result<Self> {
+        let bits = (N * 8) as u32;
+        private[0] &= 0x7f;
+        let mut prime = [0u8; N];
+
+        for (at, pair) in hex.as_bytes().chunks(2).enumerate() {
             prime[at] = u8::from_str_radix(std::str::from_utf8(pair).unwrap_or("0"), 16)
                 .map_err(|_| invalid("prime"))?;
         }
 
         let modulus = Option::from(Odd::new(
-            BoxedUint::from_be_slice(&prime, BITS).map_err(|_| invalid("prime"))?,
+            BoxedUint::from_be_slice(&prime, bits).map_err(|_| invalid("prime"))?,
         ))
         .ok_or_else(|| invalid("prime"))?;
         let params = BoxedMontyParams::new(modulus);
-        let private = BoxedUint::from_be_slice(&private, BITS).map_err(|_| invalid("private"))?;
-        let public = Self::power(&params, 2, &private)?;
+        let private = BoxedUint::from_be_slice(&private, bits).map_err(|_| invalid("private"))?;
+        let public = Self::power::<N>(&params, 2, &private)?;
 
         Ok(Self {
+            width: N,
             private,
             public: trim(&public).to_vec(),
             params,
@@ -123,12 +141,16 @@ impl Exchange {
         })
     }
 
-    fn power(params: &BoxedMontyParams, base: u64, exponent: &BoxedUint) -> io::Result<Vec<u8>> {
-        let mut bytes = [0u8; BYTES];
-        bytes[BYTES - 8..].copy_from_slice(&base.to_be_bytes());
+    fn power<const N: usize>(
+        params: &BoxedMontyParams,
+        base: u64,
+        exponent: &BoxedUint,
+    ) -> io::Result<Vec<u8>> {
+        let mut bytes = [0u8; N];
+        bytes[N - 8..].copy_from_slice(&base.to_be_bytes());
 
         Ok(BoxedMontyForm::new(
-            BoxedUint::from_be_slice(&bytes, BITS).map_err(|_| invalid("base"))?,
+            BoxedUint::from_be_slice(&bytes, (N * 8) as u32).map_err(|_| invalid("base"))?,
             params,
         )
         .pow(exponent)
@@ -167,23 +189,25 @@ impl Exchange {
             return Ok(None);
         };
 
-        let key = self.key.ok_or_else(|| invalid("no key"))?;
         let iv: [u8; 16] = decode(field("iv").ok_or_else(|| invalid("no iv"))?)
             .and_then(|iv| iv.try_into().ok())
             .ok_or_else(|| invalid("iv"))?;
         let sealed = decode(secret).ok_or_else(|| invalid("secret"))?;
+        Ok(Some(self.open(iv, &sealed)?))
+    }
+
+    pub fn open(&self, iv: [u8; 16], sealed: &[u8]) -> io::Result<Vec<u8>> {
+        let key = self.key.ok_or_else(|| invalid("no key"))?;
         let plain = cbc::Decryptor::<Aes128>::new(&key.into(), &iv.into())
-            .decrypt_padded_vec_mut::<Pkcs7>(&sealed)
+            .decrypt_padded_vec_mut::<Pkcs7>(sealed)
             .map_err(|_| invalid("padding"))?;
 
-        Ok(Some(plain))
+        Ok(plain)
     }
 
     /// A message carrying `secret` encrypted to the peer, for tests that play the prompter.
     pub fn seal(&self, secret: &[u8], iv: [u8; 16]) -> io::Result<String> {
-        let key = self.key.ok_or_else(|| invalid("no key"))?;
-        let sealed = cbc::Encryptor::<Aes128>::new(&key.into(), &iv.into())
-            .encrypt_padded_vec_mut::<Pkcs7>(secret);
+        let sealed = self.seal_bytes(secret, iv)?;
 
         Ok(format!(
             "{}secret={}\niv={}\n",
@@ -193,17 +217,28 @@ impl Exchange {
         ))
     }
 
-    fn derive(&mut self, peer: &[u8]) -> io::Result<()> {
+    pub fn seal_bytes(&self, secret: &[u8], iv: [u8; 16]) -> io::Result<Vec<u8>> {
+        let key = self.key.ok_or_else(|| invalid("no key"))?;
+        Ok(cbc::Encryptor::<Aes128>::new(&key.into(), &iv.into())
+            .encrypt_padded_vec_mut::<Pkcs7>(secret))
+    }
+
+    pub fn public_key(&self) -> &[u8] {
+        &self.public
+    }
+
+    pub fn derive(&mut self, peer: &[u8]) -> io::Result<()> {
         let peer = trim(peer);
 
-        if peer.is_empty() || peer.len() > BYTES {
+        if peer.is_empty() || peer.len() > self.width {
             return Err(invalid("public size"));
         }
 
-        let mut bytes = [0u8; BYTES];
-        bytes[BYTES - peer.len()..].copy_from_slice(peer);
+        let mut bytes = vec![0u8; self.width];
+        bytes[self.width - peer.len()..].copy_from_slice(peer);
         let shared = BoxedMontyForm::new(
-            BoxedUint::from_be_slice(&bytes, BITS).map_err(|_| invalid("public"))?,
+            BoxedUint::from_be_slice(&bytes, (8 * self.width) as u32)
+                .map_err(|_| invalid("public"))?,
             &self.params,
         )
         .pow(&self.private)

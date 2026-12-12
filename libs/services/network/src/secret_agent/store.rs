@@ -1,6 +1,6 @@
 mod replies;
 
-use super::profile::{Secrets, dict_ss};
+use super::profile::{Secret, Secrets, dict_ss};
 use std::{
     collections::VecDeque,
     io,
@@ -21,9 +21,22 @@ const UUID: &str = "connection-uuid";
 const SETTING: &str = "setting-name";
 const KEY: &str = "setting-key";
 
+/// One Secret Service dh-ietf1024-sha256-aes128-cbc-pkcs7 session.
+/// The host supplies its keyring implementation, with a fresh key per transaction.
+pub trait Exchange {
+    fn public_key(&self) -> &[u8];
+    fn establish(&mut self, peer: &[u8]) -> io::Result<()>;
+    fn encrypt(&self, plain: &[u8]) -> io::Result<([u8; 16], Vec<u8>)>;
+    /// Decrypt in place and return the unpadded length. The caller erases
+    /// the entire buffer, including on invalid padding or invalid text.
+    fn decrypt(&self, iv: [u8; 16], bytes: &mut [u8]) -> io::Result<usize>;
+}
+
+pub type Factory = fn() -> io::Result<Box<dyn Exchange>>;
+
 pub(super) enum Operation {
     Read { setting: String, interactive: bool },
-    Save(VecDeque<(String, String, String)>),
+    Save(VecDeque<(String, String, Secret)>),
     Delete,
 }
 
@@ -52,13 +65,18 @@ pub(super) struct Store {
     pending: u32,
     step: Step,
     session: String,
+    exchange: Option<Box<dyn Exchange>>,
     items: VecDeque<String>,
     values: Secrets,
 }
 
 impl Store {
-    pub fn new(uuid: String, operation: Operation) -> io::Result<Self> {
+    pub fn new(uuid: String, operation: Operation, factory: Factory) -> io::Result<Self> {
+        let exchange = (!matches!(operation, Operation::Delete))
+            .then(factory)
+            .transpose()?;
         let mut bus = Connection::session()?;
+        bus.protect_credentials();
         let watch = NameWatch::name(&mut bus, SERVICE)?;
         let activation = bus.send(Message::bus(
             "StartServiceByName",
@@ -78,6 +96,7 @@ impl Store {
             pending: 0,
             step: Step::Find,
             session: String::new(),
+            exchange,
             items: VecDeque::new(),
             values: Secrets::new(),
         })
@@ -90,15 +109,17 @@ impl Store {
     pub fn ready(&mut self) -> io::Result<Option<Secrets>> {
         self.bus.flush()?;
 
-        for reply in self.bus.poll_read()? {
-            self.dispatch(&reply)?;
-
+        let mut replies = self.bus.poll_read_packed()?;
+        let result = replies.iter().try_for_each(|reply| {
             if matches!(self.step, Step::Done) {
-                return Ok(Some(std::mem::take(&mut self.values)));
+                Ok(())
+            } else {
+                self.dispatch(reply)
             }
-        }
-
-        Ok(None)
+        });
+        replies.iter_mut().for_each(Message::erase_body);
+        result?;
+        Ok(matches!(self.step, Step::Done).then(|| std::mem::take(&mut self.values)))
     }
 
     fn search(&mut self) -> io::Result<()> {
@@ -170,10 +191,15 @@ impl Store {
                             ]),
                         ),
                     ]);
+                    let (iv, encrypted) = self
+                        .exchange
+                        .as_ref()
+                        .ok_or_else(unavailable)?
+                        .encrypt(secret.as_bytes())?;
                     let secret = Value::Struct(vec![
                         Value::Path(self.session.clone()),
-                        Value::Array(Type::Basic('y'), vec![]),
-                        Value::Array(Type::Basic('y'), secret.bytes().map(Value::Byte).collect()),
+                        Value::Bytes(iv.to_vec()),
+                        Value::Bytes(encrypted),
                         Value::String("text/plain".into()),
                     ]);
                     return self.call(

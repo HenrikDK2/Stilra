@@ -20,14 +20,20 @@ impl Store {
                     return self.search();
                 }
 
+                let public = self
+                    .exchange
+                    .as_ref()
+                    .ok_or_else(unavailable)?
+                    .public_key()
+                    .to_vec();
                 return self.call(
                     Step::Open,
                     ROOT,
                     API,
                     "OpenSession",
                     vec![
-                        Value::String("plain".into()),
-                        Value::Variant(Box::new(Value::String(String::new()))),
+                        Value::String("dh-ietf1024-sha256-aes128-cbc-pkcs7".into()),
+                        Value::Variant(Box::new(Value::Bytes(public))),
                     ],
                 );
             }
@@ -74,7 +80,14 @@ impl Store {
 
     fn operation_reply(&mut self, body: &[Value]) -> io::Result<()> {
         match (&self.step, body) {
-            (Step::Open, [_, Value::Path(path)]) if path != "/" => {
+            (Step::Open, [Value::Variant(output), Value::Path(path)]) if path != "/" => {
+                let Value::Bytes(public) = output.as_ref() else {
+                    return Err(unavailable());
+                };
+                self.exchange
+                    .as_mut()
+                    .ok_or_else(unavailable)?
+                    .establish(public)?;
                 self.session.clone_from(path);
 
                 if matches!(self.operation, Operation::Save(_)) {
@@ -132,27 +145,32 @@ impl Store {
                 }
             }
             (Step::Read(key), [Value::Struct(secret)]) => {
-                if let [
+                let [
                     Value::Path(session),
-                    Value::Array(_, parameters),
-                    Value::Array(_, bytes),
-                    _,
+                    Value::Bytes(iv),
+                    Value::Bytes(sealed),
+                    Value::String(_),
                 ] = secret.as_slice()
-                    && *session == self.session
-                    && parameters.is_empty()
-                    && let Some(bytes) = bytes
-                        .iter()
-                        .map(|value| match value {
-                            Value::Byte(byte) => Some(*byte),
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>()
-                    && let Ok(secret) = String::from_utf8(bytes)
-                    && !secret.contains('\0')
+                else {
+                    return Err(unavailable());
+                };
+                if *session != self.session || sealed.is_empty() || !sealed.len().is_multiple_of(16)
                 {
-                    self.values.entry(key.clone()).or_insert(secret);
+                    return Err(unavailable());
                 }
-
+                let iv = iv.as_slice().try_into().map_err(|_| unavailable())?;
+                let exchange = self.exchange.as_ref().ok_or_else(unavailable)?;
+                let mut bytes = sealed.clone();
+                let result = exchange.decrypt(iv, &mut bytes).and_then(|length| {
+                    let text = bytes
+                        .get(..length)
+                        .and_then(|plain| std::str::from_utf8(plain).ok())
+                        .filter(|text| !text.contains('\0'))
+                        .ok_or_else(unavailable)?;
+                    Ok(super::Secret::from(text))
+                });
+                stilra_sys::secret::erase(&mut bytes);
+                self.values.entry(key.clone()).or_insert(result?);
                 self.next()
             }
             (Step::Write, [Value::Path(item), Value::Path(prompt)])

@@ -828,6 +828,9 @@ dependencies = [
 [[package]]
 name = "stilra-greetd"
 version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
 
 [[package]]
 name = "stilra-greeter"
@@ -971,6 +974,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-desktop",
+ "stilra-keyfile",
  "stilra-sys",
 ]
 

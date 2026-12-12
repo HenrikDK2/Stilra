@@ -4,6 +4,11 @@ use std::{collections::BTreeMap, fmt::Write};
 
 pub(super) fn quote(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len() + 2);
+    quote_into(&mut quoted, text);
+    quoted
+}
+
+pub(super) fn quote_into(quoted: &mut String, text: &str) {
     quoted.push('"');
 
     for character in text.chars() {
@@ -18,8 +23,6 @@ pub(super) fn quote(text: &str) -> String {
     }
 
     quoted.push('"');
-
-    quoted
 }
 
 pub(super) fn object(mut source: &str) -> Option<BTreeMap<String, String>> {

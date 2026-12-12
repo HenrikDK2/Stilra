@@ -24,7 +24,7 @@ const PEER: &str = concat!(
 #[test]
 fn matches_independent_implementation() {
     let private: [u8; BYTES] = std::array::from_fn(|index| (index + 1) as u8);
-    let mut exchange = Exchange::with_private(&private).unwrap();
+    let mut exchange = Exchange::group(&PRIME, &private).unwrap();
 
     exchange.receive(&message(&hex(PEER))).unwrap();
 
@@ -136,4 +136,43 @@ fn base64_round_trips_and_rejects_bad_padding() {
     assert!(base64::decode("TW=u").is_none());
     assert!(base64::decode("TWE=TWE=").is_none());
     assert!(base64::decode("TWE").is_none());
+}
+
+// OpenSSL BN_get_rfc2409_prime_1024, Python pow(2, 5047, p), then
+// cryptography HKDF-SHA256 and AES-CBC. Shared value starts with a zero
+// byte, which the Secret Service requires retaining before derivation.
+#[test]
+fn secret_service_vector_and_invalid_peers() {
+    use super::{KeyringExchange, SERVICE_PRIME};
+    let private: [u8; 128] = std::array::from_fn(|index| (index + 1) as u8);
+    let mut exchange = Exchange::group(&SERVICE_PRIME, &private).unwrap();
+    let mut below = SERVICE_PRIME;
+    below[127] -= 1;
+    for peer in [
+        &[][..],
+        &[0],
+        &[1],
+        &below,
+        &SERVICE_PRIME,
+        &[0xff; 128],
+        &[0; 129],
+    ] {
+        assert!(exchange.establish(peer).is_err());
+        assert!(exchange.key.is_none());
+    }
+    let peer = hex(concat!(
+        "778800cade016f265a046b0b755b5b9736d611b063a0b2599088f88c71e9bb15",
+        "e20302744cfa9c93814c20c74236318810cd15ea63d0360f5e54e011c835364e",
+        "dbb56c04968bc3ed671eced0e44ebe2a33bf6d91aa7e0ad421ce5c4dfcc1843e",
+        "63b85e5ee97966bc1516f5c447504603e27f3a375aaf48e2f482c962b86a2c85"
+    ));
+    exchange.establish(&peer).unwrap();
+    let iv = std::array::from_fn(|index| index as u8);
+    let mut sealed = hex("87c87535e62fa328f4780403283ea9e7");
+    let length = exchange.decrypt(iv, &mut sealed).unwrap();
+    assert_eq!(&sealed[..length], b"stored-secret");
+    let first = exchange.encrypt(b"stored-secret").unwrap();
+    let second = exchange.encrypt(b"stored-secret").unwrap();
+    assert_ne!(first.0, second.0);
+    assert_ne!(first.1, second.1);
 }

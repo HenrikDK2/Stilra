@@ -1,4 +1,6 @@
 mod fields;
+mod secret;
+pub(super) use secret::Secret;
 
 pub(super) use fields::{Field, Fields};
 
@@ -14,7 +16,7 @@ const AGENT_OWNED: u32 = 1;
 pub(super) const NOT_SAVED: u32 = 2;
 const NOT_REQUIRED: u32 = 4;
 
-pub(super) type Secrets = BTreeMap<String, String>;
+pub(super) type Secrets = BTreeMap<String, Secret>;
 type Properties<'a> = BTreeMap<&'a str, &'a Value>;
 
 pub(super) struct Profile<'a> {
@@ -201,7 +203,7 @@ impl<'a> Profile<'a> {
                 .and_then(|value| strings(value))
                 .unwrap_or_default()
                 .into_iter()
-                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .map(|(key, value)| (key.to_owned(), value.into()))
                 .collect()
         };
 
@@ -210,7 +212,7 @@ impl<'a> Profile<'a> {
         })
     }
 
-    pub fn saved(&self) -> Vec<(String, String, String)> {
+    pub fn saved(&self) -> Vec<(String, String, Secret)> {
         let mut saved = Vec::new();
 
         for (&setting, props) in &self.settings {
@@ -321,12 +323,19 @@ pub(super) fn dict_ss(entries: impl IntoIterator<Item = (String, String)>) -> Va
 
 pub(super) fn reply(setting: String, values: Secrets) -> Vec<Value> {
     let properties = if setting == VPN {
-        Value::dict_sv([("secrets".into(), dict_ss(values))])
+        Value::dict_sv([(
+            "secrets".into(),
+            dict_ss(
+                values
+                    .into_iter()
+                    .map(|(key, value)| (key, value.into_wire())),
+            ),
+        )])
     } else {
         Value::dict_sv(
             values
                 .into_iter()
-                .map(|(key, value)| (key, Value::String(value))),
+                .map(|(key, value)| (key, Value::String(value.into_wire()))),
         )
     };
     vec![dict(
@@ -335,3 +344,6 @@ pub(super) fn reply(setting: String, values: Secrets) -> Vec<Value> {
         [(Value::String(setting), properties)],
     )]
 }
+
+#[cfg(test)]
+mod tests;

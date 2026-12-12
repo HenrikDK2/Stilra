@@ -18,6 +18,7 @@ mod realtime;
 mod reconnecting_bus;
 mod reply_bus;
 mod reply_wait;
+mod sensitive;
 mod server;
 mod service;
 mod session_instance;

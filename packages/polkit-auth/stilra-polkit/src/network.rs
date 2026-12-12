@@ -307,7 +307,7 @@ pub fn run() -> io::Result<()> {
     stilra_sys::secret::disable_dumps()?;
     let signals = SignalWatch::shutdown_only()?;
 
-    let mut agent = match SecretAgent::connect() {
+    let mut agent = match SecretAgent::connect(crate::keyring::network_exchange) {
         Ok(agent) => agent,
         Err(error)
             if matches!(

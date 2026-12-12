@@ -17,8 +17,6 @@ Source references use revision `78433a0d`. Severity assumes the conditions in ea
 - [ ] **Medium** Apply credential process dump protections to the greeter and lock screen. With system crash dumps enabled, their memory can contain live passwords. Verify protection before input and throughout authentication. See `libs/platform/sys/src/secret.rs:137-149`, `packages/lock-screen/lock/src/main.rs:46` and `packages/greeter/stilra-greeter/src/main.rs:210`.
 - [ ] **Low** Retire the optional Polkit cookie argument mode. This mode exposes confidential challenge data to process argument readers. Verify cookies travel only through the helper pipe and unsupported helpers fail closed. See `libs/services/polkit/src/helper.rs:43-67`.
 - [ ] **Low** Verify the packaged ZIP helper. Files now pins bsdtar at build time in Nix and checks trusted system locations elsewhere. Isolated tests reject PATH, runtime overrides, missing and untrusted helpers. Run the existing AES-256 round-trip test in the Nix dev shell and verify the installed wrapper.
-- [ ] **Low** Erase temporary credential copies. Greeter serialization uses ordinary fills; the network agent keeps secrets in ordinary strings, potentially leaving memory residue. Verify sensitive buffers are securely cleared after success, cancellation and errors. See `libs/services/greetd/src/lib.rs:66-71,93-106`, `libs/services/network/src/secret_agent/profile.rs:17,213-245` and `libs/platform/sys/src/secret.rs:6-12`.
-- [ ] **Low** Protect network credentials during Secret Service transfers. Plain sessions expose passwords to authorized session-bus monitors. Verify encrypted exchange with supported providers and safe current-use behavior if protected storage is unavailable. See `libs/services/network/src/secret_agent/store/replies.rs:23-32` and `store.rs:173-182`.
 
 ### Security review of desktop apps and panel
 
@@ -52,6 +50,10 @@ Static review at `182e90f512ed4f6946365b85b1c6645882222213`. Verify each task wi
 - [x] Files caps archive listings at 100,000 members and 16 MiB of names. Isolated helpers stop before completing oversized listings and the same runner accepts a valid listing afterward.
 
 - [x] RAR extraction rechecks consent after either listing or extraction fails. Four private helper cases cover cancellation and approval for both fallback routes, with failed staging removed before prompting.
+
+- [x] Protect network credentials during Secret Service transfers. A private bus fixture verified encrypted reads and saves, malformed replies, downgrade refusal and current use without protected storage.
+
+- [x] Erase temporary credential copies in greetd requests, network jobs, OpenVPN helper responses and credential-bearing D-Bus queues. Isolated synthetic canaries covered successful handoff, cancellation, dropped queues and errors.
 
 - [x] Direct capture honors `remember=never` for new and existing saved grants. The isolated compositor policy test covers startup/reload configuration, explicit app rules and reenabling saved grants.
 

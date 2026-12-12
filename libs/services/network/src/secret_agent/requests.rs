@@ -35,7 +35,7 @@ impl SecretAgent {
     fn start_store(&mut self, operation: Operation) -> io::Result<()> {
         let uuid = self.active.as_ref().unwrap().uuid.clone();
 
-        match Store::new(uuid, operation) {
+        match Store::new(uuid, operation, self.exchange) {
             Ok(store) => {
                 self.store = Some(store);
                 self.timer.set(KEYRING_TIMEOUT_NS)?;
@@ -111,7 +111,7 @@ impl SecretAgent {
                     .zip(values.as_ref())
                     .and_then(|(key, values)| values.get(key))
                     .filter(|identity| !identity.is_empty() && get.identity.as_deref() == Some(""))
-                    .cloned();
+                    .map(|value| value.to_string());
 
                 if let Some(values) = values {
                     for (key, value) in values {
@@ -228,10 +228,10 @@ impl SecretAgent {
                 get.values.clone(),
             )
         });
-        let reply = profile::reply(get.setting, get.values);
 
         for call in job.calls {
-            self.bus.send(call.reply(reply.clone()))?;
+            let reply = profile::reply(get.setting.clone(), get.values.clone());
+            self.bus.send(call.reply(reply))?;
         }
 
         if let Some(restart) = restart {

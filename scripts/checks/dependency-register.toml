@@ -34,13 +34,13 @@ dependency = [
   { name = "windows-sys", use = "transitive", by = ["errno", "rustix"], reason = "locked for completeness of errno and rustix; never built on Linux", verdict = "keep" },
   { name = "windows-link", use = "transitive", by = ["windows-sys"], reason = "locked only, never built on Linux", verdict = "keep" },
 
-  # Keyring prompter of stilra-polkit (exact-pinned by check-deps EXCEPTIONS): gcr secret exchange.
-  { name = "aes", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "AES-128 of the gcr secret exchange; no own cipher by decision", verdict = "keep" },
-  { name = "cbc", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "CBC mode of the gcr secret exchange", verdict = "keep" },
-  { name = "hkdf", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "HKDF of the gcr secret exchange", verdict = "keep" },
-  { name = "sha2", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "SHA-256 of the gcr secret exchange. RUSTSEC-2021-0100 concerns 0.9.7 only", verdict = "keep" },
-  { name = "crypto-bigint", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "Diffie-Hellman arithmetic of the gcr exchange; bumped 0.6.1 to 0.7.12 for RUSTSEC-2026-0387 (patched >=0.7.6)", verdict = "keep" },
-  { name = "zeroize", use = "direct", by = ["stilra-polkit"], reason = "wipes secret buffers of the prompter", verdict = "keep" },
+  # Keyring exchange in stilra-polkit and test peers (exact-pinned by check-deps EXCEPTIONS).
+  { name = "aes", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "AES-128 of the gcr and Secret Service exchanges; no own cipher by decision", verdict = "keep" },
+  { name = "cbc", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "CBC mode of the gcr and Secret Service exchanges", verdict = "keep" },
+  { name = "hkdf", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "HKDF of the gcr and Secret Service exchanges", verdict = "keep" },
+  { name = "sha2", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "SHA-256 of the gcr and Secret Service exchanges. RUSTSEC-2021-0100 concerns 0.9.7 only", verdict = "keep" },
+  { name = "crypto-bigint", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "Diffie-Hellman arithmetic of the gcr and Secret Service exchanges; bumped 0.6.1 to 0.7.12 for RUSTSEC-2026-0387 (patched >=0.7.6)", verdict = "keep" },
+  { name = "zeroize", use = "direct", by = ["stilra-polkit"], reason = "wipes buffers in the gcr and Secret Service exchanges", verdict = "keep" },
   { name = "hmac", use = "transitive", by = ["hkdf"], reason = "MAC inside hkdf", verdict = "keep" },
   { name = "digest", use = "transitive", by = ["hmac", "sha2"], reason = "hash traits of RustCrypto", verdict = "keep" },
   { name = "block-buffer", use = "transitive", by = ["digest"], reason = "block buffering of digest", verdict = "keep" },

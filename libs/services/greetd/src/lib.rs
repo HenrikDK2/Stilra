@@ -64,9 +64,20 @@ impl Client {
     }
 
     pub fn answer(&mut self, answer: Option<&str>) -> io::Result<Reply> {
-        let value = answer.map_or_else(|| "null".into(), json::quote);
-        let request = format!(r#"{{"type":"post_auth_message_response","response":{value}}}"#);
-        value.into_bytes().fill(0);
+        // Even a control byte expands to at most six JSON bytes. Never
+        // relocate a partially serialized password into a new allocation.
+        const PREFIX: &str = r#"{"type":"post_auth_message_response","response":"#;
+        let length = answer.map_or(0, str::len);
+        if length > LIMIT {
+            return Err(invalid());
+        }
+        let mut request = String::with_capacity(PREFIX.len() + 5 + 6 * length);
+        request.push_str(PREFIX);
+        match answer {
+            Some(text) => json::quote_into(&mut request, text),
+            None => request.push_str("null"),
+        }
+        request.push('}');
 
         self.exchange(request)
     }
@@ -100,7 +111,7 @@ impl Client {
         } else {
             Err(invalid())
         };
-        bytes.fill(0);
+        stilra_sys::secret::erase(&mut bytes);
         write?;
 
         read_reply(&mut self.0, &mut bytes)
@@ -213,5 +224,28 @@ mod tests {
         ] {
             assert!(reply(message).is_err(), "{message}");
         }
+    }
+
+    #[test]
+    fn escaped_answer_is_sent_once_and_writer_errors_propagate() {
+        let (client, mut peer) = UnixStream::pair().unwrap();
+        let mut client = Client(client);
+        let response = br#"{"type":"success"}"#;
+        peer.write_all(&(response.len() as u32).to_ne_bytes())
+            .unwrap();
+        peer.write_all(response).unwrap();
+        let answer = "synthetic-erasure-canary\n\"\\";
+        assert!(matches!(client.answer(Some(answer)), Ok(Reply::Success)));
+        let mut length = [0; 4];
+        peer.read_exact(&mut length).unwrap();
+        let mut bytes = [0; 128];
+        let body = &mut bytes[..u32::from_ne_bytes(length) as usize];
+        peer.read_exact(body).unwrap();
+        assert_eq!(
+        body,
+        br#"{"type":"post_auth_message_response","response":"synthetic-erasure-canary\u000a\"\\"}"#
+    );
+        drop(peer);
+        assert!(client.answer(Some(answer)).is_err());
     }
 }

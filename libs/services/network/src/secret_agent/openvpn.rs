@@ -14,6 +14,7 @@ use std::{
 
 use stilra_dbus::Value;
 use stilra_desktop::ini;
+use stilra_keyfile::Line;
 
 pub(super) const SERVICE: &str = "org.freedesktop.NetworkManager.openvpn";
 pub(super) const RESPONSE: &str = "challenge-response";
@@ -61,8 +62,10 @@ impl OpenVpn {
                 .data
                 .get(&flag)
                 .and_then(|value| value.parse::<u32>().ok());
-            self.data
-                .insert(flag, (flags.unwrap_or_default() | NOT_SAVED).to_string());
+            self.data.insert(
+                flag,
+                (flags.unwrap_or_default() | NOT_SAVED).to_string().into(),
+            );
         }
 
         for (prefix, entries) in [("DATA", &self.data), ("SECRET", values)] {
@@ -71,7 +74,7 @@ impl OpenVpn {
                     return Err(io::ErrorKind::InvalidData.into());
                 }
 
-                writeln!(input, "{prefix}_KEY={key}\n{prefix}_VAL={value}\n")?;
+                writeln!(input, "{prefix}_KEY={key}\n{prefix}_VAL={}\n", &**value)?;
             }
         }
 
@@ -103,7 +106,7 @@ impl OpenVpn {
         Ok(Dialog {
             child,
             output,
-            bytes: Vec::new(),
+            bytes: Vec::with_capacity(OUTPUT_LIMIT + 1),
         })
     }
 }
@@ -131,6 +134,7 @@ impl AsFd for Dialog {
 
 impl Drop for Dialog {
     fn drop(&mut self) {
+        stilra_sys::secret::erase(&mut self.bytes);
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -158,10 +162,24 @@ fn helper() -> io::Result<std::path::PathBuf> {
 
 fn parse(bytes: &[u8], fresh: bool) -> io::Result<Fields> {
     let text = std::str::from_utf8(bytes).map_err(|_| io::ErrorKind::InvalidData)?;
-    let sections = ini::parse(text);
-    let ui = ini::section(&sections, UI).ok_or(io::ErrorKind::InvalidData)?;
+    // Borrow even ignored Value lines, including invalid or canceled replies.
+    let mut sections = Vec::new();
+    for line in stilra_keyfile::lines(text) {
+        match line {
+            Line::Group(name) => sections.push((name, std::collections::BTreeMap::new())),
+            Line::Entry { key, value } => {
+                if let Some((_, section)) = sections.last_mut() {
+                    section.entry(key).or_insert(value);
+                }
+            }
+        }
+    }
+    let (_, ui) = sections
+        .iter()
+        .find(|(name, _)| *name == UI)
+        .ok_or(io::ErrorKind::InvalidData)?;
 
-    if ui.get("Version") != Some("2") {
+    if ui.get("Version").copied() != Some("2") {
         return Err(io::ErrorKind::InvalidData.into());
     }
 
@@ -171,10 +189,10 @@ fn parse(bytes: &[u8], fresh: bool) -> io::Result<Fields> {
         challenge: None,
     };
 
-    for section in sections.iter().filter(|section| section.name != UI) {
-        let challenge = matches!(section.name.as_str(), HIDDEN | VISIBLE);
-        let key = if challenge { RESPONSE } else { &section.name };
-        let ask = section.get("ShouldAsk") == Some("true");
+    for &(name, ref section) in sections.iter().filter(|(name, _)| *name != UI) {
+        let challenge = matches!(name, HIDDEN | VISIBLE);
+        let key = if challenge { RESPONSE } else { name };
+        let ask = section.get("ShouldAsk").copied() == Some("true");
         let value = section.get("Value").filter(|value| !value.is_empty());
 
         if key == "username" {
@@ -182,7 +200,9 @@ fn parse(bytes: &[u8], fresh: bool) -> io::Result<Fields> {
         }
 
         if let Some(value) = value.filter(|_| !challenge && (!fresh || key == "no-secret")) {
-            fields.values.insert(key.to_owned(), ini::unescape(value));
+            fields
+                .values
+                .insert(key.to_owned(), ini::unescape(value).into());
         } else if ask {
             let mut field = Field::new(key.to_owned());
 
@@ -190,15 +210,27 @@ fn parse(bytes: &[u8], fresh: bool) -> io::Result<Fields> {
                 field.label = ini::unescape(label);
             }
 
-            field.echo = section.get("ForceEcho") == Some("true")
-                || section.get("IsSecret") == Some("false");
+            field.echo = section.get("ForceEcho").copied() == Some("true")
+                || section.get("IsSecret").copied() == Some("false");
             fields.required.push(field);
 
             if challenge {
-                fields.challenge = ui.get("Description").map(ini::unescape);
+                fields.challenge = ui.get("Description").copied().map(ini::unescape);
             }
         }
     }
 
     Ok(fields)
+}
+
+#[test]
+fn pending_secret_copies_from_helper() {
+    let reply = b"[VPN Plugin UI]\nVersion=2\n[password]\nValue=synthetic-erasure-canary\\svalue\n";
+    assert!(parse(reply, true).unwrap().values.is_empty());
+    let fields = parse(reply, false).unwrap();
+    assert_eq!(
+        &*fields.values["password"],
+        "synthetic-erasure-canary value"
+    );
+    assert!(parse(b"[password]\nValue=synthetic-erasure-canary", false).is_err());
 }

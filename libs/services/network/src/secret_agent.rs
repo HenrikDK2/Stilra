@@ -9,6 +9,7 @@ mod registration;
 mod requests;
 mod restart;
 mod store;
+pub use store::Exchange;
 
 use self::{
     profile::{Fields, Profile, Secrets},
@@ -87,8 +88,8 @@ impl Job {
 /// loop with [Self::dispatch] while a prompt is visible.
 /// ```no_run
 /// use stilra_network::secret_agent::SecretAgent;
-/// # fn main() -> std::io::Result<()> {
-/// let mut agent = SecretAgent::connect()?;
+/// # fn example(factory: fn() -> std::io::Result<Box<dyn stilra_network::secret_agent::Exchange>>) -> std::io::Result<()> {
+/// let mut agent = SecretAgent::connect(factory)?;
 /// while agent.dispatch(true)? {
 ///     if agent.prompt().is_some() {
 ///         agent.cancel_prompt()?;
@@ -98,6 +99,7 @@ impl Job {
 /// # }
 /// ```
 pub struct SecretAgent {
+    exchange: store::Factory,
     bus: Connection,
     watch: NameWatch,
     owner: Option<String>,
@@ -115,8 +117,9 @@ pub struct SecretAgent {
 }
 
 impl SecretAgent {
-    pub fn connect() -> io::Result<Self> {
+    pub fn connect(exchange: store::Factory) -> io::Result<Self> {
         let mut bus = Connection::system()?;
+        bus.protect_credentials();
         let watch = NameWatch::name(&mut bus, NM)?;
         let poll = Poll::new()?;
         let timer = Timer::registered(&poll, TIMEOUT)?;
@@ -124,6 +127,7 @@ impl SecretAgent {
         poll.watch_service(bus.as_fd(), SYSTEM, true, bus.wants_write(), false)?;
 
         Ok(Self {
+            exchange,
             bus,
             watch,
             owner: None,
@@ -168,9 +172,10 @@ impl SecretAgent {
             SYSTEM => {
                 self.bus.flush()?;
 
-                for message in self.bus.poll_read()? {
-                    self.message(message)?;
-                }
+                let mut messages = self.bus.poll_read()?;
+                let result = messages.iter_mut().try_for_each(|call| self.message(call));
+                messages.iter_mut().for_each(Message::erase_body);
+                result?;
             }
             STORE => {
                 if let Some(store) = &mut self.store {

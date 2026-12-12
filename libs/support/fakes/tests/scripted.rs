@@ -100,15 +100,22 @@ fn polkit_registers_an_agent_and_collects_its_answer() {
 fn keyring_lookup(peer: &mut Peer) {
     let get = peer.call_from("GetSecrets").unwrap();
     let secrets = "/org/freedesktop/secrets";
+    let mut exchange = stilra_fakes::exchange::Exchange::session().unwrap();
     let open = ask(
         peer,
         keyring::NAME,
         secrets,
         "org.freedesktop.Secret.Service",
         "OpenSession",
-        vec![string("plain"), variant(string(""))],
+        vec![
+            string(keyring::ALGORITHM),
+            variant(stilra_fakes::value::bytes(exchange.public_key())),
+        ],
     );
     assert_eq!(open.body[1], path(keyring::SESSION));
+    exchange
+        .derive(&keyring::public_key(&open.body[0]))
+        .unwrap();
     let query = string_map([("connection-uuid", "stored"), ("setting-name", "vpn")]);
     let found = ask(
         peer,
@@ -143,7 +150,7 @@ fn keyring_lookup(peer: &mut Peer) {
         "GetSecret",
         vec![path(keyring::SESSION)],
     );
-    assert_eq!(secret.body, [keyring::secret_value("stored-secret")]);
+    keyring::check_secret(&exchange, &secret.body[0], "stored-secret").unwrap();
     let vpn = properties([("secrets", string_map([("password", "stored-secret")]))]);
 
     peer.send(get.reply(vec![stilra_fakes::value::sections([("vpn", vpn)])]))

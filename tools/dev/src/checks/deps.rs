@@ -11,8 +11,8 @@ use std::collections::BTreeSet;
 use std::process::ExitCode;
 
 /// Exact-pinned third-party crates a workspace crate may use: (crate, allowed dependencies).
-/// K3 gcr secret-exchange (RustCrypto, keyring prompter only); the fakes' caller half of the
-/// keyring-prompt journey; S9 libraries that replaced own decoders and shaping after a parity
+/// RustCrypto for the keyring prompter and Secret Service exchange in stilra-polkit
+/// and their test peers. S9 libraries replaced own decoders and shaping after a parity
 /// and speed proof (an entry whose library is not kept leaves with its removal).
 const EXCEPTIONS: &[(&str, &[&str])] = &[
     (
