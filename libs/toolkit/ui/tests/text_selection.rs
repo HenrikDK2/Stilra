@@ -1,4 +1,4 @@
-//! A double click just before the extension must select the stem, not the dot.
+//! Replacing selected text with the pointer, keyboard and clipboard.
 use stilra_font::FontIndex;
 use stilra_ui::{
     FieldPointer, Painter, Rect, Scale, Shapes, Text, TextEdit, Theme,
@@ -53,4 +53,27 @@ fn double_click_on_last_letter_replaces_the_word() {
         edit.replace("sun");
         assert_eq!(edit.value(), "sun.txt", "wrapped={wrapped}");
     }
+}
+
+#[test]
+fn oversized_first_character_preserves_the_selection() {
+    let full = "a".repeat(4096);
+    let mut edit = TextEdit::new(full.clone(), 1);
+    let stale = edit.begin_paste();
+    edit.insert('é');
+    assert!(!edit.finish_paste_text(stale, "b"));
+    assert_eq!(edit.value(), full);
+    assert_eq!(edit.selection(), 0..1);
+
+    let paste = edit.begin_paste();
+    assert!(!edit.finish_paste_text(paste, "本"));
+    assert_eq!(edit.value(), full);
+    assert_eq!(edit.selection(), 0..1);
+
+    edit.arrow(true, false, true);
+    let paste = edit.begin_paste();
+    assert!(edit.finish_paste_text(paste, "é本"));
+    assert_eq!(edit.value(), format!("é{}", &full[2..]));
+    edit.backspace();
+    assert_eq!(edit.value(), &full[2..]);
 }

@@ -216,7 +216,10 @@ impl<B: TextStorage> TextEdit<B> {
     /// Replace the selected text and collapse the selection after the insertion.
     pub fn replace(&mut self, value: &str) -> bool {
         let selection = self.selection();
-        let value = field::fit_room(value, self.value().len() - selection.len());
+        let Some(value) = field::fit_room(value, self.value().len() - selection.len()) else {
+            self.paste = None;
+            return false;
+        };
         let cursor = selection.start + value.len();
         let changed = self.value.replace_text(selection, value);
 
