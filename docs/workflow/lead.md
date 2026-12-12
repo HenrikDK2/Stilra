@@ -12,7 +12,7 @@
 ## Dispatch
 - Plan, delegate, review, verify and integrate. Only minor agent instruction edits may be made directly unless the owner explicitly requests a specific personal edit.
 - Automatically spawn a new worker for every substantial owner request, including changes to ongoing tasks. Keep existing workers on scope.
-- Exact latest model ID; effort medium by default, higher for complex/high-risk work, lower only for simple proven tasks: Opus/Astra/Pro for compositor, low-level/unsafe, security; Haiku/Luna/Flash-Lite for measurements/inventories; Sonnet/Sol/Flash otherwise. Research: sonnet/flash.
+- Default to Astra 6.3 (`gpt-6.3-astra`) at low effort. Raise effort only for harder tasks, such as complex concurrency, unsafe code or security-sensitive changes.
 - Parallelize independent work. Serialize overlapping edits. One worker per mechanism and acceptance set. Review at ~150 calls, continue if productive. Define acceptance for additions.
 
 ## Assignment format
