@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+Comment=Monitor system resources and manage running processes
+Exec=stilra-task-manager
+TryExec=stilra-task-manager
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=Processes;CPU;Memory;Disk;Network;

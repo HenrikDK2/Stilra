@@ -1,0 +1,20 @@
+[package]
+name = "stilra-task-manager"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-config.workspace = true
+stilra-desktop.workspace = true
+stilra-log.workspace = true
+stilra-os.workspace = true
+stilra-sys.workspace = true
+stilra-ui = { workspace = true, features = ["icons"] }
+
+[dev-dependencies]
+stilra-journey.workspace = true
+stilra-test.workspace = true

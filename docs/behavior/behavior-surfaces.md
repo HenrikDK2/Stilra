@@ -45,3 +45,7 @@ notifications {
 - Supported neighbors in directory/view order: Next wraps, Previous stops at first; single image disables navigation.
 - Decoding follows [image decoding](behavior-rendering.md#image-decoding): damaged but recoverable PNG, JPEG and WebP files open with what decodes.
 - Swap only after decode, no blank/resized stage. `image-viewer { transition = none|fade|slide }` (slide default, 220 ms) applies to both, reload for next image. Reverse on back, discard stale decodes, coalesce rapid navigation. Reduced motion instant.
+
+# Task Manager
+- CPU percentages use total machine capacity. Memory shows resident bytes. Disk rates combine reads and writes. Network traffic is system-wide. Per-process network usage is unavailable.
+- Ctrl-click toggles individual processes. Shift-click selects a range. Suspend, resume, end and priority changes apply only to your own processes. Linux permissions can prevent raising priority.

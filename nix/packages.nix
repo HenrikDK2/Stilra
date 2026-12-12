@@ -196,6 +196,15 @@ let
     '';
   };
 
+  stilra-task-manager = component {
+    pname = "stilra-task-manager";
+    crates = [ "stilra-task-manager" ];
+    postInstall = ''
+      install -Dm644 packages/task-manager/task-manager/data/stilra-task-manager.desktop \
+        "$out/share/applications/stilra-task-manager.desktop"
+    '';
+  };
+
   stilra-seek = component {
     pname = "stilra-seek";
     crates = [ "stilra-seek" ];
@@ -226,7 +235,7 @@ let
     '';
   };
 
-  components = { inherit wm panel notifications lock osd files greeter polkit screenshot image-viewer stilra-profile; };
+  components = { inherit wm panel notifications lock osd files greeter polkit screenshot image-viewer stilra-task-manager stilra-profile; };
   desktop = pkgs.lib.makeOverridable ({ enableSeek ? true }: pkgs.symlinkJoin {
     name = "desktop-${version}";
     paths = builtins.attrValues components ++ pkgs.lib.optional enableSeek stilra-seek;

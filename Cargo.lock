@@ -1178,6 +1178,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-task-manager"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-config",
+ "stilra-desktop",
+ "stilra-journey",
+ "stilra-log",
+ "stilra-os",
+ "stilra-sys",
+ "stilra-test",
+ "stilra-ui",
+]
+
+[[package]]
 name = "stilra-test"
 version = "0.1.0"
 dependencies = [

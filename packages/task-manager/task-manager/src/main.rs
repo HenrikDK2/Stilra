@@ -1,0 +1,167 @@
+#![forbid(unsafe_code)]
+
+mod actions;
+mod input;
+mod layout;
+mod metrics;
+mod paint;
+mod popup;
+mod runtime;
+mod table;
+#[cfg(test)]
+mod tests;
+
+use actions::Action;
+use layout::Layout;
+use metrics::{Key, Process, Scope, Snapshot};
+use popup::{Dialog, Menu};
+use std::collections::BTreeSet;
+use stilra_app::{
+    ScrollFeed, Size,
+    ui::{
+        TextEdit,
+        icon::{DEFAULT_THEME, Icons},
+        widgets::ScrollWindow,
+    },
+    wl::KeyMods,
+};
+
+const DEFAULT_SIZE: Size = Size::new(1120, 776);
+const LEVELS: [&str; 5] = ["Low", "Below normal", "Normal", "Above normal", "High"];
+const NICE: [i32; 5] = [10, 5, 0, -5, -10];
+fn level(nice: i32) -> usize {
+    match nice {
+        ..=-8 => 4,
+        -7..=-1 => 3,
+        0 => 2,
+        1..=7 => 1,
+        _ => 0,
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
+enum Hit {
+    #[default]
+    None,
+    Search,
+    Clear,
+    Pause,
+    Minimize,
+    Close,
+    Filter(usize),
+    Details,
+    End,
+    Column(usize),
+    Row(usize),
+    Reset,
+    Item(usize),
+    Level(usize),
+    Cancel,
+    Confirm,
+}
+
+enum Request {
+    Copy(String),
+    Minimize,
+    Close,
+    Change(Action, Vec<Key>, usize),
+}
+
+struct App {
+    layout: Layout,
+    icons: Icons,
+    snapshot: Snapshot,
+    visible: Vec<usize>,
+    filter: usize,
+    sort: usize,
+    descending: bool,
+    query: TextEdit,
+    selection: BTreeSet<Key>,
+    anchor: Option<Key>,
+    cursor: Option<Key>,
+    focus: Hit,
+    hover: Hit,
+    pressed: Hit,
+    opener: Hit,
+    click: Option<(Key, u64)>,
+    pointer: Option<(i32, i32)>,
+    mods: KeyMods,
+    menu: Option<Menu>,
+    dialog: Option<Dialog>,
+    notice: Option<String>,
+    notice_until: Option<u64>,
+    error: Option<String>,
+    paused: bool,
+    loading: bool,
+    scroll: ScrollWindow,
+    feed: ScrollFeed,
+    request: Option<Request>,
+    pending: Option<Action>,
+}
+
+impl App {
+    fn new(size: Size) -> Self {
+        let layout = Layout::new(size);
+        Self {
+            layout,
+            icons: Icons::new(DEFAULT_THEME),
+            snapshot: Snapshot::default(),
+            visible: Vec::new(),
+            filter: 0,
+            sort: 3,
+            descending: true,
+            query: TextEdit::new(String::new(), 0),
+            selection: BTreeSet::new(),
+            anchor: None,
+            cursor: None,
+            focus: Hit::None,
+            hover: Hit::None,
+            pressed: Hit::None,
+            opener: Hit::None,
+            click: None,
+            pointer: None,
+            mods: KeyMods::NONE,
+            menu: None,
+            dialog: None,
+            notice: None,
+            notice_until: None,
+            error: None,
+            paused: false,
+            loading: true,
+            scroll: ScrollWindow::new(layout.row_h, layout.capacity(), 0),
+            feed: ScrollFeed::default(),
+            request: None,
+            pending: None,
+        }
+    }
+
+    fn resize(&mut self, size: Size) {
+        let first = self.scroll.first();
+        self.layout = Layout::new(size);
+        self.scroll = ScrollWindow::new(
+            self.layout.row_h,
+            self.layout.capacity(),
+            self.visible.len(),
+        );
+        self.scroll.set_animate(ScrollFeed::session_animates());
+        self.scroll.jump_to_row(first);
+        self.layout.scroll_px = self.scroll.offset();
+        self.pressed = Hit::None;
+        if self.menu.is_some() {
+            self.dismiss();
+        }
+        if let Some(dialog) = self.dialog.as_mut() {
+            dialog.place(self.layout.bounds);
+        }
+    }
+
+    fn notify(&mut self, message: String) {
+        self.notice = Some(message);
+        self.notice_until = Some(stilra_sys::time::monotonic_ns() + 5_000_000_000);
+    }
+}
+
+fn main() {
+    let _logs = stilra_log::init("task-manager");
+    stilra_app::command("stilra-task-manager", runtime::run);
+}

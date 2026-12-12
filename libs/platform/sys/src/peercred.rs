@@ -1,4 +1,4 @@
-//! Credentials of the process on the other end of a Unix socket.
+//! Unix socket credentials and stable Linux process handles.
 use std::{
     ffi::c_void,
     io,
@@ -18,10 +18,11 @@ unsafe extern "C" {
         length: *mut u32,
     ) -> i32;
     fn geteuid() -> u32;
+    fn pidfd_open(pid: i32, flags: u32) -> i32;
     fn pidfd_send_signal(fd: i32, signal: i32, info: *const c_void, flags: u32) -> i32;
 }
 
-/// Stable process handle for the peer of a connected Unix socket.
+/// Stable process handle obtained from a PID or a connected Unix socket.
 ///
 /// ```no_run
 /// # fn example(socket: std::os::unix::net::UnixStream) -> std::io::Result<()> {
@@ -32,6 +33,15 @@ unsafe extern "C" {
 pub struct PeerProcess(OwnedFd);
 
 impl PeerProcess {
+    /// Acquire before checking the target's identity. Signals cannot follow a recycled PID.
+    pub fn from_pid(pid: u32) -> io::Result<Self> {
+        let pid = i32::try_from(pid).map_err(|_| io::ErrorKind::InvalidInput)?;
+        // SAFETY: pidfd_open takes a numeric PID and no flags.
+        let fd = crate::syscall::check(unsafe { pidfd_open(pid, 0) })?;
+        // SAFETY: pidfd_open returned a new descriptor owned by the caller.
+        Ok(Self(unsafe { OwnedFd::from_raw_fd(fd) }))
+    }
+
     pub fn from_socket(socket: impl AsFd) -> io::Result<Self> {
         let mut fd = -1i32;
         let mut length = size_of::<i32>() as u32;
@@ -50,11 +60,52 @@ impl PeerProcess {
         Ok(Self(unsafe { OwnedFd::from_raw_fd(fd) }))
     }
 
+    pub fn suspend(&self) -> io::Result<()> {
+        const SIGSTOP: i32 = 19;
+        self.signal(SIGSTOP)
+    }
+
+    pub fn resume(&self) -> io::Result<()> {
+        const SIGCONT: i32 = 18;
+        self.signal(SIGCONT)
+    }
+
     pub fn terminate(&self) -> io::Result<()> {
         const SIGTERM: i32 = 15;
+        self.signal(SIGTERM)
+    }
+
+    pub fn force_terminate(&self) -> io::Result<()> {
+        const SIGKILL: i32 = 9;
+        self.signal(SIGKILL)
+    }
+
+    /// Wait for a child to stop without reaping it or polling procfs.
+    #[cfg(feature = "test-switches")]
+    pub fn wait_stopped(&self) -> io::Result<()> {
+        const P_PIDFD: i32 = 3;
+        const WSTOPPED: i32 = 2;
+        unsafe extern "C" {
+            fn waitid(kind: i32, id: u32, info: *mut c_void, options: i32) -> i32;
+        }
+
+        let mut info = [0u64; 16];
+        // SAFETY: the pidfd is live and info is an aligned, writable Linux siginfo_t.
+        crate::syscall::check(unsafe {
+            waitid(
+                P_PIDFD,
+                self.0.as_raw_fd() as u32,
+                info.as_mut_ptr().cast(),
+                WSTOPPED,
+            )
+        })
+        .map(drop)
+    }
+
+    fn signal(&self, signal: i32) -> io::Result<()> {
         // SAFETY: the owned pidfd is live. A null siginfo requests the default signal data.
         crate::syscall::check(unsafe {
-            pidfd_send_signal(self.0.as_raw_fd(), SIGTERM, std::ptr::null(), 0)
+            pidfd_send_signal(self.0.as_raw_fd(), signal, std::ptr::null(), 0)
         })
         .map(drop)
     }

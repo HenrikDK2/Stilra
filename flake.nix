@@ -15,7 +15,7 @@
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
           "stilra-profile" "stilra-seek"
-          "wm" "wallpaper" "wm-portal" "panel" "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot" "image-viewer"
+          "wm" "wallpaper" "wm-portal" "panel" "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot" "image-viewer" "stilra-task-manager"
         ];
       };
       packagesAt = revision: buildType: pkgs: pkgs.callPackage ./nix/packages.nix {

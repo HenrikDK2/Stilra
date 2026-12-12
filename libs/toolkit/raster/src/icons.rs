@@ -30,6 +30,8 @@ pub enum IconKind {
         level: u8,
         charging: bool,
     },
+    Activity,
+    Clock,
     Processor,
     Memory,
     Lock,

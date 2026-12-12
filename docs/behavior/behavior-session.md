@@ -20,6 +20,7 @@
 | Notifications | Config: DND, sound/delivery preferences. | Daemon: bounded history, live actions, expiry. |
 | Files | Config: view, sort, hidden, both zooms, last successful compression; configured bookmarks; system MIME defaults. | Sidebar collapse, directory/history, selection, scroll, clipboard, undo, menus/dialogs. |
 | Image Viewer | Shared config `image-viewer` ([viewer](behavior-surfaces.md#image-viewer)). | Current image, position and any running transition. |
+| [Task Manager](behavior-surfaces.md#task-manager) | No private settings. | Resource samples and process selection. Process changes survive closing the window. |
 | Wallpaper and Calibrate | Config: image/placement and saved output measurements. | Image caches, unsaved calibration. |
 | Screen sharing and global shortcuts | Config: capture policy; private stores: grants, remembered shortcuts, direct capture answers. | Picker, temporary grants, streams, pause/private mode. |
 | Greeter, lock, PolicyKit and OSD | Private last successful greeter user/session; services own auth/power policy. | Credentials, prompts, lock, overlays, pending power confirmations. |

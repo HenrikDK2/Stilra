@@ -1,0 +1,234 @@
+use stilra_ui::{
+    Brush, IconKind, Rect, Rgba,
+    icon::Icons,
+    text::Style,
+    widgets::{Badge, Button, column_dividers},
+};
+
+use super::{BODY, SMALL, alpha, green, inset, memory, percent, rate, state, symbol};
+use crate::{App, Hit, LEVELS, Layout, Process, Scope, level};
+
+const HEADINGS: [&str; 8] = [
+    "Name", "PID", "Status", "CPU", "Memory", "Disk", "Network", "Priority",
+];
+
+pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) {
+    headers(brush, app, layout);
+    let clip = brush.painter.clip();
+    brush.painter.set_clip(layout.list.intersection(clip));
+    if app.visible.is_empty() {
+        empty(brush, app, layout);
+    }
+    for index in app.scroll.visible() {
+        let row = layout.row(index);
+        if !row.intersects(brush.painter.clip()) {
+            continue;
+        }
+        highlight(brush, app, row, index);
+        let process = &app.snapshot.processes[app.visible[index]];
+        let cells = layout.columns.map(|area| Rect {
+            y: row.y,
+            height: row.height,
+            ..area
+        });
+        name(brush, &mut app.icons, process, cells[0]);
+        values(brush, process, cells, row.width);
+    }
+    brush.painter.set_clip(clip);
+}
+
+fn headers(brush: &mut Brush, app: &App, layout: &Layout) {
+    let area = layout.header;
+    let theme = brush.theme;
+    brush.frame(area, 0, theme.empty, None);
+    brush.separator(Rect { height: 1, ..area });
+    brush.separator(Rect {
+        y: area.bottom() - 1,
+        height: 1,
+        ..area
+    });
+    for (index, column) in layout.columns.into_iter().enumerate() {
+        if column.is_empty() {
+            continue;
+        }
+        let status = state(app, Hit::Column(index));
+        let button = Button::flat_tile(column.inset(2)).radius(4);
+        button.paint(brush, status);
+        let numeric = index >= 3;
+        let sorted = app.sort == index;
+        let ink = if sorted {
+            theme.accent_text
+        } else if status.hover {
+            theme.text1
+        } else {
+            theme.text2
+        };
+        let title = HEADINGS[index];
+        if sorted {
+            let width = brush.text.measure(title, SMALL);
+            let x = if numeric {
+                column.right() - width - 18
+            } else {
+                column.x + width + 4
+            };
+            let arrow = if app.descending {
+                IconKind::ChevronDown
+            } else {
+                IconKind::ChevronUp
+            };
+            symbol(
+                brush,
+                arrow,
+                Rect::new(x, column.y, 14, column.height),
+                14,
+                ink,
+            );
+        }
+        if numeric {
+            brush.label_right(title, SMALL, column, ink);
+        } else {
+            brush.label_left(title, SMALL, column, ink);
+        }
+    }
+    let dividers = layout
+        .columns
+        .into_iter()
+        .enumerate()
+        .skip(1)
+        .map(|(i, column)| {
+            let pad = if layout.bounds.width >= 960 { 12 } else { 6 };
+            (!column.is_empty()).then_some(column.x + if i < 3 { -pad } else { pad })
+        });
+    column_dividers(brush, area, dividers, None);
+}
+
+fn empty(brush: &mut Brush, app: &App, layout: &Layout) {
+    let theme = brush.theme;
+    let message = if let Some(error) = &app.error {
+        error
+    } else if app.loading {
+        "Loading processes…"
+    } else if !app.query.is_empty() {
+        "No matching processes"
+    } else {
+        "No processes to show"
+    };
+    let reset = app.enabled(Hit::Reset);
+    let area = layout.list.inset(16).offset(0, if reset { -18 } else { 0 });
+    brush.label_ellipsized(message, Style::new(14, 400), area, theme.text2);
+    if reset {
+        let label = if app.error.is_some() {
+            "Retry"
+        } else {
+            "Clear filters"
+        };
+        Button::new(layout.reset, label)
+            .ink_color(theme.accent_text)
+            .paint(brush, state(app, Hit::Reset));
+    }
+}
+
+fn highlight(brush: &mut Brush, app: &App, row: Rect, index: usize) {
+    let status = state(app, Hit::Row(index));
+    let theme = brush.theme;
+    if app.selected(index) {
+        brush.frame(row, 0, alpha(theme.soft, 28), None);
+        brush.frame(Rect { width: 3, ..row }, 0, theme.accent, None);
+    }
+    if status.hover {
+        brush.frame(
+            row,
+            0,
+            if status.pressed {
+                theme.hover
+            } else {
+                theme.card
+            },
+            None,
+        );
+    }
+    if status.focus && app.menu.is_none() && app.dialog.is_none() && !status.hover {
+        brush.item_focus(row.inset(1), app.layout.list);
+    }
+    let rule = Rect {
+        y: row.bottom() - 1,
+        height: 1,
+        ..row
+    };
+    brush.frame(rule, 0, alpha(theme.separator, 11), None);
+}
+
+fn name(brush: &mut Brush, icons: &mut Icons, process: &Process, cell: Rect) {
+    let icon = cell.place(22, 22, 0., 0.5);
+    let theme = brush.theme;
+    let id = process.name.to_ascii_lowercase();
+    let themed = match id.as_str() {
+        "visual studio code" => "code",
+        "files" | "stilra-files" => "system-file-manager",
+        "terminal" => "utilities-terminal",
+        _ => &id,
+    };
+    if process.key.pid == std::process::id() || id == "task manager" || id == "stilra-task-man" {
+        brush.frame(icon.inset(1), 6, theme.soft, None);
+        symbol(brush, IconKind::Activity, icon, 18, theme.accent_text);
+    } else if !brush.painter.app_icon(icons, themed, icon, 20) {
+        let (glyph, ink) = match themed {
+            "system-file-manager" => (IconKind::Folder, theme.accent_text),
+            "utilities-terminal" | "bash" | "zsh" | "sh" | "fish" => {
+                (IconKind::Terminal, theme.text1)
+            }
+            "pipewire" | "pulseaudio" => (IconKind::VolumeHigh, theme.text2),
+            _ => match process.scope {
+                Scope::System => (IconKind::Gear, theme.text3),
+                Scope::Background => (IconKind::Executable, theme.text2),
+                Scope::Application => (IconKind::Window, theme.accent_text),
+            },
+        };
+        symbol(brush, glyph, icon, 20, ink);
+    }
+    let label = inset(cell, if cell.width < 220 { 28 } else { 34 }, 16);
+    brush.label_left(&process.name, Style::new(14, 400), label, theme.text1);
+}
+
+fn status(brush: &mut Brush, process: &Process, cell: Rect, style: Style) {
+    let theme = brush.theme;
+    let dot = cell.place(7, 7, 0., 0.5);
+    match process.status {
+        "Running" => Badge::dot(brush.painter, dot, green(theme)),
+        "Suspended" | "Tracing stop" => brush.frame(dot, 2, theme.accent_text, None),
+        "Zombie" | "Dead" => Badge::dot(brush.painter, dot, theme.danger),
+        _ => brush.frame(dot, 4, Rgba::TRANSPARENT, Some(theme.text2)),
+    }
+    brush.label_left(process.status, style, inset(cell, 15, 0), theme.text2);
+}
+
+fn values(brush: &mut Brush, process: &Process, cells: [Rect; 8], width: i32) {
+    let theme = brush.theme;
+    let style = if width >= 960 { BODY } else { SMALL };
+    if !cells[1].is_empty() {
+        brush.label_left(&process.key.pid.to_string(), style, cells[1], theme.text2);
+    }
+    status(brush, process, cells[2], style);
+    let cpu = cells[3];
+    brush.label_right(&percent(process.cpu), style, cpu, theme.text1);
+    brush.label_right(&memory(process.memory), style, cells[4], theme.text1);
+    for (cell, value) in [(cells[5], process.disk), (cells[6], process.network)] {
+        if !cell.is_empty() {
+            let ink = if value.unwrap_or_default() > 0. {
+                theme.text1
+            } else {
+                theme.text3
+            };
+            brush.label_right(&rate(value), style, cell, ink);
+        }
+    }
+    if !cells[7].is_empty() {
+        let priority = level(process.nice);
+        let ink = if priority > 2 {
+            theme.accent_text
+        } else {
+            theme.text2
+        };
+        brush.label_right(LEVELS[priority], style, cells[7], ink);
+    }
+}

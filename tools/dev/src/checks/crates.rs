@@ -38,6 +38,7 @@ const COMPONENTS: &[&str] = &[
     "panel",
     "polkit-auth",
     "screenshot",
+    "task-manager",
     "wm",
 ];
 

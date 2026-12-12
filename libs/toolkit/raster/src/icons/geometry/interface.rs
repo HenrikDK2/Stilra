@@ -22,6 +22,25 @@ pub(super) fn plug(outline: &mut Path) {
     polyline(outline, &[(12., 17.), (12., 21.)]);
 }
 
+pub(super) fn clock(outline: &mut Path) {
+    outline.circle(12., 12., 10.);
+    polyline(outline, &[(12., 5.), (12., 12.), (16., 16.)]);
+}
+
+pub(super) fn activity(outline: &mut Path) {
+    polyline(
+        outline,
+        &[
+            (1., 12.),
+            (6., 12.),
+            (10., 3.),
+            (14., 21.),
+            (18., 12.),
+            (23., 12.),
+        ],
+    );
+}
+
 pub(super) fn processor(outline: &mut Path) {
     rounded_rect(outline, 6., 6., 12., 12., 0.);
     rounded_rect(outline, 9., 9., 6., 6., 0.);

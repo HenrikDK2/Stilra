@@ -1,0 +1,204 @@
+mod pointer;
+use crate::{App, Hit, Request};
+use stilra_app::{
+    keymap::{self as key, Binding},
+    text_field,
+    wl::{KeyEvent, KeyMods, monotonic_ns},
+};
+
+fn cycle(current: Hit, items: &[Hit], reverse: bool) -> Hit {
+    let n = items.len();
+    let index = items.iter().position(|&item| item == current);
+    items[match (index, reverse) {
+        (Some(i), true) => (i + n - 1) % n,
+        (Some(i), false) => (i + 1) % n,
+        (None, true) => n - 1,
+        (None, false) => 0,
+    }]
+}
+
+impl App {
+    fn activate(&mut self, hit: Hit) {
+        if !self.enabled(hit) {
+            return;
+        }
+        match hit {
+            Hit::Clear | Hit::Reset => {
+                self.query.clear();
+                if hit == Hit::Reset {
+                    self.filter = 0;
+                    self.paused = false;
+                }
+                self.focus = Hit::Search;
+                self.query.restart_caret(monotonic_ns());
+                self.rebuild(true);
+            }
+            Hit::Pause => self.paused = !self.paused,
+            Hit::Close => self.request = Some(Request::Close),
+            Hit::Minimize => self.request = Some(Request::Minimize),
+            Hit::Filter(i) => {
+                self.filter = i;
+                self.rebuild(true);
+            }
+            Hit::Column(i) => self.sort_by(i),
+            Hit::Search | Hit::None | Hit::Row(_) => {}
+            _ => self.popup_action(hit),
+        }
+    }
+
+    fn tab(&mut self, reverse: bool) {
+        let mut items: Vec<_> = self
+            .layout
+            .controls()
+            .map(|(hit, _)| hit)
+            .filter(|&hit| self.enabled(hit))
+            .collect();
+        if self.visible.is_empty() {
+            if self.enabled(Hit::Reset) {
+                items.push(Hit::Reset);
+            }
+        } else {
+            items.push(Hit::Row(self.current().unwrap_or(self.scroll.first())));
+        }
+        self.focus = cycle(self.focus, &items, reverse);
+        if self.focus == Hit::Search {
+            self.query.restart_caret(monotonic_ns());
+        }
+        if let Hit::Row(index) = self.focus {
+            self.cursor = Some(self.row(index).key);
+            self.reveal(index);
+        }
+    }
+
+    fn popup_key(&mut self, sym: u32, mods: KeyMods) {
+        self.hover = Hit::None;
+        let levels = self.menu.as_ref().is_some_and(|menu| menu.levels.is_some());
+        if levels && matches!(sym, key::ESC | key::LEFT) {
+            if let Some(menu) = &mut self.menu {
+                menu.levels = None;
+            }
+            self.focus = Hit::Item(2);
+            return;
+        }
+        match sym {
+            key::ESC => self.dismiss(),
+            key::ENTER | 32 => self.activate(self.focus),
+            key::LEFT | key::RIGHT if self.dialog.is_some() => self.next_detail(sym == key::LEFT),
+            key::RIGHT if self.focus == Hit::Item(2) => self.levels(true),
+            key::DELETE if self.menu.is_some() => self.activate(Hit::End),
+            99 if mods.ctrl() && self.menu.is_some() => self.activate(Hit::Item(1)),
+            key::TAB | key::UP | key::DOWN | key::HOME | key::END => {
+                let mut items: Vec<Hit> = if self.dialog.is_some() {
+                    vec![Hit::Cancel, Hit::Confirm]
+                } else if matches!(self.focus, Hit::Level(_)) {
+                    (0..5).rev().map(Hit::Level).collect()
+                } else {
+                    (0..7).map(Hit::Item).collect()
+                };
+                items.retain(|&hit| self.enabled(hit));
+                self.focus = match sym {
+                    key::HOME => items[0],
+                    key::END => items[items.len() - 1],
+                    _ => cycle(self.focus, &items, sym == key::UP || mods.shift()),
+                };
+                if matches!(self.focus, Hit::Item(_))
+                    && let Some(menu) = &mut self.menu
+                {
+                    menu.levels = None;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn list_key(&mut self, sym: u32, mods: KeyMods) {
+        let Some(last) = self.visible.len().checked_sub(1) else {
+            return;
+        };
+        let index = self.current().unwrap_or(self.scroll.first());
+        let page = self.layout.capacity();
+        let target = match sym {
+            key::DOWN if self.current().is_some() => (index + 1).min(last),
+            key::DOWN => index,
+            key::UP => index.saturating_sub(1),
+            key::HOME => 0,
+            key::END => last,
+            key::PAGE_UP => index.saturating_sub(page),
+            key::PAGE_DOWN => (index + page).min(last),
+            0xff67 | 0xffc7 if sym == 0xff67 || mods.shift() => {
+                self.open_menu(
+                    index,
+                    self.layout.bounds.width / 4,
+                    self.layout.row(index).center().1,
+                );
+                return;
+            }
+            key::DELETE if self.count() == 0 => return,
+            key::ENTER | key::DELETE | 32 => {
+                if (sym == key::ENTER && !self.selected(index)) || sym == 32 {
+                    self.select(index, mods);
+                }
+                if sym == key::ENTER {
+                    self.activate(Hit::Details);
+                }
+                if sym == key::DELETE {
+                    self.activate(if mods.shift() { Hit::Item(6) } else { Hit::End });
+                }
+                return;
+            }
+            _ => return,
+        };
+        self.select(target, if mods.shift() { mods } else { KeyMods::NONE });
+        self.reveal(target);
+    }
+
+    pub fn key_event(&mut self, event: KeyEvent) {
+        let (mods, sym) = Binding::event(event).parts();
+        if event.repeated
+            && self.focus != Hit::Search
+            && !matches!(sym, key::UP | key::DOWN | key::PAGE_DOWN | key::PAGE_UP)
+        {
+            return;
+        }
+        if self.menu.is_some() || self.dialog.is_some() {
+            self.popup_key(sym, mods);
+            return;
+        }
+        if self.focus == Hit::Search {
+            let previous = self.query.value().to_owned();
+            if text_field::key(&mut self.query, event) {
+                if previous != self.query.value() {
+                    self.rebuild(true);
+                }
+                return;
+            }
+            if matches!(sym, key::DOWN | key::ENTER) && !self.visible.is_empty() {
+                self.select(0, KeyMods::NONE);
+                self.reveal(0);
+                return;
+            }
+        }
+        match (mods, sym) {
+            (key::CTRL, 102) => {
+                self.focus = Hit::Search;
+                self.query.select_all();
+                self.query.restart_caret(monotonic_ns());
+            }
+            (key::CTRL, 97) => self.select_all(),
+            (key::CTRL, 99) => self.copy(),
+            (key::CTRL, 119 | 113) => self.request = Some(Request::Close),
+            (_, key::TAB) => self.tab(mods.shift()),
+            (_, key::ESC) if !self.query.is_empty() => self.activate(Hit::Clear),
+            (_, key::ESC) => {
+                self.selection.clear();
+                self.focus = Hit::None;
+                self.cursor = None;
+                self.anchor = None;
+            }
+            (_, key::ENTER | 32) if !matches!(self.focus, Hit::None | Hit::Row(_)) => {
+                self.activate(self.focus)
+            }
+            _ => self.list_key(sym, mods),
+        }
+    }
+}

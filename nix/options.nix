@@ -29,7 +29,7 @@ in {
         description = "Nominal cursor size in pixels before output scaling.";
       };
     };
-    components = lib.genAttrs [ "panel" "notifications" "files" "wallpaper" "osd" "polkit" "lock" "portal" "screenshot" "image-viewer" "stilra-seek" ]
+    components = lib.genAttrs [ "panel" "notifications" "files" "wallpaper" "osd" "polkit" "lock" "portal" "screenshot" "image-viewer" "stilra-task-manager" "stilra-seek" ]
       (name: mkOption {
         type = types.bool;
         default = true;

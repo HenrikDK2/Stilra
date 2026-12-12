@@ -1,0 +1,249 @@
+mod protocol;
+use crate::{Action, App, DEFAULT_SIZE, Hit, Key, Request, Snapshot, actions, metrics::Sampler};
+use std::{collections::BTreeSet, io, ops::ControlFlow};
+use stilra_app::{
+    Completions, DesktopShell, Frost, FrostRegion, Lane, PixelCanvas, Runtime, SCROLL_FRAME_NS,
+    ScrollFeed, Size,
+    text_field::{self, Clipboard},
+    ui::{Shapes, Text, Theme},
+    wl::{
+        self, BufferedSurface, Seat, Window,
+        cursor_shapes::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1, monotonic_ns,
+        wayland_client::protocol::wl_shm::Format,
+    },
+};
+
+const SAMPLE_NS: u64 = 2_000_000_000;
+
+struct Client {
+    app: App,
+    shell: DesktopShell<Self>,
+    window: Window,
+    seat: Seat<()>,
+    cursor: Option<WpCursorShapeManagerV1>,
+    clipboard: Option<Clipboard>,
+    target: BufferedSurface<()>,
+    size: Size,
+    frost: Frost,
+    region: FrostRegion,
+    canvas: PixelCanvas,
+    shapes: Shapes,
+    text: Text,
+    theme: Theme,
+    sample: Lane<()>,
+    changes: Lane<(Action, Vec<Key>, usize)>,
+    next_sample: Option<u64>,
+    title: protocol::Titlebar,
+    configured: bool,
+    dirty: bool,
+    closed: bool,
+}
+
+struct Report {
+    action: Action,
+    success: BTreeSet<Key>,
+    skipped: usize,
+    failed: Vec<(Key, io::Error)>,
+}
+
+fn perform((action, keys, skipped): (Action, Vec<Key>, usize)) -> Report {
+    let mut report = Report {
+        action,
+        success: BTreeSet::new(),
+        skipped,
+        failed: Vec::new(),
+    };
+    for key in keys {
+        match actions::apply(key, action) {
+            Ok(()) => {
+                report.success.insert(key);
+            }
+            Err(error) => report.failed.push((key, error)),
+        }
+    }
+    report
+}
+
+impl Report {
+    fn message(&self) -> String {
+        let verb = match self.action {
+            Action::Priority(_) => "Priority changed",
+            Action::Suspend => "Suspend sent",
+            Action::Resume => "Resume sent",
+            Action::End => "End requested",
+            Action::ForceEnd => "Force end sent",
+        };
+        let mut message = format!("{verb} · {}", self.success.len());
+        if self.skipped != 0 {
+            message.push_str(&format!(" · {} skipped", self.skipped));
+        }
+        if let Some((key, error)) = self.failed.first() {
+            message.push_str(&format!(
+                " · {} failed · PID {} · {error}",
+                self.failed.len(),
+                key.pid
+            ));
+        }
+        message
+    }
+}
+
+pub fn run() -> io::Result<()> {
+    let (mut runtime, globals) = Runtime::<Client>::connect()?;
+    runtime.on_fonts_ready(|client| client.dirty = true)?;
+    let queue = runtime.queue();
+    let seat = Seat::<()>::builder()
+        .pointer()
+        .repeat()
+        .bind_with_versions(&globals, &queue, 3..=8)?;
+    let clipboard = Clipboard::for_seat(&globals, &queue, &seat)?;
+    if let Some(clipboard) = &clipboard {
+        clipboard.watch(&mut runtime)?;
+    }
+    let cursor = globals.try_bind(&queue, 1);
+    let shell = DesktopShell::bind(&globals, queue)?;
+    let builder = Window::builder()
+        .app_id("stilra-task-manager")
+        .title("Task Manager")
+        .min_size(Size::new(480, 380));
+    let (window, scale) = shell.window(builder, ());
+    let frost = Frost::bind(&globals, &shell.compositor, &shell.queue);
+    let target = BufferedSurface::builder()
+        .scale(scale)
+        .format(Format::Argb8888)
+        .build();
+    let look = stilra_config::Look::load();
+    let readings = Completions::new(1)?;
+    let mut sampler = None;
+    let sample = readings.lane("task-metrics", 1, move |()| {
+        sampler.get_or_insert_with(Sampler::new).sample()
+    })?;
+    runtime.on_completions(readings, Client::receive)?;
+    let reports = Completions::new(1)?;
+    let changes = reports.lane("task-control", 1, perform)?;
+    runtime.on_completions(reports, Client::report)?;
+    let mut app = App::new(DEFAULT_SIZE);
+    app.scroll.set_animate(ScrollFeed::session_animates());
+    let mut client = Client {
+        app,
+        shell,
+        window,
+        seat,
+        cursor,
+        clipboard,
+        target,
+        size: DEFAULT_SIZE,
+        frost,
+        region: FrostRegion::default(),
+        canvas: PixelCanvas::default(),
+        shapes: Shapes::default(),
+        text: Text::new(&look.font, &look.mono),
+        theme: look.theme,
+        sample,
+        changes,
+        next_sample: Some(0),
+        title: protocol::Titlebar::default(),
+        configured: false,
+        dirty: true,
+        closed: false,
+    };
+    runtime.run_until(&mut client, Client::update)
+}
+
+impl Client {
+    // Don't swap the mapping under a pressed pointer or an open action menu.
+    fn can_refresh(&self) -> bool {
+        self.app.menu.is_none()
+            && self.app.dialog.is_none()
+            && self.app.pressed == Hit::None
+            && self.app.pending.is_none()
+            && (!self.app.paused || self.app.loading)
+    }
+
+    fn receive(&mut self, reply: io::Result<Snapshot>) {
+        self.next_sample = Some(monotonic_ns() + SAMPLE_NS);
+        if !self.can_refresh() {
+            self.next_sample = Some(0);
+            return;
+        }
+        match reply {
+            Ok(snapshot) => self.app.received(snapshot),
+            Err(error) => {
+                self.app.loading = false;
+                let message = format!("Refresh failed · {error}");
+                self.app.error = Some(message.clone());
+                self.app.notify(message);
+            }
+        }
+        self.dirty = true;
+    }
+
+    fn report(&mut self, report: Report) {
+        self.app.pending = None;
+        self.app.notify(report.message());
+        if self.app.paused {
+            self.app.record_changes(report.action, &report.success);
+        }
+        if self.next_sample.is_some() {
+            self.next_sample = Some(0);
+        }
+        self.dirty = true;
+    }
+
+    fn handle(&mut self) {
+        match self.app.request.take() {
+            Some(Request::Close) => self.closed = true,
+            Some(Request::Minimize) => self.window.toplevel().set_minimized(),
+            Some(Request::Copy(value)) => self.copy(value),
+            Some(Request::Change(action, keys, skipped)) => {
+                if self.changes.submit((action, keys, skipped)).is_err() {
+                    self.app.pending = None;
+                    self.app.notify("Process controls unavailable".into());
+                }
+            }
+            None => {}
+        }
+        self.dirty = true;
+    }
+
+    fn update(&mut self) -> io::Result<ControlFlow<(), Option<u64>>> {
+        if self.closed {
+            return Ok(ControlFlow::Break(()));
+        }
+        let now = monotonic_ns();
+        wl::seat::dispatch_repeats(self, now);
+        if self.can_refresh() && self.next_sample.is_some_and(|due| due <= now) {
+            self.sample
+                .submit(())
+                .map_err(|_| io::Error::other("Sampler unavailable"))?;
+            self.next_sample = None;
+        }
+        if self.app.notice_until.is_some_and(|due| due <= now) {
+            self.app.notice = None;
+            self.app.notice_until = None;
+            self.dirty = true;
+        }
+        let (caret, damage) =
+            text_field::advance(&mut self.app.query, self.app.focus == Hit::Search, now);
+        self.dirty |= damage.is_some();
+        let (moved, moving) = self.app.scroll.tick(now);
+        if moved {
+            self.app.layout.scroll_px = self.app.scroll.offset();
+            self.app.track_pointer();
+            self.dirty = true;
+        }
+        if self.app.icons.has_pending() && self.app.icons.load_next().is_some() {
+            self.dirty = true;
+        }
+        self.draw()?;
+        let due = [
+            self.next_sample.filter(|_| self.can_refresh()),
+            self.seat.next_repeat(),
+            self.app.notice_until,
+            caret,
+            moving.then_some(now + SCROLL_FRAME_NS),
+            self.app.icons.has_pending().then_some(now + 1_000_000),
+        ];
+        Ok(ControlFlow::Continue(due.into_iter().flatten().min()))
+    }
+}

@@ -79,6 +79,7 @@
     "surface.notifications": {"kind":"spec","file":"docs/behavior/behavior-surfaces.md","heading":"Notifications","related":["capture.configuration","panel.dashboard","session.persistence"],"aliases":["notification toast history DND"]},
     "surface.osd": {"kind":"spec","file":"docs/behavior/behavior-surfaces.md","heading":"OSD","related":["session.idle","input.keybindings","design.principles"],"aliases":["volume brightness power"]},
     "surface.viewer": {"kind":"spec","file":"docs/behavior/behavior-surfaces.md","heading":"Image Viewer","related":["files.launch","files.views","session.persistence","rendering.animations"],"aliases":["image transition next previous"]},
+    "surface.task-manager": {"kind":"spec","file":"docs/behavior/behavior-surfaces.md","heading":"Task Manager","aliases":["process CPU memory priority suspend resume"]},
     "diagnostics.behavior": {"kind":"spec","file":"docs/behavior/behavior-diagnostics.md","aliases":["logs crash reports errors"]},
     "trace.overview": {"kind":"trace","file":"docs/performance/trace-contract.md","heading":"Overview"},
     "trace.exit": {"kind":"trace","file":"docs/performance/trace-contract.md","heading":"Process exit tails","requires":["trace.seams","trace.evidence"],"related":["trace.services"],"aliases":["exit process tails spool"]},

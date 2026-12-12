@@ -1,4 +1,4 @@
-//! Scheduling controls for the calling Linux thread.
+//! Scheduling controls for Linux threads.
 use std::{
     io,
     sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering},
@@ -56,6 +56,15 @@ pub fn current_policy() -> Option<u32> {
 pub fn current_nice() -> i32 {
     // SAFETY: getpriority takes plain integers; glibc returns the nice value directly.
     unsafe { getpriority(PRIO_PROCESS, 0) }
+}
+
+/// Set a specific thread's nice value. A process ID selects its main thread.
+pub fn set_thread_nice(tid: u32, nice: i32) -> io::Result<()> {
+    if tid == 0 || !(-20..=19).contains(&nice) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    // SAFETY: PRIO_PROCESS accepts a numeric thread ID and a nice value.
+    check(unsafe { setpriority(PRIO_PROCESS, tid, nice) }).map(drop)
 }
 
 /// CPU time the calling thread has consumed, in nanoseconds.

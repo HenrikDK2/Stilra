@@ -181,6 +181,7 @@ Install the bundle or individual Nix packages:
 | `stilra-seek` | App and file launcher |
 | `panel`, `notifications` | Panel and notification daemon |
 | `files`, `image-viewer` | File manager and image viewer |
+| `stilra-task-manager` | Task Manager for system usage and process control |
 | `screenshot` | Screenshot editor |
 | `lock`, `osd`, `polkit` | Lock screen, indicators/power menu and authentication |
 | `greeter` | Optional graphical login screen |
@@ -212,6 +213,12 @@ item, Alt+Up goes to the parent folder, Ctrl+L enters a path, Ctrl+H shows
 hidden files and Ctrl+1 / Ctrl+2 switches between list and grid.
 
 See the [Files reference](docs/behavior/behavior-files.md) for more.
+
+## Monitor processes
+
+Search for **Task Manager** in Seek or run `stilra-task-manager`.
+[Task Manager](docs/behavior/behavior-surfaces.md#task-manager) shows resource
+usage and lets you manage several processes at once.
 
 ## Troubleshooting
 
