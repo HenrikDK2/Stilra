@@ -101,13 +101,13 @@ impl Props {
 }
 
 impl Service {
-    /// Handle one incoming message. Returns the callback whose prompt was stopped, if any.
+    /// Handle one incoming message. Return every callback stopped by it.
     pub fn handle(
         &mut self,
         bus: &mut Connection,
         call: Message,
         pending: &mut VecDeque<Message>,
-    ) -> io::Result<Option<Key>> {
+    ) -> io::Result<Vec<Key>> {
         if call.kind == Kind::Signal {
             // Only the bus daemon may say a client left; any peer can emit the signal.
             if let [Value::String(name), Value::String(old), Value::String(new)] =
@@ -121,20 +121,20 @@ impl Service {
                 return Ok(self.forget_sender(name));
             }
 
-            return Ok(None);
+            return Ok(Vec::new());
         }
 
         if call.kind != Kind::Call {
-            return Ok(None);
+            return Ok(Vec::new());
         }
 
         if call.path.as_deref() != Some(PATH) || call.interface.as_deref() != Some(PROMPTER) {
             bus.send(call.error("org.freedesktop.DBus.Error.UnknownMethod", "Unknown method"))?;
-            return Ok(None);
+            return Ok(Vec::new());
         }
 
         let Some(sender) = call.sender.clone() else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
 
         let member = call.member.clone().unwrap_or_default();
@@ -160,7 +160,7 @@ impl Service {
 
         if refused {
             bus.send(call.error(DENIED, "Caller is not a keyring client"))?;
-            return Ok(None);
+            return Ok(Vec::new());
         }
 
         match (member.as_str(), call.body.as_slice()) {
@@ -178,7 +178,7 @@ impl Service {
 
                 if open >= MAX_SESSIONS && !self.sessions.contains_key(&key) {
                     bus.send(call.error(FAILED, "Too many open prompts"))?;
-                    return Ok(None);
+                    return Ok(Vec::new());
                 }
 
                 match Exchange::new() {
@@ -223,7 +223,7 @@ impl Service {
             }
         }
 
-        Ok(None)
+        Ok(Vec::new())
     }
 
     /// Subscribed before the caller lookup: a peer gone before the rule applies fails the lookup.
@@ -320,18 +320,19 @@ impl Service {
         ready(bus, &job.key, reply, &text)
     }
 
-    fn stop(&mut self, bus: &mut Connection, key: Key) -> Option<Key> {
+    fn stop(&mut self, bus: &mut Connection, key: Key) -> Vec<Key> {
         self.jobs.retain(|job| job.key != key);
 
         if self.sessions.remove(&key).is_some() {
             let done = Message::call(&key.sender, &key.path, CALLBACK, "PromptDone", vec![]);
             let _ = bus.send(done);
+            return vec![key];
         }
 
-        Some(key)
+        Vec::new()
     }
 
-    fn forget_sender(&mut self, name: &str) -> Option<Key> {
+    fn forget_sender(&mut self, name: &str) -> Vec<Key> {
         self.jobs.retain(|job| job.key.sender != name);
         let gone: Vec<_> = self
             .sessions
@@ -344,7 +345,7 @@ impl Service {
             self.sessions.remove(key);
         }
 
-        gone.into_iter().next()
+        gone
     }
 }
 
@@ -358,3 +359,6 @@ fn ready(bus: &mut Connection, key: &Key, reply: &str, exchange: &str) -> io::Re
     bus.send(Proxy::new(&key.path, CALLBACK).call(&key.sender, "PromptReady", body))
         .map(drop)
 }
+
+#[cfg(test)]
+mod tests;

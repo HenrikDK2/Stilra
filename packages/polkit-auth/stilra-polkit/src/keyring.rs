@@ -35,15 +35,14 @@ struct Prompter<'a> {
 }
 
 impl Prompter<'_> {
-    /// Read bus traffic and signals that are ready. Returns the callback whose
-    /// prompt was stopped by its client, if any.
-    fn pump(&mut self) -> io::Result<Option<service::Key>> {
-        let mut stopped = None;
+    /// Return every stopped callback in this batch, including client departures.
+    fn pump(&mut self) -> io::Result<Vec<service::Key>> {
+        let mut stopped = Vec::new();
 
         while let Some(token) = self.poll.try_wait()? {
             self.requeue(token)?;
             if self.stop {
-                return Ok(None);
+                return Ok(stopped);
             }
         }
 
@@ -55,10 +54,9 @@ impl Prompter<'_> {
             }
 
             let mut queued = std::mem::take(&mut self.pending);
-            let key = self.service.handle(&mut self.bus, message, &mut queued)?;
+            stopped.extend(self.service.handle(&mut self.bus, message, &mut queued)?);
             queued.append(&mut self.pending);
             self.pending = queued;
-            stopped = stopped.or(key);
         }
 
         self.poll
@@ -108,7 +106,7 @@ impl Prompter<'_> {
             let step = (|| {
                 let stopped = self.pump()?;
 
-                if self.stop || stopped.as_ref() == Some(&job.key) {
+                if self.stop || stopped.contains(&job.key) {
                     outcome = Outcome::Stopped;
                     return Ok(ControlFlow::Break(()));
                 }
