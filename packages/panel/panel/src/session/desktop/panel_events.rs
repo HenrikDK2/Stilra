@@ -206,6 +206,8 @@ impl Dispatch<WmPanelV1, ()> for State {
                     }
 
                     std::mem::swap(&mut desktop.pending_sketch[i], &mut desktop.sketch[i]);
+                    // Geometry and mode only affect the popup. Urgency also changes rail marks.
+                    desktop.changed |= desktop.pending_urgent[i] != desktop.urgent[i];
                     std::mem::swap(&mut desktop.pending_urgent[i], &mut desktop.urgent[i]);
 
                     for (_, screen) in state.screens.iter_mut() {
@@ -217,8 +219,7 @@ impl Dispatch<WmPanelV1, ()> for State {
                     }
                 }
 
-                state.desktop.modes = state.desktop.pending_modes;
-                state.desktop.changed = true;
+                desktop.modes = desktop.pending_modes;
             }
             event => match state.desktop.window_icons.apply(event) {
                 Some(event) => state.live.handle(object, event),
