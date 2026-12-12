@@ -130,3 +130,41 @@ fn big_endian_reply_rejects_truncation_and_invalid_boolean() {
     *frame.last_mut().unwrap() = 2;
     assert!(Message::decode(&frame).is_err());
 }
+
+#[test]
+fn packed_bytes_match_array_encoding_and_decode_as_an_array() {
+    for bytes in [vec![], vec![0], vec![0, 128, 255]] {
+        let mut message = sample();
+        message.body = vec![
+            Value::Byte(1),
+            Value::Variant(Box::new(Value::Array(
+                Type::Basic('y'),
+                bytes.iter().copied().map(Value::Byte).collect(),
+            ))),
+            Value::U64(7),
+        ];
+        let expected = message.encode().unwrap();
+        let body = message.body.clone();
+        message.body[1] = Value::Variant(Box::new(Value::Bytes(bytes)));
+        let frame = message.encode().unwrap();
+        assert_eq!(frame, expected);
+        assert_eq!(Message::decode(&frame).unwrap().body, body);
+    }
+}
+
+#[test]
+fn packed_bytes_obey_array_size_and_element_depth_limits() {
+    let mut message = sample();
+    message.body = vec![Value::Bytes(vec![0; (64 << 20) + 1])];
+    assert!(message.encode().is_err());
+
+    for bytes in [vec![], vec![1]] {
+        let empty = bytes.is_empty();
+        let mut value = Value::Bytes(bytes);
+        for _ in 0..64 {
+            value = Value::Variant(Box::new(value));
+        }
+        message.body = vec![value];
+        assert_eq!(message.encode().is_ok(), empty);
+    }
+}

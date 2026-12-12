@@ -65,10 +65,7 @@ impl Image {
             Value::Bool(self.alpha),
             Value::I32(BITS_PER_SAMPLE),
             Value::I32(if self.alpha { 4 } else { 3 }),
-            Value::Array(
-                Type::Basic('y'),
-                self.pixels.iter().copied().map(Value::Byte).collect(),
-            ),
+            Value::Bytes(self.pixels.clone()),
         ])
     }
 

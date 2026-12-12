@@ -163,6 +163,8 @@ impl Type {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Byte(u8),
+    /// Compact outbound `ay`. Decoding still returns an array of byte values.
+    Bytes(Vec<u8>),
     Bool(bool),
     I16(i16),
     U16(u16),
@@ -185,6 +187,7 @@ impl Value {
     pub fn ty(&self) -> Type {
         Type::Basic(match self {
             Self::Byte(_) => code::BYTE,
+            Self::Bytes(_) => return Type::Array(Box::new(Type::Basic(code::BYTE))),
             Self::Bool(_) => code::BOOL,
             Self::I16(_) => code::I16,
             Self::U16(_) => code::U16,

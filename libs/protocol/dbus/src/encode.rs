@@ -23,6 +23,14 @@ pub(crate) fn put(out: &mut Vec<u8>, value: &Value, depth: usize) -> Result<()> 
 
     match value {
         Value::Byte(number) => out.push(*number),
+        Value::Bytes(bytes) => {
+            if bytes.len() > MAX_ARRAY_SIZE || (!bytes.is_empty() && child_depth > MAX_VALUE_DEPTH)
+            {
+                return Err(invalid());
+            }
+            out.extend((bytes.len() as u32).to_le_bytes());
+            out.extend_from_slice(bytes);
+        }
         Value::Bool(flag) => out.extend(u32::from(*flag).to_le_bytes()),
         Value::I16(number) => out.extend(number.to_le_bytes()),
         Value::U16(number) => out.extend(number.to_le_bytes()),
