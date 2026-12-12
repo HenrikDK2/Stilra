@@ -10,14 +10,25 @@ impl State {
         self.cursor_cleanup();
         self.activation_cleanup();
         self.foreign_links.prune();
-        self.seat.keyboards.retain(|k| k.object.is_alive());
-        self.wl_outputs.retain(Resource::is_alive);
-        self.seat.pointers.retain(Resource::is_alive);
+
+        // The seat, outputs and surfaces all belong to one display.
+        let handle = self.surfaces.first().and_then(|s| s.obj.handle().upgrade());
+
+        if let Some(display) = &handle {
+            let alive = |id| display.object_info(id).is_ok();
+            self.seat.keyboards.retain(|k| alive(k.object.id()));
+            self.wl_outputs.retain(|o| alive(o.id()));
+            self.seat.pointers.retain(|p| alive(p.id()));
+        } else {
+            // Clients may bind these globals before creating any surfaces.
+            self.seat.keyboards.retain(|k| k.object.is_alive());
+            self.wl_outputs.retain(Resource::is_alive);
+            self.seat.pointers.retain(Resource::is_alive);
+        }
+
         self.cleanup_touch();
         self.seat.handlers.tablets.cleanup();
 
-        // All surfaces belong to this display. Upgrade its handle once for the scan.
-        let handle = self.surfaces.first().and_then(|s| s.obj.handle().upgrade());
         let mut gone = false;
         let mut has_alpha = false;
 
@@ -141,6 +152,39 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_bindings_can_outlive_all_surfaces() {
+        let (display, mut state, _client) = crate::backend::kms::cursor_state();
+        let handle = display.handle();
+        let backend = handle.backend_handle();
+        let client = state.surfaces[0].obj.client().unwrap();
+        let output = client
+            .create_resource::<WlOutput, _, State>(&handle, 1, 1)
+            .unwrap();
+        let removed_output = client
+            .create_resource::<WlOutput, _, State>(&handle, 1, 1)
+            .unwrap();
+        state
+            .wl_outputs
+            .extend([output.clone(), removed_output.clone()]);
+
+        backend
+            .destroy_object::<State>(&removed_output.id())
+            .unwrap();
+        for surface in &state.surfaces {
+            backend.destroy_object::<State>(&surface.obj.id()).unwrap();
+        }
+        state.cleanup();
+        assert!(state.surfaces.is_empty());
+        assert_eq!(state.wl_outputs.as_slice(), std::slice::from_ref(&output));
+
+        state.cleanup();
+        assert_eq!(state.wl_outputs.as_slice(), std::slice::from_ref(&output));
+        backend.destroy_object::<State>(&output.id()).unwrap();
+        state.cleanup();
+        assert!(state.wl_outputs.is_empty());
+    }
 
     #[test]
     fn losing_a_role_keeps_the_surface_and_callbacks_until_object_destruction() {
