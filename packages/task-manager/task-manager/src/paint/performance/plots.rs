@@ -99,7 +99,7 @@ impl<'a> Timeline<'a> {
         let position = |i: usize, v: f64| {
             (
                 x_at(i),
-                (2. + v / series.max * f64::from(height)) / f64::from(area.height),
+                (2. + (v / series.max).clamp(0., 1.) * f64::from(height)) / f64::from(area.height),
             )
         };
         let points = series.samples.iter().enumerate().flat_map(|(i, &v)| {
@@ -170,7 +170,8 @@ pub(super) fn paint(
 ) {
     let theme = brush.theme;
     let clip = brush.painter.clip();
-    brush.painter.set_clip(charts.viewport.intersection(clip));
+    let damage = charts.viewport.intersection(clip);
+    brush.painter.set_clip(damage);
     let metric = app.performance.metric;
     let color = metric.style(theme).2;
     let mut time = Timeline::new(app, line, charts.viewport);
@@ -217,14 +218,18 @@ pub(super) fn paint(
         .style(theme)
         .2,
     ];
-    for section in &charts.sections {
-        if !section.area.intersects(brush.painter.clip()) {
+    for (index, section) in charts.sections.iter().enumerate() {
+        if !section.area.intersects(damage) {
             continue;
         }
-        brush.separator(Rect {
-            height: 1,
-            ..section.area
-        });
+        // A second rule directly beneath the processor grid reads as
+        // another tick below zero. Let the following heading divide them.
+        if index == 0 || charts.sections[index - 1].axis_width == 0 {
+            brush.separator(Rect {
+                height: 1,
+                ..section.area
+            });
+        }
         let title = section.heading(charts.viewport);
         let mut band = charts.viewport;
         band.height = band.height.min(section.cell(0).y - band.y);
@@ -234,9 +239,24 @@ pub(super) fn paint(
             title,
             ink(band, title, theme.text1),
         );
-        for i in 0..section.count {
+        // Include the row's label margins, which extend beyond its plot.
+        // Narrow repaints can touch only the scale to the right of a cell.
+        let first = section.cell(0).y;
+        let row = ((damage.y - first).max(0) / section.height) as usize;
+        for i in row * section.columns..section.count {
             let cell = section.cell(i);
-            if !cell.intersects(brush.painter.clip()) {
+            if cell.y >= damage.bottom() {
+                break;
+            }
+            if section.axis_width > 0 {
+                let last = (i + 1).is_multiple_of(section.columns) || i + 1 == section.count;
+                time.processor_scale(
+                    brush,
+                    Charts::plot(cell),
+                    if last { section.axis_width } else { 0 },
+                );
+            }
+            if !cell.intersects(damage) {
                 continue;
             }
             let tint = if section.timeline {
@@ -251,3 +271,6 @@ pub(super) fn paint(
     }
     brush.painter.set_clip(clip);
 }
+
+#[cfg(test)]
+mod tests;

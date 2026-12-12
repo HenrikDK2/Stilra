@@ -24,6 +24,7 @@ pub(crate) struct Section {
     pub columns: usize,
     pub height: i32,
     pub timeline: bool,
+    pub axis_width: i32,
 }
 
 impl Section {
@@ -42,7 +43,8 @@ impl Section {
         let col = (index % self.columns) as i32;
         let row = (index / self.columns) as i32;
         let gap = if self.area.width > 700 { 32 } else { 20 };
-        let edge = |i| self.area.x + i * (self.area.width + gap) / self.columns as i32;
+        let edge =
+            |i| self.area.x + i * (self.area.width - self.axis_width + gap) / self.columns as i32;
         let top = self.area.y + if self.first == 0 { 76 } else { 82 } + row * self.height;
         Rect::from_edges(
             edge(col),
@@ -198,6 +200,12 @@ fn sections(view: &Performance, detail: &Detail, mut body: Rect) -> Vec<Section>
             columns,
             height,
             timeline,
+            // Logical processors share one fixed percentage scale per row.
+            axis_width: if view.metric == Cpu && !timeline {
+                48
+            } else {
+                0
+            },
         });
         first += count;
         body.y = body.bottom();

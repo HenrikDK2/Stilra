@@ -10,6 +10,28 @@ pub(super) fn ink(viewport: Rect, label: Rect, color: Rgba) -> Rgba {
 }
 
 impl Timeline<'_> {
+    pub(super) fn processor_scale(&self, brush: &mut Brush, plot: Rect, axis_width: i32) {
+        let theme = brush.theme;
+        let bottom = plot.bottom() - 2;
+        brush.frame(
+            Rect::new(plot.x, bottom, plot.width, 1),
+            0,
+            alpha(theme.text2, 72),
+            None,
+        );
+        if axis_width == 0 {
+            return;
+        }
+        for (y, tick) in [
+            (plot.y + 2, "100%"),
+            (plot.center().1, "50%"),
+            (bottom, "0%"),
+        ] {
+            let label = Rect::new(plot.right(), y - 12, axis_width, 24);
+            brush.label_right(tick, SMALL, label, ink(self.viewport, label, theme.text2));
+        }
+    }
+
     pub(super) fn time_labels(&self, brush: &mut Brush, area: Rect, main: bool) {
         let theme = brush.theme;
         let labels = Rect::new(area.x, area.bottom() + 12, area.width, 24);
