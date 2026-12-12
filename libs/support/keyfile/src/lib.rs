@@ -25,19 +25,34 @@ pub fn group(line: &str) -> Option<&str> {
 /// assert_eq!(found, [Line::Group("A"), Line::Entry { key: "k", value: "v" }]);
 /// ```
 pub fn lines(text: &str) -> impl Iterator<Item = Line<'_>> {
-    text.lines().map(str::trim).filter_map(|line| {
+    selected(text, |_| true)
+}
+
+/// Keep every group heading but trim values only for requested keys.
+/// The predicate sees trimmed keys even before the first group.
+///
+/// ```
+/// use stilra_keyfile::{Line, selected};
+/// let items: Vec<_> = selected("[App]\nName= Café \nName[da]=Kaffe", |key| key == "Name").collect();
+/// assert_eq!(items, [Line::Group("App"), Line::Entry { key: "Name", value: "Café" }]);
+/// ```
+pub fn selected<'a>(text: &'a str, keep: impl Fn(&str) -> bool) -> impl Iterator<Item = Line<'a>> {
+    text.lines().map(str::trim_start).filter_map(move |line| {
         if line.is_empty() || line.starts_with('#') {
             return None;
         }
 
-        if let Some(name) = group(line) {
+        if line.starts_with('[')
+            && let Some(name) = group(line)
+        {
             return Some(Line::Group(name));
         }
 
         let (key, value) = line.split_once('=')?;
 
-        Some(Line::Entry {
-            key: key.trim(),
+        let key = key.trim_end();
+        keep(key).then(|| Line::Entry {
+            key,
             value: value.trim(),
         })
     })

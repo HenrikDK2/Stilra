@@ -63,7 +63,7 @@ pub fn parse(text: &str) -> Vec<Section> {
 pub(crate) fn parse_group(text: &str, group: &str, keep: impl Fn(&str) -> bool) -> Option<Section> {
     let mut found: Option<Section> = None;
 
-    for line in keyfile::lines(text) {
+    for line in keyfile::selected(text, keep) {
         match line {
             Line::Group(name) => {
                 if found.is_some() {
@@ -78,9 +78,7 @@ pub(crate) fn parse_group(text: &str, group: &str, keep: impl Fn(&str) -> bool) 
                 }
             }
             Line::Entry { key, value } => {
-                if let Some(section) = found.as_mut()
-                    && keep(key)
-                {
+                if let Some(section) = found.as_mut() {
                     section.entries.push((key.to_owned(), value.to_owned()));
                 }
             }
