@@ -179,7 +179,7 @@ impl Outline {
             Corners::default()
         };
 
-        let stroke = crate::scale::border::width(surface.decoration_scale);
+        let stroke = surface.decoration_stroke_width();
 
         Self {
             tile,

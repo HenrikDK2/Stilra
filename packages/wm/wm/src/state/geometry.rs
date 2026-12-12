@@ -72,8 +72,13 @@ impl Surface {
         if self.handle_style {
             0
         } else {
-            crate::scale::border::width(self.decoration_scale)
+            self.decoration_stroke_width()
         }
+    }
+
+    /// Physical stroke thickness shared by outlines and overlay handles.
+    pub(crate) fn decoration_stroke_width(&self) -> i32 {
+        crate::scale::border::width(self.decoration_scale)
     }
 
     pub fn content(&self) -> Rect {
