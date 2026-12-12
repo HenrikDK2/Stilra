@@ -3,7 +3,7 @@
 use crate::{
     color::{self, Rgba},
     css,
-    document::Document,
+    document::{Document, is_gradient},
     geometry::Bounds,
     pixmap::Source,
     style,
@@ -64,7 +64,7 @@ pub fn paint(
 ) -> Option<Source> {
     let chain = chain(document, id);
     let first = *chain.first()?;
-    let stops = stops(&chain);
+    let stops = stops(document, &chain);
 
     match stops.as_slice() {
         [] => return None,
@@ -106,9 +106,7 @@ fn chain<'a>(document: &Document<'a>, id: &str) -> Vec<&'a Element> {
     let mut next = document.find(id);
 
     while let Some(element) = next {
-        let is_gradient = element.name == "linearGradient" || element.name == "radialGradient";
-
-        if chain.len() >= MAX_CHAIN || !is_gradient {
+        if chain.len() >= MAX_CHAIN || !is_gradient(element) {
             break;
         }
 
@@ -176,7 +174,7 @@ fn shape(
     })
 }
 
-fn stops(chain: &[&Element]) -> Vec<Stop> {
+fn stops(document: &Document, chain: &[&Element]) -> Vec<Stop> {
     let Some(source) = chain
         .iter()
         .find(|element| element.elements().any(|child| child.name == "stop"))
@@ -191,15 +189,16 @@ fn stops(chain: &[&Element]) -> Vec<Stop> {
         let offset = coordinate(element.attribute("offset"), 0., 1.).clamp(floor, 1.);
         stops.push(Stop {
             offset,
-            color: stop_color(element),
+            color: stop_color(document, source, element),
         });
     }
 
     stops
 }
 
-fn stop_color(element: &Element) -> Rgba {
-    let mut color = Rgba::BLACK;
+fn stop_color(document: &Document, source: &Element, element: &Element) -> Rgba {
+    let mut current = None;
+    let mut color = Some(Rgba::BLACK);
     let mut opacity = 1.;
     let attributes = element.attributes.iter().cloned();
     let inline = element
@@ -207,14 +206,22 @@ fn stop_color(element: &Element) -> Rgba {
         .map(css::declarations)
         .unwrap_or_default();
 
-    for (name, value) in attributes.chain(inline) {
+    for (name, value) in attributes
+        .chain(document.sheet.matching(element))
+        .chain(inline)
+    {
         match name.as_str() {
-            "stop-color" => color = color::parse(&value).unwrap_or(color),
+            "color" => current = color::parse(&value).or(current),
+            "stop-color" if value.trim().eq_ignore_ascii_case("currentColor") => color = None,
+            "stop-color" => color = color::parse(&value).or(color),
             "stop-opacity" => opacity = style::opacity(&value).unwrap_or(opacity),
             _ => {}
         }
     }
 
+    let mut color = color
+        .or(current)
+        .unwrap_or_else(|| document.gradient_color(source));
     color.alpha = (f32::from(color.alpha) * opacity).round() as u8;
 
     color

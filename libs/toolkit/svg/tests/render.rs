@@ -35,3 +35,34 @@ fn reference_cycles_terminate() {
     );
     assert_pixel(&pixmap, 1, 1, RED);
 }
+
+#[test]
+fn gradient_stops_resolve_their_own_theme_colors() {
+    let pixmap = draw(
+        r##"<style>
+        .ink { color: #204060; }
+        .accent { stop-color: #ff0000; stop-opacity: .5; }
+        </style>
+        <defs color="#0080ff">
+          <linearGradient id="theme">
+            <stop class="ink" style="stop-color:currentColor"/>
+          </linearGradient>
+          <radialGradient id="linked" xlink:href="#theme"/>
+          <linearGradient id="inherited"><stop stop-color="currentColor"/></linearGradient>
+          <linearGradient id="overridden">
+            <stop stop-color="blue" class="accent" style="stop-color:#00ff00"/>
+          </linearGradient>
+          <linearGradient id="styled"><stop class="accent" stop-color="blue"/></linearGradient>
+        </defs>
+        <g color="yellow">
+          <rect width="8" height="8" fill="url(#linked)"/>
+          <rect x="8" width="8" height="8" fill="url(#inherited)"/>
+          <rect y="8" width="8" height="8" fill="url(#overridden)"/>
+          <rect x="8" y="8" width="8" height="8" fill="url(#styled)"/>
+        </g>"##,
+    );
+    assert_pixel(&pixmap, 4, 4, [32, 64, 96, 255]);
+    assert_pixel(&pixmap, 12, 4, [0, 128, 255, 255]);
+    assert_pixel(&pixmap, 4, 12, [0, 255, 0, 128]);
+    assert_pixel(&pixmap, 12, 12, [255, 0, 0, 128]);
+}
