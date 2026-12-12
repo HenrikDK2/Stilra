@@ -128,8 +128,9 @@ impl Fixture {
                 None => return Ok(()),
             };
 
+            let serial = self.state.serial;
             self.serve(token)?;
-            self.after_wakeup()?;
+            self.after_dispatch(serial)?;
         }
 
         Err(io::Error::other("compositor wakeups did not settle").into())
@@ -159,18 +160,22 @@ impl Fixture {
         super::xwayland::update(self, token)
     }
 
-    /// The product loop's tail after each wakeup (and injected input): commits, draw,
-    /// flush.
     pub(super) fn after_wakeup(&mut self) -> Result<()> {
+        self.after_dispatch(self.state.serial)
+    }
+
+    /// The product loop's tail after each wakeup (and injected input).
+    fn after_dispatch(&mut self, serial: u32) -> Result<()> {
         self.hdr.step(&mut self.state, &self.poll);
         let s = &mut self.state;
         s.schedule_commits()?;
         s.before_draw(&self.display.handle());
         let backends = (&mut None, &mut self.headless);
-        backend::draw(backends, (s, &self.poll), (false, false))?;
+        let input = s.pending_input(serial, &mut self.display);
+        backend::draw(backends, (s, &self.poll), (false, false), input)?;
         s.schedule_diagnostics();
         s.flush_capture();
-        State::flush_wayland(&mut self.display)?;
+        s.flush_client_events(&mut self.display)?;
         s.settle_shm();
 
         Ok(())
@@ -201,8 +206,9 @@ impl Control for Fixture {
     }
 
     fn input(&mut self, event: Input) {
+        let serial = self.state.serial;
         self.devices.deliver(&mut self.state, event);
-        self.after_wakeup().expect("draw after input");
+        self.after_dispatch(serial).expect("draw after input");
     }
 
     fn frame(&mut self) -> Frame {

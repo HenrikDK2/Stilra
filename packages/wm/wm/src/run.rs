@@ -183,6 +183,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         let handler = stilra_trace::profile::span!("event-handler", [token, 0, 0, 0]);
         let wake_began = stilra_sys::event::handler_start();
 
+        let serial = s.serial;
         match token {
             profile::TOKEN => profile
                 .as_mut()
@@ -280,7 +281,13 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         session::latency::phase(session::latency::DRAW, token);
 
         let drawn = (&mut kms, &mut headless);
-        backend::draw(drawn, (&mut s, &poll), (devices.is_some(), measure_compose))?;
+        let input = s.pending_input(serial, &mut d);
+        backend::draw(
+            drawn,
+            (&mut s, &poll),
+            (devices.is_some(), measure_compose),
+            input,
+        )?;
 
         profile::Control::flush_captures(profile.as_ref(), &mut s);
         s.schedule_diagnostics();
@@ -289,9 +296,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
 
         s.flush_capture();
         headless.finish_dump(&mut s)?;
-        #[cfg(feature = "input-trace")]
-        s.trace.before_client_flush();
-        State::flush_wayland(&mut d)?;
+        s.flush_client_events(&mut d)?;
         s.settle_shm();
     }
 

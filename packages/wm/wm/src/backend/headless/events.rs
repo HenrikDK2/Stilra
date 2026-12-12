@@ -105,10 +105,14 @@ impl Events {
         state: &mut crate::State,
         poll: &stilra_sys::event::Poll,
         measure: bool,
+        input: Option<&mut wayland_server::Display<crate::State>>,
     ) -> io::Result<()> {
         if let Some(clock) = &mut self.clock {
-            clock.draw(state, &self.timer)?;
+            clock.draw(state, &self.timer, input)?;
         } else {
+            if input.is_some() && !state.gpu_busy() {
+                state.flush_before_compose(input)?;
+            }
             state.headless_compose(poll, measure)?;
             self.arm(state)?;
         }

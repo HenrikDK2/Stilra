@@ -14,12 +14,12 @@ pub(crate) fn initial_frame(
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(kms) = kms {
         kms.open_inputs(state)?;
-        kms.draw(state)?;
+        kms.draw(state, None)?;
     } else if state.fake_kms_clock
         && (state.render.gpu.is_some() || stilra_sys::test_var!("WM_TEST_KMS_SEAT").is_some())
     {
         state.render.copier.prepare(state.render.gpu.as_ref());
-        headless.draw(state, poll, false)?;
+        headless.draw(state, poll, false, None)?;
     } else {
         crate::render::gpu::initial_frame(state, poll)?;
     }
@@ -35,11 +35,12 @@ pub(crate) fn draw(
     (kms, headless): (&mut Option<kms::Session<'_>>, &mut headless::Events),
     (state, poll): (&mut State, &Poll),
     (kms_device, measure): (bool, bool),
+    input: Option<&mut wayland_server::Display<State>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(kms) = kms {
-        kms.draw(state)?
+        kms.draw(state, input)?
     } else if !kms_device {
-        headless.draw(state, poll, measure)?;
+        headless.draw(state, poll, measure, input)?;
     }
 
     #[cfg(feature = "testing")]

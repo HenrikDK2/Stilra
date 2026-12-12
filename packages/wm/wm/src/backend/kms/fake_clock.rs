@@ -133,7 +133,12 @@ impl Clock {
         Ok(())
     }
 
-    pub(in crate::backend) fn draw(&mut self, state: &mut State, timer: &Timer) -> io::Result<()> {
+    pub(in crate::backend) fn draw(
+        &mut self,
+        state: &mut State,
+        timer: &Timer,
+        input: Option<&mut wayland_server::Display<State>>,
+    ) -> io::Result<()> {
         if matches!(self.wake, Some(Wake::Fence)) && !state.gpu_busy() {
             stilra_trace::profile::instant!("frame-gpu-fence", [state.seq, 0, 0, 0]);
 
@@ -189,6 +194,7 @@ impl Clock {
             return Ok(());
         }
 
+        state.flush_before_compose(input)?;
         self.submit(state, timer, flip, enabled)
     }
 

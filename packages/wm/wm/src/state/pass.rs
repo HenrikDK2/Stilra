@@ -42,6 +42,38 @@ impl State {
         self.prepare_share_indicator();
     }
 
+    /// Key, button and focus delivery advance the serial. Configures can also
+    /// advance it, so this hint may also flush batched protocol updates.
+    /// A clean pass only needs its usual end-of-turn flush.
+    pub(crate) fn pending_input<'a>(
+        &self,
+        previous_serial: u32,
+        display: &'a mut Display<Self>,
+    ) -> Option<&'a mut Display<Self>> {
+        (self.serial != previous_serial && !self.dirty.is_empty()).then_some(display)
+    }
+
+    /// Call only once the backend has decided to draw. A deferred frame can
+    /// leave everything batched until the unconditional flush after draw.
+    pub(crate) fn flush_before_compose(
+        &mut self,
+        input: Option<&mut Display<Self>>,
+    ) -> std::io::Result<()> {
+        if let Some(display) = input {
+            self.flush_client_events(display)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn flush_client_events(
+        &mut self,
+        display: &mut Display<Self>,
+    ) -> std::io::Result<()> {
+        #[cfg(feature = "input-trace")]
+        self.trace.before_client_flush();
+        Self::flush_wayland(display)
+    }
+
     #[inline]
     pub(crate) fn flush_wayland(display: &mut Display<Self>) -> std::io::Result<()> {
         let _flush = stilra_trace::profile::span!("wayland-flush");

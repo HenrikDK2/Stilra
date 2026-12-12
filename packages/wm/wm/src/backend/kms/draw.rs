@@ -35,7 +35,7 @@ impl Session<'_> {
         }
 
         if self.plan.color.sdr_format == drm::XR30 {
-            return self.draw(state);
+            return self.draw(state, None);
         }
 
         let sdr = [
@@ -43,7 +43,7 @@ impl Session<'_> {
             super::Buffer::new(&self.plan, super::plan::FORMAT)?,
         ];
         let old_buffers = std::mem::replace(&mut self.buffers, sdr);
-        self.draw(state)?;
+        self.draw(state, None)?;
 
         drop(old_buffers);
 
@@ -54,7 +54,11 @@ impl Session<'_> {
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"
     )]
-    pub fn draw(&mut self, s: &mut State) -> Result<()> {
+    pub fn draw(
+        &mut self,
+        s: &mut State,
+        input: Option<&mut wayland_server::Display<State>>,
+    ) -> Result<()> {
         if !self.retry_flip.ready(self.phase, self.due) || self.pending.is_some() || s.exit {
             return Ok(());
         }
@@ -123,6 +127,7 @@ impl Session<'_> {
             crate::profile::motion::refused(reason);
         }
 
+        s.flush_before_compose(input)?;
         let compose = frame_trace::begin(s, enabled, || self.timing.predicted());
         let software = self.cursor_in_software(s);
         let allow =
