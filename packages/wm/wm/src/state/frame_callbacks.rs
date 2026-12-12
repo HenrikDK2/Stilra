@@ -146,12 +146,35 @@ impl State {
 
     fn occluded_where<'a>(
         &'a self,
-        filter: impl Fn(&&Surface) -> bool + 'a,
+        filter: impl Fn(&&Surface) -> bool + Clone + 'a,
     ) -> impl Iterator<Item = u32> + 'a {
-        self.surfaces
-            .iter()
-            .filter(filter)
-            .filter(|surface| self.occluded(surface))
+        let scene = crate::effects::Scene {
+            surfaces: &self.surfaces,
+            model: &self.model,
+            bounds: self.bounds(),
+            background: self.desktop_pixel(),
+        };
+
+        let targets = self.surfaces.iter().filter(filter);
+        // Streaming avoids building a stack for one callback, or when a blanked
+        // output can cover an entire image before we even look at the stack.
+        let stack =
+            (self.idle.outputs_off.is_empty() && targets.clone().nth(1).is_some()).then(|| {
+                scene
+                    .ordered()
+                    .filter(|s| s.rect.is_some())
+                    .collect::<Vec<_>>()
+            });
+
+        let mut open = Vec::new();
+        let mut next = Vec::new();
+        targets
+            .filter(move |surface| match &stack {
+                Some(ordered) => {
+                    self.occluded(surface, ordered.iter().copied(), &mut open, &mut next)
+                }
+                None => self.occluded(surface, scene.ordered(), &mut open, &mut next),
+            })
             .map(|surface| surface.id)
     }
 
@@ -195,7 +218,13 @@ impl State {
         Some(key.0)
     }
 
-    fn occluded(&self, target: &Surface) -> bool {
+    fn occluded<'a>(
+        &self,
+        target: &Surface,
+        stack: impl Iterator<Item = &'a Surface>,
+        open: &mut Vec<Rect>,
+        next: &mut Vec<Rect>,
+    ) -> bool {
         if target.visual.is_some()
             || self.capture.watches_surface(target.id)
             || self.capture.exclude.hides(target.id)
@@ -211,56 +240,50 @@ impl State {
             return false;
         }
 
-        let scene = crate::effects::Scene {
-            surfaces: &self.surfaces,
-            model: &self.model,
-            bounds: self.bounds(),
-            background: self.desktop_pixel(),
-        };
-
-        let mut open: Vec<Rect> = vec![image];
-        let mut next = Vec::new();
-
-        // A blanked output shows nothing: its part of the image is covered like an opaque window.
-        for output in self
+        // A blanked output covers its part of the image like an opaque window.
+        let blanked = self
             .outputs
             .iter()
             .filter(|output| self.idle.outputs_off.contains(&output.id))
-        {
-            next.clear();
-
-            for piece in &open {
-                next.extend(piece.subtract(output.canvas));
-            }
-
-            std::mem::swap(&mut open, &mut next);
-        }
-
-        if open.is_empty() {
-            return true;
-        }
-
-        for above in scene
-            .ordered()
+            .map(|output| output.canvas.clip(image))
+            .filter(|area| !area.is_empty());
+        let above = stack
             .skip_while(|surface| surface.id != target.id)
             .skip(1)
-        {
-            let Some(cover) = crate::render::visibility::occluder(
-                self,
-                above,
-                image,
-                self.render.effects_enabled,
-            ) else {
-                continue;
-            };
+            // Both the content and the opaque border lie inside the tile.
+            .filter(|surface| {
+                surface
+                    .rect
+                    .is_some_and(|tile| !tile.clip(image).is_empty())
+            })
+            .filter_map(|surface| {
+                crate::render::visibility::occluder(
+                    self,
+                    surface,
+                    image,
+                    self.render.effects_enabled,
+                )
+            });
+
+        // Allocate only for partial coverage. Reuse the fragments across targets.
+        open.clear();
+
+        for cover in blanked.chain(above) {
+            if cover == image {
+                return true;
+            }
+
+            if open.is_empty() {
+                open.push(image);
+            }
 
             next.clear();
 
-            for piece in &open {
+            for piece in open.iter() {
                 next.extend(piece.subtract(cover));
             }
 
-            std::mem::swap(&mut open, &mut next);
+            std::mem::swap(open, next);
 
             if open.is_empty() {
                 return true;

@@ -218,6 +218,27 @@ fn pending_callbacks_tracks_unoccluded_and_occluded_surfaces() {
 }
 
 #[test]
+fn pending_callbacks_tracks_partial_and_combined_covers_independently() {
+    let mut h = Harness::new(4, false);
+    h.set_opaque_surface(0, Rect::new(0, 0, 100, 50), 0);
+    h.set_opaque_surface(1, Rect::new(0, 50, 100, 50), 0);
+    h.set_opaque_surface(2, Rect::new(0, 0, 50, 100), 1);
+    h.set_opaque_surface(3, Rect::new(50, 50, 50, 50), 1);
+    h.set_committed_callbacks(0, 1);
+    h.set_committed_callbacks(1, 1);
+    h.clear_dirty();
+    assert!(h.pending_callbacks());
+
+    // Only the second image is completely covered. Reuse the cached result.
+    h.set_committed_callbacks(0, 0);
+    assert!(!h.pending_callbacks());
+
+    // A one-pixel gap makes the second callback runnable again.
+    h.set_opaque_surface(3, Rect::new(51, 50, 49, 50), 1);
+    assert!(h.pending_callbacks());
+}
+
+#[test]
 fn surface_at_respects_stack_and_last_wins_ties() {
     let mut h = Harness::new(2, false);
     let overlap = Rect::new(0, 0, 400, 400);
