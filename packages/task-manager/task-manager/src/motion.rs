@@ -131,8 +131,17 @@ impl App {
         let at = self.snapshot.detail.current.at;
         let last = m.last.replace(at);
         let initial = last.is_none();
-        if last.is_some_and(|prev| prev < at) && self.snapshot.history.len() >= 2 {
-            m.sample = Some(Transition::new(now, EASE_NS));
+        if let Some(previous) = last
+            && previous != at
+        {
+            // Only join an adjacent sample we actually displayed. A refresh
+            // may replace the latest bucket or follow a long pause.
+            let adjacent = matches!(
+                self.snapshot.detail.history.as_slice(),
+                [.., before, _] if before.at == previous
+                    && at > previous && at - previous <= Duration::from_secs(4)
+            );
+            m.sample = adjacent.then(|| Transition::new(now, EASE_NS));
         }
         if view.inspected.is_some() || self.paused || m.sample.is_some_and(|t| !t.active(now)) {
             m.sample = None;

@@ -132,3 +132,28 @@ fn hover_retargets_without_a_jump_and_stops_painting() {
     assert!(!app.animate(EASE_NS));
     assert_eq!(app.motion.tint(hit, app.hover == hit, false), 0.);
 }
+
+#[test]
+fn refresh_does_not_glide_across_a_pause_or_a_replaced_interval() {
+    use crate::metrics::{DetailPoint, Point};
+    use std::{sync::Arc, time::Duration};
+
+    let mut app = fixture();
+    app.motion = Motion::new(EASE_NS);
+    app.animate(0);
+    for (time, previous) in [(25, 0), (27, 24)] {
+        let point = |s| {
+            Arc::new(DetailPoint {
+                at: Duration::from_secs(s),
+                ..Default::default()
+            })
+        };
+        let mut sample = app.snapshot.clone();
+        sample.history = vec![Point::default(); 2];
+        sample.detail.current = point(time);
+        sample.detail.history = vec![point(previous), sample.detail.current.clone()];
+        app.received(sample);
+        assert!(!app.animate(time * EASE_NS));
+        assert_eq!(app.motion.sample(), 1.);
+    }
+}
