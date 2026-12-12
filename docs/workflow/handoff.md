@@ -1,6 +1,6 @@
 # Handoff (single agent, branch `WIP`)
 
-Direct assignment: solo, implement/verify/commit. Explicit lead follows [lead](lead.md); preserve owner scope. Tick task in same commit. First unchecked unless dependencies/owner priority override. Merge history: `git log`.
+Solo by default: implement, verify, commit. Explicit lead: [lead](lead.md). Keep owner scope; tick in same commit. First unchecked unless dependencies/owner priority override. History: `git log`.
 
 ## Integration status
 - WIP through `f8bfea45` includes the ten branch checkpoints and embedded viewer. Acceptance boxes cover integration, including [independent acceptance](verification.md#independent-acceptance). Keep WIP until gates pass.

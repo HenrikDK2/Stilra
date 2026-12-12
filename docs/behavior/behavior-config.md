@@ -1,51 +1,51 @@
 # Config
 
 ## Sources and precedence
-- Read `--config FILE` or `$XDG_CONFIG_HOME/stilra/config` (default `~/.config/stilra/config`). Missing explicit file: error. Missing default: atomic embedded defaults, else in memory; `STILRA_DEFAULT_CONFIG` supplies a system file if user config is absent.
-- Home Manager precedence (lowest first): `config.managed`, user choices in `config`, `config.local`. Unchanged old generated defaults inherit managed values. Explicit `--config` uses only that file. Settings write changed keys to local overlay, preserving other text/managed sources. Restart on management changes or system fallback → new user file.
-- Seed writes from system defaults; edit explicit custom files in place. Install missing component blocks atomically if writable. Greeter: selected account's managed precedence, 1 MiB read cap, home-relative wallpaper.
+- Read `--config FILE` or `$XDG_CONFIG_HOME/stilra/config` (default `~/.config/stilra/config`). Missing explicit file is an error. If default is missing, install embedded defaults atomically or use in memory. `STILRA_DEFAULT_CONFIG` supplies a system file when user config is absent.
+- Home Manager precedence (lowest first): `config.managed`, user choices in `config`, `config.local`. Unchanged old generated defaults inherit managed values. `--config` uses only that file. Settings write changed keys to local overlay, keep other text/managed sources. Restart on management change or system fallback → new user file.
+- Seed writes from system defaults; edit explicit custom files in place. Add missing component blocks atomically if writable. Greeter: selected account's managed precedence, 1 MiB read cap, home-relative wallpaper.
 - `wm --default-config` prints defaults; `@default` delegates to backend/base palette where supported.
 
 ## Syntax
-`name = value`; `name [label] { ... }`; one setting per line. `#` starts comments outside quotes and color literals. Unknown names error unless documented; ignore removed top-level keys (`nested-host-key`) for old configs. Errors name file/line, expected kind, spelling suggestion; `config.managed` errors point to source Nix settings.
+`name = value`; `name [label] { ... }`; one setting per line. `#` starts comments outside quotes and color literals. Reject unknown names unless documented; ignore removed top-level keys (`nested-host-key`) for old configs. Errors show file/line, expected kind, spelling tip; `config.managed` errors point to source Nix settings.
 
 ## Top-level settings
-- `panel`, `wallpaper`, `window`, `theme`, `animations`, `idle`, `screenshare`, `files`, `image-viewer`, `input NAME`, `gestures`: see component behavior. Component-owned keys may warn or be ignored by wm.
+- `panel`, `wallpaper`, `window`, `theme`, `animations`, `idle`, `screenshare`, `files`, `image-viewer`, `input NAME`, `gestures`: see component behavior. wm may warn or ignore component keys.
 - `terminal`, `launcher`, `bell`: argv, no shell. Terminal/launcher: CLI > env > config > built-in. Default Alacritty then Foot; Seek if installed. `bell-flash = off` default.
 - `focus-follows-mouse`, `workspace-swipe`, `keyboard-layouts`, `keyboard-keymap`, `allow-tearing`: see input and display behavior.
-- `focus-indicator = context|always|off` (default context; `@default` is context) and `focus-indicator-style = outline|handle` (default handle): see [windowing](behavior-windowing.md#focus-indicator). Reload applies live.
+- `focus-indicator = context|always|off` (default/`@default`: context) and `focus-indicator-style = outline|handle` (default handle): see [windowing](behavior-windowing.md#focus-indicator). Live reload.
 - `profile-auto-dump = on|off` (default on); active recordings dump after three misses in 1 s or a frame over four refresh periods; one dump per 5 min, retain 20.
-- Report action: `report` (default Mod+Shift+F11) writes the issue-report zip.
-- Profile actions: the profile toggle action (default Mod+Shift+F12) saves the whole session under STILRA_PROFILE=1, else records 30 s; profile-dump is an alias.
+- `report` (Mod+Shift+F11 default): issue-report zip.
+- Profile toggle (Mod+Shift+F12 default): save whole session under STILRA_PROFILE=1, else record 30 s; profile-dump alias.
 - `profile-session-max = MiB` (default 2048, 16–1048576): disk cap for `STILRA_PROFILE=1` in `~/.local/state/stilra/profiles/session-<boot>-<pid>/`; prune oldest first, mark in report.
-- `output { }` sets common display settings; `output NAME { }` overrides one output. See [display](behavior-display.md).
-- `gaps { inner, outer }`: nonnegative logical pixels, default zero. Apply before layout; ignore for fullscreen/floating. Layout-specific gaps override common gaps.
+- `output { }`: common settings; `output NAME { }`: per-output overrides. See [display](behavior-display.md).
+- `gaps { inner, outer }`: nonnegative logical pixels (default zero), before layout; ignore for fullscreen/floating. Layout-specific gaps override common.
 - `layout NAME`, `keybinds`, `app ID` and `app tag:NAME` define layout, shortcut and application policy.
 
 ## Layout rules
 - `columns`: normalized percentages or weights; `fill`: opening column order (ordinal/index or left/middle/right); `extra`: further windows; `empty = collapse|keep` (default collapse).
-- Stack evenly within columns. Workspace remembers layout; explicit layouts replace built-ins, first is default.
-- Auto default aspect ≥3: centered (25/50/25, master middle, alternate right/left); else master-stack (one full area, then left master/right stack). Preserve manual selection/reservations across changes.
+- Even stacks per column. Workspaces remember layout; explicit layouts replace built-ins, first is default.
+- Auto default aspect ≥3: centered (25/50/25, master middle, alternate right/left); else master-stack (one full area, then left master/right stack). Keep manual selections/reservations across layout changes.
 
 ## Keybinding rules
 - `<combo> = <action>` overrides defaults; `none` removes. Modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift`; US key name, XF86 name or evdev `code<N>`.
 - Actions: `terminal`, `launcher`, `spawn <command>`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `keyboard-layout next`, `panel clock|status`, `workspace|send 1..10`, `workspace overview`, `close`, `exit`, `share private|stop`, `screenshot region|output`, `none`. Spawn resolves program on load and runs argv without shell.
 
 ## Application rules
-- Match case-sensitive app ID, X11 class or `tag:NAME` with wildcard at either end. Tags apply to placement and effects, not key forwarding or autostart.
+- Case-sensitive match: app ID, X11 class or `tag:NAME`, wildcard at either end. Tags apply to placement and effects, not key forwarding or autostart.
 - `floating`, `opacity`, `blur`, `frost`, border colors set window policy. `workspace = 1..10`; `silent = yes` prevents workspace/focus switch and activation token.
-- `tile-slot = 1..32` needs explicit workspace. First matching tile claims free reservation; no waiting for earlier slots. Minimize/float retain; unmap, move drag/send release. Preserve order, swaps/manual drops; release removed reservations on reload.
-- `start = <command> [flags...]`, `delay = <duration>` (ms/s/m): quoted argv, no shell. Equal deadlines follow config order. Reload starts new pairs once, cancels removed pending work and preserves running apps.
+- `tile-slot = 1..32` needs explicit workspace. First matching tiled window claims free reservation; never wait for earlier slots. Minimize/float retain; unmap, move drag/send release. Preserve order, swaps/manual drops; release removed reservations on reload.
+- `start = <command> [flags...]`, `delay = <duration>` (ms/s/m): quoted argv, no shell. Equal deadlines use config order. Reload starts new pairs once, cancels removed pending starts, keeps running apps.
 - `global-keys` forwards to unfocused apps unless wm binding wins; `exclusive-keys` wins over wm and focused client. Releases follow press recipients and unmap clears held keys.
-- `panel-control = allow|deny` (default deny) lets an unsandboxed client whose connect-time executable basename is the block pattern send `wm_panel_v1` requests (e.g. `set_mode`); otherwise only the wm-launched panel may.
-- `share-direct = ask|allow|deny` matches executable basename; precedes saved approval and global direct policy. Reject non-UTF-8 paths; newline-bearing approvals are not persisted. `share-dmabuf = yes` permits portal DmaBuf for the app (default MemFd only).
+- `panel-control = allow|deny` (default deny) allows `wm_panel_v1` requests (e.g. `set_mode`) from unsandboxed clients whose executable basename at connect matches the block pattern; otherwise wm-launched panel only.
+- `share-direct = ask|allow|deny` matches executable basename; precedes saved approval and global direct policy. Reject non-UTF-8 paths; don't save approvals with newlines. `share-dmabuf = yes` permits portal DmaBuf for the app (default MemFd only).
 
 ## Default config reference
 
 Full reference via `config.defaults`; for scoped work choose the matching group.
 
 ## Default value conventions
-The generated file lists real defaults only; unset keys keep the built-in value and `@default` means unset. Durations: `30s`, `4m`, `150ms`.
+Generated file: real defaults only. Unset keeps built-in; `@default` means unset. Durations: `30s`, `4m`, `150ms`.
 
 ## Default general and input settings
 - Top level: `allow-tearing`, `wallpaper` on|off; `focus-follows-mouse` yes|no; `workspace-swipe` yes|no|`@default` (yes); `bell` argv|`@default` (silent); `bell-flash` on|off|`@default` (off); `keyboard-layouts` comma-separated XKB names|`@default` (`XKB_DEFAULT_LAYOUT`); `keyboard-keymap` path|`@default` (compile layouts); `panel` on|off|`@default` (start when installed); `terminal`, `launcher` argv.
@@ -68,8 +68,8 @@ The generated file lists real defaults only; unset keys keep the built-in value 
 
 ## Validation and reload
 - `wm --check-config [file]` (`--check`): 0/1, no startup/writes. Report all errors with file/line/column, offending source and suggested fix.
-- Reload valid saves/replacements without polling; keep layouts by name, fallback if removed. Invalid startup: embedded defaults. Invalid reload: keep config, notice until corrected.
-- Missing configured commands identify setting, program and config path; unavailable built-in launcher is silent.
+- Reload valid saves/replacements without polling; keep layouts by name, fallback if removed. Invalid startup: embedded defaults. Invalid reload: keep config, show notice until fixed.
+- Missing configured command: report setting/program/config path. Missing built-in launcher: silent.
 
 ## Key files
 - One lenient scanner for `.desktop`, `mimeapps.list` associations, icon-theme `index.theme`: `[Group]`, `key=value` split at first `=`, trim keys/values, accept CRLF. Skip blanks, `#` comments, unterminated headers, lines without `=`; never error.

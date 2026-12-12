@@ -1,22 +1,22 @@
 # Single-output KMS acceptance
 
 ## First login (owner only)
-Keep Plasma + separate VT/SSH. Enable [Stilra on NixOS](../nix/nix.md#nixos); record `loginctl session-status`. Start from display manager/local logind seat; verify display/input/app launch/logout/return to existing desktop.
+Keep Plasma and separate VT/SSH. Enable [Stilra on NixOS](../nix/nix.md#nixos); record `loginctl session-status`. Start from display manager/local logind seat; verify display/input/app launch/logout/return to existing desktop.
 
 ## Run on the text VT
 `nix develop -c scripts/dev/tty-check`: wm options, reports trace dir. Inspect `--dry-run` before live KMS.
 
 ## Polkit authentication (owner only)
-Prompt with `pkexec true`: check details, correct/wrong-then-correct credentials, cancel, exhausted attempts. Failed/cancelled never authorize.
+`pkexec true`: check details, correct/wrong-then-correct credentials, cancel, exhausted attempts. Failed/cancelled never authorize.
 
 ## Recovery
-Other VT/SSH: `loginctl terminate-session ID`, choose Plasma. `stilra report` (zip in HOME); record seat/DM/connector/mode.
+From other VT/SSH: `loginctl terminate-session ID`, choose Plasma. `stilra report` (zip in HOME); record seat/DM/connector/mode.
 
 ## VRR, timing, input and session
 - VRR off/on/auto: compare plans/live fullscreen game, cadence/refresh, no idle frames, safe fallback.
-- Check `flow-client 75 presentation kms`, frame/present IDs and kernel timestamps against mode interval. Verify callback-only presentation and repaint deadlines.
+- `flow-client 75 presentation kms`: frame/present IDs, kernel timestamps vs mode interval. Check callback-only presentation/repaint deadlines.
 - Hotplug input with modifiers/buttons held: state clears, replug works. VT switch under load: pause/resume, no frames away, input/color/cursor restored.
-- Inject Vulkan loss (test-switches build: `cargo flow-build`) with `WM_TEST_DEVICE_LOST=submit:<private trigger path>` and `--gpu-retry 1:5`; verify one loss, repaint on lavapipe and successful recovery where possible.
+- Inject Vulkan loss (`cargo flow-build`, test-switches) via `WM_TEST_DEVICE_LOST=submit:<private trigger path>` and `--gpu-retry 1:5`; check one loss, lavapipe repaint, recovery where possible.
 
 ## HDR scanout (unverified on hardware)
 `--dry-run --hdr on`: inspect properties, XR30/PQ, restore values. Live calibration, HDR/VRR, SDR fallback on refusal, restore connector state on VT/exit.
@@ -32,7 +32,7 @@ Other VT/SSH: `loginctl terminate-session ID`, choose Plasma. `stilra report` (z
 - A hidden or occluded window that keeps committing gets its buffers back within 100 ms (no client stall); closing clients returns `Unevictable`/`Shmem` in `/proc/meminfo` to the baseline. Many SHM clients together pin at most 512 MiB.
 
 ## Owner acceptance checks
-These remain unverified in the cloud and need the owner's hardware.
+Unverified in cloud; owner hardware needed.
 - Real GPU and KMS: every frame composes on Vulkan (no CPU path); lavapipe KMS (`WM_VK_RENDER_NODE=0` or `--renderer software`) shows correct frames in dumb buffers, XR30 SDR and HDR.
 - VM session with KVM: `just vm-test` full run (without KVM it prints `vm-test REDUCED`).
 - `dmabuf-gpu` and `gpu-dmabuf` (no render node in cloud); churn Vulkan retained-textures row; multi-monitor replug timing.
@@ -43,4 +43,4 @@ These remain unverified in the cloud and need the owner's hardware.
 - `stilra-profile` sandbox live; the `wm-xwayland` clipboard bridge (no journey); `profile-gpu` pixel-ledger gap (1 of 30).
 
 ## GPU scanout targets (unverified on hardware)
-Run `--renderer vulkan`; verify exported target modifiers, cycling framebuffer IDs and render `IN_FENCE_FD`, or safe dumb-buffer fallback. Exercise small damage and sustained load without stale frames.
+`--renderer vulkan`: exported target modifiers, cycling framebuffer IDs, render `IN_FENCE_FD`, or safe dumb-buffer fallback. Small damage/sustained load, no stale frames.

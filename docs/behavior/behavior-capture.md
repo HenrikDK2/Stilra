@@ -1,8 +1,8 @@
 # Seek
-- Mod+Space starts Seek on demand; dismissal exits. Explicit launcher commands win.
+- Mod+Space opens Seek on demand; dismiss to exit. Explicit launcher commands win.
 - Center on focused output, fit short outputs, preserve custom launchers.
 - Apps first, then visible files/folders; exact > prefix > substring > typo, usage tie-break. Parent-path narrowing, icons/thumbnails, keyboard navigation, open selected result.
-- During refilter keep old rows; select top result. Same top item keeps steady highlight (no fade/flash/missing frame). Early Enter waits for answer.
+- While filtering, keep old rows; select top result. Same top item: steady highlight (no fade/flash/missing frame). Early Enter waits for results.
 - Local arithmetic (+ - * / % ^, parentheses); Enter/Copy copies. Respect reduced motion.
 - Optional stilra-seek; disable via programs.stilra.components.stilra-seek.
 
@@ -13,13 +13,13 @@
 - Optional screenshot component; shortcuts inert if absent.
 
 # Screen sharing
-- ScreenCast picker identifies app/allowed source types. Aspect-fit window/display previews; search, keyboard, cancel, source options; preserve permission boundaries.
+- ScreenCast picker: app/allowed source types, aspect-fit window/display previews, search, keyboard, cancel, source options. Keep permission boundaries.
 - Direct consent identifies process; Deny initially focused. Request/session/persistent grants, revoke and individual/all-session Stop in Sharing. Region ≥64×64 logical px; window-pinned crop, cursor options, color loupe.
 - GlobalShortcuts: first approval records key/mouse button (not bare left/right) per shortcut. Search after six or Ctrl+F. Bound buttons consumed like keys (no client press/release). `stilra shortcuts` lists apps/shortcuts/triggers; `stilra shortcuts manage [APP]` (sole app else list) re-records/Removes in same editor, for apps with key-only UI.
-- LIVE + inset capture ring on visible sources during shares, not one-shot shots. Exclude ring from capture; hide paused/private/closed/stopped/locked. Placeholder order: private > closed source > pause. Exclusions apply streams/thumbnails/screenshots.
+- LIVE + inset capture ring on visible shared sources, not one-shot shots. Exclude ring from capture; hide paused/private/closed/stopped/locked. Placeholder order: private > closed source > pause. Exclusions cover streams/thumbnails/screenshots.
 
 # Configuration
-screenshare block reloads; new negotiation uses current options. Ignore unknown keys.
+Reload screenshare block; new negotiation uses current options. Ignore unknown keys.
 - direct=ask|allow|deny (ask default), app rules override.
 - max-fps=auto|15..240; resize=fit|resize; stream-size=auto|native|half|1080p (auto half above 3840 px width).
 - border=yes controls ring; hide-notifications pauses eligible toast display/expiry during LIVE, restores still-open after.

@@ -6,25 +6,25 @@
 ### Architecture
 
 - No per-turn bookkeeping syscall: atomic liveness/stall state, coarse background check.
-- One authoritative state; derived state updates incrementally on input changes.
-- Schedule from presentation feedback, park until events/deadlines, disarm finished timers; no idle redraw/wake.
-- Nonblocking input/render. Bound queued/running work and payload bytes; overload must not block input. Cancel obsolete work safely, check input generation before applying results. Preserve event order, protocol semantics, client progress.
-- Fast path for unstaged requests uses explicit "state staged" mark set by every staging request. Test mark completeness over all handlers; compare fast/full paths in test runs.
+- One authoritative state; update derived state incrementally as inputs change.
+- Schedule from presentation feedback; wait for events/deadlines, stop finished timers. No idle redraw/wake.
+- Nonblocking input/render. Bound queued/running work and bytes; overload never blocks input. Cancel obsolete work safely, check input generation before applying results. Preserve event order, protocol semantics, client progress.
+- Fast path for unstaged requests: explicit "state staged" mark set by all staging requests. Test mark completeness over all handlers; compare fast/full paths in test runs.
 
 ### Rendering
 
-- Skip invisible/unchanged painting, not required commits, captures, callbacks or buffer releases. Coalesce only replaceable updates.
-- Separate scene/target damage: old/new bounds, effects, buffer history. Use committed surface/buffer transforms; full repaint if validity unknown or cheaper.
-- Keep data resident; supported acceleration/direct presentation with fallback. Replace broad waits only with correct completion tracking; retain required synchronization.
+- Skip invisible/unchanged paint, not required commits/captures/callbacks/buffer releases. Coalesce only replaceable updates.
+- Separate scene/target damage: old/new bounds, effects, buffer history. Use committed surface/buffer transforms; repaint fully if validity unknown or cheaper.
+- Keep data resident; supported acceleration/direct presentation with fallback. Replace broad waits only with correct completion tracking; keep required synchronization.
 - One client pixel copy: existing GPU texture → commits straight to staging; pixel readers read texture back on demand, never assume CPU copy.
 - Batch compatible operations/reuse valid intermediates without delaying presentation.
 
 ### Resources
 
-- Caches/pools need owner, complete key, invalidation, bounds, eviction; release obsolete resources after final use. Balance reuse/recreation vs memory pressure.
-- Reading mapped peer pages counts in reader RSS; keep mapped while reads continue, unmap after quiet period from last read, not per read.
-- Hot allocation/copy: reuse bounded buffers, improve locality. No oversized preallocation or shrink/regrow cycles; distinguish retained capacity/leak.
-- Event-loop turns/callback-only cycles: no allocation or syscall except wake, client read/write, vblank request. Gate per-cycle syscalls/allocations, protocol library's own additions only as floor.
+- Caches/pools: owner, full key, invalidation, bounds, eviction. Free obsolete resources after last use. Balance reuse/recreation vs memory pressure.
+- Mapped peer reads count in reader RSS; keep mapped during reads, unmap after quiet period since last read, not each read.
+- Hot allocation/copy: reuse bounded buffers, improve locality. No oversized preallocation or shrink/regrow; distinguish retained capacity from leaks.
+- Event-loop turns/callback-only cycles: no allocation or syscall except wake, client read/write, vblank request. Gate per-cycle syscalls/allocations; only protocol library additions as floor.
 
 ### Measurement
 
@@ -37,6 +37,6 @@
 ### Workflow
 
 - [Investigation procedure](investigation.md): measure dominant cost, testable hypothesis before edit. Remove redundant work, improve algorithm/layout before specialization/parallelism; reuse mechanisms.
-- Research best practices (API docs, papers, maintainers) and pinned comparable code (wm: wlroots, sway, KWin, Hyprland, Mutter, Smithay) before optimization design.
-- Best achievable fit for measured cost, not first improvement; report source URLs/rejected alternatives.
+- Research best practice (API docs, papers, maintainers) and pinned peer code (wm: wlroots, sway, KWin, Hyprland, Mutter, Smithay) before optimization design.
+- Best achievable fit for measured cost, not first improvement. Report URLs/rejected options.
 - Attributable changes; test correctness, transitions, fallbacks. Claim gains only with repeatable evidence and acceptable latency/memory tradeoffs; report uncertainty, commands, revisions, conditions.

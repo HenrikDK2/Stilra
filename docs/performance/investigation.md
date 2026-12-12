@@ -8,7 +8,7 @@ Rules: [performance](performance.md). Report fields: [profiling](profiling.md), 
 3. Attribute cost; research primary documentation and pinned peers; record URLs/rejected alternatives.
 4. Freeze failing base gate, fix, rerun identical gate; report wakes/faults/latency tradeoffs.
 5. Regression checks: `just lint`, crate tests, journeys windows/hdr_identity/hdr_cursor (nextest), `just journey profile-gpu`, `just bench-idle`.
-6. Per finding: evidence, fixed/not fixed and why, below threshold/not wm cost, hardware gaps.
+6. Each finding: evidence, fix/no fix and why, below threshold/not wm cost, hardware gaps.
 
 ## Attribution
 | Question | Evidence |
@@ -20,9 +20,9 @@ Rules: [performance](performance.md). Report fields: [profiling](profiling.md), 
 | Thread CPU | perf self-time share of thread AND core |
 
 ## Known artefacts
-- Fresh base; leaked peers distort PSS, parallel runs distort timing. One journey/bench at a time.
+- Fresh base; leaked peers skew PSS, parallel runs skew timing. One journey/bench at a time.
 - Lavapipe texture memory is host RAM; first-use LLVM text/thread arenas add ~5.7/4 MiB. Gate named classes, not an unreachable <11 MiB whole-PSS delta.
-- Separate profiler rings/dump snapshots from growth. VM wake limits can be noisy (scale2-shm-30hz varied ±19 wakes/s); compare paired base/candidate, not only threshold.
+- Separate profiler rings/dump snapshots from growth. VM wake limits can be noisy (scale2-shm-30hz varied ±19 wakes/s); compare paired base/candidate, not just threshold.
 
 ## What did not work
 No gate-free fixes, acceptance before attribution or unverifiable hardware changes. Real KMS/GPU/cursor: evidence + hardware check; preserve behavior unless provable. Report costs <1% core or <1 MiB, don't fix.

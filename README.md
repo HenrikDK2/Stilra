@@ -1,10 +1,10 @@
 # Stilra
 
-> Stilra is in early development and is still unstable. Expect things to break.
+> Stilra is early and unstable. Expect breakage.
 > I build it for my own use, and everyone is welcome to use it and contribute.
 > See [For developers](#for-developers) to get started.
 
-Stilra is a tiling Wayland desktop environment for Linux, written in Rust.
+Stilra is a tiling Wayland desktop for Linux, written in Rust.
 
 ## Features
 
@@ -37,7 +37,7 @@ Stilra is a tiling Wayland desktop environment for Linux, written in Rust.
 
 ## Install with Nix
 
-Install the desktop bundle from the default branch:
+Install the default-branch bundle:
 
 ```sh
 nix profile install github:HenrikDK2/Stilra#desktop
@@ -166,13 +166,13 @@ wm --check-config
 wm --default-config
 ```
 
-For Home Manager setups, edit managed settings in Nix. See the
-[config reference](docs/behavior/behavior-config.md) for layouts, app rules,
+Home Manager: edit managed settings in Nix.
+[Config reference](docs/behavior/behavior-config.md): layouts, app rules,
 shortcuts, display settings and more.
 
 ## Packages
 
-Install the full desktop or select individual Nix packages:
+Install the bundle or individual Nix packages:
 
 | Package | What it provides |
 | --- | --- |

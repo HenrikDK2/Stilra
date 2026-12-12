@@ -25,19 +25,19 @@ notifications {
 ```
 
 - Reload valid config in place; fit stack to output. Case-sensitive desktop-entry ID/app name match. Exclude delivery/history; mute sound only. Notifications DND beats legacy Panel setting.
-- Card: app/title/body/artwork/actions/progress. Body click invokes `default`, never a button. Empty, key-echo, "default"/"activate" labels aren't buttons in toast/history. Labeled actions in quiet button row only when present; corner × dismisses. Keyboard navigation, inline reply, Mark read.
+- Card: app/title/body/art/actions/progress. Body click invokes `default`, never a button. Empty, key-echo, "default"/"activate" labels aren't buttons in toast/history. Labeled actions in quiet button row only when present; corner × dismisses. Keyboard navigation, inline reply, Mark read.
 - History keeps eligible expired entries, disables expired actions; exclude transient, keep resident after actions. Popup timeout by urgency (`timeout-low|normal|critical`, client `-1` uses defaults). Positive client timeout clamps 1.5–60 s unless `client-timeout = honor-exact`. Timeout 0 sticks only for critical/resident/progress (`sticky = critical`; `always` all, `never` none).
-- Pause expiry on card hover, Tab-focused control or typing reply (not focus from click); resume remaining time. Newest nearest anchor. Beyond `visible-count`, "+N more" reveals next three on click; promote as others expire.
+- Pause expiry on card hover, Tab focus or typing reply (not click focus); resume remaining time. Newest nearest anchor. Beyond `visible-count`, "+N more" reveals next three on click; promote as others expire.
 - Slide/fade in from anchor (220 ms), slide out (180 ms), reflow (200 ms); reduced motion instant. Frame callbacks pace updates. Settled: wake only for thin remaining-time bar (`progress-bar = yes`), one step per presented frame, damage/repaint bar only; none paused/hovered.
-- Bell badge counts unhandled, not history. Action/reply/dismissal handles; expiry doesn't. Clear all removes history.
-- DND hides cards/silences all arrivals incl. critical, keeps eligible history. Lock/sharing suppress popups/sound. Disable DND to show future arrivals.
+- Bell badge counts unhandled, not history. Action/reply/dismissal handles, not expiry. Clear all removes history.
+- DND hides cards/silences all arrivals incl. critical, keeps eligible history. Lock/sharing suppress popups/sound. DND off shows future arrivals.
 - Local images/sounds and theme names; safe text markup only. Respect volume/mute; no sound replay on redraw/replacement/history action.
 - Native renderer only (ignore `backend` key). `notifications = off`: unmanaged daemon, no Stilra history/DND.
 
 # OSD
 - `osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down`: default devices, 5% steps, volume-up unmutes. `osd layout <name>` shows layout; `osd caps [on|off]` reads/shows state. Update indicators in place, dismiss after 1.5 s.
 - Super+M/XF86AudioMicMute toggles default source. Confirmed state: noninteractive centered popover-glass card, 64 px glyph above label, fade out. Crossed danger glyph/"Microphone muted" or plain accent/"Microphone on". Rebind Super+M with `none` and `spawn osd mic-mute`.
-- Mic cue after confirmed user toggle (`osd mic-mute`, panel indicator, dashboard mute), unless `panel { mic-mute-sound = no }`. Search `freedesktop` sound theme (`$XDG_DATA_HOME` then `$XDG_DATA_DIRS`, `sounds/freedesktop/stereo/NAME.{oga,ogg,wav}`): mute `microphone-sensitivity-muted` then `device-removed`; unmute `microphone-sensitivity-high` then `device-added`. Else generate 0.16 s WAV in `$XDG_RUNTIME_DIR` (mute 880→440 Hz, unmute 440→880 Hz), delete after playback. First installed `pw-play`/`paplay`, detached argv-only; silence if neither. No startup/hotplug cue.
+- Mic cue after confirmed user toggle (`osd mic-mute`, panel indicator, dashboard mute), unless `panel { mic-mute-sound = no }`. Search `freedesktop` sound theme (`$XDG_DATA_HOME` then `$XDG_DATA_DIRS`, `sounds/freedesktop/stereo/NAME.{oga,ogg,wav}`): mute `microphone-sensitivity-muted` then `device-removed`; unmute `microphone-sensitivity-high` then `device-added`. Else generate 0.16 s WAV in `$XDG_RUNTIME_DIR` (mute 880→440 Hz, unmute 440→880 Hz), delete after playback. First installed `pw-play`/`paplay`, detached argv-only; else silence. No startup/hotplug cue.
 - `osd power`: Lock, Log out, Suspend, Restart, Power off. Confirm logout/restart/power off; Escape backs out. Delegate power/authentication to system services.
 
 # Image Viewer

@@ -1,19 +1,19 @@
 # Token usage — lookup only
 
-Reduce repeated context/calls, not evidence. Stable prefix; [routing](task-routing.md#context-budget), [maintenance](docs-maintenance.md#read-and-write-budgets). References: [prompt caching](https://code.claude.com/docs/en/prompt-caching), [costs](https://code.claude.com/docs/en/costs), [context-file evaluation](https://arxiv.org/abs/2602.11988).
+Cut repeated context/calls, not evidence. Stable prefix; [routing](task-routing.md#context-budget), [maintenance](docs-maintenance.md#read-and-write-budgets). References: [prompt caching](https://code.claude.com/docs/en/prompt-caching), [costs](https://code.claude.com/docs/en/costs), [context-file evaluation](https://arxiv.org/abs/2602.11988).
 
 ## Measure
 - `scripts/dev/transcript-stats DIR_OR_FILES...`: tier, cost, calls, first-call/tool tokens, refusals; one file gives flow. Unknown prices: `--price TIER=in,out,read,write`. Claude: `~/.claude/projects/<slug>/*.jsonl`.
-- `scripts/dev/token-ledger ledger|summary|audit|replay|validate|guards FILES...`: content-free Claude/Codex (`~/.codex/sessions/**/rollout-*.jsonl`). audit ranks savings; replay `--lever SPEC` estimates cost; guards reports rereads, retries, refusals, first-merge rates. Resume duplicates excluded unless `--raw`.
-- Paired accepted-task trials per maintenance; token savings/replay alone don't prove quality.
+- `scripts/dev/token-ledger ledger|summary|audit|replay|validate|guards FILES...`: content-free Claude/Codex (`~/.codex/sessions/**/rollout-*.jsonl`). audit ranks savings; replay `--lever SPEC` estimates cost; guards reports rereads, retries, refusals, first-merge rates. Skip resume duplicates unless `--raw`.
+- Paired accepted-task trials per maintenance; savings/replay don't prove quality.
 
 ## Keep the cached prefix stable
-- Tool definitions/model/system prompt changes invalidate prefix; batch settings/instruction edits. Never switch model/fast mode mid-session. Volatile state in messages; AGENTS.md loads on start/reset/compact.
-- Remeasure first-call context after settings/skills/MCP changes. Cache life varies. Archive per lead rules, never just to reduce owner's 300K window.
+- Tool definitions/model/system prompt changes invalidate prefix; batch settings/rule edits. Never switch model/fast mode mid-session. Changing state in messages; AGENTS.md loads on start/reset/compact.
+- Remeasure first-call context after settings/skills/MCP changes. Cache life varies. Archive per lead rules, not to cut owner's 300K window.
 
 ## Reduce calls and resident context
-- Batch `explore`/`read FILE:A-B FILE2:C-D`; manifests only for retained exact bodies. Target ≤2 KB/result; raw logs local, return errors/metrics/paths. Never truncate required contracts/failure evidence.
-- [Digest hook](hooks.md): lead-relevant fields, raw results `.target/lead/tool-results/`; keep fields aligned with decisions. Bound refusals; Write/Edit, no heredoc. Worker messages ≤600 B; status via trailers; `crossSessionInbound: hold` delays delivery until read.
+- Batch `explore`/`read FILE:A-B FILE2:C-D`; manifests only for retained exact text. Target ≤2 KB/result; raw logs local, return errors/metrics/paths. Never truncate required contracts/failure evidence.
+- [Digest hook](hooks.md): fields needed for lead decisions, raw results `.target/lead/tool-results/`. Bound refusals; Write/Edit, no heredoc. Worker messages ≤600 B; status via trailers; `crossSessionInbound: hold` delays delivery until read.
 - No early handoff/rotation/compaction or lower effort. Compact only at task boundaries under owner policy; retain decisions/SHA/open asks. Delegate large lookup only when authorized and cheaper; lead retains acceptance.
 
 ## Providers
@@ -21,4 +21,4 @@ Reduce repeated context/calls, not evidence. Stable prefix; [routing](task-routi
 - Codex: `.codex/config.toml` `tool_output_token_limit` truncates without file; keep web_search/view_image, bundled skills disabled. Do not lower limits without evidence.
 
 ## Not worth it
-Unmeasured compression proxies, intent-losing briefs, cheaper models without gate-equivalence, dropping gates/independent acceptance, merging tasks for startup savings, automatic command truncation, sub-leads.
+Unproven compression, briefs losing intent, cheaper models without equivalent acceptance gates, dropped gates/independent acceptance, merging tasks just to save startup, automatic command truncation, sub-leads.

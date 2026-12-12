@@ -1,17 +1,17 @@
 # Lead
 
 ## Startup
-- Normally lead on `main`, workers on assigned outcome branches at a main SHA; squash gated work. Explicit branch wins.
-- Hooks load role on assignment/context loss. Resume [handoff](handoff.md); reconcile branches, Workers, journal tail and priorities; read other sections on demand. Lead assignment is not checkout authority.
-- `scripts/dev/lead-event "<line>"` (or `--file -`) journals to `.target/lead/journal.md`; `--commit [--section S]` commits/pushes handoff, `--sync` refreshes Workers. Stop needs current/pushed handoff. Resolve exact model IDs once/session in Base.
+- Lead normally on `main`, workers on assigned branches at a main SHA; squash gated work. Explicit branch wins.
+- Resume [handoff](handoff.md): reconcile branches, Workers, journal tail, priorities. Read other sections as needed. Lead assignment grants no checkout authority.
+- `scripts/dev/lead-event "<line>"` (or `--file -`) writes `.target/lead/journal.md`; `--commit [--section S]` commits/pushes handoff, `--sync` refreshes Workers. Stop needs current, pushed handoff. Resolve exact model IDs once/session in Base.
 
 ## Owner
-- Define scope, behavior, acceptance; ask before destructive actions/new designs. Group defects by cause; rulings in Decisions. Plan requests need confirmation before edit/dispatch/commit unless implementation authorized. Review depth, edges and failure modes first.
-- Owner test builds: requested merges, lint, workspace flow tests, release build, touched journeys; report SHA/failures. Owner controls settings/live tests.
+- Set scope, behavior, acceptance. Ask before destructive actions/new designs. Group defects by cause; record rulings in Decisions. Review depth, edges, failures first. Plan requests need approval before edits/dispatch/commits unless implementation authorized.
+- Owner test builds: requested merges, lint, workspace flow tests, release build, affected journeys; report SHA/failures. Owner controls settings/live tests.
 
 ## Dispatch
-- Small cohesive tasks directly; independent tasks via cloud sessions, no code subagents. Respect single-agent assignments. Exact latest model ID, medium effort: Opus/Astra/Pro for compositor, low-level/unsafe, security; Haiku/Luna/Flash-Lite for measurements/inventories; Sonnet/Sol/Flash otherwise. Research: sonnet/flash.
-- Parallel only with disjoint owned paths, shared contracts/config/journey tables; else queue. One worker, one mechanism/behavior and acceptance set, ≤150 calls. Later owner additions include acceptance.
+- Do small cohesive tasks directly; independent tasks via cloud sessions, no code subagents. Respect solo assignments. Exact latest model ID, medium effort: Opus/Astra/Pro for compositor, low-level/unsafe, security; Haiku/Luna/Flash-Lite for measurements/inventories; Sonnet/Sol/Flash otherwise. Research: sonnet/flash.
+- Parallel only with disjoint owned paths and shared contracts/config/journey tables; else queue. One worker per mechanism/behavior and acceptance set, ≤150 calls. Owner additions need acceptance.
 
 ## Assignment format
 ```yaml
@@ -23,22 +23,22 @@ acceptance: [<assertions, failure cases, requested numbers>]
 gates: [<exact commands>]
 coordination: <off-limits paths of running workers>
 ```
-Optional `known`, `plan`, `unknowns`, `constraints`: non-derivable facts only; no copied rules/transcript. Pin numbers to base; separate experiments before fixes; reachable targets; failing-first or label not reproduced/reasoning-only. Name hardware/test-only artifacts and foreseeable forks; owner decides. Exact journey/crate gates (docs-only: `just check-docs`); rank findings with commands.
+Optional `known`, `plan`, `unknowns`, `constraints`: only facts not inferable from existing context; no copied rules/transcript. Pin numbers to base, separate experiments before fixes, set reachable targets. Failing-first or label not reproduced/reasoning-only. Name hardware/test-only artifacts and expected choices; owner decides. Exact journey/crate gates (docs-only: `just check-docs`); rank findings with commands.
 
 ## Watchdog
 - `scripts/dev/state set TAG status=running owner=SESSION branch=B base=SHA` (+`deps=`, `notify=`, `merge=auto`); integrators: `orchestrate wait BRANCH...` (`listen=wait`).
-- Poll `scripts/dev/orchestrate run` while tasks live; act on ≤1 KB digest, rerun. No send_later. Check create_session init error after 1 min; get_session only for stalls; list_events only result kinds. Idle without done: send open items.
-- Archive degraded or idle >1 h with separable work; delta brief preserves owner directives, branch/SHA, goal, acceptance, open facts.
+- While tasks live, poll `scripts/dev/orchestrate run`, act on ≤1 KB digest, repeat. No send_later. Check create_session init error after 1 min; get_session for stalls only; list_events only result kinds. Idle without done: send open items.
+- Archive degraded workers or idle >1 h with separable work; delta brief retains owner directives, branch/SHA, goal, acceptance, open facts.
 
 ## Context
-- Owner's 300K window: no early rotation/compaction. Batch `explore`/`read`; output ≤2 KB where possible, raw evidence local. Worker messages for decisions only; status via trailers/digest. [Token measurement](token-usage.md).
+- Owner's 300K window: no early rotation/compaction. Batch `explore`/`read`; output ≤2 KB if possible, raw evidence local. Worker messages only for decisions; status in trailers/digest. [Token measurement](token-usage.md).
 
 ## Merge
-- Review report/diff; `scripts/dev/merge --queue BRANCH... --tag TAG...` (one tag each): FIFO, preflight conflict/Perf-doc, scratch squash, `gate --changed`, gated push. `--status` checks queue. Plain multi-merge: one gate, bisect failure.
-- Main moved: disjoint rebase+lint, overlaps refuse. No retries/tolerated red; one tier-2 journey per checkout. [Independent acceptance](verification.md#independent-acceptance); verify deployed SHA before shipped report.
+- Review report/diff. `scripts/dev/merge --queue BRANCH... --tag TAG...` (one tag each): FIFO, conflict/Perf-doc check, scratch squash, `gate --changed`, gated push. `--status`: queue. Plain multi-merge: one gate, bisect failure.
+- Main moved: rebase+lint disjoint changes; refuse overlaps. No retries/tolerated red. One tier-2 journey per checkout. [Independent acceptance](verification.md#independent-acceptance); verify deployed SHA before reporting shipped.
 
 ## Review
-Inspect native-scale artifacts/edges personally; return defects, recheck fixes; owner approves new designs. Triage profiler [improvement reports](../performance/profiling.md#improvement-report).
+Inspect native-scale artifacts/edge cases yourself; return defects, recheck fixes. Owner approves new designs. Triage profiler [improvement reports](../performance/profiling.md#improvement-report).
 
 ## Session cleanup
-Archive landed/superseded sessions after recording open work and evidenced recurring failures; turn latter into one rule/check. Only then delete origin worker branches.
+Record open work and proven recurring failures (one rule/check each), then archive landed/superseded sessions. Only then delete origin worker branches.

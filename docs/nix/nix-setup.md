@@ -1,5 +1,5 @@
 # Overview
-Add `stilra` flake input; optional `inputs.stilra.inputs.nixpkgs.follows = "nixpkgs"`. Modules use consumer `pkgs`; allow [noncommercially licensed](../../LICENSE.md) Stilra packages in unfree policy (NixOS if `useGlobalPkgs`). Outside modules use `inputs.stilra.overlays.default`, `pkgs.stilraPackages`.
+Add `stilra` input; optional `inputs.stilra.inputs.nixpkgs.follows = "nixpkgs"`. Modules use your `pkgs`; allow [noncommercially licensed](../../LICENSE.md) Stilra packages in unfree policy (NixOS if `useGlobalPkgs`). Outside modules: `inputs.stilra.overlays.default`, `pkgs.stilraPackages`.
 
 ```nix
 { lib, ... }:
@@ -11,10 +11,10 @@ Add `stilra` flake input; optional `inputs.stilra.inputs.nixpkgs.follows = "nixp
 ```
 
 # Cursor theme
-Bundled `sunity-cursors`: GPL-3.0, retain license/notices/source availability. [Pinned upstream](https://github.com/alvatip/Sunity-cursors/tree/919a16a3aab85102f530e991db8cfeec2963cf98). Default `Sunity-cursors`, 24 px; `programs.stilra.cursor.theme`/`size`; outside modules `XCURSOR_THEME`/`XCURSOR_SIZE`. Nonempty `XCURSOR_PATH` overrides search path.
+Bundled `sunity-cursors`: GPL-3.0, keep license/notices/source availability. [Pinned upstream](https://github.com/alvatip/Sunity-cursors/tree/919a16a3aab85102f530e991db8cfeec2963cf98). Default `Sunity-cursors`, 24 px; `programs.stilra.cursor.theme`/`size`; outside modules `XCURSOR_THEME`/`XCURSOR_SIZE`. Nonempty `XCURSOR_PATH` overrides search path.
 
 # Home Manager
-Import `inputs.stilra.homeManagerModules.stilra`. Move unmanaged `$XDG_CONFIG_HOME/stilra/config` aside before first switch. Module validates/links config, later switches reload. Edit managed settings in Nix.
+Import `inputs.stilra.homeManagerModules.stilra`. Before first switch, move unmanaged `$XDG_CONFIG_HOME/stilra/config` aside. Module validates/links config; later switches reload. Edit managed settings in Nix.
 
 ```nix
 { pkgs, ... }:
@@ -40,6 +40,6 @@ Import `inputs.stilra.homeManagerModules.stilra`. Move unmanaged `$XDG_CONFIG_HO
 ```
 
 - Typed `output`, `outputs`, `keybinds`, `panel`, `wallpaper`, `theme`; freeform settings follow [native grammar](../behavior/behavior-config.md#syntax). Unset values inherit defaults.
-- Attrsets form blocks; named headers use `"app discord"`; lists of attrsets repeat blocks; `_entries` preserves order/duplicate names. Scalar lists comma-separated except `columns`, `dock`, `hide` (spaces). Booleans follow grammar; `null` omits except key maps (`none`).
-- `_words` quotes argv, `_quote` quotes text; `extraConfig` appends literal grammar. Theme colors use hex; `panel.dock` list pins desktop IDs, empty clears, `"@default"` restores defaults.
-- Omit layouts for aspect-based default; first explicit layout wins. App `workspace`, `tile-slot`, `silent`, `start` reserve and launch without waiting. Example `_entries` item: `{ name = "app thunderbird"; value = { start._words = [ "thunderbird" ]; workspace = 3; silent = true; tile-slot = 1; }; }`. Repeat with distinct tile slots as needed.
+- Attrsets form blocks; named headers use `"app discord"`; attrset lists repeat blocks; `_entries` keeps order/duplicate names. Scalar lists use commas except `columns`, `dock`, `hide` (spaces). Booleans follow grammar; `null` omits except key maps (`none`).
+- `_words` quotes argv, `_quote` quotes text; `extraConfig` appends literal grammar. Hex theme colors; `panel.dock` pins desktop IDs, empty clears, `"@default"` restores defaults.
+- Omit layouts for aspect-based default; first explicit layout wins. App `workspace`, `tile-slot`, `silent`, `start` reserve and launch without waiting. Example `_entries` item: `{ name = "app thunderbird"; value = { start._words = [ "thunderbird" ]; workspace = 3; silent = true; tile-slot = 1; }; }`. Repeat with distinct tile slots.

@@ -1,16 +1,16 @@
 # Stilra documentation
 
-Human index. Agents: [AGENTS.md](../AGENTS.md) and task router; optional page.
+Human index; optional for agents ([AGENTS.md](../AGENTS.md), task router).
 
 | Area | Start here | Contents |
 | --- | --- | --- |
-| Behavior | [Desktop specification](behavior/behavior.md) | Configuration, input, windowing, rendering, session, apps and diagnostics |
-| Architecture | [Architecture](architecture/architecture.md) | Layout, ownership, coding guidance, design language and client API |
-| Workflow | [Task routing](workflow/task-routing.md), [active handoff](workflow/handoff.md) | Roles, current work, acceptance and documentation maintenance |
-| Testing | [Desktop journeys](testing/journey.md) | Case notes, VM and hardware acceptance |
-| Performance | [Performance](performance/performance.md) | Profiling, trace contracts and resource evidence |
-| Nix | [Nix configuration](nix/nix.md) | Setup, Home Manager and NixOS |
+| Behavior | [Desktop specification](behavior/behavior.md) | Config, input, windows, rendering, session, apps, diagnostics |
+| Architecture | [Architecture](architecture/architecture.md) | Layout, ownership, coding, design, client API |
+| Workflow | [Task routing](workflow/task-routing.md), [active handoff](workflow/handoff.md) | Roles, active work, acceptance, doc upkeep |
+| Testing | [Desktop journeys](testing/journey.md) | Cases, VM/hardware checks |
+| Performance | [Performance](performance/performance.md) | Profiling, trace, resource evidence |
+| Nix | [Nix configuration](nix/nix.md) | Setup, Home Manager, NixOS |
 
 Machine routing: [context-index.json](context-index.json).
 
-From a checkout: `nix develop -c just check` runs lint, tests and a release build; `nix develop -c just flow NAME` runs a named headless flow.
+From checkout: `nix develop -c just check` (lint, tests, release build); `nix develop -c just flow NAME` (named headless flow).
