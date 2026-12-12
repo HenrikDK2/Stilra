@@ -25,6 +25,7 @@ mod options;
 mod overview;
 pub(crate) mod pinned;
 mod propagation;
+mod retention;
 mod scene;
 pub(crate) mod shm_holds;
 mod underlay;
@@ -48,6 +49,7 @@ pub use wm_gpu::COMPLETE;
 pub struct Renderer {
     pub core: wm_gpu::Renderer,
     propagation: propagation::Propagation,
+    retention: retention::Retention,
     caches: effects::BlurCaches,
     overview: overview::Chrome,
     imports: dmabuf::Imports,
@@ -64,6 +66,7 @@ impl Renderer {
         Self {
             core,
             propagation: propagation::Propagation::default(),
+            retention: retention::Retention::default(),
             caches: effects::BlurCaches::default(),
             overview: overview::Chrome::default(),
             imports: dmabuf::Imports::default(),

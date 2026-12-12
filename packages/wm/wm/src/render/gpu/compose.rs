@@ -138,37 +138,7 @@ impl Renderer {
         }
 
         let overview_visible = state.render.anim.overview.visible();
-        let evicted: Vec<u32> = state
-            .surfaces
-            .iter()
-            .filter(|surface| {
-                let shown = surface.rect.is_some()
-                    || surface.visual.is_some()
-                    || (overview_visible && surface.mapped)
-                    || state.overlay_shows(surface.id)
-                    || surface.captured;
-
-                if shown || surface.lazy || !surface.mapped || surface.solid_pixel.is_some() {
-                    return false;
-                }
-
-                let native = surface.native_scaled_image();
-                let (width, height) = native.map_or((surface.image_w, surface.image_h), |image| {
-                    (image.width, image.height)
-                });
-                let alpha =
-                    surface.alpha && !(state.render.effects_enabled && surface.force_opaque);
-
-                !self.core.canvas.texture_matches(
-                    surface.id,
-                    width.max(0) as u32,
-                    height.max(0) as u32,
-                    alpha,
-                    native.is_some(),
-                )
-            })
-            .map(|surface| surface.id)
-            .collect();
+        self.retention.prepare(state, &self.core.canvas);
 
         let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.core.canvas.uploads()?;
@@ -180,21 +150,13 @@ impl Renderer {
         self.core
             .capture
             .prepare(&mut uploads, state.capture.reads_frame())?;
-        let mapped = |id| {
-            state
-                .surfaces
-                .iter()
-                .any(|surf| surf.id == id && surf.mapped)
-        };
+        let mapped = |id| self.retention.texture(id).is_some();
 
         let uses_lut = state.render.sdr_output.is_some() || color::cube(state).is_some();
         uploads.retain(|id| {
             (id == color::LUT && uses_lut)
                 || (id == overview::CHROME_TEXTURE && overview_visible)
-                || (!evicted.contains(&id)
-                    && state.surfaces.iter().any(|surface| {
-                        surface.id == id && surface.mapped && surface.solid_pixel.is_none()
-                    }))
+                || self.retention.texture(id) == Some(true)
                 || ghost::ghost_shown(state, id)
                 || hdr::native_shown(state, id)
                 || (id == cursor::TEXTURE && state.cursor.pass.is_some())

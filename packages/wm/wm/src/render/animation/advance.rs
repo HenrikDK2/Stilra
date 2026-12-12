@@ -42,7 +42,11 @@ impl State {
         self.advance_ghosts(now);
         self.advance_fades(now);
         self.advance_preview(now);
-        self.advance_peek(now);
+
+        // A held peek still needs to reapply opacity over moving animation tracks.
+        if self.render.anim.peek.shown() {
+            self.advance_peek(now);
+        }
     }
 
     fn advance_tracks(&mut self, now: u64) {

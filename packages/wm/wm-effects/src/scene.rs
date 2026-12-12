@@ -51,18 +51,25 @@ impl<'a, S: Stacked> Scene<'a, S> {
                     && s.stack_root().is_none()
                     && s.lift() == 0
             });
-        let floats = self
-            .model
-            .stack()
-            .take_while(move |_| layer == i8::from(split))
+
+        // Only the window stage traverses floating windows and lifted surfaces.
+        let stack = (layer == i8::from(split)).then_some(self);
+        let floats = stack
+            .into_iter()
+            .flat_map(|scene| scene.model.stack())
             .flat_map(move |id| {
                 self.surfaces
                     .iter()
                     .filter(move |s| s.stack_root() == Some(id) && s.lift() == 0)
             });
+
         // Peeked windows (dock previews) draw above every window, lowest rank first.
-        let lifted = (1..=LIFT_MAX)
-            .take_while(move |_| layer == i8::from(split))
+        let lifted = stack
+            .into_iter()
+            .flat_map(|scene| {
+                let high = scene.surfaces.iter().map(|s| s.lift()).max().unwrap_or(0);
+                1..=high.min(LIFT_MAX)
+            })
             .flat_map(move |rank| self.surfaces.iter().filter(move |s| s.lift() == rank));
 
         windows.chain(floats).chain(lifted)
