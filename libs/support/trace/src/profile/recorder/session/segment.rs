@@ -1,26 +1,55 @@
 //! On-disk block format: names once per block, then fixed-size records, optionally zstd framed.
 use super::Sample;
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 const MAGIC: &[u8; 4] = b"SPS1";
 const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
 const NO_DURATION: u64 = u64::MAX;
 const LEVEL: i32 = 1;
+const RECORD_BYTES: usize = 57;
+
+/// Blocks stay available to concurrent dumps. Sort their references in
+/// arrival order for ties, avoiding a second allocation of all events.
+pub(super) fn ordered(blocks: &[Arc<Vec<Sample>>]) -> Vec<&Sample> {
+    let count = blocks.iter().map(|block| block.len()).sum();
+    let mut samples: Vec<&Sample> = Vec::with_capacity(count);
+    for block in blocks {
+        samples.extend(block.iter());
+    }
+
+    samples.sort_by_key(|sample| sample.timestamp_ns);
+    samples
+}
 
 /// Serialize `samples`; the result is a zstd frame when `libzstd` is available.
-pub(super) fn encode(samples: &[Sample]) -> Vec<u8> {
+pub(super) fn encode(samples: &[&Sample]) -> Vec<u8> {
     let mut names: Vec<&'static str> = Vec::new();
     let mut index: HashMap<&'static str, u32> = HashMap::new();
 
+    // Remember each dictionary key for the record pass below.
+    let mut keys = Vec::with_capacity(samples.len());
+    let mut previous = None;
+
     for sample in samples {
-        index.entry(sample.name).or_insert_with(|| {
-            names.push(sample.name);
-            u32::try_from(names.len() - 1).unwrap_or(u32::MAX)
-        });
+        let key = match previous {
+            Some((name, key)) if name == sample.name => key,
+            _ => *index.entry(sample.name).or_insert_with(|| {
+                names.push(sample.name);
+                u32::try_from(names.len() - 1).unwrap_or(u32::MAX)
+            }),
+        };
+        previous = Some((sample.name, key));
+        keys.push(key);
     }
 
-    let mut out = Vec::with_capacity(samples.len() * 57 + 64);
+    // Magic, two counts and length-prefixed names precede the fixed records.
+    let header = 12
+        + names
+            .iter()
+            .map(|name| 2 + name.len().min(usize::from(u16::MAX)))
+            .sum::<usize>();
+    let mut out = Vec::with_capacity(samples.len() * RECORD_BYTES + header);
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(&u32::try_from(names.len()).unwrap_or(0).to_le_bytes());
 
@@ -32,21 +61,25 @@ pub(super) fn encode(samples: &[Sample]) -> Vec<u8> {
 
     out.extend_from_slice(&u32::try_from(samples.len()).unwrap_or(0).to_le_bytes());
 
-    for sample in samples {
-        out.extend_from_slice(&index[sample.name].to_le_bytes());
-        out.extend_from_slice(&sample.timestamp_ns.to_le_bytes());
-        out.extend_from_slice(&sample.duration_ns.unwrap_or(NO_DURATION).to_le_bytes());
+    for (sample, key) in samples.iter().zip(keys) {
+        let mut record = [0u8; RECORD_BYTES];
+        record[..4].copy_from_slice(&key.to_le_bytes());
+        record[4..12].copy_from_slice(&sample.timestamp_ns.to_le_bytes());
+        record[12..20].copy_from_slice(&sample.duration_ns.unwrap_or(NO_DURATION).to_le_bytes());
 
-        for arg in sample.args {
-            out.extend_from_slice(&arg.to_le_bytes());
+        for (field, arg) in record[20..52]
+            .as_chunks_mut::<8>()
+            .0
+            .iter_mut()
+            .zip(sample.args)
+        {
+            field.copy_from_slice(&arg.to_le_bytes());
         }
 
-        out.extend_from_slice(
-            &u32::try_from(sample.thread)
-                .unwrap_or(u32::MAX)
-                .to_le_bytes(),
-        );
-        out.push(u8::from(sample.counter));
+        let thread = u32::try_from(sample.thread).unwrap_or(u32::MAX);
+        record[52..56].copy_from_slice(&thread.to_le_bytes());
+        record[56] = u8::from(sample.counter);
+        out.extend_from_slice(&record);
     }
 
     stilra_sys::zstd::compress(&out, LEVEL).unwrap_or(out)
@@ -143,6 +176,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn merging_blocks_preserves_ties_and_repeated_names_without_copying_events() {
+        let sample = |timestamp_ns, name, id| Sample {
+            name,
+            timestamp_ns,
+            duration_ns: Some(id),
+            args: [id, 1, 2, 3],
+            thread: id as usize,
+            counter: id.is_multiple_of(2),
+        };
+        let blocks = [
+            Arc::new(vec![sample(7, "a", 1), sample(5, "a", 2)]),
+            Arc::new(vec![sample(7, "b", 3), sample(9, "a", 4)]),
+        ];
+        let events = ordered(&blocks);
+        let expected = [&blocks[0][1], &blocks[0][0], &blocks[1][0], &blocks[1][1]];
+        assert_eq!(events.len(), expected.len());
+        assert!(
+            events
+                .iter()
+                .zip(expected)
+                .all(|(&event, original)| std::ptr::eq(event, original))
+        );
+
+        let decoded = decode(&encode(&events)).unwrap();
+        assert_eq!(decoded.len(), expected.len());
+        for (sample, original) in decoded.iter().zip(expected) {
+            assert_eq!(sample.name, original.name);
+            assert_eq!(sample.timestamp_ns, original.timestamp_ns);
+            assert_eq!(sample.duration_ns, original.duration_ns);
+            assert_eq!(sample.thread, original.thread);
+            assert_eq!(sample.args, original.args);
+            assert_eq!(sample.counter, original.counter);
+        }
+    }
+
+    #[test]
     fn blocks_round_trip() {
         let samples = [
             Sample {
@@ -162,7 +231,7 @@ mod tests {
                 counter: true,
             },
         ];
-        let back = decode(&encode(&samples)).unwrap();
+        let back = decode(&encode(&samples.each_ref())).unwrap();
 
         assert_eq!(back.len(), 2);
         assert_eq!(

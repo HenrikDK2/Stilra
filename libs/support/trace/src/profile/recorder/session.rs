@@ -237,11 +237,7 @@ fn writer(shared: &'static Shared) {
             )
         };
 
-        let mut samples: Vec<Sample> = blocks
-            .iter()
-            .flat_map(|block| block.iter().copied())
-            .collect();
-        samples.sort_by_key(|sample| sample.timestamp_ns);
+        let samples = segment::ordered(&blocks);
         let bytes = segment::encode(&samples);
         let path = dir.join(format!("seg-{seq:08}.seg"));
         let written = write_atomic(&path, &bytes);
