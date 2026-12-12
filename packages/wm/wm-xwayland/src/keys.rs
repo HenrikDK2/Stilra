@@ -61,6 +61,7 @@ pub struct FocusDelivery {
     pub dirty_windows: Vec<u32>,
     generation: u64,
     overflowed: bool,
+    pub(crate) clicked: bool,
 }
 
 /// Bound input held for a globally active client that never takes focus.
@@ -80,10 +81,25 @@ impl FocusDelivery {
     }
 
     pub fn change(&mut self, window: Option<u32>) {
+        self.finish();
         self.window = window;
+        self.generation = self.generation.wrapping_add(1);
+    }
+
+    /// The ticket was acknowledged. A later check of this same window gets
+    /// a fresh queue without changing the generation of the active window.
+    pub fn finish(&mut self) {
+        self.window = None;
         self.keys.clear();
         self.overflowed = false;
-        self.generation = self.generation.wrapping_add(1);
+        self.clicked = false;
+    }
+
+    /// A click may be the first interaction after a client ignored WM_TAKE_FOCUS.
+    /// Keep the same ticket while we check the server, including any held keys.
+    pub fn clicked(&mut self, window: u32) {
+        self.window = Some(window);
+        self.clicked = true;
     }
 
     pub fn generation(&self) -> u64 {
@@ -208,6 +224,20 @@ mod tests {
     }
 
     #[test]
+    fn click_keeps_pending_keys_but_cannot_retry_after_focus_leaves() {
+        let mut focus = FocusDelivery::default();
+        focus.change(Some(10));
+        let ticket = focus.pending();
+        focus.hold(1, 2, 30, true, [0; 4]);
+        focus.clicked(10);
+        assert_eq!(focus.pending(), ticket);
+        assert_eq!(focus.keys.len(), 1);
+        focus.change(None);
+        assert!(!focus.clicked);
+        assert!(focus.keys.is_empty());
+    }
+
+    #[test]
     fn old_selection_timestamp_does_not_rewind_x_clock() {
         let mut focus = FocusDelivery::default();
         focus.note_time(u32::MAX - 2);
@@ -244,6 +274,22 @@ mod tests {
 
         focus.change(Some(11));
         assert!(focus.hold(1001, 1, 30, true, [0; 4]));
+        assert_eq!(focus.keys.len(), 1);
+    }
+
+    #[test]
+    fn click_after_overflow_and_acknowledgment_can_hold_new_keys() {
+        let mut focus = FocusDelivery::default();
+        focus.change(Some(10));
+        focus.clicked(10);
+        for serial in 0..=super::MAX_HELD_KEYS as u32 {
+            assert!(focus.hold(serial, 1, 30, true, [0; 4]));
+        }
+        let ticket = focus.pending();
+        focus.finish();
+        focus.clicked(10);
+        assert_eq!(focus.pending(), ticket);
+        assert!(focus.hold(1002, 1, 30, true, [0; 4]));
         assert_eq!(focus.keys.len(), 1);
     }
 

@@ -161,9 +161,9 @@ impl Manager {
 
                 self.conn.map_window(window)?;
             }
-            Event::Focus { window, .. } if window == self.focused => {
+            Event::Focus { window, entered } if window == self.focused => {
                 // A notification is only a wakeup, not proof of actual core focus.
-                self.query_focus(host)?;
+                self.focus_event(entered, host)?;
             }
             Event::Property {
                 window,

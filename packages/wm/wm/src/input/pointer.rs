@@ -93,6 +93,7 @@ impl State {
         if down {
             if self.focused == focus_before_click {
                 self.focused_shortcut_button(time, button);
+                self.check_clicked_xfocus();
             }
             self.pass_xbutton(time, button);
         }

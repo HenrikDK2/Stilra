@@ -4,6 +4,26 @@
 use super::{Keys, Peer, RoutedKey};
 
 impl crate::State {
+    /// Only recheck the managed X window already holding the seat. A click
+    /// elsewhere (including an override-redirect popup) grants no activation.
+    pub(crate) fn check_clicked_xfocus(&mut self) {
+        let Some(over) = self.hover.over.as_ref() else {
+            return;
+        };
+        if self.focused.as_ref() != Some(over) || self.session_lock.locked() {
+            return;
+        }
+
+        if let Some(window) = self
+            .surfaces
+            .iter()
+            .find(|s| &s.obj == over && s.mapped && s.rect.is_some() && !s.x.override_redirect)
+            .and_then(|s| s.x.window)
+        {
+            self.x.focus.clicked(window);
+        }
+    }
+
     pub fn pass_xkey(&mut self, time: u32, key: u32, down: bool) {
         use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
 
@@ -129,9 +149,8 @@ impl crate::State {
             return;
         }
 
-        self.x.focus.window = None;
-
         if self.x.focus.keys.is_empty() {
+            self.x.focus.finish();
             return;
         }
 
@@ -165,6 +184,6 @@ impl crate::State {
             k.modifiers(self.serial, d, l, b, g);
         }
 
-        self.x.focus.keys.clear();
+        self.x.focus.finish();
     }
 }

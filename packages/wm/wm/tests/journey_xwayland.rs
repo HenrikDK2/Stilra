@@ -239,4 +239,28 @@ fn xwayland_wine_focus() {
     });
 }
 
-stilra_journey::catalog!(XWAYLAND_BUTTONS, XWAYLAND_BUTTONS_HOOK, XWAYLAND_WINE_FOCUS);
+#[path = "xwayland/focus.rs"]
+mod focus;
+
+const XWAYLAND_FOCUS_RETRY: Meta = Meta {
+    name: "xwayland_focus_retry",
+    risk: "after an ignored focus offer or lost child focus a click cannot restore typing",
+    paths: &[
+        "packages/wm/wm/src/input",
+        "packages/wm/wm/src/xwayland",
+        "packages/wm/wm-xwayland/src",
+    ],
+    ..XWAYLAND_WINE_FOCUS
+};
+
+#[test]
+fn xwayland_focus_retry() {
+    stilra_journey::run(&XWAYLAND_FOCUS_RETRY, Options::default(), focus::exercise);
+}
+
+stilra_journey::catalog!(
+    XWAYLAND_BUTTONS,
+    XWAYLAND_BUTTONS_HOOK,
+    XWAYLAND_WINE_FOCUS,
+    XWAYLAND_FOCUS_RETRY
+);

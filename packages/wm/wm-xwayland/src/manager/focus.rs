@@ -18,6 +18,8 @@ pub(super) struct FocusSync {
     time: Option<u32>,
     reply: Option<(u16, Ticket)>,
     input: bool,
+    /// Only an explicit click may renew an unanswered offer for this ticket.
+    retry: Option<Ticket>,
 }
 
 impl FocusSync {
@@ -35,6 +37,7 @@ impl Manager {
         let delivery = &mut host.x().focus;
         let sync = &mut self.focus_sync;
         sync.dirty |= delivery.take_dirty(desired);
+        let clicked = std::mem::take(&mut delivery.clicked);
 
         let renewed = desired != 0 && delivery.generation() != sync.generation;
         let Some(plan) = focus_plan(
@@ -45,6 +48,11 @@ impl Manager {
         ) else {
             sync.dirty = false;
             sync.time = None;
+
+            if clicked && desired != 0 && delivery.window == Some(desired) {
+                sync.retry = delivery.pending();
+                return self.query_focus(host);
+            }
             return Ok(());
         };
 
@@ -53,6 +61,7 @@ impl Manager {
         }
 
         // Old replies cannot release keys during a replacement plan.
+        sync.retry = None;
         sync.reply = None;
         let atoms = self.atoms.as_ref().unwrap();
         let Some(time) = sync.time.take() else {
@@ -109,7 +118,22 @@ impl Manager {
         Ok(())
     }
 
-    pub(super) fn query_focus(&mut self, host: &mut impl XwmHost) -> io::Result<()> {
+    pub(super) fn focus_event(&mut self, entered: bool, host: &mut impl XwmHost) -> io::Result<()> {
+        let delivery = &mut host.x().focus;
+        // A child may vanish or lose focus after the initial acknowledgement.
+        // Pause delivery until the server confirms the focused subtree again.
+        if !entered
+            && self.focus_sync.input
+            && self
+                .focus_sync
+                .current(self.focused, (self.focused, delivery.generation()))
+        {
+            delivery.window = Some(self.focused);
+        }
+        self.query_focus(host)
+    }
+
+    fn query_focus(&mut self, host: &mut impl XwmHost) -> io::Result<()> {
         let delivery = &mut host.x().focus;
         let Some(ticket) = delivery.pending() else {
             return Ok(());
@@ -152,11 +176,13 @@ impl Manager {
         }
 
         if !sync.input {
+            sync.retry = None;
             if actual == 0 {
                 delivery.change(None);
                 sync.generation = delivery.generation();
             }
         } else if actual == ticket.0 {
+            sync.retry = None;
             host.finish_focus(ticket.0);
         } else if actual > 1
             && actual != self.root
@@ -168,6 +194,10 @@ impl Manager {
             let next = self.conn.query_tree(actual)?;
             sync.reply = Some((next, ticket));
             self.replies.insert(next, Reply::FocusParent(depth + 1));
+        } else if sync.retry.take() == Some(ticket) {
+            // The clicked window still lacks core focus. Retry once with a
+            // fresh server timestamp and its current ICCCM input model.
+            sync.dirty = true;
         }
 
         // None, PointerRoot or an unrelated window is not an acknowledgement.
