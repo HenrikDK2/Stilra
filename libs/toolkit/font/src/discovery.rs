@@ -179,7 +179,14 @@ fn font_roots(home: Option<&Path>) -> Vec<PathBuf> {
 
     roots.extend(nixos_store_roots());
 
-    roots.extend(xdg::data_dirs().into_iter().map(|dir| dir.join("fonts")));
+    // Wrappers add icon and MIME paths to XDG_DATA_DIRS. Only real font
+    // directories should change the shared cache key between applications.
+    roots.extend(
+        xdg::data_dirs()
+            .into_iter()
+            .map(|dir| dir.join("fonts"))
+            .filter(|root| root.is_dir()),
+    );
     roots.extend(SYSTEM_PROFILE_ROOTS.map(PathBuf::from));
 
     if let Some(profiles) = env::var_os("NIX_PROFILES") {
