@@ -336,7 +336,7 @@ impl Shaper {
             }
 
             let phase = quarter.rem_euclid(4) as u8;
-            if glyph.advance == 0. && face.is_color() {
+            if glyph.advance == 0. && (glyph.id == 0 || face.is_color()) {
                 continue;
             }
             let bitmap = match self.glyphs.get(face, glyph.id, phase, false) {

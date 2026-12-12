@@ -203,7 +203,7 @@ impl<'a> Layout<'a> {
             for (info, position) in infos.iter().zip(positions) {
                 let step = scale * position.x_advance as f32;
                 // The glyph itself; kerning moves the next pen position.
-                let advance = if color {
+                let advance = if color || position.x_advance == 0 {
                     step
                 } else {
                     scale * shaper.glyph_h_advance(harfrust::GlyphId::new(info.glyph_id)) as f32
@@ -232,8 +232,14 @@ impl<'a> Layout<'a> {
 
         // Substitutions changed the glyph count: lay out unshaped glyphs.
         for ch in run.chars() {
-            let id = face.font.glyph(ch).unwrap_or(0);
-            let advance = scale * shaper.glyph_h_advance(harfrust::GlyphId::new(id as u32)) as f32;
+            // Reserve a scalar slot without drawing a hyphen or a missing glyph.
+            let (id, advance) = if matches!(ch, '\u{ad}' | '\u{200b}') {
+                (0, 0.)
+            } else {
+                let id = face.font.glyph(ch).unwrap_or(0);
+                let advance = shaper.glyph_h_advance(harfrust::GlyphId::new(id as u32));
+                (id, scale * advance as f32)
+            };
             emit(Glyph {
                 face: index,
                 id,

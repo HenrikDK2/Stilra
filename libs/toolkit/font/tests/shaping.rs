@@ -142,3 +142,22 @@ fn ellipsis_keeps_the_prefix_within_the_width() {
         assert!(shortened.ends_with('…') || shortened == text);
     }
 }
+
+#[test]
+fn invisible_breaks_stay_hidden_after_accent_composition_changes_the_glyph_count() {
+    let font = Font::parse(FONT).unwrap();
+    let layout = layout(&font, 20., 400, false);
+    for prefix in ["Cafe\u{301}", "Café"] {
+        let plain = layout.line(&format!("{prefix}menu"));
+        let index = prefix.chars().count();
+
+        for marker in ['\u{ad}', '\u{200b}'] {
+            let text = format!("{prefix}{marker}menu");
+            let line = layout.line(&text);
+            assert_eq!(line.glyphs.len(), text.chars().count());
+            assert_eq!(line.width, plain.width);
+            assert_eq!(line.glyphs[index].advance, 0.);
+            assert_eq!(line.glyphs[index + 1].x, plain.glyphs[index].x);
+        }
+    }
+}
