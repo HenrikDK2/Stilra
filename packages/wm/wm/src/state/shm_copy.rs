@@ -21,7 +21,7 @@
 //! default `SCHED_OTHER` priority, so a CPU-bound build cannot starve window updates
 //! more than any other normal thread.
 
-use super::{Rect, State};
+use super::{PixelStorage, Rect, State};
 use crate::handlers::Buffer;
 use std::{
     cell::Cell,
@@ -81,6 +81,12 @@ struct Part {
     target: RowsTarget,
 }
 
+struct PixelJob {
+    source: usize,
+    row: usize,
+    pixels: PixelStorage,
+}
+
 struct Job {
     id: u64,
     surface: u32,
@@ -89,6 +95,8 @@ struct Job {
     map: Arc<Mapping>,
     stride: usize,
     parts: Vec<Part>,
+    /// Full-image copy into fresh `PixelStorage` for a resize or initial commit.
+    pixel_job: Option<PixelJob>,
     /// Diff the rows before copying; with no parts, instead of copying.
     diff: Option<diff::Request>,
 }
@@ -99,6 +107,7 @@ struct Done {
     ran: bool,
     ok: bool,
     diff: Option<RowDiff>,
+    pixels: Option<PixelStorage>,
 }
 
 struct Record {
@@ -111,6 +120,9 @@ struct Record {
     /// The commit's damage, clipped to its buffer, as copied.
     damage: Vec<Rect>,
     regions: Vec<(Rect, DetachedRows)>,
+    /// Dimensions and filled storage of a full-image `PixelJob`.
+    pixel_size: Option<(i32, i32)>,
+    pixels: Option<PixelStorage>,
     /// Set when the worker reported: whether every row was read.
     result: Option<bool>,
     /// No timing constraint and no tree: it can apply in one dispatch with a newer commit.
@@ -123,7 +135,12 @@ struct Record {
 
 impl Record {
     fn bytes(&self) -> usize {
-        self.regions.iter().map(|(_, rows)| rows.bytes_len()).sum()
+        let staging: usize = self.regions.iter().map(|(_, rows)| rows.bytes_len()).sum();
+        let pixels = self
+            .pixel_size
+            .map_or(0, |(w, h)| w.max(0) as usize * h.max(0) as usize * 4);
+
+        staging + pixels
     }
 
     /// Queued or running on the worker.
@@ -145,6 +162,12 @@ pub(crate) enum Prepared {
         damage: Vec<Rect>,
         regions: Vec<(Rect, DetachedRows)>,
         diff: RowDiff,
+    },
+    /// Full image copied into fresh `PixelStorage` off the event loop.
+    Pixels {
+        width: i32,
+        height: i32,
+        pixels: PixelStorage,
     },
     /// A newer commit applying in the same dispatch copies this one's damage.
     Superseded,
@@ -180,6 +203,12 @@ impl ShmCopies {
         records.filter(|r| r.surface == id && r.in_flight()).count()
     }
 
+    /// Whether any background SHM copy is still queued or running.
+    #[cfg(feature = "testing")]
+    pub(crate) fn any_in_flight(&self) -> bool {
+        self.records.iter().any(Record::in_flight)
+    }
+
     fn bytes(&self) -> usize {
         self.records.iter().map(Record::bytes).sum()
     }
@@ -198,6 +227,7 @@ impl ShmCopies {
             if done.ran {
                 record.result = Some(done.ok);
                 record.diff = done.diff;
+                record.pixels = done.pixels;
                 record.ready.set(true);
                 record.joined.drain(..).for_each(|ready| ready.set(true));
             }
@@ -234,18 +264,28 @@ impl ShmCopies {
 
         match record.result {
             _ if record.superseded => Prepared::Superseded,
-            Some(true) => match record.diff {
-                Some(diff) if diff.bands.is_some() => Prepared::Hashed {
-                    damage: record.damage,
-                    regions: record.regions,
-                    diff,
-                },
-                diff => Prepared::Copied {
-                    damage: record.damage,
-                    regions: record.regions,
-                    diff,
-                },
-            },
+            Some(true) => {
+                if let (Some((width, height)), Some(pixels)) = (record.pixel_size, record.pixels) {
+                    return Prepared::Pixels {
+                        width,
+                        height,
+                        pixels,
+                    };
+                }
+
+                match record.diff {
+                    Some(diff) if diff.bands.is_some() => Prepared::Hashed {
+                        damage: record.damage,
+                        regions: record.regions,
+                        diff,
+                    },
+                    diff => Prepared::Copied {
+                        damage: record.damage,
+                        regions: record.regions,
+                        diff,
+                    },
+                }
+            }
             _ => Prepared::Inline(record.regions),
         }
     }
@@ -262,7 +302,7 @@ impl ShmCopies {
             | Prepared::Inline(regions) => {
                 give_back(&mut gpu, surface, regions);
             }
-            Prepared::Superseded => {}
+            Prepared::Pixels { .. } | Prepared::Superseded => {}
         }
     }
 

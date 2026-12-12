@@ -17,11 +17,15 @@ impl State {
         let buffer = resource.data::<Buffer>()?;
         let bounds = Rect::new(0, 0, buffer.w, buffer.h);
 
-        if !surface.has_role()
-            || !large_damage(surface.damage.iter(), bounds)
-            || self.retain_candidate(index)
-            || !self.shm_copy_gate(index, buffer)
-        {
+        if !surface.has_role() || self.retain_candidate(index) {
+            return None;
+        }
+
+        if !self.shm_copy_gate(index, buffer) {
+            return self.start_pixel_copy(index, buffer, plain);
+        }
+
+        if !large_damage(surface.damage.iter(), bounds) {
             return None;
         }
 
@@ -47,7 +51,12 @@ impl State {
                 .tail_copy()
                 .is_some_and(|tail| tail.id == old.id);
 
-            if !(plain && old.plain && adjacent && copies.cancel_queued(old.id)) {
+            if !(plain
+                && old.plain
+                && adjacent
+                && old.pixel_size.is_none()
+                && copies.cancel_queued(old.id))
+            {
                 // One queued already, and it must apply alone or just started.
                 return None;
             }
@@ -86,6 +95,134 @@ impl State {
         self.trace_shm_copies();
 
         ticket
+    }
+
+    /// Off-loop full-image copy into fresh `PixelStorage` for large resize/initial commits.
+    fn start_pixel_copy(&mut self, index: usize, buffer: &Buffer, plain: bool) -> Option<Ticket> {
+        if buffer.ten_bit || self.render.gpu.is_none() {
+            return None;
+        }
+
+        let surface = &self.surfaces[index];
+        let resample = surface
+            .scaling
+            .pending
+            .place((buffer.w, buffer.h), surface.scale)
+            .is_ok_and(|placement| !placement.is_identity((buffer.w, buffer.h)));
+        let (max_w, max_h) = if resample {
+            (
+                crate::state::scaled::MAX_SIDE,
+                crate::state::scaled::MAX_SIDE,
+            )
+        } else {
+            (self.w, self.h)
+        };
+        let (width, height) = (buffer.w.min(max_w), buffer.h.min(max_h));
+
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+
+        let bytes = width as usize * height as usize * 4;
+
+        if bytes < super::THRESHOLD {
+            return None;
+        }
+
+        let current = surface
+            .native_scaled_image()
+            .map_or((surface.image_w, surface.image_h), |image| {
+                (image.width, image.height)
+            });
+        let new_image = !surface.mapped
+            || (width, height) != current
+            || buffer.alpha != surface.alpha
+            || surface.ten_bit
+            || surface.pixels_lost;
+
+        if !new_image {
+            return None;
+        }
+
+        let id = surface.id;
+        self.shm_copies.collect(self.render.gpu.as_mut());
+
+        if self.shm_copies.in_flight(id) > 0 {
+            return None;
+        }
+
+        self.submit_pixel_copy(id, buffer, (width, height), plain)
+    }
+
+    fn submit_pixel_copy(
+        &mut self,
+        id: u32,
+        buffer: &Buffer,
+        (width, height): (i32, i32),
+        plain: bool,
+    ) -> Option<Ticket> {
+        let bytes = width as usize * height as usize * 4;
+
+        if self.shm_copies.bytes() + bytes > BYTES_LIMIT {
+            return None;
+        }
+
+        let copies = &mut self.shm_copies;
+
+        if copies.worker.is_none() {
+            let worker = Background::with_jobs("shm-copy", run).ok()?;
+            self.dma_poll
+                .watch(worker.as_fd(), crate::handlers::linux_dmabuf::fence::TOKEN)
+                .ok()?;
+            copies.worker = Some(worker);
+        }
+
+        let pixels = PixelStorage::new(bytes);
+        copies.next += 1;
+        let state = Arc::new(AtomicU8::new(QUEUED));
+        let ready = Rc::new(Cell::new(false));
+        let job = Job {
+            id: copies.next,
+            surface: id,
+            state: state.clone(),
+            file: buffer.file.clone(),
+            map: buffer.map.clone(),
+            stride: buffer.stride,
+            parts: Vec::new(),
+            pixel_job: Some(PixelJob {
+                source: buffer.offset,
+                row: width as usize * 4,
+                pixels,
+            }),
+            diff: None,
+        };
+
+        copies.records.push(Record {
+            id: copies.next,
+            surface: id,
+            state,
+            ready: ready.clone(),
+            joined: Vec::new(),
+            damage: Vec::new(),
+            regions: Vec::new(),
+            pixel_size: Some((width, height)),
+            pixels: None,
+            result: None,
+            plain,
+            superseded: false,
+            diff: None,
+        });
+        let ticket_id = copies.next;
+        copies.worker.as_ref()?.submit(job);
+
+        self.trace
+            .push(crate::trace::Event::Number("shm-copy", id.into()));
+        self.trace_shm_copies();
+
+        Some(Ticket {
+            id: ticket_id,
+            ready,
+        })
     }
 
     /// Copies whose commit went with a destroyed surface give their staging back.
@@ -179,6 +316,7 @@ impl State {
             map: buffer.map.clone(),
             stride: buffer.stride,
             parts,
+            pixel_job: None,
             diff,
         };
 
@@ -190,6 +328,8 @@ impl State {
             joined: std::mem::take(joined),
             damage,
             regions,
+            pixel_size: None,
+            pixels: None,
             result: None,
             plain,
             superseded: false,

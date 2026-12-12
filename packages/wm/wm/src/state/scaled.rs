@@ -12,7 +12,7 @@ use wayland_server::Resource;
 use wayland_server::protocol::wl_surface;
 
 /// Largest buffer side imported for resampling.
-const MAX_SIDE: i32 = 8192;
+pub(crate) const MAX_SIDE: i32 = 8192;
 
 impl State {
     /// Size of the pending buffer, if the commit attaches one.

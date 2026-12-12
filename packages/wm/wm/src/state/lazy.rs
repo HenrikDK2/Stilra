@@ -265,7 +265,7 @@ impl State {
                 | Prepared::Hashed { regions, .. }
                 | Prepared::Inline(regions),
             ) => regions,
-            _ => Vec::new(),
+            Some(Prepared::Pixels { .. } | Prepared::Superseded) | None => Vec::new(),
         };
 
         for (_, rows) in unused {

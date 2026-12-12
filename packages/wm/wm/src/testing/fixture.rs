@@ -112,8 +112,8 @@ impl Fixture {
         for _ in 0..SETTLE_LIMIT {
             let token = match self.poll.try_wait()? {
                 Some(token) => token,
-                // A due timer was re-armed to fire now; block until the kernel fires it.
-                None if self.clock.timers_due()? => {
+                // A due timer or background SHM copy is about to wake the poll; block until it does.
+                None if self.clock.timers_due()? || self.state.shm_copies.any_in_flight() => {
                     due_waits += 1;
 
                     if due_waits > DUE_WAIT_LIMIT {

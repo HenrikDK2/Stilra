@@ -16,6 +16,7 @@ pub(super) fn run(job: Job) -> Done {
             ran: false,
             ok: false,
             diff: None,
+            pixels: None,
         };
     }
 
@@ -23,7 +24,8 @@ pub(super) fn run(job: Job) -> Done {
         .parts
         .iter()
         .map(|part| part.target.bytes_len())
-        .sum::<usize>();
+        .sum::<usize>()
+        + job.pixel_job.as_ref().map_or(0, |p| p.pixels.len());
     let _span = stilra_trace::profile::span!("shm-copy", [job.surface.into(), bytes as u64, 0, 0]);
     let mut ok = true;
     let mut found = None;
@@ -57,10 +59,29 @@ pub(super) fn run(job: Job) -> Done {
         }
     }
 
+    let pixels = job.pixel_job.map(|mut pixel_job| {
+        if ok {
+            let rows = pixel_job
+                .pixels
+                .chunks_exact_mut(pixel_job.row)
+                .map(|row| [row, Default::default(), Default::default()]);
+            ok = job.map.scatter_rows(
+                job.file.as_fd(),
+                pixel_job.source,
+                job.stride,
+                pixel_job.row,
+                rows,
+            );
+        }
+
+        pixel_job.pixels
+    });
+
     Done {
         id: job.id,
         ran: true,
         ok,
         diff: found,
+        pixels: ok.then_some(pixels).flatten(),
     }
 }

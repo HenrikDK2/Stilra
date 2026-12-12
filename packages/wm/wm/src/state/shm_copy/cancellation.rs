@@ -22,6 +22,7 @@ fn job(id: u64) -> Job {
         file: Arc::new(file),
         stride: 4096,
         parts: Vec::new(),
+        pixel_job: None,
         diff: None,
     }
 }
@@ -40,6 +41,8 @@ fn enqueue(copies: &mut ShmCopies, job: Job) -> Ticket {
         joined: Vec::new(),
         damage: Vec::new(),
         regions: Vec::new(),
+        pixel_size: None,
+        pixels: None,
         result: None,
         plain: true,
         superseded: false,

@@ -87,6 +87,12 @@ impl State {
                 && image_bytes >= crate::render::gpu::pinned::MIN_PINNED_BYTES);
         surface.pixels_lost = false;
 
+        if new_image && skip_solid && self.apply_prepared_pixels(index, buffer, bounds) {
+            return true;
+        }
+
+        let surface = &mut self.surfaces[index];
+
         if surface.pixels.len() != image_bytes {
             surface.pixels.resize_for_full_overwrite(image_bytes);
         }
@@ -106,6 +112,43 @@ impl State {
         }
 
         self.copy_shm_damage(index, buffer, new_image)
+    }
+
+    fn apply_prepared_pixels(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
+        let id = self.surfaces[index].id;
+        let Some((_, ticket)) = self.applying_copy.take_if(|(copy_id, _)| *copy_id == id) else {
+            return false;
+        };
+
+        match self.shm_copies.take(&ticket) {
+            super::shm_copy::Prepared::Pixels {
+                width,
+                height,
+                pixels,
+            } if width == bounds.w && height == bounds.h => {
+                let surface = &mut self.surfaces[index];
+                let mut copy = surface.commit_copy_span(bounds, 2);
+                set_copied(&mut copy, area_px(&bounds));
+                surface.pixels = pixels;
+                surface.set_shm_image(bounds, buffer);
+                surface.solid_rows.clear();
+                true
+            }
+            super::shm_copy::Prepared::Copied { regions, .. }
+            | super::shm_copy::Prepared::Hashed { regions, .. }
+            | super::shm_copy::Prepared::Inline(regions) => {
+                if let Some(gpu) = &mut self.render.gpu {
+                    for (_, rows) in regions {
+                        gpu.commit_return(id, rows);
+                    }
+                }
+
+                false
+            }
+            super::shm_copy::Prepared::Pixels { .. } | super::shm_copy::Prepared::Superseded => {
+                false
+            }
+        }
     }
 }
 
