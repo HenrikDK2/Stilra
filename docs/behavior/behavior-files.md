@@ -96,7 +96,7 @@ files {
 - Archive names follow extractor suffixes (`.tar.gz`, `.zip`, …, any case); bare suffix `.zip` is not an archive.
 
 ## Footer
-- Device label right inset 14 px (matches status left), max 216 px + ellipsis. Fixed gauge-label gap; status yields, never negative width. No picker device label.
+- Device label right inset 14 px (matches status left), full scaled width unless space runs out. Fixed gauge-label gap; status yields, never negative width. No picker device label.
 
 ## AppImage artwork
 - Type 2 AppImage artwork without execution: SquashFS (unsquashfs) or DwarFS (uruntime/sharun, dwarfsextract), both Nix PATH. Order .DirIcon (≤8 archive symlink hops, absolute = archive root, no escape) → root .desktop `Icon=` name as PNG/SVG in root, `usr/share/pixmaps` or `usr/share/icons/*/*/apps` → any such image (themed nearest 128 px). Supports non-executable files, gzip/xz/zstd/lz4 SquashFS, padded runtimes; no type 1 ISO 9660. Honor thumbnail limits/cache; generic executable fallback.

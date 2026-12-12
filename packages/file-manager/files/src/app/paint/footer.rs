@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use stilra_app::ui::{Brush, Rect, text::Style, widgets::capacity_bar};
+use stilra_app::ui::{Brush, Rect, Scale, Text, text::Style, widgets::capacity_bar};
 
 use super::super::{layout::Layout, list::bytes, sidebar::Sidebar};
 
@@ -47,8 +47,7 @@ pub(super) fn paint_status(
 }
 
 pub(in crate::app) const DEVICE_FOOTER_TEXT: Style = Style::new(11, 450);
-/// The device label shrinks below its full width only when the footer cannot fit
-/// it beside the status text, and never below this.
+/// Let long selections yield before cutting the device label below this width.
 const DEVICE_LABEL_MIN: i32 = 96;
 const STATUS_TEXT: Style = Style::new(12, 450);
 const GAUGE_WIDTH: i32 = 74;
@@ -66,19 +65,17 @@ fn paint_footer(
     // inset of the status text; the gauge keeps a fixed gap before it.
     let mut reserved = 14;
 
-    if let Some((label, space)) = device {
-        // Full label unless the status text and gauge leave too little room.
-        let room = area.width
-            - 28
-            - 2 * FOOTER_GAP
-            - GAUGE_WIDTH
-            - brush.text.measure(status, STATUS_TEXT);
-        let width = brush
-            .text
-            .measure(label, DEVICE_FOOTER_TEXT)
-            .min(room.max(DEVICE_LABEL_MIN));
+    if let Some((label, space)) = device
+        && area.width >= 28 + GAUGE_WIDTH + FOOTER_GAP
+    {
+        let (width, full) = device_width(brush.text, brush.painter.scale(), area, status, label);
         let info = Rect::new(area.right() - 14 - width, area.y, width, area.height);
-        brush.label_right(label, DEVICE_FOOTER_TEXT, info, brush.theme.text3);
+        if width == full {
+            // Skip the ellipsis fitter’s 96-character limit when the whole name fits.
+            brush.label(label, DEVICE_FOOTER_TEXT, info, brush.theme.text3);
+        } else if width >= DEVICE_FOOTER_TEXT.px + 2 {
+            brush.label_right(label, DEVICE_FOOTER_TEXT, info, brush.theme.text3);
+        }
         let bar = Rect::new(
             info.x - FOOTER_GAP - GAUGE_WIDTH,
             area.y + 13,
@@ -91,5 +88,66 @@ fn paint_footer(
 
     let status_width = (area.width - 14 - reserved).max(0);
     let status_area = Rect::new(area.x + 14, area.y, status_width, area.height);
-    brush.label_left(status, STATUS_TEXT, status_area, brush.theme.text2);
+    if status_width >= STATUS_TEXT.px + 2 {
+        brush.label_left(status, STATUS_TEXT, status_area, brush.theme.text2);
+    }
+}
+
+fn device_width(
+    text: &mut Text,
+    scale: Scale,
+    area: Rect,
+    status: &str,
+    label: &str,
+) -> (i32, i32) {
+    // Match label_right's scaled mask including both margins. The unscaled
+    // advance alone makes the fitter ellipsize even in a wide window.
+    let mut width = |value: &str, style| {
+        text.label(value, style, area.height, scale)
+            .map_or(0, |label| scale.logical_ceil(label.width()))
+    };
+    let available = (area.width - 28 - FOOTER_GAP - GAUGE_WIDTH).max(0);
+    let room = available - FOOTER_GAP - width(status, STATUS_TEXT).min(96);
+    let full = width(label, DEVICE_FOOTER_TEXT);
+    (full.min(room.max(DEVICE_LABEL_MIN).min(available)), full)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disk_reading_fits_at_output_scale() {
+        let mut text = Text::new("Inter", "monospace");
+        let area = Rect::new(0, 0, 1254, 30);
+        for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
+            for label in [
+                "root · 987.3 GB free of 1.0 TB",
+                "External backup volume · 987.3 GB free of 1.0 TB",
+            ] {
+                let (width, _) = device_width(&mut text, scale, area, "4 items", label);
+                let full = text
+                    .label(label, DEVICE_FOOTER_TEXT, area.height, scale)
+                    .unwrap()
+                    .width();
+                assert_eq!(width, scale.logical_ceil(full));
+                let (selected, _) =
+                    device_width(&mut text, scale, area, &"selection".repeat(32), label);
+                assert_eq!(selected, width);
+            }
+        }
+    }
+
+    #[test]
+    fn narrow_footer_keeps_gauge_and_text_inside_insets() {
+        let mut text = Text::new("Inter", "monospace");
+        let label = "Backup volume · 987.3 GB free of 1.0 TB";
+        for width in [180, 320, 420] {
+            let area = Rect::new(0, 0, width, 30);
+            let (reading, _) =
+                device_width(&mut text, Scale::ONE, area, &"selection".repeat(20), label);
+            assert!(reading > 0);
+            assert!(reading + 28 + GAUGE_WIDTH + FOOTER_GAP <= width);
+        }
+    }
 }
