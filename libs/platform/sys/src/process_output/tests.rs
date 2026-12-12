@@ -72,3 +72,24 @@ fn stop_kills_the_group() {
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
     assert!(start.elapsed() < Duration::from_secs(3));
 }
+
+#[test]
+fn secret_stdin_is_one_line_and_keeps_group_cancellation() {
+    let output = ProcessOutput::default();
+    let mut secret = crate::secret::SecretInput::new(4096);
+    let command = || {
+        shell("read -r value && [ \"${#value}\" = 6 ] && ! read -r more && echo ready && sleep 30")
+    };
+    assert!(output.run_with_secret(command(), &secret, |_| {}).is_err());
+    assert!(secret.replace(0..0, &"a".repeat(4096)));
+    assert!(output.run_with_secret(command(), &secret, |_| {}).is_err());
+    secret.clear();
+    assert!(secret.replace(0..0, "sample"));
+    let error = output
+        .run_with_secret(command(), &secret, |line| {
+            assert_eq!(line, b"ready");
+            output.cancel();
+        })
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+}

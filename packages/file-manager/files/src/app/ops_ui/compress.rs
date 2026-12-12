@@ -1,23 +1,21 @@
+mod input;
 mod paint;
 
 use std::{ffi::OsStr, fs, path::PathBuf, sync::atomic::Ordering};
 
 use files_ops::{
-    compress::{ArchiveFormat, Compression, Level, free_name, valid_name},
+    compress::{ArchiveFormat, Compression, Level, PASSWORD_BYTES, free_name, valid_name},
     fileops::Kind,
 };
 
 use stilra_app::{
+    text_field::Credential,
     ui::{TextEdit, interact::Ease},
-    wl::KeyEvent,
 };
 
-use stilra_sys::time::monotonic_ns;
+use stilra_sys::{secret::SecretInput, time::monotonic_ns};
 
-use super::{
-    super::{bindings, list::bytes},
-    Active, App, Operations,
-};
+use super::{super::list::bytes, Active, App, Operations};
 
 pub(super) fn archive_pill(active: &Active) -> String {
     let progress = &active.progress;
@@ -41,8 +39,45 @@ pub(super) fn archive_pill(active: &Active) -> String {
 enum Focus {
     Name,
     Format,
+    Encrypt,
+    Password,
+    Confirm,
     Cancel,
     Create,
+}
+
+struct Passwords {
+    password: TextEdit<Credential>,
+    confirm: TextEdit<Credential>,
+}
+
+impl Passwords {
+    fn new() -> Self {
+        // Room for an entire extra UTF-8 character so overlong input becomes
+        // visibly invalid instead of silently accepting a truncated password.
+        let field = || Credential::field(PASSWORD_BYTES + 4);
+        Self {
+            password: field(),
+            confirm: field(),
+        }
+    }
+
+    fn error(&self) -> Option<&'static str> {
+        if self.password.value().len() > PASSWORD_BYTES
+            || self.confirm.value().len() > PASSWORD_BYTES
+        {
+            Some("Password exceeds 255 bytes")
+        } else if !self.confirm.is_empty() && self.password.value() != self.confirm.value() {
+            Some("Passwords do not match")
+        } else {
+            None
+        }
+    }
+
+    fn take(mut self) -> SecretInput {
+        self.password
+            .consume(|field| std::mem::replace(field.input(), SecretInput::new(0)))
+    }
 }
 
 pub(super) struct CompressEdit {
@@ -50,6 +85,8 @@ pub(super) struct CompressEdit {
     parent: PathBuf,
     name: TextEdit,
     format: ArchiveFormat,
+    passwords: Option<Box<Passwords>>,
+    checked: Ease,
     focus: Focus,
     /// The format list under the name suffix is open.
     menu: bool,
@@ -60,7 +97,7 @@ pub(super) struct CompressEdit {
     /// The free name when the wanted one is taken.
     renamed: Option<String>,
     /// Eased focus ring per stop, in tab order.
-    ring: [Ease; 4],
+    ring: [Ease; 7],
     /// Eased selected fill of the suffix trigger while its list is open.
     open: Ease,
 }
@@ -70,6 +107,7 @@ impl CompressEdit {
     fn sync_rings(&mut self) {
         let now = monotonic_ns();
         self.open.set(self.menu, now);
+        self.checked.set(self.passwords.is_some(), now);
 
         for (index, ease) in self.ring.iter_mut().enumerate() {
             ease.set(self.keyboard && self.focus as usize == index, now);
@@ -77,15 +115,44 @@ impl CompressEdit {
     }
 
     pub(super) fn easing(&self, now: u64) -> bool {
-        self.open.moving(now) || self.ring.iter().any(|ease| ease.moving(now))
+        self.checked.moving(now)
+            || self.open.moving(now)
+            || self.ring.iter().any(|ease| ease.moving(now))
     }
 
     pub(super) fn text_edit(&mut self) -> Option<&mut TextEdit> {
         (self.focus == Focus::Name).then_some(&mut self.name)
     }
 
-    fn valid(&self) -> bool {
+    fn toggle(&mut self) {
+        if self.passwords.take().is_some() {
+            self.focus = Focus::Encrypt;
+        } else if self.format == ArchiveFormat::Zip {
+            self.passwords = Some(Box::new(Passwords::new()));
+            self.focus = Focus::Password;
+        }
+    }
+
+    fn credential(&mut self) -> Option<&mut TextEdit<Credential>> {
+        let fields = self.passwords.as_mut()?;
+        match self.focus {
+            Focus::Password => Some(&mut fields.password),
+            Focus::Confirm => Some(&mut fields.confirm),
+            _ => None,
+        }
+    }
+
+    fn name_valid(&self) -> bool {
         valid_name(OsStr::new(self.name.value()))
+    }
+
+    fn valid(&self) -> bool {
+        self.name_valid()
+            && self.passwords.as_ref().is_none_or(|fields| {
+                self.format == ArchiveFormat::Zip
+                    && !fields.confirm.is_empty()
+                    && fields.error().is_none()
+            })
     }
 
     /// Re-check the destination for a name clash after the name, format or folder changed.
@@ -93,15 +160,29 @@ impl CompressEdit {
         let name = self.name.value();
         let wanted = format!("{name}.{}", self.format.suffix());
         let free = free_name(&self.parent, name, self.format);
-        self.renamed = (self.valid() && free != wanted).then_some(free);
+        self.renamed = (self.name_valid() && free != wanted).then_some(free);
     }
 
     fn tab(&mut self, backward: bool) {
-        const ORDER: [Focus; 4] = [Focus::Name, Focus::Format, Focus::Cancel, Focus::Create];
+        const ORDER: [Focus; 7] = [
+            Focus::Name,
+            Focus::Format,
+            Focus::Encrypt,
+            Focus::Password,
+            Focus::Confirm,
+            Focus::Cancel,
+            Focus::Create,
+        ];
         let valid = self.valid();
         let stops: Vec<Focus> = ORDER
             .into_iter()
-            .filter(|&focus| valid || focus != Focus::Create)
+            .filter(|&focus| match focus {
+                Focus::Format => self.passwords.is_none(),
+                Focus::Encrypt => self.format == ArchiveFormat::Zip,
+                Focus::Password | Focus::Confirm => self.passwords.is_some(),
+                Focus::Create => valid,
+                _ => true,
+            })
             .collect();
         let index = stops.iter().position(|&focus| focus == self.focus);
         let delta = if backward { -1 } else { 1 };
@@ -170,6 +251,21 @@ fn summary(sources: &[PathBuf]) -> String {
 }
 
 impl Operations {
+    /// Credentials use the toolkit's masked pointer/caret support but must
+    /// never be returned by the text clipboard or ordinary edit accessors.
+    pub(in crate::app) fn compress_credential(&mut self) -> Option<&mut TextEdit<Credential>> {
+        self.compress.as_mut()?.credential()
+    }
+
+    pub(in crate::app) fn over_password(&self, x: i32, y: i32) -> bool {
+        self.compress
+            .as_ref()
+            .and_then(|edit| edit.passwords.as_ref())
+            .is_some_and(|fields| {
+                fields.password.pointer_over(x, y) || fields.confirm.pointer_over(x, y)
+            })
+    }
+
     pub(super) fn compress_overlay(&self) -> bool {
         self.compress.as_ref().is_some()
     }
@@ -218,11 +314,13 @@ impl App {
             parent,
             name: TextEdit::new(name, end),
             format: self.settings.compress_format,
+            passwords: None,
+            checked: Ease::default(),
             focus: Focus::Name,
             menu: false,
             keyboard: false,
             renamed: None,
-            ring: [Ease::default(); 4],
+            ring: [Ease::default(); 7],
             open: Ease::default(),
         };
 
@@ -252,104 +350,12 @@ impl App {
                 parent: edit.parent,
                 name: edit.name.value().into(),
                 format: edit.format,
+                password: edit.passwords.map(|fields| fields.take()),
                 levels: self.settings.compress_levels.with(Level::Normal),
                 archiver: self.settings.archiver.clone(),
                 config: self.config.clone(),
             }
             .into_job(),
         );
-    }
-
-    pub(super) fn compress_key(&mut self, event: KeyEvent) -> bool {
-        let Some(edit) = self.ops.compress.as_mut() else {
-            return false;
-        };
-
-        edit.keyboard = true;
-        let typing = edit.focus == Focus::Name;
-
-        let format = edit.focus == Focus::Format;
-        let button = matches!(edit.focus, Focus::Cancel | Focus::Create);
-
-        match event.sym {
-            bindings::ESC if edit.menu => edit.menu = false,
-            bindings::ESC => self.ops.compress = None,
-            bindings::ENTER if edit.menu => edit.menu = false,
-            bindings::ENTER | 0x20 if edit.focus == Focus::Cancel => self.ops.compress = None,
-            bindings::ENTER => self.create_archive(),
-            0x20 if edit.focus == Focus::Create => self.create_archive(),
-            bindings::TAB => edit.tab(event.mods.shift()),
-            0xfe20 => edit.tab(true),
-            _ if button => {}
-            0x20 if format => edit.menu = !edit.menu,
-            bindings::DOWN | bindings::UP if format && !edit.menu => edit.menu = true,
-            bindings::LEFT | bindings::UP if format => edit.step(-1),
-            bindings::RIGHT | bindings::DOWN if format => edit.step(1),
-            _ if !typing => {}
-            _ => {
-                stilra_app::text_field::key(&mut edit.name, event);
-                edit.refresh();
-            }
-        }
-
-        if let Some(edit) = self.ops.compress.as_mut() {
-            edit.sync_rings();
-        }
-
-        self.trace_menu();
-        self.operation_damage();
-
-        true
-    }
-
-    /// Report the open list's and the trigger's x/width for the journey.
-    fn trace_menu(&self) {
-        let Some(_) = self.ops.compress.as_ref().filter(|edit| edit.menu) else {
-            return;
-        };
-
-        let geometry = paint::Geometry::new(self.layout);
-        let (menu, trigger) = (geometry.menu_area(), geometry.suffix);
-        self.trace.emit(format_args!(
-            "files-compress-menu x={} width={} trigger-x={} trigger-width={}",
-            menu.x, menu.width, trigger.x, trigger.width
-        ));
-    }
-
-    pub(super) fn compress_click(&mut self, x: i32, y: i32) -> bool {
-        let Some(edit) = self.ops.compress.as_mut() else {
-            return false;
-        };
-
-        edit.keyboard = false;
-        let geometry = paint::Geometry::new(self.layout);
-
-        if edit.menu {
-            // An open list takes the click: pick a format, or just close.
-            let hit = geometry.format_hit(x, y);
-            edit.menu = false;
-
-            if let Some(index) = hit {
-                edit.pick_format(ArchiveFormat::ALL[index]);
-            }
-        } else if geometry.actions[0].contains(x, y) {
-            self.ops.compress = None;
-        } else if geometry.actions[1].contains(x, y) {
-            self.create_archive();
-        } else if geometry.suffix.contains(x, y) {
-            edit.focus = Focus::Format;
-            edit.menu = true;
-        } else if geometry.name.contains(x, y) {
-            edit.focus = Focus::Name;
-        }
-
-        if let Some(edit) = self.ops.compress.as_mut() {
-            edit.sync_rings();
-        }
-
-        self.trace_menu();
-        self.operation_damage();
-
-        true
     }
 }

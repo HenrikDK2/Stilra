@@ -204,6 +204,13 @@ impl super::App {
             return false;
         }
 
+        if let Some(field) = self.ops.compress_credential()
+            && stilra_app::text_field::pointer(field, &mut self.text, event)
+        {
+            self.text_edit_changed(EditTarget::Operation);
+            return true;
+        }
+
         let Some((target, edit)) = active_edit(
             &mut self.ops,
             &mut self.sidebar.edits,
@@ -260,6 +267,14 @@ impl super::App {
 
         if !self.input.keyboard_active {
             return None;
+        }
+
+        if let Some(field) = self.ops.compress_credential() {
+            let (deadline, damage) = stilra_app::text_field::advance(field, true, now);
+            if let Some(rect) = damage {
+                self.damage.add(rect);
+            }
+            return deadline;
         }
 
         let (_, edit) = self.focused_text_edit()?;

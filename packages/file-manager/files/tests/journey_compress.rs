@@ -210,4 +210,86 @@ fn compress_menu() {
     );
 }
 
-stilra_journey::catalog!(COMPRESS_MENU);
+const COMPRESS_ENCRYPTED: Meta = Meta {
+    name: "compress_encrypted",
+    risk: "Compress publishes a plain ZIP when passwords differ or sends the password to a configured wrapper",
+    doc: "docs/behavior/behavior-files.md#files-archive-and-device-settings",
+    paths: &[
+        "packages/file-manager/files/src/app/ops_ui/compress",
+        "packages/file-manager/files-ops/src/compress",
+        "libs/platform/sys/src/process_output.rs",
+    ],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "new coverage for encrypted ZIP creation",
+};
+
+#[test]
+fn compress_encrypted() {
+    stilra_journey::run(&COMPRESS_ENCRYPTED, Options::default(), |journey| {
+        let home = journey.home();
+        let folder = home.join("Compress");
+        std::fs::create_dir_all(folder.join("d")).unwrap();
+        std::fs::write(folder.join("d/inner.txt"), "private entry").unwrap();
+        // This stand-in records its argv as plain text. Encryption must use
+        // the system bsdtar without handing a credential to this script.
+        let archiver = home.join("archiver.sh");
+        std::fs::write(&archiver, ARCHIVER).unwrap();
+        std::fs::set_permissions(&archiver, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let config = home.join("files-journey.conf");
+        std::fs::write(
+            &config,
+            format!(
+                "files {{\n archiver = {}\n}}\nanimations = off\n",
+                archiver.display()
+            ),
+        )
+        .unwrap();
+        journey.launch(
+            env!("CARGO_BIN_EXE_files"),
+            &[
+                "--config",
+                config.to_str().unwrap(),
+                folder.to_str().unwrap(),
+            ],
+        );
+        journey.until("Files window", |j| {
+            j.windows()
+                .iter()
+                .any(|w| w.app_id.as_deref() == Some("files"))
+        });
+        settled(journey);
+        open_dialog(journey, ROW_Y[0]);
+        journey.key("Tab");
+        journey.key("Tab");
+        journey.key("space");
+        journey.text("strawberry");
+        journey.key("Tab");
+        journey.text("strawberrz");
+        journey.key("Return");
+        settled(journey);
+        journey.shot("mismatch");
+        let archive = folder.join("d.zip");
+        assert!(!archive.exists());
+        journey.key("BackSpace");
+        journey.text("y");
+        settled(journey);
+        journey.shot("confirmed");
+        journey.key("Return");
+        journey.until("protected archive", |_| archive.exists());
+        let bytes = std::fs::read(archive).unwrap();
+        assert!(bytes.starts_with(b"PK\x03\x04"));
+        assert!(
+            bytes
+                .windows(5)
+                .any(|field| field == b"\x01\x99\x07\0\x02" || field == b"\x01\x99\x07\0\x01")
+        );
+        assert!(
+            !std::fs::read_to_string(&config)
+                .unwrap()
+                .contains("strawberry")
+        );
+    });
+}
+
+stilra_journey::catalog!(COMPRESS_MENU, COMPRESS_ENCRYPTED);

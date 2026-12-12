@@ -251,9 +251,10 @@ impl App {
         }
 
         if self.seat.keyboard_focus() == Some(super::super::window::Role::Main)
-            && self
-                .focused_text_edit()
-                .is_some_and(|(_, edit)| edit.pointer_over(x, y))
+            && (self.ops.over_password(x, y)
+                || self
+                    .focused_text_edit()
+                    .is_some_and(|(_, edit)| edit.pointer_over(x, y)))
         {
             return PointerHit::Text;
         }

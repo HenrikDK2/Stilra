@@ -1,3 +1,5 @@
+mod encrypted;
+
 use std::{
     ffi::OsStr,
     fs, io,
@@ -144,6 +146,9 @@ pub fn valid_name(name: &OsStr) -> bool {
         && !name.as_bytes().contains(&0)
 }
 
+/// Below the fixed passphrase buffer used by bsdtar. Never accept a truncated key.
+pub const PASSWORD_BYTES: usize = 255;
+
 /// One archive creation request, with settings captured when it is queued.
 pub struct Compression {
     pub sources: Vec<PathBuf>,
@@ -156,6 +161,8 @@ pub struct Compression {
     pub levels: Levels,
     pub archiver: Vec<String>,
     pub config: PathBuf,
+    /// Only kept for this job, including explicit retries. Never part of undo history.
+    pub password: Option<stilra_sys::secret::SecretInput>,
 }
 
 impl Compression {
@@ -175,7 +182,22 @@ impl Compression {
             ));
         }
 
-        let archiver = Archiver::new(&self.archiver, Format::Other)?;
+        let archiver = if let Some(password) = &self.password {
+            if self.format != ArchiveFormat::Zip
+                || password.is_empty()
+                || password.text().len() > PASSWORD_BYTES
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Invalid ZIP password or format",
+                ));
+            }
+            // Configured archivers may be arbitrary wrappers. Only give the
+            // credential to the system bsdtar, with our own argument list.
+            Archiver::new(&["bsdtar".into()], Format::Other)?
+        } else {
+            Archiver::new(&self.archiver, Format::Other)?
+        };
         let format = self.format.suffix();
         let destination = self.destination.join(format!("{}.{format}", self.name));
         let stage = Stage::beside(&destination)?;
@@ -186,16 +208,36 @@ impl Compression {
         let mut command = archiver.command();
         command.args(["-a", "-c", "-v", "-f"]).arg(&staged);
 
-        if let Some(option) = self.levels.option(self.format) {
-            command.arg("--options").arg(option);
+        let mut options = self
+            .levels
+            .option(self.format)
+            .into_iter()
+            .collect::<Vec<_>>();
+        if self.password.is_some() {
+            options.push("zip:encryption=aes256".to_owned());
+        }
+        if !options.is_empty() {
+            command.arg("--options").arg(options.join(","));
         }
 
         command.arg("-C").arg(&self.parent).arg("--").args(&members);
-        archiver::run(&progress.child, command, |line| {
+        let entry = |line: &[u8]| {
             if let Some(member) = line.strip_prefix(b"a ") {
                 tally.entry(Path::new(OsStr::from_bytes(member)));
             }
-        })?;
+        };
+        if let Some(password) = &self.password {
+            let status = progress.child.run_with_secret(command, password, entry)?;
+            // Never forward output from a child that handled a credential.
+            if !status.success() {
+                return Err(io::Error::other(
+                    "Could not create an AES-256 encrypted ZIP",
+                ));
+            }
+            encrypted::verify(&staged, progress)?;
+        } else {
+            archiver::run(&progress.child, command, entry)?;
+        }
         tally.finish();
 
         let archive = self.publish(&staged, &destination, progress)?;
@@ -237,6 +279,11 @@ impl Compression {
             let path = self.parent.join(&member);
             let metadata = path.symlink_metadata()?;
 
+            if self.password.is_some() && !(metadata.is_file() || metadata.is_dir()) {
+                return Err(io::Error::other(
+                    "Encrypted ZIPs can only contain regular files and folders",
+                ));
+            }
             if metadata.is_dir() {
                 for child in fs::read_dir(path)? {
                     progress.checkpoint()?;
@@ -285,3 +332,6 @@ impl Compression {
         Err(io::Error::other("No available archive name"))
     }
 }
+
+#[cfg(test)]
+mod tests;

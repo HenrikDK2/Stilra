@@ -17,6 +17,7 @@ Files block (defaults first):
 
 ## Files archive and device settings
 - extract-here=smart|flat; compress-format=zip|tar.gz|tar.xz|tar (persist successful choice). compress-level { zip 0..9, gzip 1..9, xz 0..9 }, Normal per format (unset bsdtar defaults, e.g. 6); Fast=1, Best=9. archiver=bsdtar (command/path; Nix PATH).
+- Compress offers Encrypt ZIP for .zip. A matching password of 1–255 UTF-8 bytes protects nonempty file contents with AES-256. Names and metadata remain visible. Folders and empty files may accompany regular files, but links, special files and empty-only selections are rejected. Encrypted jobs use system bsdtar over a private input pipe, bypass custom archiver commands, and never save the password. Open the result with an AES-capable ZIP reader.
 - `devices` block: `hide = /boot /efi` (mount points/labels); `show-unmounted = yes` needs UDisks2.
 
 ## Files keys and custom menus

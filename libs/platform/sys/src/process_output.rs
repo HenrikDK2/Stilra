@@ -1,7 +1,7 @@
 //! Stream line output from a cancellable child process group.
 
 use std::{
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufRead, BufReader, Read, Write},
     os::{
         fd::OwnedFd,
         unix::{net::UnixStream, process::CommandExt},
@@ -57,17 +57,42 @@ impl ProcessOutput {
         }
     }
 
-    pub fn run(&self, mut command: Command, mut line: impl FnMut(&[u8])) -> io::Result<ExitStatus> {
+    pub fn run(&self, mut command: Command, line: impl FnMut(&[u8])) -> io::Result<ExitStatus> {
+        command.stdin(Stdio::null()).process_group(0);
+        self.capture(command, line)
+    }
+
+    /// Supply one bounded credential line to a trusted child without a controlling
+    /// terminal. The new session is also a fresh process group for cancellation.
+    pub fn run_with_secret(
+        &self,
+        mut command: Command,
+        secret: &crate::secret::SecretInput,
+        line: impl FnMut(&[u8]),
+    ) -> io::Result<ExitStatus> {
+        let bytes = secret.text().as_bytes();
+        // Pre-fill before spawning: strictly below Linux PIPE_BUF, including the newline.
+        if bytes.is_empty() || bytes.len() >= 4096 {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        }
+        let (reader, mut writer) = io::pipe()?;
+        writer.write_all(bytes)?;
+        writer.write_all(b"\n")?;
+        drop(writer);
+        command.stdin(reader);
+        crate::inherit::new_session(&mut command);
+        self.capture(command, line)
+    }
+
+    fn capture(&self, mut command: Command, mut line: impl FnMut(&[u8])) -> io::Result<ExitStatus> {
         let _runner = self
             .runner
             .try_lock()
             .map_err(|_| io::Error::other("A child is already running"))?;
         let (reader, writer) = UnixStream::pair()?;
         command
-            .stdin(Stdio::null())
             .stdout(Stdio::from(OwnedFd::from(writer.try_clone()?)))
-            .stderr(Stdio::from(OwnedFd::from(writer)))
-            .process_group(0);
+            .stderr(Stdio::from(OwnedFd::from(writer)));
         crate::event::unblock_termination_in_child(&mut command);
         crate::file_limit::restore_in_child(&mut command);
 

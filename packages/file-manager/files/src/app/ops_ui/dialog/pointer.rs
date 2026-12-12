@@ -11,6 +11,7 @@ pub(in crate::app) enum Target {
     Pill,
     CompressFormat(usize),
     CompressSuffix,
+    CompressEncrypt,
     CompressAction(usize),
     ExtractAction(bool, usize),
 }
