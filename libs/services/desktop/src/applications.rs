@@ -181,6 +181,19 @@ impl Applications {
         })
     }
 
+    /// Only the dock uses a local copy's original ID, after normal lookup
+    /// failed. Two launchers with the same original ID are ambiguous.
+    pub(crate) fn local_pin(&self, app_id: &str) -> Option<DesktopEntry> {
+        let mut matches = self.entries().iter().filter(|entry| {
+            entry.pin_source_id.as_deref() == Some(app_id)
+                && entry.id.starts_with("stilra-pin-")
+                && entry.startup_wm_class.is_none()
+                && !entry.hidden
+        });
+        let entry = matches.next()?;
+        matches.next().is_none().then(|| entry.clone())
+    }
+
     fn find_by_wm_class(&self, class: &str) -> Option<&DesktopEntry> {
         let lowercase = class.to_lowercase();
 

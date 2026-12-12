@@ -98,9 +98,10 @@ impl DroppedApp {
             let desktop = DesktopEntry::parse(name, &text, &Locale::default())
                 .filter(|entry| !entry.hidden && entry.command(&[]).is_some())
                 .ok_or_else(invalid)?;
-            let installed = name
+            let valid_name = name
                 .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+                .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte));
+            let installed = valid_name
                 && application_dirs().iter().any(|dir| {
                     dir.join(format!("{name}.desktop"))
                         .canonicalize()
@@ -108,6 +109,11 @@ impl DroppedApp {
                         .as_ref()
                         == Some(&path)
                 });
+
+            if !installed && valid_name {
+                remember_source_id(&mut text, &desktop);
+            }
+
             let publication = (!installed).then_some(Publication {
                 entry,
                 text,
@@ -185,6 +191,35 @@ impl DroppedApp {
         }
 
         Ok(self.id)
+    }
+}
+
+// A local launcher gets a path-based ID. Its window may still identify
+// itself by the original desktop file stem. Never infer a WM_CLASS.
+fn remember_source_id(text: &mut String, desktop: &DesktopEntry) {
+    let name = &desktop.id;
+    if desktop.startup_wm_class.is_some()
+        || desktop.pin_source_id.is_some()
+        || !name.contains('.')
+        || name
+            .split('.')
+            .any(|part| part.is_empty() || part.as_bytes()[0].is_ascii_digit())
+    {
+        return;
+    }
+
+    let hint = format!("X-Stilra-SourceId={name}\n");
+    if text.len() + hint.len() > 1024 * 1024 {
+        return;
+    }
+
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        offset += line.len();
+        if stilra_keyfile::group(line) == Some("Desktop Entry") {
+            text.insert_str(offset, &hint);
+            return;
+        }
     }
 }
 

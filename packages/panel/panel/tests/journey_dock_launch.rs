@@ -46,18 +46,21 @@ fn dock_launch() {
     stilra_journey::run(&DOCK_LAUNCH, options, |journey: &mut Journey| {
         let settings = xdg("XDG_CONFIG_HOME").join("stilra");
         std::fs::create_dir_all(&settings).expect("create the config directory");
+        let local = journey.home().join("org.example.NoWindow.desktop");
         std::fs::write(
-            settings.join("config"),
-            "panel {\n dock = launch-no-window\n}\n",
-        )
-        .expect("pin the app in the dock");
-        let entries = xdg("XDG_DATA_HOME").join("applications");
-        std::fs::create_dir_all(&entries).expect("create the applications directory");
-        std::fs::write(
-            entries.join("launch-no-window.desktop"),
+            &local,
             "[Desktop Entry]\nType=Application\nName=No window\nExec=true\nIcon=system-run\n",
         )
         .expect("write the desktop entry");
+        let key = stilra_desktop::DroppedApp::prepare(&local)
+            .expect("prepare a local launcher")
+            .install()
+            .expect("install the pin under its generated ID");
+        std::fs::write(
+            settings.join("config"),
+            format!("panel {{\n dock = {key}\n}}\n"),
+        )
+        .expect("pin the app in the dock");
 
         let panel = journey.launch_env(
             env!("CARGO_BIN_EXE_panel"),
@@ -102,7 +105,7 @@ fn dock_launch() {
         let client = journey.add_client();
         journey
             .client(client)
-            .create_window("launch-no-window", 0x30_70_a0);
+            .create_window("org.example.NoWindow", 0x30_70_a0);
         journey.until("the launched window to map", |j| j.windows().len() == 1);
         journey.until_frame("the running indicator", |f| {
             frame::max_difference(f, &idle, EDGE) > 25

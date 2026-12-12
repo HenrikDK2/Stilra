@@ -251,7 +251,10 @@ impl AppGroups {
             return known.clone();
         }
 
-        let entry = self.applications.find(app_id);
+        let entry = self
+            .applications
+            .find(app_id)
+            .or_else(|| self.applications.local_pin(app_id));
         let key = entry.as_ref().map(|entry| entry.id.clone());
 
         if let Some(entry) = entry {

@@ -47,6 +47,8 @@ pub struct DesktopEntry {
     pub desktop_names: Vec<String>,
     /// `StartupWMClass`: the window class or app ID the program's windows use.
     pub startup_wm_class: Option<String>,
+    /// Original desktop file ID of a local launcher copied by the dock.
+    pub pin_source_id: Option<Box<str>>,
     /// `MimeType` values the program opens.
     pub mime_types: Vec<String>,
     /// `Categories` values, such as `TextEditor`.
@@ -93,6 +95,7 @@ impl DesktopEntry {
                 .map(ini::semicolon_list)
                 .unwrap_or_default(),
             startup_wm_class: string("StartupWMClass"),
+            pin_source_id: string("X-Stilra-SourceId").map(String::into_boxed_str),
             mime_types: group
                 .get("MimeType")
                 .map(ini::semicolon_list)
@@ -129,6 +132,7 @@ fn wanted_key(key: &str, tags: &[String]) -> bool {
                 | "Terminal"
                 | "DesktopNames"
                 | "StartupWMClass"
+                | "X-Stilra-SourceId"
                 | "MimeType"
                 | "Categories"
         ),
