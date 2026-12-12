@@ -22,6 +22,7 @@
 
 ### Resources
 
+- Don’t keep apps running in the background when unused. Start them on demand, keep shortcuts instant, and close them when their work is finished. Exceptions must be justified by an ongoing task or measured startup delays.
 - Caches/pools: owner, full key, invalidation, bounds, eviction. Free obsolete resources after last use; balance reuse vs memory pressure. Avoid duplicate representations and fragmentation.
 - Reuse bounded buffers, favor compact contiguous data/locality; no oversized preallocation or shrink/regrow. Retained capacity ≠ leak.
 - Peer mappings count in reader RSS; keep during reads, unmap after quiet time since last read, not per read.
