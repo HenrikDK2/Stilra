@@ -1,0 +1,186 @@
+use super::*;
+use crate::{
+    metrics::{DetailPoint, Point},
+    motion::Motion,
+};
+use std::{sync::Arc, time::Duration};
+use stilra_ui::{Shapes, Widgets};
+
+const SECOND: u64 = 1_000_000_000;
+
+fn append(app: &mut App, second: u64, cpu: Option<f64>) {
+    let mut snapshot = app.snapshot.clone();
+    snapshot.current = Point {
+        cpu,
+        ..Point::default()
+    };
+    let detail = &mut snapshot.detail;
+    detail.current = Arc::new(DetailPoint {
+        at: Duration::from_secs(second),
+        summary: snapshot.current,
+        ..Default::default()
+    });
+    detail.history.push(detail.current.clone());
+    snapshot.history = detail
+        .history
+        .iter()
+        .filter(|p| second - p.at.as_secs() <= 60)
+        .map(|p| p.summary)
+        .collect();
+    app.received(snapshot);
+}
+
+fn plot(app: &mut App, scale: Scale) -> Vec<u32> {
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let theme = Theme::default();
+    let cards = app.layout.cards;
+    let card = cards[0].inset(1);
+    let area = card.place(card.width, if card.height < 66 { 18 } else { 48 }, 0., 1.);
+    let size = area.scaled(scale);
+    let mut pixels = vec![0; (size.width * size.height) as usize];
+    Widgets::new(&mut text, &theme, &mut shapes).draw(&mut pixels, area, scale, |brush| {
+        cards::paint(brush, app, cards);
+    });
+    pixels
+}
+
+#[test]
+fn first_available_rate_fills_the_card_without_leaking_past_rounded_corners() {
+    for size in [DEFAULT_SIZE, Size::new(480, 380)] {
+        for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
+            let mut app = App::new(size);
+            append(&mut app, 0, None);
+            let empty = plot(&mut app, scale);
+            append(&mut app, 2, Some(0.));
+            let first = plot(&mut app, scale);
+            let width = app.layout.cards[0].inset(1).scaled(scale).width as usize;
+            let has_line = |x: usize| {
+                (x..first.len())
+                    .step_by(width)
+                    .any(|i| first[i] != empty[i])
+            };
+            let inset = scale.physical(12) as usize;
+            assert!((inset..width - inset).all(has_line), "{size:?} {scale:?}");
+            assert_eq!(first.last(), empty.last());
+            assert_eq!(first[first.len() - width], empty[first.len() - width]);
+            append(&mut app, 4, Some(90.));
+            let second = plot(&mut app, scale);
+            for x in inset..width - inset {
+                assert!(
+                    (x..second.len())
+                        .step_by(width)
+                        .any(|i| second[i] != empty[i])
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn new_peak_and_rolling_history_move_continuously_between_samples() {
+    for count in [3, 31] {
+        let mut app = App::new(DEFAULT_SIZE);
+        app.motion = Motion::new(120_000_000);
+        for i in 0..count {
+            append(&mut app, i * 2, Some([25., 70., 10.][i as usize % 3]));
+        }
+        app.animate(0);
+        let before = plot(&mut app, Scale::ONE);
+        append(&mut app, count * 2, Some(95.));
+        assert!(app.animate(SECOND * 2));
+        assert_eq!(plot(&mut app, Scale::ONE), before);
+        assert!(app.animate(SECOND * 2 + 300_000_000));
+        let middle = plot(&mut app, Scale::ONE);
+        assert_ne!(middle, before);
+        assert!(app.animate(SECOND * 2 + 450_000_000));
+        assert_ne!(plot(&mut app, Scale::ONE), middle);
+        assert!(!app.animate(SECOND * 4));
+        let end = plot(&mut app, Scale::ONE);
+        assert_ne!(end, middle);
+        append(&mut app, count * 2 + 2, Some(35.));
+        app.animate(SECOND * 4);
+        assert_eq!(plot(&mut app, Scale::ONE), end);
+        app.animate(SECOND * 4 + 300_000_000);
+        let interrupted = plot(&mut app, Scale::ONE);
+        append(&mut app, count * 2 + 3, Some(60.));
+        app.animate(SECOND * 4 + 300_000_000);
+        assert_eq!(plot(&mut app, Scale::ONE), interrupted);
+        app.paused = true;
+        assert!(!app.animate(SECOND * 6));
+    }
+}
+
+#[test]
+fn graph_repaint_matches_full_frame_after_resize_and_popup_input() {
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let theme = Theme::default();
+    let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+    let mut app = crate::tests::fixture();
+    app.motion = Motion::new(120_000_000);
+    append(&mut app, 0, Some(12.));
+    append(&mut app, 2, Some(42.));
+    app.animate(0);
+    plot(&mut app, Scale::ONE);
+    append(&mut app, 4, Some(75.));
+    app.animate(SECOND * 2);
+    for (i, units) in [120, 138, 240].into_iter().enumerate() {
+        let scale = Scale::from_units(units);
+        app.resize(Size::new(481 + i as u32 * 97, 383 + i as u32 * 127));
+        if i == 1 {
+            app.open_menu(2, 20, 32);
+        } else if i == 2 {
+            app.dismiss();
+            app.switch(Hit::Performance);
+        }
+        assert!(app.animate(SECOND * 2 + (i as u64 + 1) * 160_000_000));
+        let layout = app.layout;
+        let mut render = |app: &mut App, area: Rect| {
+            let size = area.scaled(scale);
+            let mut pixels = vec![0; (size.width * size.height) as usize];
+            widgets.draw(&mut pixels, area, scale, |brush| draw(brush, app, &layout));
+            pixels
+        };
+        let damage = graph_region(&app);
+        let full = render(&mut app, layout.bounds);
+        let partial = render(&mut app, damage);
+        let physical = damage.scaled(scale);
+        let stride = layout.bounds.scaled(scale).width as usize;
+        assert_eq!(physical.width as usize, stride);
+        let start = stride * physical.y as usize;
+        assert!(partial == full[start..start + partial.len()], "{scale:?}");
+    }
+}
+
+#[test]
+fn card_trace_preserves_explicit_and_elapsed_gaps_and_stops_when_flat() {
+    for gap in [false, true] {
+        let mut app = App::new(DEFAULT_SIZE);
+        let empty = plot(&mut app, Scale::ONE);
+        append(&mut app, 0, Some(10.));
+        append(&mut app, 2, Some(20.));
+        if gap {
+            append(&mut app, 4, None);
+        }
+        let next = if gap { 6 } else { 20 };
+        append(&mut app, next, Some(30.));
+        append(&mut app, next + 2, Some(40.));
+        let frame = plot(&mut app, Scale::ONE);
+        let width = app.layout.cards[0].inset(1).width as usize;
+        assert!(
+            (width / 2..frame.len())
+                .step_by(width)
+                .all(|i| frame[i] == empty[i])
+        );
+        assert_ne!(frame, empty);
+    }
+    let mut flat = App::new(DEFAULT_SIZE);
+    flat.motion = Motion::new(120_000_000);
+    for i in 0..4 {
+        append(&mut flat, 2 * i, Some(20.));
+        flat.animate(SECOND * 2 * i);
+        plot(&mut flat, Scale::ONE);
+        assert!(flat.performance.trends.iter().all(|trend| !trend.moving()));
+    }
+}

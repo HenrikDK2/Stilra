@@ -37,6 +37,7 @@ impl Metric {
 #[derive(Default)]
 pub(crate) struct Performance {
     pub line: stilra_ui::widgets::Sparkline,
+    pub trends: [stilra_ui::widgets::SparklineTrend; 5],
     pub active: bool,
     pub metric: Metric,
     pub range: usize,
@@ -60,6 +61,13 @@ impl Performance {
         &detail.history[detail.history.partition_point(|p| p.at < start)..]
     }
 
+    /// Keep a predecessor for clipping the line at the left edge while
+    /// scrolling. Inspection and keyboard navigation stay in the selected range.
+    pub fn plot_history<'a>(&self, detail: &'a Detail) -> &'a [Arc<DetailPoint>] {
+        let start = detail.history.len() - self.history(detail).len();
+        &detail.history[start.saturating_sub(1)..]
+    }
+
     pub fn gpu<'a>(&self, detail: &'a Detail) -> Option<&'a GpuSample> {
         let gpus = &detail.current.gpus;
         gpus.iter()
@@ -77,7 +85,11 @@ impl Performance {
             {
                 self.inspected = None;
             }
-            self.dashboard = Some(Dashboard::new(self.metric, self.gpu_id.as_deref(), history));
+            self.dashboard = Some(Dashboard::new(
+                self.metric,
+                self.gpu_id.as_deref(),
+                self.plot_history(detail),
+            ));
         }
     }
 
@@ -125,6 +137,7 @@ impl App {
                     .position(|gpu| Some(&gpu.id) == view.gpu_id.as_ref())
                 {
                     view.gpu_id = Some(gpus[(i + 1) % gpus.len()].id.clone());
+                    view.trends[Metric::Gpu as usize] = Default::default();
                 }
             }
             _ => return,

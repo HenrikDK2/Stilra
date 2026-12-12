@@ -2,8 +2,7 @@ mod protocol;
 use crate::{Action, App, DEFAULT_SIZE, Hit, Key, Request, Snapshot, actions, metrics::Sampler};
 use std::{collections::BTreeSet, io, ops::ControlFlow};
 use stilra_app::{
-    Completions, DesktopShell, Frost, FrostRegion, Lane, PixelCanvas, Runtime, SCROLL_FRAME_NS,
-    Size,
+    Completions, DesktopShell, Frost, FrostRegion, Lane, Runtime, SCROLL_FRAME_NS, Size,
     text_field::{self, Clipboard},
     ui::{Shapes, Text, Theme},
     wl::{
@@ -22,11 +21,12 @@ struct Client {
     seat: Seat<()>,
     cursor: Option<WpCursorShapeManagerV1>,
     clipboard: Option<Clipboard>,
-    target: BufferedSurface<()>,
+    target: BufferedSurface<bool>,
     size: Size,
     frost: Frost,
     region: FrostRegion,
-    canvas: PixelCanvas,
+    canvas: Vec<u32>,
+    next_graph: Option<u64>,
     shapes: Shapes,
     text: Text,
     theme: Theme,
@@ -137,7 +137,8 @@ pub fn run() -> io::Result<()> {
         size: DEFAULT_SIZE,
         frost,
         region: FrostRegion::default(),
-        canvas: PixelCanvas::default(),
+        canvas: Vec::new(),
+        next_graph: None,
         shapes: Shapes::default(),
         text: Text::new(&look.font, &look.mono),
         theme: look.theme,
@@ -240,6 +241,8 @@ impl Client {
         self.dirty |= self.app.motion.scroll_until.is_some_and(|due| due <= now);
         self.draw(now)?;
         let due = [
+            self.next_graph
+                .filter(|&due| due > now && self.target.ready()),
             self.next_sample.filter(|_| self.can_refresh()),
             self.seat.next_repeat(),
             self.app.notice_until,

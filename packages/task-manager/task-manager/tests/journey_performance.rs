@@ -129,9 +129,16 @@ fn task_manager_performance() {
         assert!(ink(&table, header), "the process name header is visible");
         // Give the sampler enough history to inspect a previous reading.
         journey.advance(Duration::from_secs(2));
-        journey.until_frame("first CPU percentage", |f| {
+        let first = journey.until_frame("first CPU percentage", |f| {
             ink(f, [x + 68, y + 112, 52, 34])
         });
+        journey.shot("first-reading");
+        for offset in [40, 168] {
+            assert!(
+                ink(&first, [x + offset, y + 151, 28, 48]),
+                "first CPU reading spans the card at {offset}"
+            );
+        }
         journey.advance(Duration::from_secs(2));
         let processes = journey.until_frame("CPU history", |f| ink(f, [x + 176, y + 151, 92, 48]));
         journey.key("Ctrl+Tab");

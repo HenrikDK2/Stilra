@@ -189,7 +189,7 @@ pub use settings_tile::{SettingsTile, TransportLayout};
 /// Horizontal slider with filled track.
 pub use slider::Slider;
 /// Compact trend chart with gaps for missing samples.
-pub use sparkline::Sparkline;
+pub use sparkline::{Sparkline, SparklineTrend};
 /// Compact live-status chip with dot, caption and count.
 pub use status_chip::StatusChip;
 /// Single-line text input with caret and selection.

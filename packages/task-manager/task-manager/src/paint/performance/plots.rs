@@ -21,7 +21,7 @@ impl<'a> Timeline<'a> {
     fn new(app: &'a App, line: &'a mut Sparkline, viewport: Rect) -> Self {
         let view = &app.performance;
         let detail = &app.snapshot.detail;
-        let history = view.history(detail);
+        let history = view.plot_history(detail);
         let interval = match history {
             [.., previous, last] => last.at.saturating_sub(previous.at).as_secs_f64(),
             _ => 0.,
@@ -134,7 +134,12 @@ impl<'a> Timeline<'a> {
             let y = area.bottom() - (position(i, value).1 * f64::from(area.height)).round() as i32;
             brush.frame(Rect::new(area.right() - 5, y - 3, 6, 6), 3, color, None);
         }
-        if !series.samples.iter().any(Option::is_some) {
+        if !series
+            .samples
+            .iter()
+            .enumerate()
+            .any(|(i, v)| x_at(i) >= 0. && v.is_some())
+        {
             let label = if history.len() < 2 {
                 "Collecting samples…"
             } else {

@@ -48,9 +48,17 @@ impl Metric {
     }
 }
 
-pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
-    let snapshot = &app.snapshot;
+pub(super) fn plot(area: Rect) -> Rect {
+    let height = match area.height {
+        ..68 => 18,
+        68..80 => 22,
+        80..112 => 38,
+        _ => 48,
+    };
+    area.inset(1).place(area.width - 2, height, 0., 1.)
+}
 
+pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
     let mut chart = std::mem::take(&mut app.performance.line);
     let metrics = Metric::ALL;
     for (area, metric) in cards.into_iter().zip(metrics) {
@@ -59,11 +67,11 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
         }
         let theme = brush.theme;
         let (label, glyph, color) = metric.style(theme);
-        let (pad, top, size, height) = match area.height {
-            ..68 => (6, 3, 14, 18),
-            68..80 => (6, 4, 16, 22),
-            80..112 => (12, 12, 22, 38),
-            _ => (16, 14, 26, 48),
+        let (pad, top, size) = match area.height {
+            ..68 => (6, 3, 14),
+            68..80 => (6, 4, 16),
+            80..112 => (12, 12, 22),
+            _ => (16, 14, 26),
         };
         let active = app.performance.active && app.performance.metric == metric;
         let amount = app.motion.selection(Hit::Card(metric), active);
@@ -118,8 +126,9 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
                 alpha(color, (255. * emphasis) as u8),
             );
         }
-        let plot = area.inset(1).place(area.width - 2, height, 0., 1.);
+        let plot = plot(area);
         let line = Rect::from_edges(content.x, heading.bottom(), content.right(), plot.y);
+        let snapshot = &app.snapshot;
         let value = if metric == Metric::Gpu {
             let gpu = app.performance.gpu(&snapshot.detail);
             let used = gpu
@@ -146,7 +155,7 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
 
 fn trend(
     brush: &mut Brush,
-    app: &App,
+    app: &mut App,
     metric: Metric,
     plot: Rect,
     color: Rgba,
@@ -156,23 +165,15 @@ fn trend(
     let selected = app.performance.gpu(&snapshot.detail);
     let history = &snapshot.detail.history;
     let start = history.len().saturating_sub(snapshot.history.len());
-    let values = snapshot
-        .history
-        .iter()
-        .enumerate()
-        .map(|(index, &summary)| {
-            if metric == Metric::Gpu {
-                let id = &selected?.id;
-                history
-                    .get(start + index)?
-                    .gpus
-                    .iter()
-                    .find(|gpu| &gpu.id == id)?
-                    .utilization
-            } else {
-                metric.sample(summary)
-            }
-        });
+    let history = &history[start..];
+    let values = history.iter().map(|sample| {
+        if metric == Metric::Gpu {
+            let id = &selected?.id;
+            sample.gpus.iter().find(|gpu| &gpu.id == id)?.utilization
+        } else {
+            metric.sample(sample.summary)
+        }
+    });
     let mut high = values.clone().flatten().fold(1., f64::max);
     let low = if matches!(metric, Metric::Memory) {
         // Reserve headroom around the much smaller variations in RAM usage.
@@ -181,25 +182,15 @@ fn trend(
     } else {
         0.
     };
-    let samples = values.map(|value| value.map(|sample| (sample - low) / (high - low)));
-
-    let n = samples.len();
-    let phase = app.motion.sample();
-    if phase < 1. && n >= 2 {
-        let mut last = None;
-        let points = samples.enumerate().map(|(i, value)| {
-            let previous = last.replace(value);
-            let mut y = value?;
-            if i + 1 == n
-                && let Some(Some(from)) = previous
-            {
-                y = from + (y - from) * phase;
-            }
-            let x = (i as f64 + 1. - phase) / (n - 1) as f64;
-            Some((x.min(1.), 0.05 + 0.87 * y.clamp(0., 1.)))
-        });
-        chart.paint_points(brush, plot, color, points);
-    } else {
-        chart.paint(brush, plot, color, samples);
-    }
+    let samples = values.enumerate().map(|(i, value)| {
+        let at = history[i].at;
+        (at, value.map(|sample| (sample - low) / (high - low)))
+    });
+    let trend = &mut app.performance.trends[metric as usize];
+    trend.update(
+        samples,
+        std::time::Duration::from_secs(4),
+        app.motion.sample(),
+    );
+    chart.paint_trend(brush, plot, color, trend, 11);
 }

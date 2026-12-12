@@ -159,6 +159,34 @@ impl<'a> Painter<'a> {
             .composite(mask, rect.x, rect.y, Color::from(rgba));
     }
 
+    /// Intersect a physical mask with the lower corners of a card.
+    pub(crate) fn composite_bottom(
+        &mut self,
+        mask: &mut stilra_raster::Mask,
+        rect: Rect,
+        radius: i32,
+        color: Color,
+    ) {
+        if radius > 0 {
+            let r = radius.min(rect.width / 2).min(rect.height);
+            let corner = self.shapes.rounded(2 * r, 2 * r, r, 0);
+            let r = r as usize;
+            for y in 0..r {
+                let offset = (mask.height - r + y) * mask.width;
+                let corner_row = (r + y) * 2 * r;
+                for x in 0..r {
+                    for (dst, src) in [(x, x), (mask.width - r + x, r + x)] {
+                        let coverage = &mut mask.pixels[offset + dst];
+                        *coverage = (u16::from(*coverage)
+                            * u16::from(corner.pixels[corner_row + src])
+                            / 255) as u8;
+                    }
+                }
+            }
+        }
+        self.canvas.composite(mask, rect.x, rect.y, color);
+    }
+
     /// Ring `width` logical pixels wide inside the rounded `rect`.
     pub fn ring(&mut self, rect: Rect, radius: i32, width: i32, rgba: Rgba) {
         if rgba.alpha == 0

@@ -1,6 +1,8 @@
+mod trend;
 use super::Brush;
 use crate::{Rect, Rgba};
 use stilra_raster::{Cap, FillRule, Mask, Path};
+pub use trend::SparklineTrend;
 
 /// Antialiased trend line with a fading fill. Reuse its scratch space across plots.
 ///
@@ -29,7 +31,19 @@ impl Sparkline {
         color: Rgba,
         samples: impl ExactSizeIterator<Item = Option<f64>>,
     ) {
-        if samples.len() < 2 {
+        if samples.len() == 1 {
+            if let Some(Some(y)) = samples.last() {
+                let y = 0.05 + 0.87 * y.clamp(0., 1.);
+                self.paint_points(
+                    brush,
+                    area,
+                    color,
+                    [Some((0., y)), Some((1., y))].into_iter(),
+                );
+            }
+            return;
+        }
+        if samples.len() == 0 {
             return;
         }
         let intervals = (samples.len() - 1) as f64;
@@ -47,6 +61,29 @@ impl Sparkline {
         area: Rect,
         color: Rgba,
         samples: impl Iterator<Item = Option<(f64, f64)>>,
+    ) {
+        self.draw(brush, area, color, samples, 0);
+    }
+
+    /// Draw a rolling trend flush with the rounded bottom of a card.
+    pub fn paint_trend(
+        &mut self,
+        brush: &mut Brush,
+        area: Rect,
+        color: Rgba,
+        trend: &SparklineTrend,
+        radius: i32,
+    ) {
+        self.draw(brush, area, color, trend.points(), radius);
+    }
+
+    fn draw(
+        &mut self,
+        brush: &mut Brush,
+        area: Rect,
+        color: Rgba,
+        samples: impl Iterator<Item = Option<(f64, f64)>>,
+        radius: i32,
     ) {
         let rect = area.scaled(brush.painter.scale());
         if rect.is_empty() || !area.intersects(brush.painter.clip()) {
@@ -70,7 +107,7 @@ impl Sparkline {
             .peekable();
         while let Some(sample) = values.next() {
             let Some((x, y)) = sample else { continue };
-            let x = rect.width as f32 * x.clamp(0., 1.) as f32;
+            let x = rect.width as f32 * x.clamp(-1., 1.) as f32;
             let y = height * (1. - y.clamp(0., 1.) as f32);
             if connected {
                 line.line_to(y, x);
@@ -95,15 +132,19 @@ impl Sparkline {
                 *coverage = (*coverage as f32 * amount) as u8;
             }
         }
-        let canvas = &mut brush.painter.canvas;
+        let radius = brush.painter.scale().physical(radius);
         let tint = Rgba {
             alpha: color.alpha / 3,
             ..color
         };
-        canvas.composite(mask, rect.x, rect.y, tint.into());
+        brush
+            .painter
+            .composite_bottom(mask, rect, radius, tint.into());
         columns.stroke(line, 1.75 * height / area.height as f32, Cap::Round);
         transpose(columns, mask);
-        canvas.composite(mask, rect.x, rect.y, color.into());
+        brush
+            .painter
+            .composite_bottom(mask, rect, radius, color.into());
     }
 }
 

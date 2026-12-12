@@ -99,12 +99,32 @@ fn tab(brush: &mut Brush, app: &App, target: Hit, area: Rect, label: &str, style
         );
 }
 
+// Only plot pixels change between samples. Include the Performance
+// viewport while visible and keep all copies full-stride.
+pub(crate) fn graph_region(app: &App) -> Rect {
+    let layout = app.layout;
+    let card = layout.cards[0];
+    let bottom = if app.performance.active {
+        app.charts().viewport.bottom()
+    } else {
+        card.bottom()
+    };
+    Rect::from_edges(0, cards::plot(card).y, layout.bounds.width, bottom)
+}
+
 pub(crate) fn draw(brush: &mut Brush, app: &mut App, layout: &Layout) {
     // Keep dense table readings legible over a frosted window.
     brush.popover(layout.bounds, 0, false);
     brush.frame(layout.bounds, 0, alpha(brush.theme.popover, 128), None);
-    titlebar(brush, app, layout);
+    let clip = brush.painter.clip();
+    if clip.y < layout.cards[0].y {
+        titlebar(brush, app, layout);
+    }
     cards::paint(brush, app, layout.cards);
+    if clip.bottom() <= layout.cards[0].bottom() {
+        overlay::paint(brush, app, layout);
+        return;
+    }
     if app.performance.active {
         performance::paint(brush, app);
     } else {

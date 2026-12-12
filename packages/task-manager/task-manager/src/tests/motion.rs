@@ -107,14 +107,14 @@ fn graph_animation_keeps_inspection_exact_with_an_empty_filtered_table() {
     detail.history.push(detail.current.clone());
     app.received(sample);
     assert!(app.animate(0));
-    assert!(app.animate(EASE_NS));
+    assert!(app.animate(5 * EASE_NS));
     assert_eq!(app.motion.sample(), 0.5);
     app.performance.inspected = Some(Duration::ZERO);
-    assert!(!app.animate(EASE_NS));
+    assert!(!app.animate(5 * EASE_NS));
     assert_eq!(app.motion.sample(), 1.);
     app.switch(Hit::Processes);
-    assert!(app.animate(EASE_NS));
-    assert!(!app.animate(EASE_NS * 3));
+    assert!(app.animate(5 * EASE_NS));
+    assert!(!app.animate(8 * EASE_NS));
 }
 
 #[test]

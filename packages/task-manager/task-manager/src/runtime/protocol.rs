@@ -10,7 +10,7 @@ use stilra_app::{
     },
     wl::{
         self, Configure, KeyEvent, KeyMods, PointerEvent, Scale, ScaleHandler, Seat, SeatHandler,
-        SurfaceDamage, XdgHandler,
+        XdgHandler,
         cursor_shapes::{
             wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
             wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -63,7 +63,10 @@ impl Client {
     }
 
     pub(super) fn draw(&mut self, now: u64) -> io::Result<()> {
-        if !self.dirty || !self.configured || !self.target.ready() {
+        if !self.configured
+            || !self.target.ready()
+            || (!self.dirty && self.next_graph.is_none_or(|due| now < due))
+        {
             return Ok(());
         }
         let surface = self.window.surface();
@@ -77,24 +80,46 @@ impl Client {
         };
         let moving = self.app.animate(now);
         let layout = self.app.layout;
-        self.canvas.paint(frame.size(), frame.pixels().0, |pixels| {
-            pixels.fill(0);
-            self.frost.paint(
-                (&mut self.region, surface, queue),
-                &mut self.shapes,
-                true,
-                |shapes| {
-                    Widgets::new(&mut self.text, &self.theme, shapes).draw(
-                        pixels,
-                        layout.bounds,
-                        scale,
-                        |brush| paint::draw(brush, &mut self.app, &layout),
-                    );
-                },
-            );
-        });
-        frame.present_with(SurfaceDamage::Full, true, |_| {});
-        self.dirty = moving;
+        // A non-graph event invalidates the static content in *all* slots.
+        // Repaint each stale or newly allocated buffer once before reusing it.
+        if self.dirty {
+            frame.update_history(|valid| *valid = false);
+        }
+        let (target, valid) = frame.pixels();
+        let region = if *valid {
+            paint::graph_region(&self.app)
+        } else {
+            layout.bounds
+        };
+        let physical = region.scaled(scale);
+        self.canvas
+            .resize(physical.width as usize * physical.height as usize, 0);
+        self.canvas.fill(0);
+        self.frost.paint(
+            (&mut self.region, surface, queue),
+            &mut self.shapes,
+            !*valid,
+            |shapes| {
+                Widgets::new(&mut self.text, &self.theme, shapes).draw(
+                    &mut self.canvas,
+                    region,
+                    scale,
+                    |brush| paint::draw(brush, &mut self.app, &layout),
+                );
+            },
+        );
+        // Both regions span the buffer width, so this is one packed copy.
+        target.copy_pixels(physical.y as usize * physical.width as usize, &self.canvas);
+        *valid = true;
+        frame.present_with(stilra_app::buffer_damage(region, scale), true, |_| {});
+        // Pace slow trends separately from interactive transitions and wait
+        // for the compositor callback before arming another timer.
+        let graph = self.app.motion.graphs_only;
+        self.dirty = moving && !graph;
+        self.next_graph = (graph
+            && (self.app.performance.active
+                || self.app.performance.trends.iter().any(|t| t.moving())))
+        .then_some(now + 1_000_000_000 / 30);
         Ok(())
     }
 }

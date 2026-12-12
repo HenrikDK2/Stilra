@@ -13,6 +13,7 @@ pub(crate) struct Motion {
     now: u64,
     last: Option<Duration>,
     sample: Option<Transition>,
+    pub graphs_only: bool,
     pointer: PointerFeedback<Hit>,
     choices: Vec<(Hit, Ease)>,
     rows: Vec<(Key, Ease)>,
@@ -182,13 +183,15 @@ impl App {
                 [.., before, _] if before.at == previous
                     && at > previous && at - previous <= Duration::from_secs(4)
             );
-            m.sample = adjacent.then(|| Transition::new(now, EASE_NS));
+            // Five interaction intervals allow a smooth sweep at 30 fps,
+            // then stop painting until the next real sample.
+            m.sample = adjacent.then(|| Transition::new(now, 5 * EASE_NS));
         }
         if view.inspected.is_some() || self.paused || m.sample.is_some_and(|t| !t.active(now)) {
             m.sample = None;
         }
         m.pointer.update(hover, self.pressed == self.hover, now);
-        let mut moving = fading || m.pointer.moving(now, |_| true) || m.sample.is_some();
+        let mut moving = fading || m.pointer.moving(now, |_| true);
         let selected = [
             if view.active {
                 Hit::Performance
@@ -226,6 +229,7 @@ impl App {
         if self.dialog.is_some() || m.dialog.amount(now) == 0. {
             m.closing_dialog = None;
         }
-        moving
+        m.graphs_only = !moving && m.sample.is_some();
+        moving || m.sample.is_some()
     }
 }
