@@ -24,6 +24,7 @@ Include nested/shared components; cite rule names in reviews. Before edits/revie
 - **Affordance and signifiers**: recognizable at rest/selected; balanced label/icon gaps; chevron toward opening; visible keyboard focus.
 - **Pointer feedback**: hand buttons, I-beam text, resize arrows. Keep divider resize cursor through drag, resolve on release; disabled inert.
 - **Interaction states**: ease rest/hover/press/release/focus/selection/disabled; visible press; late content fades without reflow.
+- **Motion by default**: use short, smooth transitions for view changes, menus, selection and live updates. Respond immediately and let new input redirect motion without jumps. Respect reduced motion, stop scheduling frames at rest and verify smoothness under load, including CPU and RAM costs.
 - **Hit targets**: control + padding; subtle divider, wider hit area, stronger hover/drag; preserve sort on resize.
 - **Gesture cancellation**: release outside cancels activation; drag suppresses click; clear pressed on end/interruption.
 - **Selection and focus**: keep accessible choice; distinct hover/focus/selection; status icons only for independent capabilities/readings.
