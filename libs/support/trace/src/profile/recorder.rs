@@ -148,7 +148,8 @@ struct Control {
 /// ```
 #[derive(Clone, Default)]
 pub struct Snapshot {
-    samples: Arc<[Sample]>,
+    // Keep the sorted allocation. Converting a Vec to Arc<[Sample]> copies every event.
+    samples: Arc<Box<[Sample]>>,
     dropped: usize,
     overwritten: usize,
     started_ns: u64,
@@ -160,6 +161,19 @@ impl Snapshot {
     /// Samples sorted by monotonic timestamp.
     pub fn samples(&self) -> &[Sample] {
         &self.samples
+    }
+
+    fn since(mut self, cutoff: u64) -> Self {
+        let first = self
+            .samples
+            .partition_point(|sample| sample.timestamp_ns < cutoff);
+        // Share an unchanged recording. A trimmed one must not pin the discarded
+        // prefix after the control thread starts another recording.
+        if first != 0 {
+            self.samples = Arc::new(self.samples[first..].into());
+        }
+        self.started_ns = self.started_ns.max(cutoff);
+        self
     }
 
     /// Samples lost because all producer lanes were in use.
@@ -257,13 +271,7 @@ pub fn snapshot_since(cutoff: u64) -> Snapshot {
     if enabled() {
         collect(cutoff.max(control.started_ns))
     } else {
-        let mut snapshot = control.snapshot.clone();
-        let first = snapshot
-            .samples
-            .partition_point(|sample| sample.timestamp_ns < cutoff);
-        snapshot.samples = snapshot.samples[first..].into();
-        snapshot.started_ns = snapshot.started_ns.max(cutoff);
-        snapshot
+        control.snapshot.clone().since(cutoff)
     }
 }
 

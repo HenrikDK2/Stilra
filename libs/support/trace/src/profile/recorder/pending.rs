@@ -67,20 +67,7 @@ impl Pending {
     /// Copy the shared lanes, merge and sort. Safe to call off the control thread.
     pub fn finish(self) -> Snapshot {
         match self.state {
-            PendingState::Stopped {
-                mut snapshot,
-                cutoff,
-            } => {
-                if cutoff != 0 {
-                    let first = snapshot
-                        .samples
-                        .partition_point(|sample| sample.timestamp_ns < cutoff);
-                    snapshot.samples = snapshot.samples[first..].into();
-                    snapshot.started_ns = snapshot.started_ns.max(cutoff);
-                }
-
-                snapshot
-            }
+            PendingState::Stopped { snapshot, cutoff } => snapshot.since(cutoff),
             PendingState::Live {
                 mut samples,
                 started_ns,
@@ -108,7 +95,7 @@ impl Pending {
                 });
 
                 Snapshot {
-                    samples: samples.into(),
+                    samples: std::sync::Arc::new(samples.into_boxed_slice()),
                     dropped: self.dropped,
                     overwritten: self.overwritten,
                     started_ns,
@@ -173,5 +160,55 @@ fn deferred(cutoff: u64) -> Pending {
                 cutoff,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stopped_cutoffs_keep_ties_in_order_and_share_only_untrimmed_storage() {
+        let sample = |timestamp_ns, id| Sample {
+            name: "test",
+            timestamp_ns,
+            duration_ns: None,
+            args: [id, 0, 0, 0],
+            thread: 1,
+            counter: false,
+        };
+        let recording = Pending {
+            state: PendingState::Live {
+                samples: vec![sample(7, 3), sample(2, 1), sample(7, 2), sample(9, 4)],
+                started_ns: 1,
+                ended_ns: 10,
+                copy_ns: 0,
+            },
+            dropped: 5,
+            overwritten: 6,
+        }
+        .finish();
+        let cutoff = |cutoff| {
+            Pending {
+                state: PendingState::Stopped {
+                    snapshot: recording.clone(),
+                    cutoff,
+                },
+                dropped: 5,
+                overwritten: 6,
+            }
+            .finish()
+        };
+        let suffix = cutoff(7);
+        let ids: Vec<_> = suffix.samples().iter().map(|event| event.args[0]).collect();
+
+        assert_eq!(ids, [3, 2, 4]);
+        assert_eq!(suffix.started_ns, 7);
+        assert_eq!(suffix.ended_ns, 10);
+        assert_eq!((suffix.dropped(), suffix.overwritten()), (5, 6));
+        assert_eq!(recording.samples().len(), 4);
+        assert!(cutoff(10).samples().is_empty());
+        assert!(std::ptr::eq(cutoff(2).samples(), recording.samples()));
+        assert!(!std::ptr::eq(suffix.samples(), &recording.samples()[1..]));
     }
 }
