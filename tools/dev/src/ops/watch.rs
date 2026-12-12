@@ -7,7 +7,8 @@
 
 use super::lead_git::quiet;
 use super::orch::ago;
-use super::orch_observe::{conflicts, parse_status};
+use super::orch_observe;
+use super::orch_observe::parse_status;
 use super::util;
 use crate::common::{json::Json, repo};
 use regex_lite::Regex;
@@ -88,9 +89,11 @@ fn stat_summary(range: &str) -> String {
         .replace(" deletion(-)", "-")
 }
 
-fn line(name: &str) -> String {
+fn line(name: &str, tasks: &Json) -> String {
     let reference = format!("origin/{name}");
-    let ahead = git(&["rev-list", "--count", &format!("origin/main..{reference}")]);
+    let task_base = orch_observe::task_base_for_branch(name, tasks);
+    let base_ref = orch_observe::resolve_base(task_base.as_deref());
+    let ahead = git(&["rev-list", "--count", &format!("{base_ref}..{reference}")]);
     let tip = git(&["log", "-1", "--format=%h%x00%ct%x00%s%x00%b", &reference]);
     let parts: Vec<&str> = tip.split('\0').collect();
 
@@ -101,15 +104,16 @@ fn line(name: &str) -> String {
     let seconds = (now() - stamp.parse::<i64>().unwrap_or(0)).max(0);
     let status = state(body, seconds);
 
-    let flag = if status == "done" && conflicts(repo::root(), &reference) {
-        " CONFLICT"
-    } else {
-        ""
-    };
+    let flag =
+        if status == "done" && orch_observe::conflicts_base(repo::root(), &base_ref, &reference) {
+            " CONFLICT"
+        } else {
+            ""
+        };
     let head = format!(
         "{name} {sha} +{ahead} {} {status}{flag} | {} | ",
         ago(seconds),
-        stat_summary(&format!("origin/main...{reference}"))
+        stat_summary(&format!("{base_ref}...{reference}"))
     );
 
     clip(&format!("{head}{subject}"))
@@ -180,8 +184,12 @@ pub fn run(args: &[String]) -> ExitCode {
         given.iter().map(|name| (*name).clone()).collect()
     };
 
+    let tasks = orch_observe::load_tasks(repo::root());
     for name in &names {
-        println!("{}", line(name.strip_prefix("origin/").unwrap_or(name)));
+        println!(
+            "{}",
+            line(name.strip_prefix("origin/").unwrap_or(name), &tasks)
+        );
     }
 
     if names.is_empty() {
