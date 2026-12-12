@@ -9,9 +9,9 @@ const DOCK_DRAG: Meta = Meta {
     name: "dock_drag",
     risk: "a drag of a pinned tile starts no gap, the drop in blank rail space does not move \
            the pin to the end, the saved pin list changes other pins, or the panel keeps \
-           the dragged tile where it was",
+           the dragged tile where it was, or loose user icons disappear",
     doc: "docs/behavior/behavior-panel.md#configuration-and-dock",
-    paths: &["packages/panel/panel"],
+    paths: &["packages/panel/panel", "libs/toolkit/icons"],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey dock_drag.py 'reorder a pinned app by dropping into blank rail \
@@ -59,15 +59,23 @@ fn dock_drag() {
 
         let colors = [[255, 0, 255], [0, 170, 255], [0, 220, 100]];
 
-        for (name, color) in ["dd-a", "dd-b", "dd-c"].into_iter().zip(colors) {
-            let icon = entries.join(format!("{name}.png"));
-            png(&icon, 16, 16, &[color]);
+        let roots = [
+            entries.clone(),
+            xdg("XDG_DATA_HOME").join("icons"),
+            journey.home().join(".icons"),
+        ];
+        for ((name, color), root) in ["dd-a", "dd-b", "dd-c"].into_iter().zip(colors).zip(roots) {
+            std::fs::create_dir_all(&root).expect("create icon root");
+            let path = root.join(format!("{name}.png"));
+            png(&path, 16, 16, &[color]);
+            let icon = if root == entries {
+                path.display().to_string()
+            } else {
+                name.to_owned()
+            };
             std::fs::write(
                 entries.join(format!("{name}.desktop")),
-                format!(
-                    "[Desktop Entry]\nType=Application\nName={name}\nExec=true\nIcon={}\n",
-                    icon.display()
-                ),
+                format!("[Desktop Entry]\nType=Application\nName={name}\nExec=true\nIcon={icon}\n"),
             )
             .expect("write a desktop entry");
         }

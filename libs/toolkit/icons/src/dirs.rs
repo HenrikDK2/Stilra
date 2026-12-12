@@ -40,10 +40,10 @@ fn nix_profile_icons() -> impl Iterator<Item = PathBuf> {
         .chain([PathBuf::from("/run/current-system/sw/share/icons")])
 }
 
-/// Directories of loose icon files outside any theme.
+/// After all themes, try loose icons in the same roots, then pixmaps.
 pub fn pixmap_dirs() -> Vec<PathBuf> {
-    data_dirs()
+    icon_dirs()
         .into_iter()
-        .map(|dir| dir.join("pixmaps"))
+        .chain(data_dirs().into_iter().map(|dir| dir.join("pixmaps")))
         .collect()
 }
