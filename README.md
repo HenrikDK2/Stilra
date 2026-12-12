@@ -134,10 +134,15 @@ See the [full keybinding reference](docs/behavior/behavior-input.md#keybindings)
 
 ### Global app shortcuts
 
-Apps can ask to use shortcuts while in the background. Run `stilra shortcuts`
-to list registered shortcuts. Run `stilra shortcuts manage APP`, replacing
-`APP` with an app ID from the list. In the editor, assign a key or mouse
-button, or remove a binding.
+Apps can request permission to use shortcuts in the background through the
+[desktop portal](docs/behavior/behavior-capture.md#screen-sharing). Denying
+background access leaves the app’s own keyboard shortcuts available when
+it has focus.
+
+Run `stilra shortcuts` to list registered shortcuts. Use
+`stilra shortcuts manage APP` with an app ID from the list to assign a key
+or mouse button, or remove a binding. You can omit `APP` when only one app
+has registered shortcuts.
 
 ## Configure Stilra
 
@@ -242,10 +247,18 @@ Press **Ctrl+Alt+Delete**, search for **Task Manager** in Seek or run
 `stilra-task-manager`. Select a resource card to see its graphs over the last
 1, 5 or 15 minutes. **Ctrl+Tab** switches between the graphs and Processes.
 
-Use **Ctrl+F** to find a process and **Enter** to open Details and inspect
-its command line. Ctrl-click to select individual processes or Shift-click
-to select a range. You can suspend, resume or end your own processes and
-adjust their priority. Linux permissions can limit priority increases.
+Choose **Applications** and press **Enter** on a group to expand or collapse
+its process tree. Group totals add up each process’s resident memory, so
+shared memory can count more than once.
+
+Use **Ctrl+F** to search. Press **Enter** on an individual process to open
+Details and inspect its command line. Ctrl-click to select individual
+processes or Shift-click to select a range.
+
+You can suspend, resume or end your own processes and adjust their priority.
+If Linux denies a priority change, the Nix package can request administrator
+approval through [Polkit](docs/behavior/behavior-session.md#polkit-agent)
+for the affected processes.
 
 See the [Task Manager reference](docs/behavior/behavior-surfaces.md#task-manager)
 for more controls.
