@@ -288,3 +288,6 @@ mod tests;
 
 #[cfg(test)]
 mod startup;
+
+#[cfg(test)]
+mod rolling;
