@@ -1,7 +1,7 @@
 # Worker
 
 ## Rules
-- Report milestones and results directly to the lead. For UI work, send the first rendered preview as soon as ready and updated visuals after revisions. Include checks and missing states. If rendering fails, report why immediately.
+- Report milestones and results to the lead. Send first and revised UI previews promptly. Show stacked spacing after wrapping and resizing. Include checks and missing states. Report render failures immediately.
 - Report side issues briefly to the lead and continue the original task. Leave investigation and fixes to the lead to assign. If blocked, flag the blocker and continue any unblocked work.
 - Keep assigned base/owned paths. Delegated workers contact only lead; no integration or delegation. Get design approval via owner/lead. UI: [design principles](../architecture/design-language.md#principles), `design.core` + required groups.
 - Reproduce, trace callers, reuse native mechanisms/widgets ([coding constraints](../architecture/coding-guidance.md)). Freeze failing-first tests, run assigned [verification](verification.md), report missing gates.

@@ -35,14 +35,14 @@ Optional `known`, `plan`, `unknowns`, `constraints`: only facts not inferable fr
 
 ## Context
 - Checkpoint before compaction. Batch reads, aim for ≤2 KB, keep raw evidence local. [Token measurement](token-usage.md).
-- Review each design preview and show it to the owner immediately. Label mockups, screenshots and unverified states. Follow up on missing previews.
+- Review and show previews immediately. Label mockups, screenshots and gaps. Chase missing previews.
 
 ## Merge
 - Review report/diff. `scripts/dev/merge --queue BRANCH... --tag TAG...` (one tag each): FIFO, conflict/Perf-doc check, scratch squash, `gate --changed`, gated push. `--status`: queue. Plain multi-merge: one gate, bisect failure.
 - Main moved: rebase+lint disjoint changes; refuse overlaps. No tolerated red or retry-to-pass; diagnostic reruns allowed. One tier-2 journey per checkout. [Independent acceptance](verification.md#independent-acceptance); verify deployed SHA before reporting shipped.
 
 ## Review
-Check native UI and edge cases against owner requirements, feedback and approved designs. Return gaps to workers and recheck until met. Flag unverified items.
+Assign and verify Stacked content at narrow widths and fractional scales. Check native UI and edges against owner requests, feedback and approved designs. Return gaps and recheck until met. Flag unverified items.
 
 Owner approves new designs. Triage profiler [improvement reports](../performance/profiling.md#improvement-report).
 
