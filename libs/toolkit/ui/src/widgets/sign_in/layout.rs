@@ -108,7 +108,7 @@ impl Layout {
             submit_side,
         );
         let caps = centered(answer.bottom() + px(6), answer.width, px(19));
-        let note = centered(caps.bottom(), answer.width, px(38));
+        let note = centered(caps.bottom() + px(4).max(4), answer.width, px(38).max(30));
         let lane = width / 3;
         let margin = px(20).min(lane / 4);
         let gap = px(7).min(lane / 10);
@@ -129,7 +129,12 @@ impl Layout {
         };
         let session = Rect::new(margin, power.y, px(145).min(lane - margin), power_side);
         let user = centered(power.y, session.width, power_side);
-        let menu = Rect::new(session.x, session.y - px(7), px(210).min(width - margin), 0);
+        let menu = Rect::new(
+            session.x,
+            session.y - px(8).max(8),
+            px(210).min(width - margin),
+            0,
+        );
 
         Self {
             height: unit,
@@ -170,7 +175,7 @@ impl Layout {
         &self,
         cursor: usize,
         count: usize,
-    ) -> impl Iterator<Item = (usize, Rect)> {
+    ) -> impl Iterator<Item = (usize, Rect)> + Clone {
         let row_height = self.px(36).max(22);
         let visible = count
             .min(SESSION_ROWS)
@@ -195,5 +200,15 @@ impl Layout {
             Control::PowerOff => self.power,
             Control::Suspend => self.suspend,
         }
+    }
+}
+
+#[test]
+fn session_menu_and_warnings_leave_space_at_small_heights() {
+    for height in [480, 600, 720, 1080] {
+        let layout = Layout::new(480, height, true);
+        let (_, last) = layout.session_rows(1, 3).last().unwrap();
+        assert!(layout.session.y - last.bottom() >= 8);
+        assert!(layout.note.y - layout.caps.bottom() >= 4);
     }
 }

@@ -90,7 +90,7 @@ impl AccountsMenu<'_> {
     ) {
         let panel = Panel::new(layout);
         let theme = brush.theme;
-        let label = Style::new(layout.px(16).max(10), 500);
+        let label = Style::new(layout.px(16).max(10), 400);
         let amount =
             |action| super::PointerPaint::amount_in(pointer, super::PointerTarget::Account(action));
 
@@ -106,7 +106,7 @@ impl AccountsMenu<'_> {
 
         brush.label_left(
             heading,
-            Style::new(layout.px(19).max(11), 650),
+            Style::new(layout.px(19).max(11), 400),
             panel.title,
             theme.text1,
         );

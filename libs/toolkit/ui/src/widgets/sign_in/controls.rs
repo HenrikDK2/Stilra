@@ -13,7 +13,7 @@ pub(super) fn paint_switches<S: TextStorage, O: Copy + Eq>(
     view: &View<'_, S, O>,
 ) {
     let theme = brush.theme;
-    let label = Style::new(layout.px(15).max(11), 500);
+    let label = Style::new(layout.px(15).max(11), 400);
     let radius = layout.px(11);
 
     if let Some(text) = view.account_control
@@ -38,16 +38,29 @@ pub(super) fn paint_switches<S: TextStorage, O: Copy + Eq>(
         .glyph(1, IconKind::ChevronUp, arrow, layout.px(16), theme.text2);
 
     if let Some(cursor) = view.menu {
-        for (index, row) in layout.session_rows(cursor, view.sessions.len()) {
-            brush.prefiltered_glass(row, layout.px(10), theme.popover, false);
+        let rows = layout.session_rows(cursor, view.sessions.len());
+        let Some(menu) = rows.clone().map(|(_, row)| row).reduce(Rect::union) else {
+            return;
+        };
+        brush.prefiltered_glass(menu, radius, theme.popover, true);
 
+        for (index, row) in rows {
+            let item = row.inset(2);
+            let corner = (radius - 2).max(1);
             if index == cursor {
-                brush.painter.fill(row, layout.px(10), theme.hover);
+                brush.frame(item, corner, theme.soft, Some(theme.focus));
             }
 
             let amount = PointerPaint::amount_in(view.pointer, PointerTarget::Session(index));
-            brush.tint(row, layout.px(10), theme.hover, amount);
-            brush.label_left(&view.sessions[index], label, row.inset(7), theme.text1);
+            brush.tint(item, corner, theme.hover, amount);
+            let inset = layout.px(12).max(8);
+            let text = Rect::new(
+                row.x + inset,
+                row.y,
+                (row.width - 2 * inset).max(0),
+                row.height,
+            );
+            brush.label_left(&view.sessions[index], label, text, theme.text1);
         }
     }
 }
@@ -82,7 +95,7 @@ pub(super) fn paint_power<S: TextStorage, O: Copy + Eq>(
             let edge = layout.px(20);
             let limits = Rect::new(edge, 0, layout.clock.width - 2 * edge, 10_000);
             Tooltip::new(label)
-                .style(Style::new(layout.px(14).max(10), 500))
+                .style(Style::new(layout.px(14).max(10), 400))
                 .above(brush, bounds, limits);
         }
     }

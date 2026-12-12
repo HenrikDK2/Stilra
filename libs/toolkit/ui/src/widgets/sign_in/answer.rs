@@ -21,7 +21,7 @@ pub(super) fn paint_identity<S: TextStorage, O: Copy + Eq>(
 
     brush.label_ellipsized(
         view.user,
-        Style::new(layout.px(24), 650),
+        Style::new(layout.px(24), 400),
         layout.name,
         theme.text1,
     );
@@ -117,7 +117,10 @@ pub(super) fn paint_answer<S: TextStorage, O: Copy + Eq>(
     let area = if matches!(view.answer, Answer::Secret { caps: true, .. }) {
         layout.note
     } else {
-        layout.note.offset(0, -layout.caps.height)
+        Rect {
+            y: layout.caps.y,
+            ..layout.note
+        }
     };
 
     if !view.note.is_empty() {

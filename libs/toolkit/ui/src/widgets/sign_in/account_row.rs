@@ -96,7 +96,7 @@ impl<'a> AccountRow<'a> {
                 account.name,
                 Style::new(
                     layout.px(16) + (layout.px(8) as f32 * tile.emphasis).round() as i32,
-                    650,
+                    400,
                 ),
                 tile.name,
                 fade(brush.theme.text1, tile.opacity),
