@@ -69,49 +69,53 @@ impl Rail {
             .filter(|slot| !slot.kind.invisible())
             .count();
         let compact = tray_count + status_count > COMPACT_THRESHOLD;
-        let columns = if compact { 2 } else { 1 };
+        let columns: usize = if compact { 2 } else { 1 };
         let clock = self.widgets[chevron + 1].rect;
         // Center the separator between the visible chevron and the first clock line.
         let line = Rect::new(22, clock.y - separator_rise(compact), 28, 1);
         let chevron_top = clock.y - 12 - CELL;
         let total_capacity_rows = ((chevron_top - MIN_TRAY_TOP).max(0) / PITCH) as usize;
         let total_capacity = total_capacity_rows * columns;
+        // Reserve status cells first; overflow hides tray items, never status indicators.
         let capacity = total_capacity.saturating_sub(status_count);
         let visible_tray = tray_count.min(capacity);
+        let grid_rows = rows(visible_tray + status_count, columns);
+        let tray_top = chevron_top - grid_rows * PITCH;
 
         let old_top = self.tray_top;
         let mut moved = self.compact != compact || self.indicator_line != line;
         self.compact = compact;
         self.indicator_line = line;
 
-        let mut unified_indices = Vec::with_capacity(visible_tray + status_count);
-
-        for offset in 0..crate::tray::SLOTS {
-            let index = tray_start + offset;
-
-            if !self.widgets[index].kind.invisible() && unified_indices.len() < visible_tray {
-                unified_indices.push(index);
-            } else {
-                moved |= set_cell(&mut self.widgets[index], Rect::default());
-            }
-        }
-
-        for index in status_start..chevron {
-            if !self.widgets[index].kind.invisible() {
-                unified_indices.push(index);
-            } else {
-                moved |= set_cell(&mut self.widgets[index], Rect::default());
-            }
-        }
-
-        let grid_rows = rows(unified_indices.len(), columns);
-        let tray_top = chevron_top - grid_rows * PITCH;
         self.tray_top = tray_top;
         moved |= set_cell(&mut self.widgets[chevron], grid_cell(chevron_top, 0, 1));
 
-        for (grid_index, &widget_index) in unified_indices.iter().enumerate() {
-            let rect = grid_cell(tray_top, grid_index, columns);
-            moved |= set_cell(&mut self.widgets[widget_index], rect);
+        // One row-major sequence: the first status cell follows the last visible tray
+        // cell, including when it occupies the other half of the same row.
+        let mut position = 0;
+
+        for slot in &mut self.widgets[tray_start..tray_start + crate::tray::SLOTS] {
+            let rect = if !slot.kind.invisible() && position < visible_tray {
+                let rect = grid_cell(tray_top, position, columns);
+                position += 1;
+                rect
+            } else {
+                Rect::default()
+            };
+
+            moved |= set_cell(slot, rect);
+        }
+
+        for slot in &mut self.widgets[status_start..chevron] {
+            let rect = if slot.kind.invisible() {
+                Rect::default()
+            } else {
+                let rect = grid_cell(tray_top, position, columns);
+                position += 1;
+                rect
+            };
+
+            moved |= set_cell(slot, rect);
         }
 
         let live_moved = self.reposition_live();
