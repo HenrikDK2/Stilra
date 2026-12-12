@@ -20,13 +20,14 @@ const BUTTON_HEIGHT: i32 = 30;
 
 /// Rectangle of one part of a notification entry; `y` is the top of its slot. The entry
 /// card spans the same insets as the header row, so its right edge meets the switch's.
-fn notice_rect(card: Rect, kind: Kind, y: i32) -> Option<Rect> {
+fn notice_rect(card: Rect, kind: Kind, y: i32, has_art: bool) -> Option<Rect> {
     let left = card.x + INSET;
     let width = card.width - 2 * INSET;
+    let text_x = if has_art { TEXT } else { INSET };
 
     Some(match kind {
         Kind::Notice { height, .. } => Rect::new(left, y, width, i32::from(height)),
-        Kind::Line => Rect::new(left + TEXT, y, width - TEXT - TEXT_END, LINE),
+        Kind::Line => Rect::new(left + text_x, y, width - text_x - TEXT_END, LINE),
         Kind::Close => Rect::new(
             left + width - CLOSE_INSET - CLOSE,
             y - HEAD + CLOSE_INSET,
@@ -34,7 +35,7 @@ fn notice_rect(card: Rect, kind: Kind, y: i32) -> Option<Rect> {
             CLOSE,
         ),
         Kind::Button { x, width, first } => Rect::new(
-            left + TEXT + i32::from(x),
+            left + text_x + i32::from(x),
             if first { y } else { y - ACTIONS } + (ACTIONS - BUTTON_HEIGHT) / 2,
             i32::from(width),
             BUTTON_HEIGHT,
@@ -132,8 +133,22 @@ impl Card {
     pub fn rows<'a>(&self, options: &'a Options) -> impl Iterator<Item = (usize, Rect)> + 'a {
         let card = *self;
         let mut y = self.rect.y + self.heading_height();
+        let mut has_art = options
+            .rows
+            .get(..card.first)
+            .and_then(|before| {
+                before.iter().rev().find_map(|row| match row.kind {
+                    Kind::Notice { has_art, .. } => Some(has_art),
+                    _ => None,
+                })
+            })
+            .unwrap_or(true);
 
         (card.first..card.end).map(move |index| {
+            if let Kind::Notice { has_art: art, .. } = options.rows[index].kind {
+                has_art = art;
+            }
+
             let height = row_height(options, index);
             let mut rect = card.inset(y, height);
 
@@ -148,7 +163,9 @@ impl Card {
                 }
             } else if trust(&options.rows[index]) {
                 rect = Rect::new(rect.right() - 70, y - ROW, 62, ROW - 4);
-            } else if let Some(notice) = notice_rect(card.rect, options.rows[index].kind, y) {
+            } else if let Some(notice) =
+                notice_rect(card.rect, options.rows[index].kind, y, has_art)
+            {
                 rect = notice;
             } else {
                 rect.x += 6;
@@ -248,4 +265,95 @@ pub(super) fn window(options: &Options, entry: bool) -> (usize, usize) {
     }
 
     (first, end.max((first + 1).min(rows.len())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::details::Row;
+    use std::borrow::Cow;
+
+    fn make_row(kind: Kind) -> Row {
+        Row {
+            label: String::new(),
+            action: None,
+            active: false,
+            kind,
+            icon: None,
+            secured: false,
+            note: Cow::Borrowed(""),
+        }
+    }
+
+    #[test]
+    fn notice_rect_aligns_body_and_buttons_by_has_art() {
+        let card = Rect::new(10, 20, 360, 400);
+        let left = card.x + INSET;
+        let width = card.width - 2 * INSET;
+
+        let line_art = notice_rect(card, Kind::Line, 100, true).unwrap();
+        let line_no_art = notice_rect(card, Kind::Line, 100, false).unwrap();
+        assert_eq!(
+            line_art,
+            Rect::new(left + TEXT, 100, width - TEXT - TEXT_END, LINE)
+        );
+        assert_eq!(
+            line_no_art,
+            Rect::new(left + INSET, 100, width - INSET - TEXT_END, LINE)
+        );
+
+        let button = Kind::Button {
+            x: 12,
+            width: 80,
+            first: true,
+        };
+        let btn_art = notice_rect(card, button, 120, true).unwrap();
+        let btn_no_art = notice_rect(card, button, 120, false).unwrap();
+        assert_eq!(btn_art.x, left + TEXT + 12);
+        assert_eq!(btn_no_art.x, left + INSET + 12);
+    }
+
+    #[test]
+    fn card_rows_tracks_has_art_per_notice_entry() {
+        let options = Options {
+            control: Some(Control::Notifications),
+            rows: vec![
+                make_row(Kind::Notice {
+                    id: 1,
+                    height: 120,
+                    has_art: true,
+                }),
+                make_row(Kind::Line),
+                make_row(Kind::Button {
+                    x: 0,
+                    width: 64,
+                    first: true,
+                }),
+                make_row(Kind::Gap),
+                make_row(Kind::Notice {
+                    id: 2,
+                    height: 120,
+                    has_art: false,
+                }),
+                make_row(Kind::Line),
+                make_row(Kind::Button {
+                    x: 0,
+                    width: 64,
+                    first: true,
+                }),
+            ],
+            ..Options::default()
+        };
+        let rect = Rect::new(0, 0, 360, 400);
+        let rects: Vec<Rect> = Card::new(rect, &options, false)
+            .rows(&options)
+            .map(|(_, r)| r)
+            .collect();
+        let left = rect.x + INSET;
+
+        assert_eq!(rects[1].x, left + TEXT);
+        assert_eq!(rects[2].x, left + TEXT);
+        assert_eq!(rects[5].x, left + INSET);
+        assert_eq!(rects[6].x, left + INSET);
+    }
 }

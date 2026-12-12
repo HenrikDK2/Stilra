@@ -15,13 +15,16 @@ pub const BODY: Style = Style::new(14, 400);
 pub const RADIUS: i32 = 8;
 /// Corner radius of the picture.
 const ART_RADIUS: i32 = 6;
+/// Subtle inline glyph size and gap beside the app name when no art tile is shown.
+const INLINE_GLYPH: i32 = 12;
+const INLINE_GLYPH_GAP: i32 = 5;
 
 /// What fills the picture slot.
 pub enum Art<'a> {
     /// Painted by the caller into the slot with the corner radius it gets.
     Image(&'a dyn Fn(&mut Brush, Rect, i32)),
-    /// A bell on a plain tile (glyph cache slot), for entries without a picture.
-    Bell(usize),
+    /// App icon painted into the slot.
+    AppIcon(&'a mut dyn FnMut(&mut Brush, Rect, i32)),
 }
 
 /// A notification card; every part is optional so toasts and history entries share it.
@@ -40,6 +43,7 @@ pub struct NotificationCard<'a> {
     title: &'a [String],
     body: Option<Body<'a>>,
     art: Option<(Rect, Art<'a>)>,
+    inline_glyph: Option<(usize, IconKind)>,
     timer: Option<Rect>,
     progress: Option<(Rect, u8)>,
     reply: Option<(Rect, &'a TextEdit)>,
@@ -64,6 +68,7 @@ impl<'a> NotificationCard<'a> {
             title: &[],
             body: None,
             art: None,
+            inline_glyph: None,
             timer: None,
             progress: None,
             reply: None,
@@ -88,6 +93,11 @@ impl<'a> NotificationCard<'a> {
 
     pub fn art(mut self, slot: Rect, art: Art<'a>) -> Self {
         self.art = Some((slot, art));
+        self
+    }
+
+    pub fn inline_glyph(mut self, slot: usize, kind: IconKind) -> Self {
+        self.inline_glyph = Some((slot, kind));
         self
     }
 
@@ -128,7 +138,15 @@ impl<'a> NotificationCard<'a> {
         let mut top = self.content.y;
 
         if !self.app.is_empty() {
-            let area = Rect::new(x, top, width, APP.line());
+            let mut app_x = x;
+            if let Some((slot, kind)) = self.inline_glyph {
+                let glyph_rect = Rect::new(x, top, INLINE_GLYPH, APP.line());
+                brush
+                    .painter
+                    .glyph(slot, kind, glyph_rect, INLINE_GLYPH, brush.theme.text3);
+                app_x += INLINE_GLYPH + INLINE_GLYPH_GAP;
+            }
+            let area = Rect::new(app_x, top, (width - (app_x - x)).max(0), APP.line());
             brush.label_left(self.app, APP, area, brush.theme.text2);
             top += APP.line() + 2;
         }
@@ -153,11 +171,7 @@ impl<'a> NotificationCard<'a> {
         if let Some((slot, art)) = self.art {
             match art {
                 Art::Image(paint) => paint(brush, slot, ART_RADIUS),
-                Art::Bell(glyph) => {
-                    brush.painter.fill(slot, ART_RADIUS, brush.theme.off);
-                    let ink = brush.theme.text2;
-                    brush.painter.glyph(glyph, IconKind::Bell, slot, 18, ink);
-                }
+                Art::AppIcon(paint) => paint(brush, slot, ART_RADIUS),
             }
         }
 
@@ -174,6 +188,9 @@ impl<'a> NotificationCard<'a> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// Filled part of a remaining-time bar.
 pub fn timer_fill(brush: &mut Brush, fill: Rect) {
