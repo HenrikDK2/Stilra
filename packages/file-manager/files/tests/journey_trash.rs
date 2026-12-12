@@ -52,7 +52,8 @@ fn seed() -> Trash {
     std::fs::create_dir_all(&nested).expect("trash payloads");
     std::fs::create_dir_all(&records).expect("trash info");
 
-    for name in ["regular", "missing-metadata"] {
+    // An orphan payload can fit even when appending ".trashinfo" would exceed NAME_MAX.
+    for name in ["regular", &"x".repeat(250)] {
         std::fs::write(payloads.join(name), name).expect("payload");
     }
 

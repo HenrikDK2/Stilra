@@ -98,7 +98,7 @@ impl TrashRoot {
 pub(in super::super) fn delete(path: &Path) -> io::Result<()> {
     if let Some(record) = record_of(path, true)? {
         remove_missing(stilra_os::file_tree::remove(path))?;
-        return remove_missing(fs::remove_file(record));
+        return remove_record(&record);
     }
 
     stilra_os::file_tree::remove(path)
@@ -110,7 +110,26 @@ pub(in super::super) fn forget(path: &Path) -> io::Result<()> {
 }
 
 pub(in super::super) fn remove_record(record: &Path) -> io::Result<()> {
-    remove_missing(fs::remove_file(record))
+    let Err(error) = remove_missing(fs::remove_file(record)) else {
+        return Ok(());
+    };
+
+    // An orphan payload may fit while its name plus ".trashinfo" does not.
+    // ENAMETOOLONG can also mean the full path was too long, so confirm
+    // the record is absent before treating this as a successful cleanup.
+    if error.kind() == io::ErrorKind::InvalidFilename
+        && let Some(parent) = record.parent()
+    {
+        for entry in fs::read_dir(parent)? {
+            if entry?.path() == record {
+                return Err(error);
+            }
+        }
+
+        return Ok(());
+    }
+
+    Err(error)
 }
 
 // The `.trashinfo` record of a payload directly inside a Trash `files` folder.
@@ -198,7 +217,7 @@ pub(in super::super) fn empty_item(item: &Item) -> io::Result<()> {
     remove_missing(stilra_os::file_tree::remove(&item.source))?;
 
     if let Some(record) = &item.destination {
-        remove_missing(fs::remove_file(record))?;
+        remove_record(record)?;
     }
 
     Ok(())
