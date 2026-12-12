@@ -167,29 +167,7 @@ fn archive_extract() {
         });
         let original = std::fs::read(&good).expect("ordinary extraction keeps the archive");
 
-        // Rows: good/, bad.zip, good.zip. Choose Extract and Trash Archive.
-        journey.until("Files to list the new folder", |j| {
-            j.app(files).log().contains("files-frame n=3 ")
-        });
-        let before_menu = journey.frame();
-        click(journey, ROW_Y[2], BUTTON_RIGHT);
-        journey.until("the archive context menu", |j| {
-            j.app(files).log().contains("files-menu-ready")
-        });
-        journey.until_frame("the menu to appear", |now| {
-            frame::max_difference(&before_menu, now, [615, 240, 160, 160]) > 20
-        });
-        journey.shot("archive-menu");
-
-        // Centre of the fourth row in the menu anchored at (600, 190).
-        journey.input(Input::PointerTo { x: 700.0, y: 322.0 });
-        for down in [true, false] {
-            journey.input(Input::Button {
-                code: BUTTON_LEFT,
-                down,
-            });
-        }
-
+        click_extract_and_trash(journey, files);
         let second = folder.join("good (2)/good.txt");
         journey.until("the archive to move to Trash after extraction", |_| {
             !good.exists() && second.exists()
@@ -203,6 +181,31 @@ fn archive_extract() {
         assert_eq!(std::fs::read(good).unwrap(), original);
         assert!(member.exists());
     });
+}
+
+fn click_extract_and_trash(journey: &mut Journey, files: usize) {
+    // Rows: good/, bad.zip, good.zip. Choose Extract and Trash Archive.
+    journey.until("Files to list the new folder", |j| {
+        j.app(files).log().contains("files-frame n=3 ")
+    });
+    let before_menu = journey.frame();
+    click(journey, ROW_Y[2], BUTTON_RIGHT);
+    journey.until("the archive context menu", |j| {
+        j.app(files).log().contains("files-menu-ready")
+    });
+    journey.until_frame("the menu to appear", |now| {
+        frame::max_difference(&before_menu, now, [615, 240, 160, 160]) > 20
+    });
+    journey.shot("archive-menu");
+
+    // Centre of the fourth row in the menu anchored at (600, 190).
+    journey.input(Input::PointerTo { x: 700.0, y: 322.0 });
+    for down in [true, false] {
+        journey.input(Input::Button {
+            code: BUTTON_LEFT,
+            down,
+        });
+    }
 }
 
 /// Holds the archiver until the `gate` fifo is written, signalling `ready` first.
