@@ -55,7 +55,7 @@ impl EffectImages {
     }
 
     /// Returns the index of an image of `kind` at least `width` x `height`
-    /// that serves no other request this frame, creating one if needed.
+    /// whose contents are no longer needed, creating one if needed.
     pub fn acquire(
         &mut self,
         graphics: &Rc<QuadPipelines>,
@@ -65,7 +65,7 @@ impl EffectImages {
     ) -> Result<usize> {
         let frame = self.frame;
         let free = self.images.iter().position(|image| {
-            image.used != frame
+            (image.used != frame || image.reusable)
                 && image.kind == kind
                 && image.width >= width
                 && image.height >= height
@@ -82,8 +82,16 @@ impl EffectImages {
         };
 
         self.images[index].used = frame;
+        self.images[index].reusable = false;
 
         Ok(index)
+    }
+
+    /// The last reader was recorded. The next discard barrier orders its reads
+    /// before the overwrite. Keep `used` current so idle cleanup cannot destroy
+    /// storage referenced by the command buffer.
+    pub fn recycle(&mut self, index: usize) {
+        self.images[index].reusable = true;
     }
 
     pub fn get(&self, index: usize) -> &EffectImage {

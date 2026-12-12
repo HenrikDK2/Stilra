@@ -2,8 +2,7 @@
 //!
 //! Images stay in `GENERAL` layout, so one descriptor set samples them after
 //! any render pass that wrote them. effect_pool.rs hands each request its
-//! own image for the frame and keeps images across frames, so steady effects
-//! allocate nothing.
+//! own image while its output is in use, then keeps images across frames.
 use super::ffi::*;
 use super::hdr_pipelines::VK_FORMAT_A2R10G10B10_UNORM_PACK32;
 use super::pipelines::{
@@ -106,6 +105,8 @@ pub(super) struct EffectImage {
     pub(super) height: u32,
     /// Frame number of the last request served by this image.
     pub(super) used: u64,
+    /// Its last reader was recorded, so another pass may overwrite this image.
+    pub(super) reusable: bool,
 }
 
 impl EffectImage {
@@ -127,6 +128,7 @@ impl EffectImage {
             width,
             height,
             used: 0,
+            reusable: false,
         };
 
         image.allocate()?;

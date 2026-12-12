@@ -48,6 +48,7 @@ impl Uploads<'_> {
             Stage::Discard,
         );
         canvas.slot.gpu_boundary("gpu-blur-vertical");
+        canvas.effects.recycle(horizontal);
 
         Ok(Blurred {
             source: Cells::Pool(image),
@@ -123,6 +124,9 @@ impl Uploads<'_> {
 
         record(canvas, &cache.image, area, source, &push, stage);
         canvas.slot.gpu_boundary("gpu-blur-vertical");
+        canvas.effects.recycle(horizontal);
+        // Unlike blur(), blur_into() consumes its source layer.
+        canvas.effects.recycle(layer.image);
         canvas.effects.cached_mut(id).unwrap().written = true;
 
         Ok(())
@@ -173,17 +177,22 @@ impl Uploads<'_> {
             canvas,
             image_ref(canvas, image),
             origin_area(rows),
-            source,
+            canvas.effects.get(source).set,
             &push,
             Stage::Discard,
         );
         canvas.slot.gpu_boundary("gpu-blur-horizontal");
 
+        // At scale one we borrowed the layer itself, not a private scratch image.
+        if source != layer.image {
+            canvas.effects.recycle(source);
+        }
+
         Ok(image)
     }
 
     /// Records pass 3, one average per grid cell that pass 0 reads: `size`
-    /// cells from `first` plus `reach` on every side. Returns the set pass 0
+    /// cells from `first` plus `reach` on every side. Returns the pool index pass 0
     /// samples with its source origin and size. At scale 1 a cell is one
     /// pixel, so pass 0 reads the layer itself.
     fn cells(
@@ -192,14 +201,13 @@ impl Uploads<'_> {
         first: [i32; 2],
         size: [i32; 2],
         spec: BlurSpec,
-    ) -> Result<(Handle, [i32; 2], [i32; 2])> {
+    ) -> Result<(usize, [i32; 2], [i32; 2])> {
         let canvas = &mut *self.canvas;
-        let layer_set = canvas.effects.get(layer.image).set;
         let layer_origin = [layer.area.x, layer.area.y];
         let layer_size = [layer.area.width as i32, layer.area.height as i32];
 
         if spec.scale == 1 {
-            return Ok((layer_set, layer_origin, layer_size));
+            return Ok((layer.image, layer_origin, layer_size));
         }
 
         let origin = [first[0] - spec.reach, first[1] - spec.reach];
@@ -220,13 +228,13 @@ impl Uploads<'_> {
             canvas,
             image_ref(canvas, image),
             origin_area(cells),
-            layer_set,
+            canvas.effects.get(layer.image).set,
             &push,
             Stage::Discard,
         );
         canvas.slot.gpu_boundary("gpu-blur-downsample");
 
-        Ok((canvas.effects.get(image).set, origin, cells))
+        Ok((image, origin, cells))
     }
 }
 
