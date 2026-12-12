@@ -179,11 +179,17 @@ impl Theme {
 
 /// `XCURSOR_PATH`, else the user and system icon directories.
 fn search_roots() -> Vec<PathBuf> {
-    if let Ok(path) = std::env::var("XCURSOR_PATH") {
-        return std::env::split_paths(&path).collect();
-    }
+    let home = stilra_os::xdg::home();
 
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    if let Some(path) = std::env::var_os("XCURSOR_PATH") {
+        // Xcursor expands a leading ~ in each search directory.
+        return std::env::split_paths(&path)
+            .filter_map(|root| match root.strip_prefix("~") {
+                Ok(rest) => home.as_ref().map(|home| home.join(rest)),
+                Err(_) => Some(root),
+            })
+            .collect();
+    }
 
     let data_home = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
