@@ -73,7 +73,8 @@ fn details(process: &Process) -> Vec<(String, String)> {
             "Process ID".into(),
             format!("{} · {scope}{suffix}", process.key.pid),
         ),
-        ("Status".into(), process.status.into()),
+        ("Process name".into(), process.name.clone()),
+        ("Main thread".into(), process.leader_description()),
         (
             "Priority".into(),
             format!("{} · nice {}", LEVELS[level(process.nice)], process.nice),
@@ -100,9 +101,9 @@ impl App {
         };
         let multiple = self.count() > 1;
         let title = if multiple {
-            format!("{} / {}   {}", page + 1, self.count(), p.name)
+            format!("{} / {}   {}", page + 1, self.count(), p.display_name())
         } else {
-            p.name.clone()
+            p.display_name().to_owned()
         };
         let mut dialog = Dialog::new(title, details(p), multiple.then_some("Next"));
         dialog.page = page;
@@ -147,7 +148,7 @@ impl App {
         let mut lines: Vec<_> = self
             .eligible()
             .take(4)
-            .map(|p| (p.name.clone(), format!("PID {}", p.key.pid)))
+            .map(|p| (p.display_name().to_owned(), format!("PID {}", p.key.pid)))
             .collect();
         if count > lines.len() {
             lines.push((format!("And {} more", count - lines.len()), String::new()));

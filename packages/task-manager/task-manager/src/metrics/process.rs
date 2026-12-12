@@ -58,6 +58,7 @@ fn read_directory(
         uid,
         name: single_line(stat.name),
         identity,
+        leader_state: stat.state,
         status: state_label(stat.state),
         nice: stat.nice,
         threads: stat.threads,
@@ -131,6 +132,19 @@ fn state_label(state: char) -> &'static str {
         'I' => "Idle",
         'P' => "Parked",
         _ => "Unknown",
+    }
+}
+
+impl Process {
+    pub fn leader_description(&self) -> String {
+        let state = self.leader_state;
+        let description = match state {
+            'R' => "Running or runnable",
+            'S' => "Sleeping (interruptible)",
+            'D' => "Uninterruptible sleep",
+            _ => state_label(state),
+        };
+        format!("{state} · {description}")
     }
 }
 
@@ -229,6 +243,7 @@ mod tests {
             };
             let row = read(uid);
             assert_eq!(row.status, expected);
+            assert_eq!(row.leader_state, state);
             assert_eq!(row.name, "stilra-polkit");
             assert_eq!(row.display_name(), "stilra-polkit --network");
             assert!(row.protected());

@@ -38,6 +38,7 @@ pub struct Process {
     /// Sanitized kernel comm, retained for protection checks and search.
     pub name: String,
     pub identity: Option<Arc<identity::Identity>>,
+    pub leader_state: char,
     pub status: &'static str,
     pub nice: i32,
     pub threads: u32,
