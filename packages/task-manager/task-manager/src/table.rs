@@ -166,8 +166,7 @@ impl App {
                 continue;
             }
             if !needle.is_empty()
-                && !p.name.to_lowercase().contains(&needle)
-                && !(p.identity.is_some() && p.display_name().to_lowercase().contains(&needle))
+                && !p.matches_name(&needle)
                 && !p.key.pid.to_string().contains(&needle)
             {
                 continue;

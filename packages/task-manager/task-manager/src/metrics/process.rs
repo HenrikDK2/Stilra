@@ -1,6 +1,6 @@
 use super::{
     Counters, Key, Process, Scope,
-    identity::{Catalog, single_line},
+    identity::{Catalog, packaged_component, single_line},
 };
 use std::{borrow::Cow, fs::File, io::Read, os::fd::AsRawFd, path::Path};
 
@@ -58,6 +58,7 @@ fn read_directory(
         uid,
         name: single_line(stat.name),
         identity,
+        packaged_component: !stat.kernel && packaged_component(path, stat.name),
         leader_state: stat.state,
         status: state_label(stat.state),
         nice: stat.nice,
@@ -272,3 +273,6 @@ mod tests {
         assert_eq!(owner_and_memory("VmRSS: 48 kB"), None);
     }
 }
+
+#[cfg(test)]
+mod components;

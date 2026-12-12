@@ -11,6 +11,7 @@ fn process(pid: u32, cpu: f64) -> Process {
         nice: 0,
         threads: 1,
         identity: None,
+        packaged_component: false,
         leader_state: 'R',
         status: "Running",
         uid: stilra_sys::peercred::effective_uid(),

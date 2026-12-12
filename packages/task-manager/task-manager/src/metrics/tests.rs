@@ -9,6 +9,7 @@ fn row() -> Process {
         uid: 1000,
         name: "test".into(),
         identity: None,
+        packaged_component: false,
         leader_state: 'R',
         status: "Running",
         nice: 0,

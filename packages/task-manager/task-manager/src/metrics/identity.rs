@@ -22,6 +22,16 @@ impl Process {
         self.identity.as_ref().map_or(&self.name, |i| &i.name)
     }
 
+    pub fn matches_name(&self, needle: &str) -> bool {
+        self.name.to_lowercase().contains(needle)
+            || (self.identity.is_some() && self.display_name().to_lowercase().contains(needle))
+            || ("stilra".contains(needle)
+                && (self.packaged_component
+                    || self
+                        .desktop_id()
+                        .is_some_and(|id| id.starts_with("stilra-"))))
+    }
+
     pub fn desktop_id(&self) -> Option<&str> {
         self.identity.as_ref()?.desktop_id.as_deref()
     }
@@ -119,6 +129,44 @@ impl Catalog {
         let unwrapped = name.strip_prefix('.')?.strip_suffix("-wrapped")?;
         (!unwrapped.is_empty()).then(|| background(unwrapped))
     }
+}
+
+/// Search alias only. The desktop's short executable names are generic, so
+/// require the matching component, version and bin path from nix/packages.nix.
+/// Failure to read exe (e.g. another UID) never suppresses a process row.
+pub(super) fn packaged_component(path: &Path, comm: &str) -> bool {
+    let name = comm
+        .strip_prefix('.')
+        .and_then(|s| s.strip_suffix("-wrapped"))
+        .unwrap_or(comm);
+    if !matches!(
+        name,
+        "wm" | "panel"
+            | "wallpaper"
+            | "wm-portal"
+            | "osd"
+            | "lock"
+            | "files"
+            | "screenshot"
+            | "image-viewer"
+    ) {
+        return false;
+    }
+    let Ok(exe) = fs::read_link(path.join("exe")) else {
+        return false;
+    };
+    let Some((hash, package)) = exe
+        .to_str()
+        .and_then(|s| s.strip_prefix("/nix/store/"))
+        .and_then(|s| s.split_once('-'))
+    else {
+        return false;
+    };
+    hash.len() == 32
+        && hash
+            .bytes()
+            .all(|b| b"0123456789abcdfghijklmnpqrsvwxyz".contains(&b))
+        && package == format!("{name}-{}/bin/{comm}", env!("CARGO_PKG_VERSION"))
 }
 
 fn background(name: &str) -> Arc<Identity> {
