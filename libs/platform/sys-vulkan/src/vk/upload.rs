@@ -21,6 +21,31 @@ const IMAGE_ASPECT_COLOR: u32 = 0x1;
 const IMAGE_LAYOUT_GENERAL: u32 = 1;
 
 impl Canvas {
+    /// Whether upload storage exceeds the retained budget.
+    pub fn has_transient_uploads(&self) -> bool {
+        self.uploads.has_transient_chunks() || self.commits.holds_idle()
+    }
+
+    /// Release excess staging once the queue has finished using it. `Some(ns)` asks
+    /// for another call that much later: the queue is busy, or a commit spare is
+    /// still inside its retention.
+    pub fn trim_idle_uploads(&mut self, retry_ns: u64) -> Result<Option<u64>> {
+        if !self.slot.ready()? {
+            return Ok(Some(retry_ns));
+        }
+
+        self.uploads.trim_completed();
+        self.commits.complete();
+
+        Ok(self.commits.trim(stilra_sys::time::monotonic_ns()))
+    }
+
+    /// After a KMS flip or headless completion, unmap one stale upload chunk
+    /// that neither the previous nor the submitted frame needs.
+    pub fn release_unused_upload(&mut self) {
+        self.uploads.release_unused();
+    }
+
     /// Makes this frame's texture copies visible to the passes after it.
     /// Every pass begin calls it, so uploads cost one barrier per frame
     /// instead of two per copied rectangle.
