@@ -8,7 +8,15 @@ use std::{
 
 use files_core::UndoLog;
 
-use super::{transfer::move_path, trash};
+use super::{direct, transfer, trash};
+
+fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) -> io::Result<()> {
+    if direct::is_virtual(source, destination) {
+        direct::move_path(source, destination, false, cancel, &|_| {})
+    } else {
+        transfer::move_path(source, destination, cancel)
+    }
+}
 
 pub(super) enum Change {
     Move(PathBuf, PathBuf),

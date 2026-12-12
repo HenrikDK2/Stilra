@@ -58,9 +58,17 @@ impl std::fmt::Display for TrashUnsupported {
 impl std::error::Error for TrashUnsupported {}
 
 pub(super) fn put(source: &Path, cancel: &AtomicBool) -> io::Result<Stored> {
+    put_with(source, cancel, crate::devices::is_virtual_fs)
+}
+
+fn put_with(
+    source: &Path,
+    cancel: &AtomicBool,
+    is_virtual: impl FnOnce(&Path) -> bool,
+) -> io::Result<Stored> {
     checkpoint(cancel)?;
 
-    if crate::devices::is_virtual_fs(source) {
+    if is_virtual(source) {
         return Err(io::Error::new(io::ErrorKind::Unsupported, TrashUnsupported));
     }
 
@@ -252,7 +260,7 @@ mod tests {
     fn virtual_fs_path_is_rejected_before_exdev() {
         let virtual_path = Path::new("/run/user/1000/gvfs/mtp:host=Phone/DCIM/photo.jpg");
         let cancel = AtomicBool::new(false);
-        let error = put_with(virtual_path, &cancel, true)
+        let error = put_with(virtual_path, &cancel, |path| path == virtual_path)
             .err()
             .expect("virtual path must fail");
         assert_eq!(error.kind(), io::ErrorKind::Unsupported);
@@ -261,5 +269,16 @@ mod tests {
                 .get_ref()
                 .is_some_and(|inner| inner.is::<TrashUnsupported>())
         );
+    }
+
+    #[test]
+    fn cancelled_trash_does_not_probe_virtual_filesystem() {
+        let cancel = AtomicBool::new(true);
+        let error = put_with(Path::new("/unused"), &cancel, |_| {
+            panic!("cancelled Trash must not probe the filesystem")
+        })
+        .err()
+        .expect("cancelled Trash must fail");
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
     }
 }
