@@ -16,6 +16,7 @@ pub(super) struct View<'a> {
     pub theme: &'a Theme,
     pub background: Rgba,
     pub dates: Dates<'a>,
+    pub cursor: Option<usize>,
     pub settled: bool,
 }
 
@@ -63,6 +64,7 @@ impl Window {
             theme,
             background,
             dates,
+            cursor,
             settled,
         } = view;
         let scale = self.target.scale();
@@ -90,7 +92,7 @@ impl Window {
                         },
                         ("", None),
                         (dates, None, None),
-                        position,
+                        (position.0, position.1, cursor),
                     );
                 });
             },

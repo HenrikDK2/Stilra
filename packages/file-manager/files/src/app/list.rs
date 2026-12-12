@@ -191,14 +191,14 @@ impl List {
         layout: Layout,
         status: (&str, Option<&str>),
         dates: Dates<'_>,
-        (tiles, now): (&TileCache<EntryId>, Option<u64>),
+        (tiles, now, cursor): (&TileCache<EntryId>, Option<u64>, Option<usize>),
     ) {
         self.paint_at(
             brush,
             layout,
             status,
             (dates, Some(tiles), now),
-            (self.scroll, self.hovered),
+            (self.scroll, self.hovered, cursor),
         );
     }
 
@@ -208,7 +208,7 @@ impl List {
         layout: Layout,
         status: (&str, Option<&str>),
         (dates, tiles, now): (Dates<'_>, Option<&TileCache<EntryId>>, Option<u64>),
-        (scroll, hovered): (i32, Option<usize>),
+        (scroll, hovered, cursor): (i32, Option<usize>, Option<usize>),
     ) {
         let view = layout.list.area();
         let clip = view.intersection(brush.painter.clip());
@@ -244,11 +244,6 @@ impl List {
                     (selection, (index, id, selection))
                 },
                 |brush, row, (index, id, selection)| {
-                    if self.cursor == Some(index) {
-                        brush
-                            .painter
-                            .ring(cursor_ring_rect(row), 8, 1, brush.theme.focus);
-                    }
                     self.paint_entry(
                         brush,
                         layout,
@@ -256,6 +251,11 @@ impl List {
                         (id, selection),
                         (dates, tiles.and_then(|tiles| tiles.get(id)), now),
                     );
+                    if cursor == Some(index) {
+                        brush
+                            .painter
+                            .ring(cursor_ring_rect(row), 8, 1, brush.theme.focus);
+                    }
                 },
             );
     }

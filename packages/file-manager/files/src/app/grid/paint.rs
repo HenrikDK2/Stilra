@@ -17,7 +17,7 @@ impl Grid {
         layout: Layout,
         list: &List,
         thumbs: &Thumbnails,
-        (now, renaming): (Option<u64>, Option<usize>),
+        (now, renaming, cursor): (Option<u64>, Option<usize>, Option<usize>),
     ) {
         let entries = &list.entries;
         GridView::new(layout.list, entries.visible().len(), self.size())
@@ -44,7 +44,7 @@ impl Grid {
                 (list.selection(index, id, entries.selected(id), now), item)
             });
 
-        if let Some(index) = list.cursor
+        if let Some(index) = cursor
             && index < entries.visible().len()
         {
             let original = brush.painter.clip();

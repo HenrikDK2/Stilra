@@ -211,6 +211,7 @@ impl Sidebar {
             let full = rect == visible;
             let focused = full
                 && input.keyboard_active
+                && input.keyboard_navigation
                 && input.sidebar_focused
                 && input.sidebar_cursor == index;
             index += usize::from(full);

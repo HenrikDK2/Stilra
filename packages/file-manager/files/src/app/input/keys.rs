@@ -40,6 +40,7 @@ impl App {
         if event.sym == bindings::ESC {
             if self.pathbar.edit.take().is_some() {
                 self.damage.add(self.layout.path);
+                self.list_changed();
             } else if self.filter.close(&mut self.list.entries) {
                 self.query_changed();
             } else if !self.cancel_cut() {
@@ -50,8 +51,18 @@ impl App {
             return;
         }
 
-        if self.pathbar.edit.is_some() && self.path_key(event) {
-            return;
+        let binding = Binding::event(event);
+        let action = binding.resolve(&self.settings.bindings, Action::default_binding);
+
+        if self.pathbar.edit.is_some() {
+            if let Some(action @ (Action::Focus | Action::FocusPrev)) = action {
+                self.perform(action);
+                return;
+            }
+
+            if self.path_key(event) {
+                return;
+            }
         }
 
         if self.filter.query.is_some() && self.filter_key(event) {
@@ -61,8 +72,9 @@ impl App {
         if event.mods.ctrl()
             && !event.mods.alt()
             && !event.mods.logo()
-            && event.sym == 32
+            && event.sym == u32::from(b' ')
             && self.pathbar.edit.is_none()
+            && self.filter.query.is_none()
             && !self.input.sidebar_focused
         {
             let multi = self
@@ -76,9 +88,6 @@ impl App {
 
             return;
         }
-
-        let binding = Binding::event(event);
-        let action = binding.resolve(&self.settings.bindings, Action::default_binding);
 
         if let Some(action) = action {
             if !self.bookmark_action(action, binding) {
@@ -160,15 +169,19 @@ impl App {
                 }
             }
             Action::EditPath => {
+                self.clear_sidebar_focus();
                 self.pathbar.edit(self.navigation.history.path());
                 self.damage.add(self.layout.path);
+                self.list_changed();
             }
             Action::Filter => {
                 if self.filter.close(&mut self.list.entries) {
                     self.query_changed();
                 } else {
+                    self.clear_sidebar_focus();
                     self.filter.begin(&self.list.entries);
                     self.damage.add(self.layout.path);
+                    self.list_changed();
                 }
             }
             Action::Hidden => self.show_hidden(!self.settings.hidden),
@@ -262,8 +275,13 @@ pub(super) enum PathKeyAction {
     Pass,
 }
 
-pub(super) fn path_key_action(edit: &mut stilra_app::ui::TextEdit, event: KeyEvent) -> PathKeyAction {
-    if event.sym == bindings::ENTER && !event.mods.alt() && !event.mods.logo() {
+pub(super) fn path_key_action(
+    edit: &mut stilra_app::ui::TextEdit,
+    event: KeyEvent,
+) -> PathKeyAction {
+    if matches!(event.sym, bindings::TAB | 0xfe20) {
+        PathKeyAction::Pass
+    } else if event.sym == bindings::ENTER && !event.mods.alt() && !event.mods.logo() {
         PathKeyAction::Submit
     } else if text_field::key(edit, event) {
         PathKeyAction::Edited

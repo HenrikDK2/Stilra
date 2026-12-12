@@ -1,4 +1,4 @@
-use super::super::{App, bindings};
+use super::super::{App, bindings, list::List};
 use stilra_app::{ui::grid::Step, wl::KeyEvent};
 
 impl App {
@@ -8,7 +8,7 @@ impl App {
             self.input.sidebar_focused = prev;
         } else if self.input.sidebar_focused {
             self.input.sidebar_focused = false;
-            if prev {
+            if !prev {
                 self.pathbar.edit(self.navigation.history.path());
             }
         } else {
@@ -18,9 +18,25 @@ impl App {
                 self.input.sidebar_focused = true;
             }
         }
+        if !self.input.sidebar_focused
+            && self.pathbar.edit.is_none()
+            && self.list.cursor.is_none()
+            && !self.list.entries.visible().is_empty()
+        {
+            self.list.cursor = Some(0);
+            self.list.reveal(0, self.layout, stilra_sys::time::monotonic_ns());
+        }
+
         self.damage.add(self.layout.sidebar);
         self.damage.add(self.layout.path);
         self.list_changed();
+    }
+
+    pub(in crate::app) fn set_keyboard_navigation(&mut self, keyboard: bool) {
+        if std::mem::replace(&mut self.input.keyboard_navigation, keyboard) != keyboard {
+            self.damage.add(self.layout.sidebar);
+            self.damage.add(self.layout.list.area());
+        }
     }
 
     pub(super) fn move_cursor(&mut self, event: KeyEvent) -> bool {
@@ -69,32 +85,21 @@ impl App {
                 _ => 0,
             });
 
-            let index = match event.sym {
-                bindings::UP
-                | bindings::DOWN
-                | bindings::PAGE_UP
-                | bindings::PAGE_DOWN
-                | bindings::HOME
-                | bindings::END => {
-                    let step = match event.sym {
-                        bindings::UP => Some(Step::Up),
-                        bindings::DOWN => Some(Step::Down),
-                        bindings::LEFT => Some(Step::Left),
-                        bindings::RIGHT => Some(Step::Right),
-                        _ => None,
-                    };
-
-                    if grid && let Some(step) = step {
-                        self.layout.list.step(base, count, step)
-                    } else {
-                        match event.sym {
-                            bindings::HOME => 0,
-                            bindings::END => count - 1,
-                            _ => base.saturating_add_signed(shift),
-                        }
-                    }
+            let step = match event.sym {
+                bindings::UP => Some(Step::Up),
+                bindings::DOWN => Some(Step::Down),
+                bindings::LEFT => Some(Step::Left),
+                bindings::RIGHT => Some(Step::Right),
+                _ => None,
+            };
+            let index = if grid && let Some(step) = step {
+                self.layout.list.step(base, count, step)
+            } else {
+                match event.sym {
+                    bindings::HOME => 0,
+                    bindings::END => count - 1,
+                    _ => base.saturating_add_signed(shift),
                 }
-                _ => base.saturating_add_signed(shift),
             }
             .min(count - 1);
 
@@ -117,10 +122,15 @@ impl App {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn focus_cycling_order() {
-        // Unit test verification of focus states
-    }
+pub(super) fn toggle_list_cursor(list: &mut List, multiple: bool) -> bool {
+    let Some(index) = list.cursor else {
+        return false;
+    };
+    let Some(&id) = list.entries.visible().get(index) else {
+        return false;
+    };
+
+    list.entries.select(id, multiple);
+    list.anchor = Some(index);
+    true
 }

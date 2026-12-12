@@ -66,6 +66,16 @@ impl App {
         let marquee = self.marquee_rect();
         let picker_enabled = self.picker_enabled();
         let retained_rows = self.retained_rows_available();
+        let cursor = if self.input.keyboard_active
+            && self.input.keyboard_navigation
+            && !self.input.sidebar_focused
+            && self.pathbar.edit.is_none()
+            && self.filter.query.is_none()
+        {
+            self.list.cursor
+        } else {
+            None
+        };
         let (item_animation, renaming) = self.list.item_state(start, self.renaming());
         let view_toggle = &mut self.view_toggle;
         let window = &mut self.window;
@@ -79,6 +89,7 @@ impl App {
             theme,
             background,
             dates,
+            cursor,
             settled: retained_rows
                 && item_animation.is_none()
                 && cut.is_none()
@@ -125,9 +136,11 @@ impl App {
 
                 if !viewport {
                     if grid.active && count != 0 {
-                        grid.paint(brush, layout, list, thumbs, (item_animation, renaming));
+                        grid.paint(
+                            brush, layout, list, thumbs, (item_animation, renaming, cursor),
+                        );
                     } else {
-                        let tiles = (&thumbs.tiles, item_animation);
+                        let tiles = (&thumbs.tiles, item_animation, cursor);
                         list.paint_rows(brush, layout, row_labels, dates, tiles);
                     }
 

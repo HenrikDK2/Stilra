@@ -42,6 +42,7 @@ pub(super) struct Input {
     pub(super) sidebar_action: bool,
     pub(super) scroll_feed: stilra_app::ScrollFeed,
     pub keyboard_active: bool,
+    pub keyboard_navigation: bool,
     pub(super) header_feedback: feedback::HeaderFeedback,
 }
 

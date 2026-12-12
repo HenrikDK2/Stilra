@@ -233,6 +233,12 @@ impl SeatHandler for App {
     }
 
     fn pointer_event(&mut self, role: Role, event: PointerEvent) {
+        if role == Role::Main
+            && matches!(event, PointerEvent::Button { pressed: true, .. })
+        {
+            self.set_keyboard_navigation(false);
+        }
+
         if matches!(role, Role::Main)
             && self.viewer_input(stilra_app::overlay::Input::Pointer(event))
         {
@@ -248,6 +254,10 @@ impl SeatHandler for App {
     }
 
     fn key_event(&mut self, role: Role, event: KeyEvent) {
+        if role == Role::Main {
+            self.set_keyboard_navigation(true);
+        }
+
         if let Role::Properties(id) = role {
             self.properties_key(id, event);
         } else if !self.viewer_input(stilra_app::overlay::Input::Key(event)) {
@@ -273,6 +283,7 @@ impl SeatHandler for App {
         if role == Role::Main && !std::mem::replace(&mut self.input.keyboard_active, true) {
             self.trace.emit(format_args!("files-keyboard-main"));
             self.damage.add(self.layout.path);
+            self.damage.add(self.layout.list.area());
 
             if self.input.sidebar_focused {
                 self.damage.add(self.layout.sidebar);
@@ -304,6 +315,7 @@ impl SeatHandler for App {
         if role == Role::Main {
             self.cancel_marquee();
             self.input.keyboard_active = false;
+            self.damage.add(self.layout.list.area());
 
             self.input.sidebar_action = false;
 
