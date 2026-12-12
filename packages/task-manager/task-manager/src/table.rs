@@ -6,10 +6,15 @@ use stilra_app::wl::{KeyMods, monotonic_ns};
 fn compare(left_row: &Process, right_row: &Process, column: usize, descending: bool) -> Ordering {
     let order = match column {
         0 => left_row
-            .name
+            .display_name()
             .bytes()
             .map(|byte| byte.to_ascii_lowercase())
-            .cmp(right_row.name.bytes().map(|byte| byte.to_ascii_lowercase())),
+            .cmp(
+                right_row
+                    .display_name()
+                    .bytes()
+                    .map(|byte| byte.to_ascii_lowercase()),
+            ),
         1 => left_row.key.pid.cmp(&right_row.key.pid),
         2 => left_row.status.cmp(right_row.status),
         4 => left_row.memory.cmp(&right_row.memory),
@@ -47,7 +52,11 @@ impl App {
         }
         let mut tsv = String::from("Name\tPID\tStatus\tCPU\tMemory\tDisk\tPriority\tThreads\n");
         for p in self.targets() {
-            let name = p.name.replace(['\n', '\t', '\r'], " ");
+            let mut name = p.display_name().replace(['\n', '\t', '\r'], " ");
+            // Spreadsheet pastes must treat untrusted task names as text.
+            if name.trim_start().starts_with(['=', '+', '-', '@']) {
+                name.insert(0, '\'');
+            }
             let _ = writeln!(
                 tsv,
                 "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
@@ -110,6 +119,10 @@ impl App {
     }
 
     pub fn received(&mut self, snapshot: Snapshot) {
+        if !std::sync::Arc::ptr_eq(&self.snapshot.icons, &snapshot.icons) {
+            self.icons =
+                stilra_ui::icon::Icons::with_catalog(crate::DEFAULT_THEME, snapshot.icons.clone());
+        }
         self.snapshot = snapshot;
         self.performance.refresh(&self.snapshot.detail);
         if self.focus == Hit::NextGpu && self.snapshot.detail.current.gpus.len() < 2 {
@@ -154,6 +167,7 @@ impl App {
             }
             if !needle.is_empty()
                 && !p.name.to_lowercase().contains(&needle)
+                && !(p.identity.is_some() && p.display_name().to_lowercase().contains(&needle))
                 && !p.key.pid.to_string().contains(&needle)
             {
                 continue;

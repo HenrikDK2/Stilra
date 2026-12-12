@@ -91,8 +91,8 @@ impl App {
             .filter(|&value| self.eligible().all(|p| level(p.nice) == value));
         let skipped = self.count() - self.eligible().count();
         let title = match (self.count(), skipped) {
-            (1, 0) => p.name.clone(),
-            (1, _) => format!("{} · Protected", p.name),
+            (1, 0) => p.display_name().to_owned(),
+            (1, _) => format!("{} · Protected", p.display_name()),
             (n, 0) => format!("{n} selected"),
             (n, _) => format!("{n} selected · {skipped} protected"),
         };

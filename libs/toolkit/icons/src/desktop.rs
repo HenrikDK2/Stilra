@@ -1,11 +1,17 @@
 //! What the icon lookup needs from the desktop-entry database, supplied by the caller.
 
-use std::{fs::File, path::Path};
+use std::{collections::HashMap, fs::File, path::Path, sync::Arc};
 
 /// Icon names of installed applications.
 pub trait AppIcons: Send {
     /// The `Icon=` value of the application `app_id`: an installed entry first, then a user entry.
     fn icon_name(&self, app_id: &str) -> Option<String>;
+}
+
+impl AppIcons for Arc<HashMap<String, String>> {
+    fn icon_name(&self, app_id: &str) -> Option<String> {
+        self.get(app_id).cloned()
+    }
 }
 
 struct NoApps;

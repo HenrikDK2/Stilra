@@ -3,12 +3,13 @@
 use std::{env, os::unix::fs::symlink, time::Duration};
 use stilra_journey::{
     BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect, frame,
-    panel::click,
+    panel::{click, png, write, xdg},
 };
 
 const TASK_MANAGER: Meta = Meta {
     name: "task_manager_priority",
-    risk: "Filtering hides matching processes, right-click loses a multi-selection, or the \
+    risk: "A sleeping worker loses its running status or launcher icon, filtering hides matches, \
+           right-click loses a multi-selection, or the \
            priority submenu closes while crossing the gap, or keyboard and pointer input \
            cannot select rows and resize columns",
     doc: "docs/behavior/behavior-surfaces.md#task-manager",
@@ -27,7 +28,17 @@ fn workers(journey: &mut Journey) {
         .map(|dir| dir.join("cat"))
         .find(|path| path.is_file())
         .expect("cat");
-    for name in ["tmprobe-one", "tmprobe-two"] {
+    let icon = journey.home().join("probe.png");
+    png(&icon, 20, 20, &[[0, 255, 255]]);
+    write(
+        &xdg("XDG_DATA_HOME").join("applications"),
+        "org.example.Probe.desktop",
+        &format!(
+            "[Desktop Entry]\nType=Application\nName=Probe Tool\nExec=tmprobe-one\nIcon={}\n",
+            icon.display()
+        ),
+    );
+    for name in [".tmprobe-one-wrapped", "tmprobe-two"] {
         let path = journey.home().join(name);
         symlink(&cat, &path).expect("name the worker");
         journey.launch_piped(path.to_str().expect("worker path"), &[], &[]);
@@ -88,6 +99,38 @@ fn resize_columns(journey: &mut Journey, [x, y, w, _]: Rect) {
     journey.until_frame("reset dragged column", |frame| pid(frame) == Some(original));
 }
 
+fn check_worker_identity(journey: &mut Journey, content: Rect, name: impl Fn(i32) -> Rect) {
+    let [x, y, _, _] = content;
+    journey.key("Ctrl+f");
+    journey.text("tmprobe");
+    let workers = journey.until_frame("both workers by kernel name", |f| {
+        label(f, name(0)) && label(f, name(1)) && !label(f, name(2))
+    });
+    let status_x = x + 24 + (content[2] - 48) * 36 / 100;
+    for row in 0..2 {
+        let running = workers
+            .pixels([status_x, y + 310 + row * 44, 12, 24])
+            .filter(|(_, _, [r, g, b])| *g > r.saturating_add(50) && *g > b.saturating_add(25))
+            .count();
+        assert!(running > 12, "worker waiting for input shows Running");
+    }
+    journey.key("Ctrl+a");
+    journey.text("probe tool");
+    journey.until_frame(
+        "wrapped worker by launcher name with its installed icon",
+        |f| {
+            let cyan = f
+                .pixels([x + 24, y + 310, 24, 24])
+                .filter(|(_, _, [r, g, b])| *r < 40 && *g > 220 && *b > 220)
+                .count();
+            label(f, name(0)) && !label(f, name(1)) && cyan > 200
+        },
+    );
+    journey.shot("wrapped-worker");
+    journey.key("Ctrl+a");
+    journey.text("tmprobe");
+}
+
 #[test]
 fn task_manager_priority() {
     stilra_journey::run(&TASK_MANAGER, Options::default(), |journey| {
@@ -112,8 +155,7 @@ fn task_manager_priority() {
         journey.until_frame("CPU history", |f| label(f, [x + 176, y + 151, 92, 48]));
         journey.shot("processes");
 
-        journey.key("Ctrl+f");
-        journey.text("tmprobe");
+        check_worker_identity(journey, content, name);
         let filtered = journey.until_frame("only the two matching processes", |f| {
             label(f, name(0)) && label(f, name(1)) && !label(f, name(2))
         });

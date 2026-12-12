@@ -2,13 +2,14 @@
 //! observations of the same counters, never a process's lifetime average.
 pub mod details;
 pub mod gpu;
+mod identity;
 mod process;
 mod system;
 #[cfg(test)]
 mod tests;
 
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     fs, io,
     sync::Arc,
     time::Duration,
@@ -34,7 +35,9 @@ pub enum Scope {
 pub struct Process {
     pub key: Key,
     pub uid: u32,
+    /// Sanitized kernel comm, retained for protection checks and search.
     pub name: String,
+    pub identity: Option<Arc<identity::Identity>>,
     pub status: &'static str,
     pub nice: i32,
     pub threads: u32,
@@ -96,6 +99,7 @@ pub struct Detail {
 pub struct Snapshot {
     pub detail: Detail,
     pub processes: Vec<Process>,
+    pub icons: Arc<HashMap<String, String>>,
     pub current: Point,
     pub history: Vec<Point>,
     pub uptime_secs: Option<u64>,
@@ -116,7 +120,7 @@ struct Reading {
 
 #[derive(Default)]
 pub struct Sampler {
-    applications: Option<HashSet<String>>,
+    applications: Option<identity::Catalog>,
     previous: Reading,
     history: VecDeque<Arc<DetailPoint>>,
     devices: details::Sampler,
@@ -135,7 +139,10 @@ impl Sampler {
     }
 
     pub fn sample(&mut self) -> io::Result<Snapshot> {
-        let applications = self.applications.get_or_insert_with(process::applications);
+        let applications = self
+            .applications
+            .get_or_insert_with(identity::Catalog::installed);
+        let icons = Arc::clone(&applications.icons);
         let entries = fs::read_dir("/proc")?;
         let mut reading = Reading {
             at: Duration::from_nanos(monotonic_ns()),
@@ -181,6 +188,7 @@ impl Sampler {
         self.previous = reading;
         Ok(Snapshot {
             processes,
+            icons,
             current,
             history,
             detail,

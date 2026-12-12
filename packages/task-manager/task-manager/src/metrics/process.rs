@@ -1,42 +1,26 @@
-use super::{Counters, Key, Process, Scope};
-use std::{borrow::Cow, collections::HashSet, fs::File, io::Read, os::fd::AsRawFd, path::Path};
-use stilra_desktop::Applications;
-
-/// Use launcher metadata only as a display heuristic, never for authorization.
-pub(super) fn applications() -> HashSet<String> {
-    let mut names = HashSet::new();
-    for entry in Applications::installed().visible() {
-        let command = entry.command(&[]);
-        let executable = command
-            .as_ref()
-            .and_then(|words| Path::new(words.first()?).file_name()?.to_str());
-        let wrapped = executable.map(|name| format!(".{name}-wrapped"));
-        for name in [
-            executable,
-            wrapped.as_deref(),
-            entry.startup_wm_class.as_deref(),
-            entry.id.rsplit('.').next(),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            // Linux task names are truncated to TASK_COMM_LEN - 1 bytes.
-            names.insert(
-                String::from_utf8_lossy(&name.as_bytes()[..name.len().min(15)])
-                    .to_ascii_lowercase(),
-            );
-        }
-    }
-    names
-}
+use super::{
+    Counters, Key, Process, Scope,
+    identity::{Catalog, single_line},
+};
+use std::{borrow::Cow, fs::File, io::Read, os::fd::AsRawFd, path::Path};
 
 pub(super) fn read(
     pid: u32,
     owner: u32,
-    applications: &HashSet<String>,
+    applications: &Catalog,
     buffer: &mut Vec<u8>,
 ) -> Option<(Process, Counters)> {
     let directory = File::open(format!("/proc/{pid}")).ok()?;
+    read_directory(directory, pid, owner, applications, buffer)
+}
+
+fn read_directory(
+    directory: File,
+    pid: u32,
+    owner: u32,
+    applications: &Catalog,
+    buffer: &mut Vec<u8>,
+) -> Option<(Process, Counters)> {
     // Pin the proc directory across reads. If the task exits, a recycled PID
     // cannot supply another process's UID or counters for this observation.
     let path = format!("/proc/self/fd/{}", directory.as_raw_fd());
@@ -52,9 +36,15 @@ pub(super) fn read(
     if stat.key.pid != pid {
         return None;
     }
-    let scope = if uid != owner || pid == 1 || stat.kernel {
+    let system = uid != owner || pid == 1 || stat.kernel;
+    let identity = if system {
+        None
+    } else {
+        applications.resolve(path, stat.name)
+    };
+    let scope = if system {
         Scope::System
-    } else if pid == std::process::id() || applications.contains(&stat.name.to_ascii_lowercase()) {
+    } else if pid == std::process::id() || identity.as_ref().is_some_and(|app| app.is_launcher()) {
         Scope::Application
     } else {
         Scope::Background
@@ -66,17 +56,8 @@ pub(super) fn read(
     let row = Process {
         key: stat.key,
         uid,
-        name: stat
-            .name
-            .chars()
-            .map(|ch| match ch {
-                // A task controls comm. Keep it on one line and prevent it
-                // from reordering the PID or other adjacent detail text.
-                '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => ' ',
-                ch if ch.is_control() => ' ',
-                ch => ch,
-            })
-            .collect(),
+        name: single_line(stat.name),
+        identity,
         status: state_label(stat.state),
         nice: stat.nice,
         threads: stat.threads,
@@ -139,8 +120,9 @@ fn parse_stat(text: &str) -> Option<Stat<'_>> {
 
 fn state_label(state: char) -> &'static str {
     match state {
-        'R' => "Running",
-        'S' => "Sleeping",
+        // This is process lifecycle, not CPU use. A live application's
+        // main thread often waits for events while other threads work.
+        'R' | 'S' => "Running",
         'D' => "Waiting",
         'T' => "Suspended",
         't' => "Tracing stop",
@@ -201,7 +183,7 @@ mod tests {
     fn pinned_directory_observation_agrees_with_the_live_process_identity() {
         let pid = std::process::id();
         let uid = stilra_sys::peercred::effective_uid();
-        let (row, _) = read(pid, uid, &HashSet::new(), &mut vec![]).unwrap();
+        let (row, _) = read(pid, uid, &Catalog::default(), &mut vec![]).unwrap();
         let bytes = std::fs::read("/proc/self/stat").unwrap();
         let stat = String::from_utf8_lossy(&bytes);
         let (key, _, _) = stat_identity(&stat).unwrap();
@@ -213,8 +195,54 @@ mod tests {
     }
 
     #[test]
+    fn an_interruptible_leader_does_not_make_worker_activity_disappear() {
+        let root = stilra_test::Sandbox::new("task-stat");
+        let uid = stilra_sys::peercred::effective_uid();
+        let path = root.path();
+        std::fs::write(
+            path.join("status"),
+            format!("Uid: {uid} {uid} {uid} {uid}\n"),
+        )
+        .unwrap();
+        std::fs::write(path.join("cmdline"), b"stilra-polkit\0--network\0").unwrap();
+        let catalog = Catalog::default();
+        for (state, expected) in [
+            ('R', "Running"),
+            ('S', "Running"),
+            ('D', "Waiting"),
+            ('T', "Suspended"),
+            ('t', "Tracing stop"),
+            ('Z', "Zombie"),
+            ('X', "Dead"),
+            ('I', "Idle"),
+            ('P', "Parked"),
+            ('?', "Unknown"),
+        ] {
+            let stat = format!(
+                "42 (stilra-polkit) {state} 1 2 3 4 5 0 7 8 9 10 101 20 30 40 19 0 9 0 12345 0"
+            );
+            std::fs::write(path.join("stat"), &stat).unwrap();
+            let read = |owner| {
+                read_directory(File::open(path).unwrap(), 42, owner, &catalog, &mut vec![])
+                    .unwrap()
+                    .0
+            };
+            let row = read(uid);
+            assert_eq!(row.status, expected);
+            assert_eq!(row.name, "stilra-polkit");
+            assert_eq!(row.display_name(), "stilra-polkit --network");
+            assert!(row.protected());
+            assert_eq!(row.suspended(), state == 'T');
+            assert_eq!(row.key, stat_identity(&stat).unwrap().0);
+            let foreign = read(uid.wrapping_add(1));
+            assert_eq!(foreign.display_name(), "stilra-polkit");
+            assert_eq!(foreign.scope, Scope::System);
+        }
+    }
+
+    #[test]
     fn missing_process_and_partial_io_are_unavailable() {
-        assert!(read(u32::MAX, 0, &HashSet::new(), &mut vec![]).is_none());
+        assert!(read(u32::MAX, 0, &Catalog::default(), &mut vec![]).is_none());
         assert_eq!(io_bytes("read_bytes: 64\n"), None);
         assert_eq!(
             io_bytes("rchar: 200\nread_bytes: 64\nwrite_bytes: 128\ncancelled_write_bytes: 10"),

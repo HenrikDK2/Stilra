@@ -162,18 +162,17 @@ fn highlight(brush: &mut Brush, app: &App, row: Rect, index: usize) {
 fn name(brush: &mut Brush, icons: &mut Icons, process: &Process, cell: Rect) {
     let icon = cell.place(22, 22, 0., 0.5);
     let theme = brush.theme;
-    let id = process.name.to_ascii_lowercase();
+    let id = process.display_name().to_ascii_lowercase();
     let themed = match id.as_str() {
         "visual studio code" => "code",
         "files" | "stilra-files" => "system-file-manager",
         "terminal" => "utilities-terminal",
         _ => &id,
     };
-    if process.key.pid == std::process::id() || id == "task manager" || id == "stilra-task-man" {
-        brush.frame(icon.inset(1), 6, theme.soft, None);
-        symbol(brush, IconKind::Activity, icon, 18, theme.accent_text);
-    } else if !brush.painter.app_icon(icons, themed, icon, 20) {
+    let app_id = process.desktop_id().unwrap_or(themed);
+    if !brush.painter.app_icon(icons, app_id, icon, 20) {
         let (glyph, ink) = match themed {
+            "task manager" | "stilra-task-man" => (IconKind::Activity, theme.accent_text),
             "system-file-manager" => (IconKind::Folder, theme.accent_text),
             "utilities-terminal" | "bash" | "zsh" | "sh" | "fish" => {
                 (IconKind::Terminal, theme.text1)
@@ -188,7 +187,12 @@ fn name(brush: &mut Brush, icons: &mut Icons, process: &Process, cell: Rect) {
         symbol(brush, glyph, icon, 20, ink);
     }
     let label = inset(cell, if cell.width < 220 { 28 } else { 34 }, 16);
-    brush.label_left(&process.name, Style::new(14, 400), label, theme.text1);
+    brush.label_left(
+        process.display_name(),
+        Style::new(14, 400),
+        label,
+        theme.text1,
+    );
 }
 
 fn status(brush: &mut Brush, process: &Process, cell: Rect, style: Style) {

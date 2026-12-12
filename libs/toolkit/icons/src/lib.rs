@@ -25,6 +25,7 @@ use cache::{Cache, Key, Lookup};
 use resolver::{Load, Resolver};
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
+use std::sync::Arc;
 use stilra_raster::Canvas;
 
 pub use desktop::{AppIcons, Desktop};
@@ -55,6 +56,7 @@ const STEP_BUDGET: u32 = 100;
 pub struct Icons {
     theme: String,
     desktop: Desktop,
+    catalog: Option<Arc<HashMap<String, String>>>,
     /// Built when the first icon is loaded, never during startup or paint.
     resolver: Option<Resolver>,
     cache: Cache,
@@ -76,6 +78,7 @@ impl Icons {
     /// Discard theme lookups while retaining artwork from running windows and processes.
     pub fn set_theme(&mut self, theme: &str) {
         let mut replacement = Self::with_desktop(theme, self.desktop);
+        replacement.catalog = self.catalog.take();
         std::mem::swap(&mut self.windows, &mut replacement.windows);
         std::mem::swap(&mut self.processes, &mut replacement.processes);
         std::mem::swap(&mut self.app_images, &mut replacement.app_images);
@@ -86,11 +89,22 @@ impl Icons {
         Self::with_desktop(theme, Desktop::NONE)
     }
 
+    /// Reuse trusted desktop IDs and their `Icon=` values from a caller's
+    /// existing launcher scan. As with desktop entries, values may be absolute
+    /// paths. Never use client-provided window or process names as values.
+    pub fn with_catalog(theme: &str, catalog: Arc<HashMap<String, String>>) -> Self {
+        Self {
+            catalog: Some(catalog),
+            ..Self::new(theme)
+        }
+    }
+
     /// Icons that also resolve application entries and AppImage artwork through `desktop`.
     pub fn with_desktop(theme: &str, desktop: Desktop) -> Self {
         Self {
             theme: theme.to_owned(),
             desktop,
+            catalog: None,
             resolver: None,
             cache: Cache::default(),
             requests: VecDeque::new(),
@@ -259,7 +273,11 @@ impl Icons {
             let requested: Vec<&str> = std::iter::once(self.theme.as_str())
                 .chain(FALLBACK_THEMES)
                 .collect();
-            self.resolver = Some(Resolver::build(&requested, (self.desktop.applications)()));
+            let applications: Box<dyn AppIcons> = match &self.catalog {
+                Some(catalog) => Box::new(Arc::clone(catalog)),
+                None => (self.desktop.applications)(),
+            };
+            self.resolver = Some(Resolver::build(&requested, applications));
 
             return None;
         };

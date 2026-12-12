@@ -1,0 +1,191 @@
+//! Display metadata only. Controls and process protections keep using the kernel identity.
+use super::Process;
+use std::{collections::HashMap, fs, io::Read, path::Path, sync::Arc};
+use stilra_desktop::Applications;
+
+const COMM_BYTES: usize = 15;
+
+#[derive(Debug)]
+pub(crate) struct Identity {
+    name: String,
+    desktop_id: Option<String>,
+}
+
+impl Identity {
+    pub(super) fn is_launcher(&self) -> bool {
+        self.desktop_id.is_some()
+    }
+}
+
+impl Process {
+    pub fn display_name(&self) -> &str {
+        self.identity.as_ref().map_or(&self.name, |i| &i.name)
+    }
+
+    pub fn desktop_id(&self) -> Option<&str> {
+        self.identity.as_ref()?.desktop_id.as_deref()
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Catalog {
+    // None marks collisions, including aliases sharing a Linux comm prefix.
+    names: HashMap<String, Option<Arc<Identity>>>,
+    pub icons: Arc<HashMap<String, String>>,
+}
+
+impl Catalog {
+    pub fn installed() -> Self {
+        Self::scan(&Applications::installed())
+    }
+
+    fn scan(apps: &Applications) -> Self {
+        let mut catalog = Self::default();
+        for entry in apps.visible() {
+            if let Some(icon) = &entry.icon {
+                Arc::make_mut(&mut catalog.icons).insert(entry.id.clone(), icon.clone());
+            }
+            let identity = Arc::new(Identity {
+                name: single_line(&entry.name),
+                desktop_id: Some(entry.id.clone()),
+            });
+            let command = entry.command(&[]);
+            let executable = command
+                .as_ref()
+                .and_then(|words| Path::new(words.first()?).file_name()?.to_str());
+            for alias in [
+                executable,
+                entry.startup_wm_class.as_deref(),
+                Some(&entry.id),
+                entry.id.rsplit('.').next(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let name = alias.to_ascii_lowercase();
+                if !specific(&name) {
+                    continue;
+                }
+                catalog.insert(&name, &identity);
+                catalog.insert(&format!(".{name}-wrapped"), &identity);
+            }
+        }
+        catalog
+    }
+
+    fn insert(&mut self, alias: &str, identity: &Arc<Identity>) {
+        for name in [
+            Some(alias),
+            alias.get(..COMM_BYTES).filter(|_| alias.len() > COMM_BYTES),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            self.names
+                .entry(name.to_owned())
+                .and_modify(|existing| {
+                    if existing
+                        .as_ref()
+                        .is_some_and(|app| !Arc::ptr_eq(app, identity))
+                    {
+                        *existing = None;
+                    }
+                })
+                .or_insert_with(|| Some(Arc::clone(identity)));
+        }
+    }
+
+    pub fn resolve(&self, path: &Path, comm: &str) -> Option<Arc<Identity>> {
+        if comm == "stilra-polkit" {
+            return role(path).map(background);
+        }
+        // Only consult the pinned exe link for a potentially truncated wrapper
+        // or launcher. Never infer a name from a disagreeing executable path.
+        let key = comm.to_ascii_lowercase();
+        let executable = (comm.len() == COMM_BYTES
+            && (comm.starts_with('.') || self.names.contains_key(&key)))
+        .then(|| fs::read_link(path.join("exe")).ok())
+        .flatten();
+        let full = executable
+            .as_deref()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str())
+            .filter(|name| name.starts_with(comm));
+        let key = full.map_or(key, str::to_ascii_lowercase);
+        if let Some(identity) = self.names.get(&key) {
+            return identity.clone();
+        }
+        let name = full.unwrap_or(comm);
+        let unwrapped = name.strip_prefix('.')?.strip_suffix("-wrapped")?;
+        (!unwrapped.is_empty()).then(|| background(unwrapped))
+    }
+}
+
+fn background(name: &str) -> Arc<Identity> {
+    Arc::new(Identity {
+        name: single_line(name),
+        desktop_id: None,
+    })
+}
+
+// A launcher using a common interpreter or dispatcher does not own it.
+fn specific(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with("python")
+        && !matches!(
+            name,
+            "env"
+                | "sh"
+                | "bash"
+                | "dash"
+                | "zsh"
+                | "fish"
+                | "java"
+                | "node"
+                | "electron"
+                | "flatpak"
+                | "snap"
+                | "wine"
+                | "gio"
+                | "xdg-open"
+        )
+}
+
+// Only known standalone role tokens are safe to show. Discard incomplete
+// arguments at the read limit and keep the agent's keyring-first precedence.
+fn role(path: &Path) -> Option<&'static str> {
+    let mut args = Vec::new();
+    fs::File::open(path.join("cmdline"))
+        .ok()?
+        .take(4096)
+        .read_to_end(&mut args)
+        .ok()?;
+    let end = args.iter().rposition(|&b| b == 0)?;
+    let mut words = args[..end].split(|&b| b == 0);
+    if words.next()?.rsplit(|&b| b == b'/').next()? != b"stilra-polkit" {
+        return None;
+    }
+    let mut label = None;
+    for word in words {
+        match word {
+            b"--network" => label = Some("stilra-polkit --network"),
+            b"--keyring" => return Some("stilra-polkit --keyring"),
+            _ => {}
+        }
+    }
+    label
+}
+
+pub(super) fn single_line(name: &str) -> String {
+    name.chars()
+        .map(|ch| match ch {
+            // Neither launcher nor process names may reorder adjacent details.
+            '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => ' ',
+            ch if ch.is_control() => ' ',
+            ch => ch,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

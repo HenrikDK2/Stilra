@@ -10,6 +10,7 @@ fn process(pid: u32, cpu: f64) -> Process {
         name: format!("Worker-{pid}"),
         nice: 0,
         threads: 1,
+        identity: None,
         status: "Running",
         uid: stilra_sys::peercred::effective_uid(),
         scope: Scope::Application,
@@ -152,6 +153,25 @@ fn search_scopes_select_all_copy_and_scroll_are_limited_to_visible_rows() {
     };
     assert_eq!(text.lines().count(), 10);
     assert!(!text.contains("2000000"));
+}
+
+#[test]
+fn copied_names_cannot_start_spreadsheet_formulas() {
+    for name in ["=2*3", " +1", "  -4", "@SUM", "Firefox"] {
+        let mut app = fixture();
+        app.snapshot.processes[0].name = name.into();
+        app.select(0, key::NONE);
+        app.copy();
+        let Some(Request::Copy(text)) = app.request else {
+            panic!("missing copied table")
+        };
+        let field = text.lines().nth(1).unwrap().split('\t').next().unwrap();
+        if name == "Firefox" {
+            assert_eq!(field, name);
+        } else {
+            assert_eq!(field.strip_prefix('\''), Some(name));
+        }
+    }
 }
 
 #[test]

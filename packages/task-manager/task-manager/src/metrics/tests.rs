@@ -8,6 +8,7 @@ fn row() -> Process {
         },
         uid: 1000,
         name: "test".into(),
+        identity: None,
         status: "Running",
         nice: 0,
         threads: 2,

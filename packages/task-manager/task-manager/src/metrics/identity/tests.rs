@@ -1,0 +1,139 @@
+use super::*;
+use std::os::unix::fs::symlink;
+use stilra_test::Sandbox;
+
+fn install(path: &Path, id: &str, name: &str, command: &str) {
+    fs::write(
+        path.join(format!("{id}.desktop")),
+        format!("[Desktop Entry]\nType=Application\nName={name}\nExec={command}\nIcon={id}-art\n"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn launcher_metadata_survives_wrapping_and_linux_truncation() {
+    let root = Sandbox::new("task-id");
+    let path = root.path();
+    install(
+        path,
+        "org.mozilla.Firefox",
+        "Firefox",
+        "/nix/store/firefox %u",
+    );
+    install(
+        path,
+        "org.mozilla.Thunderbird",
+        "Thunderbird",
+        "thunderbird",
+    );
+    install(path, "com.chat.Discord", "Discord", "discord");
+    install(path, "files", "Files", "files");
+    install(
+        path,
+        "stilra-task-manager",
+        "Task Manager",
+        "stilra-task-manager",
+    );
+    install(
+        path,
+        "org.other.Mail",
+        "Mail",
+        "env WINDOW=2 mailer\nStartupWMClass=m-api",
+    );
+    let catalog = Catalog::scan(&Applications::scan(&[path.into()]));
+    for (comm, name, id) in [
+        (".firefox-wrappe", "Firefox", "org.mozilla.Firefox"),
+        (".thunderbird-wr", "Thunderbird", "org.mozilla.Thunderbird"),
+        (".Discord-wrappe", "Discord", "com.chat.Discord"),
+        (".files-wrapped", "Files", "files"),
+        ("stilra-task-man", "Task Manager", "stilra-task-manager"),
+        ("m-api", "Mail", "org.other.Mail"),
+    ] {
+        let identity = catalog.resolve(path, comm).unwrap();
+        assert_eq!(identity.name, name);
+        assert_eq!(identity.desktop_id.as_deref(), Some(id));
+        assert_eq!(catalog.icons[id], format!("{id}-art"));
+        assert!(Arc::ptr_eq(
+            &identity,
+            &catalog.resolve(path, comm).unwrap()
+        ));
+    }
+    for unrelated in ["fire", "firefoxx", ".firefox-wrap", "env", "thunderbird-x"] {
+        assert!(catalog.resolve(path, unrelated).is_none());
+    }
+}
+
+#[test]
+fn collisions_need_the_full_executable_and_cannot_relabel_interpreters() {
+    let root = Sandbox::new("task-collision");
+    let path = root.path();
+    install(path, "one", "Editor", "long-editor-binary");
+    install(path, "two", "Explorer", "long-editor-browser");
+    install(path, "three", "Script", "python3 /tmp/example");
+    let catalog = Catalog::scan(&Applications::scan(&[path.into()]));
+    assert!(catalog.resolve(path, "python3").is_none());
+    assert!(catalog.resolve(path, "long-editor-bin").is_some());
+    assert!(catalog.resolve(path, ".long-editor-br").is_some());
+    let prefix = "long-editor-b";
+    let other = Sandbox::new("task-same");
+    let path = other.path();
+    install(path, "one", "Editor", &format!("{prefix}in-one"));
+    install(path, "two", "Explorer", &format!("{prefix}in-two"));
+    let catalog = Catalog::scan(&Applications::scan(&[path.into()]));
+    assert!(catalog.resolve(path, "long-editor-bin").is_none());
+    symlink("/nix/store/long-editor-bin-two", path.join("exe")).unwrap();
+    assert_eq!(
+        catalog.resolve(path, "long-editor-bin").unwrap().name,
+        "Explorer"
+    );
+}
+
+#[test]
+fn background_wrappers_require_a_matching_basename() {
+    for (comm, binary) in [
+        (".stilra-notify-", "stilra-notify"),
+        (".stilra-session", "stilra-session"),
+    ] {
+        let root = Sandbox::new("task-wrapper");
+        let path = root.path();
+        let catalog = Catalog::default();
+        assert!(catalog.resolve(path, comm).is_none());
+        symlink(
+            format!("/nix/store/example/bin/.{binary}-wrapped"),
+            path.join("exe"),
+        )
+        .unwrap();
+        assert_eq!(catalog.resolve(path, comm).unwrap().name, binary);
+        assert!(catalog.resolve(path, ".something-else").is_none());
+    }
+}
+
+#[test]
+fn polkit_role_never_copies_other_arguments_or_incomplete_flags() {
+    let root = Sandbox::new("task-role");
+    let path = root.path();
+    let catalog = Catalog::default();
+    assert!(catalog.resolve(path, "stilra-polkit").is_none());
+    for (args, expected) in [
+        ("--watch-parent\0", None),
+        ("--network=secret\0--keyring", None),
+        (
+            "--watch-parent\0--network\0secret\0",
+            Some("stilra-polkit --network"),
+        ),
+        ("--network\0--keyring\0", Some("stilra-polkit --keyring")),
+    ] {
+        fs::write(path.join("cmdline"), format!("/bin/stilra-polkit\0{args}")).unwrap();
+        let role = catalog.resolve(path, "stilra-polkit");
+        assert_eq!(role.as_ref().map(|r| r.name.as_str()), expected);
+        assert!(catalog.resolve(path, "other").is_none());
+    }
+    fs::write(path.join("cmdline"), b"other\0--network\0").unwrap();
+    assert!(catalog.resolve(path, "stilra-polkit").is_none());
+    fs::write(
+        path.join("cmdline"),
+        format!("stilra-polkit\0{}\0--keyring\0", "x".repeat(4096)),
+    )
+    .unwrap();
+    assert!(catalog.resolve(path, "stilra-polkit").is_none());
+}
