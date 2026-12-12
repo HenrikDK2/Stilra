@@ -221,9 +221,13 @@ fn grab(rect: Rect, x: i32, y: i32) -> Option<(Edge, Edge)> {
     }
 
     let axis = |at: i32, low: i32, high: i32| {
-        if (at - low).abs() <= GRAB {
+        // Narrow selections have overlapping handles. Prefer the closer edge,
+        // keeping the low edge on an exact tie.
+        let near_low = (at - low).abs();
+        let near_high = (at - high).abs();
+        if near_low <= GRAB && near_low <= near_high {
             Edge::Low
-        } else if (at - high).abs() <= GRAB {
+        } else if near_high <= GRAB {
             Edge::High
         } else {
             Edge::None
@@ -234,4 +238,36 @@ fn grab(rect: Rect, x: i32, y: i32) -> Option<(Edge, Edge)> {
         axis(x, rect.x, rect.right()),
         axis(y, rect.y, rect.bottom()),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlapping_resize_handles_keep_the_opposite_corner_fixed() {
+        let bounds = Rect::new(0, 0, 640, 480);
+        for size in 1..=GRAB {
+            for (x, y, left, top) in [
+                (0, 0, 80, 80),
+                (size, 0, 100, 80),
+                (0, size, 80, 100),
+                (size, size, 100, 100),
+            ] {
+                let mut region = RegionSelection::new(bounds);
+                region.press(100, 100);
+                region.motion(100 + size, 100 + size);
+                region.release();
+
+                region.press(100 + x, 100 + y);
+                region.motion(left + x * 2, top + y * 2);
+                region.release();
+
+                let rect = region.rect().unwrap();
+                assert_eq!((rect.x, rect.y), (left, top));
+                assert_eq!(rect.right(), 100 + size + x);
+                assert_eq!(rect.bottom(), 100 + size + y);
+            }
+        }
+    }
 }
