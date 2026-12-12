@@ -1,6 +1,6 @@
 # Stilra documentation
 
-Start here for human navigation. Agents should continue to follow [AGENTS.md](../AGENTS.md) and use the existing task router; this page is optional, not mandatory context.
+Human index. Agents: [AGENTS.md](../AGENTS.md) and task router; optional page.
 
 | Area | Start here | Contents |
 | --- | --- | --- |
@@ -11,6 +11,6 @@ Start here for human navigation. Agents should continue to follow [AGENTS.md](..
 | Performance | [Performance](performance/performance.md) | Profiling, trace contracts and resource evidence |
 | Nix | [Nix configuration](nix/nix.md) | Setup, Home Manager and NixOS |
 
-Machine-readable routing: [context-index.json](context-index.json). Contract IDs and headings are unchanged.
+Machine routing: [context-index.json](context-index.json).
 
 From a checkout: `nix develop -c just check` runs lint, tests and a release build; `nix develop -c just flow NAME` runs a named headless flow.

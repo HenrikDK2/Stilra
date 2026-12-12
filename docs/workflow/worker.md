@@ -1,10 +1,10 @@
 # Worker
 
 ## Rules
-- Stay at assigned base/owned paths. Delegated workers contact only lead; no integration or delegation. Obtain design approval via owner/lead; UI: [design principles](../architecture/design-language.md#principles).
+- Stay at assigned base/owned paths. Delegated workers contact only lead; no integration or delegation. Obtain design approval via owner/lead; UI: [design principles](../architecture/design-language.md#principles): `design.core` + required groups.
 - Reproduce, trace callers, reuse native mechanisms/widgets; [coding constraints](../architecture/coding-guidance.md). Freeze failing-first tests, run assigned [verification](verification.md); report missing gates.
 - Commit scoped paths (`git commit -- <paths>`), evidence and `roadmap:`; preserve lockfiles. Rewrite only own unpushed commits; push as assigned.
-- [Task routing](task-routing.md): assigned contracts and affected source only. Cloud rules are delegation-only.
+- [Task routing](task-routing.md): assigned contracts and affected source only. Cloud rules apply only to delegated workers.
 
 ## Plan before editing
 Assignment = plan. Compare risky/new designs and test unknowns; escalate scope/risk/approval conflicts. Load contracts; `ctx find`, `ctx impact`, `read FILE:A-B ...`.

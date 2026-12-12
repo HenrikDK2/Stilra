@@ -1,8 +1,8 @@
 # Panel
 
-Standalone `panel` owns the rail and drawer. Exclude authentication/credential prompts from dock. Use shared release-to-activate controls, cancel when leaving target, and provide appropriate drag/text cursors.
+Standalone `panel` owns rail/drawer. Exclude auth/credential prompts from dock. Shared release-to-activate controls cancel outside target; use drag/text cursors.
 
-Rail: left, 72 logical px, square corners and reserved width. Adjacent frosted popovers use 8 px gap and 12 px radius; menus are opaque.
+Rail: left, 72 logical px reserved, square corners. Frosted popovers: 8 px gap, 12 px radius; menus opaque.
 
 ```
 panel {
@@ -22,32 +22,32 @@ panel {
 ```
 
 ## Tray and status layout
-- Show active/attention StatusNotifier items, not passive or hidden IDs. Preserve symbolic/full-color artwork, priority order and offline preferences. Support activation, secondary activation, scroll and menus; existing watcher wins. No XEmbed.
-- Drag to reorder; clock context menu manages hidden/overflow IDs even when all hidden. With no tray items and no hidden IDs, right-click on the clock does nothing (no empty popup) and its tooltip omits "Right-click for tray". Save preferences. Single column until more than five items/indicators, then two; keep clock and dashboard anchored.
-- While the default microphone is muted, a persistent crossed-microphone status indicator (danger color, tooltip "Microphone muted · Click to unmute") sits beside the layout label; clicking it unmutes, and it disappears when unmuted. It counts toward the two-column rule.
+- Active/attention StatusNotifier items only (no passive/hidden). Preserve symbolic/full-color art, priority order, offline preferences. Activate/secondary activate, scroll, menus; existing watcher wins. No XEmbed.
+- Drag reorder; clock context menu manages hidden/overflow IDs even if all hidden. No items and no hidden IDs: no right-click popup or "Right-click for tray" tooltip. Persist preferences. One column up to five items/indicators, then two; clock/dashboard stay anchored.
+- Muted default mic: persistent crossed-mic indicator beside layout label (danger color, "Microphone muted · Click to unmute"). Click unmutes; hide when unmuted. Counts toward two columns.
 
 ## Tooltips
-- Rail tooltips use the dashboard popover surface (glass, 12 px radius, border, shadow, 12 px insets, tile-title/caption type), and ease in and out. Only informative ones show: running app title, VPN name, date, readings; a dock app that is not running, or any item with nothing to say, shows none.
+- Rail tooltips: dashboard glass, 12 px radius/insets, border/shadow, tile-title/caption type, ease in/out. Show useful info (running app title, VPN name, date, readings); none for stopped apps/empty info.
 
 ## Configuration and dock
-- Reload shared panel/theme settings in place; invalid values warn. Launch desktop entries independently with activation tokens. Pins and order persist across restarts.
-- Pin/unpin and reorder installed apps, local desktop entries, executables and AppImages via menus or drag. Preserve other config; use insertion preview and reject invalid offers.
-- Prefer toplevel icon, desktop entry, AppImage artwork, then icon theme and letter fallback. Group running windows with matching pin; activate/cycle them or open new windows from menu.
+- Reload panel/theme in place; warn invalid values. Independent desktop entry launches with activation tokens. Persist pins/order.
+- Pin/unpin/reorder installed apps, local desktop entries, executables, AppImages via menus/drag. Preserve other config; preview insertion, reject invalid offers.
+- Icon priority: toplevel, desktop entry, AppImage art, icon theme, letter. Group running windows with pin; activate/cycle or open new via menu.
 
 ## Window previews and launch feedback
-- Hover running tile for 500 ms to show live aspect-fit previews with title, icon and close control. Keep popup open across gap (300 ms dismissal), support scrolling, keyboard selection and Escape. Activation switches workspace/output, restores and raises window.
-- Authorize thumbnail capture only for trusted panel child; no share indicator. Update visible previews on damage.
-- Peek: hovering (or keyboard-selecting) a card whose window is on a shown workspace and partly covered fades every window above it that overlaps it to 8% opacity, then shows it in place on top at full opacity; stacking, focus and geometry stay real. Fades use the `focus` motion (150 ms, ease), retarget from the current level (hover A, B, out never snaps) and cross-fade between cards. Leaving the card or popup, or closing it, restores the frame exactly. Activation raises the window while peeked: the covers keep fading back below it. Fullscreen, minimized, other-workspace windows and windows nothing covers do not peek. Only the trusted panel (`wm_panel_v1.peek`) can peek; it ends when the panel disconnects. Peeked windows leave occlusion culling, hidden-surface suspension and direct scanout while peeked; an ended peek costs no frames.
-- Keep minimized windows in dock; all-minimized indicator is hollow. Launch feedback follows activation/startup IDs with app identity fallback; stop at first map or after 10 s. Temporary tiles disappear on timeout.
-- `panel = off` or `enabled = no` stops companion; edits otherwise retain PID. Show unavailable history for unmanaged notification daemons.
+- Hover running tile 500 ms: live aspect-fit previews, title/icon/close. Stay open across gap (300 ms dismissal), scroll, keyboard select, Escape. Activate switches workspace/output, restores/raises.
+- Only trusted panel child may capture thumbnails; no share indicator. Visible previews update on damage.
+- Peek: hover/keyboard-select a partly covered window on a shown workspace. Fade overlapping windows above it to 8% opacity; draw target in place on top, full opacity. Real stacking/focus/geometry unchanged. Use `focus` motion (150 ms, ease), retarget current opacity, cross-fade cards without snaps. Leaving card/popup or closing restores exact frame. Activate raises target; covers keep fading back below it. No peek for fullscreen/minimized/other-workspace/uncovered windows. Only trusted panel (`wm_panel_v1.peek`) can peek; disconnect ends peek. While peeked, exclude from occlusion culling, hidden-surface suspension and direct scanout. No frames after peek ends.
+- Keep minimized windows; hollow indicator if all minimized. Launch feedback uses activation/startup IDs, else app identity. End at first map or 10 s; remove temporary tiles on timeout.
+- `panel = off` or `enabled = no` stops companion; other edits keep PID. History unavailable for unmanaged notification daemons.
 
 ## Dashboard and system popovers
-- Chevron/Super+S opens Dashboard; individual indicators open anchored service popovers. Same source/Escape dismisses, nested dropdown closes first. Reverse in-progress motion and respect reduced motion.
-- Show Wi-Fi, Ethernet, VPN, Bluetooth, sound, brightness, notifications, battery and media from their service owners. Distinguish active choices, unavailable readings, security, trust and connection status. Keep controls synchronized as devices change.
-- VPN: after login, once NetworkManager reports global connectivity, bring up the VPN the user last switched on unless a VPN is already active (NetworkManager autoconnect or secondaries). A user disconnect forgets it; failures use the secret agent prompt. Re-arm when NetworkManager restarts.
-- Sound exposes device and application controls; its rail icon opens the full Devices/Applications menu directly (no compact slider or collapse chevron), and the wheel over the icon still steps volume; Media exposes transport and focuses identifiable player window on card activation. Long names reveal full text on hover/focus.
-- Dashboard column is 388 logical px wide (glass 416; popovers 384) so typical device names fit beside slider and percent. Output and microphone (default source) sliders sit together at the top, always visible; the microphone icon mutes, hidden without an input.
-- Devices list puts the default output and default input first in their sections; a change slides rows (200 ms, instant under reduced motion, frame-paced, idle once settled). Overflowing lists show a thin scrollbar and edge fades.
-- Wheel over the card scrolls its list. A card slider takes the wheel only when the list does not overflow, or when the pointer has rested on that row 500 ms and no list scroll happened in the last 300 ms; a scroll gesture never turns into a volume change.
-- Dashboard shows battery, CPU and physical RAM percentages, sampled only as needed; unknown readings use a dash. Battery estimates come from UPower.
-- Clock/Super+N opens Calendar with month/day navigation, ISO week option, keyboard focus, Today/Home and Escape/outside dismissal. Preserve day-grid focus across months and return focus to opener. Dashboard closes before Calendar opens.
+- Chevron/Super+S opens Dashboard; indicators open anchored service popovers. Same source/Escape dismisses (nested dropdown first). Reverse current motion; respect reduced motion.
+- Wi-Fi, Ethernet, VPN, Bluetooth, sound, brightness, notifications, battery, media from service owners. Distinguish active choices, unavailable readings, security/trust/connection status. Sync controls on device changes.
+- VPN: on global connectivity after login, reconnect last user-enabled VPN unless already active (NetworkManager autoconnect/secondaries). User disconnect forgets; failure prompts secret agent. Re-arm on NetworkManager restart.
+- Sound: device/app controls; rail icon opens full Devices/Applications menu (no compact slider/collapse chevron), wheel steps volume. Media: transport, activate card to focus identifiable player window. Reveal long names on hover/focus.
+- Dashboard column 388 logical px (glass 416; popovers 384): fit device names, sliders, percent. Always show output/default-source mic sliders together at top; mic icon mutes, hidden without input.
+- Default output/input first in each section. Changes slide rows (200 ms, reduced motion instant, frame-paced, no idle frames). Overflow: thin scrollbar/edge fades.
+- Card wheel scrolls list. Slider takes wheel only if no overflow, or pointer rests on row 500 ms and no list scroll in last 300 ms. Never turn a scroll gesture into volume change.
+- Dashboard: battery/CPU/physical RAM %, sample on demand; dash if unknown. Battery estimates from UPower.
+- Clock/Super+N opens Calendar (close Dashboard first): month/day navigation, optional ISO weeks, keyboard focus, Today/Home, Escape/outside dismiss. Keep day-grid focus across months; restore opener focus.

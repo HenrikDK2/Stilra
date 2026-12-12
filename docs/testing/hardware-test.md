@@ -1,29 +1,29 @@
 # Single-output KMS acceptance
 
 ## First login (owner only)
-Keep Plasma and a separate VT/SSH available. Enable [Stilra on NixOS](../nix/nix.md#nixos); record `loginctl session-status`. Start from display manager or local logind seat; verify display, input, app launch, logout and return to existing desktop.
+Keep Plasma + separate VT/SSH. Enable [Stilra on NixOS](../nix/nix.md#nixos); record `loginctl session-status`. Start from display manager/local logind seat; verify display/input/app launch/logout/return to existing desktop.
 
 ## Run on the text VT
-`nix develop -c scripts/dev/tty-check` accepts wm options and reports trace directory. Inspect `--dry-run` before live KMS tests.
+`nix develop -c scripts/dev/tty-check`: wm options, reports trace dir. Inspect `--dry-run` before live KMS.
 
 ## Polkit authentication (owner only)
-Run prompting `pkexec true`; check details, correct credentials, wrong-then-correct, cancel and exhausted attempts. Failed/cancelled challenges must not authorize.
+Prompt with `pkexec true`: check details, correct/wrong-then-correct credentials, cancel, exhausted attempts. Failed/cancelled never authorize.
 
 ## Recovery
-From another VT/SSH, `loginctl terminate-session ID`; choose Plasma. Collect `stilra report` (zip in HOME) and record seat, display manager, connector and mode.
+Other VT/SSH: `loginctl terminate-session ID`, choose Plasma. `stilra report` (zip in HOME); record seat/DM/connector/mode.
 
 ## VRR, timing, input and session
-- Compare VRR off/on/auto plans and live game fullscreen behavior; verify cadence/refresh, no idle frames and safe fallback.
+- VRR off/on/auto: compare plans/live fullscreen game, cadence/refresh, no idle frames, safe fallback.
 - Check `flow-client 75 presentation kms`, frame/present IDs and kernel timestamps against mode interval. Verify callback-only presentation and repaint deadlines.
-- Hotplug input while modifiers/buttons held; ensure state clears and replug works. Switch VT under load; verify pause/resume, no frames while away, restored input/color/cursor.
+- Hotplug input with modifiers/buttons held: state clears, replug works. VT switch under load: pause/resume, no frames away, input/color/cursor restored.
 - Inject Vulkan loss (test-switches build: `cargo flow-build`) with `WM_TEST_DEVICE_LOST=submit:<private trigger path>` and `--gpu-retry 1:5`; verify one loss, repaint on lavapipe and successful recovery where possible.
 
 ## HDR scanout (unverified on hardware)
-Inspect `--dry-run --hdr on` properties, XR30/PQ and restore values. Live verify calibration, HDR/VRR and SDR fallback on refusal; restore connector state on VT/exit.
+`--dry-run --hdr on`: inspect properties, XR30/PQ, restore values. Live calibration, HDR/VRR, SDR fallback on refusal, restore connector state on VT/exit.
 
 ## Direct scanout (unverified on hardware)
 - `--scanout auto`: inspect planes/modifiers, then fullscreen game or `mpv --vo=gpu-next --fs`; confirm actual client framebuffer in DRM debugfs.
-- Exercise cursor, popup, VT, modifier refusal and return to composition; no tearing, stale/black frames or fence stalls.
+- Cursor, popup, VT, modifier refusal, return to composition: no tearing/stale/black frames/fence stalls.
 - `WM_BENCH_BUFFER=udmabuf WM_BENCH_CONTENT=video wm-bench surface commits fullscreen`: expect `kms primary=client`, latch per commit, no unnecessary import. Verify tiled primary/overlay acquire fences and lazy import only on composition; closing skips import.
 
 ## SHM GPU copy (unverified on hardware)

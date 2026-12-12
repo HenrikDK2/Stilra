@@ -1,5 +1,5 @@
 # Overview
-Add `stilra` flake input; optionally set `inputs.stilra.inputs.nixpkgs.follows = "nixpkgs"`. Modules use consumer `pkgs`; allow Stilra's [noncommercially licensed](../../LICENSE.md) packages in its unfree policy (NixOS when `useGlobalPkgs`). Use `inputs.stilra.overlays.default` and `pkgs.stilraPackages` outside modules.
+Add `stilra` flake input; optional `inputs.stilra.inputs.nixpkgs.follows = "nixpkgs"`. Modules use consumer `pkgs`; allow [noncommercially licensed](../../LICENSE.md) Stilra packages in unfree policy (NixOS if `useGlobalPkgs`). Outside modules use `inputs.stilra.overlays.default`, `pkgs.stilraPackages`.
 
 ```nix
 { lib, ... }:
@@ -11,10 +11,10 @@ Add `stilra` flake input; optionally set `inputs.stilra.inputs.nixpkgs.follows =
 ```
 
 # Cursor theme
-Bundled `sunity-cursors` is GPL-3.0; retain license/notices and source availability. [Pinned upstream](https://github.com/alvatip/Sunity-cursors/tree/919a16a3aab85102f530e991db8cfeec2963cf98). Default `Sunity-cursors`, 24 px; set `programs.stilra.cursor.theme`/`size` or `XCURSOR_THEME`/`XCURSOR_SIZE` outside modules. Nonempty `XCURSOR_PATH` overrides search path.
+Bundled `sunity-cursors`: GPL-3.0, retain license/notices/source availability. [Pinned upstream](https://github.com/alvatip/Sunity-cursors/tree/919a16a3aab85102f530e991db8cfeec2963cf98). Default `Sunity-cursors`, 24 px; `programs.stilra.cursor.theme`/`size`; outside modules `XCURSOR_THEME`/`XCURSOR_SIZE`. Nonempty `XCURSOR_PATH` overrides search path.
 
 # Home Manager
-Import `inputs.stilra.homeManagerModules.stilra`. Move aside unmanaged `$XDG_CONFIG_HOME/stilra/config` before first switch. Module validates and links config; later switches reload it. Edit managed settings in Nix.
+Import `inputs.stilra.homeManagerModules.stilra`. Move unmanaged `$XDG_CONFIG_HOME/stilra/config` aside before first switch. Module validates/links config, later switches reload. Edit managed settings in Nix.
 
 ```nix
 { pkgs, ... }:

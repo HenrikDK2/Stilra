@@ -12,11 +12,13 @@ Hooks deliver role and active task. Start with assigned contracts/gates; fetch m
 | Behavior | matching spec ID | journey, related contracts |
 | Bug/security | coding.issue-review, affected spec | trace, journeys |
 | Config | config.sources, coding.preferences | Nix, restart |
-| UI | design.principles, affected spec | app.widgets, design.evidence |
+| UI | design.core + affected groups, spec | app.widgets, design.evidence |
 | New module | architecture.ownership | coding.style, ctx |
 | Performance | performance.workflow, affected spec | performance.*, backend.renderer, trace |
 | Hardware/guest | [Hardware](../testing/hardware-test.md) | owner-only live |
 | Docs | [Maintenance](docs-maintenance.md) | affected canonical sections |
+
+UI: `design.core` defines which additional groups are required. If unsure, use full `design.principles`. Same scope for implementation/review.
 
 ## Context budget
 Start ~800 estimated code tokens + full required contracts; expand to 2000+ if needed. Batch ranges, keep raw logs local. Avoid rereads; resolve stale routing against code/contracts. [Measurement](token-usage.md).
