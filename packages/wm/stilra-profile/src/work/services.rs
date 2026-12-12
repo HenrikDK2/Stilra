@@ -1,6 +1,27 @@
 use super::{Costs, Value};
 
 impl Costs {
+    pub(super) fn startup(&mut self, event: &Value, phase: i64) {
+        let now = crate::trace::stamp(event);
+        let path = match phase {
+            1 => {
+                self.socket_ns = Some(now);
+                return;
+            }
+            2 => "socket to companion requests",
+            3 => "socket to renderer",
+            4 => "socket to initial frame",
+            5 => "socket to session announcement",
+            6 => "socket to autostart configuration",
+            _ => return,
+        };
+        if let Some(start) = self.socket_ns
+            && now >= start
+        {
+            self.add(event, "startup", path, "ns", now - start);
+        }
+    }
+
     pub(super) fn service(&mut self, name: &str, event: &Value) {
         let args = &event["args"];
         let code = args["arg0"].i();

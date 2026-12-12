@@ -7,7 +7,10 @@ use crate::{obj, trace};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
-pub struct Costs(BTreeMap<&'static str, BTreeMap<(String, &'static str), Totals>>);
+pub struct Costs {
+    groups: BTreeMap<&'static str, BTreeMap<(String, &'static str), Totals>>,
+    socket_ns: Option<i64>,
+}
 
 #[derive(Default)]
 struct Totals {
@@ -27,7 +30,7 @@ impl Costs {
         amount: i64,
     ) {
         let totals = self
-            .0
+            .groups
             .entry(group)
             .or_default()
             .entry((path.into(), unit))
@@ -48,6 +51,7 @@ impl Costs {
         let args = &event["args"];
         let arg = |key: &str| args[key].i();
         match name {
+            "wm-startup" if event["ts"].truthy() => self.startup(event, arg("arg0")),
             "shm-rows" => self.rows(event),
             "scale-path" => self.scaling(event),
             "surface-scene" if arg("arg3") > 0 => {
@@ -92,7 +96,7 @@ impl Costs {
 
     pub fn summary(self) -> Value {
         let mut data = Dict::new();
-        for (group, paths) in self.0 {
+        for (group, paths) in self.groups {
             let mut rows: Vec<_> = paths.into_iter().map(|((path, unit), totals)| obj! {
                 "path" => path, "unit" => unit, "count" => totals.count,
                 "total" => (group != "storage").then_some(totals.total), "peak" => totals.peak, "peak_at_ns" => totals.peak_ns
@@ -151,6 +155,7 @@ pub fn markdown(data: &Value) -> Vec<String> {
         "Retained observations only. Missing paths are unobserved. Areas count repeated draws. Wall time includes waits. See work_costs in report.json for all paths and peak timestamps.".into(),
     ];
     for group in [
+        "startup",
         "visibility",
         "scene",
         "HDR",
@@ -249,4 +254,21 @@ fn ignored_panel_traffic_is_not_a_wakeup_saving() {
     assert_eq!(report["notifications"].items().len(), 2);
     assert_eq!(report["notifications"].items()[0]["total"].i(), 2);
     assert!(report["panel"].is_null());
+}
+
+#[test]
+fn startup_requires_socket_observation_and_monotonic_order() {
+    let mut costs = Costs::default();
+    for (phase, time) in [(3, 1), (1, 4), (2, 3), (3, 9)] {
+        costs.observe(
+            true,
+            "wm-startup",
+            &obj! {"ts" => time, "args" => obj! {"arg0" => phase}},
+        );
+    }
+    let report = costs.summary();
+    let rows = report["startup"].items();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["path"].s(), "socket to renderer");
+    assert_eq!(rows[0]["total"].i(), 5_000);
 }

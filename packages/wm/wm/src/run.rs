@@ -73,6 +73,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     let (socket, name) = socket::open(name, &runtime, restricted)?;
     let name = name.as_str();
     profile::Control::startup(restricted);
+    stilra_trace::profile::instant!("wm-startup", [1, 0, 0, 0]);
     diagnostics::session(name, &backend);
     let mut d = Display::new()?;
     let mut handle = d.handle();
@@ -124,8 +125,10 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     s.start_outputs(&handle, refresh_mhz, outputs, &config, &backend);
     // Companions load fonts and config while the renderer opens; the socket queues them.
     config::startup::Companions::start(&mut config, &mut s, term, launch, config_path.as_deref());
+    stilra_trace::profile::instant!("wm-startup", [2, 0, 0, 0]);
     let canvas = (s.w, s.h);
     crate::gpu::lost::open_into(renderer, &mut s, gpu_retry, &backend, canvas, scale)?;
+    stilra_trace::profile::instant!("wm-startup", [3, 0, 0, 0]);
     s.pixel_pool = args::pixel_pool(render_threads)?;
     let fake_clock = kms_options.fake_clock(refresh);
     s.fake_kms_clock = fake_clock.is_some();
@@ -159,6 +162,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     let mut kms = backend::kms::devices::start(plan, devices.as_ref(), &poll, watchdog.as_ref())?;
 
     backend::initial_frame(&mut s, kms.as_mut(), &mut headless, &poll)?;
+    stilra_trace::profile::instant!("wm-startup", [4, 0, 0, 0]);
     // Captures that waited for the initial frame were answered with it.
     s.flush_client_events(&mut d)?;
     diagnostics::phase("initial-frame");
@@ -170,9 +174,11 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         &s.programs.signals,
     )?;
     let mut latency = session::ready(name, xserver.as_ref())?;
+    stilra_trace::profile::instant!("wm-startup", [5, 0, 0, 0]);
     let measure_compose = stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some();
 
     starts.configure(&s)?;
+    stilra_trace::profile::instant!("wm-startup", [6, 0, 0, 0]);
 
     while !s.exit {
         latency.tick();
