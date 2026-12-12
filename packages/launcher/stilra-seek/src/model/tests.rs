@@ -197,3 +197,30 @@ fn click_on_pending_results_does_not_queue_an_open() {
     assert!(seek.intent == Intent::Editing);
     assert!(seek.action.is_none());
 }
+
+#[test]
+fn enter_copies_decimal_remainders_without_losing_nearby_values() {
+    let search = Search::start(8).unwrap();
+    let worker = Worker::start(32).unwrap();
+    for (query, expected) in [
+        ("0.3 % 0.1", "0"),
+        ("1 % 0.2", "0"),
+        ("0.30000000000000001 % 0.1", "1e-17"),
+        ("−(5.75) % -2.50", "-0.75"),
+        ("9007199254740993 % 2", "1"),
+        ("1 + 0.7 % 0.2 * 4", "1.4"),
+        ("(3 + 2) % 2^2", "1"),
+        ("3 % 10000000000000000000000000000000000000000", "3"),
+    ] {
+        let mut seek = Seek::new(&search, &worker);
+        seek.query.replace(query);
+        key(&mut seek, RETURN, KeyMods::default());
+        assert!(
+            matches!(seek.action, Some(Action::Copy(answer)) if answer == expected),
+            "{query} should copy {expected}"
+        );
+    }
+    for query in ["3 % 0.0", "3 / 0.0"] {
+        assert_eq!(calculate(query), None);
+    }
+}

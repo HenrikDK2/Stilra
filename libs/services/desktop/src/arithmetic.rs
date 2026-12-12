@@ -21,7 +21,7 @@ pub fn calculate(query: &str) -> Option<String> {
         operation: false,
     };
 
-    let value = parser.expression(0)?;
+    let value = parser.expression(0)?.value;
 
     if parser.peek().is_some() || (!explicit && !parser.operation) {
         return None;
@@ -45,7 +45,35 @@ struct Parser<'a> {
     operation: bool,
 }
 
-impl Parser<'_> {
+struct Number<'a> {
+    value: f64,
+    /// Original unsigned digits, retained through signs and parentheses.
+    literal: Option<&'a str>,
+}
+
+impl Number<'_> {
+    /// Binary rounding can make even 0.3 % 0.1 return almost 0.1. For
+    /// literals that fit a common integer scale, divide before rounding.
+    fn decimal_remainder(&self, divisor: &Self) -> Option<f64> {
+        fn parts(raw: &str) -> (&str, &str) {
+            let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+            (whole, fraction.trim_end_matches('0'))
+        }
+
+        let left = parts(self.literal?);
+        let right = parts(divisor.literal?);
+        let scale = left.1.len().max(right.1.len());
+        let units = |(whole, fraction): (&str, &str)| {
+            format!("{whole}{fraction:0<scale$}").parse::<u128>().ok()
+        };
+        let remainder = units(left)?.checked_rem(units(right)?)?;
+        let value = format!("{remainder}e-{scale}").parse::<f64>().ok()?;
+
+        Some(value.copysign(self.value))
+    }
+}
+
+impl<'a> Parser<'a> {
     fn peek(&mut self) -> Option<char> {
         self.rest = self.rest.trim_start();
         self.rest.chars().next()
@@ -55,8 +83,8 @@ impl Parser<'_> {
         self.rest = &self.rest[symbol.len_utf8()..];
     }
 
-    fn expression(&mut self, minimum: u8) -> Option<f64> {
-        let mut value = self.operand()?;
+    fn expression(&mut self, minimum: u8) -> Option<Number<'a>> {
+        let mut result = self.operand()?;
 
         while let Some(symbol) = self.peek() {
             let (left, right) = match symbol {
@@ -72,13 +100,16 @@ impl Parser<'_> {
 
             self.operation = true;
             self.take(symbol);
-            let operand = self.expression(right)?;
-            value = match symbol {
+            let other = self.expression(right)?;
+            let (value, operand) = (result.value, other.value);
+            let value = match symbol {
                 '+' => value + operand,
                 '-' | '−' => value - operand,
                 '*' | '×' => value * operand,
                 '/' | '÷' => value / operand,
-                '%' => value % operand,
+                '%' => result
+                    .decimal_remainder(&other)
+                    .unwrap_or_else(|| value % operand),
                 '^' => value.powf(operand),
                 _ => unreachable!(),
             };
@@ -86,12 +117,16 @@ impl Parser<'_> {
             if !value.is_finite() {
                 return None;
             }
+            result = Number {
+                value,
+                literal: None,
+            };
         }
 
-        Some(value)
+        Some(result)
     }
 
-    fn operand(&mut self) -> Option<f64> {
+    fn operand(&mut self) -> Option<Number<'a>> {
         let symbol = self.peek()?;
 
         match symbol {
@@ -109,14 +144,17 @@ impl Parser<'_> {
             }
             '+' | '-' | '−' => {
                 self.take(symbol);
-                let value = self.expression(5)?;
-                Some(if symbol == '+' { value } else { -value })
+                let mut number = self.expression(5)?;
+                if symbol != '+' {
+                    number.value = -number.value;
+                }
+                Some(number)
             }
             _ => self.number(),
         }
     }
 
-    fn number(&mut self) -> Option<f64> {
+    fn number(&mut self) -> Option<Number<'a>> {
         let length = self
             .rest
             .bytes()
@@ -126,7 +164,10 @@ impl Parser<'_> {
         self.rest = rest;
         let value: f64 = number.parse().ok()?;
 
-        value.is_finite().then_some(value)
+        value.is_finite().then_some(Number {
+            value,
+            literal: Some(number),
+        })
     }
 }
 
