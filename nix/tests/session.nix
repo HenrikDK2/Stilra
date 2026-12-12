@@ -45,7 +45,7 @@ let
   };
   authorize = pkgs.writeShellScriptBin "journey-authorize" ''
     status=0
-    pkexec ${pkgs.coreutils}/bin/touch /run/journey-authorized || status=$?
+    /run/wrappers/bin/pkexec ${pkgs.coreutils}/bin/touch /run/journey-authorized || status=$?
     echo "$status" | ${pkgs.systemd}/bin/systemd-cat --identifier=journey-pkexec
   '';
   vpnSecret = pkgs.writeShellScript "journey-vpn-keyring" ''
@@ -85,14 +85,6 @@ in pkgs.testers.nixosTest {
     };
     environment.systemPackages = [ pkgs.foot pkgs.papirus-icon-theme authorize ];
     fonts.packages = [ pkgs.noto-fonts ];
-    security.polkit = { enable = true; enablePkexecWrapper = true; };
-    # The agent starts the distribution helper directly instead of using its socket unit.
-    security.wrappers.polkit-agent-helper-1 = {
-      source = "${pkgs.lib.getLib pkgs.polkit}/lib/polkit-1/polkit-agent-helper-1";
-      owner = "root";
-      group = "root";
-      setuid = true;
-    };
     programs.stilra.settings.terminal = "foot";
     programs.fish.enable = true;
     programs.stilra.installDefaults = true;
@@ -317,6 +309,8 @@ in pkgs.testers.nixosTest {
             machine.succeed(manager + " is-active --quiet " + foot_scope)
         with subtest("cancel and authenticate pkexec"):
             guard.begin("cancel and authenticate pkexec", kms_rules)
+            machine.succeed("test -u /run/wrappers/bin/pkexec")
+            machine.succeed("test -u /run/wrappers/bin/polkit-agent-helper-1")
             after = after_now()
             machine.send_key("meta_l-ret")
             event(r'app_id=Some\("foot"\).*msg=first map', after)
