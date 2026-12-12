@@ -1,5 +1,5 @@
 use super::{
-    Client, INPUTS, REPLY,
+    Client, INPUTS, REPLY, SERVER,
     command::{DeviceChange, SET_SOURCE_MUTE},
     snapshot,
     wire::Fields,
@@ -15,6 +15,8 @@ pub(super) struct Confirmation {
 
 enum Phase {
     Write(u32),
+    WriteAndRefresh(u32),
+    DefaultSource(u32),
     Read(u32),
 }
 
@@ -33,10 +35,34 @@ impl Client {
             .snapshot
             .default_source()
             .ok_or(io::ErrorKind::NotFound)?;
-        let index = source.index;
-        let (_, args) = self.device_request(Some(index), DeviceChange::Mute(!source.muted))?;
+        self.write_source_mute(source.index, !source.muted, false)
+    }
+
+    /// Set a source and read back both the default device and its state.
+    /// A newer explicit request supersedes the older confirmation.
+    pub fn confirm_source_mute(&mut self, index: u32, mute: bool) -> io::Result<()> {
+        if !self.snapshot.available {
+            return Err(io::ErrorKind::NotConnected.into());
+        }
+
+        self.write_source_mute(index, mute, true)
+    }
+
+    fn write_source_mute(
+        &mut self,
+        index: u32,
+        mute: bool,
+        refresh_default: bool,
+    ) -> io::Result<()> {
+        let (_, args) = self.device_request(Some(index), DeviceChange::Mute(mute))?;
         let tag = self.wire.send(SET_SOURCE_MUTE, &args)?;
-        self.source_mute.pending = Some((tag, Phase::Write(index)));
+        let phase = if refresh_default {
+            Phase::WriteAndRefresh(index)
+        } else {
+            Phase::Write(index)
+        };
+        self.source_mute.pending = Some((tag, phase));
+        self.source_mute.result = None;
 
         Ok(())
     }
@@ -66,10 +92,23 @@ impl Client {
         }
 
         Some(match phase {
-            Phase::Write(index) => self.wire.send(INPUTS, &[]).map(|tag| {
-                self.source_mute.pending = Some((tag, Phase::Read(index)));
+            Phase::WriteAndRefresh(index) => self.wire.send(SERVER, &[]).map(|tag| {
+                self.source_mute.pending = Some((tag, Phase::DefaultSource(index)));
                 false
             }),
+            Phase::DefaultSource(index) | Phase::Write(index) => {
+                // A panel cue also depends on which source is still the default.
+                // Finish that query before accepting a device readback.
+                let refreshed = matches!(phase, Phase::DefaultSource(_));
+                if refreshed && let Err(error) = self.handle_reply(SERVER, fields) {
+                    return Some(Err(error));
+                }
+
+                self.wire.send(INPUTS, &[]).map(|tag| {
+                    self.source_mute.pending = Some((tag, Phase::Read(index)));
+                    refreshed
+                })
+            }
             Phase::Read(index) => snapshot::devices(fields, true).map(|inputs| {
                 let result = inputs
                     .iter()

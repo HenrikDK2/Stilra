@@ -125,4 +125,87 @@ fn panel_sound() {
     });
 }
 
-stilra_journey::catalog!(PANEL_SOUND);
+const PANEL_MIC: Meta = Meta {
+    name: "panel_microphone_cue",
+    risk: "the dashboard microphone goes silent on successful toggles or plays a cue when \
+           Pulse keeps the previous state",
+    doc: "docs/behavior/behavior-surfaces.md#osd",
+    paths: &[
+        "packages/panel/panel",
+        "packages/panel/panel-media",
+        "libs/services/pulse",
+    ],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "",
+};
+
+#[test]
+fn panel_microphone_cue() {
+    let options = Options {
+        config: panel_control(),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&PANEL_MIC, options, |journey: &mut Journey| {
+        use stilra_journey::panel::{write, xdg};
+        let fake = Pulse::start(
+            &pulse_socket(),
+            PulseConfig {
+                mic: Mic::Live,
+                dashboard: true,
+                ..PulseConfig::default()
+            },
+            false,
+        )
+        .expect("start the Pulse fake");
+        let mut events = Events::forward(move || fake.next_event());
+        let home = journey.home();
+        let log = home.join("cues");
+        let sounds = xdg("XDG_DATA_HOME").join("sounds/freedesktop/stereo");
+        for name in ["device-added.wav", "device-removed.wav"] {
+            write(&sounds, name, "fixture");
+        }
+        stilra_journey::lockgreet::executable(
+            &home.join("pw-play"),
+            "#!/bin/sh\nprintf '%s\\n' \"${1##*/}\" >> \"$HOME/cues\"\n",
+        );
+        journey.launch_env(
+            env!("CARGO_BIN_EXE_panel"),
+            &[],
+            &[("PATH", home.to_str().unwrap())],
+        );
+        journey.until("the panel", |j| j.layer("panel").is_some());
+        journey.until_frame("speaker", |f| {
+            f.pixels([24, 676, 24, 24]).any(|(_, _, p)| p[0] > 150)
+        });
+        click(journey, (36, 716), BUTTON_LEFT);
+        journey.until_frame("dashboard microphone", |f| f.rgb(170, 658)[0] > 180);
+        assert!(!log.exists(), "no startup cue");
+
+        let mut expected = String::new();
+        // On the fifth write the fake acknowledges the command but stays unmuted.
+        for (i, muted) in [true, false, true, false, false, true]
+            .into_iter()
+            .enumerate()
+        {
+            click(journey, (114, 658), BUTTON_LEFT);
+            events.until(journey, "microphone toggle", |e| {
+                *e == Event::SourceMuted(muted)
+            });
+            if i != 4 {
+                expected.push_str(if muted {
+                    "device-removed.wav\n"
+                } else {
+                    "device-added.wav\n"
+                });
+                journey.until("confirmed microphone cue", |_| {
+                    std::fs::read_to_string(&log).is_ok_and(|text| text == expected)
+                });
+            }
+        }
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), expected);
+    });
+}
+
+stilra_journey::catalog!(PANEL_SOUND, PANEL_MIC);

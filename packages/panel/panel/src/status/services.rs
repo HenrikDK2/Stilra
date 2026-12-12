@@ -188,14 +188,13 @@ impl Services {
                     LevelTarget::Output => AudioCommand::Volume(volume),
                 })?
             }
-            Command::CardMute(target, mute) => {
-                self.media.audio_command(match target {
-                    LevelTarget::Stream(index) => AudioCommand::StreamMute { index, mute },
-                    LevelTarget::Input(index) => AudioCommand::SourceMute { index, mute },
-                    LevelTarget::Output => AudioCommand::Mute(mute),
-                })?;
-                self.play_mic_cue(target, mute);
-            }
+            Command::CardMute(target, mute) => match target {
+                LevelTarget::Stream(index) => self
+                    .media
+                    .audio_command(AudioCommand::StreamMute { index, mute })?,
+                LevelTarget::Input(index) => self.media.mute_source(index, mute, self.mic_cue)?,
+                LevelTarget::Output => self.media.audio_command(AudioCommand::Mute(mute))?,
+            },
             _ => {}
         }
 
@@ -273,7 +272,16 @@ impl Services {
             .find(|source| (source.key << 2) | MEDIA == token)
             .map(|source| source.fd.as_raw_fd());
 
-        Ok(fd.is_some_and(|fd| !self.media.dispatch(fd).is_empty()))
+        Ok(fd.is_some_and(|fd| {
+            let changes = self.media.dispatch(fd);
+            for change in &changes {
+                if let panel_media::Change::MicrophoneMute(muted) = change {
+                    self.play_mic_cue(*muted);
+                }
+            }
+
+            !changes.is_empty()
+        }))
     }
 }
 
