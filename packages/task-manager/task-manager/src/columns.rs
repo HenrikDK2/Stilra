@@ -8,7 +8,7 @@ use stilra_app::{
 };
 
 type Widths = [i32; 8];
-const MINIMUM: Widths = [112, 68, 84, 64, 86, 82, 0, 94];
+const MINIMUM: Widths = [112, 68, 100, 64, 86, 88, 0, 100];
 
 #[derive(Default)]
 pub(crate) struct Columns {
@@ -30,13 +30,12 @@ impl Layout {
         self.columns.map(|area| area.width)
     }
 
-    // Left-aligned headings have space before them. Numeric columns have
-    // space after the preceding value. Index by the column on the right.
+    // Every divider precedes the label and values of the column on its right.
     pub fn dividers(&self) -> [Option<i32>; 8] {
         let pad = if self.bounds.width >= 960 { 12 } else { 6 };
         std::array::from_fn(|i| {
             let column = self.columns[i];
-            (i != 0 && !column.is_empty()).then_some(column.x + if i < 3 { -pad } else { pad })
+            (i != 0 && !column.is_empty()).then_some(column.x - pad)
         })
     }
 

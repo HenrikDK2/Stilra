@@ -41,3 +41,35 @@ fn resized_header_focus_covers_dividers_without_touching_label_or_sort_arrow() {
         }
     }
 }
+
+#[test]
+fn every_heading_starts_at_its_data_column_after_resizing() {
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let theme = Theme::default();
+    let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+    let mut app = App::new(crate::DEFAULT_SIZE);
+    app.size_column(0, -100);
+    for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
+        let area = app.layout.header.scaled(scale);
+        let mut pixels = vec![0; (area.width * area.height) as usize];
+        widgets.draw(&mut pixels, app.layout.header, scale, |brush| {
+            headers(brush, &app, &app.layout)
+        });
+        for (i, column) in app.layout.columns.into_iter().enumerate() {
+            if column.is_empty() {
+                continue;
+            }
+            let edge = scale.physical(column.x);
+            let strip = edge as usize..(edge + scale.physical(6)) as usize;
+            let ink = pixels
+                .chunks_exact(area.width as usize)
+                .any(|line| line[strip.clone()].iter().any(|pixel| *pixel != line[0]));
+            assert!(
+                ink,
+                "{} at {scale:?} is missing from its leading edge",
+                HEADINGS[i]
+            );
+        }
+    }
+}

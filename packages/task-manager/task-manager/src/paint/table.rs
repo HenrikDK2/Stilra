@@ -69,7 +69,6 @@ fn headers(brush: &mut Brush, app: &App, layout: &Layout) {
         }
         let button = Button::flat_tile(button_area).radius(4);
         button.paint(brush, status);
-        let numeric = index >= 3;
         let sorted = app.sort == index;
         let ink = if sorted {
             theme.accent_text
@@ -81,11 +80,7 @@ fn headers(brush: &mut Brush, app: &App, layout: &Layout) {
         let title = HEADINGS[index];
         if sorted {
             let width = brush.text.measure(title, SMALL);
-            let x = if numeric {
-                column.right() - width - 18
-            } else {
-                column.x + width + 4
-            };
+            let x = column.x + width + 4;
             let arrow = if app.descending {
                 IconKind::ChevronDown
             } else {
@@ -99,11 +94,7 @@ fn headers(brush: &mut Brush, app: &App, layout: &Layout) {
                 ink,
             );
         }
-        if numeric {
-            brush.label_right(title, SMALL, column, ink);
-        } else {
-            brush.label_left(title, SMALL, column, ink);
-        }
+        brush.label_left(title, SMALL, column, ink);
     }
     let active = match (app.pressed, app.hover) {
         (Hit::Divider(i), _) | (_, Hit::Divider(i)) => Some(i),
@@ -209,7 +200,7 @@ fn status(brush: &mut Brush, process: &Process, cell: Rect, style: Style) {
         "Zombie" | "Dead" => Badge::dot(brush.painter, dot, theme.danger),
         _ => brush.frame(dot, 4, Rgba::TRANSPARENT, Some(theme.text2)),
     }
-    brush.label_left(process.status, style, inset(cell, 15, 0), theme.text2);
+    brush.label_left(process.status, style, inset(cell, 15, 8), theme.text2);
 }
 
 fn values(brush: &mut Brush, process: &Process, cells: [Rect; 8], width: i32) {
@@ -220,8 +211,8 @@ fn values(brush: &mut Brush, process: &Process, cells: [Rect; 8], width: i32) {
     }
     status(brush, process, cells[2], style);
     let cpu = cells[3];
-    brush.label_right(&percent(process.cpu), style, cpu, theme.text1);
-    brush.label_right(&memory(process.memory), style, cells[4], theme.text1);
+    brush.label_left(&percent(process.cpu), style, cpu, theme.text1);
+    brush.label_left(&memory(process.memory), style, cells[4], theme.text1);
     for (cell, value) in [(cells[5], process.disk), (cells[6], process.network)] {
         if !cell.is_empty() {
             let ink = if value.unwrap_or_default() > 0. {
@@ -229,7 +220,7 @@ fn values(brush: &mut Brush, process: &Process, cells: [Rect; 8], width: i32) {
             } else {
                 theme.text3
             };
-            brush.label_right(&rate(value), style, cell, ink);
+            brush.label_left(&rate(value), style, cell, ink);
         }
     }
     if !cells[7].is_empty() {
@@ -239,7 +230,7 @@ fn values(brush: &mut Brush, process: &Process, cells: [Rect; 8], width: i32) {
         } else {
             theme.text2
         };
-        brush.label_right(LEVELS[priority], style, cells[7], ink);
+        brush.label_left(LEVELS[priority], style, cells[7], ink);
     }
 }
 
