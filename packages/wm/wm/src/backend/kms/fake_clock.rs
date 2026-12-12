@@ -160,7 +160,9 @@ impl Clock {
         let flip = enabled != self.enabled
             || !state.dirty.is_empty()
             || self.cursor_generation != state.cursor.generation()
-            || self.cursor != Some(state.kms_cursor_rect((0, 0)));
+            || self.cursor.is_none()
+            || (self.cursor != Some(state.kms_cursor_rect((0, 0)))
+                && state.cursor_motion_needs_frame());
 
         if self.callback_at.is_some()
             && (state.dirty.is_empty() || enabled != self.enabled || super::pacing::may_tear(state))

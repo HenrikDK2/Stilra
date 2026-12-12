@@ -306,3 +306,33 @@ fn plane_buffer(
 
     Ok(((fb, dumb.into_mapping()?), pitch as usize))
 }
+
+impl crate::State {
+    /// A null client cursor is one transparent pixel. Its position alone
+    /// does not change the output, but capture can still need that position.
+    pub(super) fn cursor_motion_needs_frame(&self) -> bool {
+        !self
+            .cursor
+            .source
+            .as_ref()
+            .is_some_and(|source| source.surface.is_none())
+            || self.cursor.image().pixels.as_slice() != [0]
+            || self.capture.active()
+            || self.profile_capture.software_cursor()
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn only_an_explicitly_hidden_pointer_can_move_without_a_frame() {
+    let (_display, mut state, _client) = super::cursor_state();
+    let surface = state.cursor.source.clone();
+    assert!(state.cursor_motion_needs_frame());
+    state.cursor.source.as_mut().unwrap().surface = None;
+    let generation = state.cursor.generation();
+    state.apply_client_cursor();
+    assert_ne!(state.cursor.generation(), generation);
+    assert!(!state.cursor_motion_needs_frame());
+    state.cursor.source = surface;
+    assert!(state.cursor_motion_needs_frame());
+}

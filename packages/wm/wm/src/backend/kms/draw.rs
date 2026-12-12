@@ -95,7 +95,7 @@ impl Session<'_> {
 
         if (self.cursor.x, self.cursor.y) != position {
             (self.cursor.x, self.cursor.y) = position;
-            self.cursor_moved = true;
+            self.cursor_moved |= s.cursor_motion_needs_frame();
         }
 
         self.note_cursor_image(&s.cursor);
