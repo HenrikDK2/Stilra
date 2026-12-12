@@ -43,8 +43,20 @@ struct Input {
 
 impl<'a> Surfaces<'a> {
     pub(super) fn new(snapshot: &'a Snapshot, app_ids: &'a BTreeMap<u64, String>) -> Self {
+        Self::from_samples(
+            snapshot.samples(),
+            snapshot.dropped() == 0 && snapshot.overwritten() == 0,
+            app_ids,
+        )
+    }
+
+    fn from_samples(
+        samples: &'a [Sample],
+        complete: bool,
+        app_ids: &'a BTreeMap<u64, String>,
+    ) -> Self {
         let mut frames = HashMap::<_, Vec<_>>::new();
-        let mut commits = HashSet::new();
+        let mut commits = HashMap::new();
         let mut applied = HashMap::new();
 
         let mut inputs = HashMap::<_, Vec<_>>::new();
@@ -56,23 +68,31 @@ impl<'a> Surfaces<'a> {
         let mut first_presents = HashMap::new();
         let mut owners = HashMap::new();
         let mut xwayland = HashMap::new();
-        let presents: HashMap<_, _> = snapshot
-            .samples()
+        let presents: HashMap<_, _> = samples
             .iter()
             .filter(|sample| sample.name == "page-flip")
             .map(|sample| (sample.args[0], sample.args[1]))
             .collect();
 
-        for sample in snapshot.samples() {
+        for sample in samples {
             match sample.name {
-                "key-dispatch" | "pointer-button-dispatch" | "pointer-dispatch"
-                    if sample.args[3] != 0 && sample.args[3] <= sample.timestamp_ns =>
-                {
-                    kernel_input.insert(sample.timestamp_ns, sample.args[3]);
+                "key-dispatch" | "pointer-button-dispatch" | "pointer-dispatch" => {
+                    let enabled = if sample.name == "pointer-dispatch" {
+                        sample.args[1] != 0
+                    } else {
+                        sample.args[2] != 0
+                    };
+                    if enabled {
+                        let time = sample.args[3];
+                        let arrival = (time != 0 && time <= sample.timestamp_ns).then_some(time);
+                        kernel_input.insert(sample.timestamp_ns, arrival);
+                    }
                 }
                 "key-delivery-surface" | "pointer-delivery-surface" if sample.args[3] != 0 => {
                     let [surface, _, _, dispatch] = sample.args;
-                    let arrival = kernel_input.get(&dispatch).copied();
+                    let Some(&arrival) = kernel_input.get(&dispatch) else {
+                        continue;
+                    };
                     inputs.entry(surface).or_default().push(Input {
                         delivery: sample.timestamp_ns,
                         arrival,
@@ -105,10 +125,13 @@ impl<'a> Surfaces<'a> {
                     }
                 }
                 "client-commit" => {
-                    commits.insert((sample.args[0], sample.timestamp_ns));
+                    // Even a superseded commit consumed the delivery. Keep its
+                    // receipt in order, independently of when commits get applied.
+                    let surface = sample.args[0];
+                    let previous = previous_receipts.insert(surface, sample.timestamp_ns);
+                    commits.insert((surface, sample.timestamp_ns), previous.unwrap_or(0));
 
-                    if sample.args[2] == 0 && snapshot.dropped() == 0 && snapshot.overwritten() == 0
-                    {
+                    if sample.args[2] == 0 && complete {
                         first_receipts
                             .entry(sample.args[0])
                             .or_insert(sample.timestamp_ns);
@@ -117,8 +140,7 @@ impl<'a> Surfaces<'a> {
                 "surface-applied" => {
                     let [id, generation, receipt, _] = sample.args;
 
-                    if commits.contains(&(id, receipt)) {
-                        let previous = previous_receipts.insert(id, receipt).unwrap_or(0);
+                    if let Some(&previous) = commits.get(&(id, receipt)) {
                         applied.insert((id, generation), (receipt, sample.timestamp_ns, previous));
                     }
                 }
@@ -237,10 +259,10 @@ impl<'a> Surfaces<'a> {
                 }
 
                 if let Some(inputs) = self.inputs.get(&id) {
-                    let before = inputs.partition_point(|input| input.delivery <= received);
+                    let before = inputs.partition_point(|input| input.delivery < received);
 
                     if let Some(input) = inputs[..before].last().filter(|input| {
-                        input.delivery > previous && received - input.delivery <= 250_000_000
+                        input.delivery >= previous && received - input.delivery <= 250_000_000
                     }) {
                         commits.input = commits
                             .input
@@ -266,3 +288,6 @@ impl<'a> Surfaces<'a> {
         Ok(commits)
     }
 }
+
+#[cfg(test)]
+mod tests;
