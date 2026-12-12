@@ -1,3 +1,5 @@
+mod sampling;
+
 use crate::{Canvas, Color, Mask, Path, Rect, path::Command};
 
 /// Number of box blur passes that together approximate one Gaussian blur.
@@ -212,58 +214,6 @@ impl Mask {
     }
 }
 
-/// Source samples for one destination pixel along one axis.
-struct AxisSample {
-    /// Source index at or before the sample position.
-    near: usize,
-    /// Next source index, clamped to the last sample.
-    far: usize,
-    /// Weight of `far`, from 0 to 1.
-    far_weight: f64,
-}
-
-/// Map destination `position` inside the span `start..start + length` to the
-/// source axis of `source_length` samples, aligning pixel centers.
-#[inline]
-fn sample_axis(position: i32, start: i32, length: u32, source_length: usize) -> AxisSample {
-    let source_position =
-        (((position as f64 - start as f64 + 0.5) * source_length as f64 / length as f64) - 0.5)
-            .clamp(0., source_length as f64 - 1.);
-    let near = source_position as usize;
-
-    AxisSample {
-        near,
-        far: (near + 1).min(source_length - 1),
-        far_weight: source_position.fract(),
-    }
-}
-
-/// Four premultiplied source colors around one sample position.
-struct Neighborhood {
-    top_left: u32,
-    top_right: u32,
-    bottom_left: u32,
-    bottom_right: u32,
-}
-
-/// Interpolate each 8-bit channel of the neighborhood and round.
-#[inline]
-fn bilinear(colors: &Neighborhood, x_weight: f64, y_weight: f64) -> u32 {
-    let mut pixel = 0;
-
-    for shift in [0, 8, 16, 24] {
-        let channel = |color: u32| ((color >> shift) & 255u32) as f64;
-        let top_left = channel(colors.top_left);
-        let bottom_left = channel(colors.bottom_left);
-
-        let top = top_left + (channel(colors.top_right) - top_left) * x_weight;
-        let bottom = bottom_left + (channel(colors.bottom_right) - bottom_left) * x_weight;
-        pixel |= ((top + (bottom - top) * y_weight).round() as u32) << shift;
-    }
-
-    pixel
-}
-
 impl Canvas<'_> {
     /// Blend packed premultiplied ARGB through a destination-sized coverage mask.
     pub fn blit_masked(
@@ -343,42 +293,6 @@ impl Canvas<'_> {
         opacity: u8,
     ) {
         self.blit_sampled(source, (width, height), destination, opacity, |pixel| pixel);
-    }
-
-    fn blit_sampled(
-        &mut self,
-        source: &[u32],
-        (source_width, source_height): (usize, usize),
-        destination: Rect,
-        opacity: u8,
-        premultiply: impl Fn(u32) -> u32,
-    ) {
-        if source_width == 0 || source_height == 0 {
-            return;
-        }
-
-        assert!(source.len() / source_width >= source_height);
-        let clip = self.clip.intersect(destination);
-
-        let premultiplied = |x: usize, y: usize| premultiply(source[y * source_width + x]);
-
-        for y in clip.y..clip.y + clip.height as i32 {
-            let row = sample_axis(y, destination.y, destination.height, source_height);
-
-            for x in clip.x..clip.x + clip.width as i32 {
-                let column = sample_axis(x, destination.x, destination.width, source_width);
-                let colors = Neighborhood {
-                    top_left: premultiplied(column.near, row.near),
-                    top_right: premultiplied(column.far, row.near),
-                    bottom_left: premultiplied(column.near, row.far),
-                    bottom_right: premultiplied(column.far, row.far),
-                };
-
-                let pixel = bilinear(&colors, column.far_weight, row.far_weight);
-                let index = self.pixel_index(x, y);
-                Color(pixel).over(&mut self.pixels[index], opacity);
-            }
-        }
     }
 }
 
