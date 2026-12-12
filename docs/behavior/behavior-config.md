@@ -13,11 +13,10 @@
 - `panel`, `wallpaper`, `window`, `theme`, `animations`, `idle`, `screenshare`, `files`, `image-viewer`, `input NAME`, `gestures`: see component behavior. wm may warn or ignore component keys.
 - `terminal`, `launcher`, `bell`: argv, no shell. Terminal/launcher: CLI > env > config > built-in. Default Alacritty then Foot; Seek if installed. `bell-flash = off` default.
 - `focus-follows-mouse`, `workspace-swipe`, `keyboard-layouts`, `keyboard-keymap`, `allow-tearing`: see input and display behavior.
-- `focus-indicator = context|always|off` (default/`@default`: context) and `focus-indicator-style = outline|handle` (default handle): see [windowing](behavior-windowing.md#focus-indicator). Live reload.
+- `focus-indicator`, `focus-indicator-style`: [windowing](behavior-windowing.md#focus-indicator); `@default` means context. Live reload.
 - `profile-auto-dump = on|off` (default on); active recordings dump after three misses in 1 s or a frame over four refresh periods; one dump per 5 min, retain 20.
-- `report` (Mod+Shift+F11 default): issue-report zip.
-- Profile toggle (Mod+Shift+F12 default): save whole session under STILRA_PROFILE=1, else record 30 s; profile-dump alias.
-- `profile-session-max = MiB` (default 2048, 16–1048576): disk cap for `STILRA_PROFILE=1` in `~/.local/state/stilra/profiles/session-<boot>-<pid>/`; prune oldest first, mark in report.
+- `report` (Mod+Shift+F11): issue-report zip. Profile toggle (Mod+Shift+F12): whole session with STILRA_PROFILE=1, else 30 s; profile-dump alias. [Keybindings](behavior-input.md#keybindings), [profiling](../performance/profiling.md).
+- `profile-session-max = MiB` (2048 default, 16–1048576): continuous recording cap; see [idle budget](../performance/profiling.md#idle-budget-cpu-and-wakeups).
 - `output { }`: common settings; `output NAME { }`: per-output overrides. See [display](behavior-display.md).
 - `gaps { inner, outer }`: nonnegative logical pixels (default zero), before layout; ignore for fullscreen/floating. Layout-specific gaps override common.
 - `layout NAME`, `keybinds`, `app ID` and `app tag:NAME` define layout, shortcut and application policy.
@@ -56,10 +55,15 @@ Generated file: real defaults only. Unset keeps built-in; `@default` means unset
 - `input NAME`: `accel` adaptive|flat; `speed` -1..1; `natural-scroll`, `tap`, `left-handed`, `disable-while-typing` yes|no; `scroll-method` two-finger|edge|on-button-down|none; `repeat-rate` 1..200; `repeat-delay` 50..5000 ms; `output` connector for an absolute device.
 
 ## Default output settings
-- `output`: `scale` 0.5..4 in 1/120 steps|`@default` (backend); `xwayland-scale` native|upscale; `xwayland-acceleration` auto|off (auto: Xwayland glamor/DRI3 when a render node exists, one shm retry if it fails to start; off: always `-shm`; applies at next Xwayland start); `peak`, `min` nits|`@default` (backend metadata); `reference-white` 80..1000 nits|auto|`@default` (EDID, else 300); `vividness` 0%..100% (0%); `brightness` 10%..100% (100%); `night-temperature` 1700..6500 K|`@default` (off); `night-from`, `night-to` HH:MM|sunrise|sunset|`@default` (no schedule); `latitude` -90..90, `longitude` -180..180 (sun times); `night-fade` duration|`@default` (30m); `icc` RGB ICC v2/v4 path|`@default`. `output NAME` adds `enabled` yes|no, `position` X,Y (-65535..65535), `mode` WxH[@HZ], `hdr` yes|no, `vrr` off|on|auto, `transform` normal|90|180|270|flipped|flipped-ANGLE.
+- `output`: `scale` 0.5..4 in 1/120 steps|`@default` (backend); `xwayland-scale` native|upscale; `xwayland-acceleration` auto|off (auto: Xwayland glamor/DRI3 when a render node exists, one shm retry if it fails to start; off: always `-shm`; applies at next Xwayland start); `peak`, `min` nits|`@default` (backend metadata); `reference-white` 80..1000 nits|auto|`@default` (EDID, else 300; [HDR white precedence](behavior-display.md#hdr-white-and-brightness)); `sdr-gamut` native|srgb (native default); `hdr-metadata` average|content|none (average default); `vividness` 0%..100% (0%); `brightness` 10%..100% (100%, SDR white/MaxFALL only in HDR); `night-temperature` 1700..6500 K|`@default` (off); `night-from`, `night-to` HH:MM|sunrise|sunset|`@default` (no schedule); `latitude` -90..90, `longitude` -180..180 (sun times); `night-fade` duration|`@default` (30m); `icc` RGB ICC v2/v4 path|`@default`. `output NAME` adds `enabled` yes|no, `position` X,Y (-65535..65535), `mode` WxH[@HZ], `hdr` on|auto|off (yes/no aliases), `vrr` off|on|auto, `transform` normal|90|180|270|flipped|flipped-ANGLE.
 
 ## Default panel and theme settings
-- `panel`: `enabled` yes|no|`@default` (follow top-level `panel`); `font`, `mono` installed family or font path (Inter, Noto Sans Mono); `clock` 12h|24h; `week` iso|none; `dock` space-separated desktop IDs, `""` none, `@default` installed terminal, browser and file manager; `icon-theme` (Papirus-Dark); `tray`, `mic-mute-sound`, `do-not-disturb` yes|no; `tray-hidden`, `tray-order` space-separated item IDs.
+Full panel/theme reference; load only the affected settings for scoped work.
+
+### Panel settings
+- `panel` (defaults first): `enabled` yes|no|`@default` (follow top-level `panel`; no stops panel, as does `panel = off`); `font`/`mono`: family or .ttf/.otf path (Inter/Noto Sans Mono); `clock` 24h|12h; `week` iso|none (calendar week numbers); `dock`: ordered space-separated desktop IDs, `""` none, `@default` first installed terminal, browser, file manager (prefers files); `icon-theme` Papirus-Dark (freedesktop app icons); `tray` yes|no (StatusNotifier in Stilra session); `mic-mute-sound` yes|no (key/panel mute or unmute cue); `do-not-disturb` no|yes; `tray-hidden`/`tray-order`: space-separated StatusNotifier IDs (empty default; order is priority).
+
+### Theme settings
 - `theme`: `frost` on|off (off uses opaque fills). Colors are `#rrggbb`, `#rrggbbaa` or `@default`: `accent`, `accent-ink`, `accent-text`, `accent-soft`, `text-1`..`text-3`, `glass`, `popover`, `card`, `hover`, `separator`, `border`, `highlight`, `shadow`, `focus`, `ws-empty`, `ws-occupied`, `ws-active`, `toggle-off`, `slider-track`, `badge`, `danger`, `rec`, `on-rec`, `success`, `outline-active` (follows accent), `outline-inactive`, `tile-preview` (follows glass), `banner-text`, `banner-muted`, `banner-accent`, `banner-background`, `lock-background`, `greeter-background`, `lock-scrim`, `overlay-scrim`, `region-scrim`, `region-guides`, `loupe-outer`, `loupe-inner`, `share-separator`, `desktop-background`, `bell-flash`.
 
 ## Default wallpaper and capture settings

@@ -10,11 +10,11 @@ libs/                shared libraries
     sys-pixels/      lib `stilra-sys-pixels`: SIMD colour rows (SDR, HDR/PQ, 3D LUT), bilinear resampling, capture ARGB blend
     sys-profiling/   lib `stilra-sys-profiling`: perf CPU sampler, heap sampling allocator, allocation probe
     sys-vulkan/      lib `stilra-sys-vulkan`: Vulkan device, allocator, textures, imports, pipelines, embedded SPIR-V shaders
-    os/              lib `stilra-os`: XDG dirs/path expansion (`xdg::expand_path`, `xdg::resolve_path`), atomic writes (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`), Linux CPU/RAM samples (`usage`)
-    scale/           lib `stilra-scale`: fractional `Scale` (1/120), logical <-> physical rounding (clients `stilra-ui`/`stilra-wlclient`, wm capture crop edges), orthogonal output transforms, integer `Rect`/`Region` operations
-    time/            lib `stilra-time`: TZif (`TimeZone`), `LocalTime::now()`, calendar `Date`/`MonthSelection`, clock/file-name formats
+    os/              lib `stilra-os`: XDG paths, AtomicWrite, random bytes/hex, test time scale, Linux CPU/RAM usage
+    scale/           lib `stilra-scale`: fractional Scale (1/120), logical/physical rounding incl. capture edges, output transforms, Rect/Region
+    time/            lib `stilra-time`: TZif/TimeZone, LocalTime, Date/MonthSelection, clock/file-name formats
     input/           lib `stilra-input`: pointing-device logic, no I/O
-    keymap/          lib `stilra-keymap`: xkbcli compiles named layouts; XKB v1 maps evdev keys/modifiers to keysyms/text
+    keymap/          lib `stilra-keymap`: xkbcli layouts; XKB v1 evdev keys/modifiers → keysyms/text
   protocol/
     x11/             lib `stilra-x11`: nonblocking X11 connection, packets, EWMH/ICCCM atoms/metadata
     panel-protocol/  lib `stilra-panel-protocol`: wm_panel_v1 bindings, activation launch metadata
@@ -26,7 +26,7 @@ libs/                shared libraries
     image/           lib `stilra-image`: image codecs, opaque raster packing, scaling, previews, backdrop blur, slideshows
     raster/          lib `stilra-raster`: antialiased path fill/stroke, rounded rects, shadows, bundled UI icons, premultiplied blits/optional masks
     icons/           lib `stilra-icons`: cached window/freedesktop app icons, AppImage icon worker, PNG/SVG loads, file symbols on worker
-    svg/             lib `stilra-svg`: static SVG icon renderer (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
+    svg/             lib `stilra-svg`: static SVG icons over stilra-raster: paths/shapes/gradients/transforms/clips/CSS
     font/            lib `stilra-font`: TrueType/OpenType parser, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: geometry, damage, theme, paint, input, widgets/text
     color/           lib `stilra-color`: pure color model/transforms (HDR/SDR)

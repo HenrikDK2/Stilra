@@ -17,4 +17,4 @@
 
 ## KMS
 - `--backend kms`: lease logind DRM/input, present one connected output. Release on pause; accept replacements on resume. First completed flip disarms startup timeout; fatal display failure ends session.
-- `--dry-run`, `--kms-snapshot DIR`: inspect plans without live presentation. HDR scanout unverified on hardware. HDR precedence: named output hdr=on|auto|off (yes/no alias on/off), common output hdr, --hdr on|off, else auto. Auto requires EDID PQ type 1, HDR_OUTPUT_METADATA, Colorspace BT2020_RGB, max bpc 10, XR30. Log `HDR on: <committed properties>` or fallback reason (explicit warn, auto info). Retry rejected HDR in SDR; restore connector properties on VT release/exit.
+- `--dry-run`, `--kms-snapshot DIR`: inspect plans without live presentation. HDR scanout unverified on hardware; [HDR policy, precedence and fallback](behavior-display.md#hdr-signalling-and-capability).

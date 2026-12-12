@@ -5,7 +5,7 @@ Full HDR contract; load affected sections.
 ## HDR signalling and capability
 - Unset: automatic KMS HDR (BT.2020 PQ, 10 bpc, XR30) requires EDID HDR block, PQ with static metadata type 1, BT2020RGB colorimetry, connector HDR_OUTPUT_METADATA and Colorspace BT2020_RGB, max bpc ≥10, primary XR30. Else SDR; first missing item in status (`hdr-capable=no (reason)`) and log (`HDR not used (auto): reason`).
 - `hdr = off|no` / `--hdr off` forces SDR; `on|yes` / `--hdr on` skips only three EDID checks (warn), not connector/bpc/format. `hdr = auto`: content switching. Precedence: runtime `stilra hdr on|auto|off` > named output > common output > CLI > EDID default.
-- Refused modeset: SDR, `SDR (HDR modeset rejected): reason`. Restore original HDR_OUTPUT_METADATA, Colorspace and max bpc on SDR/exit, including replans. Headless switches per output, updates client descriptions. KMS: one output, no hotplug or laptop HDR backlight control.
+- Log `HDR on: <committed properties>` or fallback reason (explicit warn, auto info). Refused modeset: retry SDR, `SDR (HDR modeset rejected): reason`. Restore original HDR_OUTPUT_METADATA, Colorspace, max bpc on SDR/VT release/exit, incl. replans. Headless switches per output, updates client descriptions. KMS: one output, no hotplug or laptop HDR backlight control.
 
 ## HDR content switching
 - `hdr = auto` (named/common output): HDR while visible mapped/placed overlapping surface has PQ, HLG, wider-than-sRGB or extended-range image description; SDR otherwise. Exclude sRGB/gamma 2.2 within SDR white. Count descriptions even for dmabuf during SDR. No visible HDR when locked.
@@ -30,8 +30,8 @@ Full HDR contract; load affected sections.
 - `content`: BT.2020/D65, mastering maximum/MaxCLL=peak, MaxFALL=SDR white × brightness/100 (min 1). `none`: MaxCLL/MaxFALL=0. Brightness re-commits MaxFALL without modeset (test-only commit first); refusal defers to next modeset and reports it.
 
 ## HDR output tuning
-- Reloadable output keys: reference-white 80–1000 nits/auto; peak/min nits; sdr-gamut native (default)/srgb; hdr-metadata average (default)/content/none; vividness 0–100 (default 0); brightness 10–100 (default 100, SDR white/MaxFALL only); night-temperature 1700–6500 K; optional night-from/night-to HH:MM or sunrise/sunset (latitude/longitude); night-fade 30m default; icc, vrr, scale, xwayland-scale, xwayland-acceleration auto/off.
-- Keep capture untuned. Prefer supported KMS color properties, else equivalent composition. Neutral tuning skips conversion; wm never changes hardware backlight.
+- Output tuning reloads live: [settings and ranges](behavior-config.md#default-output-settings). HDR-specific behavior: white, brightness, gamut and metadata above.
+- Keep capture untuned; use supported KMS color properties, else equivalent composition. Skip neutral conversion; wm never changes hardware backlight.
 
 ## HDR runtime control
 - `stilra hdr on|auto|off|toggle|status [OUTPUT]`; `--persist` for on/auto/off/toggle only; invalid usage exits 1. Socket $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.stilra-ctl ($STILRA_CTL override, 0600, absent on greeter).

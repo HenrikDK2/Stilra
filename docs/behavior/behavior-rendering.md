@@ -1,6 +1,6 @@
 # Animations
 
-- animations: enabled yes (animations=off disables), speed 1.0 (0.1..10, divides duration), open ease-out 160ms, close ease-out 140ms, retile ease-out 180ms, workspace ease-out 200ms, focus ease 150ms. Each `<curve> <duration>` or `off`. Theme: outline-active defaults accent, tile-preview defaults glass; #rrggbb/#rrggbbaa.
+- `animations`: enabled yes (`animations=off` disables), speed 1.0 (0.1..10, divides duration); open ease-out 160ms, close ease-out 140ms, retile ease-out 180ms, workspace ease-out 200ms, focus ease 150ms. Motion: `off` or `linear|ease|ease-in|ease-out|ease-in-out` + duration. Theme: outline-active follows accent, tile-preview follows glass; #rrggbb/#rrggbbaa.
 - Open fade/scale, close snapshot after client removal. Retile drawn geometry → target; workspace slides on gesture; focus animates outlines.
 - Focus indicator shares outline fade; damage only outline strips or handle bar per color step, never window.
 - Respect curves/durations/speed/reduced motion. Reload new animations only; reverse from current state.
@@ -13,8 +13,11 @@
 - Opacity/frost 0–100%; blur 0–65535 output px (Gaussian σ=radius/2). Apply blur only behind translucent pixels; sample lower scene, clamp edges. Frost mixes neutral gray + bounded noise. Correct premultiplied alpha.
 - ext_background_effect_manager_v1/KDE blur stage local regions on commit; ext wins. Window effects override protocol blur; fullscreen ignores. Respect regions/lifetime/errors.
 - Reuse valid backdrop; invalidate on contributing damage. Keep costly filters off critical path where possible; keep fallback/eventual repaint.
+- Slideshow/background: [Wallpaper](#wallpaper), `rendering.wallpaper`.
 
-- `wallpaper`: `path` image/recursive folder; `mode` fill/fit/stretch/center/tile/solid; `color` background; absent `interval` = static; `order` random/sorted; `transition` none/fade/slide/wipe; `duration` (e.g. 600ms). [Native defaults](behavior-config.md#default-config-reference).
+# Wallpaper
+
+- `wallpaper`: `path` image/recursive folder|`@default` (solid); `mode` fill|fit|stretch|center|tile|solid; `color` `#rrggbb`; `interval` positive duration|`@default` (static); `order` random|sorted; `transition` none|fade|slide|wipe; `duration` 600ms. [Config reference](behavior-config.md#default-config-reference).
 - Standalone wallpaper: layer-shell background, swaybg-compatible options, per output. Fill crops; fit/center use background. Decode supported local images, skip unreadable, solid fallback.
 - Sort by path; random avoids repeats in a row. Interval starts on presentation; direction/motion follow settings.
 - wm launches enabled wallpaper; unchanged config keeps process, changed block restarts, failed child retries once. No idle redraw between slides.

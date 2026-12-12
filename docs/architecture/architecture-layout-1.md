@@ -8,27 +8,27 @@ packages/<component>/<crate>/
     stilra-session.target  systemd graphical user target
     stilra.desktop   Wayland session entry
     wm/              bins `wm` (compositor: I/O, protocols, devices, surfaces, State glue), `stilra` (report/shortcuts CLI), `stilra-session` (session launcher)
-    wm-core/         lib `wm-core`: WM model (config, layout, focus, actions), trace Event/sink, Damage, output pixels (no unsafe)
+    wm-core/         lib `wm-core`: WM model: config/layout/focus/actions, trace, damage, output pixels; no unsafe
     wm-output/       lib `wm-output`: output list, scale/apply, surface placement/resampling
     wm-effects/      lib `wm-effects`: blur grid/regions, paint order, backdrop damage history
-    wm-gpu/          lib `wm-gpu`: Vulkan renderer core: canvas, upload damage, capture readback, staging, shm import, device-loss recovery, GPU profiling, dumb-buffer mirror, `--renderer`
+    wm-gpu/          lib `wm-gpu`: Vulkan canvas, damage/upload, readback, SHM import, staging, recovery, profiling, dumb buffers
     wm-kms/          lib `wm-kms`: KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
-    wm-capture/      lib `wm-capture`: capture targets (client-buffer views, function-pointer fd resolver), damage, copies, downscale, exclusion overlays, share rings, frames, trace
-    wm-session/      lib `wm-session`: resolve/spawn/respawn/reap session commands/companions (polkit, wm-portal, screenshot); `report`: sole issue-report zip writer (session logs/facts/config), std only
+    wm-capture/      lib `wm-capture`: capture targets, FD resolver, damage/copy/downscale, exclusions, share rings, frames/trace
+    wm-session/      lib `wm-session`: session command/companion lifecycle; `report`: sole issue-report ZIP writer (logs/facts/config), std only
     wm-input/        lib `wm-input`: seat state, key routing/delivery, modifiers, layouts, touch, pointer space, cursor themes
     wm-profile-probe/  lib `wm-profile-probe`: profiler sink (motion/surface/app-id instants; no State)
-    wm-xwayland/     lib `wm-xwayland`: Xwayland process, X11 WM connection, clipboard bridge; compositor `XwmHost` (src/host.rs, 25 methods)
+    wm-xwayland/     lib `wm-xwayland`: Xwayland lifecycle, X11 WM, clipboard; compositor `XwmHost`
     wm-bench/        bin `wm-bench`: key/pointer injection, delivery/fake KMS flip latency, resources, surface workloads
-    stilra-profile/  bin `stilra-profile`: desktop capture/analysis/offline reports (Rust; sandbox, A/B, rolling dumps, token names)
+    stilra-profile/  bin `stilra-profile`: desktop profiling, offline reports, sandbox, A/B, rolling dumps, token names
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings), grants, PipeWire stream producer, picker
-    wm-portal-picker/  lib `wm-portal-picker`: portal picker, consent/bind-shortcut overlays; grant `source` types, `SlotPixels`, trigger parsing/title globs (wm-portal re-exports)
+    wm-portal-picker/  lib `wm-portal-picker`: picker, consent/shortcut overlays; grant source types, SlotPixels, triggers/globs (portal re-exports)
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background, slideshow/transitions
   notifications/
     stilra-notifications-daemon/  bin `stilra-notify`: session notifications, native toasts
   panel/
     panel/           bin `panel`: layer-shell panel
-    panel-media/     lib `panel-media`: notification history, active-player/artwork policy via `stilra-mpris`, audio via `stilra-pulse`
-    panel-system/    lib `panel-system`: service state/controls via `stilra-network`, `stilra-bluetooth` & `stilra-upower`
+    panel-media/     lib `panel-media`: notification history, player/artwork policy (stilra-mpris), audio (stilra-pulse)
+    panel-system/    lib `panel-system`: service state/controls (stilra-network, stilra-bluetooth, stilra-upower)
   launcher/
     stilra-seek/     bin `stilra-seek`: keyboard-first overlay: apps, filenames, arithmetic
   polkit-auth/
@@ -44,7 +44,7 @@ packages/<component>/<crate>/
     screenshot/      bin `screenshot`: standalone still capture/annotation
     editor/          lib `stilra-screenshot-editor`: capture editor/annotations/toolbar/export via stilra-app
   image-viewer/
-    image-viewer/    bin `image-viewer`: standalone still viewer, Files picker client (decode worker/input adaptor; view/layout/paint in `stilra-ui`)
+    image-viewer/    bin `image-viewer`: still viewer/Files picker client; decode/input here, view/layout/paint in stilra-ui
   file-manager/
     files/           bin `files`: standalone file manager, native selection windows, activatable FileChooser backend
     files-core/      lib `files-core`: compact directory listings, views/selection, navigation history, undo, bookmarks, operation names

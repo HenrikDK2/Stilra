@@ -1,22 +1,23 @@
 # Worker
 
 ## Rules
-- Keep assigned base/owned paths. Delegated workers contact only lead; no integration or delegation. Get design approval via owner/lead. UI: [design principles](../architecture/design-language.md#principles), `design.core` + required groups.
-- Reproduce, trace callers, reuse native mechanisms/widgets ([coding constraints](../architecture/coding-guidance.md)). Freeze failing-first tests, run assigned [verification](verification.md), report missing gates.
-- Commit only scoped paths (`git commit -- <paths>`), evidence and `roadmap:`. Keep lockfiles; rewrite only own unpushed commits.
-- [Task routing](task-routing.md): assigned contracts and affected source only. Cloud rules: delegated workers only.
+- Stay on assigned base/owned paths. Delegated workers contact lead only; no delegation/integration. Get design approval via owner/lead. UI: [principles](../architecture/design-language.md#principles), `design.core` + required groups.
+- Reproduce, trace callers, reuse native APIs/widgets ([coding](../architecture/coding-guidance.md)). Freeze failing-first tests; run assigned [gates](verification.md), report missing gates.
+- Scoped `git commit -- <paths>`, evidence and `roadmap:`. Keep lockfiles; rewrite only own unpushed commits.
+- [Routing](task-routing.md): assigned contracts + affected code.
 
 ## Plan before editing
-Assignment is the plan. Compare risky/new designs, test unknowns, escalate scope/risk/approval conflicts. Load contracts; `ctx find`, `ctx impact`, `read FILE:A-B ...`.
+Assignment = plan. Compare risky/new designs, test unknowns, escalate scope/risk/approval conflicts.
 
 ## Single-agent handoff
-- Owner request is assignment: implement, verify, commit, tick done task in same commit. Follow dependencies; no delegation or extra approval for authorized work.
-- Read current task/gates in [handoff](handoff.md); next after commit, not full queue. Integrate only as assigned and gated; keep unfinished tasks, report blockers.
+Implement, verify, commit owner assignment; tick done task in same commit. Follow [handoff](handoff.md) dependencies/gates; next task after commit, not full queue. No delegation/extra approval for authorized work. Integrate only as assigned and gated; leave unfinished tasks, report blockers.
 
 ## Cloud worker
-- Copy acceptance to `.target/worker/brief`; Stop needs handoff. Long job: PID in `.target/worker/waiting`; run `timeout 590 tail --pid=PID -f /dev/null` in foreground. Never end with own job running.
-- Iterate with `just verdict`; assigned gates or `just gate --changed`. Only private `just session run <cmd>` (lavapipe); logs `.target/logs/`.
-- Push assigned branch (`git push -u origin HEAD`) within 20 min, at milestones/end. No other branch/tag. Only blocked/waiting messages to lead; aim ≤600 B, include necessary evidence/decisions. Waiting turn ends only `waiting`; handoff: `waiting: <question sent>`.
+Delegated only:
+- Copy acceptance to `.target/worker/brief`; Stop needs handoff. Long job: PID in `.target/worker/waiting`, foreground `timeout 590 tail --pid=PID -f /dev/null`. Never end with own job running.
+- `just verdict`; assigned gates or `just gate --changed`. Private `just session run <cmd>` (lavapipe); logs `.target/logs/`.
+- `git push -u origin HEAD` within 20 min, milestones/end; assigned branch only, no tags. Message lead only blocked/waiting, target ≤600 B with evidence/decisions. Waiting turn ends only `waiting`; handoff `waiting: <question sent>`.
+- Trailers: `Worker-Status: done|blocked|waiting`, `Worker-Gates: gate=exit`, `Worker-Ask: <question>`.
 
 ## Handoff
-Last commit body: cause (file:line), fix, red/green/break-check, requested numbers, gates, out-of-scope paths, leftovers. Delegated trailers: `Worker-Status: done|blocked|waiting`, `Worker-Gates: gate=exit`, `Worker-Ask: <question>`. Restart from pushed checkpoint; no destructive reset. Profiler: [improvement report](../performance/profiling.md#improvement-report).
+Last commit body: cause (file:line), fix, red/green/break-check, requested numbers, gates, out-of-scope paths, leftovers. Restart pushed checkpoint; no destructive reset. [Profiler report](../performance/profiling.md#improvement-report).
