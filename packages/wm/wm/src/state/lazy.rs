@@ -307,16 +307,14 @@ impl State {
 
             let row = damage.w as usize * 4;
             let source = buffer.offset + damage.y as usize * buffer.stride + damage.x as usize * 4;
-            // Packed rows are read from the pool file (`preadv2`), so the client's
-            // pages are never faulted into the compositor.
-            let rows = rows
-                .chunks_exact_mut(row)
-                .map(|row| [row, Default::default(), Default::default()]);
-
-            if !buffer
-                .map
-                .scatter_rows(&*buffer.file, source, buffer.stride, row, rows)
-            {
+            if !crate::state::shm_copy::copy_into(
+                &buffer.map,
+                &buffer.file,
+                source,
+                buffer.stride,
+                row,
+                rows,
+            ) {
                 return false;
             }
         }

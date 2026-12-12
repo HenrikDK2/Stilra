@@ -217,14 +217,14 @@ fn copy_on_cpu(canvas: &mut Canvas, id: u32, held: &Held, damage: &[Rect]) {
             return;
         };
 
-        let rows = rows
-            .chunks_exact_mut(row)
-            .map(|row| [row, Default::default(), Default::default()]);
-
-        if !buffer
-            .map
-            .scatter_rows(&*buffer.file, source, buffer.stride, row, rows)
-        {
+        if !crate::state::shm_copy::copy_into(
+            &buffer.map,
+            &buffer.file,
+            source,
+            buffer.stride,
+            row,
+            rows,
+        ) {
             held.attachment.fault();
 
             return;

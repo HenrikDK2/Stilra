@@ -50,27 +50,19 @@ pub(super) fn run(job: Job) -> Done {
         let rows = part.target.bytes();
 
         if ok && copy {
-            let rows = rows
-                .chunks_exact_mut(part.row)
-                .map(|row| [row, Default::default(), Default::default()]);
-            ok = job
-                .map
-                .scatter_rows(job.file.as_fd(), part.source, job.stride, part.row, rows);
+            ok = copy_into(&job.map, &job.file, part.source, job.stride, part.row, rows);
         }
     }
 
     let pixels = job.pixel_job.map(|mut pixel_job| {
         if ok {
-            let rows = pixel_job
-                .pixels
-                .chunks_exact_mut(pixel_job.row)
-                .map(|row| [row, Default::default(), Default::default()]);
-            ok = job.map.scatter_rows(
-                job.file.as_fd(),
+            ok = copy_into(
+                &job.map,
+                &job.file,
                 pixel_job.source,
                 job.stride,
                 pixel_job.row,
-                rows,
+                &mut pixel_job.pixels,
             );
         }
 

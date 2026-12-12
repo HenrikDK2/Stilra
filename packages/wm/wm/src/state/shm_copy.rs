@@ -40,10 +40,12 @@ use stilra_sys_vulkan::vk::{DetachedRows, RowsTarget};
 use wayland_server::Resource;
 
 pub(crate) mod diff;
+mod packed;
 mod run;
 mod start;
 
 pub(crate) use diff::RowDiff;
+pub(crate) use packed::copy_into;
 use run::run;
 
 /// Commits whose damage copies at least this many bytes copy off the event loop.
