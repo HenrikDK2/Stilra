@@ -45,6 +45,7 @@ mod fixture;
 mod frame;
 mod hdr;
 mod input;
+pub mod pass;
 mod query;
 mod xwayland;
 
@@ -54,6 +55,7 @@ pub use fixture::{ClientId, Fixture, Options};
 pub use frame::Frame;
 pub use hdr::Codes;
 pub(crate) use hdr::frames_cursor;
+pub use pass::PassHarness;
 pub(crate) use xwayland::glamor_stub;
 pub use xwayland::{Sprite, XDisplay, XWindow};
 

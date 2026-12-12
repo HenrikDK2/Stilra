@@ -97,13 +97,21 @@ impl State {
     }
 
     pub(crate) fn captures_toplevel(&self, toplevel: &Surface) -> bool {
-        self.capture
-            .sessions
+        self.capture.captures_toplevel(toplevel)
+    }
+}
+
+impl crate::capture::Capture {
+    pub(crate) fn has_window_capture(&self) -> bool {
+        !self.sessions.is_empty() || !self.streams.is_empty()
+    }
+
+    pub(crate) fn captures_toplevel(&self, toplevel: &Surface) -> bool {
+        self.sessions
             .iter()
             .filter_map(|session| session.window.as_deref())
             .chain(
-                self.capture
-                    .streams
+                self.streams
                     .iter()
                     .filter_map(|stream| stream.window.as_deref()),
             )

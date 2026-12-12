@@ -1,0 +1,182 @@
+//! Headless Wayland state harness (without Vulkan) for testing and benchmarking
+//! per-wake `State` pass costs.
+
+use crate::{State, handlers, spawn::PortalPeer, trace::Trace};
+use std::{os::unix::net::UnixStream, sync::Arc, time::Duration};
+use wayland_server::Display;
+use wm_core::{config::Config, keymap::Mods, layout::Rect};
+
+pub struct PassHarness {
+    display: Display<State>,
+    state: State,
+}
+
+impl PassHarness {
+    pub fn new(inhibit_fullscreen: bool) -> (Self, UnixStream) {
+        let mut config = Config::parse("", Mods::SUPER).unwrap();
+        config.animations.enabled = false;
+        config.idle.inhibit_fullscreen = inhibit_fullscreen;
+        let signals =
+            stilra_sys::event::Signals::with_shutdown_deadline(Duration::from_secs(2)).unwrap();
+        let programs = crate::spawn::Programs::new(
+            signals,
+            String::new(),
+            String::new(),
+            "wm-pass-test".into(),
+            None,
+            1,
+            Arc::new(PortalPeer),
+        )
+        .unwrap();
+        let display = Display::<State>::new().unwrap();
+        let mut handle = display.handle();
+        handlers::register(&handle, true, false).unwrap();
+
+        let mut state = State::new(
+            1920,
+            1080,
+            programs,
+            Trace::new(None, 1 << 12).unwrap(),
+            Mods::SUPER.xkb(),
+            Config::parse("", Mods::SUPER).unwrap().layouts,
+        )
+        .unwrap();
+        state.start_outputs(&handle, 120_000, 1, &config, "headless");
+        state.set_time_scale(1);
+        state.apply_startup_config(config, None).unwrap();
+
+        let (server, client_stream) = UnixStream::pair().unwrap();
+        client_stream.set_nonblocking(true).unwrap();
+        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        handle.insert_client(server, Arc::new(origin)).unwrap();
+
+        (Self { display, state }, client_stream)
+    }
+
+    pub fn dispatch_and_flush(&mut self) {
+        self.display.dispatch_clients(&mut self.state).unwrap();
+        let _ = self.display.flush_clients();
+    }
+
+    pub fn map_toplevels(&mut self, window_count: usize) {
+        let ids: Vec<u32> = self
+            .state
+            .surfaces
+            .iter()
+            .filter(|s| s.top.is_some())
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(ids.len(), window_count);
+
+        for (i, id) in ids.iter().copied().enumerate() {
+            self.state.surfaces[i].mapped = true;
+            self.state.model.insert_with_geometry(id, None, None);
+        }
+
+        self.state.arrange();
+        let handle = self.display.handle();
+        self.state.before_draw(&handle);
+        assert!(!self.state.render.anim.active());
+        State::flush_wayland(&mut self.display).unwrap();
+        self.state.dirty.clear();
+    }
+
+    pub fn surface_id(&self, index: usize) -> u32 {
+        self.state.surfaces[index].id
+    }
+
+    pub fn surface_rect(&self, index: usize) -> Option<Rect> {
+        self.state.surfaces[index].rect
+    }
+
+    pub fn surface_buffer_rect(&self, index: usize) -> Rect {
+        self.state.surfaces[index].buffer_rect()
+    }
+
+    pub fn set_committed_callbacks(&mut self, index: usize, count: usize) {
+        self.state.surfaces[index].committed_callbacks = count;
+    }
+
+    pub fn set_opaque_surface(&mut self, index: usize, rect: Rect, stack: i8) {
+        let s = &mut self.state.surfaces[index];
+        s.rect = Some(rect);
+        s.image_w = rect.w;
+        s.image_h = rect.h;
+        s.alpha = false;
+        s.border = false;
+        s.stack = stack;
+        s.stack_root = None;
+    }
+
+    pub fn set_surface_stack(&mut self, index: usize, stack: i8, stack_root: Option<u32>) {
+        let s = &mut self.state.surfaces[index];
+        s.stack = stack;
+        s.stack_root = stack_root;
+    }
+
+    pub fn clear_dirty(&mut self) {
+        self.state.dirty.clear();
+    }
+
+    pub fn pending_callbacks(&self) -> bool {
+        self.state.pending_callbacks()
+    }
+
+    pub fn input_target_id(&self, point: (f64, f64)) -> Option<u32> {
+        self.state.input_target(point).map(|s| s.id)
+    }
+
+    pub fn set_float(&mut self, id: u32, floating: bool, rect: Rect) -> bool {
+        self.state.model.set_float(id, floating, rect)
+    }
+
+    pub fn set_fullscreen(&mut self, id: u32, fullscreen: bool) {
+        self.state.model.set_fullscreen(id, fullscreen);
+    }
+
+    pub fn arrange(&mut self) {
+        self.state.arrange();
+    }
+
+    pub fn motion(&mut self, time: u32, x: f64, y: f64) {
+        self.state.motion(time, x, y);
+    }
+
+    pub fn flush_motion(&mut self) {
+        self.state.flush_motion();
+    }
+
+    pub fn flush_wayland(&mut self) {
+        State::flush_wayland(&mut self.display).unwrap();
+    }
+
+    pub fn before_draw(&mut self) {
+        let handle = self.display.handle();
+        self.state.before_draw(&handle);
+    }
+
+    pub fn idle_was_inhibited(&self) -> bool {
+        self.state.idle_was_inhibited()
+    }
+
+    pub fn measure_wake_pass_us(&mut self, events: u32, x0: f64, y0: f64) -> f64 {
+        let handle = self.display.handle();
+        let start = stilra_sys::scheduling::thread_cpu_ns();
+
+        for step in 0..events {
+            let dx = f64::from(step & 7) * 0.1;
+            self.state.motion(1 + (step & 1), x0 + dx, y0);
+            self.state.schedule_commits().unwrap();
+            self.state.before_draw(&handle);
+            std::hint::black_box(self.state.pending_callbacks());
+            self.state.schedule_diagnostics();
+            self.state.flush_capture();
+            State::flush_wayland(&mut self.display).unwrap();
+            self.state.settle_shm();
+        }
+
+        let spent = stilra_sys::scheduling::thread_cpu_ns() - start;
+
+        spent as f64 / f64::from(events) / 1e3
+    }
+}

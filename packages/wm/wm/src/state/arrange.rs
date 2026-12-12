@@ -196,21 +196,18 @@ impl State {
     /// after dispatch, coalescing changes to the same toplevel within a batch.
     pub fn flush_configures(&mut self) {
         let overview = self.render.anim.overview.visible();
+        let any_capture = self.capture.has_window_capture();
 
-        let watched: Vec<bool> = self
-            .surfaces
-            .iter()
-            .map(|s| self.captures_toplevel(s))
-            .collect();
-
-        for (s, watched) in self.surfaces.iter_mut().zip(watched) {
+        for s in &mut self.surfaces {
             s.hide_feedback(&mut self.trace);
 
             if s.configured.is_none() {
                 s.suspended = false;
             }
 
-            let suspended = s.should_suspend(overview) && !watched && !self.render.anim.shows(s.id);
+            let suspended = s.should_suspend(overview)
+                && !(any_capture && self.capture.captures_toplevel(s))
+                && !self.render.anim.shows(s.id);
             let toggled = suspended != s.suspended || std::mem::take(&mut s.resend_configure);
 
             let Some(cfg) = s

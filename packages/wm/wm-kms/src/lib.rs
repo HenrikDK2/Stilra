@@ -14,6 +14,7 @@ pub mod persist;
 pub mod phase;
 pub mod plan;
 pub mod planes;
+pub mod report;
 pub mod scanout;
 pub mod sdr;
 pub mod timing;

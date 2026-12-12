@@ -1,6 +1,7 @@
 //! Per-workspace window order, focus, floating stack and fullscreen state.
 
 mod area;
+mod fullscreen;
 mod minimized;
 mod monitors;
 mod navigation;
@@ -117,6 +118,7 @@ pub struct Desktop {
     layouts: Vec<Layout>,
     /// Gap scale (120ths) new monitors start with.
     gap_scale: u32,
+    fullscreen_count: usize,
 }
 
 /// One output's usable area and the workspace it shows.
@@ -161,6 +163,7 @@ impl Desktop {
             focused: 0,
             layouts,
             gap_scale: 120,
+            fullscreen_count: 0,
         };
 
         for workspace in 0..desktop.spaces.len() {
@@ -322,7 +325,8 @@ impl Desktop {
 
     pub fn remove(&mut self, id: u32) {
         for (i, space) in self.spaces.iter_mut().enumerate() {
-            if space.remove(id).is_some() {
+            if let Some(removed) = space.remove(id) {
+                self.fullscreen_count -= usize::from(removed.fullscreen);
                 self.retile(i);
                 break;
             }
@@ -332,7 +336,8 @@ impl Desktop {
                 .iter()
                 .position(|(_, window)| window.id == id)
             {
-                space.minimized.remove(index);
+                let (_, removed) = space.minimized.remove(index);
+                self.fullscreen_count -= usize::from(removed.fullscreen);
                 break;
             }
         }
@@ -354,42 +359,5 @@ impl Desktop {
     /// Focused window on the active workspace.
     pub fn current(&self) -> Option<u32> {
         self.current_on(self.focused)
-    }
-
-    pub fn fullscreen(&self, id: u32) -> bool {
-        self.spaces
-            .iter()
-            .flat_map(|space| {
-                space
-                    .windows
-                    .iter()
-                    .chain(space.minimized.iter().map(|(_, window)| window))
-            })
-            .any(|w| w.id == id && w.fullscreen)
-    }
-
-    pub fn set_fullscreen(&mut self, id: u32, on: bool) {
-        if let Some(window) = self
-            .spaces
-            .iter_mut()
-            .flat_map(|space| {
-                space
-                    .windows
-                    .iter_mut()
-                    .chain(space.minimized.iter_mut().map(|(_, window)| window))
-            })
-            .find(|w| w.id == id)
-        {
-            window.fullscreen = on;
-        }
-    }
-
-    /// Toggles fullscreen on the focused window.
-    pub fn toggle(&mut self) {
-        let space = &mut self.spaces[self.active()];
-
-        if let Some(window) = space.windows.get_mut(space.index) {
-            window.fullscreen = !window.fullscreen
-        }
     }
 }

@@ -17,6 +17,13 @@ pub(crate) struct InputLock {
     relative: Vec<relative::RelativePointer>,
 }
 
+impl InputLock {
+    /// Whether any client registered a pointer constraint or relative pointer.
+    pub(crate) fn has_pointer_hooks(&self) -> bool {
+        !self.relative.is_empty() || !self.constraints.is_empty()
+    }
+}
+
 /// Picks the surface constraints apply to: `over` when it also has keyboard focus and the
 /// session is not locked.
 fn constraint_surface<'a, T: PartialEq>(
@@ -80,6 +87,10 @@ impl State {
         delta: (f64, f64),
         unaccelerated: (f64, f64),
     ) -> Motion {
+        if !self.input_lock.has_pointer_hooks() {
+            return Motion::To(x, y);
+        }
+
         let over = self.constraint_target();
         self.input_lock
             .relative_motion(over.as_ref(), time, delta, unaccelerated);

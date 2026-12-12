@@ -12,7 +12,7 @@ const HDR_SDR_MATCH: Meta = Meta {
     doc: "docs/behavior/behavior-display.md#color-management",
     paths: &[
         "packages/wm/wm/src/render",
-        "packages/wm/wm/src/ctl/report.rs",
+        "packages/wm/wm-kms/src/report.rs",
         "libs/platform/display",
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
