@@ -42,13 +42,10 @@ impl State {
                 (image.width, image.height)
             });
         let bytes = width.max(0) as usize * height.max(0) as usize * 4;
-        let pixels = gpu.read_pixels(id, bytes).unwrap_or_else(|error| {
+        let pixels = gpu.take_pixels(id, bytes).unwrap_or_else(|error| {
             stilra_log::warn!("renderer", "cannot read back surface pixels: {error}");
             PixelStorage::new(bytes)
         });
-
-        // The pixels now hold those commits; the frame uploads them by damage.
-        gpu.release_commits(id);
 
         let surface = &mut self.surfaces[index];
         surface.lazy = false;

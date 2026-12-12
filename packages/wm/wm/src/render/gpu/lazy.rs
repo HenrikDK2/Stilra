@@ -77,6 +77,25 @@ impl Renderer {
         )
     }
 
+    /// Reads the texture as the surface returns to CPU storage. Drop an idle
+    /// staging spare before allocating another image of the same size. Pending
+    /// commits and held buffers still need their staging through the read.
+    pub(crate) fn take_pixels(&mut self, id: u32, bytes: usize) -> Result<PixelStorage> {
+        let pending = self.shm_holds.holds(id) || self.core.canvas.commit_pending(id);
+
+        if !pending {
+            self.release_commits(id);
+        }
+
+        let pixels = self.read_pixels(id, bytes);
+
+        if pending {
+            self.release_commits(id);
+        }
+
+        pixels
+    }
+
     /// Reads texture `id` and its pending commits into fresh storage.
     /// Waits for the frame in flight: a `texture-readback` span (surface, bytes) on the
     /// main thread is a stall the profile should name.
