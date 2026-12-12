@@ -128,9 +128,14 @@ impl<B: TextStorage> TextEdit<B> {
                 }
             };
 
-            let boundary = i64::from(measure(middle)) + i64::from(measure(next));
+            // Select the word under the pointer, even past the glyph midpoint.
+            let before = if clicks == 2 {
+                target < measure(next)
+            } else {
+                2 * i64::from(target) < i64::from(measure(middle)) + i64::from(measure(next))
+            };
 
-            if 2 * i64::from(target) < boundary {
+            if before {
                 right = middle;
             } else {
                 left = next;

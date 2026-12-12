@@ -121,8 +121,15 @@ impl<B: TextStorage> TextEdit<B> {
         self.caret.paint_with(brush, caret, focused, ink);
     }
 
-    /// Byte offset nearest a point in the wrapped caption last painted.
-    fn wrapped_hit(&self, text: &mut Text, label: Rect, scale: Scale, x: i32, y: i32) -> usize {
+    /// Nearest caret, or the character under the pointer for word selection.
+    fn wrapped_hit(
+        &self,
+        text: &mut Text,
+        label: Rect,
+        scale: Scale,
+        (x, y): (i32, i32),
+        word: bool,
+    ) -> usize {
         let rows = self.rows(text, label, scale);
         let index = ((y - label.y).div_euclid(CAPTION_LINE)).clamp(0, rows.len() as i32 - 1);
         let row = &rows[index as usize];
@@ -135,7 +142,13 @@ impl<B: TextStorage> TextEdit<B> {
             .map(|(at, _)| at)
             .chain(std::iter::once(line.len()))
         {
-            let distance = (row.x + advance(text, &line[..offset], scale) - x).abs();
+            let edge = row.x + advance(text, &line[..offset], scale);
+
+            if word && edge > x {
+                break;
+            }
+
+            let distance = (edge - x).abs();
 
             if distance < best.0 {
                 best = (distance, row.bytes.start + offset);
@@ -157,7 +170,7 @@ impl<B: TextStorage> TextEdit<B> {
             return;
         }
 
-        let position = self.wrapped_hit(text, label, scale, x, y);
+        let position = self.wrapped_hit(text, label, scale, (x, y), clicks == 2);
 
         if clicks == 2 {
             self.select_word(position);
@@ -193,7 +206,7 @@ impl<B: TextStorage> TextEdit<B> {
 
         let x = self.column_x(text, &rows, self.cursor, scale);
         let y = label.y + target as i32 * CAPTION_LINE;
-        let position = self.wrapped_hit(text, label, scale, x, y);
+        let position = self.wrapped_hit(text, label, scale, (x, y), false);
         self.move_to(position, selection);
 
         true
