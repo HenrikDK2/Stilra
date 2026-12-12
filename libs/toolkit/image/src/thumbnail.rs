@@ -60,7 +60,7 @@ impl Tile {
             .transpose()?;
 
         let (width, height) = if let Some(frame) = &webp {
-            frame.size
+            frame.display_size()
         } else {
             crate::source_size(bytes)?
         };

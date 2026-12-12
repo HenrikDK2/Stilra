@@ -154,7 +154,8 @@ fn exif_orientation_rotates_decoded_pixels() {
     };
 
     for orientation in 1..=8u16 {
-        let image = decode(&encode(&rgba, size, false, None, &tiff(orientation))).unwrap();
+        let bytes = encode(&rgba, size, false, None, &tiff(orientation));
+        let image = decode(&bytes).unwrap();
         let swapped = orientation >= 5;
         assert_eq!(
             (image.width, image.height),
@@ -180,6 +181,11 @@ fn exif_orientation_rotates_decoded_pixels() {
         }
 
         assert_eq!(image.pixels, want, "orientation {orientation}");
+
+        // A square search preview should preserve the rotated aspect ratio.
+        let tile = stilra_image::thumbnail::Tile::decode_fit(&bytes, (6, 6), 24).unwrap();
+        assert_eq!(tile.size, (image.width, image.height));
+        assert_eq!(&*tile.pixels, &image.pixels);
     }
 }
 

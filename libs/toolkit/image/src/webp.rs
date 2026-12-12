@@ -42,6 +42,14 @@ impl<'a> Frame<'a> {
         })
     }
 
+    pub(crate) fn display_size(&self) -> (usize, usize) {
+        if self.orientation >= 5 {
+            (self.size.1, self.size.0)
+        } else {
+            self.size
+        }
+    }
+
     pub(crate) fn decode(mut self) -> Result<Image, Error> {
         let (width, height) = self.size;
         let alpha = self.decoder.has_alpha();
@@ -65,11 +73,7 @@ impl<'a> Frame<'a> {
             });
         }
 
-        let (out_width, out_height) = if self.orientation >= 5 {
-            (height, width)
-        } else {
-            (width, height)
-        };
+        let (out_width, out_height) = self.display_size();
         let mut output = vec![0; pixels.len()];
 
         for (index, pixel) in pixels.into_iter().enumerate() {
