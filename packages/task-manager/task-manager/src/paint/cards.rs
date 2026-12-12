@@ -1,51 +1,7 @@
-use stilra_ui::{Brush, IconKind, Rect, Rgba, Theme, text::Style};
+use stilra_ui::{Brush, IconKind, Rect, Rgba, Theme};
 
-use super::{BODY, SMALL, UNAVAILABLE, alpha, inset, symbol};
-use crate::{App, Hit, metrics::Point, performance::Metric};
-
-const GB: f64 = 1_000_000_000.0;
-
-pub(crate) fn memory(bytes: u64) -> String {
-    let size = bytes as f64;
-    match bytes {
-        0 => "0 MB".to_owned(),
-        1..1_000 => format!("{bytes} B"),
-        1_000..1_000_000 => format!("{:.0} KB", size / 1_000.0),
-        1_000_000..1_000_000_000 => format!("{:.0} MB", size / 1_000_000.0),
-        _ => format!("{:.2} GB", size / GB),
-    }
-}
-
-pub(crate) fn percent(cpu: Option<f64>) -> String {
-    cpu.map_or_else(|| UNAVAILABLE.to_owned(), |usage| format!("{usage:.1}%"))
-}
-
-fn speed(bytes: Option<f64>) -> (String, &'static str) {
-    let Some(value) = bytes else {
-        return (UNAVAILABLE.to_owned(), "");
-    };
-    if value > 0. && value < 1000. {
-        return (format!("{value:.0}"), "B/s");
-    }
-    let mut reading = value / 1000.;
-    for unit in ["KB/s", "MB/s", "GB/s", "TB/s"] {
-        if reading < 999.5 {
-            let places = usize::from(unit != "KB/s");
-            return (format!("{reading:.places$}"), unit);
-        }
-        reading /= 1000.;
-    }
-    (format!("{reading:.0}"), "PB/s")
-}
-
-pub(crate) fn rate(bytes: Option<f64>) -> String {
-    let (number, unit) = speed(bytes);
-    if unit.is_empty() {
-        number
-    } else {
-        format!("{number} {unit}")
-    }
-}
+use super::{BODY, SMALL, UNAVAILABLE, alpha, inset, memory, readings::reading, symbol};
+use crate::{App, Hit, performance::Metric};
 
 impl Metric {
     pub(super) fn style(self, theme: &Theme) -> (&'static str, IconKind, Rgba) {
@@ -90,38 +46,6 @@ impl Metric {
             ),
         }
     }
-
-    fn sample(self, point: Point) -> Option<f64> {
-        match self {
-            Self::Gpu => None,
-            Self::Cpu => point.cpu,
-            Self::Memory => point.memory_used.map(|size| size as f64 / GB),
-            Self::Disk => point.disk,
-            Self::Network => point.network,
-        }
-    }
-
-    pub(super) fn reading(self, point: Point) -> (String, String) {
-        let Some(value) = self.sample(point) else {
-            return (UNAVAILABLE.to_owned(), String::new());
-        };
-        match self {
-            Self::Cpu | Self::Gpu => (format!("{value:.0}%"), String::new()),
-            Self::Memory => {
-                let total = point.memory_total.map(|size| size as f64 / GB);
-                let unit = match total {
-                    Some(size) if size >= 1.0 => format!("/ {size:.0} GB"),
-                    Some(size) => format!("/ {size:.1} GB"),
-                    None => "GB".to_owned(),
-                };
-                (format!("{value:.1}"), unit)
-            }
-            Self::Disk | Self::Network => {
-                let (number, unit) = speed(Some(value));
-                (number, unit.to_owned())
-            }
-        }
-    }
 }
 
 pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
@@ -136,11 +60,20 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
         let theme = brush.theme;
         let (label, glyph, color) = metric.style(theme);
         let (pad, top, size, height) = match area.height {
-            ..80 => (8, 4, 17, 22),
-            80..120 => (12, 12, 22, 38),
+            ..68 => (6, 3, 14, 18),
+            68..80 => (6, 4, 16, 22),
+            80..112 => (12, 12, 22, 38),
             _ => (16, 14, 26, 48),
         };
-        brush.frame(area, 12, alpha(theme.card, 9), Some(theme.separator));
+        let active = app.performance.active && app.performance.metric == metric;
+        let amount = app.motion.selection(Hit::Card(metric), active);
+        brush.frame(
+            area,
+            12,
+            alpha(theme.card, 9).lerp(alpha(color, 22), amount),
+            Some(theme.separator.lerp(alpha(color, 146), amount)),
+        );
+
         let state = super::state(app, Hit::Card(metric));
         brush.tint(area, 12, theme.hover, super::tint(app, Hit::Card(metric)));
         if state.focus {
@@ -149,18 +82,27 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
         let content = inset(area, pad, pad);
         let heading = Rect::new(content.x, area.y + top, content.width, 18);
         let title = if size < 20 { SMALL } else { BODY };
-        symbol(brush, glyph, heading.place(18, 18, 0., 0.5), 18, color);
-        brush.label_left(label, title, inset(heading, 24, 0), theme.text2);
+        let text = if heading.width >= 86 {
+            symbol(brush, glyph, heading.place(18, 18, 0., 0.5), 18, color);
+            inset(heading, 24, 0)
+        } else {
+            heading
+        };
+        brush.label_left(label, title, text, theme.text2.lerp(color, amount));
         let emphasis = if state.focus {
             1.
         } else {
             (super::tint(app, Hit::Card(metric)) / 0.65).min(1.)
         };
-        let ink = theme.text3.lerp(color, emphasis);
+        let ink = theme.text3.lerp(color, emphasis.max(amount));
         if heading.width >= 100 {
             symbol(
                 brush,
-                IconKind::ChevronRight,
+                if active {
+                    IconKind::ChevronDown
+                } else {
+                    IconKind::ChevronRight
+                },
                 heading.place(14, 14, 1., 0.5),
                 14,
                 ink,
@@ -168,7 +110,7 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
         }
         let needed =
             brush.text.measure(label, title) + brush.text.measure("View graph", SMALL) + 56;
-        if heading.width >= needed && emphasis > 0. {
+        if !active && heading.width >= needed && emphasis > 0. {
             brush.label_right(
                 "View graph",
                 SMALL,
@@ -181,6 +123,7 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
         let value = if metric == Metric::Gpu {
             let gpu = app.performance.gpu(&snapshot.detail);
             let used = gpu
+                .filter(|_| line.width >= 126)
                 .and_then(|g| g.vram_used)
                 .map_or_else(String::new, |n| format!("{} VRAM", memory(n)));
             let utilization = gpu
@@ -188,7 +131,12 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
                 .map_or_else(|| UNAVAILABLE.into(), |v| format!("{v:.0}%"));
             (utilization, used)
         } else {
-            metric.reading(snapshot.current)
+            let (value, unit) = metric.reading(snapshot.current);
+            if metric == Metric::Memory && line.width < 100 && !unit.is_empty() {
+                (value, "GB".to_owned())
+            } else {
+                (value, unit)
+            }
         };
         reading(brush, line, value, size);
         trend(brush, app, metric, plot, color, &mut chart);
@@ -196,7 +144,7 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
     app.performance.line = chart;
 }
 
-pub(super) fn trend(
+fn trend(
     brush: &mut Brush,
     app: &App,
     metric: Metric,
@@ -254,22 +202,4 @@ pub(super) fn trend(
     } else {
         chart.paint(brush, plot, color, samples);
     }
-}
-
-fn reading(brush: &mut Brush, line: Rect, (value, unit): (String, String), size: i32) {
-    let unit_style = Style::new(if size >= 24 { 14 } else { 12 }, 400);
-    let reserved = brush.text.measure(&unit, unit_style) + 6;
-    let mut style = Style::new(size, 400);
-    while style.px > 12 && brush.text.measure(&value, style) + reserved > line.width {
-        style.px -= 1;
-    }
-    let width = brush.text.measure(&value, style);
-    let baseline = (style.px - unit_style.px) * 2 / 5;
-    brush.label_left(&value, style, line, brush.theme.text1);
-    brush.label_left(
-        &unit,
-        unit_style,
-        inset(line, width + 6, 0).offset(0, baseline),
-        brush.theme.text2,
-    );
 }

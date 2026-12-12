@@ -155,10 +155,15 @@ impl App {
                 Hit::Processes
             },
             Hit::Filter(self.filter),
-            Hit::Card(view.metric),
             Hit::TimeRange(view.range),
         ];
-        moving |= track(&mut m.choices, selected.into_iter(), now, initial);
+        let current = view.active.then_some(Hit::Card(view.metric));
+        moving |= track(
+            &mut m.choices,
+            selected.into_iter().chain(current),
+            now,
+            initial,
+        );
         if !view.active {
             let rows = self
                 .scroll

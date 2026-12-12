@@ -19,6 +19,10 @@ impl Unit {
         if matches!(self, Self::Percent) {
             return 100.;
         }
+        // Preserve distinct whole KB/s ticks at the midpoint and origin on idle links.
+        if matches!(self, Self::Rate) && peak <= 2000. {
+            return 2000.;
+        }
         if peak <= 0. {
             return 1.;
         }

@@ -2,12 +2,13 @@ use super::{Metric, Performance};
 use crate::{Hit, Layout, metrics::Detail};
 use stilra_ui::Rect;
 pub(crate) struct Charts {
-    pub rail: Rect,
+    pub processes: Rect,
     pub resources: [Rect; 5],
     pub heading: Rect,
     pub subtitle: Rect,
     pub ranges: [Rect; 3],
     pub viewport: Rect,
+    pub hero_title: Rect,
     pub hero: Rect,
     pub facts: [Rect; 4],
     pub sections: Vec<Section>,
@@ -43,32 +44,17 @@ impl Section {
 
 impl Charts {
     pub fn new(layout: &Layout, view: &Performance, detail: &Detail) -> Self {
-        let top = layout.search.center().1 * 2;
-        let width = layout.bounds.width;
-        let tall = layout.footer.y - top >= 516;
-        let side = width >= 828 && tall;
-        let edge = if width >= 1040 { 24 } else { 16 };
-        let rail = if side {
-            Rect::new(0, top, 248, layout.footer.y - top)
-        } else {
-            Rect::new(0, top, width, 48)
-        };
-        let resources = std::array::from_fn(|i| {
-            if side {
-                Rect::new(16, top + 16 + i as i32 * 98, 216, 92)
-            } else {
-                let step = (width - 16) / 5;
-                Rect::new(8 + step * i as i32, top + 8, step, 32)
-            }
-        });
-        let left = if side { rail.right() + edge } else { edge };
-        let span = width - left - edge;
-        let y = if side { top + 20 } else { rail.bottom() + 4 };
-        let heading = Rect::new(left, y, span, 44);
+        let resources = layout.cards;
+        let processes = layout.processes;
+        let left = layout.edge;
+        let right = layout.bounds.right() - layout.edge;
+        let span = right - left;
+        let y = processes.y - 6;
+        let heading = Rect::from_edges(processes.right() + 24, y, right, y + 44);
         let ranges = std::array::from_fn(|i| {
             Rect::new(heading.right() - 192 + i as i32 * 64, y + 6, 64, 32)
         });
-        let compact = span < 760;
+        let compact = span < 920;
         let start = match view.metric {
             Metric::Memory | Metric::Network => 120,
             _ => 68,
@@ -76,16 +62,28 @@ impl Charts {
         let subtitle = if compact {
             Rect::new(left, heading.bottom(), span, 28)
         } else {
-            Rect::from_edges(left + start, y, ranges[0].x - 8, heading.bottom())
+            Rect::from_edges(heading.x + start, y, ranges[0].x - 8, heading.bottom())
         };
         let viewport = Rect::from_edges(
             left,
-            subtitle.bottom() + if compact { 4 } else { 16 },
-            width - edge,
+            subtitle.bottom() + if compact { 4 } else { 10 },
+            right,
             layout.footer.y,
         );
-        let main_height = (viewport.height * 2 / 5).clamp(168, 380);
-        let hero = Rect::new(left, viewport.y - view.offset + 76, span - 72, main_height);
+        // Keep both axes and the complete first plot visible even at minimum height.
+        let short = viewport.height < 288;
+        let y = viewport.y - view.offset;
+        let hero_title = Rect::new(
+            left,
+            y + if short { 0 } else { 8 },
+            span,
+            if short { 32 } else { 40 },
+        );
+        let gap = if short { 44 } else { 76 };
+        let main_height = (viewport.height * 2 / 5)
+            .clamp(168, 380)
+            .min(viewport.height - gap - 40);
+        let hero = Rect::new(left, y + gap, span - 72, main_height);
         let fact_cols = if span < 700 { 2 } else { 4 };
         let facts = std::array::from_fn(|i| {
             let x = i as i32 % fact_cols;
@@ -102,12 +100,13 @@ impl Charts {
         let max_scroll = (bottom + view.offset - viewport.bottom()).max(0);
         let multiple_gpus = view.metric == Metric::Gpu && detail.current.gpus.len() > 1;
         Self {
-            rail,
+            processes,
             resources,
             heading,
             subtitle,
             ranges,
             viewport,
+            hero_title,
             hero,
             facts,
             sections,
@@ -121,6 +120,7 @@ impl Charts {
             .into_iter()
             .zip(self.resources)
             .map(|(metric, rect)| (Hit::Card(metric), rect))
+            .chain([(Hit::Processes, self.processes)])
             .chain(self.multiple_gpus.then_some((Hit::NextGpu, self.subtitle)))
             .chain(
                 self.ranges

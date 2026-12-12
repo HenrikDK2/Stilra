@@ -9,6 +9,7 @@ pub(crate) struct Layout {
     pub pause: Rect,
     pub minimize: Rect,
     pub close: Rect,
+    pub processes: Rect,
     pub cards: [Rect; 5],
     pub filters: [Rect; 4],
     pub details: Rect,
@@ -33,11 +34,11 @@ impl Layout {
         };
         let narrow = w < 690;
         let short = h < 650;
-        let title = if narrow { 48 } else { 56 };
-        let [search, clear, pause, minimize, close] = titlebar(w, title, narrow);
-        let (cards, tools_top) = metrics(w, h, edge, title);
-        let tools_h = if short || narrow { 48 } else { 64 };
-        let y = tools_top + (tools_h - 32) / 2;
+        let title = if narrow { 48 } else { 52 };
+        let [search, clear, pause, minimize, close] = titlebar(w, title, narrow, edge);
+        let gap = if short || narrow { 8 } else { 16 };
+        let cards = metrics(w, h, edge, title + gap);
+        let y = cards[0].bottom() + gap;
         let widths = if w < 560 {
             [44, 98, 98, 66]
         } else if w <= 1000 {
@@ -45,7 +46,7 @@ impl Layout {
         } else {
             [107, 100, 104, 72]
         };
-        let mut x = edge - 8;
+        let mut x = edge;
         let filters = widths.map(|width| {
             let button = Rect::new(x, y, width, 32);
             x += width + 4;
@@ -59,7 +60,7 @@ impl Layout {
             if narrow { 32 } else { 92 },
             32,
         );
-        let header = Rect::new(0, tools_top + tools_h, w, 36);
+        let header = Rect::new(0, end.bottom() + gap, w, 36);
         let widths = match w {
             ..690 => [43, 0, 20, 16, 21, 0, 0, 0],
             690..861 => [29, 11, 15, 14, 15, 16, 0, 0],
@@ -75,7 +76,11 @@ impl Layout {
         let footer_h = if h < 530 { 28 } else { 36 };
         let footer = Rect::new(0, h - footer_h, w, footer_h);
         let list = Rect::from_edges(0, header.bottom(), w, footer.y);
-        let row_h = if short { 40 } else { 44 };
+        let row_h = if short {
+            (list.height / 4).clamp(1, 40)
+        } else {
+            44
+        };
         let reset = list.place(136, 32, 0.5, 0.5).offset(0, 24);
         Self {
             bounds: Rect::new(0, 0, w, h),
@@ -84,6 +89,7 @@ impl Layout {
             pause,
             minimize,
             close,
+            processes: Rect::new(edge, y, 104, 32),
             cards,
             filters,
             details,
@@ -112,17 +118,10 @@ impl Layout {
         (self.list.height / self.row_h).max(1) as usize
     }
 
-    pub fn tabs(&self) -> Rect {
-        let width = if self.bounds.width < 550 { 192 } else { 220 };
-        let left = if self.bounds.width < 762 { 52 } else { 204 };
-        Rect::new(left, self.search.y, width, self.search.height)
-    }
     pub fn title_controls(&self) -> impl Iterator<Item = (Hit, Rect)> {
-        let tabs = self.tabs().inset(2);
-        let half = tabs.width / 2;
         [
-            (Hit::Processes, tabs.place(half, tabs.height, 0., 0.)),
-            (Hit::Performance, tabs.place(half, tabs.height, 1., 0.)),
+            (Hit::Search, self.search),
+            (Hit::Clear, self.clear),
             (Hit::Pause, self.pause),
             (Hit::Minimize, self.minimize),
             (Hit::Close, self.close),
@@ -132,7 +131,6 @@ impl Layout {
     }
     pub fn controls(&self) -> impl Iterator<Item = (Hit, Rect)> {
         self.title_controls()
-            .chain([(Hit::Search, self.search), (Hit::Clear, self.clear)])
             .chain(
                 crate::performance::Metric::ALL
                     .into_iter()
@@ -183,6 +181,9 @@ impl App {
                 .map_or(Hit::None, Hit::Item);
         }
         let l = &self.layout;
+        if contains(&l.clear) && self.enabled(Hit::Clear) {
+            return Hit::Clear;
+        }
         if self.performance.active {
             return l
                 .title_controls()
@@ -208,17 +209,14 @@ impl App {
                 .find(|&index| contains(&l.row(index)))
                 .map_or(Hit::None, Hit::Row);
         }
-        if contains(&l.clear) && self.enabled(Hit::Clear) {
-            return Hit::Clear;
-        }
         l.controls()
             .find(|(_, r)| contains(r))
             .map_or(Hit::None, |(hit, _)| hit)
     }
 }
 
-fn titlebar(w: i32, title: i32, narrow: bool) -> [Rect; 5] {
-    let close = Rect::new(w - 44, (title - 32) / 2, 32, 32);
+fn titlebar(w: i32, title: i32, narrow: bool, edge: i32) -> [Rect; 5] {
+    let close = Rect::new(w - edge - 32, (title - 32) / 2, 32, 32);
     let minimize = if narrow {
         Rect::default()
     } else {
@@ -235,11 +233,7 @@ fn titlebar(w: i32, title: i32, narrow: bool) -> [Rect; 5] {
         pause_w,
         32,
     );
-    let search_left = match w {
-        ..550 => 252,
-        550..762 => 284,
-        _ => 440,
-    };
+    let search_left = if narrow { 168 } else { 200 };
     let search_w = (pause.x - 12 - search_left).clamp(0, 360);
     let search = Rect::new(
         ((w - search_w) / 2)
@@ -253,37 +247,23 @@ fn titlebar(w: i32, title: i32, narrow: bool) -> [Rect; 5] {
 
     [search, clear, pause, minimize, close]
 }
-fn metrics(w: i32, h: i32, edge: i32, title: i32) -> ([Rect; 5], i32) {
-    let narrow = w < 690;
-    let short = h < 650;
+fn metrics(w: i32, h: i32, edge: i32, top: i32) -> [Rect; 5] {
     let card_h = match (h, w) {
-        (..530, _) => 0,
-        (..650, _) => 72,
-        (_, ..690) => 72,
+        (..530, _) => 64,
+        (..650, _) | (_, ..690) => 72,
         (_, ..861) => 108,
-        _ => 124,
+        _ => 132,
     };
-    let gap = if narrow {
+    let gap = if w < 690 {
         8
     } else if w <= 1000 {
         12
     } else {
         16
     };
-    let top = title
-        + if card_h == 0 {
-            0
-        } else if short || narrow {
-            8
-        } else {
-            20
-        };
     let span = w - edge * 2 + gap;
-    let count = if w >= 1032 { 5 } else { 4 };
-    let cards = std::array::from_fn(|i| {
-        if i >= count as usize {
-            return Rect::default();
-        }
+    let count = crate::performance::Metric::ALL.len() as i32;
+    std::array::from_fn(|i| {
         let i = i as i32;
         Rect::from_edges(
             edge + span * i / count,
@@ -291,6 +271,5 @@ fn metrics(w: i32, h: i32, edge: i32, title: i32) -> ([Rect; 5], i32) {
             edge + span * (i + 1) / count - gap,
             top + card_h,
         )
-    });
-    (cards, top + card_h)
+    })
 }

@@ -33,16 +33,15 @@ fn live(frame: &Frame, area: Rect) -> bool {
 }
 
 fn inspect_cpu(journey: &mut Journey, [x, y, w, h]: Rect) {
-    let caption = [x + 272, y + h - 30, 240, 24];
-    let status = [x + 12, y + h - 30, 144, 24];
+    let caption = [x + 24, y + h - 30, 240, 24];
+    let status = [x + w - 144, y + h - 30, 136, 24];
+    let heading = [x + 152, y + 215, 100, 34];
     let live_cpu = journey.until_frame("CPU timeline and live status", |f| {
-        ink(f, caption) && live(f, status)
+        ink(f, caption) && live(f, status) && ink(f, heading)
     });
     journey.shot("cpu");
 
-    // The titlebar moves from the Performance tab to Pause.
-    journey.key("Tab");
-    journey.key("space");
+    click(journey, (x + w - 148, y + 26), BUTTON_LEFT);
     let paused = journey.until_frame("paused monitoring", |f| {
         !live(f, status) && frame::max_difference(&live_cpu, f, [x + w - 190, y + 16, 80, 24]) > 50
     });
@@ -51,7 +50,7 @@ fn inspect_cpu(journey: &mut Journey, [x, y, w, h]: Rect) {
         frame::max_difference(&paused, f, caption) > 80
     });
     assert!(
-        frame::max_difference(&paused, &inspected, [x + 272, y + 216, w - 380, 240]) > 60,
+        frame::max_difference(&paused, &inspected, [x + 24, y + 342, w - 120, 180]) > 60,
         "an inspection line appears on the timeline"
     );
     journey.shot("inspection");
@@ -60,16 +59,16 @@ fn inspect_cpu(journey: &mut Journey, [x, y, w, h]: Rect) {
         frame::max_difference(&paused, f, caption) < 5
     });
 
-    let heading = [x + 272, y + 84, 100, 28];
-    let load = [x + 272, y + h - 295, 180, 41];
+    let load = [x + 24, y + h - 295, 180, 41];
     let top = journey.until_frame("a CPU graph at the top", |f| ink(f, heading));
     journey.key("End");
     let lower = journey.until_frame("load and scheduling graphs at the bottom", |f| {
         ink(f, load) && frame::max_difference(&top, f, load) > 80
     });
     assert!(
-        frame::max_difference(&top, &lower, heading) < 5,
-        "CPU heading stays pinned"
+        frame::max_difference(&top, &lower, [x + 24, y + 76, w - 48, 124]) < 5
+            && frame::max_difference(&top, &lower, heading) < 5,
+        "the resource row and CPU heading stay pinned"
     );
     journey.shot("cpu-lower");
     journey.key("Home");
@@ -78,37 +77,33 @@ fn inspect_cpu(journey: &mut Journey, [x, y, w, h]: Rect) {
     });
 }
 
-fn resources(journey: &mut Journey, [x, y, w, _]: Rect) {
-    let title = [x + 272, y + 84, 100, 28];
-    let graph = [x + 272, y + 148, 180, 32];
-    let changed = |before: &Frame, f: &Frame| {
-        frame::max_difference(before, f, title) > 80 && frame::max_difference(before, f, graph) > 80
-    };
-
-    let cpu = journey.frame();
-    click(journey, (x + 116, y + 216), BUTTON_LEFT);
-    let memory = journey.until_frame("Memory heading and usage graph", |f| changed(&cpu, f));
-    journey.key("Tab");
-    journey.key("Return");
-    let disk = journey.until_frame("keyboard activates Disk", |f| changed(&memory, f));
+fn resources(journey: &mut Journey, [x, y, w, _]: Rect) -> Frame {
+    let title = [x + 152, y + 215, 100, 34];
+    let graph = [x + 24, y + 276, 180, 32];
+    let mut previous = journey.frame();
+    // Focus the CPU card, then step through every remaining card in order.
+    click(journey, (x + 124, y + 134), BUTTON_LEFT);
+    for resource in ["memory", "disk", "network", "gpu"] {
+        journey.key("Tab");
+        journey.key("Return");
+        previous = journey.until_frame(resource, |f| {
+            frame::max_difference(&previous, f, title) > 80
+                && frame::max_difference(&previous, f, graph) > 80
+        });
+        journey.shot(resource);
+    }
 
     // The leftmost time label changes with the selected window.
-    let axis = [x + 272, y + 456, 112, 42];
-    click(journey, (x + w - 128, y + 98), BUTTON_LEFT);
+    let axis = [x + 24, y + 532, 112, 52];
+    click(journey, (x + w - 120, y + 232), BUTTON_LEFT);
     let five = journey.until_frame("five minute time axis", |f| {
-        frame::max_difference(&disk, f, axis) > 65
+        frame::max_difference(&previous, f, axis) > 65
     });
     journey.key("Tab");
     journey.key("Return");
-    let fifteen = journey.until_frame("fifteen minute time axis", |f| {
+    journey.until_frame("fifteen minute time axis", |f| {
         frame::max_difference(&five, f, axis) > 65
-    });
-    journey.shot("disk");
-    click(journey, (x + 116, y + 412), BUTTON_LEFT);
-    let network = journey.until_frame("Network graphs", |f| changed(&fifteen, f));
-    click(journey, (x + 116, y + 510), BUTTON_LEFT);
-    journey.until_frame("GPU graphs even without a device", |f| changed(&network, f));
-    journey.shot("gpu");
+    })
 }
 
 #[test]
@@ -124,31 +119,39 @@ fn task_manager_performance() {
         let [x, y, w, h] = content;
         let status = [x + w - 144, y + h - 30, 136, 24];
         let table = journey.until_frame("live process table", |f| live(f, status));
-        assert!(
-            ink(&table, [x + 320, y + 17, 100, 22]),
-            "Performance is available from Processes"
-        );
-
+        let header = [x + 24, y + 270, 88, 24];
+        assert!(ink(&table, header), "the process name header is visible");
         // Give the sampler enough history to inspect a previous reading.
         journey.advance(Duration::from_secs(2));
         journey.until_frame("first CPU percentage", |f| {
             ink(f, [x + 68, y + 112, 52, 34])
         });
         journey.advance(Duration::from_secs(2));
-        journey.until_frame("CPU history", |f| ink(f, [x + 176, y + 151, 92, 48]));
+        let processes = journey.until_frame("CPU history", |f| ink(f, [x + 176, y + 151, 92, 48]));
         journey.key("Ctrl+Tab");
+        journey.until_frame(
+            "Performance replaces the table below the resource row",
+            |f| frame::max_difference(&processes, f, header) > 80,
+        );
         inspect_cpu(journey, content);
-        resources(journey, content);
-
-        journey.key("Ctrl+f");
-        let returned = journey.until_frame("the process table after switching views", |f| {
-            ink(f, [x + 24, y + 270, 88, 24])
+        let gpu = resources(journey, content);
+        click(journey, (x + 72, y + 232), BUTTON_LEFT);
+        let returned = journey.until_frame("Back to Processes", |f| {
+            frame::max_difference(&table, f, header) < 5
         });
         assert!(
             !live(&returned, status),
             "switching views keeps monitoring paused"
         );
-        click(journey, (x + w - 148, y + 28), BUTTON_LEFT);
+        journey.key("Ctrl+Tab");
+        journey.until_frame("keyboard returns to the last GPU graph", |f| {
+            frame::max_difference(&gpu, f, [x + 24, y + 276, 180, 32]) < 5
+        });
+        journey.key("Ctrl+f");
+        journey.until_frame("search returns to Processes", |f| {
+            frame::max_difference(&table, f, header) < 5
+        });
+        click(journey, (x + w - 148, y + 26), BUTTON_LEFT);
         journey.until_frame("resume from Processes", |f| live(f, status));
     });
 }

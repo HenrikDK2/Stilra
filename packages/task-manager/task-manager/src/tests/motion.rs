@@ -7,6 +7,7 @@ fn view_reversal_preserves_fraction_and_stops_on_final_frame() {
     let mut app = fixture();
     app.motion = Motion::new(EASE_NS);
     assert!(!app.animate(0));
+    assert_eq!(app.motion.selection(Hit::Card(Metric::Cpu), false), 0.);
     app.switch(Hit::Performance);
     assert!(app.animate(0));
     assert!(app.animate(EASE_NS / 2));

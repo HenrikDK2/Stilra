@@ -146,6 +146,7 @@ impl ClipboardClient for Client {
     }
     fn text_paste(&mut self, paste: Paste) {
         if self.app.focus == Hit::Search && paste.apply_if(&mut self.app.query, |_| true, 4096) {
+            self.app.open_search();
             self.app.rebuild(true);
             self.dirty = true;
         }
@@ -169,7 +170,7 @@ impl SeatHandler for Client {
         } = event
             && self.app.menu.is_none()
             && self.app.dialog.is_none()
-            && y < self.app.layout.search.bottom() as f64 + 10.0
+            && y < f64::from(self.app.layout.search.center().1 * 2)
             && self.app.hit(x as i32, y as i32) == Hit::None
         {
             self.title_press();
@@ -201,6 +202,7 @@ impl SeatHandler for Client {
                 true,
             )
         {
+            self.app.open_search();
             self.app.rebuild(true);
             self.dirty = true;
             return;

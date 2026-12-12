@@ -19,19 +19,26 @@ fn cycle(current: Hit, items: &[Hit], reverse: bool) -> Hit {
 }
 
 impl App {
+    pub(crate) fn open_search(&mut self) {
+        if self.performance.active {
+            self.switch(Hit::Processes);
+        }
+        self.focus = Hit::Search;
+        self.query.restart_caret(monotonic_ns());
+    }
+
     fn activate(&mut self, hit: Hit) {
         if !self.enabled(hit) {
             return;
         }
         match hit {
             Hit::Clear | Hit::Reset => {
+                self.open_search();
                 self.query.clear();
                 if hit == Hit::Reset {
                     self.filter = 0;
                     self.paused = false;
                 }
-                self.focus = Hit::Search;
-                self.query.restart_caret(monotonic_ns());
                 self.rebuild(true);
             }
             Hit::Processes | Hit::Performance | Hit::Card(_) | Hit::TimeRange(_) | Hit::NextGpu => {
@@ -57,8 +64,12 @@ impl App {
                 .title_controls()
                 .chain(self.charts().controls())
                 .map(|(hit, _)| hit)
+                .filter(|&hit| self.enabled(hit))
                 .collect();
             self.focus = cycle(self.focus, &items, reverse);
+            if self.focus == Hit::Search {
+                self.query.restart_caret(monotonic_ns());
+            }
             return;
         }
         let mut items: Vec<_> = self
@@ -162,6 +173,12 @@ impl App {
             });
             return;
         }
+        if self.performance.active
+            && self.focus == Hit::Search
+            && !matches!(sym, key::TAB | key::ESC)
+        {
+            self.open_search();
+        }
         if self.performance.active {
             match (mods, sym) {
                 (key::CTRL, 102) => self.switch(Hit::Processes),
@@ -201,9 +218,8 @@ impl App {
         match (mods, sym) {
             (key::CTRL, 48) => self.reset_columns(),
             (key::CTRL, 102) => {
-                self.focus = Hit::Search;
+                self.open_search();
                 self.query.select_all();
-                self.query.restart_caret(monotonic_ns());
             }
             (key::CTRL, 97) => self.select_all(),
             (key::CTRL, 99) => self.copy(),

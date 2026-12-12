@@ -135,7 +135,11 @@ impl App {
         }
         view.inspected = None;
         view.refresh(detail);
-        self.focus = hit;
+        // Both directions return focus to a visible, stable resource button.
+        self.focus = match hit {
+            Hit::Performance | Hit::Processes => Hit::Card(view.metric),
+            _ => hit,
+        };
         self.click = None;
         self.track_pointer();
     }

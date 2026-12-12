@@ -13,10 +13,11 @@ mod cards;
 mod footer;
 mod overlay;
 mod performance;
+mod readings;
 mod table;
 #[cfg(test)]
 mod tests;
-pub(crate) use cards::{memory, percent, rate};
+pub(crate) use readings::{memory, percent, rate};
 
 const BODY: Style = Style::new(13, 400);
 const SMALL: Style = Style::new(12, 400);
@@ -79,8 +80,7 @@ fn tab(brush: &mut Brush, app: &App, target: Hit, area: Rect, label: &str, style
     let selected = match target {
         Hit::Filter(i) => app.filter == i,
         Hit::TimeRange(i) => app.performance.range == i,
-        Hit::Performance => app.performance.active,
-        _ => !app.performance.active,
+        _ => false,
     };
     let amount = app.motion.selection(target, selected);
     let mut theme = brush.theme.clone();
@@ -99,10 +99,10 @@ pub(crate) fn draw(brush: &mut Brush, app: &mut App, layout: &Layout) {
     brush.popover(layout.bounds, 0, false);
     brush.frame(layout.bounds, 0, alpha(brush.theme.popover, 128), None);
     titlebar(brush, app, layout);
+    cards::paint(brush, app, layout.cards);
     if app.performance.active {
         performance::paint(brush, app);
     } else {
-        cards::paint(brush, app, layout.cards);
         toolbar(brush, app, layout);
         table::paint(brush, app, layout);
         footer::footer(brush, app, layout);
@@ -113,7 +113,7 @@ pub(crate) fn draw(brush: &mut Brush, app: &mut App, layout: &Layout) {
         Hit::Processes
     };
     let arrival = app.motion.selection(page, true);
-    let top = layout.search.center().1 * 2;
+    let top = layout.cards[0].bottom() + 6;
     let bounds = layout.bounds;
     brush.tint(
         Rect::new(0, top, bounds.width, bounds.height - top),
@@ -165,7 +165,7 @@ fn search_box(brush: &mut Brush, app: &App, layout: &Layout) {
 fn titlebar(brush: &mut Brush, app: &App, layout: &Layout) {
     let theme = brush.theme;
     let height = layout.search.center().1 * 2;
-    let title = Rect::new(layout.edge, 0, layout.tabs().x - layout.edge - 8, height);
+    let title = Rect::new(layout.edge, 0, layout.search.x - layout.edge - 8, height);
     symbol(
         brush,
         IconKind::Activity,
@@ -182,10 +182,7 @@ fn titlebar(brush: &mut Brush, app: &App, layout: &Layout) {
             theme.text1,
         );
     }
-    performance::tabs(brush, app);
-    if !app.performance.active {
-        search_box(brush, app, layout);
-    }
+    search_box(brush, app, layout);
     let (label, icon) = if app.paused {
         ("Resume", IconKind::Play)
     } else {

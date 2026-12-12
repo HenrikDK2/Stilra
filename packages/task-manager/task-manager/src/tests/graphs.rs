@@ -111,13 +111,13 @@ fn controls_reach_every_resource_and_last_processor_fits_at_all_sizes() {
         app.resize(Size::new(w, h));
         app.switch(Hit::Processes);
         let layout = app.layout;
-        assert!(layout.tabs().right() < layout.search.x);
-        let (x, y) = layout.tabs().center();
-        app.pointer_event(button(true, x + 30, y), &mut text);
-        app.pointer_event(button(false, x - 30, y), &mut text);
+        let (x, y) = layout.cards[0].center();
+        let (other_x, _) = layout.cards[1].center();
+        app.pointer_event(button(true, x, y), &mut text);
+        app.pointer_event(button(false, other_x, y), &mut text);
         assert!(!app.performance.active);
-        app.pointer_event(button(true, x + 30, y), &mut text);
-        app.pointer_event(button(false, x + 30, y), &mut text);
+        app.pointer_event(button(true, x, y), &mut text);
+        app.pointer_event(button(false, x, y), &mut text);
         assert!(app.performance.active);
         for (metric, area) in Metric::ALL.into_iter().zip(app.charts().resources) {
             let (x, y) = area.center();
@@ -137,6 +137,7 @@ fn controls_reach_every_resource_and_last_processor_fits_at_all_sizes() {
         app.switch(Hit::NextGpu);
         app.switch(Hit::Card(Metric::Cpu));
         let charts = app.charts();
+        assert!(charts.hero.bottom() + 40 <= charts.viewport.bottom());
         let cores = &charts.sections[1];
         assert_eq!(cores.count, 128);
         let last = cores.cell(127);
@@ -179,13 +180,116 @@ fn summary_cards_open_matching_graphs_and_return_to_filtered_scrolled_processes(
         }
         assert!(app.performance.active);
         assert_eq!(app.performance.metric, metric);
-        press(&mut app, key::TAB, key::CTRL);
+        let (x, y) = app.layout.processes.center();
+        assert_eq!(app.hit(x, y), Hit::Processes);
+        for pressed in [true, false] {
+            app.pointer_event(
+                PointerEvent::Button {
+                    button: BUTTON_LEFT,
+                    pressed,
+                    x: x.into(),
+                    y: y.into(),
+                },
+                &mut text,
+            );
+        }
         assert!(!app.performance.active);
         assert_eq!(app.filter, 1);
         assert!(app.selected(15));
         assert_eq!(app.scroll.first(), initial);
     }
     app.resize(Size::new(860, 650));
-    assert!(app.layout.cards[4].is_empty());
-    assert_eq!(app.layout.cards[3].right(), 860 - app.layout.edge);
+    assert!(!app.layout.cards[4].is_empty());
+    assert_eq!(app.layout.cards[4].right(), 860 - app.layout.edge);
+}
+
+#[test]
+fn resource_targets_and_search_stay_put_and_return_to_the_filtered_table() {
+    let mut app = fixture();
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    for (width, height) in [(480, 380), (690, 530), (860, 650), (1120, 776)] {
+        app.resize(Size::new(width, height));
+        app.filter = 1;
+        app.rebuild(true);
+        app.select(15, key::NONE);
+        app.reveal(15);
+        let first = app.scroll.first();
+        let controls = app.layout;
+        for (metric, card) in Metric::ALL.into_iter().zip(controls.cards) {
+            assert!(!card.is_empty());
+            let (x, y) = card.center();
+            assert_eq!(app.hit(x, y), Hit::Card(metric));
+            app.switch(Hit::Card(metric));
+            assert_eq!(app.hit(x, y), Hit::Card(metric));
+            let (x, y) = controls.search.center();
+            assert_eq!(app.hit(x, y), Hit::Search);
+            press(&mut app, key::ESC, key::NONE);
+            assert!(!app.performance.active);
+            assert_eq!(app.focus, Hit::Card(metric));
+            assert_eq!(app.scroll.first(), first);
+            assert!(app.selected(15));
+        }
+        press(&mut app, key::TAB, key::CTRL);
+        let (x, y) = controls.search.center();
+        for pressed in [true, false] {
+            app.pointer_event(
+                PointerEvent::Button {
+                    button: BUTTON_LEFT,
+                    pressed,
+                    x: x.into(),
+                    y: y.into(),
+                },
+                &mut text,
+            );
+        }
+        assert!(!app.performance.active);
+        assert_eq!(app.focus, Hit::Search);
+        assert_eq!(app.filter, 1);
+    }
+}
+
+#[test]
+fn shared_gutters_align_the_card_row_toolbar_and_graph_at_every_scale() {
+    use stilra_ui::Scale;
+    for (width, height) in [
+        (480, 380),
+        (590, 576),
+        (690, 650),
+        (860, 600),
+        (960, 680),
+        (1120, 776),
+    ] {
+        let app = App::new(Size::new(width, height));
+        let layout = app.layout;
+        let graphs = app.charts();
+        let top = layout.search.center().1 * 2;
+        for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
+            let at = |value| scale.physical(value);
+            let left = at(layout.cards[0].x);
+            let right = at(layout.cards[4].right());
+            for area in [
+                layout.filters[0],
+                layout.columns[0],
+                graphs.processes,
+                graphs.viewport,
+            ] {
+                assert_eq!(area.scaled(scale).x, left, "{width}, {scale:?}");
+            }
+            for area in [layout.end, layout.close, graphs.ranges[2], graphs.viewport] {
+                assert_eq!(area.scaled(scale).right(), right, "{width}, {scale:?}");
+            }
+            let gap = at(layout.cards[0].y) - at(top);
+            for area in [
+                layout.filters[0],
+                layout.details,
+                layout.end,
+                graphs.processes,
+                graphs.ranges[0],
+            ] {
+                let button = area.scaled(scale);
+                assert!((button.y - at(layout.cards[0].bottom())).abs_diff(gap) <= 1);
+                assert!((at(layout.header.y) - button.bottom()).abs_diff(gap) <= 1);
+            }
+        }
+    }
 }

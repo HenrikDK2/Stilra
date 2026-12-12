@@ -90,3 +90,14 @@ fn readings_distinguish_chart_values_from_capacity() {
     assert_eq!(swap.format(value), "624 MB");
     assert_eq!(swap.reading(value), "624 MB / 8 GB");
 }
+
+#[test]
+fn idle_throughput_axis_has_three_distinct_labels_in_the_same_unit() {
+    for metric in [Metric::Disk, Metric::Network] {
+        let board = Dashboard::new(metric, None, &[Arc::new(DetailPoint::default())]);
+        assert_eq!(
+            [0., 0.5, 1.].map(|v| board.main.format(Some(v * board.main.max))),
+            ["0 KB/s", "1 KB/s", "2 KB/s"]
+        );
+    }
+}

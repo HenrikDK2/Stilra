@@ -119,8 +119,7 @@ impl App {
             if matches!(hit, Hit::Divider(_)) {
                 self.begin_resize(x);
             } else if hit == Hit::Search {
-                self.focus = hit;
-                self.query.restart_caret(monotonic_ns());
+                self.open_search();
             }
         } else if std::mem::take(&mut self.pressed) == hit && self.enabled(hit) {
             if let Hit::Row(index) = hit {

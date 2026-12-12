@@ -238,11 +238,7 @@ pub(super) fn paint(
     let metric = app.performance.metric;
     let color = metric.style(theme).2;
     let mut time = Timeline::new(app, line);
-    let heading = Rect {
-        y: charts.hero.y - 68,
-        height: 40,
-        ..charts.viewport
-    };
+    let heading = charts.hero_title;
     brush.label_left(&data.main.title, Style::new(16, 400), heading, theme.text1);
     brush.label_right(
         &time.reading(&data.main),
