@@ -5,6 +5,7 @@
 use super::blur::begin;
 use super::canvas::{Area, Canvas, Paint};
 use super::ffi::{Extent2D, Handle, Offset2D, Rect2D};
+use super::hdr_pipelines::OutputPipeline;
 use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
 use super::texture::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
 use crate::shaders;
@@ -111,13 +112,11 @@ impl Paint<'_> {
             .ok_or_else(|| Error::other("display codes without an output stage"))?;
         let (frame, light) = (stage.frame_set(), stage.light_set());
 
+        let pipeline = graphics.output_pipeline(OutputPipeline::Display)?;
+
         // SAFETY: the code pass is active and DISPLAY matches it.
         unsafe {
-            (functions.bind_pipeline)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                graphics.hdr.display,
-            );
+            (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         }
 
         for &item in shown {

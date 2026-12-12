@@ -6,6 +6,7 @@
 use super::blur::begin;
 use super::canvas::{Area, Canvas, Paint};
 use super::ffi::*;
+use super::hdr_pipelines::OutputPipeline;
 use super::layers::{EffectImage, Kind, Stage, bind_general_view, point_set};
 use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
 use super::texture::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
@@ -44,6 +45,10 @@ impl OutputStage {
         let graphics = canvas.target.graphics.clone();
         let Extent2D { width, height } = canvas.target.extent;
 
+        // Prepare the light pass and display overlays with the HDR target.
+        // The first software pointer or veil can then use it immediately.
+        graphics.output_pipeline(OutputPipeline::Color)?;
+        graphics.output_pipeline(OutputPipeline::Display)?;
         let mut stage = Self {
             light: EffectImage::new(graphics.clone(), Kind::Float, width, height)?,
             codes: canvas
@@ -217,10 +222,12 @@ impl Light<'_> {
         let functions = &graphics.functions;
         let command = canvas.slot.command;
 
+        let pipeline = graphics.output_pipeline(OutputPipeline::Color)?;
+
         // SAFETY: the light pass is active; the set samples an image in GENERAL
         // layout that lives through completion, and the push matches COLOR.
         unsafe {
-            (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, graphics.hdr.color);
+            (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             (functions.bind_set)(
                 command,
                 VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -286,11 +293,7 @@ impl Light<'_> {
         let cube = icc.map(|(texture, _)| canvas.textures[&texture].set);
         let sets = [light, cube.unwrap_or(null_mut())];
 
-        let (pipeline, layout) = if cube.is_some() {
-            (graphics.hdr.icc_pq, graphics.hdr.sdr_layout)
-        } else {
-            (graphics.hdr.encode, graphics.layout)
-        };
+        let (pipeline, layout) = graphics.encode_pipeline(cube.is_some())?;
 
         // SAFETY: the active code pass matches the pipeline. The sets sample
         // the finished light and the optional cube and live through submission.

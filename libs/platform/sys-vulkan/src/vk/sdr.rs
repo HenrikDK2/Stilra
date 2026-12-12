@@ -6,6 +6,7 @@
 //! (`Light::tune`); captures read the untuned scene either way.
 use super::blur::begin;
 use super::ffi::*;
+use super::hdr_pipelines::OutputPipeline;
 use super::layers::{EffectImage, Kind, Stage};
 use super::pipelines::{
     QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
@@ -133,9 +134,9 @@ impl Canvas {
         };
 
         let pipeline = if texture.format == Format::Rgba32Float.raw() {
-            graphics.hdr.icc_sdr
+            graphics.output_pipeline(OutputPipeline::IccSdr)?
         } else {
-            graphics.hdr.sdr
+            graphics.output_pipeline(OutputPipeline::Sdr)?
         };
         let lut = texture.set;
         let scene = self

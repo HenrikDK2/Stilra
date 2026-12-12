@@ -142,3 +142,60 @@ fn exclusion_over_a_gap_overwrites_the_bounding_readback_without_changing_the_di
         assert!(regions.next().is_none());
     }
 }
+
+#[test]
+fn hdr_pipelines_wait_for_an_hdr_target_and_survive_target_replacement() {
+    use std::cell::Cell;
+    use stilra_sys_vulkan::vk::{Shown, profile_pipelines};
+
+    thread_local! {
+        static COMPILED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    let Ok(device) = Device::open(0) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    for first in [true, false] {
+        let mut canvas = Canvas::new(graphics.clone(), FULL.width, FULL.height).unwrap();
+        let mut paint = canvas.begin().unwrap();
+        paint.fill(FULL, [1., 0., 0., 1.]).unwrap();
+        drop(paint.submit().unwrap());
+        canvas.completed().unwrap();
+
+        profile_pipelines(
+            0,
+            |_| COMPILED.set(true),
+            || draw(&mut canvas, FULL, true, 1.),
+        );
+        assert_eq!(COMPILED.replace(false), first);
+        let original = canvas.dump_codes().unwrap().unwrap();
+
+        // The first display-only overlay must not compile a pipeline on input.
+        profile_pipelines(
+            0,
+            |_| COMPILED.set(true),
+            || {
+                let mut paint = canvas.begin().unwrap();
+                paint.overwrite(FULL, [1., 0.5, 0.75, 1.]).unwrap();
+                let mut light = paint.light().unwrap();
+                light.frame(FULL, &SDR_TO_PQ).unwrap();
+                let veil = [Shown::Veil {
+                    clip: FULL,
+                    alpha: 128,
+                }];
+                drop(
+                    light
+                        .submit([FULL], None, (&SDR_TO_PQ, &veil), std::iter::empty())
+                        .unwrap(),
+                );
+                canvas.completed().unwrap();
+            },
+        );
+
+        assert!(!COMPILED.replace(false));
+        assert_ne!(original, canvas.dump_codes().unwrap().unwrap());
+    }
+}

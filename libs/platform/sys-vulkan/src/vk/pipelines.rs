@@ -107,14 +107,13 @@ impl QuadPipelines {
         state.linear_sampler = state.create_sampler(1)?;
 
         let vertex = state.module(shaders::QUAD)?;
-        let result = state
-            .create_pipelines(vertex)
-            .and_then(|()| state.create_hdr_pipelines(vertex));
+        let result = state.create_pipelines(vertex);
 
         // SAFETY: `vertex` is a live module of this device, and pipeline creation
         // has returned; it consumes shader code synchronously.
         unsafe { (state.functions.destroy_shader)(state.device.device, vertex, null()) };
         result?;
+        state.create_output_layouts()?;
 
         Ok(state)
     }
@@ -306,18 +305,7 @@ impl QuadPipelines {
         Ok(())
     }
 
-    /// Creates one quad pipeline for `pass`: no vertex input, premultiplied-alpha
-    /// blending, and dynamic viewport and scissor.
-    pub(super) fn pipeline(
-        &self,
-        vertex: Handle,
-        fragment: Handle,
-        pass: Handle,
-    ) -> Result<Handle> {
-        self.build_pipeline(vertex, fragment, pass, self.layout, true)
-    }
-
-    /// Like `pipeline` for `pass`, with another pipeline `layout`.
+    /// Creates a blending pipeline for the BGRA8 render pass.
     pub(super) fn pipeline_with(
         &self,
         vertex: Handle,
