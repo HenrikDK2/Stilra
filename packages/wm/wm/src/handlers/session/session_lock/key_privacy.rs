@@ -1,6 +1,7 @@
 #[test]
 fn key_recordings_are_opaque_even_while_locked() {
     use stilra_trace::profile;
+    use wm_session::report;
 
     let sandbox = stilra_test::Sandbox::new("key-privacy");
     let path = sandbox.join("trace");
@@ -42,7 +43,6 @@ fn key_recordings_are_opaque_even_while_locked() {
             .write_chrome(std::fs::File::create(folder.join(name)).unwrap())
             .unwrap();
     }
-    use wm_session::report;
     let archive = report::write(&report::Request {
         kind: report::Kind::Profile,
         home: sandbox.path(),

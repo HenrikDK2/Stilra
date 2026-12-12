@@ -31,7 +31,7 @@ fn only_complete_representable_grants_round_trip() {
 #[test]
 fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     use super::{Direct, Verdict};
-    use wm_core::config::{App, Remember, Screenshare};
+    use wm_core::config::{App, Remember, Screenshare, ShareSettings};
 
     let sandbox = stilra_test::Sandbox::new("share-direct-never");
     let (harness, _client) = crate::testing::PassHarness::new(false);
@@ -43,9 +43,14 @@ fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     state.policy.saved.clear();
     state.policy.save(&origin.exe);
     let initial = std::fs::read(&path).unwrap();
-    let mut share = Screenshare::default();
-    share.direct = Some(Direct::Ask);
-    share.settings.remember = Remember::Never;
+    let mut share = Screenshare {
+        direct: Some(Direct::Ask),
+        settings: ShareSettings {
+            remember: Remember::Never,
+            ..ShareSettings::default()
+        },
+        ..Screenshare::default()
+    };
     state.apply_apps(Vec::new(), share.clone());
     assert!(matches!(state.policy.verdict(Some(&origin)), Verdict::Ask));
     state.policy.save("/other/client");
