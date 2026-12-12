@@ -8,6 +8,7 @@ mod canvas;
 mod capture_patch;
 mod command;
 mod commit_copy;
+pub use commit_copy::TextureReadTiming;
 mod commit_detach;
 mod commit_pool;
 pub use commit_detach::{DetachedRows, RowsTarget};

@@ -25,6 +25,36 @@ impl Costs {
                 .unwrap_or(&"unknown");
                 self.wall(event, "texture", &format!("{cause} surface {id}"));
             }
+            "texture-stage" => {
+                let route = match data {
+                    1 => "direct",
+                    2 => "staged",
+                    _ => "unknown",
+                };
+                let stage = match status {
+                    1 => "prior completion",
+                    2 => "page allocation",
+                    3 => "pin and import",
+                    4 => "staging allocation",
+                    5 => "command recording",
+                    6 => "queue call",
+                    7 => "sync export",
+                    8 => "export to fence return",
+                    9 => "host copy",
+                    10 => "pending overlay",
+                    _ => return,
+                };
+                let result = match flags {
+                    1 => "completed",
+                    2 => "failed",
+                    _ => "unknown",
+                };
+                self.wall(
+                    event,
+                    "texture stages",
+                    &format!("{route} {stage} ({result})"),
+                );
+            }
             "texture-readback" => {
                 let result = match status {
                     1 => "completed",
@@ -133,4 +163,32 @@ impl Costs {
             _ => {}
         }
     }
+}
+
+#[test]
+fn separate_direct_and_staged_intervals_without_inventing_missing_copies() {
+    use crate::obj;
+    let mut costs = Costs::default();
+    for (route, stage, outcome, duration) in [(1, 8, 1, 0.125), (2, 9, 1, 1.75), (2, 8, 2, 3.5)] {
+        costs.observe(
+            true,
+            "texture-stage",
+            &obj! {"dur" => duration, "args" => obj! {
+                "arg0" => 4, "arg1" => route, "arg2" => stage, "arg3" => outcome
+            }},
+        );
+    }
+    let report = costs.summary();
+    let rows = report["texture stages"].items();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(
+        rows[0]["path"].s(),
+        "staged export to fence return (failed)"
+    );
+    assert_eq!(rows[1]["path"].s(), "staged host copy (completed)");
+    assert_eq!(rows[2]["total"].i(), 125);
+    assert_eq!(
+        rows[2]["path"].s(),
+        "direct export to fence return (completed)"
+    );
 }

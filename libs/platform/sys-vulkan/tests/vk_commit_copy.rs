@@ -203,3 +203,49 @@ fn readback_requires_a_submitted_texture() {
     canvas.read_texture(ID, &mut out).unwrap();
     assert_eq!(out, pixels);
 }
+
+#[test]
+fn timed_readback_preserves_pending_pixels_and_job_measurement() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    submit(&mut canvas, false);
+    let bytes = (WIDTH * HEIGHT * 4) as usize;
+    let (missing, empty) = canvas.timed_texture_pixels(ID + 1, bytes);
+    assert!(missing.is_err());
+    assert!(empty.previous.is_none() && empty.queue.is_none() && empty.fence.is_none());
+
+    for jobs in [false, true, false] {
+        canvas.profile_gpu_jobs(jobs);
+        canvas.commit_reserve(ID, full()).unwrap().fill(42);
+        let (result, timing) = canvas.timed_texture_pixels(ID, bytes);
+        assert_eq!(&result.unwrap()[..], vec![42; bytes]);
+        assert!(canvas.commit_pending(ID));
+        assert_eq!(canvas.gpu_submit_timing().is_some(), jobs);
+        let staged = timing.staging.is_some();
+        assert_eq!(timing.copy.is_some(), staged);
+        eprintln!("staged={staged}, persistent jobs={jobs}");
+        let mut last = 0;
+        for stage in [
+            timing.previous,
+            timing.allocation,
+            timing.import,
+            timing.staging,
+            timing.record,
+            timing.queue,
+            timing.export,
+            timing.fence,
+            timing.copy,
+            timing.overlay,
+        ]
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| staged || !matches!(index, 3 | 8))
+        {
+            let time = stage.1.expect("missing readback stage");
+            assert!(time.start >= last && time.end >= time.start);
+            last = time.end;
+        }
+    }
+}

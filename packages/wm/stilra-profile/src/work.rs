@@ -164,6 +164,7 @@ pub fn markdown(data: &Value) -> Vec<String> {
         "changed",
         "scaling",
         "texture",
+        "texture stages",
         "readback",
         "capture",
         "capture plan",

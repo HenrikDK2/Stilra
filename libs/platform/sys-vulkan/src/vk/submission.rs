@@ -218,6 +218,25 @@ impl Submission {
         self.job_timing = enabled.then(GpuSubmitTiming::default);
     }
 
+    /// Capture the existing host queue timestamps for one download. Leave
+    /// persistent job measurement and device timestamp queries unchanged.
+    pub(super) fn timed_download(&mut self) -> (Result<OwnedFd>, Option<GpuSubmitTiming>) {
+        let temporary = self.job_timing.is_none();
+        if temporary {
+            self.profile_gpu_jobs(true);
+        }
+        let result = self.submit();
+        let timing = if result.is_ok() {
+            self.gpu_submit_timing()
+        } else {
+            None
+        };
+        if temporary {
+            self.profile_gpu_jobs(false);
+        }
+        (result, timing)
+    }
+
     /// Ends recording and submits. The returned sync_file signals on completion.
     pub fn submit(&mut self) -> Result<OwnedFd> {
         self.submit_waiting(&[], &[])
