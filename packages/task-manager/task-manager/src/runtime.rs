@@ -88,7 +88,15 @@ pub fn run() -> io::Result<()> {
         .scale(scale)
         .format(Format::Argb8888)
         .build();
-    let look = stilra_config::Look::load();
+    let (look, mut app) = {
+        let source = stilra_config::default_path()
+            .and_then(|path| stilra_config::read_to_string(&path).ok())
+            .unwrap_or_default();
+        (
+            stilra_config::Look::parse(&source),
+            App::from_config(DEFAULT_SIZE, &source),
+        )
+    };
     let readings = Completions::new(1)?;
     let mut sampler = Sampler::new();
     let _cleanup = sampler.shutdown_guard();
@@ -103,7 +111,6 @@ pub fn run() -> io::Result<()> {
     let reports = Completions::new(1)?;
     let changes = reports.lane("task-control", 1, perform)?;
     runtime.on_completions(reports, Client::report)?;
-    let mut app = App::new(DEFAULT_SIZE);
     app.motion = crate::motion::Motion::new(
         stilra_app::motion::MotionPreference::session().duration_ns(120),
     );

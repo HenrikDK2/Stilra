@@ -26,6 +26,7 @@ fn process(pid: u32, cpu: f64) -> Process {
 
 pub(crate) fn fixture() -> App {
     let mut app = App::new(DEFAULT_SIZE);
+    app.filter = 0;
     app.received(Snapshot {
         processes: (0..20)
             .map(|i| process(2_000_000 + i, 20. - f64::from(i)))
@@ -285,3 +286,26 @@ fn process_actions_and_priorities_use_popup_rows() {
     assert_eq!(menu.choices[4].bottom(), menu.choices[3].y);
 }
 mod applications;
+
+#[test]
+fn opens_applications_by_default() {
+    assert_eq!(App::new(DEFAULT_SIZE).filter, 1);
+}
+
+#[test]
+fn initial_view_applies_only_at_launch() {
+    for (view, expected) in [
+        ("all", 0),
+        ("applications", 1),
+        ("background", 2),
+        ("system", 3),
+        ("unknown", 1),
+    ] {
+        let source = format!("task-manager {{\n initial-view = {view}\n}}");
+        let mut app = App::from_config(DEFAULT_SIZE, &source);
+        assert_eq!(app.filter, expected);
+        app.filter = (expected + 1) % 4;
+        app.received(Snapshot::default());
+        assert_eq!(app.filter, (expected + 1) % 4);
+    }
+}

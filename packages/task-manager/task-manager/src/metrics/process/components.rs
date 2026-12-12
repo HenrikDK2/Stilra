@@ -63,6 +63,7 @@ fn stilra_search_identifies_packaged_components_without_hiding_foreign_or_unveri
         ));
     }
     let mut app = App::new(DEFAULT_SIZE);
+    app.filter = 0;
     app.received(Snapshot {
         processes,
         ..Snapshot::default()
@@ -115,6 +116,7 @@ fn applications_disclose_descendants_without_selecting_hidden_processes() {
         processes.push(row);
     }
     let mut app = App::new(DEFAULT_SIZE);
+    app.filter = 0;
     app.received(Snapshot {
         processes,
         ..Snapshot::default()

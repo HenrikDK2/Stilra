@@ -66,6 +66,8 @@ fn task_manager_scrollbars() {
                 .any(|(_, _, [r, g, b])| g > 170 && r < 150 && b < 190)
         };
         journey.until_frame("live process table", live);
+        // The extra cat workers populate the flat list.
+        click(journey, (x + 70, y + 232), BUTTON_LEFT);
         click(journey, (x + w - 160, y + 26), BUTTON_LEFT);
         let table = journey.until_frame("pause sampling", |f| !live(f));
         journey.input(Input::PointerTo {

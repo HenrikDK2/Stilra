@@ -31,6 +31,7 @@ pub(super) enum BlockKind {
     Files,
     /// Read by the `image-viewer` process; the compositor skips the body.
     ImageViewer,
+    TaskManager,
     Screenshare,
     /// Nested in `screenshare`: one exclude rule or preset.
     Exclude,
@@ -57,6 +58,7 @@ impl BlockKind {
             "gestures" => Self::Gestures,
             "files" => Self::Files,
             "image-viewer" => Self::ImageViewer,
+            "task-manager" => Self::TaskManager,
             "screenshare" => Self::Screenshare,
             "exclude" => Self::Exclude,
             _ => Self::Unknown,
@@ -81,6 +83,7 @@ impl BlockKind {
             Self::Gestures => "gestures",
             Self::Files => "files",
             Self::ImageViewer => "image-viewer",
+            Self::TaskManager => "task-manager",
             Self::Screenshare => "screenshare",
             Self::Exclude => "exclude",
             Self::Unknown => "unknown",
@@ -288,6 +291,15 @@ impl<'a> Block<'a> {
             }
             BlockKind::Output => super::output(key, value, config, errors),
             BlockKind::Wallpaper => super::wallpaper::setting(key, errors),
+            BlockKind::TaskManager => {
+                if key.text != "initial-view" {
+                    errors.push(key.unknown("a Task Manager setting", &["initial-view"]));
+                } else if !stilra_config::TASK_MANAGER_VIEWS.contains(&value.text) {
+                    errors.push(
+                        value.unknown("a Task Manager view", stilra_config::TASK_MANAGER_VIEWS),
+                    );
+                }
+            }
             BlockKind::Keybinds => self.keybind_entry(key, value, config, modifier, errors),
             BlockKind::Window if !WINDOW.contains(&key.text) => {
                 errors.push(key.unknown("a window setting", WINDOW));

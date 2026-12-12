@@ -113,6 +113,20 @@ struct App {
 }
 
 impl App {
+    fn from_config(size: Size, source: &str) -> Self {
+        let mut app = Self::new(size);
+        for (key, value) in stilra_config::block_settings(source, "task-manager") {
+            if key == "initial-view"
+                && let Some(index) = stilra_config::TASK_MANAGER_VIEWS
+                    .iter()
+                    .position(|&view| view == value)
+            {
+                app.filter = index;
+            }
+        }
+        app
+    }
+
     fn new(size: Size) -> Self {
         let layout = Layout::new(size);
         Self {
@@ -124,7 +138,7 @@ impl App {
             snapshot: Snapshot::default(),
             visible: Vec::new(),
             expanded: BTreeSet::new(),
-            filter: 0,
+            filter: 1,
             sort: 3,
             descending: true,
             query: TextEdit::new(String::new(), 0),

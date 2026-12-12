@@ -48,3 +48,14 @@ fn ctrl_alt_delete_can_be_rebound_or_disabled() {
         );
     }
 }
+
+#[test]
+fn task_manager_validates_initial_view() {
+    let parse =
+        |entry: &str| Config::parse(&format!("task-manager {{\n    {entry}\n}}\n"), Mods::SUPER);
+    for view in ["all", "applications", "background", "system"] {
+        parse(&format!("initial-view = {view}")).unwrap();
+    }
+    assert!(parse("initial-view = unknown").is_err());
+    assert!(parse("typo = all").is_err());
+}

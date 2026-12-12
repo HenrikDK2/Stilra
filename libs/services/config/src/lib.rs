@@ -14,6 +14,9 @@
 //! assert_eq!((problem.line, problem.column), (3, 8));
 //! ```
 
+/// Native `initial-view` names in Task Manager toolbar order.
+pub const TASK_MANAGER_VIEWS: &[&str] = &["all", "applications", "background", "system"];
+
 mod choice;
 mod color;
 mod diagnostic;

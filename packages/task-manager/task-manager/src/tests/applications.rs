@@ -12,7 +12,6 @@ fn child(pid: u32, parent: u32, cpu: f64) -> Process {
 
 fn applications(processes: Vec<Process>) -> App {
     let mut app = App::new(DEFAULT_SIZE);
-    app.filter = 1;
     app.received(Snapshot {
         processes,
         ..Snapshot::default()

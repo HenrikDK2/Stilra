@@ -24,6 +24,7 @@ Import `inputs.stilra.homeManagerModules.stilra`. Before first switch, move unma
     components.portal = true;
 
     settings = {
+      task-manager.initial-view = "all";
       terminal._words = [ "${pkgs.foot}/bin/foot" "--title" "My terminal" ];
       outputs."DP-1" = { position = [ 0 0 ]; vrr = "auto"; };
       keybinds."Super+D" = null;
@@ -39,7 +40,7 @@ Import `inputs.stilra.homeManagerModules.stilra`. Before first switch, move unma
 }
 ```
 
-- Typed `output`, `outputs`, `keybinds`, `panel`, `wallpaper`, `theme`; freeform settings follow [native grammar](../behavior/behavior-config.md#syntax). Unset values inherit defaults.
+- Typed `output`, `outputs`, `keybinds`, `panel`, [`task-manager`](../behavior/behavior-surfaces.md#task-manager), `wallpaper`, `theme`; freeform settings follow [native grammar](../behavior/behavior-config.md#syntax). Unset values inherit defaults.
 - Attrsets form blocks; named headers use `"app discord"`; attrset lists repeat blocks; `_entries` keeps order/duplicate names. Scalar lists use commas except `columns`, `dock`, `hide` (spaces). Booleans follow grammar; `null` omits except key maps (`none`).
 - `_words` quotes argv, `_quote` quotes text; `extraConfig` appends literal grammar. Hex theme colors; `panel.dock` pins desktop IDs, empty clears, `"@default"` restores defaults.
 - Omit layouts for aspect-based default; first explicit layout wins. App `workspace`, `tile-slot`, `silent`, `start` reserve and launch without waiting. Example `_entries` item: `{ name = "app thunderbird"; value = { start._words = [ "thunderbird" ]; workspace = 3; silent = true; tile-slot = 1; }; }`. Repeat with distinct tile slots.

@@ -39,6 +39,7 @@
       { title._quote = "*# draft*"; }
     ];
   };
+  task-manager.initial-view = "all";
   terminal._words = [ "alacritty" "--title" ''Work "files"\docs'' ];
   theme.accent = "#f5a524";
   wallpaper = { color = "#1e1e2e"; mode = "solid"; transition = "none"; };

@@ -244,7 +244,11 @@ See the [Files reference](docs/behavior/behavior-files.md) for more.
 ## Monitor processes
 
 Press **Ctrl+Alt+Delete**, search for **Task Manager** in Seek or run
-`stilra-task-manager`. Select a resource card to see its graphs over the last
+`stilra-task-manager`. It opens on **Applications**. To start with all processes,
+set `initial-view = all` in the `task-manager` block or set
+`programs.stilra.settings.task-manager.initial-view = "all";` in Nix.
+
+Select a resource card to see its graphs over the last
 1, 5 or 15 minutes. **Ctrl+Tab** switches between the graphs and Processes.
 
 Choose **Applications** and press **Enter** on a group to expand or collapse

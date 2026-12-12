@@ -143,6 +143,16 @@ fn task_manager_priority() {
         });
         let content = journey.window(APP_ID).content.expect("window content");
         let [x, y, _, _] = content;
+        // Selected filter labels use the amber accent instead of grey.
+        let selected = |f: &Frame, left| {
+            f.pixels([x + left, y + 220, 90, 24])
+                .filter(|(_, _, [r, _, b])| r.saturating_sub(*b) > 80)
+                .count()
+                > 12
+        };
+        journey.until_frame("Applications selected on launch", |f| selected(f, 140));
+        click(journey, (x + 70, y + 232), BUTTON_LEFT);
+        journey.until_frame("All processes selected", |f| selected(f, 30));
         let name = |row| [x + 60, y + 310 + row * 44, 170, 24];
         journey.until_frame("live process names", |f| label(f, name(2)));
         // A CPU percentage needs a second sample. The initial dash is shorter.

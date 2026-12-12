@@ -40,6 +40,10 @@ in {
       default = {};
       description = "Declarative Stilra configuration, including freeform settings and blocks.";
       type = block {
+        task-manager = optionalBlock {
+          initial-view = optional (enum [ "all" "applications" "background" "system" ])
+            "Process filter selected when Task Manager opens. Defaults to applications.";
+        } "Task Manager settings.";
         output = optionalBlock {
           scale = optional (types.either types.number types.str) "Default output scale.";
           vrr = optional (enum [ "off" "on" "auto" ]) "Variable refresh rate policy.";

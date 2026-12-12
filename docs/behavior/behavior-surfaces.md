@@ -47,6 +47,7 @@ notifications {
 - Swap only after decode, no blank/resized stage. `image-viewer { transition = none|fade|slide }` (slide default, 220 ms) applies to both, reload for next image. Reverse on back, discard stale decodes, coalesce rapid navigation. Reduced motion instant.
 
 # Task Manager
+- Task Manager opens on Applications. Set `initial-view` in the `task-manager` block to `applications`, `all` (All processes), `background` or `system`. Changes apply on the next launch. Switching filters leaves this preference intact.
 - The five resource cards stay in place above Processes and Performance. Select a card to open its graphs. Choose Processes to return with filters, selection and scroll position intact. Ctrl+Tab switches between the table and the last graph. Choose 1, 5 or 15 minutes. Pause freezes both views. Hover over a graph or use Left/Right to inspect the same sample across graphs. Escape clears inspection, then returns to Processes.
 - Both views show a temporary scrollbar while scrolling. Scroll or use Page Up/Down to see each logical CPU, disk, interface or available GPU engine. On multi-GPU systems, activate the GPU model to cycle through devices. Missing readings leave gaps.
 - CPU percentages use total machine capacity. Memory shows resident bytes. Disk rates combine reads and writes. Network traffic is system-wide. Per-process network usage is unavailable.
