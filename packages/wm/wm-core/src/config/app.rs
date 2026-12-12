@@ -79,13 +79,13 @@ pub struct App {
     /// `share-direct`: policy for a matching executable path or name.
     pub share_direct: Option<super::Direct>,
     /// `panel-control = allow`: an unambiguous executable may send panel requests.
-    pub panel_control: bool,
+    pub panel_control: Option<bool>,
     /// Allow virtual keyboard and headless virtual pointer input.
-    pub virtual_input: bool,
+    pub virtual_input: Option<bool>,
     /// Allow unfocused clipboard and primary selection management.
-    pub clipboard_control: bool,
+    pub clipboard_control: Option<bool>,
     /// Allow the input method to register on this seat.
-    pub input_method: bool,
+    pub input_method: Option<bool>,
     /// `share-dmabuf`: portal sessions of frontend app id `pattern` are also offered DmaBuf.
     pub share_dmabuf: Option<bool>,
 }

@@ -7,6 +7,7 @@ use wm_core::config::{App, Direct};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Access {
+    Panel,
     VirtualInput,
     Clipboard,
     InputMethod,
@@ -15,16 +16,58 @@ enum Access {
 #[derive(Default, Clone)]
 pub(super) struct Grants(Arc<RwLock<Vec<(Access, Image)>>>);
 
+fn settings(app: &App) -> [(Access, Option<bool>); 4] {
+    [
+        (Access::Panel, app.panel_control),
+        (Access::VirtualInput, app.virtual_input),
+        (Access::Clipboard, app.clipboard_control),
+        (Access::InputMethod, app.input_method),
+    ]
+}
+
+fn restrictions(apps: &[App]) -> Vec<(Access, String)> {
+    let mut denied = Vec::new();
+    for app in apps {
+        for (access, setting) in settings(app) {
+            if setting == Some(false) {
+                denied.push((access, app.pattern.clone()));
+                if let Some(alias) = identity::alias(&app.pattern) {
+                    denied.push((access, alias));
+                }
+            }
+        }
+    }
+    denied
+}
+
 impl Policy {
+    pub(super) fn approved(&self, origin: &Origin, name: &str) -> bool {
+        origin.sandbox.is_none()
+            && self
+                .pins
+                .get(name)
+                .and_then(Option::as_ref)
+                .is_some_and(|pin| pin.path == origin.exe && Some(pin) == origin.image())
+    }
+
+    pub(crate) fn panel_allowed(&self, origin: &Origin, panel_pid: Option<u32>) -> bool {
+        origin.is_panel(panel_pid)
+            || self
+                .panel_control
+                .iter()
+                .any(|name| self.approved(origin, name))
+    }
+
     pub(super) fn configure_grants(&mut self, apps: &[App]) {
         let mut previous = std::mem::take(&mut self.pins);
         let mut grants = Vec::new();
+        self.panel_control.clear();
+        let denied = restrictions(apps);
         for app in apps {
-            if !app.panel_control
-                && app.share_direct != Some(Direct::Allow)
-                && !app.virtual_input
-                && !app.clipboard_control
-                && !app.input_method
+            if app.share_direct != Some(Direct::Allow)
+                && !settings(app)
+                    .iter()
+                    .any(|(_, setting)| *setting == Some(true))
             {
                 continue;
             }
@@ -34,14 +77,23 @@ impl Policy {
                     .unwrap_or_else(|| identity::resolve(&app.pattern))
             });
             let Some(image) = target else { continue };
-            if app.input_method {
-                grants.push((Access::InputMethod, image.clone()));
-            }
-            if app.clipboard_control {
-                grants.push((Access::Clipboard, image.clone()));
-            }
-            if app.virtual_input {
-                grants.push((Access::VirtualInput, image.clone()));
+            let basename = image.path.rsplit('/').next().unwrap_or_default();
+            for (access, setting) in settings(app) {
+                if setting != Some(true)
+                    || denied.iter().any(|(scope, pattern)| {
+                        *scope == access
+                            && (pattern == &app.pattern
+                                || pattern == &image.path
+                                || pattern == basename)
+                    })
+                {
+                    continue;
+                }
+                if access == Access::Panel {
+                    self.panel_control.push(app.pattern.clone());
+                } else {
+                    grants.push((access, image.clone()));
+                }
             }
         }
 
@@ -90,7 +142,9 @@ pub(crate) fn can_use_method(object: &impl Resource) -> bool {
 
 fn png_writer(client: &Client) -> bool {
     client.get_data::<Origin>().is_some_and(|origin| {
-        origin.png_writer && origin.sandbox.is_none() && origin.image().is_some()
+        origin.role == super::ClientRole::PngWriter
+            && origin.sandbox.is_none()
+            && origin.image().is_some()
     })
 }
 

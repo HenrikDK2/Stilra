@@ -41,6 +41,7 @@
 - `virtual-input = allow|deny` defaults to deny. Allow an accessibility client to send virtual keyboard and headless pointer input outside the greeter and session lock. Reconnect after adding the rule. Removing it also stops existing devices.
 - `input-method = allow|deny` defaults to deny. Allow an input method to register for enabled text fields. Also allow virtual input if the method uses a virtual keyboard.
 - `clipboard-control = allow|deny` defaults to deny. Allow a clipboard manager to read or replace clipboard and primary selections without focus. Reconnect after adding the rule. Removing it also stops existing devices.
+- When app blocks overlap for one executable, an explicit deny overrides an allow for the same permission. A direct capture prompt takes precedence over an allow. Restrictions also follow executable symlinks.
 - For executable allow rules, use an absolute executable path or a basename resolving to one trusted installation on the compositor PATH. Grants require a live peer and matching path, device, inode and change time. Replacing the binary invalidates existing pins. Remove and re-add the rule to approve the replacement. Legacy path-only saved capture grants require fresh consent.
 - `share-direct = ask|allow|deny` matches executable name or absolute path and precedes saved approval and global direct policy. Reject non-UTF-8 paths; don't save approvals with newlines. `share-dmabuf = yes` permits portal DmaBuf for the app (default MemFd only).
 

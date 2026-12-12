@@ -170,7 +170,9 @@ impl State {
         let id = pending.sessions.first().copied().unwrap_or(0);
         let exe = pending.exe.clone();
         // The answer belongs to the executable shown when the prompt opened.
-        let answer = if origin.is_some_and(Origin::changed_image) {
+        let answer = if origin.is_some_and(Origin::changed_image)
+            || matches!(self.admit(&pending.client), Verdict::Deny)
+        {
             Answer::Deny
         } else {
             answer

@@ -118,3 +118,18 @@ pub(super) fn resolve(pattern: &str) -> Option<Image> {
     }
     resolved
 }
+
+/// Restrictive rules also match what /proc reports after following an alias.
+/// A basename without a unique trusted resolution still matches literally.
+pub(super) fn alias(pattern: &str) -> Option<String> {
+    let path = Path::new(pattern);
+    if path.is_absolute() {
+        path.canonicalize()
+            .ok()?
+            .into_os_string()
+            .into_string()
+            .ok()
+    } else {
+        resolve(pattern).map(|image| image.path)
+    }
+}

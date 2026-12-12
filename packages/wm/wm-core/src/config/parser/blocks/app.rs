@@ -90,10 +90,10 @@ fn apply_app_setting(app: &mut App, key: &str, value: Word, errors: &mut Vec<Dia
         "floating" => app.floating = Some(is_yes(value, "a floating setting", errors)),
         "silent" => app.silent |= is_yes(value, "a silent setting", errors),
         "share-direct" => app.share_direct = direct(value, errors),
-        "panel-control" => app.panel_control = permission(value, errors),
-        "virtual-input" => app.virtual_input = permission(value, errors),
-        "clipboard-control" => app.clipboard_control = permission(value, errors),
-        "input-method" => app.input_method = permission(value, errors),
+        "panel-control" => app.panel_control = Some(permission(value, errors)),
+        "virtual-input" => app.virtual_input = Some(permission(value, errors)),
+        "clipboard-control" => app.clipboard_control = Some(permission(value, errors)),
+        "input-method" => app.input_method = Some(permission(value, errors)),
         "share-dmabuf" => app.share_dmabuf = Some(is_yes(value, "a share-dmabuf setting", errors)),
         _ => {}
     }

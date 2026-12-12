@@ -68,7 +68,9 @@ pub fn accept_clients(
 
         let mut origin = crate::capture::policy::Origin::new(&client, &state.policy);
         origin.identify_panel(state.programs.panel_pid());
-        origin.png_writer = origin.pid.is_some_and(|pid| state.programs.png_writer(pid));
+        if origin.pid.is_some_and(|pid| state.programs.png_writer(pid)) {
+            origin.identify_png_writer();
+        }
 
         if let Err(error) = handle.insert_client(client, std::sync::Arc::new(origin)) {
             stilra_log::warn!("socket", "Cannot add client: {error}");

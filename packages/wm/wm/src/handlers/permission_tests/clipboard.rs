@@ -154,7 +154,7 @@ fn managed_png_writer_does_not_subscribe_clear_or_publish_text() {
     let mut seat = TestSeat::new("");
     let (server, client) = UnixStream::pair().unwrap();
     let mut origin = Origin::new(&server, &seat.state.policy);
-    origin.png_writer = true;
+    origin.identify_png_writer();
     seat.display
         .handle()
         .insert_client(server, std::sync::Arc::new(origin))

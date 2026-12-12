@@ -143,7 +143,7 @@ fn capture_and_panel_grants_do_not_follow_basenames_or_replacements() {
     let (_first, _socket, first) = connect(&policy);
     let mut rule = App::default();
     rule.pattern = name.to_str().unwrap().into();
-    rule.panel_control = true;
+    rule.panel_control = Some(true);
     rule.share_direct = Some(Direct::Allow);
     policy.configure(&Screenshare::default(), std::slice::from_ref(&rule));
     assert!(matches!(policy.verdict(Some(&first)), Verdict::Ask));
@@ -179,4 +179,45 @@ fn capture_and_panel_grants_do_not_follow_basenames_or_replacements() {
     }
     policy.configure(&Screenshare::default(), &[]);
     assert!(matches!(policy.verdict(Some(&second)), Verdict::Ask));
+}
+
+#[test]
+fn explicit_denials_override_grants_even_through_a_symlink() {
+    use wm_core::{
+        config::{Config, Direct, Screenshare},
+        keymap::Mods,
+    };
+    let sandbox = stilra_test::Sandbox::new("aliased-policy");
+    let (stream, _peer) = UnixStream::pair().unwrap();
+    let mut policy = Policy::load();
+    let origin = Origin::new(&stream, &policy);
+    let alias = sandbox.join("current");
+    std::os::unix::fs::symlink(&origin.exe, &alias).unwrap();
+    let allow = format!(
+        "app {} {{\n panel-control = allow\n share-direct = allow\n}}\n",
+        origin.exe
+    );
+    let share = Screenshare {
+        direct: Some(Direct::Allow),
+        ..Screenshare::default()
+    };
+    let configure = |policy: &mut Policy, rules: &str| {
+        let config = Config::parse(rules, Mods::SUPER).unwrap();
+        policy.configure(&share, &config.apps);
+    };
+    configure(&mut policy, &allow);
+    assert!(policy.panel_allowed(&origin, None));
+    for (mode, expected) in [("deny", Direct::Deny), ("ask", Direct::Ask)] {
+        let restrict = format!(
+            "app {} {{\n panel-control = deny\n share-direct = {mode}\n}}\n",
+            alias.display()
+        );
+        configure(&mut policy, &restrict);
+        assert!(policy.mode(&origin) == expected);
+        for rules in [format!("{allow}{restrict}"), format!("{restrict}{allow}")] {
+            configure(&mut policy, &rules);
+            assert!(!policy.panel_allowed(&origin, None));
+            assert!(policy.mode(&origin) == expected);
+        }
+    }
 }

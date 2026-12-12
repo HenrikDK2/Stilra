@@ -41,6 +41,14 @@ pub(crate) enum Verdict {
     Deny,
 }
 
+#[derive(PartialEq, Eq)]
+enum ClientRole {
+    Public,
+    Panel,
+    Screenshot,
+    PngWriter,
+}
+
 /// Client data of every public client: its executable and what the user answered.
 pub(crate) struct Origin {
     pub(crate) pid: Option<u32>,
@@ -51,9 +59,7 @@ pub(crate) struct Origin {
     grants: access::Grants,
     /// The list global is not advertised: `deny` applied when the client connected.
     list_hidden: bool,
-    trusted: bool,
-    panel: bool,
-    pub(crate) png_writer: bool,
+    role: ClientRole,
     /// Allowed until the client disconnects (consent answer `session`).
     allowed: AtomicBool,
     /// Consent was denied: later sessions stop at creation, no second dialog.
@@ -93,9 +99,7 @@ impl Origin {
             peer: pid.and_then(|pid| Peer::new(stream, pid, &exe)),
             process_start_ticks: pid.and_then(crate::profile::surfaces::owner_start_ticks),
             list_hidden: invalid,
-            trusted: false,
-            panel: false,
-            png_writer: false,
+            role: ClientRole::Public,
             exe,
             allowed: AtomicBool::new(false),
             denied: AtomicBool::new(invalid),
@@ -116,18 +120,24 @@ impl Origin {
 
     /// Only set on the public socket while the panel's child PID is held by wm.
     pub(crate) fn identify_panel(&mut self, pid: Option<u32>) {
-        self.panel = pid.is_some() && self.pid == pid;
+        if pid.is_some() && self.pid == pid {
+            self.role = ClientRole::Panel;
+        }
+    }
+
+    pub(crate) fn identify_png_writer(&mut self) {
+        self.role = ClientRole::PngWriter;
     }
 
     pub(crate) fn is_panel(&self, pid: Option<u32>) -> bool {
-        self.panel && self.pid == pid && self.sandbox.is_none()
+        self.role == ClientRole::Panel && self.pid == pid && self.sandbox.is_none()
     }
 
     /// Only the socketpair inherited by the explicitly launched screenshot client.
     pub(crate) fn screenshot(stream: &UnixStream, policy: &Policy) -> Self {
         Self {
             list_hidden: false,
-            trusted: true,
+            role: ClientRole::Screenshot,
             ..Self::new(stream, policy)
         }
     }
@@ -234,32 +244,24 @@ impl Policy {
         self.remember = share.settings.remember;
 
         self.configure_grants(apps);
-        self.rules = apps
-            .iter()
-            .filter_map(|app| Some((app.pattern.clone(), app.share_direct?)))
-            .collect();
-        self.panel_control = apps
-            .iter()
-            .filter(|app| app.panel_control)
-            .map(|app| app.pattern.clone())
-            .collect();
-    }
-
-    fn approved(&self, origin: &Origin, name: &str) -> bool {
-        origin.sandbox.is_none()
-            && self
-                .pins
-                .get(name)
-                .and_then(Option::as_ref)
-                .is_some_and(|pin| pin.path == origin.exe && Some(pin) == origin.image())
-    }
-
-    pub(crate) fn panel_allowed(&self, origin: &Origin, panel_pid: Option<u32>) -> bool {
-        origin.is_panel(panel_pid)
-            || self
-                .panel_control
-                .iter()
-                .any(|name| self.approved(origin, name))
+        self.rules.clear();
+        for app in apps {
+            let Some(mode) = app.share_direct else {
+                continue;
+            };
+            self.rules.push((app.pattern.clone(), mode));
+            if mode != Direct::Allow
+                && let Some(alias) = identity::alias(&app.pattern)
+            {
+                self.rules.push((alias, mode));
+            }
+        }
+        // A more specific restriction must survive an overlapping allow.
+        self.rules.sort_by_key(|(_, mode)| match mode {
+            Direct::Deny => 0,
+            Direct::Ask => 1,
+            Direct::Allow => 2,
+        });
     }
 
     /// Rules precede saved grants, then global policy. An unresolved allow rule
@@ -303,7 +305,7 @@ impl Policy {
             return Verdict::Deny;
         }
 
-        if origin.trusted {
+        if origin.role == ClientRole::Screenshot {
             return Verdict::Allow;
         }
 
