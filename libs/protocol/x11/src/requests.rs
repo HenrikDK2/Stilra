@@ -52,7 +52,7 @@ const CREATE_WINDOW_SIZE: u32 = 1 | (1 << 16);
 const GRAB_MODE_ASYNC: u32 = 1;
 
 /// SetInputFocus revert_to value PointerRoot.
-const REVERT_TO_POINTER_ROOT: u8 = 1;
+const REVERT_TO_POINTER_ROOT: u8 = 2;
 
 /// Optional-extension identifiers returned by QueryExtension.
 #[derive(Debug, Clone, Copy)]
