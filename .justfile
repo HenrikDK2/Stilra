@@ -118,9 +118,11 @@ robustness target="" iterations="20000":
         scripts/dev/sandbox cargo flow-test --quiet $packages --test robustness ${filter:-}
 
 # Tier-2 journey cases: a real session in a private sandbox (`journey-boot gate [--full] [CASE...]`); tier-1 cases run with `just test`/nextest.
+# Repository tools run on the host. Tier 2 needs every session binary and both fixture examples.
 [positional-arguments]
 journey *cases:
-    @cargo flow-build --quiet --locked --workspace --bins --example panel-fixtures --example flow-client --features wm/testing || exit; \
+    @cargo flow-build --quiet --locked --workspace --exclude stilra-dev --exclude stilra-bench --exclude stilra-tables --exclude stilra-launch \
+        --bins --example panel-fixtures --example flow-client --features wm/testing || exit; \
     "${CARGO_TARGET_DIR:-.target}/flow/journey-boot" gate "$@"
 
 # Run the guest with real greetd and PAM before pushing.
@@ -210,7 +212,8 @@ bench-idle *args:
 # send to workspace, toggles; prints lag/CPU per phase and the profile's "At a glance". Reports in .target/stress.
 [positional-arguments]
 bench-stress *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench -p files -p stilra-profile --bins
+    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench -p files -p stilra-profile \
+        --bin wm --bin stilra --bin wm-bench --bin files --bin stilra-profile
     @cargo build --quiet --locked -p stilra-bench
     @scripts/dev/run --tail 40 bench-stress -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench-stress "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
