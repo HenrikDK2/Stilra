@@ -42,6 +42,25 @@ impl Trigger {
         Some(Self::from_parts(mods, key))
     }
 
+    /// A declaration may supply optional modifiers for a plain application
+    /// request. Never change its physical key or required modifiers, or
+    /// silently accept a different explicit policy.
+    pub fn authorizes(declared: &str, requested: &str) -> bool {
+        let (Some((mut policy, key)), Some(request)) =
+            (Self::parts(declared), Self::parse(requested))
+        else {
+            return false;
+        };
+        if policy.any || policy.allowed.contains(&true) {
+            if Self::from_parts(policy, key).combo == request.combo {
+                return true;
+            }
+            policy.any = false;
+            policy.allowed.fill(false);
+        }
+        Self::from_parts(policy, key).combo == request.combo
+    }
+
     /// Keep a matching policy separate from the keys the user must press.
     pub(crate) fn keycap_text(text: &str) -> Option<(String, Option<&'static str>)> {
         let (mut mods, key) = Self::parts(text)?;
@@ -95,6 +114,24 @@ impl Trigger {
 #[cfg(test)]
 mod tests {
     use super::Trigger;
+
+    #[test]
+    fn preapproval_preserves_required_modifiers() {
+        let grant = "CTRL+?ALT+BTN_EXTRA";
+        assert!(Trigger::authorizes(grant, "CTRL+Mouse5"));
+        assert!(Trigger::authorizes(grant, "?ALT+CTRL+BTN_EXTRA"));
+        for other in [
+            "Mouse5",
+            "CTRL+Mouse4",
+            "CTRL+ALT+Mouse5",
+            "CTRL+ANY+Mouse5",
+            "CTRL+?SHIFT+Mouse5",
+        ] {
+            assert!(!Trigger::authorizes(grant, other));
+        }
+        assert!(!Trigger::authorizes("Mouse5", "ANY+Mouse5"));
+        assert!(!Trigger::authorizes("ANY+Mouse5", "NUM+Mouse5"));
+    }
 
     #[test]
     fn extra_modifier_policy_is_not_a_keycap() {

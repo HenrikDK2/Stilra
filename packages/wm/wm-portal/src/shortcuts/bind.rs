@@ -153,7 +153,7 @@ impl GlobalShortcuts {
             // A rebind replaces what the session held under this id.
             session.bound.retain(|bound| bound.id != request.id);
 
-            // A declarative preference can replace a stale remembered binding.
+            // Check the requested chord before granting configured access.
             let remembered = self.store.trigger(&session.app_id, &request.id);
             let (trigger, approved) = preferences.propose(
                 &session.app_id,

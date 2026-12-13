@@ -206,7 +206,7 @@ pub(super) fn portal_shortcut_declared() {
             vec![
                 request("declare"),
                 Value::Path(SESSION.into()),
-                shortcut("push-to-talk", "Talk", "F14"),
+                shortcut("push-to-talk", "Talk", "BTN_EXTRA"),
                 s(""),
                 options(vec![]),
             ],
@@ -267,8 +267,8 @@ pub(super) fn portal_shortcut_declared() {
             );
         }
 
-        // The next bind must not reuse a removed declaration.
-        std::fs::remove_file(config.join("global-shortcuts")).unwrap();
+        // The same app and action requesting Page Down still needs approval
+        // while Mouse 5 remains configured.
         bind(
             journey,
             &mut desk,

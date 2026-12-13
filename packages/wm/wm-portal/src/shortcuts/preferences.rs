@@ -46,7 +46,13 @@ impl Preferences {
         preferred: &str,
     ) -> (String, bool) {
         match self.0.get(&(app.into(), id.into())) {
-            Some(trigger) => (trigger.clone(), true),
+            Some(trigger) if Trigger::authorizes(trigger, preferred) => (trigger.clone(), true),
+            // A saved override from an older profile must not turn a different
+            // request into the configured button.
+            Some(_) => (
+                preferred.into(),
+                !preferred.is_empty() && remembered == Some(preferred),
+            ),
             None => (remembered.unwrap_or(preferred).into(), remembered.is_some()),
         }
     }
@@ -66,7 +72,7 @@ mod tests {
         p.extend("discord\ttalk\tBTN_SIDE\n");
         assert_eq!(
             p.propose("discord", "talk", None, "BTN_EXTRA"),
-            ("BTN_SIDE".into(), true)
+            ("BTN_EXTRA".into(), false)
         );
         assert_eq!(
             p.propose("other", "talk", None, "BTN_SIDE"),
@@ -78,16 +84,43 @@ mod tests {
         );
         p.extend("discord\ttalk\tANY+BTN_SIDE\n");
         assert_eq!(
-            p.propose("discord", "talk", Some("F14"), ""),
+            p.propose("discord", "talk", Some("F14"), "Mouse4"),
             ("ANY+BTN_SIDE".into(), true)
         );
         assert_eq!(
-            p.propose("discord", "talk", Some("ANY+BTN_SIDE"), ""),
+            p.propose("discord", "talk", None, "BTN_SIDE"),
             ("ANY+BTN_SIDE".into(), true)
         );
         assert_eq!(
             p.propose("other", "talk", Some("F14"), ""),
             ("F14".into(), true)
         );
+    }
+
+    #[test]
+    fn permission_does_not_replace_a_different_request() {
+        let mut p = Preferences::default();
+        p.extend("discord\tdiscord-push-to-mute\tANY+BTN_EXTRA\n");
+        let propose = |key| {
+            p.propose(
+                "discord",
+                "discord-push-to-mute",
+                Some("ANY+BTN_EXTRA"),
+                key,
+            )
+        };
+        for key in [
+            "Next",
+            "Page_Down",
+            "BTN_SIDE",
+            "CTRL+BTN_EXTRA",
+            "",
+            "bogus+BTN_EXTRA",
+        ] {
+            assert_eq!(propose(key), (key.to_owned(), false));
+        }
+        for key in ["BTN_EXTRA", "Mouse5", "Mouse 5", "ANY+BTN_EXTRA"] {
+            assert_eq!(propose(key), ("ANY+BTN_EXTRA".into(), true));
+        }
     }
 }

@@ -38,7 +38,7 @@ in {
 
     globalShortcuts = mkOption {
       default = {};
-      description = "Authorize global triggers for exact app and shortcut IDs without a prompt when the app binds them.";
+      description = "Preapprove matching app IDs, shortcut IDs, keys and required modifiers without redirecting different shortcuts.";
       type = types.attrsOf (types.attrsOf (types.submodule {
         options = let
           modifiers = description: mkOption {
