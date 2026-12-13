@@ -162,7 +162,11 @@ pub(super) fn decode_oriented(
         return Err("invalid JPEG data");
     }
 
+    // Packing and orientation allocate images; release each earlier representation
+    // as soon as the next stage no longer needs it.
+    drop(decoder);
     let (width, height, pixels) = reduce(&rgb, width, height, scale.divisor());
+    drop(rgb);
 
     Ok(orient(width, height, pixels, orientation))
 }

@@ -1,5 +1,11 @@
 # Handoff
 
+## RAM first pass
+
+- [ ] Accept `agent-vm-ram-first-pass`, based on `c0d06c3a8a534a1bec764c99197d92413e0b92c8`, before any main merge. Scope: retained shape-mask budget, JPEG buffer lifetimes, and deleted Files metadata. The other RAM audit findings remain outside this pass.
+- Native regression checks cover cache limits, JPEG pixels, stable Files identities and incremental indexes. Full desktop RAM/PSS and frame-pacing acceptance remain unmeasured; the local namespace sandbox cannot create its NETLINK_ROUTE socket. Use Agent VM for the existing desktop/session checks, then the required release RAM comparison.
+- Baseline repository-wide line/quality, context-budget and crate-graph violations were reproduced independently on the unchanged base. Keep that debt separate from this candidate. Sparse public Files ID lookups now use binary search after compaction; bulk sorting retains direct record indexes and paired timings show no material sort/filter regression.
+
 ## Active tasks
 
 Cycle 1 repairs are local and start from `b789e155f`. Each needs independent acceptance before closure.

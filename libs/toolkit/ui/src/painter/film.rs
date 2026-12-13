@@ -39,7 +39,7 @@ impl Painter<'_> {
         };
 
         let mask = self.shapes.rounded(image.width, image.height, 0, 0);
-        self.canvas.blit_masked(pixels, size, image.raster(), mask);
+        self.canvas.blit_masked(pixels, size, image.raster(), &mask);
 
         let radius = self.scale.physical(radius);
         let color = Color::from(band);

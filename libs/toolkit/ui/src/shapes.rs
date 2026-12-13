@@ -5,24 +5,17 @@ use stilra_raster::{Cap, FillRule, Icon, IconKind, Mask, Path};
 
 use crate::Rect;
 
-/// Rounded-shape masks kept; past this the cache restarts.
-const MASK_CACHE: usize = 512;
+mod cache;
+use cache::{Coverage, MaskCache, MaskKey};
 
 /// Glyph icon renderers kept; past this the cache restarts.
 const GLYPH_CACHE: usize = 256;
 
-/// Size of a rounded shape in buffer pixels: `ring == 0` is a filled shape.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct ShapeKey {
-    width: i32,
-    height: i32,
-    radius: i32,
-    ring: i32,
-}
-
 /// Per-surface cache of rounded-rectangle coverage and glyph icon rasters, so
 /// repainting a widget reuses its masks. Keep one per surface and pass it to
 /// [`crate::Painter::new`] each frame.
+/// Rounded, stacked and arc coverage shares an 8 MiB least-recently-used budget;
+/// larger masks live only for their current paint. Glyph and file icons are separate.
 ///
 /// ```text
 /// use stilra_ui::{Painter, Rect, Rgba, Shapes};
@@ -36,9 +29,7 @@ struct ShapeKey {
 #[derive(Default)]
 pub struct Shapes {
     frost: Option<Vec<(crate::Rect, i32)>>,
-    masks: HashMap<ShapeKey, Mask>,
-    stacked: HashMap<([Rect; 3], i32, i32), Mask>,
-    arcs: HashMap<(i32, i32, u16), Mask>,
+    masks: MaskCache,
     glyphs: HashMap<(usize, Discriminant<IconKind>), Icon>,
     #[cfg(feature = "icons")]
     file_symbols: Option<stilra_icons::FileSymbols>,
@@ -47,6 +38,12 @@ pub struct Shapes {
 }
 
 impl Shapes {
+    /// Retained coverage bytes for rounded shapes, stacked panels and arcs.
+    /// Glyphs, file icons and the active paint's temporary allocations are separate.
+    pub fn mask_bytes(&self) -> usize {
+        self.masks.bytes()
+    }
+
     /// Begin collecting translucent surface shapes for this frame.
     pub fn begin_frost(&mut self, supported: bool) {
         if supported {
@@ -110,7 +107,7 @@ impl Shapes {
         };
 
         let mask = Self::rounded_mask(&mut self.masks, area.width as i32, area.height as i32, 0, 0);
-        canvas.blit_masked(pixels, (side, side), area, mask);
+        canvas.blit_masked(pixels, (side, side), area, &mask);
         true
     }
 
@@ -130,13 +127,19 @@ impl Shapes {
         };
 
         let mask = Self::rounded_mask(&mut self.masks, area.width as i32, area.height as i32, 0, 0);
-        canvas.blit_masked(pixels, (side, side), area, mask);
+        canvas.blit_masked(pixels, (side, side), area, &mask);
         true
     }
 
     /// Coverage of a `width` x `height` rounded rectangle, or of a ring `ring`
     /// pixels wide inside it.
-    pub(crate) fn rounded(&mut self, width: i32, height: i32, radius: i32, ring: i32) -> &Mask {
+    pub(crate) fn rounded(
+        &mut self,
+        width: i32,
+        height: i32,
+        radius: i32,
+        ring: i32,
+    ) -> Coverage<'_> {
         Self::rounded_mask(&mut self.masks, width, height, radius, ring)
     }
 
@@ -146,14 +149,10 @@ impl Shapes {
         bounds: Rect,
         radius: i32,
         ring: i32,
-    ) -> &Mask {
-        let key = (rows, radius, ring);
+    ) -> Coverage<'_> {
+        let key = MaskKey::Stacked { rows, radius, ring };
 
-        if self.stacked.len() >= 24 && !self.stacked.contains_key(&key) {
-            self.stacked.clear();
-        }
-
-        self.stacked.entry(key).or_insert_with(|| {
+        self.masks.get_or_insert_with(key, || {
             let size = (bounds.width as usize, bounds.height as usize);
             let mut mask = Mask::new(size.0, size.1);
             Self::stacked_fill(&mut mask, rows, radius, 0);
@@ -191,24 +190,20 @@ impl Shapes {
     }
 
     fn rounded_mask(
-        masks: &mut HashMap<ShapeKey, Mask>,
+        masks: &mut MaskCache,
         width: i32,
         height: i32,
         radius: i32,
         ring: i32,
-    ) -> &Mask {
-        let key = ShapeKey {
+    ) -> Coverage<'_> {
+        let key = MaskKey::Rounded {
             width,
             height,
             radius,
             ring,
         };
 
-        if !masks.contains_key(&key) && masks.len() >= MASK_CACHE {
-            masks.clear();
-        }
-
-        masks.entry(key).or_insert_with(|| {
+        masks.get_or_insert_with(key, || {
             let mut path = Path::new();
 
             path.rounded_rect(0., 0., width as f32, height as f32, [radius as f32; 4]);
@@ -235,14 +230,14 @@ impl Shapes {
 
     /// Coverage of a ring `width` pixels wide in a `size` square, filled clockwise
     /// from the top for `percent` (0..=100) of the turn.
-    pub(crate) fn arc(&mut self, size: i32, width: i32, percent: u16) -> &Mask {
-        let key = (size, width, percent);
+    pub(crate) fn arc(&mut self, size: i32, width: i32, percent: u16) -> Coverage<'_> {
+        let key = MaskKey::Arc {
+            size,
+            width,
+            percent,
+        };
 
-        if !self.arcs.contains_key(&key) && self.arcs.len() >= MASK_CACHE {
-            self.arcs.clear();
-        }
-
-        self.arcs.entry(key).or_insert_with(|| {
+        self.masks.get_or_insert_with(key, || {
             let center = size as f32 / 2.;
             let radius = center - width as f32 / 2.;
             let sweep = std::f32::consts::TAU * f32::from(percent) / 100.;
@@ -285,3 +280,6 @@ impl Shapes {
 
 #[cfg(test)]
 mod rectangles;
+
+#[cfg(test)]
+mod cache_limits;

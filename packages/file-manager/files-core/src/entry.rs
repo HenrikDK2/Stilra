@@ -2,7 +2,13 @@ use std::{collections::BTreeSet, ffi::OsStr, os::unix::ffi::OsStrExt};
 
 mod selection;
 mod size;
+mod storage;
 mod view;
+
+use storage::RecordIndex;
+
+#[cfg(test)]
+mod reclaim_tests;
 
 const COMPACT_THRESHOLD: usize = 1024 * 1024;
 const UNKNOWN_SIZE: u64 = u64::MAX;
@@ -65,7 +71,8 @@ impl Default for Sort {
     }
 }
 
-/// Identity of one entry in a listing. Removed IDs are invalid.
+/// Insertion identity of one entry in a listing. Removed IDs are never reused,
+/// even when their metadata storage is reclaimed.
 ///
 /// ```text
 /// use files_core::{Entries, Kind};
@@ -80,13 +87,14 @@ pub struct EntryId(u32);
 struct Entry {
     size: u64,
     modified: i64,
+    id: EntryId,
     start: u32,
     length: u32,
     kind: Kind,
     directory_measured: bool,
 }
 
-const _: () = assert!(size_of::<Entry>() <= 40);
+const _: () = assert!(size_of::<Entry>() <= 32);
 
 /// One directory listing. Names retain their original bytes for filesystem calls.
 /// Build with `push`, then configure the visible view before drawing.
@@ -103,12 +111,13 @@ const _: () = assert!(size_of::<Entry>() <= 40);
 pub struct Entries {
     entries: Vec<Entry>,
     names: Vec<u8>,
-    ordered: Vec<EntryId>,
-    by_name: Vec<EntryId>,
+    ordered: Vec<RecordIndex>,
+    by_name: Vec<RecordIndex>,
     visible: Vec<EntryId>,
     selected: BTreeSet<EntryId>,
     live: usize,
     dead_bytes: usize,
+    next_id: u64,
     sort: Option<Sort>,
     names_indexed: bool,
 }
@@ -120,12 +129,15 @@ impl Entries {
             .filter(|length| *length > 0)?;
         let start = u32::try_from(self.names.len()).ok()?;
         start.checked_add(length)?;
-        let id = EntryId(u32::try_from(self.entries.len()).ok()?);
+        let id = EntryId(u32::try_from(self.next_id).ok()?);
+        let record = RecordIndex(u32::try_from(self.entries.len()).ok()?);
+        self.next_id += 1;
 
         self.names.extend_from_slice(name.as_bytes());
         self.entries.push(Entry {
             size: UNKNOWN_SIZE,
             modified: UNKNOWN_TIME,
+            id,
             start,
             length,
             kind,
@@ -135,18 +147,18 @@ impl Entries {
         if let Some(sort) = self.sort {
             let entries = &self.entries;
             let names = &self.names;
-            let entry = &entries[id.0 as usize];
+            let entry = &entries[record.0 as usize];
             let index = self.ordered.partition_point(|other| {
                 entries[other.0 as usize]
                     .compare(entry, names, sort)
                     .is_lt()
             });
-            self.ordered.insert(index, id);
+            self.ordered.insert(index, record);
         }
 
         if self.names_indexed {
             let index = self.name_index(name).unwrap_or_else(|index| index);
-            self.by_name.insert(index, id);
+            self.by_name.insert(index, record);
         }
 
         self.live += 1;
@@ -155,9 +167,7 @@ impl Entries {
     }
 
     fn get(&self, id: EntryId) -> Option<&Entry> {
-        self.entries
-            .get(id.0 as usize)
-            .filter(|entry| entry.length > 0)
+        id.position(&self.entries).map(|index| &self.entries[index])
     }
 
     pub fn name(&self, id: EntryId) -> Option<&OsStr> {
@@ -173,27 +183,27 @@ impl Entries {
     }
 
     /// Visits live entries from an insertion index, skipping removed entries.
+    /// A saved index remains valid when earlier metadata records are reclaimed.
     pub fn indexed_from(&self, start: usize) -> impl Iterator<Item = (usize, EntryId)> + '_ {
-        self.entries
-            .get(start..)
-            .unwrap_or_default()
+        let first = self
+            .entries
+            .partition_point(|entry| (entry.id.0 as usize) < start);
+        self.entries[first..]
             .iter()
-            .enumerate()
-            .filter(|(_, entry)| entry.length > 0)
-            .map(move |(offset, _)| {
-                let index = start + offset;
-                (index, EntryId(index as u32))
-            })
+            .filter(|entry| entry.length > 0)
+            .map(|entry| (entry.id.0 as usize, entry.id))
     }
 
     fn name_index(&self, name: &OsStr) -> Result<usize, usize> {
         self.by_name
-            .binary_search_by(|id| self.entries[id.0 as usize].name(&self.names).cmp(name))
+            .binary_search_by(|index| self.entries[index.0 as usize].name(&self.names).cmp(name))
     }
 
     /// Looks up an exact native filename after the listing has been indexed by `view`.
     pub fn find(&self, name: &OsStr) -> Option<EntryId> {
-        self.name_index(name).ok().map(|index| self.by_name[index])
+        self.name_index(name)
+            .ok()
+            .map(|index| self.entries[self.by_name[index].0 as usize].id)
     }
 
     pub fn len(&self) -> usize {
@@ -206,9 +216,10 @@ impl Entries {
 
     /// Applies metadata for a record whose ID still belongs to this listing.
     pub fn set_metadata(&mut self, id: EntryId, size: u64, modified: Option<i64>) {
-        let Some(entry) = self.entries.get_mut(id.0 as usize) else {
+        let Some(index) = id.position(&self.entries) else {
             return;
         };
+        let entry = &mut self.entries[index];
 
         let modified = modified.unwrap_or(UNKNOWN_TIME);
 
@@ -234,10 +245,10 @@ impl Entries {
     }
 
     pub fn set_kind(&mut self, id: EntryId, kind: Kind) {
-        if let Some(entry) = self.entries.get_mut(id.0 as usize)
-            && entry.length > 0
-            && entry.kind != kind
+        if let Some(index) = id.position(&self.entries)
+            && self.entries[index].kind != kind
         {
+            let entry = &mut self.entries[index];
             entry.kind = kind;
             entry.size = UNKNOWN_SIZE;
             entry.directory_measured = false;
@@ -258,24 +269,25 @@ impl Entries {
     }
 
     pub fn remove(&mut self, id: EntryId) {
-        self.by_name.retain(|&indexed| indexed != id);
-        let Some(entry) = self
-            .entries
-            .get_mut(id.0 as usize)
-            .filter(|entry| entry.length > 0)
-        else {
+        let Some(index) = id.position(&self.entries) else {
             return;
         };
+        let record = RecordIndex(index as u32);
+        self.by_name.retain(|&indexed| indexed != record);
+        let entry = &mut self.entries[index];
         self.dead_bytes += std::mem::take(&mut entry.length) as usize;
         self.live -= 1;
         self.selected.remove(&id);
-        self.ordered.retain(|&ordered| ordered != id);
+        self.ordered.retain(|&ordered| ordered != record);
 
         if let Some(index) = self.visible.iter().position(|&visible| visible == id) {
             self.visible.remove(index);
         }
 
-        if self.dead_bytes > COMPACT_THRESHOLD || self.dead_bytes > self.names.len() / 2 {
+        if self.reclaim_records()
+            || self.dead_bytes > COMPACT_THRESHOLD
+            || self.dead_bytes > self.names.len() / 2
+        {
             self.compact();
         }
     }
