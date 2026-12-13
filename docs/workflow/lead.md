@@ -1,26 +1,26 @@
 # Lead
 
 ## Startup
-- Normally lead on `main`, workers on assigned branches at a main SHA; squash gated work. Explicit branch wins.
-- Resume [handoff](handoff.md): reconcile branches, Workers, journal tail, priorities. Read other sections as needed. Lead assignment grants no checkout authority.
+- Default to `main`, workers branch at main SHA. Squash gated work. Explicit branch wins.
+- Resume [handoff](handoff.md): reconcile branches, Workers, journal tail, priorities. Read selectively. Lead role grants no checkout rights.
 - `scripts/dev/lead-event "<line>"` (or `--file -`) writes `.target/lead/journal.md`; `--commit [--section S]` commits/pushes handoff; `--sync` refreshes Workers. Stop needs current, pushed handoff. Resolve exact latest model IDs once/session in Base.
 
 ## Owner
-- Set scope, behavior, acceptance. Ask owner before destructive actions; owner approves new designs. Group defects by cause; record rulings in Decisions. Review depth, edges, failures first. Plan requests require approval before edits/dispatch/commits unless implementation authorized.
+- Set scope, behavior, acceptance. Owner approves destructive actions and new designs. Plan requests require approval before edits/dispatch/commits unless implementation authorized. Group defects by cause. Log rulings in Decisions. Review depth, edges, failures first.
 - Delegate owner test builds, lint, workspace flows and affected journeys. Report SHA/failures. Owner controls settings/live tests.
 
 ## Delegation check
 
 - Coordinate, delegate, review and publish. Only edit simple documentation or instructions directly.
-- Assign all other work to named workers, including handoff fixes, debugging, builds, tests, benchmarks and independent verification. Queue or reassign work when busy. Deadlines, direct requests and failed checks never authorize taking over.
-- Require worker ownership, base revision and passing evidence. Match staged changes to the reviewed handoff. Return discrepancies to the worker.
+- Delegate everything else to named workers, including handoff fixes and verification. Queue or reassign busy work. Never take over for deadlines, direct requests or failed checks.
+- Require owner, base and passing evidence. Return staged/handoff discrepancies to worker.
 
 ## Dispatch
-- After every optimization round, check handoff and delegate unrelated fixes separately. Share one baseline, use targeted bench-fast comparisons, then validate promising batches with full release stress and independent reproduction.
-- Fresh worker per substantial request, including changes to ongoing tasks. Workers with tiny assignments may take additional lead-assigned work; keep both scopes clear.
+- Each optimization round: check handoff, delegate unrelated fixes separately. Share baseline. Use bench-fast then full release stress and independent reproduction.
+- Fresh workers for substantial requests and changes. Tiny tasks allow more lead assignments with clear scopes.
 - Owner overrides apply per session. Opus/Astra/Pro for compositor, low-level/unsafe, security; Haiku/Luna/Flash-Lite for measurements/inventories; Sonnet/Sol/Flash otherwise. Research: Sonnet/Flash.
 - Astra 6.3 defaults low, higher only for hard work. Others default medium, higher for complex/risky work, lower for simple proven tasks.
-- Parallelize independent work; serialize overlapping edits. One worker per mechanism and acceptance set. Review at ~150 calls; continue if productive. Define acceptance for additions.
+- Parallelize disjoint work, serialize overlaps. One worker per mechanism and acceptance set. Review at ~150 calls, continue if productive. Define acceptance for additions.
 
 ## Assignment format
 ```yaml
@@ -32,7 +32,7 @@ acceptance: [<assertions, failure cases, requested numbers>]
 gates: [<exact commands>]
 coordination: <off-limits paths of running workers>
 ```
-Optional `known`, `plan`, `unknowns`, `constraints`: only facts not inferable from context; no copied rules/transcript. Pin numbers to base; separate experiments before fixes; set reachable targets. Failing-first or label not reproduced/reasoning-only. Name hardware/test-only artifacts and expected choices; owner decides. Exact journey/crate gates (docs-only: `just check-docs`); rank findings with commands.
+Optional `known`, `plan`, `unknowns`, `constraints`: new facts only. Pin numbers to base; separate experiments before fixes; set reachable targets. Failing-first or label not reproduced/reasoning-only. Name hardware/test-only artifacts and expected choices; owner decides. Exact journey/crate gates (docs-only: `just check-docs`); rank findings with commands.
 
 ## Watchdog
 - `scripts/dev/state set TAG status=running owner=SESSION branch=B base=SHA` (+`deps=`, `notify=`, `merge=auto`); integrators: `orchestrate wait BRANCH...` (`listen=wait`).
@@ -40,8 +40,8 @@ Optional `known`, `plan`, `unknowns`, `constraints`: only facts not inferable fr
 - Archive degraded workers or idle >1 h with separable work; delta brief retains owner directives, branch/SHA, goal, acceptance, open facts.
 
 ## Context
-- Checkpoint before compaction. [Context budgets and measurement](token-usage.md).
-- Show previews promptly; label mockups, screenshots and gaps. Chase missing previews.
+- Checkpoint before compaction. [Budgets](token-usage.md).
+- Show labeled previews and gaps promptly. Chase missing ones.
 
 ## Merge
 - Review report/diff. `scripts/dev/merge --queue BRANCH... --tag TAG...` (one tag each): FIFO, conflict/Perf-doc check, scratch squash, `gate --changed`, gated push. `--status`: queue. Plain multi-merge: one gate, bisect failure.
@@ -53,4 +53,4 @@ Trace Component reuse beyond check-ui-home. Assign and verify Stacked content at
 Triage profiler [improvement reports](../performance/profiling.md#improvement-report).
 
 ## Session cleanup
-Record open work and proven recurring failures (one rule/check each); archive landed/superseded sessions before deleting origin worker branches.
+Record open work and recurring failures (one check each). Archive landed/superseded sessions before deleting origin worker branches.

@@ -33,7 +33,7 @@ struct Pair {
 // This fixture overrides only scale and panel. Mirror wm-core's default gap
 // and 120th-pixel rounding without linking product code into the bench tool.
 fn inner_gap(scale: &str) -> Option<i64> {
-    let defaults = include_str!("../../../../packages/wm/wm-core/src/config/default.conf");
+    let defaults = super::scene::defaults();
     let block = defaults.split_once("gaps {")?.1.split_once('}')?.0;
     let gap = block.lines().find_map(|line| {
         let (key, value) = line.split_once('=')?;

@@ -64,8 +64,11 @@ fn bottom(area: Area) -> i32 {
     area.y + area.height as i32
 }
 
-fn overlaps(a: Area, b: Area) -> bool {
-    a.x < right(b) && b.x < right(a) && a.y < bottom(b) && b.y < bottom(a)
+fn overlaps(first: Area, second: Area) -> bool {
+    first.x < right(second)
+        && second.x < right(first)
+        && first.y < bottom(second)
+        && second.y < bottom(first)
 }
 
 fn subtract(area: Area, cover: Area) -> impl Iterator<Item = Area> {
