@@ -1,4 +1,4 @@
-model_auto_compact_token_limit = 200000
+model_auto_compact_token_limit = 250000
 
 [[hooks.SessionStart]]
 matcher = "startup|resume|clear|compact|fork"
