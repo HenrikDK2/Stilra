@@ -117,14 +117,17 @@ fn paint_rects(
             record_cover(state, damage, &visibility.open);
         }
 
-        // Start at the highest surface that supplies every damaged pixel.
-        let first = visibility::top_cover(
-            state,
-            stack.iter().map(|(_, surface)| *surface),
-            damage,
-            state.render.effects_enabled,
-            false,
-        );
+        // A stack can fully cover the damage even when no individual surface
+        // does. Below that point the preview and ghosts cannot show.
+        let first = visibility.first.map(|index| stack[index].1.id).or_else(|| {
+            visibility::top_cover(
+                state,
+                stack.iter().map(|(_, surface)| *surface),
+                damage,
+                state.render.effects_enabled,
+                false,
+            )
+        });
         let mut covered = first.is_some();
         let mut next = 0;
 

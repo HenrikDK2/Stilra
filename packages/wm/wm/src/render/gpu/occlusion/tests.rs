@@ -1,0 +1,130 @@
+use super::{Visible, pixels};
+use crate::animation::Visual;
+use wm_core::layout::Rect;
+
+#[test]
+fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+
+    let damage = Rect::new(0, 0, 1920, 1080);
+    let base = Rect::new(1100, 0, 820, 1080);
+    let tile = Rect::new(100, 70, 940, 910);
+    let surface = &mut state.surfaces[0];
+    surface.rect = Some(base);
+    surface.image_w = 1375;
+    surface.image_h = 715;
+    surface.alpha = false;
+    surface.solid_pixel = None;
+    surface.border = false;
+    surface.visual = Some(Visual {
+        base,
+        tile,
+        opacity: 100,
+        clip: None,
+        stretch: true,
+    });
+    let mut visibility = Visible::default();
+    visibility.compute(&state, &[(0, &state.surfaces[0])], damage);
+    assert_eq!(
+        visibility.open.iter().copied().map(pixels).sum::<u64>(),
+        1_218_200
+    );
+    assert!(
+        visibility
+            .open
+            .iter()
+            .all(|rect| rect.clip(tile).is_empty())
+    );
+
+    state.surfaces[0].visual.as_mut().unwrap().opacity = 99;
+    visibility.compute(&state, &[(0, &state.surfaces[0])], damage);
+    assert_eq!(visibility.open, [damage]);
+
+    state.surfaces[0].visual.as_mut().unwrap().opacity = 100;
+    state.surfaces[0].alpha = true;
+    visibility.compute(&state, &[(0, &state.surfaces[0])], damage);
+    assert_eq!(visibility.open, [damage]);
+}
+
+#[test]
+fn clipping_opaque_scaled_animation_preserves_vulkan_pixels() {
+    use super::super::{effects::Backdrops, scene};
+    use std::rc::Rc;
+    use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
+
+    let Ok(device) = Device::open(0) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let damage = Rect::new(0, 0, 96, 48);
+    let base = Rect::new(48, 0, 48, 48);
+    let tile = Rect::new(-7, 5, 65, 36);
+    let [bottom, top] = state.surfaces.as_mut_slice() else {
+        panic!("the fixture has two surfaces");
+    };
+    bottom.rect = Some(damage);
+    bottom.image_w = damage.w;
+    bottom.image_h = damage.h;
+    top.rect = Some(base);
+    top.image_w = 29;
+    top.image_h = 19;
+    top.border = true;
+    top.border_color = [255, 215, 25, 255];
+    top.visual = Some(Visual {
+        base,
+        tile,
+        opacity: 100,
+        clip: None,
+        stretch: true,
+    });
+
+    for (alpha, opacity) in [(false, 100), (true, 100), (false, 90)] {
+        let top = &mut state.surfaces[1];
+        top.alpha = alpha;
+        top.visual.as_mut().unwrap().opacity = opacity;
+
+        let render = |culled: bool| {
+            let mut canvas =
+                Canvas::new(graphics.clone(), damage.w as u32, damage.h as u32).unwrap();
+            let mut uploads = canvas.uploads().unwrap();
+            for surface in &state.surfaces {
+                let size = Rect::new(0, 0, surface.image_w, surface.image_h);
+                uploads
+                    .linear_texture(surface.id, size.w as u32, size.h as u32, surface.alpha)
+                    .unwrap();
+                let pixels = (0..size.w * size.h)
+                    .flat_map(|i| [(i % 165) as u8, (i / 9 % 165) as u8, 177, 180])
+                    .collect::<Vec<_>>();
+                uploads
+                    .write(surface.id, scene::area(size), &pixels, &[])
+                    .unwrap();
+            }
+            let mut frame = uploads.paint();
+            let backdrops = Backdrops::new();
+            if culled {
+                scene::paint_whole(&state, &mut frame, &backdrops, damage).unwrap();
+            } else {
+                frame
+                    .overwrite(
+                        scene::area(damage),
+                        scene::background(state.desktop_pixel()),
+                    )
+                    .unwrap();
+                for surface in &state.surfaces {
+                    scene::draw(&state, &mut frame, surface, damage, &backdrops, true).unwrap();
+                }
+            }
+            drop(frame.submit().unwrap());
+            canvas.completed().unwrap();
+            canvas.dump().unwrap()
+        };
+
+        assert_eq!(
+            render(true),
+            render(false),
+            "alpha={alpha}, opacity={opacity}"
+        );
+    }
+}
