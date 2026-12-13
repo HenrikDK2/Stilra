@@ -15,6 +15,9 @@ use std::rc::Rc;
 /// Texture pixels are 4-byte BGRA or ARGB words.
 const BYTES_PER_PIXEL: usize = 4;
 
+/// Bound the packed-copy path to small uploads; larger uploads copy row by row.
+const MAX_PACKED_UPLOAD_BYTES: usize = 2 * 1024 * 1024;
+
 /// `VK_IMAGE_ASPECT_COLOR_BIT`.
 const IMAGE_ASPECT_COLOR: u32 = 0x1;
 
@@ -311,22 +314,22 @@ impl Uploads<'_> {
         // A hit fits an existing chunk; a miss had to allocate one.
         canvas.commits.stats.written(id, size, !grew);
 
-        let start = rect.y as usize * stride + rect.x as usize * pixel_bytes;
+        let y = rect.y as usize;
+        let height = rect.height as usize;
+        let start = y * stride + rect.x as usize * pixel_bytes;
+        let solids = if pixel_bytes == BYTES_PER_PIXEL {
+            solid_rows.get(y..).unwrap_or_default()
+        } else {
+            &[]
+        };
 
-        for (row_index, source_row) in pixels[start..]
-            .chunks(stride)
-            .take(rect.height as usize)
-            .enumerate()
-        {
-            let solid = if pixel_bytes == BYTES_PER_PIXEL {
-                solid_rows
-                    .get(rect.y as usize + row_index)
-                    .copied()
-                    .flatten()
-            } else {
-                None
-            };
-            chunk.write_row(offset + row_index * row, &source_row[..row], solid);
+        if size <= MAX_PACKED_UPLOAD_BYTES && row == stride && solids.is_empty() {
+            chunk.write_pixels(offset, &pixels[start..start + size], None);
+        } else {
+            for (row_index, source_row) in pixels[start..].chunks(stride).take(height).enumerate() {
+                let solid = solids.get(row_index).copied().flatten();
+                chunk.write_pixels(offset + row_index * row, &source_row[..row], solid);
+            }
         }
 
         let copy = region_copy(offset, rect);

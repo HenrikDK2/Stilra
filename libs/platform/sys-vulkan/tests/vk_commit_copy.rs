@@ -48,6 +48,66 @@ fn base_pixels() -> Vec<u8> {
 }
 
 #[test]
+fn staged_rows_preserve_stride_offsets_and_solid_overrides() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+
+    let mut expected = base_pixels();
+    let changed = vec![63; expected.len()];
+    let row = WIDTH as usize * 4;
+    let stride = row + 12;
+    let pitched = vec![99; (HEIGHT as usize - 1) * stride + row];
+    let color = [9, 8, 7, 6];
+    let mut uploads = canvas.uploads().unwrap();
+    uploads.texture(ID, WIDTH, HEIGHT, true).unwrap();
+    uploads.write(ID, full(), &expected, &[]).unwrap();
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+
+    let mut uploads = canvas.uploads().unwrap();
+    let packed = Area {
+        y: 1,
+        height: 2,
+        ..full()
+    };
+    uploads.write(ID, packed, &changed, &[Some(color)]).unwrap();
+    expected[row..3 * row].fill(63);
+
+    let mixed = Area {
+        y: 4,
+        height: 3,
+        ..full()
+    };
+    let mut solids = vec![None; 6];
+    solids[5] = Some(color);
+    uploads.write(ID, mixed, &changed, &solids).unwrap();
+    expected[4 * row..7 * row].fill(63);
+    expected[5 * row..6 * row]
+        .as_chunks_mut::<4>()
+        .0
+        .fill(color);
+
+    let partial = Area {
+        x: 3,
+        y: 15,
+        width: 7,
+        height: 1,
+    };
+    uploads
+        .write_strided(ID, partial, &pitched, Some(stride), &[])
+        .unwrap();
+    expected[15 * row + 12..15 * row + 40].fill(99);
+
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+    let mut actual = vec![0; expected.len()];
+    canvas.read_texture(ID, &mut actual).unwrap();
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn commit_copy_reaches_texture_without_a_cpu_copy() {
     let Some(mut canvas) = canvas() else {
         eprintln!("skipped: no Vulkan device");

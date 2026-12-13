@@ -269,22 +269,23 @@ impl Staging {
         self.size
     }
 
-    /// Writes one row at `offset`: `source`, or `source.len()` bytes of the `solid`
+    /// Writes pixels at `offset`: `source`, or `source.len()` bytes of the `solid`
     /// pixel repeated.
-    pub fn write_row(&mut self, offset: usize, source: &[u8], solid: Option<[u8; 4]>) {
+    pub fn write_pixels(&mut self, offset: usize, source: &[u8], solid: Option<[u8; 4]>) {
         assert!(offset <= self.size && source.len() <= self.size - offset);
         // SAFETY: mapped span is in bounds. Ring grants exclusive access before submit.
         // MaybeUninit accepts previously unwritten staging bytes.
-        let row: &mut [std::mem::MaybeUninit<u8>] = unsafe {
+        let pixels: &mut [std::mem::MaybeUninit<u8>] = unsafe {
             std::slice::from_raw_parts_mut(self.address.add(offset).cast(), source.len())
         };
 
         if let Some(color) = solid {
-            row.as_chunks_mut::<4>()
+            pixels
+                .as_chunks_mut::<4>()
                 .0
                 .fill(color.map(std::mem::MaybeUninit::new));
         } else {
-            row.write_copy_of_slice(source);
+            pixels.write_copy_of_slice(source);
         }
     }
 
