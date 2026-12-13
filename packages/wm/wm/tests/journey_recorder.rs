@@ -29,7 +29,9 @@ fn point(journey: &mut Journey, app: &str) {
 #[test]
 fn recorder_side_buttons() {
     let options = Options {
-        config: "app other {\n exclusive-keys = F13, F14\n}\n".into(),
+        config:
+            "app legacy {\n side-button-keys = yes\n}\napp other {\n exclusive-keys = F13, F14\n}\n"
+                .into(),
         ..Options::default()
     };
     stilra_journey::run(&RECORDER, options, |journey| {
@@ -39,11 +41,9 @@ fn recorder_side_buttons() {
         journey.frames(2);
         let recorder = journey.add_client();
         journey.client(recorder).listen_for_input();
-        journey
-            .client(recorder)
-            .create_window("discord", 0x30_20_10);
+        journey.client(recorder).create_window("legacy", 0x30_20_10);
         journey.frames(2);
-        point(journey, "discord");
+        point(journey, "legacy");
 
         for (code, key) in [(BTN_SIDE, KEY_F13), (BTN_EXTRA, KEY_F14)] {
             for down in [true, false] {
@@ -83,6 +83,19 @@ fn recorder_side_buttons() {
             journey.client(other).take_input(),
             [(BTN_SIDE, true), (BTN_SIDE, false)]
         );
+        journey
+            .client(recorder)
+            .create_window("discord", 0x30_20_10);
+        journey.frames(2);
+        point(journey, "discord");
+        journey.client(recorder).take_input();
+        for code in [BTN_SIDE, BTN_EXTRA] {
+            for down in [true, false] {
+                journey.input(Input::Button { code, down });
+                journey.roundtrip(recorder);
+                assert_eq!(journey.client(recorder).take_input(), [(code, down)]);
+            }
+        }
     });
 }
 

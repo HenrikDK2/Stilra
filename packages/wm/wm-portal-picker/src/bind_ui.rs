@@ -1,6 +1,7 @@
 //! Approval dialog for GlobalShortcuts: each shortcut with its trigger, an
 //! editable trigger (press Enter or click, then the keys), Remember, Allow
 //! and Deny. Rows start focused, so a stray Enter edits instead of allowing.
+mod modifiers;
 mod paint;
 mod pointer;
 mod row;
@@ -47,6 +48,8 @@ enum Edit {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Hit {
     Trigger(usize),
+    Modifiers(usize),
+    Option(usize),
     Remove(usize),
     Remember,
     Deny,
@@ -63,6 +66,7 @@ pub struct BindUi {
     matches: Vec<usize>,
     query: stilra_ui::TextEdit,
     edit: Edit,
+    editor: Option<modifiers::Editor>,
     manage: bool,
     focus_available: bool,
     zone: Zone,
@@ -101,6 +105,7 @@ impl BindUi {
             rows: MAX_ROWS,
             query: stilra_ui::TextEdit::default(),
             edit: Edit::None,
+            editor: None,
             manage,
             focus_available: focus_available && !manage,
             row: 0,
@@ -143,6 +148,11 @@ impl BindUi {
         self.nav = Navigation::Keyboard;
         self.feedback.track(None, stilra_wlclient::monotonic_ns());
 
+        if self.editor.is_some() {
+            self.modifier_key(key);
+            return (Reply::Redraw, None);
+        }
+
         if self.edit == Edit::Trigger {
             self.capture(key);
 
@@ -171,6 +181,7 @@ impl BindUi {
             RETURN | KP_ENTER | SPACE => outcome = self.activate(),
             DELETE | BACKSPACE if self.zone == Zone::Rows => self.set_trigger(String::new()),
             _ if key.mods.ctrl() && matches!(key.sym, 0x46 | 0x66) => self.edit = Edit::Search,
+            _ if self.zone == Zone::Rows && key.text == Some('m') => self.open_modifiers(self.row),
             _ if !self.manage && key.text == Some('r') => self.remember = !self.remember,
             _ => {}
         }

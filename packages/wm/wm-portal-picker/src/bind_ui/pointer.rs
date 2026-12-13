@@ -7,6 +7,9 @@ use stilra_ui::interact::{PointerFeedback, PointerHit};
 
 impl BindUi {
     pub fn pointer_hit(&self, _: i32, _: i32, x: i32, y: i32) -> PointerHit<Hit> {
+        if let Some(editor) = &self.editor {
+            return editor.hit(x, y);
+        }
         let Some(areas) = self.areas else {
             return PointerHit::None;
         };
@@ -18,7 +21,16 @@ impl BindUi {
         let hit = self
             .visible()
             .find(|(row, _)| self.trigger_area(&areas, row - self.first).contains(x, y))
-            .map(|(row, _)| Hit::Trigger(row))
+            .map(|(row, index)| {
+                let area = self.trigger_area(&areas, row - self.first);
+                if !self.items[index].trigger.is_empty()
+                    && Self::modifiers_area(area).contains(x, y)
+                {
+                    Hit::Modifiers(row)
+                } else {
+                    Hit::Trigger(row)
+                }
+            })
             .or_else(|| {
                 self.manage
                     .then(|| {
@@ -58,7 +70,7 @@ impl BindUi {
                 self.focus_search();
                 (Reply::Redraw, None)
             }
-            Pointer::Scroll(_) if event.scroll_step() != 0 => {
+            Pointer::Scroll(_) if self.editor.is_none() && event.scroll_step() != 0 => {
                 let last = self.matches.len().saturating_sub(self.rows);
                 self.first = self
                     .first
@@ -83,6 +95,14 @@ impl BindUi {
         self.edit = Edit::None;
 
         match hit {
+            Hit::Modifiers(row) => {
+                self.open_modifiers(row);
+                None
+            }
+            Hit::Option(index) => {
+                self.modifier_action(index);
+                None
+            }
             Hit::Remove(row) => {
                 self.focus_row(row);
                 self.zone = Zone::Rows;

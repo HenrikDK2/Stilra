@@ -236,7 +236,10 @@
     <request name="bind_shortcut" since="2">
       <description summary="register a GlobalShortcuts trigger">
         The portal asks wm to deliver one key combo of a GlobalShortcuts session.
-        trigger is wm combo text (`ctrl+alt+a`, `super+return`). wm answers with
+        trigger is wm combo text (`ctrl+alt+a`, `super+return`). A final
+        BTN_* names a pointer button. Modifiers are required by default.
+        Prefix optional modifiers with ? or use any for all extras
+        (`ctrl+?shift+btn_side`, `any+btn_extra`). wm answers with
         shortcut_status. Same session and id again: replaces the earlier trigger.
         A wm key bind on the same combo wins.
       </description>

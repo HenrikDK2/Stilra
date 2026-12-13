@@ -18,6 +18,9 @@ in {
     xdg.configFile."xdg-desktop-portal/wm-portals.conf" = lib.mkIf (cfg.components.portal || cfg.components.files) {
       source = ../packages/wm/wm-portal/data/wm-portals.conf;
     };
+    xdg.configFile."stilra/global-shortcuts" = lib.mkIf (cfg.globalShortcuts != {}) {
+      text = import ./shortcut-preferences.nix { inherit lib; shortcuts = cfg.globalShortcuts; };
+    };
     xdg.configFile."stilra/config.managed".source = import ./validated-config.nix {
       inherit pkgs;
       inherit (cfg) settings extraConfig;

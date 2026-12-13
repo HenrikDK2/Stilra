@@ -122,3 +122,52 @@ pub(super) fn portal_shortcut_mouse_chords() {
         }
     });
 }
+
+pub(super) fn allow_extras(journey: &mut Journey, desk: &mut Desk) {
+    let title = [650, 310, 260, 42];
+    desk.until_changed(journey, "modifier settings", title, 40, |j| {
+        portalshare::click(j, 958, RECORD.1);
+    });
+    desk.until_changed(journey, "any extras checked", [642, 387, 36, 32], 40, |j| {
+        portalshare::click(j, 670, 403);
+    });
+    desk.until_changed(journey, "return to approval", title, 40, |j| {
+        portalshare::click(j, 966, 602);
+    });
+    portalshare::click(journey, ALLOW.0, ALLOW.1 + 8);
+}
+
+pub(super) fn hold_across_modifiers(journey: &mut Journey, desk: &mut Desk) {
+    journey.send_key(CTRL, true);
+    journey.send_key(42, true);
+    journey.input(Input::Button {
+        code: BTN_EXTRA,
+        down: true,
+    });
+    let press = signal(journey, desk, "Activated");
+    assert_eq!(
+        press.body[..2],
+        [Value::Path(SESSION.into()), s("push-to-talk")]
+    );
+    journey.send_key(CTRL, false);
+    journey.send_key(56, true);
+    // Drain preceding signals before releasing the physical button.
+    let serial = desk.send(Desk::impl_call(
+        SHORTCUTS,
+        "ListShortcuts",
+        vec![request("held"), Value::Path(SESSION.into())],
+    ));
+    desk.reply(journey, serial);
+    assert!(
+        desk.take(|m| m.interface.as_deref() == Some(SHORTCUTS))
+            .is_none()
+    );
+    journey.input(Input::Button {
+        code: BTN_EXTRA,
+        down: false,
+    });
+    let release = signal(journey, desk, "Deactivated");
+    assert_eq!(release.body[..2], press.body[..2]);
+    journey.send_key(42, false);
+    journey.send_key(56, false);
+}

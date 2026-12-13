@@ -326,16 +326,16 @@ fn portal_shortcut_button() {
                 shortcuts::button(j, BTN_EXTRA);
             },
         );
-        portalshare::click(journey, ALLOW.0, ALLOW.1);
+        shortcuts::allow_extras(journey, &mut desk);
         let answer = bound(&desk.reply(journey, serial));
         assert_eq!(
             answer,
-            [("push-to-talk".to_owned(), "Extra Button".to_owned())],
+            [("push-to-talk".to_owned(), "Any extras+Mouse 5".to_owned())],
             "extra button not recorded"
         );
 
+        shortcuts::hold_across_modifiers(journey, &mut desk);
         shortcuts::button(journey, BTN_EXTRA);
-
         shortcuts::verify(journey, &mut desk, "push-to-talk");
     });
 }
