@@ -29,7 +29,7 @@ fn point(journey: &mut Journey, app: &str) {
 #[test]
 fn recorder_side_buttons() {
     let options = Options {
-        config: "app discord {\n side-button-keys = yes\n}\napp other {\n exclusive-keys = F13, F14\n}\n".into(),
+        config: "app other {\n exclusive-keys = F13, F14\n}\n".into(),
         ..Options::default()
     };
     stilra_journey::run(&RECORDER, options, |journey| {

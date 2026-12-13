@@ -81,7 +81,13 @@ impl State {
             .rev()
             .filter(|app| window.matches(&app.pattern))
             .find_map(|app| app.side_button_keys)
-            .unwrap_or(false);
+            // Wayland has no acknowledgement for an ignored pointer button.
+            // Match the native Discord app ID only, never a window title.
+            .unwrap_or_else(|| {
+                window
+                    .app_id
+                    .is_some_and(|id| id.eq_ignore_ascii_case("discord"))
+            });
         if !enabled {
             return false;
         }
