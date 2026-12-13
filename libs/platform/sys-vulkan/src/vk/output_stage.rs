@@ -202,7 +202,7 @@ impl Light<'_> {
     ) -> Result<()> {
         let texture = self.paint.canvas.textures.get(&id);
         let set = texture
-            .map(|texture| texture.set)
+            .map(|texture| texture.set(self.paint.canvas.recording))
             .ok_or_else(|| Error::other("unknown texture"))?;
 
         self.draw(set, viewport, clip, transform)
@@ -290,7 +290,7 @@ impl Light<'_> {
 
         begin(canvas, graphics.hdr.pass, framebuffer, render_area);
 
-        let cube = icc.map(|(texture, _)| canvas.textures[&texture].set);
+        let cube = icc.map(|(texture, _)| canvas.textures[&texture].set(canvas.recording));
         let sets = [light, cube.unwrap_or(null_mut())];
 
         let (pipeline, layout) = graphics.encode_pipeline(cube.is_some())?;

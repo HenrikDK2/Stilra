@@ -138,7 +138,7 @@ impl Canvas {
         } else {
             graphics.output_pipeline(OutputPipeline::Sdr)?
         };
-        let lut = texture.set;
+        let lut = texture.set(self.recording);
         let scene = self
             .sdr
             .as_ref()

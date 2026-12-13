@@ -53,6 +53,8 @@ pub struct Canvas {
     /// HDR exports rotate independently of the SDR scene attachment.
     pub(super) pq_chain: Vec<OutputTarget>,
     pub(super) current: usize,
+    /// Advances only after the previous recording has been reset.
+    pub(super) recording: u64,
     pub(super) textures: HashMap<u32, Rc<Texture>>,
     /// Replaced textures kept alive until the in-flight command completes.
     pub(super) retired: Vec<Rc<Texture>>,
@@ -112,6 +114,7 @@ impl Canvas {
             chain: Vec::new(),
             pq_chain: Vec::new(),
             current: 0,
+            recording: 0,
             textures: HashMap::new(),
             retired: Vec::new(),
             pixels: HashMap::new(),
@@ -169,6 +172,7 @@ impl Canvas {
 
     pub fn uploads(&mut self) -> Result<Uploads<'_>> {
         self.slot.begin()?;
+        self.recording = self.recording.wrapping_add(1);
         self.commits.complete();
         self.capture_area = None;
         self.capture_copies.clear();
@@ -192,6 +196,16 @@ impl Canvas {
         self.effects.rewind();
 
         Ok(Uploads { canvas: self })
+    }
+
+    /// Unreferenced textures can be dropped as soon as the current recording
+    /// replaces them. Keep anything the command buffer already sampled or wrote.
+    pub(super) fn remove_texture(&mut self, id: u32) {
+        self.retired.extend(
+            self.textures
+                .remove(&id)
+                .filter(|texture| texture.recorded(self.recording)),
+        );
     }
 
     pub(super) fn begin_pass(&mut self) -> Paint<'_> {

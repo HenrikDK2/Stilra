@@ -252,7 +252,7 @@ impl Uploads<'_> {
             (canvas.target.graphics.functions.upload)(
                 canvas.slot.command,
                 source.0.buffer,
-                texture.image,
+                texture.image(canvas.recording),
                 IMAGE_LAYOUT_GENERAL,
                 1,
                 &copy,

@@ -273,10 +273,7 @@ impl Uploads<'_> {
     pub fn dmabuf(&mut self, id: u32, texture: &DmabufTexture, draw: DmabufDraw<'_>) -> Result<()> {
         let canvas = &mut self.canvas;
 
-        if let Some(uploaded) = canvas.textures.remove(&id) {
-            // Recorded commands may still reference the replaced texture.
-            canvas.retired.push(uploaded);
-        }
+        canvas.remove_texture(id);
 
         let graphics = canvas.target.graphics.clone();
         canvas

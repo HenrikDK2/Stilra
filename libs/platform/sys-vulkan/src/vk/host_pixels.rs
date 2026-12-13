@@ -6,6 +6,7 @@ use super::canvas::{Area, Canvas};
 use super::ffi::*;
 use super::upload::Uploads;
 use super::{QuadPipelines, check};
+use std::cell::Cell;
 use std::io::{Error, Result};
 use std::ptr::{from_mut, from_ref, null, null_mut};
 use std::rc::Rc;
@@ -29,10 +30,11 @@ const HOST_COHERENT_MEMORY: u32 = 0x2 | 0x4;
 /// A pinned pixel region and the buffer that aliases its pages.
 pub(super) struct HostPixels {
     graphics: Rc<QuadPipelines>,
-    pub(super) buffer: Handle,
+    buffer: Handle,
     memory: Handle,
     /// Keeps the pages mapped until the last submission using the buffer completes.
     pin: PixelPin,
+    last_recording: Cell<u64>,
 }
 
 impl HostPixels {
@@ -60,6 +62,7 @@ impl HostPixels {
             buffer: null_mut(),
             memory: null_mut(),
             pin: pin.clone(),
+            last_recording: Cell::new(0),
         };
 
         let external = ExternalMemoryBufferCreateInfo {
@@ -128,6 +131,15 @@ impl HostPixels {
 
         Ok(pixels)
     }
+
+    pub(super) fn recorded(&self, recording: u64) -> bool {
+        self.last_recording.get() == recording
+    }
+
+    pub(super) fn buffer(&self, recording: u64) -> Handle {
+        self.last_recording.set(recording);
+        self.buffer
+    }
 }
 
 impl Drop for HostPixels {
@@ -180,15 +192,16 @@ unsafe extern "C" {
 }
 
 impl Canvas {
-    /// Frees imports whose pixel owner released the pages and retires them for the
-    /// in-flight frame.
+    /// Frees orphaned imports, retaining any used by the current recording.
     pub(super) fn retire_orphaned_pixels(&mut self) {
+        let recording = self.recording;
         let retired = &mut self.retired_pixels;
 
         retired.extend(
             self.pixels
                 .extract_if(|_, pixels| pixels.pin.is_orphaned())
-                .map(|(_, pixels)| pixels),
+                .map(|(_, pixels)| pixels)
+                .filter(|pixels| pixels.recorded(recording)),
         );
     }
 
@@ -257,9 +270,12 @@ impl Uploads<'_> {
         if !current {
             match HostPixels::import(&canvas.target.graphics, pin, BUFFER_USAGE_TRANSFER_SRC) {
                 Ok(pixels) => {
-                    canvas
-                        .retired_pixels
-                        .extend(canvas.pixels.insert(id, pixels));
+                    canvas.retired_pixels.extend(
+                        canvas
+                            .pixels
+                            .insert(id, pixels)
+                            .filter(|old| old.recorded(canvas.recording)),
+                    );
                 }
                 Err(_) => {
                     canvas.host_pixels_failed = true;
@@ -299,8 +315,8 @@ impl Uploads<'_> {
         unsafe {
             (canvas.target.graphics.functions.upload)(
                 canvas.slot.command,
-                source.buffer,
-                texture.image,
+                source.buffer(canvas.recording),
+                texture.image(canvas.recording),
                 IMAGE_LAYOUT_GENERAL,
                 1,
                 &copy,

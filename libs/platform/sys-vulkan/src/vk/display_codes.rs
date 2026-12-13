@@ -176,7 +176,7 @@ impl Paint<'_> {
         self.canvas
             .textures
             .get(&id)
-            .map(|texture| texture.set)
+            .map(|texture| texture.set(self.canvas.recording))
             .ok_or_else(|| Error::other("unknown texture"))
     }
 }

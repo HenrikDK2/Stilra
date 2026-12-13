@@ -378,3 +378,155 @@ fn timed_readback_preserves_pending_pixels_and_job_measurement() {
         }
     }
 }
+
+#[test]
+fn unused_textures_release_on_removal_and_resize() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let removed = ID + 1;
+    let resized = ID + 2;
+    let mut uploads = canvas.uploads().unwrap();
+    for id in [ID, removed, resized] {
+        assert!(uploads.texture(id, WIDTH, HEIGHT, true).unwrap());
+        uploads.write(id, full(), &base_pixels(), &[]).unwrap();
+    }
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+    canvas.commit_reserve(ID, full()).unwrap().fill(42);
+
+    let mut uploads = canvas.uploads().unwrap();
+    uploads.retain(|id| id != removed);
+    let half = Area {
+        width: WIDTH / 2,
+        ..full()
+    };
+    assert!(
+        uploads
+            .texture(resized, half.width, half.height, true)
+            .unwrap()
+    );
+    let replacement = vec![117; (half.width * half.height * 4) as usize];
+    uploads.write(resized, half, &replacement, &[]).unwrap();
+    assert!(uploads.apply_commits(ID).unwrap());
+    drop(uploads.paint().submit().unwrap());
+
+    assert_eq!(canvas.texture_counts(), (2, 0));
+    assert_eq!(canvas.memory().retired_textures, 0);
+    let mut after = vec![0; replacement.len()];
+    canvas.read_texture(resized, &mut after).unwrap();
+    assert_eq!(after, replacement);
+    let mut committed = base_pixels();
+    canvas.read_texture(ID, &mut committed).unwrap();
+    assert!(committed.iter().all(|&byte| byte == 42));
+}
+
+#[test]
+fn same_frame_draw_keeps_replaced_texture_alive() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let red = [0, 0, 255, 255].repeat((WIDTH * HEIGHT) as usize);
+    let mut uploads = canvas.uploads().unwrap();
+    assert!(uploads.texture(ID, WIDTH, HEIGHT, true).unwrap());
+    uploads.write(ID, full(), &red, &[]).unwrap();
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+
+    let mut uploads = canvas.uploads().unwrap();
+    let mut layer = uploads.layer(full()).unwrap();
+    layer.blit(ID, full(), full(), 1.).unwrap();
+    let image = layer.finish();
+    uploads.retain(|_| false);
+    assert!(uploads.texture(ID, WIDTH, HEIGHT, true).unwrap());
+    let blue = [255, 0, 0, 255].repeat((WIDTH * HEIGHT) as usize);
+    uploads.write(ID, full(), &blue, &[]).unwrap();
+    let mut paint = uploads.paint();
+    paint.layer_image(&image, full(), 1.).unwrap();
+    drop(paint.submit().unwrap());
+
+    assert_eq!(canvas.texture_counts(), (1, 1));
+    canvas.completed().unwrap();
+    assert_eq!(
+        &canvas.dump().unwrap()[..WIDTH as usize * 4],
+        &red[..WIDTH as usize * 4]
+    );
+    let mut after = vec![0; blue.len()];
+    canvas.read_texture(ID, &mut after).unwrap();
+    assert_eq!(after, blue);
+    canvas.reap_completed().unwrap();
+    assert_eq!(canvas.texture_counts(), (1, 0));
+}
+
+#[test]
+fn replacing_a_host_import_releases_only_completed_copies() {
+    use stilra_sys::memory::PixelMemory;
+
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let bytes = (WIDTH * HEIGHT * 4) as usize;
+    let stride = WIDTH as usize * 4;
+    let mut previous = PixelMemory::new(bytes);
+    previous.fill(7);
+    let mut uploads = canvas.uploads().unwrap();
+    uploads.texture(ID, WIDTH, HEIGHT, true).unwrap();
+    if !uploads
+        .write_pinned(ID, full(), &previous.pin().unwrap(), 0, stride)
+        .unwrap()
+    {
+        eprintln!("skipped: no Vulkan host-pointer import");
+        return;
+    }
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+
+    let mut left = PixelMemory::new(bytes);
+    let mut right = PixelMemory::new(bytes);
+    left.fill(31);
+    right.fill(73);
+    let half = Area {
+        width: WIDTH / 2,
+        ..full()
+    };
+    let mut uploads = canvas.uploads().unwrap();
+    assert!(
+        uploads
+            .write_pinned(ID, half, &left.pin().unwrap(), 0, stride)
+            .unwrap()
+    );
+    previous.resize(bytes * 2).expect("old import was released");
+    assert!(
+        uploads
+            .write_pinned(
+                ID,
+                Area {
+                    x: WIDTH as i32 / 2,
+                    ..half
+                },
+                &right.pin().unwrap(),
+                0,
+                stride,
+            )
+            .unwrap()
+    );
+    assert!(
+        left.resize(bytes * 2).is_err(),
+        "recorded copy still owns the import"
+    );
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+    canvas.reap_completed().unwrap();
+    left.resize(bytes * 2)
+        .expect("completed copy released the import");
+
+    let mut after = vec![0; bytes];
+    canvas.read_texture(ID, &mut after).unwrap();
+    for row in after.chunks_exact(stride) {
+        assert_eq!(&row[..stride / 2], &[31; WIDTH as usize * 2]);
+        assert_eq!(&row[stride / 2..], &[73; WIDTH as usize * 2]);
+    }
+}

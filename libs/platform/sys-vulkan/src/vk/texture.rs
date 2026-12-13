@@ -1,6 +1,7 @@
 use super::ffi::*;
 use super::pipelines::{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_IMAGE_VIEW_TYPE_2D};
 use super::{Format, QuadPipelines, check};
+use std::cell::Cell;
 use std::io::{Error, Result};
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
@@ -53,14 +54,16 @@ pub const MAX_TEXTURE_EDGE: u32 = 8192;
 /// and shader reads only need access barriers.
 pub(super) struct Texture {
     graphics: Rc<QuadPipelines>,
-    pub image: Handle,
+    image: Handle,
     view: Handle,
     memory: Handle,
     pub(super) allocation_bytes: usize,
     /// Descriptor pool holding exactly `set`.
     pool: Handle,
     /// Combined image sampler set for the quad pipelines' set layout.
-    pub set: Handle,
+    set: Handle,
+    /// The canvas recording that last obtained an image or descriptor handle.
+    last_recording: Cell<u64>,
     /// Width, height and whether the alpha channel is sampled.
     /// Without alpha the view swizzles alpha to one (XRGB).
     pub dimensions: (u32, u32, bool),
@@ -91,6 +94,7 @@ impl Texture {
             allocation_bytes: 0,
             pool: null_mut(),
             set: null_mut(),
+            last_recording: Cell::new(0),
             dimensions: (width, height, alpha),
             format: format.raw(),
             linear,
@@ -235,10 +239,26 @@ impl Texture {
         Ok(())
     }
 
+    pub(super) fn recorded(&self, recording: u64) -> bool {
+        self.last_recording.get() == recording
+    }
+
+    /// Image handle for a command recorded by the owning canvas.
+    pub(super) fn image(&self, recording: u64) -> Handle {
+        self.last_recording.set(recording);
+        self.image
+    }
+
+    /// Descriptor set for a command recorded by the owning canvas.
+    pub(super) fn set(&self, recording: u64) -> Handle {
+        self.last_recording.set(recording);
+        self.set
+    }
+
     /// Records the barrier moving the fresh image from `UNDEFINED` to
     /// `GENERAL` before its first upload. Later uploads need no per-texture
     /// barrier (see `Canvas::flush_uploads`).
-    pub fn initialize(&self, command: Handle) {
+    pub fn initialize(&self, command: Handle, recording: u64) {
         let barrier = ImageMemoryBarrier {
             src_access_mask: 0,
             dst_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -246,7 +266,7 @@ impl Texture {
             new_layout: VK_IMAGE_LAYOUT_GENERAL,
             src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
             dst_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-            image: self.image,
+            image: self.image(recording),
             subresource_range: color_range(),
             ..Default::default()
         };

@@ -89,7 +89,7 @@ impl Paint<'_> {
                             .get(&id)
                             .ok_or_else(|| Error::other("unknown texture"))?;
                         opaque_texels = !texture.dimensions.2;
-                        rgba(texture.set)
+                        rgba(texture.set(canvas.recording))
                     }
                 };
 

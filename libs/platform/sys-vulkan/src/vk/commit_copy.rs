@@ -222,7 +222,7 @@ impl Uploads<'_> {
                 (canvas.target.graphics.functions.upload)(
                     canvas.slot.command,
                     pending.staging.buffer,
-                    texture.image,
+                    texture.image(canvas.recording),
                     VK_IMAGE_LAYOUT_GENERAL,
                     regions.len() as u32,
                     regions.as_ptr(),

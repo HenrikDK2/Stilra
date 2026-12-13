@@ -121,7 +121,7 @@ impl Canvas {
         observer: &mut impl Observe,
     ) -> Result<Destination> {
         let buffer = match &target {
-            Destination::Pages(host) => host.buffer,
+            Destination::Pages(host) => host.buffer(self.recording),
             Destination::Staging(staging) => staging.buffer,
         };
         observer.measure(
@@ -129,7 +129,7 @@ impl Canvas {
             || -> Result<()> {
                 self.slot.begin()?;
                 let (width, height, _) = texture.dimensions;
-                self.record_texture_read(texture.image, buffer, width, height);
+                self.record_texture_read(texture.image(self.recording), buffer, width, height);
                 Ok(())
             },
         )?;

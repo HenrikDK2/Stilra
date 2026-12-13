@@ -199,20 +199,22 @@ impl Uploads<'_> {
         Ok(())
     }
 
-    /// Moves textures whose id `keep` rejects to the retired list, since recorded
-    /// commands may still reference them.
+    /// Drops resources rejected by `keep`, retiring those the current recording uses.
     pub fn retain(&mut self, keep: impl Fn(u32) -> bool) {
+        let recording = self.canvas.recording;
         self.canvas.retired.extend(
             self.canvas
                 .textures
                 .extract_if(|id, _| !keep(*id))
-                .map(|(_, texture)| texture),
+                .map(|(_, texture)| texture)
+                .filter(|texture| texture.recorded(recording)),
         );
         self.canvas.retired_pixels.extend(
             self.canvas
                 .pixels
                 .extract_if(|id, _| !keep(*id))
-                .map(|(_, pixels)| pixels),
+                .map(|(_, pixels)| pixels)
+                .filter(|pixels| pixels.recorded(recording)),
         );
         self.canvas.retire_orphaned_pixels();
         self.canvas.commits.retain(&keep);
@@ -265,14 +267,11 @@ impl Uploads<'_> {
             return Ok(false);
         }
 
-        if canvas.textures.contains_key(&id) {
-            // Recorded commands may still reference the replaced texture.
-            canvas.retired.push(canvas.textures.remove(&id).unwrap());
-        }
+        canvas.remove_texture(id);
 
         let graphics = canvas.target.graphics.clone();
         let texture = Texture::new(graphics, width, height, alpha, format, linear)?;
-        texture.initialize(canvas.slot.command);
+        texture.initialize(canvas.slot.command, canvas.recording);
         canvas.created.push(id);
         canvas.textures.insert(id, Rc::new(texture));
 
@@ -353,7 +352,7 @@ impl Uploads<'_> {
             (canvas.target.graphics.functions.upload)(
                 canvas.slot.command,
                 chunk.buffer,
-                texture.image,
+                texture.image(canvas.recording),
                 IMAGE_LAYOUT_GENERAL,
                 1,
                 &copy,
