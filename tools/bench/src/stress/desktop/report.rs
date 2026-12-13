@@ -90,8 +90,10 @@ mod tests {
     #[test]
     fn interactive_stress_builds_the_shipped_desktop() {
         // A package added to the desktop must get a stress fixture, even without a .desktop entry.
-        let nix = include_str!("../../../../../nix/packages.nix");
-        let recipe = include_str!("../../../../../.justfile")
+        let root = crate::common::repo::root();
+        let nix = std::fs::read_to_string(root.join("nix/packages.nix")).unwrap();
+        let justfile = std::fs::read_to_string(root.join(".justfile")).unwrap();
+        let recipe = justfile
             .split_once("build_stress() {")
             .unwrap()
             .1

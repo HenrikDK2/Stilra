@@ -64,8 +64,19 @@ pub(super) fn spec() -> String {
     )
 }
 
+// Read fixtures from the checkout being measured, even when reusing the bench binary.
+pub(super) fn defaults() -> &'static str {
+    static DEFAULTS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    DEFAULTS.get_or_init(|| {
+        std::fs::read_to_string(
+            crate::common::repo::root().join("packages/wm/wm-core/src/config/default.conf"),
+        )
+        .expect("read compositor defaults")
+    })
+}
+
 pub(super) fn desktop_keys() -> BTreeMap<String, &'static str> {
-    let config = include_str!("../../../../packages/wm/wm-core/src/config/default.conf");
+    let config = defaults();
     let entries = config
         .split_once("keybinds {")
         .expect("default keybinds")

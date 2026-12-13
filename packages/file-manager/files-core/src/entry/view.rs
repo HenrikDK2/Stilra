@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
 
+use super::storage::Row;
 use super::*;
 use stilra_os::filename::{Filter, natural_cmp};
 
@@ -10,22 +11,22 @@ impl Entries {
         let entries = &self.entries;
 
         if !self.names_indexed {
-            self.by_name.extend(
-                entries.iter().enumerate().filter_map(|(index, entry)| {
-                    (entry.length > 0).then_some(EntryId(index as u32))
-                }),
-            );
+            self.by_name
+                .extend(entries.iter().enumerate().filter_map(|(index, entry)| {
+                    (entry.length > 0).then_some(RecordIndex(index as u32))
+                }));
             self.by_name.sort_unstable_by(|left, right| {
-                entries[left.0 as usize]
+                left.entry(entries)
                     .name(names)
-                    .cmp(entries[right.0 as usize].name(names))
+                    .cmp(right.entry(entries).name(names))
             });
             self.names_indexed = true;
         }
 
         if self.sort != Some(sort) {
-            let compare = |left: &EntryId, right: &EntryId| {
-                entries[left.0 as usize].compare(&entries[right.0 as usize], names, sort)
+            let compare = |left: &RecordIndex, right: &RecordIndex| {
+                left.entry(entries)
+                    .compare(right.entry(entries), names, sort)
             };
             // Byte order already matches many numbered series. Verify natural
             // order first, preserving the original sort for ties or mismatches.
@@ -39,7 +40,7 @@ impl Entries {
                 self.ordered.clear();
                 self.ordered
                     .extend(entries.iter().enumerate().filter_map(|(index, entry)| {
-                        (entry.length > 0).then_some(EntryId(index as u32))
+                        (entry.length > 0).then_some(RecordIndex(index as u32))
                     }));
                 self.ordered.sort_unstable_by(compare);
             }
@@ -47,12 +48,10 @@ impl Entries {
         }
 
         self.visible.clear();
-        self.visible.extend(
-            self.ordered
-                .iter()
-                .copied()
-                .filter(|id| entries[id.0 as usize].matches(names, hidden, &filter)),
-        );
+        self.visible.extend(self.ordered.iter().filter_map(|index| {
+            let entry = index.entry(entries);
+            entry.matches(names, hidden, &filter).then_some(entry.id)
+        }));
     }
 
     pub fn visible(&self) -> &[EntryId] {
@@ -61,12 +60,12 @@ impl Entries {
 
     pub fn retain_folders(&mut self) {
         self.visible
-            .retain(|id| self.entries[id.0 as usize].kind.is_directory());
+            .retain(|id| id.entry(&self.entries).kind.is_directory());
     }
 
     pub fn retain_visible(&mut self, mut retain: impl FnMut(&OsStr, Kind) -> bool) {
         self.visible.retain(|id| {
-            let entry = &self.entries[id.0 as usize];
+            let entry = id.entry(&self.entries);
             retain(entry.name(&self.names), entry.kind)
         });
     }

@@ -163,7 +163,7 @@ impl<'a> Painter<'a> {
         let mask = self.shapes.rounded(rect.width, rect.height, radius, 0);
 
         self.canvas
-            .composite(mask, rect.x, rect.y, Color::from(rgba));
+            .composite(&mask, rect.x, rect.y, Color::from(rgba));
     }
 
     /// Intersect a physical mask with the lower corners of a card.
@@ -249,7 +249,7 @@ impl<'a> Painter<'a> {
 
         for part in visible {
             self.canvas.set_clip(part.raster());
-            self.canvas.composite(mask, x, y, color);
+            self.canvas.composite(&mask, x, y, color);
         }
 
         self.canvas.set_clip(clip.raster());

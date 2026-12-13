@@ -33,7 +33,7 @@ impl Painter<'_> {
             0,
         );
         self.canvas
-            .blit_masked(pixels, size, physical.raster(), mask);
+            .blit_masked(pixels, size, physical.raster(), &mask);
     }
 
     /// Blend a premultiplied image into a logical rectangle with uniform opacity.

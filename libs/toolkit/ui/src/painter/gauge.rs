@@ -30,6 +30,6 @@ impl Painter<'_> {
             .arc(rect.width, self.scale.physical(width), percent.min(100));
 
         self.canvas
-            .composite(mask, rect.x, rect.y, Color::from(fill));
+            .composite(&mask, rect.x, rect.y, Color::from(fill));
     }
 }

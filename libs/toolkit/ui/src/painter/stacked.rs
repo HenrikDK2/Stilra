@@ -28,6 +28,6 @@ impl Painter<'_> {
         let ring = self.scale.physical(ring);
         let mask = self.shapes.stacked(local, bounds, radius, ring);
         self.canvas
-            .composite(mask, bounds.x, bounds.y, Color::from(color));
+            .composite(&mask, bounds.x, bounds.y, Color::from(color));
     }
 }

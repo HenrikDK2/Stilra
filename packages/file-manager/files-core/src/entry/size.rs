@@ -1,5 +1,6 @@
 use std::os::unix::ffi::OsStrExt;
 
+use super::storage::Row;
 use super::{Column, Entries, Entry, EntryId, Sort, UNKNOWN_SIZE};
 
 impl Entries {
@@ -52,10 +53,10 @@ impl Entries {
     }
 
     pub fn reset_directory_size(&mut self, id: EntryId) {
-        if let Some(entry) = self.entries.get_mut(id.0 as usize)
-            && entry.length > 0
-            && entry.kind.is_directory()
+        if let Some(index) = id.position(&self.entries)
+            && self.entries[index].kind.is_directory()
         {
+            let entry = &mut self.entries[index];
             if entry.size != UNKNOWN_SIZE
                 && self.sort.is_some_and(|sort| sort.column == Column::Size)
             {
@@ -84,7 +85,8 @@ impl Entries {
             return;
         }
 
-        let entry = &mut self.entries[id.0 as usize];
+        let index = id.position(&self.entries).expect("pending directory entry");
+        let entry = &mut self.entries[index];
         entry.directory_measured = true;
 
         entry.size = measured_size(bytes);
@@ -100,7 +102,7 @@ impl Entries {
             return None;
         }
 
-        let index = id.0 as usize;
+        let index = id.position(&self.entries).expect("pending directory entry");
         self.entries[index].directory_measured = true;
         let bytes = measured_size(bytes);
 
@@ -113,13 +115,8 @@ impl Entries {
             return None;
         };
 
-        let position = |rows: &[EntryId]| {
-            let position = insertion(rows, &self.entries, &self.names, id, sort);
-            (rows.get(position) == Some(&id)).then_some(position)
-        };
-
-        let ordered = position(&self.ordered);
-        let visible = position(&self.visible);
+        let ordered = position(&self.ordered, &self.entries, &self.names, id, sort);
+        let visible = position(&self.visible, &self.entries, &self.names, id, sort);
         self.entries[index].size = bytes;
 
         if let Some(from) = ordered {
@@ -138,22 +135,38 @@ fn measured_size(bytes: Option<u64>) -> u64 {
     bytes.map_or(UNKNOWN_SIZE, |value| value.min(UNKNOWN_SIZE - 1))
 }
 
-fn insertion(rows: &[EntryId], entries: &[Entry], names: &[u8], id: EntryId, sort: Sort) -> usize {
-    rows.partition_point(|other| {
-        entries[other.0 as usize]
-            .compare(&entries[id.0 as usize], names, sort)
-            .is_lt()
-    })
+fn position<T: Row>(
+    rows: &[T],
+    entries: &[Entry],
+    names: &[u8],
+    id: EntryId,
+    sort: Sort,
+) -> Option<usize> {
+    let position = insertion(rows, entries, names, id, sort);
+    rows.get(position)
+        .is_some_and(|row| row.entry(entries).id == id)
+        .then_some(position)
 }
 
-fn move_row(
-    rows: &mut [EntryId],
+fn insertion<T: Row>(
+    rows: &[T],
+    entries: &[Entry],
+    names: &[u8],
+    id: EntryId,
+    sort: Sort,
+) -> usize {
+    let wanted = id.entry(entries);
+    rows.partition_point(|other| other.entry(entries).compare(wanted, names, sort).is_lt())
+}
+
+fn move_row<T: Row>(
+    rows: &mut [T],
     entries: &[Entry],
     names: &[u8],
     from: usize,
     sort: Sort,
 ) -> usize {
-    let id = rows[from];
+    let id = rows[from].entry(entries).id;
     // The row occupied this position under its old key. Search the two sorted slices around it.
     let before = insertion(&rows[..from], entries, names, id, sort);
 

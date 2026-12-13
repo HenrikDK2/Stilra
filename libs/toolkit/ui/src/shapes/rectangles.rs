@@ -24,7 +24,7 @@ fn full_coverage_matches_clipped_masks_with_padding() {
                 let mut result = expected.clone();
                 let mut canvas = Canvas::in_region(&mut expected, bounds.into(), stride);
                 canvas.set_clip(clip.into());
-                canvas.composite(mask, rect.x, rect.y, Color(color));
+                canvas.composite(&mask, rect.x, rect.y, Color(color));
                 let mut canvas = Canvas::in_region(&mut result, bounds.into(), stride);
                 canvas.set_clip(clip.into());
                 canvas.fill_rect(rect.into(), Color(color));
@@ -63,7 +63,7 @@ fn glass_keeps_pixels_and_logical_frost_without_caching_rectangles() {
                 let mut canvas =
                     Canvas::in_region(&mut expected, bounds.into(), bounds.width as usize);
                 canvas.set_clip(clip.scaled(scale).into());
-                canvas.composite(mask, rect.x, rect.y, color.into());
+                canvas.composite(&mask, rect.x, rect.y, color.into());
                 assert!(pixels == expected);
             }
         }
