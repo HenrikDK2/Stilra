@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from state import ROLES, apply, fresh, verify_reports
+from state import ROLES, apply, fresh, replay, verify_reports
 from test_stress_coverage import FIREFOX, MIXED
 
 
@@ -76,12 +76,18 @@ class Workflow(unittest.TestCase):
         for role in ("cpu", "gpu"):
             self.send(role, "start")
             self.send(role, "queue", sha=role, metrics="samples", gates="tests")
-        args = dict(sha="new", metrics="samples", gates="results", candidates=["cpu", "gpu"],
-                    reviewers={"cpu": "latency", "gpu": "cpu"}, time=1500)
+        args = {
+            "sha": "new",
+            "metrics": "samples",
+            "gates": "results",
+            "candidates": ["cpu", "gpu"],
+            "reviewers": {"cpu": "vulkan", "gpu": "cpu"},
+            "time": 1500,
+        }
         self.stress("cpu", "base")
         with self.assertRaisesRegex(ValueError, "full release"):
             self.send("cpu", "accept", **args)
-        self.stress("latency", "new")
+        self.stress("ram", "new")
         self.send("cpu", "accept", **args)
         self.assertFalse(self.state["pending"])
         self.assertEqual(self.state["baseline"], "new")
@@ -131,7 +137,34 @@ class Workflow(unittest.TestCase):
         self.assertEqual(self.state["baseline"], "new")
         self.assertEqual(self.state["failures"]["cpu"], 0)
 
+    def test_legacy_deadline_and_pending(self):
+        old = {"cycle": 1, "role": "latency", "note": "old", "time": 10, "base": "base"}
+        start = dict(old, action="start", area="motion", technique="skip")
+        self.state = replay(self.state, start)
+        self.assertEqual(self.state["active"]["vulkan"]["deadline"], 1210)
+        self.assertEqual(start["role"], "latency")
+        self.send("vulkan", "queue", sha="trial", metrics="log", gates="tests", time=12)
+        self.assertEqual(self.state["pending"]["trial"]["role"], "vulkan")
+        self.send("ram", "start")
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            self.send("latency", "start")
+
+    def test_historical_supervisor_only(self):
+        self.state["failures"].update(cpu=3, gpu=3, vulkan=3)
+        restart = {
+            "cycle": 1,
+            "role": "supervisor",
+            "action": "restart",
+            "note": "old",
+            "archive": "cycle-1",
+            "strategy": "review",
+        }
+        with self.assertRaisesRegex(ValueError, "review after"):
+            replay(self.state, dict(restart, team_size=4))
+        self.assertEqual(replay(self.state, restart), fresh(2, "base"))
+
     def test_supervisor(self):
+        self.assertEqual(set(ROLES), {"cpu", "ram", "gpu", "vulkan"})
         for role in ROLES:
             self.assertFalse(self.state["supervisor"])
             for i in range(3):

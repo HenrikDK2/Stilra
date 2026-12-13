@@ -4,21 +4,32 @@ Keep experiments local. Never push trial commits, patches, research, raw results
 
 Create a persistent goal workflow and **verify that it is saved and resumable across sessions.**
 
+## Lead and stopping conditions
+
+Keep each retained specialist working. Check staffing at every continuation and completion. While another agent holds the measurement lock, prepare tests, review evidence or work on the current optimization within its deadline. Report measured results and blockers. Never infer account usage from token counts or elapsed time.
+
+When a reliable usage signal or the owner confirms **3% or less Codex usage remaining**, freeze all workers and checkpoint unfinished work locally. Reconcile with `origin/main`, verify the outgoing diff and history, then push only authorized workflow changes and accepted product changes in one normal push. Verify the remote revision and stop. If nothing qualifies, stop without a push. If reconciliation or verification fails, preserve work locally and report the blocker. An explicit owner stop takes effect immediately.
+
 ## Scope and handoff
 
 **Optimization agents must focus only on product performance optimizations.** Use benchmarks, stress tests, profiling and research to identify and verify product gains. Defer unrelated defects and tooling to the handoff. Escalate only blockers.
 
 Write these issues directly in [the handoff](../../docs/workflow/handoff.md). Do not report them to the lead or fix them yourself. Continue with the next unblocked optimization.
 
-After each specialist's round, the lead checks the handoff and records unrelated fixes for later. Keep the three optimization specialists on product work throughout. Repairs never count as optimization wins or failed rounds.
+After each specialist's round, the lead checks the handoff and records unrelated fixes for later. Keep the four optimization specialists on product work throughout. Repairs never count as optimization wins or failed rounds.
 
 ## Agent Specializations
 
-Deploy three collaborative optimization agents:
+Deploy four collaborative optimization agents:
 
-- **Agent 1 — CPU & RAM:** Optimize CPU time, memory allocations, threading, synchronization, scheduling, and RAM usage.
-- **Agent 2 — GPU & VRAM:** Optimize rendering, GPU utilization, buffer management, texture handling, compositing, and VRAM usage.
-- **Agent 3 — Latency & Frame Pacing:** Optimize input-to-display latency (input to first visible frame), frame scheduling, presentation, synchronization, and frame consistency.
+| Specialist | Owns | Evidence |
+| --- | --- | --- |
+| CPU (`cpu`) | Application and compositor CPU work, toolkit, input processing and threading | CPU time, wakeups and throughput |
+| System RAM (`ram`) | Host memory only, including allocation lifetimes, retained caches and reclamation | Peak and steady PSS, private anonymous memory and retention after resize or close |
+| Renderer and VRAM (`gpu`) | What to draw, damage, occlusion, compositing, texture reuse, uploads and GPU residency | Draws, uploaded bytes, completion time and resident VRAM |
+| Vulkan and display (`vulkan`) | Submission, explicit synchronization, zero-copy DMA-BUF, direct scanout, hardware planes, scheduling and presentation | Waits, copies, scanout eligibility, missed refreshes and input-to-visible latency |
+
+The renderer and display specialists both work in Vulkan code. Coordinate changes at the boundary before editing. Account for shared buffers once and distinguish memory capacity from measured residency. Every specialist checks latency and frame pacing for regressions. Use emulation for correctness and targeted comparisons. Physical scanout, VRAM and presentation claims require hardware measurements.
 
 ## Optimization Workflow
 
@@ -68,14 +79,14 @@ Agents must share opportunities outside their specialization, coordinate overlap
 
 ## Supervisor & Continuous Improvement
 
-Once all three agents are removed, spawn a supervisor agent that:
+Once all four agents are removed, spawn a supervisor agent that:
 
 1. Reviews all previous agent sessions, research, profiling data, benchmarks, and experiments.
 2. Investigates why agents stopped producing meaningful improvements.
 3. Identifies overlooked opportunities, architectural limitations, and methodological shortcomings.
 4. Develops and implements an improved optimization strategy.
 5. Refines agent responsibilities, research strategies, benchmarking methodologies, tooling, and prioritization.
-6. Archives the previous cycle's knowledge base, resets the active experiment log and counters, and restarts the goal with three fresh agents.
+6. Archives the previous cycle's knowledge base, resets the active experiment log and counters, and restarts the goal with four fresh agents.
 
 Previously failed optimizations may be revisited in subsequent cycles only when justified by new research, code changes, or improved methodology.
 

@@ -6,7 +6,9 @@ The lead reads [the owner's goal](GOAL.md), [performance rules](../../docs/perfo
 python3 .codex/optimization/state.py
 ```
 
-This replays the local journal (`events.jsonl`). A fresh checkout starts with an empty journal. Read any existing cycle records and local research (`cpu.md`, `gpu.md`, `latency.md`) before dispatch. Restore workers with fewer than three failures in separate worktrees and target directories. Reconcile any active entries against saved patches and remaining seconds. Resume the same attempt within its original deadline. An expired area must close. A null baseline means measurement is pending.
+This replays the local journal (`events.jsonl`). A fresh checkout starts with an empty journal. Read any existing cycle records and local research (`cpu.md`, `ram.md`, `gpu.md`, `vulkan.md` and historical `latency.md`) before dispatch. Restore workers with fewer than three failures in separate worktrees and target directories. Reconcile any active entries against saved patches and remaining seconds. Resume the same attempt within its original deadline. An expired area must close. A null baseline means measurement is pending.
+
+Use the four [specialist assignments](GOAL.md#agent-specializations). On replay, the Vulkan and display specialist inherits the former latency role’s active deadlines, failure count, reviews and pending candidates. System RAM starts with its own counter. Historical report paths and journal entries stay intact. Use only the four current role IDs for new entries.
 
 ## Product work only
 
@@ -14,7 +16,7 @@ This replays the local journal (`events.jsonl`). A fresh checkout starts with an
 
 ### Lead review after every round
 
-1. After each specialist's round, including a failed round, inspect the shared handoff and all specialist handoff changes. Also check at interruption and resume. Do not wait for all three agents or the end of the cycle.
+1. After each specialist's round, including a failed round, inspect the shared handoff and all specialist handoff changes. Also check at interruption and resume. Do not wait for all four agents or the end of the cycle.
 2. Consolidate duplicate findings and defer unrelated fixes in the handoff. Only address blockers that prevent iteration. Keep repairs outside optimization scores.
 
 ## Fast iteration
@@ -27,7 +29,7 @@ Check staffing at continuations and completions. Resume retained specialists pro
 
 Independently reproduce each targeted improvement. Validate the accumulated batch in a clean isolated checkout. Run one full release stress test per distinct revision on the shared base and batch, reusing current matching evidence. Never compare fast timings with release timings. Investigate regressions by splitting the batch. No preflight stress requirement applies to starting a round.
 
-From the worktree root, run the following command with the assigned role (`cpu`, `gpu` or `latency`) and cycle number. It waits for the shared lock, uses release mode and changes only the output directory. Review the mixed workload, desktop coverage, Firefox focus and profiler reports. Capture failures separately as checkpoints. Keep the product SHA fixed while the lead records local evidence.
+From the worktree root, run the following command with the assigned role (`cpu`, `ram`, `gpu` or `vulkan`) and cycle number. It waits for the shared lock, uses release mode and changes only the output directory. Review the mixed workload, desktop coverage, Firefox focus and profiler reports. Capture failures separately as checkpoints. Keep the product SHA fixed while the lead records local evidence.
 
 ```sh
 python3 .codex/optimization/stress.py cpu 1
@@ -92,4 +94,4 @@ python3 .codex/optimization/state.py '{"cycle":1,"role":"cpu","action":"checkpoi
 | accept | Latest base, batch sha, candidates list, reviewers mapping from author to independent role, metrics and gates paths. Require shared release evidence on both revisions. Update baseline and reset accepted streaks. |
 | restart | Only the supervisor after all removals. Supply archive and strategy paths. Preserve the journal and baseline across cycles. |
 
-When supervisor becomes true, spawn a fresh supervisor to audit the full record, explain failures and implement strategy improvements. Archive the cycle including all agents' research, samples, attempts and checkpoints locally under the ignored cycle directory. After two successive negligible cycles investigate architecture before restart. Record the new evidence justifying any retried technique. Start three fresh agents. The lead verifies the supporting files and enforces the goal's quality gates. The journal tracks decisions and does not run benchmarks or schedule workers itself.
+When supervisor becomes true, spawn a fresh supervisor to audit the full record, explain failures and implement strategy improvements. Archive the cycle including all agents' research, samples, attempts and checkpoints locally under the ignored cycle directory. After two successive negligible cycles investigate architecture before restart. Record the new evidence justifying any retried technique. Start four fresh agents. The lead verifies the supporting files and enforces the goal's quality gates. The journal tracks decisions and does not run benchmarks or schedule workers itself.

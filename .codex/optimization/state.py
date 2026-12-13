@@ -10,7 +10,7 @@ from pathlib import Path
 from stress_coverage import check_coverage
 
 ROOT = Path(__file__).resolve().parent
-ROLES = ("cpu", "gpu", "latency")
+ROLES = ("cpu", "ram", "gpu", "vulkan")
 
 
 def require(ok, message):
@@ -172,18 +172,39 @@ def verify_reports(event):
     )
 
 
+def replay(state, event):
+    """Read three-specialist journals without changing archived evidence."""
+    verify_reports(event)
+    if "team_size" not in event:
+        def current(role):
+            return "vulkan" if role == "latency" else role
+
+        event = {**event, "role": current(event["role"])}
+        if "reviewers" in event:
+            event["reviewers"] = {
+                current(author): current(reviewer)
+                for author, reviewer in event["reviewers"].items()
+            }
+        if event["action"] == "restart":
+            # RAM did not participate in this completed historical cycle.
+            state = {**state, "supervisor": all(
+                state["failures"][current(role)] >= 3
+                for role in ("cpu", "gpu", "latency")
+            )}
+    return apply(state, event)
+
+
 def main():
     with (ROOT / "events.jsonl").open("a+") as journal:
         fcntl.flock(journal, fcntl.LOCK_EX)
         journal.seek(0)
         state = fresh(1, None)
         for line in journal:
-            event = json.loads(line)
-            verify_reports(event)
-            state = apply(state, event)
+            state = replay(state, json.loads(line))
         if len(sys.argv) > 1:
             event = json.loads(sys.argv[1])
             event["time"] = int(time.time())
+            event["team_size"] = len(ROLES)
             verify_reports(event)
             state = apply(state, event)
             journal.write(json.dumps(event, sort_keys=True) + "\n")
