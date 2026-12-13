@@ -1,4 +1,4 @@
-# The portal reads these as proposals. Only the user's approval goes into state.
+# Explicit declarations authorize the given action without writing a remembered grant.
 { lib, shortcuts }:
 let
   field = value:

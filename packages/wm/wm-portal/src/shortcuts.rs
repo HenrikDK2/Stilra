@@ -2,7 +2,7 @@
 //!
 //! An app creates a session and binds shortcuts with an optional preferred
 //! trigger. The user approves them in a dialog (`bind`); an app whose
-//! shortcuts are all remembered (`store`) skips it. wm owns the keys
+//! shortcuts are all configured or remembered skips it. wm owns the keys
 //! (`wm_share_v1` v2): it rejects triggers that do not parse, that a wm key
 //! bind owns, or that another shortcut holds, and rejected shortcuts are left
 //! out of the answer. wm reports presses and releases, which leave as
@@ -82,7 +82,6 @@ pub struct GlobalShortcuts {
     management: Vec<Management>,
     /// Last approval dialog ticket handed out.
     next_ticket: u64,
-    preferences: preferences::Preferences,
     store: Store,
 }
 
@@ -94,7 +93,6 @@ impl GlobalShortcuts {
             edits: Vec::new(),
             management: Vec::new(),
             next_ticket: 0,
-            preferences: preferences::Preferences::load(),
             store: Store::load(),
         }
     }

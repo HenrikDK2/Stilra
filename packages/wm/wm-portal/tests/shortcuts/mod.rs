@@ -171,3 +171,110 @@ pub(super) fn hold_across_modifiers(journey: &mut Journey, desk: &mut Desk) {
     journey.send_key(42, false);
     journey.send_key(56, false);
 }
+
+pub(super) const DECLARED: Meta = Meta {
+    name: "portal_shortcut_declared",
+    risk: "A configured button prompts at login, uses a stale saved key or remains grabbed after revocation",
+    replaces: "",
+    ..BUTTON
+};
+
+pub(super) fn portal_shortcut_declared() {
+    let opts = Options {
+        size: SIZE,
+        ..Options::default()
+    };
+    stilra_journey::run(&DECLARED, opts, |journey| {
+        let config = stilra_journey::panel::xdg("XDG_CONFIG_HOME").join("stilra");
+        let state = stilra_journey::panel::xdg("XDG_STATE_HOME").join("stilra");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(
+            state.join("share-shortcuts"),
+            format!("wm-share-shortcuts 1\n{APP}\tpush-to-talk\tBTN_EXTRA\n"),
+        )
+        .unwrap();
+        let mut desk = boot(journey);
+        std::fs::write(
+            config.join("global-shortcuts"),
+            format!("{APP}\tpush-to-talk\tANY+BTN_EXTRA\n"),
+        )
+        .unwrap();
+        let serial = desk.send(Desk::impl_call(
+            SHORTCUTS,
+            "BindShortcuts",
+            vec![
+                request("declare"),
+                Value::Path(SESSION.into()),
+                shortcut("push-to-talk", "Talk", "F14"),
+                s(""),
+                options(vec![]),
+            ],
+        ));
+        assert_eq!(
+            bound(&desk.reply(journey, serial)),
+            [("push-to-talk".into(), "Any extras+Mouse 5".into())]
+        );
+        assert!(journey.layer("wm-share").is_none());
+        hold_across_modifiers(journey, &mut desk);
+
+        let list = desk.send(Message::call(
+            portalshare::WM_PORTAL,
+            portalshare::OBJECT,
+            MANAGE,
+            "List",
+            vec![],
+        ));
+        let reply = desk.reply(journey, list);
+        let [Value::Array(_, rows)] = reply.body.as_slice() else {
+            panic!("{reply:?}")
+        };
+        assert_eq!(
+            rows,
+            &[Value::Struct(vec![
+                s(APP),
+                s("push-to-talk"),
+                s("Talk"),
+                s("ANY+BTN_EXTRA")
+            ])]
+        );
+
+        let client = journey.add_client();
+        journey.client(client).listen_for_input();
+        journey.client(client).create_window("recorder", 0x30_20_10);
+        journey.frames(2);
+        let [x, y, w, h] = journey.window("recorder").rect.unwrap();
+        journey.input(Input::PointerTo {
+            x: f64::from(x + w / 2),
+            y: f64::from(y + h / 2),
+        });
+        journey.frames(2);
+        journey.client(client).take_input();
+        let revoke = desk.send(Message::call(
+            portalshare::WM_PORTAL,
+            portalshare::OBJECT,
+            MANAGE,
+            "Revoke",
+            vec![s(APP), s("push-to-talk")],
+        ));
+        assert_eq!(desk.reply(journey, revoke).kind, Kind::Return);
+        for code in [SIDE, BTN_EXTRA] {
+            button(journey, code);
+            journey.roundtrip(client);
+            assert_eq!(
+                journey.client(client).take_input(),
+                [(code, true), (code, false)]
+            );
+        }
+
+        // The next bind must not reuse a removed declaration.
+        std::fs::remove_file(config.join("global-shortcuts")).unwrap();
+        bind(
+            journey,
+            &mut desk,
+            "again",
+            shortcut("push-to-talk", "Talk", "BTN_EXTRA"),
+        );
+        journey.key("Escape");
+    });
+}

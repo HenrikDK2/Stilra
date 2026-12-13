@@ -1,7 +1,6 @@
-//! NixOS and Home Manager propose triggers. An approval always covers only
-//! the exact trigger the user saw, including its modifier policy.
+//! A valid declaration authorizes exactly one app, action and trigger.
 use super::trigger::{MAX_FIELD, Trigger};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, path::Path};
 
 #[derive(Default)]
 pub(super) struct Preferences(BTreeMap<(String, String), String>);
@@ -17,8 +16,10 @@ impl Preferences {
     }
 
     fn read(&mut self, path: &Path) {
-        if let Ok(text) = fs::read_to_string(path) {
-            self.extend(&text);
+        if let Ok(bytes) = stilra_sys::fs::read_regular_limited(path, 1 << 20)
+            && let Ok(text) = std::str::from_utf8(&bytes)
+        {
+            self.extend(text);
         }
     }
 
@@ -44,13 +45,10 @@ impl Preferences {
         remembered: Option<&str>,
         preferred: &str,
     ) -> (String, bool) {
-        let trigger = self
-            .0
-            .get(&(app.into(), id.into()))
-            .map(String::as_str)
-            .or(remembered)
-            .unwrap_or(preferred);
-        (trigger.into(), remembered == Some(trigger))
+        match self.0.get(&(app.into(), id.into())) {
+            Some(trigger) => (trigger.clone(), true),
+            None => (remembered.unwrap_or(preferred).into(), remembered.is_some()),
+        }
     }
 }
 
@@ -58,13 +56,30 @@ impl Preferences {
 mod tests {
     use super::*;
     #[test]
-    fn changed_preferences_require_new_approval() {
+    fn explicit_config_authorizes_only_the_exact_app_and_action() {
         let mut p = Preferences::default();
+        p.extend("discord\tmute\tNOT+A+TRIGGER\n");
+        assert_eq!(
+            p.propose("discord", "mute", None, "BTN_EXTRA"),
+            ("BTN_EXTRA".into(), false)
+        );
         p.extend("discord\ttalk\tBTN_SIDE\n");
+        assert_eq!(
+            p.propose("discord", "talk", None, "BTN_EXTRA"),
+            ("BTN_SIDE".into(), true)
+        );
+        assert_eq!(
+            p.propose("other", "talk", None, "BTN_SIDE"),
+            ("BTN_SIDE".into(), false)
+        );
+        assert_eq!(
+            p.propose("discord", "other", None, "BTN_SIDE"),
+            ("BTN_SIDE".into(), false)
+        );
         p.extend("discord\ttalk\tANY+BTN_SIDE\n");
         assert_eq!(
             p.propose("discord", "talk", Some("F14"), ""),
-            ("ANY+BTN_SIDE".into(), false)
+            ("ANY+BTN_SIDE".into(), true)
         );
         assert_eq!(
             p.propose("discord", "talk", Some("ANY+BTN_SIDE"), ""),

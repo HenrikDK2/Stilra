@@ -35,6 +35,8 @@ impl GlobalShortcuts {
                     conflict: false,
                 });
 
+                // A live declaration can override a different saved trigger.
+                item.trigger.clone_from(&bound.trigger);
                 if !bound.description.is_empty() {
                     item.description.clone_from(&bound.description);
                 }

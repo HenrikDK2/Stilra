@@ -38,7 +38,7 @@ in {
 
     globalShortcuts = mkOption {
       default = {};
-      description = "Portal shortcut preferences by app ID and shortcut ID. Changes require approval.";
+      description = "Authorize global triggers for exact app and shortcut IDs without a prompt when the app binds them.";
       type = types.attrsOf (types.attrsOf (types.submodule {
         options = let
           modifiers = description: mkOption {

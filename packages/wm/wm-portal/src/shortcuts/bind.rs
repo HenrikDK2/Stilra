@@ -32,7 +32,7 @@ enum Verdict {
 /// Whether the dialog applies to a call and what the user said.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Approval {
-    /// Everything is remembered, or wm cannot bind: no dialog.
+    /// Everything is declared or remembered, or wm cannot bind: no dialog.
     NotNeeded,
     Needed,
     Given,
@@ -145,7 +145,8 @@ impl GlobalShortcuts {
         }
 
         let supported = env.wm.as_deref().is_some_and(WmLink::shortcuts_supported);
-        let mut all_remembered = true;
+        let preferences = super::preferences::Preferences::load();
+        let mut all_authorized = true;
         let mut items = Vec::new();
 
         for request in requests {
@@ -154,20 +155,20 @@ impl GlobalShortcuts {
 
             // A declarative preference can replace a stale remembered binding.
             let remembered = self.store.trigger(&session.app_id, &request.id);
-            let (trigger, approved) = self.preferences.propose(
+            let (trigger, approved) = preferences.propose(
                 &session.app_id,
                 &request.id,
                 remembered,
                 &request.preferred_trigger,
             );
 
-            all_remembered &= approved;
+            all_authorized &= approved;
             items.push(Item::new(request, trigger));
         }
 
         self.next_ticket += 1;
         let mut focus_available = Some(false);
-        let approval = if supported && !all_remembered {
+        let approval = if supported && !all_authorized {
             if env
                 .wm
                 .as_deref()

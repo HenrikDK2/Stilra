@@ -27,19 +27,18 @@ const BUTTON: Meta = Meta {
     risk: "the GlobalShortcuts dialog accepts a bare left button (taking over the pointer), \
            or an extra mouse button recorded as a trigger does not fire Activated and \
            Deactivated",
-    doc: "docs/behavior/behavior-capture.md#screen-sharing",
-    paths: &[
-        "packages/wm/wm-portal/src/shortcuts",
-        "packages/wm/wm-portal-picker/src/bind_ui",
-        "packages/wm/wm/src/handlers/capture",
-    ],
-    clock: Clock::Virtual,
-    full_suite_only: false,
     replaces: "python journey portal_buttons.py bind_button_shortcut (case portal, step \
                'bind a global shortcut to the extra mouse button')",
+    ..KEY
 };
 mod shortcuts;
-stilra_journey::catalog!(KEY, BUTTON, shortcuts::PAGES, shortcuts::MOUSE);
+stilra_journey::catalog!(
+    KEY,
+    BUTTON,
+    shortcuts::PAGES,
+    shortcuts::MOUSE,
+    shortcuts::DECLARED
+);
 
 const SHORTCUTS: &str = "org.freedesktop.impl.portal.GlobalShortcuts";
 const MANAGE: &str = "org.stilra.PortalShortcuts";
@@ -348,4 +347,9 @@ fn portal_shortcut_pages() {
 #[test]
 fn portal_shortcut_mouse_chords() {
     shortcuts::portal_shortcut_mouse_chords();
+}
+
+#[test]
+fn portal_shortcut_declared() {
+    shortcuts::portal_shortcut_declared();
 }
