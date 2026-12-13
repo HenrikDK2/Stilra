@@ -8,7 +8,7 @@ use std::ffi::c_void;
 use std::io;
 use std::ops::{Deref, DerefMut, Range};
 use std::sync::{
-    Arc, Condvar, Mutex,
+    Arc, Condvar, Mutex, OnceLock,
     atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
@@ -36,8 +36,8 @@ unsafe extern "C" {
 #[derive(Default)]
 pub struct PixelMemory {
     map: Option<Arc<Mapping>>,
-    /// Live leases of these pixels.
-    leases: Arc<Leases>,
+    /// Most surfaces never lend their pixels to a background reader.
+    leases: OnceLock<Arc<Leases>>,
 }
 
 /// Count of live leases and the owner's request to have the pixels back.
@@ -106,7 +106,7 @@ impl PixelMemory {
                 uncached: Default::default(),
                 orphaned: Default::default(),
             })),
-            leases: Arc::default(),
+            leases: OnceLock::new(),
         }
     }
 
@@ -198,7 +198,7 @@ impl PixelMemory {
         assert!(range.start <= range.end && range.end <= self.len());
 
         let base = self.map.as_ref().map_or(0, |map| map.base) + range.start;
-        let leases = self.leases.clone();
+        let leases = self.leases.get_or_init(Arc::default).clone();
         leases.live.fetch_add(1, Ordering::Relaxed);
 
         PixelLease {
@@ -217,7 +217,9 @@ impl PixelMemory {
 
     /// Ask live leases to finish and block until all have dropped.
     fn reclaim(&self) {
-        let leases = &self.leases;
+        let Some(leases) = self.leases.get() else {
+            return;
+        };
 
         if leases.live.load(Ordering::Acquire) == 0 {
             return;
@@ -366,6 +368,26 @@ impl PixelPin {
 #[cfg(test)]
 mod tests {
     use super::{PixelMemory, orphaned_pixel_bytes};
+
+    #[test]
+    fn readers_share_a_lazy_lease_and_release_before_resize() {
+        let mut pixels = PixelMemory::new(4096);
+        pixels[0] = 37;
+        assert!(pixels.leases.get().is_none());
+        let first = pixels.lend(0..1);
+        let second = pixels.lend(0..16);
+        assert!(std::sync::Arc::ptr_eq(&first.leases, &second.leases));
+        drop(first);
+        let reader = std::thread::spawn(move || {
+            while !second.revoked() {
+                std::thread::yield_now();
+            }
+            assert_eq!(second.bytes()[0], 37);
+        });
+        pixels.resize(8192).unwrap();
+        reader.join().unwrap();
+        assert!(!pixels.lend(0..1).revoked());
+    }
 
     /// Only this test orphans pins in this test binary, so the counter is exact here.
     #[test]
