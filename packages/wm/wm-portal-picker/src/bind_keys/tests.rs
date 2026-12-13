@@ -126,7 +126,7 @@ fn approval_names_the_physical_key_even_for_raw_or_shifted_aliases() {
         ("SHIFT+exclam", "Shift+1"),
         ("code30", "A"),
         ("code104", "Page Up"),
-        ("CTRL+code275", "Ctrl+Side Button"),
+        ("CTRL+code275", "Ctrl+Mouse 4"),
     ] {
         assert_eq!(Trigger::parse(name).unwrap().description, title);
     }
@@ -137,4 +137,25 @@ fn repeated_modifiers_cannot_hide_the_final_key() {
     for name in ["NUM+num+a", "SHIFT+Shift+BTN_EXTRA"] {
         assert!(Trigger::parse(name).is_none());
     }
+}
+
+#[test]
+fn mouse_policy_preserves_physical_identity() {
+    for (code, name, title) in [(275, "BTN_SIDE", "Mouse 4"), (276, "BTN_EXTRA", "Mouse 5")] {
+        assert_eq!(super::button(code, KeyMods::NONE).as_deref(), Some(name));
+        let trigger = Trigger::parse(name).unwrap();
+        assert_eq!(trigger.description, title);
+        check(name, code, Mods::NONE);
+        let any = Trigger::parse(&format!("ANY+{name}")).unwrap();
+        assert_eq!(any.combo, format!("any+{}", name.to_lowercase()));
+        assert!(any.description.contains(title));
+    }
+    assert_eq!(
+        Trigger::parse("CTRL+?SHIFT+BTN_SIDE").unwrap().combo,
+        "ctrl+?shift+btn_side"
+    );
+    for invalid in ["CTRL+?CTRL+a", "ANY+?ALT+a", "?NUM+a", "ANY+ANY+a"] {
+        assert!(Trigger::parse(invalid).is_none());
+    }
+    check("F14", 184, Mods::NONE);
 }

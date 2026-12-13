@@ -3,8 +3,8 @@
 //! Talks to the portal's `org.stilra.PortalShortcuts` interface on the session bus
 //! (`List`, `Manage`: the calls open to every peer), with no privilege of its own.
 //! `SetTrigger` and `Revoke` stay the portal frontend's, so there is no `set` or
-//! `revoke` here: the editor records a key or a mouse button and has Remove. Apps
-//! such as Discord only record keys in their own UI.
+//! `revoke` here: the editor records a key or a mouse button and has Remove. Some
+//! apps only record keys in their own UI.
 
 use std::io;
 use stilra_dbus::{Connection, Kind, Message, Proxy, Value, wait_reply};

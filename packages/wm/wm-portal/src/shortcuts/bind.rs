@@ -152,11 +152,16 @@ impl GlobalShortcuts {
             // A rebind replaces what the session held under this id.
             session.bound.retain(|bound| bound.id != request.id);
 
-            // The remembered trigger wins over the app's preference.
+            // A declarative preference can replace a stale remembered binding.
             let remembered = self.store.trigger(&session.app_id, &request.id);
-            let trigger = remembered.unwrap_or(&request.preferred_trigger).to_owned();
+            let (trigger, approved) = self.preferences.propose(
+                &session.app_id,
+                &request.id,
+                remembered,
+                &request.preferred_trigger,
+            );
 
-            all_remembered &= remembered.is_some();
+            all_remembered &= approved;
             items.push(Item::new(request, trigger));
         }
 

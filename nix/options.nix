@@ -36,6 +36,28 @@ in {
         description = "Install the Stilra ${name} component.";
       });
 
+    globalShortcuts = mkOption {
+      default = {};
+      description = "Portal shortcut preferences by app ID and shortcut ID. Changes require approval.";
+      type = types.attrsOf (types.attrsOf (types.submodule {
+        options = let
+          modifiers = description: mkOption {
+            type = types.listOf (enum [ "Ctrl" "Alt" "Shift" "Super" ]);
+            default = [];
+            inherit description;
+          };
+        in {
+          key = mkOption {
+            type = types.strMatching "[a-zA-Z0-9_-]+";
+            description = "Mouse4, Mouse5, a BTN_* button or an XKB key name.";
+          };
+          requiredModifiers = modifiers "Modifiers that must be down at press time.";
+          allowedModifiers = modifiers "Additional modifiers that may be down.";
+          ignoreAdditionalModifiers = mkEnableOption "all additional modifiers";
+        };
+      }));
+    };
+
     settings = mkOption {
       default = {};
       description = "Declarative Stilra configuration, including freeform settings and blocks.";

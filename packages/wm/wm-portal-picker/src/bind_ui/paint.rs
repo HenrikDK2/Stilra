@@ -14,6 +14,10 @@ const LINE: i32 = Modal::BODY_LINE;
 impl BindUi {
     pub fn paint(&mut self, brush: &mut Brush, width: i32, height: i32, keyboard: bool, now: u64) {
         let backdrop = Rect::new(0, 0, width, height);
+        if let Some(editor) = &mut self.editor {
+            editor.paint(brush, backdrop);
+            return;
+        }
         let width = Modal::centered(backdrop, WIDTH, 0).width;
         let scale = brush.painter.scale();
         let requester = if self.app_id.trim().is_empty() {

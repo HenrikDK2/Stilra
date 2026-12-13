@@ -1,4 +1,4 @@
-//! Trigger capture. The wm matches physical keys and exact held modifiers.
+//! Trigger capture. Captured modifiers are required. The editor can allow extras.
 use super::{
     trigger::{BUTTONS, physical_key},
     ui::input::Key,

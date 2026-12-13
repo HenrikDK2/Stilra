@@ -188,6 +188,9 @@ impl Host {
             }
 
             Kind::Bind if let Some(bind) = &mut self.bind => {
+                if bind.ui.editing_modifiers() {
+                    return false;
+                }
                 let (edit, _) = bind.ui.search_field();
                 let handled = edit.pointer(text, pointer, now);
 

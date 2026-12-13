@@ -11,6 +11,8 @@ use crate::{state::State, trace::Event};
 use wayland_server::backend::ClientId;
 use wm_core::config::Combo;
 mod owner;
+mod policy;
+use policy::Policy;
 
 #[derive(Clone, Copy)]
 enum Delivery {
@@ -31,10 +33,8 @@ struct Shortcut {
     bind: WmShareV1,
     session: String,
     id: String,
-    combo: Combo,
+    policy: Policy,
     owner: Option<ClientId>,
-    /// The trigger has the `NUM` modifier: it fires only while Num Lock is on.
-    num: bool,
 }
 
 /// A shortcut whose key is down; its release is sent to the same portal even
@@ -76,24 +76,6 @@ impl Shortcuts {
     }
 }
 
-/// The trigger without its `num` modifier, and whether it had one.
-fn split_num(trigger: &str) -> (String, bool) {
-    let mut num = false;
-    let mut parts: Vec<&str> = trigger.split('+').collect();
-    let key = parts.pop().unwrap_or("");
-
-    parts.retain(|part| {
-        let is_num = part.eq_ignore_ascii_case("num");
-
-        num |= is_num;
-
-        !is_num
-    });
-    parts.push(key);
-
-    (parts.join("+"), num)
-}
-
 impl State {
     /// `bind_shortcut`: registers the trigger and answers `shortcut_status`.
     pub(super) fn bind_shortcut(
@@ -131,45 +113,31 @@ impl State {
         } else {
             None
         };
-        let (trigger, num) = split_num(trigger);
-
-        // A pointer button is a trigger like a key; bare left and right are refused.
-        let combo = Combo::parse(&trigger, self.seat.binding())
-            .or_else(|| Combo::parse_button(&trigger, self.seat.binding()));
-
-        if combo.is_none() && !trigger.is_empty() {
-            stilra_log::info!(
-                "input",
-                trigger = trigger.as_str(),
-                "portal shortcut trigger refused: unknown key or button, or bare left/right"
-            );
-        }
-
-        let combo = combo.filter(|combo| {
+        let binding = self.seat.binding();
+        let policy = Policy::parse(trigger, binding).filter(|policy| {
             let taken = shortcuts.entries.iter().any(|entry| {
-                entry.combo == *combo
-                    && entry.num == num
-                    && (entry.owner.is_none() || entry.owner == owner)
+                entry.policy.overlaps(*policy) && (entry.owner.is_none() || entry.owner == owner)
             });
-            let drag = matches!(combo.key, 272 | 273) && combo.modifiers == self.seat.binding();
-
-            !drag && !taken && self.seat.keys.action(self.seat.binding(), *combo).is_none()
+            !taken
+                && !policy.conflicts(|combo| {
+                    (matches!(combo.key, 272 | 273) && combo.modifiers == binding)
+                        || self.seat.keys.action(binding, combo).is_some()
+                })
         });
 
-        if let Some(combo) = combo
+        if let Some(policy) = policy
             && scope != Scope::Check
         {
             shortcuts.entries.push(Shortcut {
                 bind: bind.clone(),
                 session: session.clone(),
                 id: id.clone(),
-                combo,
+                policy,
                 owner,
-                num,
             });
         }
 
-        bind.shortcut_status(session, id, combo.is_some().into());
+        bind.shortcut_status(session, id, policy.is_some().into());
     }
 
     /// `unbind_shortcuts`: drops every shortcut of one session of this portal.
@@ -202,8 +170,8 @@ impl State {
         }
 
         let Some(entry) = shortcuts.entries.iter().find(|entry| {
-            entry.combo == combo
-                && (!entry.num || num_lock)
+            entry.policy.matches(combo)
+                && (!entry.policy.num || num_lock)
                 && match (delivery, &entry.owner) {
                     (Delivery::Global, None) => true,
                     (Delivery::FocusedKey, Some(client)) => {

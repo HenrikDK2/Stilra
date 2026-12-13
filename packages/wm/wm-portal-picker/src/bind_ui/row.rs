@@ -7,10 +7,20 @@ use stilra_ui::{
 };
 
 const INSETS: i32 = 64;
+const MOD_WIDTH: i32 = 94;
 const LABEL_GAP: i32 = 24;
 const CONFLICT: &str = "Already in use";
 
 impl BindUi {
+    pub(super) fn modifiers_area(area: Rect) -> Rect {
+        Rect::new(
+            area.right() - 44 - MOD_WIDTH,
+            area.center().1 - 16,
+            MOD_WIDTH - 4,
+            32,
+        )
+    }
+
     /// Keep a uniform pitch while scrolling or filtering. A single short
     /// command needs no second line.
     pub(super) fn row_height(&self, brush: &mut Brush, width: i32) -> i32 {
@@ -18,7 +28,7 @@ impl BindUi {
             return STACKED;
         };
         let remove = if self.manage { REMOVE + GAP } else { 0 };
-        let content = width - INSETS - remove;
+        let content = width - INSETS - remove - MOD_WIDTH;
         let (_, width) = keycaps(brush, &description(item));
         if label_width(brush, item) + LABEL_GAP + width <= content {
             ROW
@@ -69,7 +79,22 @@ impl BindUi {
                         ..State::default()
                     },
                 );
-            let content = Rect::new(area.x + 16, area.y, area.width - INSETS, area.height);
+            Button::new(Self::modifiers_area(area), "Modifiers")
+                .kind(Kind::Secondary)
+                .pointer_tint(self.feedback.amount(Hit::Modifiers(row), now))
+                .paint(
+                    brush,
+                    State {
+                        disabled: item.trigger.is_empty(),
+                        ..State::default()
+                    },
+                );
+            let content = Rect::new(
+                area.x + 16,
+                area.y,
+                area.width - INSETS - MOD_WIDTH,
+                area.height,
+            );
             let label = paint_row(brush, content, item, focused && self.edit == Edit::Trigger);
             if self
                 .feedback

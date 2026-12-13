@@ -12,6 +12,7 @@
 //! Without wm, or with a wm older than v2, nothing with a trigger binds.
 mod bind;
 mod manage;
+mod preferences;
 mod request;
 mod store;
 pub(crate) use wm_portal_picker::trigger;
@@ -81,6 +82,7 @@ pub struct GlobalShortcuts {
     management: Vec<Management>,
     /// Last approval dialog ticket handed out.
     next_ticket: u64,
+    preferences: preferences::Preferences,
     store: Store,
 }
 
@@ -92,6 +94,7 @@ impl GlobalShortcuts {
             edits: Vec::new(),
             management: Vec::new(),
             next_ticket: 0,
+            preferences: preferences::Preferences::load(),
             store: Store::load(),
         }
     }

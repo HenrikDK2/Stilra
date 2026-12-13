@@ -5,7 +5,9 @@
 //! key may instead be an evdev pointer button, `BTN_EXTRA` or `CTRL+BTN_SIDE`.
 
 mod keyboard;
+mod modifiers;
 pub(crate) use keyboard::physical_key;
+pub(crate) use modifiers::{MODIFIERS, Modifiers};
 
 /// Maximum UTF-8 bytes per field in the portal's shortcut store.
 pub const MAX_FIELD: usize = 256;
@@ -16,8 +18,8 @@ pub const BUTTONS: [(u32, &str, &str); 8] = [
     (0x110, "BTN_LEFT", "Left Button"),
     (0x111, "BTN_RIGHT", "Right Button"),
     (0x112, "BTN_MIDDLE", "Middle Button"),
-    (0x113, "BTN_SIDE", "Side Button"),
-    (0x114, "BTN_EXTRA", "Extra Button"),
+    (0x113, "BTN_SIDE", "Mouse 4"),
+    (0x114, "BTN_EXTRA", "Mouse 5"),
     (0x115, "BTN_FORWARD", "Forward Button"),
     (0x116, "BTN_BACK", "Back Button"),
     (0x117, "BTN_TASK", "Task Button"),
@@ -39,30 +41,13 @@ impl Trigger {
         if text.len() > MAX_FIELD {
             return None;
         }
-        let mut parts = text.split('+');
-        let key = parts.next_back().filter(|key| !key.is_empty())?;
-
-        let mut combo = Vec::new();
-        let mut description = Vec::new();
-
-        for part in parts {
-            // NUM is Num Lock being on.
-            let (wm_name, shown) = match part.to_ascii_uppercase().as_str() {
-                "CTRL" => ("ctrl", "Ctrl"),
-                "ALT" => ("alt", "Alt"),
-                "SHIFT" => ("shift", "Shift"),
-                "LOGO" => ("super", "Super"),
-                "NUM" => ("num", "Num"),
-                _ => return None,
-            };
-
-            if combo.iter().any(|name| name == wm_name) {
-                return None;
-            }
-
-            combo.push(wm_name.to_owned());
-            description.push(shown.to_owned());
-        }
+        let (mods, key) = Modifiers::parse(text)?;
+        let (mut combo, mut description) = mods.describe();
+        let key = match key.to_ascii_lowercase().as_str() {
+            "mouse4" | "mouse 4" => "BTN_SIDE",
+            "mouse5" | "mouse 5" => "BTN_EXTRA",
+            _ => key,
+        };
 
         match BUTTONS
             .iter()

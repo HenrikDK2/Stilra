@@ -12,9 +12,23 @@ let
   taskView = view: (lib.evalModules {
     modules = [ ./options.nix { programs.stilra.settings.task-manager.initial-view = view; } ];
   }).config.programs.stilra.settings;
+  preferences = rules: import ./shortcut-preferences.nix {
+    inherit lib;
+    shortcuts = (lib.evalModules {
+      modules = [ ./options.nix { programs.stilra.globalShortcuts.app = rules; } ];
+    }).config.programs.stilra.globalShortcuts;
+  };
   cfg = evaluated.config.programs.stilra;
   golden = builtins.readFile ./config-example.conf;
 in
+assert preferences {
+  talk = { key = "Mouse4"; ignoreAdditionalModifiers = true; };
+  mute = { key = "Mouse5"; requiredModifiers = [ "Super" ]; allowedModifiers = [ "Alt" "Ctrl" ]; };
+  exact.key = "F14";
+} == "app\texact\tF14\napp\tmute\tLOGO+?ALT+?CTRL+BTN_EXTRA\napp\ttalk\tANY+BTN_SIDE\n";
+assert !(builtins.tryEval (preferences {
+  invalid = { key = "Mouse4"; requiredModifiers = [ "Ctrl" ]; allowedModifiers = [ "Ctrl" ]; };
+})).success;
 assert serialize settings == golden;
 assert serialize cfg.settings == golden;
 assert serialize { panel.dock = []; } == "panel {\n    dock = \"\"\n}\n";
