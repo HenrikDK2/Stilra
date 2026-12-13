@@ -181,7 +181,7 @@ pub(super) const DECLARED: Meta = Meta {
 
 pub(super) fn portal_shortcut_declared() {
     let opts = Options {
-        size: SIZE,
+        size: (400, 600),
         ..Options::default()
     };
     stilra_journey::run(&DECLARED, opts, |journey| {
@@ -273,8 +273,10 @@ pub(super) fn portal_shortcut_declared() {
             journey,
             &mut desk,
             "again",
-            shortcut("push-to-talk", "Talk", "BTN_EXTRA"),
+            shortcut("push-to-talk", "Push to Mute", "ANY+Page_Down"),
         );
+        journey.frames(5);
+        journey.shot("wrapped");
         journey.key("Escape");
     });
 }

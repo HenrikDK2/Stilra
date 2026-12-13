@@ -38,10 +38,30 @@ impl Trigger {
     /// `None` for an empty trigger, an unknown modifier or a missing key.
     /// Whether wm knows the key is wm's answer to `bind_shortcut`.
     pub fn parse(text: &str) -> Option<Self> {
+        let (mods, key) = Self::parts(text)?;
+        Some(Self::from_parts(mods, key))
+    }
+
+    /// Keep a matching policy separate from the keys the user must press.
+    pub(crate) fn keycap_text(text: &str) -> Option<(String, Option<&'static str>)> {
+        let (mut mods, key) = Self::parts(text)?;
+        let policy = mods.any.then_some(if mods.required.contains(&true) {
+            "Extras allowed"
+        } else {
+            "Any modifiers"
+        });
+        mods.any = false;
+        Some((Self::from_parts(mods, key).description, policy))
+    }
+
+    fn parts(text: &str) -> Option<(Modifiers, &str)> {
         if text.len() > MAX_FIELD {
             return None;
         }
-        let (mods, key) = Modifiers::parse(text)?;
+        Modifiers::parse(text)
+    }
+
+    fn from_parts(mods: Modifiers, key: &str) -> Self {
         let (mut combo, mut description) = mods.describe();
         let key = match key.to_ascii_lowercase().as_str() {
             "mouse4" | "mouse 4" => "BTN_SIDE",
@@ -65,16 +85,36 @@ impl Trigger {
             }
         }
 
-        Some(Self {
+        Self {
             combo: combo.join("+"),
             description: description.join("+"),
-        })
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::Trigger;
+
+    #[test]
+    fn extra_modifier_policy_is_not_a_keycap() {
+        assert_eq!(
+            Trigger::keycap_text("ANY+Next"),
+            Some(("Page Down".into(), Some("Any modifiers")))
+        );
+        assert_eq!(
+            Trigger::keycap_text("CTRL+ANY+BTN_EXTRA"),
+            Some(("Ctrl+Mouse 5".into(), Some("Extras allowed")))
+        );
+        assert_eq!(
+            Trigger::keycap_text("BTN_SIDE"),
+            Some(("Mouse 4".into(), None))
+        );
+        assert_eq!(
+            Trigger::parse("ANY+BTN_EXTRA").unwrap().combo,
+            "any+btn_extra"
+        );
+    }
 
     #[test]
     fn trigger_limit_counts_utf8_bytes_before_parsing() {

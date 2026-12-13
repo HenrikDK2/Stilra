@@ -6,7 +6,7 @@ use stilra_ui::{
     widgets::{Button, Kind, Modal, Tooltip},
 };
 
-const INSETS: i32 = 64;
+const INSETS: i32 = 72;
 const MOD_WIDTH: i32 = 94;
 const LABEL_GAP: i32 = 24;
 const CONFLICT: &str = "Already in use";
@@ -29,7 +29,11 @@ impl BindUi {
         };
         let remove = if self.manage { REMOVE + GAP } else { 0 };
         let content = width - INSETS - remove - MOD_WIDTH;
-        let (_, width) = keycaps(brush, &description(item));
+        let (trigger, policy) = description(item);
+        if policy.is_some() {
+            return STACKED;
+        }
+        let (_, width) = keycaps(brush, &trigger);
         if label_width(brush, item) + LABEL_GAP + width <= content {
             ROW
         } else {
@@ -92,7 +96,7 @@ impl BindUi {
             let content = Rect::new(
                 area.x + 16,
                 area.y,
-                area.width - INSETS - MOD_WIDTH,
+                (area.width - INSETS - MOD_WIDTH).max(0),
                 area.height,
             );
             let label = paint_row(brush, content, item, focused && self.edit == Edit::Trigger);
@@ -132,13 +136,12 @@ impl BindUi {
     }
 }
 
-fn description(item: &BindItem) -> String {
+// Keep the portal description intact. Only physical keys belong in keycaps.
+fn description(item: &BindItem) -> (String, Option<&'static str>) {
     if item.trigger.is_empty() {
-        "Set shortcut".to_string()
-    } else {
-        Trigger::parse(&item.trigger)
-            .map_or_else(|| "Invalid shortcut".to_owned(), |t| t.description)
+        return ("Set shortcut".into(), None);
     }
+    Trigger::keycap_text(&item.trigger).unwrap_or_else(|| ("Invalid shortcut".into(), None))
 }
 
 fn label_width(brush: &mut Brush, item: &BindItem) -> i32 {
@@ -167,16 +170,21 @@ fn keycaps<'a>(brush: &mut Brush, trigger: &'a str) -> (Vec<(&'a str, i32)>, i32
 
 fn paint_row(brush: &mut Brush, area: Rect, item: &BindItem, capturing: bool) -> Rect {
     let theme = brush.theme;
-    let trigger = description(item);
+    let (trigger, policy) = description(item);
     let (caps, width) = keycaps(brush, &trigger);
-    let stacked = label_width(brush, item) + LABEL_GAP + width > area.width;
+    let stacked = area.height == STACKED;
+    let width = if capturing {
+        width.max(90).min(area.width)
+    } else {
+        width
+    };
     let (label, keys) = if stacked {
         let label = Rect::new(area.x, area.y + 12, area.width, 20);
-        let keys = Rect::new(area.x, label.bottom() + 10, area.width, 28);
+        let keys = Rect::new(area.x, label.bottom() + GAP, area.width, 28);
         (label, keys)
     } else {
         let label = Rect {
-            width: area.width - width - LABEL_GAP,
+            width: (area.width - width - LABEL_GAP).max(0),
             ..area
         };
         (label, area.place(width, 28, 1., 0.5))
@@ -185,7 +193,7 @@ fn paint_row(brush: &mut Brush, area: Rect, item: &BindItem, capturing: bool) ->
         let status = label.place(100, 20, 1., 0.);
         brush.label_right(CONFLICT, Modal::BODY, status, theme.danger);
         Rect {
-            width: label.width - 108,
+            width: (label.width - 108).max(0),
             ..label
         }
     } else if item.conflict {
@@ -208,17 +216,32 @@ fn paint_row(brush: &mut Brush, area: Rect, item: &BindItem, capturing: bool) ->
         label
     };
     brush.label_left(&item.description, BODY, label, theme.text1);
+    let scale = brush.painter.scale();
+    let note_width = policy.map_or(0, |note| {
+        10 + scale.logical_ceil(brush.text.measure(note, Modal::BODY.scaled(scale)))
+    });
     if capturing {
-        brush.label_right("Press keys…", Modal::BODY, keys, theme.accent);
-    } else if item.trigger.is_empty() || width > keys.width {
-        brush.label_right(&trigger, Modal::BODY, keys, theme.text2);
+        brush.label_left("Press keys…", Modal::BODY, keys, theme.accent);
+    } else if item.trigger.is_empty() || width + note_width > keys.width {
+        let text = policy.map_or_else(|| trigger.clone(), |note| format!("{trigger} · {note}"));
+        let style = if policy.is_some() {
+            crate::ui::SMALL
+        } else {
+            Modal::BODY
+        };
+        brush.label_left(&text, style, keys, theme.text2);
     } else {
-        let mut x = keys.right() - width;
+        let mut x = keys.x;
         for (name, width) in caps {
             let cap = Rect::new(x, keys.y, width, keys.height);
             brush.frame(cap, 6, theme.card, Some(theme.border));
             brush.label(name, Modal::BODY, cap, theme.text1);
             x += width + 6;
+        }
+        if let Some(policy) = policy {
+            let start = x + 4;
+            let note = Rect::new(start, keys.y, (keys.right() - start).max(0), keys.height);
+            brush.label_left(policy, Modal::BODY, note, theme.text2);
         }
     }
     label
