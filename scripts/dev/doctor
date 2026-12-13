@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Offline readiness check. May also run before Just is installed.
+set -eu
+export RUSTUP_AUTO_INSTALL=0
+root=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$root"
+if ! command -v nix >/dev/null && [[ -d ${STILRA_CLOUD_TOOLS:-/workspace/.stilra-tools} ]]; then
+    source scripts/dev/cloud-env
+    echo "Native cloud build (Nix gates unavailable)"
+fi
+failed=0
+check() {
+    local name=$1
+    shift
+    if "$@" >/dev/null 2>&1; then echo "ok    $name"
+    else echo "FAIL  $name"; failed=1; fi
+}
+pin=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
+check "rustc $pin" grep -Fq "rustc $pin " <<<"$(rustc --version 2>/dev/null || :)"
+check "Cargo dependencies (locked, offline)" cargo fetch --locked --offline
+check "Clippy" cargo clippy --version
+check "Just recipes" just --list
+check "Mold" mold --version
+if [[ -n ${just_root:-} ]]; then
+    for tool in ruff glslangValidator spirv-val cargo-nextest bwrap; do
+        command -v "$tool" >/dev/null || echo "Gate dependency missing  $tool"
+    done
+    [[ -d ${JOURNEY_FONTS:-} ]] || echo "Gate dependency missing  JOURNEY_FONTS"
+    check "Lavapipe library" python3 -c 'import ctypes; ctypes.CDLL("libvulkan_lvp.so")'
+    check "Lavapipe manifest" test -r "${native:-}/usr/share/vulkan/icd.d/lvp_icd.json"
+    if scripts/dev/cloud-packages guest --check >/dev/null; then echo 'Guest packages cached'
+    else echo 'Guest packages cold (agent-shm downloads on demand)'; fi
+fi
+for profile in debug flow bench-fast release; do
+    dir=${CARGO_BUILD_BUILD_DIR:-${CARGO_TARGET_DIR:-.target}}/$profile
+    if [[ -d $dir/deps || -d $dir/build ]]; then echo "Cache present  $dir"; else echo "Cache cold     $dir"; fi
+done
+exit "$failed"

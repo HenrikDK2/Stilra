@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Warm a cloud container so the first test verdict of a session is a no-op build.
 #
+# Nix mode only. Native cloud mode reports failures via exit status.
 # Owner pastes this one line into the cloud environment's setup script (it runs at every
 # boot, after the clone, before the agent starts, with network but without the agent proxy CA):
 #
@@ -43,6 +44,7 @@ step() {
   fi
   timeout -k 10 "$limit" "$@" >>"$log" 2>&1
   rc=$?
+  if [ "$rc" != 0 ]; then failed=1; fi
   printf 'cloud-setup %-8s %s %ss\n' "$name" "$([ $rc = 0 ] && echo ok || echo "FAIL($rc)")" "$(secs "$start")"
 }
 
@@ -66,6 +68,32 @@ build() {
   scripts/dev/dev scripts/dev/sandbox env cargo flow-build --quiet --locked --workspace --bins --example panel-fixtures --example flow-client &&
     scripts/dev/dev scripts/dev/sandbox env cargo flow-test --quiet --locked --workspace --no-run
 }
+
+if ! command -v nix >/dev/null; then
+  if [[ ! -d ${STILRA_CLOUD_TOOLS:-/workspace/.stilra-tools} ]]; then
+    echo 'Nix missing. For native cloud builds set STILRA_CLOUD_TOOLS to the Rust tools directory.' >&2
+    exit 1
+  fi
+  failed=0
+  step native 600 scripts/dev/cloud-packages native
+  source scripts/dev/cloud-env
+  if ! just --list >/dev/null 2>&1; then
+    step just 600 cargo install just --version '=1.46.0' --locked --debug --root "$just_root"
+  fi
+  step fetch 600 cargo fetch --locked --quiet
+  step guest 600 scripts/dev/cloud-packages guest
+  step doctor 60 scripts/dev/doctor
+  if [[ $failed = 0 ]]; then
+    case ${STILRA_CLOUD_WARM:-flow} in
+      flow) step flow 1500 cargo flow-test --locked -p wm --lib --no-run ;;
+      bench-fast|release) step bench 1500 cargo build --locked --profile "$STILRA_CLOUD_WARM" -p wm -p wm-bench ;;
+      none) ;;
+      *) echo 'STILRA_CLOUD_WARM must be flow, bench-fast, release or none' >&2; exit 2 ;;
+    esac
+  fi
+  printf 'cloud-setup total    %ss (log %s)\n' "$(secs "$total_start")" "$log"
+  exit "$failed"
+fi
 
 step prep 600 scripts/dev/cloud-nix-prep
 step mtimes 120 mtimes

@@ -23,20 +23,11 @@ print(binary)
 PYTHON
 )
 
-# A private apt index works even on agents with empty /var/lib/apt/lists.
+# Only package files persist. Always build a fresh guest with this test executable.
+packages=$(scripts/dev/cloud-packages guest)
+ln -s "$packages" "$work/local"
 cd "$work"
-mkdir -p lists/partial cache/archives/partial guest/{bin,dev,sys,proc,tmp}
-options=(-o "Dir::State::lists=$work/lists" -o "Dir::Cache=$work/cache" -o Acquire::Languages=none)
-apt-get "${options[@]}" update
-kernel=$(apt-cache "${options[@]}" depends linux-image-amd64 |
-    awk '$1 == "Depends:" && $2 ~ /^linux-image-[0-9]/ {print $2}')
-[[ $kernel =~ ^linux-image-[a-zA-Z0-9.+~-]+$ ]]
-apt-get "${options[@]}" download "$kernel" busybox-static cpio seabios \
-    qemu-system-x86 qemu-system-common qemu-system-data libslirp0 libcapstone5 \
-    libfdt1 libaio1t64 liburing2 libpmem1 libndctl6 libdaxctl1 libvdeplug2t64 libexecs1
-for package in *.deb; do
-    dpkg-deb -x "$package" local
-done
+mkdir -p guest/{bin,dev,sys,proc,tmp}
 
 cp local/usr/bin/busybox guest/bin/
 ln -s busybox guest/bin/sh

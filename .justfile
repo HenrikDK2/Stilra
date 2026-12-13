@@ -262,13 +262,13 @@ bench-ram *args:
 [positional-arguments]
 bench-gate +args:
     @cargo build --quiet --locked -p stilra-bench
-    @.target/debug/stilra-bench bench-compare --sandbox gate "$@"
+    @STILRA_BENCH_PROFILE=release .target/debug/stilra-bench bench-compare --sandbox gate "$@"
 
 # Compute one optimization round's summed gain.
 [positional-arguments]
 bench-round +args:
     @cargo build --quiet --locked -p stilra-bench
-    @.target/debug/stilra-bench bench-compare --sandbox round "$@"
+    @STILRA_BENCH_PROFILE=release .target/debug/stilra-bench bench-compare --sandbox round "$@"
 
 # Report stripped bytes and analyze a separate profiling build with symbols.
 size: build
@@ -280,6 +280,10 @@ size: build
 [positional-arguments]
 read +args:
     @scripts/dev/read "$@"
+
+# Check the pinned toolchain and local caches without downloading dependencies.
+doctor:
+    @scripts/dev/doctor
 
 # Print session orientation: branch, HEAD, main tip, dirty files, CPUs, nix, render nodes.
 start:

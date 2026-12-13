@@ -19,6 +19,20 @@ if [ -n "${STILRA_DEV_ENV:-}" ] && [ "$#" -gt 0 ]; then
   exec "$@"
 fi
 
+if ! command -v nix >/dev/null; then
+  if [[ ! -d ${STILRA_CLOUD_TOOLS:-/workspace/.stilra-tools} ]]; then
+    echo 'Nix missing. For native cloud builds set STILRA_CLOUD_TOOLS to the Rust tools directory.' >&2
+    exit 1
+  fi
+  source "$root/scripts/dev/cloud-env"
+  if [[ $# = 0 ]]; then echo "$root/scripts/dev/cloud-env"; exit 0; fi
+  if ! command -v "$1" >/dev/null; then
+    echo "$1 missing. Run scripts/dev/cloud-setup or scripts/dev/doctor." >&2
+    exit 127
+  fi
+  exec "$@"
+fi
+
 cd "$root"
 dir=.target/dev-env
 inputs=(flake.nix flake.lock scripts/dev/mold-linker)
