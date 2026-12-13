@@ -84,6 +84,11 @@ let
     fi
   '';
 
+  # Unwrapped clients (including AppImages) need the session icons and GTK fallbacks too.
+  sessionIcons = pkgs.lib.makeSearchPath "share" [
+    pkgs.papirus-icon-theme pkgs.adwaita-icon-theme pkgs.hicolor-icon-theme
+  ];
+
   compositor = (component {
     pname = "wm";
     crates = [ "wm" ];
@@ -99,7 +104,8 @@ let
         --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.zstd ]}
       wrapProgram "$out/bin/stilra-session" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd pkgs.libnotify ]} \
-        --run ${cursorEnvironment} --run ${profileEnvironment}
+        --run ${cursorEnvironment} --run ${profileEnvironment} \
+        --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${sessionIcons}"'
     '';
   }).overrideAttrs (_: { STILRA_LOCK_RECOVERY = "${lock}/bin/lock"; });
 

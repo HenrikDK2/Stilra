@@ -1,7 +1,7 @@
 # Session environment
 - `stilra-session`: Wayland (`DesktopNames=wm`), KMS default; `STILRA_SESSION_BACKEND=headless`/`STILRA_HEADLESS_RENDERER` for private sessions. Reject unknown backend before env import.
 - Import login shell/PATH/XDG/Wayland/XWayland/`STILRA_SESSION=1` into D-Bus/systemd before `stilra-session.target`/`graphical-session.target`. Any exit: forward shutdown, reap wm, stop targets, clear session vars. Ctrl+Alt+Backspace always exits.
-- Children: Wayland env/Ozone hints; portal needs Stilra marker/`wm-portals.conf`. Settings portal publishes scheme/accent. Preserve toolkit preferences; never edit other desktop configs.
+- Children: Wayland env/Ozone hints; portal needs Stilra marker/`wm-portals.conf`. Settings portal publishes scheme/accent. Honor explicit `GTK_THEME` only. Nix sessions append Papirus, Adwaita and hicolor after existing XDG data directories for unwrapped clients. Preserve toolkit preferences and other desktop configs.
 - Independent `app-wm-<desktop_id>-<random>.scope` tied to session; Unix sessions without systemd. Survive launcher restart, stop session scopes on logout. [Logs](behavior-diagnostics.md#diagnostics).
 - Start portal (`WM_PORTAL`), wallpaper, panel, lock watcher if enabled/available; degrade if missing. RTKit/local priority fallback honors inherited safety limits; log RLIMIT_RTTIME soft/hard.
 - Realtime: RLIMIT_RTTIME soft = half RTKit max, below hard; keep tighter inherited limits. SIGXCPU before SIGKILL: demote to SCHED_OTHER async-signal-safely, log running phase in main loop; request realtime after quiet 10 s.

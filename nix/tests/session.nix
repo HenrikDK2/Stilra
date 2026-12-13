@@ -83,7 +83,7 @@ in pkgs.testers.nixosTest {
       extraGroups = [ "wheel" ];
       shell = pkgs.fish;
     };
-    environment.systemPackages = [ pkgs.foot pkgs.papirus-icon-theme authorize ];
+    environment.systemPackages = [ pkgs.foot authorize ];
     fonts.packages = [ pkgs.noto-fonts ];
     programs.stilra.settings.terminal = "foot";
     programs.fish.enable = true;
@@ -260,6 +260,15 @@ in pkgs.testers.nixosTest {
           test "$XCURSOR_THEME" = Sunity-cursors
           test "$XCURSOR_SIZE" = 24
           test -n "$XCURSOR_PATH"
+          test -z "$GTK_THEME"
+          IFS=:
+          for theme in Adwaita Papirus-Dark hicolor; do
+            found=
+            for dir in $XDG_DATA_DIRS; do
+              if test -r "$dir/icons/$theme/index.theme"; then found=yes; break; fi
+            done
+            test "$found" = yes
+          done
         """))
         for process in ("wm", "panel", "wm-portal"):
             machine.succeed(f"pgrep -u alice -x '({process}|\\.{process}-wrapped)'")
