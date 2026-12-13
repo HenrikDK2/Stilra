@@ -1,14 +1,16 @@
 # Autonomous Performance Optimization Goal
 
-Keep experiments local. Never push trial commits, patches, research, raw results, cycle directories or the journal, including during a final checkpoint. Keep the workflow and tools versioned. Publish only separately authorized product changes without experimental history.
+Keep experiments local. Never push trial commits, patches, research, raw results, cycle directories or the journal, including during a final checkpoint. Keep the workflow and tools versioned. Publish reviewed changes without experimental history.
 
 Create a persistent goal workflow and **verify that it is saved and resumable across sessions.**
 
-## Lead and stopping conditions
+## Push to main every 20 minutes
 
-Keep each retained specialist working. Check staffing at every continuation and completion. While another agent holds the measurement lock, prepare tests, review evidence or work on the current optimization within its deadline. Report measured results and blockers. Never infer account usage from token counts or elapsed time.
+The owner authorizes the lead to push good changes to `origin/main` every 20 minutes across the team. A local commit does not satisfy this schedule. Continue until the owner stops the goal or an external blocker prevents all meaningful progress. Account usage never triggers a push or stop.
 
-When a reliable usage signal or the owner confirms **3% or less Codex usage remaining**, freeze all workers and checkpoint unfinished work locally. Reconcile with `origin/main`, verify the outgoing diff and history, then push only authorized workflow changes and accepted product changes in one normal push. Verify the remote revision and stop. If nothing qualifies, stop without a push. If reconciliation or verification fails, preserve work locally and report the blocker. An explicit owner stop takes effect immediately.
+Track the next 1,200-second deadline across continuations. Before each deadline, fetch and reconcile with `origin/main`, review the outgoing diff and history, and prepare accepted product changes and approved workflow updates. Push normally, verify the remote SHA and report it with measured results. Never force-push. If no change passes validation, report the specific blocker at the deadline and push as soon as a change qualifies. Do not send empty commits, experiments or unvalidated optimizations.
+
+Keep retained specialists working. Check staffing at each continuation and completion. Stagger reviews and tests, reuse build caches and keep the publishing schedule independent of individual area deadlines. An explicit owner stop takes effect immediately.
 
 ## Scope and handoff
 

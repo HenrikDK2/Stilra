@@ -51,7 +51,7 @@ On this cloud runner the wrapper requests positional shared-memory reads for tes
 
 ## Coordination
 
-One lead maintains the journal and supporting evidence. The standing Codex goal works locally. Publish only within the scope of an explicit push request. Fetch and reconcile before dispatch and before publishing. Retain the previous journal prefix. Use one exclusive machine for measurements. Serialize all performance work including independent reruns with the following lock shared by every linked worktree. Pause other builds during sampling.
+One lead maintains the journal and supporting evidence. The lead [pushes to main every 20 minutes](GOAL.md#push-to-main-every-20-minutes). Record the last verified remote SHA, push time and next deadline in the local journal. On resume, check the deadline before starting a long run. Keep trial commits and evidence local. Fetch and reconcile before dispatch and before publishing. Retain the previous journal prefix. Use one exclusive machine for measurements. Serialize all performance work including independent reruns with the following lock shared by every linked worktree. Pause other builds during sampling.
 
 ```sh
 flock -n "$(git rev-parse --path-format=absolute --git-common-dir)/optimization.lock" env STILRA_BENCH_PROFILE=release .codex/optimization/cloud-nix just bench-idle
