@@ -14,7 +14,7 @@ Treat local `.target` state as disposable. Reconstruct missing local state from 
 
 ## Coordinate
 
-One lead coordinates CPU, RAM and Vulkan workers. Assign a pinned base, owned paths, hypothesis, acceptance criteria and exact gates through the [lead workflow](../../docs/workflow/lead.md#assignment-format). Assign by mechanism to avoid overlap between resource areas.
+One lead starts three workers concurrently: one for CPU usage, one for RAM usage and one for Vulkan rendering. Keep all three assignments active while eligible work remains. Resume or replace a returned worker without waiting for the other areas to finish; report blocked areas explicitly. Assign a pinned base, owned paths, hypothesis, acceptance criteria and exact gates through the [lead workflow](../../docs/workflow/lead.md#assignment-format). Assign by mechanism to avoid overlap between resource areas.
 
 Use separate worktrees and build directories. Serialize overlapping edits and performance measurements through the lead. Never remove a live lock or kill unrelated processes.
 
