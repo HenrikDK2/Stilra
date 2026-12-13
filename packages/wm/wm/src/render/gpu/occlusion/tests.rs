@@ -52,6 +52,27 @@ fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
 }
 
 #[test]
+fn adjacent_opaque_surfaces_cover_damage_as_a_union() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let damage = Rect::new(0, 0, 96, 48);
+    let left = Rect::new(0, 0, 48, 48);
+    let right = Rect::new(48, 0, 48, 48);
+    for (surface, tile) in state.surfaces.iter_mut().zip([left, right]) {
+        surface.rect = Some(tile);
+        surface.image_w = tile.w;
+        surface.image_h = tile.h;
+    }
+
+    let stack = [(0, &state.surfaces[0]), (0, &state.surfaces[1])];
+    let mut visibility = Visible::default();
+    visibility.compute(&state, &stack, damage, &Backdrops::new());
+    assert!(visibility.open.is_empty());
+    assert_eq!(visibility.first, Some(0));
+    assert_eq!(visibility.of(0), [left]);
+    assert_eq!(visibility.of(1), [right]);
+}
+
+#[test]
 fn occlusion_preserves_vulkan_pixels_during_fractional_resize_and_effects() {
     use std::rc::Rc;
     use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
