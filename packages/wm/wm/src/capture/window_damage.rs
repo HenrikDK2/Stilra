@@ -11,10 +11,9 @@ impl State {
             let captured = root_of(&self.surfaces, index)
                 .is_some_and(|root| self.captures_toplevel(&self.surfaces[root]));
             let surface = &mut self.surfaces[index];
-            let started = captured && !surface.captured;
-            surface.captured = captured;
+            let previous = surface.set_captured(captured);
 
-            if started {
+            if captured && !previous {
                 crate::gpu::dmabuf::capture_pixels(self, index);
             }
         }
@@ -32,12 +31,12 @@ impl State {
 
         // An orphaned subsurface or popup belongs to no tree any more.
         let Some(root) = root_of(&self.surfaces, index) else {
-            self.surfaces[index].captured = false;
+            self.surfaces[index].set_captured(false);
             return;
         };
 
         let captured = self.captures_toplevel(&self.surfaces[root]);
-        self.surfaces[index].captured = captured;
+        self.surfaces[index].set_captured(captured);
 
         let Some((x, y)) = captured
             .then(|| tree::position(&self.surfaces, index, root))
@@ -101,6 +100,22 @@ impl State {
     }
 }
 
+impl Surface {
+    /// Keep a native-scaled CPU reader copy only while a window capture needs it.
+    fn set_captured(&mut self, captured: bool) -> bool {
+        let previous = std::mem::replace(&mut self.captured, captured);
+
+        if previous
+            && !captured
+            && let Some(cache) = &mut self.scaling.gpu_pixels
+        {
+            cache.take();
+        }
+
+        previous
+    }
+}
+
 impl crate::capture::Capture {
     pub(crate) fn has_window_capture(&self) -> bool {
         !self.sessions.is_empty() || !self.streams.is_empty()
@@ -129,5 +144,70 @@ impl State {
                         .is_some_and(|w| w.shows(&self.surfaces[root]))
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        capture::{Content, Session, StopReason, window::Window},
+        handlers::viewporter::Swapped,
+        scale::Scale,
+        state::PixelStorage,
+    };
+    use wm_core::layout::Rect;
+
+    #[test]
+    fn last_window_capture_releases_the_native_scaled_reader_copy() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let surface = &mut state.surfaces[1];
+        surface.mapped = true;
+        surface.alpha = false;
+        let key = (surface.id, surface.map_generation);
+        let native = (1600, 1000);
+        surface.scaling.current.buffer_scale = 2;
+        surface.scale = Scale::from_120(138);
+        let placement = surface
+            .scaling
+            .current
+            .place(native, surface.scale)
+            .unwrap();
+        let (width, height) = placement.physical;
+        assert_eq!((width, height), (920, 575));
+        (surface.image_w, surface.image_h) = (width, height);
+        surface.scaling.placement = Some(placement);
+        surface.scaling.gpu_pixels = Some(Default::default());
+        let mut pixels = PixelStorage::new((native.0 * native.1 * 4) as usize);
+        for (index, byte) in pixels.iter_mut().enumerate() {
+            *byte = (index ^ (index >> 8)) as u8;
+        }
+        surface.scaling.other = Some(Box::new(Swapped {
+            pixels,
+            width: native.0,
+            height: native.1,
+        }));
+
+        for id in [1, 2] {
+            let mut session = Session::new(id, None, Content::Output { cursor: false });
+            session.window = Some(Box::new(Window::new(key, Rect::new(0, 0, width, height))));
+            state.capture.sessions.push(session);
+        }
+        state.mark_captured();
+        let window = state.capture.sessions[0].window.as_deref_mut().unwrap();
+        let tree = window.members(&state.surfaces, 1);
+        let image = window.prepare(&state.surfaces, &tree, 1, false);
+        let (pixels, _, _) = image.pixels(&state.surfaces[1], window.staging());
+        let original = pixels.to_vec();
+        assert_eq!(original.len(), 2_116_000);
+        state.end_capture(1, StopReason::User);
+        let surface = &state.surfaces[1];
+        assert!(surface.captured);
+        assert!(surface.scaling.gpu_pixels.as_ref().unwrap().get().is_some());
+
+        state.end_capture(2, StopReason::User);
+        let surface = &state.surfaces[1];
+        assert!(!surface.captured);
+        assert!(surface.scaling.gpu_pixels.as_ref().unwrap().get().is_none());
+        assert!(&**surface.physical_pixels() == original.as_slice());
     }
 }
