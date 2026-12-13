@@ -109,30 +109,25 @@ impl Surface {
     pub(super) fn defer_resample(&mut self, gpu: &mut Renderer, placement: Placement) {
         let size = (self.image_w, self.image_h);
         gpu.core.upload_damage(self.id, size, &self.damage);
-        let areas: Vec<_> = self
-            .damage
-            .iter()
-            .map(|rect| {
-                // Linear filtering can change pixels just outside the damaged texels.
-                let footprint = Rect::new(rect.x - 1, rect.y - 1, rect.w + 2, rect.h + 2);
-                placement.physical_damage(footprint)
-            })
-            .collect();
+        self.damage.project(|rect| {
+            // Linear filtering can change pixels just outside the damaged texels.
+            placement.physical_damage(rect.inset_by(-1))
+        });
 
         fill_solid_rows(self);
-        self.scaling.other = Some(Box::new(Swapped {
+        let native = Swapped {
             pixels: std::mem::take(&mut self.pixels),
             width: size.0,
             height: size.1,
-        }));
+        };
+        if let Some(parked) = self.scaling.other.as_deref_mut() {
+            *parked = native;
+        } else {
+            self.scaling.other = Some(Box::new(native));
+        }
         self.scaling.gpu_pixels = Some(Default::default());
         (self.image_w, self.image_h) = placement.physical;
         self.solid_rows.clear();
-        self.damage.clear();
-
-        for area in areas {
-            self.damage.add(area);
-        }
     }
 
     pub(crate) fn native_scaled_image(&self) -> Option<&Swapped> {

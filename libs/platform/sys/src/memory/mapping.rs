@@ -215,7 +215,26 @@ impl Mapping {
     /// The shared file retains its contents for subsequent commits and other readers.
     pub fn discard_resident_pages(&self) {
         self.read.store(false, Relaxed);
+        self.discard_idle_pages();
+    }
 
+    /// Drop local page-table entries while keeping reads recorded since a
+    /// caller's last `take_read`. A concurrent reader can fault pages again
+    /// after the discard and needs to be seen by the next sweep.
+    ///
+    /// ```
+    /// use stilra_sys::memory::{Mapping, anonymous_file, seal_size};
+    /// let file = anonymous_file().unwrap();
+    /// file.set_len(4096).unwrap();
+    /// seal_size(&file).unwrap();
+    /// let map = Mapping::new(&file, 4096).unwrap();
+    /// assert!(!map.take_read());
+    /// let image = map.image(0, 4, 4, 1).unwrap();
+    /// map.discard_idle_pages();
+    /// assert_eq!(image[0], 0);
+    /// assert!(map.take_read());
+    /// ```
+    pub fn discard_idle_pages(&self) {
         // SAFETY: this live mapping owns the page-aligned address and length.
         unsafe { madvise(self.base as *mut c_void, self.len, MADV_DONTNEED) };
     }
