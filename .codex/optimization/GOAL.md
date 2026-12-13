@@ -30,9 +30,9 @@ The lead delegates implementation and measurement. Workers push assigned branche
 3. Inspect reports and rank the three largest measured, actionable opportunities, or explain why fewer qualify. Trace root causes, research alternatives and use focused benchmarks during iteration.
 4. Require at least eight alternating baseline/candidate pairs before accepting a performance claim; increase repetitions when noisy. Follow [measurement](../../docs/performance/performance.md#measurement) and [independent acceptance](../../docs/workflow/verification.md#independent-acceptance).
 5. Preserve raw evidence, revision and environment identity. Distinguish isolated from integrated gains and software rendering from verified physical-GPU results.
-6. Have the lead review accepted changes, use the existing merge queue, rerun required gates and the full release stress benchmark, and verify the published remote SHA. Never force-push.
+6. Have the lead review the integrated candidate and ensure independent acceptance, required gates and the full release stress benchmark pass before publication through the existing merge workflow. Verify the published remote SHA. Never force-push.
 
-A sweep has no required change count. Reject ineffective or regressing changes and record why. Follow the repository's existing [report requirements](../../docs/performance/profiling.md#improvement-report).
+A sweep has no required change count. Reject ineffective or regressing changes. Record measurements and percentages, revisions, environment, accepted/rejected approaches, gates, limitations, time spent and next action in the checkpoint or a linked report.
 
 ## Continue productively
 
