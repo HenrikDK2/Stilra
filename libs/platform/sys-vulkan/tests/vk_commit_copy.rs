@@ -238,6 +238,75 @@ fn replacing_a_covered_copy_keeps_the_newest_pixels_last() {
 }
 
 #[test]
+fn clipped_and_fragmented_staged_uploads_keep_exact_pixels() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    submit(&mut canvas, false);
+
+    let first = Area {
+        x: 2,
+        y: 1,
+        width: 20,
+        height: 12,
+    };
+    let second = Area {
+        x: 6,
+        y: 1,
+        width: 12,
+        height: 9,
+    };
+    let separate = Area {
+        x: 24,
+        y: 3,
+        width: 5,
+        height: 7,
+    };
+    let fragments: Vec<_> = (0..8)
+        .map(|column| Area {
+            x: 2 * column + 1,
+            width: 1,
+            ..full()
+        })
+        .chain((0..4).map(|row| Area {
+            y: 2 * row + 1,
+            height: 1,
+            ..full()
+        }))
+        .collect();
+    let mut expected = base_pixels();
+    let mut actual = vec![0; expected.len()];
+
+    for areas in [
+        vec![first, separate, second],
+        std::iter::once(full()).chain(fragments).collect(),
+        vec![first, separate],
+    ] {
+        for (i, area) in areas.into_iter().enumerate() {
+            let rows = canvas.commit_reserve(ID, area).unwrap();
+            for (j, byte) in rows.iter_mut().enumerate() {
+                *byte = ((j * 7 + i * 19) % 251) as u8;
+            }
+            let stride = area.width as usize * 4;
+            for (row, pixels) in rows.chunks_exact(stride).enumerate() {
+                let offset = ((area.y as usize + row) * WIDTH as usize + area.x as usize) * 4;
+                expected[offset..offset + stride].copy_from_slice(pixels);
+            }
+        }
+
+        canvas.read_texture(ID, &mut actual).unwrap();
+        assert_eq!(actual, expected, "pending commit overlay");
+        let mut uploads = canvas.uploads().unwrap();
+        assert!(uploads.apply_commits(ID).unwrap());
+        drop(uploads.paint().submit().unwrap());
+        canvas.completed().unwrap();
+        canvas.read_texture(ID, &mut actual).unwrap();
+        assert_eq!(actual, expected, "submitted commit pixels");
+    }
+}
+
+#[test]
 fn readback_requires_a_submitted_texture() {
     let Some(mut canvas) = canvas() else {
         eprintln!("skipped: no Vulkan device");

@@ -147,7 +147,9 @@ pub(super) fn upload_commits(
         );
         uploads.gpu_upload_boundary(0);
         // Staged commits are older than the held buffer.
-        uploads.apply_commits(id)?;
+        if uploads.apply_commits(id)? {
+            uploads.order_upload_writes();
+        }
         holds.record(uploads, id)?;
         crate::profile::surfaces::upload_routes(&mut upload, uploads, id);
         uploads.gpu_upload_boundary(id);

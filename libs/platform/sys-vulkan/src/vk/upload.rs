@@ -90,6 +90,15 @@ impl Canvas {
         self.uploads.unflushed.set(true);
     }
 
+    /// Keep a later copy from racing a preceding write to the same texture.
+    pub(super) fn order_upload_writes(&self) {
+        self.memory_barrier(
+            VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_ACCESS_TRANSFER_WRITE_BIT,
+        );
+    }
+
     /// Records a global memory barrier from `src_stage` to every later command.
     fn memory_barrier(&self, src_stage: u32, src_access_mask: u32, dst_access_mask: u32) {
         let barrier = MemoryBarrier {
@@ -146,6 +155,11 @@ pub struct Uploads<'a> {
 }
 
 impl Uploads<'_> {
+    /// Orders a copy after an earlier transfer that may update the same texels.
+    pub fn order_upload_writes(&self) {
+        self.canvas.order_upload_writes();
+    }
+
     /// Uploads a cube for an output calibration pass if its profile changed.
     pub fn color_cube(
         &mut self,

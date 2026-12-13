@@ -5,12 +5,12 @@
 //! into the texture, and `read_texture` rebuilds the pixels for the rare reader that
 //! needs them.
 use super::canvas::{Area, Canvas};
-use super::ffi::*;
 use super::host_pixels::HostPixels;
 use super::staging::Staging;
 use super::texture::VK_IMAGE_LAYOUT_GENERAL;
 
 mod download;
+mod regions;
 pub use download::TextureReadTiming;
 
 use super::commit_pool::{BUFFER_USAGE_TRANSFER_SRC, Pending, bucket};
@@ -187,29 +187,36 @@ impl Uploads<'_> {
             .ok_or_else(|| Error::other("unknown texture"))?;
         let any = !list.is_empty();
 
-        for pending in list {
-            canvas.before_upload();
+        let mut list = list.into_iter();
+        let mut parts = Vec::new();
+        let mut copies = Vec::new();
+        let mut fragmented = false;
+        while let Some(pending) = list.next() {
             let area = pending.area;
-            let copy = BufferImageCopy {
-                image_subresource: ImageSubresourceLayers {
-                    aspect_mask: IMAGE_ASPECT_COLOR,
-                    layer_count: 1,
-                    ..Default::default()
-                },
-                image_offset: Offset3D {
-                    x: area.x,
-                    y: area.y,
-                    z: 0,
-                },
-                image_extent: Extent3D {
-                    width: area.width,
-                    height: area.height,
-                    depth: 1,
-                },
-                ..Default::default()
+            let newer = list.as_slice().iter().map(|pending| pending.area);
+            let region = regions::visible(area, newer, &mut parts);
+            let whole = [regions::copy(area, area)];
+            let regions = match region {
+                regions::Regions::Whole => &whole,
+                regions::Regions::Visible([]) => {
+                    canvas.commits.recycle_for(id, pending.staging);
+                    continue;
+                }
+                regions::Regions::Visible(parts) => {
+                    copies.clear();
+                    copies.extend(parts.iter().map(|&part| regions::copy(area, part)));
+                    copies.as_slice()
+                }
+                regions::Regions::Fragmented => &whole,
             };
 
-            // SAFETY: the rectangle lies in the texture and fits the buffer, which
+            canvas.before_upload();
+            if fragmented {
+                canvas.order_upload_writes();
+            }
+            fragmented |= matches!(region, regions::Regions::Fragmented);
+
+            // SAFETY: disjoint rectangles lie in the texture and fit the buffer, which
             // `inflight` keeps alive until the frame completes.
             unsafe {
                 (canvas.target.graphics.functions.upload)(
@@ -217,8 +224,8 @@ impl Uploads<'_> {
                     pending.staging.buffer,
                     texture.image,
                     VK_IMAGE_LAYOUT_GENERAL,
-                    1,
-                    &copy,
+                    regions.len() as u32,
+                    regions.as_ptr(),
                 )
             };
             canvas.commits.inflight.push((id, pending.staging));
