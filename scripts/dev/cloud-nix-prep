@@ -32,7 +32,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 CA = Path("/root/.ccr/ca-bundle.crt")
-NIX_CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "nix/nix.conf"
+NIX_CONF = (
+    Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "nix/nix.conf"
+)
 MARK = "# stilra cloud-nix-prep"
 CONF = f"""{MARK}
 ssl-cert-file = {CA}
@@ -79,14 +81,19 @@ def add_from_git(owner, repo, rev, name, expected=None):
             ["git", "fetch", "-q", "--depth", "1", url, rev],
             ["git", "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"],
         ):
-            subprocess.run(cmd, cwd=src, check=True, env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"})
+            subprocess.run(
+                cmd, cwd=src, check=True, env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}
+            )
 
         shutil.rmtree(src / ".git")
-        out = run("nix-store", "--add-fixed", "--recursive", "sha256", str(src)).stdout.strip()
+        out = run(
+            "nix-store", "--add-fixed", "--recursive", "sha256", str(src)
+        ).stdout.strip()
 
     if expected and out != expected:
         print(
-            f"warning: {owner}/{repo}@{rev[:12]} gave {out}, expected {expected}", file=sys.stderr
+            f"warning: {owner}/{repo}@{rev[:12]} gave {out}, expected {expected}",
+            file=sys.stderr,
         )
     else:
         print(f"added {owner}/{repo}@{rev[:12]} -> {out}")
@@ -162,7 +169,7 @@ def github_sources(installable):
     shown = json.loads(run("nix", "derivation", "show", *drvs).stdout)
     shown = shown.get("derivations", shown)
 
-    for drv, info in shown.items():
+    for info in shown.values():
         attrs = info.get("structuredAttrs") or info.get("env", {})
 
         if attrs.get("githubBase") != "github.com" or not attrs.get("rev"):
@@ -184,7 +191,9 @@ def github_sources(installable):
         if expected and store_valid(expected):
             continue
 
-        add_from_git(attrs["owner"], attrs["repo"], attrs["rev"], info["name"], expected)
+        add_from_git(
+            attrs["owner"], attrs["repo"], attrs["rev"], info["name"], expected
+        )
 
 
 def main():
@@ -200,7 +209,9 @@ def main():
 
     start = time.monotonic()
     configure_nix()
-    installable = sys.argv[1] if len(sys.argv) > 1 else f"{ROOT}#devShells.x86_64-linux.default"
+    installable = (
+        sys.argv[1] if len(sys.argv) > 1 else f"{ROOT}#devShells.x86_64-linux.default"
+    )
     key = stamp_key(installable)
 
     if STAMP.exists() and STAMP.read_text() == key and store_valid(stamp_probe()):
@@ -217,7 +228,11 @@ def stamp_key(installable):
     """Hash of everything that decides which sources must be in the store."""
     digest = hashlib.sha256(installable.encode())
 
-    for path in [ROOT / "flake.nix", ROOT / "flake.lock", *sorted((ROOT / "nix").rglob("*"))]:
+    for path in [
+        ROOT / "flake.nix",
+        ROOT / "flake.lock",
+        *sorted((ROOT / "nix").rglob("*")),
+    ]:
         if path.is_file():
             digest.update(path.read_bytes())
 
@@ -232,7 +247,9 @@ def stamp_probe():
         locked = node.get("locked", {})
 
         if locked.get("type") == "github":
-            return store_path_for_nar("source", locked["narHash"]) or "/nix/store/missing"
+            return (
+                store_path_for_nar("source", locked["narHash"]) or "/nix/store/missing"
+            )
 
     return "/nix/store/missing"
 

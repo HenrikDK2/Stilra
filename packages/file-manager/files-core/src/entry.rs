@@ -1,9 +1,8 @@
-use std::{cmp::Ordering, collections::BTreeSet, ffi::OsStr, os::unix::ffi::OsStrExt};
-
-use stilra_os::filename::{Filter, natural_cmp};
+use std::{collections::BTreeSet, ffi::OsStr, os::unix::ffi::OsStrExt};
 
 mod selection;
 mod size;
+mod view;
 
 const COMPACT_THRESHOLD: usize = 1024 * 1024;
 const UNKNOWN_SIZE: u64 = u64::MAX;
@@ -293,116 +292,10 @@ impl Entries {
         self.names = names;
         self.dead_bytes = 0;
     }
-
-    pub fn view(&mut self, sort: Sort, hidden: bool, query: &str) {
-        let filter = Filter::new(query);
-        let names = &self.names;
-        let entries = &self.entries;
-
-        if !self.names_indexed {
-            self.by_name.extend(
-                entries.iter().enumerate().filter_map(|(index, entry)| {
-                    (entry.length > 0).then_some(EntryId(index as u32))
-                }),
-            );
-            self.by_name.sort_unstable_by(|left, right| {
-                entries[left.0 as usize]
-                    .name(names)
-                    .cmp(entries[right.0 as usize].name(names))
-            });
-            self.names_indexed = true;
-        }
-
-        if self.sort != Some(sort) {
-            let compare = |left: &EntryId, right: &EntryId| {
-                entries[left.0 as usize].compare(&entries[right.0 as usize], names, sort)
-            };
-            // Byte order already matches many numbered series. Verify natural
-            // order first, preserving the original sort for ties or mismatches.
-            if sort.column == Column::Name
-                && self
-                    .by_name
-                    .is_sorted_by(|left, right| compare(left, right).is_lt())
-            {
-                self.ordered.clone_from(&self.by_name);
-            } else {
-                self.ordered.clear();
-                self.ordered
-                    .extend(entries.iter().enumerate().filter_map(|(index, entry)| {
-                        (entry.length > 0).then_some(EntryId(index as u32))
-                    }));
-                self.ordered.sort_unstable_by(compare);
-            }
-            self.sort = Some(sort);
-        }
-
-        self.visible.clear();
-        self.visible.extend(
-            self.ordered
-                .iter()
-                .copied()
-                .filter(|id| entries[id.0 as usize].matches(names, hidden, &filter)),
-        );
-    }
-
-    pub fn visible(&self) -> &[EntryId] {
-        &self.visible
-    }
-
-    pub fn retain_folders(&mut self) {
-        self.visible
-            .retain(|id| self.entries[id.0 as usize].kind.is_directory());
-    }
-
-    pub fn retain_visible(&mut self, mut retain: impl FnMut(&OsStr, Kind) -> bool) {
-        self.visible.retain(|id| {
-            let entry = &self.entries[id.0 as usize];
-            retain(entry.name(&self.names), entry.kind)
-        });
-    }
 }
 
 impl Entry {
     fn name<'a>(&self, names: &'a [u8]) -> &'a OsStr {
         OsStr::from_bytes(&names[self.start as usize..(self.start + self.length) as usize])
-    }
-
-    fn matches(&self, names: &[u8], hidden: bool, filter: &Filter) -> bool {
-        let name = self.name(names);
-        (hidden || !name.as_bytes().starts_with(b".")) && filter.matches(name)
-    }
-
-    fn compare(&self, other: &Self, names: &[u8], sort: Sort) -> Ordering {
-        if sort.folders_first && self.kind.is_directory() != other.kind.is_directory() {
-            return other.kind.is_directory().cmp(&self.kind.is_directory());
-        }
-
-        if sort.column == Column::Size {
-            let pending = (self.size == UNKNOWN_SIZE).cmp(&(other.size == UNKNOWN_SIZE));
-
-            if pending != Ordering::Equal {
-                return pending;
-            }
-        }
-
-        let name = || natural_cmp(self.name(names), other.name(names));
-
-        let order = match sort.column {
-            Column::Name => Ordering::Equal,
-            Column::Size => self
-                .size
-                .cmp(&other.size)
-                .then_with(name)
-                .then_with(|| self.name(names).cmp(other.name(names))),
-            Column::Modified => self.modified.cmp(&other.modified),
-            Column::Type => self.kind.cmp(&other.kind),
-        }
-        .then_with(name);
-
-        if sort.descending {
-            order.reverse()
-        } else {
-            order
-        }
     }
 }

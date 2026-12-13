@@ -11,7 +11,6 @@ libs/platform/sys-profiling/src/perf/timer.rs
 libs/platform/sys/src/event/signal.rs
 libs/platform/sys/src/process_output.rs
 libs/platform/sys/src/time.rs
-libs/protocol/wlclient/src/data_transfer.rs
 libs/services/desktop/src/appimage_run.rs
 libs/services/login/src/seat.rs
 libs/services/mpris/src/player.rs

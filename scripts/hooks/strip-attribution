@@ -4,7 +4,9 @@
 import re
 import sys
 
-ATTRIBUTION = re.compile(r"(?im)^(?:co-authored-by:.*|.*generated with \[?claude code\]?.*)\n?")
+ATTRIBUTION = re.compile(
+    r"(?im)^(?:co-authored-by:.*|.*generated with \[?claude code\]?.*)\n?"
+)
 
 message = sys.stdin.read()
 sys.stdout.write(ATTRIBUTION.sub("", message).rstrip() + "\n")
