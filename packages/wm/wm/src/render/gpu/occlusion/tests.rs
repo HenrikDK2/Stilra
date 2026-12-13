@@ -1,4 +1,8 @@
-use super::{Visible, pixels};
+use super::super::{
+    effects::{self, Backdrops},
+    scene,
+};
+use super::{Visible, cover, pixels};
 use crate::animation::Visual;
 use wm_core::layout::Rect;
 
@@ -24,7 +28,8 @@ fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
         stretch: true,
     });
     let mut visibility = Visible::default();
-    visibility.compute(&state, &[(0, &state.surfaces[0])], damage);
+    let backdrops = Backdrops::new();
+    visibility.compute(&state, &[(0, &state.surfaces[0])], damage, &backdrops);
     assert_eq!(
         visibility.open.iter().copied().map(pixels).sum::<u64>(),
         1_218_200
@@ -37,18 +42,17 @@ fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
     );
 
     state.surfaces[0].visual.as_mut().unwrap().opacity = 99;
-    visibility.compute(&state, &[(0, &state.surfaces[0])], damage);
+    visibility.compute(&state, &[(0, &state.surfaces[0])], damage, &backdrops);
     assert_eq!(visibility.open, [damage]);
 
     state.surfaces[0].visual.as_mut().unwrap().opacity = 100;
     state.surfaces[0].alpha = true;
-    visibility.compute(&state, &[(0, &state.surfaces[0])], damage);
+    visibility.compute(&state, &[(0, &state.surfaces[0])], damage, &backdrops);
     assert_eq!(visibility.open, [damage]);
 }
 
 #[test]
-fn clipping_opaque_scaled_animation_preserves_vulkan_pixels() {
-    use super::super::{effects::Backdrops, scene};
+fn occlusion_preserves_vulkan_pixels_during_fractional_resize_and_effects() {
     use std::rc::Rc;
     use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
 
@@ -80,9 +84,20 @@ fn clipping_opaque_scaled_animation_preserves_vulkan_pixels() {
         stretch: true,
     });
 
-    for (alpha, opacity) in [(false, 100), (true, 100), (false, 90)] {
+    state.dirty.clear();
+    state.dirty.add(damage);
+    for (alpha, opacity, blur, matte) in [
+        (false, 100, 0, false),
+        (true, 100, 0, false),
+        (false, 90, 0, false),
+        (true, 100, 12, false),
+        (true, 90, 0, true),
+    ] {
+        state.render.effects_enabled = blur != 0 || matte;
         let top = &mut state.surfaces[1];
         top.alpha = alpha;
+        top.effects.blur = blur;
+        top.force_opaque = matte;
         top.visual.as_mut().unwrap().opacity = opacity;
 
         let render = |culled: bool| {
@@ -101,8 +116,14 @@ fn clipping_opaque_scaled_animation_preserves_vulkan_pixels() {
                     .write(surface.id, scene::area(size), &pixels, &[])
                     .unwrap();
             }
+            let (backdrops, _) =
+                effects::prepare(&state, &mut uploads, &mut Default::default()).unwrap();
+            if blur != 0 {
+                let top = &state.surfaces[1];
+                assert_eq!(cover(&state, top, damage, &Backdrops::new()), None);
+                assert!(cover(&state, top, damage, &backdrops).is_some());
+            }
             let mut frame = uploads.paint();
-            let backdrops = Backdrops::new();
             if culled {
                 scene::paint_whole(&state, &mut frame, &backdrops, damage).unwrap();
             } else {
@@ -124,7 +145,7 @@ fn clipping_opaque_scaled_animation_preserves_vulkan_pixels() {
         assert_eq!(
             render(true),
             render(false),
-            "alpha={alpha}, opacity={opacity}"
+            "alpha={alpha}, opacity={opacity}, blur={blur}, matte={matte}"
         );
     }
 }

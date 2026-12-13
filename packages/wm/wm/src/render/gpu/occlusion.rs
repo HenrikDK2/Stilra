@@ -1,6 +1,6 @@
 //! Front-to-back visibility of one damage rectangle: which part of each
 //! surface can still show, and which part nothing opaque covers.
-use super::lazy;
+use super::{effects, lazy};
 use crate::render::{animated::Placement, visibility};
 use crate::state::{State, Surface};
 use std::ops::Range;
@@ -24,7 +24,13 @@ pub(super) struct Visible {
 impl Visible {
     /// Splits `damage` for `stack`, bottom to top: each surface keeps the
     /// damage not covered by an opaque surface above it.
-    pub fn compute(&mut self, state: &State, stack: &[(i8, &Surface)], damage: Rect) {
+    pub fn compute(
+        &mut self,
+        state: &State,
+        stack: &[(i8, &Surface)],
+        damage: Rect,
+        backdrops: &effects::Backdrops,
+    ) {
         self.pieces.clear();
         self.spans.clear();
         self.spans.resize(stack.len(), 0..0);
@@ -38,20 +44,28 @@ impl Visible {
                 break;
             }
 
-            // A static surface draws and occludes only inside its tile.
-            // Animated surfaces can be elsewhere, even without a layout tile.
-            if surface.visual.is_none()
-                && let Some(tile) = surface.rect
-                && tile.clip(damage).is_empty()
-            {
+            // Animated surfaces can draw outside their layout tile, or
+            // without a layout tile when they are leaving the workspace.
+            let Some(tile) = surface.visual.map(|visual| visual.tile).or(surface.rect) else {
+                continue;
+            };
+            if tile.clip(damage).is_empty() {
                 continue;
             }
 
             let start = self.pieces.len();
-            self.pieces.extend_from_slice(&self.open);
+            self.pieces.extend(
+                self.open
+                    .iter()
+                    .map(|piece| piece.clip(tile))
+                    .filter(|piece| !piece.is_empty()),
+            );
+            if start == self.pieces.len() {
+                continue;
+            }
             self.spans[index] = start..self.pieces.len();
 
-            let Some(cover) = cover(state, surface, damage) else {
+            let Some(cover) = cover(state, surface, damage, backdrops) else {
                 continue;
             };
 
@@ -78,42 +92,70 @@ impl Visible {
     }
 }
 
-fn cover(state: &State, surface: &Surface, damage: Rect) -> Option<Rect> {
-    let effects = state.render.effects_enabled;
-    if surface.visual.is_none() {
-        return visibility::occluder(state, surface, damage, effects);
-    }
-
+fn cover(
+    state: &State,
+    surface: &Surface,
+    damage: Rect,
+    backdrops: &effects::Backdrops,
+) -> Option<Rect> {
     // This cover is used only while recording the Vulkan scene. Damage and
     // callback visibility still use the conservative committed geometry.
-    if state.capture.exclude.hides(surface.id)
-        || state.overlay_shows(surface.id)
-        || effects && !surface.full_opacity()
-    {
+    if state.capture.exclude.hides(surface.id) || state.overlay_shows(surface.id) {
         return None;
     }
 
+    let enabled = state.render.effects_enabled;
     let place = Placement::of(surface)?;
+    let clip = place.tile.clip(damage);
+    if clip.is_empty() {
+        return None;
+    }
+
+    // The matte and the prepared blur draw replace their destination, even
+    // when the surface image blends. Use the same clips as scene::draw.
+    if enabled && surface.force_opaque {
+        return opaque_content(&place, place.content, clip);
+    }
     let opaque = surface.solid_pixel.map_or_else(
         || !surface.alpha && !lazy::without_texture(surface),
         |pixel| pixel[3] == 255,
     );
-    if !opaque || place.opacity != 1.0 {
-        return None;
+    // The rounded outline leaves the image untouched and can only add to it.
+    let image = place.image.clip(place.content).clip(place.tile);
+    if opaque
+        && place.opacity == 1.0
+        && (!enabled || surface.full_opacity())
+        && let Some(cover) = opaque_content(&place, image, clip)
+    {
+        return Some(cover);
     }
 
-    // This is the same rectangular scissor as the image draw. The rounded
-    // outline leaves the image untouched and can only add to it.
-    let image = place.image.clip(place.content).clip(place.tile);
+    if effects::filtered(enabled, surface) && backdrops.contains_key(&surface.id) {
+        return effects::pieces(surface, clip).max_by_key(|part| pixels(*part));
+    }
+
+    // Keep using the committed alpha declaration for the static floating
+    // surfaces for which the shared visibility path already trusts it.
+    if surface.visual.is_none()
+        && !enabled
+        && surface.stack_root.is_some()
+        && (surface.solid_pixel.is_some() || !lazy::without_texture(surface))
+    {
+        return visibility::occluder(state, surface, clip, enabled);
+    }
+    None
+}
+
+fn opaque_content(place: &Placement, content: Rect, clip: Rect) -> Option<Rect> {
     let cover = if place.border.is_some_and(|color| color[3] == 1.0)
         && !place.outline.rounded()
-        && image == place.tile.inset_by(place.outline.width())
+        && content == place.tile.inset_by(place.outline.width())
     {
         place.tile
     } else {
-        image
+        content
     };
-    let part = cover.clip(damage);
+    let part = cover.clip(clip);
     (!part.is_empty()).then_some(part)
 }
 

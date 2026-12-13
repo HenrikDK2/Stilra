@@ -3,21 +3,6 @@ use super::{Damage, Surface};
 use crate::state::State;
 use wm_core::layout::Rect;
 
-/// Id of the highest surface in bottom-to-top `ordered` that supplies every
-/// pixel of `area`, so composition can skip the background and all lower content.
-/// `cached_blur` lets a surface whose blur cache fills `area` count as cover.
-pub(crate) fn top_cover<'a>(
-    state: &State,
-    mut ordered: impl DoubleEndedIterator<Item = &'a Surface>,
-    area: Rect,
-    effects: bool,
-    cached_blur: bool,
-) -> Option<u32> {
-    ordered
-        .rfind(|surface| covers(state, surface, area, effects, cached_blur))
-        .map(|surface| surface.id)
-}
-
 /// Part of `area` that `surface` fully supplies with opaque pixels, if any:
 /// everything lower can be skipped there.
 pub(crate) fn occluder(
@@ -31,10 +16,10 @@ pub(crate) fn occluder(
     [tile, image_rect(surface)]
         .into_iter()
         .map(|candidate| candidate.clip(area))
-        .find(|part| part.w > 0 && part.h > 0 && covers(state, surface, *part, effects, false))
+        .find(|part| !part.is_empty() && covers(state, surface, *part, effects))
 }
 
-fn covers(state: &State, surface: &Surface, area: Rect, effects: bool, cached_blur: bool) -> bool {
+fn covers(state: &State, surface: &Surface, area: Rect, effects: bool) -> bool {
     // Pixels under content hidden from captures must be composed.
     if state.capture.exclude.hides(surface.id) || state.overlay_shows(surface.id) {
         return false;
@@ -60,11 +45,7 @@ fn covers(state: &State, surface: &Surface, area: Rect, effects: bool, cached_bl
     }
 
     let opaque = !surface.alpha && (!effects || surface.full_opacity());
-    let cached = cached_blur
-        && (surface.effects.blur != 0 || surface.effects.frost != 0)
-        && surface.blur_covers(area);
-
-    (opaque || cached)
+    opaque
         && surface.rect.is_some_and(|tile| {
             let image = image_rect(surface);
             image.clip(area) == area

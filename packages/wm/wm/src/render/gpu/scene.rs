@@ -1,8 +1,8 @@
 mod draw;
 use super::effects::{self, Backdrops};
 use super::ghost;
+use crate::render::animated::Placement;
 use crate::render::tile_preview::paint_zone;
-use crate::render::{animated::Placement, visibility};
 use crate::state::{State, Surface};
 pub(super) use draw::draw;
 use std::io::Result;
@@ -112,24 +112,15 @@ fn paint_rects(
         }
 
         dirty_px += pixels(damage);
-        visibility.compute(state, &stack, damage);
+        visibility.compute(state, &stack, damage, backdrops);
         if report {
             record_cover(state, damage, &visibility.open);
         }
 
         // A stack can fully cover the damage even when no individual surface
         // does. Below that point the preview and ghosts cannot show.
-        let first = visibility.first.map(|index| stack[index].1.id).or_else(|| {
-            visibility::top_cover(
-                state,
-                stack.iter().map(|(_, surface)| *surface),
-                damage,
-                state.render.effects_enabled,
-                false,
-            )
-        });
-        let mut covered = first.is_some();
-        let mut next = 0;
+        let mut covered = visibility.first.is_some();
+        let mut next = visibility.first.unwrap_or(0);
 
         for &piece in &visibility.open {
             painted += pixels(piece);
@@ -156,17 +147,15 @@ fn paint_rects(
                 let index = next;
                 next += 1;
 
-                if covered {
-                    covered = first != Some(surface.id);
-
-                    if covered {
-                        continue;
-                    }
+                covered = false;
+                let pieces = visibility.of(index);
+                if pieces.is_empty() {
+                    continue;
                 }
 
                 let _paint_time = state.frame_log.time_surface(surface.id);
 
-                for &piece in visibility.of(index) {
+                for &piece in pieces {
                     painted += surface.rect.map_or(0, |tile| pixels(tile.clip(piece)));
                     draw(state, frame, surface, piece, backdrops, true)?;
                 }

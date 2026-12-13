@@ -47,11 +47,6 @@ impl Surface {
         self.blur.pieces_at(self.buffer_rect(), area)
     }
 
-    /// Whether one blurred piece supplies every pixel of `area`.
-    pub fn blur_covers(&self, area: Rect) -> bool {
-        self.blur.covers_at(self.buffer_rect(), area)
-    }
-
     /// What this surface contributes to the backdrops above it.
     pub fn effect_geometry(&self, mode: GeometryMode) -> Option<Geometry> {
         // Vulkan samples animated placements. Software backdrop sampling uses
