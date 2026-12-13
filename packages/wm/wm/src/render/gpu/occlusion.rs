@@ -69,6 +69,12 @@ impl Visible {
                 continue;
             };
 
+            if cover == damage {
+                self.open.clear();
+                self.first = Some(index);
+                break;
+            }
+
             self.scratch.clear();
 
             for piece in &self.open {
