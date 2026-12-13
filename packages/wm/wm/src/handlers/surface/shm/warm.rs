@@ -15,6 +15,8 @@ pub(crate) const TOKEN: u64 = 20;
 const _: () = assert!(TOKEN == crate::capture::IDLE_PAGES + 1);
 /// A pool is released between one and two periods after its last read.
 const PERIOD_NS: u64 = 2_000_000_000;
+/// Keep a small allocation for ordinary pool turnover.
+const TRACKED_RESERVE: usize = 32;
 
 #[derive(Default)]
 pub(crate) struct WarmPools {
@@ -26,6 +28,16 @@ pub(crate) struct WarmPools {
 
 impl WarmPools {
     pub(super) fn track(&mut self, map: &Arc<Mapping>) {
+        // A pool that was never read does not arm the timer. Remove dead
+        // mappings before growing the list even in those workloads.
+        if self.pools.len() == self.pools.capacity() {
+            self.pools.retain(|(pool, _)| pool.strong_count() != 0);
+            // Leave headroom when most entries are live so a small amount of
+            // churn after a large load cannot rescan the list on every pool.
+            if self.pools.len() > self.pools.capacity() / 2 || self.pools.capacity() == 0 {
+                self.pools.reserve(self.pools.len().max(TRACKED_RESERVE));
+            }
+        }
         self.pools.push((Arc::downgrade(map), false));
     }
 
@@ -42,12 +54,17 @@ impl WarmPools {
             if map.take_read() {
                 *resident = true;
             } else if std::mem::take(resident) {
-                map.discard_resident_pages();
+                map.discard_idle_pages();
             }
 
             warm |= *resident;
             true
         });
+
+        if self.pools.capacity() > self.pools.len().max(TRACKED_RESERVE) * 4 {
+            self.pools
+                .shrink_to((self.pools.len() * 2).max(TRACKED_RESERVE));
+        }
 
         warm
     }
@@ -171,5 +188,41 @@ mod tests {
         drop(map);
         warm.sweep();
         assert!(warm.pools.is_empty(), "dead pools leave the list");
+    }
+
+    #[test]
+    fn unread_pool_churn_reuses_tracking_space_without_a_timer() {
+        let file = anonymous_file().unwrap();
+        file.set_len(4096).unwrap();
+        let mut warm = WarmPools::default();
+        let survivor = Arc::new(Mapping::new(&file, 4096).unwrap());
+        warm.track(&survivor);
+
+        for _ in 0..1024 {
+            let map = Arc::new(Mapping::new(&file, 4096).unwrap());
+            warm.track(&map);
+        }
+
+        assert_eq!(Arc::weak_count(&survivor), 1);
+        assert!(warm.pools.len() <= TRACKED_RESERVE);
+    }
+
+    #[test]
+    fn sweep_releases_tracking_capacity_after_a_burst() {
+        let file = anonymous_file().unwrap();
+        file.set_len(4096).unwrap();
+        let mut warm = WarmPools::default();
+        let pools: Vec<_> = (0..256)
+            .map(|_| Arc::new(Mapping::new(&file, 4096).unwrap()))
+            .collect();
+        for pool in &pools {
+            warm.track(pool);
+        }
+        assert_eq!(warm.pools.len(), pools.len());
+        drop(pools);
+
+        assert!(!warm.sweep());
+        assert!(warm.pools.is_empty());
+        assert!(warm.pools.capacity() <= TRACKED_RESERVE);
     }
 }
