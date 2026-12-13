@@ -67,7 +67,11 @@ impl Operations {
         let card = card.unwrap_or_else(|| sheet(layout));
 
         match self.visible_dialog() {
-            Some(Dialog::Delete(_, _, confirm) | Dialog::Elevate { confirm, .. }) => confirm
+            Some(
+                Dialog::Launcher(_, confirm)
+                | Dialog::Delete(_, _, confirm)
+                | Dialog::Elevate { confirm, .. },
+            ) => confirm
                 .hit(x, y, confirm.footer(card))
                 .and_then(|choice| confirm.choose(choice))
                 .map(Target::Confirm),

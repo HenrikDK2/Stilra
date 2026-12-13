@@ -148,10 +148,7 @@ impl App {
         let (_, _, intent) = self.ops.archive.probe.take().expect("matching probe");
 
         match (intent, action) {
-            (ArchiveIntent::Open, FileAction::Run) => self.run_file(&path),
-            (ArchiveIntent::Open, FileAction::Extract(_) | FileAction::OpenWith) => {
-                self.open_with_default(path, action)
-            }
+            (ArchiveIntent::Open, action) => self.open_with_default(path, action),
             (ArchiveIntent::Folder, FileAction::ArchiveOnly(Some(stamp))) => {
                 self.begin_extract(path, ExtractAction::ChooseFolder(stamp));
             }

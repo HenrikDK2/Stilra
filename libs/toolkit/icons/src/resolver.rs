@@ -32,6 +32,22 @@ impl IconLookup {
         self.finish(load)
     }
 
+    /// Find a theme file for a caller with its own bounded decoder.
+    /// Untrusted names may only identify a single component.
+    pub fn theme_path(&mut self, name: &str, side: u32) -> Option<PathBuf> {
+        if !theme::is_plain_name(name) {
+            return None;
+        }
+        let mut search = Search::new(strip_extension(name), side, 1);
+        loop {
+            match search.step(&mut self.0.chain, &self.0.pixmaps, &mut 128) {
+                Step::Found(path) => return Some(path),
+                Step::Missing => return None,
+                Step::Pending => (),
+            }
+        }
+    }
+
     pub fn named(&mut self, name: &str, size: u32, scale: u32) -> Option<Raster> {
         self.finish(Load {
             names: vec![name.to_owned()],

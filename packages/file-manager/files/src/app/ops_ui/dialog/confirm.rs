@@ -47,7 +47,9 @@ impl Dialog {
 
     pub(super) fn confirm_mut(&mut self) -> Option<&mut ConfirmDialog> {
         match self {
-            Self::Delete(_, _, confirm) | Self::Elevate { confirm, .. } => Some(confirm),
+            Self::Launcher(_, confirm)
+            | Self::Delete(_, _, confirm)
+            | Self::Elevate { confirm, .. } => Some(confirm),
             _ => None,
         }
     }
@@ -55,6 +57,17 @@ impl Dialog {
     /// Confirmation widget with its title, body and accept label.
     pub(super) fn confirmation(&self) -> Option<Confirmation<'_>> {
         match self {
+            Self::Launcher(entry, confirm) => Some((
+                confirm,
+                "Run this launcher?",
+                format!(
+                    "Only run files you trust. {}.desktop will start {}.",
+                    entry.id,
+                    entry.argv[0].to_string_lossy()
+                )
+                .into(),
+                "Run",
+            )),
             Self::Delete(kind, paths, confirm) => {
                 let (title, body, button) = delete_content(*kind, paths.len());
                 Some((confirm, title, body, button))
@@ -88,6 +101,16 @@ impl Dialog {
 }
 
 impl App {
+    pub(in crate::app) fn open_launcher(&mut self, entry: Box<files_ops::launcher::Launcher>) {
+        if entry.trusted {
+            self.launch_application(&entry.id, entry.terminal, entry.argv, entry.directory);
+        } else if self.ops.confirmation.is_none() {
+            self.ops.confirmation = Some(Dialog::Launcher(entry, ConfirmDialog::new()));
+            self.ops.sheet = true;
+            self.operation_damage();
+        }
+    }
+
     pub(in crate::app) fn resume_operation(&mut self, answer: Answer, all: Option<bool>) {
         if answer == Answer::Elevate
             && let Some(Dialog::Error { all: batch, .. }) = &self.ops.dialog

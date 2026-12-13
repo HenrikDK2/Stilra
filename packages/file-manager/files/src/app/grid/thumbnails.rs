@@ -234,10 +234,11 @@ impl App {
             (view.ahead.clone(), Priority::Prefetch),
         ] {
             for &id in &entries.visible()[range] {
-                let Some(name) = entries
-                    .name(id)
-                    .filter(|_| entries.kind(id) == Some(Kind::File))
-                else {
+                let Some(name) = entries.name(id).filter(|name| {
+                    entries.kind(id) == Some(Kind::File)
+                        || (entries.kind(id) == Some(Kind::Link)
+                            && files_ops::launcher::is_launcher(Path::new(name)))
+                }) else {
                     continue;
                 };
                 let video = !preview_name(name) && files_ops::thumb::video_mime(name).is_some();
@@ -330,7 +331,10 @@ impl App {
 fn preview_name(name: &OsStr) -> bool {
     let path = Path::new(name);
 
-    if stilra_desktop::is_app_image(path) || files_ops::thumb::is_pe_name(path) {
+    if files_ops::launcher::is_launcher(path)
+        || stilra_desktop::is_app_image(path)
+        || files_ops::thumb::is_pe_name(path)
+    {
         return true;
     }
 

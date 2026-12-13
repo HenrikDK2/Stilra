@@ -93,6 +93,7 @@ struct Policy {
 #[derive(Default)]
 pub(crate) struct Loader {
     policy: Option<Policy>,
+    icons: Option<stilra_icons::IconLookup>,
     disk: Option<Option<DiskCache>>,
 }
 
@@ -108,13 +109,20 @@ impl Loader {
             return Result::Excluded;
         }
 
-        let tile = read(
-            &request.path,
-            request.size,
-            request.limits,
-            self.disk(),
-            || request.cancelled(),
-        )
+        // A theme or icon can change independently of its launcher. Cache
+        // only in the listing, never under the desktop file's disk key.
+        let tile = if crate::launcher::is_launcher(&request.path) {
+            crate::launcher::icon(&mut self.icons, &request.path, request.size, request.limits)
+                .map(|tile| (tile, false))
+        } else {
+            read(
+                &request.path,
+                request.size,
+                request.limits,
+                self.disk(),
+                || request.cancelled(),
+            )
+        }
         .map(|(tile, hit)| Ready {
             tile,
             hit,

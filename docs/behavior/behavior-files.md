@@ -79,6 +79,7 @@ files {
 ## Application launching and menus
 - Open with MIME default → parent defaults (most specific first) → supported extraction or image viewer. Common documents/media: try first available exact association (added before advertised) with one standalone file/URI argument. Otherwise chooser. Never infer execution of scripts/programs or save inferred choice. Open With: exact MIME first, set default.
 - Archive menu: Extract (`extract-here`) retains source. Extract and Trash Archive (`extract-trash`): same placement, Trash unchanged source only after complete extraction without skips/errors/cancellation. Undo restores both in one step. Shift+Enter (`extract-to`) chooses folder.
+- Double-click or press Enter on a .desktop application to launch its Exec with no documents. Honor TryExec, Terminal and absolute Path. Launch installed entries in XDG applications directories and executable copies directly. Ask before running other copies. Hidden, invalid and unavailable entries follow the document path.
 - Launch executable/AppImage in its folder; grant owner execute bit to non-executable AppImages. Activation token if available; survive Files exit; report errors.
 - Shared menus: delayed submenu hover, pointer-aim tolerance, keyboard, Escape/Left dismissal. Pointer-opened menus start unselected.
 
@@ -94,6 +95,7 @@ files {
 - No usable decoder: type icon, one warning/cause, no respawn.
 
 ## File icons
+- .desktop applications use their own Icon name from the session theme (Papirus by default), falling back to the desktop ID then the file type. Installed entries may also specify absolute icon paths. Listing previews follow thumbnail scope and stay in memory. Previewing never runs the application.
 - Regular-file MIME icon in list/grid/picker/drag/Properties. Infer by name (shared globs2 + known names, e.g. LICENSE/README as text), loader worker only, never contents/paint. Directory/link/special icons generic.
 - Theme names: `type-subtype` → type's `<generic-icon>` → `<top>-x-generic` → fallback built-in archive/video/audio/image/text/executable glyphs. Lazy art loading, bounded cache, repaint tiles on arrival. `stilra_desktop::file_category(name)` returns category from name alone.
 - Archive names follow extractor suffixes (`.tar.gz`, `.zip`, …, any case); bare suffix `.zip` is not an archive.

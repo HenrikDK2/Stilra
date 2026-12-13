@@ -28,7 +28,7 @@ pub struct Properties {
     pub preview: Option<Artwork>,
 }
 
-/// General-tab raster with either a fitted photo or the listing's AppImage artwork.
+/// General-tab raster with either a fitted photo or the listing's program artwork.
 /// ```text
 /// let preview = files_ops::properties::Artwork::Photo(stilra_image::Image {
 ///     width: 1, height: 1, pixels: vec![0xff000000],
@@ -37,14 +37,14 @@ pub struct Properties {
 /// ```
 pub enum Artwork {
     Photo(stilra_image::Image),
-    AppImage(thumb::Tile),
+    Program(thumb::Tile),
 }
 
 impl Artwork {
     pub fn raster(&self) -> ((usize, usize), &[u32]) {
         match self {
             Self::Photo(image) => ((image.width, image.height), &image.pixels),
-            Self::AppImage(tile) => (tile.size, &tile.pixels),
+            Self::Program(tile) => (tile.size, &tile.pixels),
         }
     }
 }
@@ -177,9 +177,12 @@ impl Properties {
         let (details, preview) = regular.zip(choices.as_ref()).map_or_else(
             || (Vec::new(), None),
             |(path, choices)| {
-                if stilra_desktop::is_app_image(path) {
+                if crate::launcher::is_launcher(path) && !stop.load(Ordering::Relaxed) {
+                    let preview = crate::launcher::icon(&mut None, path, (144, 144), limits);
+                    (Vec::new(), preview.map(Artwork::Program))
+                } else if stilra_desktop::is_app_image(path) {
                     let preview = thumb::app_image(path, limits, || stop.load(Ordering::Relaxed));
-                    (Vec::new(), preview.map(Artwork::AppImage))
+                    (Vec::new(), preview.map(Artwork::Program))
                 } else {
                     let (details, preview) = details::read(path, &choices.mime, stop);
                     (details, preview.map(Artwork::Photo))

@@ -30,6 +30,7 @@ pub(super) enum Dialog {
     LargeExtract {
         focus: usize,
     },
+    Launcher(Box<files_ops::launcher::Launcher>, ConfirmDialog),
     Delete(Kind, Vec<PathBuf>, ConfirmDialog),
     Conflict {
         details: Box<Details>,
@@ -141,7 +142,7 @@ impl Dialog {
             Self::Conflict { focus, .. }
             | Self::Error { focus, .. }
             | Self::LargeExtract { focus } => Some(self.choices()[*focus].0),
-            Self::Delete(..) | Self::Elevate { .. } => None,
+            Self::Launcher(..) | Self::Delete(..) | Self::Elevate { .. } => None,
         }
     }
 }
@@ -180,7 +181,7 @@ impl App {
 
         if let Some(confirm) = self.ops.confirmation.as_mut().and_then(Dialog::confirm_mut) {
             if let Some(decision) = confirm.key(event.key) {
-                self.delete_decision(decision);
+                self.confirmation_decision(decision);
             }
         } else if event.sym == bindings::ESC {
             self.hide_operation_sheet();
@@ -260,9 +261,13 @@ impl App {
             .unwrap_or_else(|| sheet(self.layout));
 
         match self.ops.confirmation.as_mut().or(self.ops.dialog.as_mut()) {
-            Some(Dialog::Delete(_, _, confirm) | Dialog::Elevate { confirm, .. }) => {
+            Some(
+                Dialog::Launcher(_, confirm)
+                | Dialog::Delete(_, _, confirm)
+                | Dialog::Elevate { confirm, .. },
+            ) => {
                 if let Some(decision) = confirm.hit(x, y, confirm.footer(card)) {
-                    self.delete_decision(decision);
+                    self.confirmation_decision(decision);
                 }
             }
             Some(Dialog::Error {
@@ -303,12 +308,15 @@ impl App {
         true
     }
 
-    fn delete_decision(&mut self, decision: Decision) {
+    fn confirmation_decision(&mut self, decision: Decision) {
         let dialog = self.ops.confirmation.take();
         self.ops.sheet = self.ops.paused.is_some();
 
         if decision == Decision::Accept {
             match dialog {
+                Some(Dialog::Launcher(entry, _)) => {
+                    self.launch_application(&entry.id, entry.terminal, entry.argv, entry.directory)
+                }
                 Some(Dialog::Delete(kind, paths, _)) => {
                     self.enqueue(Job::new(kind, paths, None));
                 }

@@ -143,7 +143,9 @@ impl Operations {
                     paint_check(brush, checkbox(card), label, *all, tint(Target::All));
                 }
             }
-            Some(Dialog::Delete(..) | Dialog::Elevate { .. }) => unreachable!(),
+            Some(Dialog::Launcher(..) | Dialog::Delete(..) | Dialog::Elevate { .. }) => {
+                unreachable!()
+            }
             None => self.paint_progress(
                 brush,
                 modal::progress_row(card),

@@ -12,6 +12,14 @@ struct Context<'a> {
 }
 
 impl DesktopEntry {
+    /// Validate Exec and TryExec for direct activation and expand with no documents.
+    pub fn launcher_command(&self) -> Option<Vec<OsString>> {
+        if self.hidden || !self.available_for_file() {
+            return None;
+        }
+        self.native_command(&[])
+    }
+
     /// The selected file must never expand into the program position.
     pub(crate) fn available_for_file(&self) -> bool {
         let Some(exec) = self.exec.as_deref().filter(|line| !line.contains('\0')) else {

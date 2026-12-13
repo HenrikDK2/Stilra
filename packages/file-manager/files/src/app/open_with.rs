@@ -130,10 +130,12 @@ impl App {
     }
 
     pub(super) fn open_with_default(&mut self, path: PathBuf, action: FileAction) {
-        let intent = if let FileAction::Extract(stamp) = action {
-            ApplicationIntent::OpenArchive(stamp)
-        } else {
-            ApplicationIntent::Open
+        let intent = match action {
+            FileAction::Launcher(entry) => return self.open_launcher(entry),
+            FileAction::Run => return self.run_file(&path),
+            FileAction::Extract(stamp) => ApplicationIntent::OpenArchive(stamp),
+            FileAction::OpenWith => ApplicationIntent::Open,
+            FileAction::ArchiveOnly(_) => return,
         };
         self.load_choices(self.navigation.generation, path, intent);
     }
@@ -263,16 +265,31 @@ impl App {
             return;
         };
 
-        if app.terminal {
-            let Some(mut launch) = Launch::from_argv(&self.settings.terminal) else {
+        self.launch_application(&app.id, app.terminal, argv, None);
+    }
+
+    pub(super) fn launch_application(
+        &mut self,
+        id: &str,
+        terminal: bool,
+        argv: Vec<std::ffi::OsString>,
+        directory: Option<PathBuf>,
+    ) {
+        let mut launch = if terminal {
+            let Some(launch) = Launch::from_argv(&self.settings.terminal) else {
                 self.report("No terminal is configured".to_owned());
                 return;
             };
 
-            launch = launch.arg("-e").args(argv);
-            self.launch(launch.app_id(&app.id));
+            launch.arg("-e").args(argv)
         } else if let Some(launch) = Launch::from_argv(&argv) {
-            self.launch(launch.app_id(&app.id));
+            launch
+        } else {
+            return;
+        };
+        if let Some(dir) = directory {
+            launch.command_mut().env("PWD", &dir).current_dir(dir);
         }
+        self.launch(launch.app_id(id));
     }
 }

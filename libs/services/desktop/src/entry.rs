@@ -72,8 +72,35 @@ impl DesktopEntry {
     pub fn parse(id: &str, text: &str, locale: &Locale) -> Option<Self> {
         let tags = locale.candidates();
         let group = ini::parse_group(text, "Desktop Entry", |key| wanted_key(key, &tags))?;
-        let group = &group;
+        Self::from_group(id, &group, locale)
+    }
 
+    /// Parse an explicitly opened application, including its working directory.
+    /// Unlike legacy menu entries, files offered for execution must declare their type.
+    pub fn parse_launcher(
+        path: &Path,
+        text: &str,
+        locale: &Locale,
+    ) -> Option<(Self, Option<PathBuf>)> {
+        let id = path.file_name()?.to_str()?.strip_suffix(".desktop")?;
+        let tags = locale.candidates();
+        let group = ini::parse_group(text, "Desktop Entry", |key| {
+            key == "Path" || wanted_key(key, &tags)
+        })?;
+        if group.get("Type") != Some("Application") {
+            return None;
+        }
+        let mut entry = Self::from_group(id, &group, locale)?;
+        entry.path = path.to_owned();
+        let directory = group
+            .get("Path")
+            .map(ini::unescape)
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_absolute());
+        Some((entry, directory))
+    }
+
+    fn from_group(id: &str, group: &Section, locale: &Locale) -> Option<Self> {
         if group.get("Type").is_some_and(|kind| kind != "Application") {
             return None;
         }

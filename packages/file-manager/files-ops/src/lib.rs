@@ -11,6 +11,7 @@ pub mod fileops;
 pub mod folder_size;
 pub mod gvfs;
 pub mod lanes;
+pub mod launcher;
 pub mod listing;
 pub mod loader;
 pub mod places;
