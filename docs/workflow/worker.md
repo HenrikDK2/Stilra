@@ -2,7 +2,8 @@
 
 ## Rules
 - Report milestones/results to lead. UI: name shared widgets/gaps before work; send early/revised previews showing stacked gaps after wrap/resize, with checks and missing states. Flag render failures immediately.
-- Report side issues briefly to lead; continue original task. Lead assigns investigation/fixes. Escalate blockers/pending decisions; continue unblocked work.
+- Optimization agents focus only on product optimizations. Write side issues directly in [handoff](handoff.md). No side reports or repairs. Keep optimizing.
+- Other workers flag side issues, blockers and decisions to the lead. Continue unblocked work.
 - Keep assigned base/owned paths. Delegated workers contact only lead; no integration/delegation. Get design approval via owner/lead. UI: [design principles](../architecture/design-language.md#principles), `design.core` + required groups.
 - Reproduce, trace callers, reuse native mechanisms/widgets ([coding constraints](../architecture/coding-guidance.md)). Freeze failing-first tests, run assigned [verification](verification.md), report missing gates.
 - Commit only scoped paths (`git commit -- <paths>`), evidence and `roadmap:`. Keep lockfiles; rewrite only own unpushed commits.

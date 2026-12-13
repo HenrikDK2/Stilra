@@ -10,7 +10,8 @@
 - Owner test builds: requested merges, lint, workspace flow tests, release build, affected journeys; report SHA/failures. Owner controls settings/live tests.
 
 ## Dispatch
-- Plan, delegate, review, verify, integrate. Direct edits only for minor agent instructions or a specific personal edit explicitly requested by the owner.
+- Direct edits only for minor agent instructions or explicit owner requests.
+- After every optimization round, check handoff and delegate open fixes to separate agents.
 - Fresh worker per substantial request, including changes to ongoing tasks. Workers with tiny assignments may take additional lead-assigned work; keep both scopes clear.
 - Owner overrides apply per session. Opus/Astra/Pro for compositor, low-level/unsafe, security; Haiku/Luna/Flash-Lite for measurements/inventories; Sonnet/Sol/Flash otherwise. Research: Sonnet/Flash.
 - Astra 6.3 defaults low, higher only for hard work. Others default medium, higher for complex/risky work, lower for simple proven tasks.

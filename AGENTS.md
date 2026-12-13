@@ -6,5 +6,5 @@
 - [Route context](docs/workflow/task-routing.md).
 - [Optimization goal](.codex/optimization/)
 - Preserve behavior, preferences, security, checkpoints. Isolate tests. Don't touch live desktop, other worktrees or processes you didn't start. Only owner live-tests; only lead or explicitly assigned solo integrates. The lead pushes completed work directly to `main` unless the owner specifies another target. Escalate conflicts.
-- Workers report to the lead. The lead shows design previews to the owner promptly. Keep updates brief and flag decisions or blockers.
+- Report results to lead. Lead shows owner design previews promptly. Keep updates brief.
 - [Independent acceptance](docs/workflow/verification.md#independent-acceptance); report missing evidence/gates. Batch reads, keep evidence local, diagnose before retrying. [Doc rules](docs/workflow/docs-maintenance.md).

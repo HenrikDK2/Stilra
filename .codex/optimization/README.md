@@ -8,9 +8,19 @@ python3 .codex/optimization/state.py
 
 This replays [the journal](events.jsonl). No running process, prior chat or local cache is required to recover a published checkpoint. Read the entire current cycle and the [CPU](cpu.md), [GPU](gpu.md) and [latency](latency.md) research before dispatch. Restore workers with fewer than three failures in separate worktrees and target directories. Reconcile any active entries against saved patches and remaining seconds. Resume the same attempt within its original deadline. An expired area must close. A null baseline means measurement is pending.
 
+## Product work only
+
+**Focus only on product performance optimizations.** Each specialist runs the required measurements and correctness checks. When a benchmark, fixture, tool or environment fails, or an unrelated defect surfaces, add or update an unchecked task directly under Active tasks in [handoff](../../docs/workflow/handoff.md) in your own worktree. Include the failing command or observation, revision, impact and acceptance check. Record only enough evidence to reproduce it. Do not send a side-issue report to the lead, implement the repair or wait for a reply. Continue the next unblocked product investigation. Keep handoff changes separate from benchmarked code and checkpoint them before switching revisions.
+
+### Lead review after every round
+
+1. After each specialist's round, including a failed round, inspect the shared handoff and all specialist handoff changes. Also check at interruption and resume. Do not wait for all three agents or the end of the cycle.
+2. Merge duplicate findings by cause, preserve existing tasks and immediately delegate each unassigned repair to a separate agent. Give it an isolated worktree, owned paths, reproducer and acceptance gates. Record assignment and status in the handoff. Preserve ongoing assignments. Serialize overlapping fixes and queue remaining tasks when slots are full.
+3. Independently verify each repair, record evidence and close the entry only when its acceptance checks pass. Rerun affected benchmarks against the latest integrated revision. Keep incomplete evidence out of optimization scores.
+
 ## Continuous staffing
 
-The lead checks all three specialist statuses on each Codex goal continuation, milestone and worker completion. Immediately resume or replace an idle retained agent with the next useful assignment. Each agent keeps a next task ready, reports milestones without ending the assignment and requests more work before exhausting the queue. While another worker measures, perform noninterfering research, protocol design, evidence review or fixture analysis. Keep builds and measurements exclusive. Never manufacture activity, reset an interrupted deadline or count infrastructure failures. Record the current and next assignments on checkpoint. Follow the removal and supervisor rules when failure limits are reached.
+The lead checks all three specialist statuses on each Codex goal continuation, milestone and worker completion. Immediately resume or replace an idle retained agent with the next useful assignment. Each agent keeps a next task ready, reports milestones without ending the assignment and requests more work before exhausting the queue. While another worker measures, research product changes, analyze product traces or review other optimizations. Keep builds and measurements exclusive. Never manufacture activity, reset an interrupted deadline or count infrastructure failures. Record the current and next assignments on checkpoint. Follow the removal and supervisor rules when failure limits are reached.
 
 ## Mandatory stress test for every specialist
 

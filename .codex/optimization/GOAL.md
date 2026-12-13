@@ -2,6 +2,14 @@
 
 Create a persistent goal workflow and **verify that it is saved and resumable across sessions.**
 
+## Scope and handoff
+
+**Optimization agents must focus only on product performance optimizations.** Use benchmarks, stress tests, profiling and research to identify and verify product gains. Leave benchmark repairs, tooling, environment setup and unrelated defects to separate repair agents.
+
+Write these issues directly in [the handoff](../../docs/workflow/handoff.md). Do not report them to the lead or fix them yourself. Continue with the next unblocked optimization.
+
+After each specialist's round, the lead checks the handoff and delegates outstanding fixes to separate agents. Keep the three optimization specialists on product work throughout. Repairs never count as optimization wins or failed rounds.
+
 ## Agent Specializations
 
 Deploy three collaborative optimization agents:
