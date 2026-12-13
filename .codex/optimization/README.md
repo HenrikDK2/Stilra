@@ -8,12 +8,40 @@ python3 .codex/optimization/state.py
 
 This replays [the journal](events.jsonl). No running process, prior chat or local cache is required to recover a published checkpoint. Read the entire current cycle and the [CPU](cpu.md), [GPU](gpu.md) and [latency](latency.md) research before dispatch. Restore workers with fewer than three failures in separate worktrees and target directories. Reconcile any active entries against saved patches and remaining seconds. Resume the same attempt within its original deadline. An expired area must close. A null baseline means measurement is pending.
 
-## Coordination
+## Continuous staffing
 
-One lead writes events, commits supporting evidence and pushes each checkpoint to main. Fetch and reconcile before dispatch and before publishing. Retain the previous journal prefix. Use one exclusive machine for measurements. Serialize all performance work including independent reruns with the following lock shared by every linked worktree. Pause other builds during sampling.
+The lead checks all three specialist statuses on each Codex goal continuation, milestone and worker completion. Immediately resume or replace an idle retained agent with the next useful assignment. Each agent keeps a next task ready, reports milestones without ending the assignment and requests more work before exhausting the queue. While another worker measures, perform noninterfering research, protocol design, evidence review or fixture analysis. Keep builds and measurements exclusive. Never manufacture activity, reset an interrupted deadline or count infrastructure failures. Record the current and next assignments on checkpoint. Follow the removal and supervisor rules when failure limits are reached.
+
+## Mandatory stress test for every specialist
+
+Each specialist runs the full `just bench-stress` in a clean, isolated worktree on the exact product revision. The lead must register all three independent runs before establishing the first baseline. Before selecting a bottleneck or starting a round, the agent needs its own successful run on the current baseline. Both author and independent reviewer need runs on the latest base and candidate before acceptance. Reduced loads, skipped probes, stale results and failed setup cannot qualify.
+
+From the worktree root, run the following command with the assigned role (`cpu`, `gpu` or `latency`) and cycle number. It waits for the shared lock, uses release mode and changes only the output directory. Review the mixed workload, desktop coverage, Firefox focus and profiler reports. Capture failures separately as checkpoints. Keep the product SHA fixed while the lead publishes evidence.
 
 ```sh
-flock -n "$(git rev-parse --path-format=absolute --git-common-dir)/optimization.lock" env STILRA_BENCH_PROFILE=release scripts/dev/dev just bench-idle
+python3 .codex/optimization/stress.py cpu 1
+```
+
+The lead copies the printed evidence directory into the same relative location in the integration checkout, reviews it, then registers each result before committing that folder with the journal. Replace the example path with the actual path.
+
+```sh
+python3 .codex/optimization/state.py "$(cat .codex/optimization/cycle-1/RUN/event.json)"
+```
+
+Keep historical reports at their original paths. Replay checks each digest. Use new worktrees or clean up transferred evidence after verifying the published copy. Only a separate, repeated comparison can establish a gain.
+
+## Cloud setup
+
+Run `.codex/optimization/cloud-nix just bench-idle` for the standard idle suite. The wrapper enters the project dev shell. On x86-64 Linux under /workspace without system Nix it bootstraps a checksum-pinned local Nix store in /workspace/scratch using Bubblewrap. It requires curl, tar, xz, flock, Bubblewrap and access to the pinned dependencies during setup. It exposes CPU topology for slot selection and uses the host Bubblewrap binary for nested namespaces. Nix's nested build sandbox is disabled inside this temporary build environment because this runner denies setting a domain name. Use only trusted project inputs. The project sandbox still isolates tests from the network and live session. The flake supplies fonts, cursor theme and Mesa lavapipe. Keep emulated Vulkan results separate from physical GPU, VRAM and optical timing evidence.
+
+On this cloud runner the wrapper requests positional shared-memory reads for test builds. This requires the private fixture marker and both self-copy calls to report ENOSYS. Label these runs as emulated with positional SHM. Account for extra descriptors and different import costs. Never compare them with runs using native SHM or promote them to hardware evidence.
+
+## Coordination
+
+One lead maintains the journal and supporting evidence. The standing Codex goal works locally. Publish only within the scope of an explicit push request. Fetch and reconcile before dispatch and before publishing. Retain the previous journal prefix. Use one exclusive machine for measurements. Serialize all performance work including independent reruns with the following lock shared by every linked worktree. Pause other builds during sampling.
+
+```sh
+flock -n "$(git rev-parse --path-format=absolute --git-common-dir)/optimization.lock" env STILRA_BENCH_PROFILE=release .codex/optimization/cloud-nix just bench-idle
 ```
 
 Use the same lock for each other workload. Never measure concurrently from another clone. Share findings across roles and reserve overlapping files serially. Before starting, agree on canonical area and technique names, check aliases against all previous attempts and record the detailed plan. Include architectural and local alternatives. Stop work on the area at 1,200 seconds even after interruptions.
@@ -43,6 +71,7 @@ python3 .codex/optimization/state.py '{"cycle":1,"role":"cpu","action":"checkpoi
 
 | Action | Additional fields and effect |
 |---|---|
+| stress | Register the reviewed release evidence from stress.py. |
 | baseline | sha, metrics path. Establish once after full validation. |
 | start | area, technique, base. Reserves the experiment across all agents. |
 | checkpoint | Record progress or blocker. Keeps any running deadline. |

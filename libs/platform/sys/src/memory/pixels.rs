@@ -99,6 +99,8 @@ impl PixelMemory {
 
         Self {
             map: Some(Arc::new(Mapping {
+                #[cfg(feature = "test-switches")]
+                portable: None,
                 base: address as usize,
                 len,
                 sealed: false,

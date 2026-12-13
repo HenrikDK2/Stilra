@@ -43,6 +43,9 @@ pub fn take_pool_read() -> bool {
 /// sealed against shrinking to at least the mapped length cannot SIGBUS, so
 /// [`Mapping::image`] lends its bytes as untrusted pixel data.
 pub struct Mapping {
+    /// Only private benchmark fixtures on hosts without process_vm support retain a file.
+    #[cfg(feature = "test-switches")]
+    pub(super) portable: Option<File>,
     /// Start address of the mapping.
     pub(super) base: usize,
     /// Mapped length in bytes.
@@ -129,6 +132,11 @@ impl Mapping {
     pub fn new(fd: impl AsFd, len: usize) -> io::Result<Self> {
         let mut map = map_shared(fd.as_fd().as_raw_fd(), len, PROT_READ)?;
         map.sealed = size_sealed(fd.as_fd(), len);
+
+        #[cfg(feature = "test-switches")]
+        if super::portable::enabled() && mappable_pool_file(&fd) {
+            map.portable = Some(File::from(fd.as_fd().try_clone_to_owned()?));
+        }
 
         Ok(map)
     }
@@ -265,6 +273,18 @@ impl Mapping {
             (width, rows)
         };
 
+        #[cfg(feature = "test-switches")]
+        if let Some(file) = &self.portable {
+            return (0..rows).all(|row| {
+                let start = row * dst_stride;
+                super::portable::read(
+                    file,
+                    offset + row * src_stride,
+                    &mut dst[start..start + width],
+                )
+            });
+        }
+
         let mut target = [IoVec::default(); ROWS_PER_COPY];
         let mut source = target;
 
@@ -310,6 +330,8 @@ pub(super) fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<M
     }
 
     Ok(Mapping {
+        #[cfg(feature = "test-switches")]
+        portable: None,
         base: ptr as usize,
         len,
         sealed: false,

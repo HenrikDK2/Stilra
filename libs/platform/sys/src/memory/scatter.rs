@@ -28,6 +28,19 @@ unsafe extern "C" {
     ) -> isize;
 }
 
+#[cfg(feature = "test-switches")]
+pub(super) fn missing_process_vm() -> bool {
+    const ENOSYS: i32 = 38;
+    let pid = std::process::id() as i32;
+    [process_vm_writev, process_vm_readv]
+        .into_iter()
+        .all(|probe| {
+            // SAFETY: both vector counts are zero, so neither pointer is accessed.
+            let result = unsafe { probe(pid, std::ptr::null(), 0, std::ptr::null(), 0, 0) };
+            result == -1 && io::Error::last_os_error().raw_os_error() == Some(ENOSYS)
+        })
+}
+
 /// Copy between this process's mappings. Both vector lists must cover
 /// `total` bytes and the destinations must stay exclusively borrowed.
 pub(super) unsafe fn copy_vectors(source: &[IoVec], target: &[IoVec], total: usize) -> bool {
@@ -125,6 +138,11 @@ impl Mapping {
         }
 
         let rows = dst.len() / width;
+        #[cfg(feature = "test-switches")]
+        if self.portable.is_some() {
+            return self.copy_rows(offset, stride, dst, width, width, rows);
+        }
+
         let end = rectangle_span(rows, stride, width).and_then(|span| offset.checked_add(span));
 
         if end.is_none_or(|end| end > self.len) {
@@ -213,6 +231,44 @@ impl Mapping {
         width: usize,
         mut rows: impl Iterator<Item = [&'a mut [u8]; SLICES_PER_ROW]>,
     ) -> bool {
+        #[cfg(feature = "test-switches")]
+        if let Some(file) = &self.portable {
+            self.note_read();
+            return rows.all(|mut row| {
+                if offset.checked_add(width).is_none_or(|end| end > self.len)
+                    || row
+                        .iter()
+                        .map(|s| s.len())
+                        .try_fold(0usize, usize::checked_add)
+                        != Some(width)
+                {
+                    return false;
+                }
+
+                let mut pos = offset;
+                offset = offset.saturating_add(stride);
+                if stride == width && !self.cached_reads_refused() {
+                    let targets = row.each_mut().map(|slice| IoVec {
+                        ptr: slice.as_mut_ptr().cast(),
+                        len: slice.len(),
+                    });
+                    // SAFETY: all three slices are exclusively borrowed, with a checked
+                    // total width. Use the retained file even for cached reads.
+                    if unsafe { self.read_cached(file.as_raw_fd(), &targets, pos, width) } {
+                        return true;
+                    }
+                }
+                for slice in row.into_iter().filter(|s| !s.is_empty()) {
+                    if !super::portable::read(file, pos, slice) {
+                        return false;
+                    }
+                    pos += slice.len();
+                }
+
+                true
+            });
+        }
+
         let mut targets = [IoVec::default(); ROWS_PER_BATCH * SLICES_PER_ROW];
         let mut sources = [IoVec::default(); ROWS_PER_BATCH];
         let packed = stride == width;

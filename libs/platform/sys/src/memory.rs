@@ -261,6 +261,8 @@ mod fade;
 mod guarded;
 mod mapping;
 mod pixels;
+#[cfg(feature = "test-switches")]
+mod portable;
 mod resident;
 mod scatter;
 

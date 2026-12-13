@@ -19,3 +19,10 @@ At `303c0d169a54aacc85c8de7069f05d0af913042a`, the knowledge base held only the 
 ## Resume
 
 Review the latest ledger and academic sources before selecting an area with the lead. Request an exclusive slot. Follow [investigation](../../docs/performance/investigation.md) in release mode for idle, a single foreground focus transition, mixed stress and simultaneous retiles under load. Freeze the workload and input trace. Estimate noise with repeated unchanged pairs. Record mean, P95, P99 and maximum input-to-visible delay and frame intervals, missed refreshes, throughput and resource metrics. Keep headless proxy results separate. Coordinate render-cost attribution with GPU and dispatch costs with CPU. Require independent replay and hardware verification before acceptance.
+
+## Academic evidence
+
+- [Ng et al., UIST 2012](https://doi.org/10.1145/2380116.2380174) varied direct-touch delay on a demonstrator down to about 1 ms. Participants noticed improvements below 10 ms. Measure sub-frame differences even when throughput is unchanged. The study does not establish a desktop acceptance threshold. Keep full-quality rendering throughout.
+- [Cattan et al., 2015](https://doi.org/10.1145/2817721.2817747) estimated delay by asking users to calibrate short-term finger-motion prediction until lag disappeared. This measures a perceptual proxy for continuous motion. For discrete focus switches, use timestamped input and the first matching optical change, with no prediction or interpolated events.
+
+These conclusions use the published abstracts. Neither study measures Stilra.
