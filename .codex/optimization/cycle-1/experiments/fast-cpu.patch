@@ -1,0 +1,143 @@
+diff --git a/packages/wm/wm/src/state/lazy.rs b/packages/wm/wm/src/state/lazy.rs
+index e03a8ae28..8ff4638ab 100644
+--- a/packages/wm/wm/src/state/lazy.rs
++++ b/packages/wm/wm/src/state/lazy.rs
+@@ -66,6 +66,19 @@ fn take_damage(
+     (damage, false)
+ }
+
++impl Surface {
++    /// Unmapped surfaces fail the texture gate. A lazy surface already dropped
++    /// its CPU image, so neither needs a walk through the scaled image.
++    fn release_candidate(&self) -> bool {
++        if self.lazy || !self.mapped {
++            return false;
++        }
++
++        let bytes = self.image_w.max(0) as usize * self.image_h.max(0) as usize * 4;
++        self.native_pixels_held() || (bytes > 0 && self.pixels.len() == bytes)
++    }
++}
++
+ impl State {
+     /// Whether this commit of `buffer` can bypass `Surface::pixels`.
+     pub(super) fn lazy_commit_ok(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
+@@ -169,10 +182,7 @@ impl State {
+     pub(crate) fn release_uploaded_pixels(&mut self, gpu: &crate::gpu::Renderer) {
+         for index in 0..self.surfaces.len() {
+             let surface = &self.surfaces[index];
+-            let bytes = surface.image_w.max(0) as usize * surface.image_h.max(0) as usize * 4;
+-            let held = surface.native_pixels_held() || (bytes > 0 && surface.pixels.len() == bytes);
+-
+-            if !surface.lazy && held && self.texture_only_ok(surface, gpu) {
++            if surface.release_candidate() && self.texture_only_ok(surface, gpu) {
+                 let surface = &mut self.surfaces[index];
+                 surface.pixels = PixelStorage::default();
+                 surface.solid_rows.iter_mut().for_each(|row| *row = None);
+diff --git a/packages/wm/wm/src/state/lazy/tests.rs b/packages/wm/wm/src/state/lazy/tests.rs
+index 3f5aa92b3..ea2b38df9 100644
+--- a/packages/wm/wm/src/state/lazy/tests.rs
++++ b/packages/wm/wm/src/state/lazy/tests.rs
+@@ -51,3 +51,102 @@ fn clipped_import_drops_outside_damage_and_rejects_rows_for_the_full_buffer() {
+     assert_eq!(clipped, [Rect::new(0, 538, 8, 2)]);
+     assert_eq!(take_damage(&damage, source, 0, None).0, [edge, outside]);
+ }
++
++// Previous image check followed by the mapped requirement from texture_gate.
++fn previous_candidate(surface: &Surface) -> bool {
++    let bytes = surface.image_w.max(0) as usize * surface.image_h.max(0) as usize * 4;
++    let held = surface.native_pixels_held() || (bytes > 0 && surface.pixels.len() == bytes);
++    !surface.lazy && held && surface.mapped
++}
++
++fn native_image(surface: &mut Surface, bytes: usize) {
++    surface.scaling.gpu_pixels = Some(Default::default());
++    surface.scaling.other = Some(Box::new(crate::handlers::viewporter::Swapped {
++        width: 3,
++        height: 2,
++        pixels: PixelStorage::new(bytes),
++    }));
++}
++
++#[test]
++fn release_candidates_match_image_and_mapping_requirements() {
++    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
++    let surface = &mut state.surfaces[1];
++    for native in [None, Some(0), Some(20), Some(24)] {
++        if let Some(size) = native {
++            native_image(surface, size);
++        }
++        for (width, height, size) in [(0, 0, 0), (2, 1, 0), (2, 1, 4), (2, 1, 8)] {
++            surface.image_w = width;
++            surface.image_h = height;
++            surface.pixels = PixelStorage::new(size);
++            for (mapped, lazy) in [(false, false), (false, true), (true, false), (true, true)] {
++                surface.mapped = mapped;
++                surface.lazy = lazy;
++                assert_eq!(surface.release_candidate(), previous_candidate(surface));
++            }
++        }
++    }
++}
++
++#[test]
++#[ignore = "manual CPU comparison of the post-upload image check"]
++fn release_candidate_cpu() {
++    use std::hint::black_box;
++    use stilra_sys::scheduling::thread_cpu_ns;
++
++    fn time(surfaces: &[Surface], candidate: impl Fn(&Surface) -> bool) -> u64 {
++        let start = thread_cpu_ns();
++        for _ in 0..50_000 {
++            let count = black_box(surfaces).iter().filter(|s| candidate(s)).count();
++            black_box(count);
++        }
++        thread_cpu_ns() - start
++    }
++
++    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
++    while state.surfaces.len() < 100 {
++        state.new_surface(state.surfaces[1].obj.clone());
++    }
++    for (i, surface) in state.surfaces.iter_mut().enumerate() {
++        let slot = i * 37 % 100;
++        surface.lazy = slot < 51;
++        surface.mapped = surface.lazy || slot >= 94;
++        if surface.mapped {
++            surface.image_w = 2;
++            surface.image_h = 1;
++        }
++        if !(44..97).contains(&slot) {
++            native_image(surface, if surface.lazy { 0 } else { 24 });
++        } else if slot >= 94 {
++            surface.pixels = PixelStorage::new(8);
++        }
++    }
++    for case in ["control", "mixed", "mapped"] {
++        if case == "mapped" {
++            for surface in &mut state.surfaces {
++                surface.lazy = false;
++                surface.mapped = true;
++                surface.image_w = 2;
++                surface.image_h = 1;
++                surface.pixels = PixelStorage::new(8);
++            }
++        }
++        let surfaces = &state.surfaces;
++        let before = || time(surfaces, previous_candidate);
++        let after = || match case {
++            "control" => before(),
++            _ => time(surfaces, Surface::release_candidate),
++        };
++        let _ = (before(), after());
++        for pair in 0..12 {
++            let (old, new) = if pair % 2 == 0 {
++                (before(), after())
++            } else {
++                let new = after();
++                (before(), new)
++            };
++            println!("{case} pair={pair} before_ns={old} after_ns={new}");
++        }
++    }
++}

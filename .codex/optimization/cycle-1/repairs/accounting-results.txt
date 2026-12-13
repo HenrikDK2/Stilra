@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.37s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.03s
+running 5 tests
+test proc::tests::exited_worker_cpu_is_retained_in_phase ... ok
+test proc::tests::field_reads_kib_lines ... ok
+test proc::tests::missing_process_cpu_is_unavailable ... ok
+test proc::tests::own_process_has_counters ... ok
+test proc::tests::reaped_target_cannot_be_replaced_by_a_live_clock ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 160 filtered out; finished in 0.01s

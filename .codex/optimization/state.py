@@ -24,6 +24,7 @@ def fresh(cycle, baseline):
         "baseline": baseline,
         "failures": dict.fromkeys(ROLES, 0),
         "active": {},
+        "pending": {},
         "stress": {},
         "attempted": [],
         "notes": {},
@@ -61,10 +62,6 @@ def apply(s, event):
             "agent or area busy",
         )
         require(s["baseline"] and event["base"] == s["baseline"], "refresh baseline")
-        require(
-            [role, event["base"]] in s["stress"].values(),
-            "agent needs stress evidence on this base",
-        )
         s["attempted"].append(key)
         active[role] = {
             "key": key,
@@ -76,39 +73,52 @@ def apply(s, event):
             not s["baseline"] and event["sha"] and event["metrics"],
             "initial baseline only",
         )
-        require(
-            all([r, event["sha"]] in s["stress"].values() for r in ROLES),
-            "all three agents must stress-test the initial base",
-        )
         s["baseline"] = event["sha"]
-    elif action in ("accept", "reject", "interrupt"):
+    elif action in ("queue", "reject", "interrupt") and "candidate" not in event:
         require(role in active, "no active round")
         run = active[role]
-        if action == "accept":
+        if action == "queue":
             require(event["time"] <= run["deadline"], "area expired")
-            require(
-                event["reviewer"] in ROLES and event["reviewer"] != role,
-                "independent reproduction required",
-            )
-            require(
-                event["base"] == s["baseline"]
-                and event["sha"] != event["base"]
-                and event["sha"]
-                and event["metrics"]
-                and event["gates"],
-                "missing validation",
-            )
-            for participant in (role, event["reviewer"]):
-                for revision in (event["base"], event["sha"]):
-                    require(
-                        [participant, revision] in s["stress"].values(),
-                        "author and reviewer need base and candidate stress evidence",
-                    )
-            s["baseline"] = event["sha"]
-            s["failures"][role] = 0
+            require(run["base"] == s["baseline"], "refresh baseline")
+            require(event["sha"] and event["sha"] != run["base"]
+                    and event["sha"] not in s["pending"], "invalid candidate")
+            require(event["metrics"] and event["gates"], "missing targeted evidence")
+            s["pending"][event["sha"]] = {
+                **run, "role": role, "metrics": event["metrics"], "gates": event["gates"]
+            }
         elif action == "reject":
             s["failures"][role] += 1
         del active[role]
+    elif action in ("reject", "interrupt") and "candidate" in event:
+        item = s["pending"].get(event["candidate"])
+        require(item and item["role"] == role, "unknown candidate")
+        del s["pending"][event["candidate"]]
+        if action == "reject":
+            s["failures"][role] += 1
+    elif action == "accept":
+        base, sha = event["base"], event["sha"]
+        require(base == s["baseline"] and sha and sha != base
+                and event["metrics"] and event["gates"], "missing validation")
+        candidates = event.get("candidates", [sha])
+        require(candidates and len(set(candidates)) == len(candidates), "invalid batch")
+        authors = set()
+        for candidate in candidates:
+            item = s["pending"].get(candidate)
+            require(item and item["base"] == base, "missing or stale candidate")
+            authors.add(item["role"])
+        require(role in authors, "unknown author")
+        reviewers = event["reviewers"]
+        for author in authors:
+            require(reviewers.get(author) in ROLES and reviewers[author] != author,
+                    "independent reproduction required")
+        for revision in (base, sha):
+            require(any(r == revision for _, r in s["stress"].values()),
+                    "full release stress required on shared base and candidate")
+        for candidate in candidates:
+            del s["pending"][candidate]
+        for author in authors:
+            s["failures"][author] = 0
+        s["baseline"] = sha
     else:
         require(action == "checkpoint", "unknown action")
     s["notes"][role] = event["note"]

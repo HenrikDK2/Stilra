@@ -1,0 +1,23 @@
+   Compiling regex-lite v0.1.9
+   Compiling stilra-tool-common v0.1.0 (/workspace/repair-firefox/tools/common)
+   Compiling stilra-bench v0.1.0 (/workspace/repair-firefox/tools/bench)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.11s
+  Executable unittests src/main.rs (.target/debug/build/stilra-bench/78ee641ebf915d8f/out/stilra_bench-78ee641ebf915d8f)
+   Compiling stilra-bench v0.1.0 (/workspace/tools/bench)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.19s
+     Running unittests src/main.rs (.target/debug/build/stilra-bench/78ee641ebf915d8f/out/stilra_bench-78ee641ebf915d8f)
+
+running 11 tests
+test stress::firefox::tests::cold_browser_must_map_before_the_trial_can_begin ... ok
+test stress::firefox::tests::anonymous_tiles_wrong_workspace_or_extra_windows_are_not_the_pair ... ok
+test stress::firefox::tests::incomplete_or_foreign_traces_cannot_confirm_crossings ... ok
+test stress::firefox::tests::fallback_clients_and_spoofed_app_ids_do_not_match_real_owners ... ok
+test stress::firefox::tests::reversals_between_unrelated_windows_do_not_count_as_the_named_pair ... ok
+test stress::firefox::tests::scaled_default_gutter_preserves_the_control_distance_in_both_orders ... ok
+test stress::firefox::tests::machine_share_excludes_children_and_guest_double_counting ... ok
+test stress::firefox::tests::stalled_replay_cannot_leave_an_old_success_report ... ok
+test stress::firefox::tests::same_distance_controls_are_mirrored_for_either_tile_order ... ok
+test stress::firefox::tests::switches_need_matching_dispatch_direction_cause_and_roundtrip ... ok
+test stress::firefox::tests::report_uses_elapsed_time_and_actual_switches_and_does_not_invent_cpu ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 153 filtered out; finished in 0.00s

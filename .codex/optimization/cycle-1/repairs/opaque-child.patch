@@ -1,0 +1,324 @@
+diff --git a/packages/wm/wm/src/render/gpu/scene.rs b/packages/wm/wm/src/render/gpu/scene.rs
+index 3121c1fb8..61f1b8a2f 100644
+--- a/packages/wm/wm/src/render/gpu/scene.rs
++++ b/packages/wm/wm/src/render/gpu/scene.rs
+@@ -1,10 +1,11 @@
+ mod draw;
++mod handle;
+ use super::effects::{self, Backdrops};
+ use super::ghost;
+ use crate::render::tile_preview::paint_zone;
+ use crate::render::{animated::Placement, visibility};
+ use crate::state::{State, Surface};
+-pub(super) use draw::draw;
++pub(super) use draw::{Pass, draw};
+ use std::io::Result;
+ use stilra_sys_vulkan::vk::Paint;
+ use wm_core::layout::Rect;
+@@ -103,6 +104,7 @@ fn paint_rects(
+         );
+     }
+
++    let handles = handle::deferred(state, &stack);
+     let mut visibility = super::occlusion::Visible::default();
+     let (mut painted, mut dirty_px) = (0u64, 0u64);
+
+@@ -163,9 +165,18 @@ fn paint_rects(
+
+                 let _paint_time = state.frame_log.time_surface(surface.id);
+
++                let pass = if handles.iter().any(|mark| mark.owner == index) {
++                    Pass::DeferredHandle
++                } else {
++                    Pass::Normal
++                };
+                 for &piece in visibility.of(index) {
+                     painted += surface.rect.map_or(0, |tile| pixels(tile.clip(piece)));
+-                    draw(state, frame, surface, piece, backdrops, true)?;
++                    draw(state, frame, surface, piece, backdrops, pass)?;
++                }
++                // Opaque children may have culled the entire parent pass.
++                for mark in handles.iter().filter(|mark| mark.after == index) {
++                    mark.paint(frame, damage)?;
+                 }
+             }
+
+@@ -228,7 +239,7 @@ pub(super) fn paint_below(
+         .take_while(|surface| surface.id != target.id);
+
+     for surface in lower {
+-        draw(state, frame, surface, source, backdrops, false)?;
++        draw(state, frame, surface, source, backdrops, Pass::Backdrop)?;
+     }
+
+     Ok(())
+diff --git a/packages/wm/wm/src/render/gpu/scene/draw.rs b/packages/wm/wm/src/render/gpu/scene/draw.rs
+index 9a3fd44a7..d1eb4a47d 100644
+--- a/packages/wm/wm/src/render/gpu/scene/draw.rs
++++ b/packages/wm/wm/src/render/gpu/scene/draw.rs
+@@ -8,14 +8,22 @@ use std::io::{Error, Result};
+ use stilra_sys_vulkan::vk::Paint;
+ use wm_core::layout::Rect;
+
++#[derive(Clone, Copy)]
++pub(in super::super) enum Pass {
++    Backdrop,
++    Normal,
++    DeferredHandle,
++}
++
+ pub(in super::super) fn draw(
+     state: &State,
+     frame: &mut Paint<'_>,
+     surface: &Surface,
+     damage: Rect,
+     backdrops: &Backdrops,
+-    focus: bool,
++    pass: Pass,
+ ) -> Result<()> {
++    let focus = !matches!(pass, Pass::Backdrop);
+     // Animated windows draw at their animated rectangle and opacity.
+     if state.overlay_shows(surface.id) {
+         return Ok(());
+@@ -92,7 +100,7 @@ pub(in super::super) fn draw(
+     }
+
+     // Draw the handle over the client image, without reserving any space.
+-    if focus && color.is_some() && surface.handle_color[3] != 0 {
++    if matches!(pass, Pass::Normal) && color.is_some() && surface.handle_color[3] != 0 {
+         let bar = place.outline.handle_rect().clip(clip);
+
+         if visible(bar) {
+diff --git a/packages/wm/wm/src/render/gpu/underlay.rs b/packages/wm/wm/src/render/gpu/underlay.rs
+index f87037400..4b99d0a2d 100644
+--- a/packages/wm/wm/src/render/gpu/underlay.rs
++++ b/packages/wm/wm/src/render/gpu/underlay.rs
+@@ -5,7 +5,7 @@
+ //! copied over the readback. `State.frame` then already holds the underlay,
+ //! so the capture overlay restores from it (`underlay_source`).
+ use super::effects::{self, Backdrops};
+-use super::scene::{area, background, draw, visible};
++use super::scene::{Pass, area, background, draw, visible};
+ use crate::state::State;
+ use std::io::Result;
+ use stilra_sys_vulkan::vk::Uploads;
+@@ -37,7 +37,7 @@ pub(super) fn patch(
+         let lower = scene.ordered().take_while(|surface| surface.id != piece.id);
+
+         for surface in lower {
+-            draw(state, &mut layer, surface, part, backdrops, true)?;
++            draw(state, &mut layer, surface, part, backdrops, Pass::Normal)?;
+         }
+
+         let image = layer.finish();
+diff --git a/packages/wm/wm/src/testing/client.rs b/packages/wm/wm/src/testing/client.rs
+index 692139049..72e0b6cb5 100644
+--- a/packages/wm/wm/src/testing/client.rs
++++ b/packages/wm/wm/src/testing/client.rs
+@@ -4,6 +4,8 @@
+ //! runs the handlers. Windows are xdg toplevels painted with one opaque shm colour;
+ //! each configure is acked and answered with a buffer of the configured size.
+
++#[cfg(test)]
++mod handle;
+ #[cfg(test)]
+ mod icon;
+ mod seat;
+@@ -51,6 +53,8 @@ pub struct Handlers {
+     #[cfg(test)]
+     icons: Option<icon::Manager>,
+     #[cfg(test)]
++    subs: Option<handle::Subcompositor>,
++    #[cfg(test)]
+     viewporter: Option<viewport::Viewporter>,
+     wm_base: Option<xdg_wm_base::XdgWmBase>,
+     synced: u32,
+@@ -243,6 +247,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Handlers {
+             #[cfg(test)]
+             "xdg_toplevel_icon_manager_v1" => state.icons = Some(registry.bind(name, 1, qh, ())),
+             #[cfg(test)]
++            "wl_subcompositor" => state.subs = Some(registry.bind(name, 1, qh, ())),
++            #[cfg(test)]
+             "wp_viewporter" => state.viewporter = Some(registry.bind(name, 1, qh, ())),
+             "wl_seat" => {
+                 state.clipboard.seat = Some(registry.bind(name, version.min(5), qh, ()));
+@@ -336,18 +342,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, usize> for Handlers {
+     }
+ }
+
+-impl Dispatch<wl_shm::WlShm, ()> for Handlers {
+-    fn event(
+-        _: &mut Self,
+-        _: &wl_shm::WlShm,
+-        _: wl_shm::Event,
+-        _: &(),
+-        _: &Connection,
+-        _: &QueueHandle<Self>,
+-    ) {
+-    }
+-}
+-
++delegate_noop!(Handlers: ignore wl_shm::WlShm);
+ delegate_noop!(Handlers: ignore WlCompositor);
+ delegate_noop!(Handlers: ignore WlSurface);
+ delegate_noop!(Handlers: ignore WlShmPool);
+diff --git a/packages/wm/wm/src/render/gpu/scene/handle.rs b/packages/wm/wm/src/render/gpu/scene/handle.rs
+new file mode 100644
+index 000000000..18b6f7127
+--- /dev/null
++++ b/packages/wm/wm/src/render/gpu/scene/handle.rs
+@@ -0,0 +1,74 @@
++//! A handle belongs above the window's subsurfaces and below unrelated content.
++use super::{Placement, Rect, State, Surface, area, premultiplied, visible};
++use std::io::Result;
++use stilra_sys_vulkan::vk::Paint;
++
++pub(super) struct Deferred {
++    pub owner: usize,
++    pub after: usize,
++    bar: Rect,
++    color: [u8; 4],
++}
++
++impl Deferred {
++    pub fn paint(&self, frame: &mut Paint<'_>, damage: Rect) -> Result<()> {
++        let bar = self.bar.clip(damage);
++        if visible(bar) {
++            frame.fill(area(bar), premultiplied(self.color))?;
++        }
++        Ok(())
++    }
++}
++
++fn descendant<'a>(state: &'a State, owner: &Surface, mut surface: &'a Surface) -> bool {
++    for _ in 0..state.surfaces.len() {
++        let Some(sub) = &surface.sub else {
++            return false;
++        };
++        if sub.parent == owner.obj {
++            return true;
++        }
++        let Some(parent) = state.surfaces.iter().find(|s| s.obj == sub.parent) else {
++            return false;
++        };
++        surface = parent;
++    }
++    false
++}
++
++pub(super) fn deferred(state: &State, stack: &[(i8, &Surface)]) -> Vec<Deferred> {
++    let mut marks = Vec::new();
++    for (owner, &(layer, root)) in stack.iter().enumerate() {
++        if root.handle_color[3] == 0 || !root.border || state.overlay_shows(root.id) {
++            continue;
++        }
++        let Some(place) = Placement::of(root) else {
++            continue;
++        };
++        let bar = place.outline.handle_rect().clip(place.tile);
++        let mut after = owner;
++        for (index, &(stage, surface)) in stack.iter().enumerate().skip(owner + 1) {
++            if stage != layer {
++                break;
++            }
++            let tile = surface.visual.map(|v| v.tile).or(surface.rect);
++            if !tile.is_some_and(|tile| visible(tile.clip(bar))) {
++                continue;
++            }
++            // Stop even for an unrelated translucent window or a popup.
++            if !descendant(state, root, surface) {
++                break;
++            }
++            after = index;
++        }
++        if after != owner {
++            marks.push(Deferred {
++                owner,
++                after,
++                bar,
++                color: root.handle_color,
++            });
++        }
++    }
++    marks
++}
+diff --git a/packages/wm/wm/src/testing/client/handle.rs b/packages/wm/wm/src/testing/client/handle.rs
+new file mode 100644
+index 000000000..a4664562a
+--- /dev/null
++++ b/packages/wm/wm/src/testing/client/handle.rs
+@@ -0,0 +1,74 @@
++//! A browser-style opaque child covers every pixel of its tiled parent.
++use super::{Client, Handlers, WindowId, delegate_noop, solid_buffer};
++use crate::testing::{Control, Fixture, Options};
++use std::time::Duration;
++use wayland_client::protocol::{wl_subcompositor, wl_subsurface};
++
++pub(super) type Subcompositor = wl_subcompositor::WlSubcompositor;
++delegate_noop!(Handlers: ignore Subcompositor);
++delegate_noop!(Handlers: ignore wl_subsurface::WlSubsurface);
++
++fn cover(client: &Client, id: WindowId) {
++    let parent = client.window(id);
++    let size = parent.size.unwrap();
++    let queue = client.queue.handle();
++    let globals = &client.handlers;
++    let child = globals
++        .compositor
++        .as_ref()
++        .unwrap()
++        .create_surface(&queue, ());
++    let _role = globals
++        .subs
++        .as_ref()
++        .unwrap()
++        .get_subsurface(&child, &parent.surface, &queue, ());
++    let buffer = solid_buffer(globals.shm.as_ref().unwrap(), &queue, size, 0xff20_6040).unwrap();
++    child.attach(Some(&buffer), 0, 0);
++    child.damage_buffer(0, 0, size.0, size.1);
++    child.commit();
++    parent.surface.commit();
++}
++
++fn settle(wm: &mut Fixture) {
++    for _ in 0..4 {
++        wm.advance(Duration::from_millis(10));
++    }
++}
++
++#[test]
++fn default_handle_survives_opaque_subsurface_and_fades() {
++    let mut options = Options::default();
++    options
++        .config
++        .push_str("theme {\n outline-active = #fd13b7\n}\n");
++    let mut wm = Fixture::with_options(options);
++    let client = wm.add_client();
++    let right = wm.client(client).create_window("covered", 0x304050);
++    settle(&mut wm);
++    wm.client(client).create_window("left", 0x123456);
++    settle(&mut wm);
++    cover(wm.client(client), right);
++    settle(&mut wm);
++
++    let top = |app| {
++        let [x, y, w, _] = wm.window(app).rect.unwrap();
++        ((x + w / 2) as usize, y as usize)
++    };
++    let (x, y) = top("covered");
++    let (left, row) = top("left");
++    let child = [0x20, 0x60, 0x40];
++    assert_eq!(wm.frame().rgb(x, y), child);
++
++    wm.chord(&[125], 106); // Super+Right
++    settle(&mut wm);
++    assert_eq!(wm.focused(), Some(wm.window("covered").id));
++    let shown = wm.frame();
++    assert_eq!(shown.rgb(x, y), [0xfd, 0x13, 0xb7]);
++    assert_eq!(shown.rgb(x, y + 10), child);
++    assert_eq!(shown.rgb(left, row), [0x12, 0x34, 0x56]);
++
++    wm.advance(Duration::from_secs(3));
++    settle(&mut wm);
++    assert_eq!(wm.frame().rgb(x, y), child);
++}

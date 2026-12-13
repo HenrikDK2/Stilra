@@ -4,11 +4,11 @@ Create a persistent goal workflow and **verify that it is saved and resumable ac
 
 ## Scope and handoff
 
-**Optimization agents must focus only on product performance optimizations.** Use benchmarks, stress tests, profiling and research to identify and verify product gains. Leave benchmark repairs, tooling, environment setup and unrelated defects to separate repair agents.
+**Optimization agents must focus only on product performance optimizations.** Use benchmarks, stress tests, profiling and research to identify and verify product gains. Defer unrelated defects and tooling to the handoff. Escalate only blockers.
 
 Write these issues directly in [the handoff](../../docs/workflow/handoff.md). Do not report them to the lead or fix them yourself. Continue with the next unblocked optimization.
 
-After each specialist's round, the lead checks the handoff and delegates outstanding fixes to separate agents. Keep the three optimization specialists on product work throughout. Repairs never count as optimization wins or failed rounds.
+After each specialist's round, the lead checks the handoff and records unrelated fixes for later. Keep the three optimization specialists on product work throughout. Repairs never count as optimization wins or failed rounds.
 
 ## Agent Specializations
 
@@ -20,15 +20,11 @@ Deploy three collaborative optimization agents:
 
 ## Optimization Workflow
 
-Each agent must independently:
-
-1. Stress-test, benchmark, and profile the project to identify bottlenecks.
-2. Conduct online research into optimization techniques, documentation, academic papers, and competing implementations (e.g., Sway, KWin, Mutter, Hyprland).
-3. Rank opportunities by expected impact, complexity, and likelihood of success.
-4. Select a bottleneck, develop a detailed optimization plan, implement changes, and benchmark against the current baseline.
-5. Spend a maximum of 20 minutes per optimization area. Switch areas earlier when further improvements become negligible.
-6. Explore both architectural improvements and micro-optimizations.
-7. Retain verified improvements and revert unsuccessful experiments.
+1. Share one baseline revision. Use existing evidence and implement immediately in isolated worktrees.
+2. Run focused correctness tests and paired targeted benchmarks using `bench-fast`. Keep builds and measurements exclusive. Spend at most 20 minutes per area including interruptions.
+3. Save and revert unsuccessful patches. Queue promising patches with evidence, then move to the next area. Research only specific unknowns.
+4. Independently reproduce each promising result. Run full release `just bench-stress` on the shared base and accumulated candidate before acceptance. Reuse matching base evidence.
+5. Report only measurable results and blockers. Track verified gains per token when usage is available. Avoid repeated status reports.
 
 ## Benchmarking & Validation
 

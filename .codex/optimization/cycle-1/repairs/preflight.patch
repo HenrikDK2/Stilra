@@ -1,0 +1,714 @@
+diff --git a/.codex/optimization/cloud-nix b/.codex/optimization/cloud-nix
+index 059915638..27af784a2 100755
+--- a/.codex/optimization/cloud-nix
++++ b/.codex/optimization/cloud-nix
+@@ -28,6 +28,7 @@ download-attempts = 2'
+ n=dy9dfyyj5i7v31vm8b467lq00pi1fyw4-nix-2.28.5
+ export PATH=/nix/store/$n/bin:$PATH
+ export STILRA_BENCH_SHM_PREAD=1
++export STILRA_STRESS_DISK_ATLAS=1
+ export WM_BENCH_LOCK_DIR="$d/bench-slots"
+ mkdir -p "$WM_BENCH_LOCK_DIR"
+ box=(bwrap --ro-bind /usr /usr --ro-bind /etc /etc --symlink usr/lib /lib
+diff --git a/packages/wm/wm-bench/src/buffers.rs b/packages/wm/wm-bench/src/buffers.rs
+index eb99d7071..a60a44867 100644
+--- a/packages/wm/wm-bench/src/buffers.rs
++++ b/packages/wm/wm-bench/src/buffers.rs
+@@ -5,7 +5,7 @@ use crate::damage::{
+
+ use crate::slot_buffers::{AttachedFrame, Slot, SlotBuffers};
+ use crate::surface::Surface;
+-use crate::{MAX_DIMENSION, Result, content, udmabuf};
++use crate::{Result, content, udmabuf};
+ use std::{env, fs, os::fd::AsFd, os::unix::fs::FileExt, rc::Rc};
+
+ use stilra_sys::memory::OutputMemory;
+@@ -17,45 +17,8 @@ use wayland_client::{
+
+ use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
+
+-/// Pre-rendered scene taller than the surface; frames scroll through its rows.
+-pub(crate) struct Atlas {
+-    pixels: Vec<u8>,
+-    width: usize,
+-    rows: usize,
+-}
+-
+-impl Atlas {
+-    fn fit(
+-        previous: Option<&Rc<Self>>,
+-        kind: &str,
+-        width: usize,
+-        height: usize,
+-        scroll: usize,
+-    ) -> Result<Rc<Self>> {
+-        let rows = height + scroll;
+-
+-        if let Some(atlas) = previous.filter(|atlas| atlas.width >= width && atlas.rows >= rows) {
+-            return Ok(Rc::clone(atlas));
+-        }
+-
+-        // Grow geometrically so a continuous resize can keep using the same pixels.
+-        let width = previous.map_or(width, |atlas| {
+-            (atlas.width * 2).min(MAX_DIMENSION as usize).max(width)
+-        });
+-        let rows = previous.map_or(rows, |atlas| {
+-            (atlas.rows * 2)
+-                .min(MAX_DIMENSION as usize + scroll)
+-                .max(rows)
+-        });
+-        let mut pixels = Vec::with_capacity(width * rows * 4);
+-        content::draw(&mut pixels, kind, width, rows, content::seed()?, "rgb")?;
+-        Ok(Rc::new(Self {
+-            pixels,
+-            width,
+-            rows,
+-        }))
+-    }
+-}
++mod atlas;
++use atlas::Atlas;
+
+ fn draw_prompt(frame: &mut [u8], stride: usize, height: usize) {
+     // Keep the command prompt in place while the scrollback moves.
+@@ -134,7 +97,15 @@ impl Buffers {
+         let kind = content::canonical(&kind);
+         let mut offsets = content::offsets(kind, animate);
+         let scroll = offsets.iter().copied().max().unwrap_or(0);
+-        let atlas = Atlas::fit(previous, kind, width as usize, height as usize, scroll)?;
++        let scratch = atlas::scratch_dir(kind, animate, dmabuf.is_some());
++        let atlas = Atlas::fit(
++            previous,
++            kind,
++            width as usize,
++            height as usize,
++            scroll,
++            scratch,
++        )?;
+         let stride = atlas.width * 4;
+         let damage_mode = DamageMode::from_env()?;
+
+@@ -153,7 +124,7 @@ impl Buffers {
+         let mut initial = if kind == "synthetic-solid" && !shadow {
+             Vec::new()
+         } else {
+-            atlas.pixels[..buffer_bytes as usize].to_vec()
++            atlas.initial(buffer_bytes as usize)?
+         };
+
+         if kind == "terminal" {
+@@ -291,7 +262,7 @@ impl Buffers {
+         let slot_base = slot_index * self.stride * self.size.1 as usize;
+         let source = self.offsets[self.frame % self.offsets.len()] * self.stride;
+         let mut write = |start, end| {
+-            let bytes = &self.atlas.pixels[source + start..source + end];
++            let bytes = &self.atlas.animated_pixels()[source + start..source + end];
+             let target = slot_base + start;
+
+             if let Some(mapped) = &mut self.mapped {
+diff --git a/tools/bench/src/stress.rs b/tools/bench/src/stress.rs
+index bf1e46f70..c1e411c70 100644
+--- a/tools/bench/src/stress.rs
++++ b/tools/bench/src/stress.rs
+@@ -224,7 +224,7 @@ fn mixed(options: &Options) -> Result<Duration> {
+     let cli = Some(bin.join("stilra-profile"));
+     let mut collector = Collector::start(&session, &[], options.perf, cli)?.without_archive();
+     let capture = Instant::now();
+-    let mut missing = 0;
++    let mut missing = 0usize;
+     let workspaces = options.workspaces;
+     let mut phases = Vec::new();
+
+@@ -236,6 +236,13 @@ fn mixed(options: &Options) -> Result<Duration> {
+
+             if workspace != shown {
+                 launcher.wait_for_fillers();
++                // A client still waiting for its initial configure can stay
++                // unmapped until this workspace is revisited during actions.
++                if index > 0
++                    && let Some(panel) = &mut panel
++                {
++                    missing = missing.max(panel.wait_for_windows(index));
++                }
+                 input.key(&format!("Super+{workspace}"), 250)?;
+                 shown = workspace;
+             }
+@@ -247,7 +254,7 @@ fn mixed(options: &Options) -> Result<Duration> {
+
+         launcher.wait_for_fillers();
+         if let Some(panel) = &mut panel {
+-            missing = panel.wait_for_windows(plan.len());
++            missing = missing.max(panel.wait_for_windows(plan.len()));
+             // Start the pair from the left edge, including on centered ultrawide layouts.
+             input.tap("Super+1", 250)?;
+             input.tap("Super+Left", 100)?;
+diff --git a/tools/bench/src/stress/firefox.rs b/tools/bench/src/stress/firefox.rs
+index 96f34e5a7..a7fdc05d4 100644
+--- a/tools/bench/src/stress/firefox.rs
++++ b/tools/bench/src/stress/firefox.rs
+@@ -13,6 +13,9 @@ use crate::stress_spans;
+ use std::fs;
+ use std::thread::sleep;
+
++// Both entry points launch a new browser profile. Allow cold startup before
++// profiling, without extending either overall deadline or any measured phase.
++const MAP_TIMEOUT: Duration = Duration::from_secs(45);
+ const MANAGER: &str = "stilra-task-manager";
+ const MOVES: usize = 32;
+ const INTERVAL: Duration = Duration::from_millis(32);
+@@ -30,7 +33,24 @@ struct Pair {
+     y: i32,
+ }
+
+-fn pair(scene: &Scene) -> Option<Pair> {
++// This fixture overrides only scale and panel. Mirror wm-core's default gap
++// and 120th-pixel rounding without linking product code into the bench tool.
++fn inner_gap(scale: &str) -> Option<i64> {
++    let defaults = include_str!("../../../../packages/wm/wm-core/src/config/default.conf");
++    let block = defaults.split_once("gaps {")?.1.split_once('}')?.0;
++    let gap = block.lines().find_map(|line| {
++        let (key, value) = line.split_once('=')?;
++        (key.trim() == "inner").then(|| value.trim().parse::<i32>().ok())?
++    })?;
++    let units = scale.parse::<f64>().ok()? * 120.;
++    let rounded = units.round();
++    if !(60.0..=480.0).contains(&rounded) || (rounded - units).abs() > 0.01 || gap < 0 {
++        return None;
++    }
++    Some((i64::from(gap) * rounded as i64 + 60) / 120)
++}
++
++fn pair(scene: &Scene, gap: i64) -> Option<Pair> {
+     let role = [
+         "firefox",
+         "firefox-esr",
+@@ -58,14 +78,25 @@ fn pair(scene: &Scene) -> Option<Pair> {
+     let bottom = (y + height).min(v + task_height);
+     // Stay clear of borders, with identical displacement for same-window motion.
+     let inset = 24;
+-    let (a, b) = if left + width == other {
+-        (other - inset, other + inset)
+-    } else if other + task_width == left {
+-        (left + inset, left - inset)
++    if bottom - top < 2 * inset || width < 4 * inset || task_width < 2 * inset || gap < 0 {
++        return None;
++    }
++    // Center on the gutter to preserve the same 48 px step in both trials.
++    let (mid, direction) = if left + width + gap == other {
++        (left + width + gap / 2, 1)
++    } else if other + task_width + gap == left {
++        (other + task_width + gap / 2, -1)
+     } else {
+         return None;
+     };
+-    if bottom - top < 2 * inset || width < 4 * inset || task_width < 2 * inset {
++    let a = mid - direction * inset;
++    let b = mid + direction * inset;
++    let control = 2 * a - b;
++    let browser_range = left..left + width;
++    if !browser_range.contains(&a)
++        || !browser_range.contains(&control)
++        || !(other..other + task_width).contains(&b)
++    {
+         return None;
+     }
+     Some(Pair {
+@@ -74,7 +105,7 @@ fn pair(scene: &Scene) -> Option<Pair> {
+         manager,
+         browser_x: a as i32,
+         manager_x: b as i32,
+-        control_x: (2 * a - b) as i32,
++        control_x: control as i32,
+         y: ((top + bottom) / 2) as i32,
+     })
+ }
+@@ -133,6 +164,7 @@ fn progress(path: &Path, stage: &str) -> Result<()> {
+
+ fn capture(options: &Options, path: &Path, rows: &mut Vec<String>) -> Result<()> {
+     progress(path, "launch and map")?;
++    let gap = inner_gap(&options.scale).ok_or("invalid Firefox trial gap or scale")?;
+     let config = format!("output {{\n scale = {}\n}}\npanel = on\n", options.scale);
+     let mut session = Session::start(
+         &options.bin,
+@@ -151,22 +183,19 @@ fn capture(options: &Options, path: &Path, rows: &mut Vec<String>) -> Result<()>
+     // extent to the physical size too, including on fractional-scale outputs.
+     let mut input = Input::start(&mut session, &options.bin, &options.size, 1.)?;
+     let pids = launch(&mut session, &options.bin)?;
+-    // A cold browser in a software-emulated guest can take longer than the
+-    // normal stress budget. The focused replay still requires a real map.
+-    let timeout = Duration::from_secs(if options.focus_only { 45 } else { 8 });
+     let scene = scene::wait_for(
+         &session,
+         "two adjacent Firefox and Task Manager tiles",
+-        timeout,
+-        |s| pair(s).is_some(),
++        MAP_TIMEOUT,
++        |s| pair(s, gap).is_some(),
+     )?;
+-    let targets = pair(&scene).ok_or("two visible tiled applications required")?;
++    let targets = pair(&scene, gap).ok_or("two visible tiled applications required")?;
+     // Wait out the 180 ms opening retile before aiming at the shared edge.
+     sleep(Duration::from_millis(200));
+     input.motion(targets.browser_x, targets.y)?;
+     // Let the default 1.6 s focus hold + 150 ms fade finish.
+     sleep(Duration::from_millis(1800));
+-    let ready = |s: &Scene| pair(s).as_ref() == Some(&targets) && s.focus == targets.firefox;
++    let ready = |s: &Scene| pair(s, gap).as_ref() == Some(&targets) && s.focus == targets.firefox;
+     scene::wait(&session, "initial Firefox focus", ready)?;
+     rows.push(format!(
+         "{} at scale {}. Offline about:blank. {} surface {}, {} surface {}. \
+diff --git a/tools/bench/src/stress/firefox/tests.rs b/tools/bench/src/stress/firefox/tests.rs
+index f00bf05a8..258dbb7cb 100644
+--- a/tools/bench/src/stress/firefox/tests.rs
++++ b/tools/bench/src/stress/firefox/tests.rs
+@@ -13,7 +13,7 @@ const CROSSINGS: &str = r#"[
+ #[test]
+ fn reversals_between_unrelated_windows_do_not_count_as_the_named_pair() {
+     let events = Json::parse(&CROSSINGS.replace("129", "77")).unwrap();
+-    let result = evidence::observe(&phase(), events.items(), &pair(&scene()).unwrap());
++    let result = evidence::observe(&phase(), events.items(), &pair(&scene(), 0).unwrap());
+     assert!(result.latency_ms.is_empty());
+ }
+
+@@ -47,30 +47,92 @@ fn scene() -> Scene {
+ #[test]
+ fn same_distance_controls_are_mirrored_for_either_tile_order() {
+     let mut scene = scene();
+-    let left = pair(&scene).unwrap();
++    let left = pair(&scene, 0).unwrap();
+     assert_eq!(
+         (left.browser_x, left.manager_x, left.control_x),
+         (476, 524, 428)
+     );
+     scene.windows.get_mut(&110).unwrap().rect[0] = 500;
+     scene.windows.get_mut(&129).unwrap().rect[0] = 0;
+-    let right = pair(&scene).unwrap();
++    let right = pair(&scene, 0).unwrap();
+     assert_eq!(
+         (right.browser_x, right.manager_x, right.control_x),
+         (524, 476, 572)
+     );
+ }
+
++#[test]
++fn cold_browser_must_map_before_the_trial_can_begin() {
++    // At the old eight-second deadline only Task Manager had mapped. A
++    // Firefox first commit or registered window alone must not start timing.
++    let mut manager = scene();
++    manager.visible.remove("firefox");
++    manager.windows.remove(&110);
++    let mut committed = scene();
++    committed.visible.remove("firefox");
++    let snapshots = [(1, manager), (7, committed), (9, scene())];
++    let ready = snapshots
++        .iter()
++        .take_while(|(seconds, _)| Duration::from_secs(*seconds) < MAP_TIMEOUT)
++        .find(|(_, frame)| pair(frame, 0).is_some());
++    assert_eq!(ready.map(|(seconds, _)| *seconds), Some(9));
++}
++
++#[test]
++fn scaled_default_gutter_preserves_the_control_distance_in_both_orders() {
++    // Settled 5120x1440 scene at scale 1.15, with Task Manager on the left.
++    let tile = |x, w| scene::Window {
++        workspace: 1,
++        rect: [x, 14, w, 1412],
++        floating: false,
++        fullscreen: false,
++    };
++    let mut scene = Scene {
++        workspace: 1,
++        focus: 8,
++        windows: [(2, tile(1353, 2496)), (8, tile(3858, 1248))].into(),
++        visible: [("firefox", (8, 3)), (MANAGER, (2, 1278))].into(),
++        ..Scene::default()
++    };
++    let gap = inner_gap("1.15").unwrap();
++    assert_eq!(gap, 9);
++    assert_eq!(inner_gap("1.0"), Some(8));
++    assert_eq!(inner_gap("1.25"), Some(10));
++    assert_eq!(inner_gap("1.3333"), Some(11));
++    assert_eq!(inner_gap("NaN"), None);
++    assert_eq!(inner_gap("1.152"), None);
++
++    let right = pair(&scene, gap).unwrap();
++    assert_eq!(
++        (right.browser_x, right.manager_x, right.control_x, right.y),
++        (3877, 3829, 3925, 720)
++    );
++    assert!(pair(&scene, 0).is_none());
++    assert!(pair(&scene, 8).is_none());
++    assert!(pair(&scene, 10).is_none());
++    scene.windows.insert(8, tile(1353, 2496));
++    scene.windows.insert(2, tile(3858, 1248));
++    let left = pair(&scene, gap).unwrap();
++    assert_eq!(
++        (left.browser_x, left.manager_x, left.control_x, left.y),
++        (3829, 3877, 3781, 720)
++    );
++    for x in [3848, 3849, 3857, 3859] {
++        scene.windows.insert(2, tile(x, 1248));
++        assert!(pair(&scene, gap).is_none());
++    }
++}
++
+ #[test]
+ fn anonymous_tiles_wrong_workspace_or_extra_windows_are_not_the_pair() {
+     let mut state = scene();
+     state.visible.remove("firefox");
+     state.visible.insert("terminal-fixture", (110, 7));
+-    assert!(pair(&state).is_none());
++    assert!(pair(&state, 0).is_none());
+     state.visible.insert("firefox-esr", (110, 7));
+-    assert!(pair(&state).is_some());
++    assert!(pair(&state, 0).is_some());
+     state.visible.insert(MANAGER, (110, 9));
+-    assert!(pair(&state).is_none());
++    assert!(pair(&state, 0).is_none());
+     for corrupt in [
+         |s: &mut Scene| s.windows.get_mut(&110).unwrap().floating = true,
+         |s: &mut Scene| s.windows.get_mut(&129).unwrap().fullscreen = true,
+@@ -83,7 +145,7 @@ fn anonymous_tiles_wrong_workspace_or_extra_windows_are_not_the_pair() {
+     ] {
+         let mut state = scene();
+         corrupt(&mut state);
+-        assert!(pair(&state).is_none());
++        assert!(pair(&state, 0).is_none());
+     }
+ }
+
+@@ -91,7 +153,7 @@ fn anonymous_tiles_wrong_workspace_or_extra_windows_are_not_the_pair() {
+ fn switches_need_matching_dispatch_direction_cause_and_roundtrip() {
+     let inspect = |text: &str| {
+         let events = Json::parse(text).unwrap();
+-        evidence::observe(&phase(), events.items(), &pair(&scene()).unwrap())
++        evidence::observe(&phase(), events.items(), &pair(&scene(), 0).unwrap())
+     };
+     let correct = inspect(CROSSINGS);
+     assert_eq!(correct.latency_ms, [0.15, 0.15]);
+@@ -165,7 +227,7 @@ fn fallback_clients_and_spoofed_app_ids_do_not_match_real_owners() {
+     let valid = |text: &str| {
+         evidence::owners_match(
+             &Json::parse(text).unwrap(),
+-            &pair(&scene()).unwrap(),
++            &pair(&scene(), 0).unwrap(),
+             [235, 236],
+         )
+     };
+@@ -219,7 +281,7 @@ fn report_uses_elapsed_time_and_actual_switches_and_does_not_invent_cpu() {
+             std::slice::from_ref(&trial),
+             &[None],
+             events,
+-            &pair(&scene()).unwrap(),
++            &pair(&scene(), 0).unwrap(),
+         );
+         (valid, rows.join("\n"))
+     };
+diff --git a/tools/bench/src/stress/shell/tests.rs b/tools/bench/src/stress/shell/tests.rs
+index 369a48262..bf7a991d2 100644
+--- a/tools/bench/src/stress/shell/tests.rs
++++ b/tools/bench/src/stress/shell/tests.rs
+@@ -53,3 +53,24 @@ fn grace_rejects_late_previous_child_or_wrong_application() {
+     assert_eq!(panel.rail.windows, 12);
+     assert!(matches!(panel.stream.try_recv(), Ok(Frame::Workspace(3))));
+ }
++
++#[test]
++fn each_workspace_boundary_requires_the_cumulative_panel_count() {
++    let (sender, stream) = std::sync::mpsc::channel();
++    let mut panel = super::Panel {
++        stream,
++        rail: super::Rail::default(),
++    };
++    let shown = |windows| {
++        Frame::Rail(super::Rail {
++            windows,
++            ..Default::default()
++        })
++    };
++    sender.send(shown(20)).unwrap();
++    assert_eq!(panel.wait_for_windows(20), 0);
++    sender.send(shown(39)).unwrap();
++    sender.send(Frame::Mapped(77, Kind::Files)).unwrap();
++    drop(sender);
++    assert_eq!(panel.wait_for_windows(40), 1);
++}
+diff --git a/tools/bench/src/stress_load.rs b/tools/bench/src/stress_load.rs
+index ec54bbeb6..9413f0dbb 100644
+--- a/tools/bench/src/stress_load.rs
++++ b/tools/bench/src/stress_load.rs
+@@ -6,6 +6,7 @@ use crate::client::Pipes;
+ use crate::common::Result;
+ use crate::session::Session;
+ use std::fs;
++use std::io::BufRead;
+ use std::path::{Path, PathBuf};
+ use std::sync::mpsc::{self, Receiver};
+ use std::time::{Duration, Instant};
+@@ -85,6 +86,15 @@ fn populate(home: &Path) -> Result<PathBuf> {
+     Ok(root)
+ }
+
++// Only wl_keyboard.enter confirms keyboard placement. A pointer-enter
++// message on the same stream does not certify that focus was delivered.
++fn keyboard_enter(stream: &mut impl BufRead) -> bool {
++    stream
++        .lines()
++        .map_while(std::result::Result::ok)
++        .any(|line| line == "enter")
++}
++
+ /// Launches clients into the session; each kind's setup happens once.
+ pub struct Launcher {
+     bin: PathBuf,
+@@ -107,13 +117,14 @@ impl Launcher {
+             folder: populate(&session.path)?,
+             firefox: 0,
+             pending: Vec::new(),
+-            budget: Duration::from_secs(10),
++            budget: Duration::from_secs(30),
+             unconfirmed: 0,
+         })
+     }
+
+-    /// Wait before switching workspaces. A cold renderer can take longer to map the
+-    /// first batch than the harness takes to spawn it. All batches share one budget.
++    /// A cold software renderer can spend over 10 s on the first map. Keep
++    /// the workspace active while its clients configure and commit. Share
++    /// one bounded wait within each batch, renewed at the next boundary.
+     pub fn wait_for_fillers(&mut self) {
+         let start = Instant::now();
+         for ready in self.pending.drain(..) {
+@@ -122,7 +133,6 @@ impl Launcher {
+                 self.unconfirmed += 1;
+             }
+         }
+-        self.budget = self.budget.saturating_sub(start.elapsed());
+     }
+
+     pub fn launch(&mut self, session: &mut Session, kind: Kind) -> Result<u32> {
+@@ -180,7 +190,7 @@ impl Launcher {
+             });
+             std::thread::spawn(move || {
+                 if let Some(ready) = ready
+-                    && crate::client::wait_line(&mut out, "enter").is_ok()
++                    && keyboard_enter(&mut out)
+                 {
+                     let _ = ready.send(());
+                 }
+@@ -231,6 +241,12 @@ fn filler(bin: &Path, index: usize) -> (PathBuf, Vec<String>, Vec<(String, Strin
+ mod tests {
+     use super::*;
+
++    #[test]
++    fn only_a_keyboard_enter_can_confirm_placement() {
++        assert!(!keyboard_enter(&mut &b"pointer-enter\nleave\n"[..]));
++        assert!(keyboard_enter(&mut &b"pointer-enter\nenter\n"[..]));
++    }
++
+     #[test]
+     fn one_missing_enter_does_not_hide_out_of_order_confirmations() {
+         let (first, waiting) = mpsc::channel();
+@@ -249,6 +265,17 @@ mod tests {
+         assert_eq!(launcher.unconfirmed, 1);
+         assert!(first.send(()).is_err());
+         assert!(launcher.pending.is_empty());
++
++        let budget = Duration::from_secs(1);
++        launcher.budget = budget;
++        for _ in 0..2 {
++            let (sender, ready) = mpsc::channel();
++            sender.send(()).unwrap();
++            launcher.pending.push(ready);
++            launcher.wait_for_fillers();
++            assert_eq!(launcher.budget, budget);
++            assert_eq!(launcher.unconfirmed, 1);
++        }
+     }
+
+     #[test]
+diff --git a/tools/launch/src/sandbox.rs b/tools/launch/src/sandbox.rs
+index 6eb3c5031..51dcdf384 100644
+--- a/tools/launch/src/sandbox.rs
++++ b/tools/launch/src/sandbox.rs
+@@ -35,6 +35,7 @@ const PASS: &[&str] = &[
+     "STILRA_PROFILE_SAMPLER",
+     "STILRA_SHM_COPY_THREAD",
+     "STILRA_BENCH_SHM_PREAD",
++    "STILRA_STRESS_DISK_ATLAS",
+     "LANG",
+     "JOURNEY_COMPOSITOR",
+     "JOURNEY_FILES_RUNTIME",
+diff --git a/packages/wm/wm-bench/src/buffers/atlas.rs b/packages/wm/wm-bench/src/buffers/atlas.rs
+new file mode 100644
+index 000000000..e89fa0a6c
+--- /dev/null
++++ b/packages/wm/wm-bench/src/buffers/atlas.rs
+@@ -0,0 +1,167 @@
++//! A cloud stress fixture can keep the immutable, unanimated scene on reclaimable disk pages.
++use crate::{MAX_DIMENSION, Result, content};
++use std::{env, fs::File, io, os::unix::fs::FileExt, path::Path, rc::Rc};
++
++pub(super) fn scratch_dir(kind: &str, animate: bool, dmabuf: bool) -> Option<&'static Path> {
++    if animate || dmabuf || kind != "terminal" {
++        return None;
++    }
++
++    let enabled = stilra_sys::fixture_var!("STILRA_STRESS_DISK_ATLAS");
++    stress_filler(enabled.as_deref(), env::args().skip(1))
++        .then_some(Path::new("/workspace/.target"))
++}
++
++fn stress_filler(enabled: Option<&std::ffi::OsStr>, args: impl Iterator<Item = String>) -> bool {
++    enabled.is_some_and(|value| value == "1") && args.eq(["surface", "still", "stress"])
++}
++
++enum Pixels {
++    Resident(Vec<u8>),
++    Scratch(File),
++}
++
++/// Pre-rendered scene taller than the surface; frames scroll through its rows.
++pub(crate) struct Atlas {
++    pixels: Pixels,
++    pub(super) width: usize,
++    rows: usize,
++}
++
++impl Atlas {
++    pub(super) fn fit(
++        previous: Option<&Rc<Self>>,
++        kind: &str,
++        width: usize,
++        height: usize,
++        scroll: usize,
++        scratch: Option<&Path>,
++    ) -> Result<Rc<Self>> {
++        let rows = height + scroll;
++
++        if let Some(atlas) = previous.filter(|atlas| atlas.width >= width && atlas.rows >= rows) {
++            return Ok(Rc::clone(atlas));
++        }
++
++        // Grow geometrically so a continuous resize can keep using the same pixels.
++        let width = previous.map_or(width, |atlas| {
++            (atlas.width * 2).min(MAX_DIMENSION as usize).max(width)
++        });
++        let rows = previous.map_or(rows, |atlas| {
++            (atlas.rows * 2)
++                .min(MAX_DIMENSION as usize + scroll)
++                .max(rows)
++        });
++        let mut pixels = Vec::with_capacity(width * rows * 4);
++        content::draw(&mut pixels, kind, width, rows, content::seed()?, "rgb")?;
++        let pixels = if let Some(directory) = scratch {
++            let file = stilra_sys::fs::scratch_file(directory)?;
++            file.write_all_at(&pixels, 0)?;
++            Pixels::Scratch(file)
++        } else {
++            Pixels::Resident(pixels)
++        };
++
++        Ok(Rc::new(Self {
++            pixels,
++            width,
++            rows,
++        }))
++    }
++
++    pub(super) fn initial(&self, len: usize) -> io::Result<Vec<u8>> {
++        match &self.pixels {
++            Pixels::Resident(pixels) => Ok(pixels[..len].to_vec()),
++            Pixels::Scratch(file) => {
++                let mut initial = vec![0; len];
++                file.read_exact_at(&mut initial, 0)?;
++                Ok(initial)
++            }
++        }
++    }
++
++    pub(super) fn animated_pixels(&self) -> &[u8] {
++        match &self.pixels {
++            Pixels::Resident(pixels) => pixels,
++            Pixels::Scratch(_) => unreachable!("only still stress fillers use scratch files"),
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::buffers::{draw_prompt, draw_shadow};
++
++    #[test]
++    fn only_explicitly_enabled_still_stress_fillers_use_disk() {
++        let args = |s: &str| {
++            s.split_whitespace()
++                .map(str::to_owned)
++                .collect::<Vec<_>>()
++                .into_iter()
++        };
++        let enabled = Some(std::ffi::OsStr::new("1"));
++        assert!(stress_filler(enabled, args("surface still stress")));
++        assert!(!stress_filler(None, args("surface still stress")));
++        assert!(!stress_filler(
++            Some("0".as_ref()),
++            args("surface still stress")
++        ));
++        for s in [
++            "surface still",
++            "surface animate stress",
++            "surface still fullscreen",
++        ] {
++            assert!(!stress_filler(enabled, args(s)));
++        }
++        assert!(scratch_dir("video", false, false).is_none());
++        assert!(scratch_dir("terminal", true, false).is_none());
++        assert!(scratch_dir("terminal", false, true).is_none());
++    }
++
++    #[test]
++    fn static_shm_initial_bytes_match_across_resizes_with_and_without_shadows() {
++        let temp = env::temp_dir();
++        let mut previous = None;
++        let mut previous_disk = None;
++        for (w, h) in [(56, 48), (35, 40), (57, 48), (35, 97), (52, 33)] {
++            let ram = Atlas::fit(previous.as_ref(), "terminal", w, h, 0, None).unwrap();
++            let disk =
++                Atlas::fit(previous_disk.as_ref(), "terminal", w, h, 0, Some(&temp)).unwrap();
++            assert!(matches!(disk.pixels, Pixels::Scratch(_)));
++            assert_eq!((ram.width, ram.rows), (disk.width, disk.rows));
++            let stride = ram.width * 4;
++            for shadow in [false, true] {
++                let initial = |atlas: &Atlas| {
++                    let mut pixels = atlas.initial(stride * h).unwrap();
++                    draw_prompt(&mut pixels, stride, h);
++                    if shadow {
++                        draw_shadow(&mut pixels, atlas.width, (w as i32, h as i32));
++                    }
++                    pixels
++                };
++                assert_eq!(initial(&ram), initial(&disk));
++            }
++            previous = Some(ram);
++            previous_disk = Some(disk);
++        }
++    }
++
++    #[test]
++    fn scratch_errors_do_not_select_another_mode() {
++        let directory = env::temp_dir();
++        let file = stilra_sys::fs::scratch_file(&directory).unwrap();
++        let atlas = Atlas {
++            pixels: Pixels::Scratch(file),
++            width: 1,
++            rows: 1,
++        };
++        assert_eq!(
++            atlas.initial(4).unwrap_err().kind(),
++            io::ErrorKind::UnexpectedEof
++        );
++        let invalid = directory.join("not-a-directory").join("missing");
++        assert!(Atlas::fit(None, "terminal", 40, 35, 0, Some(&invalid)).is_err());
++    }
++}

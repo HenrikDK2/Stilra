@@ -13,7 +13,7 @@ const CROSSINGS: &str = r#"[
 #[test]
 fn reversals_between_unrelated_windows_do_not_count_as_the_named_pair() {
     let events = Json::parse(&CROSSINGS.replace("129", "77")).unwrap();
-    let result = evidence::observe(&phase(), events.items(), &pair(&scene()).unwrap());
+    let result = evidence::observe(&phase(), events.items(), &pair(&scene(), 0).unwrap());
     assert!(result.latency_ms.is_empty());
 }
 
@@ -47,14 +47,14 @@ fn scene() -> Scene {
 #[test]
 fn same_distance_controls_are_mirrored_for_either_tile_order() {
     let mut scene = scene();
-    let left = pair(&scene).unwrap();
+    let left = pair(&scene, 0).unwrap();
     assert_eq!(
         (left.browser_x, left.manager_x, left.control_x),
         (476, 524, 428)
     );
     scene.windows.get_mut(&110).unwrap().rect[0] = 500;
     scene.windows.get_mut(&129).unwrap().rect[0] = 0;
-    let right = pair(&scene).unwrap();
+    let right = pair(&scene, 0).unwrap();
     assert_eq!(
         (right.browser_x, right.manager_x, right.control_x),
         (524, 476, 572)
@@ -62,15 +62,60 @@ fn same_distance_controls_are_mirrored_for_either_tile_order() {
 }
 
 #[test]
+fn scaled_default_gutter_preserves_the_control_distance_in_both_orders() {
+    // Settled 5120x1440 scene at scale 1.15, with Task Manager on the left.
+    let tile = |x, w| scene::Window {
+        workspace: 1,
+        rect: [x, 14, w, 1412],
+        floating: false,
+        fullscreen: false,
+    };
+    let mut scene = Scene {
+        workspace: 1,
+        focus: 8,
+        windows: [(2, tile(1353, 2496)), (8, tile(3858, 1248))].into(),
+        visible: [("firefox", (8, 3)), (MANAGER, (2, 1278))].into(),
+        ..Scene::default()
+    };
+    let gap = inner_gap("1.15").unwrap();
+    assert_eq!(gap, 9);
+    assert_eq!(inner_gap("1.0"), Some(8));
+    assert_eq!(inner_gap("1.25"), Some(10));
+    assert_eq!(inner_gap("1.3333"), Some(11));
+    assert_eq!(inner_gap("NaN"), None);
+    assert_eq!(inner_gap("1.152"), None);
+
+    let right = pair(&scene, gap).unwrap();
+    assert_eq!(
+        (right.browser_x, right.manager_x, right.control_x, right.y),
+        (3877, 3829, 3925, 720)
+    );
+    assert!(pair(&scene, 0).is_none());
+    assert!(pair(&scene, 8).is_none());
+    assert!(pair(&scene, 10).is_none());
+    scene.windows.insert(8, tile(1353, 2496));
+    scene.windows.insert(2, tile(3858, 1248));
+    let left = pair(&scene, gap).unwrap();
+    assert_eq!(
+        (left.browser_x, left.manager_x, left.control_x, left.y),
+        (3829, 3877, 3781, 720)
+    );
+    for x in [3848, 3849, 3857, 3859] {
+        scene.windows.insert(2, tile(x, 1248));
+        assert!(pair(&scene, gap).is_none());
+    }
+}
+
+#[test]
 fn anonymous_tiles_wrong_workspace_or_extra_windows_are_not_the_pair() {
     let mut state = scene();
     state.visible.remove("firefox");
     state.visible.insert("terminal-fixture", (110, 7));
-    assert!(pair(&state).is_none());
+    assert!(pair(&state, 0).is_none());
     state.visible.insert("firefox-esr", (110, 7));
-    assert!(pair(&state).is_some());
+    assert!(pair(&state, 0).is_some());
     state.visible.insert(MANAGER, (110, 9));
-    assert!(pair(&state).is_none());
+    assert!(pair(&state, 0).is_none());
     for corrupt in [
         |s: &mut Scene| s.windows.get_mut(&110).unwrap().floating = true,
         |s: &mut Scene| s.windows.get_mut(&129).unwrap().fullscreen = true,
@@ -83,7 +128,7 @@ fn anonymous_tiles_wrong_workspace_or_extra_windows_are_not_the_pair() {
     ] {
         let mut state = scene();
         corrupt(&mut state);
-        assert!(pair(&state).is_none());
+        assert!(pair(&state, 0).is_none());
     }
 }
 
@@ -91,7 +136,7 @@ fn anonymous_tiles_wrong_workspace_or_extra_windows_are_not_the_pair() {
 fn switches_need_matching_dispatch_direction_cause_and_roundtrip() {
     let inspect = |text: &str| {
         let events = Json::parse(text).unwrap();
-        evidence::observe(&phase(), events.items(), &pair(&scene()).unwrap())
+        evidence::observe(&phase(), events.items(), &pair(&scene(), 0).unwrap())
     };
     let correct = inspect(CROSSINGS);
     assert_eq!(correct.latency_ms, [0.15, 0.15]);
@@ -165,7 +210,7 @@ fn fallback_clients_and_spoofed_app_ids_do_not_match_real_owners() {
     let valid = |text: &str| {
         evidence::owners_match(
             &Json::parse(text).unwrap(),
-            &pair(&scene()).unwrap(),
+            &pair(&scene(), 0).unwrap(),
             [235, 236],
         )
     };
@@ -219,7 +264,7 @@ fn report_uses_elapsed_time_and_actual_switches_and_does_not_invent_cpu() {
             std::slice::from_ref(&trial),
             &[None],
             events,
-            &pair(&scene()).unwrap(),
+            &pair(&scene(), 0).unwrap(),
         );
         (valid, rows.join("\n"))
     };

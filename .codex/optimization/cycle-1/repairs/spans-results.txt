@@ -1,0 +1,63 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 21s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.50s
+running 53 tests
+test ab::big::tests::arithmetic ... ok
+test analysis::tests::distribution_uses_nearest_rank ... ok
+test cli::specs::tests::floats_follow_python ... ok
+test ab::stats::tests::python_statistics_values ... ok
+test diag_stats::ordered::tests::set_order_matches_cpython ... ok
+test cli::tests::ints_follow_python ... ok
+test evaluate::ab_runs::ab_verdicts ... ok
+test evaluate::commit_flows::commit_report_and_flows ... ok
+test evaluate::rust_text::scanners_match_the_python_patterns ... ok
+test evaluate::thresholds::documented_thresholds ... ok
+test evaluate::tokens::lazy_gate_bits ... ok
+test bundle::tests::exception_text ... ok
+test evaluate::tokens::token_constants ... ok
+test evidence::tests::complete_requires_zero_int_loss ... ok
+test host::tests::python_error_text ... ok
+test host::tests::stamp_and_uuid_shapes ... ok
+test idle_budget::attribute::tests::a_hot_process_names_its_sampled_function_and_thread ... ok
+test idle_budget::attribute::tests::entries_follow_the_crate_source_root ... ok
+test idle_budget::shm_routes::tests::cpu_copied_surfaces_name_their_reasons ... ok
+test memory::series::tests::owners_name_surfaces_and_count_samples_as_integers ... ok
+test metadata::tests::builds_from_logs ... ok
+test metadata::tests::fields_follow_the_python_regex ... ok
+test perf::decode::tests::samples_decode_leaf_first ... ok
+test perf::parse::tests::header_and_frames ... ok
+test perf::tests::splitlines_matches_python ... ok
+test proc::smaps::tests::header_and_sources ... ok
+test py::tests::format_specs_match_python ... ok
+test repaint::tests::blocking_work_prefers_specific_work ... ok
+test repaint::tests::unobserved_misses_split_into_kms_and_presentation_slips ... ok
+test resources::tests::builtin_sum_compensates_floats_like_cpython ... ok
+test resources::tests::resident_gpu_memory_replaces_allocated ... ok
+test session::tests::exchange_reads_reply_and_credentials ... ok
+test session::tests::lock_control_and_components ... ok
+test session::tests::paths_follow_python_naming ... ok
+test session_segments::tests::events_counts_and_summary ... ok
+test session_segments::tests::unpack_deflated_capture_checks_stream_lengths_and_crc ... ok
+test frame_misses::gpu_completion_uses_entry_even_when_submit_blocks ... ok
+test session_segments::tests::unpack_preserves_existing_directory_and_returns_confined_capture ... ok
+test session_segments::zip::tests::crc_matches_zlib ... ok
+test session_segments::tests::unpack_stored_zip ... ok
+test sha256::tests::known_digests ... ok
+test stack_windows::tests::union_merges_overlaps ... ok
+test trace::tests::distinguishes_draws_from_visits_and_preserves_legacy_unknowns ... ok
+test trace::tests::joins_pointer_dispatch_only_to_a_subsequent_same_surface_commit ... ok
+test work::ignored_panel_traffic_is_not_a_wakeup_saving ... ok
+test work::separates_legacy_readback_from_completed_output_bytes ... ok
+test tally::tests::counter_keeps_python_order ... ok
+test work::separates_row_pitch_and_keeps_unknown_change_counts_absent ... ok
+test work::storage::separate_direct_and_staged_intervals_without_inventing_missing_copies ... ok
+test evaluate::run_case::blocking_submit_is_elapsed_and_only_process_ticks_are_cpu ... ok
+test work::startup_requires_socket_observation_and_monotonic_order ... ok
+test evaluate::span_map::span_map ... ok
+test evaluate::run_case::corpus_cases ... ok
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.16s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 51.39s
+running 3 tests
+test profile::frames::surfaces::tests::superseded_receipt_consumes_only_its_own_surface_delivery ... ok
+test profile::frames::surfaces::tests::response_window_includes_boundary_and_rejects_future_device_clock ... ok
+test profile::frames::timeline::submit_boundaries_preserve_calibrated_completion ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 118 filtered out; finished in 0.00s

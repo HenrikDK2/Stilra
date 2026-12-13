@@ -1,0 +1,55 @@
+diff --git a/tools/bench/src/stress_load.rs b/tools/bench/src/stress_load.rs
+index ec54bbeb6..ca93a1b31 100644
+--- a/tools/bench/src/stress_load.rs
++++ b/tools/bench/src/stress_load.rs
+@@ -159,11 +159,7 @@ impl Launcher {
+
+                 ("firefox".into(), args, env)
+             }
+-            Kind::Files => (
+-                self.bin.join("files"),
+-                vec![self.folder.display().to_string()],
+-                Vec::new(),
+-            ),
++            Kind::Files => files(&self.bin, &self.folder),
+             Kind::Terminal => ("foot".into(), Vec::new(), Vec::new()),
+             Kind::Filler(index) => filler(&self.bin, index),
+         };
+@@ -197,6 +193,17 @@ impl Launcher {
+     }
+ }
+
++/// Files launches after the collector has forwarded its one-time start command.
++/// Start recording at component registration in this private session. The
++/// collector dumps the live component and session teardown ends the process.
++fn files(bin: &Path, folder: &Path) -> (PathBuf, Vec<String>, Vec<(String, String)>) {
++    (
++        bin.join("files"),
++        vec![folder.display().to_string()],
++        vec![("STILRA_PROFILE".into(), "1".into())],
++    )
++}
++
+ /// `wm-bench surface` filler `index`: sizes vary, scale-2 buffers on the fractional output.
+ fn filler(bin: &Path, index: usize) -> (PathBuf, Vec<String>, Vec<(String, String)>) {
+     const SIZES: [&str; 4] = ["1600x1000", "1200x900", "2000x1200", "900x700"];
+@@ -251,6 +258,19 @@ mod tests {
+         assert!(launcher.pending.is_empty());
+     }
+
++    #[test]
++    fn late_files_launch_profiles_only_the_private_client() {
++        let bin = Path::new("bench-fast");
++        let (program, args, env) = files(bin, Path::new("session/stress files"));
++        assert_eq!(program, bin.join("files"));
++        assert_eq!(args, ["session/stress files"]);
++        assert_eq!(env, [("STILRA_PROFILE".to_owned(), "1".to_owned())]);
++        for index in 0..4 {
++            let (_, _, env) = filler(bin, index);
++            assert!(!env.iter().any(|(key, _)| key == "STILRA_PROFILE"));
++        }
++    }
++
+     #[test]
+     fn plan_spreads_apps_between_fillers() {
+         let plan = Mix {

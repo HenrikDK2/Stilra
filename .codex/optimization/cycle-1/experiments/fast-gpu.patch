@@ -1,0 +1,82 @@
+diff --git a/packages/wm/wm/src/render/gpu/scene.rs b/packages/wm/wm/src/render/gpu/scene.rs
+index 3121c1fb8..ab14700bd 100644
+--- a/packages/wm/wm/src/render/gpu/scene.rs
++++ b/packages/wm/wm/src/render/gpu/scene.rs
+@@ -1,8 +1,10 @@
+ mod draw;
++#[cfg(test)]
++mod tests;
+ use super::effects::{self, Backdrops};
+ use super::ghost;
+ use crate::render::tile_preview::paint_zone;
+-use crate::render::{animated::Placement, visibility};
++use crate::render::{Damage, animated::Placement, visibility};
+ use crate::state::{State, Surface};
+ pub(super) use draw::draw;
+ use std::io::Result;
+@@ -48,8 +50,28 @@ pub(super) fn paint_region(
+     backdrops: &Backdrops,
+     region: Rect,
+ ) -> Result<()> {
+-    let damage = state.dirty.iter().map(|damage| damage.clip(region));
+-    paint_rects(state, frame, backdrops, damage, true)
++    paint_rects(state, frame, backdrops, scene_damage(&state.dirty, region), true)
++}
++
++// The final scene pass replaces every pixel in its clip, including the
++// background. Trim earlier passes only when this won't multiply draw calls.
++// Keep the original damage for cursors, capture and output propagation.
++fn scene_damage(dirty: &Damage, region: Rect) -> impl Iterator<Item = Rect> {
++    let (last, cover) = dirty.iter().enumerate().last().unwrap_or_default();
++    dirty.iter().enumerate().filter_map(move |(index, rect)| {
++        let clip = rect.clip(region);
++        if clip.is_empty() {
++            return None;
++        }
++        if index == last {
++            return Some(clip);
++        }
++        match clip.subtract(cover).as_slice() {
++            [] => None,
++            [piece] => Some(*piece),
++            _ => Some(clip),
++        }
++    })
+ }
+
+ /// Paints every pixel of `region`, ignoring damage: offscreen layers start
+diff --git a/packages/wm/wm/src/render/gpu/scene/tests.rs b/packages/wm/wm/src/render/gpu/scene/tests.rs
+new file mode 100644
+index 000000000..da25b729f
+--- /dev/null
++++ b/packages/wm/wm/src/render/gpu/scene/tests.rs
+@@ -0,0 +1,29 @@
++use super::{Damage, Rect, scene_damage};
++
++#[test]
++fn final_repaint_trims_edges_and_skips_covered_clips_only_in_scene() {
++    let output = Rect::new(4, 0, 8, 8);
++    let mut dirty = Damage::new(16, 8);
++    let edge = Rect::new(2, 1, 7, 4);
++    let covered = Rect::new(9, 3, 5, 2);
++    let last = Rect::new(6, 0, 6, 8);
++    for rect in [edge, covered, last] {
++        dirty.add(rect);
++    }
++
++    assert!(scene_damage(&dirty, output).eq([Rect::new(4, 1, 2, 4), last]));
++    assert!(dirty.iter().eq([edge, covered, last]));
++    let right = Rect::new(12, 0, 4, 8);
++    assert!(scene_damage(&dirty, right).eq([Rect::new(12, 3, 2, 2)]));
++}
++
++#[test]
++fn corner_overlap_keeps_the_original_clip_instead_of_fragmenting() {
++    let output = Rect::new(0, 0, 8, 8);
++    let mut dirty = Damage::new(8, 8);
++    let first = Rect::new(0, 0, 6, 6);
++    let last = Rect::new(4, 4, 4, 4);
++    dirty.add(first);
++    dirty.add(last);
++    assert!(scene_damage(&dirty, output).eq([first, last]));
++}

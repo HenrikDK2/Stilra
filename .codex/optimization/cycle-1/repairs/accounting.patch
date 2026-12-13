@@ -1,0 +1,226 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index cd6dd9e60..766b10977 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -716,6 +716,7 @@ name = "stilra-bench"
+ version = "0.1.0"
+ dependencies = [
+  "regex-lite",
++ "stilra-sys",
+  "stilra-tool-common",
+ ]
+
+diff --git a/libs/platform/sys/src/scheduling.rs b/libs/platform/sys/src/scheduling.rs
+index 1e08260a8..847615daf 100644
+--- a/libs/platform/sys/src/scheduling.rs
++++ b/libs/platform/sys/src/scheduling.rs
+@@ -70,16 +70,37 @@ pub fn set_thread_nice(tid: u32, nice: i32) -> io::Result<()> {
+ /// CPU time the calling thread has consumed, in nanoseconds.
+ pub fn thread_cpu_ns() -> u64 {
+     const CLOCK_THREAD_CPUTIME_ID: i32 = 3;
+-    cpu_clock_ns(CLOCK_THREAD_CPUTIME_ID)
++    cpu_clock_ns(CLOCK_THREAD_CPUTIME_ID).unwrap_or(0)
+ }
+
+ /// CPU time all threads of the calling process have consumed, in nanoseconds.
+ pub fn process_cpu_ns() -> u64 {
+     const CLOCK_PROCESS_CPUTIME_ID: i32 = 2;
+-    cpu_clock_ns(CLOCK_PROCESS_CPUTIME_ID)
++    cpu_clock_ns(CLOCK_PROCESS_CPUTIME_ID).unwrap_or(0)
+ }
+
+-fn cpu_clock_ns(clock: i32) -> u64 {
++/// Process CPU time including exited threads, in nanoseconds. The caller must
++/// ensure the PID still refers to the same process across interval samples.
++pub fn pid_cpu_ns(pid: u32) -> io::Result<u64> {
++    unsafe extern "C" {
++        fn clock_getcpuclockid(pid: i32, clock: *mut i32) -> i32;
++    }
++
++    // Reject the caller alias (0) and values beyond Linux PID_MAX_LIMIT
++    // before libc packs the PID into a dynamic clock ID.
++    if !(1..(1 << 22)).contains(&pid) {
++        return Err(io::ErrorKind::InvalidInput.into());
++    }
++    let mut clock = 0;
++    // SAFETY: the PID fits pid_t and clock is writable clockid_t storage.
++    let error = unsafe { clock_getcpuclockid(pid as i32, &mut clock) };
++    if error != 0 {
++        return Err(io::Error::from_raw_os_error(error));
++    }
++    cpu_clock_ns(clock)
++}
++
++fn cpu_clock_ns(clock: i32) -> io::Result<u64> {
+     #[repr(C)]
+     struct Timespec {
+         seconds: i64,
+@@ -97,10 +118,10 @@ fn cpu_clock_ns(clock: i32) -> u64 {
+
+     // SAFETY: time is writable storage for the kernel's timespec.
+     if unsafe { clock_gettime(clock, &mut time) } != 0 {
+-        return 0;
++        return Err(io::Error::last_os_error());
+     }
+
+-    time.seconds as u64 * 1_000_000_000 + time.nanoseconds as u64
++    Ok(time.seconds as u64 * 1_000_000_000 + time.nanoseconds as u64)
+ }
+
+ /// Kernel thread ID for a scheduling request, such as an RTKit request.
+diff --git a/tools/bench/Cargo.toml b/tools/bench/Cargo.toml
+index 71ffb15b5..5ce9d34cc 100644
+--- a/tools/bench/Cargo.toml
++++ b/tools/bench/Cargo.toml
+@@ -4,8 +4,9 @@ version.workspace = true
+ edition.workspace = true
+ description = "Repository benchmark tool: bench reports, stage-2 suites, idle budgets, stress runs."
+
+-# std only: the tool never pulls the product, and stilra-dev never depends on it.
++# Keep product binaries out of the tool. stilra-sys provides the Linux process CPU clock.
+ [dependencies]
++stilra-sys.workspace = true
+ stilra-tool-common = { path = "../common" }
+ regex-lite = { version = "=0.1.9", default-features = false, features = ["std", "string"] }
+
+diff --git a/tools/bench/src/proc.rs b/tools/bench/src/proc.rs
+index 23efd09d0..9aa703fa8 100644
+--- a/tools/bench/src/proc.rs
++++ b/tools/bench/src/proc.rs
+@@ -1,27 +1,36 @@
+-//! Procfs counters of a compositor process: scheduler runtime and one memory/switch sample.
++//! CPU and procfs counters of a compositor process: scheduler runtime and one memory/switch sample.
+
+ use crate::common::Result;
+-use std::fs;
++use std::{fs, io::Read};
+
+-/// Total scheduler runtime of every thread of `pid`, in nanoseconds.
++/// The kernel process clock retains exited threads, even those that lived
++/// entirely between samples. Unlike /proc/PID/stat it is not rounded to ticks.
+ pub fn cpu_time(pid: u32) -> Result<u64> {
+-    let tasks = fs::read_dir(format!("/proc/{pid}/task")).map_err(|e| format!("task list: {e}"))?;
+-    let mut total = 0;
++    stilra_sys::scheduling::pid_cpu_ns(pid).map_err(|e| format!("CPU clock for {pid}: {e}"))
++}
+
+-    for task in tasks.flatten() {
+-        // A thread can exit between listing and reading; it no longer costs CPU.
+-        let Ok(text) = fs::read_to_string(task.path().join("schedstat")) else {
+-            continue;
+-        };
++pub struct CpuInterval {
++    pid: u32,
++    identity: fs::File,
++    start_ns: u64,
++}
+
+-        total += text
+-            .split_whitespace()
+-            .next()
+-            .and_then(|v| v.parse::<u64>().ok())
+-            .unwrap_or(0);
++impl CpuInterval {
++    pub fn start(pid: u32) -> Option<Self> {
++        Some(Self {
++            pid,
++            identity: fs::File::open(format!("/proc/{pid}/stat")).ok()?,
++            start_ns: cpu_time(pid).ok()?,
++        })
+     }
+
+-    Ok(total)
++    pub fn elapsed_ns(mut self) -> Option<u64> {
++        let end = cpu_time(self.pid).ok()?;
++        // A procfs descriptor remains bound to the original task. Read only
++        // after sampling: if reaped, even a recycled PID cannot satisfy it.
++        self.identity.read_exact(&mut [0]).ok()?;
++        end.checked_sub(self.start_ns)
++    }
+ }
+
+ /// Memory and context-switch counters of one process.
+@@ -70,6 +79,54 @@ mod tests {
+         assert_eq!(field(status, "voluntary_ctxt_switches"), Some(5));
+     }
+
++    #[test]
++    fn exited_worker_cpu_is_retained_in_phase() {
++        use std::{sync::mpsc, thread, time::Instant};
++        use stilra_sys::scheduling::thread_cpu_ns;
++
++        let (start, go) = mpsc::channel();
++        let worker = thread::spawn(move || {
++            go.recv().unwrap();
++            let timeout = Instant::now();
++            let begin = thread_cpu_ns();
++            while thread_cpu_ns() - begin < 5_000_000 {
++                assert!(timeout.elapsed().as_secs() < 5, "thread clock stalled");
++                std::hint::spin_loop();
++            }
++        });
++        let phase = CpuInterval::start(std::process::id()).unwrap();
++        start.send(()).unwrap();
++        worker.join().unwrap();
++        assert!(phase.elapsed_ns().unwrap() >= 5_000_000);
++    }
++
++    #[test]
++    fn missing_process_cpu_is_unavailable() {
++        assert!(cpu_time(0).is_err());
++        assert!(cpu_time(u32::MAX).is_err());
++        assert!(CpuInterval::start(u32::MAX).is_none());
++    }
++
++    #[test]
++    fn reaped_target_cannot_be_replaced_by_a_live_clock() {
++        use std::process::{Command, Stdio};
++
++        let mut child = Command::new("cat").stdin(Stdio::piped()).spawn().unwrap();
++        let phase = CpuInterval::start(child.id());
++        let replacement = CpuInterval::start(child.id());
++        // wait() closes the input pipe, letting cat exit.
++        assert!(child.wait().unwrap().success());
++        assert!(cpu_time(child.id()).is_err());
++        assert_eq!(phase.unwrap().elapsed_ns(), None);
++
++        // Simulate PID reuse: the clock resolves and the delta is positive,
++        // but the descriptor still points at the reaped target.
++        let mut replacement = replacement.unwrap();
++        replacement.pid = std::process::id();
++        replacement.start_ns = 0;
++        assert_eq!(replacement.elapsed_ns(), None);
++    }
++
+     #[test]
+     fn own_process_has_counters() {
+         let pid = std::process::id();
+diff --git a/tools/bench/src/stress/phase.rs b/tools/bench/src/stress/phase.rs
+index 81b522758..8603f571d 100644
+--- a/tools/bench/src/stress/phase.rs
++++ b/tools/bench/src/stress/phase.rs
+@@ -2,7 +2,7 @@
+ use super::Input;
+ use super::evidence::{cursor, frames, switches};
+ use crate::common::{Result, json::Json};
+-use crate::proc::{cpu_time, sample};
++use crate::proc::{CpuInterval, sample};
+ use crate::stage::trace::clock_ns;
+ use crate::{stats, stress_spans};
+ use std::fs;
+@@ -24,13 +24,13 @@ pub(super) fn measure(
+     input: &mut Input,
+     body: impl FnOnce(&mut Input) -> Result<()>,
+ ) -> Result<Phase> {
+-    let (cpu, start) = (cpu_time(pid)?, clock_ns()?);
++    let (cpu, start) = (CpuInterval::start(pid), clock_ns()?);
+     body(input)?;
+     let end = clock_ns()?;
+     Ok(Phase {
+         name,
+         window: start..end,
+-        cpu_ns: cpu_time(pid)?.checked_sub(cpu),
++        cpu_ns: cpu.and_then(CpuInterval::elapsed_ns),
+         pss_kib: sample(pid).ok().map(|sample| sample.pss_kib),
+         lags: std::mem::take(&mut input.lags),
+         sent: std::mem::take(&mut input.sent),

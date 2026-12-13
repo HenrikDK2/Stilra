@@ -1,0 +1,93 @@
+diff --git a/libs/toolkit/ui/src/widgets/sparkline.rs b/libs/toolkit/ui/src/widgets/sparkline.rs
+index 9b04fc8de..e81b4acf6 100644
+--- a/libs/toolkit/ui/src/widgets/sparkline.rs
++++ b/libs/toolkit/ui/src/widgets/sparkline.rs
+@@ -33,9 +33,13 @@ impl Sparkline {
+         color: Rgba,
+         samples: impl ExactSizeIterator<Item = Option<f64>>,
+     ) {
++        let samples = samples.map(|sample| {
++            sample
++                .filter(|value| value.is_finite())
++                .map(|value| 0.05 + 0.87 * value.clamp(0., 1.))
++        });
+         if samples.len() == 1 {
+             if let Some(Some(y)) = samples.last() {
+-                let y = 0.05 + 0.87 * y.clamp(0., 1.);
+                 self.paint_points(
+                     brush,
+                     area,
+@@ -49,9 +53,9 @@ impl Sparkline {
+             return;
+         }
+         let intervals = (samples.len() - 1) as f64;
+-        let points = samples.enumerate().map(|(index, sample)| {
+-            sample.map(|value| (index as f64 / intervals, 0.05 + 0.87 * value.clamp(0., 1.)))
+-        });
++        let points = samples
++            .enumerate()
++            .map(|(index, sample)| sample.map(|y| (index as f64 / intervals, y)));
+         self.paint_points(brush, area, color, points);
+     }
+
+@@ -177,6 +181,60 @@ mod tests {
+     use super::*;
+     use crate::{Scale, Shapes, Text, Theme, Widgets};
+
++    #[test]
++    fn nonfinite_samples_leave_gaps_and_finite_extremes_clamp() {
++        use std::time::Duration;
++
++        let mut line = Sparkline::default();
++        let mut text = Text::new("Inter", "Noto Sans Mono");
++        let theme = Theme::default();
++        let mut shapes = Shapes::default();
++        let area = Rect::new(0, 0, 80, 32);
++        let mut render = |samples: &[Option<f64>], as_trend: bool| {
++            let mut pixels = vec![0; (area.width * area.height) as usize];
++            Widgets::new(&mut text, &theme, &mut shapes).draw(
++                &mut pixels,
++                area,
++                Scale::ONE,
++                |brush| {
++                    let data = samples.iter().copied();
++                    if as_trend {
++                        let mut trend = SparklineTrend::default();
++                        let timed = data
++                            .enumerate()
++                            .map(|(i, v)| (Duration::from_secs(i as u64), v));
++                        trend.update(timed, Duration::from_secs(2), 1.);
++                        line.paint_trend(brush, area, theme.accent, &trend, 0);
++                    } else {
++                        line.paint(brush, area, theme.accent, data);
++                    }
++                },
++            );
++            pixels
++        };
++        for (value, expected) in [
++            (f64::INFINITY, None),
++            (f64::NEG_INFINITY, None),
++            (f64::NAN, None),
++            (2., Some(1.)),
++            (-1., Some(0.)),
++        ] {
++            let series = |middle| [Some(0.1), Some(0.4), middle, Some(0.7), Some(0.3)];
++            for (input, reference) in [
++                (&[Some(value)][..], &[expected][..]),
++                (&series(Some(value))[..], &series(expected)[..]),
++            ] {
++                let pixels = render(input, false);
++                assert_eq!(pixels, render(reference, false));
++                assert_eq!(pixels, render(input, true));
++                assert_eq!(
++                    pixels.iter().any(|&p| p != 0),
++                    input.len() > 1 || expected.is_some()
++                );
++            }
++        }
++    }
++
+     #[test]
+     fn spike_and_missing_samples_survive_non_square_rasterization() {
+         let mut line = Sparkline::default();

@@ -28,6 +28,7 @@ download-attempts = 2'
 n=dy9dfyyj5i7v31vm8b467lq00pi1fyw4-nix-2.28.5
 export PATH=/nix/store/$n/bin:$PATH
 export STILRA_BENCH_SHM_PREAD=1
+export STILRA_STRESS_DISK_ATLAS=1
 export WM_BENCH_LOCK_DIR="$d/bench-slots"
 mkdir -p "$WM_BENCH_LOCK_DIR"
 box=(bwrap --ro-bind /usr /usr --ro-bind /etc /etc --symlink usr/lib /lib

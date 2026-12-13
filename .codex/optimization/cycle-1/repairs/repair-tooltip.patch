@@ -1,0 +1,211 @@
+diff --git a/packages/task-manager/task-manager/src/input/pointer.rs b/packages/task-manager/task-manager/src/input/pointer.rs
+index e497a9766..95d9e3918 100644
+--- a/packages/task-manager/task-manager/src/input/pointer.rs
++++ b/packages/task-manager/task-manager/src/input/pointer.rs
+@@ -6,6 +6,27 @@ use stilra_app::{
+ };
+
+ impl App {
++    /// The summed RSS note is the only tooltip that changes within a row.
++    pub(crate) fn rss_hover(&self) -> bool {
++        let (Hit::Row(index), Some((x, y))) = (self.hover, self.pointer) else {
++            return false;
++        };
++        if !self
++            .visible
++            .get(index)
++            .is_some_and(crate::table::Row::group)
++        {
++            return false;
++        }
++        let row = self.layout.row(index);
++        let memory = stilra_ui::Rect {
++            y: row.y,
++            height: row.height,
++            ..self.layout.columns[4]
++        };
++        memory.contains(x, y)
++    }
++
+     pub fn track_pointer(&mut self) {
+         self.hover = self.pointer.map_or(Hit::None, |(x, y)| self.hit(x, y));
+     }
+diff --git a/packages/task-manager/task-manager/src/paint/table.rs b/packages/task-manager/task-manager/src/paint/table.rs
+index d609efef4..ddfd20101 100644
+--- a/packages/task-manager/task-manager/src/paint/table.rs
++++ b/packages/task-manager/task-manager/src/paint/table.rs
+@@ -56,10 +56,7 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) -> Rect {
+         );
+         let hit = Hit::Row(index);
+         let hover = app.hover == hit;
+-        if hover
+-            && matches!(kind, Kind::Group(_))
+-            && app.pointer.is_some_and(|(x, y)| cells[4].contains(x, y))
+-        {
++        if hover && app.rss_hover() {
+             tip = Some((Tooltip::new(RSS_NOTE), cells[4], false));
+         } else if tree && (hover || (app.hover == Hit::None && app.focus == hit)) {
+             tip = Some((Tooltip::new(title).style(style), label, true));
+diff --git a/packages/task-manager/task-manager/src/runtime/protocol/input.rs b/packages/task-manager/task-manager/src/runtime/protocol/input.rs
+index b0b1891d5..9589cdce9 100644
+--- a/packages/task-manager/task-manager/src/runtime/protocol/input.rs
++++ b/packages/task-manager/task-manager/src/runtime/protocol/input.rs
+@@ -1,7 +1,13 @@
++#[cfg(test)]
++mod tests;
++
+ use super::Client;
+-use crate::{Hit, runtime::hover_rows};
++use crate::{App, Hit, runtime::hover_rows};
+ use stilra_app::{
+-    ui::interact::{PointerHit, ResizeCursor},
++    ui::{
++        Text,
++        interact::{PointerHit, ResizeCursor},
++    },
+     wl::{
+         self, KeyEvent, KeyMods, PointerEvent, Seat, SeatHandler,
+         wayland_client::protocol::wl_surface::WlSurface,
+@@ -29,6 +35,20 @@ impl Client {
+     }
+ }
+
++/// Always update the pointer, but skip a move with no visible effect.
++fn pointer_repaint(app: &mut App, event: PointerEvent, text: &mut Text) -> bool {
++    let hover = app.hover;
++    let inspected = app.performance.inspected;
++    let rss = app.rss_hover();
++    app.pointer_event(event, text);
++    !matches!(event, PointerEvent::Move { .. })
++        || hover != app.hover
++        || inspected != app.performance.inspected
++        || rss != app.rss_hover()
++        || matches!(app.pressed, Hit::Divider(_))
++        || app.query.pointer_dragging()
++}
++
+ impl SeatHandler for Client {
+     type Key = ();
+     fn seat(&mut self) -> &mut Seat<()> {
+@@ -66,14 +86,7 @@ impl SeatHandler for Client {
+             && self.app.dialog.is_none()
+             && !self.app.query.pointer_dragging();
+         let hover = self.app.hover;
+-        let inspected = self.app.performance.inspected;
+-        self.app.pointer_event(event, &mut self.text);
+-        if matches!(event, PointerEvent::Move { .. })
+-            && hover == self.app.hover
+-            && inspected == self.app.performance.inspected
+-            && !matches!(self.app.pressed, Hit::Divider(_))
+-            && !self.app.query.pointer_dragging()
+-        {
++        if !pointer_repaint(&mut self.app, event, &mut self.text) {
+             return;
+         }
+         self.update_cursor();
+diff --git a/packages/task-manager/task-manager/src/runtime/protocol/input/tests.rs b/packages/task-manager/task-manager/src/runtime/protocol/input/tests.rs
+new file mode 100644
+index 000000000..fee09bc3a
+--- /dev/null
++++ b/packages/task-manager/task-manager/src/runtime/protocol/input/tests.rs
+@@ -0,0 +1,100 @@
++use super::*;
++use crate::{Scope, motion::Motion, paint, runtime::hover_damage};
++use stilra_ui::{Rect, Scale, Shapes, Theme, Widgets, interact::EASE_NS};
++
++fn grouped() -> App {
++    let mut app = crate::tests::fixture();
++    app.snapshot.processes[1].parent_pid = app.snapshot.processes[0].key.pid;
++    app.snapshot.processes[1].scope = Scope::Background;
++    app.filter = 1;
++    app.rebuild(true);
++    app.paused = true;
++    app.motion = Motion::new(EASE_NS);
++    assert!(app.visible[0].group());
++    assert!(!app.visible[1].group());
++    app
++}
++
++fn moved(app: &mut App, text: &mut Text, row: usize, x: i32) -> bool {
++    let y = app.layout.row(row).center().1;
++    let event = PointerEvent::Move {
++        x: f64::from(x),
++        y: f64::from(y),
++    };
++    let repaint = pointer_repaint(app, event, text);
++    assert_eq!(app.hover, Hit::Row(row));
++    repaint
++}
++
++fn render(app: &mut App, text: &mut Text, scale: Scale) -> (Vec<u32>, Rect) {
++    let layout = app.layout;
++    let bounds = layout.bounds.scaled(scale);
++    let mut pixels = vec![0; (bounds.width * bounds.height) as usize];
++    let tip = Widgets::new(text, &Theme::default(), &mut Shapes::default()).draw(
++        &mut pixels,
++        layout.bounds,
++        scale,
++        |brush| paint::draw(brush, app, &layout),
++    );
++    (pixels, tip)
++}
++
++#[test]
++fn paused_group_rss_note_updates_only_on_cell_crossings() {
++    let mut text = Text::new("Inter", "Noto Sans Mono");
++    let mut app = grouped();
++    let layout = app.layout;
++    let memory = layout.columns[4];
++    let cpu = layout.columns[3].center().0;
++    assert!(moved(&mut app, &mut text, 0, cpu));
++    app.animate(0);
++    assert!(!app.animate(3 * EASE_NS));
++    assert!(!moved(&mut app, &mut text, 0, cpu + 1));
++    let scale = Scale::from_units(138);
++    let stride = layout.bounds.scaled(scale).width as usize;
++    let (initial, mut previous) = render(&mut app, &mut text, scale);
++    assert!(previous.is_empty());
++    let mut slots = [initial.clone(), initial];
++    let mut repairs = [Rect::default(); 2];
++    let mut displayed = slots[0].clone();
++
++    for (tick, (x, rss)) in [
++        (memory.x, true),
++        (cpu, false),
++        (memory.right() - 1, true),
++        (cpu, false),
++    ]
++    .into_iter()
++    .enumerate()
++    {
++        let old = app.hover;
++        assert!(moved(&mut app, &mut text, 0, x));
++        assert_eq!(app.rss_hover(), rss);
++        assert!(!moved(
++            &mut app,
++            &mut text,
++            0,
++            if rss { memory.center().0 } else { cpu + 2 }
++        ));
++        let rows = hover_rows(&layout, old, app.hover);
++        assert_eq!(rows, layout.row(0).intersection(layout.list));
++        let (full, tip) = render(&mut app, &mut text, scale);
++        assert_eq!(!tip.is_empty(), rss);
++        let damage = hover_damage(layout.bounds, rows, previous, tip);
++        let index = tick % 2;
++        repairs[1 - index] = repairs[1 - index].union(damage);
++        let repair = std::mem::take(&mut repairs[index]).union(damage);
++        for (target, area) in [(&mut slots[index], repair), (&mut displayed, damage)] {
++            let rect = area.scaled(scale);
++            for y in rect.y..rect.bottom() {
++                let start = y as usize * stride + rect.x as usize;
++                let range = start..start + rect.width as usize;
++                target[range.clone()].copy_from_slice(&full[range]);
++            }
++            assert!(*target == full, "stale tooltip after move {tick}");
++        }
++        previous = tip;
++    }
++    assert!(moved(&mut app, &mut text, 1, cpu));
++    assert!(!moved(&mut app, &mut text, 1, memory.center().0));
++}

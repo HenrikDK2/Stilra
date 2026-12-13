@@ -1,0 +1,615 @@
+diff --git a/docs/performance/diagnosis.md b/docs/performance/diagnosis.md
+index bc40b3d83..241054379 100644
+--- a/docs/performance/diagnosis.md
++++ b/docs/performance/diagnosis.md
+@@ -3,8 +3,8 @@
+ `report.md` **At a glance**: ranked symptom, cost, culprit (process/surface/app/pid/exe), cause, entry points, fix direction. Then **Episodes**, **Missing evidence**. `report.json` → `diagnosis` (`findings`, `episodes`, `missing_evidence`, `stage_legend`). Code: `packages/wm/stilra-profile/src`.
+
+ - Entry points: [span source map](trace-contract.md#span-source-map); tested by [evaluation corpus](#evaluation-corpus).
+-- Rank: tier (3 deadline misses, 2 CPU, 1 waste/memory, 0 evidence quality), then main-thread ms. Episode replaces capture finding at ≥half its cost.
+-- Stages: `cpu` = main-thread self time (exclude children); `wait` = async, never CPU rules (`fence`, `syncobj-wait`, `repaint-wait`).
++- Rank: tier (3 deadline misses, 2 elapsed or sampled CPU, 1 waste/memory, 0 evidence quality), then main-thread ms. Episode replaces capture finding at ≥half its cost.
++- Stage `elapsed` measures exclusive main-thread wall time, including blocking and preemption. The span map’s `cpu` kind identifies host code. Explicit waits (`fence`, `syncobj-wait`, `repaint-wait`) are counted separately as `wait`.
+ - Surface app_id/pid/process: `surface-owner`, `client-commit` arg1, resource samples (`exe` field for executable). Unresolved: `? #id`.
+
+ ## Episode detection
+@@ -19,7 +19,7 @@ Classify 0.5 s buckets; merge equal neighbors. Priority: `window-grab` (move/res
+ | `idle_commits_per_s` | 1 | quiet bucket idle below commits/s |
+ | `idle_frames_per_s` | 2 | quiet bucket redraw at or above frames/s |
+
+-Episode: main-thread CPU %, frames/s, commits/s, stage CPU/wait ms, top surfaces, process CPU % if sampled (2 s).
++Episodes show handler time as a percentage of the window, frames/s, commits/s, stage elapsed/wait ms and top surfaces by elapsed commit time. Only process samples provide CPU % here (user and system ticks). Per-span CPU attribution is unavailable.
+
+ **Input and no-input seconds**: full second with evdev/fake-input wake = input (`spanmap.input_token`, `wm.wakeups.json` buckets); both → mixed input/idle. No-input row: wm user/kernel CPU % (sample intervals wholly in no-input seconds), wakes/s by source. Use this idle cost, not episode/process totals; flag missing CPU samples.
+
+@@ -28,7 +28,7 @@ Evaluate full capture and non-idle episodes ≥1 s.
+
+ | Rule | Fires when | Entry points |
+ | --- | --- | --- |
+-| `main-thread-copy` | surface commits ≥ `commit_min_count`, mean `client-commit` ≥ `commit_mean_ns`, core % ≥ `commit_min_core_percent` | `client-commit`, `surface-readback` for dma-buf |
++| `main-thread-copy` | surface commits ≥ `commit_min_count`, mean `client-commit` ≥ `commit_mean_ns`, elapsed window % ≥ `commit_min_elapsed_percent` | `client-commit`, `surface-readback` for dma-buf |
+ | `full-damage` | surface whole-buffer damage share ≥ `full_damage_share`, buffer px ≥ `full_damage_min_px` | `surface-buffer-geometry` |
+ | `full-upload` | surface `surface-full-upload` share ≥ `upload_full_share` | `surface-full-upload` |
+ | `overdraw` | `frame-paint-area` painted/damaged px ≥ `overdraw_ratio` | `damage`, `upload` |
+@@ -40,14 +40,14 @@ Evaluate full capture and non-idle episodes ≥1 s.
+ | `memory-growth` | process PSS growth ≥ `growth_min_mib` MiB and ≥ `growth_min_percent` % over ≥ `growth_min_seconds` s | none |
+ | `process-cpu` | sampled process (incl. rolling history) core % ≥ `process_cpu_core_percent` over ≥2 s; list five busiest | none |
+ | `profiler-overhead` | ring overwrite/drop, collector core % ≥ `collector_cpu_percent`, or retained events/s ≥ `events_per_s` | none |
+-| `compose-cost` | compose self core % ≥ `compose_min_core_percent`; name dominant stage span | the stage span |
++| `compose-cost` | compose self elapsed window % ≥ `compose_min_elapsed_percent`; name dominant stage span | the stage span |
+ | `deadline` | existing frame-miss findings (`compose_over_budget`, `repaint_timer_late`, `fence`, `scanout`) | cause span |
+
+ | Key | Value |
+ | --- | --- |
+ | `commit_min_count` | 20 |
+ | `commit_mean_ns` | 500000 |
+-| `commit_min_core_percent` | 2.0 |
++| `commit_min_elapsed_percent` | 2.0 |
+ | `full_damage_share` | 0.9 |
+ | `full_damage_min_px` | 1000000 |
+ | `upload_full_share` | 0.5 |
+@@ -57,7 +57,7 @@ Evaluate full capture and non-idle episodes ≥1 s.
+ | `callback_over_refresh` | 1.25 |
+ | `storm_over_refresh` | 1.5 |
+ | `storm_total_per_s` | 400 |
+-| `compose_min_core_percent` | 8.0 |
++| `compose_min_elapsed_percent` | 8.0 |
+ | `idle_handlers_per_s` | 4.0 |
+ | `idle_process_wakeups_per_s` | 20.0 |
+ | `duplicate_min_mib` | 4.0 |
+diff --git a/docs/performance/trace-contract.md b/docs/performance/trace-contract.md
+index 9c1264fbc..36fec6a37 100644
+--- a/docs/performance/trace-contract.md
++++ b/docs/performance/trace-contract.md
+@@ -41,6 +41,8 @@ Logs/crashes: [Diagnostics](../behavior/behavior.md#diagnostics).
+ - Keyboard: opaque observation sequence above 32-bit button range joins EV_KEY `evdev-input` arg2 to dispatch, delay, delivery, `key_in`, `keyboard-queued`. No keycodes (including lock/auth/routed devices). Old captures may contain typed keys: sensitive.
+ - `key-dispatch`: protocol_time_ms, input_id, pressed, source_ns; `key-delivery-surface`: surface_generation, input_id, serial, dispatch_ns. `pointer-dispatch`: protocol_time_ms, send_motion; `pointer-button-dispatch`: protocol_time_ms, button, pressed; `pointer-delivery-surface`: surface_generation, button (0 motion), reserved, dispatch_ns.
+ - `output-frame`: frame_id, output_id, refresh_ns, awaits_flip; `frame-compose`: frame_id, runnable_delay_ns, cpu, scheduler_policy; `page-flip`: frame_id, presented_ns, vblank_sequence, backend ID.
++- In `frames.jsonl`, `gpu_submit_start_ns` and `gpu_submit_return_ns` bound the host submit call. Both are null without a submit span. Legacy `gpu_submit_ns` retains return time or the fence start fallback. A blocking driver can complete work (`gpu_done_ns`, see `gpu_done_source`) before return. The report measures wall time from entry to completion, including queueing, only for ordered pairs. Older captures without entry have no such duration. Use GPU timestamp queries for device execution time.
++- `compose_start_ns` to `compose_end_ns` measures wall time. The historical `wm-cpu` cause identifies a late compose span and does not establish CPU use.
+ - `frame-surface`/`frames.jsonl`: frame_id, output_id, surface_generation, commit_sequence. `first_visible`: earliest confirmed presentation after initial wire commit with loss-free history, else null if unavailable. Membership ≠ pixel visibility.
+ - `surface-presented`: presented_ns, frame/output IDs, args surface_generation, commit_sequence, first_visible, owner_pid, owner_process_start_ticks; owner: `surface-owner` (Wayland peer, not necessarily X11 producer).
+ - `attribution.analyze_frames(events, frames, *, coverage=None)` and `attribution.write_evidence(directory, events, frames, capture, *, coverage=None)` join input/commit/readiness/application/presentation → `frames.evidence.json` with known capture/boot IDs. Include `client-commit`, `buffer-ready`, `surface-applied`, `surface-queued`, `surface-superseded`, `surface-xwayland` plus input kinds. `input-response` uses dispatch ns as input_id with stage timestamps/status. `frame_evidence.collect_frame_evidence` marks presentation unavailable without feedback.
+diff --git a/packages/wm/stilra-profile/src/diag_stats/stats.rs b/packages/wm/stilra-profile/src/diag_stats/stats.rs
+index 44b905f15..91ff4b8cd 100644
+--- a/packages/wm/stilra-profile/src/diag_stats/stats.rs
++++ b/packages/wm/stilra-profile/src/diag_stats/stats.rs
+@@ -8,7 +8,8 @@ use std::collections::HashMap;
+
+ #[derive(Clone, Copy, Debug, Default)]
+ pub struct Stage {
+-    pub cpu: i64,
++    /// Exclusive elapsed nanoseconds. Host spans can include blocking and preemption.
++    pub elapsed: i64,
+     pub wait: i64,
+ }
+
+@@ -55,7 +56,7 @@ pub struct Stats {
+     pub end: i64,
+     pub seconds: f64,
+     pub busy_ns: i64,
+-    pub busy_cpu: f64,
++    pub handler_fraction: f64,
+     pub stages: Ordered<&'static str, Stage>,
+     pub names: Ordered<String, i64>,
+     pub commits: Ordered<i128, Commit>,
+@@ -82,8 +83,8 @@ impl Stats {
+             "end" => self.end,
+             "seconds" => self.seconds,
+             "busy_ns" => self.busy_ns,
+-            "busy_cpu" => self.busy_cpu,
+-            "stages" => keyed(&self.stages, |row| obj! { "cpu" => row.cpu, "wait" => row.wait }),
++            "handler_fraction" => self.handler_fraction,
++            "stages" => keyed(&self.stages, |row| obj! { "elapsed" => row.elapsed, "wait" => row.wait }),
+             "names" => keyed(&self.names, |&value| Value::from(value)),
+             "commits" => keyed(&self.commits, |row| {
+                 obj! { "count" => row.count, "total" => row.total, "max" => row.max }
+@@ -101,7 +102,7 @@ fn tid_key(span: &Value) -> i128 {
+     span["tid"].as_i128().unwrap_or(i128::MIN)
+ }
+
+-/// Self time per span: duration minus nested children on the same thread.
++/// Elapsed self time per span: duration minus nested children on the same thread.
+ pub fn exclusive_times(spans: &[&Value], starts: &[i64]) -> Vec<i64> {
+     let mut times = vec![0; spans.len()];
+     let mut stacks: HashMap<i128, Vec<(usize, i64)>> = HashMap::new();
+@@ -137,7 +138,7 @@ pub fn window_stats(context: &Context, begin: i64, end: i64) -> Stats {
+         end,
+         seconds,
+         busy_ns: 0,
+-        busy_cpu: 0.0,
++        handler_fraction: 0.0,
+         stages: Ordered::default(),
+         names: Ordered::default(),
+         commits: Ordered::default(),
+@@ -162,7 +163,7 @@ pub fn window_stats(context: &Context, begin: i64, end: i64) -> Stats {
+             let row = stats.stages.entry(stage, Stage::default);
+
+             if kind == "cpu" {
+-                row.cpu += own;
++                row.elapsed += own;
+             } else {
+                 row.wait += own;
+             }
+@@ -185,7 +186,7 @@ pub fn window_stats(context: &Context, begin: i64, end: i64) -> Stats {
+         }
+     }
+
+-    stats.busy_cpu = stats.busy_ns as f64 / 1e9 / seconds;
++    stats.handler_fraction = stats.busy_ns as f64 / 1e9 / seconds;
+
+     stats
+ }
+diff --git a/packages/wm/stilra-profile/src/episodes/mod.rs b/packages/wm/stilra-profile/src/episodes/mod.rs
+index 8958936e9..1beefd922 100644
+--- a/packages/wm/stilra-profile/src/episodes/mod.rs
++++ b/packages/wm/stilra-profile/src/episodes/mod.rs
+@@ -78,7 +78,7 @@ fn ms(value: i64) -> f64 {
+ pub fn describe(context: &Context, episode: &Episode) -> Dict {
+     let stats = &episode.stats;
+     let seconds = stats.seconds;
+-    let cpu: i64 = stats.stages.values().map(|row| row.cpu).sum();
++    let elapsed: i64 = stats.stages.values().map(|row| row.elapsed).sum();
+     let wait: i64 = stats.stages.values().map(|row| row.wait).sum();
+     let mut commits: Vec<(&i128, &crate::diag_stats::Commit)> = stats.commits.iter().collect();
+     commits.sort_by_key(|row| -row.1.total);
+@@ -102,7 +102,7 @@ pub fn describe(context: &Context, episode: &Episode) -> Dict {
+             identity.set("commits", row.count);
+             identity.set("total_ms", ms(row.total));
+             identity.set(
+-                "cpu_percent",
++                "commit_elapsed_percent",
+                 round(100.0 * row.total as f64 / 1e9 / seconds, 2),
+             );
+             identity
+@@ -112,12 +112,12 @@ pub fn describe(context: &Context, episode: &Episode) -> Dict {
+     dict.insert("label", episode.label.as_str());
+     dict.insert("start_s", (episode.begin - context.start) as f64 / 1e9);
+     dict.insert("duration_s", seconds);
+-    dict.insert("main_thread_cpu_percent", 100.0 * stats.busy_cpu);
++    dict.insert("handler_elapsed_percent", 100.0 * stats.handler_fraction);
+     dict.insert("frames_per_s", stats.frames as f64 / seconds);
+     dict.insert("commits_per_s", count as f64 / seconds);
+-    dict.insert("cpu_ms_by_stage", by(|row| row.cpu));
++    dict.insert("elapsed_ms_by_stage", by(|row| row.elapsed));
+     dict.insert("wait_ms_by_stage", by(|row| row.wait));
+-    dict.insert("cpu_ms", ms(cpu));
++    dict.insert("elapsed_ms", ms(elapsed));
+     dict.insert("wait_ms", ms(wait));
+     dict.insert("top_surfaces", top);
+     dict.insert("detail", episode.detail.clone());
+diff --git a/packages/wm/stilra-profile/src/evaluate/run_case.rs b/packages/wm/stilra-profile/src/evaluate/run_case.rs
+index d14ae3b41..efeb59c8c 100644
+--- a/packages/wm/stilra-profile/src/evaluate/run_case.rs
++++ b/packages/wm/stilra-profile/src/evaluate/run_case.rs
+@@ -166,3 +166,50 @@ fn corpus_cases() {
+
+     verdict(&format!("corpus ({} cases)", CASES.len()), &errors);
+ }
++
++#[test]
++fn blocking_submit_is_elapsed_and_only_process_ticks_are_cpu() -> io::Result<()> {
++    use super::corpus::{MS, PID, T0, Trace};
++    use super::corpus_rows::{process_row, sample};
++
++    let mut trace = Trace::new(2);
++    // Each 10 ms window has 5 ms in compose (4 ms in submit) and 2 ms of fence wait.
++    trace.frames_at(100.0, None, 5 * MS, &[("submit", 0.8)]);
++    for index in 0..200 {
++        trace.span("fence", (index * 10 + 6) * MS, 2 * MS, &[]);
++    }
++    for second in 0..=2 {
++        trace.samples.push(sample(
++            T0 + second * 1_000_000_000,
++            vec![process_row("wm", PID, second * 3, 1024)],
++        ));
++    }
++
++    let scratch = Scratch::new()?;
++    trace.write(&scratch.0)?;
++    let data = report(&scratch.0, None)?;
++    let diagnosis = &data["diagnosis"];
++    let finding = diagnosis["findings"]
++        .items()
++        .iter()
++        .find(|row| row["rule"].s() == "compose-cost")
++        .unwrap();
++    let numbers = &finding["numbers"];
++    assert_eq!(numbers["elapsed_percent"], Value::Float(50.0));
++    assert_eq!(numbers["elapsed_ms_by_span"]["submit"], Value::Float(800.0));
++    assert!(numbers["core_percent"].is_null());
++    assert!(numbers["cpu_ms_by_span"].is_null());
++    assert!(!finding["symptom"].s().contains("core"));
++    let episode = &diagnosis["episodes"].items()[0];
++    assert_eq!(
++        episode["elapsed_ms_by_stage"]["compose"],
++        Value::Float(1000.0)
++    );
++    assert_eq!(episode["wait_ms_by_stage"]["compose"], Value::Float(400.0));
++    assert!(episode["main_thread_cpu_percent"].is_null());
++    assert_eq!(
++        episode["processes"].items()[0]["cpu_percent"],
++        Value::Float(3.0)
++    );
++    Ok(())
++}
+diff --git a/packages/wm/stilra-profile/src/evaluate/thresholds.rs b/packages/wm/stilra-profile/src/evaluate/thresholds.rs
+index 209aeeff8..b6e676f81 100644
+--- a/packages/wm/stilra-profile/src/evaluate/thresholds.rs
++++ b/packages/wm/stilra-profile/src/evaluate/thresholds.rs
+@@ -21,8 +21,8 @@ const THRESHOLDS: &[(&str, f64, bool)] = &[
+     ("commit_min_count", rule::COMMIT_MIN_COUNT, INT),
+     ("commit_mean_ns", rule::COMMIT_MEAN_NS, INT),
+     (
+-        "commit_min_core_percent",
+-        rule::COMMIT_MIN_CORE_PERCENT,
++        "commit_min_elapsed_percent",
++        rule::COMMIT_MIN_ELAPSED_PERCENT,
+         FLOAT,
+     ),
+     ("full_damage_share", rule::FULL_DAMAGE_SHARE, FLOAT),
+@@ -35,8 +35,8 @@ const THRESHOLDS: &[(&str, f64, bool)] = &[
+     ("storm_over_refresh", rule::STORM_OVER_REFRESH, FLOAT),
+     ("storm_total_per_s", rule::STORM_TOTAL_PER_S, INT),
+     (
+-        "compose_min_core_percent",
+-        rule::COMPOSE_MIN_CORE_PERCENT,
++        "compose_min_elapsed_percent",
++        rule::COMPOSE_MIN_ELAPSED_PERCENT,
+         FLOAT,
+     ),
+     ("idle_handlers_per_s", rule::IDLE_HANDLERS_PER_S, FLOAT),
+diff --git a/packages/wm/stilra-profile/src/frame_misses/mod.rs b/packages/wm/stilra-profile/src/frame_misses/mod.rs
+index dc8a11258..0530915b5 100644
+--- a/packages/wm/stilra-profile/src/frame_misses/mod.rs
++++ b/packages/wm/stilra-profile/src/frame_misses/mod.rs
+@@ -15,8 +15,8 @@ fn cause_stages(cause: &str) -> Option<&'static [&'static str]> {
+         "input-dispatch" => &["input dispatch delay"],
+         "client-late" => &["client deadline overrun"],
+         "buffer-not-ready" => &["buffer readiness wait"],
+-        "wm-cpu" => &["compose CPU"],
+-        "gpu" => &["GPU submit to done", "GPU vblank overrun"],
++        "wm-cpu" => &["compose elapsed"],
++        "gpu" => &["GPU submit entry to done", "GPU vblank overrun"],
+         "kms-commit" => &["KMS commit", "KMS test"],
+         "scheduling" => &["runnable off CPU"],
+         "deadline-plan" => &["repaint wake delay"],
+@@ -33,8 +33,12 @@ const PAIRS: [(&str, &str, &str); 10] = [
+         "repaint_deadline_ns",
+         "repaint_wake_ns",
+     ),
+-    ("compose CPU", "compose_start_ns", "compose_end_ns"),
+-    ("GPU submit to done", "gpu_submit_ns", "gpu_done_ns"),
++    ("compose elapsed", "compose_start_ns", "compose_end_ns"),
++    (
++        "GPU submit entry to done",
++        "gpu_submit_start_ns",
++        "gpu_done_ns",
++    ),
+     ("flip event delivery", "presented_ns", "page_flip_event_ns"),
+     ("vblank overrun", "planned_vblank_ns", "presented_ns"),
+     (
+@@ -69,6 +73,12 @@ fn intervals(frame: &Value) -> Vec<(String, Value)> {
+         if !frame[start].is_null() && !frame[end].is_null() {
+             let elapsed = num::sub(&frame[end], &frame[start]);
+
++            // A reversed timestamp pair is missing duration evidence. In particular,
++            // old captures only have submit return, which may follow completion.
++            if start == "gpu_submit_start_ns" && cmp(&elapsed, &Value::Int(0)).is_lt() {
++                continue;
++            }
++
+             let elapsed = if cmp(&elapsed, &Value::Int(0)).is_gt() {
+                 elapsed
+             } else {
+@@ -300,3 +310,27 @@ fn output(frames: &[&Value]) -> Value {
+         "stages_ns" => distributions(durations),
+     }
+ }
++
++#[test]
++fn gpu_completion_uses_entry_even_when_submit_blocks() {
++    for done in [150, 300] {
++        let frame = obj! {
++            "gpu_submit_start_ns" => 100,
++            "gpu_submit_return_ns" => 200,
++            "gpu_submit_ns" => 200,
++            "gpu_done_ns" => done,
++        };
++        assert_eq!(
++            intervals(&frame),
++            vec![("GPU submit entry to done".into(), Value::from(done - 100))]
++        );
++    }
++
++    for frame in [
++        obj! { "gpu_submit_ns" => 200, "gpu_done_ns" => 150 },
++        obj! { "gpu_submit_ns" => 200, "gpu_done_ns" => 300 },
++        obj! { "gpu_submit_start_ns" => 100, "gpu_done_ns" => 99 },
++    ] {
++        assert!(intervals(&frame).is_empty());
++    }
++}
+diff --git a/packages/wm/stilra-profile/src/glance/markdown.rs b/packages/wm/stilra-profile/src/glance/markdown.rs
+index 552f0ef84..bdea8b438 100644
+--- a/packages/wm/stilra-profile/src/glance/markdown.rs
++++ b/packages/wm/stilra-profile/src/glance/markdown.rs
+@@ -24,9 +24,9 @@ fn line(finding: &Value) -> String {
+ fn episode_line(row: &Value) -> String {
+     let who = match row["top_surfaces"].items().first() {
+         Some(top) => format!(
+-            " · top {} {}% core",
++            " · top {} {}% commit elapsed",
+             str_of(&top["label"]),
+-            str_of(&top["cpu_percent"])
++            str_of(&top["commit_elapsed_percent"])
+         ),
+         None => String::new(),
+     };
+@@ -38,7 +38,7 @@ fn episode_line(row: &Value) -> String {
+             .take(3)
+             .map(|p| format!("{} {}%", str_of(&p["name"]), str_of(&p["cpu_percent"])))
+             .collect();
+-        format!(" · {}", parts.join(", "))
++        format!(" · process CPU {}", parts.join(", "))
+     } else {
+         String::new()
+     };
+@@ -48,10 +48,10 @@ fn episode_line(row: &Value) -> String {
+         row["start_s"].f(),
+         row["duration_s"].f(),
+         str_of(&row["label"]),
+-        row["main_thread_cpu_percent"].f(),
++        row["handler_elapsed_percent"].f(),
+         row["frames_per_s"].f(),
+         row["commits_per_s"].f(),
+-        row["cpu_ms"].f(),
++        row["elapsed_ms"].f(),
+         row["wait_ms"].f(),
+     )
+ }
+@@ -67,8 +67,8 @@ pub fn markdown(diagnosis: &Value) -> Vec<String> {
+
+     lines.extend([
+         String::new(),
+-        "## Episodes (main-thread CPU % · frames/s · commits/s · CPU ms | wait ms)".into(),
+-        "CPU ms is main-thread self time; wait ms (fence, syncobj-wait, repaint-wait) is not CPU."
++        "## Episodes (handler elapsed % · frames/s · commits/s · elapsed ms | wait ms)".into(),
++        "Elapsed self time includes blocking and preemption. Explicit wait spans are separate."
+             .into(),
+     ]);
+     lines.extend(
+diff --git a/packages/wm/stilra-profile/src/glance/mod.rs b/packages/wm/stilra-profile/src/glance/mod.rs
+index ee04c9872..0f0900365 100644
+--- a/packages/wm/stilra-profile/src/glance/mod.rs
++++ b/packages/wm/stilra-profile/src/glance/mod.rs
+@@ -254,7 +254,7 @@ pub fn diagnose(directory: &Path, context: Context<'_>, data: &Value) -> Value {
+         "episodes" => described,
+         "missing_evidence" => missing::missing(&context, data, directory),
+         "stage_legend" => obj! {
+-            "cpu" => "main-thread CPU",
++            "elapsed" => "main-thread elapsed self time, including blocking and preemption",
+             "wait" => "asynchronous wait, not CPU (fence, syncobj-wait, repaint-wait)",
+         },
+     }
+diff --git a/packages/wm/stilra-profile/src/rule_text.rs b/packages/wm/stilra-profile/src/rule_text.rs
+index 5c1770df5..11e9d688d 100644
+--- a/packages/wm/stilra-profile/src/rule_text.rs
++++ b/packages/wm/stilra-profile/src/rule_text.rs
+@@ -8,7 +8,7 @@ use crate::py::round_value;
+
+ pub const COMMIT_MIN_COUNT: f64 = 20.0;
+ pub const COMMIT_MEAN_NS: f64 = 500_000.0;
+-pub const COMMIT_MIN_CORE_PERCENT: f64 = 2.0;
++pub const COMMIT_MIN_ELAPSED_PERCENT: f64 = 2.0;
+ pub const FULL_DAMAGE_SHARE: f64 = 0.9;
+ pub const FULL_DAMAGE_MIN_PX: f64 = 1_000_000.0;
+ pub const UPLOAD_FULL_SHARE: f64 = 0.5;
+@@ -18,7 +18,7 @@ pub const NO_CHANGE_MIN_FRAMES: f64 = 30.0;
+ pub const CALLBACK_OVER_REFRESH: f64 = 1.25;
+ pub const STORM_OVER_REFRESH: f64 = 1.5;
+ pub const STORM_TOTAL_PER_S: f64 = 400.0;
+-pub const COMPOSE_MIN_CORE_PERCENT: f64 = 8.0;
++pub const COMPOSE_MIN_ELAPSED_PERCENT: f64 = 8.0;
+ pub const IDLE_HANDLERS_PER_S: f64 = 4.0;
+ pub const IDLE_PROCESS_WAKEUPS_PER_S: f64 = 20.0;
+ pub const DUPLICATE_MIN_MIB: f64 = 4.0;
+@@ -95,8 +95,8 @@ pub(crate) const RULES: &[(&str, &str, &str)] = &[
+     ),
+     (
+         "compose-cost",
+-        "compose CPU cost",
+-        "Reduce the dominant compose stage listed under numbers.",
++        "compose elapsed time",
++        "Check the dominant span for blocking and scheduling delays before attributing CPU cost.",
+     ),
+     (
+         "deadline",
+diff --git a/packages/wm/stilra-profile/src/rules/mod.rs b/packages/wm/stilra-profile/src/rules/mod.rs
+index 326920576..584572bdc 100644
+--- a/packages/wm/stilra-profile/src/rules/mod.rs
++++ b/packages/wm/stilra-profile/src/rules/mod.rs
+@@ -8,7 +8,7 @@ use crate::json::{Dict, Value};
+ use crate::obj;
+ use crate::py::{round, round0};
+ use crate::rule_text::{
+-    COMMIT_MEAN_NS, COMMIT_MIN_CORE_PERCENT, COMMIT_MIN_COUNT, FULL_DAMAGE_MIN_PX,
++    COMMIT_MEAN_NS, COMMIT_MIN_COUNT, COMMIT_MIN_ELAPSED_PERCENT, FULL_DAMAGE_MIN_PX,
+     FULL_DAMAGE_SHARE, Finding, UPLOAD_FULL_SHARE, place,
+ };
+
+@@ -40,7 +40,7 @@ fn copy_numbers(
+     refresh: Option<f64>,
+ ) -> Value {
+     let mean = row.total as f64 / row.count as f64;
+-    let core = (100 * row.total) as f64 / 1e9 / stats.seconds;
++    let elapsed = (100 * row.total) as f64 / 1e9 / stats.seconds;
+     let field = |key: &str| {
+         buffer
+             .and_then(|buffer| buffer.get(key))
+@@ -59,9 +59,9 @@ fn copy_numbers(
+         "mean_ms" => round(mean / 1e6, 2),
+         "max_ms" => round(row.max as f64 / 1e6, 2),
+         "total_ms" => round(row.total as f64 / 1e6, 1),
+-        "core_percent" => round(core, 1),
+-        "main_thread_percent" => round(100.0 * stats.busy_cpu, 1),
+-        "share_of_main_thread" => share.map(|share| round(share, 0)),
++        "elapsed_percent" => round(elapsed, 1),
++        "handler_elapsed_percent" => round(100.0 * stats.handler_fraction, 1),
++        "share_of_handler_time" => share.map(|share| round(share, 0)),
+         "buffer" => kind,
+         "buffer_px" => field("area_px"),
+         "mean_damage_px" => field("mean_damage_px"),
+@@ -77,11 +77,11 @@ fn main_thread_copy(context: &Context, window: &Window, episode: Option<&Value>)
+
+     for (surface, row) in stats.commits.iter() {
+         let mean = row.total as f64 / row.count as f64;
+-        let core = (100 * row.total) as f64 / 1e9 / stats.seconds;
++        let elapsed = (100 * row.total) as f64 / 1e9 / stats.seconds;
+
+         if (row.count as f64) < COMMIT_MIN_COUNT
+             || mean < COMMIT_MEAN_NS
+-            || core < COMMIT_MIN_CORE_PERCENT
++            || elapsed < COMMIT_MIN_ELAPSED_PERCENT
+         {
+             continue;
+         }
+@@ -103,11 +103,11 @@ fn main_thread_copy(context: &Context, window: &Window, episode: Option<&Value>)
+         }
+
+         let symptom = format!(
+-            "{} {:.1} s: wm main thread {:.0}% CPU; {}client-commit {} ingest for {} \
++            "{} {:.1} s: wm handlers span {:.0}% of the window; {}client-commit {} ingest for {} \
+              ({:.2} ms/commit, {} commits)",
+             place(episode),
+             stats.seconds,
+-            100.0 * stats.busy_cpu,
++            100.0 * stats.handler_fraction,
+             share.map_or(String::new(), |share| format!("{share:.0}% is ")),
+             kind.to_uppercase(),
+             who["label"].s(),
+diff --git a/packages/wm/stilra-profile/src/rules/rate.rs b/packages/wm/stilra-profile/src/rules/rate.rs
+index 24fb99e57..bb5faa4bd 100644
+--- a/packages/wm/stilra-profile/src/rules/rate.rs
++++ b/packages/wm/stilra-profile/src/rules/rate.rs
+@@ -7,7 +7,7 @@ use crate::num;
+ use crate::obj;
+ use crate::py::round;
+ use crate::rule_text::{
+-    CALLBACK_OVER_REFRESH, COMMIT_MIN_COUNT, COMPOSE_MIN_CORE_PERCENT, Finding, OVERDRAW_RATIO,
++    CALLBACK_OVER_REFRESH, COMMIT_MIN_COUNT, COMPOSE_MIN_ELAPSED_PERCENT, Finding, OVERDRAW_RATIO,
+     STORM_OVER_REFRESH, STORM_TOTAL_PER_S, place,
+ };
+
+@@ -149,9 +149,9 @@ pub fn compose_cost(_context: &Context, window: &Window, episode: Option<&Value>
+         return Vec::new();
+     };
+
+-    let core = (100 * stage.cpu) as f64 / 1e9 / stats.seconds;
++    let elapsed = (100 * stage.elapsed) as f64 / 1e9 / stats.seconds;
+
+-    if core < COMPOSE_MIN_CORE_PERCENT {
++    if elapsed < COMPOSE_MIN_ELAPSED_PERCENT {
+         return Vec::new();
+     }
+
+@@ -173,8 +173,8 @@ pub fn compose_cost(_context: &Context, window: &Window, episode: Option<&Value>
+         return Vec::new();
+     };
+     let symptom = format!(
+-        "{}: compose uses {core:.0}% of a core, mostly {top} ({:.0} ms); \
+-         fence wait {:.0} ms is not CPU",
++        "{}: compose spans total {elapsed:.0}% of the window, led by {top} ({:.0} ms); \
++         explicit waits {:.0} ms separately",
+         place(episode),
+         top_ns as f64 / 1e6,
+         stage.wait as f64 / 1e6,
+@@ -183,12 +183,18 @@ pub fn compose_cost(_context: &Context, window: &Window, episode: Option<&Value>
+         .iter()
+         .map(|(name, value)| ((*name).clone(), Value::Float(round(*value as f64 / 1e6, 1))))
+         .collect();
+-    let numbers = obj! { "core_percent" => round(core, 1), "cpu_ms_by_span" => by_span };
++    let numbers = obj! { "elapsed_percent" => round(elapsed, 1), "elapsed_ms_by_span" => by_span };
+
+     vec![
+-        Finding::new("compose-cost", 2, stage.cpu as f64 / 1e6, symptom, numbers)
+-            .entries(spanmap::entries(&[top.as_str()]))
+-            .episode(episode)
+-            .make(),
++        Finding::new(
++            "compose-cost",
++            2,
++            stage.elapsed as f64 / 1e6,
++            symptom,
++            numbers,
++        )
++        .entries(spanmap::entries(&[top.as_str()]))
++        .episode(episode)
++        .make(),
+     ]
+ }
+diff --git a/packages/wm/wm/src/profile/frames/timeline.rs b/packages/wm/wm/src/profile/frames/timeline.rs
+index 87b1c32fc..65de908c7 100644
+--- a/packages/wm/wm/src/profile/frames/timeline.rs
++++ b/packages/wm/wm/src/profile/frames/timeline.rs
+@@ -236,6 +236,13 @@ impl<'a> Timeline<'a> {
+                 frame.compose.map(|event| event.timestamp_ns),
+             ),
+             ("compose_end_ns", compose_end),
++            // Completion can precede return from a blocking submission. Keep both
++            // boundaries and the original fence fallback for legacy readers.
++            (
++                "gpu_submit_start_ns",
++                frame.gpu_submit.map(|event| event.timestamp_ns),
++            ),
++            ("gpu_submit_return_ns", frame.gpu_submit.map(end)),
+             (
+                 "gpu_submit_ns",
+                 frame.gpu_submit.map(end).or(frame.fence_start),
+@@ -298,3 +305,46 @@ fn end(event: &Sample) -> u64 {
+         .timestamp_ns
+         .saturating_add(event.duration_ns.unwrap_or(0))
+ }
++
++#[test]
++fn submit_boundaries_preserve_calibrated_completion() {
++    let submit = Sample {
++        name: "submit",
++        timestamp_ns: 100,
++        duration_ns: Some(100),
++        args: [1, 0, 0, 0],
++        thread: 0,
++        counter: false,
++    };
++
++    for done in [150, 300] {
++        let completion = Sample {
++            name: "gpu-done",
++            timestamp_ns: 400,
++            duration_ns: None,
++            args: [1, done, 5, 1],
++            thread: 0,
++            counter: false,
++        };
++        let frame = Frame {
++            gpu_submit: Some(&submit),
++            gpu_done: Some(&completion),
++            ..Frame::default()
++        };
++        let timeline = Timeline {
++            frames: HashMap::from([(1, frame)]),
++        };
++        let mut out = Vec::new();
++        timeline
++            .write(&mut out, &submit, None, None, &Commits::default())
++            .unwrap();
++        let fields = String::from_utf8(out).unwrap();
++        assert!(fields.contains(
++            r#""gpu_submit_start_ns":100,"gpu_submit_return_ns":200,"gpu_submit_ns":200,"#
++        ));
++        assert!(fields.contains(&format!(
++            r#""gpu_done_ns":{done},"gpu_timing_uncertainty_ns":5,"#
++        )));
++        assert!(fields.contains(r#""gpu_done_source":"calibrated-timestamp""#));
++    }
++}

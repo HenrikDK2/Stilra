@@ -5,7 +5,7 @@ use crate::damage::{
 
 use crate::slot_buffers::{AttachedFrame, Slot, SlotBuffers};
 use crate::surface::Surface;
-use crate::{MAX_DIMENSION, Result, content, udmabuf};
+use crate::{Result, content, udmabuf};
 use std::{env, fs, os::fd::AsFd, os::unix::fs::FileExt, rc::Rc};
 
 use stilra_sys::memory::OutputMemory;
@@ -17,45 +17,8 @@ use wayland_client::{
 
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 
-/// Pre-rendered scene taller than the surface; frames scroll through its rows.
-pub(crate) struct Atlas {
-    pixels: Vec<u8>,
-    width: usize,
-    rows: usize,
-}
-
-impl Atlas {
-    fn fit(
-        previous: Option<&Rc<Self>>,
-        kind: &str,
-        width: usize,
-        height: usize,
-        scroll: usize,
-    ) -> Result<Rc<Self>> {
-        let rows = height + scroll;
-
-        if let Some(atlas) = previous.filter(|atlas| atlas.width >= width && atlas.rows >= rows) {
-            return Ok(Rc::clone(atlas));
-        }
-
-        // Grow geometrically so a continuous resize can keep using the same pixels.
-        let width = previous.map_or(width, |atlas| {
-            (atlas.width * 2).min(MAX_DIMENSION as usize).max(width)
-        });
-        let rows = previous.map_or(rows, |atlas| {
-            (atlas.rows * 2)
-                .min(MAX_DIMENSION as usize + scroll)
-                .max(rows)
-        });
-        let mut pixels = Vec::with_capacity(width * rows * 4);
-        content::draw(&mut pixels, kind, width, rows, content::seed()?, "rgb")?;
-        Ok(Rc::new(Self {
-            pixels,
-            width,
-            rows,
-        }))
-    }
-}
+mod atlas;
+use atlas::Atlas;
 
 fn draw_prompt(frame: &mut [u8], stride: usize, height: usize) {
     // Keep the command prompt in place while the scrollback moves.
@@ -134,7 +97,15 @@ impl Buffers {
         let kind = content::canonical(&kind);
         let mut offsets = content::offsets(kind, animate);
         let scroll = offsets.iter().copied().max().unwrap_or(0);
-        let atlas = Atlas::fit(previous, kind, width as usize, height as usize, scroll)?;
+        let scratch = atlas::scratch_dir(kind, animate, dmabuf.is_some());
+        let atlas = Atlas::fit(
+            previous,
+            kind,
+            width as usize,
+            height as usize,
+            scroll,
+            scratch,
+        )?;
         let stride = atlas.width * 4;
         let damage_mode = DamageMode::from_env()?;
 
@@ -153,7 +124,7 @@ impl Buffers {
         let mut initial = if kind == "synthetic-solid" && !shadow {
             Vec::new()
         } else {
-            atlas.pixels[..buffer_bytes as usize].to_vec()
+            atlas.initial(buffer_bytes as usize)?
         };
 
         if kind == "terminal" {
@@ -291,7 +262,7 @@ impl Buffers {
         let slot_base = slot_index * self.stride * self.size.1 as usize;
         let source = self.offsets[self.frame % self.offsets.len()] * self.stride;
         let mut write = |start, end| {
-            let bytes = &self.atlas.pixels[source + start..source + end];
+            let bytes = &self.atlas.animated_pixels()[source + start..source + end];
             let target = slot_base + start;
 
             if let Some(mapped) = &mut self.mapped {

@@ -30,7 +30,24 @@ struct Pair {
     y: i32,
 }
 
-fn pair(scene: &Scene) -> Option<Pair> {
+// This fixture overrides only scale and panel. Mirror wm-core's default gap
+// and 120th-pixel rounding without linking product code into the bench tool.
+fn inner_gap(scale: &str) -> Option<i64> {
+    let defaults = include_str!("../../../../packages/wm/wm-core/src/config/default.conf");
+    let block = defaults.split_once("gaps {")?.1.split_once('}')?.0;
+    let gap = block.lines().find_map(|line| {
+        let (key, value) = line.split_once('=')?;
+        (key.trim() == "inner").then(|| value.trim().parse::<i32>().ok())?
+    })?;
+    let units = scale.parse::<f64>().ok()? * 120.;
+    let rounded = units.round();
+    if !(60.0..=480.0).contains(&rounded) || (rounded - units).abs() > 0.01 || gap < 0 {
+        return None;
+    }
+    Some((i64::from(gap) * rounded as i64 + 60) / 120)
+}
+
+fn pair(scene: &Scene, gap: i64) -> Option<Pair> {
     let role = [
         "firefox",
         "firefox-esr",
@@ -58,14 +75,25 @@ fn pair(scene: &Scene) -> Option<Pair> {
     let bottom = (y + height).min(v + task_height);
     // Stay clear of borders, with identical displacement for same-window motion.
     let inset = 24;
-    let (a, b) = if left + width == other {
-        (other - inset, other + inset)
-    } else if other + task_width == left {
-        (left + inset, left - inset)
+    if bottom - top < 2 * inset || width < 4 * inset || task_width < 2 * inset || gap < 0 {
+        return None;
+    }
+    // Center on the gutter to preserve the same 48 px step in both trials.
+    let (mid, direction) = if left + width + gap == other {
+        (left + width + gap / 2, 1)
+    } else if other + task_width + gap == left {
+        (other + task_width + gap / 2, -1)
     } else {
         return None;
     };
-    if bottom - top < 2 * inset || width < 4 * inset || task_width < 2 * inset {
+    let a = mid - direction * inset;
+    let b = mid + direction * inset;
+    let control = 2 * a - b;
+    let browser_range = left..left + width;
+    if !browser_range.contains(&a)
+        || !browser_range.contains(&control)
+        || !(other..other + task_width).contains(&b)
+    {
         return None;
     }
     Some(Pair {
@@ -74,7 +102,7 @@ fn pair(scene: &Scene) -> Option<Pair> {
         manager,
         browser_x: a as i32,
         manager_x: b as i32,
-        control_x: (2 * a - b) as i32,
+        control_x: control as i32,
         y: ((top + bottom) / 2) as i32,
     })
 }
@@ -133,6 +161,7 @@ fn progress(path: &Path, stage: &str) -> Result<()> {
 
 fn capture(options: &Options, path: &Path, rows: &mut Vec<String>) -> Result<()> {
     progress(path, "launch and map")?;
+    let gap = inner_gap(&options.scale).ok_or("invalid Firefox trial gap or scale")?;
     let config = format!("output {{\n scale = {}\n}}\npanel = on\n", options.scale);
     let mut session = Session::start(
         &options.bin,
@@ -158,15 +187,15 @@ fn capture(options: &Options, path: &Path, rows: &mut Vec<String>) -> Result<()>
         &session,
         "two adjacent Firefox and Task Manager tiles",
         timeout,
-        |s| pair(s).is_some(),
+        |s| pair(s, gap).is_some(),
     )?;
-    let targets = pair(&scene).ok_or("two visible tiled applications required")?;
+    let targets = pair(&scene, gap).ok_or("two visible tiled applications required")?;
     // Wait out the 180 ms opening retile before aiming at the shared edge.
     sleep(Duration::from_millis(200));
     input.motion(targets.browser_x, targets.y)?;
     // Let the default 1.6 s focus hold + 150 ms fade finish.
     sleep(Duration::from_millis(1800));
-    let ready = |s: &Scene| pair(s).as_ref() == Some(&targets) && s.focus == targets.firefox;
+    let ready = |s: &Scene| pair(s, gap).as_ref() == Some(&targets) && s.focus == targets.firefox;
     scene::wait(&session, "initial Firefox focus", ready)?;
     rows.push(format!(
         "{} at scale {}. Offline about:blank. {} surface {}, {} surface {}. \

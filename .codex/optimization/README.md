@@ -15,16 +15,17 @@ This replays [the journal](events.jsonl). No running process, prior chat or loca
 ### Lead review after every round
 
 1. After each specialist's round, including a failed round, inspect the shared handoff and all specialist handoff changes. Also check at interruption and resume. Do not wait for all three agents or the end of the cycle.
-2. Merge duplicate findings by cause, preserve existing tasks and immediately delegate each unassigned repair to a separate agent. Give it an isolated worktree, owned paths, reproducer and acceptance gates. Record assignment and status in the handoff. Preserve ongoing assignments. Serialize overlapping fixes and queue remaining tasks when slots are full.
-3. Independently verify each repair, record evidence and close the entry only when its acceptance checks pass. Rerun affected benchmarks against the latest integrated revision. Keep incomplete evidence out of optimization scores.
+2. Consolidate duplicate findings and defer unrelated fixes in the handoff. Only address blockers that prevent iteration. Keep repairs outside optimization scores.
 
-## Continuous staffing
+## Fast iteration
 
-The lead checks all three specialist statuses on each Codex goal continuation, milestone and worker completion. Immediately resume or replace an idle retained agent with the next useful assignment. Each agent keeps a next task ready, reports milestones without ending the assignment and requests more work before exhausting the queue. While another worker measures, research product changes, analyze product traces or review other optimizations. Keep builds and measurements exclusive. Never manufacture activity, reset an interrupted deadline or count infrastructure failures. Record the current and next assignments on checkpoint. Follow the removal and supervisor rules when failure limits are reached.
+The lead records one shared baseline SHA and measurement protocol. Start each specialist immediately using existing evidence. Implement one change in an isolated worktree, test correctness and compare the same targeted workload on base and candidate with `STILRA_BENCH_PROFILE=bench-fast`. Use the common lock for builds and measurements. While waiting, write code, tests or independent reviews. Limit each area to 1,200 seconds including interruptions. Save unsuccessful patches and revert only your own changes. Queue promising results within the deadline and continue. Validation can finish later.
 
-## Mandatory stress test for every specialist
+Check staffing at continuations and completions. Resume retained specialists promptly. Record side issues for later and report only measured results or blockers. Prioritize verified gains per token. Avoid repeated research and status messages.
 
-Each specialist runs the full `just bench-stress` in a clean, isolated worktree on the exact product revision. The lead must register all three independent runs before establishing the first baseline. Before selecting a bottleneck or starting a round, the agent needs its own successful run on the current baseline. Both author and independent reviewer need runs on the latest base and candidate before acceptance. Reduced loads, skipped probes, stale results and failed setup cannot qualify.
+## Release validation for promising changes
+
+Independently reproduce each targeted improvement. Validate the accumulated batch in a clean isolated checkout. Run one full release stress test per distinct revision on the shared base and batch, reusing current matching evidence. Never compare fast timings with release timings. Investigate regressions by splitting the batch. No preflight stress requirement applies to starting a round.
 
 From the worktree root, run the following command with the assigned role (`cpu`, `gpu` or `latency`) and cycle number. It waits for the shared lock, uses release mode and changes only the output directory. Review the mixed workload, desktop coverage, Firefox focus and profiler reports. Capture failures separately as checkpoints. Keep the product SHA fixed while the lead publishes evidence.
 
@@ -54,11 +55,11 @@ One lead maintains the journal and supporting evidence. The standing Codex goal 
 flock -n "$(git rev-parse --path-format=absolute --git-common-dir)/optimization.lock" env STILRA_BENCH_PROFILE=release .codex/optimization/cloud-nix just bench-idle
 ```
 
-Use the same lock for each other workload. Never measure concurrently from another clone. Share findings across roles and reserve overlapping files serially. Before starting, agree on canonical area and technique names, check aliases against all previous attempts and record the detailed plan. Include architectural and local alternatives. Stop work on the area at 1,200 seconds even after interruptions.
+Use the same lock for each other workload. Never measure concurrently from another clone. Share findings across roles and reserve overlapping files serially. Before starting, agree on canonical area and technique names, check aliases against all previous attempts and record the hypothesis and targeted check. Stop work on the area at 1,200 seconds even after interruptions.
 
 ## Measurement and acceptance
 
-Freeze the integrated product SHA, CPU affinity, hardware, driver, renderer, refresh, resolution, scale, app versions, inputs, run length and build flags. Record all as part of the shared baseline. Each specialist profiles independently in their slot. Keep profiling overhead outside acceptance runs.
+Freeze the integrated product SHA, CPU affinity, hardware, driver, renderer, refresh, resolution, scale, app versions, inputs, run length and build flags. Record all as part of the shared baseline. Share baseline evidence across specialists. Keep profiling overhead outside acceptance runs.
 
 | Load | Reproduction |
 |---|---|
@@ -82,12 +83,13 @@ python3 .codex/optimization/state.py '{"cycle":1,"role":"cpu","action":"checkpoi
 | Action | Additional fields and effect |
 |---|---|
 | stress | Register the reviewed release evidence from stress.py. |
-| baseline | sha, metrics path. Establish once after full validation. |
+| baseline | sha, metrics path. Set the shared SHA and protocol before iteration. |
 | start | area, technique, base. Reserves the experiment across all agents. |
 | checkpoint | Record progress or blocker. Keeps any running deadline. |
-| interrupt | End an incomplete attempt without counting a completed round. Reservation remains. |
-| reject | Completed round without a verified gain. Increment this agent's streak. |
-| accept | Latest base, new sha, independent reviewer role, metrics and gates paths. Replace baseline and clear this agent's streak. |
+| interrupt | End an incomplete attempt without counting a completed round. Reservation remains. Supply candidate SHA as `candidate` for pending work. |
+| reject | Completed round without a verified gain. Increment this agent's streak. Use `candidate` for queued work. |
+| queue | Candidate sha, targeted metrics and gates paths. End the timed area without declaring a gain. |
+| accept | Latest base, batch sha, candidates list, reviewers mapping from author to independent role, metrics and gates paths. Require shared release evidence on both revisions. Update baseline and reset accepted streaks. |
 | restart | Only the supervisor after all removals. Supply archive and strategy paths. Preserve the journal and baseline across cycles. |
 
 When supervisor becomes true, spawn a fresh supervisor to audit the full record, explain failures and implement strategy improvements. Archive the cycle including all agents' research, samples, attempts and checkpoints in Git. After two successive negligible cycles investigate architecture before restart. Record the new evidence justifying any retried technique. Start three fresh agents. The lead verifies the supporting files and enforces the goal's quality gates. The journal tracks decisions and does not run benchmarks or schedule workers itself.

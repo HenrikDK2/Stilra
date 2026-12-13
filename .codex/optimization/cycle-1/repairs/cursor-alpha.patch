@@ -1,0 +1,147 @@
+diff --git a/packages/wm/wm/src/testing/mod.rs b/packages/wm/wm/src/testing/mod.rs
+index dcc1ed06f..abcca380d 100644
+--- a/packages/wm/wm/src/testing/mod.rs
++++ b/packages/wm/wm/src/testing/mod.rs
+@@ -37,6 +37,8 @@ mod boot;
+ mod client;
+ mod clipboard;
+ mod clock;
++#[cfg(test)]
++mod cursor_alpha;
+ mod device;
+ mod dumb;
+ pub(crate) mod emulated;
+diff --git a/packages/wm/wm/src/testing/cursor_alpha.rs b/packages/wm/wm/src/testing/cursor_alpha.rs
+new file mode 100644
+index 000000000..facd4192e
+--- /dev/null
++++ b/packages/wm/wm/src/testing/cursor_alpha.rs
+@@ -0,0 +1,68 @@
++//! Exercise the real Vulkan display pass with a premultiplied half-red cursor.
++use super::{Control, Fixture, Frame, Options};
++use crate::cursor_theme::Image;
++use wm_core::layout::Rect;
++
++fn repaint(wm: &mut Fixture, damage: &[Rect]) -> Frame {
++    for &rect in damage {
++        wm.state.dirty.add(rect);
++    }
++    wm.state.gpu_compose_dumb(true).expect("Vulkan mirror");
++    assert!(wm.composed_on_gpu());
++    wm.frame()
++}
++
++fn same_pixels(frame: &Frame, reference: &Frame, what: &str) {
++    for y in 0..frame.height {
++        for x in 0..frame.width {
++            assert_eq!(frame.rgb(x, y), reference.rgb(x, y), "{what} at {x},{y}");
++        }
++    }
++}
++
++#[test]
++fn cursor_alpha_matches_full_repaint_over_crossing_damage_and_motion() {
++    let mut wm = Fixture::with_options(Options {
++        size: (320, 240),
++        ..Options::default()
++    });
++    // Finish the initial headless submission before using synchronous dumb frames.
++    while wm.state.gpu_busy() {
++        let token = wm.poll.wait_timeout(5000).unwrap().expect("initial frame");
++        wm.serve(token).unwrap();
++        wm.after_wakeup().unwrap();
++    }
++    let background = wm.frame();
++    wm.state.hover.position = (80., 60.);
++    wm.state.cursor.show_client(Image {
++        width: 16,
++        height: 16,
++        hotspot: (2, 2),
++        pixels: vec![0x8080_0000; 256],
++    });
++    let full = [wm.state.bounds()];
++    let reference = repaint(&mut wm, &full);
++    assert_ne!(reference.rgb(85, 65), background.rgb(85, 65));
++
++    // Thin perpendicular strips survive scene coalescing. A bounding box
++    // would repaint clean pixels that still contain the original cursor.
++    let horizontal = Rect::new(0, 64, 320, 3);
++    let separate = Rect::new(0, 73, 320, 2);
++    let vertical = Rect::new(84, 0, 3, 240);
++    same_pixels(
++        &repaint(&mut wm, &[horizontal, separate]),
++        &reference,
++        "disjoint",
++    );
++    same_pixels(
++        &repaint(&mut wm, &[horizontal, vertical]),
++        &reference,
++        "crossing",
++    );
++
++    wm.state.hover.position = (86., 66.);
++    let moved = repaint(&mut wm, &[]);
++    assert_eq!(moved.rgb(80, 60), background.rgb(80, 60));
++    assert_ne!(moved.rgb(97, 77), background.rgb(97, 77));
++    same_pixels(&moved, &repaint(&mut wm, &full), "after motion");
++}
+diff --git a/packages/wm/wm/src/render/gpu/cursor.rs b/packages/wm/wm/src/render/gpu/cursor.rs
+index 717060c04..72fcf22cc 100644
+--- a/packages/wm/wm/src/render/gpu/cursor.rs
++++ b/packages/wm/wm/src/render/gpu/cursor.rs
+@@ -106,8 +106,8 @@ pub(super) fn shown(state: &State, damage: &[Rect], veil: u8, out: &mut Vec<Show
+     }
+ }
+
+-/// The sprite's display-only blits on an SDR output, inside each damage rect: over the
+-/// shaded frame and unveiled, hidden on a blanked output, as dumb buffers drew it.
++/// Blend the sprite once per repainted SDR pixel after capture and shading.
++/// Unlike HDR's replacement writes, overlapping SDR blits compound alpha.
+ pub(super) fn sdr_sprites(state: &State) -> Vec<(u32, Area, Area)> {
+     let Some(pointer) = state.cursor.pass else {
+         return Vec::new();
+@@ -118,13 +118,38 @@ pub(super) fn sdr_sprites(state: &State) -> Vec<(u32, Area, Area)> {
+     }
+
+     let sprite = sprite_rect(pointer, state.cursor.image());
+-    let clips = state
++    let bounds = sprite.clip(state.bounds());
++    let mut clips = state
+         .dirty
+         .iter()
+-        .map(|damage| sprite.clip(damage.clip(state.bounds())));
++        .map(|r| r.clip(bounds))
++        .filter(|r| !r.is_empty())
++        .peekable();
++    let Some(first) = clips.next() else {
++        return Vec::new();
++    };
++    let blit = |clip| (TEXTURE, area(sprite), area(clip));
++    let mut draws = vec![blit(first)];
++    if first == bounds || clips.peek().is_none() {
++        return draws;
++    }
+
+-    clips
+-        .filter(|clip| visible(*clip))
+-        .map(|clip| (TEXTURE, area(sprite), area(clip)))
+-        .collect()
++    // Only the sprite's uncovered pieces may receive another blit. A bounding
++    // box fallback would blend again over clean pixels from the prior frame.
++    let mut open = bounds.subtract(first).as_slice().to_vec();
++    for clip in clips {
++        for index in (0..open.len()).rev() {
++            let piece = open[index];
++            let hit = piece.clip(clip);
++            if !hit.is_empty() {
++                draws.push(blit(hit));
++                open.swap_remove(index);
++                open.extend(piece.subtract(hit));
++            }
++        }
++        if open.is_empty() {
++            break;
++        }
++    }
++    draws
+ }

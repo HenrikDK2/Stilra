@@ -1,0 +1,40 @@
+   Compiling regex-lite v0.1.9
+   Compiling stilra-tool-common v0.1.0 (/workspace/stress-preflight/tools/common)
+   Compiling stilra-bench v0.1.0 (/workspace/stress-preflight/tools/bench)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.98s
+  Executable unittests src/main.rs (.target/debug/build/stilra-bench/78ee641ebf915d8f/out/stilra_bench-78ee641ebf915d8f)
+   Compiling stilra-bench v0.1.0 (/workspace/tools/bench)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.85s
+     Running unittests src/main.rs (.target/debug/build/stilra-bench/78ee641ebf915d8f/out/stilra_bench-78ee641ebf915d8f)
+
+running 28 tests
+test stress::firefox::tests::cold_browser_must_map_before_the_trial_can_begin ... ok
+test stress::firefox::tests::anonymous_tiles_wrong_workspace_or_extra_windows_are_not_the_pair ... ok
+test stress::firefox::tests::fallback_clients_and_spoofed_app_ids_do_not_match_real_owners ... ok
+test stress::desktop::report::tests::coverage_requires_both_aliases_and_independent_maps ... ok
+test stress::firefox::tests::machine_share_excludes_children_and_guest_double_counting ... ok
+test stress::firefox::tests::incomplete_or_foreign_traces_cannot_confirm_crossings ... ok
+test stress::firefox::tests::reversals_between_unrelated_windows_do_not_count_as_the_named_pair ... ok
+test stress::firefox::tests::same_distance_controls_are_mirrored_for_either_tile_order ... ok
+test stress::firefox::tests::scaled_default_gutter_preserves_the_control_distance_in_both_orders ... ok
+test stress::desktop::report::tests::interactive_stress_builds_the_shipped_desktop ... ok
+test stress::firefox::tests::stalled_replay_cannot_leave_an_old_success_report ... ok
+test stress::firefox::tests::report_uses_elapsed_time_and_actual_switches_and_does_not_invent_cpu ... ok
+test stress::scene::tests::scenes_require_registry_parity_and_committed_surfaces ... ok
+test stress::shell::tests::each_workspace_boundary_requires_the_cumulative_panel_count ... ok
+test stress::shell::tests::grace_rejects_late_previous_child_or_wrong_application ... ok
+test stress::firefox::tests::switches_need_matching_dispatch_direction_cause_and_roundtrip ... ok
+test stress::shell::tests::grace_tracks_the_child_and_client_serial_not_a_previous_map ... ok
+test stress::tests::dashboard_dismissal_must_restore_the_openers_surface_in_the_same_phase ... ok
+test stress::tests::frame_miss_belongs_to_one_phase_and_missing_stages_are_not_fast_frames ... ok
+test stress::tests::queued_focus_is_matched_to_its_own_tap_and_pair_drift_is_visible ... ok
+test stress::tests::unchanged_dispatch_or_unrelated_focus_is_not_a_completed_switch ... ok
+test stress::workload::default_mixed_actions_and_rapid_reversals_fit_eighteen_seconds_of_pacing ... ok
+test stress_load::tests::one_missing_enter_does_not_hide_out_of_order_confirmations ... ok
+test stress_load::tests::plan_spreads_apps_between_fillers ... ok
+test stress_load::tests::only_a_keyboard_enter_can_confirm_placement ... ok
+test stress::tests::kept_report_distinguishes_missing_evidence_from_zero_latency ... ok
+test stress::tests::pointer_roundtrip_alone_or_a_late_focus_does_not_prove_a_switch ... ok
+test stress::tests::animation_requires_overlapping_completed_retiles_and_no_motion_after_recovery ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 138 filtered out; finished in 0.02s

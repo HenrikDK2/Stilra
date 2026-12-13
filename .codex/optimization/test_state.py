@@ -60,32 +60,31 @@ class Workflow(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing"):
                 verify_reports(event)
 
-    def test_requires_full_stress(self):
+    def test_shared_baseline_without_stress(self):
         self.state = fresh(1, None)
-        self.stress("cpu", "base")
-        self.stress("gpu", "base")
-        with self.assertRaisesRegex(ValueError, "all three"):
-            self.send("cpu", "baseline", sha="base", metrics="samples")
-        self.stress("latency", "base")
-        self.send("cpu", "baseline", sha="base", metrics="samples")
-        self.state["baseline"] = "changed"
-        with self.assertRaisesRegex(ValueError, "agent needs"):
-            self.send("gpu", "start", base="changed")
+        self.send("cpu", "baseline", sha="base", metrics="protocol")
+        for role in ROLES:
+            self.send(role, "start")
+        with self.assertRaisesRegex(ValueError, "refresh baseline"):
+            self.send("cpu", "interrupt")
+            self.send("cpu", "start", technique="new", base="old")
         with self.assertRaisesRegex(ValueError, "full release"):
             self.send("gpu", "stress", command="just bench-stress --rounds 0")
 
-    def test_reviewer_must_run_candidate(self):
-        self.send("cpu", "start")
-        self.stress("cpu", "new")
-        with self.assertRaisesRegex(ValueError, "author and reviewer"):
-            self.send(
-                "cpu",
-                "accept",
-                reviewer="gpu",
-                sha="new",
-                metrics="samples",
-                gates="results",
-            )
+    def test_batch(self):
+        self.state = fresh(1, "base")
+        for role in ("cpu", "gpu"):
+            self.send(role, "start")
+            self.send(role, "queue", sha=role, metrics="samples", gates="tests")
+        args = dict(sha="new", metrics="samples", gates="results", candidates=["cpu", "gpu"],
+                    reviewers={"cpu": "latency", "gpu": "cpu"}, time=1500)
+        self.stress("cpu", "base")
+        with self.assertRaisesRegex(ValueError, "full release"):
+            self.send("cpu", "accept", **args)
+        self.stress("latency", "new")
+        self.send("cpu", "accept", **args)
+        self.assertFalse(self.state["pending"])
+        self.assertEqual(self.state["baseline"], "new")
 
     def send(self, role, action, **data):
         event = {
@@ -106,7 +105,7 @@ class Workflow(unittest.TestCase):
         self.send("cpu", "checkpoint", time=1199)
         self.assertEqual(self.state["active"]["cpu"]["deadline"], 1200)
         with self.assertRaisesRegex(ValueError, "expired"):
-            self.send("cpu", "accept", time=1201)
+            self.send("cpu", "queue", time=1201)
         self.send("cpu", "interrupt")
         self.assertEqual(self.state["failures"]["cpu"], 0)
         with self.assertRaisesRegex(ValueError, "duplicate"):
@@ -116,14 +115,15 @@ class Workflow(unittest.TestCase):
         self.send("cpu", "start")
         self.send("cpu", "reject")
         self.send("cpu", "start", technique="other")
+        self.send("cpu", "queue", sha="new", metrics="samples", gates="tests")
         with self.assertRaisesRegex(ValueError, "independent"):
-            self.send("cpu", "accept", reviewer="cpu")
+            self.send("cpu", "accept", reviewers={"cpu": "cpu"}, sha="new", metrics="samples", gates="tests")
         self.stress("cpu", "new")
         self.stress("gpu", "new")
         self.send(
             "cpu",
             "accept",
-            reviewer="gpu",
+            reviewers={"cpu": "gpu"},
             sha="new",
             metrics="samples",
             gates="results",
