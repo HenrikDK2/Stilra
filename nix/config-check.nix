@@ -18,9 +18,22 @@ let
       modules = [ ./options.nix { programs.stilra.globalShortcuts.app = rules; } ];
     }).config.programs.stilra.globalShortcuts;
   };
+  recorder = (lib.evalModules {
+    modules = [ ./options.nix { programs.stilra = {
+      keyboardOnlyRecorders = [ "app" ];
+      settings."app app".workspace = 2;
+      globalShortcuts.app.mute = { key = "Mouse5"; ignoreAdditionalModifiers = true; };
+      globalShortcuts.app.key.key = "F14";
+      globalShortcuts.other.talk.key = "Mouse4";
+    }; } ];
+  }).config.programs.stilra;
   cfg = evaluated.config.programs.stilra;
   golden = builtins.readFile ./config-example.conf;
 in
+assert recorder.settings."app app" == { workspace = 2; side-button-keys = true; };
+assert (import ./shortcut-preferences.nix {
+  inherit lib; inherit (recorder) keyboardOnlyRecorders; shortcuts = recorder.globalShortcuts;
+}) == "app\tkey\tF14\napp\tmute\tANY+BTN_EXTRA\tkeyboard-recorder\nother\ttalk\tBTN_SIDE\n";
 assert preferences {
   talk = { key = "Mouse4"; ignoreAdditionalModifiers = true; };
   mute = { key = "Mouse5"; requiredModifiers = [ "Super" ]; allowedModifiers = [ "Alt" "Ctrl" ]; };

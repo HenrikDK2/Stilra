@@ -197,7 +197,7 @@ pub(super) fn portal_shortcut_declared() {
         let mut desk = boot(journey);
         std::fs::write(
             config.join("global-shortcuts"),
-            format!("{APP}\tpush-to-talk\tANY+BTN_EXTRA\n"),
+            format!("{APP}\tpush-to-talk\tANY+BTN_EXTRA\tkeyboard-recorder\n"),
         )
         .unwrap();
         let serial = desk.send(Desk::impl_call(
@@ -206,7 +206,7 @@ pub(super) fn portal_shortcut_declared() {
             vec![
                 request("declare"),
                 Value::Path(SESSION.into()),
-                shortcut("push-to-talk", "Talk", "BTN_EXTRA"),
+                shortcut("push-to-talk", "Talk", "F14"),
                 s(""),
                 options(vec![]),
             ],

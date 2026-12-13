@@ -3,7 +3,33 @@ use super::trigger::{MAX_FIELD, Trigger};
 use std::{collections::BTreeMap, path::Path};
 
 #[derive(Default)]
-pub(super) struct Preferences(BTreeMap<(String, String), String>);
+pub(super) struct Preferences(BTreeMap<(String, String), Grant>);
+
+struct Grant {
+    trigger: String,
+    keyboard_recorder: bool,
+}
+
+impl Grant {
+    fn accepts(&self, preferred: &str) -> bool {
+        if Trigger::authorizes(&self.trigger, preferred) {
+            return true;
+        }
+        // Only the aliases emitted by the focused Wayland recorder qualify.
+        // Preserve the entire modifier policy for the usual chord check.
+        if !self.keyboard_recorder {
+            return false;
+        }
+        let key = preferred.rsplit('+').next().unwrap_or_default();
+        let button = match key {
+            "F13" => "BTN_SIDE",
+            "F14" => "BTN_EXTRA",
+            _ => return false,
+        };
+        let prefix = &preferred[..preferred.len() - key.len()];
+        Trigger::authorizes(&self.trigger, &format!("{prefix}{button}"))
+    }
+}
 
 impl Preferences {
     pub(super) fn load() -> Self {
@@ -26,14 +52,22 @@ impl Preferences {
     fn extend(&mut self, text: &str) {
         for line in text.lines() {
             let mut fields = line.split('\t');
-            if let (Some(app), Some(id), Some(trigger), None) =
+            if let (Some(app), Some(id), Some(trigger), mode) =
                 (fields.next(), fields.next(), fields.next(), fields.next())
+                && matches!(mode, None | Some("keyboard-recorder"))
+                && fields.next().is_none()
                 && [app, id]
                     .iter()
                     .all(|s| !s.is_empty() && s.len() <= MAX_FIELD)
                 && Trigger::parse(trigger).is_some()
             {
-                self.0.insert((app.into(), id.into()), trigger.into());
+                self.0.insert(
+                    (app.into(), id.into()),
+                    Grant {
+                        trigger: trigger.into(),
+                        keyboard_recorder: mode.is_some(),
+                    },
+                );
             }
         }
     }
@@ -46,7 +80,7 @@ impl Preferences {
         preferred: &str,
     ) -> (String, bool) {
         match self.0.get(&(app.into(), id.into())) {
-            Some(trigger) if Trigger::authorizes(trigger, preferred) => (trigger.clone(), true),
+            Some(grant) if grant.accepts(preferred) => (grant.trigger.clone(), true),
             // A saved override from an older profile must not turn a different
             // request into the configured button.
             Some(_) => (
@@ -122,5 +156,25 @@ mod tests {
         for key in ["BTN_EXTRA", "Mouse5", "Mouse 5", "ANY+BTN_EXTRA"] {
             assert_eq!(propose(key), ("ANY+BTN_EXTRA".into(), true));
         }
+    }
+
+    #[test]
+    fn keyboard_recorder_only_accepts_the_matching_alias() {
+        let mut p = Preferences::default();
+        p.extend("app\tmute\tANY+BTN_EXTRA\tkeyboard-recorder\napp\ttalk\tCTRL+?ALT+BTN_SIDE\tkeyboard-recorder\n");
+        let mute = |key| p.propose("app", "mute", None, key);
+        for key in ["F14", "Mouse5"] {
+            assert_eq!(mute(key), ("ANY+BTN_EXTRA".into(), true));
+        }
+        for key in ["F13", "CTRL+F14", "Page_Down"] {
+            assert_eq!(mute(key), (key.into(), false));
+        }
+        assert_eq!(
+            p.propose("app", "talk", None, "CTRL+F13"),
+            ("CTRL+?ALT+BTN_SIDE".into(), true)
+        );
+        assert!(!p.propose("app", "talk", None, "F13").1);
+        p.extend("app\tmute\tANY+BTN_EXTRA\n");
+        assert!(!p.propose("app", "mute", None, "F14").1);
     }
 }

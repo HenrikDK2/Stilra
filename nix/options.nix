@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ config, lib, ... }:
 let
   inherit (lib) mkEnableOption mkOption types;
   optional = type: description: mkOption {
@@ -36,6 +36,17 @@ in {
         description = "Install the Stilra ${name} component.";
       });
 
+    keyboardOnlyRecorders = mkOption {
+      default = [];
+      type = types.listOf (types.strMatching "[a-zA-Z0-9._-]+");
+      example = [ "discord" ];
+      description = ''
+        Wayland app IDs whose shortcut recorders only accept keyboard input.
+        While focused under the pointer these apps receive Mouse 4/5 as F13/F14.
+        Matching global shortcut grants still use the physical mouse buttons.
+      '';
+    };
+
     globalShortcuts = mkOption {
       default = {};
       description = "Preapprove matching app IDs, shortcut IDs, keys and required modifiers without redirecting different shortcuts.";
@@ -59,6 +70,9 @@ in {
     };
 
     settings = mkOption {
+      apply = settings: lib.recursiveUpdate settings
+        (lib.genAttrs (map (id: "app ${id}") config.programs.stilra.keyboardOnlyRecorders)
+          (_: { side-button-keys = true; }));
       default = {};
       description = "Declarative Stilra configuration, including freeform settings and blocks.";
       type = block {

@@ -19,7 +19,11 @@ in {
       source = ../packages/wm/wm-portal/data/wm-portals.conf;
     };
     xdg.configFile."stilra/global-shortcuts" = lib.mkIf (cfg.globalShortcuts != {}) {
-      text = import ./shortcut-preferences.nix { inherit lib; shortcuts = cfg.globalShortcuts; };
+      text = import ./shortcut-preferences.nix {
+        inherit lib;
+        inherit (cfg) keyboardOnlyRecorders;
+        shortcuts = cfg.globalShortcuts;
+      };
     };
     xdg.configFile."stilra/config.managed".source = import ./validated-config.nix {
       inherit pkgs;

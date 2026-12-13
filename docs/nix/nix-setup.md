@@ -69,10 +69,22 @@ programs.stilra = {
 
 Here Mouse 4 works with every combination. Ctrl+Mouse 5 permits Alt and Shift individually or together, and rejects Super. Bare Mouse 5 requires no modifiers. Use only `requiredModifiers` for an exact chord. `ignoreAdditionalModifiers` preserves required modifiers and replaces the allowed list. Use distinct names from Ctrl, Alt, Shift and Super. Keys accept Mouse4, Mouse5, evdev BTN_* or XKB names.
 
-NixOS writes `/etc/stilra/global-shortcuts`. Home Manager overrides matching IDs in `$XDG_CONFIG_HOME/stilra/global-shortcuts`. Each line contains app ID, shortcut ID and trigger separated by tabs. The [editor](../behavior/behavior-capture.md#screen-sharing) and Nix use the same triggers, e.g. `ANY+BTN_SIDE` or `CTRL+?ALT+?SHIFT+BTN_EXTRA` (Super is LOGO).
+NixOS writes `/etc/stilra/global-shortcuts`. Home Manager overrides matching IDs in `$XDG_CONFIG_HOME/stilra/global-shortcuts`. Each line contains app ID, shortcut ID and trigger separated by tabs. A fourth field, `keyboard-recorder`, enables the side-button aliases for that grant. The [editor](../behavior/behavior-capture.md#screen-sharing) and Nix use the same triggers, e.g. `ANY+BTN_SIDE` or `CTRL+?ALT+?SHIFT+BTN_EXTRA` (Super is LOGO).
 
 After upgrading the portal, log out and back in. Later configuration changes take effect on the next bind, such as when you restart the app. A declaration preapproves an app ID, action ID, key and required modifiers. It can allow extra modifiers for that chord. A different key, required modifier or explicit modifier policy needs separate approval. The portal skips the prompt when every request is covered by configuration or a remembered grant. Reserved and conflicting triggers remain unavailable.
 
-For Discord Push to Mute, use `programs.stilra.globalShortcuts.discord.discord-push-to-mute = { key = "Mouse5"; ignoreAdditionalModifiers = true; };` if Discord requests Mouse 5 with that ID. A Page Down or F14 request stays a keyboard request. Configuration alone cannot create an action or change what an app records.
+For a Wayland app that only records keys, list its app ID once. Keep the physical button in the shortcut declaration.
 
-For a keyboard-only Wayland recorder, opt in per app with `programs.stilra.settings."app discord".side-button-keys = true;`. Mouse 4 and Mouse 5 send F13 and F14 whenever that app is focused under the pointer. To activate globally with a physical button, choose it in the portal dialog. A global binding consumes both button events before translation. Release an existing binding with `stilra shortcuts manage APP` before recording again.
+```nix
+programs.stilra = {
+  keyboardOnlyRecorders = [ "discord" ];
+  globalShortcuts.discord.discord-push-to-mute = {
+    key = "Mouse5";
+    ignoreAdditionalModifiers = true;
+  };
+};
+```
+
+While the pointer is over a focused app on this list, Mouse 4 and Mouse 5 send F13 and F14 throughout the window. The app may display unknown key names. A matching Mouse 5 grant accepts F14 for that action and binds physical Mouse 5 globally. Mouse 4 works the same way with F13. The portal cannot distinguish a real F14 from a translated one. Page Down still needs separate approval. Apps outside the list retain native input.
+
+If an existing global binding consumes the button, release it with `stilra shortcuts manage discord` before recording. Record Mouse 5, then close Discord settings so it can register the action. Verify with `stilra shortcuts`. A declaration alone cannot create an action.
