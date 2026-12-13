@@ -143,16 +143,10 @@ impl Sparkline {
         mask.resize(rect.width as usize, rect.height as usize);
         columns.resize(mask.height, mask.width);
         columns.fill(fill, FillRule::NonZero);
-        transpose(columns, mask);
-        for (index, row) in mask.pixels.chunks_mut(mask.width).enumerate() {
-            let amount = (height - index as f32) / height;
-            for coverage in row {
-                *coverage = (*coverage as f32 * amount) as u8;
-            }
-        }
+        transpose::<true>(columns, mask);
         layer(mask, false);
         columns.stroke(line, 1.75 * height / logical_height as f32, Cap::Round);
-        transpose(columns, mask);
+        transpose::<false>(columns, mask);
         layer(mask, true);
     }
 }
@@ -164,13 +158,25 @@ fn tint(color: Rgba) -> Rgba {
     }
 }
 
-fn transpose(columns: &Mask, rows: &mut Mask) {
-    for (x, column) in columns.pixels.chunks_exact(columns.width).enumerate() {
-        for (row, &coverage) in rows.pixels.chunks_exact_mut(rows.width).zip(column) {
-            row[x] = coverage;
+// Write each row contiguously, fading the fill while the coverage is in hand.
+// Keep the original f32 division and truncation at partially covered edges.
+fn transpose<const FADE: bool>(columns: &Mask, rows: &mut Mask) {
+    let height = rows.height as f32;
+    for (y, row) in rows.pixels.chunks_exact_mut(rows.width).enumerate() {
+        let amount = (height - y as f32) / height;
+        let samples = columns.pixels[y..].iter().step_by(columns.width);
+        for (out, &coverage) in row.iter_mut().zip(samples) {
+            *out = if FADE {
+                (coverage as f32 * amount) as u8
+            } else {
+                coverage
+            };
         }
     }
 }
+
+#[cfg(test)]
+mod coverage;
 
 #[cfg(test)]
 mod tests {
