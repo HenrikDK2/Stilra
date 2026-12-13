@@ -100,6 +100,18 @@ impl Damage {
         self.rects[..self.len].iter().copied()
     }
 
+    /// Project each original rectangle once, retaining the usual clipping and
+    /// containment rules. Each add writes at most one slot, always at or
+    /// behind the input being consumed, even when the projection collapses.
+    pub fn project(&mut self, mut project: impl FnMut(Rect) -> Rect) {
+        let count = self.len;
+        self.clear();
+        for index in 0..count {
+            let rect = project(self.rects[index]);
+            self.add(rect);
+        }
+    }
+
     /// Add only the exposed portion of a previous placement.
     pub fn outside(&mut self, rect: Rect, cover: Rect) {
         for piece in rect.clip(self.bounds).subtract(cover) {
@@ -146,6 +158,24 @@ mod tests {
         damage
             .iter()
             .any(|r| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+    }
+
+    #[test]
+    fn projection_keeps_unread_rectangles_when_earlier_ones_collapse() {
+        let mut damage = Damage::new(64, 64);
+        for x in [0, 4, 8, 12] {
+            damage.add(Rect::new(x, 0, 2, 2));
+        }
+        let mut visited = Vec::new();
+        damage.project(|r| {
+            visited.push(r.x);
+            Rect::new((r.x / 8) * 62, 0, 4, 2)
+        });
+        assert_eq!(visited, [0, 4, 8, 12]);
+        assert_eq!(
+            damage.iter().collect::<Vec<_>>(),
+            [Rect::new(0, 0, 4, 2), Rect::new(62, 0, 2, 2)]
+        );
     }
 
     #[test]

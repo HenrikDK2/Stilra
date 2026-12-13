@@ -13,6 +13,36 @@ use wayland_server::Resource;
 /// Largest buffer side imported for resampling.
 pub(crate) const MAX_SIDE: i32 = 8192;
 
+impl Swapped {
+    fn swap_image(&mut self, surface: &mut super::Surface) {
+        std::mem::swap(&mut self.pixels, &mut surface.pixels);
+        std::mem::swap(&mut self.width, &mut surface.image_w);
+        std::mem::swap(&mut self.height, &mut surface.image_h);
+    }
+
+    /// Only unchanged geometry allows incremental damage. A resize can reuse
+    /// the mapping, but every target pixel must be written, even at equal area.
+    fn target(previous: Option<Box<Self>>, width: i32, height: i32) -> (Box<Self>, bool) {
+        let bytes = width as usize * height as usize * 4;
+        let Some(mut image) = previous else {
+            return (
+                Box::new(Self {
+                    pixels: PixelStorage::new(bytes),
+                    width,
+                    height,
+                }),
+                true,
+            );
+        };
+        let full = (image.width, image.height) != (width, height) || image.pixels.len() != bytes;
+        if full {
+            image.pixels.resize_for_full_overwrite(bytes);
+            (image.width, image.height) = (width, height);
+        }
+        (image, full)
+    }
+}
+
 impl State {
     /// Size of the pending buffer, if the commit attaches one.
     fn pending_buffer_size(&self, index: usize) -> Option<(i32, i32)> {
@@ -100,27 +130,30 @@ impl State {
         // Importers update the buffer-size image; park the physical one.
         let native = surface.scaling.gpu_pixels.take().is_some();
 
-        if let Some(parked) = surface.scaling.other.take() {
-            let physical = Swapped {
-                pixels: std::mem::replace(&mut surface.pixels, parked.pixels),
-                width: surface.image_w,
-                height: surface.image_h,
-            };
-
-            surface.image_w = parked.width;
-            surface.image_h = parked.height;
+        if let Some(mut parked) = surface.scaling.other.take() {
+            parked.swap_image(surface);
             surface.solid_rows.clear();
             surface.solid_rows.resize(
                 if surface.alpha {
-                    parked.height as usize
+                    surface.image_h as usize
                 } else {
                     0
                 },
                 None,
             );
 
-            if resample && !native && !placement_changed {
-                surface.scaling.other = Some(Box::new(physical));
+            if resample && native && parked.pixels.is_empty() {
+                // Reuse the record, never the contents of a native reader cache.
+                surface.scaling.other = Some(parked);
+            } else if resample && !native {
+                // A changed crop/transform invalidates even a same-size image.
+                // Keep resize storage only for a guaranteed full software repaint.
+                let resize = placement.physical != (parked.width, parked.height)
+                    && placement.crop.2 > 0
+                    && placement.crop.3 > 0;
+                if !placement_changed || resize {
+                    surface.scaling.other = Some(parked);
+                }
             }
         }
 
@@ -213,34 +246,7 @@ impl State {
             (surface.image_w, surface.image_h),
         );
         let (width, height) = placement.physical;
-        let bytes = width as usize * height as usize * 4;
-        let mut physical = surface
-            .scaling
-            .other
-            .take()
-            .filter(|parked| {
-                (parked.width, parked.height) == (width, height) && parked.pixels.len() >= bytes
-            })
-            .map(|parked| parked.pixels);
-        let full = physical.is_none();
-        let mut target = physical.take().unwrap_or_else(|| PixelStorage::new(bytes));
-
-        let areas = if full {
-            vec![Rect::new(0, 0, width, height)]
-        } else {
-            // Bilinear sampling reaches half a source pixel past each edge. Above 2×
-            // that exceeds physical_damage's one-pixel margin. Include the neighbour
-            // before projecting, as for GPU sampling. Packed 10-bit uses nearest.
-            let (_, _, crop_w, crop_h) = placement.crop;
-            let extend = !surface.ten_bit && (width > 2 * crop_w || height > 2 * crop_h);
-            surface
-                .damage
-                .iter()
-                .map(|rect| {
-                    placement.physical_damage(if extend { rect.inset_by(-1) } else { rect })
-                })
-                .collect()
-        };
+        let (mut target, full) = Swapped::target(surface.scaling.other.take(), width, height);
 
         fill_solid_rows(surface);
 
@@ -253,30 +259,35 @@ impl State {
 
         let _resample = crate::profile::surfaces::resample(surface.id);
 
-        for &Rect { x, y, w, h } in &areas {
+        let mut paint = |area: Rect| {
             let _scale = stilra_trace::profile::span!("scale");
-            resample(&source, &placement, &mut target, (x, y, w, h));
+            resample(
+                &source,
+                &placement,
+                &mut target.pixels,
+                (area.x, area.y, area.w, area.h),
+            );
+            area
+        };
+        if full {
+            surface.damage.clear();
+            surface.damage.add(paint(Rect::new(0, 0, width, height)));
+        } else {
+            // Project before clipping to the damage list bounds. Bilinear
+            // sampling beyond 2× needs the adjacent texel too.
+            let (_, _, crop_w, crop_h) = placement.crop;
+            let extend = !surface.ten_bit && (width > 2 * crop_w || height > 2 * crop_h);
+            surface.damage.project(|rect| {
+                paint(placement.physical_damage(if extend { rect.inset_by(-1) } else { rect }))
+            });
         }
 
-        let unscaled = Swapped {
-            pixels: std::mem::replace(&mut surface.pixels, target),
-            width: surface.image_w,
-            height: surface.image_h,
-        };
-
-        surface.scaling.other = Some(Box::new(unscaled));
-        surface.image_w = width;
-        surface.image_h = height;
+        target.swap_image(surface);
+        surface.scaling.other = Some(target);
         surface.solid_rows.clear();
         surface
             .solid_rows
             .resize(if surface.alpha { height as usize } else { 0 }, None);
-
-        surface.damage.clear();
-
-        for area in areas {
-            surface.damage.add(area);
-        }
     }
 }
 
@@ -377,5 +388,76 @@ fn fill_solid_rows(surface: &mut super::Surface) {
         if let Some(color) = solid.take() {
             row.as_chunks_mut::<4>().0.fill(color);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn viewport_changes_repaint_every_pixel_of_a_reused_image() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let surface = &mut state.surfaces[1];
+        surface.drag_icon = true;
+        surface.scale = crate::scale::Scale::ONE;
+        surface.image_w = 64;
+        surface.image_h = 64;
+        surface.pixels = PixelStorage::new(64 * 64 * 4);
+        for (i, byte) in surface.pixels.iter_mut().enumerate() {
+            *byte = (i ^ (i >> 8)) as u8;
+        }
+        let original = surface.pixels.to_vec();
+        surface.scaling.current.destination = Some((32, 16));
+        state.show_buffer_image(1);
+
+        for (width, height, left) in [(16, 32, 0), (16, 32, 16), (12, 8, 8), (40, 32, 0)] {
+            let surface = &mut state.surfaces[1];
+            surface.scaling.pending.destination = Some((width, height));
+            surface.scaling.pending.source = Some([f64::from(left), 0., 48., 64.]);
+            surface.damage.clear();
+            assert!(state.begin_scaled_import(1));
+            state.finish_scaled_import(1);
+            let surface = &state.surfaces[1];
+            let mut expected = vec![0; (width * height * 4) as usize];
+            resample(
+                &Source {
+                    pixels: &original,
+                    width: 64,
+                    height: 64,
+                    ten_bit: false,
+                },
+                &surface.scaling.placement.unwrap(),
+                &mut expected,
+                (0, 0, width, height),
+            );
+            assert_eq!(&surface.pixels[..], &expected);
+            assert_eq!(
+                &surface.scaling.other.as_ref().unwrap().pixels[..],
+                &original
+            );
+        }
+    }
+
+    #[test]
+    fn only_unchanged_scaled_targets_preserve_damage() {
+        let (mut image, full) = Swapped::target(None, 128, 64);
+        assert!(full);
+        image.pixels.fill(7);
+        let original = image.pixels.as_ptr();
+        let (image, full) = Swapped::target(Some(image), 128, 64);
+        assert!(!full);
+        assert_eq!(image.pixels[0], 7);
+        let (image, full) = Swapped::target(Some(image), 64, 128);
+        assert!(full);
+        assert_eq!(image.pixels.as_ptr(), original);
+        let (image, full) = Swapped::target(Some(image), 64, 32);
+        assert!(full);
+        assert_eq!(image.pixels.len(), 64 * 32 * 4);
+        let pin = image.pixels.pin().unwrap().0;
+        let (image, full) = Swapped::target(Some(image), 256, 96);
+        assert!(full);
+        assert_eq!(image.pixels.len(), 256 * 96 * 4);
+        assert_ne!(image.pixels.as_ptr() as usize, pin.address());
     }
 }
