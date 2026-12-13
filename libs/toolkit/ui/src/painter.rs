@@ -153,6 +153,13 @@ impl<'a> Painter<'a> {
             return;
         }
 
+        // A square-cornered fill needs no cached coverage mask. Keep the
+        // path rasterizer for extents beyond exact integer precision in f32.
+        if radius == 0 && rect.width.max(rect.height) <= 1 << 24 {
+            self.canvas.fill_rect(rect.raster(), rgba.into());
+            return;
+        }
+
         let mask = self.shapes.rounded(rect.width, rect.height, radius, 0);
 
         self.canvas

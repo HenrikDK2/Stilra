@@ -128,6 +128,20 @@ impl<'a> Canvas<'a> {
         self.clip = self.bounds.intersect(clip);
     }
 
+    /// Blend a solid rectangle over the clipped surface at full coverage.
+    pub fn fill_rect(&mut self, rect: Rect, color: Color) {
+        let area = self.clip.intersect(rect);
+        let width = area.width as usize;
+        if width == 0 {
+            return;
+        }
+
+        for y in area.y..area.y + area.height as i32 {
+            let start = self.pixel_index(area.x, y);
+            blend_solid(&mut self.pixels[start..start + width], color);
+        }
+    }
+
     /// Blends `color` through `mask` placed with its top-left corner at `(x, y)`.
     pub fn composite(&mut self, mask: &Mask, x: i32, y: i32, color: Color) {
         let area = self

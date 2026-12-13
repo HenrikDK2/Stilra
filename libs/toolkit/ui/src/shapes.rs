@@ -282,3 +282,6 @@ impl Shapes {
         self.glyphs.entry(key).or_default()
     }
 }
+
+#[cfg(test)]
+mod rectangles;
