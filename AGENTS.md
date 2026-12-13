@@ -2,9 +2,9 @@
 
 - `scripts/dev/dev just start`: confirm role, branch, base. Repo commands via `scripts/dev/dev` ([shell](docs/workflow/dev-shell.md)).
 - Hooks load [worker](docs/workflow/worker.md) or [lead](docs/workflow/lead.md) rules. If missing, read your role only; reload on context loss/role change.
-- Solo by default. Explicit lead persists across requests until owner reassigns. "Fix tasks in handoff" means implement, verify, commit [handoff](docs/workflow/handoff.md). Role changes grant no permissions.
+- Solo by default. [Lead delegation](docs/workflow/lead.md#delegation-check) persists across requests and resumes until the owner reassigns. "Fix tasks in handoff" requires the worker or solo to implement, verify and commit [handoff](docs/workflow/handoff.md). Role changes grant no permissions.
 - [Route context](docs/workflow/task-routing.md).
 - [Optimization goal](.codex/optimization/)
-- Preserve behavior, preferences, security, checkpoints. Isolate tests. Don't touch live desktop, other worktrees or processes you didn't start. Only owner live-tests; only lead or explicitly assigned solo integrates. The lead pushes completed work directly to `main` unless the owner specifies another target. Escalate conflicts.
+- Preserve behavior, preferences, security, checkpoints. Isolate tests. Don't touch live desktop, other worktrees or processes you didn't start. Only owner live-tests. [Optimization agents](.codex/optimization/GOAL.md#push-to-main-every-20-minutes) publish their own work. Otherwise only lead or explicitly assigned solo integrates to `main` unless owner redirects. Escalate conflicts.
 - Report results to lead. Lead shows owner design previews promptly. Keep updates brief.
 - [Independent acceptance](docs/workflow/verification.md#independent-acceptance); report missing evidence/gates. Batch reads, keep evidence local, diagnose before retrying. [Doc rules](docs/workflow/docs-maintenance.md).

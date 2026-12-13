@@ -7,11 +7,16 @@
 
 ## Owner
 - Set scope, behavior, acceptance. Ask owner before destructive actions; owner approves new designs. Group defects by cause; record rulings in Decisions. Review depth, edges, failures first. Plan requests require approval before edits/dispatch/commits unless implementation authorized.
-- Owner test builds: requested merges, lint, workspace flow tests, release build, affected journeys; report SHA/failures. Owner controls settings/live tests.
+- Delegate owner test builds, lint, workspace flows and affected journeys. Report SHA/failures. Owner controls settings/live tests.
+
+## Delegation check
+
+- Coordinate, delegate, review and publish. Only edit simple documentation or instructions directly.
+- Assign all other work to named workers, including handoff fixes, debugging, builds, tests, benchmarks and independent verification. Queue or reassign work when busy. Deadlines, direct requests and failed checks never authorize taking over.
+- Require worker ownership, base revision and passing evidence. Match staged changes to the reviewed handoff. Return discrepancies to the worker.
 
 ## Dispatch
-- Direct edits only for minor agent instructions or explicit owner requests.
-- After every optimization round, check handoff and defer unrelated fixes. Share one baseline, use targeted bench-fast comparisons, then validate promising batches with full release stress and independent reproduction.
+- After every optimization round, check handoff and delegate unrelated fixes separately. Share one baseline, use targeted bench-fast comparisons, then validate promising batches with full release stress and independent reproduction.
 - Fresh worker per substantial request, including changes to ongoing tasks. Workers with tiny assignments may take additional lead-assigned work; keep both scopes clear.
 - Owner overrides apply per session. Opus/Astra/Pro for compositor, low-level/unsafe, security; Haiku/Luna/Flash-Lite for measurements/inventories; Sonnet/Sol/Flash otherwise. Research: Sonnet/Flash.
 - Astra 6.3 defaults low, higher only for hard work. Others default medium, higher for complex/risky work, lower for simple proven tasks.
@@ -40,7 +45,7 @@ Optional `known`, `plan`, `unknowns`, `constraints`: only facts not inferable fr
 
 ## Merge
 - Review report/diff. `scripts/dev/merge --queue BRANCH... --tag TAG...` (one tag each): FIFO, conflict/Perf-doc check, scratch squash, `gate --changed`, gated push. `--status`: queue. Plain multi-merge: one gate, bisect failure.
-- Main moved: rebase+lint disjoint changes; refuse overlaps. One tier-2 journey per checkout. Follow [test policy](verification.md#test-policy) and [independent acceptance](verification.md#independent-acceptance); verify deployed SHA before reporting shipped.
+- If main moves, have workers rebase and lint disjoint changes. Refuse overlaps. One tier-2 journey per checkout. Follow [test policy](verification.md#test-policy) and [independent acceptance](verification.md#independent-acceptance); verify deployed SHA before reporting shipped.
 
 ## Review
 Trace Component reuse beyond check-ui-home. Assign and verify Stacked content at narrow widths and fractional scales. Check native UI against owner requests and approvals. Return gaps, recheck and flag missing evidence.

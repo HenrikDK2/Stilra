@@ -6,13 +6,15 @@ Create a persistent goal workflow and **verify that it is saved and resumable ac
 
 ## Push to main every 20 minutes
 
-The owner authorizes the lead to push good changes to `origin/main` every 20 minutes across the team. A local commit does not satisfy this schedule. Continue until the owner stops the goal or an external blocker prevents all meaningful progress. Account usage never triggers a push or stop.
+Optimization agents own the shared 20-minute schedule. Push verified product optimizations directly to `origin/main` without lead approval or reminders. Only a verified optimization push resets the clock. Continue until the owner stops the goal or an external blocker prevents all meaningful progress. Account usage never triggers a push or stop.
 
-Track the next 1,200-second deadline across continuations. Before each deadline, fetch and reconcile with `origin/main`, review the outgoing diff and history, and prepare accepted product changes and approved workflow updates. Push normally, verify the remote SHA and report it with measured results. Never force-push. If no change passes validation, report the specific blocker at the deadline and push as soon as a change qualifies. Do not send empty commits, experiments or unvalidated optimizations.
+Track the 1,200-second deadline across resumes. Serialize pushes. Fetch main, revalidate affected changes and review the outgoing diff and history with a peer. Push only clean accepted product commits, verify the remote SHA and record it with results and the next deadline. Never force-push or publish trial branches. If blocked, report the failed gate at the deadline and push immediately once cleared.
 
 Keep retained specialists working. Check staffing at each continuation and completion. Stagger reviews and tests, reuse build caches and keep the publishing schedule independent of individual area deadlines. An explicit owner stop takes effect immediately.
 
 ## Scope and handoff
+
+Follow the [lead delegation check](../../docs/workflow/lead.md#delegation-check). Assign unrelated work to separate workers.
 
 **Optimization agents must focus only on product performance optimizations.** Use benchmarks, stress tests, profiling and research to identify and verify product gains. Defer unrelated defects and tooling to the handoff. Escalate only blockers.
 

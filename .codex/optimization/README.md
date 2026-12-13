@@ -35,7 +35,7 @@ From the worktree root, run the following command with the assigned role (`cpu`,
 python3 .codex/optimization/stress.py cpu 1
 ```
 
-The lead copies the printed evidence directory into the same relative location in the integration checkout, reviews it, then registers each result in the local journal. Replace the example path with the actual path.
+The specialist copies the printed evidence directory into the same relative location in the integration checkout, reviews it, then registers each result in the local journal. Replace the example path with the actual path.
 
 ```sh
 python3 .codex/optimization/state.py "$(cat .codex/optimization/cycle-1/RUN/event.json)"
@@ -51,7 +51,7 @@ On this cloud runner the wrapper requests positional shared-memory reads for tes
 
 ## Coordination
 
-One lead maintains the journal and supporting evidence. The lead [pushes to main every 20 minutes](GOAL.md#push-to-main-every-20-minutes). Record the last verified remote SHA, push time and next deadline in the local journal. On resume, check the deadline before starting a long run. Keep trial commits and evidence local. Fetch and reconcile before dispatch and before publishing. Retain the previous journal prefix. Use one exclusive machine for measurements. Serialize all performance work including independent reruns with the following lock shared by every linked worktree. Pause other builds during sampling.
+Optimization agents maintain the journal and supporting evidence under the [publication rules](GOAL.md#push-to-main-every-20-minutes). On resume, check the deadline before starting a long run. Keep trial commits and evidence local. Fetch and reconcile before dispatch and before publishing. Retain the previous journal prefix. Use one exclusive machine for measurements. Serialize all performance work including independent reruns with the following lock shared by every linked worktree. Pause other builds during sampling.
 
 ```sh
 flock -n "$(git rev-parse --path-format=absolute --git-common-dir)/optimization.lock" env STILRA_BENCH_PROFILE=release .codex/optimization/cloud-nix just bench-idle
@@ -72,7 +72,7 @@ Freeze the integrated product SHA, CPU affinity, hardware, driver, renderer, ref
 
 Save per-run CPU time, wakeups, PSS and retained RAM, GPU busy time, resident VRAM, throughput, missed frames, frame intervals and input to first visible frame. Report mean, P95, P99 and maximum. Label proxies. Require real hardware evidence for physical metrics. Missing data cannot clear a gate.
 
-Before trials freeze a practical minimum for each metric and estimate the noise floor from repeated unchanged pairs. Alternate baseline and candidate order. Require a paired 95% confidence interval above the larger of noise and practical minimum for a gain. Reject regressions beyond frozen tolerances and investigate uncertain results. Require independent reproduction, identical functionality and visual quality, tests and lead verification on the latest integrated base. Recheck all metrics after integration. If main changes, repeat affected comparisons before acceptance. Keep rejected patches and rationale in the evidence record, remove only the worker's own failed edits.
+Before trials freeze a practical minimum for each metric and estimate the noise floor from repeated unchanged pairs. Alternate baseline and candidate order. Require a paired 95% confidence interval above the larger of noise and practical minimum for a gain. Reject regressions beyond frozen tolerances and investigate uncertain results. Require independent reproduction, identical functionality and visual quality, tests and peer verification on the latest integrated base. Recheck all metrics after integration. If main changes, repeat affected comparisons before acceptance. Keep rejected patches and rationale in the evidence record, remove only the worker's own failed edits.
 
 ## Journal protocol
 
