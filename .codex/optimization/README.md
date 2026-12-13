@@ -6,7 +6,7 @@ The lead reads [the owner's goal](GOAL.md), [performance rules](../../docs/perfo
 python3 .codex/optimization/state.py
 ```
 
-This replays [the journal](events.jsonl). No running process, prior chat or local cache is required to recover a published checkpoint. Read the entire current cycle and the [CPU](cpu.md), [GPU](gpu.md) and [latency](latency.md) research before dispatch. Restore workers with fewer than three failures in separate worktrees and target directories. Reconcile any active entries against saved patches and remaining seconds. Resume the same attempt within its original deadline. An expired area must close. A null baseline means measurement is pending.
+This replays the local journal (`events.jsonl`). A fresh checkout starts with an empty journal. Read any existing cycle records and local research (`cpu.md`, `gpu.md`, `latency.md`) before dispatch. Restore workers with fewer than three failures in separate worktrees and target directories. Reconcile any active entries against saved patches and remaining seconds. Resume the same attempt within its original deadline. An expired area must close. A null baseline means measurement is pending.
 
 ## Product work only
 
@@ -27,19 +27,19 @@ Check staffing at continuations and completions. Resume retained specialists pro
 
 Independently reproduce each targeted improvement. Validate the accumulated batch in a clean isolated checkout. Run one full release stress test per distinct revision on the shared base and batch, reusing current matching evidence. Never compare fast timings with release timings. Investigate regressions by splitting the batch. No preflight stress requirement applies to starting a round.
 
-From the worktree root, run the following command with the assigned role (`cpu`, `gpu` or `latency`) and cycle number. It waits for the shared lock, uses release mode and changes only the output directory. Review the mixed workload, desktop coverage, Firefox focus and profiler reports. Capture failures separately as checkpoints. Keep the product SHA fixed while the lead publishes evidence.
+From the worktree root, run the following command with the assigned role (`cpu`, `gpu` or `latency`) and cycle number. It waits for the shared lock, uses release mode and changes only the output directory. Review the mixed workload, desktop coverage, Firefox focus and profiler reports. Capture failures separately as checkpoints. Keep the product SHA fixed while the lead records local evidence.
 
 ```sh
 python3 .codex/optimization/stress.py cpu 1
 ```
 
-The lead copies the printed evidence directory into the same relative location in the integration checkout, reviews it, then registers each result before committing that folder with the journal. Replace the example path with the actual path.
+The lead copies the printed evidence directory into the same relative location in the integration checkout, reviews it, then registers each result in the local journal. Replace the example path with the actual path.
 
 ```sh
 python3 .codex/optimization/state.py "$(cat .codex/optimization/cycle-1/RUN/event.json)"
 ```
 
-Keep historical reports at their original paths. Replay checks each digest. Use new worktrees or clean up transferred evidence after verifying the published copy. Only a separate, repeated comparison can establish a gain.
+Keep historical reports at their original paths. Replay checks each digest. Use new worktrees or clean up transferred evidence after verifying the local copy. Only a separate, repeated comparison can establish a gain.
 
 ## Cloud setup
 
@@ -74,7 +74,7 @@ Before trials freeze a practical minimum for each metric and estimate the noise 
 
 ## Journal protocol
 
-Pass a single JSON object to the replay command to append an event. Every event includes cycle, role, action and note. Time is added automatically. Use notes to link tracked evidence under `cycle-N/` including raw samples, commands, research, revisions, plan, patch, reviewer and next step. Save partial work before interruption. Example for the initial cycle only:
+Pass a single JSON object to the replay command to append an event. Every event includes cycle, role, action and note. Time is added automatically. Use notes to link local evidence under `cycle-N/` including raw samples, commands, research, revisions, plan, patch, reviewer and next step. Save partial work before interruption. Example for the initial cycle only:
 
 ```sh
 python3 .codex/optimization/state.py '{"cycle":1,"role":"cpu","action":"checkpoint","note":"Waiting for the exclusive slot"}'
@@ -92,4 +92,4 @@ python3 .codex/optimization/state.py '{"cycle":1,"role":"cpu","action":"checkpoi
 | accept | Latest base, batch sha, candidates list, reviewers mapping from author to independent role, metrics and gates paths. Require shared release evidence on both revisions. Update baseline and reset accepted streaks. |
 | restart | Only the supervisor after all removals. Supply archive and strategy paths. Preserve the journal and baseline across cycles. |
 
-When supervisor becomes true, spawn a fresh supervisor to audit the full record, explain failures and implement strategy improvements. Archive the cycle including all agents' research, samples, attempts and checkpoints in Git. After two successive negligible cycles investigate architecture before restart. Record the new evidence justifying any retried technique. Start three fresh agents. The lead verifies the supporting files and enforces the goal's quality gates. The journal tracks decisions and does not run benchmarks or schedule workers itself.
+When supervisor becomes true, spawn a fresh supervisor to audit the full record, explain failures and implement strategy improvements. Archive the cycle including all agents' research, samples, attempts and checkpoints locally under the ignored cycle directory. After two successive negligible cycles investigate architecture before restart. Record the new evidence justifying any retried technique. Start three fresh agents. The lead verifies the supporting files and enforces the goal's quality gates. The journal tracks decisions and does not run benchmarks or schedule workers itself.

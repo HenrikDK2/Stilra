@@ -1,5 +1,7 @@
 # Autonomous Performance Optimization Goal
 
+Keep experiments local. Never push trial commits, patches, research, raw results, cycle directories or the journal, including during a final checkpoint. Keep the workflow and tools versioned. Publish only separately authorized product changes without experimental history.
+
 Create a persistent goal workflow and **verify that it is saved and resumable across sessions.**
 
 ## Scope and handoff
