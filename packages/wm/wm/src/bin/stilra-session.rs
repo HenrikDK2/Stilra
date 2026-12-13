@@ -30,6 +30,8 @@ const PROFILE_ENV: &[&str] = &[
     "XDG_DATA_DIRS",
     "XDG_CONFIG_HOME",
     "XDG_CONFIG_DIRS",
+    // The Settings portal advertises dark mode. Forcing GTK_THEME replaces libadwaita's CSS.
+    "GTK_THEME",
     "STILRA_PROFILE",
     "STILRA_PROFILE_RING_MIB",
 ];
@@ -146,19 +148,8 @@ fn launch_session(signals: &mut SignalWatch) -> io::Result<ExitStatus> {
         environment.push(("SHELL", shell.as_os_str()));
     }
 
-    let theme = stilra_config::theme::load(None);
-    let gtk_default = theme.prefers_dark().then_some("Adwaita:dark");
-    let toolkit_overrides = [
-        ("GTK_THEME", gtk_default),
-        ("QT_QPA_PLATFORMTHEME", Some("xdgdesktopportal")),
-    ]
-    .map(|(name, default)| (name, env::var_os(name).or_else(|| default.map(Into::into))));
-
-    for (name, value) in &toolkit_overrides {
-        if let Some(value) = value.as_deref() {
-            environment.push((name, value));
-        }
-    }
+    let qt_theme = env::var_os("QT_QPA_PLATFORMTHEME").unwrap_or_else(|| "xdgdesktopportal".into());
+    environment.push(("QT_QPA_PLATFORMTHEME", qt_theme.as_os_str()));
 
     let inherited = PROFILE_ENV
         .iter()
