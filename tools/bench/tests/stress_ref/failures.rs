@@ -33,6 +33,10 @@ fn failed_workload_stops_remaining_runs_and_keeps_all_attempted_diagnostics() {
     );
     assert!(!artifact.join("run-003").exists());
     assert!(!artifact.join("run-004").exists());
+    let diagnostics = String::from_utf8_lossy(&output.stderr);
+    assert!(diagnostics.contains("stress workload failed in run 2"));
+    assert!(diagnostics.contains("harness-last-2"));
+    assert!(!diagnostics.contains("harness-first-2"));
     assert_eq!(fixture.snapshot(), before);
     assert_zip(&artifact, &output);
     fixture.assert_cleaned_worktrees();
