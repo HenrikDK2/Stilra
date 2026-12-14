@@ -8,13 +8,14 @@ use std::process::ExitCode;
 const USAGE: &str = "usage: agent-context lead|worker [--list | --explain] [--area NAME ...] [PATH ...]; supply an area or path";
 const COMMON: &[&str] = &[
     "AGENTS.md",
+    "docs/agents/SHARED.md",
     "docs/development/coding-style.md",
     "docs/development/documentation.md",
     "docs/development/checks.md",
     "docs/vision.md",
 ];
-const LEAD: &str = "docs/development/agents/LEAD.md";
-const WORKER: &str = "docs/development/agents/WORKER.md";
+const LEAD: &str = "docs/agents/LEAD.md";
+const WORKER: &str = "docs/agents/WORKER.md";
 
 struct Selection<'a> {
     role: &'a str,
@@ -73,9 +74,9 @@ fn selection(args: &[String]) -> Result<Selection<'_>> {
         list: false,
         explain: false,
         scopes: Vec::new(),
-        documents: vec![COMMON[0], role_doc],
+        documents: vec![COMMON[0], COMMON[1], role_doc],
     };
-    append(&mut selected.documents, &COMMON[1..]);
+    append(&mut selected.documents, &COMMON[2..]);
     append(&mut selected.documents, agent_routes::GENERAL);
     let mut scoped = false;
     let mut arguments = rest.iter();
@@ -229,6 +230,12 @@ pub fn validate() -> Result<()> {
     }
 
     validate_components()?;
+
+    let entry = read_document("AGENTS.md")?;
+
+    if !entry.contains("(docs/agents/SHARED.md)") {
+        return Err("AGENTS.md must link to (docs/agents/SHARED.md)".into());
+    }
 
     let claude = read_document("CLAUDE.md")?;
 

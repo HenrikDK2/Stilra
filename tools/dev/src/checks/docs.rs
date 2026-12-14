@@ -295,7 +295,7 @@ fn problems_in(files: &[String]) -> Vec<String> {
 }
 
 pub fn check() -> Result<()> {
-    if ["AGENTS.md", "CLAUDE.md", "docs/development/agents"]
+    if ["AGENTS.md", "CLAUDE.md", "docs/agents"]
         .iter()
         .any(|path| repo::root().join(path).exists())
     {

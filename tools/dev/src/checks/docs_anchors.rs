@@ -38,8 +38,7 @@ fn anchors(markdown: &str) -> BTreeSet<String> {
         let trimmed = line.trim();
         let setext = !previous.trim().is_empty()
             && !trimmed.is_empty()
-            && (trimmed.chars().all(|ch| ch == '=')
-                || trimmed.chars().all(|ch| ch == '-'));
+            && (trimmed.chars().all(|ch| ch == '=') || trimmed.chars().all(|ch| ch == '-'));
 
         if let Some(title) = heading(line).or_else(|| setext.then_some(previous)) {
             let base = slug(title);

@@ -24,7 +24,7 @@ for display-manager, terminal and lock-screen setup.
 - [Browse the docs](docs/README.md) — desktop features and project reference.
 
 Contributions are welcome. Follow the [documentation rules](docs/development/documentation.md)
-when editing docs. Agents start with [AGENTS.md](AGENTS.md).
+when editing docs. Agents start with [AGENTS.md](AGENTS.md); AI instructions live in [docs/agents](docs/agents/README.md).
 
 ## License
 
