@@ -1,6 +1,5 @@
 //! Performance uses the live history collected while Processes was open.
 
-use std::time::Duration;
 use stilra_journey::{
     BUTTON_LEFT, Clock, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame, panel::click,
 };
@@ -36,8 +35,11 @@ fn inspect_cpu(journey: &mut Journey, [x, y, w, h]: Rect) {
     let caption = [x + 24, y + h - 30, 240, 24];
     let status = [x + w - 144, y + h - 30, 136, 24];
     let heading = [x + 152, y + 215, 100, 34];
-    let live_cpu = journey.until_frame("CPU timeline and live status", |f| {
-        ink(f, caption) && live(f, status) && ink(f, heading)
+    let history_age = [x + 24, y + 544, 120, 24];
+    // The left age label appears only after a nonzero history span. A card's
+    // single-reading guide cannot acknowledge the next sampler reply.
+    let live_cpu = journey.until_frame("CPU history and live status", |f| {
+        ink(f, caption) && live(f, status) && ink(f, heading) && ink(f, history_age)
     });
     journey.shot("cpu");
 
@@ -137,8 +139,7 @@ fn task_manager_performance() {
         let table = journey.until_frame("live process table", |f| live(f, status));
         let header = [x + 24, y + 270, 88, 24];
         assert!(ink(&table, header), "the process name header is visible");
-        // Give the sampler enough history to inspect a previous reading.
-        journey.advance(Duration::from_secs(2));
+        // Let normal refresh deadlines run while waiting for the first CPU delta.
         let first = journey.until_frame("first CPU percentage", |f| {
             ink(f, [x + 68, y + 112, 52, 34])
         });
@@ -149,8 +150,8 @@ fn task_manager_performance() {
                 "first CPU reading spans the card at {offset}"
             );
         }
-        journey.advance(Duration::from_secs(2));
-        let processes = journey.until_frame("CPU history", |f| ink(f, [x + 176, y + 151, 92, 48]));
+        let processes =
+            journey.until_frame("CPU resource card", |f| ink(f, [x + 176, y + 151, 92, 48]));
         journey.key("Ctrl+Tab");
         journey.until_frame(
             "Performance replaces the table below the resource row",

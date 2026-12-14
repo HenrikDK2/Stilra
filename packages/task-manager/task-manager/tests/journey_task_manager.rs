@@ -1,6 +1,6 @@
 //! Drive the live process table without applying a process action.
 
-use std::{env, os::unix::fs::symlink, time::Duration};
+use std::{env, io, os::unix::fs::symlink, time::Duration};
 use stilra_journey::{
     BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect, frame,
     panel::{click, png, write, xdg},
@@ -25,10 +25,7 @@ const BUTTON_RIGHT: u32 = 273;
 
 /// Two identifiable Linux task names, blocked on private pipes for the whole case.
 fn workers(journey: &mut Journey) {
-    let cat = env::split_paths(&env::var_os("PATH").expect("test path"))
-        .map(|dir| dir.join("cat"))
-        .find(|path| path.is_file())
-        .expect("cat");
+    let executable = env::current_exe().expect("the journey test executable");
     let icon = journey.home().join("probe.png");
     png(&icon, 20, 20, &[[0, 255, 255]]);
     write(
@@ -41,9 +38,22 @@ fn workers(journey: &mut Journey) {
     );
     for name in [".tmprobe-one-wrapped", "tmprobe-two"] {
         let path = journey.home().join(name);
-        symlink(&cat, &path).expect("name the worker");
-        journey.launch_piped(path.to_str().expect("worker path"), &[], &[]);
+        symlink(&executable, &path).expect("name the worker");
+        journey.launch_piped(
+            path.to_str().expect("worker path"),
+            &["--exact", "task_manager_worker"],
+            &[("STILRA_TASK_MANAGER_WORKER", "pipe")],
+        );
     }
+}
+
+/// Only worker re-executions wait on stdin; ordinary test enumeration returns.
+#[test]
+fn task_manager_worker() {
+    if env::var("STILRA_TASK_MANAGER_WORKER").as_deref() != Ok("pipe") {
+        return;
+    }
+    io::copy(&mut io::stdin().lock(), &mut io::sink()).expect("wait on the worker pipe");
 }
 
 fn label(frame: &Frame, area: Rect) -> bool {
