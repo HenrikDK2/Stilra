@@ -49,8 +49,8 @@ binary at `/usr/libexec/stilra/lock`, or the absolute build-time
 
 The optional greetd greeter selects users and sessions. Enable it through
 [NixOS](nix.md#nixos).
-Failed sign-in keeps its error message. If cancellation fails, the next attempt
-uses a fresh connection.
+Failed sign-in keeps its error message and permits retry in the same greeter.
+Failed cancellation requires a fresh connection. Journeys verify that retry.
 
 ## Polkit agent
 

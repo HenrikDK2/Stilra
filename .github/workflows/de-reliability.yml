@@ -61,7 +61,7 @@ jobs:
             -p stilra-screenshot-editor -p screenshot -p stilra-task-manager
       - name: Verify process, transfer and asset owners
         run: |
-          cargo test --locked -p stilra-sys --lib process_output::tests::
+          cargo test --locked -p stilra-sys --lib process_output::
           cargo test --locked -p stilra-sys --lib fs::
           cargo test --locked -p stilra-os --lib file_tree::tests::
           cargo test --locked -p stilra-wlclient --lib
@@ -71,6 +71,7 @@ jobs:
       - name: Verify Files and launcher recovery
         run: |
           cargo test --locked -p files-ops --lib fileops::
+          cargo test --locked -p files-ops --lib archiver::
           cargo test --locked -p files --bin files app::navigation::metadata::tests
           cargo test --locked -p files --bin files app::picker::tests
           cargo test --locked -p files --bin files app::pathbar::tests
@@ -147,22 +148,24 @@ jobs:
               "VK_DRIVER_FILES=${icds[0]}" CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 \
               cargo flow-test --locked -p "$package" \
                 --test "$target" "$case_name" -- --exact --nocapture --test-threads=1 \
-              2>&1 | tee "$log"
+              2>&1 | tee "$log" || return "$?"
             if grep -Eiw 'skip|skipped|skipping' "$log"; then return 1; fi
             test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$log")" = 1
           }
 
-          run_case osd journey_volume osd_volume
-          run_case stilra-greeter journey_greeter greeter_choices
-          run_case stilra-polkit journey_polkit polkit_dialog
-          run_case stilra-polkit journey_keyring keyring_prompt
-          run_case stilra-polkit journey_secrets network_secrets
-          run_case stilra-seek journey_launch_paths seek_launch_paths
-          run_case files journey_picker picker_save_focus
-          run_case files journey_picker picker_cancel
-          run_case files journey_file_chooser file_chooser_save
-          run_case files journey_ops file_ops
-          run_case files journey_viewer viewer_slide
+          failed=0
+          run_case osd journey_volume osd_volume || failed=1
+          run_case stilra-greeter journey_greeter greeter_choices || failed=1
+          run_case stilra-polkit journey_polkit polkit_dialog || failed=1
+          run_case stilra-polkit journey_keyring keyring_prompt || failed=1
+          run_case stilra-polkit journey_secrets network_secrets || failed=1
+          run_case stilra-seek journey_launch_paths seek_launch_paths || failed=1
+          run_case files journey_picker picker_save_focus || failed=1
+          run_case files journey_picker picker_cancel || failed=1
+          run_case files journey_file_chooser file_chooser_save || failed=1
+          run_case files journey_ops file_ops || failed=1
+          run_case files journey_viewer viewer_slide || failed=1
+          exit "$failed"
           SH
       - name: Preserve desktop journey evidence
         if: always()
@@ -170,6 +173,7 @@ jobs:
         with:
           name: de-journey-evidence
           if-no-files-found: warn
+          include-hidden-files: true
           path: |
             ${{ runner.temp }}/de-journeys/*.log
             .target/journey-shots/**
