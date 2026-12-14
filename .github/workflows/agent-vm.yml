@@ -286,6 +286,7 @@ jobs:
             }).driver')
           XDG_RUNTIME_DIR=$(mktemp -d)
           export XDG_RUNTIME_DIR
+          export STILRA_STRESS_EVIDENCE="$RUNNER_TEMP/stress-captures.tar.gz"
           "$driver/bin/nixos-test-driver" -o "$XDG_RUNTIME_DIR" 2>&1 | tee "$RUNNER_TEMP/stress.log"
       - name: Run full NixOS session with KVM
         if: matrix.suite == 'session'
@@ -325,6 +326,13 @@ jobs:
             ${{ runner.temp }}/wm-native/**/pixels/*.bgra
             ${{ runner.temp }}/stress.log
             ${{ runner.temp }}/session.log
+      - name: Preserve stress captures
+        if: ${{ always() && matrix.suite == 'stress' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: agent-vm-stress-captures
+          if-no-files-found: error
+          path: ${{ runner.temp }}/stress-captures.tar.gz
       - name: Preserve Files Network screenshots
         if: ${{ always() && matrix.suite == 'desktop' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

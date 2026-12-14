@@ -18,7 +18,7 @@ Run from the repository root in the [development shell](README.md).
 
 Broad changes can select all crates; logs: `.target/logs/`.
 
-Focus with `just test-crates -p PACKAGE -- TEST_NAME`. [Testing](testing.md) covers journeys, authentication, locking and hardware; `REDUCED` only proves greeter boot.
+Focus with `just test-crates -p PACKAGE -- TEST_NAME`. [Testing](testing.md) covers journeys and hardware; `REDUCED` proves greeter boot.
 
 Agent VM's desktop job tests Files addresses, discovery, mount/authentication
 and GVfs. SMB discovery/opening needs session verification. The Network
@@ -26,15 +26,17 @@ dialog journey checks rendering/cancellation without a session bus, retains
 screenshots and contacts no SMB server.
 The desktop job also tests blur history and compares cached blur pixels with
 complete refiltering on lavapipe; unavailable devices fail. Logs are retained.
+Stress jobs retain captures separately, including failed runs. Export
+preserves workload errors; missing capture artifacts fail verification.
 `agent-vm-files-` and `agent-vm-wm-` branches preserve scoped lint logs and
 formatting patches; formatting changes fail. Files-only Clippy reports package
 diagnostics when dependency lint fails; it does not replace scoped lint.
 
 ## Documentation and agent checks
 
-Follow the mandatory [documentation maintenance rules](documentation.md#update-and-review) for coverage and relevance. Lint checks documentation against the branch base, including uncommitted changes.
+Follow [documentation maintenance](documentation.md#update-and-review). Lint checks documentation against the branch base, including uncommitted changes.
 
-The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks pull requests. Use the [context guide](context.md) to select guidance and inspect source.
+The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks pull requests; [context](context.md) selects guidance.
 
 ## Build profile
 
