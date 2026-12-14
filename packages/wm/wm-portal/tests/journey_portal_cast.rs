@@ -14,7 +14,7 @@ const CAST: Meta = Meta {
     risk: "a dismissed ScreenCast picker (Escape, footer Cancel or the app's \
            Request.Close) answers anything but cancelled, stays on screen, or leaves the \
            session unable to Start again",
-    doc: "docs/behavior/behavior-capture.md#screen-sharing",
+    doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
         "packages/wm/wm-portal/src/screencast",
         "packages/wm/wm-portal/src/screencast.rs",

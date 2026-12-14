@@ -10,7 +10,7 @@ const HDR_AUTO: Meta = Meta {
     risk: "`hdr = auto` engages for SDR windows, misses visible PQ content, drops HDR before \
            or long after the 5 s hold (flicker on brief gaps), or ignores a runtime \
            `stilra hdr auto|on|off`",
-    doc: "docs/behavior/behavior-display.md#hdr",
+    doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/wm/wm/src/backend/kms/hdr_auto.rs",
         "packages/wm/wm-kms/src/plan/hdr",

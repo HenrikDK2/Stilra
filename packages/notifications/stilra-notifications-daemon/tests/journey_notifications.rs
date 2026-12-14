@@ -11,7 +11,7 @@ const NOTIFICATIONS_DELIVERY: Meta = Meta {
     risk: "a notification does not show, does not expire into history unread, a replacement \
            changes its id, do-not-disturb shows or drops a notification, or closing by call \
            reports another reason",
-    doc: "docs/behavior/behavior-surfaces.md#notifications",
+    doc: "docs/usage/apps.md#notifications",
     paths: &[
         "packages/notifications",
         "libs/services/notifications",
@@ -27,7 +27,7 @@ const NOTIFICATIONS_RELOAD: Meta = Meta {
     name: "notifications_exclude_reload",
     risk: "a saved exclusion does not apply to a running daemon, or applies to other apps, or a \
            replacement from an excluded app still reaches history",
-    doc: "docs/behavior/behavior-config.md#validation-and-reload",
+    doc: "docs/usage/configuration.md#validation-and-reload",
     paths: &["packages/notifications", "libs/services/notifications"],
     clock: Clock::Virtual,
     full_suite_only: false,

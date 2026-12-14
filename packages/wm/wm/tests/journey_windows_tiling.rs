@@ -12,7 +12,7 @@ const WINDOWS_TILING_SPLIT: Meta = Meta {
     name: "windows_tiling_split",
     risk: "a second window does not split the output in exact halves, or a Super-drag of \
            the only tile with Shift neither previews nor drops back into its full slot",
-    doc: "docs/behavior/behavior-windowing.md#floating",
+    doc: "docs/usage/desktop.md#floating",
     paths: &["packages/wm/wm/src/state", "packages/wm/wm-core/src/layout"],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -24,7 +24,7 @@ const WINDOWS_TILING_GAPS: Meta = Meta {
     name: "windows_tiling_gaps",
     risk: "inner or outer gaps put a tile edge off by a pixel beside the output edge or \
            another tile",
-    doc: "docs/behavior/behavior-windowing.md#floating",
+    doc: "docs/usage/desktop.md#floating",
     paths: &["packages/wm/wm-core/src/layout"],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -37,7 +37,7 @@ const WINDOWS_TILING_ZONES: Meta = Meta {
     risk: "a Shift tile drag highlights the wrong zone or drops elsewhere, jumps away from \
            the pointer when grabbed again, or a plain drag and keyboard nudge stop moving \
            the dropped window",
-    doc: "docs/behavior/behavior-windowing.md#floating",
+    doc: "docs/usage/desktop.md#floating",
     paths: &[
         "packages/wm/wm/src/state",
         "packages/wm/wm/src/input",
@@ -228,7 +228,10 @@ fn windows_tiling_gaps() {
         assert_eq!(rects, expected, "master and stack tiles keep exact gaps");
         for app_id in ["gap-a", "gap-b", "gap-c"] {
             let window = journey.window(app_id);
-            assert_eq!(window.content, window.rect, "handle mode adds no invisible border");
+            assert_eq!(
+                window.content, window.rect,
+                "handle mode adds no invisible border"
+            );
         }
     });
 }

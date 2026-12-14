@@ -13,7 +13,7 @@ const HDR_MONITOR: Meta = Meta {
     name: "hdr_monitor",
     risk: "the SDR white of an HDR output ignores the per-monitor state file, lets it beat the \
            config, or a corrupt state file breaks the white or is logged on every reload",
-    doc: "docs/behavior/behavior-display.md#hdr",
+    doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/wm/wm/src/ctl",
         "packages/wm/wm/src/render/hdr_white.rs",
@@ -33,7 +33,7 @@ const HDR_BRIGHTNESS: Meta = Meta {
     risk: "panel brightness on an HDR output sets the wrong SDR white, jumps instead of \
            easing, signals MaxFALL during the drag or more than once, forgets the value, or \
            stores it in SDR mode",
-    doc: "docs/behavior/behavior-display.md#hdr",
+    doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/wm/wm/src/render/brightness_white.rs",
         "packages/wm/wm/src/render/white_ease.rs",

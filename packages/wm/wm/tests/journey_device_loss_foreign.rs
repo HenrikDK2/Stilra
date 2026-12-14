@@ -11,7 +11,7 @@ const DEVICE_LOSS_FOREIGN: Meta = Meta {
     risk: "a window held only as a GPU texture goes blank when the Vulkan device is lost, \
            because its client does not repaint and the compositor does not read the image \
            back from the buffer the client last committed",
-    doc: "docs/behavior/behavior-backends.md#renderer-selection-and-recovery",
+    doc: "docs/usage/display.md#renderer-selection-and-recovery",
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/state",

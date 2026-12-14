@@ -9,7 +9,7 @@ const HDR_SDR_MATCH: Meta = Meta {
     risk: "SDR content on an HDR output gets the wrong PQ codes (wrong SDR white, transfer, \
            or gamut matrix for `sdr-gamut = native|srgb`), or the HDR report drops or \
            misstates an EDID, white, gamut or decision field",
-    doc: "docs/behavior/behavior-display.md#color-management",
+    doc: "docs/usage/display.md#color-management",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm-kms/src/report.rs",

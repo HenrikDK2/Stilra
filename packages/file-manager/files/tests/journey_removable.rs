@@ -14,7 +14,7 @@ const REMOVABLE: Meta = Meta {
     risk: "a plugged-in USB drive is missing from the sidebar, clicking it does not mount and \
            open it, its unmount control does not unmount it or stays shown, or Flash writes \
            the wrong bytes to it or never ejects it",
-    doc: "docs/behavior/behavior-files.md#navigation-and-devices",
+    doc: "docs/usage/files.md#navigation-and-devices",
     paths: &[
         "packages/file-manager/files/src/app",
         "libs/services/udisks",

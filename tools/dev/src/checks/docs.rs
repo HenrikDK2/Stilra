@@ -1,4 +1,4 @@
-//! Keep docs linked and links unbroken.
+//! Keep docs concise, linked and links unbroken.
 //!
 //! 1. Every tracked file under docs/ must be reachable by markdown links from README.md or
 //!    docs/README.md, followed transitively. A non-markdown file also counts
@@ -291,11 +291,13 @@ pub fn check() -> Result<()> {
         crate::ops::agent_context::validate()?;
     }
 
-    let files: Vec<String> = git::working_files(&[])?
+    let files = git::working_files(&[])?;
+    let mut problems = super::docs_style::problems(&files);
+    let files: Vec<String> = files
         .into_iter()
         .filter(|p| repo::root().join(p).is_file())
         .collect();
-    let problems = problems_in(&files);
+    problems.extend(problems_in(&files));
 
     if problems.is_empty() {
         Ok(())

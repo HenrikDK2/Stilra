@@ -14,7 +14,7 @@ const PATHS: &[&str] = &[
     "libs/services/desktop/src/file_picker",
     "packages/file-manager/files/src/app",
 ];
-const DOC: &str = "docs/behavior/behavior-files.md#launch-and-picker";
+const DOC: &str = "docs/usage/files.md#launch-and-picker";
 
 const DIRECTORY: Meta = Meta {
     name: "file_chooser_directory",

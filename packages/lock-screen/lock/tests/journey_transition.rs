@@ -4,7 +4,7 @@ use stilra_journey::{Clock, Control, Meta, Options, frame, lockgreet};
 const LOCK_TRANSITION: Meta = Meta {
     name: "lock_transition",
     risk: "Lock and unlock jump to their final frames, reveal a private window during entry, or leave animation running at rest",
-    doc: "docs/behavior/behavior-session.md#session-lock",
+    doc: "docs/usage/session.md#session-lock",
     paths: &[
         "packages/lock-screen/lock",
         "packages/wm/wm/src/handlers/session/session_lock.rs",

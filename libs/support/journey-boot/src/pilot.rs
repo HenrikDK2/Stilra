@@ -1,7 +1,7 @@
 //! Pilot: compositor crash and session restart restore the autostarted Files window.
 //!
-//! Protects `docs/behavior/behavior-session.md` (`stilra-session` on an abnormal wm exit) and the
-//! wm autostart rule (`app NAME { start = ... }`, behavior-config): boot the session directly,
+//! Protects `docs/usage/session.md` (`stilra-session` on an abnormal wm exit) and the
+//! wm autostart rule (`app NAME { start = ... }`, docs/usage/configuration.md): boot the session directly,
 //! Files maps through autostart, the compositor dies by SIGSEGV, `stilra-session` reports the
 //! crash and exits, the harness restarts the session as greetd would, and Files maps again,
 //! exactly once. No Python case covers compositor crash and restart today; the closest are
@@ -96,7 +96,7 @@ fn steps(desktop: &mut Desktop, run: &mut Run) -> io::Result<()> {
         return Err(io::Error::other("a compositor survived the crash"));
     }
 
-    // behavior-session.md: SIGKILL without a shutdown request logs a cause hint.
+    // docs/usage/session.md: SIGKILL without a shutdown request logs a cause hint.
     if !desktop
         .log_tail("stilra-session.log", 4096)
         .contains("compositor ended by SIGKILL without a shutdown request")

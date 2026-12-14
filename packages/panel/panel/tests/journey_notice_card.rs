@@ -13,7 +13,7 @@ const NOTICE_CARD: Meta = Meta {
     name: "panel_notice_card",
     risk: "the history entry omits the notification image, cuts the body to fewer lines, or \
            shows no action buttons, or overflowing history hides Clear all and blocks scrolling",
-    doc: "docs/behavior/behavior-panel.md#dashboard-and-system-popovers",
+    doc: "docs/usage/panel.md#system-controls",
     paths: &["packages/panel/panel", "packages/panel/panel-media"],
     clock: Clock::Virtual,
     full_suite_only: false,

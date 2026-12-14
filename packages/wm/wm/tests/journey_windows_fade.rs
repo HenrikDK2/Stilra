@@ -9,7 +9,7 @@ const WINDOWS_OPACITY: Meta = Meta {
     name: "windows_opacity",
     risk: "a window configured to 50% opacity draws opaque or invisible instead of an even \
            blend with the wallpaper behind it",
-    doc: "docs/behavior/behavior-rendering.md#translucency-blur-frost",
+    doc: "docs/usage/display.md#appearance",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm-gpu/src",
@@ -26,7 +26,7 @@ const WINDOWS_CLOSE_FADE: Meta = Meta {
     name: "windows_close_fade",
     risk: "a closing window vanishes in one frame instead of fading out over the configured \
            close animation, or its ghost stays behind",
-    doc: "docs/behavior/behavior-rendering.md#animations",
+    doc: "docs/usage/display.md#animations",
     paths: &[
         "packages/wm/wm/src/render/animation",
         "packages/wm/wm/src/state",

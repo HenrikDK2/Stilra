@@ -1,7 +1,7 @@
 //! Idle lock: the compositor itself starts the real `lock` once the session has been idle for
 //! `idle.lock`, and the PAM-approved password unlocks it.
 //!
-//! Protects `docs/behavior/behavior-session.md` (`idle { lock = ... }` runs the `lock` beside
+//! Protects `docs/usage/session.md` (`idle { lock = ... }` runs the `lock` beside
 //! the wm binary) and the lock's password flow; ported from the idle half of the Python `lock`
 //! case (`shell_cases.py` "idle lock and unlock"). Tier 1 cannot prove it: the in-process
 //! fixture has no listening socket, so the lock wm spawns can never connect.

@@ -1,0 +1,64 @@
+# Configuration
+
+## Sources and precedence
+
+Edit `~/.config/stilra/config`, or `$XDG_CONFIG_HOME/stilra/config` when set.
+Stilra creates defaults if the file is missing.
+
+With Home Manager, settings apply in order: `config.managed`, user choices in
+`config`, then `config.local`. Edit managed settings through [Nix](nix.md#home-manager).
+
+## Syntax
+
+Use `name = value`, one setting per line, with related settings in blocks:
+
+```conf
+terminal = foot
+gaps {
+    inner = 6
+    outer = 6
+}
+output {
+    scale = 1.25
+}
+```
+
+Install the terminal. Commands run directly, without a shell.
+An `output` block applies to every display; `output DP-1` targets one.
+
+## Defaults
+
+Run `wm --default-config` or read [default.conf](../../packages/wm/wm-core/src/config/default.conf)
+for desktop, input and app settings. `@default` keeps a setting's built-in value.
+
+## Keybinding rules
+
+Override [shortcuts](shortcuts.md) in `keybinds`; `none` removes a binding:
+
+```conf
+keybinds {
+    Mod+Return = terminal
+    Mod+E = spawn files
+    Mod+D = none
+}
+```
+
+## Application rules
+
+An `app ID` block matches native app IDs or X11 classes and can select a workspace,
+float a window or start an app with the session:
+
+```conf
+app firefox {
+    workspace = 2
+}
+```
+
+Grant capture, clipboard-manager, virtual-keyboard and input-method permissions
+only to apps needing them.
+
+## Validation and reload
+
+`wm --check-config [PATH]` validates settings without starting the desktop.
+Valid edits reload automatically; invalid edits preserve working settings.
+An invalid startup configuration falls back to built-in defaults.

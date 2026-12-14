@@ -1,6 +1,6 @@
 //! Fail when UI component code appears outside its home, libs/toolkit/ui (widgets).
 //!
-//! One component library serves every surface (docs/architecture/design-language.md, Reuse).
+//! One component library serves every surface (docs/development/design.md, Reuse).
 //! Surfaces under packages/** and libs/facade/** compose `stilra_ui::widgets` and paint text
 //! and separators through `Brush`; they do not build components of their own.
 //!

@@ -5,7 +5,7 @@ use stilra_journey::{Clock, Control, Input, Journey, Meta, Options};
 const RECORDER: Meta = Meta {
     name: "recorder_side_buttons",
     risk: "thumb buttons fail to reach a keyboard-only recorder, leak into global key rules, or release in another window",
-    doc: "docs/behavior/behavior-config.md#application-rules",
+    doc: "docs/usage/configuration.md#application-rules",
     paths: &["packages/wm/wm/src/input", "packages/wm/wm-core/src/config"],
     clock: Clock::Virtual,
     full_suite_only: false,

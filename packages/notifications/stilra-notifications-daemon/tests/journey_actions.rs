@@ -11,7 +11,7 @@ const NOTIFICATION_ACTIONS: Meta = Meta {
     risk: "the toast action button shows no hover or press feedback, a press released outside \
            still fires it, Tab does not focus it, or Return does not send ActionInvoked and \
            close the toast as dismissed",
-    doc: "docs/behavior/behavior-surfaces.md#notifications",
+    doc: "docs/usage/apps.md#notifications",
     paths: &[
         "packages/notifications",
         "libs/services/notifications",

@@ -15,7 +15,7 @@ const WINDOW_HANDLE_DAMAGE: Meta = Meta {
     risk: "a window that changes tile (float toggle, retile, workspace slide, resize, \
            also behind a blurred translucent window) leaves a stale strip of its focus \
            handle above its old top edge",
-    doc: "docs/behavior/behavior-windowing.md#focus-indicator",
+    doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/state",
@@ -32,7 +32,7 @@ const WINDOW_OUTLINE_DAMAGE: Meta = Meta {
     name: "window_outline_damage",
     risk: "a window that changes tile (float toggle, retile, workspace slide, resize) \
            leaves stale copies of its focus outline behind",
-    doc: "docs/behavior/behavior-windowing.md#focus-indicator",
+    doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/state",

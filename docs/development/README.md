@@ -1,0 +1,39 @@
+# Development
+
+Use x86_64 Linux with Nix and the `nix-command` and `flakes` features enabled. The [flake](../../flake.nix) supplies Rust, Just and build/runtime dependencies.
+
+## Get started
+
+```sh
+git clone https://github.com/HenrikDK2/Stilra.git
+cd Stilra
+nix develop
+just doctor
+just build-dev
+```
+
+Run commands from the repository root. `just doctor` checks the toolchain and local dependencies; `just build-dev` builds the development compositor.
+
+## Everyday workflow
+
+1. Read the [coding style](coding-style.md), [architecture](architecture.md) and relevant [usage guide](../README.md).
+2. Make a focused change and update its documentation. Follow the mandatory [documentation maintenance rules](documentation.md).
+3. Run `just verdict` while iterating and `just gate --changed` before submitting code. For Markdown-only changes, run `just check-docs`.
+
+Use [checks](checks.md) to choose further coverage and `just --list` to discover commands. Run outside the shell with `scripts/dev/dev just verdict`.
+
+For an isolated headless compositor:
+
+```sh
+just session start
+just session dump
+just session stop
+```
+
+`dump` prints the captured frame's path. These sessions require the [test sandbox prerequisites](testing.md#harness).
+
+## CI verification
+
+The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks development tooling, agent context and documentation on pull requests.
+
+The [Agent VM workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, packages and a NixOS session. Full session coverage requires KVM; physical graphics require separate [hardware testing](testing.md#hardware).

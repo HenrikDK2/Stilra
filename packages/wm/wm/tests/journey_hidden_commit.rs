@@ -7,7 +7,7 @@ const HIDDEN_COMMIT: Meta = Meta {
     name: "hidden_commit",
     risk: "a window held only as a GPU texture drops the frame it commits while its \
            workspace is hidden, so the workspace returns showing the frame from before",
-    doc: "docs/behavior/behavior-display.md#presentation-feedback",
+    doc: "docs/usage/display.md#updates-and-app-buffers",
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/state",

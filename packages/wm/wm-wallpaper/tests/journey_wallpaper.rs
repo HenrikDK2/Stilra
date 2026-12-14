@@ -9,7 +9,7 @@ const WALLPAPER_SLIDESHOW: Meta = Meta {
     risk: "a slideshow image is not centre-cropped by fill, the slide starts from a re-read file \
            instead of the shown image, the next image never arrives, or a zero-duration \
            transition shows a blend instead of a cut",
-    doc: "docs/behavior/behavior-rendering.md#translucency-blur-frost",
+    doc: "docs/usage/display.md#appearance",
     paths: &["packages/wm/wm-wallpaper", "libs/toolkit/image"],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -33,7 +33,7 @@ const WALLPAPER_DEFAULT: Meta = Meta {
     name: "wallpaper_default",
     risk: "the owner wallpaper block (path = @default, solid #1e1e2e) does not paint behind \
            windows, or the background vanishes on an empty workspace or after switching back",
-    doc: "docs/behavior/behavior-rendering.md#translucency-blur-frost",
+    doc: "docs/usage/display.md#appearance",
     paths: &["packages/wm/wm-wallpaper", "packages/wm/wm/src"],
     clock: Clock::Virtual,
     full_suite_only: false,

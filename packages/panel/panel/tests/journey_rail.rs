@@ -12,7 +12,7 @@ const PANEL_RAIL: Meta = Meta {
            workspace pill shows no digit or does not select its workspace on a click, or \
            the dock menu does not open, lets the backdrop show through or stays after \
            Escape",
-    doc: "docs/behavior/behavior-panel.md#configuration-and-dock",
+    doc: "docs/usage/panel.md#dock",
     paths: &[
         "packages/panel/panel",
         "packages/wm/wm/src/handlers/desktop/panel",

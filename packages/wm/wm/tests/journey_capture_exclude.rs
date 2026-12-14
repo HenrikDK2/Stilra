@@ -8,7 +8,7 @@ const CAPTURE_EXCLUDE: Meta = Meta {
     name: "capture_exclude",
     risk: "a frame capture that hides excluded content leaks the excluded window into \
            the captured buffer, or restores the wrong pixels under it",
-    doc: "docs/behavior/behavior-capture.md#configuration",
+    doc: "docs/usage/capture.md#capture-settings",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/capture",

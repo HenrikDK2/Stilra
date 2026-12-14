@@ -9,7 +9,7 @@ const NOTIFICATION_DUPLICATE: Meta = Meta {
     name: "notification_duplicate",
     risk: "a second stilra-notify keeps running, takes the public name, or leaves the \
            session's daemon unable to serve history",
-    doc: "docs/behavior/behavior-surfaces.md#notifications",
+    doc: "docs/usage/apps.md#notifications",
     paths: &[
         "packages/notifications",
         "libs/services/notifications",

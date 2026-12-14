@@ -9,7 +9,7 @@ const PERFORMANCE: Meta = Meta {
     name: "task_manager_performance",
     risk: "Performance loses history or pause on a page switch, leaves stale graphs on a \
            resource or range change, or hides the lower CPU charts from keyboard users",
-    doc: "docs/behavior/behavior-surfaces.md#task-manager",
+    doc: "docs/usage/apps.md#task-manager",
     paths: &["packages/task-manager/task-manager"],
     clock: Clock::Virtual,
     full_suite_only: false,

@@ -1,0 +1,54 @@
+# Sessions
+
+## Session environment
+
+Follow [installation](install.md) to start the desktop. The session starts the
+compositor and enabled components, then stops them on logout.
+Use **Mod+Shift+E** to log out; **Ctrl+Alt+Backspace** exits an unlocked session.
+
+## State across restarts
+
+Settings, dock pins, input preferences and display configuration persist.
+Open windows, active workspace and temporary UI state do not restore as a saved session.
+
+## Idle and power
+
+Configure idle actions in [the shared config](configuration.md):
+
+```conf
+idle {
+    dim = 4m
+    lock = 5m
+    screen-off = 10m
+    suspend = off
+}
+```
+
+**Mod+Escape** opens lock, logout, suspend, restart and power-off actions.
+
+## Session lock
+
+**Mod+L** locks. Unlocking requires the `stilra-lock` PAM service. NixOS configures
+it; standalone and Home Manager installations must configure
+`/etc/pam.d/stilra-lock` and verify it with `pamtester` before locking.
+
+Nix packages provide the recovery lock binary. Standalone installs need a trusted
+binary at `/usr/libexec/stilra/lock`, or the absolute build-time
+`STILRA_LOCK_RECOVERY` path. A failed lock process keeps the desktop hidden.
+
+## Greeter
+
+The optional greetd greeter selects users and sessions. Enable it through
+[NixOS](nix.md#nixos).
+
+## Polkit agent
+
+`stilra-polkit` handles administrator prompts. Standalone installs require host
+Polkit and its authentication helper; Task Manager also needs the host `pkexec`
+wrapper. NixOS supplies this integration.
+
+## NetworkManager secret agent
+
+Network credentials can be saved through Secret Service. Password login should
+unlock the keyring through PAM. Without protected storage, credentials can be used
+for the current connection without saving.

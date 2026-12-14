@@ -12,7 +12,7 @@ const OSD_VOLUME: Meta = Meta {
     name: "osd_volume",
     risk: "a volume key press writes the wrong volume to the sound server, takes the step \
            from a stale reading, or shows no indicator",
-    doc: "docs/behavior/behavior-surfaces.md#osd",
+    doc: "docs/usage/apps.md#on-screen-controls",
     paths: &[
         "packages/on-screen-display/osd",
         "libs/facade/app/src/overlay",

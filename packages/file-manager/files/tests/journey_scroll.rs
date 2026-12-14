@@ -7,7 +7,7 @@ const SCROLL_RETAINED: Meta = Meta {
     name: "scroll_retained",
     risk: "one wheel notch does not translate the retained Files rows by exactly 72 whole \
            pixels (repaint, tear or wrong distance)",
-    doc: "docs/behavior/behavior-files.md#selection-and-view-geometry",
+    doc: "docs/usage/files.md#selection-and-views",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -18,7 +18,7 @@ const SCROLL_BURST: Meta = Meta {
     name: "scroll_burst",
     risk: "a wheel burst moves backwards, does not accelerate past plain notches, exceeds \
            the cap, jumps without animating over frames, or keeps drawing after it settled",
-    doc: "docs/behavior/behavior-files.md#selection-and-view-geometry",
+    doc: "docs/usage/files.md#selection-and-views",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
     clock: Clock::Virtual,
     full_suite_only: false,

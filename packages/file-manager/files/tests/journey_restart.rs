@@ -10,7 +10,7 @@ macro_rules! meta {
         const $const: Meta = Meta {
             name: $name,
             risk: $risk,
-            doc: "docs/behavior/behavior-files.md#selection-and-view-geometry",
+            doc: "docs/usage/files.md#selection-and-views",
             paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
             clock: Clock::Virtual,
             full_suite_only: false,

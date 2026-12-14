@@ -30,7 +30,7 @@ const NETWORK_SECRETS: Meta = Meta {
            duplicate or system-only request wrongly, does not cancel both requests on \
            Escape or close on CancelGetSecrets, loses the typed secret without a keyring, \
            or leaves its prompt on screen",
-    doc: "docs/behavior/behavior-session.md#polkit-agent",
+    doc: "docs/usage/session.md#polkit-agent",
     paths: &[
         "packages/polkit-auth/stilra-polkit/src/network.rs",
         "packages/polkit-auth/stilra-polkit/src/network",

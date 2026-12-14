@@ -13,7 +13,7 @@ fn center([x, y, w, h]: [i32; 4]) -> (usize, usize) {
     ((x + w / 2) as usize, (y + h / 2) as usize)
 }
 
-/// Protects docs/behavior animations: an opening window zooms and fades in over the
+/// Protects docs/usage/display.md animations: an opening window zooms and fades in over the
 /// configured duration; mid-way it is drawn smaller and translucent, after it is drawn
 /// at its tile, opaque, and the frame is final.
 #[test]
@@ -91,9 +91,16 @@ fn gapless_handle_tiles_fill_the_output() {
 
     let shot = wm.frame();
     for (x, y) in [
-        (0, 0), (639, 0), (0, 399), (639, 399),
-        (319, 100), (320, 100), (480, 199), (480, 200),
-        (100, 0), (100, 399),
+        (0, 0),
+        (639, 0),
+        (0, 399),
+        (639, 399),
+        (319, 100),
+        (320, 100),
+        (480, 199),
+        (480, 200),
+        (100, 0),
+        (100, 399),
     ] {
         assert_eq!(shot.rgb(x, y), BLUE_RGB, "wallpaper seam at {x},{y}");
     }

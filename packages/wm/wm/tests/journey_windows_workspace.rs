@@ -8,7 +8,7 @@ const WINDOWS_WORKSPACE_SWITCH: Meta = Meta {
     name: "windows_workspace_switch",
     risk: "an animated workspace switch draws tiled or floating windows at another place \
            or size on any frame, or does not switch",
-    doc: "docs/behavior/behavior-rendering.md#animations",
+    doc: "docs/usage/display.md#animations",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/state",

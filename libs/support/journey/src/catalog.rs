@@ -35,7 +35,7 @@ pub struct Meta {
     pub name: &'static str,
     /// The failure this case exists to catch, in one sentence.
     pub risk: &'static str,
-    /// Behaviour-doc section it protects: `docs/behavior/<file>.md#<heading>`.
+    /// Behaviour-doc section it protects: `docs/usage/<file>.md#<heading>`.
     pub doc: &'static str,
     /// Repository paths whose change selects the case (prefixes).
     pub paths: &'static [&'static str],

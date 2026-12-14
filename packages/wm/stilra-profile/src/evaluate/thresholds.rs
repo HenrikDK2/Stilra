@@ -1,5 +1,5 @@
 //! Checks the documented thresholds and rule classes in
-//! docs/architecture/profiler-diagnosis.md against the profiler constants.
+//! docs/reference/profiler-rules.md against the profiler constants.
 //!
 //! The Rust port keeps the thresholds as `f64` constants; the key names and the Python number
 //! type (an integer prints as `20`, a float as `2.0`) come from the Python `THRESHOLDS` tables.
@@ -10,7 +10,7 @@ use crate::episodes::classify as episode;
 use crate::json::repr_f64;
 use crate::rule_text as rule;
 
-const DIAGNOSIS: &str = "docs/architecture/profiler-diagnosis.md";
+const DIAGNOSIS: &str = "docs/reference/profiler-rules.md";
 
 /// Whether the Python table held the threshold as an `int`.
 const INT: bool = true;
@@ -101,16 +101,14 @@ fn documented_thresholds() {
 
         if !documents(&doc, key, &text) {
             errors.push(format!(
-                "profiler-diagnosis.md does not document `{key}` = {text}"
+                "profiler-rules.md does not document `{key}` = {text}"
             ));
         }
     }
 
     for (name, _, _) in rule::RULES {
         if !doc.contains(&format!("`{name}`")) {
-            errors.push(format!(
-                "profiler-diagnosis.md does not describe rule `{name}`"
-            ));
+            errors.push(format!("profiler-rules.md does not describe rule `{name}`"));
         }
     }
 

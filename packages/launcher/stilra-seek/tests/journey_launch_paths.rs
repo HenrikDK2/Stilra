@@ -11,7 +11,7 @@ const SEEK_LAUNCH_PATHS: Meta = Meta {
     name: "seek_launch_paths",
     risk: "Seek does not correct a typed typo to the app, draws the entry's absolute icon \
            wrong, opens an app folder in an editor, stretches an image result, or opens it with something but the default app",
-    doc: "docs/behavior/behavior-capture.md#seek",
+    doc: "docs/usage/capture.md#seek",
     paths: &["packages/launcher/stilra-seek", "libs/services/desktop"],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -131,7 +131,10 @@ fn check_app_folder(journey: &mut Journey) {
     let text = std::fs::read_to_string(&entry).unwrap();
     std::fs::write(
         &entry,
-        text.replace("NoDisplay=true", "NoDisplay=true\\nCategories=System;FileManager;"),
+        text.replace(
+            "NoDisplay=true",
+            "NoDisplay=true\\nCategories=System;FileManager;",
+        ),
     )
     .unwrap();
     write(
@@ -139,7 +142,11 @@ fn check_app_folder(journey: &mut Journey) {
         "editor.desktop",
         "[Desktop Entry]\\nType=Application\\nName=AAA Editor\\nExec=false %f\\nMimeType=inode/directory;\\nCategories=TextEditor;\\n",
     );
-    write(&xdg("XDG_CONFIG_HOME"), "mimeapps.list", "[Default Applications]\\n");
+    write(
+        &xdg("XDG_CONFIG_HOME"),
+        "mimeapps.list",
+        "[Default Applications]\\n",
+    );
 
     let seek = open_seek(journey, SEEK_EXE);
     journey.text("firefox");
@@ -148,7 +155,9 @@ fn check_app_folder(journey: &mut Journey) {
     });
     journey.key("Ctrl+Return");
     assert!(journey.until_exit(seek));
-    journey.until("the file manager to receive the app folder", |_| opened.exists());
+    journey.until("the file manager to receive the app folder", |_| {
+        opened.exists()
+    });
     assert_eq!(
         std::fs::read_to_string(opened).unwrap(),
         applications.to_string_lossy()

@@ -1,0 +1,58 @@
+# Display and appearance
+
+## Outputs
+
+Live hardware supports one connected display; physical multi-monitor support is
+not ready. Use `output` for all displays or `output DP-1` for one.
+
+## Scale
+
+Set fractional scale in [configuration](configuration.md):
+
+```conf
+output {
+    scale = 1.25
+}
+```
+
+`xwayland-scale` chooses native rendering or upscaling for X11 apps.
+
+## HDR
+
+HDR depends on the display, GPU and driver; unsupported setups fall back to SDR.
+Physical HDR and direct scanout still need [hardware testing](../development/testing.md).
+Use [HDR commands](cli.md#desktop-commands) to inspect or change modes.
+
+## Color management
+
+Output settings include brightness, night color, HDR reference white and optional
+ICC profiles. Color-aware Wayland apps can supply color descriptions.
+
+## Animations
+
+The `animations` block controls transition speed and duration; `animations = off`
+disables them. Reduced-motion settings are respected.
+
+## Appearance
+
+Configure opacity, blur and frost globally or per app; `theme` controls colors.
+The `wallpaper` block accepts a path or slideshow folder and fill, fit, center
+or tile placement. PNG, JPEG and WebP are shared with the viewer and thumbnails;
+unreadable images fall back to a placeholder or solid background.
+Panel settings choose fonts; complex text shaping remains limited.
+See [default settings](configuration.md#defaults).
+
+## Renderer selection and recovery
+
+Stilra uses Vulkan: DRM/KMS for the desktop, memory rendering for headless tests.
+Desktop sessions default to a GPU; headless sessions use Mesa lavapipe.
+`wm --renderer software` selects slower software rendering for diagnosis.
+
+After GPU failure, Stilra attempts lavapipe recovery. Nix packages include it;
+without it, rendering cannot continue.
+
+## Updates and app buffers
+
+Hidden windows normally stop receiving frames; captures and previews keep updating
+as needed. GPU-buffer support depends on drivers. Shared-memory buffers use direct
+imports where supported and copies otherwise; fallback is automatic where possible.

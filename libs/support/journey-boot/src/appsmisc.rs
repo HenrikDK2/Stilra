@@ -1,6 +1,6 @@
 //! Group D tier-2 cases: apps the compositor itself starts in a booted session.
 //!
-//! `terminal` protects `docs/behavior/behavior-session.md` (session environment) and the
+//! `terminal` protects `docs/usage/session.md` (session environment) and the
 //! `terminal` / `spawn` config rules: Super+Return starts the configured terminal with the
 //! session's environment (shell, cursor theme and size, PATH, the user's shell profile), a typed
 //! command runs and its output is drawn, and `spawn foot -a NAME` keybinds keep their app id.

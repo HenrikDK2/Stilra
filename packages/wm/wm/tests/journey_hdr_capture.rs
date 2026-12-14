@@ -11,7 +11,7 @@ const HDR_CAPTURE: Meta = Meta {
     risk: "with one HDR and one SDR output a frame capture or a share indicator gives \
            captured buffers with the other output's encoding, the indicator missing on \
            one output or leaking into the captured pixels",
-    doc: "docs/behavior/behavior-display.md#hdr",
+    doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/capture",

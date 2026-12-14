@@ -12,7 +12,7 @@ const PANEL_SOUND: Meta = Meta {
     name: "panel_sound",
     risk: "the Sound slider writes the wrong volume, the device list does not select the \
            microphone, or an application's volume or mute never reaches Pulse",
-    doc: "docs/behavior/behavior-panel.md#dashboard-and-system-popovers",
+    doc: "docs/usage/panel.md#system-controls",
     paths: &["packages/panel/panel", "libs/services/pulse"],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -129,7 +129,7 @@ const PANEL_MIC: Meta = Meta {
     name: "panel_microphone_cue",
     risk: "the dashboard microphone goes silent on successful toggles or plays a cue when \
            Pulse keeps the previous state",
-    doc: "docs/behavior/behavior-surfaces.md#osd",
+    doc: "docs/usage/apps.md#on-screen-controls",
     paths: &[
         "packages/panel/panel",
         "packages/panel/panel-media",

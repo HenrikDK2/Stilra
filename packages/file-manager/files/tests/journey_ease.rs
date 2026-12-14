@@ -11,7 +11,7 @@ const DIALOG_EASE: Meta = Meta {
     name: "dialog_ease",
     risk: "The Compress dialog's focus ring or open-list fill snaps in one frame instead of \
            easing, or the eased control never reaches its settled look",
-    doc: "docs/behavior/behavior-files.md#application-launching-and-menus",
+    doc: "docs/usage/files.md#opening-files",
     paths: &[
         "packages/file-manager/files/src/app/ops_ui",
         "libs/toolkit/ui/src/interact",

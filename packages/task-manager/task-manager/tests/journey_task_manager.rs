@@ -12,7 +12,7 @@ const TASK_MANAGER: Meta = Meta {
            right-click loses a multi-selection, or the \
            priority submenu closes while crossing the gap, or keyboard and pointer input \
            cannot select rows and resize columns",
-    doc: "docs/behavior/behavior-surfaces.md#task-manager",
+    doc: "docs/usage/apps.md#task-manager",
     paths: &["packages/task-manager/task-manager"],
     clock: Clock::Virtual,
     full_suite_only: false,

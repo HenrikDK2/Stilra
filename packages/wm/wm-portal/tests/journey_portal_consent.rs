@@ -13,7 +13,7 @@ const CONSENT: Meta = Meta {
     name: "portal_direct_consent",
     risk: "a direct capture client gets the output after Deny, a click on Allow before it \
            arms grants capture, or Allow does not let the capture through",
-    doc: "docs/behavior/behavior-capture.md#screen-sharing",
+    doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
         "packages/wm/wm-portal-picker/src/consent.rs",
         "packages/wm/wm-portal/src/compositor",

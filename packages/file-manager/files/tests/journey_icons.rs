@@ -8,7 +8,7 @@ const PE_ICON: Meta = Meta {
     name: "pe_icon",
     risk: "a Windows program shows no embedded PNG or DIB icon in Grid or List, or a truncated, \
            cyclic, huge or garbage PE resource tree crashes or hangs Files",
-    doc: "docs/behavior/behavior-files.md#program-icons",
+    doc: "docs/usage/files.md#previews",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/image"],
     clock: Clock::Virtual,
     full_suite_only: false,

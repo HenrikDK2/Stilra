@@ -11,7 +11,7 @@ const PANEL_TRAY: Meta = Meta {
     name: "panel_tray",
     risk: "the panel hosts no watcher, shows a passive item, never paints an active item's \
            pixmap, keeps a departed item, or treats a pending tray submenu as a parent",
-    doc: "docs/behavior/behavior-panel.md#tray-and-status-layout",
+    doc: "docs/usage/panel.md#tray",
     paths: &["packages/panel/panel", "libs/services/tray"],
     clock: Clock::Virtual,
     full_suite_only: false,

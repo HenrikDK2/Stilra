@@ -12,7 +12,7 @@ const HDR_MIXED: Meta = Meta {
            output gets the other's encoding: SDR codes on the HDR output, PQ codes on the \
            SDR output, a spanning window converted once for both, or the HDR-tagged \
            surface losing its luminance",
-    doc: "docs/behavior/behavior-display.md#hdr",
+    doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/output",

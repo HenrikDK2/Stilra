@@ -10,7 +10,7 @@ const NOTIFICATION_TIMER: Meta = Meta {
     risk: "the countdown bar repaints on every frame instead of at most 30 steps a second, jumps \
            in large steps, keeps moving under the pointer, or the toast never closes by its \
            timeout",
-    doc: "docs/behavior/behavior-surfaces.md#notifications",
+    doc: "docs/usage/apps.md#notifications",
     paths: &[
         "packages/notifications",
         "libs/services/notifications",

@@ -10,7 +10,7 @@ const HDR_PARITY: Meta = Meta {
     risk: "an sRGB-tagged window converts differently from an untagged one on an HDR output, \
            or brightness, night light or an ICC profile change SDR content differently in \
            HDR mode than in SDR mode",
-    doc: "docs/behavior/behavior-display.md#color-management",
+    doc: "docs/usage/display.md#color-management",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/output",

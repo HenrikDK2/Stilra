@@ -1,7 +1,7 @@
 //! Policy for clients that capture directly (ext-image-copy-capture, wlr-screencopy,
 //! ext-foreign-toplevel-list): who may capture, who is asked, who is refused.
 //!
-//! Behavior: `docs/behavior/behavior-capture.md` `# Screen sharing`,
+//! Behavior: `docs/usage/capture.md` `# Screen sharing`,
 //! direct clients. The executable identifies the connecting peer. A cooperating
 //! client can still share its connection with another process.
 

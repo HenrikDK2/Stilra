@@ -13,7 +13,7 @@ const HDR_CURSOR: Meta = Meta {
     risk: "the pointer on an HDR output shows raw sRGB codes (a plane or CPU sprite outside \
            the SDR-to-PQ transform), keeps its old sprite after a move, or ignores a client's \
            cursor shape",
-    doc: "docs/behavior/behavior-input.md#cursor-shape",
+    doc: "docs/usage/shortcuts.md#cursor-shape",
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/backend/sprite.rs",
@@ -33,7 +33,7 @@ const HDR_DITHER: Meta = Meta {
     risk: "an SDR gradient on an HDR output bands: PQ rounding without the static blue-noise \
            dither misses the exact code of a flat step, or the dither changes between \
            identical frames",
-    doc: "docs/behavior/behavior-display.md#hdr",
+    doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/render/output_kernel.rs",

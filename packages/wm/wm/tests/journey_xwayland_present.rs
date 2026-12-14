@@ -14,7 +14,7 @@ const XWAYLAND_CURSOR: Meta = Meta {
     risk: "an X11 window's glyph cursor never becomes the pointer, the arrow stays over \
            its hand2 child, or a window without a cursor shows the X server's cursor \
            instead of the themed arrow",
-    doc: "docs/behavior/behavior-windowing.md#xwayland",
+    doc: "docs/usage/desktop.md#xwayland",
     paths: &[
         "packages/wm/wm/src/xwayland",
         "packages/wm/wm/src/handlers/seat",
@@ -30,7 +30,7 @@ const XWAYLAND_DRI3: Meta = Meta {
     name: "xwayland_dri3",
     risk: "an X11 window presents no pixels, or Xwayland advertises DRI3 without a render \
            node (or hides it with one)",
-    doc: "docs/behavior/behavior-windowing.md#xwayland",
+    doc: "docs/usage/desktop.md#xwayland",
     paths: &["packages/wm/wm/src/xwayland", "packages/wm/wm-xwayland/src"],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -41,7 +41,7 @@ const XWAYLAND_GLAMOR_FALLBACK: Meta = Meta {
     name: "xwayland_glamor_fallback",
     risk: "a glamor Xwayland that fails to start drops the first X11 client instead of \
            restarting once with -shm",
-    doc: "docs/behavior/behavior-windowing.md#xwayland",
+    doc: "docs/usage/desktop.md#xwayland",
     paths: &["packages/wm/wm/src/xwayland", "packages/wm/wm-xwayland/src"],
     clock: Clock::Virtual,
     full_suite_only: false,

@@ -13,7 +13,7 @@ const XWAYLAND_BUTTONS: Meta = Meta {
     name: "xwayland_buttons",
     risk: "middle and extra buttons pressed over a Wayland-native window never reach an \
            X11 raw-event listener, or left/right buttons leak to it",
-    doc: "docs/behavior/behavior-windowing.md#xwayland",
+    doc: "docs/usage/desktop.md#xwayland",
     paths: &[
         "packages/wm/wm/src/xwayland",
         "packages/wm/wm/src/input",
@@ -32,7 +32,7 @@ const XWAYLAND_BUTTONS_HOOK: Meta = Meta {
     name: "xwayland_buttons_hook",
     risk: "a window-less X11 hook does not start Xwayland or see buttons, or receives keys \
            without a rule under the default --xwayland-keys rules",
-    doc: "docs/behavior/behavior-windowing.md#xwayland",
+    doc: "docs/usage/desktop.md#xwayland",
     paths: &[
         "packages/wm/wm/src/xwayland",
         "packages/wm/wm/src/input",
@@ -126,7 +126,7 @@ fn xwayland_buttons_hook() {
 const XWAYLAND_WINE_FOCUS: Meta = Meta {
     name: "xwayland_wine_focus",
     risk: "first typed key and release vanish while a globally active X11 client takes focus",
-    doc: "docs/behavior/behavior-windowing.md#xwayland",
+    doc: "docs/usage/desktop.md#xwayland",
     paths: &[
         "libs/protocol/x11/src/requests.rs",
         "packages/wm/wm/src/xwayland",

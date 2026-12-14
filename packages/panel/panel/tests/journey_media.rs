@@ -13,7 +13,7 @@ use wire::{changed, path, props, string, strings};
 const MEDIA: Meta = Meta {
     name: "panel_media",
     risk: "the media card seeks the wrong recording or leaves track controls on a live stream",
-    doc: "docs/behavior/behavior-panel.md#dashboard-and-system-popovers",
+    doc: "docs/usage/panel.md#system-controls",
     paths: &[
         "packages/panel/panel",
         "packages/panel/panel-media",

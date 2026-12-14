@@ -1,0 +1,78 @@
+# Nix configuration
+
+## Flake input
+
+Add Stilra to your flake:
+
+```nix
+inputs.stilra.url = "github:HenrikDK2/Stilra";
+```
+
+## Packages
+
+The modules use your package set. Allow Stilra's [noncommercial packages](../../LICENSE.md):
+
+```nix
+{ lib, ... }:
+{
+  nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [
+    "stilra-profile" "stilra-seek" "wm" "wallpaper" "wm-portal" "panel"
+    "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter"
+    "screenshot" "image-viewer" "stilra-task-manager"
+  ];
+}
+```
+
+With Home Manager's `useGlobalPkgs`, put this in the NixOS configuration.
+
+## NixOS
+
+Make `inputs` available through `specialArgs`, then import and enable the module:
+
+```nix
+{ inputs, ... }:
+{
+  imports = [ inputs.stilra.nixosModules.stilra ];
+  programs.stilra.enable = true;
+  services.displayManager.defaultSession = "stilra";
+}
+```
+
+Apply the configuration and select **Stilra** at login. The module configures the
+session, lock-screen PAM service and enabled portals.
+
+Optional settings:
+
+- `services.stilra.greeter.enable = true;` enables the greetd login screen.
+- `programs.stilra.installDefaults = true;` supplies system-wide defaults;
+  personal settings take precedence.
+
+## Home Manager
+
+Make `inputs` available through `extraSpecialArgs`:
+
+```nix
+{ inputs, pkgs, ... }:
+{
+  imports = [ inputs.stilra.homeManagerModules.stilra ];
+  programs.stilra = {
+    enable = true;
+    settings.terminal = "${pkgs.foot}/bin/foot";
+    cursor.size = 24;
+  };
+}
+```
+
+Edit managed settings in Nix and apply the configuration. `programs.stilra.extraConfig`
+accepts native config text; `programs.stilra.components` selects components.
+Keep NixOS and Home Manager component choices consistent. Home Manager alone
+requires separate [PAM setup](session.md#session-lock).
+
+## Cursor and shortcuts
+
+The default cursor is `Sunity-cursors` at 24 px. Change `programs.stilra.cursor.theme`
+and `size`; an enabled `home.pointerCursor` takes precedence.
+`programs.stilra.globalShortcuts` declares [registered app shortcuts](shortcuts.md#global-shortcuts).
+
+See [module options](../../nix/options.nix), the [example](../../nix/config-example.nix)
+and [individual packages](../../nix/packages.nix) for details.

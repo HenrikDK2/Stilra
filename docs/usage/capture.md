@@ -1,0 +1,29 @@
+# Search and capture
+
+## Seek
+
+**Mod+Space** searches apps, files and folders. Enter opens a result;
+Ctrl+Enter opens its containing folder. Seek also evaluates simple arithmetic
+and copies the result.
+
+## Screenshots
+
+**Print** opens the editor. Select a window, region or display, then annotate,
+blur or crop. **Ctrl+C** copies, **Ctrl+S** saves and **Escape** cancels.
+**Shift+Print** saves the full output under the pointer.
+
+## Screen sharing
+
+Sharing requires session D-Bus, PipeWire, WirePlumber and xdg-desktop-portal using
+Stilra's backend. Choose a display, window or region when an app asks to share.
+
+The panel's **LIVE** indicator opens active shares. **Mod+Shift+P** toggles private
+mode; **Mod+Shift+X** stops every capture. Sharing controls also stop individual
+shares and revoke remembered permissions.
+
+## Capture settings
+
+The `screenshare` block in [configuration](configuration.md#defaults) controls
+quality, notification hiding, remembered permissions and excluded windows.
+[Application rules](configuration.md#application-rules) grant per-app permissions.
+Apps can also request [global shortcuts](shortcuts.md#global-shortcuts) for background actions.

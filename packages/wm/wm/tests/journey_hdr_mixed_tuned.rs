@@ -10,7 +10,7 @@ const HDR_MIXED_TUNED: Meta = Meta {
     risk: "SDR tuning beside an HDR output, or a capture under the veil: the SDR output \
            untuned or tuned twice, tuning or veil leaking into captures, the capture \
            changing the display, or the veil missing from it",
-    doc: "docs/behavior/behavior-display.md#hdr",
+    doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/output",

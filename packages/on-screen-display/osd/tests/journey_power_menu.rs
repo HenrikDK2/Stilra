@@ -9,7 +9,7 @@ const OSD_POWER_MENU: Meta = Meta {
     risk: "a power row shows no hover or press tint, keeps a press after the pointer left \
            it, the Log out confirmation does not open or cancel, or Escape leaves the menu \
            drawn",
-    doc: "docs/behavior/behavior-surfaces.md#osd",
+    doc: "docs/usage/apps.md#on-screen-controls",
     paths: &[
         "packages/on-screen-display/osd",
         "libs/facade/app/src/overlay",

@@ -9,7 +9,7 @@ const KEY: Meta = Meta {
     name: "portal_shortcut_key",
     risk: "a key recorded in the GlobalShortcuts dialog is not returned to the app, does not \
            fire Activated when pressed, or survives Remove in the manage editor",
-    doc: "docs/behavior/behavior-capture.md#screen-sharing",
+    doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
         "packages/wm/wm-portal/src/shortcuts",
         "packages/wm/wm-portal-picker/src/bind_ui",

@@ -5,7 +5,7 @@ use stilra_journey::{Clock, Meta, Options, lockgreet};
 const LOCK_BACKGROUND: Meta = Meta {
     name: "lock_background",
     risk: "The lock displays a disabled image in place of the requested solid background",
-    doc: "docs/behavior/behavior-session.md#session-lock",
+    doc: "docs/usage/session.md#session-lock",
     paths: &["packages/lock-screen/lock/src/background.rs"],
     clock: Clock::Virtual,
     full_suite_only: false,

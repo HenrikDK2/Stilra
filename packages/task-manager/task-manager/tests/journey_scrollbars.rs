@@ -9,7 +9,7 @@ use stilra_journey::{
 const SCROLLBARS: Meta = Meta {
     name: "task_manager_scrollbars",
     risk: "scrolling gives no position feedback or leaves a scrollbar on idle processes or charts",
-    doc: "docs/behavior/behavior-surfaces.md#task-manager",
+    doc: "docs/usage/apps.md#task-manager",
     paths: &["packages/task-manager/task-manager"],
     clock: Clock::Virtual,
     full_suite_only: false,

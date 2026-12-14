@@ -4,6 +4,8 @@ Use only your runtime-assigned role and its policy. Missing role/policy: report 
 
 Before editing, run `just agent-context ROLE --list PATH...` with your assigned `lead` or `worker` role and affected paths; read every listed document not already supplied. Add `--area ui` for visual/interaction work, even in otherwise unrelated paths. Recompute when scope expands. If the launcher already supplied the full context packet, reuse it; refresh changed sources only. Missing/conflicting guidance blocks dependent work.
 
+Documentation edits must follow [documentation maintenance](docs/development/documentation.md): concise overviews, one owner per topic, scoped context and the enforced guide-size limit.
+
 Follow the [coding style](docs/development/coding-style.md), component contracts, and relevant behavior/design docs. Inspect nearby code before changing APIs. Use scoped retrieval (`just ctx`, `just section`, `rg`) and bounded output; do not load the entire documentation tree.
 
 Every code/build/config/test change requires matching documentation in the same change set. Update affected docs; record internal-only changes in the development log. Verify agreement and run the relevant checks. Never enlarge baselines or weaken checks to hide a failure.

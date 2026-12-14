@@ -9,7 +9,7 @@ const WINDOWS_OVERVIEW_CYCLE: Meta = Meta {
     risk: "Super+W does not select the next occupied workspace, Tab does not wrap to the \
            first one, Escape does not restore the origin workspace and a sharp desktop, \
            or releasing Super does not switch to the selection",
-    doc: "docs/behavior/behavior-input.md#keybindings",
+    doc: "docs/usage/shortcuts.md#keybindings",
     paths: &[
         "packages/wm/wm/src/render/overview",
         "packages/wm/wm/src/state",
@@ -28,7 +28,7 @@ const WINDOWS_OVERVIEW_CHANGING: Meta = Meta {
     risk: "the overview does not skip empty workspaces to one a window was sent to, or \
            closing and reopening the selected workspace's only window while the overview \
            is open loses the selection or the focus on release",
-    doc: "docs/behavior/behavior-input.md#keybindings",
+    doc: "docs/usage/shortcuts.md#keybindings",
     paths: &[
         "packages/wm/wm/src/render/overview",
         "packages/wm/wm/src/state",
@@ -190,7 +190,7 @@ const WINDOWS_OVERVIEW_DRAG: Meta = Meta {
     name: "windows_overview_drag",
     risk: "dragging a window ignores a custom Shift+Tab destination or opens the overview \
            even when the shortcut is disabled",
-    doc: "docs/behavior/behavior-intro.md#behavior",
+    doc: "docs/usage/desktop.md#workspaces",
     paths: &[
         "packages/wm/wm/src/render/overview",
         "packages/wm/wm-core/src/config",
