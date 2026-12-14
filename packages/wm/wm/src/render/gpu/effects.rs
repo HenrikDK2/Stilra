@@ -92,16 +92,20 @@ impl BlurCaches {
         let Some(entry) = self.entries.get_mut(&id) else {
             return;
         };
+        let rect = rect.clip(entry.key.area);
 
-        if entry.stale.iter().any(|old| old.clip(rect) == rect) {
+        if !visible(rect) || entry.stale.iter().any(|old| old.clip(rect) == rect) {
             return;
         }
 
+        // A later broad update makes earlier contained updates redundant.
+        entry.stale.retain(|old| old.clip(rect) != *old);
         entry.stale.push(rect);
 
         if entry.stale.len() > STALE_LIMIT {
             let bounds = entry.stale.iter().copied().reduce(bounding).unwrap();
-            entry.stale = vec![bounds];
+            entry.stale.clear();
+            entry.stale.push(bounds);
         }
     }
 
@@ -186,9 +190,13 @@ impl Frame<'_, '_, '_> {
             .take_while(|s| target.is_none_or(|target| s.id != target.id));
 
         for surface in lower.filter(|s| filtered(self.state.render.effects_enabled, s)) {
+            if self.backdrops.contains_key(&surface.id) {
+                continue;
+            }
+
             let clip = surface.rect.unwrap().clip(area);
 
-            if pieces(surface, clip).next().is_some() {
+            if visible(clip) && pieces(surface, clip).next().is_some() {
                 self.backdrop(surface)?;
             }
         }
@@ -198,10 +206,6 @@ impl Frame<'_, '_, '_> {
 
     /// Filters the stale cells of `surface`'s cache and records its backdrop.
     fn backdrop(&mut self, surface: &Surface) -> Result<()> {
-        if self.backdrops.contains_key(&surface.id) {
-            return Ok(());
-        }
-
         let grid = Grid::new(surface.effects.blur);
         let bounds = self.scene.bounds;
 
@@ -229,21 +233,24 @@ impl Frame<'_, '_, '_> {
         }
 
         let fresh = self.uploads.blur_cache(surface.id, area(key.area), spec)?;
-        let entry = self.caches.entries.entry(surface.id).or_insert(Entry {
-            key,
-            stale: vec![key.area],
-        });
-
-        if fresh || entry.key != key {
-            *entry = Entry {
+        let entry = self
+            .caches
+            .entries
+            .entry(surface.id)
+            .or_insert_with(|| Entry {
                 key,
                 stale: vec![key.area],
-            };
+            });
+
+        if fresh || entry.key != key {
+            entry.key = key;
+            entry.stale.clear();
+            entry.stale.push(key.area);
         }
 
-        let stale = std::mem::take(&mut entry.stale);
+        let mut stale = std::mem::take(&mut entry.stale);
 
-        for rect in stale {
+        for rect in stale.iter().copied() {
             let rect = rect.clip(key.area);
 
             if !visible(rect) {
@@ -261,6 +268,9 @@ impl Frame<'_, '_, '_> {
             self.refiltered += 1;
         }
 
+        stale.clear();
+        self.caches.entries.get_mut(&surface.id).unwrap().stale = stale;
+
         let blurred = self
             .uploads
             .cached(surface.id, spec)
@@ -270,3 +280,6 @@ impl Frame<'_, '_, '_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

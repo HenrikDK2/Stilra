@@ -37,7 +37,12 @@ impl Uploads<'_> {
                 .effects
                 .acquire(&graphics, Kind::Float, size[0] as u32, size[1] as u32)?;
         let source = canvas.effects.get(horizontal).set;
-        let push = vertical(first, first, size, spec);
+        let push = vertical(
+            first,
+            first,
+            size,
+            push(spec, 1, &mut canvas.effects.kernels),
+        );
 
         record(
             canvas,
@@ -92,6 +97,7 @@ impl Uploads<'_> {
 
         let canvas = &mut *self.canvas;
         let source = canvas.effects.get(horizontal).set;
+        let base = push(spec, 1, &mut canvas.effects.kernels);
         let cache = canvas
             .effects
             .cached(id)
@@ -120,7 +126,7 @@ impl Uploads<'_> {
         } else {
             Stage::Discard
         };
-        let push = vertical(cache.cells, first, size, spec);
+        let push = vertical(cache.cells, first, size, base);
 
         record(canvas, &cache.image, area, source, &push, stage);
         canvas.slot.gpu_boundary("gpu-blur-vertical");
@@ -170,7 +176,7 @@ impl Uploads<'_> {
             dst_origin: [first[0], first[1] - spec.reach],
             src_origin,
             src_size,
-            ..push(spec, 0)
+            ..push(spec, 0, &mut canvas.effects.kernels)
         };
 
         record(
@@ -221,7 +227,7 @@ impl Uploads<'_> {
             dst_origin: origin,
             src_origin: layer_origin,
             src_size: layer_size,
-            ..push(spec, 3)
+            ..push(spec, 3, &mut canvas.effects.kernels)
         };
 
         record(
@@ -240,12 +246,17 @@ impl Uploads<'_> {
 
 /// Pass 1 push constants: `size` cells from `first`, written into an
 /// image whose texel (0, 0) is cell `origin`.
-fn vertical(origin: [i32; 2], first: [i32; 2], size: [i32; 2], spec: BlurSpec) -> shaders::Blur {
+fn vertical(
+    origin: [i32; 2],
+    first: [i32; 2],
+    size: [i32; 2],
+    base: shaders::Blur,
+) -> shaders::Blur {
     shaders::Blur {
         dst_origin: origin,
-        src_origin: [first[0], first[1] - spec.reach],
-        src_size: [size[0], size[1] + 2 * spec.reach],
-        ..push(spec, 1)
+        src_origin: [first[0], first[1] - base.reach],
+        src_size: [size[0], size[1] + 2 * base.reach],
+        ..base
     }
 }
 

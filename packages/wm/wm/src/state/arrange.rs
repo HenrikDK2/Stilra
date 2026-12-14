@@ -186,6 +186,11 @@ impl State {
             }
         }
 
+        self.finish_arrangement(raised, focus, locked);
+    }
+
+    /// Resolve child placement and focus after every root has its final tile.
+    fn finish_arrangement(&mut self, raised: Option<u32>, focus: Option<u32>, locked: bool) {
         self.update_stack_roots();
         self.position_children();
         self.position_popups();

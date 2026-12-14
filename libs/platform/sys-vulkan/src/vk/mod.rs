@@ -3,6 +3,7 @@
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
 mod blur;
+mod blur_kernel;
 mod blur_passes;
 mod canvas;
 mod capture_patch;

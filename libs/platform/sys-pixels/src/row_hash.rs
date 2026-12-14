@@ -41,14 +41,52 @@ fn append_wide(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>)
                 second = _mm256_aesenc_epi128(second, _mm256_loadu_si256(right.as_ptr().cast()));
             }
         }
-        let lanes = [
-            _mm256_castsi256_si128(first),
-            _mm256_extracti128_si256::<1>(first),
-            _mm256_castsi256_si128(second),
-            _mm256_extracti128_si256::<1>(second),
-        ];
-        hashes.push(finish(width, lanes, tail));
+        hashes.push(finish_wide(width, first, second, tail));
     }
+}
+
+#[inline]
+#[target_feature(enable = "aes,vaes,avx2")]
+fn finish_wide(width: usize, mut first: __m256i, mut second: __m256i, tail: &[u8]) -> u64 {
+    if !tail.len().is_multiple_of(4) {
+        return finish(width, split_wide(first, second), tail);
+    }
+    if !tail.is_empty() {
+        // Pixel rows end on a four-byte boundary. Masked loads supply the
+        // original zero padding without clearing/copying a stack buffer.
+        let words = _mm256_set1_epi32((tail.len() / 4) as i32);
+        let left = _mm256_cmpgt_epi32(words, _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7));
+        let right = _mm256_cmpgt_epi32(words, _mm256_setr_epi32(8, 9, 10, 11, 12, 13, 14, 15));
+        // SAFETY: enabled mask lanes each cover four tail bytes; masked-off
+        // lanes do not read memory. The second pointer is used only when present.
+        unsafe {
+            let pixels = _mm256_maskload_epi32(tail.as_ptr().cast(), left);
+            first = _mm256_aesenc_epi128(first, pixels);
+            let pixels = if tail.len() > 32 {
+                _mm256_maskload_epi32(tail.as_ptr().add(32).cast(), right)
+            } else {
+                _mm256_setzero_si256()
+            };
+            second = _mm256_aesenc_epi128(second, pixels);
+        }
+    }
+    let seed = _mm_set_epi64x(width as i64, 1);
+    let pair = _mm256_broadcastsi128_si256(seed);
+    // Keep the four independent finalization chains in two vector registers.
+    first = _mm256_aesenc_epi128(_mm256_aesenc_epi128(first, pair), pair);
+    second = _mm256_aesenc_epi128(_mm256_aesenc_epi128(second, pair), pair);
+    reduce(seed, split_wide(first, second))
+}
+
+#[inline]
+#[target_feature(enable = "avx2")]
+fn split_wide(first: __m256i, second: __m256i) -> [__m128i; 4] {
+    [
+        _mm256_castsi256_si128(first),
+        _mm256_extracti128_si256::<1>(first),
+        _mm256_castsi256_si128(second),
+        _mm256_extracti128_si256::<1>(second),
+    ]
 }
 
 #[target_feature(enable = "aes")]
@@ -95,6 +133,12 @@ fn finish(width: usize, mut lanes: [__m128i; 4], tail: &[u8]) -> u64 {
     for lane in &mut lanes {
         *lane = _mm_aesenc_si128(_mm_aesenc_si128(*lane, seed), seed);
     }
+    reduce(seed, lanes)
+}
+
+#[inline]
+#[target_feature(enable = "aes")]
+fn reduce(seed: __m128i, lanes: [__m128i; 4]) -> u64 {
     let left = _mm_aesenc_si128(lanes[0], lanes[1]);
     let right = _mm_aesenc_si128(lanes[2], lanes[3]);
     let mut mixed = _mm_aesenc_si128(left, right);
@@ -106,81 +150,6 @@ fn finish(width: usize, mut lanes: [__m128i; 4], tail: &[u8]) -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fallback_leaves_the_row_table_untouched() {
-        let mut hashes = vec![42];
-        assert!(!append(&[0; 32], 32, 32, &mut hashes));
-        assert!(!append(&[0; 64], 0, 64, &mut hashes));
-        assert!(!append(&[0; 127], 64, 64, &mut hashes));
-        assert_eq!(hashes, [42]);
-    }
-
-    #[test]
-    fn unaligned_strided_rows_match_packed_aes_for_every_tail() {
-        if !is_x86_feature_detected!("aes") {
-            return;
-        }
-
-        for width in (64..128).chain([1024, 2937, 2944, 5888].map(|pixels| pixels * 4)) {
-            let stride = width + 7;
-            let bytes: Vec<_> = (0..1 + 2 * stride + width)
-                .map(|i| (i * 7 % 251) as u8)
-                .collect();
-            let image = &bytes[1..];
-            let mut expected = vec![42];
-            for row in image.chunks(stride) {
-                // SAFETY: AES was checked above. Each row has at least width bytes.
-                unsafe { append_aes(&row[..width], width, width, &mut expected) };
-            }
-
-            let mut hashes = vec![42];
-            assert!(append(image, stride, width, &mut hashes));
-            assert_eq!(hashes, expected, "row width {width}");
-        }
-    }
-
-    #[test]
-    fn packed_rows_preserve_full_and_partial_block_hashes() {
-        if !is_x86_feature_detected!("aes") {
-            return;
-        }
-
-        // Reference values from the original four-chain AES kernel.
-        let row: Vec<_> = (0..191).map(|i| (i * 7 % 251) as u8).collect();
-        let mut hashes = Vec::new();
-        for width in [64, 65, 191] {
-            assert!(append(&row[..width], width, width, &mut hashes));
-        }
-        assert_eq!(
-            hashes,
-            [0x68c45481034f72d2, 0x40cd0eb79567a193, 0x866f7e3cfadb4832]
-        );
-    }
-
-    #[test]
-    fn every_byte_affects_the_fingerprint_including_partial_blocks() {
-        if !is_x86_feature_detected!("aes") {
-            return;
-        }
-
-        for width in (64..=192).step_by(4) {
-            let mut row = vec![0; width];
-            let mut hashes = Vec::new();
-            assert!(append(&row, width, width, &mut hashes));
-            assert_ne!(hashes[0], 0);
-
-            for byte in 0..width {
-                row[byte] = 1;
-                assert!(append(&row, width, width, &mut hashes));
-                row[byte] = 0;
-            }
-
-            hashes.sort_unstable();
-            hashes.dedup();
-            assert_eq!(hashes.len(), width + 1, "row width {width}");
-        }
-    }
-}
+mod bench;
+#[cfg(test)]
+mod tests;

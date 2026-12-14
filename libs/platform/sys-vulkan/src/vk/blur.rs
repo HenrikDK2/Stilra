@@ -9,6 +9,7 @@
 //! let mut paint = uploads.paint();
 //! paint.blurred(&blurred, target)?;
 //! ```
+use super::blur_kernel::Kernels;
 use super::canvas::{Area, Paint};
 use super::ffi::*;
 use super::layers::{Kind, Stage};
@@ -188,6 +189,13 @@ impl Paint<'_> {
     pub fn blurred(&mut self, blurred: &Blurred, clip: Area) -> Result<()> {
         self.set_area(clip, clip)?;
 
+        let push = shaders::Blur {
+            dst_origin: [self.origin.0, self.origin.1],
+            src_origin: blurred.cells,
+            src_size: blurred.size,
+            ..push(blurred.spec, 2, &mut self.canvas.effects.kernels)
+        };
+
         let canvas = &self.canvas;
         let graphics = &canvas.target.graphics;
         let functions = &graphics.functions;
@@ -202,13 +210,6 @@ impl Paint<'_> {
                     .image
                     .set
             }
-        };
-
-        let push = shaders::Blur {
-            dst_origin: [self.origin.0, self.origin.1],
-            src_origin: blurred.cells,
-            src_size: blurred.size,
-            ..push(blurred.spec, 2)
         };
 
         // SAFETY: a pass is active; the set samples a finished blur image of
@@ -245,8 +246,8 @@ impl Paint<'_> {
 }
 
 /// Push constants of `pass` for `spec`; origins and sizes are zero.
-pub(super) fn push(spec: BlurSpec, pass: i32) -> shaders::Blur {
-    let (ratio, norm) = kernel(spec);
+pub(super) fn push(spec: BlurSpec, pass: i32, kernels: &mut Kernels) -> shaders::Blur {
+    let (ratio, norm) = kernels.get(spec.sigma, spec.reach);
 
     shaders::Blur {
         dst_origin: [0; 2],
@@ -259,23 +260,6 @@ pub(super) fn push(spec: BlurSpec, pass: i32) -> shaders::Blur {
         frost: i32::from(spec.frost),
         norm,
     }
-}
-
-/// The Gaussian kernel of `spec` as the shader walks it: the weight ratio of
-/// tap 1 to tap 0, and the reciprocal of all `2 * reach + 1` weights summed.
-/// Computed once per pass, so the shader evaluates no `exp` per tap.
-fn kernel(spec: BlurSpec) -> (f32, f32) {
-    let sigma = f64::from(spec.sigma);
-
-    let ratio = if spec.reach == 0 || sigma <= 0.0 {
-        0.0
-    } else {
-        (-0.5 / (sigma * sigma)).exp()
-    };
-
-    let total: f64 = (-spec.reach..=spec.reach).map(|k| ratio.powi(k * k)).sum();
-
-    (ratio as f32, (1.0 / total) as f32)
 }
 
 /// Begins `pass` on `framebuffer` over `render_area`.

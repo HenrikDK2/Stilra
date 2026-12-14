@@ -76,6 +76,10 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Handlers {
 fn motion_and_wheel_reach_the_pointer_before_composition() {
     use crate::testing::{Input, PassHarness, input::Devices};
     use std::{os::fd::AsFd, time::Duration};
+    use wl_pointer::{
+        Axis::{HorizontalScroll as H, VerticalScroll as V},
+        Event,
+    };
 
     let (mut harness, socket) = PassHarness::new(false);
     let mut client = Client::connect(socket).unwrap();
@@ -125,10 +129,6 @@ fn motion_and_wheel_reach_the_pointer_before_composition() {
     state.flush_client_events(&mut display).unwrap();
     client.dispatch().unwrap();
 
-    use wl_pointer::{
-        Axis::{HorizontalScroll as H, VerticalScroll as V},
-        Event,
-    };
     let mut axes = client.handlers.axes.iter();
     for (expected, steps) in [(V, -1), (H, 1), (H, -1), (V, 1), (V, -1)] {
         let Some(Event::AxisDiscrete { axis, discrete }) = axes.next() else {

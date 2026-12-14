@@ -20,11 +20,14 @@ pub fn edges(tile: Rect, width: i32) -> [Rect; 4] {
 /// Damage is a bounded set of at most `LIMIT` rectangles. Past the limit a new
 /// rectangle merges into the stored one it wastes the least area on, so
 /// fragmented damage grows slightly instead of fanning out into thousands of
-/// row spans. Grown damage repaints unchanged pixels identically.
+/// row spans. A covering rectangle replaces the smaller rectangles it supersedes.
+/// Grown damage repaints unchanged pixels identically.
 pub struct Damage {
     rects: [Rect; LIMIT],
     len: usize,
     bounds: Rect,
+    /// Lower bound on stored rectangle area; a merge may leave it conservative.
+    area_floor: i64,
 }
 
 const LIMIT: usize = 64;
@@ -39,6 +42,7 @@ impl Damage {
             rects: [Rect::default(); LIMIT],
             len: 0,
             bounds: Rect::new(0, 0, w, h),
+            area_floor: i64::MAX,
         }
     }
 
@@ -56,24 +60,26 @@ impl Damage {
 
     pub fn clear(&mut self) {
         self.len = 0;
+        self.area_floor = i64::MAX;
     }
 
+    #[inline]
     pub fn add(&mut self, rect: Rect) {
         let rect = rect.clip(self.bounds);
 
-        if rect.w == 0
-            || rect.h == 0
-            || self.rects[..self.len].iter().any(|b| rect.clip(*b) == rect)
-        {
+        if rect.is_empty() || self.rects[..self.len].iter().any(|b| rect.clip(*b) == rect) {
             return;
         }
 
         stilra_sys::event::note_work();
 
         if rect == self.bounds {
-            self.clear()
+            self.clear();
+        } else if area(rect) > self.area_floor {
+            self.remove_covered(rect);
         }
 
+        self.area_floor = self.area_floor.min(area(rect));
         if self.len < LIMIT {
             self.rects[self.len] = rect;
             self.len += 1;
@@ -81,6 +87,22 @@ impl Damage {
         }
 
         self.merge_cheapest(rect);
+    }
+
+    /// Equal or smaller rectangles cannot supersede existing coverage. Only
+    /// larger adds scan again, retaining the order of the surviving rectangles.
+    fn remove_covered(&mut self, cover: Rect) {
+        let mut kept = 0;
+        self.area_floor = i64::MAX;
+        for index in 0..self.len {
+            let rect = self.rects[index];
+            if rect.clip(cover) != rect {
+                self.rects[kept] = rect;
+                kept += 1;
+                self.area_floor = self.area_floor.min(area(rect));
+            }
+        }
+        self.len = kept;
     }
 
     /// Grows the stored rectangle that wastes the least area to also cover

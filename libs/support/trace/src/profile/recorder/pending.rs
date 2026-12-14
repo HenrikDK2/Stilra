@@ -86,17 +86,32 @@ impl Pending {
                     })
                     .for_each(drop);
 
-                for ring in RINGS.get().into_iter().flatten() {
+                let shared = RINGS.get().into_iter().flatten();
+                // Reserve the observed shared tail together. A producer may finish
+                // an older span meanwhile, so each locked append still checks space.
+                samples.reserve_exact(
+                    shared
+                        .clone()
+                        .map(|ring| {
+                            ring.samples
+                                .lock()
+                                .unwrap()
+                                .samples
+                                .iter()
+                                .filter(|sample| window.contains(&sample.timestamp_ns))
+                                .count()
+                        })
+                        .sum(),
+                );
+
+                for ring in shared {
                     let lane = ring.samples.lock().unwrap();
-                    samples.extend(
-                        lane.samples
-                            .iter()
-                            .filter(|sample| (started_ns..ended_ns).contains(&sample.timestamp_ns))
-                            .copied(),
-                    );
+                    append_window(&mut samples, &lane.samples, &window);
                 }
 
-                samples.extend(super::session::collect(started_ns, ended_ns));
+                let archived = super::session::collect(started_ns, ended_ns);
+                samples.reserve_exact(archived.len());
+                samples.extend(archived);
                 sort_events(&mut samples);
                 // A block sealed while the lanes were copied appears in both places.
                 samples.dedup_by(|b, a| {
@@ -148,11 +163,62 @@ fn take_private(lanes: &mut [Lane], window: std::ops::Range<u64>) -> Vec<Sample>
         if samples.is_empty() {
             samples = events;
         } else {
+            samples.reserve_exact(events.len());
             samples.append(&mut events);
         }
     }
 
     samples.retain(|sample| window.contains(&sample.timestamp_ns));
+    samples
+}
+
+fn append_window(samples: &mut Vec<Sample>, source: &[Sample], window: &std::ops::Range<u64>) {
+    let retained = source
+        .iter()
+        .filter(|sample| window.contains(&sample.timestamp_ns))
+        .copied();
+    // Filtering has no exact size hint. Reserve before extending so even a small
+    // worker tail cannot double a nearly full, large private-lane copy.
+    if source.len() > samples.capacity() - samples.len() {
+        samples.reserve_exact(retained.clone().count());
+    }
+    samples.extend(retained);
+}
+
+fn copy_private(lanes: &[Lane], window: &std::ops::Range<u64>, defer_filter: bool) -> Vec<Sample> {
+    let mut runs = Vec::with_capacity(lanes.len());
+
+    for lane in lanes {
+        if defer_filter {
+            runs.push(lane.samples.as_slice());
+            continue;
+        }
+
+        let mut tail = lane.samples.as_slice();
+        while let Some(start) = tail
+            .iter()
+            .position(|sample| window.contains(&sample.timestamp_ns))
+        {
+            tail = &tail[start..];
+            let end = tail
+                .iter()
+                .position(|sample| !window.contains(&sample.timestamp_ns))
+                .unwrap_or(tail.len());
+            let (run, rest) = tail.split_at(end);
+            runs.push(run);
+            tail = rest;
+        }
+    }
+
+    // A cutoff just after recording began still copies almost the entire ring.
+    // Bound that allocation too, and leave one slot for the dump's own interval.
+    // Keep retained runs so a short tail does not scan the discarded prefix twice.
+    let count = runs.iter().map(|run| run.len()).sum::<usize>();
+    let mut samples = Vec::with_capacity(count + 1);
+    for run in runs {
+        samples.extend_from_slice(run);
+    }
+
     samples
 }
 
@@ -169,24 +235,9 @@ pub(super) fn collect_local(started_ns: u64, defer_filter: bool) -> Pending {
         }
 
         let lanes = lanes.borrow();
+        samples = copy_private(&*lanes, &(started_ns..ended_ns), defer_filter);
         if defer_filter {
-            // Reserve a slot for dump-block so backfill won't double the allocation.
-            let count = lanes.iter().map(|lane| lane.samples.len()).sum::<usize>();
-            samples.reserve_exact(count + 1);
-            for lane in lanes.iter() {
-                samples.extend_from_slice(&lane.samples);
-            }
             unfiltered = samples.len();
-        } else {
-            // A rolling dump can cover very little of a large recording.
-            for lane in lanes.iter() {
-                samples.extend(
-                    lane.samples
-                        .iter()
-                        .filter(|sample| (started_ns..ended_ns).contains(&sample.timestamp_ns))
-                        .copied(),
-                );
-            }
         }
     });
     visit_lanes(|lane| overwritten = overwritten.saturating_add(lane.overwritten));
@@ -232,101 +283,5 @@ fn deferred(cutoff: u64) -> Pending {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nested_spans_sort_stably_across_the_large_capture_threshold() {
-        for count in [16_380, 16_384, 65_536] {
-            let mut events: Vec<_> = (0..count)
-                .map(|id| Sample {
-                    name: "nested",
-                    timestamp_ns: (id / 2) ^ 1,
-                    duration_ns: Some(123),
-                    args: [id, 0, 0, 0],
-                    thread: 1,
-                    counter: false,
-                })
-                .collect();
-
-            sort_events(&mut events);
-
-            // Each pair shares a timestamp. Sorting swaps adjacent pairs,
-            // keeping both events within each pair in their original order.
-            for (index, event) in events.iter().enumerate() {
-                assert_eq!(event.args[0], index as u64 ^ 2);
-            }
-        }
-    }
-
-    #[test]
-    fn stopping_consumes_only_private_storage_and_keeps_wrapped_lane_order() {
-        let mut lanes = [Lane::new(2), Lane::new(3)];
-        for id in 0..6 {
-            lanes[id / 3].push(Sample {
-                name: "test",
-                timestamp_ns: [0, 7, 7, 7, 10, 4][id],
-                duration_ns: None,
-                args: [id as u64, 0, 0, 0],
-                thread: 1,
-                counter: false,
-            });
-        }
-        let ids = |samples: Vec<Sample>| {
-            samples
-                .iter()
-                .map(|event| event.args[0])
-                .collect::<Vec<_>>()
-        };
-        let stopped = take_private(&mut lanes, 5..10);
-        assert_eq!(ids(stopped), [2, 1, 3]);
-        assert_eq!(lanes[0].overwritten, 1);
-        assert!(lanes.iter().all(|lane| lane.samples.capacity() == 0));
-    }
-
-    #[test]
-    fn stopped_cutoffs_keep_ties_in_order_and_share_only_untrimmed_storage() {
-        let sample = |timestamp_ns, id| Sample {
-            name: "test",
-            timestamp_ns,
-            duration_ns: None,
-            args: [id, 0, 0, 0],
-            thread: 1,
-            counter: false,
-        };
-        let recording = Pending {
-            state: PendingState::Live {
-                unfiltered: 0,
-                samples: vec![sample(7, 3), sample(2, 1), sample(7, 2), sample(9, 4)],
-                started_ns: 1,
-                ended_ns: 10,
-                copy_ns: 0,
-            },
-            dropped: 5,
-            overwritten: 6,
-        }
-        .finish();
-        let cutoff = |cutoff| {
-            Pending {
-                state: PendingState::Stopped {
-                    snapshot: recording.clone(),
-                    cutoff,
-                },
-                dropped: 5,
-                overwritten: 6,
-            }
-            .finish()
-        };
-        let suffix = cutoff(7);
-        let ids: Vec<_> = suffix.samples().iter().map(|event| event.args[0]).collect();
-
-        assert_eq!(ids, [3, 2, 4]);
-        assert_eq!(suffix.started_ns, 7);
-        assert_eq!(suffix.ended_ns, 10);
-        assert_eq!((suffix.dropped(), suffix.overwritten()), (5, 6));
-        assert_eq!(recording.samples().len(), 4);
-        assert!(cutoff(10).samples().is_empty());
-        assert!(std::ptr::eq(cutoff(2).samples(), recording.samples()));
-        assert!(!std::ptr::eq(suffix.samples(), &recording.samples()[1..]));
-    }
-}
+#[path = "pending_tests.rs"]
+mod tests;
