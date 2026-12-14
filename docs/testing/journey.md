@@ -1,25 +1,46 @@
 # Desktop journey
 
 ## Overview
-Rust journeys follow [test policy](policy.md); see [case notes](#case-notes).
+
+Journeys drive input to visible results. Tier 1: package `tests/journey_*.rs` with [stilra-journey](../../libs/support/journey/src/lib.rs). Tier 2: real sessions with [journey-boot](../../libs/support/journey-boot/src/gate.rs).
 
 ## Commands
-- Tier 1: `<package>/tests/journey_*.rs`, `libs/support/journey` (private compositor/buses, virtual clock). Nextest: `scripts/dev/dev scripts/dev/stilra-dev test-crates -p PACKAGE -- journey_NAME`; `just gate --changed` covers changed crates + reverse dependencies. [Writing a case](#writing-a-case).
-- Tier 2: `libs/support/journey-boot` real session (greeter, lock, terminal, notifications, profiler, Firefox, dmabuf). `just journey [CASE...]` builds with `wm/testing` and runs `journey-boot gate` (per-merge set); `journey-boot gate --full` adds slow cases (`firefox`, `dmabuf-rgba`, `profile-motion`, `profile-idle`, `profile-gpu`); `journey-boot case NAME` runs one.
-- `just gate --changed` runs tier 2 only if session code (wm, platform, greeter, lock, notifications, panel, files, profile, journey-boot) changed. Failed case fails gate.
-- [Test policy](policy.md): interactions, event waits, failing-first, reruns, [fresh shots](policy.md#nothing-stored).
-- Test switches (`WM_TEST_*`, fixture overrides, virtual clock) require `stilra-sys` feature `test-switches` (flow builds, `test-crates`, harness crates); read via `stilra_sys::test_var!`/`fixture_var!`. `stilra-dev check-test-switches --release` proves none ship.
 
-## Writing a case
-- `#[test]` in protected package; dev-deps `stilra-journey`, `stilra-sys`. `Meta`: risk, behavior contract, affected paths, virtual clock. Register `catalog!`.
-- `stilra_journey::run(&META, Options::default(), |journey| ...)`: child apps via `journey.launch`, in-process clients via `add_client`; observe state/frame regions via `Control`, `Pixels`, `frame`.
-- Examples: [app launch and typing](../../packages/launcher/stilra-seek/tests/journey_placement.rs), [file grid pixels](../../packages/file-manager/files/tests/journey_grid_names.rs), [raw pointer input](../../packages/wm/wm/tests/journey_move_trails.rs).
-- Follow [failing-first](policy.md#handling-failures); record results and per-case time.
+[Development environment](../development/dev-shell.md):
+
+| Scope | Command |
+| --- | --- |
+| Tier-1 case/filter | `just test-crates -p PACKAGE -- TEST_NAME` |
+| Normal tier-2 set / named cases | `just journey` / `just journey CASE...` |
+| All tier-2 cases / slow cases only | `just journey --full` / `just journey --full-only` |
+
+`just journey` builds with `wm/testing`, then runs `journey-boot gate`. Full-only: `firefox`, `dmabuf-rgba`, `profile-motion`, `profile-idle`, `profile-gpu`. Direct `journey-boot case NAME` accepts only [registered profiling/reload/log cases](../../libs/support/journey-boot/src/proflogs.rs). Failures fail the gate.
+
+[Changed-scope gates](../development/checks.md#checks) select affected crates/reverse dependencies and session cases.
+
+## Harness
+
+| API/property | Behavior |
+| --- | --- |
+| `Meta`, `catalog!` | Case name/risk, behavior section, affected paths, clock and full-suite flag; catalog validates metadata. |
+| `run(&META, Options::default(), \|journey\| ...)` | Case entry; `launch` starts apps, `add_client` adds in-process clients. |
+| `Control`, `Pixels`, `frame` | Input/state access and visible frame inspection. |
+| Virtual clock, `until`, `until_frame` | Cases/waits advance compositor time; performance/cadence cases can declare `RealTime`. |
+| Sandbox | Private sockets/buses, home and process/network namespaces; no live display/input or host network. Render nodes and read-only DRM/PCI sysfs remain available. |
+
+Sandbox setup can compile against the offline read-only Cargo registry into writable `.target`; case execution/timed measurements use prepared binaries. Unexpected warnings/errors fail cases.
+
+`WM_TEST_*`, fixtures and virtual time require `stilra-sys/test-switches` (flow aliases/harness), read through `stilra_sys::test_var!`/`fixture_var!`. `just tool check-test-switches --release` checks exclusion from shipped binaries.
+
+Examples: [launch/typing](../../packages/launcher/stilra-seek/tests/journey_placement.rs), [file-grid pixels](../../packages/file-manager/files/tests/journey_grid_names.rs), [pointer input](../../packages/wm/wm/tests/journey_move_trails.rs).
 
 ## Case notes
-Old Python case names map to Rust cases via `replaces:` in `Meta`.
-- [Part 1: greeter, terminal, profiling, wallpaper, notifications, panel, dock](journey-case-notes-1.md).
-- [Part 2: sharing, portal, lock, DMA-BUF, logs, launcher, windows, Calendar, Files](journey-case-notes-2.md).
+
+Coverage groups are not all runnable names; `Meta.replaces` maps old Python names to Rust tests.
+
+- [Session, profiling, notifications, panel, dock](journey-case-notes-1.md)
+- [Sharing, lock, launcher, windows, Calendar, Files](journey-case-notes-2.md)
 
 ## NixOS VM
-- [NixOS VM](journey-nixos-vm.md)
+
+[VM login/PAM coverage](journey-nixos-vm.md) · [Physical GPU/display coverage](hardware-test.md) · [Wider checks](../development/checks.md#checks)

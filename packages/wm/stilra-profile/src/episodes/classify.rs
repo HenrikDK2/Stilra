@@ -4,7 +4,7 @@ use crate::diag_stats::{Context, Ordered, arg, argi, stamp};
 use crate::json::Value;
 use crate::obj;
 
-// Thresholds documented in docs/performance/diagnosis.md#episode-detection.
+// Thresholds documented in docs/architecture/profiler-diagnosis.md#episode-detection.
 pub(crate) const TYPING_KEYS_PER_S: f64 = 3.0;
 pub(crate) const POINTER_MOTION_PER_S: f64 = 8.0;
 pub(crate) const CADENCE_MIN_HZ: f64 = 24.0;

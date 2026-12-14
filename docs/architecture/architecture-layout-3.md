@@ -1,39 +1,41 @@
 # Layout — part 3
 
-```
-    mpris/           lib `stilra-mpris`: session-bus player discovery, borrowed snapshots, on-demand position, transport
-    tray/            lib `stilra-tray`: session StatusNotifier watcher/host, item snapshots/activation
-    notifications/   lib `stilra-notifications`: notification protocol, bounded history, hints, Panel snapshot client
-    dbusmenu/        lib `stilra-dbusmenu`: remote menu pages/actions via signals
-    network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi/Ethernet/VPN models, async commands, optional Secret Service-backed secret agent
-    bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter/device models, outgoing pairing agent
-    upower/          lib `stilra-upower`: aggregate battery snapshot/ownership tracking
-    udisks/          lib `stilra-udisks`: filtered UDisks2 drive/filesystem mirror, async mount, sequential unmount/power-off
-    login/           lib `stilra-login`: local accounts, session lookup, seat control/device leases, sleep inhibitors, logind actions
-    polkit/          lib `stilra-polkit-agent`: authority messages, session registration, identity expansion, helper dialogue
-    greetd/          lib `stilra-greetd`: framed greetd JSON requests/PAM replies
-    backlight/       lib `stilra-backlight`: sysfs discovery, cached brightness, level conversion, change FD
-    config/          lib `stilra-config`: lexer, UTF-8/parser diagnostics, value parsers, `Look` (theme tokens/font families) loads/defaults over `stilra-color` `Theme`, edits keep layout, atomic defaults, add component blocks
-    pulse/           lib `stilra-pulse`: native Pulse sinks/sources/playback; source_mute confirms default-source toggles on write ack
+Library crate names remain `stilra-<directory>` except `polkit` → `stilra-polkit-agent`. Continues the `libs/services` tree from [part 2](architecture-layout-2.md).
+
+```text
+    mpris/           session-bus players, borrowed snapshots, on-demand position/transport
+    tray/            StatusNotifier watcher/host, item snapshots/actions
+    notifications/   protocol/bounded history/hints, panel snapshots
+    dbusmenu/        remote menu pages/actions/signals
+    network/         NetworkManager mirror, borrowed Wi-Fi/Ethernet/VPN, async commands, optional Secret Service agent
+    bluetooth/       BlueZ mirror, borrowed adapters/devices, outgoing pairing agent
+    upower/          battery aggregation/snapshot ownership
+    udisks/          filtered UDisks2 mirror, async mount, sequential unmount/power-off
+    login/           accounts/session lookup, seat/device leases, sleep inhibitors/logind
+    polkit/          authority/session registration, identity expansion, helper dialogue
+    greetd/          framed greetd JSON requests/PAM replies
+    backlight/       sysfs discovery/cache/scaling/change FD
+    config/          lexer/diagnostics/value parsers; Look colors/fonts over stilra-color Theme; layout-preserving edits, atomic defaults/component blocks
+    pulse/           sinks/sources/playback; source_mute changes on write acknowledgment
   facade/
-    lock-screen/     lib `stilra-lock-screen`: lock/greeter wallpaper, identity, paint, sign-in via stilra-app
-    app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery
+    lock-screen/     lock/greeter wallpaper, identity/paint/sign-in through stilra-app
+    app/             views/frost, runtime/services, worker delivery
   support/
-    log/             lib `stilra-log`: session marker, diagnostics, app append logs, rotation, crash reports
-    trace/           lib `stilra-trace`: bench trace, per-thread profiling, Chrome export, profile control
-    test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
-    json/            lib `stilra-json`: insertion-ordered JSON, Python `json` output for profiler
-    keyfile/         lib `stilra-keyfile`: sole key-file (ini) parser for desktop entries/config/MIME
-    fakes/           lib & bin `stilra-fakes` (dev only): fake session-bus services (NetworkManager, UDisks, polkit, keyring, Pulse, greetd, file chooser), X11 journey clients
-    journey/         lib `stilra-journey` (dev only): tier-1 Rust journeys, private compositor/virtual clock
-    journey-boot/    lib & bin `journey-boot` (dev only): tier-2 real-session cases (greeter, lock, terminal, notifications, profiler, Firefox, dmabuf), `gate`, `ram`
+    log/             session markers, diagnostics/app logs, rotation/crash reports
+    trace/           journey/bench trace, thread profiling, Chrome export/profile control
+    test/            test-only sandbox/process cleanup, FD waits, capture fixtures/parser robustness
+    json/            ordered JSON, Python-compatible profiler output
+    keyfile/         shared key-file parser for desktop entries/config/MIME
+    fakes/           test-only lib/bin: D-Bus peers (NM/UDisks/polkit/keyring/Pulse/greetd/file chooser), X11 clients
+    journey/         test-only tier-1 Rust journeys; private compositor/virtual clock
+    journey-boot/    test-only lib; bin journey-boot: real-session greeter/lock/terminal/notifications/profiler/Firefox/dmabuf, gate/ram
 tools/
-  dev/               bin `stilra-dev`: repo tool; only `stilra-tool-common` dependency
-    src/checks/      lint/guards (`check-*`, `lint`), documentation link checks (`check-docs`)
-    src/ops/         `read`, `explore`, `section`, `layout`, `ctx`, `gate`, `verdict`, `test-crates`
+  dev/               bin stilra-dev; depends only on stilra-tool-common
+    src/checks/      check-* / lint / documentation links
+    src/ops/         read/explore/section/layout/ctx, gate/verdict/test-crates/review
     tests/           tooling/launcher tests
-  common/            shared tool helpers (cargo, git, JSON, TOML, regex-lite, process)
-  launch/            bin `stilra-launch`: private sessions/sandboxes, target seeding
-  tables/            bin `stilra-tables`: checked-in table generators
-  bench/             bin `stilra-bench`: bench suite/analysis (`just bench`); no `stilra-dev` dependency on it
+  common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
+  launch/            bin stilra-launch: private sessions/sandboxes, target seeding
+  tables/            bin stilra-tables: checked-in generators; just tables
+  bench/             bin stilra-bench: suites/analysis; no stilra-dev dependency on it
 ```

@@ -1,8 +1,9 @@
-# Overview
+# Desktop model
 
-[Behavior index](behavior.md).
+[Behavior map](behavior.md).
 
-# Behavior
+## Behavior
+
 - Each workspace uses its selected tiling layout. Focus new window in opening slot; closing advances focus.
 - Active/inactive outline: 2 logical px around committed geometry, no client shadows. Floating may follow inferred rounded corners; none fullscreen. Same geometry for layout, paint, hit tests.
 - Never wait for resize: map first buffer, show last committed buffer during retile, crop/extend edges until resize commits.
@@ -13,5 +14,6 @@
 - Mod+W: live workspace previews with desktop blur. Tab/W cycles occupied workspaces; release opener modifiers or click selects, Escape returns. Keep empty desktop unchanged. Drag + Shift+Tab carries window through numbered workspaces. Explicit bind/none overrides default.
 - External launchers use keyboard-interactive layer-shell overlays. Positive exclusive zones reserve anchored edge incl. margin.
 
-# Trace contract
-- [Trace format](../performance/trace.md). Session .profile socket: `start`, `stop`, `status`, `dump [absolute-directory]`; STILRA_PROFILE=1 records startup. Dump: wm.trace.json, frames.jsonl, session.json. Commands reach registered components.
+## Trace contract
+
+- [Trace format](../architecture/trace-contract.md). Session .profile socket: `start`, `stop`, `status`, `dump [absolute-directory]`; STILRA_PROFILE=1 records startup. Dump: wm.trace.json, frames.jsonl, session.json. Commands reach registered components.

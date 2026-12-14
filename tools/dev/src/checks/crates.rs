@@ -104,7 +104,7 @@ const HARNESS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// Low-level crates that own the safe wrappers over system interfaces (coding-guidance.md),
+/// Low-level crates that own the safe wrappers over system interfaces (component-boundaries.md),
 /// and the only allowed edges between them: crate -> sys crates it may depend on.
 pub const SYS_EDGES: &[(&str, &[&str])] = &[
     ("stilra-sys", &[]),

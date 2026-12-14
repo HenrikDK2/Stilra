@@ -2,7 +2,7 @@
 set quiet := true
 
 # Cargo profile for iteration recipes (session, benches, live checks): fast optimized build,
-# not fat LTO. Final numbers: STILRA_BENCH_PROFILE=release just <recipe>. See docs/workflow/verification.md.
+# not fat LTO. STILRA_BENCH_PROFILE=release selects shipping settings. See docs/development/checks.md.
 export STILRA_BENCH_PROFILE := env("STILRA_BENCH_PROFILE", "bench-fast")
 bench_profile := STILRA_BENCH_PROFILE
 

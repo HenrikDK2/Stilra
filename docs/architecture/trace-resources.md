@@ -1,4 +1,7 @@
 # Services and resources
+
+Companion to [core evidence](trace-contract.md): service joins, sampled resources and the [legacy stream](#legacy-event-stream).
+
 Numeric keys: `args.arg0`–`arg3` (default 0); requests scoped by process generation. Facade spans/exit tails: Linux TID in arg3; image read: recorder lane. `args.trace_lane` ≠ TID.
 
 | Kind | arg0 | arg1 | arg2 | arg3 |
@@ -19,12 +22,13 @@ Numeric keys: `args.arg0`–`arg3` (default 0); requests scoped by process gener
 | `service:capture-ready` | compositor stream ID | Wayland object ID | frame sequence | PTS in ns |
 | `service:portal-frame-ready` | portal ticket | Wayland object ID | frame sequence | PTS in ns |
 
-- `services.analyze_services(records)`: one validated capture; `component_records(trace, component)`/`exit_records(tail)` adapt producers. Join wallpaper read/decode within prepare span on same lane; startup/overlay→first confirmed `surface-presented` by owner generation; capture/portal readiness by unique object ID/sequence/PTS. Require known disjoint uncertainty intervals. Rejected Files submissions may lack worker; PipeWire publish ≠ consumer use.
-- `resources.write_service_evidence(directory, events, capture, session, coverage, frames)` → `services.evidence.json`; `service-latency`: `args.origin`/`target`, origin process/time, target frame/output, `duration_ns`.
-- `resources.summarize_resources(samples, frames, ticks)`: join pid/started; `mean_runqueue_ns_per_schedule` scheduler delay, `wakeups_per_s` voluntary-switch proxy. Energy: domain, monotonic start/end ns, µJ; reset/missing = unknown, domains overlap.
-- `memory.summarize(samples, events, surfaces, idle_periods=())`: `memory:<owner>` retained bytes, `memory:Sample` completes inventory. Join alloc/free by generation/allocation ID.
+- [`services::join::analyze`](../../packages/wm/stilra-profile/src/services/join.rs): one validated capture; `services::component_records`/`exit_records` adapt producers. Joins: wallpaper read/decode within same-lane prepare span; startup/overlay→first confirmed `surface-presented` by owner generation; capture/portal readiness by unique object ID/sequence/PTS. Known disjoint uncertainty intervals establish order. Rejected Files submissions may lack worker; PipeWire publish ≠ consumer use.
+- [`services::write_service_evidence`](../../packages/wm/stilra-profile/src/services/mod.rs) → `services.evidence.json`; `service-latency`: `args.origin`/`target`, origin process/time, target frame/output, `duration_ns`.
+- [`resources::summarize_resources`](../../packages/wm/stilra-profile/src/resources/summary.rs): identity = pid/started; `mean_runqueue_ns_per_schedule` scheduler delay, `wakeups_per_s` voluntary-switch proxy. Energy: domain, monotonic start/end ns, µJ; reset/missing = unknown, domains overlap.
+- [`memory::summarize`](../../packages/wm/stilra-profile/src/memory/mod.rs): `memory:<owner>` retained bytes, `memory:Sample` completes inventory. Allocation/free joins use generation/allocation ID.
 
 # Legacy event stream
+
 `wm --trace <file>` writes `<CLOCK_MONOTONIC ns> <event> <arg>` on exit.
 
 | Event | Arg | When |
@@ -81,7 +85,7 @@ Numeric keys: `args.arg0`–`arg3` (default 0); requests scoped by process gener
 | `blur-quality` | cache row spacing | costly damage → compact blur rows |
 | `compose-ns`, `compose-idle-ns` | ns | headless composition with damage/idle, respectively (`WM_BENCH_COMPOSE=1`) |
 | `gpu-damage-px` | pixels | headless Vulkan paint area incl. target catch-up (`WM_BENCH_COMPOSE=1`) |
-| `gpu-compose-stages` | `upload_ns=<n> blur_ns=<n> draw_ns=<n> submit_ns=<n> fence_export_ns=<n> wait_ns=<n> blur_rects=<n>` | successful Vulkan compose: CPU stages, refiltered backdrop rects (`WM_BENCH_COMPOSE_STAGES=1`) |
+| `gpu-compose-stages` | `upload_ns=<n> blur_ns=<n> draw_ns=<n> submit_ns=<n> fence_export_ns=<n> wait_ns=<n> blur_rects=<n>` | successful Vulkan compose: elapsed host stages, refiltered backdrop rects (`WM_BENCH_COMPOSE_STAGES=1`) |
 | `blur-ns`, `blur-bytes` | ns, bytes | measured rebuild tile time/retained storage |
 | `blur-prewarm-pending` | surface id | solid backdrop paint during wallpaper build |
 | `blur-prewarm-ns` | ns | published wallpaper batch snapshot/filter time |
@@ -109,4 +113,4 @@ KMS `present_kernel_ns` after `present` = DRM monotonic timestamp. `wm-bench` vi
 | Launch: terminal startup | `spawn` -> `map` |
 | Launch: composition | `map` -> `frame` |
 
-Label proxies: no keyboard hardware, kernel input, scanout or panel response.
+These latency proxies exclude keyboard hardware, kernel input, scanout and panel response.

@@ -93,7 +93,6 @@ fn preflight(mode: &str, rules: &mut Rules) {
     }
 
     for (name, command) in [
-        ("perf doc", "check-perf-doc"),
         ("virtual clock time", "check-vclock"),
         ("test switches", "check-test-switches"),
         ("ui home", "check-ui-home"),

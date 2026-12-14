@@ -1,6 +1,6 @@
 //! Thresholds, class names and fix directions shared by the diagnosis rules (rule_text.py).
 //!
-//! Every threshold is documented in docs/performance/diagnosis.md; the evaluation check
+//! Every threshold is documented in docs/architecture/profiler-diagnosis.md; the evaluation check
 //! enforces it.
 
 use crate::json::{Dict, Value};

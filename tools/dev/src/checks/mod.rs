@@ -9,7 +9,6 @@ mod docs;
 mod guards;
 mod lines;
 mod lint;
-mod perfdoc;
 mod pystyle;
 mod quality;
 mod quality_api;
@@ -59,11 +58,6 @@ pub const COMMANDS: &[Command] = &[
         name: "check-docs",
         help: "docs reachability, dangling docs paths and broken links",
         run: docs::run,
-    },
-    Command {
-        name: "check-perf-doc",
-        help: "performance rules stay short; measured commits update them",
-        run: perfdoc::run,
     },
     Command {
         name: "check-ui-home",

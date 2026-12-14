@@ -288,7 +288,7 @@ mod tests {
             Some(vec!["colour".into()])
         );
         assert_eq!(
-            pick(&["docs/workflow/verification.md", "README.md"], &[]),
+            pick(&["docs/development/checks.md", "README.md"], &[]),
             Some(Vec::new())
         );
     }

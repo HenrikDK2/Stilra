@@ -235,7 +235,7 @@ pub fn write_cost_ranking(
     competitors: bool,
 ) -> Result<()> {
     let root = repo::root();
-    let usage = profile(&read(&root.join("docs/performance/usage-profile.md"))?)?;
+    let usage = profile(&read(&root.join("docs/architecture/benchmark-weights.md"))?)?;
     let latest = competitors
         .then(|| latest_competitors(&root.join("docs/performance/benchmarks")))
         .flatten();

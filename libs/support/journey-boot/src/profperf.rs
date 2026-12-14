@@ -317,7 +317,7 @@ fn idle_checks(directory: &std::path::Path, trim: &str) -> io::Result<()> {
     need(text.contains("CPU per dispatch"), || {
         "report.md lacks CPU per dispatch".into()
     })?;
-    // The budget is for idle (docs/performance/profiling.md): ticks at the idle cadence only.
+    // The budget is for idle (docs/architecture/profiler.md): ticks at the idle cadence only.
     // The whole-run figure also holds the busy session start at full rate, and its CPU time
     // grew past 0.05% (0.052%) when other jobs shared the host. Not bounded here: the full-rate
     // cost while the session is busy.
