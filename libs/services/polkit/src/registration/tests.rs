@@ -80,9 +80,9 @@ fn existing_authority_on_a_private_bus_is_pinned_without_activation() {
     };
     let mut authority = private.peer();
     let serial = authority.bus.request_name(SERVICE, 0).unwrap();
-    let owned = authority.reply(serial);
-    assert_eq!(owned.body, [Value::U32(1)]);
-    let expected = owned.destination.unwrap();
+    let name_reply = authority.reply(serial);
+    assert_eq!(name_reply.body, [Value::U32(1)]);
+    let expected = name_reply.destination.unwrap();
     let mut client = private.peer();
     let mut pending = VecDeque::new();
     let mut methods = Vec::new();
