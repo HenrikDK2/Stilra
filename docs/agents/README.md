@@ -15,7 +15,11 @@ Codex reads AGENTS.md; [settings](../../.codex/config.toml) set compaction. Clau
 
 ## Task records
 
-For substantial plans, clarify owner intent and priorities before settling scope. Record intent, bounded paths/areas, criteria, constraints, dependencies and evidence. Lead resolves decisions; workers choose implementation. States: refined → assigned → submitted → review → accepted; revisions return to assigned. Blocked pauses only dependent work. Keep facts, assumptions, decisions, scope changes, artifacts and checks distinct. Acceptance is lead-owned and requires integrated results; passing checks alone is insufficient.
+Clarify unresolved intent and priorities. Record scope, findings, evidence, coverage, exclusions, uncertainties, ranked opportunities, constraints, dependencies and verification criteria before implementation assignments.
+
+For work subject to the [lead investigation gate](LEAD.md#investigation-before-delegation): refined → investigated → prioritized → planned → assigned → submitted → review → accepted. Revisions return to assigned; changed scope returns affected work to investigation. Read-only research supports the lead's investigation and does not authorize implementation.
+
+Keep facts, assumptions, decisions, artifacts and checks distinct. Blocked pauses only dependent work. Lead owns decisions and integrated acceptance; workers choose implementation. Submission and passing checks are not acceptance.
 
 ## Isolation and compaction
 
