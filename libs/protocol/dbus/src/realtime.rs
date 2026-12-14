@@ -21,12 +21,18 @@ pub enum LatencyPriority {
 }
 
 impl LatencyPriority {
-    /// Ask RTKit for minimum round-robin priority, then try a modest nice boost.
+    /// Request a modest nice boost; realtime scheduling is never implicit.
     pub fn request() -> Self {
+        Self::request_with_realtime(false)
+    }
+
+    /// Allow minimum round-robin priority only when explicitly requested.
+    pub fn request_with_realtime(realtime: bool) -> Self {
         if let Ok(mut bus) = Connection::system() {
             let tid = scheduling::thread_id();
 
-            if let Some(Value::I64(max_us)) = property(&mut bus, "RTTimeUSecMax")
+            if realtime
+                && let Some(Value::I64(max_us)) = property(&mut bus, "RTTimeUSecMax")
                 && let Some(max_us) = u64::try_from(max_us).ok().and_then(NonZeroU64::new)
                 && scheduling::limit_realtime_use(max_us).is_ok()
                 && scheduling::guard_realtime_thread().is_ok()

@@ -152,6 +152,7 @@ const SA_RESTART: u32 = 0x1000_0000;
 static GUARDED_TID: AtomicI32 = AtomicI32::new(0);
 /// Demotions the SIGXCPU handler performed and the main loop has not yet reported.
 static PENDING_DEMOTIONS: AtomicU32 = AtomicU32::new(0);
+static FAILED_DEMOTIONS: AtomicU32 = AtomicU32::new(0);
 static PHASE: AtomicU64 = AtomicU64::new(0);
 static DEMOTION_PHASE: AtomicU64 = AtomicU64::new(0);
 
@@ -160,6 +161,8 @@ static DEMOTION_PHASE: AtomicU64 = AtomicU64::new(0);
 pub struct Demotion {
     /// Demotions since the last report (SIGXCPU repeats while the limit is exceeded).
     pub count: u32,
+    /// Attempts for which the kernel rejected the scheduler change.
+    pub failures: u32,
     /// Phase set by [`mark_phase`] when the signal arrived.
     pub phase: u64,
 }
@@ -171,8 +174,10 @@ extern "C" fn demote(_: i32) {
         let params = SchedulingParameters { priority: 0 };
 
         // SAFETY: sched_setscheduler is async-signal-safe; params is a valid SCHED_OTHER
-        // parameter block. The error is ignored: the next SIGXCPU retries.
-        unsafe { sched_setscheduler(tid, SCHED_OTHER | SCHED_RESET_ON_FORK, &params) };
+        // parameter block. Record failures without logging or allocating in the handler.
+        if unsafe { sched_setscheduler(tid, SCHED_OTHER | SCHED_RESET_ON_FORK, &params) } != 0 {
+            FAILED_DEMOTIONS.fetch_add(1, Ordering::Relaxed);
+        }
         DEMOTION_PHASE.store(PHASE.load(Ordering::Relaxed), Ordering::Relaxed);
         PENDING_DEMOTIONS.fetch_add(1, Ordering::Release);
     }
@@ -205,6 +210,7 @@ pub fn take_demotion() -> Option<Demotion> {
 
     (count > 0).then(|| Demotion {
         count,
+        failures: FAILED_DEMOTIONS.swap(0, Ordering::Relaxed),
         phase: DEMOTION_PHASE.load(Ordering::Relaxed),
     })
 }
@@ -257,6 +263,57 @@ mod tests {
         assert!(soft < hard);
     }
 
+    // Run in a separate test process: RLIMIT_RTTIME is process-wide and lowering
+    // its hard limit cannot be undone without privilege.
+    #[test]
+    #[ignore = "requires CAP_SYS_NICE or RLIMIT_RTPRIO >= 1; run explicitly"]
+    fn kernel_realtime_limit_demotes_before_hard_limit() {
+        const SCHED_RR: i32 = 2;
+        if std::env::var_os("STILRA_RTTIME_TEST_CHILD").is_some() {
+            limit_realtime_use(std::num::NonZeroU64::new(200_000).unwrap()).unwrap();
+            let (soft, hard) = realtime_limits().unwrap();
+            assert!(soft > 0 && soft < hard);
+            guard_realtime_thread().unwrap();
+            let params = SchedulingParameters { priority: 1 };
+            // SAFETY: this isolated process requests the minimum realtime priority.
+            assert_eq!(
+                unsafe { sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &params) },
+                0,
+                "realtime permission required: {}",
+                io::Error::last_os_error()
+            );
+            let start = thread_cpu_ns();
+            // No blocking calls: let the kernel generate SIGXCPU itself.
+            while thread_cpu_ns().saturating_sub(start) < hard.saturating_mul(2_000) {
+                std::hint::spin_loop();
+            }
+            assert_eq!(current_policy(), Some(SCHED_OTHER as u32));
+            let report = take_demotion().expect("kernel SIGXCPU was not observed");
+            assert!(report.count > 0);
+            assert_eq!(report.failures, 0);
+            return;
+        }
+
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "scheduling::tests::kernel_realtime_limit_demotes_before_hard_limit", "--ignored", "--nocapture"])
+            .env("STILRA_RTTIME_TEST_CHILD", "1")
+            .spawn()
+            .unwrap();
+        let start = std::time::Instant::now();
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert!(status.success(), "realtime regression child: {status}");
+                break;
+            }
+            if start.elapsed() > std::time::Duration::from_secs(10) {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("realtime regression child timed out");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
     #[test]
     fn sigxcpu_demotes_the_guarded_thread() {
         unsafe extern "C" {
@@ -283,6 +340,7 @@ mod tests {
             take_demotion(),
             Some(Demotion {
                 count: 1,
+                failures: 0,
                 phase: 77
             })
         );
