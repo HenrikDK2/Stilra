@@ -165,14 +165,18 @@ impl Clipboard {
             .find(|device| device.is_alive() && device.id().same_client_as(&surface.id()))
     }
 
-    pub fn native_text(&self) -> Option<(&WlDataSource, String)> {
-        let source = self.source.as_ref().filter(|s| s.is_alive())?;
-        let data = super::dnd::source(source).lock().ok()?;
+    /// Native text that X clients can request, excluding text imported from X itself.
+    pub(crate) fn native_text(&self) -> Option<(Owner, String)> {
+        let owner = self.owner()?;
+        if matches!(owner, Owner::XText(_)) {
+            return None;
+        }
+        let mimes = owner.mimes();
         let mime = ["text/plain;charset=utf-8", "text/plain"]
             .into_iter()
-            .find(|t| data.mimes.iter().any(|m| m == t))?;
+            .find(|t| mimes.iter().any(|m| m == t))?;
 
-        Some((source, mime.to_owned()))
+        Some((owner, mime.to_owned()))
     }
 
     pub(super) fn take_wl_source(&mut self) -> Option<WlDataSource> {
@@ -290,3 +294,6 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+mod native_text_tests;

@@ -38,3 +38,33 @@ fn region_subtraction_distinguishes_touching_edges_and_one_pixel_holes() {
     region.cache_coverage(bounds);
     assert!(region.covers(bounds));
 }
+
+#[test]
+fn rectangle_insets_preserve_normal_geometry_and_saturate_at_limits() {
+    for (rect, border, expected) in [
+        (Rect::new(10, 20, 40, 30), 2, Rect::new(12, 22, 36, 26)),
+        (Rect::new(10, 20, 40, 30), -2, Rect::new(8, 18, 44, 34)),
+        (
+            Rect::new(i32::MIN, i32::MAX, i32::MAX, i32::MAX),
+            -2,
+            Rect::new(i32::MIN, i32::MAX - 2, i32::MAX, i32::MAX),
+        ),
+        (
+            Rect::new(i32::MAX, i32::MIN, 20, 20),
+            2,
+            Rect::new(i32::MAX, i32::MIN + 2, 16, 16),
+        ),
+        (
+            Rect::new(0, 0, 10, 10),
+            i32::MIN,
+            Rect::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX),
+        ),
+        (
+            Rect::new(0, 0, i32::MAX, i32::MAX),
+            i32::MAX,
+            Rect::new(i32::MAX, i32::MAX, 0, 0),
+        ),
+    ] {
+        assert_eq!(rect.inset_by(border), expected);
+    }
+}

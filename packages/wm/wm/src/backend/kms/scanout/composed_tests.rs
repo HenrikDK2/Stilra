@@ -1,0 +1,153 @@
+//! Renderer replacement reopens target negotiation without freeing displayed buffers.
+
+use super::*;
+use crate::backend::kms::scanout::{FakeDevice, FbSource, device};
+use std::io;
+use stilra_sys_vulkan::vk::ScanoutImage;
+
+struct RecordingDevice {
+    inner: FakeDevice,
+    removed: Vec<u32>,
+}
+
+impl RecordingDevice {
+    fn new() -> Self {
+        Self {
+            inner: "default".parse().unwrap(),
+            removed: Vec::new(),
+        }
+    }
+}
+
+impl Device for RecordingDevice {
+    fn add_fb(&mut self, image: &FbSource<'_>) -> io::Result<u32> {
+        self.inner.add_fb(image)
+    }
+
+    fn add_target(&mut self, image: &ScanoutImage, fourcc: [u8; 4]) -> io::Result<u32> {
+        self.inner.add_target(image, fourcc)
+    }
+
+    fn remove_fb(&mut self, fb: u32) {
+        self.removed.push(fb);
+        self.inner.remove_fb(fb);
+    }
+
+    fn test(&mut self, request: &[Assignment]) -> io::Result<()> {
+        self.inner.test(request)
+    }
+}
+
+fn with_targets(device: &mut dyn Device) -> Box<Scanout> {
+    let model: PlaneModel = "default".parse().unwrap();
+    let mut scanout = Scanout::new(device::fake_planes(&model), 7, &model);
+    // The fake importer needs image metadata and owned descriptors, without Vulkan.
+    let images: Vec<_> = (0..gpu_target::SWAPCHAIN)
+        .map(|_| ScanoutImage {
+            fd: stilra_sys::memory::anonymous_file().unwrap().into(),
+            width: 64,
+            height: 32,
+            modifier: 0,
+            planes: vec![(0, 64 * 4)],
+        })
+        .collect();
+    let mut targets = GpuTargets::new(device, &images, *b"XR24").unwrap();
+    scanout.gpu.frame = targets.acquire();
+    scanout.gpu.targets = Some(targets);
+    scanout
+}
+
+pub(in crate::backend::kms::scanout) fn target_history(
+    device: &mut dyn Device,
+) -> (Box<Scanout>, Vec<u32>) {
+    let mut scanout = with_targets(device);
+    let mut framebuffers: Vec<_> = scanout.gpu.targets.as_ref().unwrap().fbs().collect();
+    let first = scanout.gpu.frame.unwrap();
+    scanout.gpu.targets.as_mut().unwrap().rendered(first);
+    scanout.committed();
+    scanout.flipped(device);
+    let targets = scanout.gpu.targets.as_mut().unwrap();
+    let next = targets.acquire().unwrap();
+    targets.rendered(next);
+    scanout.committed();
+    scanout.gpu.drop_targets();
+
+    let mut current = with_targets(device);
+    let targets = current.gpu.targets.as_mut().unwrap();
+    framebuffers.extend(targets.fbs());
+    targets.rendered(current.gpu.frame.unwrap());
+    scanout.gpu.targets = current.gpu.targets.take();
+    scanout.gpu.frame = current.gpu.frame;
+    (scanout, framebuffers)
+}
+
+#[test]
+fn renderer_boundary_clears_target_refusal_and_preserves_retired_framebuffers() {
+    let (harness, _client) = crate::testing::PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    let mut device = RecordingDevice::new();
+    let mut scanout = with_targets(&mut device);
+    let framebuffers: Vec<_> = scanout.gpu.targets.as_ref().unwrap().fbs().collect();
+    scanout
+        .gpu
+        .refused(Slot::Primary, Format::linear(b"XR24"), &mut state.trace);
+    assert!(scanout.gpu.off);
+    assert!(scanout.gpu.targets.is_none());
+    assert!(scanout.gpu.frame.is_none());
+
+    scanout.gpu.drop_targets();
+    assert!(
+        scanout.gpu.off,
+        "an ordinary drop must retain the current renderer's refusal"
+    );
+    state.scanout = Some(scanout);
+    state.drop_gpu_targets();
+    let scanout = state.scanout.as_mut().unwrap();
+    assert!(
+        !scanout.gpu.off,
+        "the next renderer must be allowed to negotiate targets"
+    );
+    assert_eq!(scanout.gpu.retired, framebuffers);
+    assert!(device.removed.is_empty());
+
+    scanout.flipped(&mut device);
+    assert_eq!(device.removed, framebuffers);
+    scanout.flipped(&mut device);
+    assert_eq!(
+        device.removed, framebuffers,
+        "framebuffers retire exactly once"
+    );
+}
+
+#[test]
+fn renderer_boundary_retires_displayed_and_queued_targets_only_after_flip() {
+    let (harness, _client) = crate::testing::PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    let mut device = RecordingDevice::new();
+    let mut scanout = with_targets(&mut device);
+    let framebuffers: Vec<_> = scanout.gpu.targets.as_ref().unwrap().fbs().collect();
+
+    let first = scanout.gpu.frame.unwrap();
+    scanout.gpu.targets.as_mut().unwrap().rendered(first);
+    scanout.committed();
+    scanout.flipped(&mut device);
+    let targets = scanout.gpu.targets.as_mut().unwrap();
+    let next = targets.acquire().unwrap();
+    assert_ne!(first, next);
+    targets.rendered(next);
+    scanout.committed();
+
+    state.scanout = Some(scanout);
+    state.drop_gpu_targets();
+    let scanout = state.scanout.as_mut().unwrap();
+    assert!(scanout.gpu.targets.is_none());
+    assert!(scanout.gpu.frame.is_none());
+    assert!(
+        device.removed.is_empty(),
+        "the previous request may still be displayed"
+    );
+    scanout.flipped(&mut device);
+    assert_eq!(device.removed, framebuffers);
+    scanout.flipped(&mut device);
+    assert_eq!(device.removed, framebuffers);
+}

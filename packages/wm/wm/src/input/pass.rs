@@ -5,7 +5,7 @@
 use super::{key_delivery::seat_context, *};
 
 impl State {
-    pub(super) fn release_pass(&mut self, time: u32, key: u32) {
+    pub(super) fn release_pass(&mut self, time: u32, key: u32, before: [u32; 4]) {
         self.route_xrule(
             time,
             Combo {
@@ -16,10 +16,17 @@ impl State {
             false,
         );
         let ctx = seat_context!(self);
-        wm_input::route::release_pass(ctx, time, key);
+        wm_input::route::release_pass(ctx, time, key, before);
+        self.dnd_key(key, false);
     }
 
-    pub(super) fn pass_press(&mut self, time: u32, combo: Combo, bound: bool) -> bool {
+    pub(super) fn pass_press(
+        &mut self,
+        time: u32,
+        combo: Combo,
+        bound: bool,
+        before: [u32; 4],
+    ) -> bool {
         let Some(exclusive) = self.seat.keys.pass_mode(combo) else {
             return false;
         };
@@ -31,7 +38,7 @@ impl State {
         self.route_xrule(time, combo, true, exclusive);
         let ctx = seat_context!(self);
 
-        if let Some(surface) = wm_input::route::pass_press(ctx, time, combo, exclusive) {
+        if let Some(surface) = wm_input::route::pass_press(ctx, time, combo, exclusive, before) {
             self.seat.handlers.grab_press = Some(crate::handlers::dnd_grab::Press::new(
                 surface,
                 self.serial,

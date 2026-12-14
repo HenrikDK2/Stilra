@@ -33,6 +33,10 @@ idle {
 }
 ```
 
+Visible Wayland surfaces can inhibit idle actions. An inhibitor created after an
+idle action waits for the next wake and cannot wake the session itself. Input-only
+idle notifications continue to track user input while inhibition is active.
+
 **Mod+Escape** opens lock, logout, suspend, restart and power-off actions.
 
 ## Session lock

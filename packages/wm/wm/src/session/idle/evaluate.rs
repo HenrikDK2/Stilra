@@ -79,11 +79,6 @@ impl State {
 
             if inhibited != self.idle.was_inhibited {
                 let now = stilra_sys::time::monotonic_ns();
-
-                if inhibited {
-                    self.idle_wake(false);
-                }
-
                 self.idle_evaluate(now);
             }
         }
@@ -109,7 +104,7 @@ impl State {
                 .idle
                 .inhibitors
                 .iter()
-                .any(|i| i.object.is_alive() && visible(&i.surface))
+                .any(|i| !i.waiting_for_wake && i.object.is_alive() && visible(&i.surface))
             || self.idle.config.inhibit_fullscreen
                 && self.model.has_fullscreen()
                 && self
@@ -133,6 +128,10 @@ impl State {
 
         self.idle.fired = [false; super::stages::COUNT];
 
+        for inhibitor in &mut self.idle.inhibitors {
+            inhibitor.waiting_for_wake = false;
+        }
+
         for watch in &mut self.idle.watches {
             if watch.idled && (input || watch.respects_inhibitors) {
                 watch.object.resumed();
@@ -151,18 +150,19 @@ impl State {
 
     /// Runs every stage and notification whose deadline passed and arms the timer for the next.
     pub(crate) fn idle_evaluate(&mut self, now: u64) {
-        self.idle.watches.retain(|watch| watch.object.is_alive());
-        self.idle
-            .inhibitors
-            .retain(|inhibitor| inhibitor.object.is_alive());
+        self.idle.cleanup();
 
         let inhibited = self.idle_inhibited();
 
-        if self.idle.was_inhibited && !inhibited {
-            self.idle.released_ns = now;
-        }
+        if inhibited != self.idle.was_inhibited {
+            self.idle.was_inhibited = inhibited;
 
-        self.idle.was_inhibited = inhibited;
+            if inhibited {
+                self.idle_wake(false);
+            } else {
+                self.idle.released_ns = now;
+            }
+        }
 
         let held = self.idle.last_input_ns.max(self.idle.released_ns);
         let mut next = None;
@@ -179,7 +179,7 @@ impl State {
             } else {
                 self.idle.last_input_ns
             };
-            let due = base + watch.timeout_ns;
+            let due = base.max(watch.created_ns).saturating_add(watch.timeout_ns);
 
             if now >= due {
                 watch.idled = true;
@@ -218,7 +218,7 @@ impl State {
 
             let timeout_ns =
                 (timeout.as_nanos() as f64 * factor) as u64 / u64::from(self.idle.scale);
-            let due = held + timeout_ns;
+            let due = held.saturating_add(timeout_ns);
 
             if now >= due {
                 self.idle.fired[stage.index()] = true;
@@ -241,5 +241,25 @@ impl State {
         }
 
         self.idle.armed = next.is_some();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{NANOS_PER_MILLISECOND, stages, test_client::Pair};
+    use std::time::Duration;
+
+    #[test]
+    fn long_stage_deadline_stays_in_the_future() {
+        let mut pair = Pair::new();
+        // This is the largest whole-millisecond duration accepted by the config parser.
+        pair.state.idle.config.dim = Some(Duration::from_millis(u64::MAX / NANOS_PER_MILLISECOND));
+        pair.state.idle.config.on_battery = 1.;
+        let now = 2 * NANOS_PER_MILLISECOND;
+        let mut next = None;
+        pair.state.run_due_stages(now, now, false, &mut next);
+        assert_eq!(next, Some(u64::MAX));
+        assert_eq!(pair.state.idle.fired, [false; stages::COUNT]);
+        assert!(!pair.state.idle.veil.active());
     }
 }

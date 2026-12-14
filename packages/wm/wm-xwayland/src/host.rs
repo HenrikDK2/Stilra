@@ -4,7 +4,7 @@
 //! process. Everything that changes compositor state (surfaces, layout, focus, clipboard,
 //! panel, activation) goes through [`XwmHost`], implemented by the compositor root.
 
-use std::{collections::HashMap, fs::File, os::fd::BorrowedFd, path::Path, sync::Arc};
+use std::{collections::HashMap, fs::File, os::fd::OwnedFd, path::Path, sync::Arc};
 
 use stilra_x11::{Event, wm::Atoms};
 use wayland_server::backend::{ClientData, ClientId};
@@ -83,7 +83,7 @@ pub trait XwmHost {
     /// Marks native text as changed when there is any, so X learns the owner.
     fn announce_native_text(&mut self);
     /// Streams the native clipboard text into `fd`; false when there is none.
-    fn send_native_text(&mut self, fd: BorrowedFd<'_>) -> bool;
+    fn send_native_text(&mut self, fd: OwnedFd) -> bool;
     fn has_x_text(&self) -> bool;
     fn set_x_text(&mut self, text: Option<Arc<[u8]>>);
 

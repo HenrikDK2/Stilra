@@ -14,6 +14,9 @@ use stilra_sys::dmabuf::sync_file_ready;
 use stilra_sys_vulkan::vk::external::Copy;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
+#[path = "linux_dmabuf_lease/recovery.rs"]
+mod recovery;
+
 impl State {
     /// Starts importing `buffer`, the GPU dma-buf surface `index` showed on a plane.
     /// Until the copy lands the surface shows its previous pixels, or black.
@@ -26,7 +29,7 @@ impl State {
         }
 
         // The landed copy repaints the whole image.
-        surface.dma.placeholder = true;
+        surface.dma.replace_placeholder(true);
 
         // A queued or copying commit brings its own, newer buffer.
         let busy = surface.dma.active_copy.is_some() || !surface.dma.queue_empty();
@@ -85,7 +88,9 @@ impl State {
                     let _ = self.dma_poll.unwatch(copy.completion());
                 }
                 Err(_) => {
-                    self.render.copier.lost();
+                    if self.render.copier.copy_failed(copy) {
+                        surface.dma.request_recovery();
+                    }
                     surface.dma.active_copy = None;
                 }
             }
@@ -95,6 +100,7 @@ impl State {
 
         let Some(buffer) = surface.dma.current.clone() else {
             surface.dma.active_copy = None;
+            surface.dma.cancel_recovery();
             return false;
         };
 
@@ -143,6 +149,6 @@ impl State {
 
         self.surfaces[index].damage.clear();
 
-        false
+        self.recover_dma(index)
     }
 }

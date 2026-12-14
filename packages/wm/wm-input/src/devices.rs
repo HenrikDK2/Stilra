@@ -132,6 +132,32 @@ pub struct Devices {
 }
 
 impl Devices {
+    /// Resets decoder state without removing registrations or settings.
+    pub fn reset(&mut self, out: &mut impl FnMut(usize, Event)) {
+        for id in 0..self.list.len() {
+            if let Some(device) = &mut self.list[id]
+                && let Decoder::Mouse(mouse) = &mut device.decoder
+            {
+                mouse.reset(&mut |event| out(id, event));
+            }
+            for code in [SYN_DROPPED, SYN_REPORT] {
+                self.feed(
+                    id,
+                    Raw {
+                        kind: EV_SYN,
+                        code,
+                        ..Raw::default()
+                    },
+                    &mut |event, _| out(id, event),
+                );
+            }
+            if let Some(device) = &mut self.list[id] {
+                device.pressed = 0;
+                device.swapped = 0;
+            }
+        }
+    }
+
     pub fn add(&mut self, name: &str, spec: Spec) -> usize {
         let device = Some(Device::new(name, spec, &self.rules));
 

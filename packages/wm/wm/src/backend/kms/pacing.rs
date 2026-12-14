@@ -9,7 +9,7 @@ impl Session<'_> {
             "repaint-wait",
             [
                 self.wait_reason(state),
-                u64::from(self.callback_vblank.is_some()),
+                u64::from(self.vblank.pending()),
                 0,
                 0
             ]
@@ -24,7 +24,7 @@ impl Session<'_> {
             2
         } else if self.deadline.is_some() {
             3
-        } else if self.callback_vblank.is_some() {
+        } else if self.vblank.pending() {
             2
         } else if state.dirty.is_empty() && !self.cursor_moved && !state.pending_callbacks() {
             1
@@ -63,32 +63,20 @@ impl Session<'_> {
     }
 
     pub(super) fn queue_vblank(&mut self, state: &mut State) -> io::Result<bool> {
-        let Some(cookie) = self.vblank_cookie else {
+        let cookie = self
+            .vblank
+            .request(|cookie| self.plan.card.next_vblank(self.plan.pipe, cookie))?;
+        let Some(cookie) = cookie else {
             return Ok(false);
         };
 
-        match self.plan.card.next_vblank(self.plan.pipe, cookie) {
-            Ok(()) => {
-                self.vblank_cookie = Some(cookie.wrapping_sub(1));
-
-                if !self.enabled && timing::callbacks_only(state) {
-                    self.callback_vblank = Some(cookie);
-                    timing::submit_callback_vblank(state);
-                } else {
-                    self.pending = Some(cookie);
-                    timing::submit(state);
-                }
-
-                Ok(true)
-            }
-            Err(error) if error.kind() == io::ErrorKind::Unsupported => {
-                // Some drivers deliver flip events but do not expose standalone vblank events.
-                self.vblank_cookie = None;
-                stilra_log::info!("kms", "using page flips for callbacks without damage");
-                Ok(false)
-            }
-            Err(error) => Err(error),
+        if !self.enabled && timing::callbacks_only(state) {
+            self.vblank.track(cookie, state);
+        } else {
+            self.pending = Some(cookie);
+            timing::submit(state);
         }
+        Ok(true)
     }
 }
 
