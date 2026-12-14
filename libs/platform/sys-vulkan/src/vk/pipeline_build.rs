@@ -6,7 +6,7 @@ use super::ffi::*;
 use super::pipelines::VK_SHADER_STAGE_FRAGMENT_BIT;
 use super::texture::VK_SAMPLE_COUNT_1_BIT;
 use std::io::Result;
-use std::ptr::{null, null_mut};
+use std::ptr::{from_ref, null, null_mut};
 
 /// `VK_SHADER_STAGE_VERTEX_BIT` from vulkan_core.h.
 const VK_SHADER_STAGE_VERTEX_BIT: u32 = 0x1;
@@ -25,7 +25,69 @@ const VK_COLOR_COMPONENT_RGBA: u32 = 0xF;
 const VK_DYNAMIC_STATE_VIEWPORT: u32 = 0;
 const VK_DYNAMIC_STATE_SCISSOR: u32 = 1;
 
+/// `VkSpecializationMapEntry` and `VkSpecializationInfo` from vulkan_core.h.
+#[repr(C)]
+struct SpecializationEntry {
+    constant_id: u32,
+    offset: u32,
+    size: usize,
+}
+
+#[repr(C)]
+struct Specialization {
+    count: u32,
+    entries: *const SpecializationEntry,
+    size: usize,
+    data: *const u32,
+}
+
+const _: () = {
+    assert!(size_of::<SpecializationEntry>() == 16);
+    assert!(size_of::<Specialization>() == 32);
+    assert!(std::mem::offset_of!(Specialization, entries) == 8);
+    assert!(std::mem::offset_of!(Specialization, size) == 16);
+    assert!(std::mem::offset_of!(Specialization, data) == 24);
+};
+
+fn stages(vertex: Handle, fragment: Handle) -> [PipelineShaderStageCreateInfo; 2] {
+    [
+        (VK_SHADER_STAGE_VERTEX_BIT, vertex),
+        (VK_SHADER_STAGE_FRAGMENT_BIT, fragment),
+    ]
+    .map(|(stage, module)| PipelineShaderStageCreateInfo {
+        stage,
+        module,
+        p_name: c"main".as_ptr(),
+        ..Default::default()
+    })
+}
+
 impl QuadPipelines {
+    pub(super) fn create_simple_blit(&mut self, vertex: Handle) -> Result<()> {
+        let fragment = self.module(crate::shaders::BLIT)?;
+        let data = 1u32;
+        let entry = SpecializationEntry {
+            constant_id: 0,
+            offset: 0,
+            size: size_of_val(&data),
+        };
+        let specialization = Specialization {
+            count: 1,
+            entries: &entry,
+            size: size_of_val(&data),
+            data: &data,
+        };
+        let mut stages = stages(vertex, fragment);
+        stages[1].p_specialization_info = from_ref(&specialization).cast();
+        let result = self.build_stages(&stages, self.pass, self.layout, false);
+
+        // SAFETY: module creation succeeded; pipeline creation consumed the live
+        // specialization entry and VkBool32 data synchronously before returning.
+        unsafe { (self.functions.destroy_shader)(self.device.device, fragment, null()) };
+        self.simple_blit = result?;
+        Ok(())
+    }
+
     /// Creates one quad pipeline: no vertex input, dynamic viewport and scissor,
     /// and premultiplied-alpha blending when `blend`, else plain writes.
     pub(super) fn build_pipeline(
@@ -36,16 +98,16 @@ impl QuadPipelines {
         layout: Handle,
         blend: bool,
     ) -> Result<Handle> {
-        let stages = [
-            (VK_SHADER_STAGE_VERTEX_BIT, vertex),
-            (VK_SHADER_STAGE_FRAGMENT_BIT, fragment),
-        ]
-        .map(|(stage, module)| PipelineShaderStageCreateInfo {
-            stage,
-            module,
-            p_name: c"main".as_ptr(),
-            ..Default::default()
-        });
+        self.build_stages(&stages(vertex, fragment), pass, layout, blend)
+    }
+
+    fn build_stages(
+        &self,
+        stages: &[PipelineShaderStageCreateInfo],
+        pass: Handle,
+        layout: Handle,
+        blend: bool,
+    ) -> Result<Handle> {
         let input = PipelineVertexInputStateCreateInfo::default();
         let assembly = PipelineInputAssemblyStateCreateInfo {
             topology: VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,

@@ -1,0 +1,147 @@
+use super::*;
+use crate::handlers::{Buffer, viewporter::Swapped};
+use crate::state::PixelStorage;
+use std::rc::Rc;
+use stilra_sys_vulkan::vk::{Area, Device, QuadPipelines};
+use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_core::layout::Rect;
+
+fn pixels() -> PixelStorage {
+    let mut pixels = PixelStorage::new(8 * 4 * 4);
+    for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        pixel.copy_from_slice(&[index as u8 * 3, 37, 91, 255]);
+    }
+    pixels
+}
+
+fn image(surface: &mut Surface, native: bool) {
+    surface.mapped = true;
+    surface.rect = None;
+    surface.image_w = 8;
+    surface.image_h = 4;
+    surface.pixels = pixels();
+    if native {
+        surface.scaling.other = Some(Box::new(Swapped {
+            width: 8,
+            height: 4,
+            pixels: std::mem::take(&mut surface.pixels),
+        }));
+        surface.scaling.gpu_pixels = Some(Default::default());
+        (surface.image_w, surface.image_h) = (4, 2);
+    }
+}
+
+#[test]
+fn hidden_textures_require_complete_current_cpu_pixels_before_eviction() {
+    for native in [false, true] {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        image(&mut state.surfaces[1], native);
+        assert!(!keep_texture(&state, &state.surfaces[1]));
+
+        state.surfaces[1].lazy = true;
+        assert!(keep_texture(&state, &state.surfaces[1]));
+        state.surfaces[1].lazy = false;
+        state.surfaces[1].pixels_lost = true;
+        assert!(keep_texture(&state, &state.surfaces[1]));
+        state.surfaces[1].pixels_lost = false;
+
+        if native {
+            state.surfaces[1].scaling.other.as_mut().unwrap().pixels = PixelStorage::new(4);
+        } else {
+            state.surfaces[1].pixels = PixelStorage::new(4);
+        }
+        assert!(keep_texture(&state, &state.surfaces[1]));
+    }
+}
+
+#[test]
+fn visible_capture_and_sampled_dma_images_are_not_evicted() {
+    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    image(&mut state.surfaces[1], false);
+    state.surfaces[1].rect = Some(Rect::new(0, 0, 8, 4));
+    assert!(keep_texture(&state, &state.surfaces[1]));
+    state.surfaces[1].rect = None;
+    state.surfaces[1].captured = true;
+    assert!(keep_texture(&state, &state.surfaces[1]));
+    state.surfaces[1].captured = false;
+
+    // Sampled dma-bufs keep a fully sized placeholder that is not current CPU pixels.
+    let client = state.surfaces[1].obj.client().unwrap();
+    let buffer = client
+        .create_resource::<WlBuffer, _, State>(
+            &display.handle(),
+            1,
+            Buffer::test_shm(&client, 8, 4),
+        )
+        .unwrap();
+    state.surfaces[1].dma.current = Some(buffer);
+    assert!(keep_texture(&state, &state.surfaces[1]));
+}
+
+#[test]
+fn hidden_cpu_and_native_images_reveal_with_exact_pixels_after_eviction() {
+    let device = match Device::open(0) {
+        Ok(device) => device,
+        Err(error) => {
+            eprintln!("skipped: Vulkan retention pixels unavailable: {error}");
+            return;
+        }
+    };
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let mut canvas = Canvas::new(graphics, 8, 4).unwrap();
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: 8,
+        height: 4,
+    };
+    let holds = super::super::shm_holds::Holds::default();
+    let mut retention = Retention::default();
+
+    for native in [false, true] {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        image(&mut state.surfaces[1], native);
+        let surface = &state.surfaces[1];
+        let id = surface.id;
+        let source = surface
+            .native_scaled_image()
+            .map_or(&surface.pixels, |image| &image.pixels);
+        let expected = source.to_vec();
+        let upload = |canvas: &mut Canvas| {
+            let mut uploads = canvas.uploads().unwrap();
+            if native {
+                assert!(uploads.linear_texture(id, 8, 4, false).unwrap());
+            } else {
+                assert!(uploads.texture(id, 8, 4, false).unwrap());
+            }
+            uploads.write(id, area, &expected, &[]).unwrap();
+            drop(uploads.paint().submit().unwrap());
+            canvas.reap_completed().unwrap();
+        };
+        upload(&mut canvas);
+        let bytes = canvas
+            .texture_memory()
+            .find(|texture| texture.id == id)
+            .unwrap()
+            .bytes;
+        assert!(bytes >= expected.len());
+        retention.prepare(&state, &canvas, &holds);
+        assert_eq!(retention.texture(id), Some(false));
+        let mut uploads = canvas.uploads().unwrap();
+        uploads.retain(|id| retention.texture(id) == Some(true));
+        drop(uploads.paint().submit().unwrap());
+        canvas.reap_completed().unwrap();
+        assert_eq!(canvas.texture_counts(), (0, 0));
+        state.surfaces[1].rect = Some(Rect::new(0, 0, 8, 4));
+        retention.prepare(&state, &canvas, &holds);
+        assert_eq!(retention.texture(id), Some(true));
+        upload(&mut canvas);
+        assert_eq!(
+            &canvas.read_texture_pixels(id, expected.len()).unwrap()[..],
+            expected
+        );
+        canvas.reap_completed().unwrap();
+        canvas.discard_texture(id);
+        eprintln!("finding: hidden native={native} released {bytes} texture bytes; reveal exact");
+    }
+}

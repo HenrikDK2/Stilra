@@ -14,6 +14,9 @@ use std::ptr::null;
 use std::rc::Rc;
 use stilra_sys::dmabuf::{Access, export_sync_file, import_sync_file, sync_file_ready};
 
+#[cfg(test)]
+mod tests;
+
 /// `VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT`: the only stage reading client images.
 pub(super) const FRAGMENT_SHADER: u32 = 0x80;
 
@@ -92,6 +95,12 @@ pub(super) struct DmabufFrame {
 }
 
 impl DmabufFrame {
+    /// The device finished this frame. Keep dependency records for the profiler,
+    /// but release image references even when no later frame resets the command.
+    pub fn complete(&mut self) {
+        self.entries.clear();
+    }
+
     /// Forgets the previous frame's textures. Call only after it completed.
     pub fn rewind(&mut self) {
         self.entries.clear();

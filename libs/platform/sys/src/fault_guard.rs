@@ -14,7 +14,7 @@ use std::{
     ptr,
     sync::{
         OnceLock,
-        atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicUsize, Ordering, fence},
     },
 };
 
@@ -55,6 +55,8 @@ struct Entry {
     base: AtomicUsize,
     len: AtomicUsize,
     faulted: AtomicBool,
+    /// Optional mapping-wide flag, borrowed until the guard and pinned handlers finish.
+    shared_fault: AtomicPtr<AtomicBool>,
 }
 
 impl Entry {
@@ -65,6 +67,7 @@ impl Entry {
             base: AtomicUsize::new(0),
             len: AtomicUsize::new(0),
             faulted: AtomicBool::new(false),
+            shared_fault: AtomicPtr::new(ptr::null_mut()),
         }
     }
 }
@@ -76,14 +79,34 @@ static PREVIOUS: OnceLock<io::Result<SignalAction>> = OnceLock::new();
 
 /// Writes into `[base, base + len)` survive truncation of the backing file while this lives.
 pub struct FaultGuard<'a> {
-    entry: &'static Entry,
+    entry: Option<&'static Entry>,
+    shared_fault: Option<&'a AtomicBool>,
     /// The guarded mapping must outlive the guard.
     _mapping: PhantomData<&'a ()>,
 }
 
-impl FaultGuard<'_> {
+impl<'a> FaultGuard<'a> {
     /// Guard a live mapping range; installs the SIGBUS handler on first use.
     pub(crate) fn new(base: *mut c_void, len: usize) -> io::Result<Self> {
+        Self::register(base, len, None)
+    }
+
+    /// Share a permanent fault marker with every reader of this mapping. The
+    /// handler marks it before replacing pages, including when another guard
+    /// covers the same address range or the caller unwinds without `finish`.
+    pub(crate) fn with_fault(
+        base: *mut c_void,
+        len: usize,
+        faulted: &'a AtomicBool,
+    ) -> io::Result<Self> {
+        Self::register(base, len, Some(faulted))
+    }
+
+    fn register(
+        base: *mut c_void,
+        len: usize,
+        shared_fault: Option<&'a AtomicBool>,
+    ) -> io::Result<Self> {
         install()?;
 
         let entry = ENTRIES
@@ -98,36 +121,59 @@ impl FaultGuard<'_> {
 
         // Publish base and len before READY so a pinned handler always sees a consistent pair.
         entry.faulted.store(false, Ordering::Relaxed);
+        entry.shared_fault.store(
+            shared_fault.map_or(ptr::null_mut(), |flag| ptr::from_ref(flag).cast_mut()),
+            Ordering::Relaxed,
+        );
         entry.base.store(base as usize, Ordering::Relaxed);
         entry.len.store(len, Ordering::Relaxed);
         entry.state.store(READY, Ordering::Release);
 
         Ok(Self {
-            entry,
+            entry: Some(entry),
+            shared_fault,
             _mapping: PhantomData,
         })
     }
 
     /// End the guard; `Err` when the file shrank under a write, after which the
     /// mapping holds private pages and must be dropped.
-    pub fn finish(self) -> io::Result<()> {
-        if self.entry.faulted.load(Ordering::Acquire) {
+    pub fn finish(mut self) -> io::Result<()> {
+        // Complete the guarded accesses before checking a mapping-wide fault.
+        fence(Ordering::AcqRel);
+        if self.close() {
             return Err(io::Error::other("shared buffer truncated during write"));
         }
 
         Ok(())
     }
+
+    /// Stop new handlers, drain those already pinned, and read the outcome before
+    /// making the entry reusable. A handler cannot set a fault after this check.
+    fn close(&mut self) -> bool {
+        let Some(entry) = self.entry.take() else {
+            return false;
+        };
+        // Pair with the handler's pin and recheck in one total order: either
+        // we see its pin, or it sees CLOSING before reading borrowed pointers.
+        entry.state.store(CLOSING, Ordering::SeqCst);
+
+        while entry.readers.load(Ordering::SeqCst) != 0 {
+            std::hint::spin_loop();
+        }
+
+        let faulted = entry.faulted.load(Ordering::Acquire)
+            || self
+                .shared_fault
+                .is_some_and(|flag| flag.load(Ordering::Acquire));
+        entry.state.store(FREE, Ordering::Release);
+        faulted
+    }
 }
 
 impl Drop for FaultGuard<'_> {
     fn drop(&mut self) {
-        self.entry.state.store(CLOSING, Ordering::Release);
-
-        while self.entry.readers.load(Ordering::Acquire) != 0 {
-            std::hint::spin_loop();
-        }
-
-        self.entry.state.store(FREE, Ordering::Release);
+        self.close();
     }
 }
 
@@ -172,9 +218,9 @@ extern "C" fn on_bus(_signal: i32, info: *const u8, _context: *mut c_void) {
             continue;
         }
 
-        entry.readers.fetch_add(1, Ordering::AcqRel);
+        entry.readers.fetch_add(1, Ordering::SeqCst);
 
-        if entry.state.load(Ordering::Acquire) != READY {
+        if entry.state.load(Ordering::SeqCst) != READY {
             entry.readers.fetch_sub(1, Ordering::Release);
             continue;
         }
@@ -186,6 +232,16 @@ extern "C" fn on_bus(_signal: i32, info: *const u8, _context: *mut c_void) {
             entry.readers.fetch_sub(1, Ordering::Release);
             continue;
         }
+
+        // Publish the permanent failure before any reader can see replacement
+        // pages. This also covers other guards and callbacks that unwind.
+        let shared_fault = entry.shared_fault.load(Ordering::Relaxed);
+        if !shared_fault.is_null() {
+            // SAFETY: the live guard borrows this flag. `readers` pins the entry
+            // until this handler finishes, and the guard's drop waits for us.
+            unsafe { &*shared_fault }.store(true, Ordering::SeqCst);
+        }
+        entry.faulted.store(true, Ordering::Release);
 
         // SAFETY: the entry is pinned by `readers > 0`, so the guard's owner keeps
         // `[base, base + len)` mapped until we release it; MAP_FIXED swaps the pages
@@ -202,10 +258,6 @@ extern "C" fn on_bus(_signal: i32, info: *const u8, _context: *mut c_void) {
         };
 
         let ok = replaced as isize != -1;
-        if ok {
-            entry.faulted.store(true, Ordering::Release);
-        }
-
         entry.readers.fetch_sub(1, Ordering::Release);
 
         if ok {

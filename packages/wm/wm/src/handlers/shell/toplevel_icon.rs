@@ -247,12 +247,13 @@ fn read_image(shm: &Buffer, scale: i32, attempts: &mut usize) -> Option<IconImag
 
     // Charge before allocating, even if a truncated pool makes the copy fail.
     *attempts += 1;
+    let map = shm.read_mapping().ok()?;
     let row_bytes = size as usize * 4;
     let mut bytes = vec![0; row_bytes * size as usize];
 
     // The pool fd is a local file (checked at CreatePool); the kernel-mediated copy
     // cannot SIGBUS if the client truncates it.
-    if !shm.map.copy_rows(
+    if !map.copy_rows(
         shm.offset,
         shm.stride,
         &mut bytes,

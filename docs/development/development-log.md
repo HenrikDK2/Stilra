@@ -2,24 +2,34 @@
 
 Record internal changes here when no behavior, API or configuration guide needs revision. Name the purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
 
+## 2026-12-14 — WM stress optimization
+
+Specialized opaque blits without changing sampled pixels; bounded oversized effect/staging reuse. Hidden textures with complete CPU sources can be discarded, destroyed imports respect remaining readers, and completed submissions release frame references. Abandoned queued SHM jobs release ownership before recycling destinations; running jobs remain protected. Guarded SHM copies recover through fresh views after faults.
+
+Separated capture completion from output readback, preserving sources, timestamps, privacy and first-output initialization. HDR scratch retires after all output readers leave. Profiler stacks share addresses; heap snapshots reserve live stack capacity. Rebased diagnostics onto the upstream DRM implementation, retaining its categories, coverage and bounded storage ([trace contract](../reference/trace.md)). Descriptor discovery follows per-process sampling.
+
+Added lifetime/recovery tests, capture journeys and paired native benchmark CI. Local CPU suites, independent recovery review and shader pixel comparisons pass; production Vulkan and hardware before/after validation remain pending. Benchmark method and capability limits: [profiling](profiling.md).
+
 ## 2026-12-14 — GTK portal regression coverage
 
-Added typed Settings dispatch and desktop regressions for [GTK font defaults](../usage/display.md#appearance), method agreement and namespace filters. [Focused CI](README.md#ci-verification) runs the private D-Bus case unavailable in socket-restricted environments.
+Added typed Settings dispatch and regressions for [GTK font defaults](../usage/display.md#appearance), method agreement and namespace filters. [Focused CI](README.md#ci-verification) runs private D-Bus coverage.
 
 ## 2026-12-14 — Realtime scheduling safety
 
-Default to normal priority; record rejected SIGXCPU demotions. Kernel regression added; execution pending.
+Default to normal priority; record rejected SIGXCPU demotions. Kernel execution remains pending. Dedicated test modules preserve real deadlines; corrected kernel/credential test lint without exemptions.
 
 ## 2026-12-14 — RAM profiling verification
 
-Added [phase memory evidence](memory-profiling.md) and preserved existing report fields. Parser, identity, timing, missing-data and owner-observation tests cover its contracts. CI exercises datagram replies, live Vulkan allocation accounting and evidence inside a real stress ZIP. The offline guest uses realized shell closures, explicit KVM priority and serial release compilation after observed derivation and memory-budget failures. Standalone Vulkan checks supply the loader's required startup setting.
+Added [phase memory evidence](memory-profiling.md), preserving report fields. Tests cover identity, timing, missing data and owners. CI exercises replies, Vulkan accounting and stress archives; guests use realized closures, KVM and serial compilation.
 
 ## 2026-12-14 — WM resource use
 
-Used the supplied stress capture to target SHM row hashing, redundant damage, blur setup and profiler snapshot allocations. Preserved hash fingerprints and sequential reads while removing aligned-tail copies; cached exact Gaussian coefficients in bounded canvas storage; pruned covered damage and backdrop invalidations; retained stale-vector capacity. Snapshot copies reserve retained events without geometric growth. Extracted arrangement finalization and corrected existing test lint issues. Dedicated test modules preserve ignored real-time kernel microbenchmarks; targeted tests and clock checks pass.
-
-Reference hashes, guarded tails, damage coverage, snapshot ordering/allocation tests and software Vulkan pixel comparisons cover the changes. Full WM tests encounter the same 11 sandbox access failures on the branch and its unchanged baseline. Physical CPU/GPU and resident-memory gains require another hardware capture.
+Optimized SHM hashing, covered damage, Gaussian setup and snapshot allocation, preserving fingerprints, pixels and ordering. Tests reproduce 11 baseline sandbox failures. Hardware gains remain unverified.
 
 ## 2026-12-14 — AI instruction location
 
-Moved shared and role policies and launcher guidance into one discoverable directory. Root native entrypoints remain; context routes, links and policy tests follow the new location. Applied the pinned formatter's CI corrections; CI records verification.
+Centralized policies and launcher guidance; updated context routes, links, formatter output and policy tests. CI records verification.
+
+## 2026-12-14 — Documentation structure
+
+Grouped guides by reader task; enforced the 350-word limit. Checks cover routing, links and reference consumers.

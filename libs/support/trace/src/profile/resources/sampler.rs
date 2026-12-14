@@ -30,6 +30,7 @@ struct Track {
     seen: u64,
     tids: Vec<u32>,
     drm_fds: drm::Inventory,
+    drm_heavy: u64,
     last: Option<Row>,
 }
 
@@ -149,6 +150,7 @@ fn track_for(tracks: &mut Vec<Track>, pid: u32, source: Source) -> &mut Track {
         seen: 0,
         tids: Vec::new(),
         drm_fds: drm::Inventory::default(),
+        drm_heavy: 0,
         last: None,
     });
 
@@ -208,6 +210,7 @@ fn step(
         if fresh {
             track.last = None;
             track.drm_fds = drm::Inventory::default();
+            track.drm_heavy = 0;
         }
 
         if !fresh && !matches!(source, Source::Client) {
@@ -349,8 +352,12 @@ fn heavy_fields(track: &mut Track, row: &mut Row, heavy_n: u64) {
         row.pss_shmem = rollup.shmem;
     }
 
+    track.drm_heavy = track.drm_heavy.wrapping_add(1);
     track
         .drm_fds
-        .refresh_if_due(track.pid, row.mono_ns, heavy_n);
+        .refresh_if_due(track.pid, row.mono_ns, track.drm_heavy);
     row.drm = drm::read(track.pid, &track.drm_fds, row.mono_ns);
 }
+
+#[cfg(test)]
+mod tests;

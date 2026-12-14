@@ -12,12 +12,13 @@ use wm_gpu::capture::CaptureTargets;
 /// display-only ring are independent of changes to the captured pixels.
 pub(super) fn record(readback: &mut wm_gpu::capture::Readback, state: &mut State) {
     let reads = state.capture.reads_frame();
+    let composed = state.capture.needs_composition();
 
-    if reads {
+    if composed {
         state.capture.record(&state.dirty);
     }
 
-    readback.record(reads.then(|| state.dirty.iter()), state.bounds());
+    readback.record(reads.then(|| state.dirty.iter()), state.bounds(), composed);
 }
 
 impl State {
@@ -52,14 +53,25 @@ impl State {
     pub(crate) fn gpu_signalled(&mut self, poll: &Poll) -> Option<u64> {
         let sequence = self.seq;
 
-        self.render.gpu.as_mut()?.core.signalled(poll, sequence)
+        match self.render.gpu.as_mut()?.core.signalled(poll, sequence) {
+            Ok(signalled) => signalled,
+            Err(error) => {
+                let gpu = self.render.gpu.take()?;
+                self.gpu_lost(gpu, error, poll);
+                None
+            }
+        }
     }
 
     pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
         let sequence = self.seq;
 
-        if let Some(gpu) = &mut self.render.gpu {
-            gpu.core.capture_signalled(sequence);
+        if let Some(gpu) = &mut self.render.gpu
+            && let Err(error) = gpu.core.capture_signalled(sequence)
+            && let Some(gpu) = self.render.gpu.take()
+        {
+            self.gpu_lost(gpu, error, poll);
+            return;
         }
 
         if self

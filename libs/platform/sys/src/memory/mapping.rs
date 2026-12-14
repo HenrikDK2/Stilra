@@ -52,6 +52,8 @@ pub struct Mapping {
     pub(super) len: usize,
     /// The file is sealed against shrinking and covers the whole mapping.
     pub(super) sealed: bool,
+    /// A guarded read replaced this mapping after SIGBUS; no reader may accept it again.
+    pub(super) faulted: AtomicBool,
     /// Read since the last `take_read` or full discard: pages may be resident here.
     pub(super) read: AtomicBool,
     /// The file refused `RWF_NOWAIT` reads; see `read_cached`.
@@ -196,6 +198,11 @@ impl Mapping {
         ANY_READ.store(true, Relaxed);
     }
 
+    /// Reject replacement pages even when a different concurrent reader faulted.
+    pub(super) fn readable(&self) -> bool {
+        !self.faulted.load(std::sync::atomic::Ordering::Acquire)
+    }
+
     /// Whether the file refused an `RWF_NOWAIT` read, so copies no longer ask for one.
     pub fn cached_reads_refused(&self) -> bool {
         self.uncached.load(Relaxed)
@@ -261,6 +268,10 @@ impl Mapping {
             return true;
         }
 
+        if !self.readable() {
+            return false;
+        }
+
         let source_end =
             rectangle_span(rows, src_stride, width).and_then(|span| offset.checked_add(span));
         if source_end.is_none_or(|end| end > self.len) {
@@ -301,7 +312,7 @@ impl Mapping {
                     offset + row * src_stride,
                     &mut dst[start..start + width],
                 )
-            });
+            }) && self.readable();
         }
 
         let mut target = [IoVec::default(); ROWS_PER_COPY];
@@ -330,7 +341,7 @@ impl Mapping {
             }
         }
 
-        true
+        self.readable()
     }
 }
 
@@ -354,6 +365,7 @@ pub(super) fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<M
         base: ptr as usize,
         len,
         sealed: false,
+        faulted: AtomicBool::new(false),
         read: AtomicBool::new(false),
         uncached: AtomicBool::new(false),
         orphaned: AtomicBool::new(false),

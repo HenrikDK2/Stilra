@@ -2,6 +2,7 @@
 layout(location=0) in vec2 uv;
 layout(location=0) out vec4 pixel;
 layout(set=0,binding=0) uniform sampler2D source;
+layout(constant_id=0) const bool simple = false;
 layout(push_constant) uniform Blit {
     float opacity;
     float signalGain;
@@ -21,7 +22,7 @@ vec4 sampleCropped() {
 }
 void main() {
     // A unit opacity multiplier leaves the sampled alpha intact for blending.
-    if (p.opacity == 1.0 && p.signalGain == 1.0 && p.cropSize.x == 0) {
+    if (simple || (p.opacity == 1.0 && p.signalGain == 1.0 && p.cropSize.x == 0)) {
         pixel = texture(source, uv);
         return;
     }

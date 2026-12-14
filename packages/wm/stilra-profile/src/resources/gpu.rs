@@ -187,5 +187,30 @@ pub(crate) fn coverage(process: &Value) -> Value {
     }
 }
 
+/// A process aggregate alone is usable; explicitly incomplete engine reads are not.
+pub(super) fn engines_available(process: &Value) -> bool {
+    let metadata = &process["gpu_fdinfo"];
+    if metadata.is_null() {
+        let flags = &process["gpu_counter_flags"];
+        // Compatibility with intermediate captures before rich fdinfo metadata.
+        return flags.is_null() || integer(flags).is_some_and(|flags| flags & !(2 | 128) == 0);
+    }
+    if !matches!(metadata["status"].s(), "complete" | "partial") {
+        return false;
+    }
+    let Value::List(reasons) = &metadata["reasons"] else {
+        return false;
+    };
+    reasons.iter().all(|reason| {
+        matches!(
+            reason.s(),
+            "process_region_aggregation"
+                | "memory_region_limit"
+                | "memory_counters_unavailable"
+                | "invalid_memory_counter"
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests;

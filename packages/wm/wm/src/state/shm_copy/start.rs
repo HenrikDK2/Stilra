@@ -2,6 +2,9 @@
 
 use super::*;
 
+#[cfg(test)]
+mod recovery_tests;
+
 impl State {
     /// Starts the off-loop copy of surface `index`'s pending shm commit when it is
     /// large and will apply to the texture; `plain` when the commit has no timing

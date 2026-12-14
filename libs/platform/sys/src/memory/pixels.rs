@@ -104,6 +104,7 @@ impl PixelMemory {
                 base: address as usize,
                 len,
                 sealed: false,
+                faulted: Default::default(),
                 read: Default::default(),
                 uncached: Default::default(),
                 orphaned: Default::default(),

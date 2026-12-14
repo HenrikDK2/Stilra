@@ -133,7 +133,7 @@ impl Mapping {
             return true;
         }
 
-        if width == 0 || !dst.len().is_multiple_of(width) {
+        if !self.readable() || width == 0 || !dst.len().is_multiple_of(width) {
             return false;
         }
 
@@ -185,7 +185,7 @@ impl Mapping {
             }
         }
 
-        true
+        self.readable()
     }
 
     /// Read cached file data into `targets` without waiting for storage. False when the
@@ -231,6 +231,10 @@ impl Mapping {
         width: usize,
         mut rows: impl Iterator<Item = [&'a mut [u8]; SLICES_PER_ROW]>,
     ) -> bool {
+        if !self.readable() {
+            return false;
+        }
+
         #[cfg(feature = "test-switches")]
         if let Some(file) = &self.portable {
             self.note_read();
@@ -266,7 +270,7 @@ impl Mapping {
                 }
 
                 true
-            });
+            }) && self.readable();
         }
 
         let mut targets = [IoVec::default(); ROWS_PER_BATCH * SLICES_PER_ROW];
@@ -317,7 +321,7 @@ impl Mapping {
             }
 
             if source_count == 0 {
-                return true;
+                return self.readable();
             }
 
             let total = width * source_count;

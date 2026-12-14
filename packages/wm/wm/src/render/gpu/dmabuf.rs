@@ -2,6 +2,7 @@
 //! no host copy, no texture upload. The frame waits for the client's writes
 //! on the GPU (`Uploads::dmabuf`).
 mod color;
+mod retention;
 
 use super::{Renderer, lost};
 use crate::handlers::linux_dmabuf::{Image, copier, yuv::conversion::Key};
@@ -25,6 +26,8 @@ pub(super) struct Imports {
     /// `None` remembers a failed import; that buffer keeps the copier path.
     /// The conversion key of a Y'CbCr import rides along; a new key imports again.
     buffers: HashMap<WlBuffer, (Option<DmabufTexture>, Option<Key>)>,
+    /// Destroyed protocol buffers still used by a current or deferred attachment.
+    destroyed: Vec<WlBuffer>,
     /// Import outcome and surface id per first use, until the next compose
     /// moves them to the trace.
     events: Vec<(&'static str, u32)>,
@@ -80,6 +83,10 @@ impl Imports {
 
         let sampled = texture.is_some();
         self.buffers.insert(buffer.clone(), (texture, key));
+
+        if !buffer.is_alive() {
+            self.destroyed(buffer);
+        }
 
         sampled
     }
@@ -143,23 +150,6 @@ impl Imports {
 
         stilra_trace::profile::instant!("surface-zero-copy", [surface.id.into(), 0, 0, 0]);
         Ok(true)
-    }
-
-    /// Frees imports of destroyed buffers no surface still shows. Frames in
-    /// flight keep their own reference until they complete.
-    pub(super) fn purge(&mut self, surfaces: &[Surface]) {
-        if self.buffers.is_empty() {
-            return;
-        }
-
-        let shown = |buffer: &WlBuffer| {
-            surfaces
-                .iter()
-                .any(|surface| surface.dma.current.as_ref() == Some(buffer))
-        };
-
-        self.buffers
-            .retain(|buffer, _| buffer.is_alive() || shown(buffer));
     }
 }
 

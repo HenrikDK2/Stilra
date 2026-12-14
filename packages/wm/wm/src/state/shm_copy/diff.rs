@@ -111,10 +111,12 @@ impl Surface {
     }
 
     /// Row diff on the event loop, for a commit that did not go through the copy
-    /// thread. `Err` when the pool is unreadable; otherwise as `take_row_diff`.
+    /// thread, using the same view as its subsequent copies. `Err` when the pool
+    /// is unreadable; otherwise as `take_row_diff`.
     pub(crate) fn diff_rows_inline(
         &mut self,
         buffer: &Buffer,
+        map: &Mapping,
         damage: &[Rect],
         bounds: Rect,
     ) -> Result<Option<Vec<Rect>>, ()> {
@@ -124,10 +126,9 @@ impl Surface {
             return Ok(None);
         }
 
-        let (map, offset) = (&buffer.map, buffer.offset);
         let found = diff(
             map,
-            offset,
+            buffer.offset,
             buffer.stride,
             bounds,
             &self.row_hashes,

@@ -18,6 +18,8 @@ pub struct Readback {
     damage: Option<Rect>,
     /// Scene damage, bounded by the source damage list plus any pending frame.
     regions: Vec<Rect>,
+    /// Portal window delivery waits for this compose without downloading its pixels.
+    composition_pending: bool,
     /// When the render fence of the frame in flight signalled.
     signalled_ns: Option<u64>,
 }
@@ -50,9 +52,16 @@ impl Readback {
     /// Capture follows scene damage. Scanout image repair and erasing the
     /// display-only ring are independent of changes to the captured pixels.
     /// `dirty` is the frame's damage when a capture reads the frame, `None`
-    /// otherwise; `bounds` the output area.
-    pub fn record(&mut self, dirty: Option<impl Iterator<Item = Rect>>, bounds: Rect) {
+    /// otherwise; `bounds` the output area. `composition` also waits for completion
+    /// when a window stream reads its own surface tree instead of the output.
+    pub fn record(
+        &mut self,
+        dirty: Option<impl Iterator<Item = Rect>>,
+        bounds: Rect,
+        composition: bool,
+    ) {
         self.fence = None;
+        self.composition_pending = composition;
 
         let Some(dirty) = dirty else {
             self.damage = None;
@@ -69,9 +78,9 @@ impl Readback {
         self.damage = self.regions.iter().copied().reduce(Rect::union);
     }
 
-    /// The readback of the frame in flight waits for its fence.
+    /// A capture waits for the frame in flight, with or without a pixel readback.
     pub fn pending(&self) -> bool {
-        self.damage.is_some()
+        self.composition_pending || self.damage.is_some()
     }
 
     /// The fence of the frame in flight is held for its flip or readback.
@@ -117,7 +126,14 @@ impl Readback {
     /// Only a capture needs the loop woken at fence completion; the flip event
     /// reports the signal time otherwise.
     fn needs_watch(&self) -> bool {
-        self.damage.is_some()
+        self.pending()
+    }
+
+    /// Consume both delivery interests only after the render completed.
+    fn complete(&mut self) -> Option<Rect> {
+        self.fence = None;
+        self.composition_pending = false;
+        self.damage.take()
     }
 
     /// A rejected page flip will never signal completion. Use the same
@@ -162,7 +178,7 @@ pub struct CaptureTargets<'a> {
 impl Renderer {
     /// When the render fence of the last KMS frame signalled, once; for pacing.
     /// Called when the flip lands: a fence nobody watches is read here.
-    pub fn signalled(&mut self, poll: &Poll, sequence: u64) -> Option<u64> {
+    pub fn signalled(&mut self, poll: &Poll, sequence: u64) -> Result<Option<u64>> {
         let capture = &mut self.capture;
 
         let action = match &capture.fence {
@@ -175,7 +191,9 @@ impl Renderer {
         let signalled = match action {
             AtFlip::Watched => capture.signalled_ns.take(),
             AtFlip::Signalled(signalled) => {
-                let fence = capture.fence.take()?;
+                let Some(fence) = capture.fence.take() else {
+                    return Ok(None);
+                };
                 stilra_trace::profile::instant!(
                     "frame-fence-signalled",
                     [sequence, signalled, 0, 0]
@@ -187,18 +205,24 @@ impl Renderer {
             }
             AtFlip::Late => {
                 // The lead keeps its CPU-only estimate for this frame (`flip_landed`).
-                let fence = capture.fence.as_ref()?;
+                let Some(fence) = capture.fence.as_ref() else {
+                    return Ok(None);
+                };
                 capture.watched = poll.watch(fence.as_fd(), CAPTURE).is_ok();
                 None
             }
         };
 
-        self.canvas.release_unused_upload();
-        signalled
+        if signalled.is_some() {
+            self.canvas.reap_completed()?;
+        } else {
+            self.canvas.release_unused_upload();
+        }
+        Ok(signalled)
     }
 
     /// The capture fence signalled: notes when, for pacing and the profiler.
-    pub fn capture_signalled(&mut self, sequence: u64) {
+    pub fn capture_signalled(&mut self, sequence: u64) -> Result<()> {
         let now = stilra_sys::time::monotonic_ns();
         self.capture.signalled_ns = Some(now);
         stilra_trace::profile::instant!("frame-fence-signalled", [sequence, now, 0, 0]);
@@ -210,13 +234,12 @@ impl Renderer {
         }
 
         self.publish_gpu_profile();
+        self.canvas.reap_completed()
     }
 
     /// Copies the finished capture readback into `targets`.
     pub fn finish_capture(&mut self, targets: CaptureTargets<'_>) -> Result<()> {
-        self.capture.fence = None;
-
-        if self.capture.damage.take().is_none() {
+        if self.capture.complete().is_none() {
             return Ok(());
         }
 
@@ -312,42 +335,5 @@ fn copy_stream_codes(words: &mut [u32], stride: usize, area: Area, codes: &[u8])
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rejected_flip_watches_held_fence_once_even_without_capture() {
-        let poll = Poll::new().unwrap();
-        let mut readback = Readback::default();
-        let (fence, peer) = std::os::unix::net::UnixStream::pair().unwrap();
-
-        readback.hold(fence.into(), &poll).unwrap();
-        drop(peer);
-        assert!(poll.try_wait().unwrap().is_none());
-        readback.watch_held(&poll).unwrap();
-        readback.watch_held(&poll).unwrap();
-        assert_eq!(poll.try_wait().unwrap(), Some(CAPTURE));
-    }
-
-    #[test]
-    fn only_a_capture_watches_the_fence() {
-        let mut readback = Readback::default();
-        assert!(!readback.needs_watch());
-        readback.damage = Some(Rect::new(0, 0, 1, 1));
-        assert!(readback.needs_watch());
-    }
-
-    #[test]
-    fn flip_reports_the_signal_time_of_an_unwatched_fence() {
-        assert_eq!(at_flip(false, || Some(7)), AtFlip::Signalled(7));
-        assert_eq!(
-            at_flip(true, || panic!("a watched fence is not read")),
-            AtFlip::Watched
-        );
-    }
-
-    #[test]
-    fn late_fence_is_watched_for_that_frame() {
-        assert_eq!(at_flip(false, || None), AtFlip::Late);
-    }
-}
+#[path = "capture/tests.rs"]
+mod tests;

@@ -81,7 +81,7 @@ impl Renderer {
     pub fn forget(&mut self, id: u32) {
         self.core.damage.remove(&id);
         self.drop_shm_hold(id);
-        self.core.canvas.commit_discard(id);
+        self.core.canvas.discard_texture(id);
         self.imports.forget(id);
     }
 

@@ -22,13 +22,14 @@ use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 /// Readable view of a leased client image.
 pub(crate) struct Source<'a> {
     map: &'a Mapping,
+    /// Keep a recovered shm view (or its failure) for this source's entire read.
+    recovery: std::io::Result<Option<Mapping>>,
     /// Byte offset of the first pixel in `map`.
     offset: usize,
     stride: usize,
     pub(crate) width: i32,
     pub(crate) height: i32,
     pub(crate) alpha: bool,
-    pub(crate) ten_bit: bool,
     /// Set for dma-bufs: CPU reads must sit between `DMA_BUF_IOCTL_SYNC` calls.
     dmabuf: Option<BorrowedFd<'a>>,
 }
@@ -39,12 +40,12 @@ impl<'a> Source<'a> {
         if let Some(shm) = buffer.data::<Buffer>() {
             return Some(Self {
                 map: &shm.map,
+                recovery: shm.map.recovery_mapping(&*shm.file),
                 offset: shm.offset,
                 stride: shm.stride,
                 width: shm.w,
                 height: shm.h,
                 alpha: shm.alpha,
-                ten_bit: shm.ten_bit,
                 dmabuf: None,
             });
         }
@@ -55,12 +56,12 @@ impl<'a> Source<'a> {
 
         Some(Self {
             map: image.map.as_ref()?,
+            recovery: Ok(None),
             offset: image.offset,
             stride: image.stride,
             width: image.width,
             height: image.height,
             alpha: image.format[0] == b'A',
-            ten_bit: image.format[2] == b'3',
             dmabuf: Some(image.fd.as_fd()),
         })
     }
@@ -76,6 +77,11 @@ impl<'a> Source<'a> {
         width: usize,
         rows: usize,
     ) -> bool {
+        let Ok(recovery) = &self.recovery else {
+            return false;
+        };
+        let map = recovery.as_ref().unwrap_or(self.map);
+
         if let Some(fd) = self.dmabuf
             && sync_start(fd, Access::Read).is_err()
         {
@@ -83,9 +89,7 @@ impl<'a> Source<'a> {
         }
 
         let offset = self.offset + y * self.stride + x * 4;
-        let copied = self
-            .map
-            .copy_rows(offset, self.stride, dst, dst_stride, width, rows);
+        let copied = map.copy_rows(offset, self.stride, dst, dst_stride, width, rows);
         let ended = self
             .dmabuf
             .is_none_or(|fd| sync_end(fd, Access::Read).is_ok());
@@ -110,7 +114,7 @@ impl DirectPresent {
 
     /// A dma-buf without a CPU view: readers import it with the Vulkan copier.
     pub(crate) fn is_gpu(&self) -> bool {
-        self.source().is_none()
+        BufferInfo::of(self.buffer()).is_none_or(|info| !info.readable)
     }
 
     pub(crate) fn ten_bit(&self) -> bool {
@@ -134,12 +138,13 @@ pub(crate) struct BufferInfo {
 
 impl BufferInfo {
     pub(crate) fn of(buffer: &WlBuffer) -> Option<Self> {
-        if let Some(source) = Source::of(buffer) {
+        // Metadata predicates must not open a recovery view or touch pixels.
+        if let Some(shm) = buffer.data::<Buffer>() {
             return Some(Self {
-                width: source.width,
-                height: source.height,
-                alpha: source.alpha,
-                ten_bit: source.ten_bit,
+                width: shm.w,
+                height: shm.h,
+                alpha: shm.alpha,
+                ten_bit: shm.ten_bit,
                 readable: true,
             });
         }
@@ -152,7 +157,7 @@ impl BufferInfo {
             height: image.height,
             alpha: image.alpha(),
             ten_bit: image.ten_bit(),
-            readable: false,
+            readable: !image.inverted && image.map.is_some(),
         })
     }
 }
@@ -170,5 +175,62 @@ impl State {
         } else {
             PresentPath::Compose
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{hint::black_box, os::unix::fs::FileExt};
+
+    #[test]
+    fn a_source_keeps_its_view_until_a_later_read_attempt() {
+        let (display, state, _client) = crate::backend::kms::cursor_state();
+        let client = state.surfaces[1].obj.client().unwrap();
+        let resource = client
+            .create_resource::<WlBuffer, _, State>(
+                &display.handle(),
+                1,
+                Buffer::test_shm(&client, 4, 2),
+            )
+            .unwrap();
+        let buffer = resource.data::<Buffer>().unwrap();
+        let attachment = DirectPresent::from_resource(&resource).unwrap();
+        let metadata = || {
+            let info = BufferInfo::of(&resource).unwrap();
+            (
+                info.width,
+                info.height,
+                info.alpha,
+                info.ten_bit,
+                info.readable,
+                attachment.is_gpu(),
+            )
+        };
+        let expected = (4, 2, false, false, true, false);
+        assert_eq!(metadata(), expected);
+        let original = Source::of(&resource).unwrap();
+        assert!(original.recovery.as_ref().unwrap().is_none());
+        buffer.file.set_len(0).unwrap();
+        assert!(!buffer.map.read_image(0, 16, 16, 2, |bytes| {
+            black_box(bytes[0]);
+        }));
+        buffer.file.write_all_at(&[83; 32], 0).unwrap();
+        assert_eq!(metadata(), expected);
+        assert!(!original.copy_rows((0, 0), &mut [19; 32], 16, 16, 2));
+
+        let recovered = Source::of(&resource).unwrap();
+        let map = recovered.recovery.as_ref().unwrap().as_ref().unwrap();
+        assert!(map.read_image(0, 16, 16, 2, |bytes| assert_eq!(bytes, [83; 32])));
+        buffer.file.set_len(0).unwrap();
+        assert!(!map.read_image(0, 16, 16, 2, |bytes| {
+            black_box(bytes[0]);
+        }));
+        buffer.file.write_all_at(&[61; 32], 0).unwrap();
+        assert_eq!(metadata(), expected);
+        assert!(!recovered.copy_rows((0, 0), &mut [19; 32], 16, 16, 2));
+        let later = Source::of(&resource).unwrap();
+        let map = later.recovery.as_ref().unwrap().as_ref().unwrap();
+        assert!(map.read_image(0, 16, 16, 2, |bytes| assert_eq!(bytes, [61; 32])));
     }
 }

@@ -1,5 +1,7 @@
 //! Commit-time copies reach a texture without any CPU copy of the surface, and the
 //! texture reads back the same pixels. Runs on lavapipe; skips without a Vulkan driver.
+#[path = "vk_commit_copy/pool.rs"]
+mod pool;
 #[path = "vk_commit_copy/readback.rs"]
 mod readback;
 

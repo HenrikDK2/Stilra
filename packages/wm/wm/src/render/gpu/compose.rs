@@ -138,7 +138,8 @@ impl Renderer {
         }
 
         let overview_visible = state.render.anim.overview.visible();
-        self.retention.prepare(state, &self.core.canvas);
+        self.retention
+            .prepare(state, &self.core.canvas, &self.shm_holds);
 
         let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.core.canvas.uploads()?;

@@ -21,6 +21,7 @@ use std::rc::Rc;
 
 mod fill;
 mod resize;
+mod retention;
 
 /// Format, modifier and conversion of cached Y'CbCr pipelines.
 type YcbcrKey = (Format, u64, (Ycbcr, bool));
@@ -157,6 +158,7 @@ impl Canvas {
         self.retired_pixels.clear();
         self.drop_orphaned_pixels();
         self.retired_sources.clear();
+        self.dmabufs.complete();
         self.commits.complete();
         self.effects.reap_completed();
 

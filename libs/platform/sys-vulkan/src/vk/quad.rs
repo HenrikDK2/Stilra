@@ -139,11 +139,13 @@ impl Paint<'_> {
 
         // Opaque texels at full opacity replace the destination; skip blending.
         let opaque = opaque_texels && opacity == 1.0 && rounded.is_none();
+        let simple = opaque && signal_gain == 1.0 && crop[2] == 0;
 
         // Y'CbCr textures sample through their conversion's pipelines.
         let (pipeline, layout) = match ycbcr {
             Some(ycbcr) if index == ROUNDED_PIPELINE => (ycbcr.rounded, ycbcr.layout),
             Some(ycbcr) => (ycbcr.blit, ycbcr.layout),
+            None if simple => (graphics.simple_blit, graphics.layout),
             None if opaque => (graphics.opaque[BLIT_PIPELINE], graphics.layout),
             None => (graphics.pipelines[index], graphics.layout),
         };

@@ -51,6 +51,7 @@ impl State {
 
         let changed = gone && self.remove_gone_surfaces();
         self.sweep_shm_copies();
+        self.reap_dmabuf_imports();
 
         if !has_alpha && !self.row_scratch.is_empty() {
             self.row_scratch = PixelStorage::default();

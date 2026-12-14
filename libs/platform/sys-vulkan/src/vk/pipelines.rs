@@ -67,6 +67,8 @@ pub struct QuadPipelines {
     pub(super) pipelines: [Handle; 4],
     /// FILL and BLIT without blending, for draws known to write alpha one.
     pub(super) opaque: [Handle; OPAQUE_PIPELINES],
+    /// Opaque unit-opacity, unit-gain, uncropped BLIT.
+    pub(super) simple_blit: Handle,
     /// Like `pass`, but the attachment stays in `GENERAL` so effect layers
     /// can be sampled after it. Compatible with every pipeline above.
     pub(super) layer_pass: Handle,
@@ -91,6 +93,7 @@ impl QuadPipelines {
             layout: null_mut(),
             pipelines: [null_mut(); 4],
             opaque: [null_mut(); OPAQUE_PIPELINES],
+            simple_blit: null_mut(),
             layer_pass: null_mut(),
             float_pass: null_mut(),
             float_blur: null_mut(),
@@ -302,7 +305,7 @@ impl QuadPipelines {
             }
         }
 
-        Ok(())
+        self.create_simple_blit(vertex)
     }
 
     /// Creates a blending pipeline for the BGRA8 render pass.
@@ -326,7 +329,12 @@ impl Drop for QuadPipelines {
             (self.functions.destroy_sampler)(device, self.sampler, null());
             (self.functions.destroy_sampler)(device, self.linear_sampler, null());
 
-            for pipeline in self.pipelines.into_iter().chain(self.opaque) {
+            for pipeline in self
+                .pipelines
+                .into_iter()
+                .chain(self.opaque)
+                .chain([self.simple_blit])
+            {
                 (self.functions.destroy_pipeline)(device, pipeline, null());
             }
 

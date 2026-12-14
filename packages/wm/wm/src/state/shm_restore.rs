@@ -64,8 +64,11 @@ impl State {
 
         let stride = buffer.w as usize * 4;
         let rows = buffer.h as usize;
+        let Ok(map) = buffer.read_mapping() else {
+            return false;
+        };
         let mut pixels = PixelStorage::new(stride * rows);
-        if !buffer.map.copy_rows(
+        if !map.copy_rows(
             buffer.offset,
             buffer.stride,
             &mut pixels,
