@@ -12,3 +12,5 @@ Six scenes connect the desktop to its implementation.
 | **6. Diagnostics** | Logs, traces and profiler reports expose runtime events and resource costs. | [Diagnostics](behavior/behavior-diagnostics.md), [profiler](architecture/profiler.md), [trace format](architecture/trace-contract.md) |
 
 [Install with Nix](nix/nix.md) · [Development](development/dev-shell.md) · [Build and checks](development/checks.md) · [Journeys](testing/journey.md) · [Hardware coverage](testing/hardware-test.md) · [Known limitations](architecture/limitations.md)
+
+[Coding style](development/coding-style.md) · [Agent workflow and scoped context](development/agent-workflow.md) · [Development log](development/development-log.md)

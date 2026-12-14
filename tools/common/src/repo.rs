@@ -14,16 +14,23 @@ const ROOT_FILES: &[&str] = &[
     "flake.lock",
     "flake.nix",
 ];
+const AGENT_ENTRY_POINTS: &[&str] = &[
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".codex/config.toml",
+    ".claude/settings.json",
+];
 const ROOT_DIRS: &[&str] = &[
     ".cargo", ".github", "docs", "libs", "nix", "packages", "scripts", "tools",
 ];
 
 /// Keep tracked files under their owning directory, except tool-discovered root entry points.
 pub fn layout_problem(name: &str) -> Option<String> {
-    let allowed = match name.split_once('/') {
-        Some((directory, _)) => ROOT_DIRS.contains(&directory),
-        None => ROOT_FILES.contains(&name),
-    };
+    let allowed = AGENT_ENTRY_POINTS.contains(&name)
+        || match name.split_once('/') {
+            Some((directory, _)) => ROOT_DIRS.contains(&directory),
+            None => ROOT_FILES.contains(&name),
+        };
 
     (!allowed).then(|| {
         format!(
@@ -81,6 +88,10 @@ mod tests {
     fn root_entry_points_and_owned_files_are_allowed() {
         for name in [
             "README.md",
+            "AGENTS.md",
+            "CLAUDE.md",
+            ".codex/config.toml",
+            ".claude/settings.json",
             "Cargo.toml",
             "flake.nix",
             "docs/README.md",
@@ -105,6 +116,8 @@ mod tests {
             ".ruff.toml",
             "docs-backup/note.md",
             "docs",
+            ".codex/notes.md",
+            ".claude/history.json",
         ] {
             assert!(layout_problem(name).is_some(), "{name}");
         }

@@ -8,6 +8,8 @@ Commands run in the [development environment](dev-shell.md); definitions live in
 | --- | --- |
 | `just verdict` | Affected build/tests since `.target/verdict-green`, else branch versus main; no doctests. |
 | `just check-docs` | Markdown-only: documentation and repository checks; no product tests/builds. |
+| `just tool check-agent-context` | Required role/design/style routes and native instruction entrypoints; fails on missing guidance. |
+| `just tool check-docs-sync [--base REF]` | Changed code/build/config/tests require a nonempty changed project document; relevance still needs review. |
 | `just lint` | Format changed Rust; source rules, shaders and scoped Clippy. |
 | `just check-packages` | Affected binary/library default features, including WM without `testing`. |
 | `just gate --changed` | Lint, affected tests/doctests; tier 2 when [session paths](../../tools/dev/src/ops/gate.rs) change. |
@@ -21,6 +23,8 @@ Manifest/lockfile/build-script/Nix/tooling/unknown changes select all test crate
 ## Source checks
 
 Lint covers crate/dependency boundaries, UI ownership, clocks/test switches and [coding checks](../architecture/component-boundaries.md#source-checks), including stored-artifact guards. Baselines/allowlists: `scripts/checks/`; crate size is advisory. `just tool` lists individual commands.
+
+Agent context validation is also part of `check-docs` when agent policies are present. Lint runs documentation synchronization against the branch base, including uncommitted changes. The [agent-policy workflow](../../.github/workflows/agent-policy.yml) checks tooling and documentation on pull requests with an explicit base commit. [Context loading and review](agent-workflow.md) explain the manual relevance and visual-quality gates.
 
 `just tool check-advisories` runs outside the sandbox, refreshing RustSec and auditing `Cargo.lock`; `--no-fetch` uses a local database. [CI packages](dev-shell.md#ci-verification) runs it online; main has no continuous advisory gate. Audit tests use an isolated offline fixture.
 

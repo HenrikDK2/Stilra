@@ -57,6 +57,11 @@ ui-catalog:
 tool *args:
     @cargo run -q --locked -p stilra-dev -- "$@"
 
+# Emit one role's rules and scoped project documents; --list prints required paths only.
+[positional-arguments]
+agent-context +args:
+    @cargo run -q --locked -p stilra-dev -- agent-context "$@"
+
 [private]
 lint-format:
     @cargo fmt --all -- --check
