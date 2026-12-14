@@ -127,7 +127,7 @@ impl SeatHandler for Editor {
     }
 
     fn pointer_event(&mut self, id: u32, event: PointerEvent) {
-        if self.destination_pending.is_some() {
+        if !self.lifecycle.accepts_input() {
             return;
         }
 
@@ -197,7 +197,7 @@ impl SeatHandler for Editor {
     }
 
     fn key_event(&mut self, id: u32, event: KeyEvent) {
-        if self.destination_pending.is_some() {
+        if !self.lifecycle.accepts_input() {
             return;
         }
 

@@ -10,7 +10,8 @@ waiting for search results, even after the modifier is released.
 ## Screenshots
 
 **Print** opens the editor. Select a window, region or display, then annotate,
-blur or crop. **Ctrl+C** copies, **Ctrl+S** saves and **Escape** cancels.
+blur or crop. **Ctrl+C** copies, **Ctrl+S** saves and **Escape** cancels,
+including pending capture and export actions.
 **Shift+Print** saves the full output under the pointer.
 
 ## Screen sharing

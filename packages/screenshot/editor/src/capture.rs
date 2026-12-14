@@ -2,6 +2,7 @@ use stilra_wlclient::{OutputId, monotonic_ns};
 
 use super::{
     Editor, Mode, Result,
+    lifecycle::CaptureAction,
     selection::Selection,
     toolbar::{OptionsMenu, Stage},
     topology::Window,
@@ -39,6 +40,10 @@ impl Editor {
     }
 
     pub(super) fn start_capture(&mut self) {
+        if !self.lifecycle.accepts_input() {
+            return;
+        }
+
         let Some(target) = self.capture_target() else {
             return;
         };
@@ -48,28 +53,31 @@ impl Editor {
         let delay =
             u64::from(self.controls.delay) * 1_000_000_000 / u64::from(stilra_os::time::scale());
 
-        if delay != 0 || self.controls.pointer {
-            self.displays.hide();
-            self.capture_at = Some((monotonic_ns() + delay, target));
-        } else {
-            self.finish_capture(target, false);
+        let at = (delay != 0 || self.controls.pointer).then(|| monotonic_ns() + delay);
+
+        match self.lifecycle.request_capture(target, at) {
+            Some(CaptureAction::Wait(_)) => self.displays.hide(),
+            Some(CaptureAction::Now(target)) => self.finish_capture(target, false),
+            None => {}
         }
     }
 
     pub(super) fn capture_due(&mut self) -> Option<u64> {
-        let deadline = self.capture_at.as_ref()?.0;
-
-        if monotonic_ns() < deadline {
-            return Some(deadline);
+        match self.lifecycle.capture_due(monotonic_ns()) {
+            Some(CaptureAction::Wait(deadline)) => Some(deadline),
+            Some(CaptureAction::Now(target)) => {
+                self.finish_capture(target, true);
+                None
+            }
+            None => None,
         }
-
-        let (_, target) = self.capture_at.take()?;
-        self.finish_capture(target, true);
-
-        None
     }
 
     fn finish_capture(&mut self, target: Target, refresh: bool) {
+        if self.lifecycle.closed() {
+            return;
+        }
+
         self.capture.include_pointer(self.controls.pointer);
 
         match self.capture_selection(target, refresh) {

@@ -31,4 +31,6 @@ for performance graphs.
 
 Suspend, resume, end or change priorities of your own processes. Restricted
 priority changes may request [administrator authentication](session.md#polkit-agent).
+Task Manager rechecks the selected process before reporting a priority change and
+asks you to refresh if it cannot confirm the result.
 Closing Task Manager does not undo process changes.

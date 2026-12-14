@@ -42,8 +42,8 @@ The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks too
 The [Portal settings workflow](../../.github/workflows/portal-settings.yml) tests GTK font settings and private D-Bus responses. Rendering needs visual inspection.
 
 The [DE reliability workflow](../../.github/workflows/de-reliability.yml) checks desktop
-packages and process, clipboard, overlay, file recovery, archive retry,
-authentication, icon and panel-service regressions. Private Vulkan journeys use
+packages, shared services, file recovery, archive retry, screenshot cancellation
+and priority reporting. Private Vulkan journeys use
 Ubuntu's Bubblewrap and `apparmor-profiles` policy; all cases run, preserving logs
 and available captures.
 Physical devices and real PAM/session integration need separate validation.

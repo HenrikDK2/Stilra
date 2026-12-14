@@ -41,6 +41,14 @@ pub fn apply(key: Key, action: Action) -> io::Result<()> {
 }
 
 pub fn apply_local(key: Key, action: Action) -> Result<(), Failure> {
+    apply_with(key, action, set_thread_nice)
+}
+
+fn apply_with(
+    key: Key,
+    action: Action,
+    set_nice: impl FnOnce(u32, i32) -> io::Result<()>,
+) -> Result<(), Failure> {
     // Acquire the pidfd before checking identity. Never signal a numeric PID.
     let process = PeerProcess::from_pid(key.pid)?;
     let target = Target::open(key, effective_uid())?;
@@ -57,12 +65,16 @@ pub fn apply_local(key: Key, action: Action) -> Result<(), Failure> {
         }
         Action::ForceEnd => process.force_terminate()?,
         Action::Priority(nice) => {
-            if let Err(error) = set_thread_nice(key.pid, nice) {
+            if let Err(error) = set_nice(key.pid, nice) {
                 if error.kind() == io::ErrorKind::PermissionDenied {
                     return Err(Failure::PriorityDenied(error));
                 }
                 return Err(error.into());
             }
+            // The numeric setpriority interval remains; a failed postcheck is unconfirmed.
+            target.check().map_err(|_| {
+                Failure::Other(io::Error::other("Priority unconfirmed · Refresh to check"))
+            })?;
         }
     }
     Ok(())

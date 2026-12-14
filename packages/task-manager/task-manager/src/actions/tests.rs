@@ -87,6 +87,23 @@ fn nice_value_is_applied_and_kernel_denials_are_reported() {
 }
 
 #[test]
+fn a_target_exiting_after_priority_changes_is_unconfirmed() {
+    let (mut child, key) = child();
+    let error = apply_with(key, Action::Priority(19), |pid, nice| {
+        set_thread_nice(pid, nice)?;
+        child.kill()?;
+        child.wait()?;
+        Ok(())
+    })
+    .unwrap_err();
+
+    let Failure::Other(error) = error else {
+        panic!("a failed confirmation must not request authorization");
+    };
+    assert_eq!(error.to_string(), "Priority unconfirmed · Refresh to check");
+}
+
+#[test]
 fn suspend_resume_and_force_end_reach_the_selected_child() {
     let _guard = Watchdog::start("child state transitions", HANG_TIMEOUT);
     let (mut child, key) = child();

@@ -68,7 +68,7 @@ jobs:
           cargo test --locked -p stilra-app --features ui,audio --lib timed_overlay::
           cargo test --locked -p stilra-icons --lib
           cargo test --locked -p stilra-image --features thumbnail-cache --lib thumbnail::disk::tests
-      - name: Verify Files and launcher recovery
+      - name: Verify desktop workflow recovery
         run: |
           cargo test --locked -p files-ops --lib fileops::
           cargo test --locked -p files-ops --lib archiver::
@@ -76,6 +76,10 @@ jobs:
           cargo test --locked -p files --bin files app::picker::tests
           cargo test --locked -p files --bin files app::pathbar::tests
           cargo test --locked -p stilra-seek --bin stilra-seek model::tests
+          cargo test --locked -p stilra-screenshot-editor --lib
+          cargo test --locked -p stilra-task-manager --bin stilra-task-manager actions::tests::
+          cargo test --locked -p stilra-task-manager --bin stilra-task-manager runtime::control::tests::
+          cargo test --locked -p stilra-task-manager --bin stilra-task-manager runtime::authorize::tests::
       - name: Verify authentication and panel services
         shell: bash
         run: |
@@ -95,6 +99,7 @@ jobs:
             -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
             -p stilra-bluetooth -p files-ops -p files -p stilra-seek \
             -p stilra-polkit -p stilra-greeter -p image-viewer -p panel-system -p panel \
+            -p stilra-screenshot-editor -p stilra-task-manager \
             --features stilra-app/ui,stilra-app/audio --all-targets -- -D warnings
 
   journeys:
@@ -165,6 +170,9 @@ jobs:
           run_case files journey_file_chooser file_chooser_save || failed=1
           run_case files journey_ops file_ops || failed=1
           run_case files journey_viewer viewer_slide || failed=1
+          run_case screenshot journey_capture_region capture_region || failed=1
+          run_case stilra-task-manager journey_task_manager task_manager_priority || failed=1
+          run_case stilra-task-manager journey_performance task_manager_performance || failed=1
           exit "$failed"
           SH
       - name: Preserve desktop journey evidence

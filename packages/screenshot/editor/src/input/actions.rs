@@ -6,6 +6,10 @@ use crate::{
 
 impl Editor {
     pub(super) fn handle_key(&mut self, id: u32, event: KeyEvent) {
+        if !self.lifecycle.accepts_input() {
+            return;
+        }
+
         let id = self.pointer.map_or(id, |(output, _)| output);
         self.change();
 
@@ -60,7 +64,7 @@ impl Editor {
                     .and_then(|toolbar| toolbar.index(Action::Options));
             }
             1 if self.controls.style => self.controls.style = false,
-            1 => self.closed = true,
+            1 => self.lifecycle.close(),
             15 => self.tab(id, event.mods.shift()),
             28 | 57 if self.focus.is_some() => {
                 if let Some(action) = self.focus.and_then(|index| self.toolbar(id)?.at(index))
@@ -130,6 +134,10 @@ impl Editor {
     }
 
     pub(super) fn action(&mut self, action: Action) {
+        if !self.lifecycle.accepts_input() {
+            return;
+        }
+
         if matches!(action, Action::Destination | Action::SaveAs) && self.files.is_none() {
             return;
         }
@@ -167,7 +175,8 @@ impl Editor {
             }
             Action::Destination => {
                 self.controls.options = OptionsMenu::Settings;
-                self.pending = Some(Command::ChooseDestination(Intent::Remember));
+                self.lifecycle
+                    .queue(Command::ChooseDestination(Intent::Remember));
             }
             Action::Crop => {
                 if !self.controls.editing() {
@@ -239,10 +248,11 @@ impl Editor {
         }
 
         match action {
-            Action::Copy => self.pending = Some(Command::Copy),
-            Action::Save => self.pending = Some(Command::Save(self.folder.clone())),
+            Action::Copy => self.lifecycle.queue(Command::Copy),
+            Action::Save => self.lifecycle.queue(Command::Save(self.folder.clone())),
             Action::SaveAs => {
-                self.pending = Some(Command::ChooseDestination(Intent::SaveAs));
+                self.lifecycle
+                    .queue(Command::ChooseDestination(Intent::SaveAs));
             }
             _ => unreachable!(),
         }

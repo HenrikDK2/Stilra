@@ -12,9 +12,9 @@ advances with output; shutdown force-cancels helpers bound to their worker.
 Keyring callbacks retain their exchange; drained buses disarm writes. Clipboard
 transfers are cancellable and retry interrupted writes. Icon searches preserve
 progress; linked theme and thumbnail indexes use bounded regular reads. Aligned
-UI state and function boundaries with lint limits.
+desktop drawing and UI state with existing lint limits.
 
-Repeated reviews cover identity and recovery. Corrected Seek's fallback handler
+Repeated reviews cover recovery. Corrected Seek's fallback handler
 fixture. Focused regressions pass; full desktop and hardware validation remain separate.
 
 ## 2026-12-14 — WM stress optimization

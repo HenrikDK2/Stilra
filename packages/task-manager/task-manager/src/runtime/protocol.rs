@@ -1,4 +1,5 @@
 mod input;
+mod repair;
 
 use super::{Client, Repair};
 use crate::{Hit, paint};
@@ -6,7 +7,7 @@ use std::io;
 use stilra_app::{
     Size,
     text_field::{Clipboard, ClipboardClient, Paste},
-    ui::{Rect, Widgets},
+    ui::Widgets,
     wl::{
         self, Configure, KeyMods, Scale, ScaleHandler, XdgHandler,
         cursor_shapes::{
@@ -61,12 +62,7 @@ impl Client {
         };
         let moving = self.app.animate(now);
         let layout = self.app.layout;
-        let rows = if self.dirty {
-            Rect::default()
-        } else {
-            self.hover_rows
-        };
-        let old_tooltip = self.tooltip;
+        let repaint = repair::Repaint::new(&layout, self.dirty, self.hover_rows, self.tooltip);
         // Drawing advances each trend, including its final frame.
         let mut graphs = paint::graph_regions(&self.app);
         let cards = graphs[0];
@@ -74,23 +70,7 @@ impl Client {
             frame.update_history(|slot| *slot = None);
         }
         let (target, slot) = frame.pixels();
-        let mut band = layout.bounds;
-        if let Some(repair) = slot {
-            graphs[0] = graphs[0].union(repair.cards);
-            band = repair.rows.union(rows);
-            if !band.is_empty() {
-                let anchor = if self.app.hover == Hit::None {
-                    self.app.focus
-                } else {
-                    self.app.hover
-                };
-                band = band.union(super::hover_rows(&layout, Hit::None, anchor));
-                band = super::hover_damage(layout.bounds, band, old_tooltip, Rect::default());
-                if band.y <= layout.cards[0].bottom() {
-                    band = layout.bounds;
-                }
-            }
-        }
+        let mut band = repaint.band(*slot, self.app.hover, self.app.focus, &mut graphs);
         self.frost.paint(
             (&mut self.region, surface, queue),
             &mut self.shapes,
@@ -137,23 +117,10 @@ impl Client {
                 }
             },
         );
-        let partial = !rows.is_empty();
-        let damage = if partial {
-            super::hover_damage(layout.bounds, rows, old_tooltip, self.tooltip)
-        } else if band == layout.bounds {
-            layout.bounds
-        } else {
-            graphs[0].union(graphs[1])
-        };
+        let partial = repaint.partial();
+        let damage = repaint.damage(band, self.tooltip, graphs);
         if !self.app.performance.active {
-            frame.update_history(|slot| {
-                if let Some(repair) = slot {
-                    repair.cards = repair.cards.union(cards);
-                    if partial {
-                        repair.rows = repair.rows.union(damage);
-                    }
-                }
-            });
+            frame.update_history(|slot| repair::remember(slot, cards, partial, damage));
         }
         *frame.pixels().1 = Some(Repair::default());
         frame.present_with(stilra_app::buffer_damage(damage, scale), true, |surface| {

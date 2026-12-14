@@ -27,16 +27,28 @@ impl Editor {
             return Ok(());
         };
 
-        let worker = self.destinations.lane("screenshot-destination", 1, pick)?;
-        worker
-            .submit(Job {
-                files,
-                folder: self.folder.clone(),
-                intent,
-            })
-            .map_err(|_| io::Error::other("Screenshot destination worker stopped"))?;
+        if !self.lifecycle.start_destination(intent) {
+            return Ok(());
+        }
 
-        self.destination_pending = Some(intent);
+        let submitted = self
+            .destinations
+            .lane("screenshot-destination", 1, pick)
+            .and_then(|worker| {
+                worker
+                    .submit(Job {
+                        files,
+                        folder: self.folder.clone(),
+                        intent,
+                    })
+                    .map_err(|_| io::Error::other("Screenshot destination worker stopped"))
+            });
+
+        if let Err(error) = submitted {
+            self.lifecycle.destination_failed();
+            return Err(error);
+        }
+
         self.pointer = None;
         self.press_route = Default::default();
         self.pointer_feedback = Default::default();
@@ -46,7 +58,7 @@ impl Editor {
     }
 
     pub(super) fn destination_reply(&mut self, reply: Reply) {
-        let Some(intent) = self.destination_pending.take() else {
+        let Some((intent, reply)) = self.lifecycle.destination_reply(reply) else {
             return;
         };
 
@@ -62,7 +74,7 @@ impl Editor {
                         self.controls.options = OptionsMenu::Closed;
                         self.focus = None;
                     }
-                    Intent::SaveAs => self.pending = Some(Command::Save(path)),
+                    Intent::SaveAs => self.lifecycle.queue(Command::Save(path)),
                 },
                 Ok(None) => {}
                 Err(error) => {
