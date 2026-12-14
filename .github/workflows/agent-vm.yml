@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [desktop, packages, session]
+        suite: [desktop, packages, session, stress]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     defaults:
@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ matrix.suite == 'stress' && '0' || '1' }}
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Evaluate locked flake
         run: nix flake check --no-build --no-write-lock-file
@@ -54,14 +55,6 @@ jobs:
             cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
           ' | tee "$RUNNER_TEMP/viewer.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 1
-      - name: Run branch stress smoke test
-        if: matrix.suite == 'desktop'
-        run: |
-          for stress_ref in main HEAD; do
-            nix develop --no-write-lock-file -c just stress "$stress_ref" --runs 1 -- \
-              --windows 1 --firefox 0 --files 0 --terminals 0 --rounds 0 \
-              --size 320x240 --scale 1
-          done
       - name: Verify repository tooling and policies
         if: matrix.suite == 'packages'
         run: |
@@ -83,8 +76,8 @@ jobs:
         run: |
           nix build --no-link --no-write-lock-file --print-build-logs \
             .#checks.x86_64-linux.{config,files-archiver,greeter-module}
-      - name: Run full NixOS session with KVM
-        if: matrix.suite == 'session'
+      - name: Enable KVM for full VM coverage
+        if: matrix.suite == 'session' || matrix.suite == 'stress'
         run: |
           test -c /dev/kvm
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
@@ -94,6 +87,53 @@ jobs:
             fi
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
+      - name: Prepare offline branch stress inputs
+        if: matrix.suite == 'stress'
+        run: |
+          seed="$RUNNER_TEMP/stress-seed"
+          export CARGO_HOME="$RUNNER_TEMP/stress-cargo"
+          mkdir -p "$seed/cargo"
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse --is-shallow-repository)" = false
+          git rev-parse refs/remotes/origin/main > "$seed/main"
+          git rev-parse HEAD > "$seed/head"
+          # A bundle contains tracked revisions, never local targets or captures.
+          git bundle create "$seed/repository.bundle" HEAD refs/remotes/origin/main
+          for selected in main head; do
+            source="$RUNNER_TEMP/stress-source-$selected"
+            git worktree add --detach "$source" "$(cat "$seed/$selected")"
+            nix flake archive --json --no-write-lock-file "$source" |
+              jq -r '.. | objects | .path? // empty' >> "$seed/store-paths"
+            (cd "$source" && nix develop --no-write-lock-file \
+              --profile "$RUNNER_TEMP/stress-shell-$selected" -c cargo fetch --locked)
+            readlink -f "$RUNNER_TEMP/stress-shell-$selected" >> "$seed/store-paths"
+            nix eval --raw --no-write-lock-file "$source#devShells.x86_64-linux.default.drvPath" \
+              >> "$seed/store-paths"
+            printf '\n' >> "$seed/store-paths"
+            git worktree remove --force "$source"
+          done
+          cp -a "$CARGO_HOME/registry" "$seed/cargo/"
+          if [[ -d "$CARGO_HOME/git" ]]; then cp -a "$CARGO_HOME/git" "$seed/cargo/"; fi
+          # Bound build memory; benchmark CPU allocation and release settings are unchanged.
+          printf '[net]\noffline = true\n[build]\njobs = 2\n' > "$seed/cargo/config.toml"
+          printf 'STILRA_STRESS_SEED=%s\n' "$(nix-store --add "$seed")" >> "$GITHUB_ENV"
+      - name: Run branch stress in a four-core KVM VM
+        if: matrix.suite == 'stress'
+        run: |
+          driver=$(nix build --impure --no-link --print-out-paths --no-write-lock-file --print-build-logs \
+            --expr 'let
+              flake = builtins.getFlake (builtins.getEnv "GITHUB_WORKSPACE");
+              pkgs = import flake.inputs.nixpkgs { system = "x86_64-linux"; };
+            in (import ./nix/tests/stress.nix {
+              inherit pkgs;
+              seed = builtins.storePath (builtins.getEnv "STILRA_STRESS_SEED");
+            }).driver')
+          XDG_RUNTIME_DIR=$(mktemp -d)
+          export XDG_RUNTIME_DIR
+          "$driver/bin/nixos-test-driver" -o "$XDG_RUNTIME_DIR" 2>&1 | tee "$RUNNER_TEMP/stress.log"
+      - name: Run full NixOS session with KVM
+        if: matrix.suite == 'session'
+        run: |
           driver=$(nix build --no-link --print-out-paths --no-write-lock-file --print-build-logs \
             .#checks.x86_64-linux.session.driver)
           XDG_RUNTIME_DIR=$(mktemp -d)
