@@ -6,6 +6,8 @@ Record internal changes here when no behavior, API or configuration guide needs 
 
 Canonicalized cache identity. Regression tests and real Cargo builds verify alias reuse while preserving worktree isolation.
 
+Seeding preserves retry eligibility under Cargo contention and records completed revisions. Real-Cargo fixtures verify artifact reuse and changed-input rebuilding.
+
 ## 2026-12-14 — WM stress optimization
 
 Specialized opaque blits without changing sampled pixels; bounded oversized effect/staging reuse. Hidden textures with complete CPU sources can be discarded, destroyed imports respect remaining readers, and completed submissions release frame references. Abandoned queued SHM jobs release ownership before recycling destinations; running jobs remain protected. Guarded SHM copies recover through fresh views after faults.
@@ -29,7 +31,3 @@ Added [phase memory evidence](memory-profiling.md), preserving report fields. Te
 ## 2026-12-14 — WM resource use
 
 Optimized SHM hashing, covered damage, Gaussian setup and snapshot allocation, preserving fingerprints, pixels and ordering. Tests reproduce 11 baseline sandbox failures. Hardware gains remain unverified.
-
-## 2026-12-14 — AI instruction location
-
-Centralized policies and launcher guidance; updated context routes, links, formatter output and policy tests. CI records verification.
