@@ -6,8 +6,28 @@ mod constraints;
 mod inhibit;
 mod relative;
 
+#[cfg(test)]
+mod geometry_tests;
+#[cfg(test)]
+mod tests;
+
 use crate::handlers::*;
 use crate::state::Surface;
+use wm_core::layout::Rect;
+
+/// A confinement has no usable position when its content rectangle is empty.
+fn confined_position(rect: Rect, (x, y): (f64, f64)) -> Option<(f64, f64)> {
+    if rect.is_empty() {
+        return None;
+    }
+
+    let left = f64::from(rect.x);
+    let top = f64::from(rect.y);
+    let right = left + f64::from(rect.w) - 1.0;
+    let bottom = top + f64::from(rect.h) - 1.0;
+
+    Some((x.clamp(left, right), y.clamp(top, bottom)))
+}
 
 /// Inhibitors, pointer constraints and relative pointers of all clients.
 #[derive(Default)]
@@ -50,9 +70,10 @@ pub fn register(display: &DisplayHandle) {
 }
 
 impl State {
-    /// Keyboard focus changed: activate the inhibitor of the newly focused surface.
+    /// Keyboard focus changed: synchronize inhibitors and pointer constraints.
     pub(crate) fn input_lock_focus(&mut self) {
         self.input_lock.focus(self.focused.as_ref());
+        self.input_lock_geometry();
     }
 
     /// The focused surface asked for every key, compositor shortcuts included,
@@ -71,6 +92,28 @@ impl State {
             self.focused.as_ref(),
         )
         .cloned()
+    }
+
+    /// Geometry and focus have settled, or a new constraint was requested.
+    pub(crate) fn input_lock_geometry(&mut self) {
+        let target = self.constraint_target();
+        let _ = self.sync_constraint_geometry(target.as_ref());
+    }
+
+    /// Keep relative-pointer routing independent of the content needed by a constraint.
+    fn sync_constraint_geometry(&mut self, target: Option<&wl_surface::WlSurface>) -> Option<Rect> {
+        if self.input_lock.constraints.is_empty() {
+            return None;
+        }
+
+        let content = target
+            .and_then(|surface| self.surfaces.iter().find(|s| &s.obj == surface))
+            .filter(|surface| surface.mapped && surface.rect.is_some())
+            .map(Surface::content)
+            .filter(|rect| !rect.is_empty());
+        self.input_lock
+            .sync_constraints(target.filter(|_| content.is_some()));
+        content
     }
 
     /// The pointer left its surface: deactivate that surface's lock or confinement.
@@ -94,7 +137,7 @@ impl State {
         let over = self.constraint_target();
         self.input_lock
             .relative_motion(over.as_ref(), time, delta, unaccelerated);
-        self.input_lock.sync_constraints(over.as_ref());
+        let content = self.sync_constraint_geometry(over.as_ref());
 
         let Some(kind) = self.input_lock.active_constraint() else {
             return Motion::To(x, y);
@@ -114,18 +157,10 @@ impl State {
                 Motion::Held
             }
             constraints::Kind::Confined => {
-                let content = over
-                    .as_ref()
-                    .and_then(|surface| self.surfaces.iter().find(|s| &s.obj == surface))
-                    .map(Surface::content);
-
-                match content {
-                    Some(rect) if rect.w > 0 && rect.h > 0 => Motion::To(
-                        x.clamp(f64::from(rect.x), f64::from(rect.x + rect.w - 1)),
-                        y.clamp(f64::from(rect.y), f64::from(rect.y + rect.h - 1)),
-                    ),
-                    _ => Motion::To(x, y),
-                }
+                let (x, y) = content
+                    .and_then(|rect| confined_position(rect, (x, y)))
+                    .unwrap_or((x, y));
+                Motion::To(x, y)
             }
         }
     }

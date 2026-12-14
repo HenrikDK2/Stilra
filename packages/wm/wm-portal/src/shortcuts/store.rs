@@ -33,6 +33,11 @@ pub struct Store {
 }
 
 impl Store {
+    #[cfg(test)]
+    pub(super) fn in_memory() -> Self {
+        Self::empty(None, false)
+    }
+
     pub fn load() -> Self {
         let path = state_file("share-shortcuts");
 

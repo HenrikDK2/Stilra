@@ -47,3 +47,6 @@ Apps must register actions before you can bind them. The permission dialog
 approves background access and assigns keys or mouse buttons; desktop shortcuts
 and bare primary mouse buttons are reserved. Use [CLI commands](cli.md#desktop-commands)
 to list apps and edit or remove bindings.
+
+Revoking a shortcut also cancels background grants awaiting the compositor.
+Delayed replies cannot restore the revoked binding or overwrite a later approval.

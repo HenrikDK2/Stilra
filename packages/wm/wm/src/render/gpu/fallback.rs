@@ -1,10 +1,23 @@
 //! Lavapipe stands in for a lost GPU: the renderer is rebuilt on it at once, so Vulkan
-//! composes every frame while the GPU backs off, and the retry hands over to the GPU
-//! again without asking clients to repaint.
+//! composes every frame while the GPU backs off, and the retry hands over to the GPU.
+//! Surface pixels are read back on a healthy device or restored after a failure.
 use super::{Renderer, callbacks, lost::Recovery, options};
 use crate::{state::State, trace::Event};
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
+
+#[cfg(test)]
+#[path = "fallback/tests.rs"]
+mod tests;
+
+/// Keep the old renderer alive through DMA restoration and lost-pixel recovery.
+fn prepare_pixels(state: &mut State, completed: bool, prepare: impl FnOnce(&mut State, bool)) {
+    prepare(state, completed);
+
+    if !completed {
+        state.forget_lazy_pixels();
+    }
+}
 
 impl State {
     /// Rebuilds the renderer on lavapipe after a loss (a fresh lavapipe device when the
@@ -40,8 +53,8 @@ impl State {
         }
     }
 
-    /// Retires the healthy renderer (the lavapipe fallback) for `next`: surfaces take
-    /// their pixels back from it first, so `next` uploads them and no client repaints.
+    /// Retires the renderer for `next` after recovering surface pixels. A failed
+    /// completion restores lost textures from their source or requests a repaint.
     pub(super) fn gpu_replace(&mut self, next: Renderer, poll: &Poll) {
         if let Some(mut old) = self.render.gpu.take() {
             let completed = old.core.canvas.completed().is_ok();
@@ -55,8 +68,13 @@ impl State {
                 }
             }
 
-            old.materialize_all(self);
-            old.imports.restore_pixels(self, false);
+            prepare_pixels(self, completed, |state, can_readback| {
+                if can_readback {
+                    old.materialize_all(state);
+                }
+
+                old.imports.restore_pixels(state, false);
+            });
             drop(old);
             self.drop_gpu_targets();
         }

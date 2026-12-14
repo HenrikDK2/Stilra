@@ -5,6 +5,7 @@
 //! Only the final, confirmed scope can produce signals.
 mod answer;
 mod owner;
+mod retire;
 use super::{
     Bound, Env, GlobalShortcuts, bound_response,
     request::{Request, parse_requests},
@@ -27,6 +28,10 @@ enum Verdict {
     /// Bound, or no trigger to bind.
     Bound,
     Rejected,
+    /// Old bind and clearing-bind verdicts still owned by this request.
+    Retiring(u8),
+    /// Revoked; completion must not change a newer stored approval.
+    Retired,
 }
 
 /// Whether the dialog applies to a call and what the user said.
@@ -36,6 +41,8 @@ enum Approval {
     NotNeeded,
     Needed,
     Given,
+    /// A revoke invalidated an approved call's reopened refusal dialog.
+    Reopened,
     Focused,
 }
 
@@ -107,7 +114,7 @@ impl Item {
         };
 
         match approval {
-            Approval::Needed if wm.focused_shortcuts_supported() => {
+            Approval::Needed | Approval::Reopened if wm.focused_shortcuts_supported() => {
                 wm.check_shortcut(session, &self.id, &trigger.combo)
             }
             Approval::Focused => wm.bind_focused_shortcut(session, &self.id, &trigger.combo),
@@ -215,7 +222,7 @@ impl GlobalShortcuts {
                 && pending
                     .items
                     .iter()
-                    .any(|item| item.id == id && item.verdict == Verdict::Waiting)
+                    .any(|item| item.id == id && item.verdict.waiting())
         }) else {
             return Ok(());
         };
@@ -223,12 +230,8 @@ impl GlobalShortcuts {
         let pending = &mut self.pending[index];
 
         for item in &mut pending.items {
-            if item.id == id && item.verdict == Verdict::Waiting {
-                item.verdict = if bound {
-                    Verdict::Bound
-                } else {
-                    Verdict::Rejected
-                };
+            if item.id == id {
+                item.verdict.answer(bound);
             }
         }
 
@@ -239,12 +242,9 @@ impl GlobalShortcuts {
 
     /// Every verdict is in: opens the dialog, reopens it for refused edits,
     /// or answers the call.
-    fn advance(&mut self, mut pending: Pending, env: &mut Env) -> io::Result<()> {
+    pub(super) fn advance(&mut self, mut pending: Pending, env: &mut Env) -> io::Result<()> {
         if pending.focus_available.is_none()
-            || pending
-                .items
-                .iter()
-                .any(|item| item.verdict == Verdict::Waiting)
+            || pending.items.iter().any(|item| item.verdict.waiting())
         {
             self.pending.push(pending);
             return Ok(());
@@ -261,7 +261,7 @@ impl GlobalShortcuts {
 
         let asks = match pending.approval {
             Approval::NotNeeded => false,
-            Approval::Needed => true,
+            Approval::Needed | Approval::Reopened => true,
             Approval::Given | Approval::Focused => refused_edit,
         };
 

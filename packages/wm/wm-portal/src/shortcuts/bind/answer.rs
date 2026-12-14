@@ -94,16 +94,22 @@ impl GlobalShortcuts {
 
     /// Approved: bound shortcuts join the session and, when asked, the store.
     pub(super) fn finish(&mut self, pending: Pending, env: &mut Env) -> io::Result<()> {
-        let Some(session) = self.sessions.get_mut(&pending.session) else {
-            return Ok(());
-        };
+        match self.complete(pending) {
+            Some(reply) => env.bus.send(reply),
+            None => Ok(()),
+        }
+    }
+
+    /// Apply a completed call before sending its response on the bus.
+    pub(super) fn complete(&mut self, pending: Pending) -> Option<stilra_dbus::Message> {
+        let session = self.sessions.get_mut(&pending.session)?;
 
         for item in pending.items {
-            if item.verdict != Verdict::Bound {
+            if !matches!(item.verdict, Verdict::Bound | Verdict::Retired) {
                 continue;
             }
 
-            if pending.approval == Approval::Given {
+            if item.verdict == Verdict::Bound && pending.approval == Approval::Given {
                 if pending.remember && !item.trigger.is_empty() {
                     self.store
                         .remember(&session.app_id, &item.id, &item.trigger);
@@ -121,6 +127,6 @@ impl GlobalShortcuts {
             });
         }
 
-        env.bus.send(bound_response(&pending.call, session))
+        Some(bound_response(&pending.call, session))
     }
 }
