@@ -1,7 +1,10 @@
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::{Arc, atomic::{AtomicBool, Ordering}},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -14,17 +17,35 @@ fn canonical_addresses_preserve_share_paths_and_ipv6_scope() {
         assert_eq!(Location::parse(alias).unwrap().uri(), "smb:///");
     }
     let location = Location::parse("SMB://NAS.local:445/Shared%20Files/Årsrapport").unwrap();
-    assert_eq!(location.uri(), "smb://nas.local/Shared%20Files/%C3%85rsrapport");
+    assert_eq!(
+        location.uri(),
+        "smb://nas.local/Shared%20Files/%C3%85rsrapport"
+    );
     assert_eq!(location.relative_path(), Path::new("Årsrapport"));
-    assert_eq!(location.mount_fields(), vec![
-        ("type", "smb-share".into()), ("server", "nas.local".into()),
-        ("share", "shared files".into()),
-    ]);
-    assert_eq!(location.parent().unwrap().parent().unwrap().uri(), "smb://nas.local/");
-    for input in ["smb://[fe80::1%eth0]:1445/docs", "smb://[fe80::1%25eth0]:1445/docs"] {
+    assert_eq!(
+        location.mount_fields(),
+        vec![
+            ("type", "smb-share".into()),
+            ("server", "nas.local".into()),
+            ("share", "shared files".into()),
+        ]
+    );
+    assert_eq!(
+        location.parent().unwrap().parent().unwrap().uri(),
+        "smb://nas.local/"
+    );
+    for input in [
+        "smb://[fe80::1%eth0]:1445/docs",
+        "smb://[fe80::1%25eth0]:1445/docs",
+        "smb://%5Bfe80%3A%3A1%25eth0%5D:1445/docs",
+    ] {
         let location = Location::parse(input).unwrap();
         assert_eq!(location.uri(), "smb://[fe80::1%eth0]:1445/docs");
-        assert!(location.mount_fields().contains(&("server", "[fe80::1%eth0]".into())));
+        assert!(
+            location
+                .mount_fields()
+                .contains(&("server", "[fe80::1%eth0]".into()))
+        );
         assert!(location.mount_fields().contains(&("port", "1445".into())));
     }
 }
@@ -32,15 +53,52 @@ fn canonical_addresses_preserve_share_paths_and_ipv6_scope() {
 #[test]
 fn addresses_reject_credentials_traversal_and_ambiguous_authorities() {
     for value in [
-        "smb://user:password@nas/share", "smb://user%40nas/share",
-        "smb://nas/share/%2e%2e", "smb://nas/share/a%2fb", "smb://nas/share/a%5cb",
-        "smb://nas/share/%00", "smb://nas/share?password=x", "smb://nas/share#fragment",
-        "smb:/server", "smb:///share", "smb://nas:0/share", "smb://nas:70000/share",
-        "smb://[fe80::1%25eth0%2fother]/share", "file:///tmp", "dns-sd://local/child",
+        "smb://user:password@nas/share",
+        "smb://user%40nas/share",
+        "smb://nas/share/%2e%2e",
+        "smb://nas/share/a%2fb",
+        "smb://nas/share/a%5cb",
+        "smb://nas/share/%00",
+        "smb://nas/share?password=x",
+        "smb://nas/share#fragment",
+        "smb:/server",
+        "smb:///share",
+        "smb://nas:0/share",
+        "smb://nas:70000/share",
+        "smb://[fe80::1%25eth0%2fother]/share",
+        "file:///tmp",
+        "dns-sd://local/child",
+        "smb://%5Bfe80%3A%3A1%25eth0%00%5D/share",
+        "smb://%5Bfe80%3A%3A1%5D%40nas/share",
+        "smb://%5Bfe80%3A%3A1%5D%2fother/share",
     ] {
         let error = Location::parse(value).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
         assert!(!error.to_string().contains(value));
+    }
+}
+
+#[test]
+fn share_targets_preserve_only_an_omitted_same_server_port() {
+    let current = Location::parse("smb://[fe80::1%eth0]:1445/").unwrap();
+    let output = concat!(
+        "share\t0\t(mountable)\tstandard::target-uri=smb://%5Bfe80%3A%3A1%25eth0%5D/inherited\n",
+        "share\t0\t(mountable)\tstandard::target-uri=smb://[fe80::1%eth0]:445/default\n",
+        "share\t0\t(mountable)\tstandard::target-uri=smb://[fe80::1%eth0]:2445/explicit\n",
+        "share\t0\t(mountable)\tstandard::target-uri=smb://other/shared\n",
+        "server\t0\t(shortcut)\tstandard::target-uri=smb://[fe80::1%eth0]/\n",
+    );
+    let entries = listing::parse(&current, output.as_bytes()).unwrap();
+    let uris: Vec<_> = entries.iter().map(|entry| entry.location.uri()).collect();
+    assert_eq!(uris.len(), 5);
+    for expected in [
+        "smb://[fe80::1%eth0]:1445/inherited",
+        "smb://[fe80::1%eth0]/default",
+        "smb://[fe80::1%eth0]:2445/explicit",
+        "smb://other/shared",
+        "smb://[fe80::1%eth0]/",
+    ] {
+        assert!(uris.contains(&expected), "missing {expected}");
     }
 }
 
@@ -58,13 +116,28 @@ fn gio_targets_include_wsdd_dns_sd_and_actual_share_names() {
     );
     let entries = listing::parse(&Location::root(), output.as_bytes()).unwrap();
     assert_eq!(entries.len(), 5);
-    assert!(entries.iter().any(|entry| entry.name == "Shared Files" && entry.location.is_share()));
-    assert!(entries.iter().any(|entry| entry.location.uri() == "dns-sd://local/"));
-    assert!(entries.iter().any(|entry| entry.location.uri() == "wsdd:///"));
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry.name == "Shared Files" && entry.location.is_share())
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry.location.uri() == "dns-sd://local/")
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry.location.uri() == "wsdd:///")
+    );
 }
 
 fn request(uri: &str) -> Request {
-    Request { location: Location::parse(uri).unwrap(), stop: Arc::new(AtomicBool::new(false)) }
+    Request {
+        location: Location::parse(uri).unwrap(),
+        stop: Arc::new(AtomicBool::new(false)),
+    }
 }
 
 fn fixture() -> PathBuf {

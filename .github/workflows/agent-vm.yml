@@ -85,6 +85,11 @@ jobs:
             cargo flow-test --locked -p files --test journey_network network_dialog -- --exact
           ' | tee "$RUNNER_TEMP/files-network.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/files-network.log")" = 1
+      - name: Lint Files without dependency diagnostics
+        if: ${{ !cancelled() && matrix.suite == 'desktop' && startsWith(github.ref_name, 'agent-vm-files-') }}
+        run: |
+          nix develop --no-write-lock-file -c cargo clippy --locked --profile flow \
+            -p files -p files-ops --all-targets -- --no-deps -D warnings
       - name: Verify live and retired Vulkan memory accounting
         if: matrix.suite == 'desktop'
         run: |
@@ -298,4 +303,4 @@ jobs:
           name: files-network-ui
           if-no-files-found: warn
           include-hidden-files: true
-          path: .target/journey-shots/network_dialog/*.png
+          path: .target/**/journey-shots/network_dialog/*.png

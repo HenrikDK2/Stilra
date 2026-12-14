@@ -1,10 +1,4 @@
-use std::{
-    io,
-    path::Path,
-    process::Command,
-    sync::atomic::Ordering,
-    time::Duration,
-};
+use std::{io, path::Path, process::Command, sync::atomic::Ordering, time::Duration};
 
 use super::{Entry, Location, Request};
 
@@ -19,7 +13,12 @@ pub fn list(request: &Request) -> io::Result<Vec<Entry>> {
 pub(super) fn list_with(gio: &Path, request: &Request) -> io::Result<Vec<Entry>> {
     let mut command = Command::new(gio);
     command
-        .args(["list", "--print-uris", "--attributes=standard::target-uri", "--"])
+        .args([
+            "list",
+            "--print-uris",
+            "--attributes=standard::target-uri",
+            "--",
+        ])
         .arg(request.location.uri())
         .env("LC_ALL", "C");
     let (status, bytes) = stilra_sys::process_output::run_timeout(
@@ -68,16 +67,23 @@ pub(super) fn parse(current: &Location, bytes: &[u8]) -> io::Result<Vec<Entry>> 
         let Some(target) = attributes.strip_prefix("standard::target-uri=") else {
             continue;
         };
-        let Ok(location) = Location::parse(target) else {
+        let Ok(location) = current.browse_target(target) else {
             continue;
         };
-        if location == *current || entries.iter().any(|entry: &Entry| entry.location == location) {
+        if location == *current
+            || entries
+                .iter()
+                .any(|entry: &Entry| entry.location == location)
+        {
             continue;
         }
         if entries.len() == MAX_ENTRIES {
             return Err(io::Error::other("The network returned too many entries"));
         }
-        entries.push(Entry { name: location.label(), location });
+        entries.push(Entry {
+            name: location.label(),
+            location,
+        });
     }
     entries.sort_by_cached_key(|entry| entry.name.to_lowercase());
     Ok(entries)

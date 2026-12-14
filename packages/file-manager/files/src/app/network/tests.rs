@@ -41,7 +41,10 @@ fn old_discovery_cannot_replace_the_new_server_or_reopen_a_closed_dialog() {
     assert!(!network.listed(42, &old, vec![entry("smb://old-server/share")]));
     assert!(network.listed(42, &current, vec![entry("smb://current-server/share")]));
     let dialog = network.dialog.as_ref().unwrap();
-    assert_eq!(dialog.entries[0].location.uri(), "smb://current-server/share");
+    assert_eq!(
+        dialog.entries[0].location.uri(),
+        "smb://current-server/share"
+    );
     assert_eq!(dialog.selected, Some(0));
 
     network.dialog = None;
@@ -64,7 +67,9 @@ fn untouched_address_opens_the_selection_and_an_edited_address_opens_that_target
     assert!(dialog.enabled(Focus::Address));
     assert!(dialog.enabled(Focus::Open));
     dialog.address.select_all();
-    dialog.address.replace("smb://user:password@other-server/share");
+    dialog
+        .address
+        .replace("smb://user:password@other-server/share");
     assert!(!dialog.enabled(Focus::Open));
 }
 
@@ -103,7 +108,12 @@ fn password_never_enters_the_ordinary_clipboard_edit_route() {
 
     assert!(network.text_edit().is_none());
     assert_eq!(network.credential().unwrap().value(), "x");
-    network.dialog.as_mut().unwrap().focus.goto(Focus::Username as usize, 0);
+    network
+        .dialog
+        .as_mut()
+        .unwrap()
+        .focus
+        .goto(Focus::Username as usize, 0);
     assert_eq!(network.text_edit().unwrap().value(), "default-user");
     assert!(network.credential().is_none());
 }

@@ -27,6 +27,10 @@ impl Location {
     }
 
     pub fn parse(value: &str) -> io::Result<Self> {
+        Self::parsed(value).map(|(location, _)| location)
+    }
+
+    fn parsed(value: &str) -> io::Result<(Self, bool)> {
         let value = value.trim();
         if value.len() > 8192 || value.chars().any(char::is_control) {
             return Err(uri::invalid());
@@ -44,7 +48,7 @@ impl Location {
         }
         let rest = rest.strip_prefix("//").unwrap_or(rest);
         let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
-        let (host, port) = uri::authority(authority)?;
+        let (host, port, explicit_port) = uri::authority(authority)?;
         let parts = path
             .split('/')
             .filter(|part| !part.is_empty())
@@ -64,7 +68,26 @@ impl Location {
             }
             _ => {}
         }
-        Ok(Self::new(scheme, host, port, parts))
+        Ok((Self::new(scheme, host, port, parts), explicit_port))
+    }
+
+    pub(super) fn browse_target(&self, value: &str) -> io::Result<Self> {
+        let (target, explicit_port) = Self::parsed(value)?;
+        // GVfs's share target-uri omits the browse server's nondefault port.
+        if self.scheme == Scheme::Smb
+            && self.port.is_some()
+            && target.is_share()
+            && target.host == self.host
+            && !explicit_port
+        {
+            return Ok(Self::new(
+                target.scheme,
+                target.host,
+                self.port,
+                target.parts,
+            ));
+        }
+        Ok(target)
     }
 
     fn new(scheme: Scheme, host: String, port: Option<u16>, parts: Vec<String>) -> Self {
@@ -79,8 +102,20 @@ impl Location {
             uri.push_str(&format!(":{port}"));
         }
         uri.push('/');
-        uri.push_str(&parts.iter().map(|part| uri::encode(part)).collect::<Vec<_>>().join("/"));
-        Self { scheme, host, port, parts, uri }
+        uri.push_str(
+            &parts
+                .iter()
+                .map(|part| uri::encode(part))
+                .collect::<Vec<_>>()
+                .join("/"),
+        );
+        Self {
+            scheme,
+            host,
+            port,
+            parts,
+            uri,
+        }
     }
 
     pub fn uri(&self) -> &str {
@@ -128,7 +163,11 @@ impl Location {
         };
         let mut fields = vec![("type", kind.into())];
         if !self.host.is_empty() {
-            let key = if self.scheme == Scheme::DnsSd { "host" } else { "server" };
+            let key = if self.scheme == Scheme::DnsSd {
+                "host"
+            } else {
+                "server"
+            };
             fields.push((key, self.host.clone()));
         }
         if self.is_share() {

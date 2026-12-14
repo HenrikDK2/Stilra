@@ -6,11 +6,17 @@ use stilra_sys::time::monotonic_ns;
 use super::{BUS, DAEMON, Event, FUSE_NS, MountService, Phase, RETRY_NS, protocol};
 
 impl MountService {
-    pub(super) fn message(&mut self, bus: &mut Connection, message: &Message) -> io::Result<Option<Event>> {
+    pub(super) fn message(
+        &mut self,
+        bus: &mut Connection,
+        message: &Message,
+    ) -> io::Result<Option<Event>> {
         if let Some(event) = self.auth_message(bus, message)? {
             return Ok(Some(event));
         }
-        let Some(active) = &mut self.active else { return Ok(None) };
+        let Some(active) = &mut self.active else {
+            return Ok(None);
+        };
         if message.sender.as_deref() == Some(BUS)
             && message.kind == Kind::Signal
             && message.interface.as_deref() == Some(BUS)
@@ -24,7 +30,9 @@ impl MountService {
             return Ok(None);
         }
         let (serial, sender) = match active.phase {
-            Phase::FindOwner(serial) | Phase::Activate(serial) | Phase::Owner(serial) => (serial, BUS),
+            Phase::FindOwner(serial) | Phase::Activate(serial) | Phase::Owner(serial) => {
+                (serial, BUS)
+            }
             Phase::Mount(serial) | Phase::Resolve(serial) => {
                 (serial, active.owner.as_deref().unwrap_or(""))
             }
@@ -67,7 +75,10 @@ impl MountService {
     fn activated(&mut self, bus: &mut Connection) -> io::Result<Option<Event>> {
         // Activation metadata can be absent while the daemon already owns its
         // name. Resolve once after either activation result; never retry activation.
-        let serial = bus.send(Message::bus("GetNameOwner", vec![Value::String(DAEMON.into())]))?;
+        let serial = bus.send(Message::bus(
+            "GetNameOwner",
+            vec![Value::String(DAEMON.into())],
+        ))?;
         self.active.as_mut().unwrap().phase = Phase::Owner(serial);
         Ok(None)
     }
@@ -76,17 +87,28 @@ impl MountService {
         let [Value::String(owner)] = message.body.as_slice() else {
             return self.fail(bus, protocol::unavailable());
         };
-        let Some(own_name) = message.destination.as_deref().filter(|name| name.starts_with(':')) else {
+        let Some(own_name) = message
+            .destination
+            .as_deref()
+            .filter(|name| name.starts_with(':'))
+        else {
             return self.fail(bus, protocol::unavailable());
         };
         if message.kind != Kind::Return || !owner.starts_with(':') {
             return self.fail(bus, protocol::unavailable());
         }
         let active = self.active.as_mut().unwrap();
-        let serial = bus.send(protocol::tracker(owner, "MountLocation", vec![
-            protocol::spec(&active.location),
-            Value::Struct(vec![Value::String(own_name.into()), Value::Path(active.callback.clone())]),
-        ]))?;
+        let serial = bus.send(protocol::tracker(
+            owner,
+            "MountLocation",
+            vec![
+                protocol::spec(&active.location),
+                Value::Struct(vec![
+                    Value::String(own_name.into()),
+                    Value::Path(active.callback.clone()),
+                ]),
+            ],
+        ))?;
         active.owner = Some(owner.clone());
         active.phase = Phase::Mount(serial);
         Ok(None)
@@ -97,12 +119,18 @@ impl MountService {
         let result = if message.kind == Kind::Return {
             protocol::mounted(&message.body, &active.location)
         } else {
-            Err(io::Error::other("Could not connect to this network location"))
+            Err(io::Error::other(
+                "Could not connect to this network location",
+            ))
         };
         match result {
             Ok(path) => {
                 let active = self.active.take().unwrap();
-                Ok(Some(Event::Ready { request: active.request, location: active.location, path }))
+                Ok(Some(Event::Ready {
+                    request: active.request,
+                    location: active.location,
+                    path,
+                }))
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                 active.phase = Phase::Delay(monotonic_ns().saturating_add(RETRY_NS));

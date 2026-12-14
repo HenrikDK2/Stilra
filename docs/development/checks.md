@@ -27,6 +27,8 @@ The Network dialog journey checks rendering and cancellation with an unavailable
 session bus and preserves screenshots; it does not contact an SMB server.
 Branches beginning with `agent-vm-files-` also run scoped lint and preserve its
 log and formatting patch; a formatting change fails that check.
+An additional Files-only Clippy run reports package diagnostics when dependency
+lint fails; it does not replace the scoped lint gate.
 
 ## Documentation and agent checks
 

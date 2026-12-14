@@ -139,9 +139,10 @@ fn window_pixels_updates_privacy_lock_and_source_lifetime() {
         patterned(&previous, 1, 0);
 
         for seed in 2..5 {
+            // Painting settles at frozen time; advance before the new composition.
+            journey.frames(1);
             neighbour.paint(journey, seed + 9);
             painter.paint(journey, seed);
-            journey.frames(1);
             let frame = portal.capture(journey, stream);
             patterned(&frame, seed, 0);
             assert_eq!(frame.seq, previous.seq + 1);
@@ -232,8 +233,8 @@ fn idle_window_to_output_retarget_and_mixed_readers() {
         patterned(&output_frame, 1, 2);
         assert_eq!(output_frame.seq, window_frame.seq + 1);
         assert!(output_frame.pts >= window_frame.pts);
-        painter.paint(journey, 2);
         journey.frames(1);
+        painter.paint(journey, 2);
         let changed = portal.capture(journey, first);
         patterned(&changed, 2, 2);
         patterned(&portal.capture(journey, second), 2, 0);
