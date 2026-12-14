@@ -4,7 +4,7 @@ Record internal changes here when no behavior, API or configuration guide needs 
 
 ## 2026-12-14 — Realtime scheduling safety
 
-The shared D-Bus priority helper now defaults to normal scheduling; the compositor explicitly opts into realtime via its launch environment. The platform scheduler records rejected SIGXCPU demotions. An isolated privileged regression test exercises kernel-generated SIGXCPU without lowering the parent process's limits. Build and privileged test verification remain pending.
+Default to normal priority; record rejected SIGXCPU demotions. Kernel regression added; execution pending.
 
 ## 2026-12-14 — RAM profiling verification
 
