@@ -32,4 +32,6 @@ The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks pul
 
 Profiles: `flow` for tests, `bench-fast` for interactive development/benchmarks, `release` for shipping, `vmtest` for NixOS tests. VM tests do not validate shipping builds.
 
+Native cloud caches use canonical worktree paths. Symlink aliases reuse one cache; different worktrees stay isolated. Explicit `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` settings preserve private measurement outputs.
+
 See `just --list`, `just tool` and the [Justfile](../../.justfile). `just bench` runs compositor benchmarks; see [profiling](profiling.md).
