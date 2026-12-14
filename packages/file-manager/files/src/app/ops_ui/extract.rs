@@ -1,3 +1,4 @@
+mod availability;
 mod keys;
 mod paint;
 
@@ -35,7 +36,7 @@ pub(in crate::app) enum ArchiveIntent {
 
 #[derive(Default)]
 pub(super) struct ArchiveUi {
-    available: bool,
+    availability: availability::Availability,
     probe: Option<(u64, PathBuf, ArchiveIntent)>,
     edit: Option<DestinationEdit>,
 }
@@ -82,22 +83,19 @@ impl App {
     }
 
     pub(in crate::app) fn lookup_archiver(&mut self) {
-        self.ops.archive.available = false;
-
-        if let Some(program) = self.settings.archiver.first() {
+        let availability = &mut self.ops.archive.availability;
+        if let Some(program) = availability.lookup(&self.settings.archiver) {
             self.lanes
-                .load(0, None, Priority::Visible, Task::Archiver(program.clone()));
+                .load(0, None, Priority::Visible, Task::Archiver(program));
         }
     }
 
     pub(in crate::app) fn archiver_available(&self) -> bool {
-        self.ops.archive.available
+        self.ops.archive.availability.allows_action()
     }
 
     pub(in crate::app) fn archiver_reply(&mut self, command: String, found: bool) {
-        if self.settings.archiver.first() == Some(&command) {
-            self.ops.archive.available = found;
-
+        if self.ops.archive.availability.resolve(&command, found) {
             if found {
                 self.trace.archiver_ready();
             }
@@ -153,7 +151,7 @@ impl App {
                 self.begin_extract(path, ExtractAction::ChooseFolder(stamp));
             }
             (ArchiveIntent::Menu(at, serial), action) => {
-                let enabled = self.ops.archive.available;
+                let enabled = self.archiver_available();
 
                 let kind = if let FileAction::Extract(stamp) = action {
                     self.trace
@@ -176,7 +174,7 @@ impl App {
     }
 
     pub(in crate::app) fn begin_extract(&mut self, source: PathBuf, to: ExtractAction) {
-        if !self.ops.archive.available {
+        if !self.archiver_available() {
             self.report("Install libarchive (bsdtar)".into());
             return;
         }
