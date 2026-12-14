@@ -37,10 +37,9 @@ fn fake_gio() -> PathBuf {
 
 #[test]
 fn smb_mountspec_decodes_values_once_and_escapes_uri_components() {
-    let mount = smb::from_dirname(
-        "smb-share:server=nås%20box,share=R%26D%2C50%25%3D%20résumé%252C",
-    )
-    .unwrap();
+    let mount =
+        smb::from_dirname("smb-share:server=nås%20box,share=R%26D%2C50%25%3D%20résumé%252C")
+            .unwrap();
 
     assert_eq!(mount.name, "R&D,50%= résumé%2C on nås box");
     assert_eq!(
@@ -66,8 +65,7 @@ fn smb_mountspec_preserves_user_domain_ipv6_and_port_without_label_credentials()
 
 #[test]
 fn smb_mountspec_preserves_gvfs_ipv6_zone_syntax() {
-    let mount = smb::from_dirname("smb-share:server=%5Bfe80%3A%3A1%25eth0%5D,share=docs")
-        .unwrap();
+    let mount = smb::from_dirname("smb-share:server=%5Bfe80%3A%3A1%25eth0%5D,share=docs").unwrap();
 
     assert_eq!(mount.uri, "smb://[fe80::1%eth0]/docs/");
     assert_eq!(mount.name, "docs on [fe80::1%eth0]");
@@ -164,8 +162,16 @@ fn distinct_fuse_paths_remain_distinct_when_uris_match() {
     let devices = mounted_devices(&fixture.0.join("gvfs"));
 
     assert_eq!(devices.len(), 2);
-    assert!(devices.iter().any(|device| device.mount_point == Some(first.clone())));
-    assert!(devices.iter().any(|device| device.mount_point == Some(second.clone())));
+    assert!(
+        devices
+            .iter()
+            .any(|device| device.mount_point == Some(first.clone()))
+    );
+    assert!(
+        devices
+            .iter()
+            .any(|device| device.mount_point == Some(second.clone()))
+    );
 }
 
 #[test]
@@ -200,8 +206,8 @@ fn password_bearing_smb_uris_are_neither_stored_nor_executed() {
         "SMB://alice%3Asecret@nas/docs/",
     ] {
         let devices = parse_gio_mount_li(&format!("Mount(0): docs on nas -> {uri}\n"));
-        let error = perform_with(Path::new("/no-such-gio"), &GvfsAction::Mount(uri.into()))
-            .unwrap_err();
+        let error =
+            perform_with(Path::new("/no-such-gio"), &GvfsAction::Mount(uri.into())).unwrap_err();
 
         assert!(devices.is_empty());
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);

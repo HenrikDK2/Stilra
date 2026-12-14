@@ -36,12 +36,12 @@ pub(super) fn component(value: &str) -> io::Result<String> {
     Ok(value)
 }
 
-pub(super) fn authority(value: &str) -> io::Result<(String, Option<u16>)> {
+pub(super) fn authority(value: &str) -> io::Result<(String, Option<u16>, bool)> {
     if value.contains('@') {
         return Err(invalid());
     }
     if value.is_empty() {
-        return Ok((String::new(), None));
+        return Ok((String::new(), None, false));
     }
     let (host, port) = if let Some(rest) = value.strip_prefix('[') {
         let (address, tail) = rest.split_once(']').ok_or_else(invalid)?;
@@ -53,15 +53,11 @@ pub(super) fn authority(value: &str) -> io::Result<(String, Option<u16>)> {
         };
         (format!("[{address}]"), port)
     } else {
-        let (host, port) = value.split_once(':').map_or((value, None), |(h, p)| (h, Some(p)));
+        let (host, port) = value
+            .split_once(':')
+            .map_or((value, None), |(h, p)| (h, Some(p)));
         let host = decode(host)?;
-        if host.is_empty()
-            || host.len() > 255
-            || !host.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'))
-        {
-            return Err(invalid());
-        }
-        (host.to_lowercase(), port)
+        (hostname(&host)?, port)
     };
     let port = port
         .map(|value| value.parse::<u16>().map_err(|_| invalid()))
@@ -69,18 +65,50 @@ pub(super) fn authority(value: &str) -> io::Result<(String, Option<u16>)> {
     if port == Some(0) {
         return Err(invalid());
     }
-    Ok((host, port.filter(|port| *port != 445)))
+    Ok((host, port.filter(|port| *port != 445), port.is_some()))
+}
+
+fn hostname(value: &str) -> io::Result<String> {
+    // SMB browse target-uri escapes the entire server, including IPv6 brackets.
+    if let Some(address) = value
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+    {
+        return ipv6(address).map(|address| format!("[{address}]"));
+    }
+    if value.is_empty()
+        || value.len() > 255
+        || !value
+            .chars()
+            .all(|character| character.is_alphanumeric() || matches!(character, '.' | '-' | '_'))
+    {
+        return Err(invalid());
+    }
+    Ok(value.to_lowercase())
 }
 
 fn ipv6(value: &str) -> io::Result<String> {
-    let (address, zone) = value.split_once('%').map_or((value, None), |(address, zone)| {
-        (address, Some(zone.strip_prefix("25").filter(|zone| !zone.is_empty()).unwrap_or(zone)))
-    });
+    let (address, zone) = value
+        .split_once('%')
+        .map_or((value, None), |(address, zone)| {
+            (
+                address,
+                Some(
+                    zone.strip_prefix("25")
+                        .filter(|zone| !zone.is_empty())
+                        .unwrap_or(zone),
+                ),
+            )
+        });
     let address: Ipv6Addr = address.parse().map_err(|_| invalid())?;
-    let Some(zone) = zone else { return Ok(address.to_string()) };
+    let Some(zone) = zone else {
+        return Ok(address.to_string());
+    };
     if zone.is_empty()
         || zone.len() > 64
-        || !zone.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+        || !zone
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
     {
         return Err(invalid());
     }

@@ -39,7 +39,8 @@ impl App {
         let hit = if field.is_some() {
             PointerHit::Text
         } else {
-            event.position()
+            event
+                .position()
                 .and_then(|(x, y)| dialog.target(&geometry, x as i32, y as i32))
                 .map_or(PointerHit::None, PointerHit::Action)
         };

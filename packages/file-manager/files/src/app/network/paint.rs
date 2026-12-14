@@ -39,7 +39,11 @@ impl Network {
         }
 
         let primary = if dialog.authentication.is_some() {
-            if dialog.error.is_some() { "Retry" } else { "Connect" }
+            if dialog.error.is_some() {
+                "Retry"
+            } else {
+                "Connect"
+            }
         } else {
             "Open"
         };
@@ -76,7 +80,11 @@ fn paint_browser(brush: &mut Brush, geometry: &Geometry, dialog: &Dialog) {
         };
         let row = geometry.row(dialog.scroll.row_top(index));
         let selected = dialog.selected == Some(index);
-        let icon = if entry.location.is_share() { IconKind::Folder } else { IconKind::Ethernet };
+        let icon = if entry.location.is_share() {
+            IconKind::Folder
+        } else {
+            IconKind::Ethernet
+        };
 
         Row::new(row, &entry.name)
             .detail(entry.location.uri())
@@ -156,7 +164,11 @@ fn paint_button(brush: &mut Brush, area: Rect, label: &str, target: Target, dial
         .focus_gap(0)
         .focus_amount(dialog.focus.amount(focus as usize, dialog.sample))
         .pointer_tint(dialog.pointer.amount(target, dialog.sample));
-    let button = if target == Target::Open { button.primary() } else { button };
+    let button = if target == Target::Open {
+        button.primary()
+    } else {
+        button
+    };
     button.paint(
         brush,
         State {

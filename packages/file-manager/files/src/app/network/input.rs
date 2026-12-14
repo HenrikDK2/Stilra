@@ -44,7 +44,8 @@ impl App {
             0x20 if matches!(
                 focus,
                 Focus::Back | Focus::Refresh | Focus::Guest | Focus::Cancel | Focus::Open
-            ) => {
+            ) =>
+            {
                 self.network_activate_focus();
             }
             symbol if focus == Focus::Entries => {
@@ -124,7 +125,9 @@ impl App {
 impl Dialog {
     fn step(&mut self, delta: isize, now: u64) {
         if self.enabled(Focus::Entries) {
-            let index = self.selected.unwrap_or(0)
+            let index = self
+                .selected
+                .unwrap_or(0)
                 .saturating_add_signed(delta)
                 .min(self.entries.len().saturating_sub(1));
             self.selected = Some(index);

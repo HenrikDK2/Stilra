@@ -150,8 +150,7 @@ impl Network {
 
         moved
             || scrolling
-            || animate
-                && (dialog.focus.moving(now) || dialog.pointer.moving(now, |_| true))
+            || animate && (dialog.focus.moving(now) || dialog.pointer.moving(now, |_| true))
     }
 }
 

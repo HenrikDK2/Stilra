@@ -29,7 +29,11 @@ pub(super) struct Prompt {
 
 impl Prompt {
     pub(super) fn new(flags: u32, default_user: String, default_domain: String) -> Self {
-        Self { flags, default_user, default_domain }
+        Self {
+            flags,
+            default_user,
+            default_domain,
+        }
     }
 
     pub(super) fn username(&self) -> bool {
@@ -50,13 +54,22 @@ impl Prompt {
 }
 
 pub(super) enum Answer {
-    Credentials { username: String, domain: String, password: SecretInput },
+    Credentials {
+        username: String,
+        domain: String,
+        password: SecretInput,
+    },
     Anonymous,
 }
 
 impl Drop for Answer {
     fn drop(&mut self) {
-        if let Self::Credentials { username, domain, password } = self {
+        if let Self::Credentials {
+            username,
+            domain,
+            password,
+        } = self
+        {
             for value in [username, domain] {
                 stilra_sys::secret::erase(&mut std::mem::take(value).into_bytes());
             }
@@ -66,9 +79,20 @@ impl Drop for Answer {
 }
 
 pub(super) enum Event {
-    Authenticate { request: u64, challenge: u64, prompt: Prompt },
-    Ready { request: u64, location: Location, path: Option<PathBuf> },
-    Failed { request: u64, error: io::Error },
+    Authenticate {
+        request: u64,
+        challenge: u64,
+        prompt: Prompt,
+    },
+    Ready {
+        request: u64,
+        location: Location,
+        path: Option<PathBuf>,
+    },
+    Failed {
+        request: u64,
+        error: io::Error,
+    },
 }
 
 enum Phase {
@@ -114,10 +138,18 @@ impl Service for MountService {
         bus.add_match(&format!(
             "type='signal',sender='{BUS}',interface='{BUS}',member='NameOwnerChanged',arg0='{DAEMON}'"
         ))?;
-        Ok(Self { active: None, retired: VecDeque::new(), challenge: 0 })
+        Ok(Self {
+            active: None,
+            retired: VecDeque::new(),
+            challenge: 0,
+        })
     }
 
-    fn on_message(&mut self, bus: &mut Connection, message: &mut Message) -> io::Result<Option<Event>> {
+    fn on_message(
+        &mut self,
+        bus: &mut Connection,
+        message: &mut Message,
+    ) -> io::Result<Option<Event>> {
         self.message(bus, message)
     }
 }
@@ -151,7 +183,11 @@ impl MountService {
     }
 
     pub(super) fn cancel(&mut self, bus: &mut Connection, request: u64) -> io::Result<()> {
-        if self.active.as_ref().is_some_and(|active| active.request == request) {
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|active| active.request == request)
+        {
             let active = self.active.take().unwrap();
             self.retire(bus, active)?;
         }
@@ -179,12 +215,17 @@ impl MountService {
     }
 
     pub(super) fn expire(&mut self, bus: &mut Connection, now: u64) -> io::Result<Option<Event>> {
-        let Some(active) = &mut self.active else { return Ok(None) };
+        let Some(active) = &mut self.active else {
+            return Ok(None);
+        };
         if now >= active.deadline {
-            return self.fail(bus, io::Error::new(
-                io::ErrorKind::TimedOut,
-                "The network did not respond in time",
-            ));
+            return self.fail(
+                bus,
+                io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "The network did not respond in time",
+                ),
+            );
         }
         if matches!(active.phase, Phase::Delay(due) if now >= due) {
             let owner = active.owner.as_deref().ok_or_else(protocol::unavailable)?;
@@ -199,7 +240,9 @@ impl MountService {
     }
 
     fn fail(&mut self, bus: &mut Connection, error: io::Error) -> io::Result<Option<Event>> {
-        let Some(active) = self.active.take() else { return Ok(None) };
+        let Some(active) = self.active.take() else {
+            return Ok(None);
+        };
         let request = active.request;
         self.retire(bus, active)?;
         Ok(Some(Event::Failed { request, error }))
