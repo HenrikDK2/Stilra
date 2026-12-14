@@ -1,10 +1,11 @@
 use std::{
     ffi::OsString,
     os::unix::ffi::OsStringExt,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 
 use stilra_dbus::Value;
+use stilra_os::filename::is_single_component;
 
 use super::super::{DirectoryAction, FileType, Mode, PickerRequest};
 
@@ -114,7 +115,7 @@ pub(super) fn decode(method: &str, body: &[Value]) -> Option<(String, PickerRequ
             for name in files {
                 let name = bytes(name)?;
 
-                if !filename(Path::new(&name)) {
+                if !is_single_component(&name) {
                     return None;
                 }
 
@@ -212,10 +213,6 @@ fn bytes(value: &Value) -> Option<OsString> {
         .map(OsString::from_vec)
 }
 
-fn filename(path: &Path) -> bool {
-    matches!(path.components().next(), Some(Component::Normal(name)) if name == path.as_os_str())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,7 +221,7 @@ mod tests {
     #[test]
     fn save_files_distinguishes_taken_missing_and_unusable_destinations() {
         let stage =
-            stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".chooser-").unwrap();
+            stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".chooser-").unwrap();
         let folder = stage.path();
         symlink("missing", folder.join("notes.txt")).unwrap();
         let selection = Selection {

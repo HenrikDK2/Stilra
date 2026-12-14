@@ -8,10 +8,11 @@ use crate::events::Applied;
 use crate::json::{Dict, Value, repr_f64};
 use crate::num::{self, cmp};
 use crate::{obj, py};
-use findings::{deadline_findings, missed_time, stage_findings, timed};
+use findings::{deadline_findings, stage_findings, timed};
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 
+pub(crate) use findings::missed_time;
 pub use surfaces::{Source, generations};
 
 /// A hashable stand-in for a Python dict key or set member: integral numbers (and bools)
@@ -235,23 +236,4 @@ pub fn frame_metrics(frames: &[Value], begin: i64, end: i64) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::list;
-
-    #[test]
-    fn distribution_uses_nearest_rank() {
-        let result = distribution(vec![
-            Value::Int(3),
-            Value::Null,
-            Value::Int(1),
-            Value::Int(2),
-        ]);
-        assert_eq!(result["samples"], Value::Int(3));
-        assert_eq!(result["p50"], Value::Int(2));
-        assert_eq!(result["p99"], Value::Int(3));
-        assert_eq!(distribution(Vec::new()), Value::Null);
-        assert_eq!(key(&Value::Float(2.0)), key(&Value::Int(2)));
-        assert_eq!(json_key(&list![1].items()[0]), "1");
-    }
-}
+mod tests;

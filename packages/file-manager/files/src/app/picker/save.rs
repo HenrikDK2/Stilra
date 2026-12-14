@@ -1,7 +1,7 @@
 use std::{
     cell::Cell,
     ffi::{OsStr, OsString},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 
 use stilra_app::{
@@ -12,6 +12,7 @@ use stilra_app::{
     },
     wl::KeyEvent,
 };
+use stilra_os::filename::is_single_component;
 
 use super::super::{layout::Layout, ops_ui::Layer};
 
@@ -101,11 +102,7 @@ impl Save {
                 .as_deref()
                 .unwrap_or_else(|| OsStr::new(self.name.value())),
         );
-        let Component::Normal(name) = path.components().next()? else {
-            return None;
-        };
-
-        (name == path.as_os_str()).then_some(path)
+        is_single_component(path.as_os_str()).then_some(path)
     }
 
     pub fn choose(&mut self, folder: &Path) -> Option<PathBuf> {

@@ -5,6 +5,7 @@
 use super::canvas::{Area, Canvas};
 use super::ffi::*;
 use super::upload::Uploads;
+use super::upload_region::imported_copy_region;
 use super::{QuadPipelines, check};
 use std::cell::Cell;
 use std::io::{Error, Result};
@@ -14,8 +15,6 @@ use stilra_sys::memory::{PixelPin, orphaned_pixel_bytes};
 
 /// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
 const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
-/// `VK_IMAGE_ASPECT_COLOR_BIT`.
-const IMAGE_ASPECT_COLOR: u32 = 0x1;
 /// `VK_IMAGE_LAYOUT_GENERAL`.
 const IMAGE_LAYOUT_GENERAL: u32 = 1;
 /// `VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT`.
@@ -237,38 +236,14 @@ impl Uploads<'_> {
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
         let (width, height, _) = texture.dimensions;
-        // The last byte read, when the rect's origin is in the image and nothing wraps.
-        let end = usize::try_from(rect.x)
-            .ok()
-            .zip(usize::try_from(rect.y).ok())
-            .and_then(|(x, y)| {
-                let right = x.checked_add(rect.width as usize)?.checked_mul(4)?;
-                let last = y.checked_add(rect.height as usize)?.checked_sub(1)?;
-
-                last.checked_mul(stride)?
-                    .checked_add(offset)?
-                    .checked_add(right)
-            });
-
-        if texture.pixel_bytes != 4
-            || canvas.host_pixels_failed
-            || !stride.is_multiple_of(4)
-            || !offset.is_multiple_of(4)
-            || rect.width == 0
-            || rect.height == 0
-            || rect.x < 0
-            || rect.y < 0
-            || (rect.x as u32)
-                .checked_add(rect.width)
-                .is_none_or(|right| right > width)
-            || (rect.y as u32)
-                .checked_add(rect.height)
-                .is_none_or(|bottom| bottom > height)
-            || (stride / 4) < rect.width as usize
-            || end.is_none_or(|end| end > pin.len())
-        {
+        if texture.pixel_bytes != 4 || canvas.host_pixels_failed {
             return Ok(false);
         }
+        let Some(copy) =
+            imported_copy_region(rect, (width, height), pin.len() as u64, offset, stride)
+        else {
+            return Ok(false);
+        };
 
         let current = canvas
             .pixels
@@ -296,27 +271,6 @@ impl Uploads<'_> {
         let source = &canvas.pixels[&id];
 
         canvas.before_upload();
-
-        let copy = BufferImageCopy {
-            buffer_offset: (offset + rect.y as usize * stride + rect.x as usize * 4) as u64,
-            buffer_row_length: (stride / 4) as u32,
-            image_subresource: ImageSubresourceLayers {
-                aspect_mask: IMAGE_ASPECT_COLOR,
-                layer_count: 1,
-                ..Default::default()
-            },
-            image_offset: Offset3D {
-                x: rect.x,
-                y: rect.y,
-                z: 0,
-            },
-            image_extent: Extent3D {
-                width: rect.width,
-                height: rect.height,
-                depth: 1,
-            },
-            ..Default::default()
-        };
 
         // SAFETY: the region is in bounds of the imported pages and the texture. The
         // canvas retains both until the submission completes.

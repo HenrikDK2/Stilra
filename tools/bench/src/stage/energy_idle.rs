@@ -8,16 +8,11 @@ use super::resources::{Edge, Window};
 use super::session::Session;
 use super::{Ctx, Results};
 use crate::common::Result;
-use std::fs;
-use std::path::Path;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 const SETTLE: Duration = Duration::from_millis(250);
 const IDLE: Duration = Duration::from_secs(2);
 const SLIDESHOW: Duration = Duration::from_millis(3500);
-const SLIDE_COUNT: u8 = 2;
-const SLIDE_SEED_BASE: u32 = 29;
 
 /// Sample a named process; a start edge opens a fresh window for the name.
 fn observe_named(ctx: &mut Ctx, name: &str, pid: u32, edge: Edge) -> Result<()> {
@@ -83,40 +78,13 @@ pub fn idle_desktop(ctx: &mut Ctx, _count: usize) -> Result<Results> {
     Ok(Vec::new())
 }
 
-/// The slide images the wallpaper client cycles through.
-fn write_slides(ctx: &Ctx, folder: &Path) -> Result<()> {
-    fs::create_dir(folder).map_err(|e| e.to_string())?;
-
-    for index in 0..SLIDE_COUNT {
-        let image = folder.join(format!("{index}.ppm"));
-
-        if ctx.var("WM_BENCH_WALLPAPER") == Some("synthetic-solid") {
-            let mut bytes = b"P6\n1 1\n255\n".to_vec();
-            bytes.extend([index.wrapping_mul(140), 50, 80]);
-            fs::write(&image, bytes).map_err(|e| e.to_string())?;
-            continue;
-        }
-
-        let seed = (SLIDE_SEED_BASE + u32::from(index)).to_string();
-        let status = Command::new(&ctx.exe)
-            .args(["wallpaper", &ctx.size, &seed])
-            .arg(&image)
-            .status()
-            .map_err(|e| format!("{}: {e}", ctx.exe.display()))?;
-
-        if !status.success() {
-            return Err(format!("wm-bench wallpaper failed: {status}"));
-        }
-    }
-
-    Ok(())
-}
-
 /// A slideshow wallpaper that changes slides every three seconds.
 pub fn idle_slideshow(ctx: &mut Ctx, _count: usize) -> Result<Results> {
     let mut session = session(ctx)?;
     let slides = session.path.join("slides");
-    write_slides(ctx, &slides)?;
+    super::wallpaper::slides(ctx, &ctx.exe, &slides, |error| {
+        format!("{}: {error}", ctx.exe.display())
+    })?;
     let slides = slides.display().to_string();
     let program = ctx.exe.with_file_name("wallpaper");
     let args = [

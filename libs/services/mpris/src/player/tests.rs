@@ -1,6 +1,8 @@
+mod dictionary;
 mod refresh;
 
 use super::*;
+use stilra_dbus::Type;
 
 fn metadata(title: &str, length: i64) -> (String, Value) {
     (

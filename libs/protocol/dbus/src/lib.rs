@@ -43,7 +43,7 @@ pub use server::{Interface, MethodError, ObjectServer};
 pub use service::{ConnectService, Service, ServiceBus, ServiceSource};
 pub use session_instance::{SessionInstance, SessionLaunch};
 pub use source::BusSource;
-pub use types::{Type, Value};
+pub use types::{DictSv, Type, Value};
 
 use std::io::{Error, ErrorKind};
 

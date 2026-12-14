@@ -209,9 +209,7 @@ impl Client {
                 .pending
                 .as_ref()
                 .is_some_and(|pending| Some(pending.serial) == message.reply_serial)
-            || !(message.sender.as_deref() == Some(owner)
-                || message.kind == Kind::Error
-                    && message.sender.as_deref() == Some("org.freedesktop.DBus"))
+            || !message.is_reply_from(Some(owner))
         {
             return Ok((changed, None));
         }

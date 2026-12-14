@@ -3,6 +3,10 @@
 mod clients;
 mod markdown;
 
+#[cfg(test)]
+mod tests;
+
+use crate::analysis::{distribution, frame_time};
 use crate::events::Analyzer;
 use crate::gpu_jobs;
 use crate::json::{Dict, Value};
@@ -11,11 +15,7 @@ use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 
-#[expect(
-    unused_imports,
-    reason = "repaint.py imports buffer_info; used once repaint is ported"
-)]
-pub use clients::buffer_info;
+pub(crate) use clients::fourcc;
 pub use markdown::markdown;
 
 /// gpu_jobs.KINDS: the analyzer's registered event kinds.
@@ -83,45 +83,6 @@ pub fn gpu_pass(event: &Value) -> bool {
 pub fn observed(event: &Value) -> bool {
     let name = event["name"].s();
     PATHS.contains(&name) || SETUP.contains(&name) || gpu_jobs::is_kind(name) || gpu_pass(event)
-}
-
-// TODO dedupe: analysis::distribution
-fn distribution(values: impl IntoIterator<Item = Value>) -> Value {
-    let mut ordered: Vec<Value> = values
-        .into_iter()
-        .filter(|value| !value.is_null())
-        .collect();
-
-    if ordered.is_empty() {
-        return Value::Null;
-    }
-
-    ordered.sort_by(num::cmp);
-    let count = ordered.len();
-    let mut out = Dict::new();
-    out.insert("samples", count);
-
-    for rank in [50, 95, 99] {
-        out.insert(
-            format!("p{rank}"),
-            ordered[(rank * count).div_ceil(100) - 1].clone(),
-        );
-    }
-
-    out.insert("max", ordered[count - 1].clone());
-
-    Value::Dict(out)
-}
-
-// TODO dedupe: analysis::frame_time
-fn frame_time(frame: &Value) -> Value {
-    for value in [&frame["duration_ns"], &frame["stages_ns"]["compose"]] {
-        if value.truthy() {
-            return value.clone();
-        }
-    }
-
-    Value::Int(0)
 }
 
 fn pass_summary(events: &[crate::events::Event]) -> Value {

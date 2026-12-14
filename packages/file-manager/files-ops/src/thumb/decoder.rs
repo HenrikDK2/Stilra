@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use stilra_desktop::is_executable;
+use stilra_desktop::{exec_words, is_executable};
 
 const TRY_EXECUTABLES: [&str; 2] = ["ffmpegthumbnailer", "ffmpeg"];
 
@@ -254,7 +254,7 @@ fn parse_entry(text: &str, path: &[PathBuf]) -> Option<(Vec<String>, Vec<String>
         }
     }
 
-    let argv = split(&exec?)?;
+    let argv = exec_words(&exec?)?;
     let program = which(&argv[0], path)?;
 
     if try_exec.is_some_and(|program| which(&program, path).is_none()) {
@@ -265,42 +265,6 @@ fn parse_entry(text: &str, path: &[PathBuf]) -> Option<(Vec<String>, Vec<String>
     argv[0] = program.to_string_lossy().into_owned();
 
     Some((mimes, argv))
-}
-
-/// Desktop-entry style words: whitespace separated, double quotes group, backslash escapes.
-fn split(exec: &str) -> Option<Vec<String>> {
-    let (mut words, mut word, mut quoted, mut started) = (Vec::new(), String::new(), false, false);
-    let mut chars = exec.chars();
-
-    while let Some(character) = chars.next() {
-        match character {
-            '"' => {
-                quoted = !quoted;
-                started = true;
-            }
-            '\\' if quoted => word.push(chars.next()?),
-            character if character.is_whitespace() && !quoted => {
-                if started {
-                    words.push(std::mem::take(&mut word));
-                    started = false;
-                }
-            }
-            character => {
-                word.push(character);
-                started = true;
-            }
-        }
-    }
-
-    if quoted {
-        return None;
-    }
-
-    if started {
-        words.push(word);
-    }
-
-    (!words.is_empty()).then_some(words)
 }
 
 fn which(program: &str, path: &[PathBuf]) -> Option<PathBuf> {
@@ -315,29 +279,4 @@ fn which(program: &str, path: &[PathBuf]) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn splits_quoted_words() {
-        assert_eq!(
-            split(r#"tool -s %s "a b" %i"#).unwrap(),
-            ["tool", "-s", "%s", "a b", "%i"]
-        );
-        assert!(split("tool \"open").is_none());
-    }
-
-    #[test]
-    fn substitutes_placeholders_without_a_shell() {
-        let job = Job {
-            input: Path::new("/v/a b;rm.mkv"),
-            output: Path::new("/run/out.png"),
-            size: (200, 100),
-            seek: None,
-        };
-
-        assert_eq!(substitute("--in=%i", &job, 200), "--in=/v/a b;rm.mkv");
-        assert_eq!(substitute("%u", &job, 200), "file:///v/a%20b%3Brm.mkv");
-        assert_eq!(substitute("%s%%", &job, 200), "200%");
-    }
-}
+mod tests;

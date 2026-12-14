@@ -19,7 +19,6 @@ use super::{Format, Uploads};
 use std::io::{Error, Result};
 
 const BYTES_PER_PIXEL: usize = 4;
-const IMAGE_ASPECT_COLOR: u32 = 0x1;
 
 fn covers(outer: Area, inner: Area) -> bool {
     outer.x <= inner.x

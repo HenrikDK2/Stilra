@@ -144,15 +144,7 @@ fn measure(bin: &Path, directory: Option<&Path>) -> Result<Run> {
     let mut env = vec![("WM_VK_RENDER_NODE", "0".to_owned())];
 
     if let Some(directory) = directory {
-        fs::create_dir_all(directory).map_err(|e| e.to_string())?;
-        env.push((
-            "WM_PROFILE",
-            fs::canonicalize(directory)
-                .map_err(|e| e.to_string())?
-                .display()
-                .to_string(),
-        ));
-        env.push(("STILRA_PROFILE", "1".into()));
+        env.extend(crate::idle_profile::environment(directory)?);
     }
 
     let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();

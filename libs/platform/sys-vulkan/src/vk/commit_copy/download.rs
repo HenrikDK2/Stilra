@@ -4,8 +4,9 @@ use super::super::texture::{
     Texture, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
 };
+use super::super::upload_region::region_copy;
 use super::super::{Canvas, ffi::*, host_pixels::HostPixels, staging::Staging};
-use super::{BYTES_PER_PIXEL, Destination, IMAGE_ASPECT_COLOR};
+use super::{Area, BYTES_PER_PIXEL, Destination};
 use std::io::{Error, Result};
 use std::rc::Rc;
 use stilra_sys::memory::PixelMemory;
@@ -166,19 +167,16 @@ impl Canvas {
             ..Default::default()
         };
 
-        let copy = BufferImageCopy {
-            image_subresource: ImageSubresourceLayers {
-                aspect_mask: IMAGE_ASPECT_COLOR,
-                layer_count: 1,
-                ..Default::default()
-            },
-            image_extent: Extent3D {
+        let copy = region_copy(
+            0,
+            0,
+            Area {
+                x: 0,
+                y: 0,
                 width,
                 height,
-                depth: 1,
             },
-            ..Default::default()
-        };
+        );
 
         let functions = &self.target.graphics.functions;
 
