@@ -1,4 +1,5 @@
 mod gio;
+mod smb;
 pub use gio::parse_gio_mount_li;
 
 use std::{
@@ -22,6 +23,7 @@ pub enum GvfsDeviceType {
     Mtp,
     Afc,
     Gphoto2,
+    Smb,
     Other,
 }
 
@@ -72,21 +74,41 @@ fn merge_gvfs_dir(devices: &mut Vec<GvfsDevice>, dir: &Path) {
             continue;
         };
 
-        let (uri, dtype) = uri_from_dirname(name);
-        let key = uri.trim_end_matches('/');
+        let (uri, label, dtype) = if name.starts_with("smb-share:") {
+            let Some(mount) = smb::from_dirname(name) else {
+                continue;
+            };
 
-        if let Some(dev) = devices
-            .iter_mut()
-            .find(|d| d.uri.trim_end_matches('/') == key)
-        {
-            if dev.mount_point.is_none() {
-                dev.mount_point = Some(path);
+            (mount.uri, mount.name, GvfsDeviceType::Smb)
+        } else {
+            let (uri, dtype) = uri_from_dirname(name);
+
+            (uri, human_name(name, dtype), dtype)
+        };
+        let key = uri.trim_end_matches('/');
+        let existing = devices
+            .iter()
+            .position(|device| device.mount_point.as_ref() == Some(&path))
+            .or_else(|| {
+                devices.iter().position(|device| {
+                    device.mount_point.is_none() && device.uri.trim_end_matches('/') == key
+                })
+            });
+
+        if let Some(index) = existing {
+            let dev = &mut devices[index];
+            dev.mount_point = Some(path);
+
+            if dtype == GvfsDeviceType::Smb && dev.device_type == GvfsDeviceType::Other {
+                dev.name = label;
+                dev.uri = uri;
+                dev.device_type = dtype;
             }
 
             dev.mounted = true;
         } else {
             devices.push(GvfsDevice {
-                name: human_name(name, dtype),
+                name: label,
                 uri,
                 mount_point: Some(path),
                 mounted: true,
@@ -101,6 +123,18 @@ pub fn perform(action: &GvfsAction) -> io::Result<String> {
 }
 
 fn perform_with(gio: &Path, action: &GvfsAction) -> io::Result<String> {
+    let uri = match action {
+        GvfsAction::Mount(uri) | GvfsAction::Unmount(uri) | GvfsAction::Eject(uri) => uri,
+    };
+    let is_smb = smb::is_uri(uri);
+
+    if is_smb && !smb::safe_userinfo(uri) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Passwords cannot be included in an SMB address",
+        ));
+    }
+
     let mut cmd = Command::new(gio);
     cmd.arg("mount");
 
@@ -119,11 +153,19 @@ fn perform_with(gio: &Path, action: &GvfsAction) -> io::Result<String> {
     let output = cmd.output()?;
 
     if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        Ok(if is_smb {
+            String::new()
+        } else {
+            String::from_utf8_lossy(&output.stdout).into_owned()
+        })
     } else {
-        Err(io::Error::other(map_gio_error(&String::from_utf8_lossy(
-            &output.stderr,
-        ))))
+        let stderr = String::from_utf8_lossy(&output.stderr);
+
+        Err(io::Error::other(if is_smb {
+            smb::map_error(&stderr)
+        } else {
+            map_gio_error(&stderr)
+        }))
     }
 }
 
@@ -217,9 +259,12 @@ fn human_name(name: &str, dtype: GvfsDeviceType) -> String {
         GvfsDeviceType::Mtp => "Android Phone".into(),
         GvfsDeviceType::Afc => "iPhone".into(),
         GvfsDeviceType::Gphoto2 => "Digital Camera".into(),
+        GvfsDeviceType::Smb => "Network Share".into(),
         GvfsDeviceType::Other => decode_percent(name),
     }
 }
 
+#[cfg(test)]
+mod smb_tests;
 #[cfg(test)]
 mod tests;

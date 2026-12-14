@@ -158,7 +158,10 @@ impl App {
     pub(in crate::app) fn refresh_main_feedback(&mut self) {
         if self.seat.pointer_focus() == Some(super::super::window::Role::Main) {
             let (x, y) = self.seat.position();
-            self.update_main_feedback(PointerEvent::Move { x, y });
+            let event = PointerEvent::Move { x, y };
+            if !self.network_pointer(event) {
+                self.update_main_feedback(event);
+            }
         }
     }
 

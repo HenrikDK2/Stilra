@@ -43,7 +43,7 @@ impl Drive {
             match kind {
                 GvfsDeviceType::Mtp | GvfsDeviceType::Afc => DeviceKind::Phone,
                 GvfsDeviceType::Gphoto2 => DeviceKind::Camera,
-                GvfsDeviceType::Other => DeviceKind::Drive,
+                GvfsDeviceType::Smb | GvfsDeviceType::Other => DeviceKind::Drive,
             }
         } else if self.removable {
             DeviceKind::Usb

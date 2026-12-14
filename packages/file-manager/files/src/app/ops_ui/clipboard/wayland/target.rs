@@ -217,7 +217,7 @@ impl App {
 
     /// Whether the drop target under the pointer changed, and the new one.
     fn next_target(&self, hover: &Hover) -> (bool, Option<Target>) {
-        if self.drag_escaped() {
+        if self.drag_escaped() || self.network.open() {
             return (hover.target.is_some(), None);
         }
 

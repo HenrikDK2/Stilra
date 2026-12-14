@@ -16,6 +16,22 @@ files; **Ctrl+scroll** changes zoom.
 Use breadcrumbs or **Ctrl+L** to enter a path; **Alt+Up** opens the parent folder.
 The sidebar lists places, bookmarks and devices. **Ctrl+D** bookmarks the current folder.
 
+## Network shares
+
+Select **Network** in the sidebar to discover SMB servers on connected networks,
+including LAN and ZeroTier. Open a server, choose a share and sign in when prompted.
+The mounted folder opens in Files with the usual file operations. Mounted shares
+also appear under **Devices** with readable names.
+
+Use **Refresh** to discover newly available servers. If discovery is unavailable,
+enter `smb://server/share` in the Network address field or with **Ctrl+L**. Enter
+credentials in the sign-in form, never in the address. **Cancel** returns to the
+previous folder without applying a late connection result.
+
+GVfs and its SMB backend must be installed. Automatic discovery needs WSD or mDNS
+advertisements and permitted multicast traffic; network membership alone does
+not publish a share. The server controls access and must enable file sharing.
+
 ## Moving and deleting
 
 Menus and shortcuts copy, move, rename and trash files. Dragging within a volume

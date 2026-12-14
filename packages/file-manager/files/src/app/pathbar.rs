@@ -51,7 +51,8 @@ impl PathBar {
         !self.attempted_completion
             && self.edit.as_ref().is_some_and(|edit| {
                 let value = edit.value();
-                !matches!(value.rsplit('/').next(), Some("" | "." | ".."))
+                !super::network::is_address(value)
+                    && !matches!(value.rsplit('/').next(), Some("" | "." | ".."))
                     && value != current.to_string_lossy()
             })
     }
@@ -124,6 +125,7 @@ pub(super) enum EditTarget {
     Bookmark,
     Path,
     Filter,
+    Network,
 }
 
 impl super::App {
@@ -192,6 +194,13 @@ impl super::App {
                 .map(|edit| (EditTarget::Properties(id), edit));
         }
 
+        if self.network.open() {
+            return self
+                .network
+                .text_edit()
+                .map(|edit| (EditTarget::Network, edit));
+        }
+
         if let Some(menu) = &mut self.menu {
             return menu
                 .open_with
@@ -254,6 +263,7 @@ impl super::App {
             EditTarget::Bookmark => self.damage.add(self.layout.sidebar),
             EditTarget::Path => self.path_text_changed(true),
             EditTarget::Filter => self.path_text_changed(false),
+            EditTarget::Network => self.invalidate(),
         }
     }
 
@@ -264,6 +274,17 @@ impl super::App {
                 .as_mut()
                 .filter(|dialog| dialog.id == id)?
                 .caret_deadline(now);
+        }
+
+        if self.network.open() {
+            if !self.input.keyboard_active {
+                return None;
+            }
+            let (deadline, damage) = self.network.caret_deadline(now);
+            if let Some(area) = damage {
+                self.damage.add(area);
+            }
+            return deadline;
         }
 
         if let Some(menu) = &mut self.menu {
