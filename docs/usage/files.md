@@ -26,10 +26,10 @@ Menus and shortcuts copy, move, rename and trash files. Dragging within a volume
 moves; across volumes it copies. Ctrl forces copying; Shift forces moving.
 Permanent deletion asks for confirmation; permission errors may offer administrator authentication.
 
-Cross-filesystem moves verify copied entries before removing their originals.
-If the source changes or cleanup fails, Files reports the recovery location and
-keeps remaining data. Closing cancels operations; cleanup failures retain their
-reported recovery paths.
+Cross-filesystem moves claim originals into private recovery storage and verify
+them before deletion. If an entry changes or cleanup cannot finish safely,
+Files restores it or reports where recovery data remains. Backends unable to
+claim an entry retain both copies and report failure. Closing cancels operations.
 
 ## Opening files
 
@@ -41,6 +41,9 @@ app or changes the default. Supported images can open in the built-in viewer.
 Context menus compress and extract archives. Encrypted ZIP creation protects
 contents, leaving names and metadata visible; opening these archives requires
 an AES-capable reader.
+
+A space-limit abort stops that extraction. Retry can start another attempt after
+the problem is resolved; cancelling the operation remains final.
 
 ## Previews
 

@@ -129,11 +129,12 @@ fn check_app_folder(journey: &mut Journey) {
     let opened = recording_handler(journey, "folder", "inode/directory");
     let entry = applications.join("folder.desktop");
     let text = std::fs::read_to_string(&entry).unwrap();
+    // Unconfigured fallback candidates must be visible, unlike an explicit default.
     std::fs::write(
         &entry,
         text.replace(
             "NoDisplay=true",
-            "NoDisplay=true\nCategories=System;FileManager;",
+            "NoDisplay=false\nCategories=System;FileManager;",
         ),
     )
     .unwrap();

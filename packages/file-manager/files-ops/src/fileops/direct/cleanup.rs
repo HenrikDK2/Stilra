@@ -1,12 +1,15 @@
 //! Remove only entries that actually made it across a cross-device move.
 
 use std::{
-    fs::{self, Metadata},
+    fs::Metadata,
     io,
     path::{Path, PathBuf},
 };
 
 use crate::fileops::Stamp;
+
+mod claim;
+pub(super) use claim::remove;
 
 #[derive(Debug)]
 pub(super) struct Copy {
@@ -59,13 +62,18 @@ impl Copy {
         }
     }
 
-    fn verify(&self, removing: bool) -> io::Result<bool> {
+    fn verify_destination(&self) -> io::Result<()> {
         let output = self.destination.symlink_metadata()?;
 
         if Stamp::from(&output) != self.published {
             return Err(io::Error::other("Destination changed during move"));
         }
 
+        Ok(())
+    }
+
+    fn verify(&self, removing: bool) -> io::Result<Metadata> {
+        self.verify_destination()?;
         let source = self.source.symlink_metadata()?;
         let current = Stamp::from(&source);
 
@@ -76,7 +84,7 @@ impl Copy {
             return Err(io::Error::other("Source changed during move"));
         }
 
-        Ok(source.is_dir())
+        Ok(source)
     }
 }
 
@@ -105,12 +113,8 @@ pub(super) fn retire(copies: &[Copy], original: &Metadata) -> io::Result<()> {
     }
 
     for entry in copies {
-        if entry.verify(true)? {
-            // A late addition must keep the directory alive.
-            fs::remove_dir(&entry.source)?;
-        } else {
-            fs::remove_file(&entry.source)?;
-        }
+        let before = entry.verify(true)?;
+        remove(&entry.source, &before, || entry.verify_destination())?;
     }
 
     Ok(())

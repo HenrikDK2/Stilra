@@ -1,4 +1,4 @@
-//! FUSE-safe direct copy and move without hidden staging or requiring `renameat2`.
+//! Direct copies and verified moves; cleanup requires exclusive claims for safe recovery.
 
 use std::{
     fs, io,

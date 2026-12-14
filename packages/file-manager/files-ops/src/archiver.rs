@@ -8,17 +8,14 @@ use std::{
     },
     path::{Component, Path, PathBuf},
     process::Command,
-    sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
 };
 
 use stilra_os::archive::Format;
-use stilra_sys::{
-    fs::{open_regular, statvfs},
-    process_output::ProcessOutput,
-};
+use stilra_sys::{fs::open_regular, process_output::ProcessOutput};
 
 use crate::fileops::Progress;
+
+mod space;
 
 // Bound both per-entry bookkeeping and retained path storage before
 // building the extraction progress and verification maps.
@@ -126,34 +123,39 @@ impl Archiver {
 
         let mut invalid = false;
         let mut remaining = MAX_MEMBER_BYTES;
-        try_run(output, command, |line| {
-            let (name, size) = if self.fallback {
-                (line, 0)
-            } else if let Some(entry) = entry(line) {
-                entry
-            } else {
-                invalid = true;
-                return Ok(());
-            };
+        try_run(
+            output,
+            command,
+            |line| {
+                let (name, size) = if self.fallback {
+                    (line, 0)
+                } else if let Some(entry) = entry(line) {
+                    entry
+                } else {
+                    invalid = true;
+                    return Ok(());
+                };
 
-            if listing.entries.len() >= MAX_MEMBERS || name.len() > remaining {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "Archive listing exceeds the member count or name size limit",
-                ));
-            }
-            remaining -= name.len();
-            let path = Path::new(OsStr::from_bytes(name));
+                if listing.entries.len() >= MAX_MEMBERS || name.len() > remaining {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "Archive listing exceeds the member count or name size limit",
+                    ));
+                }
+                remaining -= name.len();
+                let path = Path::new(OsStr::from_bytes(name));
 
-            if !safe_member(path) || (self.fallback && name.contains(&b'\\')) {
-                invalid = true;
-                return Ok(());
-            }
+                if !safe_member(path) || (self.fallback && name.contains(&b'\\')) {
+                    invalid = true;
+                    return Ok(());
+                }
 
-            listing.entries.push((normalized(path), size));
-            listing.bytes = listing.bytes.saturating_add(size);
-            Ok(())
-        })?;
+                listing.entries.push((normalized(path), size));
+                listing.bytes = listing.bytes.saturating_add(size);
+                Ok(())
+            },
+            || Ok(()),
+        )?;
 
         if invalid {
             return Err(io::Error::new(
@@ -201,13 +203,11 @@ impl Archiver {
                 .saturating_add(listing.entries.len() as u64 * 8192)
         });
         let mut tally = super::archiver_progress::Tally::new(listing, progress);
-        let finished = AtomicBool::new(false);
-        let exceeded = AtomicBool::new(false);
-
-        let result = std::thread::scope(|scope| {
-            scope.spawn(|| watch_written(staging, limit, progress, (&finished, &exceeded)));
-
-            let result = run(&progress.child, command, |line| {
+        let mut space = space::Written::new(staging, limit);
+        let result = try_run(
+            &progress.child,
+            command,
+            |line| {
                 if let Some(name) = line.strip_prefix(b"x ").or_else(|| {
                     self.fallback
                         .then(|| line.strip_prefix(b"Extracting  "))
@@ -215,16 +215,12 @@ impl Archiver {
                 }) {
                     tally.entry(Path::new(OsStr::from_bytes(name)));
                 }
-            });
-            finished.store(true, Ordering::Relaxed);
+                Ok(())
+            },
+            || space.check(),
+        );
 
-            result
-        });
-
-        if exceeded.load(Ordering::Relaxed) {
-            return Err(io::Error::other("The archive expands past the free space"));
-        }
-
+        space.finish()?;
         result?;
         tally.finish();
 
@@ -232,39 +228,8 @@ impl Archiver {
     }
 }
 
-/// Free space left untouched when the extraction size is unknown.
-const FREE_SPACE_RESERVE: u64 = 1 << 30;
-
 /// Bytes written beyond the listed total tolerated for filesystem overhead.
 const LISTING_SLACK: u64 = 64 << 20;
-
-/// Cancels the extraction child once it wrote more than `limit` bytes, or, without a
-/// limit, all free space beyond the reserve. `flags` is `(finished, exceeded)`.
-fn watch_written(
-    staging: &Path,
-    limit: Option<u64>,
-    progress: &Progress,
-    flags: (&AtomicBool, &AtomicBool),
-) {
-    let (finished, exceeded) = flags;
-
-    let Ok(start) = statvfs(staging).map(|space| space.available) else {
-        return;
-    };
-
-    let allowed = limit.unwrap_or_else(|| start.saturating_sub(FREE_SPACE_RESERVE).max(64 << 20));
-
-    while !finished.load(Ordering::Relaxed) {
-        std::thread::sleep(Duration::from_millis(25));
-
-        if statvfs(staging).is_ok_and(|space| start.saturating_sub(space.available) > allowed) {
-            exceeded.store(true, Ordering::Relaxed);
-            progress.child.cancel();
-
-            return;
-        }
-    }
-}
 
 #[derive(Default)]
 pub(crate) struct Listing {
@@ -320,30 +285,40 @@ pub(super) fn run(
     command: Command,
     mut line: impl FnMut(&[u8]),
 ) -> io::Result<()> {
-    try_run(output, command, |bytes| {
-        line(bytes);
-        Ok(())
-    })
+    try_run(
+        output,
+        command,
+        |bytes| {
+            line(bytes);
+            Ok(())
+        },
+        || Ok(()),
+    )
 }
 
 fn try_run(
     output: &ProcessOutput,
     command: Command,
     mut line: impl FnMut(&[u8]) -> io::Result<()>,
+    check: impl FnMut() -> io::Result<()>,
 ) -> io::Result<()> {
     let mut last = Vec::new();
     let mut encrypted = false;
-    let status = output.try_run(command, |bytes| {
-        if !bytes.is_empty() {
-            last.clear();
-            last.extend_from_slice(bytes);
-        }
+    let status = output.try_run_checked(
+        command,
+        |bytes| {
+            if !bytes.is_empty() {
+                last.clear();
+                last.extend_from_slice(bytes);
+            }
 
-        encrypted |= bytes
-            .windows(10)
-            .any(|word| word.eq_ignore_ascii_case(b"passphrase"));
-        line(bytes)
-    })?;
+            encrypted |= bytes
+                .windows(10)
+                .any(|word| word.eq_ignore_ascii_case(b"passphrase"));
+            line(bytes)
+        },
+        check,
+    )?;
 
     if encrypted && !status.success() {
         return Err(io::Error::new(

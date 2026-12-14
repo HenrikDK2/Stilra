@@ -4,18 +4,18 @@ Record internal changes here when no behavior, API or configuration guide needs 
 
 ## 2026-12-14 — DE reliability audit
 
-Audited desktop components and shared owners, excluding WM implementation.
-Copy walkers verify opened inputs and strip special modes; native moves verify
-retirement while preserving removable-media synchronization. Cancellation advances
-with output; shutdown force-cancels registered helpers and binds unprivileged
-launches to their worker. Keyring callbacks retain their exchange; drained buses
-disarm writes. Clipboard transfers are cancellable and retry interrupted writes.
-Icon searches preserve progress; theme and thumbnail indexes use bounded regular
-reads supporting installed links. Aligned affected UI state and function boundaries
-with lint limits.
+Audited desktop components outside WM.
+Copy walkers verify opened inputs and strip special modes. Cleanup claims and
+verifies entries, retaining failed recovery; moves preserve removable-media sync.
+Scoped archive aborts permit retry; job cancellation stays final. Cancellation
+advances with output; shutdown force-cancels helpers bound to their worker.
+Keyring callbacks retain their exchange; drained buses disarm writes. Clipboard
+transfers are cancellable and retry interrupted writes. Icon searches preserve
+progress; linked theme and thumbnail indexes use bounded regular reads. Aligned
+UI state and function boundaries with lint limits.
 
-Repeated reviews cover identity, recovery and UI state. Focused owner regressions
-pass locally; full desktop and hardware validation remain separate acceptance work.
+Repeated reviews cover identity and recovery. Corrected Seek's fallback handler
+fixture. Focused regressions pass; full desktop and hardware validation remain separate.
 
 ## 2026-12-14 — WM stress optimization
 

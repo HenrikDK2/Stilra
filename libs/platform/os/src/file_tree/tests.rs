@@ -1,6 +1,22 @@
 use super::*;
 
 #[test]
+fn preserved_stage_keeps_its_contents_after_ownership_is_released() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".preserved-stage-").unwrap();
+    let stage = Stage::beside(&area.path().join("output")).unwrap();
+    fs::write(stage.path().join("retained"), b"recovery data").unwrap();
+    let expected = stage.path().to_path_buf();
+
+    let recovery = stage.preserve();
+
+    assert_eq!(recovery, expected);
+    assert_eq!(
+        fs::read(recovery.join("retained")).unwrap(),
+        b"recovery data"
+    );
+}
+
+#[test]
 fn cancelled_move_restores_the_original_entry() {
     let stage = Stage::with_prefix(&std::env::temp_dir(), ".move-test-").unwrap();
     let source = stage.path().join("notes");

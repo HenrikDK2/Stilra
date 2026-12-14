@@ -6,13 +6,23 @@ use stilra_sys::rename::exclusive;
 
 use super::{
     Published, cleanup,
-    copy::{Policy, copy_tree_with},
+    copy::{IncompleteRollback, Policy, copy_tree_with},
 };
 
 pub(in crate::fileops) fn move_copy(
     source: &Path,
     destination: &Path,
     cancel: &AtomicBool,
+) -> io::Result<()> {
+    move_with(source, destination, |payload, policy| {
+        copy_tree_with(source, payload, false, cancel, &|_| {}, policy)
+    })
+}
+
+fn move_with(
+    source: &Path,
+    destination: &Path,
+    copy: impl FnOnce(&Path, Policy) -> io::Result<Vec<cleanup::Copy>>,
 ) -> io::Result<()> {
     let original = source.symlink_metadata()?;
     let stage = Stage::beside(destination)?;
@@ -22,14 +32,18 @@ pub(in crate::fileops) fn move_copy(
     } else {
         CopyOptions::default()
     };
-    let mut copies = copy_tree_with(
-        source,
-        &payload,
-        false,
-        cancel,
-        &|_| {},
-        Policy::native(options),
-    )?;
+    let mut copies = match copy(&payload, Policy::native(options)) {
+        Ok(copies) => copies,
+        Err(mut error) => {
+            if let Some(incomplete) = error
+                .get_mut()
+                .and_then(|inner| inner.downcast_mut::<IncompleteRollback>())
+            {
+                incomplete.recovery_at(stage.preserve());
+            }
+            return Err(error);
+        }
+    };
     exclusive(&payload, destination)?;
 
     let mut retire = || {
@@ -120,5 +134,59 @@ mod tests {
             }
         }
         assert_eq!(fs::read_dir(area.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn failed_staged_copy_preserves_only_incomplete_rollback() {
+        for retain in [false, true] {
+            let area = Stage::with_prefix(&std::env::temp_dir(), ".staged-rollback-").unwrap();
+            let source = area.path().join("source");
+            let destination = area.path().join("destination");
+            fs::create_dir(&source).unwrap();
+            fs::write(source.join("file"), b"source").unwrap();
+            let cancel = AtomicBool::new(false);
+            let mut recovery = None;
+
+            let error = move_with(&source, &destination, |payload, policy| {
+                recovery = payload.parent().map(Path::to_path_buf);
+                copy_tree_with(
+                    &source,
+                    payload,
+                    false,
+                    &cancel,
+                    &|bytes| {
+                        if bytes == 0 {
+                            return;
+                        }
+                        if retain {
+                            fs::write(payload.join("retained"), b"added child").unwrap();
+                        }
+                        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                    },
+                    policy,
+                )
+            })
+            .unwrap_err();
+
+            let recovery = recovery.unwrap();
+            assert_eq!(
+                error
+                    .get_ref()
+                    .is_some_and(|inner| inner.is::<IncompleteRollback>()),
+                retain
+            );
+            assert_eq!(fs::read(source.join("file")).unwrap(), b"source");
+            assert!(!destination.exists());
+            if retain {
+                assert!(error.to_string().contains(&recovery.display().to_string()));
+                assert_eq!(
+                    fs::read(recovery.join("payload/retained")).unwrap(),
+                    b"added child"
+                );
+            } else {
+                assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+                assert!(!recovery.exists());
+            }
+        }
     }
 }

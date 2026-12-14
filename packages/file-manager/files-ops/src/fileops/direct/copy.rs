@@ -16,9 +16,11 @@ use stilra_os::file_tree;
 use super::{checkpoint, cleanup::Copy};
 
 mod policy;
+mod rollback;
 pub(super) use policy::Policy;
 #[cfg(test)]
 pub(super) use policy::ignore_unsupported;
+pub(super) use rollback::IncompleteRollback;
 
 pub(super) fn same_entry(left: &Metadata, right: &Metadata) -> bool {
     (left.dev(), left.ino()) == (right.dev(), right.ino())
@@ -128,12 +130,7 @@ impl Created {
             return Err(io::Error::other("Partial destination was replaced"));
         }
 
-        // Never recursively delete an unexpected entry added by another writer.
-        if metadata.is_dir() {
-            fs::remove_dir(&self.path)
-        } else {
-            fs::remove_file(&self.path)
-        }
+        super::cleanup::remove(&self.path, &metadata, || Ok(()))
     }
 }
 
@@ -154,20 +151,21 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
     }
 
     fn rollback(self, error: io::Error) -> io::Error {
-        let mut failure = None;
-
         for entry in self.created.iter().rev() {
             if let Err(cleanup) = entry.remove() {
-                failure.get_or_insert_with(|| format!("{}: {cleanup}", entry.path.display()));
+                // A failed claim may retain recovery data inside an ancestor.
+                // Leave that tree in place so its reported paths remain usable.
+                let root = self.created.first().unwrap_or(entry);
+                return io::Error::other(IncompleteRollback::new(
+                    error,
+                    cleanup,
+                    &entry.path,
+                    &root.path,
+                ));
             }
         }
 
-        match failure {
-            Some(cleanup) => {
-                io::Error::other(format!("{error}; partial copy cleanup failed: {cleanup}"))
-            }
-            None => error,
-        }
+        error
     }
 
     fn prepare(&self, destination: &Path, replace: bool) -> io::Result<()> {
@@ -304,3 +302,6 @@ fn stream_file(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

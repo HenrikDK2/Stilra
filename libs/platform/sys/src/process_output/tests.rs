@@ -32,7 +32,10 @@ fn output_progress_keeps_cancellation_checks_running() {
             lines.push(line.to_vec());
             Ok(())
         },
-        || checks.set(checks.get() + 1),
+        || {
+            checks.set(checks.get() + 1);
+            true
+        },
     )
     .unwrap();
 
@@ -134,3 +137,5 @@ fn secret_stdin_is_one_line_and_keeps_group_cancellation() {
         .unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
 }
+
+mod scoped;

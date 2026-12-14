@@ -65,6 +65,11 @@ impl Stage {
         &self.0
     }
 
+    /// Leave the directory and its contents on disk for recovery by the caller.
+    pub fn preserve(mut self) -> PathBuf {
+        std::mem::take(&mut self.0)
+    }
+
     /// Remove staged data and report any recovery directory left on disk.
     pub fn cleanup(mut self) -> io::Result<()> {
         remove_stage(&std::mem::take(&mut self.0))
