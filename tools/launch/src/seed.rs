@@ -3,7 +3,7 @@
 
 use crate::seed_dep_info::{Res, mtime_ns, resolve, set_times};
 use crate::seed_donor::{Context, Packages, copy_donor};
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
@@ -51,38 +51,49 @@ fn packages(root: &Path) -> Res<Packages> {
 
 struct Staging(PathBuf);
 
+impl Staging {
+    fn new(target: &Path) -> Res<Self> {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let staging = Self(target.join(format!(".seed-{stamp:x}-{}", std::process::id())));
+        fs::create_dir(&staging.0)?;
+
+        Ok(staging)
+    }
+}
+
 impl Drop for Staging {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
 
-fn seed(donors: &[&Path], ctx: &Context, profile: &str, existing: Option<&Path>) -> Res<()> {
+/// True only after installing reusable units; a busy donor remains eligible for retry.
+fn seed(donors: &[&Path], ctx: &Context, profile: &str, existing: Option<&Path>) -> Res<bool> {
     let target = ctx.worktree.join(".target");
     let destination = target.join(profile);
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let staging = Staging(target.join(format!(".seed-{stamp:x}-{}", std::process::id())));
-    fs::create_dir(&staging.0)?;
+    let staging = Staging::new(&target)?;
     let staged_profile = staging.0.join(profile);
     let build = staged_profile.join("build");
+    let mut busy = false;
 
     for root in donors {
         let donor_packages = packages(root)?;
 
         match copy_donor(root, ctx, profile, &build, &donor_packages) {
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                busy = true;
+                continue;
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 // The donor may be cleaned while the worktree is opening.
                 let _ = fs::remove_dir_all(&build);
                 continue;
             }
-            other => other?,
-        }
-
-        if !build.exists() {
-            continue;
+            Ok(false) => continue,
+            Ok(true) => {}
+            Err(error) => return Err(error),
         }
 
         match existing {
@@ -99,30 +110,41 @@ fn seed(donors: &[&Path], ctx: &Context, profile: &str, existing: Option<&Path>)
             }
         }
 
-        return Ok(());
+        return Ok(true);
     }
 
-    Ok(())
+    if busy {
+        Err(io::ErrorKind::WouldBlock.into())
+    } else {
+        Ok(false)
+    }
 }
 
-fn refresh_flow(donor: &Path, ctx: &Context) -> Res<()> {
+fn refresh_flow(donor: &Path, ctx: &Context) -> Res<bool> {
     let profile = ctx.worktree.join(".target/flow");
     let build = profile.join("build");
     let lock_path = profile.join(".cargo-build-lock");
 
     if !lock_path.is_file() || !build.is_dir() || resolve(&build) != build {
-        return Ok(());
+        return Ok(false);
     }
 
     let lock = File::open(&lock_path)?;
-    lock.lock().map_err(|_| io::ErrorKind::WouldBlock)?;
+    lock.try_lock().map_err(|error| match error {
+        TryLockError::WouldBlock => io::ErrorKind::WouldBlock.into(),
+        TryLockError::Error(error) => error,
+    })?;
 
     seed(&[donor], ctx, "flow", Some(&build))
 }
 
 /// Prefer a same-commit flow cache to main's broader gate graphs.
-fn sibling_donor(primary: &Path, worktree: &Path, entries: &[Vec<u8>]) -> Res<Option<PathBuf>> {
-    let head = git(worktree, &["rev-parse", "HEAD"])?;
+fn sibling_donor(
+    primary: &Path,
+    worktree: &Path,
+    entries: &[Vec<u8>],
+    head: &[u8],
+) -> Option<PathBuf> {
     let wanted = [b"HEAD ".as_slice(), head.trim_ascii()].concat();
     let (mut siblings, mut root): (Vec<(i128, PathBuf)>, Option<PathBuf>) = (Vec::new(), None);
 
@@ -146,7 +168,48 @@ fn sibling_donor(primary: &Path, worktree: &Path, entries: &[Vec<u8>]) -> Res<Op
         }
     }
 
-    Ok(siblings.into_iter().max().map(|(_, root)| root))
+    siblings.into_iter().max().map(|(_, root)| root)
+}
+
+fn prepare(primary: &Path, ctx: &Context, entries: &[Vec<u8>], head: &[u8]) -> Res<bool> {
+    let sibling = sibling_donor(primary, ctx.worktree, entries, head);
+    let donors: Vec<&Path> = sibling
+        .iter()
+        .map(PathBuf::as_path)
+        .chain([primary])
+        .collect();
+    let target = ctx.worktree.join(".target");
+    let existing_flow = target.join("flow").exists();
+    let flow = if existing_flow {
+        sibling
+            .as_ref()
+            .map_or(Ok(false), |donor| refresh_flow(donor, ctx))
+    } else {
+        seed(&donors, ctx, "flow", None)
+    };
+
+    if existing_flow && flow.is_err() {
+        return flow;
+    }
+
+    // Leave existing debug units intact when retrying a partially successful initial seed.
+    let debug = if target.join("debug").exists() {
+        Ok(false)
+    } else {
+        seed(&[primary], ctx, "debug", None)
+    };
+    let (flow, debug) = (flow?, debug?);
+
+    Ok(flow || debug)
+}
+
+fn complete(target: &Path, head: &[u8], head_time: i128) -> Res<()> {
+    let staging = Staging::new(target)?;
+    let stamp = staging.0.join("head");
+    fs::write(&stamp, head)?;
+    set_times(&stamp, head_time, head_time)?;
+
+    fs::rename(stamp, target.join(".seed-head"))
 }
 
 fn seed_worktree() -> Res<()> {
@@ -185,24 +248,14 @@ fn seed_worktree() -> Res<()> {
     let lock = File::open(&target)?;
     lock.lock()?;
     let stamp = target.join(".seed-head");
-    let head = trimmed(git(
-        &worktree,
-        &["rev-parse", "--path-format=absolute", "--git-path", "HEAD"],
-    )?);
-    let head_meta = fs::metadata(head)?;
-    let head_time = mtime_ns(&head_meta);
-    let populated = fs::read_dir(&target)?.next().is_some();
-    let touch = |path: &Path| -> Res<()> {
-        File::create(path)?;
+    let head = git(&worktree, &["rev-parse", "HEAD"])?;
 
-        set_times(path, head_time, head_time)
-    };
-
-    if populated && fs::metadata(&stamp).map_or(true, |m| mtime_ns(&m) >= head_time) {
-        if !stamp.exists() {
-            touch(&stamp)?;
-        }
-
+    // Empty legacy stamps cannot identify a revision. Upgrade only after useful preparation.
+    if fs::read(&stamp).is_ok_and(|recorded| recorded == head)
+        && ["flow/build", "debug/build"]
+            .iter()
+            .any(|profile| target.join(profile).is_dir())
+    {
         return Ok(());
     }
 
@@ -221,24 +274,16 @@ fn seed_worktree() -> Res<()> {
         roots: &roots,
     };
 
-    let sibling = sibling_donor(&primary, &worktree, &entries)?;
+    if prepare(&primary, &ctx, &entries, &head)? {
+        let head_path = trimmed(git(
+            &worktree,
+            &["rev-parse", "--path-format=absolute", "--git-path", "HEAD"],
+        )?);
+        let head_time = mtime_ns(&fs::metadata(head_path)?);
 
-    if populated {
-        if let Some(donor) = &sibling {
-            refresh_flow(donor, &ctx)?;
+        if git(&worktree, &["rev-parse", "HEAD"])? == head {
+            complete(&target, &head, head_time)?;
         }
-    } else {
-        let donors: Vec<&Path> = sibling
-            .iter()
-            .map(PathBuf::as_path)
-            .chain([primary.as_path()])
-            .collect();
-        seed(&donors, &ctx, "flow", None)?;
-        seed(&[primary.as_path()], &ctx, "debug", None)?;
-    }
-
-    if fs::read_dir(&target)?.next().is_some() {
-        touch(&stamp)?;
     }
 
     Ok(())

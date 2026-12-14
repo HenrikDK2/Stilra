@@ -1,0 +1,147 @@
+"""Real Cargo regressions for mutable selection and unsupported local dependencies."""
+
+import json
+import subprocess
+
+
+def swap(base, phase, destination, contents):
+    replacement = base / ("replace-" + destination.name)
+    token = base / "replace-once"
+    replacement.write_text(contents)
+    token.touch()
+    return {
+        "LAUNCHER_TEST_SWAP_AFTER": phase,
+        "LAUNCHER_TEST_SWAP_SOURCE": str(replacement),
+        "LAUNCHER_TEST_SWAP_DESTINATION": str(destination),
+        "LAUNCHER_TEST_SWAP_ONCE": str(token),
+    }
+
+
+def check_patch(root, base, call, stamp, environment, real_cargo):
+    assert stamp(root / ".target")["registry"], "the registry must already be populated"
+    patch = base / "regex-patch"
+    (patch / "src").mkdir(parents=True)
+    (patch / "Cargo.toml").write_text(
+        '[package]\nname="regex-lite"\nversion="0.1.9"\nedition="2024"\n'
+        "[features]\nstd=[]\nstring=[]\n"
+    )
+    (patch / "src/lib.rs").write_text(
+        'pub const PATCHED: &str = "local-regex-patch";\n'
+    )
+    paths = [
+        root / name for name in ("Cargo.toml", "Cargo.lock", "tools/common/src/lib.rs")
+    ]
+    original = [path.read_bytes() for path in paths]
+    paths[0].write_text(
+        original[0].decode()
+        + f'\n[patch.crates-io]\nregex-lite = {{ path = "{patch}" }}\n'
+    )
+    paths[2].write_text("pub const VALUE: &str = regex_lite::PATCHED;\n")
+    subprocess.run(
+        [real_cargo, "generate-lockfile", "--offline"],
+        cwd=root,
+        env=environment,
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    assert call()[0]["common"] == "local-regex-patch"
+    assert not stamp(root / ".target")["eligible"]
+    assert call()[1].count("build") == 1
+    for path, contents in zip(paths, original, strict=True):
+        path.write_bytes(contents)
+    call()
+
+
+def check_routes(root, base, call, stamp):
+    config = root / ".cargo/config.toml"
+    original = config.read_text()
+    for phase in ("metadata", "build"):
+        old = root / ("old-final-" + phase)
+        new = root / ("new-final-" + phase)
+        config.write_text(
+            original.replace('target-dir = ".target"', f'target-dir = "{old}"')
+        )
+        call()
+        owner = old / ".stilra-launchers/owners.json"
+        saved = owner.read_bytes()
+        state = next((old / ".stilra-launchers").glob("*/dev.json"))
+        saved_state = state.read_bytes()
+        replacement = original.replace(
+            'target-dir = ".target"', f'target-dir = "{new}"'
+        )
+        extra = swap(base, phase, config, replacement)
+        data, commands, _ = call(extra=extra)
+        assert (
+            data["exe"] == str(new / "debug/stilra-dev")
+            and commands.count("metadata") >= 3
+        )
+        assert stamp(new)["target"] == str(new) and stamp(new)[
+            "build_directory"
+        ] == str(new)
+        assert owner.read_bytes() == saved and state.read_bytes() == saved_state
+        assert not call(extra=extra)[1]
+    old = root / "old-intermediate"
+    new = root / "new-intermediate"
+    config.write_text(original.replace("[build]", f'[build]\nbuild-dir = "{old}"'))
+    call()
+    owner = old / ".stilra-launchers/owners.json"
+    saved = owner.read_bytes()
+    replacement = original.replace("[build]", f'[build]\nbuild-dir = "{new}"')
+    _, commands, _ = call(extra=swap(base, "build", config, replacement))
+    assert commands.count("metadata") >= 3 and owner.read_bytes() == saved
+    assert stamp(root / ".target")["build_directory"] == str(new)
+    assert not stamp(root / ".target")["eligible"]
+    config.write_text(original)
+    call()
+
+
+def check_toolchain(root, base, call, environment):
+    selected = environment.pop("RUSTUP_TOOLCHAIN", None)
+    call()
+    owner = root / ".target/.stilra-launchers/owners.json"
+    state = next((root / ".target/.stilra-launchers").glob("*/dev.json"))
+    before = (owner.read_bytes(), state.read_bytes())
+    selector = root / "rust-toolchain.toml"
+    extra = swap(
+        base, "build", selector, '[toolchain]\npath="/missing/launcher-toolchain"\n'
+    )
+    _, commands, result = call(extra=extra, status=1)
+    assert not result.stdout and commands.count("metadata") >= 2
+    assert before == (owner.read_bytes(), state.read_bytes())
+    selector.unlink()
+    if selected is not None:
+        environment["RUSTUP_TOOLCHAIN"] = selected
+    call()
+
+
+def check_corrupt_stamps(root, call):
+    state = next((root / ".target/.stilra-launchers").glob("*/dev.json"))
+    original = state.read_text()
+    invalid = ["{", "[]"]
+    for key, value in (
+        ("target", []),
+        ("build_directory", None),
+        ("binary", []),
+        ("files", {}),
+        ("eligible", "invalid"),
+        ("build_directory", "relative"),
+    ):
+        changed = json.loads(original)
+        changed[key] = value
+        invalid.append(json.dumps(changed))
+    changed = json.loads(original)
+    changed["files"][next(iter(changed["files"]))] = []
+    invalid.append(json.dumps(changed))
+    for contents in invalid:
+        state.write_text(contents)
+        _, commands, _ = call()
+        assert "metadata" in commands and "build" in commands
+        assert not call()[1]
+
+
+def check(root, base, call, stamp, environment, real_cargo):
+    check_patch(root, base, call, stamp, environment, real_cargo)
+    check_routes(root, base, call, stamp)
+    check_toolchain(root, base, call, environment)
+    check_corrupt_stamps(root, call)

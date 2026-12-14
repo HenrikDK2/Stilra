@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -154,40 +155,40 @@ pub fn host_state_paths(home: &Path) -> Vec<PathBuf> {
 
 /// Fill the host cargo registry before the offline sandbox starts: it binds the registry
 /// read-only and cannot fetch, so a fresh container fails on the first crate otherwise.
-pub fn prefetch_registry(repo: &Path) -> Result<()> {
-    let has_cargo = Command::new("cargo").arg("--version").output().is_ok();
-    let stamp = repo.join(".target/dev-env/cargo-fetch.stamp");
-    let mtime = |path: &Path| fs::metadata(path).and_then(|m| m.modified()).ok();
-
-    // A stamp newer than the lock file means every locked crate is already fetched.
-    let fresh =
-        matches!((mtime(&stamp), mtime(&repo.join("Cargo.lock"))), (Some(s), Some(l)) if s > l);
-
-    if !has_cargo || fresh {
-        return Ok(());
-    }
-
+pub fn prefetch_registry(repo: &Path, cargo_home: &Path) -> Result<()> {
     let fetch = |extra: &[&str], quiet: bool| {
         let mut command = Command::new("cargo");
         command
             .args(["fetch", "--locked"])
             .args(extra)
             .arg("--quiet")
+            .env("CARGO_HOME", cargo_home)
             .current_dir(repo);
 
         if quiet {
             command.stdout(Stdio::null()).stderr(Stdio::null());
         }
 
-        command.status().is_ok_and(|status| status.success())
+        command.status()
     };
 
-    if !fetch(&["--offline"], true) && !fetch(&[], false) {
-        return Err("cargo fetch --locked failed".into());
+    match fetch(&["--offline"], true) {
+        Ok(status) if status.success() => return Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(format!("cargo fetch --locked: {error}")),
+        Ok(status) => {
+            if let Some(signal) = status.signal() {
+                return Err(format!(
+                    "cargo fetch --locked interrupted by signal {signal}"
+                ));
+            }
+        }
     }
 
-    if fs::create_dir_all(stamp.parent().unwrap_or(repo)).is_ok() {
-        let _ = fs::write(&stamp, b"");
+    let status = fetch(&[], false).map_err(|error| format!("cargo fetch --locked: {error}"))?;
+
+    if !status.success() {
+        return Err("cargo fetch --locked failed".into());
     }
 
     Ok(())

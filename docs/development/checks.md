@@ -40,4 +40,6 @@ The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks pul
 
 Profiles: `flow` for tests, `bench-fast` for interactive development/benchmarks, `release` for shipping, `vmtest` for NixOS tests. VM tests do not validate shipping builds.
 
+See [developer launcher preparation](launchers.md) for Nix preparation, native cache identity, worktree seeding and sandbox dependencies.
+
 See `just --list`, `just tool` and the [Justfile](../../.justfile). `just bench` runs compositor benchmarks; see [profiling](profiling.md).

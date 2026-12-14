@@ -1,20 +1,9 @@
 #!/usr/bin/env bash
-# Run the dev tool (tools/dev): build it when a source is newer than the binary, then exec it.
-#
-#     scripts/dev/stilra-dev <command> [args]       (stilra-dev without arguments lists commands)
-#
-# Thin wrappers for source navigation exec this tool.
+# Validate the host tool and execute its Cargo artifact.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-target=${CARGO_TARGET_DIR:-.target}
-[[ "$target" = /* ]] || target=$root/$target
-bin=${STILRA_DEV_BIN:-$target/debug/stilra-dev}
-
-if [ -z "${STILRA_DEV_BIN:-}" ]; then
-  if [ ! -x "$bin" ] || [ -n "$(find "$root/tools/dev" "$root/tools/common" "$root/Cargo.toml" "$root/Cargo.lock" -newer "$bin" \( -name '*.rs' -o -name 'Cargo.*' \) -print -quit)" ]; then
-    (cd "$root" && cargo build --quiet --locked -p stilra-dev) >&2
-  fi
+if [[ -n ${STILRA_DEV_BIN:-} ]]; then
+  exec "$STILRA_DEV_BIN" "$@"
 fi
-
-exec "$bin" "$@"
+exec python3 -I -S "$root/scripts/dev/launcher_cache.py" "$root" stilra-dev "$@"

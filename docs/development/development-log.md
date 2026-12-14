@@ -2,6 +2,10 @@
 
 Record internal changes with purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
 
+## 2026-12-14 — Developer launchers
+
+Improved startup and cache correctness; [preparation and verification](launchers.md).
+
 ## 2026-12-14 — WM reliability
 
 Security-context listeners validate socket roles and retire failed registrations. Acquire fences survive errors; geometry and virtual scrolling use bounded arithmetic.

@@ -9,10 +9,8 @@
 #
 # Steps, each timed and fail-soft (a failing step logs and the rest still run, exit is always 0):
 #   prep     cloud-nix-prep: no-op while the proxy CA is absent (boot), real work when present
-#   mtimes   fresh clone only: set tracked-file mtimes to the HEAD commit time so prebuilt
-#            artifacts (newer) stay fresh; checkout time would make every crate rebuild
 #   devenv   scripts/dev/dev: realise the dev shell once
-#   fetch    cargo fetch --locked (stamp shared with scripts/dev/sandbox)
+#   fetch    cargo fetch --locked (fill dependencies for the offline sandbox)
 #   build    flow-build of the workspace (journey binaries) and flow-test --no-run (all test
 #            binaries), inside the sandbox because the build path is part of the fingerprints
 #   verdict  just test-crates -p wm: warms nextest, metadata cache and the wm test binary
@@ -20,7 +18,7 @@
 #            scripts/dev/nix-out links so `just journey` skips nix evaluation (compositor is a release build: not prebuilt)
 #   nixconf  last: trust the proxy CA for later Nix calls (written after the steps, because
 #            a CA path that does not exist yet breaks Nix at boot)
-# Safe to rerun: every step is idempotent and a warm rerun takes a few seconds.
+# Safe to rerun; inspect the logged per-step timings.
 # Logs: .target/logs/cloud-setup.log. Per-step seconds go to stdout.
 set -u
 
@@ -48,20 +46,12 @@ step() {
   printf 'cloud-setup %-8s %s %ss\n' "$name" "$([ $rc = 0 ] && echo ok || echo "FAIL($rc)")" "$(secs "$start")"
 }
 
-mtimes() {
-  local stamp=.target/dev-env/mtimes.stamp
-  # Once per .target, only on an untouched checkout: later runs must not hide real edits.
-  [ -e "$stamp" ] && return 0
-  [ -z "$(git status --porcelain)" ] || return 0
-  git ls-files -z | xargs -0 touch -h -d "@$(git log -1 --format=%ct)" -- && git rev-parse HEAD >"$stamp"
-}
-
 nixout() {
   scripts/dev/dev scripts/dev/nix-out look && scripts/dev/dev scripts/dev/nix-out files-runtime
 }
 
 fetch() {
-  scripts/dev/dev cargo fetch --locked --quiet && touch .target/dev-env/cargo-fetch.stamp
+  scripts/dev/dev cargo fetch --locked --quiet
 }
 
 build() {
@@ -96,7 +86,6 @@ if ! command -v nix >/dev/null; then
 fi
 
 step prep 600 scripts/dev/cloud-nix-prep
-step mtimes 120 mtimes
 step devenv 600 scripts/dev/dev true
 step fetch 600 fetch
 step build 1500 build
