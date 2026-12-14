@@ -75,7 +75,17 @@ pub(super) fn logged(command: &mut Command, path: &Path) -> io::Result<ExitStatu
     result
 }
 
-pub(super) fn failure_tail(path: &Path) -> io::Result<String> {
+pub(super) fn print_failure_tail(index: usize, name: &str, path: &Path) {
+    if let Ok(metadata) = path.symlink_metadata()
+        && metadata.is_file()
+        && let Ok(tail) = failure_tail(path)
+        && !tail.is_empty()
+    {
+        eprintln!("stress: failed run {index} {name} tail:\n{tail}");
+    }
+}
+
+fn failure_tail(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
     let length = file.metadata()?.len();
     file.seek(SeekFrom::Start(length.saturating_sub(32 * 1024)))?;

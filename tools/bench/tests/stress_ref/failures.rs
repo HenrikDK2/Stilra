@@ -33,6 +33,10 @@ fn failed_workload_stops_remaining_runs_and_keeps_all_attempted_diagnostics() {
     );
     assert!(!artifact.join("run-003").exists());
     assert!(!artifact.join("run-004").exists());
+    let diagnostics = String::from_utf8_lossy(&output.stderr);
+    assert!(diagnostics.contains("stress workload failed in run 2"));
+    assert!(diagnostics.contains("harness-last-2"));
+    assert!(!diagnostics.contains("harness-first-2"));
     assert_eq!(fixture.snapshot(), before);
     assert_zip(&artifact, &output);
     fixture.assert_cleaned_worktrees();
@@ -135,10 +139,7 @@ fn missing_origin_branch_does_not_fall_back_to_a_local_branch() {
 #[test]
 fn archive_failure_retains_the_worktree_and_copied_evidence() {
     let fixture = Fixture::new();
-    fixture.install_tool(
-        "python3",
-        "#!/bin/sh\nprintf 'injected archive failure\\n' >&2\nexit 71\n",
-    );
+    fixture.link_tool("python3", "fail-archive.sh");
     let output = fixture.run(&["HEAD", "--runs", "1"]);
     assert!(!output.status.success());
     assert_eq!(fixture.call_count(), 1);

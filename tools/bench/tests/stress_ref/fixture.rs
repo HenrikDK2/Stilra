@@ -1,7 +1,7 @@
 //! Local repositories and child-command fixtures; no real Nix or desktop runs.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -64,8 +64,8 @@ impl Fixture {
             &fixture.local_revision,
         ]);
         fixture.git(&["tag", "local-tag", &fixture.remote_revision]);
-        fixture.install_tool("nix", include_str!("fake-nix.sh"));
-        fixture.install_tool("just", include_str!("fake-just.sh"));
+        fixture.link_tool("nix", "fake-nix.sh");
+        fixture.link_tool("just", "fake-just.sh");
         write(
             &fixture.root.join("outside-secret.txt"),
             "outside content\n",
@@ -91,10 +91,14 @@ impl Fixture {
         self.git(&["commit", "-q", "-m", message]);
     }
 
-    pub fn install_tool(&self, name: &str, body: &str) {
-        let path = self.root.join("bin").join(name);
-        write(&path, body);
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    /// Avoid executable writers that concurrent child processes could inherit.
+    pub fn link_tool(&self, name: &str, fixture: &str) {
+        let directory = self.root.join("bin");
+        fs::create_dir_all(&directory).unwrap();
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/stress_ref")
+            .join(fixture);
+        symlink(source, directory.join(name)).unwrap();
     }
 
     pub fn command(&self, args: &[&str]) -> Command {
