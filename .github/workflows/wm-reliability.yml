@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo clippy --locked --profile flow --no-deps \
-            -p wm -p wm-portal -p wm-input -p wm-xwayland -p wm-session \
+            -p wm -p wm-portal -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
             -p stilra-input -p stilra-sys -p stilra-scale --all-targets -- -D warnings \
             2>&1 | tee "$RUNNER_TEMP/wm-clippy.log"
       - name: Verify native input, geometry and socket boundaries

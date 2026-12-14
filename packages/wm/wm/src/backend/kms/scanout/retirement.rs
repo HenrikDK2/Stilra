@@ -1,5 +1,6 @@
 //! Framebuffer ownership across runtime replacement of the KMS session.
 use super::Scanout;
+use crate::backend::kms::{Buffer, CursorPlane};
 use crate::state::State;
 use std::io;
 use stilra_sys_display::drm;
@@ -8,16 +9,35 @@ use stilra_sys_display::drm;
 #[path = "retirement_tests.rs"]
 mod tests;
 
-/// Kept on State so a failed start or rollback cannot discard the old IDs.
+/// Kept on State until a replacement modeset succeeds, including across refusals.
 #[derive(Default)]
 pub(crate) struct Retirement {
     held: Vec<Retired<drm::Card>>,
+    buffers: Vec<Owned<([Buffer; 2], Option<CursorPlane>)>>,
 }
 
 struct Retired<Card> {
     card: Card,
     crtc: u32,
     framebuffers: Vec<u32>,
+}
+
+struct Owned<T> {
+    crtc: u32,
+    _value: T,
+}
+
+fn hold_owned<T>(held: &mut Vec<Owned<T>>, crtc: u32, value: T) {
+    held.push(Owned {
+        crtc,
+        _value: value,
+    });
+}
+
+fn owned_modeset<T>(held: &mut Vec<Owned<T>>, crtc: u32, result: &io::Result<()>) {
+    if result.is_ok() {
+        held.retain(|owned| owned.crtc != crtc);
+    }
 }
 
 fn hold<Card>(held: &mut Vec<Retired<Card>>, card: Card, scanout: Box<Scanout>) {
@@ -67,6 +87,20 @@ impl State {
         }
     }
 
+    /// These allocations already own their FB IDs; retain their RAII owners intact.
+    pub(in crate::backend::kms) fn retire_buffers(
+        &mut self,
+        crtc: u32,
+        buffers: [Buffer; 2],
+        cursor: Option<CursorPlane>,
+    ) {
+        hold_owned(
+            &mut self.scanout_retirement.buffers,
+            crtc,
+            (buffers, cursor),
+        );
+    }
+
     /// Only a blocking initial modeset may call this, never TEST_ONLY or a page flip.
     pub(in crate::backend::kms) fn scanout_modeset(&mut self, crtc: u32, result: &io::Result<()>) {
         // Devices keeps one DRM device for the process; removal ends the session.
@@ -79,5 +113,6 @@ impl State {
                 let _ = card.remove_fb(fb);
             },
         );
+        owned_modeset(&mut self.scanout_retirement.buffers, crtc, result);
     }
 }

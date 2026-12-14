@@ -17,6 +17,7 @@ impl State {
         );
         let ctx = seat_context!(self);
         wm_input::route::release_pass(ctx, time, key);
+        self.dnd_key(key, false);
     }
 
     pub(super) fn pass_press(&mut self, time: u32, combo: Combo, bound: bool) -> bool {

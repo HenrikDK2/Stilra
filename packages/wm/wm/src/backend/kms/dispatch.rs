@@ -48,8 +48,7 @@ impl Session<'_> {
             for e in self.plan.card.read_events(&mut [0; 4096])? {
                 let e = e?;
 
-                if !e.page_flip && self.callback_vblank == Some(e.user_data) {
-                    self.callback_vblank = None;
+                if self.vblank.complete(&e) {
                     self.timing.observe_callback(super::timing::timestamp(&e));
                     super::timing::complete_callback_vblank(s, &e);
                 } else if self.pending == Some(e.user_data) {

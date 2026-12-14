@@ -37,6 +37,18 @@ impl State {
         )
     }
 
+    /// The method's virtual keyboard forwards a separate stream after its grab.
+    pub(crate) fn ime_forwarding(&self, keyboard: &wayland_server::backend::ObjectId) -> bool {
+        self.ime_grab_live()
+            && self.ime.is_method_client(keyboard)
+            && self
+                .ime
+                .grab
+                .object
+                .as_ref()
+                .is_some_and(|object| object.is_alive() && can_use_method(object))
+    }
+
     pub(super) fn ime_grab(
         &mut self,
         init: &mut DataInit<'_, Self>,
@@ -70,12 +82,17 @@ impl State {
         let slot = (key as usize / 64, 1u64 << (key % 64));
         let live = self.ime_grab_live();
         let grab = &mut self.ime.grab;
-        let Some(object) = grab.active().cloned() else {
+        let Some(object) = grab
+            .object
+            .as_ref()
+            .filter(|object| object.is_alive() && can_use_method(*object))
+            .cloned()
+        else {
             return false;
         };
 
         // A press needs a live grab; the release of a key the grab already saw still goes to it.
-        if down && !live {
+        if down && (!live || grab.bypass) {
             return false;
         }
 

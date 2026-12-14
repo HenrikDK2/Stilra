@@ -1,3 +1,4 @@
+mod blobs;
 mod buffer;
 mod cursor;
 pub(crate) mod devices;
@@ -15,6 +16,8 @@ mod hotplug;
 mod key_state;
 mod pacing;
 mod pause;
+mod prepared;
+mod restore;
 use wm_kms::phase;
 pub(crate) use wm_kms::plan;
 mod routed;
@@ -23,6 +26,7 @@ mod start;
 pub(crate) mod startup;
 mod target;
 mod timing;
+mod vblank;
 use buffer::Buffer;
 use phase::Phase;
 use plan::Result;
@@ -81,14 +85,14 @@ pub struct Session<'a> {
     buffers: [Buffer; 2],
     next: usize,
     first_presented: bool,
-    blobs: [Option<u32>; 2],
+    blobs: blobs::Blobs,
     initial: drm::AtomicRequest,
     flip: drm::AtomicRequest,
     fb: drm::ScalarProperty,
     vrr: Option<drm::ScalarProperty>,
     modeset: bool,
+    restore_color: restore::ColorRestore,
     pending: Option<u64>,
-    callback_vblank: Option<u64>,
     displayed: Option<crate::render::direct::DirectPresent>,
     flip_mode: FlipMode,
     retry_flip: flip::Retry,
@@ -97,7 +101,7 @@ pub struct Session<'a> {
     deadline: Option<u64>,
     timer: Timer,
     due: bool,
-    vblank_cookie: Option<u64>,
+    vblank: vblank::Vblank,
     cursor: Rect,
     cursor_plane: Option<CursorPlane>,
     cursor_moved: bool,
@@ -125,64 +129,17 @@ impl<'a> Session<'a> {
         poll: &'a Poll,
         watchdog: &'a StallWatchdog,
     ) -> Result<Self> {
+        let prepared::Prepared {
+            plan,
+            buffers,
+            blobs,
+            initial,
+            flip,
+            fb,
+            vrr,
+            cursor_plane,
+        } = prepared::Prepared::new(plan)?;
         let card = &plan.card;
-        let format = plan.color.hdr.as_ref().map_or(plan::FORMAT, |h| h.format);
-        let buffers = [Buffer::new(&plan, format)?, Buffer::new(&plan, format)?];
-        let blob = card.mode_blob(&plan.mode)?;
-        let hdr = plan
-            .color
-            .hdr
-            .as_ref()
-            .map(|hdr| card.create_blob(&hdr.metadata))
-            .transpose()?;
-        let mut initial = card.atomic_request();
-        let mut flip = card.atomic_request();
-        let mut fb = None;
-        let mut vrr = None;
-        let cursor_plane = cursor::plane(&plan)?;
-        let image = cursor_plane.as_ref().map(|plane| plane.images.fb());
-
-        for (obj, key, id, value) in &plan.props {
-            let prop = card.scalar_property(*id)?;
-
-            if Some(*obj) == plan.cursor {
-                let value = match key.as_str() {
-                    "FB_ID" => image.unwrap_or(0).into(),
-                    "CRTC_ID" if image.is_none() => 0,
-                    _ => *value,
-                };
-
-                initial.set(*obj, &prop, value)?;
-
-                if image.is_some() && matches!(key.as_str(), "CRTC_X" | "CRTC_Y") {
-                    flip.set(*obj, &prop, value)?
-                }
-
-                continue;
-            }
-
-            let value = match key.as_str() {
-                "MODE_ID" => blob.into(),
-                "HDR_OUTPUT_METADATA" => hdr.unwrap_or(0).into(),
-                "FB_ID" => buffers[0].fb.id.into(),
-                _ => *value,
-            };
-
-            initial.set(*obj, &prop, value)?;
-
-            match key.as_str() {
-                "FB_ID" => {
-                    flip.set(*obj, &prop, value)?;
-                    fb = Some(prop)
-                }
-                "VRR_ENABLED" => {
-                    flip.set(*obj, &prop, 0)?;
-                    vrr = Some(prop)
-                }
-                _ => {}
-            }
-        }
-
         let hotplug = hotplug::watch(poll)?;
         let timer = Timer::registered(poll, 7)?;
         poll.watch(card.as_fd(), 6)?;
@@ -198,14 +155,14 @@ impl<'a> Session<'a> {
             buffers,
             next: 0,
             first_presented: false,
-            blobs: [Some(blob), hdr],
+            blobs,
             initial,
             flip,
-            fb: fb.ok_or("no FB_ID")?,
+            fb,
             vrr,
             modeset: true,
+            restore_color: restore::ColorRestore::default(),
             pending: None,
-            callback_vblank: None,
             displayed: None,
             flip_mode: FlipMode::Vsync,
             retry_flip: flip::Retry::default(),
@@ -214,7 +171,7 @@ impl<'a> Session<'a> {
             deadline: None,
             timer,
             due: false,
-            vblank_cookie: Some(u64::MAX),
+            vblank: vblank::Vblank::default(),
             cursor_plane,
             cursor_moved: false,
             scanout_device: None,
@@ -237,11 +194,7 @@ impl<'a> Session<'a> {
                 .and_then(|()| request.commit(0, 0));
         }
 
-        if self.modeset {
-            Ok(())
-        } else {
-            self.plan.restore_color()
-        }
+        self.restore_color.restore(|| self.plan.restore_color())
     }
 
     pub fn presented(&self) -> bool {
@@ -253,10 +206,6 @@ impl Drop for Session<'_> {
     fn drop(&mut self) {
         if self.phase != Phase::Paused {
             let _ = self.restore_output();
-        }
-
-        for blob in self.blobs.into_iter().flatten() {
-            let _ = self.plan.card.destroy_blob(blob);
         }
     }
 }

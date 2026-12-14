@@ -31,11 +31,7 @@ impl State {
         }
     }
 
-    pub fn pointer_button(&mut self, time: u32, button: u32, value: server_pointer::ButtonState) {
-        self.pointer_button_from_device(time, button, value, None);
-    }
-
-    pub(crate) fn pointer_button_from_device(
+    pub(super) fn dispatch_pointer_button(
         &mut self,
         time: u32,
         button: u32,

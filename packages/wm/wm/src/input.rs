@@ -6,12 +6,14 @@ pub(crate) mod key_delivery;
 mod keymap;
 pub(crate) use keymap::sealed_us_keymap;
 pub(crate) mod layouts;
+pub(crate) mod ownership;
 mod pass;
 pub(crate) mod pointer;
 pub(crate) mod seat;
 use crate::{state::State, trace::Event};
 pub use seat::Seat;
 use wayland_server::protocol::wl_keyboard::WlKeyboard;
+use wm_input::keyboard::KeyLane;
 
 use wm_core::config::Combo;
 pub(crate) use wm_input::NUM_LOCK_MODIFIER;
@@ -34,10 +36,11 @@ impl State {
         self.profile_focus_change(id);
         self.foreign.changed();
         self.panel.dirty = true;
-        self.x.focus.change(target.and_then(|s| s.x.window));
+        let x_window = target.and_then(|s| s.x.window);
+        self.change_xfocus(x_window);
         self.serial = self.serial.wrapping_add(1);
         wm_input::keyboard::move_focus(
-            &self.seat.keyboards,
+            &mut self.seat.keyboards,
             self.serial,
             self.seat.mods,
             self.focused.as_ref(),
@@ -54,7 +57,20 @@ impl State {
     }
 
     pub fn reset_input(&mut self) {
+        let seen = self.idle.input_seen;
+        let locked = self.seat.mods[2];
+        self.cancel_input_drag();
         self.finish_overview(true);
+        // Queued keys have not reached Xwayland. Drop them before releasing
+        // actual delivered holds, while retaining the focus acknowledgement.
+        let pending = self.x.focus.window;
+        let generation = self.x.focus.generation();
+        self.discard_xkeys();
+        self.x.focus.finish();
+        self.retire_sources(0, |_| true);
+        self.release_delivered_keys();
+        self.refresh_virtual_input(crate::handlers::VirtualRefresh::Lock);
+        self.reset_input_devices();
 
         if self.seat.routes.contains(&KeyRoute::Pass) {
             for i in 0..self.seat.pressed.len() {
@@ -69,8 +85,12 @@ impl State {
         self.seat.routes.fill(KeyRoute::Focus);
 
         // Caps Lock is a toggle, not a held key: it survives the reset.
-        self.modifiers([0, 0, self.seat.mods[2], 0]);
+        self.modifiers([0, 0, locked, 0]);
         self.update_tile_preview_key();
+        if self.x.focus.generation() == generation && self.x.focus.window.is_none() {
+            self.x.focus.window = pending;
+        }
+        self.idle.input_seen = seen;
     }
 
     /// Recomputes the depressed modifier mask when `key` is a modifier key.
@@ -110,6 +130,15 @@ impl State {
         id: wm_core::trace::InputId,
         source: Option<u64>,
     ) {
+        self.source_key((time, key, down), ownership::Source::Backend, (id, source));
+    }
+
+    fn dispatch_key(
+        &mut self,
+        (time, key, down): (u32, u32, bool),
+        lane: KeyLane,
+        (id, source): (wm_core::trace::InputId, Option<u64>),
+    ) {
         let dispatch = stilra_trace::profile::span!(
             "key-dispatch",
             [
@@ -124,11 +153,11 @@ impl State {
             self.profile_dispatch_delay(id, dispatch);
         }
 
-        self.note_input();
         self.trace.key(id, down);
-        let i = key as usize;
-
-        if i >= self.seat.pressed.len() {
+        if lane == KeyLane::Forwarded {
+            if !down || !self.dnd_key(key, true) {
+                self.deliver_key((time, key, down), lane, id, dispatch.as_ref());
+            }
             return;
         }
 
@@ -136,36 +165,55 @@ impl State {
             self.pass_xkey(time, key, down);
         }
 
-        self.seat.pressed[i] = down;
-        self.update_modifiers(key);
-        self.indicator_modifiers(self.seat.mods[0]);
-
         if !down {
-            self.portal_shortcut_release(time, key);
+            return self.release_key(time, key, id, dispatch.as_ref());
         }
-
-        if self.dnd_key(key, down) {
+        if self.dnd_key(key, true) {
             return;
         }
-
-        if self.overview_key(key, down) {
-            self.seat.routes[i] = KeyRoute::Binding;
+        if self.overview_key(key, true) {
+            self.seat.routes[key as usize] = KeyRoute::Binding;
             return;
         }
+        self.press_key(time, key, id, dispatch.as_ref());
+    }
 
-        if !down {
-            match std::mem::take(&mut self.seat.routes[i]) {
-                KeyRoute::Binding => return,
-                KeyRoute::Pass => {
-                    self.release_pass(time, key);
-                    return;
-                }
-                KeyRoute::ReloadedFocus => return self.release_reloaded_focus(time, key),
-                KeyRoute::Focus => {}
+    fn release_key(
+        &mut self,
+        time: u32,
+        key: u32,
+        id: wm_core::trace::InputId,
+        dispatch: Option<&stilra_trace::profile::Span>,
+    ) {
+        self.portal_shortcut_release(time, key);
+        // An upstream release must reach its IME even while a forwarded copy
+        // remains held at the client, or the method cannot forward that release.
+        if self.ime_grab_key(time, key, false) {
+            self.seat.routes[key as usize] = KeyRoute::Focus;
+            return;
+        }
+        if self.overview_key(key, false) {
+            self.seat.routes[key as usize] = KeyRoute::Binding;
+            return;
+        }
+        match std::mem::take(&mut self.seat.routes[key as usize]) {
+            KeyRoute::Binding => {}
+            KeyRoute::Pass => self.release_pass(time, key),
+            KeyRoute::ReloadedFocus | KeyRoute::Focus => {
+                self.deliver_key((time, key, false), KeyLane::Seat, id, dispatch);
             }
         }
+    }
 
-        if down && key == 1 && self.cancel_tile_preview() {
+    fn press_key(
+        &mut self,
+        time: u32,
+        key: u32,
+        id: wm_core::trace::InputId,
+        dispatch: Option<&stilra_trace::profile::Span>,
+    ) {
+        let i = key as usize;
+        if key == 1 && self.cancel_tile_preview() {
             self.seat.routes[i] = KeyRoute::Binding;
             return;
         }
@@ -176,21 +224,20 @@ impl State {
         };
 
         // A shortcut inhibitor on the focused surface takes every key, global keys included.
-        let shortcuts = down && !self.shortcuts_inhibited();
+        let shortcuts = !self.shortcuts_inhibited();
         let action = shortcuts
             .then(|| self.seat.keys.action(self.seat.binding(), combo))
             .flatten();
-        if down
-            && (self.seat.routes[i] == KeyRoute::Pass
-                || (shortcuts
-                    && !self.seat.keys.pass.is_empty()
-                    && self.pass_press(time, combo, action.is_some())))
+        if self.seat.routes[i] == KeyRoute::Pass
+            || (shortcuts
+                && !self.seat.keys.pass.is_empty()
+                && self.pass_press(time, combo, action.is_some()))
         {
             self.seat.routes[i] = KeyRoute::Pass;
             return;
         }
 
-        if down && key == 1 && self.dismiss_innermost_popup() {
+        if key == 1 && self.dismiss_innermost_popup() {
             self.seat.routes[i] = KeyRoute::Binding;
             return;
         }
@@ -211,13 +258,13 @@ impl State {
         }
 
         // An input method with a keyboard grab takes the key instead of the focused client.
-        if self.ime_grab_key(time, key, down) {
+        if self.ime_grab_key(time, key, true) {
             return;
         }
 
         if shortcuts {
             self.focused_shortcut_key(time, combo);
         }
-        self.deliver_key(time, key, down, id, dispatch.as_ref());
+        self.deliver_key((time, key, true), KeyLane::Seat, id, dispatch);
     }
 }

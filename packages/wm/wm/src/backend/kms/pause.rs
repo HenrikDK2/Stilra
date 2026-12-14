@@ -1,5 +1,5 @@
-//! Pausing for VT handoff and preparing a same-owner HDR session replacement.
-use super::{Phase, Session, plan::Result, timing};
+//! Pausing for VT handoff and disarming before a same-owner HDR replacement.
+use super::{Phase, Session, plan::Result};
 use crate::state::State;
 use std::{io, os::fd::AsFd};
 
@@ -7,34 +7,15 @@ use std::{io, os::fd::AsFd};
 #[path = "pause_tests.rs"]
 mod tests;
 
-/// Prepare without releasing input, callbacks or the active session owner.
-fn prepare(
-    (deadline, due): (&mut Option<u64>, &mut bool),
-    disarm: impl FnOnce() -> io::Result<()>,
-    unwatch: impl FnOnce() -> io::Result<()>,
+/// Disarm first: metadata and owners remain unchanged if the timer rejects it.
+pub(super) fn disarm(
+    deadline: Option<u64>,
+    timer: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<()> {
     if deadline.is_some() {
-        disarm()?;
+        timer()?;
     }
-    *deadline = None;
-
-    if let Err(error) = unwatch() {
-        // The card remains watched. Existing flips/callbacks still gate drawing;
-        // once they complete, one eager repaint replaces the disarmed deadline.
-        *due = true;
-        return Err(error);
-    }
-
-    *due = false;
     Ok(())
-}
-
-pub(super) fn take_after_pause<T>(
-    active: &mut Option<T>,
-    pause: impl FnOnce(&mut T) -> std::result::Result<(), String>,
-) -> std::result::Result<T, String> {
-    pause(active.as_mut().ok_or("display not active")?)?;
-    active.take().ok_or_else(|| "display not active".into())
 }
 
 impl Session<'_> {
@@ -42,9 +23,7 @@ impl Session<'_> {
         self.phase = Phase::Paused;
         self.retry_flip.cancel();
 
-        if self.callback_vblank.take().is_some() {
-            timing::cancel_callback_vblank(state);
-        }
+        self.vblank.cancel(state);
     }
 
     fn release_inputs(&mut self, state: &mut State) {
@@ -72,16 +51,9 @@ impl Session<'_> {
         Ok(())
     }
 
-    /// HDR keeps the DRM owner and inherits its original restore values. The next
-    /// modeset applies the new signalling directly, without restoring in between.
-    pub(super) fn pause_for_replacement(&mut self, state: &mut State) -> Result<()> {
-        prepare(
-            (&mut self.deadline, &mut self.due),
-            || self.timer.set_at(0),
-            || self.poll.unwatch(self.plan.card.as_fd()),
-        )?;
-        self.begin_pause(state);
-        self.release_inputs(state);
+    /// HDR replaces only display resources; the card/input watches stay registered.
+    pub(super) fn disarm_for_replacement(&self) -> Result<()> {
+        disarm(self.deadline, || self.timer.set_at(0))?;
         Ok(())
     }
 }

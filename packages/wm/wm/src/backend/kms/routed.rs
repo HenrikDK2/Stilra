@@ -13,7 +13,6 @@ use stilra_input::{
 };
 
 use stilra_sys_display::evdev::{self, Kind};
-use wayland_server::protocol::wl_pointer::ButtonState;
 
 const ABS_MT_POSITION_X: usize = 0x35;
 /// Touchpad width assumed, in millimetres, when the driver reports no resolution.
@@ -190,14 +189,6 @@ impl Session<'_> {
             return;
         };
 
-        let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
-        state.cancel_touch_device(id);
-        state.cancel_device_swipe(id, time);
-        state.serial = state.serial.wrapping_add(1);
-        state.seat.handlers.tablets.remove(id, state.serial, time);
-
-        for code in state.seat.devices.remove(id) {
-            state.pointer_button(time, u32::from(code), ButtonState::Released);
-        }
+        state.remove_input_device(id);
     }
 }

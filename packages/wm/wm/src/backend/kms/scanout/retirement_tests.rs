@@ -151,7 +151,7 @@ fn consecutive_replacements_and_rejected_commits_preserve_every_retirement() {
     drop(card);
     assert_eq!(held.len(), 2);
     assert!(owner.upgrade().is_some());
-    // A prepared replacement or rollback owns no scanout device on its first draw.
+    // A prepared replacement owns no scanout device on its first draw.
     // Retirement requires only the blocking modeset result and its source owner.
     complete(&mut held, 7, Ok(()), &mut device, &mut removed);
     expected.sort_unstable();
@@ -161,4 +161,52 @@ fn consecutive_replacements_and_rejected_commits_preserve_every_retirement() {
         expected.into_iter().map(|fb| (2, fb)).collect::<Vec<_>>()
     );
     assert!(owner.upgrade().is_none());
+}
+
+#[test]
+fn replaced_allocations_keep_their_owners_until_the_matching_modeset_succeeds() {
+    struct Allocation {
+        _fd: std::fs::File,
+        id: u8,
+        dropped: Rc<std::cell::RefCell<Vec<u8>>>,
+    }
+    impl Drop for Allocation {
+        fn drop(&mut self) {
+            self.dropped.borrow_mut().push(self.id);
+        }
+    }
+
+    let dropped = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut held = Vec::new();
+    for id in 0..3 {
+        hold_owned(
+            &mut held,
+            7,
+            Allocation {
+                _fd: stilra_sys::memory::anonymous_file().unwrap(),
+                id,
+                dropped: dropped.clone(),
+            },
+        );
+        assert!(
+            dropped.borrow().is_empty(),
+            "the old allocation may still be scanned out"
+        );
+        owned_modeset(&mut held, 7, &Err(io::Error::other("modeset rejected")));
+        assert!(dropped.borrow().is_empty());
+    }
+    owned_modeset(&mut held, 8, &Ok(()));
+    assert!(
+        dropped.borrow().is_empty(),
+        "a different output cannot retire these allocations"
+    );
+    owned_modeset(&mut held, 7, &Ok(()));
+    assert_eq!(*dropped.borrow(), [0, 1, 2]);
+    assert!(held.is_empty());
+    owned_modeset(&mut held, 7, &Ok(()));
+    assert_eq!(
+        *dropped.borrow(),
+        [0, 1, 2],
+        "no duplicate RAII destruction"
+    );
 }

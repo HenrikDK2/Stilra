@@ -1,5 +1,8 @@
 //! Bound `wl_keyboard`s, the route each pressed key took, and focus moves.
 
+mod pressed;
+pub use pressed::{KeyLane, Pressed};
+
 use wayland_server::{
     Resource,
     protocol::{
@@ -19,24 +22,80 @@ pub enum KeyRoute {
     Pass,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) enum Recipient {
+    #[default]
+    None,
+    Focused(u32),
+    Explicit(u32),
+}
+
+impl Recipient {
+    fn id(self) -> Option<u32> {
+        match self {
+            Self::None => None,
+            Self::Focused(id) | Self::Explicit(id) => Some(id),
+        }
+    }
+}
+
 pub struct Keyboard {
     pub object: WlKeyboard,
-    pub focused_presses: [u64; 12],
+    pub focused_presses: Pressed,
     // Surface receiving each routed press. Allocated only for configured seats.
-    pub(crate) recipients: Option<Box<[u32; 768]>>,
+    pub(crate) recipients: Option<Box<[Recipient; 768]>>,
 }
 
 impl Keyboard {
     pub fn new(object: WlKeyboard, routing: bool) -> Self {
         Self {
             object,
-            focused_presses: [0; 12],
-            recipients: routing.then(|| Box::new([0; 768])),
+            focused_presses: Pressed::default(),
+            recipients: routing.then(|| Box::new([Recipient::None; 768])),
         }
     }
 
     pub fn enable_routing(&mut self) {
-        self.recipients.get_or_insert_with(|| Box::new([0; 768]));
+        self.recipients
+            .get_or_insert_with(|| Box::new([Recipient::None; 768]));
+    }
+
+    /// Records an edge only at the keyboard's active surface.
+    pub(crate) fn focused_edge(
+        &mut self,
+        key: u32,
+        down: bool,
+        lane: KeyLane,
+        focused: Option<&WlSurface>,
+    ) -> bool {
+        if !focused.is_some_and(|surface| self.serves(surface)) {
+            return false;
+        }
+        self.focused_presses.update(key, down, lane)
+    }
+
+    pub fn holds(&self, key: u32, surface: &WlSurface) -> bool {
+        self.serves(surface)
+            && (self.focused_presses.held(key)
+                || self.recipients.as_ref().is_some_and(|recipients| {
+                    matches!(recipients[key as usize], Recipient::Explicit(_))
+                }))
+    }
+
+    /// Focused copies obey leave and shared-lane pairing; explicit background
+    /// routes keep their configured recipient independently of keyboard focus.
+    pub(crate) fn release_recipient(
+        &mut self,
+        key: u32,
+        focused: Option<&WlSurface>,
+    ) -> Option<u32> {
+        match std::mem::take(&mut self.recipients.as_mut()?[key as usize]) {
+            Recipient::None => None,
+            Recipient::Explicit(id) => Some(id),
+            Recipient::Focused(id) => self
+                .focused_edge(key, false, KeyLane::Seat, focused)
+                .then_some(id),
+        }
     }
 
     pub(crate) fn deliver<D: Detail>(
@@ -77,10 +136,9 @@ pub fn release_window<D: Detail>(
         }
 
         for key in 0..768 {
-            let slot = &mut k.recipients.as_mut().unwrap()[key];
-
-            if *slot == id {
-                *slot = 0;
+            if k.recipients.as_ref().unwrap()[key].id() == Some(id)
+                && let Some(id) = k.release_recipient(key as u32, focused)
+            {
                 *serial = serial.wrapping_add(1);
                 k.deliver(
                     (id, focused),
@@ -96,7 +154,7 @@ pub fn release_window<D: Detail>(
 
 /// Moves keyboard focus from `old` to `next`: leave, enter and current modifiers.
 pub fn move_focus(
-    keyboards: &[Keyboard],
+    keyboards: &mut [Keyboard],
     serial: u32,
     mods: [u32; 4],
     old: Option<&WlSurface>,
@@ -104,10 +162,14 @@ pub fn move_focus(
 ) {
     for keyboard in keyboards {
         if let Some(old) = old
-            && old.is_alive()
             && keyboard.serves(old)
         {
-            keyboard.object.leave(serial, old)
+            // Leave resets the client's logical keys. Enter below advertises
+            // an empty pressed array, including moves within one client.
+            keyboard.focused_presses = Pressed::default();
+            if old.is_alive() {
+                keyboard.object.leave(serial, old)
+            }
         }
 
         if let Some(obj) = next
