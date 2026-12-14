@@ -4,7 +4,7 @@ Record internal changes here when no behavior, API or configuration guide needs 
 
 ## 2026-12-14 — Developer launchers
 
-Tool wrappers validate target selection, worktree/input identity and successful preparation. Canonical native caches reuse aliases; seeding skips needless bootstrap and preserves retries. Cloud setup preserves checkout timestamps. Sandbox preparation validates its Cargo registry and preserves interruption failures. Sessions require private ownership and clean up failed publication. Nix preparation records complete GitHub sources. Real-Cargo measurements and focused fixtures cover reuse, isolation and failure paths. See [launcher preparation](launchers.md).
+Tool wrappers validate selected artifacts, worktree inputs and successful preparation. Native caches reuse aliases; seeding skips needless bootstrap and preserves retries. Cloud setup preserves source timestamps. Nix environment generation is serialized; named inputs track symlinks. Preparation records complete GitHub sources. Sandboxes validate Cargo dependencies and preserve interruption failures. Sessions require private ownership and clean up failed publication. Real-Cargo measurements and fixtures cover reuse, isolation and failures. See [launcher preparation](launchers.md).
 
 ## 2026-12-14 — WM stress optimization
 

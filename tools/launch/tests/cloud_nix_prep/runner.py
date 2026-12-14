@@ -4,6 +4,7 @@
 import importlib.machinery
 import importlib.util
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
 
@@ -26,7 +27,16 @@ module.NIX_CONF = ROOT / ".config/nix/nix.conf"
 module.CA = ROOT / "proxy-ca"
 
 if ACTION == "key":
-    print(module.stamp_key(f"{ROOT}#devShells.x86_64-linux.default"))
+    failure = {"key-read-fails": "open", "key-walk-fails": "iterdir"}.get(MODE)
+    context = (
+        patch.object(
+            Path, failure, side_effect=PermissionError("fixture input failure")
+        )
+        if failure
+        else nullcontext()
+    )
+    with context:
+        print(module.stamp_key(f"{ROOT}#devShells.x86_64-linux.default"))
 else:
     sys.argv = ["cloud-nix-prep"] + (
         ["--configure-only"] if ACTION == "configure" else []

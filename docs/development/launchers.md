@@ -10,6 +10,8 @@ Successful validation records worktree, inputs, compiler and executable identity
 
 ## Nix preparation
 
+`dev` serializes generation and sourcing, checks the GC-root profile, and unlocks before caller execution. Named inputs include symlink targets and contents. Failed or cancelled preparation leaves no new environment; changed inputs retry once.
+
 `cloud-nix-prep` serializes preparation. Its version 2 manifest records locked GitHub inputs and archive sources from the complete recursive derivation graph, including realized sources. Warm reuse validates every recorded path together. Failed queries, mismatched outputs and changing inputs cannot publish completion. Legacy stamps require discovery.
 
 ## Native caches and worktrees

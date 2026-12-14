@@ -3,12 +3,12 @@
 import ctypes
 import json
 import os
-from pathlib import Path
 import signal
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 
 def adopt_detached_fixture():
@@ -75,10 +75,10 @@ class SessionFixture:
         )
         try:
             stdout, stderr = child.communicate(timeout=2)
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as error:
             child.kill()
             stdout, stderr = child.communicate(timeout=2)
-            raise AssertionError(f"session {command} timed out: {stderr!r}")
+            raise AssertionError(f"session {command} timed out: {stderr!r}") from error
         return child.returncode, stdout.decode(), stderr.decode()
 
     def publication_failure(self):
@@ -90,7 +90,9 @@ class SessionFixture:
         assert "remove stale session state" not in error, error
         assert self.state.is_dir()
         # Check before supervisor cleanup: startup itself must kill and reap it.
-        assert not Path(f"/proc/{pid}").exists(), f"publication left process {pid} behind"
+        assert not Path(f"/proc/{pid}").exists(), (
+            f"publication left process {pid} behind"
+        )
 
     def start_stop(self):
         status, stdout, error = self.invoke("start")
@@ -99,7 +101,9 @@ class SessionFixture:
         pid = int((self.root / "wm.pid").read_text())
         token = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
         assert json.loads(self.state.read_text()) == [pid, token]
-        assert os.waitpid(pid, os.WNOHANG) == (0, 0), "start did not detach a live child"
+        assert os.waitpid(pid, os.WNOHANG) == (0, 0), (
+            "start did not detach a live child"
+        )
         status, _, error = self.invoke("stop")
         assert status == 0, error
         assert not self.state.exists()

@@ -12,27 +12,52 @@ from pathlib import Path
 COMPLETION_VERSION = 2
 
 
-def input_key(root, installable):
-    digest = hashlib.sha256(b"stilra-nix-prep-v1\0" + installable.encode() + b"\0")
-    files = [root / "flake.nix", root / "flake.lock"]
+def input_links(digest, path, depth=0):
+    if depth >= 40:
+        raise RuntimeError(f"cyclic or excessive Nix input symlink: {path}")
+    path = path.absolute()
+    prefix = Path(path.anchor)
+    for part in path.parts[1:]:
+        prefix /= part
+        if prefix.is_symlink():
+            target = os.readlink(prefix)
+            digest.update(b"link\0" + os.fsencode(prefix) + b"\0")
+            digest.update(os.fsencode(target) + b"\0")
+            input_links(digest, prefix.parent / target, depth + 1)
+    digest.update(b"resolved\0" + os.fsencode(path) + b"\0")
+    digest.update(os.fsencode(path.resolve(strict=True)) + b"\0")
 
-    def scan_error(error):
-        raise error
 
-    for directory, _, names in os.walk(root / "nix", onerror=scan_error):
-        for name in names:
-            path = Path(directory) / name
-            if stat.S_ISREG(path.stat().st_mode):
-                files.append(path)
-
-    for path in sorted(files):
+def input_tree(digest, root, path, ancestors=()):
+    metadata = path.lstat()
+    if stat.S_ISLNK(metadata.st_mode):
+        input_links(digest, path)
+        metadata = path.stat()
+    name = os.fsencode(path.relative_to(root)) + b"\0"
+    if stat.S_ISDIR(metadata.st_mode):
+        identity = metadata.st_dev, metadata.st_ino
+        if identity in ancestors:
+            raise RuntimeError(f"cyclic Nix input directory: {path}")
+        digest.update(b"directory\0" + name)
+        for child in sorted(path.iterdir()):
+            input_tree(digest, root, child, (*ancestors, identity))
+    elif stat.S_ISREG(metadata.st_mode):
         contents = hashlib.sha256()
         with path.open("rb") as source:
             for block in iter(lambda: source.read(64 * 1024), b""):
                 contents.update(block)
-        digest.update(os.fsencode(path.relative_to(root)) + b"\0")
-        digest.update(contents.digest() + b"\0")
+        digest.update(b"file\0" + name + contents.digest() + b"\0")
+    else:
+        raise RuntimeError(f"unsupported Nix input: {path}")
 
+
+def input_key(root, installable):
+    digest = hashlib.sha256(b"stilra-nix-prep-v2\0" + installable.encode() + b"\0")
+    for name in ("flake.nix", "flake.lock", "nix"):
+        path = root / name
+        if name != "nix" and not path.is_file():
+            raise RuntimeError(f"required Nix input is not a regular file: {path}")
+        input_tree(digest, root, path)
     return digest.hexdigest()
 
 

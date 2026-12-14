@@ -2,6 +2,7 @@
 """Preparation state and Nix command counts; real Nix is not required or timed."""
 
 import json
+import os
 import unittest
 
 from fake_nix import PATH_A, PATH_B, PATH_SOURCE
@@ -149,6 +150,77 @@ class Failure(PreparationCase):
 
 
 class Inputs(PreparationCase):
+    def test_linked_file_contents_change_the_key(self):
+        target = self.write("external/input.nix", "1")
+        (self.root / "nix/linked.nix").symlink_to("../external/input.nix")
+        before = self.success(action="key")
+        target.write_text("2")
+        self.assertNotEqual(self.success(action="key"), before)
+
+    def test_linked_directory_contents_change_the_key(self):
+        target = self.write("external/module/input.nix", "1")
+        (self.root / "nix/linked").symlink_to("../external/module")
+        before = self.success(action="key")
+        target.write_text("2")
+        self.assertNotEqual(self.success(action="key"), before)
+
+    def test_retargeting_identical_contents_changes_the_key(self):
+        self.write("nix/a.nix", "same")
+        self.write("nix/b.nix", "same")
+        link = self.root / "nix/linked.nix"
+        link.symlink_to("a.nix")
+        before = self.success(action="key")
+        link.unlink()
+        link.symlink_to("b.nix")
+        self.assertNotEqual(self.success(action="key"), before)
+
+    def test_intermediate_link_spelling_changes_the_key(self):
+        self.write("external/input.nix", "same")
+        intermediate = self.root / "external/alias.nix"
+        intermediate.symlink_to("input.nix")
+        (self.root / "nix/linked.nix").symlink_to("../external/alias.nix")
+        before = self.success(action="key")
+        intermediate.unlink()
+        intermediate.symlink_to("./input.nix")
+        self.assertNotEqual(self.success(action="key"), before)
+
+    def assert_invalid_input(self, mode="normal"):
+        result = self.invoke(mode, action="key")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertFalse(self.stamp.exists())
+        self.assertEqual(self.events(), [])
+
+    def test_dangling_link_stops_preparation(self):
+        (self.root / "nix/missing.nix").symlink_to("absent.nix")
+        self.assert_invalid_input()
+
+    def test_directory_cycle_stops_preparation(self):
+        (self.root / "nix/cycle").symlink_to(".")
+        self.assert_invalid_input()
+
+    def test_link_cycle_stops_preparation(self):
+        (self.root / "nix/left").symlink_to("right")
+        (self.root / "nix/right").symlink_to("left")
+        self.assert_invalid_input()
+
+    def test_special_file_stops_preparation(self):
+        os.mkfifo(self.root / "nix/unsupported")
+        self.assert_invalid_input()
+
+    def test_read_failure_does_not_return_a_key(self):
+        self.assert_invalid_input("key-read-fails")
+
+    def test_traversal_failure_does_not_return_a_key(self):
+        self.assert_invalid_input("key-walk-fails")
+
+    def test_bad_link_preserves_previous_completion(self):
+        self.success()
+        before = self.stamp.read_bytes()
+        (self.root / "nix/missing.nix").symlink_to("absent.nix")
+        self.assertNotEqual(self.invoke().returncode, 0)
+        self.assertEqual(self.stamp.read_bytes(), before)
+
     def test_file_boundaries_change_the_key(self):
         before = self.success(action="key")
         self.write("nix/a.nix", "12")
