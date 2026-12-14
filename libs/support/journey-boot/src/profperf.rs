@@ -22,7 +22,7 @@ const F1: u32 = 59;
 
 pub const MOTION: Case = Case {
     name: "profile-motion",
-    doc: "docs/behavior/behavior-diagnostics.md#diagnostics",
+    doc: "docs/usage/troubleshooting.md#troubleshooting",
     risk: "the profiler counts no pointer events, no frames per motion, or no cursor path and \
            cursor-only refusal reason for a 60 ev/s burst over a terminal",
     run: run_motion,
@@ -30,7 +30,7 @@ pub const MOTION: Case = Case {
 
 pub const IDLE: Case = Case {
     name: "profile-idle",
-    doc: "docs/behavior/behavior-diagnostics.md#diagnostics",
+    doc: "docs/usage/troubleshooting.md#troubleshooting",
     risk: "an idle desktop burns CPU, the profiler's resource sampler costs 0.05% of a core or \
            more, or wakeup sources and timers lose their call sites",
     run: run_idle,
@@ -317,7 +317,7 @@ fn idle_checks(directory: &std::path::Path, trim: &str) -> io::Result<()> {
     need(text.contains("CPU per dispatch"), || {
         "report.md lacks CPU per dispatch".into()
     })?;
-    // The budget is for idle (docs/architecture/profiler.md): ticks at the idle cadence only.
+    // The budget is for idle (docs/development/profiling.md): ticks at the idle cadence only.
     // The whole-run figure also holds the busy session start at full rate, and its CPU time
     // grew past 0.05% (0.052%) when other jobs shared the host. Not bounded here: the full-rate
     // cost while the session is busy.

@@ -8,7 +8,7 @@ const SSH_ASKPASS: Meta = Meta {
     risk: "The SSH askpass prompt does not show, answers a passphrase or password other \
            than the typed one, confirms an unknown host or key use without the user \
            choosing Confirm, answers after Escape, or leaves its dialog on screen",
-    doc: "docs/behavior/behavior-session.md#polkit-agent",
+    doc: "docs/usage/session.md#polkit-agent",
     paths: &["packages/polkit-auth/stilra-polkit/src/bin/stilra-ssh-askpass.rs"],
     clock: Clock::Virtual,
     full_suite_only: false,

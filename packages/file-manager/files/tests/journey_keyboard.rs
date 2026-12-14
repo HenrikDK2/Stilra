@@ -7,7 +7,7 @@ macro_rules! meta {
         const $id: Meta = Meta {
             name: $name,
             risk: $risk,
-            doc: "docs/behavior/behavior-files.md#selection-and-view-geometry",
+            doc: "docs/usage/files.md#selection-and-views",
             paths: &["packages/file-manager/files/src/app"],
             clock: Clock::Virtual,
             full_suite_only: false,

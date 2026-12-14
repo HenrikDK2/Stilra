@@ -10,7 +10,7 @@ const PANEL_RESOURCES: Meta = Meta {
     name: "panel_resources",
     risk: "the dashboard reads CPU and RAM only after it opens, never refreshes them, shows \
            the wrong number, or does not widen its slot for a wider number",
-    doc: "docs/behavior/behavior-panel.md#dashboard-and-system-popovers",
+    doc: "docs/usage/panel.md#system-controls",
     paths: &["packages/panel/panel", "packages/panel/panel-system"],
     clock: Clock::Virtual,
     full_suite_only: false,

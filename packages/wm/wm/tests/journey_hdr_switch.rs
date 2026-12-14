@@ -9,7 +9,7 @@ const HDR_SWITCH: Meta = Meta {
     risk: "a runtime `stilra hdr` switch does not change the output's signalling, a rejected \
            word or unknown output changes state, an `hdr-metadata` value drops HDR, or a \
            runtime switch rewrites the user config",
-    doc: "docs/behavior/behavior-display.md#hdr",
+    doc: "docs/usage/display.md#hdr",
     paths: &["packages/wm/wm/src/ctl", "packages/wm/wm-kms/src/plan"],
     clock: Clock::Virtual,
     full_suite_only: false,

@@ -11,7 +11,7 @@ const INSPECT_MENU: Meta = Meta {
     risk: "The context menu paints square corners or full-bleed rows, hovers a row in the \
            accent colour, opens the Open With submenu detached, mis-sized or without its \
            divider, or closes it when a press on its parent row is cancelled",
-    doc: "docs/behavior/behavior-files.md#application-launching-and-menus",
+    doc: "docs/usage/files.md#opening-files",
     paths: &[
         "packages/file-manager/files/src/app/menu",
         "libs/toolkit/ui/src/widgets/menu",

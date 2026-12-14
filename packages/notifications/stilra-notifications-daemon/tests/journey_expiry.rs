@@ -11,7 +11,7 @@ const NOTIFICATION_EXPIRY: Meta = Meta {
     risk: "a popup outlives its urgency timeout or closes early, a critical popup expires, a \
            client timeout of zero pins an ordinary popup, or hovering the stack does not pause \
            and resume expiry",
-    doc: "docs/behavior/behavior-surfaces.md#notifications",
+    doc: "docs/usage/apps.md#notifications",
     paths: &[
         "packages/notifications",
         "libs/services/notifications",

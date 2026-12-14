@@ -17,7 +17,7 @@ const POLKIT_DIALOG: Meta = Meta {
            footer buttons at fractional scale, answers Cancel with anything but Cancelled, \
            loses the details toggle, text cursor or select-all replacement, does not \
            authenticate the right password, or leaves the dialog or its registration behind",
-    doc: "docs/behavior/behavior-session.md#polkit-agent",
+    doc: "docs/usage/session.md#polkit-agent",
     paths: &[
         "packages/polkit-auth/stilra-polkit/src/main.rs",
         "packages/polkit-auth/stilra-polkit/src/dialog.rs",

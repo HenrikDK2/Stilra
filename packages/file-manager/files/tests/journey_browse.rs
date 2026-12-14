@@ -15,7 +15,7 @@ const BROWSE: Meta = Meta {
     risk: "Opening a folder lists the wrong place, Ctrl+D bookmarks the wrong path or not at \
            all, collapsing a sidebar section rewrites the bookmarks or leaves its rows, an image \
            has no thumbnail in the list or grid, or its cached thumbnail is readable by others",
-    doc: "docs/behavior/behavior-files.md#navigation-and-devices",
+    doc: "docs/usage/files.md#navigation-and-devices",
     paths: &[
         "packages/file-manager/files/src/app/sidebar",
         "packages/file-manager/files/src/app/navigation",
@@ -141,7 +141,7 @@ fn browse() {
 const USER_DIRS: Meta = Meta {
     name: "configured_user_folders",
     risk: "Escaped names disappear from Places or the location bar opens an outdated XDG folder",
-    doc: "docs/behavior/behavior-files.md#navigation-and-devices",
+    doc: "docs/usage/files.md#navigation-and-devices",
     paths: &[
         "libs/platform/os/src/xdg.rs",
         "packages/file-manager/files-ops/src/places.rs",
@@ -192,7 +192,7 @@ XDG_DOWNLOAD_DIR="relative"
 const COMPLETE: Meta = Meta {
     name: "complete_directory",
     risk: "Tab discards the edited location instead of completing the only matching directory",
-    doc: "docs/behavior/behavior-files.md#navigation-and-devices",
+    doc: "docs/usage/files.md#navigation-and-devices",
     paths: &[
         "packages/file-manager/files/src/app/pathbar",
         "packages/file-manager/files/src/app/input",

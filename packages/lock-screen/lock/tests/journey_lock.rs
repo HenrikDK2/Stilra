@@ -16,7 +16,7 @@ const LOCK_PASSWORD: Meta = Meta {
     risk: "The lock leaves desktop content visible, draws no mask per typed character, \
            drops the text cursor during a selection drag that leaves the field, or exits \
            on the right password without unlocking",
-    doc: "docs/behavior/behavior-session.md#session-lock",
+    doc: "docs/usage/session.md#session-lock",
     paths: &[
         "packages/lock-screen/lock",
         "libs/facade/lock-screen/src/lib.rs",
@@ -34,7 +34,7 @@ const LOCK_FINGERPRINT: Meta = Meta {
     name: "lock_fingerprint",
     risk: "An empty-field (fingerprint) unlock skips PAM account management, so a \
            restricted account unlocks, or an approved fingerprint does not unlock",
-    doc: "docs/behavior/behavior-session.md#session-lock",
+    doc: "docs/usage/session.md#session-lock",
     paths: &["packages/lock-screen/lock/src/auth.rs"],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -45,7 +45,7 @@ const LOCK_TAKEOVER: Meta = Meta {
     name: "lock_takeover",
     risk: "A lock client killed during authentication unlocks the session or leaves its \
            PAM helper running, or a replacement lock cannot unlock or exposes password keycodes in profiles",
-    doc: "docs/behavior/behavior-session.md#session-lock",
+    doc: "docs/usage/session.md#session-lock",
     paths: &[
         "packages/wm/wm/src/handlers/session/session_lock.rs",
         "packages/wm/wm/src/handlers/session/session_lock/recovery.rs",
@@ -60,7 +60,7 @@ const LOCK_DEVICE_LOSS: Meta = Meta {
     name: "lock_device_loss",
     risk: "After a Vulkan device loss the compositor stops presenting the lock screen's \
            updates (no mask for a typed character) or cannot unlock",
-    doc: "docs/behavior/behavior-backends.md#renderer-selection-and-recovery",
+    doc: "docs/usage/display.md#renderer-selection-and-recovery",
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/handlers/session/session_lock.rs",
@@ -77,7 +77,7 @@ const LOCK_KEYBIND: Meta = Meta {
     name: "lock_keybind",
     risk: "Super+L does not start the configured lock command, or starts it without the \
            session's Wayland display",
-    doc: "docs/behavior/behavior-session.md#session-lock",
+    doc: "docs/usage/session.md#session-lock",
     paths: &[
         "packages/wm/wm/src/session/spawn.rs",
         "packages/wm/wm-session/src/spawn.rs",

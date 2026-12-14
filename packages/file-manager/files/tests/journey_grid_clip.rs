@@ -6,7 +6,7 @@ const GRID_CLIP: Meta = Meta {
     name: "grid_clip",
     risk: "a long Grid name wraps past or onto the sides of its selection pill, or the last \
            line reaches the pill bottom, for the first and the last tile",
-    doc: "docs/behavior/behavior-files.md#selection-and-view-geometry",
+    doc: "docs/usage/files.md#selection-and-views",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
     clock: Clock::Virtual,
     full_suite_only: false,

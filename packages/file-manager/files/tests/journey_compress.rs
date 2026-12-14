@@ -15,7 +15,7 @@ const COMPRESS_MENU: Meta = Meta {
     risk: "Compress archives the wrong rows (folder, selection, lone file), names the archive \
            wrongly or overwrites a taken name, ignores the chosen suffix, or Escape in the \
            dialog still creates an archive",
-    doc: "docs/behavior/behavior-files.md#application-launching-and-menus",
+    doc: "docs/usage/files.md#opening-files",
     paths: &[
         "packages/file-manager/files/src/app/ops_ui",
         "packages/file-manager/files-ops/src",
@@ -214,7 +214,7 @@ fn compress_menu() {
 const COMPRESS_ENCRYPTED: Meta = Meta {
     name: "compress_encrypted",
     risk: "Compress publishes a plain ZIP when passwords differ or sends the password to a configured wrapper",
-    doc: "docs/behavior/behavior-files.md#files-archive-and-device-settings",
+    doc: "docs/usage/files.md#archives",
     paths: &[
         "packages/file-manager/files/src/app/ops_ui/compress",
         "packages/file-manager/files-ops/src/compress",

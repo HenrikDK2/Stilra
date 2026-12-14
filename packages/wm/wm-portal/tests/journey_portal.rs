@@ -11,7 +11,7 @@ const SETTINGS: Meta = Meta {
     risk: "the Settings portal reports a light colour scheme or a wrong accent, so GTK and \
            Qt apps render light against the dark desktop; or the idle inhibitor request \
            cannot be closed",
-    doc: "docs/behavior/behavior-capture.md#screenshots",
+    doc: "docs/usage/capture.md#screenshots",
     paths: &[
         "packages/wm/wm-portal/src/dbus",
         "libs/services/config/src/theme.rs",
@@ -27,7 +27,7 @@ const ACCESS: Meta = Meta {
     name: "portal_screenshot_access",
     risk: "the screenshot consent dialog grants on Deny (or denies on Allow), or the \
            granted screenshot is not a private PNG of the whole output",
-    doc: "docs/behavior/behavior-capture.md#screenshots",
+    doc: "docs/usage/capture.md#screenshots",
     paths: &[
         "packages/wm/wm-portal/src/dbus",
         "packages/wm/wm-portal-picker/src",

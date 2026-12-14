@@ -12,7 +12,7 @@ const HDR_IDENTITY: Meta = Meta {
     risk: "SDR content looks different in HDR mode: windows (opaque, translucent, tagged, \
            untagged), layers, the dim veil or the config-error banner decode to other SDR \
            codes than SDR mode shows, or an unusable native gamut is used anyway",
-    doc: "docs/behavior/behavior-display.md#color-management",
+    doc: "docs/usage/display.md#color-management",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/session/idle",

@@ -21,7 +21,7 @@ const BLUE: [u8; 3] = [255, 0, 0];
 
 pub const CASE: Case = Case {
     name: "dmabuf-rgba",
-    doc: "docs/behavior/behavior-display.md#linux-dma-buf",
+    doc: "docs/usage/display.md#updates-and-app-buffers",
     risk: "an AB24 DMA-BUF is imported with swapped red and blue channels",
     run,
 };

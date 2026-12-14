@@ -12,7 +12,7 @@ const SEEK_FOLDERS: Meta = Meta {
     name: "seek_folders",
     risk: "Seek opens the wrong folder or none for a name typed from home, a Steam game or \
            an extra Steam library, or lists a folder inside an unrelated hidden tree",
-    doc: "docs/behavior/behavior-capture.md#seek",
+    doc: "docs/usage/capture.md#seek",
     paths: &["packages/launcher/stilra-seek", "libs/services/desktop"],
     clock: Clock::Virtual,
     full_suite_only: false,

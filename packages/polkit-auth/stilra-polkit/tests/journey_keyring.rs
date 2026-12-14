@@ -21,7 +21,7 @@ const KEYRING_PROMPT: Meta = Meta {
            on Escape, accepts a new password that does not match its confirmation or hides \
            the mismatch, trusts a forged NameOwnerChanged, shows a prompt for a malformed \
            exchange, loses the native unlock prompt after a bus disconnect, or leaves its prompt on screen",
-    doc: "docs/behavior/behavior-session.md#polkit-agent",
+    doc: "docs/usage/session.md#polkit-agent",
     paths: &[
         "packages/polkit-auth/stilra-polkit/src/keyring.rs",
         "packages/polkit-auth/stilra-polkit/src/keyring",

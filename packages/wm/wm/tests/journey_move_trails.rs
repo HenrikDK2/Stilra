@@ -8,7 +8,7 @@ const MOVE_TRAILS: Meta = Meta {
     name: "move_trails",
     risk: "a moved window leaves stale copies of its focus outline (trails) because the \
            compositor does not repaint the area it vacated",
-    doc: "docs/behavior/behavior-windowing.md#focus-indicator",
+    doc: "docs/usage/desktop.md#focus-indicator",
     paths: &["packages/wm/wm/src", "packages/wm/wm-core/src"],
     clock: Clock::Virtual,
     full_suite_only: false,

@@ -23,7 +23,7 @@ const GREETER_CHOICES: Meta = Meta {
            hover, press or press-cancel feedback or the text cursor on its controls, lets \
            a manual account submit while empty, starts a session other than the one chosen \
            or does not remember it",
-    doc: "docs/behavior/behavior-session.md#greeter",
+    doc: "docs/usage/session.md#greeter",
     paths: &[
         "packages/greeter/stilra-greeter/src",
         "libs/services/greetd",

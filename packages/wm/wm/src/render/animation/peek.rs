@@ -10,7 +10,7 @@
 //! flip changes the owner's overlap by at most `FADED` percent of the cover.
 //! Faded covers draw through the animated `Visual` opacity, which also keeps them
 //! out of occlusion culling and direct scanout.
-//! Behavior: `docs/behavior/behavior-panel.md` `# Dock window previews`.
+//! Behavior: `docs/usage/panel.md` `# Dock window previews`.
 
 use super::{Animations, Clock};
 use crate::{

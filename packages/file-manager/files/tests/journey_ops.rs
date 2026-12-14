@@ -14,7 +14,7 @@ const FILE_OPS: Meta = Meta {
            the wrong name or place, a paste over a taken name replaces it without asking or \
            Skip still overwrites, a second conflict in the session does not ask again or \
            Keep both loses a copy, or a cut-and-paste leaves the source behind",
-    doc: "docs/behavior/behavior-files.md#trash-and-drag-operations",
+    doc: "docs/usage/files.md#moving-and-deleting",
     paths: &[
         "packages/file-manager/files/src/app",
         "packages/file-manager/files-ops/src",

@@ -1,5 +1,6 @@
 //! CLI contracts for role isolation, scoped documentation and fail-closed loading.
 
+mod agent_scope;
 mod support;
 
 use std::process::Command;
@@ -8,42 +9,29 @@ use support::{Repo, Run};
 const DOCUMENTS: &[&str] = &[
     "AGENTS.md",
     "docs/development/coding-style.md",
-    "docs/architecture/component-boundaries.md",
+    "docs/development/documentation.md",
+    "docs/development/architecture.md",
     "docs/development/checks.md",
-    "docs/architecture/architecture.md",
-    "docs/architecture/architecture-layout-1.md",
-    "docs/architecture/architecture-layout-2.md",
-    "docs/architecture/architecture-layout-3.md",
-    "docs/architecture/architecture-layout-4.md",
-    "docs/architecture/design-language.md",
-    "docs/architecture/app-api.md",
-    "docs/behavior/behavior.md",
-    "docs/behavior/behavior-files.md",
-    "docs/behavior/behavior-panel.md",
-    "docs/behavior/behavior-surfaces.md",
-    "docs/behavior/behavior-capture.md",
-    "docs/behavior/behavior-session.md",
-    "docs/behavior/behavior-input.md",
-    "docs/behavior/behavior-windowing.md",
-    "docs/behavior/behavior-rendering.md",
-    "docs/behavior/behavior-diagnostics.md",
-    "docs/behavior/behavior-backends.md",
-    "docs/behavior/behavior-display.md",
-    "docs/behavior/behavior-config.md",
-    "docs/architecture/profiler.md",
-    "docs/architecture/profiler-diagnosis.md",
-    "docs/architecture/benchmark-weights.md",
-    "docs/architecture/trace-contract.md",
-    "docs/architecture/trace-resources.md",
-    "docs/architecture/trace-work.md",
-    "docs/architecture/dependencies.md",
-    "docs/testing/journey.md",
-    "docs/testing/hardware-test.md",
-    "docs/development/dev-shell.md",
-    "docs/nix/nix.md",
-    "docs/nix/nix-setup.md",
-    "docs/nix/nix-nixos.md",
-    "docs/testing/journey-nixos-vm.md",
+    "docs/development/design.md",
+    "docs/development/profiling.md",
+    "docs/development/testing.md",
+    "docs/development/README.md",
+    "docs/usage/desktop.md",
+    "docs/usage/files.md",
+    "docs/usage/panel.md",
+    "docs/usage/apps.md",
+    "docs/usage/capture.md",
+    "docs/usage/session.md",
+    "docs/usage/shortcuts.md",
+    "docs/usage/display.md",
+    "docs/usage/troubleshooting.md",
+    "docs/usage/configuration.md",
+    "docs/usage/install.md",
+    "docs/usage/nix.md",
+    "docs/reference/source-map.md",
+    "docs/reference/profiler-rules.md",
+    "docs/reference/benchmark-weights.md",
+    "docs/reference/trace.md",
 ];
 
 fn fixture() -> Repo {
@@ -119,57 +107,27 @@ fn lead_context_loads_only_the_lead_role() {
 }
 
 #[test]
-fn files_paths_load_design_api_and_files_behavior_without_unrelated_panel_behavior() {
+fn maintenance_rules_are_mandatory_for_both_roles() {
     let repo = fixture();
-    let run = context(
-        &repo,
-        &["worker", "packages/file-manager/files/src/new_view.rs"],
-    );
-    assert_eq!(run.code, 0, "{}", run.stderr);
+    let guide = "docs/development/documentation.md";
 
-    for path in [
-        "docs/architecture/design-language.md",
-        "docs/architecture/app-api.md",
-        "docs/behavior/behavior-files.md",
-    ] {
-        assert!(run.stdout.contains(&format!("BODY:{path}")), "{path}");
-    }
-
-    assert!(!run.stdout.contains("BODY:docs/behavior/behavior-panel.md"));
-}
-
-#[test]
-fn overlapping_ui_areas_and_files_paths_emit_each_scoped_document_once() {
-    let repo = fixture();
-    let run = context(
-        &repo,
-        &[
-            "worker",
-            "--area",
-            "ui",
-            "libs/toolkit/ui",
-            "./packages/file-manager/files",
-            "--area",
-            "ui",
-        ],
-    );
-    assert_eq!(run.code, 0, "{}", run.stderr);
-
-    for path in [
-        "AGENTS.md",
-        "docs/architecture/design-language.md",
-        "docs/architecture/app-api.md",
-        "docs/behavior/behavior-files.md",
-        "docs/behavior/behavior.md",
-    ] {
+    for role in ["lead", "worker"] {
+        let run = context(&repo, &[role, "--area", "general", guide]);
+        assert_eq!(run.code, 0, "{}", run.stderr);
         assert_eq!(
-            run.stdout.matches(&format!("## Source: {path}\n")).count(),
-            1,
-            "{path}"
+            run.stdout.matches(&format!("## Source: {guide}\n")).count(),
+            1
         );
     }
 
-    assert!(!run.stdout.contains("BODY:docs/behavior/behavior-panel.md"));
+    std::fs::remove_file(repo.dir.join(guide)).unwrap();
+
+    for role in ["lead", "worker"] {
+        let run = context(&repo, &[role, "--list", "--area", "general"]);
+        assert_ne!(run.code, 0);
+        assert!(run.stdout.is_empty());
+        assert!(run.stderr.contains(guide));
+    }
 }
 
 #[test]
@@ -197,7 +155,7 @@ fn list_matches_full_context_sources_without_embedding_document_bodies() {
 #[test]
 fn missing_scoped_document_fails_before_any_output_in_both_modes() {
     let repo = fixture();
-    std::fs::remove_file(repo.dir.join("docs/behavior/behavior-files.md")).unwrap();
+    std::fs::remove_file(repo.dir.join("docs/usage/files.md")).unwrap();
 
     for flags in [
         vec!["worker", "packages/file-manager/files"],
@@ -212,7 +170,7 @@ fn missing_scoped_document_fails_before_any_output_in_both_modes() {
         let run = context(&repo, &flags);
         assert_ne!(run.code, 0);
         assert!(run.stdout.is_empty(), "{}", run.stdout);
-        assert!(run.stderr.contains("docs/behavior/behavior-files.md"));
+        assert!(run.stderr.contains("docs/usage/files.md"));
     }
 }
 
@@ -259,11 +217,11 @@ fn route_validation_checks_documents_outside_the_selected_area() {
     let repo = fixture();
     let valid = command(&repo, &["check-agent-context"]);
     assert_eq!(valid.code, 0, "{}", valid.stderr);
-    std::fs::remove_file(repo.dir.join("docs/nix/nix-nixos.md")).unwrap();
+    std::fs::remove_file(repo.dir.join("docs/usage/nix.md")).unwrap();
     assert_eq!(context(&repo, &["worker", "--area", "general"]).code, 0);
     let run = command(&repo, &["check-agent-context"]);
     assert_ne!(run.code, 0);
-    assert!(run.stderr.contains("docs/nix/nix-nixos.md"));
+    assert!(run.stderr.contains("docs/usage/nix.md"));
 }
 
 #[test]
@@ -287,39 +245,4 @@ fn dedicated_validation_rejects_repositories_without_policy_files() {
     assert_ne!(run.code, 0);
     assert!(run.stdout.is_empty());
     assert!(run.stderr.contains("required document AGENTS.md"));
-}
-
-#[test]
-fn performance_context_loads_diagnosis_and_reserves_trace_docs_for_trace_paths() {
-    let repo = fixture();
-
-    for args in [
-        vec!["worker", "--area", "performance"],
-        vec!["worker", "tools/bench/src/idle.rs"],
-    ] {
-        let run = context(&repo, &args);
-        assert_eq!(run.code, 0, "{}", run.stderr);
-        assert!(
-            run.stdout
-                .contains("BODY:docs/architecture/profiler-diagnosis.md")
-        );
-        for path in [
-            "docs/architecture/trace-contract.md",
-            "docs/architecture/trace-resources.md",
-            "docs/architecture/trace-work.md",
-        ] {
-            assert!(!run.stdout.contains(&format!("## Source: {path}\n")));
-        }
-    }
-
-    let traced = context(&repo, &["worker", "libs/support/trace/src/new.rs"]);
-    assert_eq!(traced.code, 0, "{}", traced.stderr);
-
-    for path in [
-        "docs/architecture/trace-contract.md",
-        "docs/architecture/trace-resources.md",
-        "docs/architecture/trace-work.md",
-    ] {
-        assert!(traced.stdout.contains(&format!("BODY:{path}")), "{path}");
-    }
 }

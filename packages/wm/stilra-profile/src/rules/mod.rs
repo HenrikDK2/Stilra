@@ -1,5 +1,5 @@
 //! Rules for known waste classes (rules.py). Thresholds are documented in
-//! docs/architecture/profiler-diagnosis.md.
+//! docs/reference/profiler-rules.md.
 
 mod rate;
 

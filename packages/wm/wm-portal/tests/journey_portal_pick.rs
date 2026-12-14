@@ -9,7 +9,7 @@ const PICK: Meta = Meta {
     name: "portal_pick_color",
     risk: "PickColor answers a colour other than the output pixel under the click, or the \
            pick overlay ignores the pointer or stays on screen after the pick",
-    doc: "docs/behavior/behavior-capture.md#screen-sharing",
+    doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
         "packages/wm/wm-portal/src/screenshot",
         "packages/wm/wm-portal-picker/src",

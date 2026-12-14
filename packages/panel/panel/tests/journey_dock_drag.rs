@@ -10,7 +10,7 @@ const DOCK_DRAG: Meta = Meta {
     risk: "a drag of a pinned tile starts no gap, the drop in blank rail space does not move \
            the pin to the end, the saved pin list changes other pins, or the panel keeps \
            the dragged tile where it was, or loose user icons disappear",
-    doc: "docs/behavior/behavior-panel.md#configuration-and-dock",
+    doc: "docs/usage/panel.md#dock",
     paths: &["packages/panel/panel", "libs/toolkit/icons"],
     clock: Clock::Virtual,
     full_suite_only: false,

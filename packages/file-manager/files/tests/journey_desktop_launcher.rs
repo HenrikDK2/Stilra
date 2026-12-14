@@ -6,7 +6,7 @@ use stilra_journey::{
 const LAUNCHER: Meta = Meta {
     name: "desktop_launcher",
     risk: "Files treats all desktop launchers as documents, shares their icons or passes the launcher as a document",
-    doc: "docs/behavior/behavior-files.md#application-launching-and-menus",
+    doc: "docs/usage/files.md#opening-files",
     paths: &[
         "packages/file-manager/files-ops/src/launcher.rs",
         "packages/file-manager/files/src/app/grid",

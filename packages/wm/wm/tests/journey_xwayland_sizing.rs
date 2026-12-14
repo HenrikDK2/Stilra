@@ -11,7 +11,7 @@ use xwayland::{bounds, serve_until, x_client};
 const XWAYLAND_SIZING: Meta = Meta {
     name: "xwayland_sizing",
     risk: "fixed launchers and late X11 dialogs expand to a tile or keep a stale size",
-    doc: "docs/behavior/behavior-windowing.md#floating",
+    doc: "docs/usage/desktop.md#floating",
     paths: &[
         "libs/protocol/x11/src/wm",
         "packages/wm/wm-xwayland/src",
@@ -129,7 +129,7 @@ fn xwayland_sizing() {
 const XWAYLAND_LATE_HINTS: Meta = Meta {
     name: "xwayland_late_hints",
     risk: "late size hints ignore a new class rule or steal the transient's keyboard",
-    doc: "docs/behavior/behavior-windowing.md#floating",
+    doc: "docs/usage/desktop.md#floating",
     paths: &[
         "packages/wm/wm/src/state",
         "packages/wm/wm/src/xwayland",

@@ -8,7 +8,7 @@ const PANEL_WHEEL: Meta = Meta {
     name: "panel_wheel",
     risk: "the wheel over a workspace pill does not switch workspace or switches the wrong \
            way",
-    doc: "docs/behavior/behavior-panel.md#configuration-and-dock",
+    doc: "docs/usage/panel.md#dock",
     paths: &["packages/panel/panel"],
     clock: Clock::Virtual,
     full_suite_only: false,

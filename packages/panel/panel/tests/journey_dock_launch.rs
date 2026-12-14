@@ -11,7 +11,7 @@ const DOCK_LAUNCH: Meta = Meta {
     risk: "a dock launch of an app that opens no window gives no feedback on its tile, or the \
            tile keeps its glow once the launch ended, or the running indicator does not \
            appear beside the tile of the mapped app or stays after its window closed",
-    doc: "docs/behavior/behavior-panel.md#window-previews-and-launch-feedback",
+    doc: "docs/usage/panel.md#window-previews",
     paths: &[
         "packages/panel/panel/src/session/desktop",
         "packages/panel/panel/src/rail",

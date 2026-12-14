@@ -1,6 +1,6 @@
 //! The pointer drawn into HDR frames (a plane-less output): Vulkan composes the frame
 //! with one HDR output and with an HDR output beside an SDR one. Every pixel is held
-//! to the value the documented behaviour gives (behavior-display.md, HDR): the
+//! to the value the documented behavior gives (docs/usage/display.md#hdr): the
 //! theme sprite's pixels blend over the backdrop on SDR codes, premultiplied as the
 //! Xcursor file stores them, and only then convert to PQ, not in light; off the
 //! sprite each output shows the backdrop in its own encoding. White edges over this
@@ -14,7 +14,7 @@ const HDR_POINTER: Meta = Meta {
            to the CPU path, or the sprite lands on the wrong pixels, loses its opaque SDR \
            colours, blends its translucent edges in light instead of on SDR codes, or the \
            rest of the frame leaves the backdrop",
-    doc: "docs/behavior/behavior-display.md#hdr",
+    doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/backend/sprite.rs",

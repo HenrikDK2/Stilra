@@ -9,7 +9,7 @@ const USAGE: &str = "usage: agent-context lead|worker [--list] [--area NAME ...]
 const COMMON: &[&str] = &[
     "AGENTS.md",
     "docs/development/coding-style.md",
-    "docs/architecture/component-boundaries.md",
+    "docs/development/documentation.md",
     "docs/development/checks.md",
 ];
 const LEAD: &str = "docs/development/agents/LEAD.md";

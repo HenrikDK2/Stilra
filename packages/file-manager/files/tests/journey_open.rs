@@ -13,7 +13,7 @@ const OPEN_DEFAULT: Meta = Meta {
     name: "open_default",
     risk: "Double-click, Enter or the context menu's Open does not launch the default \
            application with the file, or Open With launches the wrong application",
-    doc: "docs/behavior/behavior-files.md#application-launching-and-menus",
+    doc: "docs/usage/files.md#opening-files",
     paths: &[
         "packages/file-manager/files/src/app/open_with.rs",
         "packages/file-manager/files/src/app/menu",

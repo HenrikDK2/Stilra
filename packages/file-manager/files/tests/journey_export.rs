@@ -8,7 +8,7 @@ const CLIPBOARD_EXPORT: Meta = Meta {
     name: "clipboard_export",
     risk: "Copy or Cut in Files offers no text/uri-list, or one naming another path or an \
            unencoded name, so a paste into another program gets nothing or the wrong file",
-    doc: "docs/behavior/behavior-files.md#trash-and-drag-operations",
+    doc: "docs/usage/files.md#moving-and-deleting",
     paths: &[
         "packages/file-manager/files/src/app",
         "packages/file-manager/files-ops/src",

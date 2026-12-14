@@ -12,7 +12,7 @@ const HDR_CONTENT: Meta = Meta {
            SDR content exceeds SDR white, tagged and untagged SDR white differ above the \
            output peak, or the preferred description's reference white is wrong or not \
            re-sent when white changes",
-    doc: "docs/behavior/behavior-display.md#hdr",
+    doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/handlers/surface/color_management.rs",

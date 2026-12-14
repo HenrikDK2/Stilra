@@ -8,7 +8,7 @@ const APPIMAGE_ICONS: Meta = Meta {
     risk: "an AppImage shows a generic icon instead of its own for a gzip, xz, zstd, lz4 or \
            DwarFS image, a root icon key, a symlink chain or absolute link, a pixmaps-only or \
            40000-file image, or an image that was never made executable",
-    doc: "docs/behavior/behavior-files.md#program-icons",
+    doc: "docs/usage/files.md#previews",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/image"],
     clock: Clock::Virtual,
     full_suite_only: false,

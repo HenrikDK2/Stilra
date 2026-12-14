@@ -11,7 +11,7 @@ const DOCK_PEEK: Meta = Meta {
     risk: "hovering a dock preview does not fade the windows covering it, snaps instead of \
            fading, flashes a cover back during a cross-fade, leaves a window faded or \
            lifted after the pointer left, or a click on a card jumps the stacking",
-    doc: "docs/behavior/behavior-panel.md#configuration-and-dock",
+    doc: "docs/usage/panel.md#dock",
     paths: &[
         "packages/panel/panel",
         "packages/wm/wm/src/handlers/desktop/panel",

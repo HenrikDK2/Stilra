@@ -15,7 +15,7 @@ const EXTRACT: Meta = Meta {
     risk: "Enter on a zip extracts nothing, the wrong members or into another folder, or an \
            archive with a damaged payload extracts without any error shown, or trashing the \
            archive loses the original or cannot be undone with its extraction",
-    doc: "docs/behavior/behavior-files.md#application-launching-and-menus",
+    doc: "docs/usage/files.md#opening-files",
     paths: &[
         "packages/file-manager/files/src/app",
         "packages/file-manager/files-ops/src",
@@ -30,7 +30,7 @@ const PROGRESS: Meta = Meta {
     name: "archive_progress",
     risk: "a running compression shows no progress pill, or the pill stays after the archive \
            landed, or the archive is published before its archiver finished",
-    doc: "docs/behavior/behavior-files.md#application-launching-and-menus",
+    doc: "docs/usage/files.md#opening-files",
     paths: &[
         "packages/file-manager/files/src/app",
         "packages/file-manager/files-ops/src",

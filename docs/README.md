@@ -1,22 +1,29 @@
 # Documentation
 
-Start with the [project overview](../README.md), then pick the guide you need.
+[Project overview](../README.md) · [Required documentation rules](development/documentation.md)
 
-| Guide | What it covers |
+## Usage
+
+| Task | Guide |
 | --- | --- |
-| [Installation](nix/nix.md) | Install Stilra and set up a desktop session |
-| [CLI](cli.md) | Start the desktop, check configuration and collect diagnostics |
-| [Development](development/dev-shell.md) | Set up the environment, build and test changes |
+| Install and log in | [Installation](usage/install.md), [NixOS / Home Manager](usage/nix.md) |
+| Use commands | [CLI](usage/cli.md) |
+| Customize the desktop | [Configuration](usage/configuration.md), [shortcuts](usage/shortcuts.md) |
+| Work with windows and apps | [Desktop](usage/desktop.md), [Files](usage/files.md), [panel](usage/panel.md), [utilities](usage/apps.md) |
+| Search, capture or share | [Seek and capture](usage/capture.md) |
+| Set up hardware and sessions | [Display](usage/display.md), [sessions](usage/session.md) |
+| Diagnose a problem | [Troubleshooting](usage/troubleshooting.md) |
 
-## Desktop basics
+## Development
 
-[Shortcuts](behavior/behavior-input.md) · [Configuration](behavior/behavior-config.md) ·
-[Desktop features](behavior/behavior.md) · [Troubleshooting](behavior/behavior-diagnostics.md)
+[Get started](development/README.md) · [Architecture](development/architecture.md) ·
+[Checks](development/checks.md) · [Testing](development/testing.md) · [Profiling](development/profiling.md)
 
-## Working in the code
+[Design](development/design.md) · [Coding style](development/coding-style.md) ·
+[Agent workflow](development/agent-workflow.md) · [Development log](development/development-log.md)
 
-[Project structure](architecture/architecture.md) · [Build and checks](development/checks.md) ·
-[Testing](testing/journey.md) · [Known limitations](architecture/limitations.md)
+## Reference
 
-[Coding style](development/coding-style.md) · [Agent workflow](development/agent-workflow.md) ·
-[Development log](development/development-log.md)
+Exact data for implementation work: [source map](reference/source-map.md),
+[trace format](reference/trace.md), [profiler rules](reference/profiler-rules.md),
+[benchmark weights](reference/benchmark-weights.md).

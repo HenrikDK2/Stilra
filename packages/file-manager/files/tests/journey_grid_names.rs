@@ -6,7 +6,7 @@ const GRID_NAMES: Meta = Meta {
     name: "grid_names",
     risk: "the focused Grid tile keeps its name truncated, loses the pill behind the wrapped \
            lines, grows without bound, or draws a selection highlight with no rename",
-    doc: "docs/behavior/behavior-files.md#selection-and-view-geometry",
+    doc: "docs/usage/files.md#selection-and-views",
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
     clock: Clock::Virtual,
     full_suite_only: false,

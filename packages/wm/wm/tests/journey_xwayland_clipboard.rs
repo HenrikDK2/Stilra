@@ -21,7 +21,7 @@ const X_TO_WAYLAND: Meta = Meta {
     name: "xwayland_clipboard_x11_to_wayland",
     risk: "text copied in an X11 client is not offered to the focused Wayland client, or \
            arrives altered when it pastes",
-    doc: "docs/behavior/behavior-windowing.md#xwayland",
+    doc: "docs/usage/desktop.md#xwayland",
     paths: PATHS,
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -32,7 +32,7 @@ const WAYLAND_TO_X: Meta = Meta {
     name: "xwayland_clipboard_wayland_to_x11",
     risk: "text copied in a Wayland client is refused or altered when an X11 client pastes \
            it",
-    doc: "docs/behavior/behavior-windowing.md#xwayland",
+    doc: "docs/usage/desktop.md#xwayland",
     paths: PATHS,
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -43,7 +43,7 @@ const OWNER_EXIT: Meta = Meta {
     name: "xwayland_clipboard_owner_exit",
     risk: "an X11 selection owner that exits leaves a stale offer to Wayland clients, or \
            wedges the bridge so later copies no longer paste",
-    doc: "docs/behavior/behavior-windowing.md#xwayland",
+    doc: "docs/usage/desktop.md#xwayland",
     paths: PATHS,
     clock: Clock::Virtual,
     full_suite_only: false,

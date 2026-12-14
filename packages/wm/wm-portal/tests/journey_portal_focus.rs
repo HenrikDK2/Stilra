@@ -6,7 +6,7 @@ use stilra_journey::{Clock, Control, Input, Journey, Meta, Options};
 const FOCUS: Meta = Meta {
     name: "portal_shortcut_focus",
     risk: "denial breaks focused shortcuts, leaks other clients’ input or leaves push-to-talk held",
-    doc: "docs/behavior/behavior-capture.md#screen-sharing",
+    doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
         "packages/wm/wm-portal/src/shortcuts",
         "packages/wm/wm-portal-picker/src/bind_ui",

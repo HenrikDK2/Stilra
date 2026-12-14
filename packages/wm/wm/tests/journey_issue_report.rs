@@ -11,7 +11,7 @@ const ISSUE_REPORT: Meta = Meta {
            stilra-report-YYYY-MM-DD-HH.MM.zip, leaves out the session's logs, system facts or \
            config, repeats identical log rows, includes an older session, per-app output or a \
            secret-bearing file",
-    doc: "docs/behavior/behavior-diagnostics.md#issue-report",
+    doc: "docs/usage/troubleshooting.md#issue-report",
     paths: &[
         "packages/wm/wm-session/src/report",
         "packages/wm/wm/src/profile/issue.rs",

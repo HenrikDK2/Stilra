@@ -10,7 +10,7 @@ const HDR_VEIL: Meta = Meta {
     name: "hdr_veil",
     risk: "a frame capture while the dim veil shows leaks the veil into the captured \
            buffer or leaves it off the display",
-    doc: "docs/behavior/behavior-display.md#hdr",
+    doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/session/idle",

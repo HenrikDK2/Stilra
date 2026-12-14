@@ -1,4 +1,4 @@
-//! Real CLI regressions for advisory crate size, hard file size and naming rules.
+//! Real CLI regressions for source size, naming and documentation policy.
 
 mod support;
 
@@ -107,9 +107,9 @@ fn docs_are_reachable_from_project_readmes() {
     repo.write("README.md", "[Guide](docs/README.md)\n");
     repo.write(
         "docs/README.md",
-        "[Architecture](architecture/architecture.md)\n",
+        "[Architecture](development/architecture.md)\n",
     );
-    repo.write("docs/architecture/architecture.md", "# Architecture\n");
+    repo.write("docs/development/architecture.md", "# Architecture\n");
     repo.commit("project documentation");
     assert_eq!(check(&repo, &["check-docs"]).code, 0);
 
@@ -119,4 +119,111 @@ fn docs_are_reachable_from_project_readmes() {
     let run = check(&repo, &["check-docs"]);
     assert_ne!(run.code, 0);
     assert!(run.stderr.contains(&unlinked));
+}
+
+#[test]
+fn docs_word_limit_counts_markdown_markup_and_preserves_input() {
+    let repo = Repo::new("test/docs-length", "docs-length");
+    // Heading, fences and table contribute thirteen words beyond the code text.
+    let exact = format!(
+        "# Overview\n\n```text\n{}\n```\n\n| Detail |\n| --- |\n| Value |\n",
+        "word\t".repeat(337)
+    );
+    repo.write("README.md", &exact);
+    let run = check(&repo, &["check-docs"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+
+    let oversized = format!("{exact}\nextra\n");
+    repo.write("README.md", &oversized);
+    let run = check(&repo, &["check-docs"]);
+    assert_ne!(run.code, 0);
+    assert!(run.stderr.contains("README.md: 351 words (limit 350)"));
+    assert!(run.stderr.contains("docs/development/documentation.md"));
+    assert!(run.stderr.contains("cut text or link to details"));
+    assert!(
+        run.stderr
+            .contains("do not cram text or split pages solely")
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.dir.join("README.md")).unwrap(),
+        oversized
+    );
+}
+
+#[test]
+fn docs_word_limit_exempts_only_the_named_reference_data_files() {
+    let repo = Repo::new("test/docs-data", "docs-data");
+    let reference = ["docs", "reference"].join("/");
+    repo.write("README.md", &format!("[Reference]({reference})\n"));
+
+    for name in [
+        "source-map.md",
+        "trace.md",
+        "profiler-rules.md",
+        "benchmark-weights.md",
+    ] {
+        repo.write(&format!("{reference}/{name}"), &"data ".repeat(351));
+    }
+
+    repo.commit("reference data fixtures");
+    let run = check(&repo, &["check-docs"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+
+    let guide = format!("{reference}/new-guide.md");
+    repo.write(&guide, &"word ".repeat(350));
+    let run = check(&repo, &["check-docs"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+
+    repo.write(&guide, &"word ".repeat(351));
+    let run = check(&repo, &["check-docs"]);
+    assert_ne!(run.code, 0);
+    assert!(
+        run.stderr
+            .contains(&format!("{guide}: 351 words (limit 350)"))
+    );
+}
+
+#[test]
+fn docs_word_limit_ignores_other_repository_markdown_and_non_markdown() {
+    let repo = Repo::new("test/docs-scope", "docs-scope");
+    let asset = ["docs", "asset.txt"].join("/");
+    repo.write("README.md", &format!("[Asset]({asset})\n"));
+
+    for path in ["LICENSE.md", "tools/sample/tests/golden/README.md", &asset] {
+        repo.write(path, &"word ".repeat(351));
+    }
+
+    repo.commit("out of scope fixtures");
+    let run = check(&repo, &["check-docs"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+}
+
+#[test]
+fn docs_word_limit_reports_unreadable_markdown() {
+    let repo = Repo::new("test/docs-unreadable", "docs-unreadable");
+    let readme = repo.dir.join("README.md");
+    std::fs::write(&readme, [b'#', b' ', 0xff]).unwrap();
+    let run = check(&repo, &["check-docs"]);
+    assert_ne!(run.code, 0);
+    assert!(run.stderr.contains("README.md: cannot read Markdown"));
+
+    std::fs::remove_file(&readme).unwrap();
+    std::os::unix::fs::symlink("missing.md", &readme).unwrap();
+    let run = check(&repo, &["check-docs"]);
+    assert_ne!(run.code, 0);
+    assert!(run.stderr.contains("README.md: cannot read Markdown"));
+}
+
+#[test]
+fn docs_word_limit_allows_deleted_documents() {
+    let repo = Repo::new("test/docs-deleted", "docs-deleted");
+    let guide = ["docs", "old-guide.md"].join("/");
+    repo.write("README.md", &format!("[Guide]({guide})\n"));
+    repo.write(&guide, "Old guide\n");
+    repo.commit("old guide fixture");
+
+    std::fs::remove_file(repo.dir.join(&guide)).unwrap();
+    repo.write("README.md", "Current overview\n");
+    let run = check(&repo, &["check-docs"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
 }

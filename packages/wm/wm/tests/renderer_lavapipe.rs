@@ -1,7 +1,7 @@
 //! Renderer selection: the GPU, else lavapipe, on every backend. A machine without a
 //! usable GPU still composes every frame on Vulkan (lavapipe) and tells the user once,
 //! in plain words, on the notice banner; a virtual output composes on lavapipe by
-//! design and says nothing (docs/behavior/behavior-backends.md).
+//! design and says nothing (docs/usage/display.md).
 
 use std::time::Duration;
 use wm::testing::{Control, Fixture, Options};

@@ -51,7 +51,7 @@ let
       *) export XCURSOR_PATH="$XCURSOR_PATH:${sunity-cursors}/share/icons" ;;
     esac
   '';
-  # Lavapipe composes whenever no GPU renderer opens (docs/behavior/behavior-backends.md).
+  # Lavapipe composes whenever no GPU renderer opens (docs/usage/display.md).
   # The compositor loads it from the system ICD directories; without one there, the
   # Vulkan loader adds Mesa's manifest from the closure.
   lavapipeIcd = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.parsed.cpu.name}.json";
@@ -114,7 +114,7 @@ let
   portal = component {
     pname = "wm-portal";
     crates = [ "wm-portal" ];
-    # Portal registration (packages/wm/wm-portal/data, docs/behavior/behavior-capture.md Screen sharing).
+    # Portal registration (packages/wm/wm-portal/data, docs/usage/capture.md Screen sharing).
     postInstall = ''
       install -Dm644 packages/wm/wm-portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
       install -Dm644 packages/wm/wm-portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal

@@ -2,7 +2,7 @@
 //!
 //! Hidden captured surfaces draw at stream rate: their callbacks fire with the
 //! capture frame that holds their commit
-//! (`docs/behavior/behavior-display.md` `# Presentation feedback`).
+//! (`docs/usage/display.md` `# Presentation feedback`).
 
 use super::{FrameObject, tree::root_of};
 use crate::{handlers::presentation, state::State};

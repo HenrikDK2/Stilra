@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const CONTRACT: &str = "docs/architecture/trace-contract.md";
+const CONTRACT: &str = "docs/reference/trace.md";
 const SELF_CRATE: &str = "packages/wm/stilra-profile";
 
 /// Every `*.rs` file below `directory`, skipping `excluded` (symlinked directories not followed).
@@ -109,12 +109,12 @@ fn span_map() {
     let mapped: BTreeSet<String> = SPANS.iter().map(|row| row.0.to_owned()).collect();
 
     for name in mapped.difference(&documented) {
-        errors.push(format!("trace-contract.md Span source map lacks `{name}`"));
+        errors.push(format!("trace.md Span source map lacks `{name}`"));
     }
 
     for name in documented.difference(&mapped) {
         errors.push(format!(
-            "trace-contract.md Span source map lists `{name}` missing from src/spanmap"
+            "trace.md Span source map lists `{name}` missing from src/spanmap"
         ));
     }
 

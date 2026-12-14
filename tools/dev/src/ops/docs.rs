@@ -4,39 +4,30 @@ use crate::common::{Result, finish, scan::files_with_extension};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const LAYOUT_PARTS: &str = "docs/architecture/architecture-layout-*.md";
+const SOURCE_MAP: &str = "docs/reference/source-map.md";
 
 fn indent(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 
-fn layout_lines() -> Vec<String> {
-    let mut parts: Vec<PathBuf> = files_with_extension(Path::new("docs/architecture"), "md")
-        .into_iter()
-        .filter(|path| {
-            path.parent() == Some(Path::new("docs/architecture"))
-                && path.file_name().is_some_and(|name| {
-                    let name = name.to_string_lossy();
-                    name.starts_with("architecture-layout-") && name.ends_with(".md")
-                })
-        })
-        .collect();
-    parts.sort();
+fn layout_lines() -> Result<Vec<String>> {
+    let text = std::fs::read_to_string(SOURCE_MAP)
+        .map_err(|error| format!("Cannot read {SOURCE_MAP}: {error}"))?;
+    let mut source = text.lines();
+    source
+        .find(|line| line.starts_with("```"))
+        .ok_or_else(|| format!("No fenced layout block in {SOURCE_MAP}."))?;
     let mut lines = Vec::new();
 
-    for part in parts {
-        let text = std::fs::read_to_string(&part).unwrap_or_default();
-        let text: Vec<&str> = text.lines().collect();
-        let fence: Vec<usize> = (0..text.len())
-            .filter(|&i| text[i].starts_with("```"))
-            .collect();
-
-        if fence.len() >= 2 {
-            lines.extend(text[fence[0] + 1..fence[1]].iter().map(|l| l.to_string()));
+    for line in source {
+        if line.starts_with("```") {
+            return Ok(lines);
         }
+
+        lines.push(line.to_string());
     }
 
-    lines
+    Err(format!("Unclosed layout block in {SOURCE_MAP}."))
 }
 
 fn layout(words: &[String]) -> Result<()> {
@@ -44,7 +35,7 @@ fn layout(words: &[String]) -> Result<()> {
         return Err("usage: layout <word>...".into());
     }
 
-    let lines = layout_lines();
+    let lines = layout_lines()?;
     let mut keep = std::collections::BTreeSet::new();
 
     for (index, line) in lines.iter().enumerate() {
@@ -77,7 +68,7 @@ fn layout(words: &[String]) -> Result<()> {
 
     if keep.is_empty() {
         return Err(format!(
-            "No layout entry matches {}. Search {LAYOUT_PARTS}.",
+            "No layout entry matches {}. Search {SOURCE_MAP}.",
             words.join(" ")
         ));
     }

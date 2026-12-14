@@ -1,7 +1,7 @@
 //! Synthetic captures with one injected defect each (port of `scripts/profile/corpus.py`).
 //!
 //! The events use the real trace names and argument layouts from
-//! docs/architecture/trace-contract.md, so a report regression shows here. Number types follow
+//! docs/reference/trace.md, so a report regression shows here. Number types follow
 //! the Python corpus: event `ts`/`dur` are floats (ns / 1000), arguments are integers.
 
 use crate::json::{Dict, Value};

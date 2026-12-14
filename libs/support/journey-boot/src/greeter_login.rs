@@ -1,7 +1,7 @@
 //! Greeter login: the real greeter compositor (`wm --greeter stilra-greeter`) takes typed
 //! credentials, greetd starts `stilra-session`, and the session boots its autostart.
 //!
-//! Protects `docs/behavior/behavior-session.md` (greeter login through greetd, the built-in
+//! Protects `docs/usage/session.md` (greeter login through greetd, the built-in
 //! Stilra session) and the greeter-to-session handoff; ported from the boot half of the Python
 //! `greeter-login` case (`greeter_cases.py` `login`). Tier 1 cannot prove it: the greeter runs
 //! under its own compositor process and hands over to a second one.

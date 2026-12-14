@@ -11,7 +11,7 @@ const CAPTURE_REGION: Meta = Meta {
     risk: "the first drag after the screenshot overlay maps is lost or resized, or Ctrl+S \
            exports a PNG of the wrong size, overlay pixels instead of the output, or with \
            loose permissions",
-    doc: "docs/behavior/behavior-capture.md#screenshots",
+    doc: "docs/usage/capture.md#screenshots",
     paths: &[
         "packages/screenshot/screenshot",
         "packages/screenshot/editor/src",
@@ -135,7 +135,7 @@ const CAPTURE_HISTORY: Meta = Meta {
     name: "capture_history",
     risk: "choosing a mark's current color consumes Undo, or clicking an effect without a \
            drag loses the mark waiting for Redo",
-    doc: "docs/behavior/behavior-capture.md#screenshots",
+    doc: "docs/usage/capture.md#screenshots",
     paths: CAPTURE_REGION.paths,
     clock: Clock::Virtual,
     full_suite_only: false,

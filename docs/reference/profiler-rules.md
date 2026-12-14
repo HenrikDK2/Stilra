@@ -1,0 +1,92 @@
+# Profiler diagnosis
+
+`report.md` **At a glance** contains ranked symptoms, cost, culprit (process/surface/app/pid/exe), cause, entry points and fix direction. **Episodes** partitions activity; **Missing evidence** records coverage gaps. JSON: `report.json` → `diagnosis` (`findings`, `episodes`, `missing_evidence`, `stage_legend`).
+
+- Entry points: [span source map](trace.md#span-source-map); tested by [evaluation corpus](#evaluation-corpus).
+- Rank: tier (3 deadline misses, 2 CPU, 1 waste/memory, 0 evidence quality), then main-thread elapsed ms. Episode replaces capture finding at ≥half its cost.
+- Surface app_id/pid/process: `surface-owner`, `client-commit` arg1, resource samples (`exe` field for executable). Unresolved: `? #id`.
+
+## Time attribution
+
+Current [span accounting](../../packages/wm/stilra-profile/src/diag_stats/stats.rs) computes self-time as elapsed duration minus nested same-thread spans, floored at zero. Windows select span starts; durations remain untrimmed. `cpu` classifies main-thread work; blocking/descheduling remains included. `wait` spans (`fence`, `syncobj-wait`, `repaint-wait`) are excluded from CPU rules. **Scheduler CPU attribution remains unresolved** ([recorded limitation](../development/profiling.md#interpretation)). Existing field names and thresholds describe the implementation, not measured scheduler CPU:
+
+| Field/rule | Current calculation |
+| --- | --- |
+| `cpu_ms_by_stage`, `cpu_ms` | Main-thread `cpu` elapsed self-time, by stage/total |
+| `wait_ms_by_stage`, `wait_ms` | Main-thread `wait` elapsed self-time, by stage/total |
+| `main_thread_cpu_percent` | 100 × full main-thread `event-handler` ns / (1e9 × window seconds) |
+| `top_surfaces[].cpu_percent`, `main-thread-copy` core % | 100 × full `client-commit` ns / (1e9 × window seconds) |
+| `compose-cost` `core_percent`, `cpu_ms_by_span` | 100 × compose-stage `cpu` self ns / (1e9 × window seconds); self ms by span |
+
+Process CPU comes separately from sampled counters.
+
+## Episode detection
+
+The detector classifies 0.5 s buckets and merges equal neighbors. Priority: `window-grab` (move/resize), `focus-change` or key/pointer delivery-surface change, pointer motion + held button (inferred drag), pointer motion, typing, steady single-surface commits (video/game), idle, compositor-only redraw, other client activity.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `typing_keys_per_s` | 3 | key dispatches/s |
+| `pointer_motion_per_s` | 8 | pointer dispatches/s |
+| `cadence_min_hz` | 24 | min video/game commit Hz |
+| `cadence_max_cv` | 0.35 | max commit-interval CV |
+| `idle_commits_per_s` | 1 | quiet bucket idle below commits/s |
+| `idle_frames_per_s` | 2 | quiet bucket redraw at or above frames/s |
+
+Episodes include the [time fields](#time-attribution), frames/s, commits/s, top surfaces and process CPU % if sampled (2 s).
+
+**Input and no-input seconds**: full second with evdev/fake-input wake = input (`spanmap::input_token`, `wm.wakeups.json` buckets); both → mixed input/idle. No-input row: wm user/kernel CPU % (sample intervals wholly in no-input seconds), wakes/s by source. This cost is separate from episode/process totals; missing CPU samples are unavailable.
+
+## Rules
+
+Rules evaluate the full capture and non-idle episodes ≥1 s.
+
+| Rule | Fires when | Entry points |
+| --- | --- | --- |
+| `main-thread-copy` | surface commits ≥ `commit_min_count`, mean `client-commit` ≥ `commit_mean_ns`, elapsed core % ≥ `commit_min_core_percent` | `client-commit`, `surface-readback` for dma-buf |
+| `full-damage` | surface whole-buffer damage share ≥ `full_damage_share`, buffer px ≥ `full_damage_min_px` | `surface-buffer-geometry` |
+| `full-upload` | surface `surface-full-upload` share ≥ `upload_full_share` | `surface-full-upload` |
+| `overdraw` | `frame-paint-area` painted/damaged px ≥ `overdraw_ratio` | `damage`, `upload` |
+| `no-change-frames` | ≥ `no_change_frame_share` of ≥ `no_change_min_frames` frames repeat previous surface commits | `repaint-scheduled`, `compose` |
+| `idle-wakeups` | 2 s idle episode loop wakes/s ≥ `idle_handlers_per_s`, or idle-gap process voluntary switches/s ≥ `idle_process_wakeups_per_s` | wake token source |
+| `frame-callback-rate` | `frame-callbacks`/s ≥ `callback_over_refresh` × refresh | `frame-callbacks` |
+| `commit-storm` | surface commits/s ≥ `storm_over_refresh` × refresh or total ≥ `storm_total_per_s` | `client-commit` |
+| `duplicate-copy` | surface retains CPU image (sum `Surface pixel copy`, `Surface DMA-BUF fallback image`, `Surface parked unscaled pixels`, `Surface CPU reader copy`) and `Surface Vulkan texture`, each ≥ `duplicate_min_mib` MiB | `surface-full-upload` |
+| `memory-growth` | process PSS growth ≥ `growth_min_mib` MiB and ≥ `growth_min_percent` % over ≥ `growth_min_seconds` s | none |
+| `process-cpu` | sampled process (incl. rolling history) core % ≥ `process_cpu_core_percent` over ≥2 s; five busiest included | none |
+| `profiler-overhead` | ring overwrite/drop, collector core % ≥ `collector_cpu_percent`, or retained events/s ≥ `events_per_s` | none |
+| `compose-cost` | compose elapsed self core % ≥ `compose_min_core_percent`; dominant stage span named | the stage span |
+| `deadline` | existing frame-miss findings (`compose_over_budget`, `repaint_timer_late`, `fence`, `scanout`) | cause span |
+
+| Key | Value |
+| --- | --- |
+| `commit_min_count` | 20 |
+| `commit_mean_ns` | 500000 |
+| `commit_min_core_percent` | 2.0 |
+| `full_damage_share` | 0.9 |
+| `full_damage_min_px` | 1000000 |
+| `upload_full_share` | 0.5 |
+| `overdraw_ratio` | 4.0 |
+| `no_change_frame_share` | 0.25 |
+| `no_change_min_frames` | 30 |
+| `callback_over_refresh` | 1.25 |
+| `storm_over_refresh` | 1.5 |
+| `storm_total_per_s` | 400 |
+| `compose_min_core_percent` | 8.0 |
+| `idle_handlers_per_s` | 4.0 |
+| `idle_process_wakeups_per_s` | 20.0 |
+| `duplicate_min_mib` | 4.0 |
+| `process_cpu_core_percent` | 10.0 |
+| `growth_min_mib` | 32.0 |
+| `growth_min_percent` | 20.0 |
+| `growth_min_seconds` | 10.0 |
+| `collector_cpu_percent` | 1.0 |
+| `events_per_s` | 50000 |
+
+## Missing evidence
+
+Coverage includes resource samples (`samples.jsonl`), `exe`, `focus-change`, `window-grab`, `frame-paint-area`, `commit-copy`, optional stacks, ring loss and frame completeness. Stack capture uses `--perf`; ring capacity uses `STILRA_PROFILE_RING_MIB`.
+
+## Evaluation corpus
+
+`packages/wm/stilra-profile/src/evaluate/{corpus,cases}.rs` constructs synthetic captures with production trace names/args. Assertions cover rule/entry/culprit surface; `fence-wait` (async only) and `clean-typing` yield none. Threshold and span-map checks validate the reference against source.

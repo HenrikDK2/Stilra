@@ -12,7 +12,7 @@ const WINDOWS_SEND: Meta = Meta {
     name: "windows_send",
     risk: "Super+Shift+digit sends the focused window to the wrong workspace, or it does \
            not come back to its tile when the user follows it there",
-    doc: "docs/behavior/behavior-input.md#keybindings",
+    doc: "docs/usage/shortcuts.md#keybindings",
     paths: &[
         "packages/wm/wm/src/state",
         "packages/wm/wm-core/src/keymap.rs",
@@ -28,7 +28,7 @@ const WINDOWS_MOVE_RESIZE: Meta = Meta {
     risk: "float, Super-drag move, Super-right-drag resize, retile or fullscreen leaves the \
            window in the wrong place: it does not shrink, follow the pointer, grow, return to \
            its tile or fill the output",
-    doc: "docs/behavior/behavior-windowing.md#floating",
+    doc: "docs/usage/desktop.md#floating",
     paths: &[
         "packages/wm/wm/src/state",
         "packages/wm/wm/src/input",

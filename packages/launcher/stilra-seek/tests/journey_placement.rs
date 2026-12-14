@@ -6,7 +6,7 @@ const SEEK_PLACEMENT: Meta = Meta {
     name: "seek_placement",
     risk: "Seek opens off its quarter-down place, draws outside its card, does not answer \
            typed arithmetic, or leaves a mark or keeps running after Escape",
-    doc: "docs/behavior/behavior-capture.md#seek",
+    doc: "docs/usage/capture.md#seek",
     paths: &[
         "packages/launcher/stilra-seek",
         "libs/facade/app/src/overlay",

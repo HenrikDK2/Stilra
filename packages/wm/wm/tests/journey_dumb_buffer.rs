@@ -15,7 +15,7 @@ const DUMB_BUFFER: Meta = Meta {
            back to composing on the CPU, shows a stale or misplaced region after a \
            partial frame, ignores the buffer pitch, copies the whole frame for a small \
            change, or loses the pointer sprite no plane takes",
-    doc: "docs/behavior/behavior-display.md",
+    doc: "docs/usage/display.md",
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/backend/kms",

@@ -12,7 +12,7 @@ const WINDOWS_INDICATOR_CONTEXT: Meta = Meta {
     risk: "the context focus indicator does not show after a keyboard, pointer or workspace \
            focus change, shows for a re-click or a single-window workspace, does not stay \
            while Super is held, or never fades",
-    doc: "docs/behavior/behavior-windowing.md#focus-indicator",
+    doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/input",
@@ -31,7 +31,7 @@ const WINDOWS_INDICATOR_OFF: Meta = Meta {
     name: "windows_indicator_off",
     risk: "focus-indicator = off still shows the indicator after a focus change or with \
            Super held",
-    doc: "docs/behavior/behavior-windowing.md#focus-indicator",
+    doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm-gpu/src",
@@ -47,7 +47,7 @@ const WINDOWS_INDICATOR_ALWAYS: Meta = Meta {
     name: "windows_indicator_always",
     risk: "focus-indicator = always leaves the active outline on the window of the \
            workspace switched away from instead of the focused one",
-    doc: "docs/behavior/behavior-windowing.md#focus-indicator",
+    doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/state",

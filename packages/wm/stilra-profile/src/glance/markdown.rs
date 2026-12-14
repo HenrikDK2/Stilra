@@ -63,8 +63,7 @@ pub fn markdown(diagnosis: &Value) -> Vec<String> {
 
     if findings.is_empty() {
         lines.push(
-            "No waste class crossed its threshold (docs/architecture/profiler-diagnosis.md)."
-                .into(),
+            "No waste class crossed its threshold (docs/reference/profiler-rules.md).".into(),
         );
     }
 
