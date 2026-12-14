@@ -4,6 +4,7 @@
 mod build;
 pub mod lines;
 mod markdown;
+pub(crate) mod progress;
 
 use crate::events::Analyzer;
 use crate::json::{self, Dict, Style, Value};

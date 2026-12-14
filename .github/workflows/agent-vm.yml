@@ -207,8 +207,7 @@ jobs:
             cargo test --locked --profile flow -p stilra-bench --bin stilra-bench proc::
             cargo test --locked --profile flow -p stilra-bench --bin stilra-bench stress::memory::
             cargo test --locked --profile flow -p stilra-bench --bin stilra-bench idle_profile::control::
-            cargo test --locked --profile flow -p stilra-profile memory_diagnostics::
-            cargo test --locked --profile flow -p stilra-profile proc::memory::
+            cargo test --locked --profile flow -p stilra-profile -- --test-threads=1
             cargo test --locked --profile flow -p wm-session report::export::tests
           '
       - name: Verify repository tooling and policies

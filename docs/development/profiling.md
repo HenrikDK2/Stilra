@@ -26,7 +26,7 @@ Runtime directories are private; startup errors include exit status and stderr. 
 
 For window retention, use the [hidden-workspace benchmark](hidden-workspaces.md): baseline, creation, hiding, idle, return and destruction.
 
-For SHM/blit comparisons, run `scripts/checks/wm-resource-bench BASE_REV OUTPUT_DIRECTORY` with supported Vulkan. It builds matching fixtures, runs three ABBA blocks and checks pixels. Logs use `bench-fast`, not full-desktop release validation. Native copy-route verification remains under review. Agent VM runs it on `agent-vm-wm-*` branches.
+For SHM/blit comparisons, run `scripts/checks/wm-resource-bench BASE_REV OUTPUT_DIRECTORY` with Vulkan. Matching fixtures run three ABBA blocks with pixel checks (`bench-fast`, without desktop release validation). Agent VM runs this on `agent-vm-wm-*`; native copy-route verification remains under review.
 
 ## Results
 
@@ -34,9 +34,11 @@ Captures: `$XDG_STATE_HOME/stilra/profiles/`, default `~/.local/state/stilra/pro
 
 Read `report.md` and coverage notes; `report.json` is structured, `trace.json` opens in [Perfetto](https://ui.perfetto.dev). Rebuild: `stilra-profile report DIR_OR_ZIP`. See [memory diagnostics](memory-profiling.md).
 
+Profile exports retain `report-stage.json` with stage and analysis timing. An unfinished stage does not establish the delay's cause.
+
 ## Interpretation
 
-CPU uses one core as 100%. Elapsed spans, including CPU-labelled fields, include waits and may exceed process CPU. Compare samples; missing sources, clocks, feedback and samples remain unknown.
+CPU uses one core as 100%. Elapsed spans include waits, even CPU-labelled fields. Missing sources, clocks, feedback and samples remain unknown.
 
 Follow [memory accounting limits](memory-profiling.md); overlapping energy/GPU counters are not additive. Headless runs cannot establish physical display latency; software rendering cannot establish hardware GPU behavior.
 
@@ -48,4 +50,4 @@ Service/event joins require matching identities and reliable clocks. PipeWire de
 
 Details: [rules](../reference/profiler-rules.md), [trace](../reference/trace.md), [weights](../reference/benchmark-weights.md).
 
-Legacy `wm --trace FILE` writes monotonic timestamp/event/argument lines on exit. Ordering alone cannot establish physical latency.
+Legacy `wm --trace FILE` writes monotonic timestamp/event/argument lines on exit; ordering cannot establish latency.
