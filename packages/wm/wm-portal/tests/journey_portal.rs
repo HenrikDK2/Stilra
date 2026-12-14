@@ -1,17 +1,19 @@
-//! The Stilra portal backend behind the frontend: Settings appearance, the access
-//! dialog and screenshots, the idle inhibitor. The test owns the frontend name, so
+//! The Stilra portal backend behind the frontend: Settings appearance and fonts,
+//! the access dialog and screenshots, the idle inhibitor. The test owns the frontend name, so
 //! `wm-portal` takes its `org.freedesktop.impl.portal.*` calls from the test as it
 //! would from `xdg-desktop-portal` (whose permission store is not Stilra's).
 
 use stilra_journey::portalshare::{self, Desk, Message, Value, options, response};
 use stilra_journey::{Clock, Control, Journey, Meta, Options};
 
+#[path = "journey_portal/settings.rs"]
+mod settings;
+
 const SETTINGS: Meta = Meta {
     name: "portal_settings",
-    risk: "the Settings portal reports a light colour scheme or a wrong accent, so GTK and \
-           Qt apps render light against the dark desktop; or the idle inhibitor request \
-           cannot be closed",
-    doc: "docs/usage/capture.md#screenshots",
+    risk: "the Settings portal reports a wrong appearance or omits font settings, so GTK \
+           disables text antialiasing; or the idle inhibitor request cannot be closed",
+    doc: "docs/usage/display.md#appearance",
     paths: &[
         "packages/wm/wm-portal/src/dbus",
         "libs/services/config/src/theme.rs",
@@ -42,12 +44,10 @@ const ACCESS: Meta = Meta {
 };
 stilra_journey::catalog!(SETTINGS, ACCESS);
 
-const SETTINGS_IMPL: &str = "org.freedesktop.impl.portal.Settings";
 const ACCESS_IMPL: &str = "org.freedesktop.impl.portal.Access";
 const SCREENSHOT_IMPL: &str = "org.freedesktop.impl.portal.Screenshot";
 const INHIBIT_IMPL: &str = "org.freedesktop.impl.portal.Inhibit";
 const REQUEST_IMPL: &str = "org.freedesktop.impl.portal.Request";
-const APPEARANCE: &str = "org.freedesktop.appearance";
 /// The output, sized like the Python suite's logical desktop (1920x1080 at 1.15).
 const SIZE: (i32, i32) = (1670, 939);
 
@@ -75,54 +75,11 @@ fn options_default() -> Options {
     }
 }
 
-fn unwrap_variant(value: &Value) -> &Value {
-    match value {
-        Value::Variant(inner) => unwrap_variant(inner),
-        other => other,
-    }
-}
-
 #[test]
 fn portal_settings() {
     stilra_journey::run(&SETTINGS, options_default(), |journey: &mut Journey| {
         let mut desk = start(journey);
-        let call = Desk::impl_call(
-            SETTINGS_IMPL,
-            "Read",
-            vec![s(APPEARANCE), s("color-scheme")],
-        );
-        let serial = desk.send(call);
-        let reply = desk.reply(journey, serial);
-        assert_eq!(
-            reply.body.first().map(unwrap_variant),
-            Some(&Value::U32(1)),
-            "Settings color-scheme is not dark: {reply:?}"
-        );
-
-        let all = Desk::impl_call(
-            SETTINGS_IMPL,
-            "ReadAll",
-            vec![Value::Array(
-                stilra_journey::portalshare::Type::Basic('s'),
-                vec![s(APPEARANCE)],
-            )],
-        );
-        let serial = desk.send(all);
-        let reply = desk.reply(journey, serial);
-        let text = format!("{:?}", reply.body);
-        assert!(
-            text.contains("color-scheme"),
-            "ReadAll lacks color-scheme: {text}"
-        );
-        let accent = accent(&reply);
-        let expected = [245.0 / 255.0, 165.0 / 255.0, 36.0 / 255.0];
-        assert!(
-            accent
-                .iter()
-                .zip(expected)
-                .all(|(a, b)| (a - b).abs() < 1e-6),
-            "accent-color {accent:?}, expected {expected:?}"
-        );
+        settings::check(journey, &mut desk);
 
         // Inhibit returns at once; the frontend's Request.Close releases it.
         let inhibit = Desk::impl_call(
@@ -156,35 +113,6 @@ fn portal_settings() {
             "close: {reply:?}"
         );
     });
-}
-
-/// `accent-color` `(ddd)` from a ReadAll reply `a{sa{sv}}`.
-fn accent(reply: &Message) -> Vec<f64> {
-    let Some(Value::Array(_, namespaces)) = reply.body.first() else {
-        panic!("ReadAll body {reply:?}");
-    };
-
-    for entry in namespaces {
-        let Value::Entry(_, values) = entry else {
-            continue;
-        };
-
-        let Ok(map) = values.as_dict_sv() else {
-            continue;
-        };
-
-        if let Some(Value::Struct(channels)) = map.get("accent-color").map(|v| unwrap_variant(v)) {
-            return channels
-                .iter()
-                .map(|c| match c {
-                    Value::Double(value) => *value,
-                    other => panic!("accent channel {other:?}"),
-                })
-                .collect();
-        }
-    }
-
-    panic!("no accent-color in {reply:?}");
 }
 
 #[test]

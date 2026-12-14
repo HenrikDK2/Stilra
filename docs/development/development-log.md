@@ -2,6 +2,10 @@
 
 Record internal changes here when no behavior, API or configuration guide needs revision. Name the purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
 
+## 2026-12-14 — GTK portal regression coverage
+
+Added typed Settings dispatch and desktop regressions for [GTK font defaults](../usage/display.md#appearance), method agreement and namespace filters. [Focused CI](README.md#ci-verification) runs the private D-Bus case unavailable in socket-restricted environments.
+
 ## 2026-12-14 — Realtime scheduling safety
 
 Default to normal priority; record rejected SIGXCPU demotions. Kernel regression added; execution pending.
@@ -19,7 +23,3 @@ Reference hashes, guarded tails, damage coverage, snapshot ordering/allocation t
 ## 2026-12-14 — AI instruction location
 
 Moved shared and role policies and launcher guidance into one discoverable directory. Root native entrypoints remain; context routes, links and policy tests follow the new location. Applied the pinned formatter's CI corrections; CI records verification.
-
-## 2026-12-14 — Documentation structure
-
-Grouped docs into usage, development and reference; consolidated overlapping guides. Updated scoped agent routes, source/test links and reference consumers. Added mandatory documentation guidance and a 350-word guide limit to `check-docs`. Reference data remains checked by its consumers. Tooling, routing, size-limit and reference tests cover the change; CI records results.
