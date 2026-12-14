@@ -5,4 +5,4 @@ Record durable rationale only when a consequential choice would be hard to recon
 - [Shared UI ownership](shared-ui.md)
 - [Agent context separation](agent-context.md)
 
-Decisions explain why; normative requirements remain in their owning [architecture](../development/architecture.md), [design](../development/design.md), or [agent workflow](../development/agent-workflow.md). Supersede obsolete decisions explicitly.
+Decisions explain why; normative requirements remain in their owning [architecture](../development/architecture.md), [design](../development/design.md), or [agent workflow](../agents/README.md). Supersede obsolete decisions explicitly.
