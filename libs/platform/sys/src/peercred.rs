@@ -2,7 +2,7 @@
 use std::{
     ffi::c_void,
     io,
-    os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
+    os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
 };
 
 const SOL_SOCKET: i32 = 1;
@@ -31,6 +31,12 @@ unsafe extern "C" {
 /// # }
 /// ```
 pub struct PeerProcess(OwnedFd);
+
+impl AsFd for PeerProcess {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
 
 impl PeerProcess {
     /// Acquire before checking the target's identity. Signals cannot follow a recycled PID.

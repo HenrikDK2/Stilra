@@ -1,4 +1,5 @@
 mod crumbs;
+mod edit;
 mod query;
 
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ use stilra_app::{
 use stilra_sys::time::monotonic_ns;
 
 use super::navigation::Direction;
+use edit::active_edit;
 
 #[derive(Default)]
 pub(super) struct PathBar {
@@ -125,6 +127,7 @@ pub(super) enum EditTarget {
     Bookmark,
     Path,
     Filter,
+    Save,
     Network,
 }
 
@@ -215,6 +218,7 @@ impl super::App {
                     &mut self.sidebar.edits,
                     &mut self.pathbar,
                     &mut self.filter,
+                    self.picker.as_mut(),
                 )
             })
             .flatten()
@@ -237,6 +241,7 @@ impl super::App {
             &mut self.sidebar.edits,
             &mut self.pathbar,
             &mut self.filter,
+            self.picker.as_mut(),
         ) else {
             return false;
         };
@@ -263,6 +268,12 @@ impl super::App {
             EditTarget::Bookmark => self.damage.add(self.layout.sidebar),
             EditTarget::Path => self.path_text_changed(true),
             EditTarget::Filter => self.path_text_changed(false),
+            EditTarget::Save => {
+                if let Some(picker) = &mut self.picker {
+                    picker.text_changed();
+                }
+                self.damage.add(self.layout.footer);
+            }
             EditTarget::Network => self.invalidate(),
         }
     }
@@ -326,23 +337,5 @@ impl super::App {
     }
 }
 
-fn active_edit<'a>(
-    ops: &'a mut super::ops_ui::Operations,
-    bookmarks: &'a mut super::sidebar::bookmarks::Editor,
-    path: &'a mut PathBar,
-    filter: &'a mut super::filter::Filter,
-) -> Option<(EditTarget, &'a mut TextEdit)> {
-    if ops.captures_text_keys() {
-        return ops.text_edit().map(|edit| (EditTarget::Operation, edit));
-    }
-
-    if let Some((_, edit)) = &mut bookmarks.rename {
-        return Some((EditTarget::Bookmark, edit));
-    }
-
-    if let Some(edit) = &mut path.edit {
-        return Some((EditTarget::Path, edit));
-    }
-
-    filter.query.as_mut().map(|edit| (EditTarget::Filter, edit))
-}
+#[cfg(test)]
+mod tests;

@@ -18,6 +18,50 @@ fn captures_output_and_status() {
 }
 
 #[test]
+fn output_progress_keeps_cancellation_checks_running() {
+    let (reader, mut writer) = UnixStream::pair().unwrap();
+    writer.write_all(b"first\nsecond\nthird\n").unwrap();
+    drop(writer);
+    let mut lines = Vec::new();
+    let checks = std::cell::Cell::new(0);
+
+    read_lines(
+        reader,
+        &mut |line| {
+            assert!(checks.get() > lines.len());
+            lines.push(line.to_vec());
+            Ok(())
+        },
+        || {
+            checks.set(checks.get() + 1);
+            true
+        },
+    )
+    .unwrap();
+
+    assert_eq!(
+        lines,
+        [b"first".to_vec(), b"second".to_vec(), b"third".to_vec()]
+    );
+}
+
+#[test]
+fn forced_shutdown_cancels_the_owned_child_and_stays_cancelled() {
+    let output = ProcessOutput::default();
+    let error = output
+        .run(shell("echo ready; sleep 30"), |_| output.force_cancel())
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    assert!(output.group.lock().unwrap().is_none());
+    let error = output
+        .run(shell("exit 0"), |_| {
+            panic!("cancelled owner cannot start again")
+        })
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+}
+
+#[test]
 fn timeout_escalates_past_ignored_sigterm() {
     let start = Instant::now();
     let error = run_timeout(
@@ -93,3 +137,5 @@ fn secret_stdin_is_one_line_and_keeps_group_cancellation() {
         .unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
 }
+
+mod scoped;

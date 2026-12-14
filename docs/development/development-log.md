@@ -2,6 +2,14 @@
 
 Record purpose, area and verification. Follow [documentation maintenance](documentation.md); Git retains history.
 
+## 2026-12-14 — DE reliability audit
+
+Copy walkers verify opened inputs and strip special modes. Cleanup verifies claimed entries and retains failed recovery; moves preserve removable-media sync. Archive space-budget aborts permit retry; cancellation stays final, progresses with output and force-cancels bound helpers at shutdown.
+
+Keyring callbacks retain exchanges; drained buses disarm writes. Clipboard transfers are cancellable and retry interrupted writes. Icon searches preserve progress; linked theme and thumbnail indexes use bounded regular reads. Drawing, UI state, editor selection and test helpers respect lint limits; Seek and Task Manager fixtures are corrected. Focused regressions passed; full desktop and hardware validation remain separate.
+
+File-action classification has a dedicated helper to satisfy the unchanged function limit. Real-time exceptions follow the split watchdog and archive-polling modules.
+
 ## 2026-12-14 — Overlay initialization
 
 Source review confirms menu extraction preserves initialization, background, wake descriptors, clipboard eligibility and event handling.
@@ -12,22 +20,14 @@ Improved startup and cache correctness; [preparation and verification](launchers
 
 ## 2026-12-14 — WM reliability
 
-Security-context listeners validate socket roles and retire failed registrations. Acquire fences survive errors; geometry and virtual scrolling use bounded arithmetic.
+WM fixes cover listeners, fences, geometry, scrolling, Xwayland transfers, clipboard ownership and portal launch ordering.
 
-Xwayland transfers unregister on terminal paths. Restored clipboard text uses authorized native ownership without feedback. Portal attachment precedes child launch.
+HDR staging preserves owners, cookies and blobs. Display resources retire after successful blocking modesets. Color restoration follows committed signaling; failed VRR restoration retains its obligation while color restoration continues. Foreign parenting survives reparenting and teardown. DND completion survives grab release; destination loss cancels unfinished modern drops once, preserving legacy rules.
 
-Staged HDR replacement preserves device/input owners and callback cookies; construction owns blobs. Scanout and cursor resources retire after a successful blocking modeset. Color restoration follows committed signaling, including earlier metadata writes. Failed VRR restoration retains its obligation while color restoration still runs.
-
-Foreign parenting survives multiple children, reparenting, role reuse and teardown. DND offers retain completion after grabs end; destination loss cancels unfinished modern drops once, preserving legacy rules.
-
-Input holds retain hardware, routed and virtual sources; IME forwarding and pass copies share delivery evidence. Focus changes clear logical keys; abandoned X queues close matched releases without erasing source holds. Reset retires drags, overrides and gestures; unplug retires sources before ID reuse. Button scrolling closes its press. Key-caused modifiers follow delivery, queued keys retain historical masks, and standalone updates remain immediate.
+Input routing tracks independent holds and delivery evidence. Focus clears logical keys; reset cancels drags/gestures, and unplug retires sources before ID reuse.
 
 Pointer constraints retire on lost focus or unusable geometry; confinement uses wide coordinate arithmetic.
 
-Idle notifications start their minimum timeout at creation. Deadline addition saturates; lifecycle cleanup retires dead observers. Centralized transitions honor [inhibitor creation timing](../usage/session.md#idle-and-power) and preserve notification alternation.
+Idle transitions preserve [inhibitor timing](../usage/session.md#idle-and-power) and notification alternation. Copier capabilities refresh with selection; renderer retries preserve newer content and atomic subsurface updates. Failed submissions discard presentation feedback, preserving pacing callbacks. Failed replacement completion reuses lost-pixel restoration instead of readback. Pending shortcut revocation owns delayed compositor replies and preserves later approvals.
 
-Copier selection and advertised capabilities refresh together; old-copy errors identify their device. Renderer changes retry eligible current GPU buffers while preserving newer queued content and atomic subsurface updates. Failed renderer submissions discard submitted presentation feedback while preserving callbacks for subsequent pacing.
-
-Failed replacement completion reuses lost-pixel restoration instead of readback. Pending shortcut revocation owns delayed compositor replies and preserves later approvals.
-
-Regressions cover these owners and [capture privacy](../usage/capture.md#screen-sharing). Native CI passes published WM/component suites, including operations restricted locally. Baselines are unchanged; logs record Vulkan skips and physical scanout remains unverified. Earlier optimization evidence remains in [profiling](profiling.md) and Git.
+Earlier native CI passed WM/component suites; regressions cover [capture privacy](../usage/capture.md#screen-sharing). Baselines remain unchanged; logs record Vulkan skips and physical scanout remains unverified.

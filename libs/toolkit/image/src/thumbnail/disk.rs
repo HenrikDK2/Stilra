@@ -8,7 +8,7 @@ use std::{
 
 use stilra_os::AtomicWrite;
 use stilra_sys::{
-    fs::open_regular,
+    fs::{open_regular, read_regular_limited},
     memory::{pixel_bytes, pixel_bytes_mut},
 };
 
@@ -19,6 +19,8 @@ use index::{parse_index, parse_key};
 
 const MAGIC: [u8; 4] = *b"ST01";
 const HEADER_BYTES: u64 = 16;
+/// Enough metadata for hundreds of thousands of tiles; larger indexes are rebuilt.
+const MAX_INDEX_BYTES: u64 = 16 << 20;
 
 /// Disk identity of one source revision at one physical thumbnail size.
 ///
@@ -257,8 +259,9 @@ impl DiskCache {
     }
 
     fn load_index(&mut self) {
-        if let Some(index) = fs::read_to_string(self.root.join("index"))
+        if let Some(index) = read_regular_limited(&self.root.join("index"), MAX_INDEX_BYTES)
             .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
             .as_deref()
             .and_then(parse_index)
         {
@@ -341,3 +344,6 @@ fn read_tile(path: &Path, size: (usize, usize)) -> io::Result<Tile> {
         source_pixels,
     })
 }
+
+#[cfg(test)]
+mod tests;

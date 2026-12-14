@@ -1,4 +1,4 @@
-//! FUSE-safe direct copy and move without hidden staging or requiring `renameat2`.
+//! Direct copies and verified moves; cleanup requires exclusive claims for safe recovery.
 
 use std::{
     fs, io,
@@ -17,7 +17,9 @@ use super::{
 
 mod cleanup;
 mod copy;
+mod staged;
 use copy::{copy_tree, validate_target};
+pub(super) use staged::move_copy;
 
 #[cfg(test)]
 mod tests;

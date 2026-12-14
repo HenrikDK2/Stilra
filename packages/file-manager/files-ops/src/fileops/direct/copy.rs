@@ -1,18 +1,26 @@
 //! Direct, exclusive publication for backends that cannot stage hidden files.
 
 use std::{
-    fs::{self, DirBuilder, File, FileTimes, Metadata, OpenOptions, Permissions},
+    fs::{self, DirBuilder, File, Metadata, OpenOptions},
     io::{self, Read},
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt, symlink},
+    os::{
+        fd::AsRawFd,
+        unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, symlink},
+    },
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
 
 use stilra_os::file_tree;
 
-use super::{checkpoint, cleanup::Copy, is_unsupported};
+use super::{checkpoint, cleanup::Copy};
 
-const CHUNK_BYTES: u64 = 1024 * 1024;
+mod policy;
+mod rollback;
+pub(super) use policy::Policy;
+#[cfg(test)]
+pub(super) use policy::ignore_unsupported;
+pub(super) use rollback::IncompleteRollback;
 
 pub(super) fn same_entry(left: &Metadata, right: &Metadata) -> bool {
     (left.dev(), left.ino()) == (right.dev(), right.ino())
@@ -68,6 +76,24 @@ pub(super) fn copy_tree(
     cancel: &AtomicBool,
     advance: &impl Fn(u64),
 ) -> io::Result<Vec<Copy>> {
+    copy_tree_with(
+        source,
+        destination,
+        replace,
+        cancel,
+        advance,
+        Policy::direct(),
+    )
+}
+
+pub(super) fn copy_tree_with(
+    source: &Path,
+    destination: &Path,
+    replace: bool,
+    cancel: &AtomicBool,
+    advance: &impl Fn(u64),
+    policy: Policy,
+) -> io::Result<Vec<Copy>> {
     checkpoint(cancel)?;
     validate_target(source, destination, &source.symlink_metadata()?, replace)?;
     let mut tree = CopyTree {
@@ -75,10 +101,11 @@ pub(super) fn copy_tree(
         advance,
         created: Vec::new(),
         copies: Vec::new(),
+        policy,
     };
 
     let result = tree
-        .copy_entry(source, destination, replace)
+        .copy_entry(source, source, destination, replace)
         .and_then(|()| checkpoint(cancel));
     match result {
         Ok(()) => Ok(tree.copies),
@@ -103,12 +130,7 @@ impl Created {
             return Err(io::Error::other("Partial destination was replaced"));
         }
 
-        // Never recursively delete an unexpected entry added by another writer.
-        if metadata.is_dir() {
-            fs::remove_dir(&self.path)
-        } else {
-            fs::remove_file(&self.path)
-        }
+        super::cleanup::remove(&self.path, &metadata, || Ok(()))
     }
 }
 
@@ -117,6 +139,7 @@ struct CopyTree<'a, F> {
     advance: &'a F,
     created: Vec<Created>,
     copies: Vec<Copy>,
+    policy: Policy,
 }
 
 impl<F: Fn(u64)> CopyTree<'_, F> {
@@ -128,20 +151,21 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
     }
 
     fn rollback(self, error: io::Error) -> io::Error {
-        let mut failure = None;
-
         for entry in self.created.iter().rev() {
             if let Err(cleanup) = entry.remove() {
-                failure.get_or_insert_with(|| format!("{}: {cleanup}", entry.path.display()));
+                // A failed claim may retain recovery data inside an ancestor.
+                // Leave that tree in place so its reported paths remain usable.
+                let root = self.created.first().unwrap_or(entry);
+                return io::Error::other(IncompleteRollback::new(
+                    error,
+                    cleanup,
+                    &entry.path,
+                    &root.path,
+                ));
             }
         }
 
-        match failure {
-            Some(cleanup) => {
-                io::Error::other(format!("{error}; partial copy cleanup failed: {cleanup}"))
-            }
-            None => error,
-        }
+        error
     }
 
     fn prepare(&self, destination: &Path, replace: bool) -> io::Result<()> {
@@ -154,7 +178,13 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
         Ok(())
     }
 
-    fn copy_entry(&mut self, source: &Path, destination: &Path, replace: bool) -> io::Result<()> {
+    fn copy_entry(
+        &mut self,
+        source: &Path,
+        original: &Path,
+        destination: &Path,
+        replace: bool,
+    ) -> io::Result<()> {
         checkpoint(self.cancel)?;
         let metadata = source.symlink_metadata()?;
         let kind = metadata.file_type();
@@ -167,7 +197,7 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
             self.remember(destination, &output);
             output
         } else if kind.is_dir() {
-            self.copy_directory(source, destination, &metadata, replace)?
+            self.copy_directory(source, original, destination, &metadata, replace)?
         } else if kind.is_file() {
             self.copy_file(source, destination, &metadata, replace)?
         } else {
@@ -179,7 +209,7 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
         }
 
         self.copies
-            .push(Copy::new(source, &metadata, destination, &output));
+            .push(Copy::new(original, &metadata, destination, &output));
 
         Ok(())
     }
@@ -187,11 +217,16 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
     fn copy_directory(
         &mut self,
         source: &Path,
+        original: &Path,
         destination: &Path,
         metadata: &Metadata,
         replace: bool,
     ) -> io::Result<Metadata> {
-        let entries = fs::read_dir(source)?;
+        let input = stilra_sys::fs::open_directory(source)?;
+        if !same_entry(metadata, &input.metadata()?) {
+            return Err(io::Error::other("Source changed during copy"));
+        }
+        let entries = fs::read_dir(format!("/proc/self/fd/{}", input.as_raw_fd()))?;
         self.prepare(destination, replace)?;
         DirBuilder::new().mode(0o700).create(destination)?;
         let created = destination.symlink_metadata()?;
@@ -199,7 +234,12 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
 
         for entry in entries {
             let entry = entry?;
-            self.copy_entry(&entry.path(), &destination.join(entry.file_name()), false)?;
+            self.copy_entry(
+                &entry.path(),
+                &original.join(entry.file_name()),
+                &destination.join(entry.file_name()),
+                false,
+            )?;
         }
 
         let output = stilra_sys::fs::open_directory(destination)?;
@@ -208,7 +248,7 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
             return Err(io::Error::other("Destination changed during copy"));
         }
 
-        apply_metadata(&output, metadata)?;
+        self.policy.finish(&output, metadata, true)?;
         output.metadata()
     }
 
@@ -233,9 +273,14 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
             .open(destination)?;
         self.remember(destination, &output.metadata()?);
 
-        stream_file(&mut input, &mut output, self.cancel, self.advance)?;
-        apply_metadata(&output, metadata)?;
-        ignore_unsupported(output.sync_all())?;
+        stream_file(
+            &mut input,
+            &mut output,
+            self.cancel,
+            self.advance,
+            self.policy.chunk_bytes(),
+        )?;
+        self.policy.finish(&output, metadata, false)?;
         output.metadata()
     }
 }
@@ -245,10 +290,11 @@ fn stream_file(
     output: &mut File,
     cancel: &AtomicBool,
     advance: &impl Fn(u64),
+    chunk_bytes: u64,
 ) -> io::Result<()> {
     loop {
         checkpoint(cancel)?;
-        let copied = io::copy(&mut (&mut *input).take(CHUNK_BYTES), output)?;
+        let copied = io::copy(&mut (&mut *input).take(chunk_bytes), output)?;
         advance(copied);
 
         if copied == 0 {
@@ -257,21 +303,5 @@ fn stream_file(
     }
 }
 
-fn apply_metadata(output: &File, metadata: &Metadata) -> io::Result<()> {
-    if let (Ok(accessed), Ok(modified)) = (metadata.accessed(), metadata.modified()) {
-        let times = FileTimes::new()
-            .set_accessed(accessed)
-            .set_modified(modified);
-        ignore_unsupported(output.set_times(times))?;
-    }
-
-    ignore_unsupported(output.set_permissions(Permissions::from_mode(metadata.mode() & 0o777)))
-}
-
-pub(super) fn ignore_unsupported(result: io::Result<()>) -> io::Result<()> {
-    match result {
-        Ok(()) => Ok(()),
-        Err(error) if is_unsupported(&error) => Ok(()),
-        Err(error) => Err(error),
-    }
-}
+#[cfg(test)]
+mod tests;

@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod player;
+mod refresh;
 
 pub use player::{Playback, Player, TrackId};
 use std::collections::BTreeMap;
@@ -152,11 +153,21 @@ impl Players {
     }
 
     fn refresh(&mut self, bus: &mut Connection, name: &str, owner: &str) -> io::Result<()> {
-        let call = PLAYER.get_all(owner);
-        self.pending.call_with(bus, call, || Request {
-            name: name.into(),
-            owner: owner.into(),
-            application: false,
+        let Some(player) = self
+            .players
+            .get_mut(name)
+            .filter(|player| player.owner == owner)
+        else {
+            return Ok(());
+        };
+
+        player.refresh.request(|| {
+            self.pending
+                .call_with(bus, PLAYER.get_all(owner), || Request {
+                    name: name.into(),
+                    owner: owner.into(),
+                    application: false,
+                })
         })
     }
 
@@ -200,11 +211,13 @@ impl Players {
             .pending
             .take_from_owner(msg, |request| Some(request.owner.as_str()))
         {
-            if msg.kind == Kind::Error {
-                return Ok(false);
+            let (changed, refetch) = self.complete_snapshot(request, msg);
+
+            if let Some(refetch) = refetch {
+                self.refresh(bus, &refetch.name, &refetch.owner)?;
             }
 
-            return Ok(self.handle_snapshot(request, msg));
+            return Ok(changed);
         }
 
         self.handle_player_signal(bus, msg)
@@ -240,6 +253,7 @@ impl Players {
         snapshot.desktop_entry = player.desktop_entry.take();
         snapshot.update(props, self.artwork_filter);
         snapshot.retain_seek_target(player);
+        snapshot.refresh = std::mem::take(&mut player.refresh);
         snapshot.ready = true;
         *player = snapshot;
 
@@ -248,11 +262,21 @@ impl Players {
 
     /// Applies `Seeked` and `PropertiesChanged` from the sender to its players.
     fn handle_player_signal(&mut self, bus: &mut Connection, msg: &Message) -> io::Result<bool> {
+        let (changed, refetches) = self.apply_player_signal(msg);
+
+        for refetch in refetches {
+            self.refresh(bus, &refetch.name, &refetch.owner)?;
+        }
+
+        Ok(changed)
+    }
+
+    fn apply_player_signal(&mut self, msg: &Message) -> (bool, Vec<Refetch>) {
         let seek = PLAYER.signal(msg, "Seeked");
         let props = PLAYER.property_change(msg);
 
         if seek.is_none() && props.is_none() {
-            return Ok(false);
+            return (false, Vec::new());
         }
 
         let mut refetches = vec![];
@@ -263,30 +287,30 @@ impl Players {
             .values_mut()
             .filter(|player| Some(&player.owner) == msg.sender.as_ref())
         {
-            if let Some([Value::I64(position_us)]) = seek {
+            let refetch = if let Some([Value::I64(position_us)]) = seek {
                 player.seek(*position_us);
+                !player.ready
             } else if let Some((props, invalidated)) = props {
                 let needs_position = player.update(props, self.artwork_filter);
 
                 // Players need not signal Position when a different track starts.
-                if needs_position || !invalidated.is_empty() {
-                    refetches.push(Refetch {
-                        name: player.name.clone(),
-                        owner: player.owner.clone(),
-                    });
-                }
+                needs_position || !invalidated.is_empty() || !player.ready
             } else {
                 continue;
+            };
+
+            if refetch {
+                refetches.push(Refetch {
+                    name: player.name.clone(),
+                    owner: player.owner.clone(),
+                });
             }
 
+            player.refresh.changed();
             changed = true;
         }
 
-        for refetch in refetches {
-            self.refresh(bus, &refetch.name, &refetch.owner)?;
-        }
-
-        Ok(changed)
+        (changed, refetches)
     }
 }
 

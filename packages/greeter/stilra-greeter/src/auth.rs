@@ -79,6 +79,7 @@ impl Request {
                 }?;
                 log_reply(&response);
 
+                let mut reusable = true;
                 let outcome = match response {
                     Reply::Success => match self {
                         Self::Start { .. } => {
@@ -94,9 +95,7 @@ impl Request {
                             stilra_log::warn!("session", denied = denied, "start refused");
                         }
 
-                        if !matches!(self, Self::Cancel) {
-                            let _ = client.cancel();
-                        }
+                        reusable = !matches!(self, Self::Cancel) && cancel_for_retry(&mut client);
 
                         Outcome::Failed(if denied {
                             format!("Sign-in failed: {text}")
@@ -107,7 +106,7 @@ impl Request {
                 };
 
                 Ok(Result {
-                    client: Some(client),
+                    client: reusable.then_some(client),
                     outcome,
                 })
             });
@@ -119,6 +118,20 @@ impl Request {
                 outcome: Outcome::Failed(format!("Cannot reach greetd: {error}")),
             }
         })
+    }
+}
+
+fn cancel_for_retry(client: &mut Client) -> bool {
+    match client.cancel() {
+        Ok(reply) => {
+            log_reply(&reply);
+            // A rejected cancellation does not confirm that the conversation reset.
+            matches!(reply, Reply::Success)
+        }
+        Err(error) => {
+            stilra_log::warn!("auth", "greetd cleanup failed: {error}");
+            false
+        }
     }
 }
 
@@ -144,6 +157,9 @@ pub fn standard_password(text: &str) -> bool {
         .trim_end_matches(':')
         .eq_ignore_ascii_case("password")
 }
+
+#[cfg(test)]
+mod tests;
 
 #[test]
 fn dump_protection_precedes_input_and_covers_authentication() {

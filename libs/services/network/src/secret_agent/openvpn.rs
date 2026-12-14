@@ -9,12 +9,13 @@ use std::{
         fd::{AsFd, BorrowedFd, OwnedFd},
         unix::net::UnixStream,
     },
-    process::{Child, Command, Stdio},
+    process::{Child, Command, ExitStatus, Stdio},
 };
 
 use stilra_dbus::Value;
 use stilra_desktop::ini;
 use stilra_keyfile::Line;
+use stilra_sys::{event::Poll, peercred::PeerProcess};
 
 pub(super) const SERVICE: &str = "org.freedesktop.NetworkManager.openvpn";
 pub(super) const RESPONSE: &str = "challenge-response";
@@ -22,16 +23,24 @@ const HIDDEN: &str = "x-dynamic-challenge:challenge-response";
 const VISIBLE: &str = "x-dynamic-challenge-echo:challenge-response";
 const OUTPUT_LIMIT: usize = 64 * 1024;
 const UI: &str = "VPN Plugin UI";
+const OUTPUT: u64 = 1;
+const EXIT: u64 = 2;
 
 pub(super) struct OpenVpn {
     pub data: Secrets,
 }
 
 pub(super) struct Dialog {
-    child: Child,
+    child: ChildGuard,
+    process: PeerProcess,
+    poll: Poll,
     output: UnixStream,
     bytes: Vec<u8>,
+    output_done: bool,
+    status: Option<ExitStatus>,
 }
+
+struct ChildGuard(Child);
 
 pub(super) struct Fields {
     pub required: Vec<Field>,
@@ -81,7 +90,6 @@ impl OpenVpn {
         input.write_all(b"DONE\n\n")?;
         input.rewind()?;
         let (output, writer) = UnixStream::pair()?;
-        output.set_nonblocking(true)?;
         let mut command = Command::new(helper()?);
         command.args(["-u", uuid, "-n", name, "-s", SERVICE, "--external-ui-mode"]);
 
@@ -101,42 +109,84 @@ impl OpenVpn {
             .stdin(input)
             .stdout(Stdio::from(OwnedFd::from(writer)))
             .stderr(Stdio::null());
-        let child = stilra_sys::inherit::spawn_bound(command)?;
-
-        Ok(Dialog {
-            child,
-            output,
-            bytes: Vec::with_capacity(OUTPUT_LIMIT + 1),
-        })
+        Dialog::new(stilra_sys::inherit::spawn_bound(command)?, output)
     }
 }
 
 impl Dialog {
+    fn new(child: Child, output: UnixStream) -> io::Result<Self> {
+        let child = ChildGuard(child);
+        let process = PeerProcess::from_pid(child.0.id())?;
+        let poll = Poll::new()?;
+        output.set_nonblocking(true)?;
+        poll.watch(output.as_fd(), OUTPUT)?;
+        poll.watch(process.as_fd(), EXIT)?;
+
+        Ok(Self {
+            child,
+            process,
+            poll,
+            output,
+            bytes: Vec::with_capacity(OUTPUT_LIMIT + 1),
+            output_done: false,
+            status: None,
+        })
+    }
+
     pub fn ready(&mut self, fresh: bool) -> io::Result<Option<Fields>> {
+        while let Some(token) = self.poll.try_wait()? {
+            match token {
+                OUTPUT => self.read_output()?,
+                EXIT => {
+                    let Some(status) = self.child.0.try_wait()? else {
+                        return Ok(None);
+                    };
+                    self.poll.unwatch(self.process.as_fd())?;
+                    self.status = Some(status);
+                }
+                _ => {}
+            }
+        }
+
+        match self.status {
+            Some(status) if !status.success() => Err(io::ErrorKind::InvalidData.into()),
+            Some(_) if self.output_done => parse(&self.bytes, fresh).map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    fn read_output(&mut self) -> io::Result<()> {
         match (&self.output)
             .take((OUTPUT_LIMIT + 1 - self.bytes.len()) as u64)
             .read_to_end(&mut self.bytes)
         {
             _ if self.bytes.len() > OUTPUT_LIMIT => Err(io::ErrorKind::InvalidData.into()),
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(()),
             Err(error) => Err(error),
-            Ok(_) if self.child.wait()?.success() => parse(&self.bytes, fresh).map(Some),
-            Ok(_) => Err(io::ErrorKind::InvalidData.into()),
+            Ok(_) => {
+                self.output_done = true;
+                self.poll.unwatch(self.output.as_fd())
+            }
         }
     }
 }
 
 impl AsFd for Dialog {
     fn as_fd(&self) -> BorrowedFd<'_> {
-        self.output.as_fd()
+        self.poll.as_fd()
     }
 }
 
 impl Drop for Dialog {
     fn drop(&mut self) {
         stilra_sys::secret::erase(&mut self.bytes);
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+    }
+}
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 
@@ -223,14 +273,5 @@ fn parse(bytes: &[u8], fresh: bool) -> io::Result<Fields> {
     Ok(fields)
 }
 
-#[test]
-fn pending_secret_copies_from_helper() {
-    let reply = b"[VPN Plugin UI]\nVersion=2\n[password]\nValue=synthetic-erasure-canary\\svalue\n";
-    assert!(parse(reply, true).unwrap().values.is_empty());
-    let fields = parse(reply, false).unwrap();
-    assert_eq!(
-        &*fields.values["password"],
-        "synthetic-erasure-canary value"
-    );
-    assert!(parse(b"[password]\nValue=synthetic-erasure-canary", false).is_err());
-}
+#[cfg(test)]
+mod tests;

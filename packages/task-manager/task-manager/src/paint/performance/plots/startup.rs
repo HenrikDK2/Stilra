@@ -66,7 +66,7 @@ fn assert_filled(app: &App, count: u64, progress: f64) {
             time.draw(brush, area, theme.accent, series, false);
         });
         for x in [2, 80, 200, 320, 397] {
-            let ink = pixels.chunks_exact(400).any(|row| {
+            let ink = pixels.as_chunks::<400>().0.iter().any(|row| {
                 let p = row[x];
                 (p >> 16 & 255).abs_diff(p & 255) > 60
             });

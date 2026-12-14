@@ -182,7 +182,11 @@ impl<'a> Menu<'a> {
         }
     }
 
-    fn open_session(&self, look: &stilra_config::Look, editable: bool) -> Result<OverlaySession<'a>> {
+    fn open_session(
+        &self,
+        look: &stilra_config::Look,
+        editable: bool,
+    ) -> Result<OverlaySession<'a>> {
         let background = (self.background)(&look.theme).premultiplied_argb();
         let mut session = Overlay::open_with_wake(
             self.role(),
@@ -222,16 +226,7 @@ impl<'a> Menu<'a> {
         let mut token = None;
         session.run(|window| {
             if let Some(deadline) = token_deadline {
-                if let Some(reply) = window.activation_reply.take() {
-                    token = Some(reply).filter(|reply| !reply.is_empty());
-                    return Ok(ControlFlow::Break(()));
-                }
-
-                if stilra_wlclient::monotonic_ns() >= deadline {
-                    return Ok(ControlFlow::Break(()));
-                }
-
-                return Ok(ControlFlow::Continue(Some(deadline)));
+                return Ok(activation_reply(window, &mut token, deadline));
             }
 
             let layout = layout(window.size());
@@ -326,5 +321,20 @@ impl<'a> Menu<'a> {
             ))
         })?;
         Ok((compositor, token))
+    }
+}
+
+fn activation_reply(
+    window: &mut Overlay,
+    token: &mut Option<String>,
+    deadline: u64,
+) -> ControlFlow<(), Option<u64>> {
+    if let Some(reply) = window.activation_reply.take() {
+        *token = Some(reply).filter(|reply| !reply.is_empty());
+        ControlFlow::Break(())
+    } else if stilra_wlclient::monotonic_ns() >= deadline {
+        ControlFlow::Break(())
+    } else {
+        ControlFlow::Continue(Some(deadline))
     }
 }

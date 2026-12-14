@@ -13,11 +13,15 @@ Volume, microphone and brightness keys show brief indicators. **Super+M** toggle
 microphone mute. **Mod+Escape** opens the power menu, which confirms logout,
 restart and power off.
 
+Pending audio work has a short timeout when the server does not respond.
+A newer indicator keeps priority over an older deferred audio result.
+
 ## Image Viewer
 
 Open supported images in Files' viewer or the standalone viewer and move between
 neighboring images. PNG, JPEG and WebP are supported; `image-viewer` settings
 control transitions. See [Files](files.md#opening-files) for app associations.
+Choosing another image or cancelling the picker resumes an idle viewer.
 
 ## Task Manager
 
@@ -27,4 +31,6 @@ for performance graphs.
 
 Suspend, resume, end or change priorities of your own processes. Restricted
 priority changes may request [administrator authentication](session.md#polkit-agent).
+Task Manager rechecks the selected process before reporting a priority change and
+asks you to refresh if it cannot confirm the result.
 Closing Task Manager does not undo process changes.

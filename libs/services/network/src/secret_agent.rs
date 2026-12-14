@@ -11,6 +11,9 @@ mod restart;
 mod store;
 pub use store::Exchange;
 
+#[cfg(test)]
+mod tests;
+
 use self::{
     profile::{Fields, Profile, Secrets},
     store::{Operation, Store},
@@ -50,6 +53,7 @@ const KEYRING_TIMEOUT_NS: u64 = 30_000_000_000;
 struct Get {
     path: String,
     setting: String,
+    original: registration::Context,
     fields: Fields,
     interactive: bool,
     fresh: bool,

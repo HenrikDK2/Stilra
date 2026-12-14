@@ -1,0 +1,187 @@
+name: DE reliability
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/de-reliability.yml'
+      - '.cargo/config.toml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'nix/rust-toolchain.toml'
+      - 'packages/file-manager/**'
+      - 'packages/greeter/**'
+      - 'packages/image-viewer/**'
+      - 'packages/launcher/**'
+      - 'packages/lock-screen/**'
+      - 'packages/notifications/**'
+      - 'packages/on-screen-display/**'
+      - 'packages/panel/**'
+      - 'packages/polkit-auth/**'
+      - 'packages/screenshot/**'
+      - 'packages/task-manager/**'
+      - 'libs/facade/app/**'
+      - 'libs/platform/os/**'
+      - 'libs/platform/sys/**'
+      - 'libs/protocol/wlclient/**'
+      - 'libs/services/**'
+      - 'libs/toolkit/icons/**'
+      - 'libs/toolkit/image/**'
+
+permissions:
+  contents: read
+
+jobs:
+  regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned compiler and private bus
+        shell: bash
+        run: |
+          version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal --component rustfmt --component clippy
+          rustup default "$version"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus
+      - name: Check desktop packages
+        run: |
+          cargo fmt --all -- --check
+          cargo check --locked -p files -p files-core -p files-ops -p stilra-greeter \
+            -p image-viewer -p stilra-seek -p lock -p stilra-notifications-daemon \
+            -p osd -p panel -p panel-media -p panel-system -p stilra-polkit \
+            -p stilra-screenshot-editor -p screenshot -p stilra-task-manager
+      - name: Verify process, transfer and asset owners
+        run: |
+          cargo test --locked -p stilra-sys --lib process_output::
+          cargo test --locked -p stilra-sys --lib fs::
+          cargo test --locked -p stilra-os --lib file_tree::tests::
+          cargo test --locked -p stilra-wlclient --lib
+          cargo test --locked -p stilra-app --features ui,audio --lib timed_overlay::
+          cargo test --locked -p stilra-icons --lib
+          cargo test --locked -p stilra-image --features thumbnail-cache --lib thumbnail::disk::tests
+      - name: Verify desktop workflow recovery
+        run: |
+          cargo test --locked -p files-ops --lib fileops::
+          cargo test --locked -p files-ops --lib archiver::
+          cargo test --locked -p files --bin files app::navigation::metadata::tests
+          cargo test --locked -p files --bin files app::picker::tests
+          cargo test --locked -p files --bin files app::pathbar::tests
+          cargo test --locked -p stilra-seek --bin stilra-seek model::tests
+          cargo test --locked -p stilra-screenshot-editor --lib
+          cargo test --locked -p stilra-task-manager --bin stilra-task-manager actions::tests::
+          cargo test --locked -p stilra-task-manager --bin stilra-task-manager runtime::control::tests::
+          cargo test --locked -p stilra-task-manager --bin stilra-task-manager runtime::authorize::tests::
+      - name: Verify authentication and panel services
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v dbus-daemon
+          cargo test --locked -p stilra-network --features secret-agent --lib secret_agent::
+          cargo test --locked -p stilra-greeter --bin stilra-greeter auth::
+          cargo test --locked -p stilra-polkit --bin stilra-polkit keyring::service::tests:: \
+            -- --nocapture 2>&1 | tee "$RUNNER_TEMP/keyring-tests.log"
+          if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/keyring-tests.log"; then exit 1; fi
+          cargo test --locked -p stilra-mpris --lib
+          cargo test --locked -p stilra-bluetooth --lib
+          cargo test --locked -p panel-system --lib
+      - name: Check changed component lints
+        run: |
+          cargo clippy --locked -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app \
+            -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
+            -p stilra-bluetooth -p files-ops -p files -p stilra-seek \
+            -p stilra-polkit -p stilra-greeter -p image-viewer -p panel-system -p panel \
+            -p stilra-screenshot-editor -p stilra-task-manager \
+            --features stilra-app/ui,stilra-app/audio --all-targets -- -D warnings
+
+  journeys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Enable the packaged Bubblewrap sandbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap apparmor apparmor-profiles
+          sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
+            /etc/apparmor.d/bwrap-userns-restrict
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+      - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
+      - name: Exercise desktop interactions in the private compositor
+        shell: bash
+        run: |
+          set -euo pipefail
+          nix develop --no-write-lock-file -c bash -euo pipefail <<'SH'
+          host_tools="${RUNNER_TEMP:?}/de-host-tools"
+          mkdir -p "$host_tools"
+          ln -s /usr/bin/bwrap "$host_tools/bwrap"
+          export PATH="$host_tools:$PATH"
+          test "$(readlink -f "$(command -v bwrap)")" = /usr/bin/bwrap
+          cargo fetch --locked
+          cargo build --locked -p stilra-launch
+          for tool in bwrap dbus-daemon mold-linker; do
+            command -v "$tool" >/dev/null
+          done
+          icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+          test -r "${icds[0]}"
+          test -d "$JOURNEY_FONTS"
+          export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+          logs="${RUNNER_TEMP:?}/de-journeys"
+          mkdir -p "$logs"
+
+          JOURNEY_GPU=cpu scripts/dev/sandbox env \
+            "VK_DRIVER_FILES=${icds[0]}" CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 \
+            cargo flow-build --locked -p image-viewer -p files
+
+          run_case() {
+            local package="$1" target="$2" case_name="$3"
+            local log="$logs/$case_name.log"
+            JOURNEY_GPU=cpu scripts/dev/sandbox env \
+              "VK_DRIVER_FILES=${icds[0]}" CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 \
+              cargo flow-test --locked -p "$package" \
+                --test "$target" "$case_name" -- --exact --nocapture --test-threads=1 \
+              2>&1 | tee "$log" || return "$?"
+            if grep -Eiw 'skip|skipped|skipping' "$log"; then return 1; fi
+            test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$log")" = 1
+          }
+
+          failed=0
+          run_case osd journey_volume osd_volume || failed=1
+          run_case stilra-greeter journey_greeter greeter_choices || failed=1
+          run_case stilra-polkit journey_polkit polkit_dialog || failed=1
+          run_case stilra-polkit journey_keyring keyring_prompt || failed=1
+          run_case stilra-polkit journey_secrets network_secrets || failed=1
+          run_case stilra-seek journey_launch_paths seek_launch_paths || failed=1
+          run_case files journey_picker picker_save_focus || failed=1
+          run_case files journey_picker picker_cancel || failed=1
+          run_case files journey_file_chooser file_chooser_save || failed=1
+          run_case files journey_ops file_ops || failed=1
+          run_case files journey_viewer viewer_slide || failed=1
+          run_case screenshot journey_capture_region capture_region || failed=1
+          run_case stilra-task-manager journey_task_manager task_manager_priority || failed=1
+          run_case stilra-task-manager journey_performance task_manager_performance || failed=1
+          exit "$failed"
+          SH
+      - name: Preserve desktop journey evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: de-journey-evidence
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: |
+            ${{ runner.temp }}/de-journeys/*.log
+            .target/journey-shots/**

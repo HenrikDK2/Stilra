@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use files_core::Kind;
 use stilra_app::ui::{
-    Brush, Rect,
+    Brush, Rect, TextEdit,
     interact::State,
     text::Style,
     widgets::{DialogActions, Dropdown},
@@ -99,6 +99,20 @@ impl Picker {
 
     pub fn mode(&self) -> Mode {
         self.request.mode
+    }
+
+    pub fn active_edit(&mut self) -> Option<&mut TextEdit> {
+        if self.focus != Focus::Name || self.menu.is_some() || self.modal() {
+            return None;
+        }
+
+        self.save.as_mut().map(save::Save::text_edit)
+    }
+
+    pub fn text_changed(&mut self) {
+        if let Some(save) = &mut self.save {
+            save.changed();
+        }
     }
 
     fn label(&self, index: usize) -> &str {

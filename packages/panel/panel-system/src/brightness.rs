@@ -7,6 +7,15 @@ pub(super) fn discover(root: &Path) -> Option<Backlight> {
     Backlight::builder().directory_order().discover(root)
 }
 
+/// Use the shared coarse-device stepping policy while retaining an observed reading
+/// until logind acknowledges the write. A rejected request must not move the cache.
+fn stepped_level(light: &mut Backlight, percent: i16) -> io::Result<u32> {
+    let raw = light.step(percent, 0);
+    light.refresh()?;
+
+    Ok(raw)
+}
+
 /// Brightness state shown for one output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Brightness {
@@ -54,4 +63,26 @@ impl System {
             raw,
         )
     }
+
+    /// Advance hardware brightness by at least one raw level for a nonzero step.
+    pub fn step_brightness(&mut self, percent: i16) -> io::Result<()> {
+        let light = self.backlight.as_mut().ok_or_else(unavailable)?;
+        let raw = match stepped_level(light, percent) {
+            Ok(raw) => raw,
+            Err(error) => {
+                self.backlight = None;
+                return Err(error);
+            }
+        };
+        let session = self.session.as_mut().ok_or_else(unavailable)?;
+
+        session.set_brightness(
+            self.bus.as_mut().ok_or_else(unavailable)?,
+            light.name(),
+            raw,
+        )
+    }
 }
+
+#[cfg(test)]
+mod tests;

@@ -20,13 +20,13 @@ Broad changes can select all crates; logs: `.target/logs/`.
 
 Focus with `just test-crates -p PACKAGE -- TEST_NAME`. [Testing](testing.md) covers journeys, authentication, locking and hardware; `REDUCED` only proves greeter boot.
 
-The Agent VM desktop job runs Files network-address, discovery, mount/authentication
-and GVfs device tests. These isolated fixtures check protocol and UI state;
-discovering and opening a real SMB server still needs session verification.
+The Agent VM desktop job runs isolated Files network-address, discovery,
+mount/authentication and GVfs device tests covering protocol and UI state.
+Real SMB discovery and opening need session verification.
 The Network dialog journey checks rendering and cancellation with an unavailable
-session bus and preserves screenshots; it does not contact an SMB server.
-Branches beginning with `agent-vm-files-` also run scoped lint and preserve its
-log and formatting patch; a formatting change fails that check.
+session bus, preserves screenshots and contacts no SMB server.
+Branches beginning with `agent-vm-files-` run scoped lint and preserve its log
+and formatting patch; formatting changes fail.
 An additional Files-only Clippy run reports package diagnostics when dependency
 lint fails; it does not replace the scoped lint gate.
 

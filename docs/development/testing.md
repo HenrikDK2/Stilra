@@ -11,7 +11,7 @@ Run from the repository root in the [development environment](README.md). Select
 
 ## Harness
 
-Journeys require Linux user namespaces and Bubblewrap. Initial downloads need network access; tests isolate homes, sockets, services and networks. Outputs stay under `.target/`.
+Journeys require Linux user namespaces and Bubblewrap. Initial downloads need network access; tests isolate homes, sockets, services and networks. Outputs: `.target/`.
 
 [Developer launcher tests](../../tools/launch/tests) cover preparation and session publication without graphical workloads.
 
@@ -23,9 +23,9 @@ Advance virtual time before painting when checking strictly increasing timestamp
 
 Full coverage requires usable `/dev/kvm`. A successful `vm-test REDUCED` only proves greeter boot; [CI](README.md#ci-verification) requires full KVM coverage.
 
-The [test definition](../../nix/tests/session.nix) exercises greetd/PAM login, wrong-password rejection, keyboard/pointer input, login keyring, Polkit, lock/unlock, logout and desktop switching. It uses `vmtest`, not the shipping `release` profile. Results: `.target/logs/vm-test.log`.
+[VM tests](../../nix/tests/session.nix) exercise greetd/PAM login, wrong-password rejection, keyboard/pointer input, login keyring, Polkit, lock/unlock, logout and desktop switching under `vmtest`, not shipping `release`. Results: `.target/logs/vm-test.log`.
 
-The [stress VM](../../nix/tests/stress.nix) verifies isolated branch runs and the [hidden-window lifecycle](hidden-workspaces.md), including scene identity, client destruction, phase memory checkpoints and archived evidence.
+[Stress VM](../../nix/tests/stress.nix) verifies isolated branch runs and [hidden-window lifecycle](hidden-workspaces.md): scene identity, client destruction, phase memory checkpoints and archived evidence.
 
 ## Hardware
 

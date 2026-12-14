@@ -17,7 +17,7 @@ use stilra_app::profiling::Request;
 
 impl Editor {
     pub(super) fn apply_pending(&mut self) {
-        let Some(command) = self.pending.take() else {
+        let Some(command) = self.lifecycle.take_command() else {
             return;
         };
 
@@ -30,7 +30,7 @@ impl Editor {
         let result = match command {
             Command::Copy => self.png().and_then(|png| {
                 self.clipboard = Some(copy(png)?);
-                self.closed = true;
+                self.lifecycle.close();
                 Ok(())
             }),
             Command::Save(folder) => {
@@ -40,7 +40,7 @@ impl Editor {
                     .measure("service:screenshot-encode", || self.png())
                     .and_then(|png| {
                         request.measure("service:screenshot-write", || write(&png, &folder))?;
-                        self.closed = true;
+                        self.lifecycle.close();
                         Ok(())
                     })
             }

@@ -4,12 +4,14 @@
 
 **Mod+Space** searches apps, files and folders. Enter opens a result;
 Ctrl+Enter opens its containing folder. Seek also evaluates simple arithmetic
-and copies the result.
+and copies the result. Enter and Ctrl+Enter keep their requested action while
+waiting for search results, even after the modifier is released.
 
 ## Screenshots
 
 **Print** opens the editor. Select a window, region or display, then annotate,
-blur or crop. **Ctrl+C** copies, **Ctrl+S** saves and **Escape** cancels.
+blur or crop. **Ctrl+C** copies, **Ctrl+S** saves and **Escape** cancels,
+including pending capture and export actions.
 **Shift+Print** saves the full output under the pointer.
 
 ## Screen sharing

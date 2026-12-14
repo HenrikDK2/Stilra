@@ -60,8 +60,7 @@ impl Prompter<'_> {
             self.pending = queued;
         }
 
-        self.poll
-            .watch_service(self.bus.as_fd(), BUS, true, self.bus.wants_write(), false)?;
+        self.watch_bus()?;
 
         Ok(stopped)
     }
@@ -182,6 +181,7 @@ impl Prompter<'_> {
             BUS => {
                 self.bus.flush()?;
                 self.pending.extend(self.bus.poll_read()?);
+                self.watch_bus()?;
             }
             SIGNAL => {
                 while self.signals.read()?.is_some() {}
@@ -192,6 +192,11 @@ impl Prompter<'_> {
         }
 
         Ok(())
+    }
+
+    fn watch_bus(&self) -> io::Result<()> {
+        self.poll
+            .watch_service(self.bus.as_fd(), BUS, true, self.bus.wants_write(), false)
     }
 }
 

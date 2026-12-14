@@ -45,12 +45,13 @@ impl Bluetooth {
                 self.bluetooth_reply(bus, pending, success)?;
             }
             Pending::Command => return Ok(!success),
-            Pending::Properties(path, interface) if success => {
-                if let Some(value) = msg.body.pop() {
+            Pending::Properties(path, interface) => {
+                if success && let Some(value) = msg.body.pop() {
                     self.mirror.replace_properties(path, interface, value);
                 }
+
+                self.sync_discovery();
             }
-            Pending::Properties(..) => {}
         }
 
         Ok(true)

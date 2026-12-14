@@ -80,6 +80,28 @@ fn cancelled_batch_keeps_only_local_successes_and_surfaces_cancellation() {
 }
 
 #[test]
+fn unconfirmed_local_priority_is_not_credited_or_authorized() {
+    let key = selection(11);
+    let report = perform_with(
+        (Action::Priority(0), vec![key], 0),
+        |_, _| {
+            Err(actions::Failure::Other(io::Error::other(
+                "Priority unconfirmed · Refresh to check",
+            )))
+        },
+        |_, _| panic!("an unconfirmed result must not request authorization"),
+    );
+
+    assert!(report.success.is_empty());
+    assert_eq!(report.failed.len(), 1);
+    assert_eq!(report.failed[0].0, key);
+    assert_eq!(
+        report.message(),
+        "Priority unconfirmed · Refresh to check · PID 11"
+    );
+}
+
+#[test]
 fn signals_protected_targets_and_local_successes_never_request_privileges() {
     for action in [
         Action::End,

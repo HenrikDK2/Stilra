@@ -10,6 +10,8 @@ libs/platform/scale/src/region.rs
 libs/platform/sys-profiling/src/perf/timer.rs
 libs/platform/sys/src/event/signal.rs
 libs/platform/sys/src/process_output.rs
+# Watchdog extracted from process_output.rs; deadlines bound real child processes.
+libs/platform/sys/src/process_output/timeout.rs
 libs/platform/sys/src/time.rs
 libs/services/desktop/src/appimage_run.rs
 libs/services/login/src/seat.rs
@@ -30,7 +32,8 @@ libs/support/journey-boot/src/proflogs.rs
 libs/support/journey-boot/src/profperf.rs
 libs/support/journey-boot/src/sandbox.rs
 libs/support/journey-boot/src/session.rs
-packages/file-manager/files-ops/src/archiver.rs
+# Extraction-space sampling moved from archiver.rs and follows external writes.
+packages/file-manager/files-ops/src/archiver/space.rs
 packages/file-manager/files-ops/src/archiver_progress.rs
 packages/file-manager/files-ops/src/properties/details.rs
 packages/panel/panel/src/content.rs

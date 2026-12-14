@@ -3,6 +3,7 @@ use super::{
     supported_key,
 };
 
+#[derive(Clone, PartialEq, Eq)]
 pub(in crate::secret_agent) struct Fields {
     pub required: Vec<Field>,
     pub(super) flags: BTreeMap<String, u32>,
@@ -58,6 +59,7 @@ impl Fields {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub(in crate::secret_agent) struct Field {
     pub key: String,
     pub label: String,

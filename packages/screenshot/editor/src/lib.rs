@@ -32,6 +32,7 @@ mod capture;
 mod destination;
 mod export;
 mod input;
+mod lifecycle;
 mod paint;
 mod raster;
 mod selection;
@@ -115,11 +116,10 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         look,
         mode: Mode::Region,
         controls: toolbar::Controls::default(),
-        capture_at: None,
         target: None,
         files: stilra_desktop::executable("files"),
         destinations: destinations.workers(),
-        destination_pending: None,
+        lifecycle: lifecycle::Lifecycle::default(),
         tool: Tool::Select,
         color: toolbar::COLORS[0],
         width: 3,
@@ -128,14 +128,12 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         pointer: None,
         press_route: input::PressRoute::default(),
         focus: None,
-        pending: None,
         context: None,
         typing: None,
         typing_focused: false,
         caret_damage: None,
         clipboard: None,
         notice: None,
-        closed: false,
     };
 
     source.roundtrip(&mut editor)?;
@@ -149,6 +147,10 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
     }
 
     runtime.run_until(&mut editor, |editor| {
+        if editor.lifecycle.closed() {
+            return Ok(ControlFlow::Break(()));
+        }
+
         let capture_due = editor.capture_due();
 
         if capture_due.is_some() {
@@ -157,11 +159,11 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
 
         editor.apply_pending();
 
-        if editor.closed {
+        if editor.lifecycle.closed() {
             return Ok(ControlFlow::Break(()));
         }
 
-        if editor.destination_pending.is_some() {
+        if editor.lifecycle.destination_pending() {
             return Ok(ControlFlow::Continue(None));
         }
 
@@ -241,11 +243,10 @@ struct Editor {
     folder: PathBuf,
     mode: Mode,
     controls: toolbar::Controls,
-    capture_at: Option<(u64, capture::Target)>,
     target: Option<(OutputId, Point)>,
     files: Option<PathBuf>,
     destinations: stilra_app::WorkerPool<destination::Reply>,
-    destination_pending: Option<destination::Intent>,
+    lifecycle: lifecycle::Lifecycle,
     tool: Tool,
     color: Rgba,
     width: i32,
@@ -254,14 +255,12 @@ struct Editor {
     pointer: Option<(OutputId, Point)>,
     press_route: input::PressRoute,
     focus: Option<usize>,
-    pending: Option<Command>,
     context: Option<(OutputId, Rect)>,
     typing: Option<TextEdit>,
     typing_focused: bool,
     caret_damage: Option<Rect>,
     notice: Option<String>,
     clipboard: Option<JoinHandle<()>>,
-    closed: bool,
 }
 
 stilra_app::delegate_text_clipboard!(Editor);
@@ -272,7 +271,8 @@ impl ClipboardClient for Editor {
     }
 
     fn text_paste(&mut self, paste: Paste) {
-        if self.seat.keyboard_focus().is_some()
+        if self.lifecycle.accepts_input()
+            && self.seat.keyboard_focus().is_some()
             && self.typing.as_mut().is_some_and(|edit| paste.apply(edit))
         {
             self.change();

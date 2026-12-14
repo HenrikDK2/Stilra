@@ -99,7 +99,7 @@ impl<T> Transfers<T> {
         let mut file = File::from(fd);
         nonblocking(&file)?;
 
-        let offset = match file.write(&data) {
+        let offset = match write_chunk(&mut file, &data) {
             Ok(count) if count == data.len() => return Ok(()),
             Ok(count) => count,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => 0,
@@ -235,7 +235,7 @@ impl<T> Transfers<T> {
                     return Ok(Some((tag, result)));
                 }
                 Transfer::Write(file, bytes, offset) => {
-                    match file.write(&bytes[*offset..]) {
+                    match write_chunk(file, &bytes[*offset..]) {
                         Ok(written) if written != 0 && *offset + written < bytes.len() => {
                             *offset += written;
                             continue;
@@ -251,64 +251,15 @@ impl<T> Transfers<T> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stalled_sources_do_not_exhaust_the_transfer_table() {
-        let mut transfers = Transfers::<u32>::new(16)
-            .unwrap()
-            .with_timeout(Duration::ZERO);
-        let held: Vec<_> = (0..40).map(|tag| transfers.receive(tag).unwrap()).collect();
-
-        assert_eq!(held.len(), 40);
-        assert!(transfers.pending.len() <= 1);
-    }
-
-    #[test]
-    fn stalled_read_completes_with_timeout_error() {
-        let mut transfers = Transfers::<u32>::new(16)
-            .unwrap()
-            .with_timeout(Duration::ZERO);
-        let _writer = transfers.receive(7).unwrap();
-
-        let (tag, result) = transfers.ready().unwrap().unwrap();
-
-        assert_eq!(tag, 7);
-        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
-    }
-
-    #[test]
-    fn new_paste_does_not_discard_earlier_timeout_notifications() {
-        let mut transfers = Transfers::new(1024).unwrap().with_timeout(Duration::ZERO);
-        let _folder = transfers.receive("folder").unwrap();
-        let _text = transfers.receive("text").unwrap();
-
-        for expected in ["folder", "text"] {
-            let (tag, result) = transfers.ready().unwrap().unwrap();
-            assert_eq!(tag, expected);
-            assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+/// An interrupted write consumed no bytes; retry the same slice.
+fn write_chunk(file: &mut impl Write, bytes: &[u8]) -> io::Result<usize> {
+    loop {
+        match file.write(bytes) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            result => return result,
         }
-
-        assert!(transfers.ready().unwrap().is_none());
-    }
-
-    #[test]
-    fn silent_sources_wake_the_event_loop_until_every_paste_is_reported() {
-        use stilra_sys::event::wait_readable;
-
-        let mut transfers = Transfers::new(1024).unwrap().with_timeout(Duration::ZERO);
-        let poll = transfers.readiness();
-        let _held: Vec<_> = (0..3).map(|tag| transfers.receive(tag).unwrap()).collect();
-
-        for expected in 0..3 {
-            assert!(wait_readable(poll.as_fd(), Duration::from_secs(1)).unwrap());
-            let (tag, result) = transfers.ready().unwrap().unwrap();
-            assert_eq!(tag, expected);
-            assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
-        }
-
-        assert!(!wait_readable(poll.as_fd(), Duration::ZERO).unwrap());
     }
 }
+
+#[cfg(test)]
+mod tests;

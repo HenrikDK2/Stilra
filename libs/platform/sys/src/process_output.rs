@@ -1,7 +1,7 @@
 //! Stream line output from a cancellable child process group.
 
 use std::{
-    io::{self, BufRead, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, Write},
     os::{
         fd::OwnedFd,
         unix::{net::UnixStream, process::CommandExt},
@@ -10,11 +10,14 @@ use std::{
     sync::{
         Mutex,
         atomic::{AtomicBool, Ordering},
-        mpsc,
     },
     thread,
     time::{Duration, Instant},
 };
+
+mod timeout;
+
+pub use timeout::run_timeout;
 
 const SIGKILL: i32 = 9;
 const SIGTERM: i32 = 15;
@@ -44,6 +47,7 @@ unsafe extern "C" {
 #[derive(Default)]
 pub struct ProcessOutput {
     cancelled: AtomicBool,
+    forced: AtomicBool,
     group: Mutex<Option<i32>>,
     runner: Mutex<()>,
 }
@@ -53,8 +57,25 @@ impl ProcessOutput {
         self.cancelled.store(true, Ordering::Relaxed);
 
         if let Some(group) = *self.group.lock().unwrap() {
-            terminate(group);
+            self.signal(group);
         }
+    }
+
+    /// End the owned process group before the caller's shutdown deadline.
+    /// Sticky forced cancellation also covers a child still being spawned.
+    pub fn force_cancel(&self) {
+        self.forced.store(true, Ordering::Relaxed);
+        self.cancel();
+    }
+
+    fn signal(&self, group: i32) {
+        let signal = if self.forced.load(Ordering::Relaxed) {
+            SIGKILL
+        } else {
+            SIGTERM
+        };
+        // SAFETY: the group mutex prevents reaping until this owned leader is signaled.
+        unsafe { kill(-group, signal) };
     }
 
     pub fn run(&self, command: Command, mut line: impl FnMut(&[u8])) -> io::Result<ExitStatus> {
@@ -68,11 +89,23 @@ impl ProcessOutput {
     /// Unlike explicit cancellation, a rejected line does not poison future runs.
     pub fn try_run(
         &self,
-        mut command: Command,
+        command: Command,
         line: impl FnMut(&[u8]) -> io::Result<()>,
     ) -> io::Result<ExitStatus> {
+        self.try_run_checked(command, line, || Ok(()))
+    }
+
+    /// Check this invocation before spawning and while reading or waiting for exit.
+    /// A failed check stops and reaps only this child; later commands remain usable.
+    /// Explicit cancellation of the owner remains sticky.
+    pub fn try_run_checked(
+        &self,
+        mut command: Command,
+        line: impl FnMut(&[u8]) -> io::Result<()>,
+        check: impl FnMut() -> io::Result<()>,
+    ) -> io::Result<ExitStatus> {
         command.stdin(Stdio::null()).process_group(0);
-        self.capture(command, line)
+        self.capture(command, line, check)
     }
 
     /// Supply one bounded credential line to a trusted child without a controlling
@@ -94,16 +127,21 @@ impl ProcessOutput {
         drop(writer);
         command.stdin(reader);
         crate::inherit::new_session(&mut command);
-        self.capture(command, |bytes| {
-            line(bytes);
-            Ok(())
-        })
+        self.capture(
+            command,
+            |bytes| {
+                line(bytes);
+                Ok(())
+            },
+            || Ok(()),
+        )
     }
 
     fn capture(
         &self,
         mut command: Command,
         mut line: impl FnMut(&[u8]) -> io::Result<()>,
+        mut check: impl FnMut() -> io::Result<()>,
     ) -> io::Result<ExitStatus> {
         let _runner = self
             .runner
@@ -116,46 +154,56 @@ impl ProcessOutput {
         crate::event::unblock_termination_in_child(&mut command);
         crate::file_limit::restore_in_child(&mut command);
 
-        if self.cancelled.load(Ordering::Relaxed) {
-            return Err(io::Error::from(io::ErrorKind::Interrupted));
-        }
+        self.check(&mut check)?;
 
-        let mut child = command.spawn()?;
+        // Keep unprivileged helpers bound even if shutdown wins before group publication.
+        let mut child = crate::inherit::spawn_bound(command)?;
         let pid = child.id();
         {
             let mut group = self.group.lock().unwrap();
             *group = Some(pid as i32);
 
             if self.cancelled.load(Ordering::Relaxed) {
-                terminate(pid as i32);
+                self.signal(pid as i32);
             }
         }
 
-        drop(command);
+        let mut aborted = None;
+        let mut stopping_since = None;
+        let mut stopping = || {
+            if aborted.is_none() {
+                aborted = self.check(&mut check).err();
+            }
 
-        // A child that ignores SIGTERM keeps the pipe open; escalate once cancelled.
-        let mut cancelled_since = None;
-        let result = read_lines(reader, &mut line, || {
-            if self.cancelled.load(Ordering::Relaxed) {
-                let since = *cancelled_since.get_or_insert_with(Instant::now);
+            if aborted.is_some() {
+                let since = stopping_since.get_or_insert_with(|| {
+                    terminate(pid as i32);
+                    Instant::now()
+                });
 
                 if since.elapsed() >= KILL_GRACE {
-                    // SAFETY: the unreaped group leader keeps the group's PID reserved.
+                    // SAFETY: the unreaped leader keeps the group's PID reserved.
                     unsafe { kill(-(pid as i32), SIGKILL) };
                 }
             }
-        });
+
+            aborted.is_some()
+        };
+        let result = read_lines(reader, &mut line, || !stopping());
 
         if result.is_err() {
             terminate(pid as i32);
         }
 
-        let exited = wait_exited(pid, || {
-            result.is_err() || self.cancelled.load(Ordering::Relaxed)
-        });
+        let exited = wait_exited(pid, || result.is_err() || stopping());
         *self.group.lock().unwrap() = None;
         let status = child.wait();
         exited?;
+
+        if let Some(error) = aborted {
+            return Err(error);
+        }
+
         result?;
 
         if self.cancelled.load(Ordering::Relaxed) {
@@ -164,131 +212,38 @@ impl ProcessOutput {
 
         status
     }
-}
 
-/// Run a child in its own process group and return its status with up to `capture`
-/// bytes of stdout. Stderr is discarded.
-///
-/// The group gets SIGTERM after `timeout` or once `stop` returns true, and SIGKILL one
-/// second later. A killed child is `TimedOut` or `Interrupted`.
-///
-/// ```no_run
-/// use std::{process::Command, time::Duration};
-/// let (status, out) = stilra_sys::process_output::run_timeout(
-///     Command::new("date"), Duration::from_secs(5), || false, 64)?;
-/// assert!(status.success() && !out.is_empty());
-/// # Ok::<(), std::io::Error>(())
-/// ```
-pub fn run_timeout(
-    mut command: Command,
-    timeout: Duration,
-    stop: impl Fn() -> bool + Sync,
-    capture: usize,
-) -> io::Result<(ExitStatus, Vec<u8>)> {
-    command
-        .stdin(Stdio::null())
-        .stdout(if capture == 0 {
-            Stdio::null()
+    fn check(&self, check: &mut impl FnMut() -> io::Result<()>) -> io::Result<()> {
+        if self.cancelled.load(Ordering::Relaxed) {
+            Err(io::Error::from(io::ErrorKind::Interrupted))
         } else {
-            Stdio::piped()
-        })
-        .stderr(Stdio::null())
-        .process_group(0);
-    crate::event::unblock_termination_in_child(&mut command);
-    crate::file_limit::restore_in_child(&mut command);
-
-    if stop() {
-        return Err(io::Error::from(io::ErrorKind::Interrupted));
+            check()
+        }
     }
-
-    let mut child = command.spawn()?;
-    drop(command);
-    let pid = child.id();
-    let mut output = Vec::new();
-    let (done, finished) = mpsc::channel::<()>();
-
-    let killed = thread::scope(|scope| {
-        let stop = &stop;
-        let watchdog = scope.spawn(move || watch(pid as i32, timeout, stop, &finished));
-
-        if let Some(mut stdout) = child.stdout.take() {
-            let _ = (&mut stdout).take(capture as u64).read_to_end(&mut output);
-            let _ = io::copy(&mut stdout, &mut io::sink());
-        }
-
-        let exited = wait_exited(pid, || false);
-        drop(done);
-        let killed = watchdog.join().ok().flatten();
-        exited.map(|()| killed)
-    })?;
-    let status = child.wait()?;
-
-    match killed {
-        Some(kind) => Err(io::Error::from(kind)),
-        None => Ok((status, output)),
-    }
-}
-
-/// Returns why the group was killed, if it was. The channel disconnects when the child exits.
-fn watch(
-    group: i32,
-    timeout: Duration,
-    stop: &impl Fn() -> bool,
-    finished: &mpsc::Receiver<()>,
-) -> Option<io::ErrorKind> {
-    let deadline = Instant::now() + timeout;
-
-    let kind = loop {
-        let now = Instant::now();
-
-        if stop() {
-            break io::ErrorKind::Interrupted;
-        }
-
-        if now >= deadline {
-            break io::ErrorKind::TimedOut;
-        }
-
-        if matches!(
-            finished.recv_timeout(STOP_TICK.min(deadline - now)),
-            Err(mpsc::RecvTimeoutError::Disconnected)
-        ) {
-            return None;
-        }
-    };
-
-    terminate(group);
-
-    if matches!(
-        finished.recv_timeout(KILL_GRACE),
-        Err(mpsc::RecvTimeoutError::Timeout)
-    ) {
-        // SAFETY: the leader stays unreaped until the caller has joined this thread.
-        unsafe { kill(-group, SIGKILL) };
-    }
-
-    Some(kind)
 }
 
 fn read_lines(
     reader: UnixStream,
     line: &mut impl FnMut(&[u8]) -> io::Result<()>,
-    mut idle: impl FnMut(),
+    mut tick: impl FnMut() -> bool,
 ) -> io::Result<()> {
     reader.set_read_timeout(Some(STOP_TICK))?;
     let mut reader = BufReader::with_capacity(BUFFER, reader);
     let mut bytes = Vec::new();
 
     loop {
+        // Cancellation must advance even while a child continuously emits output.
+        let active = tick();
         let available = match reader.fill_buf() {
             Ok(available) => available,
             Err(error)
                 if matches!(
                     error.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
                 ) =>
             {
-                idle();
                 continue;
             }
 
@@ -296,11 +251,19 @@ fn read_lines(
         };
 
         if available.is_empty() {
-            if !bytes.is_empty() {
+            if active && !bytes.is_empty() {
                 line(&bytes)?;
             }
 
             return Ok(());
+        }
+
+        if !active {
+            // Keep draining while the owned group stops, without delivering more lines.
+            bytes.clear();
+            let length = available.len();
+            reader.consume(length);
+            continue;
         }
 
         let newline = available.iter().position(|&byte| byte == b'\n');
@@ -327,7 +290,7 @@ fn terminate(group: i32) {
 
 /// Wait for the child to exit, keeping its PID reserved. Once `terminating` reports
 /// true the group has had SIGTERM; it gets SIGKILL after [`KILL_GRACE`].
-fn wait_exited(pid: u32, terminating: impl Fn() -> bool) -> io::Result<()> {
+fn wait_exited(pid: u32, mut terminating: impl FnMut() -> bool) -> io::Result<()> {
     let mut since = None;
 
     loop {

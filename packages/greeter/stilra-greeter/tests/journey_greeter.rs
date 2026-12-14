@@ -1,7 +1,7 @@
 //! The greeter against the in-process compositor and a private greetd
 //! (`stilra_fakes::greetd`): the remembered session, a rejected password, pointer feedback
-//! on every control, account and session choice, and the chosen session started and
-//! remembered.
+//! on every control, account and session choice, and a successful retry that starts and
+//! remembers the chosen session through the same greeter connection.
 //!
 //! The greeter is started directly as a lock client; in the product the compositor starts
 //! it (`wm --greeter`), which the tier-2 boot covers.
@@ -19,8 +19,8 @@ use stilra_journey::{
 
 const GREETER_CHOICES: Meta = Meta {
     name: "greeter_choices",
-    risk: "The greeter ignores the remembered session, hides a rejected password, loses \
-           hover, press or press-cancel feedback or the text cursor on its controls, lets \
+    risk: "The greeter ignores the remembered session, hides a rejected password, cannot retry, \
+           loses hover, press or press-cancel feedback or the text cursor on its controls, lets \
            a manual account submit while empty, starts a session other than the one chosen \
            or does not remember it",
     doc: "docs/usage/session.md#greeter",
@@ -45,25 +45,27 @@ enum Event {
     Started(Request),
 }
 
-/// Plays greetd for two greeter connections: a rejected `bad`, then an accepted `test`.
-fn greetd(path: &Path) -> Receiver<Event> {
+/// Plays greetd on one connection: reject `bad`, clean up, then accept the retry `test`.
+fn greetd(path: &Path) -> (Receiver<Event>, mpsc::Sender<()>) {
     let greetd = Greetd::bind(path).expect("bind the private greetd socket");
     let (events, received) = mpsc::channel();
+    let (retry, ready) = mpsc::channel();
 
     std::thread::spawn(move || {
-        let mut first = greetd.accept().expect("the first greeter connects");
-        first
+        let mut conversation = greetd.accept().expect("the greeter connects");
+        conversation
             .login_attempt(USER, "bad", &Reply::wrong_password())
             .expect("the rejected attempt");
         let _ = events.send(Event::Denied);
-        let mut second = greetd.accept().expect("the second greeter connects");
-        let started = second
+        // Start the bounded protocol read after the pointer checks have finished.
+        ready.recv().expect("the journey submits its retry");
+        let started = conversation
             .login_attempt(USER, "test", &Reply::Success)
             .expect("the accepted attempt");
         let _ = events.send(Event::Started(started));
     });
 
-    received
+    (received, retry)
 }
 
 /// Two sessions in a private data directory; `b` is remembered for the user.
@@ -258,8 +260,8 @@ fn accounts(journey: &mut Journey, pointer: &mut Pointer) {
     });
 }
 
-/// Opens the session list, checks its rows, chooses the first session, types the password
-/// and submits by pointer.
+/// Opens the session list, checks its rows, chooses the first session and prepares the
+/// password for pointer submission.
 fn session_and_password(journey: &mut Journey, pointer: &mut Pointer) {
     let closed = journey.frame();
     Pointer::click(journey, (50, 576));
@@ -280,7 +282,6 @@ fn session_and_password(journey: &mut Journey, pointer: &mut Pointer) {
     pointer.cursor(journey, SHAPE_TEXT);
     transition(journey, (310, 323), |journey| journey.text("test"));
     pointer.feedback(journey, (492, 324));
-    Pointer::click(journey, (492, 324));
 }
 
 #[test]
@@ -293,10 +294,10 @@ fn greeter_choices() {
     stilra_journey::run(&GREETER_CHOICES, options, |journey| {
         let root = journey.root().to_owned();
         let share = sessions(&root);
-        let events = greetd(&root.join("greetd"));
+        let (events, retry) = greetd(&root.join("greetd"));
 
         // The remembered session is the default; a wrong password shows the danger ring.
-        let first = launch(journey, &share);
+        let greeter = launch(journey, &share);
         journey.until("the remembered session as default", |journey| {
             let log = greeter_log(journey);
             log.lines().any(|row| {
@@ -304,7 +305,7 @@ fn greeter_choices() {
             })
         });
         journey.until("keyboard focus on the greeter", |journey| {
-            focused(journey.app(first))
+            focused(journey.app(greeter))
         });
         journey.text("bad");
         journey.key("Return");
@@ -315,16 +316,15 @@ fn greeter_choices() {
             greeter_log(journey).contains("denied=true")
         });
         journey.until_frame("the danger ring", danger_ring);
-        journey.app(first).kill();
+        journey.shot("password-rejected");
 
-        // A fresh greeter: pointer feedback, account and session choice, pointer submit.
-        let second = launch(journey, &share);
-        journey.until("keyboard focus on the second greeter", |journey| {
-            focused(journey.app(second))
-        });
-        let mut pointer = Pointer::new(second);
+        // Retry in the same live greeter after checking every choice and its feedback.
+        let mut pointer = Pointer::new(greeter);
         accounts(journey, &mut pointer);
         session_and_password(journey, &mut pointer);
+        journey.shot("retry-ready");
+        retry.send(()).expect("greetd waits for the retry");
+        Pointer::click(journey, (492, 324));
 
         let mut started = None;
         journey.until("greetd to start the session", |_| {
@@ -335,7 +335,7 @@ fn greeter_choices() {
             started.is_some()
         });
         assert!(
-            journey.until_exit(second),
+            journey.until_exit(greeter),
             "the greeter exits 0 after start_session"
         );
         // greetd runs `cmd` through a shell; each word arrives single-quoted.

@@ -95,18 +95,7 @@ fn unavailable() -> io::Error {
 
 impl Bluetooth {
     pub(crate) fn sync_discovery(&mut self) {
-        if self
-            .bluetooth_agent
-            .discovery
-            .as_deref()
-            .is_some_and(|path| {
-                !self
-                    .current()
-                    .is_some_and(|adapter| adapter.powered && adapter.adapter == path)
-            })
-        {
-            self.bluetooth_agent.discovery = None;
-        }
+        self.bluetooth_agent.sync_discovery(self.mirror.objects());
     }
 
     /// Borrow the first adapter and its devices.
@@ -131,21 +120,21 @@ impl Bluetooth {
     }
 
     pub fn set_discovery(&mut self, bus: &mut Connection, start: bool) -> io::Result<()> {
-        let state = self
-            .current()
-            .filter(|adapter| adapter.powered)
-            .ok_or_else(unavailable)?;
-        let adapter = state.adapter.to_owned();
-
         if self
             .pending
             .values()
             .any(|pending| matches!(pending, Pending::Discovery(..)))
-            || state.discovering == start
         {
             return Ok(());
         }
 
+        let Some(adapter) = self
+            .bluetooth_agent
+            .discovery_target(self.mirror.objects(), start)?
+            .map(str::to_owned)
+        else {
+            return Ok(());
+        };
         let member = if start {
             "StartDiscovery"
         } else {

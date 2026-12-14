@@ -131,6 +131,7 @@ pub struct Player {
     pub(crate) owner: String,
     /// False until the first full property snapshot arrives.
     pub(crate) ready: bool,
+    pub(crate) refresh: crate::refresh::Refresh,
     /// Position in microseconds at `anchor`.
     position: i64,
     anchor: Instant,
@@ -160,6 +161,7 @@ impl Player {
             track_id: TrackId::new(),
             capabilities: Capabilities::default(),
             ready: false,
+            refresh: crate::refresh::Refresh::default(),
         }
     }
 

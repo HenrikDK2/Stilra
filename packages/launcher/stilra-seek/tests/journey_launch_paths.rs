@@ -129,23 +129,24 @@ fn check_app_folder(journey: &mut Journey) {
     let opened = recording_handler(journey, "folder", "inode/directory");
     let entry = applications.join("folder.desktop");
     let text = std::fs::read_to_string(&entry).unwrap();
+    // Unconfigured fallback candidates must be visible, unlike an explicit default.
     std::fs::write(
         &entry,
         text.replace(
             "NoDisplay=true",
-            "NoDisplay=true\\nCategories=System;FileManager;",
+            "NoDisplay=false\nCategories=System;FileManager;",
         ),
     )
     .unwrap();
     write(
         &applications,
         "editor.desktop",
-        "[Desktop Entry]\\nType=Application\\nName=AAA Editor\\nExec=false %f\\nMimeType=inode/directory;\\nCategories=TextEditor;\\n",
+        "[Desktop Entry]\nType=Application\nName=AAA Editor\nExec=false %f\nMimeType=inode/directory;\nCategories=TextEditor;\n",
     );
     write(
         &xdg("XDG_CONFIG_HOME"),
         "mimeapps.list",
-        "[Default Applications]\\n",
+        "[Default Applications]\n",
     );
 
     let seek = open_seek(journey, SEEK_EXE);

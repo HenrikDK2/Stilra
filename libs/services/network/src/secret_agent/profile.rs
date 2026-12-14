@@ -1,4 +1,5 @@
 mod fields;
+mod saved;
 mod secret;
 pub(super) use secret::Secret;
 
@@ -210,40 +211,6 @@ impl<'a> Profile<'a> {
         Some(openvpn::OpenVpn {
             data: entries("data"),
         })
-    }
-
-    pub fn saved(&self) -> Vec<(String, String, Secret)> {
-        let mut saved = Vec::new();
-
-        for (&setting, props) in &self.settings {
-            let Some(fields) = self.request(setting, &[]) else {
-                continue;
-            };
-
-            if setting == VPN {
-                let values = props
-                    .get("secrets")
-                    .and_then(|value| strings(value))
-                    .unwrap_or_default();
-
-                for (key, secret) in values {
-                    if key != "username" && fields.persist(key) {
-                        saved.push((setting.into(), key.into(), secret.into()));
-                    }
-                }
-            } else {
-                for (&key, value) in props {
-                    if supported_key(setting, key)
-                        && fields.persist(key)
-                        && let Some(secret) = string(value)
-                    {
-                        saved.push((setting.into(), key.into(), secret.into()));
-                    }
-                }
-            }
-        }
-
-        saved
     }
 }
 

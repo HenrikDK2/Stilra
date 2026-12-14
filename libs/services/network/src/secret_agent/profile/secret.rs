@@ -3,7 +3,7 @@ use stilra_sys::secret::erase;
 
 /// Immutable until handed to the credential-protected NetworkManager connection.
 /// Independent copies held for retries, updates and saves erase on drop.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(in crate::secret_agent) struct Secret(String);
 
 impl Secret {

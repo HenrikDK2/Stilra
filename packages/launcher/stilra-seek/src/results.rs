@@ -13,7 +13,7 @@ pub struct Row {
 }
 
 pub enum Action {
-    App(DesktopEntry),
+    App(Box<DesktopEntry>),
     File(std::path::PathBuf),
     Copy(String),
 }
@@ -179,7 +179,7 @@ impl Results {
         }
 
         if let Some(app) = snapshot.apps.get(index) {
-            Some(Action::App(app.clone()))
+            Some(Action::App(Box::new(app.clone())))
         } else {
             snapshot
                 .files

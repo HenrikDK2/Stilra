@@ -21,6 +21,12 @@ pub(super) struct Update {
     restore: bool,
 }
 
+impl Update {
+    pub(super) fn restoring(&self) -> bool {
+        self.restore
+    }
+}
+
 enum Stage {
     Storage,
     Settings { flags: u32, version: Option<u64> },
@@ -105,12 +111,19 @@ impl SecretAgent {
         };
 
         match get.identity_update.take() {
-            Some(update) if update.restore => self.after_storage(),
-            Some(_) => {
-                self.active_get().unwrap().error = Some("Network profile update timed out.");
-                Ok(())
+            Some(update) => {
+                self.identity_failed(update.restore, "Network profile update timed out.")
             }
             None => Ok(()),
+        }
+    }
+
+    fn identity_failed(&mut self, restore: bool, message: &'static str) -> io::Result<()> {
+        if restore {
+            self.after_storage()
+        } else {
+            self.active_get().unwrap().error = Some(message);
+            Ok(())
         }
     }
 
@@ -138,28 +151,28 @@ impl SecretAgent {
         self.timer.set(0)?;
 
         if reply.kind == Kind::Error && !matches!(update.stage, Stage::Active) {
-            if update.restore {
-                self.after_storage()?;
-                return Ok(true);
-            }
-
             let denied = reply
                 .error_name
                 .as_deref()
                 .is_some_and(|name| name.ends_with(".PermissionDenied"));
-            self.active_get().unwrap().error = Some(if denied {
-                "Could not update the network profile. Check your permissions."
-            } else {
-                "Could not update the network profile. Try again."
-            });
+            self.identity_failed(
+                update.restore,
+                if denied {
+                    "Could not update the network profile. Check your permissions."
+                } else {
+                    "Could not update the network profile. Try again."
+                },
+            )?;
             return Ok(true);
         }
 
         match update.stage {
             Stage::Storage => {
                 let Some((flags, version)) = profile_storage(reply) else {
-                    self.active_get().unwrap().error =
-                        Some("Could not determine whether the network profile is saved.");
+                    self.identity_failed(
+                        update.restore,
+                        "Could not determine whether the network profile is saved.",
+                    )?;
                     return Ok(true);
                 };
 
@@ -180,8 +193,10 @@ impl SecretAgent {
                 let Some(settings) =
                     updated_settings(reply, job.uuid.as_str(), &get.setting, &update.identity)
                 else {
-                    self.active_get().unwrap().error =
-                        Some("Could not read the current network profile.");
+                    self.identity_failed(
+                        update.restore,
+                        "Could not read the current network profile.",
+                    )?;
                     return Ok(true);
                 };
 
@@ -287,3 +302,6 @@ fn updated_settings(reply: &Message, uuid: &str, setting: &str, identity: &str) 
 
     Some(Value::Array(kind.clone(), entries))
 }
+
+#[cfg(test)]
+mod tests;
