@@ -79,8 +79,20 @@ impl Location {
             uri.push_str(&format!(":{port}"));
         }
         uri.push('/');
-        uri.push_str(&parts.iter().map(|part| uri::encode(part)).collect::<Vec<_>>().join("/"));
-        Self { scheme, host, port, parts, uri }
+        uri.push_str(
+            &parts
+                .iter()
+                .map(|part| uri::encode(part))
+                .collect::<Vec<_>>()
+                .join("/"),
+        );
+        Self {
+            scheme,
+            host,
+            port,
+            parts,
+            uri,
+        }
     }
 
     pub fn uri(&self) -> &str {
@@ -128,7 +140,11 @@ impl Location {
         };
         let mut fields = vec![("type", kind.into())];
         if !self.host.is_empty() {
-            let key = if self.scheme == Scheme::DnsSd { "host" } else { "server" };
+            let key = if self.scheme == Scheme::DnsSd {
+                "host"
+            } else {
+                "server"
+            };
             fields.push((key, self.host.clone()));
         }
         if self.is_share() {

@@ -50,8 +50,7 @@ impl App {
                 request,
                 challenge,
                 prompt,
-            } if self.network.accepts(request) =>
-            {
+            } if self.network.accepts(request) => {
                 if let Some(dialog) = &mut self.network.dialog {
                     if let Some(auth) = &mut dialog.authentication {
                         auth.update(challenge, prompt);
@@ -105,9 +104,10 @@ impl App {
         dialog.phase = Phase::Connecting;
         dialog.error = None;
         let request = self.network.token;
-        let result = self.network.service.as_ref().map(|link| {
-            link.command(|mount, bus| mount.answer(bus, request, challenge, answer))
-        });
+        let result =
+            self.network.service.as_ref().map(|link| {
+                link.command(|mount, bus| mount.answer(bus, request, challenge, answer))
+            });
 
         if !matches!(result, Some(Ok(()))) {
             self.network_failed(request, "Could not submit sign-in. Try again.".into());

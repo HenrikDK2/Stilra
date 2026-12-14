@@ -53,11 +53,15 @@ pub(super) fn authority(value: &str) -> io::Result<(String, Option<u16>)> {
         };
         (format!("[{address}]"), port)
     } else {
-        let (host, port) = value.split_once(':').map_or((value, None), |(h, p)| (h, Some(p)));
+        let (host, port) = value
+            .split_once(':')
+            .map_or((value, None), |(h, p)| (h, Some(p)));
         let host = decode(host)?;
         if host.is_empty()
             || host.len() > 255
-            || !host.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'))
+            || !host
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'))
         {
             return Err(invalid());
         }
@@ -73,14 +77,27 @@ pub(super) fn authority(value: &str) -> io::Result<(String, Option<u16>)> {
 }
 
 fn ipv6(value: &str) -> io::Result<String> {
-    let (address, zone) = value.split_once('%').map_or((value, None), |(address, zone)| {
-        (address, Some(zone.strip_prefix("25").filter(|zone| !zone.is_empty()).unwrap_or(zone)))
-    });
+    let (address, zone) = value
+        .split_once('%')
+        .map_or((value, None), |(address, zone)| {
+            (
+                address,
+                Some(
+                    zone.strip_prefix("25")
+                        .filter(|zone| !zone.is_empty())
+                        .unwrap_or(zone),
+                ),
+            )
+        });
     let address: Ipv6Addr = address.parse().map_err(|_| invalid())?;
-    let Some(zone) = zone else { return Ok(address.to_string()) };
+    let Some(zone) = zone else {
+        return Ok(address.to_string());
+    };
     if zone.is_empty()
         || zone.len() > 64
-        || !zone.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+        || !zone
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
     {
         return Err(invalid());
     }

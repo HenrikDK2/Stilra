@@ -1,4 +1,7 @@
-use stilra_dbus::{Kind, testing::{ScriptedPeer, TestBus}};
+use stilra_dbus::{
+    Kind,
+    testing::{ScriptedPeer, TestBus},
+};
 
 use super::*;
 
@@ -18,15 +21,28 @@ impl Fixture {
         assert_eq!(daemon.reply(serial).body, vec![Value::U32(1)]);
         let mut client = private.peer();
         let mut service = MountService::attach_bus(&mut client.bus).unwrap();
-        service.open(&mut client.bus, 9, Location::parse(uri).unwrap()).unwrap();
+        service
+            .open(&mut client.bus, 9, Location::parse(uri).unwrap())
+            .unwrap();
         let Phase::FindOwner(serial) = service.active.as_ref().unwrap().phase else {
             panic!("expected existing daemon owner lookup");
         };
         let reply = client.reply(serial);
         assert!(service.message(&mut client.bus, &reply).unwrap().is_none());
         let call = daemon.receive(|message| message.member.as_deref() == Some("MountLocation"));
-        assert_eq!(call.body.iter().map(|value| value.ty().signature()).collect::<String>(), "(aya{sv})(so)");
-        Self { service, client, daemon, call }
+        assert_eq!(
+            call.body
+                .iter()
+                .map(|value| value.ty().signature())
+                .collect::<String>(),
+            "(aya{sv})(so)"
+        );
+        Self {
+            service,
+            client,
+            daemon,
+            call,
+        }
     }
 
     fn mounted(&mut self, mount: Value) -> Option<Event> {
@@ -35,28 +51,47 @@ impl Fixture {
         self.service.message(&mut self.client.bus, &reply).unwrap();
         let due = self.service.next_deadline().unwrap();
         self.service.expire(&mut self.client.bus, due).unwrap();
-        let lookup = self.daemon.receive(|message| message.member.as_deref() == Some("LookupMount"));
+        let lookup = self
+            .daemon
+            .receive(|message| message.member.as_deref() == Some("LookupMount"));
         self.daemon.bus.send(lookup.reply(vec![mount])).unwrap();
         let reply = self.client.reply(lookup.serial);
         self.service.message(&mut self.client.bus, &reply).unwrap()
     }
 
     fn password_call(&self) -> Message {
-        let Value::Struct(source) = &self.call.body[1] else { panic!("mount source") };
-        let [Value::String(destination), Value::Path(path)] = source.as_slice() else { panic!("mount source fields") };
-        Message::call(destination, path, OPERATION, "AskPassword", vec![
-            Value::String("Untrusted server prompt".into()), Value::String("guest".into()),
-            Value::String("WORKGROUP".into()), Value::U32(1 | 2 | 4 | 16),
-        ])
+        let Value::Struct(source) = &self.call.body[1] else {
+            panic!("mount source")
+        };
+        let [Value::String(destination), Value::Path(path)] = source.as_slice() else {
+            panic!("mount source fields")
+        };
+        Message::call(
+            destination,
+            path,
+            OPERATION,
+            "AskPassword",
+            vec![
+                Value::String("Untrusted server prompt".into()),
+                Value::String("guest".into()),
+                Value::String("WORKGROUP".into()),
+                Value::U32(1 | 2 | 4 | 16),
+            ],
+        )
     }
 }
 
 fn record(location: &Location, fuse: &str) -> Value {
-    let mut fields = vec![Value::String(":1.99".into()), Value::Path("/org/gtk/vfs/mount/1".into())];
+    let mut fields = vec![
+        Value::String(":1.99".into()),
+        Value::Path("/org/gtk/vfs/mount/1".into()),
+    ];
     fields.extend((0..6).map(|_| Value::String(String::new())));
     fields.extend([
-        Value::Bool(true), Value::Bytes(format!("{fuse}\0").into_bytes()),
-        protocol::spec(location), Value::Bytes(b"/\0".to_vec()),
+        Value::Bool(true),
+        Value::Bytes(format!("{fuse}\0").into_bytes()),
+        protocol::spec(location),
+        Value::Bytes(b"/\0".to_vec()),
     ]);
     let result = Value::Struct(fields);
     assert_eq!(result.ty().signature(), "(sossssssbay(aya{sv})ay)");
@@ -65,21 +100,29 @@ fn record(location: &Location, fuse: &str) -> Value {
 
 #[test]
 fn shares_return_the_tracker_path_and_browse_mounts_have_no_local_path() {
-    let Some(private) = TestBus::start() else { return };
+    let Some(private) = TestBus::start() else {
+        return;
+    };
     let mut fixture = Fixture::mounting(&private, "smb://nas/Shared%20Files/Documents");
     let location = fixture.service.active.as_ref().unwrap().location.clone();
     let actual = "/run/user/1000/gvfs/smb-share:domain=OFFICE,server=nas,share=shared%20files";
-    let Some(Event::Ready { request, path, .. }) = fixture.mounted(record(&location, actual)) else {
+    let Some(Event::Ready { request, path, .. }) = fixture.mounted(record(&location, actual))
+    else {
         panic!("expected mounted share");
     };
     assert_eq!(request, 9);
     assert_eq!(path, Some(PathBuf::from(actual).join("Documents")));
     assert!(fixture.service.next_deadline().is_none());
     drop(fixture);
-    let Some(private) = TestBus::start() else { return };
+    let Some(private) = TestBus::start() else {
+        return;
+    };
     let mut fixture = Fixture::mounting(&private, "smb://nas/");
     let location = fixture.service.active.as_ref().unwrap().location.clone();
-    assert!(matches!(fixture.mounted(record(&location, "")), Some(Event::Ready { path: None, .. })));
+    assert!(matches!(
+        fixture.mounted(record(&location, "")),
+        Some(Event::Ready { path: None, .. })
+    ));
 }
 
 #[test]
@@ -87,7 +130,11 @@ fn tracker_records_reject_wrong_shares_and_invalid_fuse_paths() {
     let location = Location::parse("smb://nas/shared/docs").unwrap();
     let wrong = Location::parse("smb://nas/private").unwrap();
     assert!(protocol::mounted(&[record(&wrong, "/run/user/1000/gvfs/share")], &location).is_err());
-    for path in ["relative/gvfs/share", "/tmp/share", "/run/user/1000/gvfs/../private"] {
+    for path in [
+        "relative/gvfs/share",
+        "/tmp/share",
+        "/run/user/1000/gvfs/../private",
+    ] {
         assert!(protocol::mounted(&[record(&location, path)], &location).is_err());
     }
     let error = protocol::mounted(&[record(&location, "")], &location).unwrap_err();
@@ -96,33 +143,70 @@ fn tracker_records_reject_wrong_shares_and_invalid_fuse_paths() {
 
 #[test]
 fn timeout_and_cancel_retire_callbacks_and_ignore_late_mount_completion() {
-    let Some(private) = TestBus::start() else { return };
+    let Some(private) = TestBus::start() else {
+        return;
+    };
     let mut fixture = Fixture::mounting(&private, "smb://nas/shared");
     let deadline = fixture.service.active.as_ref().unwrap().deadline;
-    let event = fixture.service.expire(&mut fixture.client.bus, deadline).unwrap();
-    assert!(matches!(event, Some(Event::Failed { request: 9, error }) if error.kind() == io::ErrorKind::TimedOut));
+    let event = fixture
+        .service
+        .expire(&mut fixture.client.bus, deadline)
+        .unwrap();
+    assert!(
+        matches!(event, Some(Event::Failed { request: 9, error }) if error.kind() == io::ErrorKind::TimedOut)
+    );
     assert!(fixture.service.next_deadline().is_none());
     let serial = fixture.daemon.bus.send(fixture.password_call()).unwrap();
-    let call = fixture.client.receive(|message| message.member.as_deref() == Some("AskPassword"));
-    assert!(fixture.service.message(&mut fixture.client.bus, &call).unwrap().is_none());
+    let call = fixture
+        .client
+        .receive(|message| message.member.as_deref() == Some("AskPassword"));
+    assert!(
+        fixture
+            .service
+            .message(&mut fixture.client.bus, &call)
+            .unwrap()
+            .is_none()
+    );
     let reply = fixture.daemon.reply(serial);
     assert_eq!(reply.body[1], Value::Bool(true));
-    fixture.daemon.bus.send(fixture.call.reply(Vec::new())).unwrap();
+    fixture
+        .daemon
+        .bus
+        .send(fixture.call.reply(Vec::new()))
+        .unwrap();
     let reply = fixture.client.reply(fixture.call.serial);
-    assert!(fixture.service.message(&mut fixture.client.bus, &reply).unwrap().is_none());
+    assert!(
+        fixture
+            .service
+            .message(&mut fixture.client.bus, &reply)
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
 fn daemon_owner_loss_fails_the_pending_request() {
-    let Some(private) = TestBus::start() else { return };
+    let Some(private) = TestBus::start() else {
+        return;
+    };
     let mut fixture = Fixture::mounting(&private, "smb://nas/shared");
-    let serial = fixture.daemon.bus.send(Message::bus("ReleaseName", vec![Value::String(DAEMON.into())])).unwrap();
+    let serial = fixture
+        .daemon
+        .bus
+        .send(Message::bus(
+            "ReleaseName",
+            vec![Value::String(DAEMON.into())],
+        ))
+        .unwrap();
     fixture.daemon.reply(serial);
     let signal = fixture.client.receive(|message| {
         message.kind == Kind::Signal && message.member.as_deref() == Some("NameOwnerChanged")
             && matches!(message.body.as_slice(), [Value::String(name), Value::String(old), _] if name == DAEMON && !old.is_empty())
     });
-    let event = fixture.service.message(&mut fixture.client.bus, &signal).unwrap();
+    let event = fixture
+        .service
+        .message(&mut fixture.client.bus, &signal)
+        .unwrap();
     assert!(matches!(event, Some(Event::Failed { request: 9, .. })));
     assert!(fixture.service.next_deadline().is_none());
 }

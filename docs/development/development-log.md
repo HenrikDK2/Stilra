@@ -6,7 +6,7 @@ Record internal changes and verification; Git retains older history. Follow [doc
 
 Copy walkers verify opened inputs and strip special modes. Cleanup verifies claimed entries and retains failed recovery; moves preserve removable-media sync. Archive space-budget aborts permit retry; job cancellation stays final, progresses with output and force-cancels bound helpers at shutdown.
 
-Keyring callbacks retain exchanges; drained buses disarm writes. Clipboard transfers are cancellable and retry interrupted writes. Icon searches preserve progress; linked theme and thumbnail indexes use bounded regular reads. Aligned drawing, UI state and test helpers with lint limits; corrected Seek and Task Manager fixtures. Extracted shared editor selection to preserve line limits. Focused regressions pass; full desktop and hardware validation remain separate.
+Keyring callbacks retain exchanges; drained buses disarm writes. Clipboard transfers are cancellable and retry interrupted writes. Icon searches preserve progress; linked theme and thumbnail indexes use bounded regular reads. Aligned drawing, UI state and test helpers with lint limits; corrected Seek and Task Manager fixtures. Extracted shared editor selection to preserve line limits. SMB formatting follows rustfmt. Focused regressions pass; full desktop and hardware validation remain separate.
 
 ## 2026-12-14 — WM reliability
 

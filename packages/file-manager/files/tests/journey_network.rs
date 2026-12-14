@@ -66,46 +66,50 @@ fn restored(journey: &mut Journey, before: &Frame, content: Rect, areas: [Rect; 
 
 #[test]
 fn network_dialog() {
-    stilra_journey::run(&NETWORK_DIALOG, Options::default(), |journey: &mut Journey| {
-        let folder = files_a::folder(journey, "NetworkFixture", &["kept-local.txt".into()]);
-        let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
-        files_a::listed(journey, app, &folder, 1);
-        let content = journey.window("files").content.expect("laid out");
-        let [x, y, width, height] = content;
-        let modal_height = (height - 32).clamp(1, 520);
-        let card = [
-            x + (width - 480) / 2,
-            y + (height - modal_height) / 2,
-            480,
-            modal_height,
-        ];
-        let areas = [
-            [x + 130, y + 10, width - 354, 32],
-            [x + 240, y + 80, width - 256, height - 112],
-        ];
-        park(journey, content);
-        let before = journey.frame();
-        journey.shot("local-folder");
+    stilra_journey::run(
+        &NETWORK_DIALOG,
+        Options::default(),
+        |journey: &mut Journey| {
+            let folder = files_a::folder(journey, "NetworkFixture", &["kept-local.txt".into()]);
+            let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+            files_a::listed(journey, app, &folder, 1);
+            let content = journey.window("files").content.expect("laid out");
+            let [x, y, width, height] = content;
+            let modal_height = (height - 32).clamp(1, 520);
+            let card = [
+                x + (width - 480) / 2,
+                y + (height - modal_height) / 2,
+                480,
+                modal_height,
+            ];
+            let areas = [
+                [x + 130, y + 10, width - 354, 32],
+                [x + 240, y + 80, width - 256, height - 112],
+            ];
+            park(journey, content);
+            let before = journey.frame();
+            journey.shot("local-folder");
 
-        // The harness points D-Bus at a private nonexistent socket. This address
-        // therefore produces a local service error, with no external network use.
-        open(journey, card);
-        journey.shot("network-service-error");
-        journey.key("Escape");
-        restored(journey, &before, content, areas);
-        journey.shot("network-escape-cancelled");
+            // The harness points D-Bus at a private nonexistent socket. This address
+            // therefore produces a local service error, with no external network use.
+            open(journey, card);
+            journey.shot("network-service-error");
+            journey.key("Escape");
+            restored(journey, &before, content, areas);
+            journey.shot("network-escape-cancelled");
 
-        open(journey, card);
-        let [left, top, _, height] = card;
-        files_a::click(journey, left + 280, top + height - 40);
-        restored(journey, &before, content, areas);
-        journey.shot("network-pointer-cancelled");
-        assert_eq!(
-            std::fs::read_to_string(folder.join("kept-local.txt")).expect("local file"),
-            "x",
-            "the original file is untouched"
-        );
-    });
+            open(journey, card);
+            let [left, top, _, height] = card;
+            files_a::click(journey, left + 280, top + height - 40);
+            restored(journey, &before, content, areas);
+            journey.shot("network-pointer-cancelled");
+            assert_eq!(
+                std::fs::read_to_string(folder.join("kept-local.txt")).expect("local file"),
+                "x",
+                "the original file is untouched"
+            );
+        },
+    );
 }
 
 stilra_journey::catalog!(NETWORK_DIALOG);

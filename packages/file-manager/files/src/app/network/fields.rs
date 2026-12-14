@@ -73,9 +73,8 @@ impl Authentication {
         Answer::Credentials {
             username: self.username.value().to_owned(),
             domain: self.domain.value().to_owned(),
-            password: password.consume(|field| {
-                std::mem::replace(field.input(), SecretInput::new(0))
-            }),
+            password: password
+                .consume(|field| std::mem::replace(field.input(), SecretInput::new(0))),
         }
     }
 }

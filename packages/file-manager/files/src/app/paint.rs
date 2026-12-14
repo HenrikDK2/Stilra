@@ -179,7 +179,10 @@ impl App {
         self.advance_sidebar(now);
         self.scroll_tick(now);
 
-        if self.network.advance(now, self.settings.animations == super::theme::Animations::On) {
+        if self.network.advance(
+            now,
+            self.settings.animations == super::theme::Animations::On,
+        ) {
             self.damage.add(self.overlay_damage());
         }
 
