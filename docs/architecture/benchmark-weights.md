@@ -1,6 +1,6 @@
-# Desktop usage profile
+# Benchmark weights
 
-Estimated hourly average over eight hours. Count events unless basis is seconds; overlapping spans ≠ summed CPU.
+Runtime input to [cost ranking](../../tools/bench/src/report/ranking.rs): estimated hourly averages over eight hours, not measured telemetry. Rates count events unless the basis is seconds; overlapping spans ≠ summed CPU.
 
 | Operation | Frequency/h | Basis | Owner module |
 | --- | ---: | --- | --- |

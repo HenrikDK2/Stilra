@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const CONTRACT: &str = "docs/performance/trace-contract.md";
+const CONTRACT: &str = "docs/architecture/trace-contract.md";
 const SELF_CRATE: &str = "packages/wm/stilra-profile";
 
 /// Every `*.rs` file below `directory`, skipping `excluded` (symlinked directories not followed).

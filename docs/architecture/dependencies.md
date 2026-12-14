@@ -1,15 +1,19 @@
 # Third-party dependencies
 
-## Rule
-Accept third-party crates only if own code isn't and can't be faster. `scripts/checks/dependency-register.toml`: direct/transitive deps, reason, verdict, own-code comparison, measurements. `check-deps` rejects missing/stale lock entries or missing reasons/verdicts.
+## Selection boundary
 
-Interleave release runs on identical inputs; compare output equivalence, speed, memory, build/binary size, advisories. Record in register/commits, not duplicate tables; temp workspaces untracked.
+Third-party crates are limited to cases where in-tree code is neither faster nor able to become faster. The [register](../../scripts/checks/dependency-register.toml) records direct/transitive dependencies, reasons, decisions and comparisons; `check-deps` keeps it consistent with the lockfile.
+
+Dependency edges also follow the [component and library boundaries](component-boundaries.md#constraints).
 
 ## Accepted
-Check register before edits. Wayland protocol crates, PNG/WebP/JPEG decoders, flate2 (report ZIPs), HarfRust, approved keyring crypto (no own cipher), regex-lite (tools only). Refused: full regex (build time), rustybuzz/ttf-parser (unmaintained).
+
+Wayland protocols; PNG/WebP/JPEG decoding; flate2 for report ZIPs; HarfRust shaping; keyring crypto (no own cipher); regex-lite for tools only. Registered refusals: full regex (build time), rustybuzz/ttf-parser (unmaintained).
 
 ## Own code kept
-GIF, SVG, keymap, D-Bus, X11, font rasterization, image processing. Share-real uses stilra-dbus, no FFI shim. BMP/ICO/TIFF/PNM/PipeWire undecided; evidence in register.
+
+GIF, SVG, keymap, D-Bus, X11, font rasterization and image processing. Share-real uses `stilra-dbus`, without an FFI shim. BMP/ICO/TIFF/PNM/PipeWire remain undecided in the register.
 
 ## Jpeg deviation
-`zune-jpeg`: faster full baseline/progressive decode despite slower reduced progressive decode/full RGB memory. Own EXIF, header/size limits, box-average reduction; partial decode for recoverable damaged entropy. [Image decoding](../behavior/behavior-rendering.md#image-decoding).
+
+`zune-jpeg` improves full baseline/progressive decoding, but reduced progressive decoding is slower and retains full RGB memory. Stilra keeps EXIF, header/size limits and box-average reduction; damaged entropy can decode partially. [Image behavior](../behavior/behavior-rendering.md#image-decoding).

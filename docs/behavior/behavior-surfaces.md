@@ -1,4 +1,6 @@
-# Notifications
+# Desktop applications
+
+## Notifications
 
 `stilra-notify [--config FILE]` owns `org.freedesktop.Notifications`; panel subscribes to its history.
 
@@ -36,23 +38,28 @@ notifications {
 - Local images/sounds and theme names; safe text markup only. Respect volume/mute; no sound replay on redraw/replacement/history action.
 - Native renderer only (ignore `backend` key). `notifications = off`: unmanaged daemon, no Stilra history/DND.
 
-# OSD
+## OSD
+
 - `osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down`: default devices, 5% steps, volume-up unmutes. `osd layout <name>` shows layout; `osd caps [on|off]` reads/shows state. Update indicators in place, dismiss after 1.5 s.
 - Super+M/XF86AudioMicMute toggles default source. Confirmed state: noninteractive centered popover-glass card, 64 px glyph above label, fade out. Crossed danger glyph/"Microphone muted" or plain accent/"Microphone on". Rebind Super+M with `none` and `spawn osd mic-mute`.
 - Mic cue after confirmed user toggle (`osd mic-mute`, panel indicator, dashboard mute), unless `panel { mic-mute-sound = no }`. Search `freedesktop` sound theme (`$XDG_DATA_HOME` then `$XDG_DATA_DIRS`, `sounds/freedesktop/stereo/NAME.{oga,ogg,wav}`): mute `microphone-sensitivity-muted` then `device-removed`; unmute `microphone-sensitivity-high` then `device-added`. Else generate 0.16 s WAV in `$XDG_RUNTIME_DIR` (mute 880→440 Hz, unmute 440→880 Hz), delete after playback. First installed `pw-play`/`paplay`, detached argv-only; else silence. No startup/hotplug cue.
 - `osd power`: Lock, Log out, Suspend, Restart, Power off. Confirm logout/restart/power off; Escape backs out. Delegate power/authentication to system services.
 
-# Image Viewer
+## Image Viewer
+
 - Supported associated images without explicit MIME default open in Files viewer (see [launch order](behavior-files.md#application-launching-and-menus)). Standalone path or single-file picker; Escape/outside click dismisses embedded viewer and restores Files selection/scroll. Drags never dismiss.
 - Supported neighbors in directory/view order: Next wraps, Previous stops at first; single image disables navigation.
 - Use shared [image decoding](behavior-rendering.md#image-decoding); recoverably damaged PNG/JPEG/WebP open with what decodes. Both viewers accept regular files up to 256 MiB encoded, including symlinks. Oversize and special files fail without blocking the next decode.
 - Swap only after decode, no blank/resized stage. `image-viewer { transition = none|fade|slide }` (slide default, 220 ms) applies to both, reload for next image. Reverse on back, discard stale decodes, coalesce rapid navigation; reduced motion instant.
 
-# Task Manager
-- Task Manager opens on Applications. In `task-manager`, `initial-view = applications|all|background|system` (`all`: All processes). Changes apply next launch; switching filters leaves preference intact.
+## Task Manager
+
+Open with **Ctrl+Alt+Delete**, Seek or `stilra-task-manager`. In Applications, Enter expands/collapses a process group. Group totals sum resident memory, so shared pages may count more than once.
+
+- Task Manager opens on Applications. In `task-manager`, `initial-view = applications|all|background|system` (`all`: All processes). Changes apply next launch; switching filters leaves preference intact. Nix: `programs.stilra.settings.task-manager.initial-view = "all";`.
 - Five resource cards stay above Processes and Performance. Select card to open graphs; Processes restores filters/selection/scroll. Ctrl+Tab switches table/last graph. Choose 1, 5 or 15 minutes; Pause freezes both views. Hover or Left/Right inspects same sample across graphs; Escape clears inspection, then returns to Processes.
 - Both views show temporary scrollbar while scrolling. Scroll or Page Up/Down reveals each logical CPU, disk, interface or available GPU engine. Multi-GPU: activate GPU model to cycle devices. Missing readings leave gaps.
 - CPU % of total machine capacity; memory resident bytes; disk rates combine reads/writes; network traffic system-wide (per-process unavailable).
 - Ctrl-click toggles individual processes. Shift-click selects a range. Suspend, resume, end and priority changes apply only to your own processes. If Linux denies a priority change, the packaged Task Manager requests [administrator authorization](behavior-session.md#polkit-agent) once for the denied processes. A dedicated helper rechecks ownership, protections and process identity. Cancelling leaves local successes intact. Home Manager needs host Polkit and may show the generic pkexec prompt.
 - Drag header dividers to resize columns. Focused header: Left/Right moves, Enter sorts, Ctrl+Left/Right resizes. Double-click divider or Ctrl+0 resets widths.
-- Click search field or Ctrl+F from either view. Escape clears query, then returns to table. Navigate with arrows, Home/End or Page Up/Down; Shift extends range, Ctrl moves without changing selection, Ctrl+Space toggles focused row. Enter opens details; Shift+F10 opens process menu.
+- Click search field or Ctrl+F from either view. Escape clears query, then returns to table. Navigate with arrows, Home/End or Page Up/Down; Shift extends range, Ctrl moves without changing selection, Ctrl+Space toggles focused row. Enter opens details, including the process command line; Shift+F10 opens process menu.

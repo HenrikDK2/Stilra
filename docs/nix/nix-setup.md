@@ -1,5 +1,10 @@
-# Overview
-Add `stilra` input; optional `inputs.stilra.inputs.nixpkgs.follows = "nixpkgs"`. Modules use your `pkgs`; allow [noncommercial](../../LICENSE.md) packages (NixOS if `useGlobalPkgs`). Outside modules: `inputs.stilra.overlays.default`, `pkgs.stilraPackages`.
+# Nix setup
+
+## Overview
+
+[Add the flake input](nix.md#install); optionally set `inputs.stilra.inputs.nixpkgs.follows = "nixpkgs"`. Modules use your `pkgs`. Outside modules, use `inputs.stilra.overlays.default` and `pkgs.stilraPackages`.
+
+Allow the [noncommercial packages](../../LICENSE.md) in the consuming package set; with Home Manager `useGlobalPkgs`, configure this on NixOS:
 
 ```nix
 { lib, ... }:
@@ -12,11 +17,15 @@ Add `stilra` input; optional `inputs.stilra.inputs.nixpkgs.follows = "nixpkgs"`.
 }
 ```
 
-# Cursor theme
-Bundled [`sunity-cursors`](https://github.com/alvatip/Sunity-cursors/tree/919a16a3aab85102f530e991db8cfeec2963cf98): GPL-3.0; keep license/notices/source availability. Default `Sunity-cursors`, 24 px; `programs.stilra.cursor.theme`/`size` (standalone `XCURSOR_THEME`/`XCURSOR_SIZE`). Nonempty `XCURSOR_PATH` replaces default roots, not bundled fallback.
+## Cursor theme
 
-# Home Manager
-Import `inputs.stilra.homeManagerModules.stilra`. Keep `$XDG_CONFIG_HOME/stilra/config`; module validates/links `config.managed`. Edit managed settings in Nix. Switches reload; restart on management change ([precedence](../behavior/behavior-config.md#sources-and-precedence)).
+Bundled [Sunity cursors](../../nix/sunity-cursors.nix) default to `Sunity-cursors`, 24 px. Set `programs.stilra.cursor.theme`/`size`, or standalone `XCURSOR_THEME`/`XCURSOR_SIZE`. A nonempty `XCURSOR_PATH` replaces normal search roots; the bundled fallback remains. Home Manager's enabled `home.pointerCursor` owns the cursor environment instead.
+
+Sunity is GPL-3.0: retain license, notices and source availability. The package pins [this upstream revision](https://github.com/alvatip/Sunity-cursors/tree/919a16a3aab85102f530e991db8cfeec2963cf98).
+
+## Home Manager
+
+Import `inputs.stilra.homeManagerModules.stilra`. The module validates/links `config.managed` alongside personal `$XDG_CONFIG_HOME/stilra/config`. Managed settings come from Nix and reload; management-mode changes need a restart ([precedence](../behavior/behavior-config.md#sources-and-precedence)).
 
 ```nix
 { pkgs, ... }:
@@ -40,14 +49,19 @@ Import `inputs.stilra.homeManagerModules.stilra`. Keep `$XDG_CONFIG_HOME/stilra/
 }
 ```
 
-- Typed examples: `output`, `outputs`, `keybinds`, `panel`, [`task-manager`](../behavior/behavior-surfaces.md#task-manager), `wallpaper`, `theme`. Unset: defaults; freeform: [native grammar](../behavior/behavior-config.md#syntax).
-- Attrsets: blocks (named: `"app discord"`); attrset lists repeat; `_entries` keeps order/duplicates. Scalar lists: commas by default; `columns`, `dock`, `hide`: spaces ([serializer](../../nix/serialize.nix)). Booleans follow grammar; `null` omits except key maps (`none`).
-- `_words` quotes argv, `_quote` text; `extraConfig` appends literal grammar. Hex theme colors; `panel.dock` pins desktop IDs, empty clears, `"@default"` restores defaults.
-- Omit layouts for aspect default; first explicit wins. App `workspace`, `tile-slot`, `silent`, `start`: reserve/launch without waiting; distinct slots ([example](../../nix/config-example.nix)).
+| Nix value | Native config ([serializer](../../nix/serialize.nix)) |
+| --- | --- |
+| Attrset; e.g. `"app discord"` | Block; lists of attrsets repeat blocks; `_entries` preserves order/duplicates. |
+| Scalar list | Commas by default; `columns`, `dock`, `hide` use spaces. |
+| Boolean / `null` | Grammar-specific boolean; null omits a setting except key maps, where it means `none`. |
+| `_words` / `_quote` / `extraConfig` | Quoted argv / quoted text / appended literal grammar. |
+| Theme / `panel.dock` | Hex colors / desktop IDs; empty dock clears, `"@default"` restores defaults. |
 
-# Global shortcuts
+Typed blocks: `output`, `outputs`, `keybinds`, `panel`, [task-manager](../behavior/behavior-surfaces.md#task-manager), `wallpaper`, `theme`. Unset values use defaults; freeform follows [native syntax](../behavior/behavior-config.md#syntax). Layout defaults follow aspect; first explicit layout wins. App `workspace`, `tile-slot`, `silent`, `start` reserve distinct slots/launch without waiting ([example](../../nix/config-example.nix)).
 
-Home Manager and NixOS support `programs.stilra.globalShortcuts.<app ID>.<shortcut ID>`. Use the IDs from `stilra shortcuts` after the app registers its actions. These IDs are examples.
+## Global shortcuts
+
+Both modules accept `programs.stilra.globalShortcuts.<app ID>.<shortcut ID>`. Find IDs with `stilra shortcuts` after the app registers actions; names below are examples.
 
 ```nix
 programs.stilra = {
@@ -67,13 +81,19 @@ programs.stilra = {
 };
 ```
 
-Here Mouse 4 works with every combination. Ctrl+Mouse 5 permits Alt and Shift individually or together, and rejects Super. Bare Mouse 5 requires no modifiers. Use only `requiredModifiers` for an exact chord. `ignoreAdditionalModifiers` preserves required modifiers and replaces the allowed list. Use distinct names from Ctrl, Alt, Shift and Super. Keys accept Mouse4, Mouse5, evdev BTN_* or XKB names.
+| Declaration | Accepted chord |
+| --- | --- |
+| Mouse4 + `ignoreAdditionalModifiers` | Any modifiers. Required modifiers, if supplied, still apply; `allowedModifiers` must be empty. |
+| Ctrl required; Alt/Shift allowed | Ctrl+Mouse5, optionally Alt and/or Shift; Super rejected. |
+| Bare Mouse5 | No modifiers. Use only `requiredModifiers` for an exact modified chord. |
 
-NixOS writes `/etc/stilra/global-shortcuts`. Home Manager overrides matching IDs in `$XDG_CONFIG_HOME/stilra/global-shortcuts`. Each line contains app ID, shortcut ID and trigger separated by tabs. A fourth field, `keyboard-recorder`, enables the side-button aliases for that grant. The [editor](../behavior/behavior-capture.md#screen-sharing) and Nix use the same triggers, e.g. `ANY+BTN_SIDE` or `CTRL+?ALT+?SHIFT+BTN_EXTRA` (Super is LOGO).
+Modifier names must be distinct: Ctrl, Alt, Shift, Super. Keys accept Mouse4/Mouse5, evdev `BTN_*`, or XKB names. NixOS writes `/etc/stilra/global-shortcuts`; Home Manager overrides matching IDs in `$XDG_CONFIG_HOME/stilra/global-shortcuts`. Fields are tab-separated app ID, action ID, trigger, with optional fourth `keyboard-recorder`. Nix and the [shortcut editor](../behavior/behavior-capture.md#global-shortcuts) use triggers such as `ANY+BTN_SIDE` and `CTRL+?ALT+?SHIFT+BTN_EXTRA` (Super → LOGO).
 
-After upgrading the portal, log out and back in. Later configuration changes take effect on the next bind, such as when you restart the app. A declaration preapproves an app ID, action ID, key and required modifiers. It can allow extra modifiers for that chord. A different key, required modifier or explicit modifier policy needs separate approval. The portal skips the prompt when every request is covered by configuration or a remembered grant. Reserved and conflicting triggers remain unavailable.
+A declaration preapproves the app/action/key/required-modifier combination and permitted extra modifiers. Different keys, required modifiers or explicit modifier policies need separate approval. The portal skips its prompt only when every request is covered by config or a remembered grant; reserved/conflicting triggers remain unavailable. After a portal upgrade, log out/in. Later changes apply at the next bind, usually an app restart.
 
-For a Wayland app that only records keys, list its app ID once. Keep the physical button in the shortcut declaration.
+### Keyboard-only recorders
+
+Keep the physical button in the declaration and list the Wayland app once:
 
 ```nix
 programs.stilra = {
@@ -85,6 +105,6 @@ programs.stilra = {
 };
 ```
 
-While the pointer is over a focused app on this list, Mouse 4 and Mouse 5 send F13 and F14 throughout the window. The app may display unknown key names. A matching Mouse 5 grant accepts F14 for that action and binds physical Mouse 5 globally. Mouse 4 works the same way with F13. The portal cannot distinguish a real F14 from a translated one. Page Down still needs separate approval. Apps outside the list retain native input.
+Over a focused listed app, Mouse4/Mouse5 send F13/F14 throughout the window; the recorder may show unknown key names. Matching grants accept those aliases and bind physical Mouse4/Mouse5 globally. Real F13/F14 are indistinguishable from translations; Page Down still needs approval. Other apps retain native input.
 
-If an existing global binding consumes the button, release it with `stilra shortcuts manage discord` before recording. Record Mouse 5, then close Discord settings so it can register the action. Verify with `stilra shortcuts`. A declaration alone cannot create an action.
+If a global binding consumes the button, release it with `stilra shortcuts manage discord`, record Mouse5, then close Discord settings so it registers the action. Verify with `stilra shortcuts`: a declaration cannot create an action.

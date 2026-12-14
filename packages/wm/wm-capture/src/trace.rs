@@ -18,7 +18,7 @@ pub enum StopReason {
     Error,
 }
 
-/// Capture events of the trace contract (`docs/performance/trace.md`).
+/// Capture events of the trace contract (`docs/architecture/trace-contract.md`).
 pub enum CaptureEvent {
     Session {
         id: u32,
