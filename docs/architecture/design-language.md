@@ -2,6 +2,8 @@
 
 Stilra uses frosted surfaces, restrained color, regular Inter type and consistent spacing. The default accent is orange. Shared widgets keep the desktop feeling like one project.
 
+Use symmetric 4/8 px spacing and leave at least 24 px between a label and its shortcut.
+
 ## Principles
 
 - **Reuse controls.** Use `stilra-ui` for layout, painting, focus and interaction; apps supply content and actions.

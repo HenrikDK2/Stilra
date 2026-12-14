@@ -8,6 +8,8 @@ Run these commands from the repository root in the [development environment](dev
 | --- | --- |
 | `just verdict` | Build and test the code affected by your current changes. |
 | `just check-docs` | Check a Markdown-only change. |
+| `just tool check-agent-context` | Validate required guidance and agent entrypoints. |
+| `just tool check-docs-sync [--base REF]` | Check that code changes include a documentation update. |
 | `just lint` | Format changed Rust and run source checks and scoped Clippy. |
 | `just gate --changed` | Run lint, affected tests and relevant desktop journeys. |
 | `just gate` | Run lint, all test crates and the normal desktop journeys. |
@@ -17,6 +19,12 @@ Run these commands from the repository root in the [development environment](dev
 Start with `just verdict` while iterating. Broader build or tooling changes can select all crates. Logs are written under `.target/logs/`.
 
 For a focused test, use `just test-crates -p PACKAGE -- TEST_NAME`. See [journeys](../testing/journey.md) for desktop tests and [VM testing](../testing/journey-nixos-vm.md) for login and lock coverage. A VM result marked `REDUCED` only proves that the greeter boots.
+
+## Documentation and agent checks
+
+`just check-docs` also validates agent context. Lint checks documentation updates against the branch base, including uncommitted changes. Code, build, config and test changes need relevant docs; use the [development log](development-log.md) for internal changes.
+
+The [Agent policy workflow](../../.github/workflows/agent-policy.yml) runs these checks on pull requests. The [agent workflow](agent-workflow.md) explains context loading and review; passing checks still requires a review of the documentation's relevance.
 
 ## Build profile
 

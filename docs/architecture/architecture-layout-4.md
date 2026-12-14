@@ -14,3 +14,5 @@ docs/               behavior, architecture, testing, development, Nix
 ```
 
 Root manifests/locks define Cargo and Nix inputs; `README.md` and `LICENSE.md` describe the project and terms. Python files are NixOS VM helpers: `directory_events.py`, `log_guard.py`, `problems.py` under `nix/tests/`.
+
+`AGENTS.md` is shared agent guidance; `CLAUDE.md` imports it. Native compaction settings live in `.codex/config.toml` and `.claude/settings.json`. The [agent workflow](../development/agent-workflow.md) describes separate role policies and scoped documentation loading through `tools/dev`.

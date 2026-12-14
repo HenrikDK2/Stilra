@@ -1,5 +1,8 @@
 //! Repository code lookup, verification and review commands.
 
+pub(crate) mod agent_context;
+mod agent_paths;
+mod agent_routes;
 mod args;
 mod cache_files;
 mod check_cache;
@@ -39,6 +42,16 @@ mod verdict_base;
 use crate::Command;
 
 pub const COMMANDS: &[Command] = &[
+    Command {
+        name: "agent-context",
+        help: "role policy and required docs: lead|worker [--area NAME] [PATH...] [--list]",
+        run: agent_context::run,
+    },
+    Command {
+        name: "check-agent-context",
+        help: "validate every agent document route and native entrypoint",
+        run: agent_context::run_check,
+    },
     Command {
         name: "read",
         help: "numbered lines with a read limit",

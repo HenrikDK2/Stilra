@@ -40,4 +40,6 @@ See [checks](checks.md) for test choices, [journeys](../testing/journey.md) for 
 
 ## CI verification
 
+The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks development tooling, agent context and documentation on every pull request.
+
 The [Agent VM workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, packages and a NixOS session. Full session coverage requires KVM; physical graphics need separate [hardware testing](../testing/hardware-test.md).

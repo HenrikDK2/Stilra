@@ -17,3 +17,6 @@ Start with the [project overview](../README.md), then pick the guide you need.
 
 [Project structure](architecture/architecture.md) · [Build and checks](development/checks.md) ·
 [Testing](testing/journey.md) · [Known limitations](architecture/limitations.md)
+
+[Coding style](development/coding-style.md) · [Agent workflow](development/agent-workflow.md) ·
+[Development log](development/development-log.md)

@@ -113,6 +113,7 @@ fn preflight(mode: &str, rules: &mut Rules) {
     }
 
     rules.tool("docs", &["check-docs"]);
+    rules.tool("docs synchronization", &["check-docs-sync"]);
 
     let references = packages
         .as_ref()

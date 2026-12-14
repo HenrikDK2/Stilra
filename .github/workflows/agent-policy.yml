@@ -1,0 +1,38 @@
+name: Agent policy
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      STILRA_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned tooling compiler
+        shell: bash
+        run: |
+          version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal --component rustfmt --component clippy
+          rustup default "$version"
+      - name: Verify tooling and agent contracts
+        run: |
+          cargo test --locked -p stilra-tool-common
+          cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy
+          cargo fmt -p stilra-dev -p stilra-tool-common -- --check
+          cargo clippy --locked -p stilra-dev -p stilra-tool-common --all-targets -- -D warnings
+          cargo build --locked -p stilra-dev
+          scripts/dev/stilra-dev check-agent-context
+          scripts/dev/stilra-dev check-docs
+          scripts/dev/stilra-dev check-docs-sync --base "$STILRA_BASE_SHA"
+          scripts/dev/stilra-dev check-guards
+          scripts/dev/stilra-dev check-lines

@@ -57,6 +57,8 @@ just verdict
 Use `just --list` to see available commands. The [development guide](docs/development/dev-shell.md)
 covers the edit, build and test workflow; the [docs](docs/README.md) link the remaining guides.
 
+Agents start with [AGENTS.md](AGENTS.md) and the [agent workflow](docs/development/agent-workflow.md).
+
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md). Redistribute with the license terms
