@@ -3,6 +3,7 @@
 //! `samples.jsonl` rows are a contract with libs/support/trace `profile/resources/export.rs`:
 //! keys and their order match the Python collector.
 
+pub mod memory;
 pub mod read;
 mod smaps;
 
@@ -167,6 +168,11 @@ impl<'a> Sampler<'a> {
             .map(|row| (row["pid"].i(), row["started"].i()))
             .collect();
 
-        Ok(obj! { "mono_ns" => now, "system" => system(), "processes" => processes })
+        let system = system();
+        let end = stilra_sys::time::monotonic_ns();
+        Ok(obj! {
+            "mono_ns" => now, "system" => system, "processes" => processes,
+            "sample_end_mono_ns" => end,
+        })
     }
 }

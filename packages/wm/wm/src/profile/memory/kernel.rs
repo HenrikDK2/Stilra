@@ -8,6 +8,7 @@ use std::{
 use stilra_sys_profiling::heap_profile;
 use stilra_trace::profile::json_string;
 
+use super::process::{Window, write_allocator};
 use super::smaps::{Vma, parse};
 
 /// glibc places non-main arenas at 64 MiB-aligned addresses; the rest of the 64 MiB
@@ -134,14 +135,20 @@ pub(in crate::profile) struct ProcessMaps {
     smaps: String,
     named: Vec<(usize, usize, &'static str)>,
     owners: Vec<(u64, u32)>,
+    window: Window,
 }
 
 impl ProcessMaps {
     pub(in crate::profile) fn read() -> Self {
+        let start = stilra_sys::time::monotonic_ns();
+        let smaps = std::fs::read_to_string("/proc/self/smaps").unwrap_or_default();
+        let named = stilra_sys::vma::regions();
+        let owners = stilra_sys::vma::pool_owners();
         Self {
-            smaps: std::fs::read_to_string("/proc/self/smaps").unwrap_or_default(),
-            named: stilra_sys::vma::regions(),
-            owners: stilra_sys::vma::pool_owners(),
+            smaps,
+            named,
+            owners,
+            window: Window::since(start),
         }
     }
 }
@@ -246,25 +253,13 @@ fn write_kernel(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<()> {
     out.write_all(b"]}")
 }
 
-fn write_allocator(out: &mut impl Write) -> io::Result<()> {
-    match heap_profile::allocator_stats() {
-        Some(stats) => write!(
-            out,
-            concat!(
-                r#""allocator":{{"system_bytes":{},"in_use_bytes":{},"free_bytes":{},"#,
-                r#""mapped_bytes":{},"releasable_bytes":{}}}"#
-            ),
-            stats.system, stats.in_use, stats.free, stats.mapped, stats.releasable
-        ),
-        None => out.write_all(br#""allocator":null"#),
-    }
-}
-
 /// Sampled live heap, by subsystem and by call chain. Frame addresses are runtime
 /// addresses; `modules` maps them to files for offline symbolisation.
-fn write_sites(out: &mut impl Write) -> io::Result<()> {
+fn write_sites(out: &mut impl Write) -> io::Result<Window> {
     const SITES: usize = 250;
+    let start = stilra_sys::time::monotonic_ns();
     let snapshot = heap_profile::snapshot();
+    let window = Window::since(start);
     let mut by_subsystem: BTreeMap<&str, u64> = BTreeMap::new();
 
     for site in &snapshot.sites {
@@ -328,19 +323,23 @@ fn write_sites(out: &mut impl Write) -> io::Result<()> {
         out.write_all(b"]}")?;
     }
 
-    out.write_all(b"]}")
+    out.write_all(b"]}")?;
+    Ok(window)
 }
 
 /// Appends `,"kernel":…,"allocator":…,"heap_sites":…` members to an open JSON object.
 pub(in crate::profile) fn write_process(
     out: &mut impl Write,
     maps: &ProcessMaps,
-) -> io::Result<()> {
+) -> io::Result<[Window; 3]> {
     out.write_all(b",")?;
     write_kernel(out, maps)?;
+    let start = stilra_sys::time::monotonic_ns();
+    let allocator = heap_profile::allocator_stats();
+    let window = Window::since(start);
+    out.write_all(br#","allocator":"#)?;
+    write_allocator(out, allocator)?;
     out.write_all(b",")?;
-    write_allocator(out)?;
-    out.write_all(b",")?;
-
-    write_sites(out)
+    let sites = write_sites(out)?;
+    Ok([maps.window, window, sites])
 }

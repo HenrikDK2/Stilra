@@ -94,15 +94,17 @@ pub(crate) struct Capture {
 }
 
 impl Capture {
-    pub(crate) fn sample_memory(&self) {
-        use stilra_trace::profile::memory;
-
+    pub(crate) fn visit_memory(
+        &self,
+        mut memory: impl FnMut(&'static str, &'static str, (&'static str, u32), usize, (i32, i32)),
+    ) {
         for stream in &self.streams {
             if let Some(ring) = &stream.ring {
                 memory(
                     "memory:Capture ring",
+                    "capacity",
+                    ("capture_stream", stream.id),
                     ring.size * ring.slots.len(),
-                    stream.id,
                     (ring.width, ring.height),
                 );
             }
@@ -110,14 +112,16 @@ impl Capture {
 
         memory(
             "memory:Capture cursor sprite",
+            "capacity",
+            ("process", 0),
             self.sprite.capacity(),
-            0,
             self.sprite_size,
         );
         memory(
             "memory:Capture HDR scratch",
+            "capacity",
+            ("process", 0),
             self.hdr_bytes.capacity(),
-            0,
             (0, 0),
         );
     }

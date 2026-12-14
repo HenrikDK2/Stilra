@@ -96,6 +96,7 @@ pub(super) struct EffectImage {
     graphics: Rc<QuadPipelines>,
     pub(super) image: Handle,
     memory: Handle,
+    pub(super) allocation_bytes: usize,
     pub(super) view: Handle,
     pub(super) framebuffer: Handle,
     pool: Handle,
@@ -120,6 +121,7 @@ impl EffectImage {
             graphics,
             image: null_mut(),
             memory: null_mut(),
+            allocation_bytes: 0,
             view: null_mut(),
             framebuffer: null_mut(),
             pool: null_mut(),
@@ -171,6 +173,7 @@ impl EffectImage {
         }
 
         self.memory = self.graphics.allocate_memory(requirements, 0, null())?;
+        self.allocation_bytes = requirements.size as usize;
 
         let view = ImageViewCreateInfo {
             image: self.image,

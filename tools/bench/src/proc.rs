@@ -1,15 +1,21 @@
-//! Procfs counters of a compositor process: scheduler runtime and one memory/switch sample.
+//! Procfs counters of a compositor process: CPU time and one memory/switch sample.
 
 use crate::common::Result;
 use std::fs;
 
-/// Total scheduler runtime of every thread of `pid`, in nanoseconds.
+pub mod checkpoint;
+mod cpu;
+
+pub use cpu::{basis as cpu_basis, time as process_cpu_time};
+
+/// High-resolution scheduler runtime summed over currently live threads.
+/// Thread exits can remove accumulated work; stress phases use `process_cpu_time` instead.
 pub fn cpu_time(pid: u32) -> Result<u64> {
     let tasks = fs::read_dir(format!("/proc/{pid}/task")).map_err(|e| format!("task list: {e}"))?;
     let mut total = 0;
 
     for task in tasks.flatten() {
-        // A thread can exit between listing and reading; it no longer costs CPU.
+        // This live-thread snapshot omits threads that exit before their counter is read.
         let Ok(text) = fs::read_to_string(task.path().join("schedstat")) else {
             continue;
         };

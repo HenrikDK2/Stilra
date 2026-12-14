@@ -55,6 +55,33 @@ jobs:
             cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
           ' | tee "$RUNNER_TEMP/viewer.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 1
+      - name: Verify live and retired Vulkan memory accounting
+        if: matrix.suite == 'desktop'
+        run: |
+          nix develop --no-write-lock-file -c bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            export VK_LOADER_LAYERS_DISABLE="*"
+            cargo flow-test --locked -p stilra-sys-vulkan --lib \
+              vk::effect_pool::tests::memory_breakdown_keeps_retired_cache_allocations_without_reaping \
+              -- --exact --nocapture
+          ' 2>&1 | tee "$RUNNER_TEMP/memory-owners.log"
+          if grep -F 'skipped:' "$RUNNER_TEMP/memory-owners.log"; then exit 1; fi
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/memory-owners.log")" = 1
+      - name: Verify memory profiling contracts
+        if: matrix.suite == 'packages'
+        run: |
+          nix develop --no-write-lock-file -c bash -eu -c '
+            ruff check nix/tests/stress.py nix/tests/stress_memory.py
+            ruff format --check nix/tests/stress.py nix/tests/stress_memory.py
+            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench proc::
+            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench stress::memory::
+            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench idle_profile::control::
+            cargo test --locked --profile flow -p stilra-profile memory_diagnostics::
+            cargo test --locked --profile flow -p stilra-profile proc::memory::
+            cargo test --locked --profile flow -p wm-session report::export::tests
+          '
       - name: Verify repository tooling and policies
         if: matrix.suite == 'packages'
         run: |
@@ -65,6 +92,7 @@ jobs:
             cargo build --locked -p stilra-dev
             scripts/dev/stilra-dev check-lines
             scripts/dev/stilra-dev check-guards
+            scripts/dev/stilra-dev check-vclock
             scripts/dev/stilra-dev check-deps
             scripts/dev/stilra-dev check-advisories
             scripts/dev/stilra-dev check-crates
@@ -106,16 +134,15 @@ jobs:
               jq -r '.. | objects | .path? // empty' >> "$seed/store-paths"
             (cd "$source" && nix develop --no-write-lock-file \
               --profile "$RUNNER_TEMP/stress-shell-$selected" -c cargo fetch --locked)
+            # Re-evaluate derivations from the archived sources in the guest.
+            # Raw .drv closures can reference build sources never realized on this host.
             readlink -f "$RUNNER_TEMP/stress-shell-$selected" >> "$seed/store-paths"
-            nix eval --raw --no-write-lock-file "$source#devShells.x86_64-linux.default.drvPath" \
-              >> "$seed/store-paths"
-            printf '\n' >> "$seed/store-paths"
             git worktree remove --force "$source"
           done
           cp -a "$CARGO_HOME/registry" "$seed/cargo/"
           if [[ -d "$CARGO_HOME/git" ]]; then cp -a "$CARGO_HOME/git" "$seed/cargo/"; fi
           # Bound build memory; benchmark CPU allocation and release settings are unchanged.
-          printf '[net]\noffline = true\n[build]\njobs = 2\n' > "$seed/cargo/config.toml"
+          printf '[net]\noffline = true\n[build]\njobs = 1\n' > "$seed/cargo/config.toml"
           printf 'STILRA_STRESS_SEED=%s\n' "$(nix-store --add "$seed")" >> "$GITHUB_ENV"
       - name: Run branch stress in a four-core KVM VM
         if: matrix.suite == 'stress'

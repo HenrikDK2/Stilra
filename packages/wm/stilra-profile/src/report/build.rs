@@ -5,8 +5,8 @@ use crate::events::{Applied, Events};
 use crate::json::{self, Dict, Style, Value};
 use crate::{
     analysis, attribution, commit_report, diag_stats, evidence, extras, frame_misses, glance,
-    gpu_clients, idle_budget, idle_motion, input_split, memory, memory_components, memory_tree,
-    obj, pacing, perf, repaint, resources, trace,
+    gpu_clients, idle_budget, idle_motion, input_split, memory, memory_components,
+    memory_diagnostics, memory_tree, obj, pacing, perf, repaint, resources, trace,
 };
 
 use std::io;
@@ -214,6 +214,10 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
     );
     memory_data.set("idle_budget", memory_tree::load(directory));
     memory_data.set("component_heaps", memory_components::load(directory));
+    memory_data.set(
+        "phase_diagnostics",
+        memory_diagnostics::write(directory, samples, capture)?,
+    );
     data.set("memory", memory_data);
     let context =
         diag_stats::Context::new(events.get("diagnosis"), capture, session, samples, frames);

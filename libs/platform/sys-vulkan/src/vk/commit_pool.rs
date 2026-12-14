@@ -188,12 +188,20 @@ impl CommitCopies {
     }
 
     pub(super) fn bytes(&self) -> usize {
-        let pending = self.pending.values().flatten().map(|p| p.staging.len());
+        self.memory().iter().sum()
+    }
 
-        pending
-            .chain(self.inflight.iter().map(|(_, staging)| staging.len()))
-            .chain(self.free.iter().map(Staging::len))
-            .chain(self.spare.values().map(|(staging, _)| staging.len()))
-            .sum()
+    /// Buffer capacities, split without completing copies or expiring spares.
+    pub(super) fn memory(&self) -> [usize; 4] {
+        [
+            self.pending
+                .values()
+                .flatten()
+                .map(|p| p.staging.len())
+                .sum(),
+            self.inflight.iter().map(|(_, staging)| staging.len()).sum(),
+            self.free.iter().map(Staging::len).sum(),
+            self.spare.values().map(|(staging, _)| staging.len()).sum(),
+        ]
     }
 }

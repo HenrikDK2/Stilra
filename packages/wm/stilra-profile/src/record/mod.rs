@@ -40,6 +40,26 @@ fn sample(sampler: &mut Sampler<'_>, output: &mut File) -> io::Result<()> {
     output.write_all(line.as_bytes())
 }
 
+/// Bracket only the synchronous WM dump, before component dumps and report processing.
+pub(crate) fn dump_memory(
+    session: &Session,
+    pid: i64,
+    directory: &Path,
+    command: &str,
+) -> io::Result<(i64, Value)> {
+    let before = crate::proc::memory::checkpoint(pid);
+    let replied_pid = session
+        .request(&format!("{command} {}", directory.display()), None)
+        .map_err(|error| {
+            value_error(format!(
+                "{error}; capture directory is {}",
+                directory.display()
+            ))
+        })?;
+    let after = crate::proc::memory::checkpoint(replied_pid);
+    Ok((replied_pid, crate::proc::memory::dump_pair(before, after)))
+}
+
 /// The sampling loop's state (`run()` arguments).
 struct Recorder<'a, 'b> {
     sampler: &'a mut Sampler<'b>,
@@ -214,12 +234,7 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
     stacks.interrupt();
     let endpoints = session.components();
 
-    if let Err(error) = session.request(&format!("dump {}", directory.display()), None) {
-        return Err(value_error(format!(
-            "{error}; capture directory is {}",
-            directory.display()
-        )));
-    }
+    let (_, dump_memory) = dump_memory(session, pid, &directory, "dump")?;
 
     let (stop_client, mut metadata) = ran?;
     stacks.close();
@@ -237,6 +252,7 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
     metadata.insert("os_release", host::os_release());
     metadata.insert("mode", "timed");
     metadata.insert("deep_perf", options.perf);
+    metadata.insert("dump_memory", dump_memory);
     metadata.insert("workload", options.workload);
     metadata.insert(
         "diagnostics",

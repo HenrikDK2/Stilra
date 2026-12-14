@@ -8,6 +8,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+from stress_memory import memory_evidence
+
 WORKLOAD = [
     "--windows",
     "1",
@@ -63,10 +65,13 @@ def verify(directory, reference, revision):
     report = json.loads(report_path.read_text())
     assert report["session"]["git_rev"] == revision, report["session"]
     assert traces[0].with_name("stress.md").is_file(), traces[0]
+    artifacts = [traces[0], frames, report_path, directory / run["harness_log"]]
+    if reference == "HEAD":
+        artifacts.extend(memory_evidence(traces[0].parent, report))
     with zipfile.ZipFile(directory.with_suffix(".zip")) as archive:
         assert archive.testzip() is None
         assert json.loads(archive.read(f"{directory.name}/manifest.json")) == manifest
-        for path in [traces[0], frames, report_path, directory / run["harness_log"]]:
+        for path in artifacts:
             member = f"{directory.name}/{path.relative_to(directory).as_posix()}"
             assert archive.read(member) == path.read_bytes(), member
     assert not Path(manifest["worktree"]).exists(), manifest["worktree"]
