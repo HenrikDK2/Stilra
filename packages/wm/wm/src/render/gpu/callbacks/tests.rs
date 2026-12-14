@@ -1,8 +1,6 @@
 use super::*;
 
-#[path = "test_client.rs"]
-mod client;
-use client::{Event, Wire};
+use super::test_client::{Event, Wire};
 
 fn commit(wire: &mut Wire, tag: u8) {
     wire.feedback(0, tag);

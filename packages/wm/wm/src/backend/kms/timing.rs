@@ -10,9 +10,8 @@ pub(super) fn submit(state: &mut State) {
     let cursor = state.cursor.surface();
 
     for surface in &mut state.surfaces {
-        let visible = surface.rect.is_some() && !hidden.contains(&surface.id);
         let pointer = cursor == Some(&surface.obj);
-        surface.submitted_callbacks = if visible || overview && surface.mapped || pointer {
+        surface.submitted_callbacks = if surface.callback_visible(&hidden, overview, pointer) {
             surface.committed_callbacks
         } else {
             surface.vblank_callbacks
@@ -37,10 +36,7 @@ pub(super) fn submit_callback_vblank(state: &mut State) {
     for surface in &mut state.surfaces {
         let pointer = cursor == Some(&surface.obj);
 
-        if surface.rect.is_some() && !hidden.contains(&surface.id)
-            || overview && surface.mapped
-            || pointer
-        {
+        if surface.callback_visible(&hidden, overview, pointer) {
             surface.vblank_callbacks = surface.committed_callbacks;
             surface.submitted_callbacks = surface.vblank_callbacks;
         }

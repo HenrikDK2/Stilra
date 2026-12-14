@@ -90,6 +90,16 @@ jobs:
         run: |
           nix develop --no-write-lock-file -c cargo clippy --locked --profile flow \
             -p files -p files-ops --all-targets -- --no-deps -D warnings
+      - name: Lint WM changes
+        if: ${{ !cancelled() && matrix.suite == 'desktop' && startsWith(github.ref_name, 'agent-vm-wm-') }}
+        run: |
+          git branch --force main origin/main
+          status=0
+          nix develop --no-write-lock-file -c just lint > "$RUNNER_TEMP/wm-lint.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/wm-lint.log"
+          git diff --binary > "$RUNNER_TEMP/wm-lint.patch"
+          if ! git diff --quiet; then status=1; fi
+          exit "$status"
       - name: Verify live and retired Vulkan memory accounting
         if: matrix.suite == 'desktop'
         run: |
@@ -104,6 +114,22 @@ jobs:
           ' 2>&1 | tee "$RUNNER_TEMP/memory-owners.log"
           if grep -F 'skipped:' "$RUNNER_TEMP/memory-owners.log"; then exit 1; fi
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/memory-owners.log")" = 1
+      - name: Verify cached blur propagation pixels
+        if: ${{ !cancelled() && matrix.suite == 'desktop' }}
+        run: |
+          nix develop --no-write-lock-file -c bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            export VK_LOADER_LAYERS_DISABLE="*"
+            cargo test --locked --profile flow -p wm-effects --lib
+            cargo test --locked --profile flow -p wm --lib \
+              render::gpu::propagation::tests::pixels::propagated_cached_pixels_match_complete_refiltering \
+              -- --exact --nocapture --test-threads=1
+          ' 2>&1 | tee "$RUNNER_TEMP/wm-propagation.log"
+          if grep -F 'skipped:' "$RUNNER_TEMP/wm-propagation.log"; then exit 1; fi
+          grep -F 'test render::gpu::propagation::tests::pixels::propagated_cached_pixels_match_complete_refiltering ... ok' "$RUNNER_TEMP/wm-propagation.log"
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/wm-propagation.log")" = 1
       - name: Verify WM copy safety and Vulkan resource reuse
         if: matrix.suite == 'desktop'
         run: |
@@ -285,6 +311,9 @@ jobs:
             ${{ runner.temp }}/files-lint.patch
             ${{ runner.temp }}/files-network.log
             ${{ runner.temp }}/memory-owners.log
+            ${{ runner.temp }}/wm-lint.log
+            ${{ runner.temp }}/wm-lint.patch
+            ${{ runner.temp }}/wm-propagation.log
             ${{ runner.temp }}/wm-resources.log
             ${{ runner.temp }}/wm-capture.log
             ${{ runner.temp }}/wm-native.log

@@ -58,8 +58,8 @@ impl State {
             surface.submit_captured_feedback();
             frame.complete(surface, &self.wl_outputs, &mut self.trace);
 
-            // Callbacks already submitted to a page flip finish with that flip.
-            if surface.submitted_callbacks == 0 {
+            // Display-owned prefixes finish with the flip or completed-frame tick.
+            if surface.submitted_callbacks == 0 && surface.completed_callbacks == 0 {
                 let committed = std::mem::take(&mut surface.committed_callbacks);
 
                 for callback in surface.callbacks.drain(..committed) {
@@ -78,3 +78,7 @@ fn same_frame(first: &FrameObject, second: &FrameObject) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+#[path = "window_hidden_tests.rs"]
+mod tests;

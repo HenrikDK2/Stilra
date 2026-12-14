@@ -332,3 +332,27 @@ fn input_wake_pass_cost() {
         );
     }
 }
+
+#[test]
+#[ignore = "timing, run by hand"]
+fn covered_callback_wake_cost() {
+    for windows in [8, 100, 1000] {
+        let mut h = Harness::new(windows, false);
+        let queries = if windows < 1000 { 20_000 } else { 2_000 };
+
+        for (waiters, exposed) in [
+            (0, false),
+            (1, false),
+            (windows - 1, false),
+            (windows - 1, true),
+        ] {
+            h.overlap_callback_waiters(waiters, exposed);
+            let mut samples: [f64; 5] =
+                std::array::from_fn(|_| h.measure_pending_callbacks_us(queries));
+            samples.sort_by(f64::total_cmp);
+            println!(
+                "callback queries: windows={windows} waiters={waiters} exposed={exposed} us={samples:?}"
+            );
+        }
+    }
+}

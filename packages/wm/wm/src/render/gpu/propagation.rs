@@ -5,11 +5,18 @@ use crate::effects::{GeometryMode, Grid, History, Scene};
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 
+#[cfg(test)]
+mod reference;
+#[cfg(test)]
+mod tests;
+
 #[derive(Default)]
 pub(super) struct Propagation {
     history: History,
     /// Output areas that changed under whatever lies above their surface.
     changes: Vec<(u32, Rect)>,
+    /// Sources whose complete current tile was already queued by propagation.
+    full_tiles: Vec<u32>,
 }
 
 impl Propagation {
@@ -36,6 +43,7 @@ impl Propagation {
     /// Frames Vulkan does not compose (direct scanout, resized target) drop pending changes.
     pub fn clear(&mut self) {
         self.changes.clear();
+        self.full_tiles.clear();
     }
 
     /// Adds each change, widened by the blur halo, to the filtered surfaces
@@ -61,13 +69,19 @@ impl Propagation {
         self.history.update(
             scene.ordered().filter_map(|s| s.effect_geometry(geometry)),
             &mut state.dirty,
-            |id, area, _| changes.push((id, area)),
+            |id, area, reordered| {
+                if reordered {
+                    caches.stale(id, area);
+                }
+                changes.push((id, area));
+            },
         );
 
         // Geometry history also damages moved windows. Only filtered backdrops
         // need the per-change walks above those windows and client commits.
         if changes.is_empty() || !enabled || !scene.surfaces.iter().any(|s| filtered(enabled, s)) {
             changes.clear();
+            self.full_tiles.clear();
             return;
         }
 
@@ -112,11 +126,22 @@ impl Propagation {
                 if visible(reach) {
                     state.dirty.add(reach);
                     caches.stale(above.id, reach);
+                    // This source's tile stays fixed throughout apply. A prior
+                    // full-tile event reaches the same descendants in the same
+                    // order. Keep partial events and initial seeds unchanged.
+                    let full_tile = reach == tile;
+                    if full_tile && self.full_tiles.contains(&above.id) {
+                        continue;
+                    }
+                    if full_tile {
+                        self.full_tiles.push(above.id);
+                    }
                     changes.push((above.id, reach));
                 }
             }
         }
 
         changes.clear();
+        self.full_tiles.clear();
     }
 }

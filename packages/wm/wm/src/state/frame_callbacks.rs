@@ -2,6 +2,8 @@ use super::{State, Surface};
 use std::cell::{Cell, RefCell};
 use wm_core::layout::Rect;
 
+mod occlusion;
+
 /// The occluded surfaces of the last frame, keyed by what they depend on.
 #[derive(Default)]
 pub(crate) struct Occlusion {
@@ -41,6 +43,15 @@ impl Occlusion {
     }
 }
 
+impl Surface {
+    /// Eligibility now; `hidden` must be the sorted set returned by `occluded_ids`.
+    pub(crate) fn callback_visible(&self, hidden: &[u32], overview: bool, pointer: bool) -> bool {
+        overview && self.mapped
+            || pointer
+            || self.rect.is_some() && hidden.binary_search(&self.id).is_err()
+    }
+}
+
 impl State {
     pub fn pending_callbacks(&self) -> bool {
         if self.dma_release.pending()
@@ -55,7 +66,7 @@ impl State {
 
         let overview = self.render.anim.overview.visible();
         let cursor = self.cursor.surface();
-        let mut waiting_placed = false;
+        let mut waiting_placed = 0;
 
         for surface in &self.surfaces {
             if surface.rect.is_some() {
@@ -63,7 +74,7 @@ impl State {
                     return true;
                 }
 
-                waiting_placed |= surface.committed_callbacks > 0;
+                waiting_placed += usize::from(surface.committed_callbacks > 0);
             } else if surface.committed_callbacks > 0
                 && (overview && surface.mapped || cursor == Some(&surface.obj))
             {
@@ -71,22 +82,19 @@ impl State {
             }
         }
 
-        if !waiting_placed {
+        if waiting_placed == 0 {
             return false;
         }
 
         let hidden = self.occluded_ids();
-        let pending = self.surfaces.iter().any(|surface| {
-            surface.rect.is_some()
-                && surface.committed_callbacks > 0
-                && !hidden.contains(&surface.id)
-        });
+        // `occluded_ids` contains only placed surfaces with callbacks waiting.
+        let pending = hidden.len() < waiting_placed;
         self.occlusion.recycle(hidden);
 
         pending
     }
 
-    /// Ids of surfaces with frame callbacks waiting that nothing of can show: opaque
+    /// Sorted ids of surfaces with frame callbacks waiting that nothing of can show: opaque
     /// surfaces above cover their whole image. A throttled surface gets its callbacks on
     /// the frame that uncovers it, because uncovering is damage. Partially visible,
     /// captured, animated and translucent-covered surfaces keep their callbacks.
@@ -112,15 +120,17 @@ impl State {
 
         let Some(key) = self.occlusion_key() else {
             hidden.extend(self.occluded_where(waiting));
+            hidden.sort_unstable();
             return hidden;
         };
 
         let mut cache = self.occlusion.cached.borrow_mut();
 
         if cache.as_ref().is_none_or(|(cached, _)| *cached != key) {
-            let all = self
+            let mut all: Vec<_> = self
                 .occluded_where(|surface| surface.rect.is_some())
                 .collect();
+            all.sort_unstable();
             *cache = Some((key, all));
         }
 
@@ -129,58 +139,23 @@ impl State {
             self.surfaces
                 .iter()
                 .filter(waiting)
-                .filter(|surface| all.contains(&surface.id))
+                .filter(|surface| all.binary_search(&surface.id).is_ok())
                 .map(|surface| surface.id),
         );
+        hidden.sort_unstable();
 
         if super::commit_fast::verify() {
-            assert_eq!(
-                hidden,
-                self.occluded_where(waiting).collect::<Vec<_>>(),
-                "cached occlusion is stale"
-            );
+            let mut expected = self.occluded_where(waiting).collect::<Vec<_>>();
+            expected.sort_unstable();
+            assert_eq!(hidden, expected, "cached occlusion is stale");
         }
 
         hidden
     }
 
-    fn occluded_where<'a>(
-        &'a self,
-        filter: impl Fn(&&Surface) -> bool + Clone + 'a,
-    ) -> impl Iterator<Item = u32> + 'a {
-        let scene = crate::effects::Scene {
-            surfaces: &self.surfaces,
-            model: &self.model,
-            bounds: self.bounds(),
-            background: self.desktop_pixel(),
-        };
-
-        let targets = self.surfaces.iter().filter(filter);
-        // Streaming avoids building a stack for one callback, or when a blanked
-        // output can cover an entire image before we even look at the stack.
-        let stack =
-            (self.idle.outputs_off.is_empty() && targets.clone().nth(1).is_some()).then(|| {
-                scene
-                    .ordered()
-                    .filter(|s| s.rect.is_some())
-                    .collect::<Vec<_>>()
-            });
-
-        let mut open = Vec::new();
-        let mut next = Vec::new();
-        targets
-            .filter(move |surface| match &stack {
-                Some(ordered) => {
-                    self.occluded(surface, ordered.iter().copied(), &mut open, &mut next)
-                }
-                None => self.occluded(surface, scene.ordered(), &mut open, &mut next),
-            })
-            .map(|surface| surface.id)
-    }
-
-    /// What the occluded set depends on, or `None` while damage is pending: every visible
-    /// change is damage, so a frame with none changed nothing a surface's cover depends
-    /// on except what is hashed here (placement, commits, capture and plane state).
+    /// Effective cover and paint-order inputs, or `None` while damage is pending.
+    /// Arrangement can change these without a buffer commit, even if composition
+    /// consumes the damage before a callback query observes it.
     fn occlusion_key(&self) -> Option<u64> {
         if !self.dirty.is_empty() {
             return None;
@@ -192,16 +167,27 @@ impl State {
         key.add(u64::from(self.render.effects_enabled));
         key.rect(Some(bounds));
 
-        for id in &self.idle.outputs_off {
-            key.add(u64::from(*id) | 1 << 40);
+        for output in self
+            .outputs
+            .iter()
+            .filter(|output| self.idle.outputs_off.contains(&output.id))
+        {
+            key.add(u64::from(output.id) | 1 << 40);
+            key.rect(Some(output.canvas));
+        }
+
+        for id in self.model.stack() {
+            key.add(u64::from(id) | 1 << 41);
         }
 
         for surface in &self.surfaces {
+            let content = surface.content();
             key.add(u64::from(surface.id));
             key.rect(surface.rect);
-            key.rect(surface.geometry);
+            key.rect(Some(content));
+            key.rect(Some(surface.buffer_rect_in(content)));
             key.add(surface.stack as u64);
-            key.add(surface.image_w as u64 ^ (surface.image_h as u64) << 32);
+            key.add(surface.stack_root.map_or(0, u64::from));
             key.add(
                 u64::from(surface.mapped)
                     | u64::from(surface.alpha) << 1
@@ -211,86 +197,14 @@ impl State {
                     | u64::from(self.capture.watches_surface(surface.id)) << 5
                     | u64::from(self.capture.exclude.hides(surface.id)) << 6
                     | u64::from(self.overlay_shows(surface.id)) << 7
-                    | u64::from(surface.border_color[3]) << 8,
+                    | u64::from(surface.border_color[3]) << 8
+                    | u64::from(surface.lift) << 16
+                    | u64::from(surface.full_opacity()) << 24
+                    | u64::from(crate::render::uses_rounded_outline(surface)) << 25,
             );
         }
 
         Some(key.0)
-    }
-
-    fn occluded<'a>(
-        &self,
-        target: &Surface,
-        stack: impl Iterator<Item = &'a Surface>,
-        open: &mut Vec<Rect>,
-        next: &mut Vec<Rect>,
-    ) -> bool {
-        if target.visual.is_some()
-            || self.capture.watches_surface(target.id)
-            || self.capture.exclude.hides(target.id)
-            || self.overlay_shows(target.id)
-        {
-            return false;
-        }
-
-        let image = target.buffer_rect().clip(target.content());
-        let image = image.clip(self.bounds());
-
-        if image.w <= 0 || image.h <= 0 {
-            return false;
-        }
-
-        // A blanked output covers its part of the image like an opaque window.
-        let blanked = self
-            .outputs
-            .iter()
-            .filter(|output| self.idle.outputs_off.contains(&output.id))
-            .map(|output| output.canvas.clip(image))
-            .filter(|area| !area.is_empty());
-        let above = stack
-            .skip_while(|surface| surface.id != target.id)
-            .skip(1)
-            // Both the content and the opaque border lie inside the tile.
-            .filter(|surface| {
-                surface
-                    .rect
-                    .is_some_and(|tile| !tile.clip(image).is_empty())
-            })
-            .filter_map(|surface| {
-                crate::render::visibility::occluder(
-                    self,
-                    surface,
-                    image,
-                    self.render.effects_enabled,
-                )
-            });
-
-        // Allocate only for partial coverage. Reuse the fragments across targets.
-        open.clear();
-
-        for cover in blanked.chain(above) {
-            if cover == image {
-                return true;
-            }
-
-            if open.is_empty() {
-                open.push(image);
-            }
-
-            next.clear();
-
-            for piece in open.iter() {
-                next.extend(piece.subtract(cover));
-            }
-
-            std::mem::swap(open, next);
-
-            if open.is_empty() {
-                return true;
-            }
-        }
-
-        false
     }
 
     pub fn callbacks(&mut self, headless_hz: Option<u32>) {
@@ -313,7 +227,7 @@ impl State {
             frame.complete_on(s, &self.wl_outputs, s.output, &mut self.trace);
             let pointer = cursor == Some(&s.obj);
 
-            if (s.rect.is_some() && !hidden.contains(&s.id)) || overview && s.mapped || pointer {
+            if s.callback_visible(&hidden, overview, pointer) {
                 for cb in s
                     .callbacks
                     .drain(..std::mem::take(&mut s.committed_callbacks))
@@ -332,3 +246,11 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "frame_callbacks/tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "frame_callbacks/cache_tests.rs"]
+mod cache_tests;

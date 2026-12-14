@@ -10,7 +10,7 @@ use wayland_server::Display;
 use wm_core::layout::Rect;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Event {
+pub(crate) enum Event {
     Sync(u8),
     Presented(u8, u64),
     Discarded(u8),
@@ -118,18 +118,23 @@ impl Dispatch<wl_callback::WlCallback, u8> for Client {
     }
 }
 
-pub(super) struct Wire {
+pub(crate) struct Wire {
     display: Display<State>,
     connection: Connection,
     queue: EventQueue<Client>,
     client: Client,
-    pub(super) state: State,
-    surfaces: [wl_surface::WlSurface; 2],
+    pub(crate) state: State,
+    surfaces: Vec<wl_surface::WlSurface>,
     _subsurface: wl_subsurface::WlSubsurface,
 }
 
 impl Wire {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
+        Self::with_surfaces(2)
+    }
+
+    pub(super) fn with_surfaces(count: usize) -> Self {
+        assert!(count >= 2);
         let (harness, socket) = crate::testing::PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
         let connection = Connection::from_socket(socket).unwrap();
@@ -142,7 +147,9 @@ impl Wire {
         display.flush_clients().unwrap();
         queue.blocking_dispatch(&mut client).unwrap();
         let compositor = client.compositor.as_ref().unwrap();
-        let surfaces = std::array::from_fn(|_| compositor.create_surface(&handle, ()));
+        let surfaces: Vec<_> = (0..count)
+            .map(|_| compositor.create_surface(&handle, ()))
+            .collect();
         let subsurface = client.subcompositor.as_ref().unwrap().get_subsurface(
             &surfaces[1],
             &surfaces[0],
@@ -172,7 +179,7 @@ impl Wire {
         wire
     }
 
-    pub(super) fn feedback(&self, index: usize, tag: u8) {
+    pub(crate) fn feedback(&self, index: usize, tag: u8) {
         self.client.presentation.as_ref().unwrap().feedback(
             &self.surfaces[index],
             &self.queue.handle(),
@@ -180,16 +187,16 @@ impl Wire {
         );
     }
 
-    pub(super) fn callback(&self, index: usize, tag: u8) {
+    pub(crate) fn callback(&self, index: usize, tag: u8) {
         self.surfaces[index].frame(&self.queue.handle(), tag);
     }
 
-    pub(super) fn commit(&mut self, index: usize) {
+    pub(crate) fn commit(&mut self, index: usize) {
         self.surfaces[index].commit();
         self.pump();
     }
 
-    pub(super) fn pump(&mut self) {
+    pub(crate) fn pump(&mut self) {
         self.connection.flush().unwrap();
         self.display.dispatch_clients(&mut self.state).unwrap();
         self.state.ready_dma();
@@ -204,7 +211,7 @@ impl Wire {
         self.queue.dispatch_pending(&mut self.client).unwrap();
     }
 
-    pub(super) fn events(&mut self) -> Vec<Event> {
+    pub(crate) fn events(&mut self) -> Vec<Event> {
         self.pump();
         std::mem::take(&mut self.client.events)
     }
