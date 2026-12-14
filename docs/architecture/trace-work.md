@@ -1,28 +1,21 @@
-# Work by path
+# Work counters
 
-`report.json` `work_costs` groups retained observations by path and unit, with count, sum, peak and first observed peak time in monotonic ns. Missing groups are unavailable. Coverage depends on producer loss and clock alignment.
+The profiler's `report.json` groups observed work under `work_costs`, with counts, totals and peaks. Use these counters to identify where to investigate, alongside timings and resource samples.
 
 ## Scene and client pixels
 
-- `scene-cover` records damage, occluded and background fill pixels before drawing, then next frame ID. `surface-scene` records (surface, image scissor px, flags, 1 visit only/2 BLIT/3 FILL, 0 legacy unknown). Flags low two bits classify opaque format, unknown alpha, opaque solid or full opaque declaration over an unscaled, stationary sample. Higher bits mark opacity reduction, rounded outline, animation, capture exclusion, scaling, content clip, background layer, backdrop pass and filter. Areas can overlap. They exclude borders, snapshots and overlays and do not establish removable overdraw.
-- `hdr-pass` records COLOR frame/native and ENCODE/ICC (1–4), px and source/destination transform codes (source bit 8 forces opaque). Counts reflect recorded rectangles, not GPU duration.
-- `shm-rows` packs row bytes/stride and attempted rows/(changed+1) into high/low 32-bit halves. Zero low half means unavailable. Hash changes include unknown row slots. `changed` and `compared` are distinct. Route 1–6 = hash, scatter (cached read with kernel fallback), sealed borrow, kernel, damage copy, compare. Bit 8 means read since last sweep, a warmth proxy. Arg3 = thread CPU ns+1 for attempts ≥64 KiB, else zero. Wall spans include failed attempts.
-- `scale-path` records surface ID, source/destination width and height, crop x/y/w/h (16-bit lanes, high first), flags and input damage px (low 48 bits). Flags = CPU, deferred, DMA-BUF GPU, CPU reader (1–4), transform at bit 4, alpha and ten-bit flags at bits 8–9. Zero source size means unknown. Times cover host work, including damage projection. Host spans do not establish device sampling cost.
+Rendering counters describe damage, painted areas, uploads and scaling. Areas can overlap; pixel counts do not directly measure GPU time or prove that work can be removed.
 
 ## Readback and capture
 
-- `texture-request` (surface, current commit generation, current frame sequence, cause) encloses `texture-readback` (surface, bytes requested, result 1 success/2 failure/0 legacy, readback route). Causes 1–9 = eligible close, window capture, matching preview active, corners, scale, HDR, SHM fallback, replacement and renderer reset. Context is not proof of first presentation or unique capture consumer. `close-decision` records surface, generation, lazy flag, decision (hidden, ineligible, eligible, no animation). `snapshot-storage` records actual success.
-- `texture-stage` intervals carry surface ID, readback route (0 unknown, 1 imported pages, 2 staging), stage and outcome (1 completed, 2 failed). Stages 1–10 measure previous completion, page allocation, pin/import attempt, staging allocation, command recording, host queue call, sync export, export end to fence return, host copy and pending commit overlay. The parent `texture-readback` includes SHM release, gaps and instrumentation. The host intervals cannot establish device execution time. Missing stages stay absent.
-- `capture-plan` records initial scene transfer selection (initialize, PQ bounds, single, packing no smaller, sparse), requested region count and summed/bounding px. A later exclusion patch can replace sparse packing with one bounding copy. `capture-readback` records completed host payload bytes (scene, PQ), scene regions, valid flag. `mirror-plan` records planned scanout bytes, regions, PQ flag. Plans do not establish device completion.
+Readback counters distinguish requested work, transfer stages and completed payloads. A planned transfer does not prove device completion. Host timings can include waiting.
 
 ## Storage, services and startup
 
-- `surface-storage` records surface ID, main and parked image lengths, change (commit/hide/show/detach/role loss/destroy/scale/sample/restore, 1–9), mapped/lazy/scaled/DMA flags at bits 8–11 and map generation above bit 15. `reader-storage` records nonempty cache lengths, `snapshot-storage` records lengths at transfer (1) and release (0). Peaks indicate logical storage at observed transitions. Repeated observations are not additive; they do not establish PSS, pending GPU release or leaks.
-- Component traces count panel protocol event types, sketches changing urgency versus geometry/mode only, desktop sync versus skip, painted rail/popup commits, notification holds versus ignored events and notification commits. These are event counts, not avoided wakes. Component wake/CPU counters are separate.
-- Wallpaper playlist `wallpaper-decode` records compressed length/capacity, `wallpaper-place` decoded capacity, requested bytes and mode, `wallpaper-preload` accepted output/generation and current/next capacities. Reload and failed attempts can have partial coverage.
-- With whole-session recording (`STILRA_PROFILE=1`), `wm-startup` marks the first observation after socket creation and recorder start (1), companion requests issued (2), renderer opened (3), initial frame returned (4), session ready announced (5) and autostart configured (6). Startup intervals in `work_costs` share the socket anchor. They overlap, omit earlier boot, and do not establish companion or client readiness.
+Storage observations show retained buffers at recorded transitions. Repeated observations are not additive and do not establish a leak or process PSS. Startup markers describe the compositor's progress; they do not prove that every companion app is ready.
 
 ## Input timing
 
-- Dispatch arg3 for keys, pointer buttons and routed motion is the evdev monotonic timestamp when available. Batched motion uses the triggering record. The delivery event carries the dispatch timestamp. The report infers response from the next same-surface commit within 250 ms. Unrelated commits can still occur on that surface. Input response presentation statistics require feedback. Headless compositions remain separate.
-- Frames include `device_to_dispatch_ns` (maximum observed delay among linked commits) and `input_dispatch_delay_ns` (explicit test stall when injected, otherwise observed delay). Missing source clocks remain null. For compatibility `input_arrival_ns` falls back to dispatch. Timer lateness evidence includes `repaint_timer_basis`, `repaint_armed_ns`, `armed_deadline_ns`, wake, lead and planned vblank. A missing marker alone cannot prove that the timer failed.
+Input response measurements need a source timestamp, a matching surface update and presentation feedback. Missing clocks remain unknown, and headless rendering is separate from physical presentation.
+
+See the [trace contract](trace-contract.md), [profiler guide](profiler.md) and [known limitations](limitations.md) when interpreting a capture.

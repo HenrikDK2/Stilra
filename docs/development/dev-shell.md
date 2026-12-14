@@ -1,40 +1,43 @@
-# Development environment
+# Development
 
-The [flake](../../flake.nix) supplies pinned Rust, Mold, Just, test tools and runtime dependencies. Commands use the repository root.
+Use x86_64 Linux with Nix and the `nix-command` and `flakes` features enabled. The [flake](../../flake.nix) supplies Rust, Just and the build and runtime dependencies.
 
-| Command | Behavior |
-| --- | --- |
-| `scripts/dev/dev COMMAND` | Execute in the cached Nix environment. |
-| `scripts/dev/dev just doctor` | Check offline readiness. |
-| `scripts/dev/dev just build-dev` | Build the development compositor. |
-| `nix develop` | Interactive shell. |
-| `nix build .#look` | Build Look (gpui), outside the shell closure; store-cached. |
+## Get started
 
-The wrapper caches GC-rooted `nix print-dev-env` output at `.target/dev-env/<key>.sh`, keyed by flake.nix/lock, `nix/` and mold-linker. No arguments prints the path; `STILRA_DEV_REFRESH=1` regenerates. Recorded warm setup: ~2.5–3 s; cached call: ~0.05 s. `nix develop -c COMMAND` evaluates the same shell each call. [Checks and build profiles](checks.md).
+```sh
+git clone https://github.com/HenrikDK2/Stilra.git
+cd Stilra
+nix develop
+just doctor
+just build-dev
+```
 
-## Cloud warmup
+Run commands from the repository root. `just doctor` checks the toolchain and local dependencies; `just build-dev` builds the development compositor.
 
-`scripts/dev/cloud-setup` prepares downloads/clean-clone mtimes, realizes the shell, fetches locked dependencies, builds workspace flow/test binaries, warms WM tests and prepares Look/Files runtimes. Nix mode **always exits 0**; per-step timings/failures appear in `.target/logs/cloud-setup.log`. `scripts/dev/dev` handles supported Nix download failures.
+## Everyday workflow
 
-## Native cloud builds
+1. Make a focused change in `packages/`, `libs/` or `tools/`.
+2. Run `just verdict` for the affected build and tests.
+3. Run `just gate --changed` before submitting a code change. For Markdown-only changes, use `just check-docs`.
 
-Native mode requires Debian 13 amd64, pinned Rust under `/workspace/.stilra-tools` (`STILRA_CLOUD_TOOLS` override), signed Debian snapshot/trixie-backports and Cargo access. Setup provisions private Mold/Lavapipe/Just/guest packages and reports failures through exit status. Native results omit Nix/sandbox coverage.
+Use `just --list` to discover commands. To run one without entering the shell:
 
-| Setting | Effect |
-| --- | --- |
-| `STILRA_CLOUD_WARM` | `flow` (default), `bench-fast`, `release` or `none`. |
-| `STILRA_CLOUD_CACHE` | Absolute private cache at setup/runtime; otherwise `.target`. Cargo home is separate. |
+```sh
+scripts/dev/dev just verdict
+```
 
-Caches key on checkout/build inputs and package provisioning/source configuration; a new cache path refreshes package snapshots. Guests use fresh binaries/filesystems.
+For an isolated headless compositor:
 
-Without `process_vm_*`, `scripts/dev/agent-shm` runs WM regression under QEMU TCG on Debian 13 amd64: no root/KVM, guest network or host shares. Cold caches need Debian mirror access and pinned Rust/build dependencies.
+```sh
+just session start
+just session dump
+just session stop
+```
+
+`dump` prints the captured frame's path. These sessions need the [test sandbox prerequisites](../testing/journey.md#harness).
+
+See [checks](checks.md) for test choices, [journeys](../testing/journey.md) for desktop tests, and [the project overview](../architecture/architecture.md) for the code structure.
 
 ## CI verification
 
-The [workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm`, `agent-vm-*` pushes; each suite evaluates the locked flake.
-
-| Suite | Coverage |
-| --- | --- |
-| Desktop | WM library/shared-memory tests; one Files viewer journey; pinned Rust and Mesa lavapipe. |
-| Packages | Tooling, source rules, RustSec, configuration, archiver and greeter-module checks. |
-| Session | [NixOS session](../testing/journey-nixos-vm.md); KVM required, reduced coverage rejected. |
+The [Agent VM workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, packages and a NixOS session. Full session coverage requires KVM; physical graphics need separate [hardware testing](../testing/hardware-test.md).

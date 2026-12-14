@@ -1,41 +1,42 @@
-# Configure Stilra with Nix
+# Installation
 
-Nix with flakes supports installation on `x86_64-linux`; [system requirements](../../README.md#2-install-and-start).
+Stilra supports x86_64 Linux. You need Nix with `nix-command` and flakes enabled,
+a local graphics session, and Vulkan through a GPU or Mesa's lavapipe software renderer.
+The live desktop currently supports one connected display.
 
 ## Install
 
-| Source | Command |
-| --- | --- |
-| Default branch | `nix profile install github:HenrikDK2/Stilra#desktop` |
-| Local checkout | `nix profile install .#desktop` |
-| Development branch, may not build/run | `nix profile install github:HenrikDK2/Stilra/WIP#desktop` |
+```sh
+nix profile install github:HenrikDK2/Stilra#desktop
+```
 
-Flake input: `inputs.stilra.url = "github:HenrikDK2/Stilra";`, or `github:HenrikDK2/Stilra/WIP` for development.
+From a local checkout, use `nix profile install .#desktop` instead.
+Install Alacritty or Foot, or set your preferred terminal in the
+[configuration](../behavior/behavior-config.md).
 
-## Personal settings
+Start the desktop from a local TTY with `stilra-session`. On NixOS, enable the
+[NixOS module](nix-nixos.md) to make **Stilra** available in your display manager.
 
-Import `inputs.stilra.homeManagerModules.stilra` and enable `programs.stilra.enable`. [Home Manager setup](nix-setup.md): licensing, cursors, managed settings and global shortcuts.
+## Nix configuration
 
-## NixOS
+Add Stilra to your flake inputs:
 
-Import `inputs.stilra.nixosModules.stilra` and enable `programs.stilra.enable`. [NixOS integration](nix-nixos.md) installs the session, components and optional greetd greeter.
+```nix
+inputs.stilra.url = "github:HenrikDK2/Stilra";
+```
 
-## Packages
+- [NixOS](nix-nixos.md): session, system services and optional login screen.
+- [Home Manager](nix-setup.md): personal settings, components and cursor theme.
 
-Use `inputs.stilra.packages.x86_64-linux` or install individual flake attributes. [Package definitions](../../nix/packages.nix).
+The `desktop` package includes the desktop components. Individual packages and
+component switches are listed in [packages.nix](../../nix/packages.nix) and
+[options.nix](../../nix/options.nix).
 
-| Attribute | Provides |
-| --- | --- |
-| `desktop` | Complete desktop, including Seek |
-| `wm` | Compositor/session, wallpaper, portal and profiler |
-| `stilra-seek` | App/file launcher |
-| `panel`, `notifications` | Panel and notification daemon |
-| `files`, `image-viewer` | File manager and image viewer |
-| `stilra-task-manager` | Process/resource monitor |
-| `screenshot` | Screenshot editor |
-| `lock`, `osd`, `polkit` | Lock, indicators/power menu, authentication |
-| `greeter` | Graphical login screen |
+## Before using the session
 
-Modules expose `programs.stilra.components` toggles. Runtime switches such as `panel = off`, `wallpaper = off` and `notifications = off` belong to the [shared config](../behavior/behavior-config.md).
+The lock screen needs the `stilra-lock` PAM service. NixOS configures it; on other
+systems, [configure and test PAM](../behavior/behavior-session.md#session-lock) before locking.
+Screen sharing needs session D-Bus, PipeWire, WirePlumber and xdg-desktop-portal
+using Stilra's backend.
 
-The lock screen needs the `stilra-lock` PAM service. NixOS configures it; other installations must configure and test PAM with `pamtester` before using lock. Sharing needs session D-Bus, PipeWire, WirePlumber and xdg-desktop-portal using Stilra's backend. See [session behavior](../behavior/behavior-session.md) and [sharing](../behavior/behavior-capture.md#screen-sharing).
+[CLI guide](../cli.md) · [Desktop shortcuts](../behavior/behavior-input.md)

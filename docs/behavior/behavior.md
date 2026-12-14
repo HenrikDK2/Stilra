@@ -1,19 +1,22 @@
-# Desktop behavior specification
+# Desktop overview
 
-The desktop, in interaction order. These references define behavior; [recorded findings](../architecture/limitations.md) distinguish known implementation gaps from the contract.
+Stilra is a tiling Wayland desktop with ten workspaces, a panel and a small set of desktop apps. X11 applications run through XWayland.
 
-| Scene | Contracts |
+| Guide | Covers |
 | --- | --- |
-| **Start and configure** | [Session and security](behavior-session.md), [config sources and settings](behavior-config.md) |
-| **Open and arrange** | [Desktop model](behavior-intro.md), [input and shortcuts](behavior-input.md), [window lifecycle](behavior-windowing.md) |
-| **Use the shell** | [Panel](behavior-panel.md), [notifications and desktop apps](behavior-surfaces.md), [Files](behavior-files.md) |
-| **Launch and capture** | [Seek, screenshots, sharing and global shortcuts](behavior-capture.md) |
-| **Render and present** | [Rendering](behavior-rendering.md), [display and buffers](behavior-display.md), [backends](behavior-backends.md) |
+| [Desktop basics](behavior-intro.md) | Workspaces and window layout |
+| [Shortcuts](behavior-input.md) | Everyday keyboard and mouse controls |
+| [Windows](behavior-windowing.md) | Floating, fullscreen and focus |
+| [Configuration](behavior-config.md) | Settings and live reload |
+| [Panel](behavior-panel.md) | Dock, calendar and system controls |
+| [Files](behavior-files.md) | Browsing, file operations and archives |
+| [Desktop apps](behavior-surfaces.md) | Notifications, image viewer and Task Manager |
+| [Seek and capture](behavior-capture.md) | Search, screenshots and screen sharing |
+| [Sessions](behavior-session.md) | Startup, locking and authentication |
+| [Display](behavior-display.md) | Scaling, color and HDR |
+| [Appearance](behavior-rendering.md) | Motion, effects and wallpaper |
+| [Backends](behavior-backends.md) | Hardware and headless rendering |
 
 ## Diagnostics
 
-[Logs and issue reports](behavior-diagnostics.md).
-
-## Trace contract
-
-[Trace formats and event references](../architecture/trace-contract.md).
+See [troubleshooting and reports](behavior-diagnostics.md) or the [CLI guide](../cli.md).

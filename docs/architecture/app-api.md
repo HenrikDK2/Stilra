@@ -1,23 +1,16 @@
-# Shell client API
+# Desktop app API
 
-Apps own model/policy; [`stilra-app`](../../libs/facade/app/src/lib.rs) supplies the runtime and surface wiring.
+Desktop apps own their data and actions. [`stilra-app`](../../libs/facade/app/src/lib.rs) connects them to Wayland, configuration and system services.
 
-| Step | API |
+| Need | Start here |
 | --- | --- |
-| Create a surface | `App::window` / `App::layer` for one role; `Runtime::new(source)?` for shared protocol queues and multiple surfaces |
-| Load preferences | `app.config::<Settings, _>(path)?` creates defaults, validates and watches atomic replacements |
-| Connect services | Typed D-Bus `state`, `command`, `on_event` through the [shared bus](../../libs/facade/app/src/system_bus.rs) |
-| Paint each output | `LayerViews` / `layer_views!` own roles, scale and pacing; `ViewFrame::paint` preserves per-slot damage history |
-
-Shared view state/layout/paint belongs in `stilra-ui`; apps supply data, decode/input adapters and actions. [Design contract](design-language.md).
+| A window or desktop surface | `App::window` or `App::layer` |
+| Several surfaces | `Runtime` and `LayerViews` |
+| Saved settings | `app.config` |
+| System services | [Shared D-Bus helpers](../../libs/facade/app/src/system_bus.rs) |
 
 ## Shared widgets
 
-[`stilra-ui`](../../libs/toolkit/ui/src) provides themed controls:
+Use [`stilra-ui`](../../libs/toolkit/ui/src) for buttons, menus, lists, grids, text fields, dialogs and progress indicators. Keep reusable layout, painting and input handling there so improvements reach every app.
 
-| Purpose | Types |
-| --- | --- |
-| Actions | `Button`, `Toggle`, `Slider`, `Tab`, `Segmented` |
-| Navigation/choice | `Row`, `Menu`, `MenuItem`, `Breadcrumb`, `SectionList`, `ListView`, `GridView` |
-| Text/dialogs | `TextEdit`, `TextField` (`password(true)` for masking), `Modal`, `ConfirmDialog` |
-| Feedback | `Tooltip`, `Indicator`, `OperationProgress`, `drag_icon`, `drop_highlight` |
+An existing app in [`packages/`](../../packages/) is the best starting example. Follow the [design language](design-language.md) for appearance and interaction, and the [component boundaries](component-boundaries.md) when adding shared code.
