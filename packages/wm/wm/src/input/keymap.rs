@@ -9,23 +9,51 @@ impl State {
     }
 
     pub fn modifiers(&mut self, mods: [u32; 4]) {
+        if self.commit_modifiers(mods) {
+            self.send_modifiers();
+        }
+    }
+
+    /// Local state and interaction effects precede shortcut evaluation. Key
+    /// delivery publishes the result afterward; standalone updates publish now.
+    pub(super) fn commit_modifiers(&mut self, mods: [u32; 4]) -> bool {
         let mods = self
             .seat
             .effective_mods(mods, self.share.shortcuts.num_lock_led);
 
         if self.seat.mods == mods {
-            return;
+            return false;
         }
 
         let before = self.seat.mods[0];
         self.seat.mods = mods;
         self.update_dnd_modifiers();
         self.update_tile_preview_key();
-        self.send_modifiers();
         self.indicator_modifiers(mods[0]);
 
         if !self.session_lock.locked() {
             self.overview_modifiers(before, mods[0]);
+        }
+        true
+    }
+
+    pub(super) fn finish_key_modifiers(
+        &mut self,
+        before: [u32; 4],
+        lane: KeyLane,
+        delivery: KeyDispatch,
+    ) {
+        let changed = before != self.seat.mods;
+        let forwarded = lane == KeyLane::Forwarded && matches!(delivery, KeyDispatch::Focused);
+        if !changed && !forwarded {
+            return;
+        }
+        self.serial = self.serial.wrapping_add(1);
+        if !matches!(delivery, KeyDispatch::FocusHeld) {
+            self.seat.send_modifiers(self.serial, self.focused.as_ref());
+        }
+        if changed && !matches!(delivery, KeyDispatch::Grabbed) {
+            self.ime_grab_modifiers();
         }
     }
 

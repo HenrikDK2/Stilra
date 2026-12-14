@@ -153,6 +153,7 @@ impl State {
         crate::profile::surfaces::attachment(s);
 
         if !s.pending.is_preserved() {
+            s.dma.cancel_recovery();
             let buffer = std::mem::take(&mut s.pending).into_set();
             s.solid_pixel = None;
             s.has_committed_buffer = buffer.is_some();

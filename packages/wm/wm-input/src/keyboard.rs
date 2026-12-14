@@ -101,19 +101,23 @@ impl Keyboard {
     pub(crate) fn deliver<D: Detail>(
         &self,
         (id, focused): (u32, Option<&WlSurface>),
-        mods: [u32; 4],
+        (before, after): ([u32; 4], [u32; 4]),
         serial: u32,
         event: (u32, u32, KeyState),
         trace: &mut Trace<D>,
     ) {
         let (time, key, state) = event;
 
-        if !focused.is_some_and(|s| self.object.id().same_client_as(&s.id())) {
-            send_modifiers(&self.object, serial, mods);
+        let background = !focused.is_some_and(|s| self.object.id().same_client_as(&s.id()));
+        if background {
+            send_modifiers(&self.object, serial, before);
             trace.push(Event::Number("pass", id.into()));
         }
 
         self.object.key(serial, time, key, state);
+        if background && before != after {
+            send_modifiers(&self.object, serial, after);
+        }
     }
 
     pub(crate) fn serves(&self, surface: &WlSurface) -> bool {
@@ -142,7 +146,7 @@ pub fn release_window<D: Detail>(
                 *serial = serial.wrapping_add(1);
                 k.deliver(
                     (id, focused),
-                    mods,
+                    (mods, mods),
                     *serial,
                     (0, key as u32, KeyState::Released),
                     trace,

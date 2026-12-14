@@ -139,11 +139,7 @@ requests!(
                 let obj = init.init(id, ());
                 // Mesa allocates its EGL swapchain from the initial feedback.
                 s.render.copier.prepare(s.render.gpu.as_ref());
-                s.render
-                    .copier
-                    .available_feedback()
-                    .unwrap_or(&data.0)
-                    .send(obj.clone());
+                s.render.copier.initial_feedback(obj.clone(), &data.0);
                 s.render.copier.listeners.push(obj);
             }
             _ => {}

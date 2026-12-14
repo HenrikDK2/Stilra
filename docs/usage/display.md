@@ -22,9 +22,8 @@ output {
 HDR depends on the display, GPU and driver; unsupported setups fall back to SDR.
 Physical HDR and direct scanout still need [hardware testing](../development/testing.md).
 Use [HDR commands](cli.md#desktop-commands) to inspect or change modes.
-Replacement display resources are prepared while the current session stays active.
-If preparation fails, the HDR command reports the error and the active session
-continues with its existing input and display resources.
+An HDR change that fails during preparation reports the error and keeps the
+existing display session and input resources.
 
 ## Color management
 
@@ -57,6 +56,8 @@ Desktop sessions default to a GPU; headless sessions use Mesa lavapipe.
 
 After GPU failure, Stilra attempts lavapipe recovery. Nix packages include it;
 without it, rendering cannot continue.
+After a replacement renderer becomes available, recovery retries unchanged GPU
+buffers.
 
 ## Updates and app buffers
 

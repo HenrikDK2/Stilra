@@ -6,6 +6,7 @@ use crate::profile::storage::Change;
 impl State {
     pub fn cleanup(&mut self) {
         self.color_protocol.cleanup();
+        self.idle.cleanup();
         self.forget_dead_consents();
         self.clipboard_cleanup(false);
         self.refresh_virtual_input(crate::handlers::VirtualRefresh::Disconnected);

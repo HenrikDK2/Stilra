@@ -1,6 +1,6 @@
 //! A queued dma-buf commit that nothing observes is replaced by the next one.
 
-use super::super::commit::{Commit, CopyState};
+use super::super::commit::Commit;
 use super::*;
 
 impl Commit {
@@ -15,7 +15,7 @@ impl Commit {
             && self.callbacks.is_empty()
             && self.presentation.is_empty()
             && self.shm_lease.is_none()
-            && self.copy != CopyState::Ready
+            && !self.copy.ready()
             && !self.timing.set
             && !self.timing.wait
             && self.timing.at.is_none()

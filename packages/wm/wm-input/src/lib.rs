@@ -65,7 +65,7 @@ pub trait InputSink {
     fn hold_xkey(
         &mut self,
         serial: u32,
-        event: (u32, u32, bool),
+        event: route::KeyEvent,
         lane: keyboard::KeyLane,
         mods: [u32; 4],
     ) -> bool;

@@ -72,6 +72,8 @@ pub struct SeatKey {
     pub time: u32,
     pub key: u32,
     pub down: bool,
+    /// State before this key, for restoring context when replay is delayed.
+    pub before: [u32; 4],
     pub mods: [u32; 4],
     /// This event came from the input method's post-grab forwarding stream.
     pub forwarded: bool,

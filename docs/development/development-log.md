@@ -4,22 +4,18 @@ Record internal changes with purpose, affected area and verification. Keep recen
 
 ## 2026-12-14 — WM reliability
 
-Validated security-context listeners and removed poll registrations on rejection, terminal errors and close. Preserved explicit acquire fences through descriptor failures and planes without fence support. Geometry inset and buffer placement arithmetic saturates after combining offsets. Virtual wheel events include their continuous axis and bounded discrete metadata.
+Security-context listeners validate their socket role and retire failed registrations. Acquire fences survive descriptor failures and unsupported planes. Geometry combines offsets before saturation; virtual scrolling supplies continuous and bounded discrete metadata.
 
-Xwayland transfers unregister before closing descriptors, including expiry and reset; expired requests receive refusals. Native clipboard discovery uses the shared authorized owner and excludes X text from re-export.
+Xwayland transfers unregister on completion, failure, expiry and reset; expired requests receive refusals. Restored clipboard text uses the authorized native owner without X-text feedback. Private portal attachment precedes child launch, allowing failed attachment to retry without a degraded companion.
 
-Portal private attachment precedes child launch; attachment failures retry without leaving a disconnected companion running.
+HDR resources are prepared before changing the active session. Device/input owners and callback cookies survive replacement; blobs are owned during construction. Old framebuffer, dumb-buffer and cursor owners retire after a successful blocking modeset. Color restoration follows successful signaling writes, including metadata writes before a modeset.
 
-HDR replacement prepares resources before changing the active session. Registered device/input owners and callback cookie allocation survive replacement; blobs are owned during construction. Old framebuffer, dumb-buffer and cursor owners retire after a successful blocking modeset. Color restoration follows successful signaling writes, including metadata writes before a modeset.
+Foreign parents track all imports and children through reparenting, role reuse and teardown. DND offers own terminal completion after the input grab ends; unexpected destination loss cancels unfinished modern drops once while preserving legacy rules.
 
-Foreign parent references track every import and multiple children. Reparenting and role reuse detach old ownership; dead exports notify surviving imports once and clear only their current relationships.
+Shared input holds retain independent hardware, routed and virtual sources. IME forwarding and focused pass copies share delivery evidence. Focus changes clear logical keys; abandoned X queues close matched releases, and overflow drains delivery without erasing source holds. Reset cancels drags, restores overrides and clears decoder gestures; unplug retires sources before ID reuse. Button scrolling closes its press. Key-caused modifier publication follows delivery, with historical masks retained for queued keys and standalone updates kept immediate.
 
-DND offers own terminal completion after the input grab ends. Disconnect cancels unfinished modern drops once; explicit legacy completion and acceptance rules remain compatible.
+Idle notifications start their minimum timeout at creation. Deadline addition saturates; lifecycle cleanup retires dead observers. Centralized transitions honor [inhibitor creation timing](../usage/session.md#idle-and-power) and preserve notification alternation.
 
-Input holds track hardware, routed devices and authorized virtual sources. IME forwarding and focused pass copies share delivery evidence. Focus changes clear logical keys; abandoned X queues close delivered releases, and overflow drains delivery without clearing source ownership. Reset cancels drags, restores overrides and clears decoder gestures; device removal retires its source before ID reuse. Button scrolling sends its matching release.
+Copier selection and advertised capabilities refresh together; old-copy errors identify their device. Renderer changes retry eligible current GPU buffers while preserving newer queued content and atomic subsurface updates.
 
-Regressions cover these boundaries and [capture privacy](../usage/capture.md#screen-sharing). Native CI passes published WM/component suites, including listener and SHM checks restricted locally. Baselines are unchanged. Logs record Vulkan skips; physical scanout remains unverified.
-
-## 2026-12-14 — WM stress optimization
-
-Earlier rendering, capture, SHM and profiler lifetime work remains in Git history. Local CPU and shader comparisons passed; production Vulkan and hardware measurements remain pending. See [profiling](profiling.md) for benchmark methods and capability limits.
+Regressions cover these owners and [capture privacy](../usage/capture.md#screen-sharing). Native CI passes published WM/component suites, including operations restricted locally. Baselines are unchanged; logs record Vulkan skips and physical scanout remains unverified. Earlier optimization evidence remains in [profiling](profiling.md) and Git.

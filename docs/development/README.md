@@ -40,7 +40,7 @@ The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks too
 
 The [Portal settings workflow](../../.github/workflows/portal-settings.yml) verifies GTK font responses and the private D-Bus journey. Application rendering needs visual inspection.
 
-The [WM reliability workflow](../../.github/workflows/wm-reliability.yml) runs scoped Clippy including KMS, compositor/component tests and input/geometry/listener regressions on native Linux with Mesa Vulkan, including operations restricted in agent sandboxes. Logs preserve device capabilities and skips; hardware scanout remains separate.
+The [WM reliability workflow](../../.github/workflows/wm-reliability.yml) runs Clippy and compositor, input, KMS, Vulkan, geometry and listener tests on native Linux with Mesa. It covers operations restricted in agent sandboxes. Logs retain device capabilities and skips; physical scanout remains separate.
 
 The [Agent VM workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, packages, Vulkan accounting and a NixOS session. A four-core VM verifies branch stress, [hidden-window lifecycle](hidden-workspaces.md) and memory evidence. Guests use seeded sources, realized shell closures and serial Cargo builds. CI requires KVM; physical graphics require [hardware testing](testing.md#hardware).
 

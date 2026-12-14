@@ -4,6 +4,7 @@ use super::*;
 mod drag;
 mod fixture;
 mod ime;
+mod ordering;
 mod ownership;
 mod pass;
 mod protocol;

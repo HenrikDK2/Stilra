@@ -24,12 +24,22 @@ pub(super) use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1 as VirtualPointer,
 };
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Wire {
+    Enter,
+    Leave,
+    Key(u32, bool),
+    Modifiers([u32; 4]),
+}
+
 #[derive(Default)]
 pub(super) struct Probe {
     pub globals: BTreeMap<String, u32>,
     pub keys: Vec<(u32, bool)>,
     pub buttons: Vec<(u32, bool)>,
     pub grabbed: Vec<(u32, bool)>,
+    pub events: Vec<Wire>,
+    pub grab_events: Vec<Wire>,
     pub forward: Option<VirtualKeyboard>,
     pub pointer_serial: u32,
     pub drag_enters: usize,
@@ -88,10 +98,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Probe {
                 assert!(state.focus.replace(surface).is_none());
                 assert!(keys.is_empty(), "fixture uses the empty-enter policy");
                 state.pressed.clear();
+                state.events.push(Wire::Enter);
             }
             wl_keyboard::Event::Leave { surface, .. } => {
                 assert_eq!(state.focus.take(), Some(surface));
                 state.pressed.clear();
+                state.events.push(Wire::Leave);
             }
             wl_keyboard::Event::Key {
                 key,
@@ -112,7 +124,20 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Probe {
                     "unpaired key edge: {key}, down={down}"
                 );
                 state.keys.push((key, down));
+                state.events.push(Wire::Key(key, down));
             }
+            wl_keyboard::Event::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => state.events.push(Wire::Modifiers([
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+            ])),
             _ => {}
         }
     }
@@ -154,6 +179,21 @@ impl Dispatch<Grab, ()> for Probe {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if let grab::Event::Modifiers {
+            mods_depressed,
+            mods_latched,
+            mods_locked,
+            group,
+            ..
+        } = event
+        {
+            state.grab_events.push(Wire::Modifiers([
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+            ]));
+        }
         if let grab::Event::Key {
             time,
             key,
@@ -163,6 +203,7 @@ impl Dispatch<Grab, ()> for Probe {
         {
             let down = value == wl_keyboard::KeyState::Pressed;
             state.grabbed.push((key, down));
+            state.grab_events.push(Wire::Key(key, down));
             if let Some(keyboard) = &state.forward {
                 keyboard.key(time, key, u32::from(down));
             }

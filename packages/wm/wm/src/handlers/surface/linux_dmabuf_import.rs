@@ -96,7 +96,7 @@ impl Image {
         );
         let _readback = copied.and_then(|_| self.profile_readback(surface.id));
         let fallback = self.map.is_none() && copied.is_none();
-        let recovered = std::mem::replace(&mut surface.dma.placeholder, fallback);
+        let recovered = surface.dma.fallback.replace(fallback);
 
         if fallback && !recovered {
             self.warn_copy(surface.id, "no readable mapping or completed host copy");
@@ -270,7 +270,7 @@ impl State {
             crate::gpu::dmabuf::stop_sampling(&mut self.render.gpu, surface.id);
             self.hold_dma(index, buffer, new_image);
         } else if sampled {
-            surface.dma.placeholder = false;
+            surface.dma.replace_placeholder(false);
 
             if *surface.current_color() != stilra_color::ColorDescription::default() {
                 self.trace
@@ -288,7 +288,7 @@ impl State {
 
         let surface = &self.surfaces[index];
 
-        if surface.dma.placeholder {
+        if surface.dma.placeholder() {
             self.trace
                 .push(Event::Number("dmabuf-copy-failed", surface.id.into()));
         }
@@ -309,7 +309,7 @@ impl State {
     fn hold_dma(&mut self, index: usize, buffer: &WlBuffer, new_image: bool) {
         let output = self.bounds();
         let surface = &mut self.surfaces[index];
-        let recovered = std::mem::take(&mut surface.dma.placeholder);
+        let recovered = surface.dma.replace_placeholder(false);
 
         if new_image || recovered {
             surface.damage.clear();

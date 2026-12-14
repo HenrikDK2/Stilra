@@ -49,6 +49,7 @@ impl State {
         event: (u32, u32, bool),
         owner: Source,
         profile: (wm_core::trace::InputId, Option<u64>),
+        num_lock: Option<bool>,
     ) {
         let (time, key, down) = event;
         let lane = match &owner {
@@ -64,15 +65,29 @@ impl State {
         else {
             return;
         };
+        let before = self.seat.mods;
+        if let Some(enabled) = num_lock {
+            self.share.shortcuts.num_lock_led = Some(enabled);
+        }
         self.note_input();
         if std::mem::replace(&mut self.seat.pressed[key as usize], change.pressed) != change.pressed
         {
             self.update_modifiers(key);
             self.indicator_modifiers(self.seat.mods[0]);
         }
-        if change.edge {
-            self.dispatch_key((time, key, down), change.lane, profile);
-        }
+        // A backend LED result can change even when another source already
+        // owns the key. It joins this transaction without fabricating an edge.
+        self.commit_modifiers(self.seat.mods);
+        let delivery = if change.edge {
+            self.dispatch_key(
+                KeyEvent::new((time, key, down), before),
+                change.lane,
+                profile,
+            )
+        } else {
+            KeyDispatch::Other
+        };
+        self.finish_key_modifiers(before, change.lane, delivery);
     }
 
     pub(crate) fn source_button(
@@ -104,7 +119,7 @@ impl State {
         let seen = self.idle.input_seen;
         for (key, source) in keys {
             let id = self.trace.next_input_id();
-            self.source_key((time, key, false), source, (id, None));
+            self.source_key((time, key, false), source, (id, None), None);
         }
         for (button, source) in buttons {
             self.source_button((time, button, ButtonState::Released), source, None);

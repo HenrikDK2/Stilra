@@ -137,6 +137,7 @@ fn key(serial: u32, time: u32, key: u32, down: bool) -> super::SeatKey {
         time,
         key,
         down,
+        before: [0; 4],
         mods: [0; 4],
         forwarded: false,
     }

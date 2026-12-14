@@ -6,6 +6,7 @@ use crate::{
     xwayland::FocusDelivery,
 };
 
+use super::{KeyDispatch, KeyEvent};
 use wayland_server::protocol::wl_surface::WlSurface;
 use wm_core::config::Combo;
 use wm_input::keyboard::KeyLane;
@@ -38,18 +39,19 @@ impl InputSurface for Surface {
 struct XFocus<'a>(&'a mut FocusDelivery);
 
 impl InputSink for XFocus<'_> {
-    fn hold_xkey(
-        &mut self,
-        serial: u32,
-        (time, key, down): (u32, u32, bool),
-        lane: KeyLane,
-        mods: [u32; 4],
-    ) -> bool {
+    fn hold_xkey(&mut self, serial: u32, event: KeyEvent, lane: KeyLane, mods: [u32; 4]) -> bool {
+        let KeyEvent {
+            time,
+            key,
+            down,
+            before,
+        } = event;
         self.0.hold(wm_xwayland::SeatKey {
             serial,
             time,
             key,
             down,
+            before,
             mods,
             forwarded: lane == KeyLane::Forwarded,
         })
@@ -76,8 +78,12 @@ impl State {
     /// waiting on the same focus ticket. The existing tracker rejects orphan ups.
     pub(crate) fn discard_xkeys(&mut self) {
         let keys = std::mem::take(&mut self.x.focus.keys);
+        let pending = !keys.is_empty() || self.x.focus.overflowed();
         for event in keys.into_iter().filter(|event| !event.down) {
             self.replay_xkey(event);
+        }
+        if pending {
+            self.seat.send_modifiers(self.serial, self.focused.as_ref());
         }
     }
 
@@ -103,6 +109,7 @@ impl State {
                     time: 0,
                     key,
                     down: false,
+                    before: self.seat.mods,
                     mods: self.seat.mods,
                     forwarded,
                 });
@@ -129,18 +136,25 @@ impl State {
 
     pub(super) fn deliver_key(
         &mut self,
-        event: (u32, u32, bool),
+        event: KeyEvent,
         lane: KeyLane,
         id: wm_core::trace::InputId,
         dispatch: Option<&stilra_trace::profile::Span>,
-    ) {
+    ) -> KeyDispatch {
         let ctx: InputContext<'_, _, Surface, _> = seat_context!(self);
         let mut sink = XFocus(&mut self.x.focus);
-        let delivered = wm_input::route::deliver_key(ctx, &mut sink, event, lane, id, dispatch);
-        let (_, key, down) = event;
-        self.record_key_grab(key, down && delivered, self.serial);
+        let delivery = wm_input::route::deliver_key(ctx, &mut sink, event, lane, id, dispatch);
+        let KeyEvent { key, down, .. } = event;
+        self.record_key_grab(key, down && delivery.delivered, self.serial);
         if !down {
             self.dnd_key(key, false);
+        }
+        if delivery.held {
+            KeyDispatch::FocusHeld
+        } else if delivery.delivered {
+            KeyDispatch::Focused
+        } else {
+            KeyDispatch::Other
         }
     }
 
@@ -152,7 +166,7 @@ impl State {
         };
         let delivered = wm_input::route::replay_key(
             seat_context!(self),
-            (event.time, event.key, event.down),
+            KeyEvent::new((event.time, event.key, event.down), event.before),
             lane,
             (event.serial, event.mods),
         );

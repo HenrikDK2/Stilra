@@ -78,7 +78,13 @@ impl State {
     }
 
     /// Sends a key to the grab. Returns whether it consumed the event.
-    pub(crate) fn ime_grab_key(&mut self, time: u32, key: u32, down: bool) -> bool {
+    pub(crate) fn ime_grab_key(
+        &mut self,
+        time: u32,
+        key: u32,
+        down: bool,
+        before: [u32; 4],
+    ) -> bool {
         let slot = (key as usize / 64, 1u64 << (key % 64));
         let live = self.ime_grab_live();
         let grab = &mut self.ime.grab;
@@ -110,8 +116,9 @@ impl State {
         self.serial = self.serial.wrapping_add(1);
 
         if down {
-            // Modifier changes are withheld while the grab is not live: catch up first.
-            self.ime_grab_modifiers_now();
+            // Catch up after inactivity, without exposing this key's result yet.
+            let [depressed, latched, locked, group] = before;
+            object.modifiers(self.serial, depressed, latched, locked, group);
         }
 
         let state = if down {
@@ -120,6 +127,10 @@ impl State {
             KeyState::Released
         };
         object.key(self.serial, time, key, state);
+        if before != self.seat.mods {
+            let [depressed, latched, locked, group] = self.seat.mods;
+            object.modifiers(self.serial, depressed, latched, locked, group);
+        }
 
         true
     }
