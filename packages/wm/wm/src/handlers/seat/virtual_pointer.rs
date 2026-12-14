@@ -82,16 +82,21 @@ requests!(
                 }
             }
             AxisDiscrete {
+                time,
                 axis: WEnum::Value(axis),
+                value,
                 discrete,
-                ..
             } => {
                 for p in s.pointer_targets() {
-                    if p.version() >= 8 {
-                        p.axis_value120(axis, discrete * 120)
-                    } else if p.version() >= 5 {
-                        p.axis_discrete(axis, discrete)
+                    // Continuous motion remains valid when there are no wheel steps.
+                    if discrete != 0 {
+                        if p.version() >= 8 {
+                            p.axis_value120(axis, discrete.saturating_mul(120));
+                        } else if p.version() >= 5 {
+                            p.axis_discrete(axis, discrete);
+                        }
                     }
+                    p.axis(time, axis, value);
                 }
             }
             Frame => {

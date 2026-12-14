@@ -132,17 +132,32 @@ impl Portal {
 
     /// Revoke or Forget: delete the entry, then its PermissionStore tokens.
     fn revoke(&mut self, id: &str) -> io::Result<()> {
-        if let Some(grant) = self.grants.remove(id) {
+        let grant = self.grants.remove(id);
+        let pending = self.screencast.revoke_grant(id);
+
+        for (ticket, _) in &pending {
+            self.streams.stop(*ticket);
+        }
+
+        if let Some(wm) = &mut self.wm {
+            wm.grant_removed(id);
+        }
+
+        for (_, call) in pending {
+            self.bus.send(crate::screencast::response(
+                &call,
+                crate::screencast::RESPONSE_CANCELLED,
+                vec![],
+            ))?;
+        }
+
+        if let Some(grant) = grant {
             let revoked = Revoked {
                 id: id.into(),
                 app_key: grant.app_key,
             };
 
             revoke::start(&mut self.bus, revoked)?;
-        }
-
-        if let Some(wm) = &mut self.wm {
-            wm.grant_removed(id);
         }
 
         Ok(())

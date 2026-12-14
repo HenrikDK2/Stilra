@@ -11,6 +11,10 @@
 #[path = "pace_copy.rs"]
 mod copy;
 
+#[cfg(test)]
+#[path = "pace_tests.rs"]
+mod tests;
+
 use super::{
     StopReason,
     cursor::{self, Placed},
@@ -285,9 +289,7 @@ impl State {
             let effective = stream.effective(private);
 
             if effective != stream.shown {
-                if stream.window.is_some()
-                    && let Some(copy) = &mut stream.copying
-                {
+                if let Some(copy) = &mut stream.copying {
                     copy.masked = true;
                 }
 

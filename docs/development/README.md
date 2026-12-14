@@ -38,8 +38,10 @@ just session stop
 
 The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks tooling, agent context, documentation, profiling contracts, stress fixtures, branch isolation and startup diagnostics on pull requests.
 
-The [Portal settings workflow](../../.github/workflows/portal-settings.yml) runs the GTK font-settings dispatch regression and private D-Bus journey for related changes. It verifies portal responses; actual application rendering still needs visual inspection.
+The [Portal settings workflow](../../.github/workflows/portal-settings.yml) verifies GTK font responses and the private D-Bus journey. Application rendering needs visual inspection.
 
-The [Agent VM workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, packages, memory profiling, Vulkan allocation accounting and a NixOS session. A four-core VM verifies branch stress captures, [hidden-window lifecycle](hidden-workspaces.md) and archived memory evidence, preserving two cores for the desktop. Guests use seeded sources, realized shell closures and serial Cargo builds. CI requires KVM; physical graphics require separate [hardware testing](testing.md#hardware).
+The [WM reliability workflow](../../.github/workflows/wm-reliability.yml) runs compositor/component library tests and geometry/listener regressions on native Linux, including operations restricted in agent sandboxes. It preserves test logs; hardware scanout remains separate.
+
+The [Agent VM workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, packages, Vulkan accounting and a NixOS session. A four-core VM verifies branch stress, [hidden-window lifecycle](hidden-workspaces.md) and memory evidence. Guests use seeded sources, realized shell closures and serial Cargo builds. CI requires KVM; physical graphics require [hardware testing](testing.md#hardware).
 
 Subprocess test scripts are tracked executables. Avoid generating them during parallel tests: another child can temporarily inherit a writer and cause `ETXTBSY`.

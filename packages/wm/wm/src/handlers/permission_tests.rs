@@ -17,6 +17,7 @@ struct Probe {
     unavailable: usize,
     activations: usize,
     keys: usize,
+    pointer_events: Vec<virtual_pointer::Recorded>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
@@ -222,3 +223,4 @@ mod virtual_input {
 }
 mod clipboard;
 mod input_method;
+mod virtual_pointer;

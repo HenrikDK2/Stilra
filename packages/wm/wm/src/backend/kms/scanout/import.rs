@@ -13,6 +13,10 @@ use std::{
 use stilra_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
+#[cfg(test)]
+#[path = "import_tests.rs"]
+mod tests;
+
 /// Imports kept beyond this are freed oldest first once off screen. A client swapchain
 /// has two to four buffers per surface.
 const MAX_IMPORTS: usize = 16;
@@ -96,24 +100,36 @@ impl Imports {
     }
 }
 
-/// The sync file the kernel must wait on before scanning `image` out, or `None` when the
-/// client's rendering already finished.
+/// The plane's sync file. Explicit work must finish or retain a fence the plane can
+/// wait on; implicit export remains best-effort.
 pub(super) fn acquire_fence(
-    image: &Image,
+    dmabuf: BorrowedFd<'_>,
     acquire: ShownAcquire<BorrowedFd<'_>>,
-) -> Option<OwnedFd> {
+    accepts_fence: bool,
+) -> io::Result<Option<OwnedFd>> {
     match acquire {
         ShownAcquire::Implicit => {}
-        ShownAcquire::Signaled => return None,
-        ShownAcquire::Fence(fence) => return fence.try_clone_to_owned().ok(),
+        ShownAcquire::Signaled => return Ok(None),
+        ShownAcquire::Fence(fence) if !accepts_fence => {
+            if sync_file_ready(fence)? {
+                return Ok(None);
+            }
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "plane cannot wait on an explicit acquire fence",
+            ));
+        }
+        ShownAcquire::Fence(fence) => return fence.try_clone_to_owned().map(Some),
     }
 
-    let fence = export_sync_file(image.fd.as_fd(), Access::Read).ok()?;
+    let Ok(fence) = export_sync_file(dmabuf, Access::Read) else {
+        return Ok(None);
+    };
 
-    match sync_file_ready(fence.as_fd()) {
+    Ok(match sync_file_ready(fence.as_fd()) {
         Ok(true) => None,
         _ => Some(fence),
-    }
+    })
 }
 
 /// The framebuffer import view of a client dma-buf.

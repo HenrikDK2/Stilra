@@ -1,6 +1,12 @@
 # Development log
 
-Record internal changes here when no behavior, API or configuration guide needs revision. Name the purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
+Record internal changes with purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
+
+## 2026-12-14 — WM reliability
+
+Validated security-context listeners and removed poll registrations on rejection, terminal errors and close. Preserved explicit acquire fences through descriptor failures and planes without fence support. Geometry inset and buffer placement arithmetic saturates after combining offsets. Virtual wheel events include their continuous axis and bounded discrete metadata.
+
+Regressions cover these boundaries and [capture consent/revocation transitions](../usage/capture.md#screen-sharing). Focused tests pass locally; listener binding needs native CI. Rebased main has eleven sandbox failures; baselines are unchanged. Physical scanout remains unverified.
 
 ## 2026-12-14 — WM stress optimization
 
@@ -21,15 +27,3 @@ Default to normal priority; record rejected SIGXCPU demotions. Kernel execution 
 ## 2026-12-14 — RAM profiling verification
 
 Added [phase memory evidence](memory-profiling.md), preserving report fields. Tests cover identity, timing, missing data and owners. CI exercises replies, Vulkan accounting and stress archives; guests use realized closures, KVM and serial compilation.
-
-## 2026-12-14 — WM resource use
-
-Optimized SHM hashing, covered damage, Gaussian setup and snapshot allocation, preserving fingerprints, pixels and ordering. Tests reproduce 11 baseline sandbox failures. Hardware gains remain unverified.
-
-## 2026-12-14 — AI instruction location
-
-Centralized policies and launcher guidance; updated context routes, links, formatter output and policy tests. CI records verification.
-
-## 2026-12-14 — Documentation structure
-
-Grouped guides by reader task; enforced the 350-word limit. Checks cover routing, links and reference consumers.

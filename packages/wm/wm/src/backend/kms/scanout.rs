@@ -25,7 +25,7 @@ use crate::{
 use caps::KmsPlane;
 pub(crate) use device::{CardDevice, Device, FakeDevice, FbSource};
 use request::{Assignment, Shown};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 
@@ -346,7 +346,8 @@ impl State {
             destination.h,
         );
 
-        let fence = import::acquire_fence(image, surface.shown_acquire());
+        let fence = import::acquire_fence(image.fd.as_fd(), surface.shown_acquire(), plane.fence)
+            .map_err(|_| Refused(plane.slot, format))?;
 
         let fence_fd = fence.as_ref().map(AsRawFd::as_raw_fd);
         scanout.fences.extend(fence);

@@ -1,0 +1,63 @@
+name: WM reliability
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/wm-reliability.yml'
+      - '.cargo/config.toml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'nix/rust-toolchain.toml'
+      - 'packages/wm/**'
+      - 'libs/platform/scale/**'
+      - 'libs/platform/sys/**'
+      - 'libs/protocol/**'
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+      RUST_TEST_THREADS: '2'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned compiler
+        shell: bash
+        run: |
+          version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal
+          rustup default "$version"
+      - name: Verify native geometry and socket boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            cargo test --locked -p stilra-scale
+            cargo test --locked -p stilra-sys --lib socket::tests:: -- --nocapture
+          } 2>&1 | tee "$RUNNER_TEMP/wm-boundaries.log"
+      - name: Verify compositor and component state transitions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --no-fail-fast --lib \
+            -p wm -p wm-portal -p wm-core -p wm-input -p wm-output \
+            -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session \
+            -- --nocapture 2>&1 | tee "$RUNNER_TEMP/wm-reliability.log"
+      - name: Preserve native verification logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wm-reliability-evidence
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/wm-boundaries.log
+            ${{ runner.temp }}/wm-reliability.log

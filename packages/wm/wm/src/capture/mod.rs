@@ -50,7 +50,7 @@ pub(crate) const TOKEN: u64 = 12;
 pub(crate) const IDLE_PAGES: u64 = 19;
 
 /// What a capture source shows.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Source {
     /// One output, identified by its wl_output data.
     Output(u32),

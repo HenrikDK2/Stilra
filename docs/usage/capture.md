@@ -21,6 +21,14 @@ The panel's **LIVE** indicator opens active shares. **Mod+Shift+P** toggles priv
 mode; **Mod+Shift+X** stops every capture. Sharing controls also stop individual
 shares and revoke remembered permissions.
 
+Pausing or enabling private mode discards unfinished visible frames before the
+paused or private view is delivered. Locking replaces captured content with black.
+Revoking a saved permission also cancels a share still starting from that permission.
+
+For direct capture requests, an **Allow once** answer covers the exact source
+shown in that request. Windows or displays with matching labels need separate
+answers; listing windows is a separate permission.
+
 ## Capture settings
 
 The `screenshare` block in [configuration](configuration.md#defaults) controls

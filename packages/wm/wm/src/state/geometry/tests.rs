@@ -1,0 +1,46 @@
+use super::*;
+use std::{os::unix::net::UnixStream, sync::Arc};
+use wayland_server::protocol::wl_surface::WlSurface;
+
+#[test]
+fn buffer_placement_clamps_only_after_geometry_offsets_are_combined() {
+    let (harness, _ordinary) = crate::testing::PassHarness::new(false);
+    let (display, mut state) = harness.into_parts();
+    let mut handle = display.handle();
+    let (server, _peer) = UnixStream::pair().unwrap();
+    let client = handle
+        .insert_client(server, Arc::new(crate::spawn::PortalPeer))
+        .unwrap();
+    let surface = client
+        .create_resource::<WlSurface, _, crate::State>(&handle, 6, ())
+        .unwrap();
+    state.new_surface(surface);
+    let surface = &mut state.surfaces[0];
+    surface.image_w = 100;
+    surface.image_h = 60;
+    surface.geometry = Some(Rect::new(10, 12, 80, 40));
+
+    assert_eq!(
+        surface.buffer_rect_in(Rect::new(200, 100, 80, 40)),
+        Rect::new(190, 88, 100, 60),
+    );
+    assert_eq!(
+        surface.buffer_rect_in(Rect::new(i32::MIN, i32::MIN, 80, 40)),
+        Rect::new(i32::MIN, i32::MIN, 100, 60),
+    );
+
+    surface.border = true;
+    surface.anchor_buffer = (true, true);
+    assert_eq!(
+        surface.buffer_rect_in(Rect::new(200, 100, 120, 80)),
+        Rect::new(230, 128, 100, 60),
+    );
+    assert_eq!(
+        surface.buffer_rect_in(Rect::new(i32::MAX - 10, i32::MAX - 10, 40, 30)),
+        Rect::new(i32::MAX - 60, i32::MAX - 32, 100, 60),
+    );
+    assert_eq!(
+        surface.buffer_rect_in(Rect::new(i32::MIN + 10, i32::MIN + 10, 40, 30)),
+        Rect::new(i32::MIN, i32::MIN, 100, 60),
+    );
+}

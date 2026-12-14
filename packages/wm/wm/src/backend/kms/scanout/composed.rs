@@ -15,6 +15,10 @@ use crate::{
 use std::os::fd::{AsRawFd, BorrowedFd};
 use stilra_sys_vulkan::vk::{self, Canvas};
 
+#[cfg(test)]
+#[path = "composed_tests.rs"]
+mod tests;
+
 pub(crate) struct Composed {
     /// Primary plane formats, from `IN_FORMATS`.
     primary: Vec<Format>,
@@ -22,7 +26,7 @@ pub(crate) struct Composed {
     targets: Option<GpuTargets>,
     /// The image this frame renders into, while its request is built.
     frame: Option<usize>,
-    /// Targets failed (no common modifier, import or TEST_ONLY refused): dumb buffers.
+    /// Targets failed on this renderer (format, import or TEST_ONLY): dumb buffers.
     off: bool,
     hdr: bool,
     /// Framebuffers of dropped targets, freed after the next flip.
@@ -66,7 +70,7 @@ impl Composed {
     }
 
     /// TEST_ONLY refused `format` on `slot`: when that is the GPU target, composed
-    /// frames go back to dumb buffers for good.
+    /// frames go back to dumb buffers for this renderer.
     pub(super) fn refused(&mut self, slot: Slot, format: Format, trace: &mut Trace) {
         let Some(targets) = &self.targets else {
             return;
@@ -230,11 +234,12 @@ impl State {
         }
     }
 
-    /// The renderer is gone (device lost): composed frames use the dumb buffers until
-    /// the next renderer makes new targets.
+    /// The renderer is gone or replaced: retire its targets and allow the next renderer
+    /// to negotiate them again, even if the previous renderer could not use them.
     pub(crate) fn drop_gpu_targets(&mut self) {
         if let Some(scanout) = &mut self.scanout {
             scanout.gpu.drop_targets();
+            scanout.gpu.off = false;
         }
     }
 
