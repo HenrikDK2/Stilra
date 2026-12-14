@@ -4,7 +4,7 @@ Record internal changes here when no behavior, API or configuration guide needs 
 
 ## 2026-12-14 — AI instruction location
 
-Moved shared and role policies and launcher guidance into one discoverable directory. Root native entrypoints remain; context routes, links and policy tests follow the new location. CI records verification.
+Moved shared and role policies and launcher guidance into one discoverable directory. Root native entrypoints remain; context routes, links and policy tests follow the new location. Applied the pinned formatter's CI corrections; CI records verification.
 
 ## 2026-12-14 — Agent and documentation refinement
 

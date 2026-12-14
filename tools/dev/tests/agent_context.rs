@@ -46,10 +46,7 @@ fn fixture() -> Repo {
 
     repo.write("AGENTS.md", "[Shared rules](docs/agents/SHARED.md)\n");
     repo.write("docs/agents/LEAD.md", "LEAD_POLICY_UNIQUE\n");
-    repo.write(
-        "docs/agents/WORKER.md",
-        "WORKER_POLICY_UNIQUE\n",
-    );
+    repo.write("docs/agents/WORKER.md", "WORKER_POLICY_UNIQUE\n");
     repo.write("docs/agents/README.md", "OWNER_GUIDE_UNIQUE\n");
     repo.write("CLAUDE.md", "@AGENTS.md\n");
     repo.write(
@@ -86,11 +83,7 @@ fn worker_context_excludes_lead_and_owner_bodies_even_when_selected_as_paths() {
     let repo = fixture();
     let run = context(
         &repo,
-        &[
-            "worker",
-            "docs/agents/LEAD.md",
-            "docs/agents/README.md",
-        ],
+        &["worker", "docs/agents/LEAD.md", "docs/agents/README.md"],
     );
     assert_eq!(run.code, 0, "{}", run.stderr);
     assert!(run.stdout.starts_with("# Agent context: WORKER\n"));
@@ -99,7 +92,9 @@ fn worker_context_excludes_lead_and_owner_bodies_even_when_selected_as_paths() {
     assert!(!run.stdout.contains("OWNER_GUIDE_UNIQUE"));
     assert_eq!(run.stdout.matches("## Source: AGENTS.md\n").count(), 1);
     assert_eq!(
-        run.stdout.matches("## Source: docs/agents/SHARED.md\n").count(),
+        run.stdout
+            .matches("## Source: docs/agents/SHARED.md\n")
+            .count(),
         1
     );
 }
