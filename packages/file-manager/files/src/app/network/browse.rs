@@ -29,7 +29,7 @@ impl App {
         dialog.resize(self.layout.full);
 
         if let Some(address) = address.filter(|address| !address.contains('@')) {
-            dialog.address.replace(address);
+            dialog.set_address(address);
         }
 
         self.network.dialog = Some(dialog);
@@ -87,8 +87,7 @@ impl App {
         }
 
         dialog.location = location.clone();
-        dialog.address.replace(display_address(&location));
-        dialog.address.end();
+        dialog.set_address(display_address(&location));
         dialog.phase = Phase::Connecting;
         dialog.error = None;
         dialog.entries.clear();
@@ -199,7 +198,7 @@ impl App {
                 Ok(location) => self.visit_network(location, false),
                 Err(error) => {
                     if dialog.address.value().contains('@') {
-                        dialog.address.replace("");
+                        dialog.set_address("");
                     }
                     self.network_failed(self.network.token, error.to_string());
                 }

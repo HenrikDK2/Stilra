@@ -181,6 +181,11 @@ impl Dialog {
         Focus::ALL[self.focus.stop()]
     }
 
+    fn set_address(&mut self, value: &str) {
+        self.address = TextEdit::new(value.to_owned(), 0);
+        self.address.end();
+    }
+
     fn chosen(&self) -> Option<Location> {
         let current = display_address(&self.location);
 

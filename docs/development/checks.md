@@ -23,6 +23,10 @@ Focus with `just test-crates -p PACKAGE -- TEST_NAME`. [Testing](testing.md) cov
 The Agent VM desktop job runs Files network-address, discovery, mount/authentication
 and GVfs device tests. These isolated fixtures check protocol and UI state;
 discovering and opening a real SMB server still needs session verification.
+The Network dialog journey checks rendering and cancellation with an unavailable
+session bus and preserves screenshots; it does not contact an SMB server.
+Branches beginning with `agent-vm-files-` also run scoped lint and preserve its
+log and formatting patch; a formatting change fails that check.
 
 ## Documentation and agent checks
 

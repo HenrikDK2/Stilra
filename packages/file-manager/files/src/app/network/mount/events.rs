@@ -24,7 +24,7 @@ impl MountService {
             return Ok(None);
         }
         let (serial, sender) = match active.phase {
-            Phase::Activate(serial) | Phase::Owner(serial) => (serial, BUS),
+            Phase::FindOwner(serial) | Phase::Activate(serial) | Phase::Owner(serial) => (serial, BUS),
             Phase::Mount(serial) | Phase::Resolve(serial) => {
                 (serial, active.owner.as_deref().unwrap_or(""))
             }
@@ -34,7 +34,8 @@ impl MountService {
             return Ok(None);
         }
         match active.phase {
-            Phase::Activate(_) => self.activated(bus, message),
+            Phase::FindOwner(_) => self.find_owner(bus, message),
+            Phase::Activate(_) => self.activated(bus),
             Phase::Owner(_) => self.owner(bus, message),
             Phase::Mount(_) => {
                 if let Some(authentication) = active.authentication.take() {
@@ -49,10 +50,23 @@ impl MountService {
         }
     }
 
-    fn activated(&mut self, bus: &mut Connection, message: &Message) -> io::Result<Option<Event>> {
-        if message.kind != Kind::Return {
-            return self.fail(bus, protocol::unavailable());
+    fn find_owner(&mut self, bus: &mut Connection, message: &Message) -> io::Result<Option<Event>> {
+        if message.kind == Kind::Error
+            && message.error_name.as_deref() == Some("org.freedesktop.DBus.Error.NameHasNoOwner")
+        {
+            let serial = bus.send(Message::bus(
+                "StartServiceByName",
+                vec![Value::String(DAEMON.into()), Value::U32(0)],
+            ))?;
+            self.active.as_mut().unwrap().phase = Phase::Activate(serial);
+            return Ok(None);
         }
+        self.owner(bus, message)
+    }
+
+    fn activated(&mut self, bus: &mut Connection) -> io::Result<Option<Event>> {
+        // Activation metadata can be absent while the daemon already owns its
+        // name. Resolve once after either activation result; never retry activation.
         let serial = bus.send(Message::bus("GetNameOwner", vec![Value::String(DAEMON.into())]))?;
         self.active.as_mut().unwrap().phase = Phase::Owner(serial);
         Ok(None)

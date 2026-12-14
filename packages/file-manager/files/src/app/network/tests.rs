@@ -57,13 +57,35 @@ fn untouched_address_opens_the_selection_and_an_edited_address_opens_that_target
 
     assert!(dialog.enabled(Focus::Open));
     assert_eq!(dialog.chosen().unwrap().uri(), "smb://server/");
+    dialog.address.select_all();
     dialog.address.replace("smb://other-server/share");
     assert_eq!(dialog.chosen().unwrap().uri(), "smb://other-server/share");
     dialog.phase = Phase::Listing;
     assert!(dialog.enabled(Focus::Address));
     assert!(dialog.enabled(Focus::Open));
+    dialog.address.select_all();
     dialog.address.replace("smb://user:password@other-server/share");
     assert!(!dialog.enabled(Focus::Open));
+}
+
+#[test]
+fn programmatic_address_changes_replace_the_complete_field() {
+    let mut dialog = Dialog::new();
+
+    for address in [
+        "smb://server/",
+        "smb://server/share",
+        "smb://server/share",
+        "smb://server/",
+        "",
+    ] {
+        dialog.set_address(address);
+        assert_eq!(dialog.address.value(), address);
+    }
+
+    dialog.address.replace("smb://user:password@server/share");
+    dialog.set_address("");
+    assert!(dialog.address.is_empty());
 }
 
 #[test]
@@ -89,7 +111,9 @@ fn password_never_enters_the_ordinary_clipboard_edit_route() {
 #[test]
 fn retry_preserves_identity_and_discards_the_submitted_password() {
     let mut auth = Authentication::new(1, prompt());
+    auth.username.select_all();
     auth.username.replace("chosen-user");
+    auth.domain.select_all();
     auth.domain.replace("chosen-domain");
     auth.password.insert('x');
     let answer = auth.take_answer();

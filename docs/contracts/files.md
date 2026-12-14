@@ -13,6 +13,9 @@ Preserve these observable behaviors across view changes and refactors. For chang
 
 ## Network browsing
 
+Programmatic address changes replace the full text, including when clearing a
+rejected address; they never insert into the previous address at its cursor.
+
 Network browsing preserves the current filesystem folder until a share has a
 usable GVfs mount path. Discovery and connection work must not block input.
 Cancellation or a newer request invalidates earlier listings, authentication

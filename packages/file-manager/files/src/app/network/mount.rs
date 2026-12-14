@@ -72,6 +72,7 @@ pub(super) enum Event {
 }
 
 enum Phase {
+    FindOwner(u32),
     Activate(u32),
     Owner(u32),
     Mount(u32),
@@ -133,8 +134,8 @@ impl MountService {
         }
         let nonce = stilra_os::random::hex(16)?;
         let serial = bus.send(Message::bus(
-            "StartServiceByName",
-            vec![Value::String(DAEMON.into()), Value::U32(0)],
+            "GetNameOwner",
+            vec![Value::String(DAEMON.into())],
         ))?;
         self.active = Some(Active {
             request,
@@ -142,7 +143,7 @@ impl MountService {
             callback: format!("/org/stilra/Files/Network/{nonce}"),
             owner: None,
             sender: None,
-            phase: Phase::Activate(serial),
+            phase: Phase::FindOwner(serial),
             deadline: monotonic_ns().saturating_add(CONNECT_NS),
             authentication: None,
         });

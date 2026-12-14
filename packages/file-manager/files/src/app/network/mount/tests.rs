@@ -15,18 +15,15 @@ impl Fixture {
     fn mounting(private: &TestBus, uri: &str) -> Self {
         let mut daemon = private.peer();
         let serial = daemon.bus.request_name(DAEMON, 0).unwrap();
-        daemon.reply(serial);
+        assert_eq!(daemon.reply(serial).body, vec![Value::U32(1)]);
         let mut client = private.peer();
         let mut service = MountService::attach_bus(&mut client.bus).unwrap();
         service.open(&mut client.bus, 9, Location::parse(uri).unwrap()).unwrap();
-        for _ in 0..2 {
-            let serial = match service.active.as_ref().unwrap().phase {
-                Phase::Activate(serial) | Phase::Owner(serial) => serial,
-                _ => panic!("expected daemon activation or owner lookup"),
-            };
-            let reply = client.reply(serial);
-            assert!(service.message(&mut client.bus, &reply).unwrap().is_none());
-        }
+        let Phase::FindOwner(serial) = service.active.as_ref().unwrap().phase else {
+            panic!("expected existing daemon owner lookup");
+        };
+        let reply = client.reply(serial);
+        assert!(service.message(&mut client.bus, &reply).unwrap().is_none());
         let call = daemon.receive(|message| message.member.as_deref() == Some("MountLocation"));
         assert_eq!(call.body.iter().map(|value| value.ty().signature()).collect::<String>(), "(aya{sv})(so)");
         Self { service, client, daemon, call }
@@ -79,6 +76,7 @@ fn shares_return_the_tracker_path_and_browse_mounts_have_no_local_path() {
     assert_eq!(path, Some(PathBuf::from(actual).join("Documents")));
     assert!(fixture.service.next_deadline().is_none());
     drop(fixture);
+    let Some(private) = TestBus::start() else { return };
     let mut fixture = Fixture::mounting(&private, "smb://nas/");
     let location = fixture.service.active.as_ref().unwrap().location.clone();
     assert!(matches!(fixture.mounted(record(&location, "")), Some(Event::Ready { path: None, .. })));
