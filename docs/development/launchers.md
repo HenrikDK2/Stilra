@@ -16,6 +16,8 @@ Successful validation records worktree, inputs, compiler and executable identity
 
 Native caches use canonical worktree paths: aliases reuse caches; separate worktrees stay isolated. Explicit target settings preserve private outputs.
 
+Cloud setup preserves checkout timestamps; unverified restored artifacts may need rebuilding.
+
 `seed-target` records revisions and retries incomplete preparation. Busy caches are skipped. Primary checkouts and private targets skip bootstrap. The current shell hook can miss retries; rerun the script directly.
 
 ## Sandbox dependencies
