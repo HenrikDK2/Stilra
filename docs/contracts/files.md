@@ -26,4 +26,13 @@ captures input before background file operations or picker confirmation.
 Credentials use protected input and D-Bus messages; they never enter addresses,
 process arguments or logs.
 
+## Archive availability
+
+Pending archiver discovery must not disable archive actions or report a missing
+tool. Settings reloads preserve the known result for an unchanged program;
+selecting another program discards it and ignores replies for the previous one.
+An unchecked helper remains usable even if its discovery request cannot be queued.
+Only confirmed absence disables the actions. The extraction worker checks the
+actual executable when the request runs.
+
 See [Files journey examples](../../packages/file-manager/files/tests/journey_grid_names.rs) and [testing guidance](../development/testing.md).

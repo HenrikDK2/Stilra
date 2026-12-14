@@ -56,7 +56,17 @@ impl Press {
 }
 
 impl State {
-    pub(crate) fn record_key_grab(&mut self, key: u32, delivered: bool) {
+    /// Seat reset cancels interactions before synthesizing their final releases.
+    pub(crate) fn cancel_input_drag(&mut self) {
+        if self.drag_drop.is_some() {
+            self.finish_drag(false);
+        }
+        if let Some(drag) = self.drag {
+            self.cancel_window_drag(drag.id);
+        }
+    }
+
+    pub(crate) fn record_key_grab(&mut self, key: u32, delivered: bool, serial: u32) {
         if self
             .seat
             .handlers
@@ -68,7 +78,7 @@ impl State {
         }
 
         if delivered && let Some(surface) = self.focused.clone() {
-            self.record_grab(surface, Grab::Keyboard(key));
+            self.seat.handlers.grab_press = Some(Press::new(surface, serial, Grab::Keyboard(key)));
         }
     }
 
@@ -89,7 +99,12 @@ impl State {
             // before the client's start_drag request reaches the compositor.
             Grab::Pointer(_) => true,
             Grab::Keyboard(key) => {
-                self.focused.as_ref() == Some(origin) && self.seat.pressed[key as usize]
+                self.focused.as_ref() == Some(origin)
+                    && self
+                        .seat
+                        .keyboards
+                        .iter()
+                        .any(|keyboard| keyboard.holds(key, origin))
             }
             Grab::Touch { .. } => true,
         };
@@ -154,13 +169,31 @@ impl State {
     }
 
     pub(crate) fn dnd_key(&mut self, key: u32, down: bool) -> bool {
+        if !down
+            && let Some(press) = &mut self.seat.handlers.grab_press
+            && matches!(press.grab, Grab::Keyboard(held) if held == key)
+            && !self
+                .seat
+                .keyboards
+                .iter()
+                .any(|keyboard| keyboard.holds(key, &press.surface))
+        {
+            press.held = false;
+        }
         if let Some(drag) = &self.drag_drop {
             if down && key == 1 {
                 self.finish_drag(false);
                 return true;
             }
 
-            if !down && matches!(drag.grab, Grab::Keyboard(pressed) if pressed == key) {
+            if !down
+                && matches!(drag.grab, Grab::Keyboard(pressed) if pressed == key)
+                && !self
+                    .seat
+                    .keyboards
+                    .iter()
+                    .any(|keyboard| keyboard.holds(key, &drag.origin))
+            {
                 self.finish_drag(true);
             }
         }

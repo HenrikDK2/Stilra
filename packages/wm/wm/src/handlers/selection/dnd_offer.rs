@@ -93,7 +93,7 @@ impl DragOffer {
 
         let mut offer = object.data::<Mutex<Self>>().unwrap().lock().unwrap();
 
-        if !offer.accepted || offer.action.is_empty() {
+        if (object.version() >= 3 && !offer.accepted) || offer.action.is_empty() {
             return false;
         }
 
@@ -107,6 +107,22 @@ impl DragOffer {
 
         if offer.phase == Phase::Hover {
             offer.phase = Phase::Left;
+        }
+    }
+
+    fn complete(&mut self, success: bool) {
+        if self.phase != Phase::Dropped {
+            return;
+        }
+
+        // Both explicit destruction and backend cleanup can retire this offer.
+        self.phase = Phase::Finished;
+        if self.source.is_alive() && self.source.version() >= 3 {
+            if success {
+                self.source.dnd_finished();
+            } else {
+                self.source.cancelled();
+            }
         }
     }
 
@@ -190,10 +206,17 @@ impl DragOffer {
     }
 }
 
-requests!(
-    wl_data_offer::WlDataOffer,
-    Mutex<DragOffer>,
-    |state, object, message, data, _init| {
+impl Dispatch<wl_data_offer::WlDataOffer, Mutex<DragOffer>> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        object: &WlDataOffer,
+        message: wl_data_offer::Request,
+        data: &Mutex<DragOffer>,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        crate::handlers::pending::note(state, object, message.opcode());
         let mut offer = data.lock().unwrap();
 
         if !offer.source.is_alive() {
@@ -232,22 +255,10 @@ requests!(
                         "drop is not ready to finish",
                     );
                 } else {
-                    offer.phase = Phase::Finished;
-
-                    if offer.source.version() >= 3 {
-                        offer.source.dnd_finished();
-                    }
+                    offer.complete(true);
                 }
             }
-            wl_data_offer::Request::Destroy
-                if offer.phase == Phase::Dropped && offer.source.version() >= 3 =>
-            {
-                if object.version() < 3 {
-                    offer.source.dnd_finished();
-                } else {
-                    offer.source.cancelled();
-                }
-            }
+            wl_data_offer::Request::Destroy => offer.complete(object.version() < 3),
 
             _ => {}
         }
@@ -255,4 +266,20 @@ requests!(
         drop(offer);
         state.update_dnd_cursor();
     }
-);
+
+    fn destroyed(
+        _: &mut Self,
+        _: wayland_server::backend::ClientId,
+        _: &WlDataOffer,
+        data: &Mutex<DragOffer>,
+    ) {
+        // An inert resource has no reliable version. Only an explicit legacy
+        // Destroy request can stand in for successful completion.
+        data.lock().unwrap().complete(false);
+    }
+}
+
+#[cfg(test)]
+mod test_client;
+#[cfg(test)]
+mod tests;

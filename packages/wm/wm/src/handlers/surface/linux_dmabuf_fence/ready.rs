@@ -61,6 +61,7 @@ impl State {
             }
 
             self.apply_queued_commit(index);
+            self.recover_dma(index);
             progress = true;
         }
 
@@ -70,6 +71,14 @@ impl State {
     fn apply_ready_tree(
         &mut self,
         tree: &std::rc::Rc<crate::handlers::subsurface_commit::Tree>,
+    ) -> bool {
+        self.apply_ready_tree_with(tree, Self::recover_dma)
+    }
+
+    fn apply_ready_tree_with(
+        &mut self,
+        tree: &std::rc::Rc<crate::handlers::subsurface_commit::Tree>,
+        mut recover: impl FnMut(&mut Self, usize) -> bool,
     ) -> bool {
         if !self.prepare_tree(tree) {
             return false;
@@ -86,6 +95,19 @@ impl State {
         }
 
         self.apply_tree_layout(tree);
+
+        // Recovery can import or resample the current attachment. Begin only
+        // after every sibling and the tree's final layout have been applied.
+        for member in &tree.members {
+            if let Some(index) = self
+                .surfaces
+                .iter()
+                .position(|surface| surface.obj == *member)
+            {
+                recover(self, index);
+            }
+        }
+
         true
     }
 
@@ -134,7 +156,7 @@ impl State {
             return false;
         }
 
-        if head.copy == CopyState::Ready {
+        if head.copy.ready() {
             return true;
         }
 
@@ -153,6 +175,8 @@ impl State {
             );
         }
 
+        let mut retry = false;
+
         if let Some(copy) = &surface.dma.active_copy {
             match sync_file_ready(copy.completion()) {
                 Ok(false) => return false,
@@ -164,13 +188,17 @@ impl State {
                     let _ = self.dma_poll.unwatch(copy.completion());
                 }
                 Err(_) => {
-                    self.render.copier.lost();
+                    retry = self.render.copier.copy_failed(copy);
                     surface.dma.active_copy = None;
                 }
             }
         }
 
-        head.copy = CopyState::Ready;
+        head.copy = if retry {
+            CopyState::ReadyRetry
+        } else {
+            CopyState::Ready
+        };
 
         true
     }
@@ -178,6 +206,9 @@ impl State {
     fn apply_queued_commit(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
         let mut commit = surface.dma.queue.pop_front().unwrap();
+        let retry = (commit.copy == CopyState::ReadyRetry)
+            .then(|| commit.buffer.as_set().cloned())
+            .flatten();
         // A client can assign a subsurface role while the first copy is in
         // flight. Apply the original commit to its original state slots,
         // including the role-less snapshot and buffer release.
@@ -214,6 +245,15 @@ impl State {
             surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
         }
 
+        // State-only commits may still be queued. Keep this single permission
+        // until they drain; a later attachment clears it in `apply_commit`.
+        if retry
+            .as_ref()
+            .is_some_and(|buffer| surface.dma.current.as_ref() == Some(buffer))
+        {
+            surface.dma.request_recovery();
+        }
+
         surface.callbacks.append(&mut pending_callbacks);
         commit.swap(surface);
 
@@ -224,3 +264,7 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tree_tests.rs"]
+mod tests;

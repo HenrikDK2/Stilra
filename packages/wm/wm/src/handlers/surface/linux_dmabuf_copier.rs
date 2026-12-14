@@ -1,11 +1,13 @@
-use super::{FORMATS, Feedback, Image, feedback};
+use super::{FORMATS, Feedback, Image, Shared, feedback};
 use std::{io, os::fd::AsFd, rc::Rc};
 use stilra_sys_vulkan::vk::{
     Device, Format,
     external::{Copy, HostBuffer, ImageSize, Plane},
 };
 
-use wayland_server::Resource;
+#[path = "linux_dmabuf_copier/selection.rs"]
+mod selection;
+use selection::Selected;
 
 /// The device format of an advertised fourcc. Y'CbCr formats copy plane by
 /// plane; the host copy holds the planes tightly packed, in order.
@@ -13,56 +15,47 @@ pub(crate) fn format(bytes: [u8; 4]) -> Format {
     Format::from_fourcc(bytes).expect("advertised format")
 }
 
-#[derive(Default)]
-pub(crate) struct Copier {
+pub(crate) struct Copier<D = Device> {
     tried: bool,
-    device: Option<Rc<Device>>,
-    pub(super) feedback: Option<Feedback>,
+    selected: Option<Selected<D>>,
+    accepted: Option<Shared>,
     pub(super) linear: Option<super::Shared>,
     pub(super) listeners: Vec<feedback::ZwpLinuxDmabufFeedbackV1>,
 }
 
+impl<D> Default for Copier<D> {
+    fn default() -> Self {
+        Self {
+            tried: false,
+            selected: None,
+            accepted: None,
+            linear: None,
+            listeners: Vec::new(),
+        }
+    }
+}
+
 impl Copier {
-    pub(super) fn unavailable(&self) -> bool {
-        self.tried && self.device.is_none()
-    }
-
-    pub(super) fn available_feedback(&self) -> Option<&Feedback> {
-        self.device.as_ref().and(self.feedback.as_ref())
-    }
-
-    pub(crate) fn lost(&mut self) {
-        if self.device.take().is_some()
-            && self.feedback.is_some()
-            && let Some(linear) = &self.linear
-        {
-            for obj in &self.listeners {
-                linear.send(obj.clone());
-            }
-        }
-    }
-
-    /// Allows opening again after a loss; `prepare` re-advertises the modifiers.
-    pub(crate) fn reset(&mut self) {
-        if self.device.is_none() {
-            self.tried = false;
-        }
-    }
-
     /// Opens the device now so clients see its modifiers from the first bind.
     /// The Vulkan renderer samples those dma-bufs without a copy, so no first
     /// copy would open it; the copier stays their fallback.
     pub(crate) fn prepare(&mut self, gpu: Option<&crate::gpu::Renderer>) {
-        if !self.tried {
-            let _ = self.open(gpu.map(|g| g.core.device().clone()));
-        }
+        let _ = self.prepare_with(|| Self::open(gpu.map(|g| g.core.device().clone())));
+    }
+
+    /// Reconsiders the copier after the hardware renderer has returned.
+    pub(crate) fn replace(&mut self, gpu: Option<&crate::gpu::Renderer>) {
+        let _ = self.reconsider_with(|| Self::open(gpu.map(|g| g.core.device().clone())));
+    }
+
+    /// True when another selected device can retry a failed old-device copy.
+    pub(crate) fn copy_failed(&mut self, copy: &Copy) -> bool {
+        self.failed_device(copy.device())
     }
 
     /// `shared` is the renderer's device; without one (software renderer) the
     /// copier opens its own.
-    fn open(&mut self, shared: Option<Rc<Device>>) -> io::Result<()> {
-        self.tried = true;
-
+    fn open(shared: Option<Rc<Device>>) -> io::Result<Selected<Device>> {
         let device = match shared {
             Some(device) => device,
             None => Rc::new(Device::open(super::device_number()?)?),
@@ -80,21 +73,11 @@ impl Copier {
             }
         }
 
-        if formats.len() > FORMATS.len() {
-            let feedback = Feedback::with_formats(formats)?;
+        let feedback = (formats.len() > FORMATS.len())
+            .then(|| Feedback::with_formats(formats).map(std::sync::Arc::new))
+            .transpose()?;
 
-            for obj in &self.listeners {
-                if obj.is_alive() {
-                    feedback.send(obj.clone());
-                }
-            }
-
-            self.feedback = Some(feedback);
-        }
-
-        self.device = Some(device);
-
-        Ok(())
+        Ok(Selected { device, feedback })
     }
 
     pub(super) fn start(
@@ -115,13 +98,12 @@ impl Copier {
         previous: Option<HostBuffer>,
         gpu: Option<&crate::gpu::Renderer>,
     ) -> io::Result<Copy> {
-        if !self.tried {
-            self.open(gpu.map(|g| g.core.device().clone()))?;
-        }
+        self.prepare_with(|| Self::open(gpu.map(|g| g.core.device().clone())))?;
 
         let device = self
-            .device
+            .selected
             .as_ref()
+            .map(|selected| selected.device.clone())
             .ok_or_else(|| io::Error::other("copier unavailable"))?;
         let first = Plane {
             fd: image.fd.as_fd(),
@@ -156,9 +138,13 @@ impl Copier {
             .as_ref()
             .is_err_and(|e| e.kind() == io::ErrorKind::BrokenPipe)
         {
-            self.lost();
+            self.failed_device(&device);
         }
 
         result
     }
 }
+
+#[cfg(test)]
+#[path = "linux_dmabuf_copier/tests.rs"]
+mod tests;

@@ -24,15 +24,17 @@ requests!(
         };
 
         let timeout_ns = state.idle.watch_timeout_ns(timeout);
+        let now = stilra_sys::time::monotonic_ns();
 
         state.idle.watches.push(Watch {
             object: init.init(id, ()),
             timeout_ms: timeout,
             timeout_ns,
+            created_ns: now,
             respects_inhibitors,
             idled: false,
         });
-        state.idle_evaluate(stilra_sys::time::monotonic_ns());
+        state.idle_evaluate(now);
     }
 );
 

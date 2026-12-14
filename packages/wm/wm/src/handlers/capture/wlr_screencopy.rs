@@ -8,13 +8,14 @@
 
 use crate::capture::{Formats, Refused};
 use crate::capture::{
-    Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, StopReason, XRGB8888, policy::Verdict,
+    Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source, StopReason, XRGB8888,
+    policy::Verdict,
 };
 
 use crate::handlers::*;
 
 use super::share::{
-    consent::{Held, Subject},
+    consent::{Held, Permission, Subject},
     protocol::wm_share_v1::SourceKind,
 };
 
@@ -200,6 +201,7 @@ impl State {
                 .find(|candidate| candidate.id == output.0)
                 .map_or_else(|| OUTPUT_NAME.to_owned(), |output| output.name.clone());
             let subject = Subject {
+                permission: Permission::Source(Source::Output(output.0)),
                 kind: SourceKind::Output,
                 label: &label,
             };

@@ -10,7 +10,9 @@ pub(crate) use wm_kms::scanout::{caps, device, request};
 mod composed;
 mod import;
 mod refusal;
+mod retirement;
 mod session;
+pub(crate) use retirement::Retirement;
 pub(in crate::backend::kms) use session::apply;
 use wm_kms::scanout::retry;
 
@@ -25,7 +27,7 @@ use crate::{
 use caps::KmsPlane;
 pub(crate) use device::{CardDevice, Device, FakeDevice, FbSource};
 use request::{Assignment, Shown};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 
@@ -335,7 +337,7 @@ impl State {
 
         let fb = scanout
             .imports
-            .fb(device, buffer, image)
+            .fb(device, buffer, &import::fb_source(image))
             .map_err(|_| Refused(plane.slot, format))?;
 
         let origin = surface.buffer_rect();
@@ -346,7 +348,8 @@ impl State {
             destination.h,
         );
 
-        let fence = import::acquire_fence(image, surface.shown_acquire());
+        let fence = import::acquire_fence(image.fd.as_fd(), surface.shown_acquire(), plane.fence)
+            .map_err(|_| Refused(plane.slot, format))?;
 
         let fence_fd = fence.as_ref().map(AsRawFd::as_raw_fd);
         scanout.fences.extend(fence);

@@ -56,6 +56,7 @@ impl State {
             present_path: None,
             planes: None,
             scanout: None,
+            scanout_retirement: Default::default(),
             fake_leases: Default::default(),
             commit_scheduler: Default::default(),
             frame: PixelStorage::default(),

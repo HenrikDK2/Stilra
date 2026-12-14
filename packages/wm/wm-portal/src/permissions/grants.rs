@@ -66,6 +66,15 @@ pub struct Grants {
 }
 
 impl Grants {
+    #[cfg(test)]
+    pub(crate) fn in_memory() -> Self {
+        Self {
+            entries: BTreeMap::new(),
+            path: None,
+            rejected: false,
+        }
+    }
+
     pub fn load() -> Self {
         let path = file::default_path();
         let loaded = path.as_deref().map_or(Some(Vec::new()), file::load);

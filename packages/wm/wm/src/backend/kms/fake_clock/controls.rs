@@ -13,7 +13,6 @@ use std::{
 };
 
 use stilra_sys::{event::Poll, inotify::DirectoryWatch};
-use wayland_server::protocol::wl_pointer::ButtonState;
 
 pub(crate) const NODES: u64 = (1 << 55) + 1;
 pub(crate) const POINTER: u64 = super::super::INPUT_TOKEN_BASE;
@@ -80,9 +79,7 @@ impl Controls {
             return;
         };
 
-        for code in state.seat.devices.remove(pointer.id) {
-            state.pointer_button(0, u32::from(code), ButtonState::Released);
-        }
+        state.remove_input_device(pointer.id);
 
         state.trace.push(Event::Number("kms-input-remove", 0));
         eprintln!("fake KMS input removed");
@@ -135,3 +132,6 @@ fn open_fifo(path: &Path) -> io::Result<Option<(File, Node)>> {
         .is_fifo()
         .then(|| (file, metadata.into())))
 }
+
+#[cfg(test)]
+mod tests;

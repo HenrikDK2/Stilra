@@ -6,12 +6,13 @@ use crate::profile::storage::Change;
 impl State {
     pub fn cleanup(&mut self) {
         self.color_protocol.cleanup();
+        self.idle.cleanup();
         self.forget_dead_consents();
         self.clipboard_cleanup(false);
         self.refresh_virtual_input(crate::handlers::VirtualRefresh::Disconnected);
         self.cursor_cleanup();
         self.activation_cleanup();
-        self.foreign_links.prune();
+        self.cleanup_foreign_links();
 
         // The seat, outputs and surfaces all belong to one display.
         let handle = self.surfaces.first().and_then(|s| s.obj.handle().upgrade());
@@ -62,6 +63,7 @@ impl State {
         if changed {
             self.arrange()
         }
+        self.cleanup_pointer_grab();
     }
 
     /// A role can die before its wl_surface. Only destroy callbacks and remove

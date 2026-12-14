@@ -75,7 +75,18 @@ impl Portal {
 
     /// Spawns `launch` on a fresh private connection.
     /// Failures other than a missing binary retry on backoff.
-    pub fn spawn(&mut self, mut launch: Launch, handle: &mut DisplayHandle) -> io::Result<()> {
+    pub fn spawn(&mut self, launch: Launch, handle: &mut DisplayHandle) -> io::Result<()> {
+        let peer = self.peer.clone();
+        self.spawn_with(launch, |server| {
+            handle.insert_client(server, peer).map(drop)
+        })
+    }
+
+    fn spawn_with(
+        &mut self,
+        mut launch: Launch,
+        attach: impl FnOnce(UnixStream) -> io::Result<()>,
+    ) -> io::Result<()> {
         // Descriptor exhaustion is transient: retry on backoff like a failed exec.
         let connection = UnixStream::pair()
             .and_then(|(server, client)| Ok((server, descriptor(launch.command_mut(), client)?)));
@@ -96,6 +107,13 @@ impl Portal {
             launch.command_mut().env("STILRA_CONFIG_FILE", path);
         }
 
+        if let Err(error) = attach(server) {
+            self.schedule()?;
+            return Err(error);
+        }
+
+        // The command owns the inherited peer. A failed exec closes it, and
+        // normal Wayland dispatch then removes the attached client.
         let child = match launch.command_mut().spawn() {
             Ok(child) => child,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -109,7 +127,6 @@ impl Portal {
         };
 
         self.child = Some(child);
-        handle.insert_client(server, self.peer.clone())?;
 
         Ok(())
     }
@@ -248,3 +265,6 @@ impl super::Programs {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

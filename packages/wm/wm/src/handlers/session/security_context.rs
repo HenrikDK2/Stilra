@@ -16,6 +16,9 @@ use wayland_protocols::wp::security_context::v1::server::{
     wp_security_context_manager_v1 as manager, wp_security_context_v1 as context,
 };
 
+#[cfg(test)]
+mod tests;
+
 /// First poll token of the listeners; each takes two (listener, close fd).
 pub const BASE: u64 = 1 << 61;
 
@@ -66,13 +69,19 @@ restricted!(manager::WpSecurityContextManagerV1);
 requests!(
     manager::WpSecurityContextManagerV1,
     (),
-    |_state, _object, req, _data, init| {
+    |_state, object, req, _data, init| {
         if let manager::Request::CreateListener {
             id,
             listen_fd,
             close_fd,
         } = req
         {
+            if !stilra_sys::socket::is_unix_listener(&listen_fd).unwrap_or(false) {
+                init.init(id, Mutex::new(Pending::default()));
+                object.post_error(manager::Error::InvalidListenFd, "invalid listening socket");
+                return;
+            }
+
             let pending = Pending {
                 sockets: Some((listen_fd, close_fd)),
                 ..Pending::default()
@@ -155,13 +164,19 @@ impl State {
             return;
         };
 
+        if !stilra_sys::socket::is_unix_listener(&listen).unwrap_or(false) {
+            return;
+        }
+
         let socket = UnixListener::from(listen);
         let token = BASE + self.security.next * 2;
-        let watched = socket.set_nonblocking(true).is_ok()
-            && self.dma_poll.watch(socket.as_fd(), token).is_ok()
-            && self.dma_poll.watch(close.as_fd(), token + 1).is_ok();
-
-        if !watched {
+        if socket.set_nonblocking(true).is_err()
+            || self.dma_poll.watch(socket.as_fd(), token).is_err()
+        {
+            return;
+        }
+        if self.dma_poll.watch(close.as_fd(), token + 1).is_err() {
+            let _ = self.dma_poll.unwatch(socket.as_fd());
             return;
         }
 
@@ -178,6 +193,17 @@ impl State {
             close,
             sandbox,
         });
+    }
+
+    fn stop_sandbox_listener(&mut self, index: usize) {
+        let listener = self.security.active.remove(index);
+        let _ = self.dma_poll.unwatch(listener.socket.as_fd());
+        let _ = self.dma_poll.unwatch(listener.close.as_fd());
+        self.trace
+            .push(Event::Protocol(ProtocolEvent::SecurityContext {
+                label: listener.sandbox.label(),
+                listening: false,
+            }));
     }
 
     /// A listener socket has clients waiting, or its close fd hung up.
@@ -197,15 +223,7 @@ impl State {
         };
 
         if token & 1 == 1 {
-            let listener = self.security.active.remove(index);
-            let _ = self.dma_poll.unwatch(listener.socket.as_fd());
-            let _ = self.dma_poll.unwatch(listener.close.as_fd());
-            self.trace
-                .push(Event::Protocol(ProtocolEvent::SecurityContext {
-                    label: listener.sandbox.label(),
-                    listening: false,
-                }));
-
+            self.stop_sandbox_listener(index);
             return Ok(());
         }
 
@@ -221,6 +239,7 @@ impl State {
                     }
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return Ok(()),
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(error) if stilra_sys::file_limit::exhausted(&error) => {
                     // Client-reachable: drop the queued connection so the listener stops
                     // reporting readiness, and keep the compositor.
@@ -232,6 +251,7 @@ impl State {
                 }
                 Err(error) => {
                     stilra_log::warn!("security", "Cannot accept sandboxed client: {error}");
+                    self.stop_sandbox_listener(index);
                     return Ok(());
                 }
             }

@@ -30,6 +30,7 @@ impl Session<'_> {
             .set(self.plan.connector, &property, blob.into())
             .and_then(|()| request.commit(drm::TEST_ONLY, 0))
             .and_then(|()| request.commit(0, 0));
+        self.restore_color.committed(&self.plan.color, &tried);
 
         if let Err(error) = tried {
             let _ = card.destroy_blob(blob);
@@ -42,9 +43,7 @@ impl Session<'_> {
             .initial
             .set(self.plan.connector, &property, blob.into());
 
-        if let Some(old) = self.blobs[1].replace(blob) {
-            let _ = self.plan.card.destroy_blob(old);
-        }
+        self.blobs.replace_hdr(blob);
 
         if let Some(hdr) = self.plan.color.hdr.as_mut() {
             hdr.metadata = bytes;

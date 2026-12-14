@@ -78,15 +78,15 @@ fn input_method_needs_approval_and_never_grabs_locked_presses() {
     input.commit();
     seat.pump();
     assert_eq!(seat.probe.activations, 1);
-    assert!(seat.state.ime_grab_key(1, 48, true));
-    assert!(seat.state.ime_grab_key(2, 48, false));
+    assert!(seat.state.ime_grab_key(1, 48, true, seat.state.seat.mods));
+    assert!(seat.state.ime_grab_key(2, 48, false, seat.state.seat.mods));
     seat.pump();
     assert_eq!(seat.probe.keys, 2);
 
     seat.configure("");
     seat.pump();
     assert_eq!(seat.probe.unavailable, 3);
-    assert!(!seat.state.ime_grab_key(3, 48, true));
+    assert!(!seat.state.ime_grab_key(3, 48, true, seat.state.seat.mods));
     seat.configure("input-method");
     let new = manager.get_input_method(&wl_seat, q, ());
     let _new_grab = new.grab_keyboard(q, ());
@@ -95,7 +95,7 @@ fn input_method_needs_approval_and_never_grabs_locked_presses() {
     let _lock = seat.bind::<ExtSessionLockManagerV1>().lock(q, ());
     seat.pump();
     assert!(seat.state.session_lock.locked());
-    assert!(!seat.state.ime_grab_key(4, 48, true));
+    assert!(!seat.state.ime_grab_key(4, 48, true, seat.state.seat.mods));
     seat.pump();
     assert_eq!(seat.probe.keys, 2);
 }

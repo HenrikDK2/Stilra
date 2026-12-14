@@ -2,6 +2,9 @@ use super::*;
 use params::Error;
 #[path = "linux_dmabuf_params/requests.rs"]
 mod requests;
+#[cfg(test)]
+#[path = "linux_dmabuf_params/test_image.rs"]
+mod test_image;
 use std::{
     io::{Seek, SeekFrom},
     os::fd::OwnedFd,

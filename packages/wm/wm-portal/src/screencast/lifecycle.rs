@@ -13,7 +13,28 @@ use crate::{
 use std::io;
 use stilra_dbus::{Message, Type, Value};
 
+#[cfg(test)]
+mod tests;
+
 impl ScreenCast {
+    /// Cancel starts still relying on a revoked grant. Active shares have their
+    /// own stop control; fresh picker decisions do not rely on an old grant.
+    pub fn revoke_grant(&mut self, id: &str) -> Vec<(u64, Message)> {
+        self.sessions
+            .values_mut()
+            .filter_map(|session| {
+                let pending = session.pending.as_ref()?;
+                if pending.grant.as_deref() != Some(id) {
+                    return None;
+                }
+
+                let pending = session.pending.take()?;
+                session.phase = Phase::Selected;
+                Some((session.ticket, pending.call))
+            })
+            .collect()
+    }
+
     /// Request.Close on a pending Start: abandon it; the session stays selected.
     pub(super) fn close_request(
         &mut self,
@@ -141,6 +162,18 @@ impl ScreenCast {
             StreamEvent::Started { streams, .. } if session.phase == Phase::Starting => {
                 let pending = session.pending.take().expect("starting session waits");
 
+                if pending
+                    .grant
+                    .as_ref()
+                    .is_some_and(|id| services.grants.find(id, &session.app_id).is_none())
+                {
+                    session.phase = Phase::Selected;
+                    services.streams.stop(ticket);
+                    return services
+                        .bus
+                        .send(response(&pending.call, RESPONSE_CANCELLED, vec![]));
+                }
+
                 session.phase = Phase::Started;
 
                 let app_key = session.app_id.clone();
@@ -187,7 +220,14 @@ fn finish_start(
 
     selection.source.forget_handle();
     let grant = pending.persist.and_then(|persist| {
-        let id = store_grant(pending.grant, &app_key, selection, persist, services)?;
+        let id = store_grant(
+            pending.grant,
+            &app_key,
+            selection,
+            persist,
+            services.grants,
+            services.notices,
+        )?;
 
         Some((id, persist))
     });
@@ -212,22 +252,21 @@ fn finish_start(
         .send(response(&pending.call, RESPONSE_SUCCESS, results))
 }
 
-/// Refreshes the restored grant, or adds a new one when there is none or it
-/// was revoked while the streams started. `None`: persist_mode 0.
+/// Refreshes a live restored grant, or stores a new picker decision. A revoked
+/// restored grant must never be replaced with fresh remembered permission.
 fn store_grant(
     restored: Option<String>,
     app_key: &str,
     selection: Selection,
     persist: Persist,
-    services: &mut Services,
+    grants: &mut grants::Grants,
+    notices: &mut Vec<GrantNotice>,
 ) -> Option<String> {
-    if let Some(id) = restored
-        && services.grants.touch(&id, persist)
-    {
-        return Some(id);
+    if let Some(id) = restored {
+        return grants.touch(&id, persist).then_some(id);
     }
 
-    let added = services.grants.add(Grant {
+    let added = grants.add(Grant {
         app_key: app_key.into(),
         selection,
         persist,
@@ -235,7 +274,7 @@ fn store_grant(
     })?;
 
     for id in added.replaced {
-        services.notices.push(GrantNotice::Removed { id });
+        notices.push(GrantNotice::Removed { id });
     }
 
     Some(added.id)

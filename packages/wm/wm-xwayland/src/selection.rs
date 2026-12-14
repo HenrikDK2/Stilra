@@ -1,21 +1,18 @@
-use std::{
-    collections::HashMap,
-    fs::File,
-    io::{self, Read, Write},
-    os::{fd::AsFd, unix::net::UnixStream},
-    sync::Arc,
-};
+use std::{collections::HashMap, io, os::fd::AsFd, os::unix::net::UnixStream};
 
 use stilra_sys::event::Poll;
 use stilra_x11::{Connection, Event, wm::Atoms};
 
 use crate::XwmHost;
 
+mod transfer;
+use transfer::{Transfer, pending_write};
+
 pub const FIRST: u64 = 1 << 63;
 pub const LIMIT: usize = 240 * 1024;
 /// Live transfers allowed per direction, so a stuck owner cannot exhaust descriptors.
 const MAX_PER_DIRECTION: usize = 16;
-/// Time a transfer may stay unfinished; expired ones are reaped on the next request.
+/// Time a transfer may stay unfinished; expired ones are reaped on the next sync.
 const DEADLINE_NS: u64 = 10_000_000_000;
 
 #[derive(Default)]
@@ -26,28 +23,14 @@ pub struct Selection {
     pub remote: u32,
 }
 
-enum Transfer {
-    Send {
-        file: File,
-        text: Arc<[u8]>,
-        offset: usize,
-    },
-    Receive {
-        socket: UnixStream,
-        request: Event,
-        bytes: Vec<u8>,
-    },
-}
-
 impl Selection {
     fn token(&mut self) -> u64 {
         self.next = self.next.wrapping_add(1);
         FIRST + u64::from(self.next)
     }
 
-    /// Drops transfers past their deadline and returns the requests of expired
-    /// receives, which the caller answers with a refusal.
-    fn expire(&mut self, now: u64) -> Vec<Event> {
+    /// Releases expired transfers and refuses their original X requests once.
+    pub fn expire(&mut self, conn: &mut Connection, poll: &Poll, now: u64) -> io::Result<()> {
         let mut refused = Vec::new();
 
         self.transfers.retain(|_, (started, transfer)| {
@@ -59,10 +42,31 @@ impl Selection {
                 refused.push(*request);
             }
 
+            let _ = poll.unwatch(transfer.as_fd());
             false
         });
 
-        refused
+        for request in refused {
+            if let Event::SelectionRequest {
+                requestor,
+                selection,
+                target,
+                time,
+                ..
+            } = request
+            {
+                conn.selection_notify(requestor, selection, target, 0, time)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Removes watches before their descriptors close, even if a peer kept a duplicate.
+    pub fn clear(&mut self, poll: &Poll) {
+        for (_, (_, transfer)) in self.transfers.drain() {
+            let _ = poll.unwatch(transfer.as_fd());
+        }
     }
 
     fn count(&self, receive: bool) -> usize {
@@ -73,8 +77,6 @@ impl Selection {
     }
 
     pub fn writes(&mut self, host: &mut impl XwmHost, poll: &Poll) {
-        self.expire(stilra_sys::time::monotonic_ns());
-
         for (mut file, text) in host.clipboard_writes() {
             if self.count(false) >= MAX_PER_DIRECTION
                 || stilra_sys::inherit::nonblocking(&file).is_err()
@@ -87,17 +89,22 @@ impl Selection {
             if pending_write(&mut file, &text, &mut offset).unwrap_or(false) {
                 let t = self.token();
 
-                if poll.watch(file.as_fd(), t).is_ok()
-                    && poll.interest(file.as_fd(), t, false, true).is_ok()
-                {
-                    self.transfers.insert(
-                        t,
-                        (
-                            stilra_sys::time::monotonic_ns(),
-                            Transfer::Send { file, text, offset },
-                        ),
-                    );
+                if poll.watch(file.as_fd(), t).is_err() {
+                    continue;
                 }
+
+                if poll.interest(file.as_fd(), t, false, true).is_err() {
+                    let _ = poll.unwatch(file.as_fd());
+                    continue;
+                }
+
+                self.transfers.insert(
+                    t,
+                    (
+                        stilra_sys::time::monotonic_ns(),
+                        Transfer::Send { file, text, offset },
+                    ),
+                );
             }
         }
     }
@@ -124,18 +131,7 @@ impl Selection {
         let property = if property == 0 { target } else { property };
         let mut accepted = 0;
 
-        for expired in self.expire(stilra_sys::time::monotonic_ns()) {
-            if let Event::SelectionRequest {
-                requestor,
-                selection,
-                target,
-                time,
-                ..
-            } = expired
-            {
-                conn.selection_notify(requestor, selection, target, 0, time)?;
-            }
-        }
+        self.expire(conn, poll, stilra_sys::time::monotonic_ns())?;
 
         if self.count(true) >= MAX_PER_DIRECTION {
             conn.selection_notify(requestor, selection, target, 0, time)?;
@@ -154,7 +150,11 @@ impl Selection {
                 socket.set_nonblocking(true)?;
                 let token = self.token();
                 poll.watch(socket.as_fd(), token)?;
-                host.send_native_text(out.as_fd());
+                if !host.send_native_text(out.into()) {
+                    let _ = poll.unwatch(socket.as_fd());
+                    conn.selection_notify(requestor, selection, target, 0, time)?;
+                    return Ok(());
+                }
                 self.transfers.insert(
                     token,
                     (
@@ -174,106 +174,23 @@ impl Selection {
         Ok(())
     }
 
-    pub fn service(&mut self, conn: &mut Connection, token: u64) -> io::Result<()> {
-        let Some((_, transfer)) = self.transfers.get_mut(&token) else {
+    pub fn service(&mut self, conn: &mut Connection, poll: &Poll, token: u64) -> io::Result<()> {
+        let Some((started, mut transfer)) = self.transfers.remove(&token) else {
             return Ok(());
         };
 
-        match transfer {
-            Transfer::Send { file, text, offset } => {
-                if pending_write(file, text, offset).unwrap_or(false) {
-                    return Ok(());
-                }
+        match transfer.service(conn) {
+            Ok(true) => {
+                self.transfers.insert(token, (started, transfer));
+                Ok(())
             }
-            Transfer::Receive {
-                socket,
-                request:
-                    Event::SelectionRequest {
-                        requestor,
-                        selection,
-                        target,
-                        property,
-                        time,
-                        ..
-                    },
-                bytes,
-            } => {
-                let mut buf = [0; 8192];
-
-                let ok = loop {
-                    match socket.read(&mut buf) {
-                        Ok(0) => break true,
-                        Ok(n) if bytes.len() + n <= LIMIT => bytes.extend_from_slice(&buf[..n]),
-                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
-                        _ => break false,
-                    }
-                };
-
-                let prop = if *property == 0 { *target } else { *property };
-
-                if ok {
-                    conn.change_property(*requestor, prop, *target, 8, bytes)?;
-                }
-
-                conn.selection_notify(
-                    *requestor,
-                    *selection,
-                    *target,
-                    if ok { prop } else { 0 },
-                    *time,
-                )?;
+            result => {
+                let _ = poll.unwatch(transfer.as_fd());
+                result.map(|_| ())
             }
-            Transfer::Receive { .. } => unreachable!(),
-        }
-
-        self.transfers.remove(&token);
-
-        Ok(())
-    }
-}
-
-fn pending_write(file: &mut File, text: &[u8], offset: &mut usize) -> io::Result<bool> {
-    while *offset < text.len() {
-        match file.write(&text[*offset..]) {
-            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-            Ok(n) => *offset += n,
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(true),
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e),
         }
     }
-
-    Ok(false)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn send(started: u64) -> (u64, Transfer) {
-        let file = File::open("/dev/null").unwrap();
-        let text: Arc<[u8]> = Arc::from(&b"x"[..]);
-
-        (
-            started,
-            Transfer::Send {
-                file,
-                text,
-                offset: 0,
-            },
-        )
-    }
-
-    #[test]
-    fn stuck_transfers_expire_and_are_counted_per_direction() {
-        let mut selection = Selection::default();
-        selection.transfers.insert(1, send(0));
-        selection.transfers.insert(2, send(DEADLINE_NS));
-
-        assert_eq!(selection.count(false), 2);
-        assert_eq!(selection.count(true), 0);
-
-        selection.expire(DEADLINE_NS + 1);
-        assert_eq!(selection.transfers.len(), 1);
-    }
-}
+mod tests;
