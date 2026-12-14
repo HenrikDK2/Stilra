@@ -1,4 +1,4 @@
-use stilra_app::ui::{Rect, Scale, Text, interact::PointerHit};
+use stilra_app::ui::{Rect, Scale, Text, interact::PointerHit, text::Style};
 
 use super::{
     tests::{entry, listing, prompt},
@@ -17,7 +17,10 @@ fn enter_at_the_unchanged_root_uses_the_selected_server() {
     assert_eq!(dialog.primary_label(), "Browse");
 
     dialog.set_address("smb://typed/share");
-    assert_eq!(dialog.primary_destination().unwrap().uri(), "smb://typed/share");
+    assert_eq!(
+        dialog.primary_destination().unwrap().uri(),
+        "smb://typed/share"
+    );
     assert_eq!(dialog.primary_label(), "Connect");
     dialog.focus.goto(Focus::Entries as usize, 0);
     assert!(dialog.activation() == Some(Target::Entry(0)));
@@ -93,7 +96,16 @@ fn a_discovery_update_cancels_a_press_before_a_row_changes_destination() {
 
 #[test]
 fn breadcrumb_pointer_and_keyboard_targets_match_visible_regions_at_each_scale() {
-    let mut text = Text::new("Inter", "monospace");
+    let font = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../libs/toolkit/font/tests/fixtures/NotoSans.ttf"
+    );
+    let mut text = Text::new(font, font).without_fallback_discovery();
+    assert!(
+        text.label("Network", Style::new(14, 450), 32, Scale::ONE)
+            .is_some(),
+        "the checked-in font fixture must shape breadcrumb labels"
+    );
     for units in [120, 138, 240] {
         for width in [320, 640, 1240] {
             let mut network = listing(1, "smb://server/share");
@@ -116,17 +128,27 @@ fn breadcrumb_pointer_and_keyboard_targets_match_visible_regions_at_each_scale()
             for (index, hit, location) in targets {
                 assert!(hit.x >= bounds.x - 1 && hit.right() <= bounds.right() + 1);
                 assert_eq!(
-                    dialog.navigation.hit(&dialog.location, hit.x + hit.width / 2, hit.y + 16),
+                    dialog
+                        .navigation
+                        .hit(&dialog.location, hit.x + hit.width / 2, hit.y + 16),
                     Some(index)
                 );
                 dialog.navigation.select(index);
                 dialog.focus.goto(Focus::Location as usize, 0);
                 assert!(dialog.activation() == Some(Target::Location(index)));
-                assert_eq!(dialog.navigation.destination(index, &dialog.location), Some(&location));
+                assert_eq!(
+                    dialog.navigation.destination(index, &dialog.location),
+                    Some(&location)
+                );
             }
             dialog.navigation.step(&dialog.location, isize::MIN);
             if let Some(index) = dialog.navigation.selected(&dialog.location) {
-                let first = dialog.navigation.destinations(&dialog.location).next().unwrap().0;
+                let first = dialog
+                    .navigation
+                    .destinations(&dialog.location)
+                    .next()
+                    .unwrap()
+                    .0;
                 assert_eq!(index, first);
             }
         }
@@ -143,7 +165,11 @@ fn discovery_empty_server_empty_and_missing_helper_have_distinct_guidance() {
     dialog.location = Location::parse("smb:///").unwrap();
     assert!(dialog.browser_message().starts_with("No servers found"));
     dialog.location = Location::parse("smb://server").unwrap();
-    assert!(dialog.browser_message().starts_with("No shared folders found"));
+    assert!(
+        dialog
+            .browser_message()
+            .starts_with("No shared folders found")
+    );
     assert!(status::listing_error(std::io::ErrorKind::NotFound).contains("gio"));
     assert!(
         status::listing_error(std::io::ErrorKind::PermissionDenied).contains("full share address")

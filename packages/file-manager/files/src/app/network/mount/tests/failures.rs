@@ -1,7 +1,6 @@
 use super::*;
 
-const ALREADY_MOUNTED: &str =
-    "org.gtk.GDBus.UnmappedGError.Quark._g_2dio_2derror_2dquark.Code17";
+const ALREADY_MOUNTED: &str = "org.gtk.GDBus.UnmappedGError.Quark._g_2dio_2derror_2dquark.Code17";
 
 #[test]
 fn mount_errors_finish_without_lookup_and_discard_remote_text() {
@@ -29,7 +28,11 @@ fn mount_errors_finish_without_lookup_and_discard_remote_text() {
             .to_string()
             .contains("account details and share permissions")
     );
-    assert!(!error.to_string().contains("synthetic-private-server-response"));
+    assert!(
+        !error
+            .to_string()
+            .contains("synthetic-private-server-response")
+    );
     assert_eq!(errors::reason(&error), "access_denied");
     assert_eq!(errors::gio_code(&error), Some(14));
     assert!(fixture.service.next_deadline().is_none());
@@ -94,7 +97,10 @@ fn only_the_exact_gio_already_mounted_error_allows_lookup() {
         .receive(|message| message.reply_serial == Some(fixture.call.serial));
     assert!(fixture.dispatch(&reply).is_none());
     let due = fixture.service.next_deadline().unwrap();
-    fixture.service.expire(&mut fixture.client.bus, due).unwrap();
+    fixture
+        .service
+        .expire(&mut fixture.client.bus, due)
+        .unwrap();
     let lookup = fixture
         .daemon
         .receive(|message| message.member.as_deref() == Some("LookupMount"));
@@ -104,7 +110,10 @@ fn only_the_exact_gio_already_mounted_error_allows_lookup() {
         .send(lookup.reply(vec![record(&location, "/run/user/1000/gvfs/shared")]))
         .unwrap();
     let reply = fixture.client.reply(lookup.serial);
-    assert!(matches!(fixture.dispatch(&reply), Some(Event::Ready { .. })));
+    assert!(matches!(
+        fixture.dispatch(&reply),
+        Some(Event::Ready { .. })
+    ));
 }
 
 #[test]
@@ -146,7 +155,11 @@ fn error_identity_mapping_does_not_use_bodies_or_code_suffixes() {
         let error = errors::remote(&reply);
         assert_eq!(error.kind(), kind);
         assert_eq!(errors::reason(&error), reason);
-        assert!(!error.to_string().contains("synthetic-private-server-response"));
+        assert!(
+            !error
+                .to_string()
+                .contains("synthetic-private-server-response")
+        );
         assert!(!errors::already_mounted(&reply));
     }
     assert!(errors::already_mounted(&call.error(ALREADY_MOUNTED, "")));

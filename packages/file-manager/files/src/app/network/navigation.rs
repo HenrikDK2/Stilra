@@ -75,7 +75,10 @@ impl Navigation {
             .destinations(current)
             .map(|(index, _, _)| index)
             .collect();
-        let Some(index) = destinations.iter().position(|&index| index == self.selected) else {
+        let Some(index) = destinations
+            .iter()
+            .position(|&index| index == self.selected)
+        else {
             return;
         };
         let next = index
@@ -94,7 +97,11 @@ impl Navigation {
             Button::flat_tile(area)
                 .radius(5)
                 .focus_amount(focus)
-                .pointer_tint(dialog.pointer.amount(Target::Location(index), dialog.sample))
+                .pointer_tint(
+                    dialog
+                        .pointer
+                        .amount(Target::Location(index), dialog.sample),
+                )
                 .paint(brush, State::default());
         }
 

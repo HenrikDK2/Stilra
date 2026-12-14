@@ -89,13 +89,13 @@ fn paint_browser(brush: &mut Brush, geometry: &Geometry, dialog: &Dialog) {
                     ..State::default()
                 },
             );
-        brush.painter.glyph(
-            2,
-            IconKind::ChevronRight,
+        Button::glyph(
             Rect::new(row.right() - 24, row.y, 24, row.height),
+            IconKind::ChevronRight,
+            2,
             16,
-            brush.theme.text2,
-        );
+        )
+        .paint(brush, State::default());
     }
 
     brush.painter.set_clip(clip);

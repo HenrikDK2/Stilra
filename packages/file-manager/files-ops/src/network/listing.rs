@@ -1,10 +1,6 @@
-use std::{
-    io,
-    path::Path,
-    process::Command,
-    sync::atomic::Ordering,
-    time::{Duration, Instant},
-};
+use std::{io, path::Path, process::Command, sync::atomic::Ordering, time::Duration};
+
+use stilra_sys::time::monotonic_ns;
 
 use super::{Entry, Location, Request};
 
@@ -17,7 +13,7 @@ pub fn list(request: &Request) -> io::Result<Vec<Entry>> {
 }
 
 pub(super) fn list_with(gio: &Path, request: &Request) -> io::Result<Vec<Entry>> {
-    let started = Instant::now();
+    let started = monotonic_ns();
     let location_type = request.location.kind();
     stilra_log::debug!(
         "network",
@@ -27,7 +23,7 @@ pub(super) fn list_with(gio: &Path, request: &Request) -> io::Result<Vec<Entry>>
         "Network listing started"
     );
     let result = run(gio, request);
-    let elapsed_ms = started.elapsed().as_millis();
+    let elapsed_ms = monotonic_ns().saturating_sub(started) / 1_000_000;
     match &result {
         Ok(entries) => stilra_log::info!(
             "network",

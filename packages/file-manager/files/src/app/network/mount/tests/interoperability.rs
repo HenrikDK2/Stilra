@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::*;
 
 #[test]
@@ -21,7 +23,10 @@ fn subdirectory_mount_and_lookup_keep_the_requested_remote_path() {
     let reply = fixture.client.reply(fixture.call.serial);
     fixture.dispatch(&reply);
     let due = fixture.service.next_deadline().unwrap();
-    fixture.service.expire(&mut fixture.client.bus, due).unwrap();
+    fixture
+        .service
+        .expire(&mut fixture.client.bus, due)
+        .unwrap();
     let lookup = fixture
         .daemon
         .receive(|message| message.member.as_deref() == Some("LookupMount"));
@@ -42,7 +47,7 @@ fn subdirectory_mount_and_lookup_keep_the_requested_remote_path() {
     assert!(matches!(
         fixture.dispatch(&reply),
         Some(Event::Ready { path: Some(path), .. })
-            if path == PathBuf::from("/run/user/1000/gvfs/shared/Allowed/Deep Folder")
+            if path == Path::new("/run/user/1000/gvfs/shared/Allowed/Deep Folder")
     ));
 }
 

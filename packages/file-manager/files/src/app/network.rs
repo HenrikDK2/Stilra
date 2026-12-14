@@ -150,9 +150,8 @@ impl Network {
             .selected
             .and_then(|index| dialog.entries.get(index))
             .map(|entry| &entry.location);
-        let next = selected.and_then(|selected| {
-            entries.iter().position(|entry| entry.location == *selected)
-        });
+        let next = selected
+            .and_then(|selected| entries.iter().position(|entry| entry.location == *selected));
         dialog.entries = entries;
         dialog.pointer = Default::default();
         dialog.selected = next.or_else(|| (!dialog.entries.is_empty()).then_some(0));

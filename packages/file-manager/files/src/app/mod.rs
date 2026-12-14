@@ -233,11 +233,8 @@ impl App {
     }
 
     fn layout_network(&mut self) {
-        self.network.relayout(
-            self.layout.full,
-            &mut self.text,
-            self.window.target.scale(),
-        );
+        self.network
+            .relayout(self.layout.full, &mut self.text, self.window.target.scale());
     }
 }
 

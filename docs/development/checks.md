@@ -20,13 +20,14 @@ Broad changes can select all crates; logs: `.target/logs/`.
 
 Focus with `just test-crates -p PACKAGE -- TEST_NAME`. [Testing](testing.md) covers journeys, authentication, locking and hardware; `REDUCED` only proves greeter boot.
 
-The Agent VM desktop job runs isolated Files network-address, discovery,
-mount/authentication and GVfs device tests covering protocol and UI state.
+Agent VM runs Files address, discovery, mount/authentication and GVfs device tests.
+Its Network journey checks breadcrumb navigation, errors and cancellation,
+preserving screenshots without contacting SMB servers.
 Real SMB discovery and opening need session verification.
-DE reliability exercises Polkit authority activation on a private bus; WM
-reliability tests bounded credential-agent recovery.
-The Network dialog journey checks rendering and cancellation with an unavailable
-session bus, preserves screenshots and contacts no SMB server.
+DE reliability tests Polkit activation on a private bus; WM reliability tests
+bounded credential-agent recovery.
+The NixOS session test waits for graphical-session.target readiness before
+asserting its state.
 Branches beginning with `agent-vm-files-` run scoped lint and preserve its log
 and formatting patch; formatting changes fail.
 Files-only Clippy reports package diagnostics when dependency lint fails; scoped

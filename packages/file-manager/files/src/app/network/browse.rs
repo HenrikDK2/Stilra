@@ -149,15 +149,10 @@ impl App {
             return;
         }
 
-        if !self
-            .network
-            .dialog
-            .as_ref()
-            .is_some_and(|dialog| {
-                matches!(dialog.phase, Phase::Listing | Phase::Discovering)
-                    && dialog.location == location
-            })
-        {
+        if !self.network.dialog.as_ref().is_some_and(|dialog| {
+            matches!(dialog.phase, Phase::Listing | Phase::Discovering)
+                && dialog.location == location
+        }) {
             return;
         }
 

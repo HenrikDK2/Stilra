@@ -155,10 +155,13 @@ fn authority_owner(
     ));
     let outcome = match &activation {
         Ok(reply) if reply.kind == Kind::Return && reply.body == [Value::U32(1)] => "started",
-        Ok(reply) if reply.kind == Kind::Return && reply.body == [Value::U32(2)] => "already_running",
+        Ok(reply) if reply.kind == Kind::Return && reply.body == [Value::U32(2)] => {
+            "already_running"
+        }
         Ok(reply)
             if reply.kind == Kind::Error
-                && reply.error_name.as_deref() == Some("org.freedesktop.DBus.Error.ServiceUnknown") =>
+                && reply.error_name.as_deref()
+                    == Some("org.freedesktop.DBus.Error.ServiceUnknown") =>
         {
             "not_installed"
         }

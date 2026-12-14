@@ -139,7 +139,10 @@ impl App {
 impl Dialog {
     pub(super) fn activation(&self) -> Option<Target> {
         match self.focus() {
-            Focus::Location => self.navigation.selected(&self.location).map(Target::Location),
+            Focus::Location => self
+                .navigation
+                .selected(&self.location)
+                .map(Target::Location),
             Focus::Entries => self.selected.map(Target::Entry),
             Focus::Refresh => Some(Target::Refresh),
             Focus::Guest => Some(Target::Guest),

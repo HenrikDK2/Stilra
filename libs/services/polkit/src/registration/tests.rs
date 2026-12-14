@@ -27,7 +27,10 @@ fn dormant_authority_is_activated_once_and_its_unique_owner_is_resolved() {
         })
         .unwrap();
         assert_eq!(owner.as_deref(), Some(":1.77"));
-        assert_eq!(methods, ["GetNameOwner", "StartServiceByName", "GetNameOwner"]);
+        assert_eq!(
+            methods,
+            ["GetNameOwner", "StartServiceByName", "GetNameOwner"]
+        );
     }
 }
 
@@ -45,7 +48,10 @@ fn failed_activation_without_an_owner_preserves_the_transport_error() {
         })
         .unwrap_err();
         assert_eq!(error.kind(), kind);
-        assert_eq!(methods, ["GetNameOwner", "StartServiceByName", "GetNameOwner"]);
+        assert_eq!(
+            methods,
+            ["GetNameOwner", "StartServiceByName", "GetNameOwner"]
+        );
     }
 }
 
@@ -107,5 +113,8 @@ fn absent_optional_authority_on_a_private_bus_stays_absent_without_a_loop() {
     })
     .unwrap();
     assert!(owner.is_none());
-    assert_eq!(methods, ["GetNameOwner", "StartServiceByName", "GetNameOwner"]);
+    assert_eq!(
+        methods,
+        ["GetNameOwner", "StartServiceByName", "GetNameOwner"]
+    );
 }

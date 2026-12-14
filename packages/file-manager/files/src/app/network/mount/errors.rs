@@ -3,8 +3,7 @@ use std::{fmt, io};
 use stilra_dbus::{Kind, Message};
 
 const GIO: &str = "org.gtk.GDBus.UnmappedGError.Quark._g_2dio_2derror_2dquark.Code";
-const ALREADY_MOUNTED: &str =
-    "org.gtk.GDBus.UnmappedGError.Quark._g_2dio_2derror_2dquark.Code17";
+const ALREADY_MOUNTED: &str = "org.gtk.GDBus.UnmappedGError.Quark._g_2dio_2derror_2dquark.Code17";
 const UNKNOWN: &str = concat!(
     "Could not connect to this network location. ",
     "Check the server, share address and account permissions",

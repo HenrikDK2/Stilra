@@ -75,18 +75,24 @@ fn ancestors(journey: &mut Journey, [x, y, width, _]: Rect) {
     files_a::settle(journey);
     let share = journey.frame();
     journey.key("Return");
-    journey.until_frame("the focused server breadcrumb to replace the share address", |shown| {
-        !files_a::same(&share, address, shown, address)
-            && !files_a::same(&share, location, shown, location)
-    });
+    journey.until_frame(
+        "the focused server breadcrumb to replace the share address",
+        |shown| {
+            !files_a::same(&share, address, shown, address)
+                && !files_a::same(&share, location, shown, location)
+        },
+    );
     journey.shot("network-server-location");
 
     let server = journey.frame();
     files_a::click(journey, x + 48, y + 132);
-    journey.until_frame("the Network breadcrumb to return to server discovery", |shown| {
-        !files_a::same(&server, address, shown, address)
-            && !files_a::same(&server, location, shown, location)
-    });
+    journey.until_frame(
+        "the Network breadcrumb to return to server discovery",
+        |shown| {
+            !files_a::same(&server, address, shown, address)
+                && !files_a::same(&server, location, shown, location)
+        },
+    );
     journey.shot("network-discovery-location");
 }
 

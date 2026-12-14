@@ -66,9 +66,7 @@ impl Dialog {
             _ if self.entries.is_empty() => {
                 "No shared folders found. Enter the full share address or select Refresh.".into()
             }
-            _ if self.lists_servers() => {
-                "Choose a server to view its shared folders.".into()
-            }
+            _ if self.lists_servers() => "Choose a server to view its shared folders.".into(),
             _ => "Choose a shared folder to connect.".into(),
         }
     }

@@ -4,8 +4,8 @@ use stilra_dbus::{Connection, Kind, Message, Value};
 use stilra_sys::{secret, time::monotonic_ns};
 
 use super::{
-    AUTH_NS, Answer, Authentication, BUS, CONNECT_NS, Event, MountService, OPERATION, Phase, Prompt,
-    trace,
+    AUTH_NS, Answer, Authentication, BUS, CONNECT_NS, Event, MountService, OPERATION, Phase,
+    Prompt, trace,
 };
 
 mod identity;

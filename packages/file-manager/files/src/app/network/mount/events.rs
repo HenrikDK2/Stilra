@@ -74,7 +74,11 @@ impl MountService {
                 vec![Value::String(DAEMON.into()), Value::U32(0)],
             ))?;
             self.active.as_mut().unwrap().phase = Phase::Activate(serial);
-            trace(self.active.as_ref().unwrap().request, "activate", "requested");
+            trace(
+                self.active.as_ref().unwrap().request,
+                "activate",
+                "requested",
+            );
             return Ok(None);
         }
         self.owner(bus, message)
