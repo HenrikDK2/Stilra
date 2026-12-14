@@ -43,8 +43,8 @@ The [Portal settings workflow](../../.github/workflows/portal-settings.yml) test
 
 The [DE reliability workflow](../../.github/workflows/de-reliability.yml) checks desktop
 packages and focused process, clipboard, overlay, file recovery, authentication, icon and
-panel-service regressions. Private Vulkan journeys exercise picker, launcher,
-greeter, authentication and OSD interactions with valid handler fixtures.
+panel-service regressions. Private Vulkan journeys use Ubuntu's packaged Bubblewrap
+and AppArmor profile for picker, launcher, greeter, authentication and OSD checks.
 Physical devices and real PAM/session integration need separate validation.
 
 The [Agent VM workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, packages, memory profiling, Vulkan allocation accounting and a NixOS session. A four-core VM verifies branch stress captures, [hidden-window lifecycle](hidden-workspaces.md) and archived memory evidence, preserving two cores for the desktop. Guests use seeded sources, realized shell closures and serial Cargo builds. CI requires KVM; physical graphics require separate [hardware testing](testing.md#hardware).

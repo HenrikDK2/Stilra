@@ -106,12 +106,22 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
+      - name: Enable the packaged Bubblewrap sandbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap apparmor
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Exercise desktop interactions in the private compositor
         shell: bash
         run: |
           set -euo pipefail
           nix develop --no-write-lock-file -c bash -euo pipefail <<'SH'
+          host_tools="${RUNNER_TEMP:?}/de-host-tools"
+          mkdir -p "$host_tools"
+          ln -s /usr/bin/bwrap "$host_tools/bwrap"
+          export PATH="$host_tools:$PATH"
+          test "$(readlink -f "$(command -v bwrap)")" = /usr/bin/bwrap
           cargo fetch --locked
           cargo build --locked -p stilra-launch
           for tool in bwrap dbus-daemon mold-linker; do
