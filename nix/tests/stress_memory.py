@@ -99,14 +99,14 @@ def comparison(row, before, after, pid, started):
                     assert end >= begin, value
 
 
-def memory_phases(directory, capture, diagnostics):
+def memory_phases(directory, capture, diagnostics, expected_phases):
     path = directory / "stress.phases.json"
     raw = json.loads(path.read_text())
     pid, started = capture["wm_pid"], capture["process_start_ticks"]
     assert integer(raw["schema_version"]) == 1 and raw["clock_domain"] == CLOCK, raw
     assert integer(raw["wm_pid"]) == pid, raw
     phases, reported = raw["phases"], diagnostics["phases"]
-    assert [phase["name"] for phase in phases] == ["spawn", "actions", "settle", "idle"], phases
+    assert [phase["name"] for phase in phases] == list(expected_phases), phases
     assert reported["status"] == "complete" and len(reported["rows"]) == len(phases), reported
     paths, previous = [path], 0
     for phase, row in zip(phases, reported["rows"], strict=True):
@@ -186,7 +186,7 @@ def memory_snapshot(directory, capture, reported):
     return path
 
 
-def memory_evidence(directory, report):
+def memory_evidence(directory, report, expected_phases=("spawn", "actions", "settle", "idle")):
     names = ("capture.json", "memory-diagnostics.json", "memory-diagnostics.md")
     paths = [directory / name for name in names]
     capture = json.loads(paths[0].read_text())
@@ -197,7 +197,7 @@ def memory_evidence(directory, report):
     assert integer(diagnostics["schema_version"]) == 1 and diagnostics["clock_domain"] == CLOCK
     assert report["memory"]["phase_diagnostics"] == diagnostics, report["memory"]
     assert paths[2].read_text().strip(), paths[2]
-    phase_paths, last_owner = memory_phases(directory, capture, diagnostics)
+    phase_paths, last_owner = memory_phases(directory, capture, diagnostics, expected_phases)
     dump = capture["dump_memory"]
     assert dump["status"] in {"complete", "partial"}, dump
     first = checkpoint(dump["before"], pid, started)

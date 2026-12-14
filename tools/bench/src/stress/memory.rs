@@ -213,4 +213,23 @@ mod tests {
         drop(input);
         assert_eq!(fs::read_to_string(path).unwrap(), completed);
     }
+
+    #[test]
+    fn unconfirmed_scene_boundary_does_not_publish_a_completed_phase() {
+        let root = Scratch::new("stress-unconfirmed").unwrap();
+        let pid = std::process::id();
+        let mut input = input(root.path());
+        phase::measure("baseline", pid, &mut input, |_| Ok(())).unwrap();
+        let path = root.path().join("stress.phases.json");
+        let baseline = fs::read_to_string(&path).unwrap();
+        let unconfirmed = phase::pending("unconfirmed", pid, &mut input, |_| Ok(())).unwrap();
+        drop(unconfirmed);
+        assert_eq!(fs::read_to_string(&path).unwrap(), baseline);
+        let confirmed = phase::pending("confirmed", pid, &mut input, |_| Ok(())).unwrap();
+        confirmed.finish(&mut input).unwrap();
+        let saved = Json::parse(&fs::read_to_string(path).unwrap()).unwrap();
+        let phases = saved.get("phases").items();
+        assert_eq!(phases.len(), 2);
+        assert_eq!(phases[1].get("name").as_str(), Some("confirmed"));
+    }
 }

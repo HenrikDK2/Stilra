@@ -1,5 +1,5 @@
 //! Write the ring as `samples.jsonl` in the schema `stilra-profile record` produces.
-use super::{RING, Row, Source, procfs::Tag};
+use super::{RING, Row, Source, drm};
 use crate::profile::json_string;
 use std::io::{self, Write};
 
@@ -9,24 +9,6 @@ fn source(source: Source) -> &'static str {
         Source::Component => "component",
         Source::Client => "client",
     }
-}
-
-fn map(out: &mut impl Write, slots: &[(Tag, u64); 2], prefix: &str) -> io::Result<()> {
-    out.write_all(b"{")?;
-    let mut first = true;
-
-    for (tag, value) in slots.iter().filter(|slot| !slot.0.as_bytes().is_empty()) {
-        if !first {
-            out.write_all(b",")?;
-        }
-
-        first = false;
-        let key = String::from_utf8_lossy(tag.as_bytes());
-        json_string(out, &format!("{prefix}{key}"))?;
-        write!(out, ":{value}")?;
-    }
-
-    out.write_all(b"}")
 }
 
 fn process(out: &mut impl Write, row: &Row) -> io::Result<()> {
@@ -58,13 +40,11 @@ fn process(out: &mut impl Write, row: &Row) -> io::Result<()> {
             r#""io_bytes":{{"read_bytes":null,"write_bytes":null}},"pss_kib":{},"#,
             r#""uss_kib":null,"rss_kib":{},"memory_rollup_kib":{{"Pss_Anon":{},"#,
             r#""Pss_File":{},"Pss_Shmem":{},"Swap":null,"SwapPss":null}},"#,
-            r#""memory_mappings":null,"fds":null,"gpu_engine_ns":"#,
+            r#""memory_mappings":null,"fds":null,"#,
         ),
         row.pss, row.rss, row.pss_anon, row.pss_file, row.pss_shmem
     )?;
-    map(out, &row.engines, "rolling/0/")?;
-    out.write_all(br#","gpu_memory_bytes":"#)?;
-    map(out, &row.memory, "rolling/0/")?;
+    drm::write(out, &row.drm)?;
 
     write!(
         out,

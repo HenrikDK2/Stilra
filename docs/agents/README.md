@@ -4,12 +4,9 @@ Owner/launcher guide; exclude from worker context. Native entrypoints load [shar
 
 ## Context and launch
 
-```sh
-just agent-context worker --list packages/file-manager/files/src
-just agent-context worker --area ui packages/file-manager/files/src
-```
+Use [context retrieval](../development/context.md) to choose source paths, inspect costs, supply a packet and refresh it during the same task. Supply the deduplicated packet as instructions to an independent session. Lists and manifests do not prove reading; confirm delivery before reuse. New requests require fresh initialization. Load missing/changed guidance and recompute on scope expansion. Add explicit areas for cross-cutting work, especially `--area ui` for visual/interaction work.
 
-Supply the deduplicated packet as instructions to an independent session. List mode does not prove reading. `--explain` reports selection reasons, sizes and content fingerprints; unmatched paths warn in every mode. CI requires every workspace component to have a route or explicit general classification. Load missing/changed guidance; recompute on scope expansion. Add explicit areas for cross-cutting work. Retrieve exact reference data only when needed; `just layout WORD` locates source.
+Unmatched paths warn in every mode. CI requires every workspace component to have a route or explicit general classification. Retrieve exact reference data only when needed.
 
 Codex reads AGENTS.md; [settings](../../.codex/config.toml) set compaction. Claude [imports it](../../CLAUDE.md); [settings](../../.claude/settings.json) set compaction. [Copilot](../../.github/copilot-instructions.md) links it; API launchers supply instructions.
 

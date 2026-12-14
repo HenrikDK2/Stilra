@@ -1,12 +1,25 @@
 use super::{Mix, PathBuf, Result};
 
+#[cfg(test)]
+mod tests;
+
 const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
-    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--desktop-only | --focus-only] [--out DIR]"
+    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] ",
+    "[--desktop-only | --focus-only | --hidden-workspace [--render-node /dev/dri/renderD128]] [--out DIR]"
 );
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Mode {
+    Mixed,
+    Desktop,
+    Focus,
+    Hidden,
+}
+
 pub(super) struct Options {
-    pub(super) desktop_only: bool,
-    pub(super) focus_only: bool,
+    pub(super) mode: Mode,
+    pub(super) render_node: Option<PathBuf>,
     pub(super) bin: PathBuf,
     pub(super) mix: Mix,
     pub(super) workspaces: usize,
@@ -20,8 +33,8 @@ pub(super) struct Options {
 pub(super) fn parse(args: &[String]) -> Result<Options> {
     let bin = PathBuf::from(args.first().ok_or(USAGE)?);
     let mut options = Options {
-        desktop_only: false,
-        focus_only: false,
+        mode: Mode::Mixed,
+        render_node: None,
         bin: bin
             .canonicalize()
             .map_err(|e| format!("{}: {e}", bin.display()))?,
@@ -38,44 +51,92 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         perf: true,
         out: PathBuf::from(".target/stress"),
     };
-
     let mut rest = args[1..].iter();
-
+    let mut windows_set = false;
+    let mut mixed_flags = Vec::new();
     while let Some(flag) = rest.next() {
-        if flag == "--desktop-only" {
-            options.desktop_only = true;
-            continue;
-        }
-        if flag == "--focus-only" {
-            options.focus_only = true;
-            continue;
-        }
-        if flag == "--no-perf" {
-            options.perf = false;
-            continue;
-        }
-
-        let value = rest
-            .next()
-            .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))?;
-        let count = || value.parse::<usize>().map_err(|e| format!("{flag}: {e}"));
-
         match flag.as_str() {
-            "--windows" => options.mix.windows = count()?,
-            "--firefox" => options.mix.firefox = count()?,
-            "--files" => options.mix.files = count()?,
-            "--terminals" => options.mix.terminals = count()?,
-            "--workspaces" => options.workspaces = count()?.clamp(1, 9),
-            "--rounds" => options.rounds = count()?,
-            "--size" => options.size = value.clone(),
-            "--scale" => options.scale = value.clone(),
-            "--out" => options.out = PathBuf::from(value),
-            _ => return Err(format!("unknown flag {flag}\n{USAGE}")),
+            "--desktop-only" => select(&mut options, Mode::Desktop)?,
+            "--focus-only" => select(&mut options, Mode::Focus)?,
+            "--hidden-workspace" => select(&mut options, Mode::Hidden)?,
+            "--no-perf" => options.perf = false,
+            _ => {
+                let value = rest
+                    .next()
+                    .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))?;
+                let count = || value.parse::<usize>().map_err(|e| format!("{flag}: {e}"));
+                if matches!(
+                    flag.as_str(),
+                    "--firefox" | "--files" | "--terminals" | "--workspaces" | "--rounds"
+                ) {
+                    mixed_flags.push(flag.as_str());
+                }
+                match flag.as_str() {
+                    "--windows" => {
+                        options.mix.windows = count()?;
+                        windows_set = true;
+                    }
+                    "--firefox" => options.mix.firefox = count()?,
+                    "--files" => options.mix.files = count()?,
+                    "--terminals" => options.mix.terminals = count()?,
+                    "--workspaces" => options.workspaces = count()?.clamp(1, 9),
+                    "--rounds" => options.rounds = count()?,
+                    "--size" => options.size = value.clone(),
+                    "--scale" => options.scale = value.clone(),
+                    "--out" => options.out = PathBuf::from(value),
+                    "--render-node" => options.render_node = Some(PathBuf::from(value)),
+                    _ => return Err(format!("unknown flag {flag}\n{USAGE}")),
+                }
+            }
         }
     }
+    validate(&mut options, windows_set, &mixed_flags)?;
+    Ok(options)
+}
 
-    if options.focus_only && options.desktop_only {
+fn select(options: &mut Options, mode: Mode) -> Result<()> {
+    if options.mode != Mode::Mixed && options.mode != mode {
         return Err(USAGE.into());
     }
-    Ok(options)
+    options.mode = mode;
+    Ok(())
+}
+
+fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> Result<()> {
+    if options.render_node.is_some() && options.mode != Mode::Hidden {
+        return Err("--render-node requires --hidden-workspace".into());
+    }
+    if let Some(node) = &options.render_node {
+        let valid = node
+            .to_str()
+            .and_then(|path| path.strip_prefix("/dev/dri/renderD"))
+            .is_some_and(|number| {
+                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+            });
+        if !valid {
+            return Err("--render-node requires an absolute /dev/dri/renderD<number> path".into());
+        }
+    }
+    if options.mode == Mode::Hidden {
+        if !mixed_flags.is_empty() {
+            return Err(format!(
+                "--hidden-workspace does not accept {}",
+                mixed_flags.join(", ")
+            ));
+        }
+        if !windows_set {
+            options.mix.windows = 20;
+        }
+        if options.mix.windows == 0 {
+            return Err("--hidden-workspace requires --windows greater than zero".into());
+        }
+        (
+            options.mix.firefox,
+            options.mix.files,
+            options.mix.terminals,
+        ) = (0, 0, 0);
+        options.workspaces = 2;
+        options.rounds = 1;
+    }
+    Ok(())
 }

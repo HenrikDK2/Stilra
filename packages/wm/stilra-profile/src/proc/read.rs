@@ -128,82 +128,6 @@ fn thread(path: &Path) -> Option<Value> {
     (latest.get("started") == stat.get("started")).then_some(Value::Dict(stat))
 }
 
-/// DRM client engine time and memory from `fdinfo`, keyed `device/client/key`.
-fn gpu(fd_paths: &[PathBuf], process: &Path) -> (Dict, Dict) {
-    let mut engines = Dict::new();
-    let mut memory = Dict::new();
-
-    for path in fd_paths {
-        let Ok(target) = fs::read_link(path) else {
-            continue;
-        };
-
-        if !target.to_string_lossy().starts_with("/dev/dri/") {
-            continue;
-        }
-
-        let fd = fields(
-            &process
-                .join("fdinfo")
-                .join(path.file_name().unwrap_or_default()),
-        );
-
-        if !fd.contains_key("drm-client-id") {
-            continue;
-        }
-
-        // A duplicated descriptor reports the same client counters.
-        let text = |key: &str| {
-            fd.get(key)
-                .and_then(Value::as_str)
-                .filter(|text| !text.is_empty())
-        };
-
-        let device = text("drm-pdev")
-            .or_else(|| text("drm-driver"))
-            .map_or("None".to_owned(), str::to_owned);
-        let client = fd
-            .get("drm-client-id")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned();
-
-        for (key, value) in fd.iter() {
-            let parts: Vec<&str> = value.as_str().unwrap_or("").split_whitespace().collect();
-
-            if parts.len() != 2 || !decimal(parts[0]) {
-                continue;
-            }
-
-            let Ok(counter) = parts[0].parse::<i64>() else {
-                continue;
-            };
-
-            let identity = format!("{device}/{client}/{key}");
-
-            if key.starts_with("drm-engine-") && parts[1] == "ns" {
-                engines.insert(identity.clone(), counter);
-            }
-
-            if ["drm-total-", "drm-memory-", "drm-resident-"]
-                .iter()
-                .any(|prefix| key.starts_with(prefix))
-            {
-                let multiplier = match parts[1] {
-                    "B" => 1,
-                    "KiB" => 1024,
-                    "MiB" => 1024 * 1024,
-                    _ => continue,
-                };
-
-                memory.insert(identity, counter * multiplier);
-            }
-        }
-    }
-
-    (engines, memory)
-}
-
 /// One process row of `samples.jsonl` (`details()`).
 pub fn details(path: &Path, stat: &Dict) -> Value {
     let threads: Vec<Value> = entries(&path.join("task"))
@@ -216,8 +140,8 @@ pub fn details(path: &Path, stat: &Dict) -> Value {
         .iter()
         .map(|key| number_of(&memory, key))
         .collect();
-    let fd_paths = entries(&path.join("fd"));
-    let (engines, gpu_memory) = gpu(&fd_paths, path);
+    let (fd_paths, fd_inventory_complete) = super::gpu::descriptors(path);
+    let gpu = super::gpu::observe(path, &fd_paths, fd_inventory_complete);
     let mut rss = number_of(&memory, "Rss");
 
     if rss.is_null() {
@@ -270,8 +194,9 @@ pub fn details(path: &Path, stat: &Dict) -> Value {
             fd_paths.len().into()
         },
     );
-    row.insert("gpu_engine_ns", engines);
-    row.insert("gpu_memory_bytes", gpu_memory);
+    row.insert("gpu_engine_ns", gpu.engines);
+    row.insert("gpu_memory_bytes", gpu.memory);
+    row.insert("gpu_fdinfo", gpu.coverage);
 
     Value::Dict(row)
 }

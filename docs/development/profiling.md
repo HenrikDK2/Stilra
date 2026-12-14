@@ -24,6 +24,8 @@ Bare names fetch `origin` branches; `HEAD`, explicit `refs/...` and known commit
 
 Runtime directories are private; startup errors include exit status and stderr. Older revisions get umask `077`.
 
+For window retention, use the [hidden-workspace benchmark](hidden-workspaces.md): baseline, creation, hiding, idle, return and destruction.
+
 ## Results
 
 Captures: `$XDG_STATE_HOME/stilra/profiles/`, default `~/.local/state/stilra/profiles/`. Saving prints the ZIP path. Review app names, window titles and paths before sharing.
@@ -34,7 +36,7 @@ Read `report.md` and its coverage notes; `report.json` is structured, `trace.jso
 
 Process CPU uses one core as 100%. Elapsed spans, including some CPU-labelled fields, include blocking/scheduling waits and may exceed process CPU. Compare samples; missing sources, clocks, feedback and samples remain unknown.
 
-Memory ownership, PSS and GPU allocations differ. Repeated storage observations are not additive or leak evidence. Overlapping energy/GPU counters cannot be summed independently. Headless/software rendering cannot establish physical latency or hardware GPU behavior.
+Follow [memory accounting limits](memory-profiling.md); overlapping energy/GPU counters are not additive. Headless runs cannot establish physical display latency; software rendering cannot establish hardware GPU behavior.
 
 Service/event joins require matching identities and reliable clocks. PipeWire delivery does not prove consumer use. Input timing needs a source timestamp, matching surface update and presentation feedback.
 

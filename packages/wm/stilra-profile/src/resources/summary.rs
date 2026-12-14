@@ -246,6 +246,11 @@ fn process_row(process: &Value, seen: &Seen, rows: &[Value]) -> Value {
         optional_sum(rows.iter().map(|row| row["gpu_ns"].clone())),
     );
     row.insert("peak", seen.peaks.clone());
+    row.insert(
+        "gpu_memory_basis",
+        "observed_resident_client_accounting_nonexclusive",
+    );
+    row.insert("gpu_memory_coverage", super::gpu_memory_coverage(process));
 
     Value::Dict(row)
 }

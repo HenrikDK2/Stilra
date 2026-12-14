@@ -12,6 +12,7 @@ mod animation;
 mod desktop;
 mod evidence;
 mod firefox;
+mod hidden;
 mod memory;
 mod options;
 mod phase;
@@ -32,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use options::{Options, parse};
+use options::{Mode, Options, parse};
 
 /// Keyboard stream and pointer injector, with the timed pointer roundtrips.
 struct Input {
@@ -170,12 +171,15 @@ fn body(args: &[String]) -> Result<Duration> {
     let options = parse(args)?;
     slot::claim()?;
     std::fs::create_dir_all(&options.out).map_err(|e| e.to_string())?;
-    if options.focus_only {
+    if options.mode == Mode::Hidden {
+        return hidden::run(&options);
+    }
+    if options.mode == Mode::Focus {
         let start = Instant::now();
         firefox::run(&options)?;
         return Ok(start.elapsed());
     }
-    if options.desktop_only {
+    if options.mode == Mode::Desktop {
         let start = Instant::now();
         desktop::run(&options.bin, &options.out, options.mix.terminals > 0)?;
         return Ok(start.elapsed());

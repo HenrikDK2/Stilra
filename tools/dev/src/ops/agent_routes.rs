@@ -29,11 +29,19 @@ pub const RENDERING: &[&str] = &[RENDERING_DOC];
 pub const INPUT: &[&str] = &[INPUT_DOC, WINDOWING];
 pub const SESSION: &[&str] = &[SESSION_DOC];
 pub const CONFIG: &[&str] = &["docs/usage/configuration.md"];
-pub const PERFORMANCE: &[&str] = &["docs/development/profiling.md", DIAGNOSTICS];
+pub const PERFORMANCE: &[&str] = &[
+    "docs/development/performance.md",
+    "docs/development/profiling.md",
+    DIAGNOSTICS,
+];
+pub const MEMORY: &[&str] = &["docs/development/memory-profiling.md"];
+pub const HIDDEN_WORKSPACE: &[&str] = &["docs/development/hidden-workspaces.md"];
 pub const TRACE: &[&str] = &["docs/reference/trace.md", "docs/development/profiling.md"];
 pub const DEPENDENCIES: &[&str] = &["docs/development/architecture.md"];
 pub const TESTING: &[&str] = &["docs/development/testing.md"];
-pub const TOOLING: &[&str] = &["docs/development/README.md", "docs/development/checks.md"];
+pub const TOOLING: &[&str] = &["docs/development/checks.md"];
+pub const CONTEXT: &[&str] = &["docs/development/context.md"];
+pub const SETUP: &[&str] = &["docs/development/README.md"];
 pub const NIX: &[&str] = &[
     "docs/usage/install.md",
     "docs/usage/nix.md",

@@ -6,7 +6,7 @@ mod tests;
 use self::evidence::Ticks;
 use super::scene::{self, Scene};
 use super::{
-    Collector, Duration, Input, Instant, Options, Path, Phase, Pipes, Result, Session, phase,
+    Collector, Duration, Input, Instant, Mode, Options, Path, Phase, Pipes, Result, Session, phase,
 };
 use crate::stage::trace::clock_ns;
 use crate::stress_spans;
@@ -182,7 +182,7 @@ fn capture(options: &Options, path: &Path, rows: &mut Vec<String>) -> Result<()>
     let pids = launch(&mut session, &options.bin)?;
     // A cold browser in a software-emulated guest can take longer than the
     // normal stress budget. The focused replay still requires a real map.
-    let timeout = Duration::from_secs(if options.focus_only { 45 } else { 8 });
+    let timeout = Duration::from_secs(if options.mode == Mode::Focus { 45 } else { 8 });
     let scene = scene::wait_for(
         &session,
         "two adjacent Firefox and Task Manager tiles",
@@ -303,7 +303,7 @@ fn report(
 pub(super) fn run(options: &Options) -> Result<()> {
     let mut rows = vec!["# Firefox and Task Manager pointer trial\n".into()];
     let path = options.out.join("firefox-focus.md");
-    let limit = if options.focus_only { 240 } else { 90 };
+    let limit = if options.mode == Mode::Focus { 240 } else { 90 };
     let _deadline = crate::external::deadline::Deadline::arm(
         limit,
         "Firefox and Task Manager trial incomplete",

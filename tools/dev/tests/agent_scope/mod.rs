@@ -76,10 +76,11 @@ fn routine_context_loads_overviews_without_full_reference_data() {
 }
 
 #[test]
-fn performance_area_loads_the_short_profiling_and_troubleshooting_guides() {
+fn performance_area_loads_methodology_and_collection_guides_without_reference_tables() {
     let repo = fixture();
     let run = context(&repo, &["worker", "--area", "performance"]);
     assert_eq!(run.code, 0, "{}", run.stderr);
+    assert!(run.stdout.contains("BODY:docs/development/performance.md"));
     assert!(run.stdout.contains("BODY:docs/development/profiling.md"));
     assert!(run.stdout.contains("BODY:docs/usage/troubleshooting.md"));
     assert!(!run.stdout.contains("## Source: docs/reference/"));
@@ -139,4 +140,89 @@ fn explicit_reference_paths_load_the_requested_data() {
         assert_eq!(run.code, 0, "{}", run.stderr);
         assert!(run.stdout.contains(&format!("BODY:{path}")), "{path}");
     }
+}
+
+#[test]
+fn context_consumers_load_the_command_guide_without_the_setup_guide() {
+    let repo = fixture();
+
+    for path in [
+        "tools/dev/src/ops/agent_context.rs",
+        "tools/dev/tests/agent_context.rs",
+        "tools/dev/tests/agent_scope/mod.rs",
+        "tools/dev/tests/agent_incremental/lifecycle.rs",
+        "tools/dev/tests",
+    ] {
+        let run = context(&repo, &["worker", path]);
+        assert_eq!(run.code, 0, "{path}: {}", run.stderr);
+        assert!(run.stdout.contains("BODY:docs/development/context.md"));
+        assert!(!run.stdout.contains("BODY:docs/development/README.md"));
+    }
+}
+
+#[test]
+fn routine_tooling_omits_setup_but_explicit_setup_selection_loads_it() {
+    let repo = fixture();
+    let routine = context(&repo, &["worker", "tools/dev/src/ops/new_command.rs"]);
+    assert_eq!(routine.code, 0, "{}", routine.stderr);
+    assert!(routine.stdout.contains("BODY:docs/development/checks.md"));
+    assert!(!routine.stdout.contains("BODY:docs/development/README.md"));
+    assert!(!routine.stdout.contains("BODY:docs/development/context.md"));
+    let explicit = context(&repo, &["worker", "docs/development/README.md"]);
+    assert_eq!(explicit.code, 0, "{}", explicit.stderr);
+    assert!(explicit.stdout.contains("BODY:docs/development/README.md"));
+}
+
+#[test]
+fn documentation_index_has_explicit_general_context() {
+    let repo = fixture();
+    let run = context(&repo, &["worker", "docs/README.md"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert!(run.stdout.contains("BODY:docs/development/architecture.md"));
+    assert!(!run.stdout.contains("## Source: docs/README.md"));
+    assert!(!run.stderr.contains("Unmatched"));
+}
+
+#[test]
+fn performance_methodology_is_scoped_and_required_when_selected() {
+    let repo = fixture();
+    let guide = "docs/development/performance.md";
+
+    for path in [
+        "libs/platform/sys/src/lib.rs",
+        "packages/file-manager/files/src/main.rs",
+        "packages/wm/wm/src/render/mod.rs",
+        "tools/dev/src/ops/agent_context.rs",
+        "docs/README.md",
+    ] {
+        let run = context(&repo, &["worker", path]);
+        assert_eq!(run.code, 0, "{path}: {}", run.stderr);
+        assert!(!run.stdout.contains(&format!("BODY:{guide}")), "{path}");
+    }
+
+    for path in [
+        "packages/wm/stilra-profile/src/proc/read.rs",
+        "tools/bench/src/stress.rs",
+        guide,
+    ] {
+        let run = context(&repo, &["worker", path]);
+        assert_eq!(run.code, 0, "{path}: {}", run.stderr);
+        assert!(run.stdout.contains(&format!("BODY:{guide}")), "{path}");
+    }
+
+    std::fs::remove_file(repo.dir.join(guide)).unwrap();
+    let general = context(&repo, &["worker", "--area", "general"]);
+    assert_eq!(general.code, 0, "{}", general.stderr);
+    let optimization = context(
+        &repo,
+        &[
+            "worker",
+            "--area",
+            "performance",
+            "packages/wm/wm/src/render/mod.rs",
+        ],
+    );
+    assert_ne!(optimization.code, 0);
+    assert!(optimization.stdout.is_empty());
+    assert!(optimization.stderr.contains(guide));
 }

@@ -21,6 +21,8 @@ Full coverage requires usable `/dev/kvm`. A successful `vm-test REDUCED` only pr
 
 The [test definition](../../nix/tests/session.nix) exercises greetd/PAM login, wrong-password rejection, keyboard/pointer input, login keyring, Polkit, lock/unlock, logout and desktop switching. It uses `vmtest`, not the shipping `release` profile. Results: `.target/logs/vm-test.log`.
 
+The [stress VM](../../nix/tests/stress.nix) verifies isolated branch runs and the [hidden-window lifecycle](hidden-workspaces.md), including scene identity, client destruction, phase memory checkpoints and archived evidence.
+
 ## Hardware
 
 Headless tests/VMs cannot establish physical GPU, display or input behavior. Live KMS supports one connected display. Set up the [NixOS session](../usage/nix.md), select **Stilra** or run `stilra-session` from a local TTY; keep another TTY/SSH available.

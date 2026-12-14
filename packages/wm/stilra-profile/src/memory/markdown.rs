@@ -164,13 +164,7 @@ pub fn markdown(data: &Value) -> Vec<String> {
         lines.extend(data["owners"].items().iter().take(12).map(owner_line));
     }
 
-    if data["drm"].truthy() {
-        lines.extend([
-            "".into(),
-            "DRM client memory by region (resident when available)".into(),
-        ]);
-        lines.extend(data["drm"].items().iter().take(8).map(owner_line));
-    }
+    lines.extend(super::drm::markdown(data));
 
     top_sources(data, &components, &mut lines);
 
