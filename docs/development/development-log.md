@@ -1,10 +1,10 @@
 # Development log
 
-Record internal changes with purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
+Record purpose, area and verification. Follow [documentation maintenance](documentation.md); Git retains history.
 
 ## 2026-12-14 — Overlay initialization
 
-Extracted menu setup preserves background, wake descriptors and clipboard eligibility. Source review confirms unchanged initialization and event handling.
+Source review confirms menu extraction preserves initialization, background, wake descriptors, clipboard eligibility and event handling.
 
 ## 2026-12-14 — WM reliability
 
