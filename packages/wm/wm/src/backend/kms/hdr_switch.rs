@@ -17,6 +17,10 @@ use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog};
 use stilra_sys_display::drm;
 
+#[cfg(test)]
+#[path = "hdr_switch_tests.rs"]
+mod tests;
+
 pub(crate) struct Parts<'a, 'k> {
     pub devices: &'k RefCell<Devices>,
     pub session: &'a mut Option<Session<'k>>,
@@ -267,6 +271,13 @@ fn same_size(plan: &Plan, state: &State) -> Result<(), String> {
     Ok(())
 }
 
+fn same_output(active: (u32, u32), plans: [(u32, u32); 2]) -> Result<(), String> {
+    if plans.into_iter().any(|output| output != active) {
+        return Err("display connector or CRTC changed".into());
+    }
+    Ok(())
+}
+
 /// Replaces the active session by one running `plan`; when that fails, by `rollback`.
 fn swap(
     parts: &mut Parts<'_, '_>,
@@ -276,9 +287,14 @@ fn swap(
     rollback: Plan,
 ) -> Result<(), String> {
     same_size(&plan, state)?;
-    let mut old = parts.session.take().ok_or("display not active")?;
-    old.pause(state, true).map_err(|error| error.to_string())?;
-    state.scanout = None;
+    let active = parts.session.as_ref().ok_or("display not active")?;
+    let output = |plan: &Plan| (plan.connector, plan.crtc);
+    same_output(output(&active.plan), [output(&plan), output(&rollback)])?;
+    let old = super::pause::take_after_pause(parts.session, |old| {
+        old.pause_for_replacement(state)
+            .map_err(|error| error.to_string())
+    })?;
+    state.retire_scanout(&old.plan.card);
     state.planes = None;
     drop(old);
 

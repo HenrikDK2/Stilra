@@ -36,7 +36,7 @@ impl Imports {
         &mut self,
         device: &mut dyn Device,
         buffer: &WlBuffer,
-        image: &Image,
+        image: &FbSource<'_>,
     ) -> io::Result<u32> {
         if let Some((_, fb)) = self.entries.iter().find(|(known, _)| known == buffer) {
             return Ok(*fb);
@@ -44,10 +44,15 @@ impl Imports {
 
         self.sweep(device);
 
-        let fb = device.add_fb(&fb_source(image))?;
+        let fb = device.add_fb(image)?;
         self.entries.push((buffer.clone(), fb));
 
         Ok(fb)
+    }
+
+    /// Every owned import, including buffers still queued or displayed.
+    pub(super) fn into_framebuffers(self) -> impl Iterator<Item = u32> {
+        self.entries.into_iter().map(|(_, fb)| fb)
     }
 
     fn in_use(&self, fb: u32) -> bool {
@@ -133,7 +138,7 @@ pub(super) fn acquire_fence(
 }
 
 /// The framebuffer import view of a client dma-buf.
-fn fb_source(image: &Image) -> FbSource<'_> {
+pub(super) fn fb_source(image: &Image) -> FbSource<'_> {
     let mut planes = [None; 4];
 
     for (slot, plane) in planes.iter_mut().zip(image.memory_planes()) {

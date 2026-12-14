@@ -222,12 +222,13 @@ impl Session<'_> {
             "gpu-pass" => crate::profile::motion::PATH_GPU_PASS,
             _ => crate::profile::motion::PATH_CPU,
         });
-        let commit = |request: &drm::AtomicRequest| {
+        let commit = |request: &drm::AtomicRequest, state: &mut State| {
             // Give the blocking modeset and the work following it separate deadlines.
             self.watchdog.restart();
             let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET;
             let result = frame_trace::atomic(seq, false, || request.commit(flags, seq));
             self.watchdog.restart();
+            state.scanout_modeset(self.plan.crtc, &result);
             result
         };
 
@@ -236,7 +237,7 @@ impl Session<'_> {
                 self.flip_mode = super::FlipMode::Vsync;
             }
 
-            commit(req)
+            commit(req, s)
         } else {
             self.retry_flip.submit(
                 &mut self.flip_mode,
@@ -285,7 +286,7 @@ impl Session<'_> {
             paint_dumb(&mut self.buffers, self.next, self.cursor, s, true)?;
             let fb = self.buffers[self.next].fb.id;
             req.set(self.plan.plane, &self.fb, fb.into())?;
-            commit(req)?;
+            commit(req, s)?;
             self.buffers[self.next ^ 1].damage.add(s.bounds());
         }
 

@@ -17,7 +17,7 @@ use stilra_sys_vulkan::vk::{self, Canvas};
 
 #[cfg(test)]
 #[path = "composed_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 pub(crate) struct Composed {
     /// Primary plane formats, from `IN_FORMATS`.
@@ -95,6 +95,12 @@ impl Composed {
         }
 
         self.frame = None;
+    }
+
+    /// Current and already retired targets, to keep until a replacement modeset.
+    pub(super) fn into_framebuffers(mut self) -> Vec<u32> {
+        self.drop_targets();
+        self.retired
     }
 
     /// Creates the targets on first use: converts `canvas` to a scanout swapchain and

@@ -22,6 +22,8 @@ output {
 HDR depends on the display, GPU and driver; unsupported setups fall back to SDR.
 Physical HDR and direct scanout still need [hardware testing](../development/testing.md).
 Use [HDR commands](cli.md#desktop-commands) to inspect or change modes.
+If preparation to pause the current display fails, the HDR command reports the
+error and the active session continues.
 
 ## Color management
 

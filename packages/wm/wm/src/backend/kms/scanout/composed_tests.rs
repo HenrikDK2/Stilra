@@ -57,6 +57,30 @@ fn with_targets(device: &mut dyn Device) -> Box<Scanout> {
     scanout
 }
 
+pub(in crate::backend::kms::scanout) fn target_history(
+    device: &mut dyn Device,
+) -> (Box<Scanout>, Vec<u32>) {
+    let mut scanout = with_targets(device);
+    let mut framebuffers: Vec<_> = scanout.gpu.targets.as_ref().unwrap().fbs().collect();
+    let first = scanout.gpu.frame.unwrap();
+    scanout.gpu.targets.as_mut().unwrap().rendered(first);
+    scanout.committed();
+    scanout.flipped(device);
+    let targets = scanout.gpu.targets.as_mut().unwrap();
+    let next = targets.acquire().unwrap();
+    targets.rendered(next);
+    scanout.committed();
+    scanout.gpu.drop_targets();
+
+    let mut current = with_targets(device);
+    let targets = current.gpu.targets.as_mut().unwrap();
+    framebuffers.extend(targets.fbs());
+    targets.rendered(current.gpu.frame.unwrap());
+    scanout.gpu.targets = current.gpu.targets.take();
+    scanout.gpu.frame = current.gpu.frame;
+    (scanout, framebuffers)
+}
+
 #[test]
 fn renderer_boundary_clears_target_refusal_and_preserves_retired_framebuffers() {
     let (harness, _client) = crate::testing::PassHarness::new(false);

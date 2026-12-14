@@ -10,7 +10,9 @@ pub(crate) use wm_kms::scanout::{caps, device, request};
 mod composed;
 mod import;
 mod refusal;
+mod retirement;
 mod session;
+pub(crate) use retirement::Retirement;
 pub(in crate::backend::kms) use session::apply;
 use wm_kms::scanout::retry;
 
@@ -335,7 +337,7 @@ impl State {
 
         let fb = scanout
             .imports
-            .fb(device, buffer, image)
+            .fb(device, buffer, &import::fb_source(image))
             .map_err(|_| Refused(plane.slot, format))?;
 
         let origin = surface.buffer_rect();

@@ -8,7 +8,9 @@ Validated security-context listeners and removed poll registrations on rejection
 
 Xwayland transfers unregister before closing descriptors, including expiry and reset; expired requests receive refusals. Native clipboard discovery uses the shared authorized owner and excludes X text from re-export.
 
-Regressions cover these boundaries and [capture consent/revocation transitions](../usage/capture.md#screen-sharing). Native Linux CI passes the WM/component suites, including listener and SHM checks restricted locally. Baselines are unchanged. Vulkan cases skip without a device; physical scanout remains unverified.
+Portal private attachment precedes child launch; attachment failures retry without leaving a disconnected companion running. HDR pause preparation preserves the active session on refusal. Replaced scanout framebuffer IDs stay owned until a successful blocking modeset.
+
+Regressions cover these boundaries and [capture consent/revocation transitions](../usage/capture.md#screen-sharing). Native Linux CI passes the published WM/component suites, including listener and SHM checks restricted locally. Baselines are unchanged. Logs record Vulkan skips; physical scanout remains unverified.
 
 ## 2026-12-14 — WM stress optimization
 
@@ -21,7 +23,3 @@ Added lifetime/recovery tests, capture journeys and paired native benchmark CI. 
 ## 2026-12-14 — GTK portal regression coverage
 
 Added typed Settings dispatch and regressions for [GTK font defaults](../usage/display.md#appearance), method agreement and namespace filters. [Focused CI](README.md#ci-verification) runs private D-Bus coverage.
-
-## 2026-12-14 — Realtime scheduling safety
-
-Default to normal priority; record rejected SIGXCPU demotions. Kernel execution remains pending. Dedicated test modules preserve real deadlines; corrected kernel/credential test lint without exemptions.

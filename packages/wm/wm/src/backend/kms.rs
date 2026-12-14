@@ -14,6 +14,7 @@ pub(crate) mod hdr_switch;
 mod hotplug;
 mod key_state;
 mod pacing;
+mod pause;
 use wm_kms::phase;
 pub(crate) use wm_kms::plan;
 mod routed;
@@ -22,7 +23,6 @@ mod start;
 pub(crate) mod startup;
 mod target;
 mod timing;
-use crate::state::State;
 use buffer::Buffer;
 use phase::Phase;
 use plan::Result;
@@ -246,35 +246,6 @@ impl<'a> Session<'a> {
 
     pub fn presented(&self) -> bool {
         self.first_presented
-    }
-
-    pub fn pause(&mut self, state: &mut State, cooperative: bool) -> Result<()> {
-        if cooperative {
-            self.restore_output()?;
-        }
-
-        self.phase = Phase::Paused;
-        self.retry_flip.cancel();
-
-        if self.callback_vblank.take().is_some() {
-            timing::cancel_callback_vblank(state);
-        }
-
-        self.poll.unwatch(self.plan.card.as_fd())?;
-
-        for slot in 0..self.inputs.len() {
-            if self.inputs[slot].is_some() {
-                self.remove_input(slot, state);
-            }
-        }
-
-        state.reset_input();
-        state
-            .trace
-            .push(crate::trace::Event::Number("kms-pause", state.seq));
-        self.cancel_repaint()?;
-
-        Ok(())
     }
 }
 
