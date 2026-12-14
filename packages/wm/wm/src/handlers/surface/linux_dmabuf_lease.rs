@@ -121,6 +121,10 @@ impl State {
 
         let (width, height) = (surface.image_w, surface.image_h);
 
+        // Restoration reads the current attachment without consuming the next commit's damage.
+        let pending_damage = surface.damage.iter().collect::<Vec<_>>();
+        surface.damage.clear();
+
         // The placeholder flag set at start makes this a full-image copy.
         if image.import(surface, width, height, false) {
             crate::render::direct::trace_import(&mut self.trace, surface.id);
@@ -147,7 +151,11 @@ impl State {
             self.capture_commit(index);
         }
 
-        self.surfaces[index].damage.clear();
+        let surface = &mut self.surfaces[index];
+        surface.damage.clear();
+        for rect in pending_damage {
+            surface.damage.add(rect);
+        }
 
         self.recover_dma(index)
     }

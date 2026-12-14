@@ -8,7 +8,7 @@ Record purpose, area and verification. Follow [documentation maintenance](docume
 
 Borderless squares avoid rounded-edge coverage arithmetic; native blit comparisons remain exact and report bounded pixel differences. Shaders use the locked compiler.
 
-Capture fixtures use udmabuf LINEAR export and verify unmapped asynchronous GPU readback. Tiled hardware coverage remains available. Cases install explicit environment values before private reexecution. CI requires device access, retains guest stress evidence, and seeds Nix's separately resolved interactive-shell outputs.
+Capture fixtures use udmabuf LINEAR export and verify unmapped asynchronous GPU readback. Lease restoration preserves pending client damage while publishing recovered pixels. Tiled hardware coverage remains available. Cases install explicit environment values before private reexecution. CI requires device access, retains guest stress evidence, and seeds Nix's separately resolved interactive-shell outputs.
 
 ## 2026-12-14 — WM work suppression
 

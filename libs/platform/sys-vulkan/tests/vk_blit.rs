@@ -65,11 +65,8 @@ fn image(paint: &mut Paint<'_>, viewport: Area, clip: Area, opacity: f32, square
 fn difference(blit: &[u8], rounded: &[u8], width: u32) -> String {
     let mut count = 0;
     let mut first = None;
-    for (index, (left, right)) in blit
-        .chunks_exact(4)
-        .zip(rounded.chunks_exact(4))
-        .enumerate()
-    {
+    let pixels = blit.as_chunks::<4>().0.iter().zip(rounded.as_chunks::<4>().0);
+    for (index, (left, right)) in pixels.enumerate() {
         if left != right {
             count += 1;
             first.get_or_insert((index % width as usize, index / width as usize, left, right));
