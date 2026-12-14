@@ -8,6 +8,7 @@ use support::{Repo, Run};
 
 const DOCUMENTS: &[&str] = &[
     "AGENTS.md",
+    "docs/agents/SHARED.md",
     "docs/development/coding-style.md",
     "docs/development/documentation.md",
     "docs/development/architecture.md",
@@ -43,12 +44,13 @@ fn fixture() -> Repo {
         repo.write(path, &format!("# Fixture\n\nBODY:{path}\n"));
     }
 
-    repo.write("docs/development/agents/LEAD.md", "LEAD_POLICY_UNIQUE\n");
+    repo.write("AGENTS.md", "[Shared rules](docs/agents/SHARED.md)\n");
+    repo.write("docs/agents/LEAD.md", "LEAD_POLICY_UNIQUE\n");
     repo.write(
-        "docs/development/agents/WORKER.md",
+        "docs/agents/WORKER.md",
         "WORKER_POLICY_UNIQUE\n",
     );
-    repo.write("docs/development/agent-workflow.md", "OWNER_GUIDE_UNIQUE\n");
+    repo.write("docs/agents/README.md", "OWNER_GUIDE_UNIQUE\n");
     repo.write("CLAUDE.md", "@AGENTS.md\n");
     repo.write(
         ".github/copilot-instructions.md",
@@ -86,8 +88,8 @@ fn worker_context_excludes_lead_and_owner_bodies_even_when_selected_as_paths() {
         &repo,
         &[
             "worker",
-            "docs/development/agents/LEAD.md",
-            "docs/development/agent-workflow.md",
+            "docs/agents/LEAD.md",
+            "docs/agents/README.md",
         ],
     );
     assert_eq!(run.code, 0, "{}", run.stderr);
@@ -96,6 +98,10 @@ fn worker_context_excludes_lead_and_owner_bodies_even_when_selected_as_paths() {
     assert!(!run.stdout.contains("LEAD_POLICY_UNIQUE"));
     assert!(!run.stdout.contains("OWNER_GUIDE_UNIQUE"));
     assert_eq!(run.stdout.matches("## Source: AGENTS.md\n").count(), 1);
+    assert_eq!(
+        run.stdout.matches("## Source: docs/agents/SHARED.md\n").count(),
+        1
+    );
 }
 
 #[test]
@@ -229,6 +235,11 @@ fn route_validation_checks_documents_outside_the_selected_area() {
 #[test]
 fn native_entrypoints_must_target_the_shared_contract() {
     let repo = fixture();
+    repo.write("AGENTS.md", "Missing shared rules link.\n");
+    let entry = command(&repo, &["check-agent-context"]);
+    assert_ne!(entry.code, 0);
+    assert!(entry.stderr.contains("AGENTS.md must link"));
+    repo.write("AGENTS.md", "[Shared rules](docs/agents/SHARED.md)\n");
     repo.write("CLAUDE.md", "@other.md\n");
     let claude = command(&repo, &["check-agent-context"]);
     assert_ne!(claude.code, 0);

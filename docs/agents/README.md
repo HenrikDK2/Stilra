@@ -1,6 +1,6 @@
-# Agent workflow
+# AI agent instructions
 
-Owner/launcher guide; exclude from worker context. Native entrypoints load [shared rules](../../AGENTS.md). Assign exactly one role: [lead](agents/LEAD.md) or [worker](agents/WORKER.md).
+Owner/launcher guide; exclude from worker context. Native entrypoints load [shared rules](SHARED.md) through [AGENTS.md](../../AGENTS.md). Assign exactly one role: [lead](LEAD.md) or [worker](WORKER.md).
 
 ## Context and launch
 
@@ -23,4 +23,4 @@ Keep roles immutable; never fork lead history or share conversation/response IDs
 
 Target 300,000 active-context tokens or earlier safe runtime limit, not a working-context goal. Preserve role, authority, task record, blockers, review state and next actions; refresh changed guidance. Compaction grants no permissions or acceptance.
 
-Use quiet execution and runtime status events. See [documentation](documentation.md) and [checks](checks.md). CI cannot establish comprehension, isolation or visual quality.
+Use quiet execution and runtime status events. See [documentation](../development/documentation.md) and [checks](../development/checks.md). CI cannot establish comprehension, isolation or visual quality.

@@ -20,7 +20,11 @@
 [Checks](development/checks.md) · [Testing](development/testing.md) · [Profiling](development/profiling.md)
 
 [Design](development/design.md) · [Coding style](development/coding-style.md) ·
-[Agent workflow](development/agent-workflow.md) · [Development log](development/development-log.md)
+[Development log](development/development-log.md)
+
+## AI agents
+
+[AI instructions and workflow](agents/README.md)
 
 ## Contracts and decisions
 

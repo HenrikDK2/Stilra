@@ -182,7 +182,7 @@ fn empty_documentation_and_role_policies_do_not_satisfy_code_changes() {
     repo.write(SOURCE, "pub fn changed() {}\n");
     repo.write("AGENTS.md", "Read the role policy.\n");
     repo.write("CLAUDE.md", "Read AGENTS.md.\n");
-    let policy = ["docs", "development", "agents", "LEAD.md"].join("/");
+    let policy = ["docs", "agents", "LEAD.md"].join("/");
     repo.write(&policy, "Lead policy.\n");
     repo.write(DOC, "  \n\t");
     assert_eq!(check(&repo, &[]).code, 1);

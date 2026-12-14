@@ -139,7 +139,7 @@ fn needs_documentation(name: &str) -> bool {
 
 fn project_documentation(name: &str) -> bool {
     let filename = Path::new(name).file_name().and_then(|name| name.to_str());
-    let policy = name.starts_with("docs/development/agents/")
+    let policy = name.starts_with("docs/agents/")
         || matches!(
             filename,
             Some("AGENTS.md" | "CLAUDE.md" | "GEMINI.md" | "LEAD.md" | "WORKER.md")

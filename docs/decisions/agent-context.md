@@ -1,6 +1,6 @@
 # Agent context separation
 
-**Decision:** separate role instructions and task context rather than sharing a full conversation. See [agent workflow](../development/agent-workflow.md).
+**Decision:** separate role instructions and task context rather than sharing a full conversation. See [agent workflow](../agents/README.md).
 
 **Rationale:** independent assignments reduce irrelevant context, role confusion and accidental disclosure. Scoped context keeps authoritative project guidance available without loading the entire tree.
 
