@@ -73,9 +73,7 @@ impl Network {
             .start(bus)?;
         links::subscribe(bus)?;
         // A saved profile changed: its settings are read again.
-        bus.add_match(&format!(
-            "type='signal',sender='{NM}',interface='{PROFILE}',member='Updated'"
-        ))?;
+        stilra_dbus::Proxy::new("", PROFILE).watch_signal(bus, "Updated", Some(NM))?;
 
         Ok(Self {
             mirror,

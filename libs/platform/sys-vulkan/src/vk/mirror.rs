@@ -9,11 +9,11 @@
 use super::ffi::*;
 use super::staging::Staging;
 use super::texture::{
-    VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
-    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+    VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
     VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_QUEUE_FAMILY_IGNORED, color_range,
     record_image_barrier,
 };
+use super::upload_region::region_copy;
 
 use super::{Area, Canvas, Uploads};
 use std::io::{Error, Result};
@@ -130,25 +130,9 @@ impl Canvas {
             .mirror
             .regions
             .iter()
-            .map(|area| BufferImageCopy {
-                buffer_offset: (area.y as u64 * u64::from(width) + area.x as u64) * BYTES as u64,
-                buffer_row_length: width,
-                image_subresource: ImageSubresourceLayers {
-                    aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
-                    layer_count: 1,
-                    ..Default::default()
-                },
-                image_offset: Offset3D {
-                    x: area.x,
-                    y: area.y,
-                    z: 0,
-                },
-                image_extent: Extent3D {
-                    width: area.width,
-                    height: area.height,
-                    depth: 1,
-                },
-                buffer_image_height: 0,
+            .map(|area| {
+                let offset = (area.y as u64 * u64::from(width) + area.x as u64) * BYTES as u64;
+                region_copy(offset, width, *area)
             })
             .collect();
 

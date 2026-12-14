@@ -2,17 +2,17 @@
 
 mod join;
 
+#[cfg(test)]
+mod tests;
+
 use crate::events::Analyzer;
+use crate::evidence::validate_envelope;
 use crate::extras::glob;
 use crate::json::{self, Dict, Style, Value};
 use crate::{num, obj};
 use std::fs;
 use std::io;
 use std::path::Path;
-
-/// contract.py `SCHEMA_VERSION` and `CLOCK_DOMAIN`.
-const SCHEMA_VERSION: i64 = 1;
-const CLOCK_DOMAIN: &str = "linux-clock-monotonic";
 
 /// Python `==` between JSON values (`1 == 1.0`).
 fn py_eq(left: &Value, right: &Value) -> bool {
@@ -125,33 +125,11 @@ fn presented_records(frames: &[Value], out: &mut Vec<Value>) {
     }
 }
 
-// TODO dedupe: evidence::read_sidecar (contract.py `read_sidecar`).
 fn read_sidecar(path: &Path, capture_id: &Value, boot_id: &Value) -> Option<Value> {
     let document = json::parse(&fs::read(path).ok()?).ok()?;
-    document.as_dict()?;
+    validate_envelope(&document, capture_id, boot_id, py_eq).ok()?;
 
-    if !matches!(document["schema_version"], Value::Int(SCHEMA_VERSION)) {
-        return None;
-    }
-
-    let expected = [
-        ("clock_domain", Value::from(CLOCK_DOMAIN)),
-        ("capture_id", capture_id.clone()),
-        ("boot_id", boot_id.clone()),
-    ];
-
-    if expected
-        .iter()
-        .any(|(key, wanted)| !wanted.truthy() || !py_eq(&document[*key], wanted))
-    {
-        return None;
-    }
-
-    let valid = document["source"].as_str().is_some()
-        && document["coverage"].as_dict().is_some()
-        && matches!(document["records"], Value::List(_));
-
-    valid.then_some(document)
+    Some(document)
 }
 
 fn digits(text: &str) -> bool {

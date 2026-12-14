@@ -1,12 +1,17 @@
 //! Versioned profiler evidence: sidecars, coverage and exit tails (evidence.py, contract.py).
 
+mod envelope;
 mod exit;
+
+#[cfg(test)]
+pub(crate) mod testing;
 
 use crate::json::{self, Dict, Value};
 use crate::{num, obj, py};
 use std::fs;
 use std::path::Path;
 
+pub(crate) use envelope::validate_envelope;
 pub use exit::exit_evidence;
 
 pub const SCHEMA_VERSION: i64 = 1;
@@ -189,35 +194,8 @@ fn read_sidecar(path: &Path, capture_id: &Value, boot_id: &Value) -> Result<Valu
     let bytes = fs::read(path).map_err(|error| error.to_string())?;
     let document = json::parse(&bytes).map_err(|error| error.to_string())?;
 
-    if !matches!(document, Value::Dict(_)) {
-        return Err(format!("{shown}: expected an evidence object"));
-    }
-
-    if !is_int(&document["schema_version"])
-        || document["schema_version"] != Value::Int(SCHEMA_VERSION)
-    {
-        return Err(format!("{shown}: unsupported schema_version"));
-    }
-
-    let clock = Value::from(CLOCK_DOMAIN);
-
-    for (key, expected) in [
-        ("clock_domain", &clock),
-        ("capture_id", capture_id),
-        ("boot_id", boot_id),
-    ] {
-        if !expected.truthy() || document[key] != *expected {
-            return Err(format!("{shown}: incompatible {key}"));
-        }
-    }
-
-    let envelope = document["source"].as_str().is_some()
-        && matches!(document["coverage"], Value::Dict(_))
-        && matches!(document["records"], Value::List(_));
-
-    if !envelope {
-        return Err(format!("{shown}: invalid evidence envelope"));
-    }
+    validate_envelope(&document, capture_id, boot_id, Value::eq)
+        .map_err(|reason| format!("{shown}: {reason}"))?;
 
     Ok(document)
 }
@@ -254,19 +232,4 @@ pub fn sidecars(directory: &Path, capture: &Value) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn complete_requires_zero_int_loss() {
-        let loss = obj! { "dropped" => 0, "overwritten" => 0, "lane_exhausted" => 0 };
-        let mut coverage = obj! { "status" => "complete", "loss" => loss };
-        assert!(complete(&coverage));
-        coverage.set(
-            "loss",
-            obj! { "dropped" => 0, "overwritten" => Value::Null, "lane_exhausted" => 0 },
-        );
-        assert!(!complete(&coverage));
-        assert!(!complete(&Value::Null));
-    }
-}
+mod tests;

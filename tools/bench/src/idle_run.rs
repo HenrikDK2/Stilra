@@ -192,10 +192,7 @@ pub fn measure(
 
     if profiled {
         let _ = fs::remove_dir_all(&directory);
-        fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
-        let full = fs::canonicalize(&directory).map_err(|e| e.to_string())?;
-        env.push(("WM_PROFILE", full.display().to_string()));
-        env.push(("STILRA_PROFILE", "1".into()));
+        env.extend(crate::idle_profile::environment(&directory)?);
     }
 
     let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();

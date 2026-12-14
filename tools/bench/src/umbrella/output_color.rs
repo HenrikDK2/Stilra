@@ -1,9 +1,9 @@
 //! Output color on private headless outputs (port of bench-output-color).
 
 use super::flow::{Deadline, median};
-use super::icc::{P3, lut_profile};
 use super::output_color_load::{idle, run_focus_damage, run_full_damage};
 use crate::common::Result;
+use crate::icc_fixture::display_p3_profile;
 use crate::session::Session;
 use crate::slot;
 use crate::stage::resources::cpu_time;
@@ -154,7 +154,7 @@ fn guarded(bin: &Path, case: &Case, frames: Frames) -> Result<()> {
 fn measure_icc(bin: &Path, smoke: bool, renderer: &str, threads: u32) -> Result<()> {
     let directory = tempdir("wm-bench-icc")?;
     let profile = directory.join("display.icc");
-    fs::write(&profile, lut_profile(&P3, 0.15)).map_err(|e| e.to_string())?;
+    fs::write(&profile, display_p3_profile()).map_err(|e| e.to_string())?;
     let config = format!("output {{\n icc = {}\n}}\n", profile.display());
     let frames = if smoke { Frames(6, 2) } else { Frames(36, 32) };
     let outcome = SIZES.iter().try_for_each(|size| {

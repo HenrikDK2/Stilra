@@ -39,7 +39,7 @@ pub fn delta(before: &Value, after: &Value) -> Value {
     crate::num::sub(after, before)
 }
 
-// TODO dedupe: num::sum (it lacks the float compensation below).
+// Resource totals require float compensation, which num::sum does not provide.
 /// Python 3.12+ builtin `sum(values)`: exact integer phase, then Neumaier-compensated floats
 /// (integers met after the first float are added uncompensated, as CPython does).
 pub(crate) fn py_sum<'a>(values: impl IntoIterator<Item = &'a Value>) -> Value {

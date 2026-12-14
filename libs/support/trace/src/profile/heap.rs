@@ -50,22 +50,37 @@ pub(super) fn start_capture() {
 /// Write the component's sampled heap and module map as one JSON object.
 pub(super) fn write(out: &mut impl Write, component: &str) -> io::Result<()> {
     let snapshot = heap_profile::snapshot();
+    out.write_all(br#"{"component":"#)?;
+    json_string(out, component)?;
+    write!(out, r#","pid":{},"heap_sites":"#, std::process::id())?;
+    write_sites(out, &snapshot, heap_profile::enabled())?;
+    out.write_all(b",\"modules\":[")?;
+    write_modules(out)?;
+
+    out.write_all(b"]}")
+}
+
+/// Write the shared heap-site JSON object from an already captured snapshot.
+/// Totals include every site; call chains retain the snapshot's first 250 sites.
+/// The caller owns sampling and its observation window.
+pub fn write_sites(
+    out: &mut impl Write,
+    snapshot: &heap_profile::Snapshot,
+    enabled: bool,
+) -> io::Result<()> {
     let mut by_subsystem: BTreeMap<&str, u64> = BTreeMap::new();
 
     for site in &snapshot.sites {
         *by_subsystem.entry(site.subsystem.name()).or_default() += site.live_bytes;
     }
 
-    out.write_all(br#"{"component":"#)?;
-    json_string(out, component)?;
     write!(
         out,
         concat!(
-            r#","pid":{},"heap_sites":{{"enabled":{},"mean_bytes":{},"live_samples":{},"#,
+            r#"{{"enabled":{},"mean_bytes":{},"live_samples":{},"#,
             r#""dropped":{},"running_s":{},"estimated_live_bytes":{},"by_subsystem":{{"#
         ),
-        std::process::id(),
-        heap_profile::enabled(),
+        enabled,
         snapshot.mean_bytes,
         snapshot.live_samples,
         snapshot.dropped,
@@ -115,9 +130,6 @@ pub(super) fn write(out: &mut impl Write, component: &str) -> io::Result<()> {
 
         out.write_all(b"]}")?;
     }
-
-    out.write_all(b"]},\"modules\":[")?;
-    write_modules(out)?;
 
     out.write_all(b"]}")
 }

@@ -167,6 +167,20 @@ fn valid_codes(exec: &str) -> bool {
     true
 }
 
+/// Tokenizes a desktop `Exec` value, requiring balanced quotes and at least one word.
+///
+/// Double quotes group words; backslashes escape a character only inside quotes.
+/// Empty words, NUL and field codes are retained for the caller to validate or expand.
+///
+/// ```
+/// let words = stilra_desktop::exec_words(r#"tool "a b""#).unwrap();
+/// assert_eq!(words, ["tool", "a b"]);
+/// ```
+pub fn exec_words(exec: &str) -> Option<Vec<String>> {
+    let (words, balanced) = parse_words(exec);
+    (balanced && !words.is_empty()).then_some(words)
+}
+
 /// Splits on unquoted whitespace; inside double quotes a backslash escapes the next character.
 fn split_words(exec: &str) -> Vec<String> {
     parse_words(exec).0

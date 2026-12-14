@@ -4,10 +4,10 @@ use std::{
     ffi::OsStr,
     fs, io,
     os::unix::ffi::OsStrExt,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 
-use stilra_os::{archive::Format, file_tree::Stage};
+use stilra_os::{archive::Format, file_tree::Stage, filename::is_single_component};
 use stilra_sys::rename;
 
 use crate::{
@@ -142,8 +142,7 @@ pub fn free_name(parent: &Path, name: &str, format: ArchiveFormat) -> String {
 }
 
 pub fn valid_name(name: &OsStr) -> bool {
-    matches!(Path::new(name).components().next(), Some(Component::Normal(part)) if part == name)
-        && !name.as_bytes().contains(&0)
+    is_single_component(name) && !name.as_bytes().contains(&0)
 }
 
 /// Below the fixed passphrase buffer used by bsdtar. Never accept a truncated key.

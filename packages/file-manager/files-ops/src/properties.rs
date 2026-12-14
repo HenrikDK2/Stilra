@@ -11,7 +11,7 @@ use std::{
     },
 };
 
-use stilra_os::{file_usage::Usage, permissions};
+use stilra_os::{file_usage::Usage, filename::is_single_component, permissions};
 use stilra_sys::{fs::Space, rename};
 
 use crate::{apps::Choices, thumb};
@@ -121,7 +121,7 @@ impl Edit {
     pub fn run(self) -> io::Result<Edited> {
         match self {
             Self::Rename(source, name) => {
-                if name.is_empty() || name == "." || name == ".." || name.contains('/') {
+                if !is_single_component(name.as_ref()) {
                     return Err(io::Error::other("Enter a single file name"));
                 }
 

@@ -192,9 +192,7 @@ fn registration_reply(
         || *registering != reply.reply_serial
         || !matches!(reply.kind, Kind::Return | Kind::Error)
         || owner.is_none()
-        || (reply.sender.as_deref() != owner
-            && !(reply.kind == Kind::Error
-                && reply.sender.as_deref() == Some("org.freedesktop.DBus")))
+        || !reply.is_reply_from(owner)
     {
         return Ok(false);
     }

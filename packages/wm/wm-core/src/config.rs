@@ -21,7 +21,7 @@ mod screenshare;
 
 pub use animations::{Animations, Curve, Motion};
 pub(crate) use app::MAX_TILE_SLOTS;
-pub use app::{App, Effects, Window, command_words};
+pub use app::{App, Effects, Window};
 pub use color::{
     ColorTuning, HdrMetadata, HdrMode, Moment, NightLight, Phase, SdrGamut, TimeOfYear,
 };
@@ -41,6 +41,7 @@ pub use screenshare::{
     Direct, ExcludeMatch, ExcludeMode, ExcludeRule, NOTIFICATIONS_LAYER, Remember, ResizeMode,
     Screenshare, ShareSettings, StreamSize,
 };
+pub use stilra_config::command_words;
 
 /// Built-in configuration printed by `--default-config`.
 pub const DEFAULT_CONFIG: &str = concat!(

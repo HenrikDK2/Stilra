@@ -1,7 +1,10 @@
 //! D-Bus type signatures and dynamically typed values.
 
 use crate::{MAX_NAME_LENGTH, invalid};
-use std::{collections::BTreeMap, io::Result, iter::Peekable, str::Chars};
+use std::{io::Result, iter::Peekable, str::Chars};
+
+mod dictionary;
+pub use dictionary::DictSv;
 
 /// Single-character type codes from the D-Bus signature grammar.
 pub(crate) mod code {
@@ -227,29 +230,6 @@ impl Value {
             .collect();
 
         Self::Array(entry_type, entries)
-    }
-
-    /// View an `a{sv}` dictionary as a map from key to unwrapped variant value.
-    pub fn as_dict_sv(&self) -> Result<BTreeMap<&str, &Value>> {
-        let Self::Array(element_type, items) = self else {
-            return Err(invalid());
-        };
-
-        if element_type.signature() != "{sv}" {
-            return Err(invalid());
-        }
-
-        items.iter().map(string_variant_entry).collect()
-    }
-}
-
-fn string_variant_entry(item: &Value) -> Result<(&str, &Value)> {
-    if let Value::Entry(key, value) = item
-        && let (Value::String(key), Value::Variant(value)) = (key.as_ref(), value.as_ref())
-    {
-        Ok((key.as_str(), value.as_ref()))
-    } else {
-        Err(invalid())
     }
 }
 

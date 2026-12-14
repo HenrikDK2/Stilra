@@ -196,10 +196,6 @@ fn command() -> Option<Vec<OsString>> {
 
     let words = wm_core::config::command_words(spec.to_str()?).ok()?;
 
-    if words.is_empty() {
-        return None;
-    }
-
     Some(words.into_iter().map(OsString::from).collect())
 }
 

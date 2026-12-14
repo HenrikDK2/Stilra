@@ -3,7 +3,7 @@ use std::{
     sync::LazyLock,
     time::Instant,
 };
-use stilra_dbus::{Type, Value};
+use stilra_dbus::{DictSv, Value};
 
 const MICROS_PER_SECOND: f64 = 1_000_000.0;
 
@@ -34,45 +34,6 @@ stilra_dbus::proxy_properties! {
         play: bool = "CanPlay" => Bool,
         pause: bool = "CanPause" => Bool,
         seek: bool = "CanSeek" => Bool,
-    }
-}
-
-/// A checked `a{sv}` view for small messages that only read a few fields.
-struct Fields<'a>(&'a [Value]);
-
-impl<'a> Fields<'a> {
-    fn new(value: &'a Value) -> Option<Self> {
-        let Value::Array(Type::Entry(key, variant), entries) = value else {
-            return None;
-        };
-
-        if **key != Type::Basic('s') || **variant != Type::Basic('v') {
-            return None;
-        }
-
-        entries
-            .iter()
-            .all(|entry| Self::entry(entry).is_some())
-            .then_some(Self(entries))
-    }
-
-    fn get(&self, key: &str) -> Option<&'a Value> {
-        self.0
-            .iter()
-            .rev()
-            .filter_map(Self::entry)
-            .find_map(|(name, value)| (name == key).then_some(value))
-    }
-
-    fn entry(entry: &Value) -> Option<(&str, &Value)> {
-        let Value::Entry(key, value) = entry else {
-            return None;
-        };
-
-        match (&**key, &**value) {
-            (Value::String(key), Value::Variant(value)) => Some((key, value)),
-            _ => None,
-        }
     }
 }
 
@@ -190,7 +151,7 @@ impl Player {
     }
 
     pub(crate) fn update_application(&mut self, props: &Value) {
-        if let Some(fields) = Fields::new(props)
+        if let Some(fields) = DictSv::new(props)
             && let Some(entry) = ApplicationFields::read_fields(|key| fields.get(key)).desktop_entry
         {
             self.desktop_entry =
@@ -214,7 +175,7 @@ impl Player {
         props: &Value,
         artwork_filter: Option<fn(&str) -> bool>,
     ) -> bool {
-        let Some(props) = Fields::new(props) else {
+        let Some(props) = DictSv::new(props) else {
             return false;
         };
 
@@ -233,7 +194,7 @@ impl Player {
             self.rate = rate;
         }
 
-        if let Some(metadata) = fields.metadata.and_then(Fields::new) {
+        if let Some(metadata) = fields.metadata.and_then(DictSv::new) {
             let track_changed = self.update_metadata(metadata, artwork_filter);
 
             if track_changed && fields.position.is_none() {
@@ -247,7 +208,7 @@ impl Player {
 
     fn update_metadata(
         &mut self,
-        metadata: Fields<'_>,
+        metadata: DictSv<'_>,
         artwork_filter: Option<fn(&str) -> bool>,
     ) -> bool {
         let fields = TrackFields::read_fields(|key| metadata.get(key));

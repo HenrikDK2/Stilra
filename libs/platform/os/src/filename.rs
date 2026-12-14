@@ -1,6 +1,17 @@
-//! Natural ordering and accent-insensitive filtering of native file names.
+//! Lexical checks, natural ordering and accent-insensitive filtering of native file names.
 
-use std::{cmp::Ordering, ffi::OsStr, os::unix::ffi::OsStrExt};
+use std::{
+    cmp::Ordering,
+    ffi::OsStr,
+    os::unix::ffi::OsStrExt,
+    path::{Component, Path},
+};
+
+/// Checks that the entire name is one normal native path component.
+/// This is lexical: NUL and other filesystem restrictions remain the caller's responsibility.
+pub fn is_single_component(name: &OsStr) -> bool {
+    matches!(Path::new(name).components().next(), Some(Component::Normal(part)) if part == name)
+}
 
 /// Sorts ASCII digit runs by value, even when they exceed integer limits.
 /// A byte-order tie breaker keeps the result deterministic.
@@ -121,4 +132,46 @@ fn replacement(ch: char) -> Option<&'static str> {
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_component_is_lexical_and_preserves_native_bytes() {
+        let cases: &[(&[u8], bool)] = &[
+            (b"report.txt", true),
+            (b".hidden", true),
+            (b"...", true),
+            (b"a..b", true),
+            (b"a\\b", true),
+            (b" ", true),
+            (b"a:drive", true),
+            ("réport".as_bytes(), true),
+            (b"report-\xff.txt", true),
+            (b"a\0b", true),
+            (b"", false),
+            (b".", false),
+            (b"..", false),
+            (b"/", false),
+            (b"/report", false),
+            (b"//report", false),
+            (b"./report", false),
+            (b"../report", false),
+            (b"report/", false),
+            (b"report/.", false),
+            (b"report/..", false),
+            (b"report/inner", false),
+            (b"report//inner", false),
+        ];
+
+        for &(name, expected) in cases {
+            assert_eq!(
+                is_single_component(OsStr::from_bytes(name)),
+                expected,
+                "{name:?}"
+            );
+        }
+    }
 }

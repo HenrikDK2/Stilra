@@ -37,7 +37,6 @@ mod gate_summary;
 mod read;
 mod review;
 mod scope;
-mod sha256;
 mod test_crates;
 mod test_packages;
 mod util;

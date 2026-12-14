@@ -63,10 +63,7 @@ impl<T> ReplyTracker<T> {
 
     /// Take a reply from the service's current owner, or an error from the broker.
     pub fn take_from(&mut self, message: &Message, owner: Option<&str>) -> Option<T> {
-        let sender = message.sender.as_deref()?;
-
-        if Some(sender) == owner || message.kind == Kind::Error && sender == "org.freedesktop.DBus"
-        {
+        if message.is_reply_from(owner) {
             return self.take_awaiting(message);
         }
 
@@ -85,12 +82,10 @@ impl<T> ReplyTracker<T> {
         }
 
         let serial = message.reply_serial?;
-        let sender = message.sender.as_deref()?;
+        message.sender.as_ref()?;
         let expected = owner_of(self.awaiting.get(&serial)?);
 
-        if Some(sender) == expected
-            || message.kind == Kind::Error && sender == "org.freedesktop.DBus"
-        {
+        if message.is_reply_from(expected) {
             return self.awaiting.remove(&serial);
         }
 
@@ -185,29 +180,4 @@ impl<T> AsFd for ReplyBus<T> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn take_from_owner_keeps_pending_entry_when_another_peer_spoofs_serial() {
-        let mut tracker = ReplyTracker::default();
-        tracker.awaiting.insert(7, ":1.42");
-
-        let mut spoof = Message::call("a.b", "/", "a.b", "M", vec![]).reply(vec![]);
-        spoof.reply_serial = Some(7);
-        spoof.sender = Some(":1.99".into());
-        assert!(
-            tracker
-                .take_from_owner(&spoof, |owner| Some(*owner))
-                .is_none()
-        );
-
-        let mut real = Message::call("a.b", "/", "a.b", "M", vec![]).reply(vec![]);
-        real.reply_serial = Some(7);
-        real.sender = Some(":1.42".into());
-        assert_eq!(
-            tracker.take_from_owner(&real, |owner| Some(*owner)),
-            Some(":1.42")
-        );
-    }
-}
+mod tests;

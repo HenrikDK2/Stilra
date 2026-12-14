@@ -1,9 +1,7 @@
 //! Ordinary pointer grabs keep delivery paired across clients and cancellation.
 use super::*;
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, WEnum,
-    backend::WaylandError,
-    delegate_noop,
+    Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
     protocol::{
         wl_compositor::WlCompositor, wl_pointer, wl_registry, wl_seat::WlSeat,
         wl_surface::WlSurface,
@@ -93,14 +91,8 @@ impl Peer {
 
     fn dispatch(&mut self) {
         self.connection.flush().unwrap();
-        if let Some(guard) = self.queue.prepare_read() {
-            match guard.read() {
-                Ok(_) => {}
-                Err(WaylandError::Io(error)) if error.kind() == std::io::ErrorKind::WouldBlock => {}
-                Err(error) => panic!("pointer dispatch failed: {error}"),
-            }
-        }
-        self.queue.dispatch_pending(&mut self.probe).unwrap();
+        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
+            .unwrap_or_else(|error| panic!("pointer dispatch failed: {error}"));
         self.connection.flush().unwrap();
     }
 }
