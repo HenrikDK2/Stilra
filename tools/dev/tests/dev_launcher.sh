@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
         (path / "scripts/dev").mkdir(parents=True)
         (path / ".cargo").mkdir()
         (path / "nix").mkdir()
-        for name in ("stilra-dev", "stilra-bench", "stilra-launch", "launcher_cache.py", "launcher_inputs.py", "launcher_graph.py"):
+        for name in ("stilra-dev", "stilra-bench", "stilra-launch", "launcher_cache.py", "launcher_inputs.py", "launcher_graph.py", "launcher_artifacts.py"):
             shutil.copy2(source / "scripts/dev" / name, path / "scripts/dev" / name)
         shutil.copy2(source / ".cargo/config.toml", path / ".cargo/config.toml")
         shutil.copy2(source / "nix/rust-toolchain.toml", path / "nix/rust-toolchain.toml")
@@ -227,6 +227,10 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
             corrupted.write_bytes(contents)
     review = runpy.run_path(str(source / "tools/launch/tests/fixtures/launcher_validation.py"))
     review["check"](root, base, call, stamp, environment, real_cargo)
+    compiler = runpy.run_path(str(source / "tools/launch/tests/fixtures/launcher_compiler.py"))
+    compiler["check"](root, base, call, stamp, environment, real_cargo)
+    warm = runpy.run_path(str(source / "tools/launch/tests/fixtures/launcher_warm.py"))
+    warm["check"](root, base, call, stamp, environment)
     second = base / "second root"
     second.mkdir()
     for name in ("scripts", "tools", "libs", ".cargo", "nix"):

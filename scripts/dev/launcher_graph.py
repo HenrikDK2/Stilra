@@ -6,6 +6,35 @@ import os
 PIN = "1.100.1"
 
 
+def default_compiler(environment, selector_paths):
+    import tomllib
+
+    keys = ("RUSTC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER")
+    redirected = {*keys, *("CARGO_BUILD_" + name for name in keys)}
+    if any(environment.get(name) for name in redirected):
+        return False
+    configured = redirected | {
+        "PATH",
+        "HOME",
+        "CARGO_HOME",
+        "RUSTUP_HOME",
+        "RUSTUP_TOOLCHAIN",
+    }
+    for path in selector_paths:
+        if not path.endswith(("/config", "/config.toml")) or not os.path.isfile(path):
+            continue
+        with open(path, "rb") as source:
+            config = tomllib.load(source)
+        build = config.get("build", {})
+        if (
+            config.get("include")
+            or any(build.get(name.lower().replace("_", "-")) for name in keys)
+            or configured.intersection(config.get("env", {}))
+        ):
+            return False
+    return True
+
+
 def verify(state):
     import tarfile
     import tomllib
@@ -111,7 +140,7 @@ def eligible(state, tool, environment, artifacts, binary, selector_paths):
         "CARGO_NET_OFFLINE",
         "CARGO_TERM_COLOR",
     }
-    if not compiler or compiler["version"] != PIN:
+    if not compiler or compiler["version"] != PIN or not state.get("compiler_key"):
         return False
     unsupported = ("RUSTFLAGS", "RUSTC", "CARGO_ENCODED_RUSTFLAGS", "BASH_FUNC_")
     if any(

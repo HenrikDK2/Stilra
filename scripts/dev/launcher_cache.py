@@ -19,6 +19,7 @@ def module(name):
 
 inputs = module("launcher_inputs")
 graph = module("launcher_graph")
+artifacts = module("launcher_artifacts")
 
 
 class ChangedInputs(Exception):
@@ -62,6 +63,8 @@ def run(root, environment, arguments, capture=True):
 def compiler(root, environment):
     import shutil
 
+    if not graph.default_compiler(environment, inputs.selectors(root, environment)):
+        return None
     version = run(root, environment, ["rustc", "-Vv"])
     release = next(
         (line[9:] for line in version.splitlines() if line.startswith("release: ")), ""
@@ -89,7 +92,7 @@ def directory_lock(path):
 
     with open(path, "a") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
-        yield
+        yield handle
 
 
 def lock(stack, directories):
@@ -144,29 +147,10 @@ def build(root, tool, environment):
     return selected[0], artifacts
 
 
-def local_units(root, tool, artifacts):
-    manifests = {
-        os.path.join(root, "tools", name, "Cargo.toml"): name
-        for name in (tool, "common")
-    }
-    return [
-        (manifests[item["manifest_path"]], item)
-        for item in artifacts
-        if item.get("manifest_path") in manifests
-    ]
-
-
-def owned(owner, signature):
-    try:
-        return (
-            owner.get("signature") == signature
-            and owner.get("artifacts")
-            and all(
-                inputs.identity(path) == record for path, record in owner["artifacts"]
-            )
-        )
-    except (OSError, AttributeError, KeyError, TypeError, ValueError):
-        return False
+def snapshot(root, tool, environment, compiler, previous):
+    state = inputs.snapshot(root, tool, environment, compiler, previous)
+    state["compiler_key"] = artifacts.compiler_key(state, inputs.digest)
+    return state
 
 
 def topology(root, environment):
@@ -212,38 +196,30 @@ def validate(root, tool, environment, stack):
     )
     saved = inputs.read_json(location)
     if inputs.current(saved, root, environment):
+        require_selection(root, environment, selected, directories, locked)
         return saved["binary"][0]
     active_compiler = compiler(root, environment)
-    before = inputs.snapshot(root, tool, environment, active_compiler, saved)
+    before = snapshot(root, tool, environment, active_compiler, saved)
     owners_path = os.path.join(build_dir, ".stilra-launchers", "owners.json")
     owners = inputs.read_json(owners_path)
     for _attempt in range(3):
         require_selection(root, environment, selected, directories, locked)
         registry = graph.verify(before)
-        binary, artifacts = build(root, tool, environment)
-        after = inputs.snapshot(root, tool, environment, active_compiler, before)
+        binary, units = build(root, tool, environment)
+        after = snapshot(root, tool, environment, active_compiler, before)
         if not inputs.stable(before, after):
             raise ChangedInputs
-        units = local_units(root, tool, artifacts)
-        dirty = {
-            name
-            for name, item in units
-            if item.get("fresh") is not False
-            and not owned(
-                owners.get(inputs.digest(item["filenames"]), {}),
-                [root, before["codes"][name]],
-            )
-        }
+        after["registry"] = registry
+        dirty = artifacts.ownership(
+            after, tool, units, owners, inputs.digest, inputs.identity
+        )
         if dirty:
-            dirty.add(tool)
-            packages = [
-                arg
-                for name in sorted(dirty)
-                for arg in (
-                    "-p",
-                    "stilra-tool-common" if name == "common" else "stilra-" + name,
+            if "regex-lite@0.1.9" in dirty:
+                artifacts.invalidate(
+                    after, units, directories, locked, inputs.identity, directory_lock
                 )
-            ]
+                dirty.remove("regex-lite@0.1.9")
+            packages = [arg for name in dirty for arg in ("-p", name)]
             run(
                 root,
                 environment,
@@ -260,7 +236,6 @@ def validate(root, tool, environment, stack):
             )
             before = after
             continue
-        after["registry"] = registry
         after.update(
             binary=[binary, inputs.identity(binary)],
             target=target,
@@ -269,7 +244,7 @@ def validate(root, tool, environment, stack):
                 after,
                 tool,
                 environment,
-                artifacts,
+                units,
                 binary,
                 inputs.selectors(root, environment),
             ),
@@ -280,16 +255,17 @@ def validate(root, tool, environment, stack):
         ):
             raise ChangedInputs
         require_selection(root, environment, selected, directories, locked)
-        checked = inputs.snapshot(root, tool, environment, active_compiler, after)
+        checked = snapshot(root, tool, environment, active_compiler, after)
         if not inputs.stable(after, checked):
             raise ChangedInputs
-        for name, item in units:
-            owners[inputs.digest(item["filenames"])] = {
-                "signature": [root, after["codes"][name]],
-                "artifacts": [
-                    [path, inputs.identity(path)] for path in item["filenames"]
-                ],
-            }
+        if not all(
+            artifacts.artifacts_match(
+                owners[inputs.digest(item["filenames"])], inputs.identity
+            )
+            for item in units
+        ):
+            raise ChangedInputs
+        require_selection(root, environment, selected, directories, locked)
         publish(owners_path, owners)
         publish(location, after)
         return binary
@@ -314,8 +290,12 @@ def main():
     saved = inputs.read_json(location)
     if inputs.valid_header(saved, root, environment):
         with ExitStack() as stack:
-            lock(stack, [saved["target"], saved["build_directory"]])
-            if inputs.current(saved, root, environment):
+            directories = [saved["target"], saved["build_directory"]]
+            locked = lock(stack, directories)
+            if (
+                inputs.current(saved, root, environment)
+                and sorted({os.path.realpath(path) for path in directories}) == locked
+            ):
                 execute(saved["binary"][0], arguments)
     for _attempt in range(3):
         with ExitStack() as stack:

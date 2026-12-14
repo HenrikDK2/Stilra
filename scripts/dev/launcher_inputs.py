@@ -5,7 +5,7 @@ import json
 import os
 import stat
 
-VERSION = 4
+VERSION = 5
 REGEX = "0.1.9"
 TOOLS = ("dev", "bench", "launch")
 
@@ -228,6 +228,7 @@ def snapshot(root, tool, environment, compiler=None, previous=None):
         "scripts/dev/launcher_cache.py",
         "scripts/dev/launcher_inputs.py",
         "scripts/dev/launcher_graph.py",
+        "scripts/dev/launcher_artifacts.py",
     ):
         file(os.path.join(root, name))
     for path in selectors(root, environment):
@@ -284,16 +285,24 @@ def snapshot(root, tool, environment, compiler=None, previous=None):
 def stable(before, after):
     return all(
         before.get(key) == after.get(key)
-        for key in ("root", "environment", "files", "directories", "absent", "routes")
+        for key in (
+            "root",
+            "environment",
+            "files",
+            "directories",
+            "absent",
+            "routes",
+            "compiler_key",
+        )
     )
 
 
 def target_hint(root, environment):
-    import tomllib
-
     for name in ("CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR"):
         if name in environment:
             return os.path.abspath(os.path.join(root, environment[name]))
+    import tomllib
+
     try:
         with open(os.path.join(root, ".cargo/config.toml"), "rb") as source:
             target = tomllib.load(source).get("build", {}).get("target-dir", "target")

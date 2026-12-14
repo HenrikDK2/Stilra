@@ -6,7 +6,7 @@ Use the [development environment](README.md) for developer tools, caches and pri
 
 `stilra-dev`, `stilra-bench` and `stilra-launch` execute Cargo's selected artifact, including custom targets. Nonempty `STILRA_*_BIN` overrides bypass preparation. Arguments and caller directory are preserved.
 
-Successful validation records worktree, inputs, compiler and executable identity. Warm execution scans the full inventory once under lock. Only the supported pinned graph and configuration skip Cargo; other configurations use Cargo validation. Untrusted artifacts trigger cleaning of affected development tool packages. Successful no-op validation updates the marker.
+Successful validation records worktree, inputs, compiler and executable identity. Warm execution scans the full inventory once under lock. Only the supported pinned graph and configuration skip Cargo; other configurations use Cargo validation. Compiler contents bind artifact ownership. Untrusted artifacts require scoped development rebuilding, preserving unrelated and release outputs. Unsupported compiler or dependency reuse stops validation. Successful no-op validation updates the marker.
 
 ## Nix preparation
 
@@ -32,6 +32,6 @@ Private profile-directory creation retries collisions and reports other errors i
 
 ## Private sessions
 
-Runtime directories require caller ownership and mode `0700` before control access. Stale-state removal errors prevent startup. Publication errors kill and boundedly reap the owned WM while preserving diagnostics.
+Runtime directories require caller ownership and mode `0700` before control access. Stale-state removal errors prevent startup. Publication failures terminate the owned WM with bounded reaping and preserve diagnostics.
 
 [Launcher tests](../../tools/launch/tests) cover these contracts. Command fixtures do not establish real [sandbox](testing.md#harness) or Nix integration.
