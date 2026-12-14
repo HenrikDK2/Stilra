@@ -16,11 +16,17 @@
 
 ## Development
 
-[Get started](development/README.md) · [Architecture](development/architecture.md) ·
-[Checks](development/checks.md) · [Testing](development/testing.md) · [Profiling](development/profiling.md)
-
-[Design](development/design.md) · [Coding style](development/coding-style.md) ·
-[Development log](development/development-log.md)
+| Task | Guide |
+| --- | --- |
+| Prepare the development environment | [Get started](development/README.md) |
+| Find components and APIs | [Architecture](development/architecture.md) |
+| Implement code and interactions | [Coding style](development/coding-style.md), [Design](development/design.md) |
+| Choose and run checks | [Checks](development/checks.md) |
+| Test journeys and hardware | [Testing](development/testing.md) |
+| Optimize resource use | [Methodology](development/performance.md), [profiling](development/profiling.md) |
+| Load scoped context and find source | [Context commands](development/context.md) |
+| Maintain documentation | [Documentation rules](development/documentation.md) |
+| Record internal changes | [Development log](development/development-log.md) |
 
 ## AI agents
 

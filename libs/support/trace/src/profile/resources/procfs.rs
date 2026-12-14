@@ -2,7 +2,7 @@
 use std::{fs::File, io::Read, io::Write, path::Path};
 
 /// Fixed-capacity name for a process, engine or memory region.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Tag {
     bytes: [u8; 24],
     len: u8,
@@ -22,6 +22,10 @@ impl Tag {
 
     pub(super) fn as_bytes(&self) -> &[u8] {
         &self.bytes[..usize::from(self.len)]
+    }
+
+    pub(super) fn exact(text: &[u8]) -> Option<Self> {
+        (text.len() <= 24).then(|| Self::new(text))
     }
 }
 
@@ -165,25 +169,4 @@ pub(super) fn rollup(bytes: &[u8]) -> Rollup {
     }
 
     rollup
-}
-
-/// Split a DRM fdinfo line into key, value and unit.
-pub(super) fn drm_line(line: &[u8]) -> Option<(&[u8], u64, &[u8])> {
-    let colon = line.iter().position(|byte| *byte == b':')?;
-    let rest = &line[colon + 1..];
-    let unit = rest
-        .rsplit(|byte| byte.is_ascii_whitespace())
-        .next()
-        .filter(|unit| !unit.is_empty() && !unit[0].is_ascii_digit())
-        .unwrap_or(&[]);
-
-    Some((&line[..colon], number(rest), unit))
-}
-
-pub(super) fn drm_bytes(value: u64, unit: &[u8]) -> u64 {
-    match unit {
-        b"KiB" => value * 1024,
-        b"MiB" => value * 1024 * 1024,
-        _ => value,
-    }
 }

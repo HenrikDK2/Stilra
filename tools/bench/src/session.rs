@@ -1,9 +1,10 @@
 //! Private headless compositor session for benchmarks (port of scripts/fixtures/flow_session.py).
 //!
 //! The session owns a scratch directory used as HOME and runtime dir, one `wm` process and the
-//! client processes started through it; dropping it kills every process group and removes the
-//! directory.
+//! client processes started through it. Dropping it kills every owned process group and removes
+//! the directory unless `retain_files` was explicitly requested to preserve failure evidence.
 
+mod children;
 mod startup;
 mod streams;
 #[cfg(test)]
@@ -29,6 +30,7 @@ pub struct Session {
     wm: PathBuf,
     env: Vec<(String, Option<String>)>,
     children: Vec<Child>,
+    retain_files: bool,
     wm_stdout: Option<BufReader<UnixStream>>,
     pub wm_stderr: Option<streams::LogReader>,
 }
@@ -95,6 +97,7 @@ impl Session {
             wm: wm.to_owned(),
             env: vars,
             children: Vec::new(),
+            retain_files: false,
             wm_stdout: None,
             wm_stderr: None,
         };
@@ -315,6 +318,8 @@ impl Drop for Session {
             track(child.id(), false);
         }
 
-        let _ = fs::remove_dir_all(&self.path);
+        if !self.retain_files {
+            let _ = fs::remove_dir_all(&self.path);
+        }
     }
 }

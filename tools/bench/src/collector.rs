@@ -1,6 +1,12 @@
 //! The profile collector (`stilra-profile start|stop`) run against a bench session; its
 //! folder holds `report.md` and `report.json`, the same evidence the owner's profile key saves.
 
+mod bounded;
+mod owned;
+mod preserve;
+#[cfg(test)]
+mod tests;
+
 use crate::common::{Result, repo};
 use crate::env::base_env;
 use crate::session::Session;
@@ -14,6 +20,7 @@ pub struct Collector {
     pub folder: PathBuf,
     stopped: bool,
     stop_args: &'static [&'static str],
+    bounded: Option<bounded::Bounded>,
 }
 
 impl Collector {
@@ -39,21 +46,7 @@ impl Collector {
         perf: bool,
         cli: Option<PathBuf>,
     ) -> Result<Self> {
-        let mut env = base_env(&session.path);
-        env.extend(
-            extra
-                .iter()
-                .map(|(k, v)| ((*k).to_owned(), Some((*v).to_owned()))),
-        );
-        let mut collector = Self {
-            command: cli
-                .filter(|cli| cli.is_file())
-                .map_or_else(|| profile_cli(repo::root()), Ok)?,
-            env,
-            folder: PathBuf::new(),
-            stopped: false,
-            stop_args: &["stop"],
-        };
+        let mut collector = Self::configured(session, extra, cli)?;
 
         let verb: &[&str] = if perf {
             &["start"]
@@ -77,6 +70,25 @@ impl Collector {
         Ok(collector)
     }
 
+    fn configured(session: &Session, extra: &[(&str, &str)], cli: Option<PathBuf>) -> Result<Self> {
+        let mut env = base_env(&session.path);
+        env.extend(
+            extra
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), Some((*v).to_owned()))),
+        );
+        Ok(Self {
+            command: cli
+                .filter(|cli| cli.is_file())
+                .map_or_else(|| profile_cli(repo::root()), Ok)?,
+            env,
+            folder: PathBuf::new(),
+            stopped: false,
+            stop_args: &["stop"],
+            bounded: None,
+        })
+    }
+
     /// Keep the full profile folder without creating an upload archive in the
     /// temporary session home. This applies to early-error cleanup as well.
     pub fn without_archive(mut self) -> Self {
@@ -86,8 +98,11 @@ impl Collector {
 
     pub fn stop(&mut self) -> Result<()> {
         self.stopped = true;
-        let status = self
-            .run(self.stop_args)
+        let mut command = self.run(self.stop_args);
+        if let Some(bounded) = &mut self.bounded {
+            return bounded.stop(command);
+        }
+        let status = command
             .stdout(Stdio::null())
             .status()
             .map_err(|e| e.to_string())?;
@@ -102,6 +117,10 @@ impl Collector {
 impl Drop for Collector {
     fn drop(&mut self) {
         if !self.stopped {
+            if self.bounded.is_some() {
+                let _ = self.stop();
+                return;
+            }
             let _ = self
                 .run(self.stop_args)
                 .stdout(Stdio::null())

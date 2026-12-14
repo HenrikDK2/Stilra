@@ -3,6 +3,7 @@
 //! `samples.jsonl` rows are a contract with libs/support/trace `profile/resources/export.rs`:
 //! keys and their order match the Python collector.
 
+mod gpu;
 pub mod memory;
 pub mod read;
 mod smaps;

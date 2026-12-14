@@ -1,7 +1,7 @@
 //! Stress diagnostics beside the unmodified profile report.
 mod measure;
 
-pub(super) use measure::measure;
+pub(super) use measure::{measure, pending};
 
 use super::evidence::{cursor, frames, switches};
 use crate::common::{Result, json::Json};

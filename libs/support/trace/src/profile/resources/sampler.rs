@@ -1,8 +1,8 @@
 //! The sampler thread: one wake per tick, no per-tick heap growth after warm-up.
 use super::{
     CLIENTS, COMPONENTS, CPU_NS, HEAVY_CPU_NS, HEAVY_TICKS, IDLE_CPU_NS, IDLE_ELAPSED_NS,
-    LIGHT_CPU_NS, RING, ROWS, RUNNING, Row, Source, TICKS,
-    procfs::{self, Stat, Tag, thread_cpu_ns},
+    LIGHT_CPU_NS, RING, ROWS, RUNNING, Row, Source, TICKS, drm,
+    procfs::{self, Stat, thread_cpu_ns},
 };
 
 use std::fs;
@@ -29,7 +29,7 @@ struct Track {
     ema: u64,
     seen: u64,
     tids: Vec<u32>,
-    drm_fds: Vec<u32>,
+    drm_fds: drm::Inventory,
     last: Option<Row>,
 }
 
@@ -148,7 +148,7 @@ fn track_for(tracks: &mut Vec<Track>, pid: u32, source: Source) -> &mut Track {
         ema: 0,
         seen: 0,
         tids: Vec::new(),
-        drm_fds: Vec::new(),
+        drm_fds: drm::Inventory::default(),
         last: None,
     });
 
@@ -204,6 +204,11 @@ fn step(
 
         let spent = (stat.utime + stat.stime).saturating_sub(track.stat.utime + track.stat.stime);
         let fresh = track.seen == 0 || track.stat.started != stat.started;
+
+        if fresh {
+            track.last = None;
+            track.drm_fds = drm::Inventory::default();
+        }
 
         if !fresh && !matches!(source, Source::Client) {
             busy_ticks += spent;
@@ -264,8 +269,7 @@ fn measure(track: &mut Track, now: u64, heavy_n: u64, heavy: bool) -> Row {
         pss_anon: 0,
         pss_file: 0,
         pss_shmem: 0,
-        engines: [(Tag::default(), 0); 2],
-        memory: [(Tag::default(), 0); 2],
+        drm: drm::Sample::default(),
     });
     row.mono_ns = now;
     row.source = track.source;
@@ -345,19 +349,8 @@ fn heavy_fields(track: &mut Track, row: &mut Row, heavy_n: u64) {
         row.pss_shmem = rollup.shmem;
     }
 
-    if heavy_n % 30 == 1 || track.drm_fds.is_empty() && heavy_n < 3 {
-        track.drm_fds.clear();
-
-        if let Ok(entries) = fs::read_dir(format!("/proc/{}/fd", track.pid)) {
-            for entry in entries.flatten() {
-                if fs::read_link(entry.path()).is_ok_and(|target| target.starts_with("/dev/dri/"))
-                    && let Some(fd) = entry.file_name().to_str().and_then(|fd| fd.parse().ok())
-                {
-                    track.drm_fds.push(fd);
-                }
-            }
-        }
-    }
-
-    super::drm::read(track.pid, &track.drm_fds, row);
+    track
+        .drm_fds
+        .refresh_if_due(track.pid, row.mono_ns, heavy_n);
+    row.drm = drm::read(track.pid, &track.drm_fds, row.mono_ns);
 }

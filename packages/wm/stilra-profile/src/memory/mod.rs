@@ -2,12 +2,12 @@
 //!
 //! The smaps parser (`mappings`) belongs to the recorder (proc.py) and is not part of the report.
 
+mod drm;
 mod markdown;
 mod owners;
 mod series;
 
 use crate::json::{Dict, Value};
-use crate::resources::gpu_memory_regions;
 use crate::{num, obj};
 use owners::Owners;
 use series::{Series, part};
@@ -37,7 +37,7 @@ struct State {
     processes: Vec<(String, Value)>,
     /// `pid` → `(started, name)` in first-seen order.
     identities: HashMap<String, Vec<(Value, Value)>>,
-    drm: Series,
+    drm: drm::Drm,
 }
 
 impl State {
@@ -52,27 +52,6 @@ impl State {
         };
 
         &mut self.processes[position].1
-    }
-
-    fn drm(&mut self, process: &Value, identity: &str) {
-        let mut regions: Vec<(String, Value)> = Vec::new();
-
-        for ((_, _, region), size) in gpu_memory_regions(process) {
-            match regions.iter_mut().find(|(name, _)| *name == region) {
-                Some(row) => row.1 = num::add(&row.1, &size),
-                None => regions.push((region, num::add(&Value::Int(0), &size))),
-            }
-        }
-
-        for (region, size) in regions {
-            let labels = [
-                ("pid", process["pid"].clone()),
-                ("name", process["name"].clone()),
-                ("source", Value::from(format!("DRM {region}"))),
-            ];
-            self.drm
-                .update(&format!("{identity}\u{1e}{region}"), &size, &labels);
-        }
     }
 
     fn mappings(
@@ -168,7 +147,7 @@ impl State {
                 None => generations.push((process["started"].clone(), process["name"].clone())),
             }
 
-            self.drm(process, &identity);
+            self.drm.sample(process, &sample["mono_ns"]);
 
             if !process["memory_mappings"].is_null() {
                 self.mappings(process, &identity, sources, &mut totals);
@@ -252,7 +231,8 @@ pub fn summarize(
     obj! {
         "overall" => state.overall.ranking(),
         "processes" => processes,
-        "drm" => state.drm.ranking(),
+        "drm" => state.drm.rows(),
+        "drm_coverage" => state.drm.coverage_rows(),
         "owners" => ranked
             .iter()
             .filter(|row| !diagnostic(row) && row["peak"].truthy())

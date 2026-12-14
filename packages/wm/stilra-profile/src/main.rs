@@ -7,6 +7,7 @@ mod bundle;
 mod cli;
 mod commit_report;
 mod diag_stats;
+mod drm;
 mod episodes;
 #[cfg(test)]
 mod evaluate;

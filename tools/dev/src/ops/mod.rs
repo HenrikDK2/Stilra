@@ -1,6 +1,11 @@
 //! Repository code lookup, verification and review commands.
 
 pub(crate) mod agent_context;
+mod agent_documents;
+mod agent_manifest;
+mod agent_manifest_path;
+mod agent_options;
+mod agent_packet;
 mod agent_paths;
 pub(crate) mod agent_routes;
 mod args;
@@ -44,7 +49,7 @@ use crate::Command;
 pub const COMMANDS: &[Command] = &[
     Command {
         name: "agent-context",
-        help: "role policy and required docs: lead|worker [--area NAME] [PATH...] [--list | --explain]",
+        help: "role guidance: lead|worker [--area NAME] [PATH...] [--list | --explain] [--session ID --manifest OUT --since IN] [--max-bytes N]",
         run: agent_context::run,
     },
     Command {

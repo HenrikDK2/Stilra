@@ -1,0 +1,88 @@
+use super::{Mode, parse};
+
+fn options(flags: &[&str]) -> Result<super::Options, String> {
+    let args: Vec<_> = std::iter::once(".")
+        .chain(flags.iter().copied())
+        .map(str::to_owned)
+        .collect();
+    parse(&args)
+}
+
+#[test]
+fn hidden_windows_are_explicit_positive_counts_independent_of_flag_order() {
+    let default = options(&["--hidden-workspace"]).unwrap();
+    assert_eq!(default.mix.windows, 20);
+    assert_eq!(
+        (
+            default.mix.firefox,
+            default.mix.files,
+            default.mix.terminals
+        ),
+        (0, 0, 0)
+    );
+    for flags in [
+        vec!["--windows", "7", "--hidden-workspace"],
+        vec!["--hidden-workspace", "--windows", "7"],
+    ] {
+        assert_eq!(options(&flags).unwrap().mix.windows, 7);
+    }
+    for value in ["0", "-1", "1.5", "184467440737095516160"] {
+        assert!(options(&["--hidden-workspace", "--windows", value]).is_err());
+    }
+}
+
+#[test]
+fn hidden_workload_rejects_conflicting_modes_and_ignored_mix_options() {
+    for flag in ["--focus-only", "--desktop-only"] {
+        assert!(options(&["--hidden-workspace", flag]).is_err());
+        assert!(options(&[flag, "--hidden-workspace"]).is_err());
+    }
+    for flag in [
+        "--firefox",
+        "--files",
+        "--terminals",
+        "--workspaces",
+        "--rounds",
+    ] {
+        assert!(options(&["--hidden-workspace", flag, "0"]).is_err());
+    }
+}
+
+#[test]
+fn render_node_is_an_explicit_hidden_only_device_request() {
+    assert!(options(&["--render-node", "/dev/dri/renderD128"]).is_err());
+    for node in [
+        "0",
+        "renderD128",
+        "/tmp/device",
+        "/dev/dri/renderD",
+        "/dev/dri/renderD128/../renderD129",
+    ] {
+        assert!(options(&["--hidden-workspace", "--render-node", node]).is_err());
+    }
+    let selected =
+        options(&["--hidden-workspace", "--render-node", "/dev/dri/renderD129"]).unwrap();
+    assert_eq!(
+        selected.render_node.unwrap().to_str(),
+        Some("/dev/dri/renderD129")
+    );
+}
+
+#[test]
+fn established_mixed_desktop_and_focus_defaults_are_unchanged() {
+    let mixed = options(&[]).unwrap();
+    assert_eq!(
+        (
+            mixed.mix.windows,
+            mixed.mix.firefox,
+            mixed.mix.files,
+            mixed.mix.terminals
+        ),
+        (100, 3, 4, 6)
+    );
+    assert_eq!((mixed.workspaces, mixed.rounds), (5, 2));
+    assert!(mixed.mode == Mode::Mixed && mixed.render_node.is_none());
+    assert_eq!(options(&["--desktop-only"]).unwrap().mode, Mode::Desktop);
+    assert_eq!(options(&["--focus-only"]).unwrap().mode, Mode::Focus);
+    assert!(options(&["--desktop-only", "--focus-only"]).is_err());
+}

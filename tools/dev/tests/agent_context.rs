@@ -1,5 +1,6 @@
 //! CLI contracts for role isolation, scoped documentation and fail-closed loading.
 
+mod agent_incremental;
 mod agent_scope;
 mod support;
 
@@ -13,9 +14,13 @@ const DOCUMENTS: &[&str] = &[
     "docs/development/documentation.md",
     "docs/development/architecture.md",
     "docs/development/checks.md",
+    "docs/development/context.md",
     "docs/vision.md",
     "docs/contracts/files.md",
     "docs/development/design.md",
+    "docs/development/performance.md",
+    "docs/development/hidden-workspaces.md",
+    "docs/development/memory-profiling.md",
     "docs/development/profiling.md",
     "docs/development/testing.md",
     "docs/development/README.md",

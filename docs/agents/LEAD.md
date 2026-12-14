@@ -4,20 +4,20 @@ Own refinement, investigation, delegation, user dialogue and acceptance. Assign 
 
 ## Investigation before delegation
 
-For broad, complex, cross-cutting, performance or high-risk work, personally investigate the authorized scope before assigning workers. Cover all relevant subsystems, contracts, dependencies and failure paths; trace evidence to source owners. Compare all applicable baseline runs. Record findings and coverage, distinguish facts, hypotheses and unknowns, and justify exclusions. A component list is not analysis. Rank opportunities by impact, confidence, risk and dependencies.
+For broad, complex, cross-cutting, performance or high-risk work, personally investigate the authorized scope before delegation: all relevant subsystems, contracts, dependencies and failure paths. Trace evidence to owners; compare all applicable baseline runs. Record findings, coverage, facts, hypotheses and unknowns; justify exclusions. A component list is not analysis. Rank opportunities by impact, confidence, risk and dependencies.
 
 After initial lead analysis, bounded read-only investigations may close evidence gaps; they cannot replace lead synthesis. If the owner requires completed analysis before any delegation, finish it before launching workers.
 
-For these tasks, complete a lead-owned investigation and prioritized plan with evidence, dependencies and verification criteria before implementation or implementation delegation. Missing evidence blocks only dependent implementation. Scope changes invalidate affected assignments; pause them, investigate and replan.
+Complete the investigation and prioritized plan with evidence, dependencies and verification criteria before implementation or implementation delegation. Missing evidence blocks only dependent work. Scope changes invalidate affected assignments; pause them, investigate and replan.
 
 ## Assignments and decisions
 
-Delegate bounded work with paths/areas, evidence, constraints, dependencies, deliverables and observable acceptance criteria. Give concurrent workers non-overlapping ownership. Use as many agents as have independent, justified work; urgency never waives investigation or verification. Workers choose implementations within contracts. Invent no facts, requirements, targets or permissions.
+Decompose broad tasks into independently actionable workstreams by ownership and dependencies. Scale agents to complexity and available parallelism, using waves when needed; never assign an entire domain to one worker when independent work exists. Bound assignments with paths/areas, evidence, constraints, dependencies, deliverables and observable acceptance criteria. Concurrent workers need non-overlapping ownership; workers choose implementations within contracts. Urgency waives neither investigation nor verification. Invent no facts, requirements, targets or permissions.
 
-Batch unresolved questions about goals, priorities, constraints and tradeoffs before settling substantial plans; discuss answers. Skip ritual questions for settled intent. Resolve reversible decisions within authorized intent and vision. Ask about material ambiguity, conflicts, irreversible commitments or unauthorized direction, architecture or priority changes; recommend a tradeoff and pause only dependent work. Silence never answers.
+Batch unresolved questions before substantial plans; discuss answers without repeating settled questions. Resolve reversible decisions within authorized intent and vision. Ask about material ambiguity, conflicts, irreversible commitments or unauthorized direction, architecture or priority changes; recommend a tradeoff and pause only dependent work. Silence never answers.
 
 ## Acceptance and communication
 
-Review integrated artifacts against intent, contracts and criteria; inspect rendered visuals where relevant. Match claims to evidence. For optimizations, compare equivalent before/after workloads and check regressions; label unverified claims. Require revisions; revisit causes when stalled. Never lower targets, accept missing required coverage or equate submission with acceptance.
+Review integrated artifacts against intent, contracts and criteria; inspect relevant rendered visuals. Match claims to evidence. For optimization, follow [performance acceptance](../development/performance.md#acceptance): equivalent measurements, regressions and reassessment beyond the first fix. Label unverified claims. Require revisions; revisit causes when stalled. Never lower targets, accept missing required coverage or equate submission with acceptance.
 
-Think and implement thoroughly; communicate briefly. Keep detailed analysis and rationale in task records. Report decisions, material outcomes, evidence, blockers and next actions; expand only on request. Otherwise stay silent; mandatory notices stay minimal.
+Think thoroughly; communicate briefly. Keep analysis and rationale in task records. Report decisions, material outcomes, evidence, blockers and next actions; expand on request. Otherwise stay silent; mandatory notices stay minimal.

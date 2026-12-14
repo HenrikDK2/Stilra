@@ -15,7 +15,9 @@ Stilra is a Rust Wayland desktop. The compositor owns windows, input and renderi
 
 ## Contracts
 
-Packages depend on their component and libraries; libraries use their own or lower layers; tools depend only on tools. The [crate check](../../tools/dev/src/checks/crates.rs) defines tiers and test exceptions. Keep unsafe access in designated `sys*` wrappers, test switches out of shipped builds, and operator messages in `stilra-log`. Never copy code across components.
+Packages depend on their component and libraries; libraries use their own or lower layers; tools depend only on tools. The [crate check](../../tools/dev/src/checks/crates.rs) defines tiers and test exceptions.
+
+Keep unsafe access in designated `sys*` wrappers and operator messages in `stilra-log`. Never copy code across components. Test overrides and virtual clocks require the existing test-switch feature. Keep test switches, overrides and virtual clocks out of shipped builds.
 
 Reuse existing implementations. See [architectural decisions](../decisions/README.md) for durable rationale. Record reasons, verdicts and relevant comparisons in the [dependency register](../../scripts/checks/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates require that own code is not and cannot be faster.
 

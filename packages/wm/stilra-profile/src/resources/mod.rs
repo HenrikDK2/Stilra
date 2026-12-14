@@ -1,11 +1,14 @@
 //! Interval metrics from cumulative process counters (resources.py).
 
+mod gpu;
 mod summary;
 
 use crate::json::{Dict, Value};
 use crate::num;
 use std::collections::HashMap;
 
+pub use gpu::resident as gpu_memory;
+pub(crate) use gpu::{coverage as gpu_memory_coverage, regions as gpu_memory_regions};
 pub use summary::summarize_resources;
 
 const IO_FIELDS: [&str; 2] = ["read_bytes", "write_bytes"];
@@ -196,59 +199,6 @@ pub fn intervals<'a>(samples: &'a [Value], ticks: &Value) -> Vec<Interval<'a>> {
     found
 }
 
-/// Python `gpu_memory_regions(process)`: `((device, client, region), bytes)`, resident bytes
-/// replacing allocated ones for the same region.
-pub(crate) fn gpu_memory_regions(process: &Value) -> Vec<((String, String, String), Value)> {
-    let mut totals: Vec<((String, String, String), Value)> = Vec::new();
-    let mut resident: Vec<((String, String, String), Value)> = Vec::new();
-
-    for (identity_key, size) in process["gpu_memory_bytes"].entries() {
-        let mut parts = identity_key.splitn(3, '/');
-        let (Some(device), Some(client), Some(key)) = (parts.next(), parts.next(), parts.next())
-        else {
-            continue;
-        };
-
-        for (prefix, is_resident) in [
-            ("drm-memory-", false),
-            ("drm-total-", false),
-            ("drm-resident-", true),
-        ] {
-            if let Some(region) = key.strip_prefix(prefix) {
-                let destination = if is_resident {
-                    &mut resident
-                } else {
-                    &mut totals
-                };
-                let slot = (device.to_owned(), client.to_owned(), region.to_owned());
-                assign(destination, slot, size.clone());
-            }
-        }
-    }
-
-    for (slot, size) in resident {
-        assign(&mut totals, slot, size);
-    }
-
-    totals
-}
-
-fn assign<K: PartialEq>(rows: &mut Vec<(K, Value)>, key: K, value: Value) {
-    match rows.iter_mut().find(|(name, _)| *name == key) {
-        Some(row) => row.1 = value,
-        None => rows.push((key, value)),
-    }
-}
-
-/// Python `gpu_memory(process)`.
-pub fn gpu_memory(process: &Value) -> Value {
-    optional_sum(
-        gpu_memory_regions(process)
-            .into_iter()
-            .map(|(_, size)| size),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,15 +209,5 @@ mod tests {
         assert_eq!(py_sum(&tenths), Value::Float(1.0));
         assert_eq!(py_sum(&[Value::Int(1), Value::Int(2)]), Value::Int(3));
         assert_eq!(py_sum(&[]), Value::Int(0));
-    }
-
-    #[test]
-    fn resident_gpu_memory_replaces_allocated() {
-        let process = crate::obj! { "gpu_memory_bytes" => crate::obj! {
-            "card0/1/drm-memory-vram" => 10,
-            "card0/1/drm-resident-vram" => 4,
-            "card0/1/drm-total-gtt" => 3,
-        } };
-        assert_eq!(gpu_memory(&process), Value::Int(7));
     }
 }

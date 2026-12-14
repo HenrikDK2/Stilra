@@ -3,7 +3,7 @@
 Stilra is a cohesive, predictable and efficient Linux desktop. Favor intentional features that improve everyday work over parity for its own sake.
 
 - **Cohesion:** applications share visual language, interaction conventions and capabilities.
-- **Performance:** prioritize meaningful user-visible costs; measure before claiming improvements.
+- **Performance:** pursue resource efficiency while preserving correctness and responsiveness. Resources must provide measurable benefit; conventional consumption is not evidence of optimality. Evaluate CPU, GPU, VRAM, RAM, latency and power together; investigate architectural alternatives when evidence warrants. Follow [performance methodology](development/performance.md) for optimization work.
 - **Predictability:** equivalent actions behave consistently; make state and recovery clear.
 - **Simplicity:** prefer focused components and reusable abstractions over feature-specific frameworks or speculative complexity.
 - **Reliability:** cancellation, errors, accessibility and recovery are part of the feature, not optional polish.

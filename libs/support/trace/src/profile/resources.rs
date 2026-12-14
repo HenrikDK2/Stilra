@@ -8,7 +8,7 @@ mod procfs;
 mod sampler;
 
 pub use export::export;
-use procfs::{Stat, Tag};
+use procfs::Stat;
 use std::{
     path::PathBuf,
     sync::{
@@ -64,8 +64,7 @@ pub(super) struct Row {
     pss_anon: u64,
     pss_file: u64,
     pss_shmem: u64,
-    engines: [(Tag, u64); 2],
-    memory: [(Tag, u64); 2],
+    drm: drm::Sample,
 }
 
 struct Ring {

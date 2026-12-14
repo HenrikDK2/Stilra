@@ -114,6 +114,30 @@
               scripts/dev/seed-target
             fi
           fi
+          if [[ $- == *i* ]] && [[ -t 1 ]]; then
+            cat <<'STILRA_COMMANDS'
+
+          Stilra development shell
+
+            just doctor           Check tools and dependencies
+            just build-dev        Build the development compositor
+            just verdict          Build and test affected code
+            just gate --changed   Check your change before submitting
+            just check-docs       Check documentation
+            just stress main      Stress origin/main (3 release runs)
+            just stress HEAD --runs 1 -- --rounds 1
+                                  Stress the current commit once
+            just bench-stress --hidden-workspace
+                                  Profile hidden-window retention
+            just bench-idle       Measure idle CPU, memory and wakeups
+            just bench-ram        Measure desktop memory across states
+            just --list           See every command
+
+          Stress captures, logs and ZIPs: .target/stress/
+          Guides: docs/development/README.md and docs/development/profiling.md
+
+          STILRA_COMMANDS
+          fi
         '';
       };
 

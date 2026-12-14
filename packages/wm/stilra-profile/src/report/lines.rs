@@ -139,7 +139,8 @@ pub fn process_line(row: &Value) -> String {
 
     format!(
         "- {} ({}) · CPU {}{split} · wake proxy {}{faults} · run queue {} · \
-         peak PSS/USS/RSS {}/{}/{} MiB · GPU {} / {}",
+         peak PSS/USS/RSS {}/{}/{} MiB · GPU engine time {} · \
+         observed resident client memory peak {} (nonexclusive)",
         py::str_of(&row["name"]),
         py::str_of(&row["pid"]),
         display(&row["cpu_percent"], "%"),

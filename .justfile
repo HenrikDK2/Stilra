@@ -57,7 +57,7 @@ ui-catalog:
 tool *args:
     @cargo run -q --locked -p stilra-dev -- "$@"
 
-# Emit one role's rules and scoped project documents; --list prints required paths only.
+# Emit scoped guidance; --list/--explain inspect it, --since reuses a same-session manifest.
 [positional-arguments]
 agent-context +args:
     @cargo run -q --locked -p stilra-dev -- agent-context "$@"
@@ -232,7 +232,7 @@ bench-stress *args:
         while (( $# )); do
             case "$1" in
                 --no-perf) shift; continue ;;
-                --desktop-only|--focus-only) mode=$1; shift; continue ;;
+                --desktop-only|--focus-only|--hidden-workspace) mode=$1; shift; continue ;;
                 --files) files=${2-} ;;
                 --rounds) rounds=${2-} ;;
             esac
@@ -242,7 +242,9 @@ bench-stress *args:
         local bins=(--bin wm --bin stilra --bin wm-bench --bin stilra-profile --bin panel)
         # Keep -p files for identical feature resolution, even without the executable.
         local packages=(-p wm -p wm-bench -p files -p stilra-profile -p panel)
-        if [[ $mode == --focus-only ]]; then
+        if [[ $mode == --hidden-workspace ]]; then
+            bins=(--bin wm --bin wm-bench --bin stilra-profile)
+        elif [[ $mode == --focus-only ]]; then
             packages+=(-p stilra-task-manager)
             bins+=(--bin stilra-task-manager)
         elif [[ $mode == --desktop-only || ! $rounds =~ ^[+]?0+$ ]]; then
