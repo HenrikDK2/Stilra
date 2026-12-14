@@ -1,5 +1,6 @@
 //! Per-canvas pool of effect images and the blur caches kept across frames.
 use super::QuadPipelines;
+use super::blur_kernel::Kernels;
 use super::layers::{EffectImage, Kind};
 use std::collections::HashMap;
 use std::io::Result;
@@ -24,6 +25,8 @@ pub(super) struct CacheImage {
 /// Effect images of one canvas, reused across frames.
 #[derive(Default)]
 pub(super) struct EffectImages {
+    /// Gaussian coefficients shared by this canvas's filter and reconstruction passes.
+    pub kernels: Kernels,
     images: Vec<EffectImage>,
     frame: u64,
     /// Blurred grid caches by caller id, kept until the caller drops them.

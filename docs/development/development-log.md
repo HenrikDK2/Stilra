@@ -2,6 +2,12 @@
 
 Record internal changes here when no behavior, API or configuration guide needs revision. Name the purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
 
+## 2026-12-14 — WM resource use
+
+Used the supplied stress capture to target SHM row hashing, redundant damage, blur setup and profiler snapshot allocations. Preserved hash fingerprints and sequential reads while removing aligned-tail copies; cached exact Gaussian coefficients in bounded canvas storage; pruned covered damage and backdrop invalidations; retained stale-vector capacity. Snapshot copies reserve retained events without geometric growth. Extracted arrangement finalization and corrected existing test lint issues.
+
+Reference hashes, guarded tails, damage coverage, snapshot ordering/allocation tests and software Vulkan pixel comparisons cover the changes. Full WM tests encounter the same 11 sandbox access failures on the branch and its unchanged baseline. Physical CPU/GPU and resident-memory gains require another hardware capture.
+
 ## 2026-12-14 — AI instruction location
 
 Moved shared and role policies and launcher guidance into one discoverable directory. Root native entrypoints remain; context routes, links and policy tests follow the new location. Applied the pinned formatter's CI corrections; CI records verification.

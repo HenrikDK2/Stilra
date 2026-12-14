@@ -57,10 +57,12 @@ fn magnified_pixel_update_matches_a_complete_repaint() {
     let updated = paint(0xffff_ffff, true);
     let repainted = paint(0xffff_ffff, false);
     assert!(repainted != black);
-    let stale = updated
-        .chunks_exact(4)
-        .zip(repainted.chunks_exact(4))
+    let mismatches = updated
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(repainted.as_chunks::<4>().0)
         .filter(|(a, b)| a != b)
         .count();
-    assert_eq!(stale, 0, "stale pixels around a magnified point");
+    assert_eq!(mismatches, 0, "stale pixels around a magnified point");
 }

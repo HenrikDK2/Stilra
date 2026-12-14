@@ -71,14 +71,21 @@ fn deferred_dump_renders_off_the_control_thread() {
     profile::interval("before", 0, 7, [0; 4]);
     profile::interval("after", u64::MAX, 7, [0; 4]);
     profile::interval("inside", cutoff, 7, [0; 4]);
+    std::thread::spawn(move || {
+        profile::interval("worker-before", 0, 7, [0; 4]);
+        profile::interval("worker-after", u64::MAX, 7, [0; 4]);
+        profile::interval("worker-inside", cutoff, 7, [0; 4]);
+    })
+    .join()
+    .unwrap();
     let mut full = profile::snapshot_deferred();
     let rolling = profile::snapshot_since_deferred(cutoff);
     full.backfill_interval("early-dump", 0, [0; 4]);
     full.backfill_interval("late-dump", u64::MAX, [0; 4]);
     assert_eq!(
         events(&full.finish()),
-        ["early-dump", "inside", "late-dump"]
+        ["early-dump", "inside", "worker-inside", "late-dump"]
     );
-    assert_eq!(events(&rolling.finish()), ["inside"]);
-    assert_eq!(events(&profile::stop()), ["inside"]);
+    assert_eq!(events(&rolling.finish()), ["inside", "worker-inside"]);
+    assert_eq!(events(&profile::stop()), ["inside", "worker-inside"]);
 }
