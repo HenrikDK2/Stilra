@@ -236,7 +236,7 @@ impl App {
         }
 
         self.ops.paused = Some(job);
-        self.ops.sheet = self.input.keyboard_active;
+        self.ops.sheet = self.input.keyboard_active && !self.network.open();
         self.operation_damage();
     }
 

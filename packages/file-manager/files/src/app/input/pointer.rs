@@ -13,6 +13,10 @@ const BTN_BACK: u32 = 0x116;
 
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
+        if self.network_pointer(event) {
+            return;
+        }
+
         if self.details_pointer(event) || self.sidebar_grip_pointer(event) {
             self.update_main_feedback(event);
             return;

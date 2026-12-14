@@ -41,6 +41,10 @@ Make `inputs` available through `specialArgs`, then import and enable the module
 Apply the configuration and select **Stilra** at login. The module configures the
 session, lock-screen PAM service and enabled portals.
 
+Files also enables GVfs. For automatic SMB discovery, configure
+`services.samba-wsdd` and `services.avahi` on the host; direct SMB addresses work
+without advertisements. Sharing local folders is a separate Samba configuration.
+
 Optional settings:
 
 - `services.stilra.greeter.enable = true;` enables the greetd login screen.

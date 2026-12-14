@@ -1,0 +1,101 @@
+use std::{
+    io,
+    path::{Path, PathBuf},
+    sync::{Arc, atomic::{AtomicBool, Ordering}},
+    thread,
+    time::{Duration, Instant},
+};
+
+use super::{Location, Request, listing};
+
+#[test]
+fn canonical_addresses_preserve_share_paths_and_ipv6_scope() {
+    for alias in ["smb:", "SMB://", "smb:///"] {
+        assert_eq!(Location::parse(alias).unwrap().uri(), "smb:///");
+    }
+    let location = Location::parse("SMB://NAS.local:445/Shared%20Files/Årsrapport").unwrap();
+    assert_eq!(location.uri(), "smb://nas.local/Shared%20Files/%C3%85rsrapport");
+    assert_eq!(location.relative_path(), Path::new("Årsrapport"));
+    assert_eq!(location.mount_fields(), vec![
+        ("type", "smb-share".into()), ("server", "nas.local".into()),
+        ("share", "shared files".into()),
+    ]);
+    assert_eq!(location.parent().unwrap().parent().unwrap().uri(), "smb://nas.local/");
+    for input in ["smb://[fe80::1%eth0]:1445/docs", "smb://[fe80::1%25eth0]:1445/docs"] {
+        let location = Location::parse(input).unwrap();
+        assert_eq!(location.uri(), "smb://[fe80::1%eth0]:1445/docs");
+        assert!(location.mount_fields().contains(&("server", "[fe80::1%eth0]".into())));
+        assert!(location.mount_fields().contains(&("port", "1445".into())));
+    }
+}
+
+#[test]
+fn addresses_reject_credentials_traversal_and_ambiguous_authorities() {
+    for value in [
+        "smb://user:password@nas/share", "smb://user%40nas/share",
+        "smb://nas/share/%2e%2e", "smb://nas/share/a%2fb", "smb://nas/share/a%5cb",
+        "smb://nas/share/%00", "smb://nas/share?password=x", "smb://nas/share#fragment",
+        "smb:/server", "smb:///share", "smb://nas:0/share", "smb://nas:70000/share",
+        "smb://[fe80::1%25eth0%2fother]/share", "file:///tmp", "dns-sd://local/child",
+    ] {
+        let error = Location::parse(value).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(!error.to_string().contains(value));
+    }
+}
+
+#[test]
+fn gio_targets_include_wsdd_dns_sd_and_actual_share_names() {
+    let output = concat!(
+        "network:///dnssd-server\t0\t(shortcut)\tstandard::target-uri=smb://nas.local:445/\n",
+        "network:///wsdd-server\t0\t(shortcut)\tstandard::target-uri=smb://10.7.0.2/\n",
+        "network:///dnssd-root\t0\t(shortcut)\tstandard::target-uri=dns-sd://local/\n",
+        "network:///wsdd-root\t0\t(shortcut)\tstandard::target-uri=wsdd:///\n",
+        "smb://nas/._Shared%20Files\t0\t(mountable)\tstandard::target-uri=smb://nas/Shared%20Files\n",
+        "network:///duplicate\t0\t(shortcut)\tstandard::target-uri=smb://nas.local/\n",
+        "network:///unsupported\t0\t(shortcut)\tstandard::target-uri=ftp://nas/\n",
+        "network:///credentials\t0\t(shortcut)\tstandard::target-uri=smb://user:secret@nas/\n",
+    );
+    let entries = listing::parse(&Location::root(), output.as_bytes()).unwrap();
+    assert_eq!(entries.len(), 5);
+    assert!(entries.iter().any(|entry| entry.name == "Shared Files" && entry.location.is_share()));
+    assert!(entries.iter().any(|entry| entry.location.uri() == "dns-sd://local/"));
+    assert!(entries.iter().any(|entry| entry.location.uri() == "wsdd:///"));
+}
+
+fn request(uri: &str) -> Request {
+    Request { location: Location::parse(uri).unwrap(), stop: Arc::new(AtomicBool::new(false)) }
+}
+
+fn fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/network-gio")
+}
+
+#[test]
+fn gio_receives_literal_argument_vector_and_hides_failed_output() {
+    let entries = listing::list_with(&fixture(), &request("network:///")).unwrap();
+    assert_eq!(entries[0].location.uri(), "smb://nas.local/");
+    let error = listing::list_with(&fixture(), &request("smb://failed/")).unwrap_err();
+    assert_eq!(error.to_string(), "Could not browse this network location");
+    let error = listing::list_with(&fixture(), &request("smb://oversized/")).unwrap_err();
+    assert_eq!(error.to_string(), "The network returned too many entries");
+}
+
+#[test]
+fn discovery_cancels_before_spawn_and_while_child_is_running() {
+    let request = request("smb://slow/");
+    request.stop.store(true, Ordering::Relaxed);
+    let error = listing::list_with(Path::new("/missing/network-gio"), &request).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    request.stop.store(false, Ordering::Relaxed);
+    let start = Instant::now();
+    let error = thread::scope(|scope| {
+        scope.spawn(|| {
+            thread::sleep(Duration::from_millis(100));
+            request.stop.store(true, Ordering::Relaxed);
+        });
+        listing::list_with(&fixture(), &request).unwrap_err()
+    });
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    assert!(start.elapsed() < Duration::from_secs(3));
+}

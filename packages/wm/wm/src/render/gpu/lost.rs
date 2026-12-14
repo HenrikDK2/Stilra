@@ -45,11 +45,7 @@ impl State {
 
             if !self.fake_kms_clock {
                 self.finish_dma_release();
-                callbacks::complete(self, None);
-
-                for surface in &mut self.surfaces {
-                    surface.completed_callbacks = 0;
-                }
+                callbacks::retire(self, false);
             }
         }
 

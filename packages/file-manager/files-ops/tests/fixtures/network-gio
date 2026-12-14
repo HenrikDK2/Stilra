@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ $# == 5 && $1 == list && $2 == --print-uris ]]
+[[ $3 == --attributes=standard::target-uri && $4 == -- && $LC_ALL == C ]]
+case "$5" in
+  network:///)
+    printf 'network:///nas\t0\t(shortcut)\tstandard::target-uri=smb://nas.local/\n'
+    ;;
+  smb://failed/)
+    printf 'Untrusted server diagnostic with user:secret@server\n' >&2
+    exit 1
+    ;;
+  smb://oversized/)
+    head -c 1048578 /dev/zero
+    ;;
+  smb://slow/)
+    exec sleep 30
+    ;;
+  *) exit 2 ;;
+esac

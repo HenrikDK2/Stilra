@@ -1,4 +1,5 @@
 use super::super::{App, bindings, navigation::Direction};
+use super::Action;
 
 impl App {
     pub(in crate::app) fn activate_sidebar_focus(&mut self) {
@@ -13,12 +14,12 @@ impl App {
 
         self.damage.add(self.layout.sidebar);
 
-        if let Some(path) = self.sidebar.keyboard_target(
+        if let Some(action) = self.sidebar.keyboard_target(
             self.layout.sidebar,
             self.input.sidebar_cursor,
             self.animation_time(),
         ) {
-            self.navigate(path, Direction::Visit);
+            self.activate_sidebar(action);
         }
     }
 
@@ -49,13 +50,20 @@ impl App {
             .cursor_at(self.layout.sidebar, (x, y))
             .unwrap_or(0);
 
-        if let Some(path) = self
+        if let Some(action) = self
             .sidebar
             .click(self.layout.sidebar, (x, y), self.animation_time())
         {
-            self.navigate(path, Direction::Visit);
+            self.activate_sidebar(action);
         }
 
         self.damage.add(self.layout.sidebar);
+    }
+
+    fn activate_sidebar(&mut self, action: Action) {
+        match action {
+            Action::Open(path) => self.navigate(path, Direction::Visit),
+            Action::Network => self.open_network(None),
+        }
     }
 }

@@ -42,6 +42,14 @@ jobs:
             tee "$RUNNER_TEMP/shm.log"
           grep -F 'quiet_pools_are_unmapped_one_sweep_after_their_last_read ... ok' \
             "$RUNNER_TEMP/shm.log"
+      - name: Verify native Files network browsing
+        if: matrix.suite == 'desktop'
+        run: |
+          nix develop --no-write-lock-file -c bash -eu -c '
+            cargo test --locked --profile flow -p files-ops network::
+            cargo test --locked --profile flow -p files-ops gvfs::
+            cargo test --locked --profile flow -p files --bin files app::network::
+          '
       - name: Drive Files in the private Vulkan compositor
         if: matrix.suite == 'desktop'
         run: |
@@ -55,6 +63,28 @@ jobs:
             cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
           ' | tee "$RUNNER_TEMP/viewer.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 1
+      - name: Lint native Files changes
+        if: ${{ !cancelled() && matrix.suite == 'desktop' && startsWith(github.ref_name, 'agent-vm-files-') }}
+        run: |
+          git branch --force main origin/main
+          status=0
+          nix develop --no-write-lock-file -c just lint > "$RUNNER_TEMP/files-lint.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/files-lint.log"
+          git diff --binary > "$RUNNER_TEMP/files-lint.patch"
+          if ! git diff --quiet; then status=1; fi
+          exit "$status"
+      - name: Drive the Files Network dialog
+        if: ${{ !cancelled() && matrix.suite == 'desktop' }}
+        run: |
+          nix develop --no-write-lock-file -c bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            test -d "$JOURNEY_FONTS"
+            export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            cargo flow-test --locked -p files --test journey_network network_dialog -- --exact
+          ' | tee "$RUNNER_TEMP/files-network.log"
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/files-network.log")" = 1
       - name: Verify live and retired Vulkan memory accounting
         if: matrix.suite == 'desktop'
         run: |
@@ -246,6 +276,9 @@ jobs:
           path: |
             ${{ runner.temp }}/shm.log
             ${{ runner.temp }}/viewer.log
+            ${{ runner.temp }}/files-lint.log
+            ${{ runner.temp }}/files-lint.patch
+            ${{ runner.temp }}/files-network.log
             ${{ runner.temp }}/memory-owners.log
             ${{ runner.temp }}/wm-resources.log
             ${{ runner.temp }}/wm-capture.log
@@ -258,3 +291,11 @@ jobs:
             ${{ runner.temp }}/wm-native/**/pixels/*.bgra
             ${{ runner.temp }}/stress.log
             ${{ runner.temp }}/session.log
+      - name: Preserve Files Network screenshots
+        if: ${{ always() && matrix.suite == 'desktop' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: files-network-ui
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: .target/journey-shots/network_dialog/*.png

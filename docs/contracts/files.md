@@ -11,6 +11,21 @@ Applies to Files and its shared browsing interface in pickers; [user controls](.
 
 Preserve these observable behaviors across view changes and refactors. For changes to modifier precedence, cancellation, failure recovery or selection persistence, inspect existing implementation and tests before refining explicit acceptance criteria; this contract does not invent those details.
 
+## Network browsing
+
+Programmatic address changes replace the full text, including when clearing a
+rejected address; they never insert into the previous address at its cursor.
+
+Network browsing preserves the current filesystem folder until a share has a
+usable GVfs mount path. Discovery and connection work must not block input.
+Cancellation or a newer request invalidates earlier listings, authentication
+prompts and connection replies. A stale completion cannot navigate the window.
+
+The Network row is an action, not a filesystem or drop destination. Its modal
+captures input before background file operations or picker confirmation.
+Credentials use protected input and D-Bus messages; they never enter addresses,
+process arguments or logs.
+
 ## Archive availability
 
 Pending archiver discovery must not disable archive actions or report a missing

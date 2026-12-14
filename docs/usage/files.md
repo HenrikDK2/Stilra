@@ -2,55 +2,40 @@
 
 ## Launch and picker
 
-Open Files with **Mod+E**, the dock or `files [path]`. File pickers use the same
-browsing interface.
-
-Save pickers support text selection and clipboard editing in the filename field.
-Closing or accepting a picker makes its result final. A failed folder visit keeps
-the displayed folder's metadata refresh active.
+Launch with **Mod+E**, the dock or `files [path]`. Pickers share browsing; Save filenames support selection and clipboard editing. Accepting or closing finalizes the result. Failed navigation keeps the displayed folder's metadata refresh active.
 
 ## Selection and views
 
-**Ctrl+1** selects Details; **Ctrl+2** selects Grid. Ctrl-click toggles selection,
-Shift extends it, and dragging empty space selects items. **Ctrl+H** shows hidden
-files; **Ctrl+scroll** changes zoom.
+**Ctrl+1** selects Details; **Ctrl+2** Grid. Ctrl-click toggles selection; Shift extends it; dragging empty space selects items. **Ctrl+H** shows hidden files; **Ctrl+scroll** zooms.
 
 ## Navigation and devices
 
-Use breadcrumbs or **Ctrl+L** to enter a path; **Alt+Up** opens the parent folder.
-The sidebar lists places, bookmarks and devices. **Ctrl+D** bookmarks the current folder.
+Use breadcrumbs or **Ctrl+L** for paths; **Alt+Up** opens the parent. The sidebar lists places, bookmarks and devices; **Ctrl+D** bookmarks the current folder.
+
+## Network shares
+
+Select sidebar **Network** to discover SMB servers, including on LAN or ZeroTier. Choose a server and share, then sign in. Mounted shares support usual operations and appear under **Devices**.
+
+**Refresh** finds new servers. Enter `smb://server/share` in Network's address field or **Ctrl+L** when discovery fails. Credentials belong in the sign-in form, never addresses. **Cancel** returns to the previous folder and ignores late replies.
+
+Install GVfs and its SMB backend. Discovery requires WSD or mDNS advertisements and permitted multicast. Network membership alone does not publish shares; the server must enable sharing and controls access.
 
 ## Moving and deleting
 
-Menus and shortcuts copy, move, rename and trash files. Dragging within a volume
-moves; across volumes it copies. Ctrl forces copying; Shift forces moving.
-Permanent deletion asks for confirmation; permission errors may offer administrator authentication.
+Menus and shortcuts copy, move, rename and trash files. Dragging within a volume moves; across volumes copies. Ctrl forces copying; Shift moving. Permanent deletion requires confirmation; permission errors may offer administrator authentication.
 
-Cross-filesystem moves claim originals into private recovery storage and verify
-them before deletion. If an entry changes or cleanup cannot finish safely,
-Files restores it or reports where recovery data remains. Backends unable to
-claim an entry retain both copies and report failure. Closing cancels operations.
+Cross-filesystem moves claim and verify originals in private recovery storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. If claiming fails, both copies remain and failure is reported. Closing cancels operations.
 
 ## Opening files
 
-Enter opens the selection in its associated app. **Open With** chooses another
-app or changes the default. Supported images can open in the built-in viewer.
+Enter opens selections in associated apps; **Open With** chooses apps or changes defaults. Supported images can open in the built-in viewer.
 
 ## Archives
 
-Context menus compress and extract archives. Encrypted ZIP creation protects
-contents, leaving names and metadata visible; opening these archives requires
-an AES-capable reader.
-
-A space-limit abort stops that extraction. Retry can start another attempt after
-the problem is resolved; cancelling the operation remains final.
+Menus compress and extract archives. Encrypted ZIP protects contents while leaving names and metadata visible; readers must support AES. Space-limit aborts stop extraction; resolve the problem before retrying. Cancellation stays final.
 
 ## Previews
 
-Supported images and videos get thumbnails. AppImage and Windows artwork previews
-do not run programs; unsupported files retain type icons.
+Supported images and videos get thumbnails. AppImage and Windows artwork previews never execute programs; unsupported files retain type icons.
 
-See [behavior contracts](../contracts/files.md) for developer-facing invariants.
-
-The `files` block in [configuration](configuration.md#defaults) controls views,
-sorting, thumbnails, archives, visible devices and custom actions.
+See [behavior contracts](../contracts/files.md). The `files` [configuration](configuration.md#defaults) controls views, sorting, thumbnails, archives, devices and custom actions.

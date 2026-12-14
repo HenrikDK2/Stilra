@@ -10,6 +10,7 @@ mod list;
 mod menu;
 mod mounts;
 mod navigation;
+mod network;
 mod open_with;
 mod ops_ui;
 mod paint;
@@ -59,6 +60,7 @@ struct App {
     list: List,
     thumbnails: grid::Thumbnails,
     navigation: Navigation,
+    network: network::Network,
     pathbar: PathBar,
     input: Input,
     filter: Filter,
@@ -213,6 +215,7 @@ impl App {
                 .max_scroll(self.list.entries.visible().len()),
         );
         self.layout_pathbar();
+        self.network.relayout(self.layout.full);
         self.drop_layout_changed();
         self.refresh_main_feedback();
         self.invalidate();

@@ -1,4 +1,5 @@
 mod crumbs;
+mod edit;
 mod query;
 
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ use stilra_app::{
 use stilra_sys::time::monotonic_ns;
 
 use super::navigation::Direction;
+use edit::active_edit;
 
 #[derive(Default)]
 pub(super) struct PathBar {
@@ -51,7 +53,8 @@ impl PathBar {
         !self.attempted_completion
             && self.edit.as_ref().is_some_and(|edit| {
                 let value = edit.value();
-                !matches!(value.rsplit('/').next(), Some("" | "." | ".."))
+                !super::network::is_address(value)
+                    && !matches!(value.rsplit('/').next(), Some("" | "." | ".."))
                     && value != current.to_string_lossy()
             })
     }
@@ -125,6 +128,7 @@ pub(super) enum EditTarget {
     Path,
     Filter,
     Save,
+    Network,
 }
 
 impl super::App {
@@ -191,6 +195,13 @@ impl super::App {
                 .filter(|dialog| dialog.id == id)?
                 .name_edit()
                 .map(|edit| (EditTarget::Properties(id), edit));
+        }
+
+        if self.network.open() {
+            return self
+                .network
+                .text_edit()
+                .map(|edit| (EditTarget::Network, edit));
         }
 
         if let Some(menu) = &mut self.menu {
@@ -263,6 +274,7 @@ impl super::App {
                 }
                 self.damage.add(self.layout.footer);
             }
+            EditTarget::Network => self.invalidate(),
         }
     }
 
@@ -273,6 +285,17 @@ impl super::App {
                 .as_mut()
                 .filter(|dialog| dialog.id == id)?
                 .caret_deadline(now);
+        }
+
+        if self.network.open() {
+            if !self.input.keyboard_active {
+                return None;
+            }
+            let (deadline, damage) = self.network.caret_deadline(now);
+            if let Some(area) = damage {
+                self.damage.add(area);
+            }
+            return deadline;
         }
 
         if let Some(menu) = &mut self.menu {
@@ -312,32 +335,6 @@ impl super::App {
 
         deadline
     }
-}
-
-fn active_edit<'a>(
-    ops: &'a mut super::ops_ui::Operations,
-    bookmarks: &'a mut super::sidebar::bookmarks::Editor,
-    path: &'a mut PathBar,
-    filter: &'a mut super::filter::Filter,
-    picker: Option<&'a mut super::picker::Picker>,
-) -> Option<(EditTarget, &'a mut TextEdit)> {
-    if ops.captures_text_keys() {
-        return ops.text_edit().map(|edit| (EditTarget::Operation, edit));
-    }
-
-    if let Some((_, edit)) = &mut bookmarks.rename {
-        return Some((EditTarget::Bookmark, edit));
-    }
-
-    if let Some(edit) = &mut path.edit {
-        return Some((EditTarget::Path, edit));
-    }
-
-    if let Some(edit) = &mut filter.query {
-        return Some((EditTarget::Filter, edit));
-    }
-
-    picker?.active_edit().map(|edit| (EditTarget::Save, edit))
 }
 
 #[cfg(test)]

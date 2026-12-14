@@ -79,6 +79,12 @@ impl Surface {
         !self.presentation.submitted.is_empty()
     }
 
+    /// Retire an abandoned renderer submission without touching newer feedback.
+    pub(crate) fn discard_submitted_feedback(&mut self, trace: &mut Trace) {
+        self.timing.submitted = false;
+        discard(&mut self.presentation.submitted, self.id, trace);
+    }
+
     pub(crate) fn submit_feedback(&mut self, zero_copy: bool) {
         if self.rect.is_some() {
             self.timing.submitted |= std::mem::take(&mut self.timing.ready);
