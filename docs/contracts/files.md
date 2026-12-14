@@ -15,6 +15,9 @@ Preserve these observable behaviors across view changes and refactors. For chang
 
 Programmatic address changes replace the full text, including when clearing a
 rejected address; they never insert into the previous address at its cursor.
+Discovered targets normalize escaped IPv6 hosts. A share inherits its selected
+server's nondefault port only when the target names the same host and omits a
+port; explicit ports and other servers retain their own destinations.
 
 Network browsing preserves the current filesystem folder until a share has a
 usable GVfs mount path. Discovery and connection work must not block input.

@@ -191,6 +191,22 @@ pub enum Loaded {
     ThumbnailsFlushed,
 }
 
+fn resolve_file_action(path: &Path, archive_only: bool) -> FileAction {
+    if archive_only {
+        FileAction::ArchiveOnly(crate::archiver::probe(path).map(|(_, stamp)| stamp))
+    } else if crate::launcher::is_launcher(path) {
+        crate::launcher::Launcher::load(path).map_or(FileAction::OpenWith, |entry| {
+            FileAction::Launcher(Box::new(entry))
+        })
+    } else if stilra_desktop::is_runnable_file(path) {
+        FileAction::Run
+    } else if let Some((_, stamp)) = crate::archiver::probe(path) {
+        FileAction::Extract(stamp)
+    } else {
+        FileAction::OpenWith
+    }
+}
+
 impl Task {
     pub(crate) fn run(
         self,
@@ -200,19 +216,7 @@ impl Task {
     ) -> Loaded {
         match self {
             Self::FileAction { path, archive_only } => {
-                let action = if archive_only {
-                    FileAction::ArchiveOnly(crate::archiver::probe(&path).map(|(_, stamp)| stamp))
-                } else if crate::launcher::is_launcher(&path) {
-                    crate::launcher::Launcher::load(&path).map_or(FileAction::OpenWith, |entry| {
-                        FileAction::Launcher(Box::new(entry))
-                    })
-                } else if stilra_desktop::is_runnable_file(&path) {
-                    FileAction::Run
-                } else if let Some((_, stamp)) = crate::archiver::probe(&path) {
-                    FileAction::Extract(stamp)
-                } else {
-                    FileAction::OpenWith
-                };
+                let action = resolve_file_action(&path, archive_only);
                 Loaded::FileAction(path, action)
             }
             Self::Archiver(command) => {

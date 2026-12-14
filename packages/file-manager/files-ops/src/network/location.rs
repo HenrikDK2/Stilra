@@ -80,7 +80,12 @@ impl Location {
             && target.host == self.host
             && !explicit_port
         {
-            return Ok(Self::new(target.scheme, target.host, self.port, target.parts));
+            return Ok(Self::new(
+                target.scheme,
+                target.host,
+                self.port,
+                target.parts,
+            ));
         }
         Ok(target)
     }
