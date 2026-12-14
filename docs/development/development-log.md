@@ -2,6 +2,10 @@
 
 Record internal changes here when no behavior, API or configuration guide needs revision. Name the purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
 
+## 2026-12-14 — Realtime scheduling safety
+
+The shared D-Bus priority helper now defaults to normal scheduling; the compositor explicitly opts into realtime via its launch environment. The platform scheduler records rejected SIGXCPU demotions. An isolated privileged regression test exercises kernel-generated SIGXCPU without lowering the parent process's limits. Build and privileged test verification remain pending.
+
 ## 2026-12-14 — RAM profiling verification
 
 Added [phase memory evidence](memory-profiling.md) and preserved existing report fields. Parser, identity, timing, missing-data and owner-observation tests cover its contracts. CI exercises datagram replies, live Vulkan allocation accounting and evidence inside a real stress ZIP. The offline guest uses realized shell closures, explicit KVM priority and serial release compilation after observed derivation and memory-budget failures. Standalone Vulkan checks supply the loader's required startup setting.
