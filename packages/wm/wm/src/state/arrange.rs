@@ -201,6 +201,7 @@ impl State {
         self.resolve_effects();
         let popup = self.grabbed_popup().filter(|_| !locked);
         self.change_focus(popup.or(focus));
+        self.input_lock_geometry();
         self.refresh_tile_preview();
     }
 

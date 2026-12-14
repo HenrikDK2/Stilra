@@ -1,0 +1,132 @@
+use super::{
+    fixture::{APP, Fixture},
+    wm::Scope,
+};
+use crate::picker::BindOutcome;
+
+#[test]
+fn a_preapproval_revoke_does_not_replace_a_later_user_decision() {
+    let mut h = Fixture::new();
+    let session = h.session("one", APP);
+    let call = h.bind(&session, &[("talk", "CTRL+j")], false);
+    h.status(&session, "talk", true);
+    let ticket = h.ticket();
+    h.revoke(APP, "talk");
+    assert_eq!(h.wm.clears(&session, "talk"), 0);
+    h.allow(ticket, &[("talk", "CTRL+j")], true);
+    h.status(&session, "talk", true);
+    assert_eq!(h.response(call), 0);
+    assert_eq!(h.saved(APP, "talk"), Some("CTRL+j"));
+}
+
+#[test]
+fn focused_approval_is_unchanged_by_background_revocation() {
+    let mut h = Fixture::new();
+    let session = h.session("one", APP);
+    let call = h.bind(&session, &[("talk", "CTRL+j")], true);
+    h.status(&session, "talk", true);
+    h.answer(h.ticket(), BindOutcome::Deny);
+    assert_eq!(h.wm.commands().last().unwrap().scope, Scope::Focused);
+    h.revoke(APP, "talk");
+    assert_eq!(h.wm.clears(&session, "talk"), 0);
+    h.status(&session, "talk", true);
+    assert_eq!(h.response(call), 0);
+    h.revoke(APP, "talk");
+    assert_eq!(h.wm.clears(&session, "talk"), 0);
+    assert_eq!(h.trigger(&session, "talk"), Some("CTRL+j"));
+    assert_eq!(h.saved(APP, "talk"), None);
+}
+
+#[test]
+fn revoked_reopened_dialogs_reject_old_answers_and_require_a_fresh_view() {
+    let mut h = Fixture::new();
+    let session = h.session("one", APP);
+    let call = h.bind(&session, &[("talk", "CTRL+j")], false);
+    h.status(&session, "talk", true);
+    h.allow(h.ticket(), &[("talk", "CTRL+k")], true);
+    h.status(&session, "talk", false);
+    let old_ticket = h.ticket();
+    h.revoke(APP, "talk");
+    assert_eq!(h.wm.clears(&session, "talk"), 1);
+    assert!(h.dialogs.open.is_empty());
+    assert!(h.dialogs.closed.contains(&old_ticket));
+    let sent = h.wm.commands().len();
+    h.allow(old_ticket, &[("talk", "CTRL+l")], true);
+    assert_eq!(h.wm.commands().len(), sent);
+    assert_eq!(h.saved(APP, "talk"), None);
+
+    h.status(&session, "talk", false);
+    let fresh_ticket = h.ticket();
+    assert_ne!(fresh_ticket, old_ticket);
+    h.allow(old_ticket, &[("talk", "CTRL+l")], true);
+    assert!(h.dialogs.open.contains_key(&fresh_ticket));
+    assert_eq!(h.wm.commands().len(), sent);
+    h.allow(fresh_ticket, &[("talk", "CTRL+l")], true);
+    h.status(&session, "talk", true);
+    assert_eq!(h.response(call), 0);
+    assert_eq!(h.saved(APP, "talk"), Some("CTRL+l"));
+}
+
+#[test]
+fn a_reopened_call_keeps_each_previously_approved_id_revocable() {
+    let mut h = Fixture::new();
+    let session = h.session("one", APP);
+    let requested = [("talk", "CTRL+j"), ("other", "CTRL+k")];
+    let call = h.bind(&session, &requested, false);
+    h.status(&session, "talk", true);
+    h.status(&session, "other", true);
+    h.allow(h.ticket(), &[("talk", "CTRL+l"), ("other", "CTRL+k")], true);
+    h.status(&session, "talk", false);
+    h.status(&session, "other", true);
+    let old_ticket = h.ticket();
+
+    h.revoke(APP, "talk");
+    h.revoke(APP, "other");
+    assert_eq!(h.wm.clears(&session, "talk"), 1);
+    assert_eq!(h.wm.clears(&session, "other"), 1);
+    h.status(&session, "talk", false);
+    assert!(h.dialogs.open.is_empty());
+    h.status(&session, "other", false);
+    let fresh_ticket = h.ticket();
+    assert_ne!(fresh_ticket, old_ticket);
+    let sent = h.wm.commands().len();
+    h.allow(old_ticket, &requested, true);
+    assert_eq!(h.wm.commands().len(), sent);
+    assert!(h.dialogs.open.contains_key(&fresh_ticket));
+
+    h.allow(fresh_ticket, &requested, true);
+    h.status(&session, "talk", true);
+    h.status(&session, "other", true);
+    assert_eq!(h.response(call), 0);
+    assert_eq!(h.saved(APP, "talk"), Some("CTRL+j"));
+    assert_eq!(h.saved(APP, "other"), Some("CTRL+k"));
+}
+
+#[test]
+fn an_invalid_trigger_reopens_immediately_without_an_additional_clear() {
+    let mut h = Fixture::new();
+    let session = h.session("one", APP);
+    let call = h.bind(&session, &[("talk", "CTRL+j")], false);
+    h.status(&session, "talk", true);
+    h.allow(h.ticket(), &[("talk", "NOT+A+TRIGGER")], true);
+    let old_ticket = h.ticket();
+    assert_eq!(h.wm.clears(&session, "talk"), 1);
+
+    h.revoke(APP, "talk");
+    let fresh_ticket = h.ticket();
+    assert_ne!(fresh_ticket, old_ticket);
+    assert!(h.dialogs.closed.contains(&old_ticket));
+    assert_eq!(h.wm.clears(&session, "talk"), 1);
+    let sent = h.wm.commands().len();
+    h.allow(old_ticket, &[("talk", "CTRL+k")], true);
+    assert_eq!(h.wm.commands().len(), sent);
+    assert!(h.dialogs.open.contains_key(&fresh_ticket));
+
+    // The existing empty-trigger verdict is not a new retirement acknowledgement.
+    h.status(&session, "talk", false);
+    assert!(h.dialogs.open.contains_key(&fresh_ticket));
+    h.allow(fresh_ticket, &[("talk", "CTRL+l")], true);
+    h.status(&session, "talk", true);
+    assert_eq!(h.response(call), 0);
+    assert_eq!(h.saved(APP, "talk"), Some("CTRL+l"));
+}
