@@ -21,6 +21,7 @@ const DOCUMENTS: &[&str] = &[
     "docs/development/performance.md",
     "docs/development/hidden-workspaces.md",
     "docs/development/memory-profiling.md",
+    "docs/development/nix-packaging.md",
     "docs/development/profiling.md",
     "docs/development/testing.md",
     "docs/development/README.md",

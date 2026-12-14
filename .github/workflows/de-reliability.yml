@@ -5,10 +5,16 @@ on:
   pull_request:
     paths:
       - '.github/workflows/de-reliability.yml'
+      - 'scripts/dev/run'
+      - 'scripts/dev/sandbox'
+      - 'scripts/dev/mold-linker'
+      - 'scripts/checks/ci-summary.py'
       - '.cargo/config.toml'
       - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'nix/rust-toolchain.toml'
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'nix/**'
       - 'packages/file-manager/**'
       - 'packages/greeter/**'
       - 'packages/image-viewer/**'
@@ -21,12 +27,26 @@ on:
       - 'packages/screenshot/**'
       - 'packages/task-manager/**'
       - 'libs/facade/app/**'
+      - 'libs/platform/keymap/**'
       - 'libs/platform/os/**'
+      - 'libs/platform/scale/**'
       - 'libs/platform/sys/**'
+      - 'libs/platform/sys-profiling/**'
+      - 'libs/protocol/dbus/**'
+      - 'libs/protocol/panel-protocol/**'
+      - 'libs/protocol/share-protocol/**'
       - 'libs/protocol/wlclient/**'
       - 'libs/services/**'
+      - 'libs/support/fakes/**'
+      - 'libs/support/journey-boot/**'
+      - 'libs/support/log/**'
+      - 'libs/support/test/**'
       - 'libs/toolkit/icons/**'
       - 'libs/toolkit/image/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -44,7 +64,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install pinned compiler and private bus
-        shell: bash
+        shell: python3 scripts/dev/run --tee ci-install-pinned-compiler-and-private-bus -- bash --noprofile --norc -euo pipefail {0}
         run: |
           version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
           test -n "$version"
@@ -53,6 +73,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dbus
       - name: Check desktop packages
+        shell: python3 scripts/dev/run --tee ci-check-desktop-packages -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo fmt --all -- --check
           cargo check --locked -p files -p files-core -p files-ops -p stilra-greeter \
@@ -60,6 +81,7 @@ jobs:
             -p osd -p panel -p panel-media -p panel-system -p stilra-polkit \
             -p stilra-screenshot-editor -p screenshot -p stilra-task-manager
       - name: Verify process, transfer and asset owners
+        shell: python3 scripts/dev/run --tee ci-verify-process-transfer-and-asset-owners -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo test --locked -p stilra-sys --lib process_output::
           cargo test --locked -p stilra-sys --lib fs::
@@ -69,6 +91,7 @@ jobs:
           cargo test --locked -p stilra-icons --lib
           cargo test --locked -p stilra-image --features thumbnail-cache --lib thumbnail::disk::tests
       - name: Verify desktop workflow recovery
+        shell: python3 scripts/dev/run --tee ci-verify-desktop-workflow-recovery -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo test --locked -p files-ops --lib fileops::
           cargo test --locked -p files-ops --lib archiver::
@@ -81,7 +104,7 @@ jobs:
           cargo test --locked -p stilra-task-manager --bin stilra-task-manager runtime::control::tests::
           cargo test --locked -p stilra-task-manager --bin stilra-task-manager runtime::authorize::tests::
       - name: Verify authentication and panel services
-        shell: bash
+        shell: python3 scripts/dev/run --tee ci-verify-authentication-and-panel-services -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           command -v dbus-daemon
@@ -94,6 +117,7 @@ jobs:
           cargo test --locked -p stilra-bluetooth --lib
           cargo test --locked -p panel-system --lib
       - name: Check changed component lints
+        shell: python3 scripts/dev/run --tee ci-check-changed-component-lints -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo clippy --locked -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app \
             -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
@@ -101,6 +125,21 @@ jobs:
             -p stilra-polkit -p stilra-greeter -p image-viewer -p panel-system -p panel \
             -p stilra-screenshot-editor -p stilra-task-manager \
             --features stilra-app/ui,stilra-app/audio --all-targets -- -D warnings
+      - name: Summarize command costs
+        if: always()
+        shell: bash
+        run: python3 scripts/checks/ci-summary.py
+      - name: Preserve command measurements
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: command-costs-de-regressions
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: |
+            .target/logs/command-metrics.jsonl
+            .target/logs/timings.tsv
+            .target/logs/ci-*.log
 
   journeys:
     runs-on: ubuntu-24.04
@@ -113,6 +152,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Enable the packaged Bubblewrap sandbox
+        shell: python3 scripts/dev/run --tee ci-enable-the-packaged-bubblewrap-sandbox -- bash --noprofile --norc -euo pipefail {0}
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bubblewrap apparmor apparmor-profiles
@@ -121,17 +161,17 @@ jobs:
           sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Exercise desktop interactions in the private compositor
-        shell: bash
+        shell: python3 scripts/dev/run --tee ci-exercise-desktop-interactions-in-the-private-compositor -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
-          nix develop --no-write-lock-file -c bash -euo pipefail <<'SH'
+          nix develop .#ci --no-write-lock-file -c bash -euo pipefail <<'SH'
           host_tools="${RUNNER_TEMP:?}/de-host-tools"
           mkdir -p "$host_tools"
           ln -s /usr/bin/bwrap "$host_tools/bwrap"
           export PATH="$host_tools:$PATH"
           test "$(readlink -f "$(command -v bwrap)")" = /usr/bin/bwrap
           cargo fetch --locked
-          cargo build --locked -p stilra-launch
+          cargo dev-build --locked -p stilra-launch
           for tool in bwrap dbus-daemon mold-linker; do
             command -v "$tool" >/dev/null
           done
@@ -141,6 +181,11 @@ jobs:
           export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
           logs="${RUNNER_TEMP:?}/de-journeys"
           mkdir -p "$logs"
+
+          cargo flow-test --locked -p stilra-journey-boot --lib
+          cargo flow-build --locked -p stilra-journey-boot --example sandbox_lifecycle
+          .target/flow/examples/sandbox_lifecycle check "$logs/sandbox-lifecycle" \
+            2>&1 | tee "$logs/sandbox-lifecycle.log"
 
           JOURNEY_GPU=cpu scripts/dev/sandbox env \
             "VK_DRIVER_FILES=${icds[0]}" CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 \
@@ -184,4 +229,20 @@ jobs:
           include-hidden-files: true
           path: |
             ${{ runner.temp }}/de-journeys/*.log
+            ${{ runner.temp }}/de-journeys/sandbox-lifecycle/**
             .target/journey-shots/**
+      - name: Summarize command costs
+        if: always()
+        shell: bash
+        run: python3 scripts/checks/ci-summary.py
+      - name: Preserve command measurements
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: command-costs-de-journeys
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: |
+            .target/logs/command-metrics.jsonl
+            .target/logs/timings.tsv
+            .target/logs/ci-*.log

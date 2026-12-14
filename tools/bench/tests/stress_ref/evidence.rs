@@ -11,6 +11,8 @@ pub fn manifest(artifact: &Path) -> Json {
 }
 
 pub fn assert_identity(found: &Json, requested: &str, revision: &str, runs: usize) {
+    assert_eq!(found.get("schema_version").as_f64(), Some(1.0));
+    assert_eq!(found.get("workloads"), &Json::Null);
     assert_eq!(found.get("requested_ref").as_str(), Some(requested));
     assert_eq!(found.get("resolved_revision").as_str(), Some(revision));
     assert_eq!(found.get("profile").as_str(), Some("release"));
@@ -87,6 +89,31 @@ pub fn assert_status(found: &Json, index: usize, code: i32) {
     ] {
         let recorded = run.get(field).as_str().unwrap();
         assert!(recorded.ends_with(&format!("run-{index:03}/{name}")));
+    }
+}
+
+pub fn assert_timings(artifact: &Path, phases: &[(&str, Option<usize>, bool)]) {
+    let rows: Vec<_> = fs::read_to_string(artifact.with_extension("timings.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| Json::parse(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), phases.len());
+    for (row, (phase, index, success)) in rows.iter().zip(phases) {
+        assert_eq!(row.get("schema_version").as_f64(), Some(1.0));
+        assert_eq!(row.get("clock").as_str(), Some("monotonic-duration"));
+        assert_eq!(row.get("phase").as_str(), Some(*phase));
+        assert_eq!(row.get("run_index").as_f64(), index.map(|i| i as f64));
+        assert_eq!(row.get("success").as_bool(), Some(*success));
+        let seconds = row.get("seconds").as_f64().unwrap();
+        assert!(seconds.is_finite() && seconds >= 0.0, "{row:?}");
+        assert_eq!(
+            row.get("manifest").as_str().unwrap(),
+            format!(
+                "{}/manifest.json",
+                artifact.file_name().unwrap().to_string_lossy()
+            )
+        );
     }
 }
 

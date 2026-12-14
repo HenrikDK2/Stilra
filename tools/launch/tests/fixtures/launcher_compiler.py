@@ -5,24 +5,29 @@ import os
 import runpy
 import shutil
 import subprocess
+from contextlib import nullcontext
 from pathlib import Path
+
+phase = globals().get("fixture_phase", lambda _label: nullcontext())
+cargo_phase = globals().get("fixture_cargo", lambda _arguments: nullcontext())
 
 
 def cargo(root, environment, arguments):
-    child = subprocess.run(
-        [environment["LAUNCHER_TEST_CARGO"], *arguments],
-        cwd=root,
-        env=environment,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert child.returncode == 0, child.stderr
-    return [
-        value
-        for line in child.stdout.splitlines()
-        if (value := json.loads(line)).get("reason") == "compiler-artifact"
-    ]
+    with cargo_phase(arguments):
+        child = subprocess.run(
+            [environment["LAUNCHER_TEST_CARGO"], *arguments],
+            cwd=root,
+            env=environment,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert child.returncode == 0, child.stderr
+        return [
+            value
+            for line in child.stdout.splitlines()
+            if (value := json.loads(line)).get("reason") == "compiler-artifact"
+        ]
 
 
 def identity(path):
@@ -177,58 +182,63 @@ def check(root, base, call, stamp, environment, _real_cargo):
         "LAUNCHER_TEST_RUSTC_LOG": str(log),
     }
     install(proxy, "v1")
-    original, protected = prepare(root, environment | settings)
+    with phase("compiler-prepare"):
+        original, protected = prepare(root, environment | settings)
     try:
-        assert call(extra=settings)[0]["compiler"] == "old"
-        old_key = stamp(root / ".target")["compiler_key"]
-        query = [str(proxy / "rustc"), "-Vv"]
-        version = subprocess.run(
-            query,
-            env=environment | settings,
-            text=True,
-            capture_output=True,
-            check=True,
-        ).stdout
-        install(proxy, "v2", (proxy / "rustc").stat())
-        assert (
-            subprocess.run(
+        with phase("compiler-replacement"):
+            assert call(extra=settings)[0]["compiler"] == "old"
+            old_key = stamp(root / ".target")["compiler_key"]
+            query = [str(proxy / "rustc"), "-Vv"]
+            version = subprocess.run(
                 query,
                 env=environment | settings,
                 text=True,
                 capture_output=True,
                 check=True,
             ).stdout
-            == version
-        )
-        log.write_text("")
-        data, commands, _ = call(extra=settings)
-        assert data["compiler"] == "new" and commands.count("clean") == 1
-        assert commands.count("build") == 2
-        assert {"regex_lite", "stilra_tool_common", "stilra_dev"}.issubset(
-            log.read_text().splitlines()
-        )
-        assert stamp(root / ".target")["compiler_key"] != old_key
-        assert stamp(root / ".target")["eligible"]
-        log.write_text("")
-        assert not call(extra=settings)[1] and not log.read_text()
+            install(proxy, "v2", (proxy / "rustc").stat())
+            assert (
+                subprocess.run(
+                    query,
+                    env=environment | settings,
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                ).stdout
+                == version
+            )
+            log.write_text("")
+            data, commands, _ = call(extra=settings)
+            assert data["compiler"] == "new" and commands.count("clean") == 1
+            assert commands.count("build") == 2
+            assert {"regex_lite", "stilra_tool_common", "stilra_dev"}.issubset(
+                log.read_text().splitlines()
+            )
+            assert stamp(root / ".target")["compiler_key"] != old_key
+            assert stamp(root / ".target")["eligible"]
+            log.write_text("")
+            assert not call(extra=settings)[1] and not log.read_text()
+            assert all(identity(path) == record for path, record in protected.items())
+        with phase("compiler-native"):
+            native = runpy.run_path(str(Path(__file__).with_name("launcher_native.py")))
+            native["check"](
+                root,
+                base,
+                call,
+                stamp,
+                environment,
+                {
+                    "install": install,
+                    "cargo": cargo,
+                    "identity": identity,
+                    "real_rustc": settings["LAUNCHER_TEST_RUSTC"],
+                },
+            )
+        with phase("compiler-opaque"):
+            opaque(root, base, call, environment, settings, proxy)
         assert all(identity(path) == record for path, record in protected.items())
-        native = runpy.run_path(str(Path(__file__).with_name("launcher_native.py")))
-        native["check"](
-            root,
-            base,
-            call,
-            stamp,
-            environment,
-            {
-                "install": install,
-                "cargo": cargo,
-                "identity": identity,
-                "real_rustc": settings["LAUNCHER_TEST_RUSTC"],
-            },
-        )
-        opaque(root, base, call, environment, settings, proxy)
-        assert all(identity(path) == record for path, record in protected.items())
-        redirected(root, base, call, stamp, environment, settings)
+        with phase("compiler-redirected"):
+            redirected(root, base, call, stamp, environment, settings)
     finally:
         for path, contents in original.items():
             path.write_bytes(contents)

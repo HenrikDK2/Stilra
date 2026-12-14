@@ -2,6 +2,7 @@
 //! `OSError` wording.
 
 use super::{TIMEOUT, tool_env};
+use crate::diagnostics::{self, Stage};
 use crate::py::repr_str;
 use std::ffi::OsStr;
 use std::io::{Read, Write};
@@ -26,6 +27,7 @@ fn text(bytes: &[u8]) -> String {
 /// Python `command(argv, input=...)`: run with a 60 s timeout; spawn failures and timeouts become
 /// exit status 1 with the error as stderr.
 pub fn command<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>) -> Completed {
+    let diagnostic = diagnostics::stage(diagnostics::command_stage(argv[0].as_ref()));
     let failed = |stderr: String| Completed {
         returncode: 1,
         stdout: String::new(),
@@ -48,6 +50,7 @@ pub fn command<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>) -> Completed {
         Ok(child) => child,
         Err(error) => return failed(os_error(&error, argv[0].as_ref())),
     };
+    diagnostic.child_started(child.id());
 
     let stdin = child.stdin.take();
     let payload = input.unwrap_or("").to_owned();
@@ -92,11 +95,13 @@ pub fn command<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>) -> Completed {
         }
     };
 
+    diagnostic.child_finished(child.id(), status.map(exit_code));
     let Some(status) = status else {
         let _ = child.kill();
-        let _ = child.wait();
-        let _ = writer.join();
-        let _ = (stdout.join(), stderr.join());
+        let _ = diagnostics::during(Stage::CommandReap, || child.wait());
+        let _ = diagnostics::during(Stage::StdinJoin, || writer.join());
+        let _ = diagnostics::during(Stage::StdoutJoin, || stdout.join());
+        let _ = diagnostics::during(Stage::StderrJoin, || stderr.join());
         let words: Vec<String> = argv
             .iter()
             .map(|word| repr_str(&word.as_ref().to_string_lossy()))
@@ -107,9 +112,9 @@ pub fn command<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>) -> Completed {
         ));
     };
 
-    let _ = writer.join();
-    let stdout = stdout.join().unwrap_or_default();
-    let stderr = stderr.join().unwrap_or_default();
+    let _ = diagnostics::during(Stage::StdinJoin, || writer.join());
+    let stdout = diagnostics::during(Stage::StdoutJoin, || stdout.join()).unwrap_or_default();
+    let stderr = diagnostics::during(Stage::StderrJoin, || stderr.join()).unwrap_or_default();
 
     Completed {
         returncode: exit_code(status),

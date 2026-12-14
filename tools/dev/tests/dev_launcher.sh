@@ -13,9 +13,10 @@ import tempfile
 from pathlib import Path
 
 source = Path(sys.argv[1])
+timing = runpy.run_path(str(source / "tools/launch/tests/fixtures/launcher_timing.py"))["Timing"]()
 real_cargo = shutil.which("cargo")
 assert real_cargo, "Cargo is required by the launcher regression"
-with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
+with timing, tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
     base = Path(temporary)
     root = base / "repo with spaces"
     outside = base / "outside"
@@ -70,16 +71,19 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
         (unrelated / "src").mkdir(parents=True)
         (unrelated / "Cargo.toml").write_text('[package]\nname="fixture-unrelated"\nversion="0.1.0"\nedition="2024"\n[lints]\nworkspace=true\n')
         (unrelated / "src/main.rs").write_text('fn main() {}\n')
-        subprocess.run([real_cargo, "generate-lockfile", "--offline"], cwd=path,
-                       env=environment, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        with timing.cargo(["generate-lockfile"]):
+            subprocess.run([real_cargo, "generate-lockfile", "--offline"], cwd=path,
+                           env=environment, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
     def call(tool="dev", extra=None, args=(), path=root, status=0):
         log.write_text("")
-        result = subprocess.run([str(path / "scripts/dev" / ("stilra-" + tool)), *args],
-                                cwd=outside, env=environment | (extra or {}), text=True, capture_output=True)
-        assert result.returncode == status, (tool, result.returncode, result.stdout, result.stderr)
-        fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
-        return fields, log.read_text().splitlines(), result
+        with timing.launch(tool, log, status) as measurement:
+            result = subprocess.run([str(path / "scripts/dev" / ("stilra-" + tool)), *args],
+                                    cwd=outside, env=environment | (extra or {}), text=True, capture_output=True)
+            measurement.exit_code = result.returncode
+            assert result.returncode == status, (tool, result.returncode, result.stdout, result.stderr)
+            fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+            return fields, log.read_text().splitlines(), result
 
     def rewrite(path, text):
         before = path.stat()
@@ -91,7 +95,9 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
         assert files, ("missing validation stamp", path, tool)
         return json.loads(files[0].read_text())
 
+    timing.group("workspace")
     workspace(root)
+    timing.group("launch-contracts")
     for tool in ("dev", "bench", "launch"):
         data, commands, _ = call(tool, args=("two words", "", "*", "--flag"))
         assert data["cwd"] == str(outside)
@@ -111,6 +117,7 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
         assert not commands and "arg=<two words>" in result.stdout and str(outside) in result.stdout
     assert call(args=("fail",), status=23)[0]["piece"] == "piece-one"
 
+    timing.group("input-invalidation")
     for name in ("Cargo.toml", "tools/dev/Cargo.toml", ".cargo/config.toml", "Cargo.lock"):
         executable = Path(call()[0]["exe"])
         before = executable.stat()
@@ -140,6 +147,7 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
     for tool in ("dev", "bench", "launch"):
         assert call(tool)[0]["common"] == "common-two"
 
+    timing.group("missing-inputs-and-environment")
     removed = root / "tools/dev/src/piece.rs"
     contents = removed.read_text()
     removed.unlink()
@@ -156,6 +164,7 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
     assert data["compile_env"] == "updated"
     assert not call(extra={"LAUNCHER_COMPILE_VALUE": "updated"})[1]
 
+    timing.group("configuration-selection")
     custom = {"RUSTFLAGS": "--cfg=launcher_fixture"}
     assert call(extra=custom)[0]["flag"] == "true"
     assert not stamp(root / ".target")["eligible"]
@@ -183,6 +192,7 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
     assert not call(extra={"RUSTC": "/missing/compiler"}, status=101)[2].stdout
     assert not call(extra={"RUSTFLAGS": "--definitely-invalid-flag"}, status=101)[2].stdout
 
+    timing.group("build-script-and-mutation")
     build_script = root / "tools/dev/build.rs"
     build_script.write_text('fn main() { println!("cargo:rustc-env=LAUNCHER_COMPILE_VALUE=script"); }\n')
     assert call()[0]["compile_env"] == "script"
@@ -201,6 +211,7 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
     assert stamp_file.read_bytes() == stamp_before
     call()
     # Check cached dependency bytes before Cargo can compile them, using a private copy.
+    timing.group("registry-corruption")
     registry_home = base / "registry home"
     registry_source = Path(stamp(root / ".target")["registry"][0])
     registry_name = registry_source.parent.name
@@ -225,12 +236,16 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
             corrupted.unlink()
         else:
             corrupted.write_bytes(contents)
-    review = runpy.run_path(str(source / "tools/launch/tests/fixtures/launcher_validation.py"))
+    timing.group("validation")
+    review = runpy.run_path(str(source / "tools/launch/tests/fixtures/launcher_validation.py"), init_globals=timing.bindings())
     review["check"](root, base, call, stamp, environment, real_cargo)
-    compiler = runpy.run_path(str(source / "tools/launch/tests/fixtures/launcher_compiler.py"))
+    timing.group("compiler")
+    compiler = runpy.run_path(str(source / "tools/launch/tests/fixtures/launcher_compiler.py"), init_globals=timing.bindings())
     compiler["check"](root, base, call, stamp, environment, real_cargo)
+    timing.group("warm")
     warm = runpy.run_path(str(source / "tools/launch/tests/fixtures/launcher_warm.py"))
     warm["check"](root, base, call, stamp, environment)
+    timing.group("shared-targets")
     second = base / "second root"
     second.mkdir()
     for name in ("scripts", "tools", "libs", ".cargo", "nix"):
@@ -250,6 +265,7 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
     assert call(extra=native_a)[0]["manifest"] == str(root / "tools/dev")
     assert not call(extra=native_a)[1]
 
+    timing.group("symlink-and-artifact-validation")
     piece = root / "tools/dev/src/piece.rs"
     piece_target = piece.with_name("linked.rs")
     piece_target.write_text(piece.read_text())
@@ -265,20 +281,26 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
     executable.unlink()
     executable.symlink_to(source / "tools/launch/tests/fixtures/launcher-poison.sh")
     assert call()[0]["piece"] == "linked-value", "untrusted output was executed"
+    timing.group("concurrent-launches")
     from concurrent.futures import ThreadPoolExecutor
     def concurrent(path):
-        result = subprocess.run([str(path / "scripts/dev/stilra-dev")], cwd=outside,
-                                env=environment | shared, text=True, capture_output=True)
-        assert result.returncode == 0, result.stderr
-        assert "manifest=" + str(path / "tools/dev") in result.stdout, result.stdout
+        with timing.launch("dev", None, 0) as measurement:
+            result = subprocess.run([str(path / "scripts/dev/stilra-dev")], cwd=outside,
+                                    env=environment | shared, text=True, capture_output=True)
+            measurement.exit_code = result.returncode
+            assert result.returncode == 0, result.stderr
+            assert "manifest=" + str(path / "tools/dev") in result.stdout, result.stdout
     with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(concurrent, (root, second, root, second)))
-    subprocess.run([real_cargo, "build", "--quiet", "--locked", "-p", "fixture-unrelated"],
-                   cwd=root, env=environment, check=True)
+    timing.group("unrelated-and-release-preservation")
+    with timing.cargo(["build"]):
+        subprocess.run([real_cargo, "build", "--quiet", "--locked", "-p", "fixture-unrelated"],
+                       cwd=root, env=environment, check=True)
     unrelated = root / ".target/debug/fixture-unrelated"
     unrelated_before = unrelated.stat()
-    subprocess.run([real_cargo, "build", "--quiet", "--locked", "--release", "-p", "stilra-dev"],
-                   cwd=root, env=environment, check=True)
+    with timing.cargo(["build", "--release"]):
+        subprocess.run([real_cargo, "build", "--quiet", "--locked", "--release", "-p", "stilra-dev"],
+                       cwd=root, env=environment, check=True)
     release = root / ".target/release/stilra-dev"
     before = release.stat()
     rewrite(root / "tools/dev/src/piece.rs", 'pub const VALUE: &str = "piece-three";\n')
@@ -287,5 +309,6 @@ with tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary:
     assert (before.st_ino, before.st_mtime_ns, before.st_ctime_ns, before.st_size) == (
         after.st_ino, after.st_mtime_ns, after.st_ctime_ns, after.st_size), "release output changed"
     assert unrelated.stat() == unrelated_before, "unrelated workspace output changed"
+    timing.group("cleanup")
 print("host launcher cache fixtures: passed")
 PY

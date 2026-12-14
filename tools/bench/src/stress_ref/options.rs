@@ -1,15 +1,39 @@
 //! Wrapper arguments; the selected revision remains the owner of stress options.
 
-use crate::common::Result;
+use crate::common::{Result, json::Json};
+use std::fs;
 
-pub(super) const USAGE: &str =
-    "usage: bench-stress-ref REF [--runs N] [-- STRESS_ARGS...] (the runner owns --out)";
+pub(super) const USAGE: &str = "usage: bench-stress-ref REF [--runs N] [--workloads FILE | -- STRESS_ARGS...] (the runner owns --out)";
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Options {
     pub reference: String,
     pub runs: usize,
-    pub stress: Vec<String>,
+    pub workloads: Vec<Vec<String>>,
+    pub batch: bool,
+}
+
+fn workloads(path: &str) -> Result<Vec<Vec<String>>> {
+    let text = fs::read_to_string(path).map_err(|error| format!("workloads {path:?}: {error}"))?;
+    let Json::Arr(rows) = Json::parse(&text)? else {
+        return Err("--workloads requires a nonempty JSON array of argument arrays".into());
+    };
+    if rows.is_empty() {
+        return Err("--workloads requires at least one workload".into());
+    }
+    rows.into_iter()
+        .map(|row| {
+            let Json::Arr(args) = row else {
+                return Err("each workload must be an array of strings".into());
+            };
+            args.into_iter()
+                .map(|arg| match arg {
+                    Json::Str(value) if !value.contains('\0') => Ok(value),
+                    _ => Err("workload arguments must be strings without NUL bytes".into()),
+                })
+                .collect()
+        })
+        .collect()
 }
 
 pub(super) fn parse(args: &[String]) -> Result<Options> {
@@ -21,7 +45,8 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
     let mut options = Options {
         reference: reference.clone(),
         runs: 3,
-        stress: Vec::new(),
+        workloads: vec![Vec::new()],
+        batch: false,
     };
     let mut rest = args[1..].iter();
     let mut runs_given = false;
@@ -36,20 +61,29 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
                     .ok_or("--runs requires a positive integer")?;
                 runs_given = true;
             }
-            "--" => {
-                options.stress = rest.cloned().collect();
+            "--workloads" if !options.batch => {
+                options.workloads = workloads(rest.next().ok_or("--workloads requires a file")?)?;
+                options.batch = true;
+            }
+            "--" if !options.batch => {
+                options.workloads[0] = rest.cloned().collect();
                 break;
             }
             _ => return Err(format!("unexpected argument {flag:?}; {USAGE}")),
         }
     }
     if options
-        .stress
+        .workloads
         .iter()
+        .flatten()
         .any(|arg| arg == "--out" || arg.starts_with("--out="))
     {
         return Err("--out is reserved for the stress runner".into());
     }
+    options
+        .runs
+        .checked_mul(options.workloads.len())
+        .ok_or("total workload run count is too large")?;
     Ok(options)
 }
 
@@ -69,7 +103,8 @@ mod tests {
             Ok(Options {
                 reference: "origin/topic/one".into(),
                 runs: 3,
-                stress: args(&["--size", "a b;$x"]),
+                workloads: vec![args(&["--size", "a b;$x"])],
+                batch: false,
             })
         );
         assert_eq!(
@@ -92,6 +127,7 @@ mod tests {
             vec!["main", "--runs=3"],
             vec!["main", "--no-perf"],
             vec!["main", "other"],
+            vec!["main", "--workloads"],
             vec!["main\nother"],
         ] {
             assert!(parse(&args(&words)).is_err(), "{words:?}");

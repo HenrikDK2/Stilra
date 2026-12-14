@@ -14,17 +14,17 @@ let
   buildInputs = libraries ++ [ pkgs.wayland-protocols ];
 
   version = (builtins.fromTOML (builtins.readFile ../Cargo.toml)).workspace.package.version;
-  # Every package sees the whole workspace but compiles only its own crates.
-  src = pkgs.lib.fileset.toSource {
-    root = ../.;
-    fileset = pkgs.lib.fileset.unions [ ../Cargo.toml ../Cargo.lock ../packages ../libs ../tools ];
-  };
+  sourceFor = import ./component-source.nix { inherit (pkgs) lib; };
 
   # One installable component: builds `crates` (cargo -p names) and nothing else.
   # Tests run through `just check`, never inside a nix build.
-  component = { pname, crates, inputs ? [ ], postInstall ? "", passthru ? {} }:
+  component = { pname, crates, inputs ? [ ], resources ? [], postInstall ? "", passthru ? {} }:
+    let source = sourceFor { inherit crates resources; };
+    in
     platform.buildRustPackage {
-      inherit pname version src postInstall passthru buildType;
+      inherit pname version postInstall buildType;
+      inherit (source) src postPatch;
+      passthru = passthru // { sourceScope = source.scope; };
       STILRA_BUILD_COMMIT = revision;
       cargoLock.lockFile = ../Cargo.lock;
       cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
@@ -93,6 +93,7 @@ let
     pname = "wm";
     crates = [ "wm" ];
     inputs = buildInputs;
+    resources = [ "packages/wm/stilra.desktop" "packages/wm/stilra-session.target" ];
     passthru.providedSessions = [ "stilra" ];
     postInstall = ''
       install -Dm644 packages/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"

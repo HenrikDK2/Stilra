@@ -103,6 +103,7 @@ impl Dialog {
                     self.answer.clear();
                     self.prompt = Some((text, visible));
                     self.focus = 2;
+                    stilra_log::info!("auth", "authentication prompt ready");
                 }
                 Event::Error(text) => {
                     self.answer.clear();

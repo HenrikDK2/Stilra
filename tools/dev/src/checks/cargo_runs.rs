@@ -73,8 +73,9 @@ fn checked(package: &Package) -> bool {
             .is_ok_and(|relative| relative.starts_with("libs"))
 }
 
-fn check_one(name: &str, jobs: &str) -> (bool, String) {
-    let args = ["check", "--locked", "--quiet", "-p", name, "--jobs", jobs];
+fn check_one(name: &str) -> (bool, String) {
+    // Honor Cargo configuration and CARGO_BUILD_JOBS on constrained machines.
+    let args = ["check", "--locked", "--quiet", "-p", name];
     let output = Command::new("cargo")
         .args(args)
         .args(metadata_config(
@@ -136,7 +137,6 @@ fn packages(scoped: bool) -> Result<()> {
 
     let start = Instant::now();
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let jobs = threads.to_string();
     let next = AtomicUsize::new(0);
     let results = Mutex::new(Vec::new());
 
@@ -144,7 +144,7 @@ fn packages(scoped: bool) -> Result<()> {
         for _ in 0..threads {
             scope.spawn(|| {
                 while let Some(name) = names.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let (ok, report) = check_one(name, &jobs);
+                    let (ok, report) = check_one(name);
                     results.lock().unwrap().push((name.clone(), ok, report));
                 }
             });

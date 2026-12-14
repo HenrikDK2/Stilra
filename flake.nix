@@ -36,7 +36,7 @@
       };
 
     in {
-      devShells.${system}.default = let
+      devShells.${system} = let
         flowClippy = pkgs.writeShellScriptBin "cargo-clippy" ''
           # Match flow-build's Cargo fingerprint for host tools.
           profile=
@@ -60,85 +60,92 @@
           fi
           exec ${rust}/bin/cargo-clippy "$@"
         '';
-      in pkgs.mkShell {
-        inherit buildInputs;
-        packages = with pkgs; [
-          rust bubblewrap pkg-config mold foot just hyperfine perf strace bpftrace heaptrack glslang spirv-tools
-          (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
-          dbus libxkbcommon wayland-utils wlr-randr grim wtype weston cage cargo-audit cargo-bloat cargo-nextest git python3 ruff
-          libarchive  # bsdtar: files archive extract and compress flows
-          glibc.getent # Files ownership choices
-          squashfs-tools # Files AppImage icons and journey fixture preparation
-          dwarfs # DwarFS AppImages: Files icons and journey fixtures
-          mesa alacritty chromium firefox zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
-          libnotify pulseaudio sound-theme-freedesktop
-          papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
-          shared-mime-info  # MIME globs Files resolves; packaged Files wraps the same database
-          # `just share-real`: private PipeWire, portal frontend and real stream consumers.
-          pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
-        ];
-        DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
-        STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar";
-        STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
-        JOURNEY_FONTS = "${pkgs.symlinkJoin {
-          name = "stilra-journey-fonts";
-          paths = [ pkgs.inter pkgs.noto-fonts pkgs.noto-fonts-color-emoji ];
-        }}/share/fonts";
-        FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.inter pkgs.noto-fonts pkgs.noto-fonts-color-emoji ]; };
-        XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";
-        WM_APPS_MESA = "${pkgs.mesa}";
-        # `stilra-tables`: sources of the checked-in keysym and filename-fold tables. The UCD
-        # is pinned to the Unicode version of libs/platform/os/src/filename-fold.bin.
-        STILRA_XKBCOMMON_SRC = "${pkgs.libxkbcommon.src}";
-        STILRA_UCD = "${pkgs.fetchzip {
-          url = "https://www.unicode.org/Public/16.0.0/ucd/UCD.zip";
-          sha256 = "1v0nf7mppsbm37xwr9zfpl16ha7dcaxdj70b079igizbwa61h08s";
-          stripRoot = false;
-        }}";
-        XDG_DESKTOP_PORTAL_LIBEXEC = "${pkgs.xdg-desktop-portal}/libexec";
-        # gst-launch-1.0 finds pipewiresrc and the base elements only through this path.
-        GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" [
-          pkgs.pipewire pkgs.gst_all_1.gstreamer pkgs.gst_all_1.gst-plugins-base
-        ];
-        LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (libraries ++ [ pkgs.vulkan-loader ]) + ":/run/opengl-driver/lib";
-        shellHook = ''
-          export PATH=${flowClippy}/bin:$PATH
-          # A seeded target can have profile directories without a cache tag.
-          if [ -x scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
-             [ ! -e .target/flow ] && [ ! -e .target/debug ]; then
-            scripts/dev/seed-target
-          elif [ -f .git ] && [ -d .target/flow/build ]; then
-            IFS= read -r worktree_gitdir < .git
-            worktree_gitdir=''${worktree_gitdir#gitdir: }
-            if [ "$worktree_gitdir/HEAD" -nt .target/.seed-head ]; then
+        shell = interactive: pkgs.mkShell {
+          inherit buildInputs;
+          packages = with pkgs; [
+            rust bubblewrap pkg-config mold just glslang spirv-tools
+            (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
+            dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git python3 ruff
+            libarchive  # bsdtar: files archive extract and compress flows
+            glibc.getent # Files ownership choices
+            squashfs-tools # Files AppImage icons and journey fixture preparation
+            dwarfs # DwarFS AppImages: Files icons and journey fixtures
+            mesa zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
+            libnotify pulseaudio sound-theme-freedesktop
+            papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
+            shared-mime-info  # MIME globs Files resolves; packaged Files wraps the same database
+            # `just share-real`: private PipeWire, portal frontend and real stream consumers.
+            pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
+          ] ++ lib.optionals interactive [
+            foot alacritty chromium firefox weston cage
+            hyperfine perf strace bpftrace heaptrack cargo-bloat
+          ];
+          DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
+          STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar";
+          STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
+          JOURNEY_FONTS = "${pkgs.symlinkJoin {
+            name = "stilra-journey-fonts";
+            paths = [ pkgs.inter pkgs.noto-fonts pkgs.noto-fonts-color-emoji ];
+          }}/share/fonts";
+          FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.inter pkgs.noto-fonts pkgs.noto-fonts-color-emoji ]; };
+          XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";
+          WM_APPS_MESA = "${pkgs.mesa}";
+          # `stilra-tables`: sources of the checked-in keysym and filename-fold tables. The UCD
+          # is pinned to the Unicode version of libs/platform/os/src/filename-fold.bin.
+          STILRA_XKBCOMMON_SRC = "${pkgs.libxkbcommon.src}";
+          STILRA_UCD = "${pkgs.fetchzip {
+            url = "https://www.unicode.org/Public/16.0.0/ucd/UCD.zip";
+            sha256 = "1v0nf7mppsbm37xwr9zfpl16ha7dcaxdj70b079igizbwa61h08s";
+            stripRoot = false;
+          }}";
+          XDG_DESKTOP_PORTAL_LIBEXEC = "${pkgs.xdg-desktop-portal}/libexec";
+          # gst-launch-1.0 finds pipewiresrc and the base elements only through this path.
+          GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" [
+            pkgs.pipewire pkgs.gst_all_1.gstreamer pkgs.gst_all_1.gst-plugins-base
+          ];
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (libraries ++ [ pkgs.vulkan-loader ]) + ":/run/opengl-driver/lib";
+          shellHook = ''
+            export PATH=${flowClippy}/bin:$PATH
+            # A seeded target can have profile directories without a cache tag.
+            if [ -x scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
+               [ ! -e .target/flow ] && [ ! -e .target/debug ]; then
               scripts/dev/seed-target
+            elif [ -f .git ] && [ -d .target/flow/build ]; then
+              IFS= read -r worktree_gitdir < .git
+              worktree_gitdir=''${worktree_gitdir#gitdir: }
+              if [ "$worktree_gitdir/HEAD" -nt .target/.seed-head ]; then
+                scripts/dev/seed-target
+              fi
             fi
-          fi
-          if [[ $- == *i* ]] && [[ -t 1 ]]; then
-            cat <<'STILRA_COMMANDS'
+            if [[ $- == *i* ]] && [[ -t 1 ]]; then
+              cat <<'STILRA_COMMANDS'
 
-          Stilra development shell
+            Stilra development shell
 
-            just doctor           Check tools and dependencies
-            just build-dev        Build the development compositor
-            just verdict          Build and test affected code
-            just gate --changed   Check your change before submitting
-            just check-docs       Check documentation
-            just stress main      Stress origin/main (3 release runs)
-            just stress HEAD --runs 1 -- --rounds 1
-                                  Stress the current commit once
-            just bench-stress --hidden-workspace
-                                  Profile hidden-window retention
-            just bench-idle       Measure idle CPU, memory and wakeups
-            just bench-ram        Measure desktop memory across states
-            just --list           See every command
+              just doctor           Check tools and dependencies
+              just build-dev        Build the development compositor
+              just verdict          Build and test affected code
+              just gate --changed   Check your change before submitting
+              just check-docs       Check documentation
+              just stress main      Stress origin/main (3 release runs)
+              just stress HEAD --runs 1 -- --rounds 1
+                                    Stress the current commit once
+              just bench-stress --hidden-workspace
+                                    Profile hidden-window retention
+              just bench-idle       Measure idle CPU, memory and wakeups
+              just bench-ram        Measure desktop memory across states
+              just --list           See every command
 
-          Stress captures, logs and ZIPs: .target/stress/
-          Guides: docs/development/README.md and docs/development/profiling.md
+            Stress captures, logs and ZIPs: .target/stress/
+            Guides: docs/development/README.md and docs/development/profiling.md
 
-          STILRA_COMMANDS
-          fi
-        '';
+            STILRA_COMMANDS
+            fi
+          '';
+        };
+      in {
+        default = shell true;
+        ci = shell false;
       };
 
       # Look (gpui) compiles from source: built only on demand (`nix build .#look`), never by the dev shell.

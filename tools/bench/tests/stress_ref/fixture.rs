@@ -123,6 +123,8 @@ impl Fixture {
             .env("STRESS_REF_MOVE_ORIGIN", "")
             .env("STRESS_REF_FAIL_RUN", "")
             .env("STRESS_REF_FAIL_BUILD", "")
+            .env("STRESS_REF_MUTATE", "")
+            .env("STRESS_REF_CARGO_CASE", "")
             .env("CARGO_TARGET_DIR", self.root.join("external target"))
             .env("STILRA_BENCH_PROFILE", "bench-fast")
             .env("STILRA_DEV_ENV", "caller-only");

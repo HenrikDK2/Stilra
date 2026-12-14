@@ -1,16 +1,18 @@
-//! Pass cache of the local gate runner: keyed by tree hash and environment, clean trees only.
+//! Local gate pass cache: clean source, resolved scope, environment and CPU affinity.
 //!
 //! Only `gate` writes entries, and only for stages that passed on a tree that stayed clean while
 //! the stage ran. Failures are never recorded. The directory lives in the worktree's own
 //! `.target`, so another worktree never reads it.
 
 use super::cache_files::{add_external, suite_environment};
+use super::scope::branch_changes;
 use super::util::{allowed_cpus, now};
 use crate::common::sha256::Sha256;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::process::Command;
 
-const ENV_PREFIXES: [&str; 14] = [
+const ENV_PREFIXES: [&str; 15] = [
     "PATH",
     "JOURNEY_",
     "STILRA_",
@@ -25,6 +27,7 @@ const ENV_PREFIXES: [&str; 14] = [
     "XKB",
     "DBUS_TEST",
     "FLOW_",
+    "GATE_CPU_SPLIT",
 ];
 
 pub const LINT_COMMAND: [&str; 3] = ["scripts/dev/stilra-dev", "lint", "lint"];
@@ -54,7 +57,7 @@ pub fn uname() -> String {
         .join("|")
 }
 
-fn environment_key() -> Option<String> {
+fn environment_key(cpus: &[usize]) -> Option<String> {
     let mut digest = Sha256::default();
 
     for (name, value) in suite_environment() {
@@ -63,65 +66,82 @@ fn environment_key() -> Option<String> {
         }
     }
 
-    let toolchain = Command::new("rustc").arg("-V").output().ok()?.stdout;
+    let toolchain = Command::new("rustc").arg("-V").output().ok()?;
+    if !toolchain.status.success() {
+        return None;
+    }
     digest.update(uname().as_bytes());
-    digest.update(allowed_cpus().len().to_string().as_bytes());
-    digest.update(&toolchain);
+    digest.update(format!("{cpus:?}").as_bytes());
+    digest.update(&toolchain.stdout);
     add_external(&mut digest).ok()?;
 
     Some(digest.hex())
 }
 
+#[derive(Debug, PartialEq)]
+struct Context {
+    tree: String,
+    environment: String,
+    bases: [Option<String>; 2],
+    changes: Option<BTreeSet<String>>,
+}
+
+impl Context {
+    fn current() -> Option<Self> {
+        Some(Self {
+            tree: tree_hash()?,
+            environment: environment_key(&allowed_cpus())?,
+            // Lint uses main even without --changed; tests also accept origin/main.
+            bases: ["main", "origin/main"].map(|reference| git(&["merge-base", reference, "HEAD"])),
+            changes: branch_changes(),
+        })
+    }
+}
+
 pub struct GateCache {
     directory: PathBuf,
-    tree: Option<String>,
-    env: Option<String>,
+    context: Option<Context>,
 }
 
 impl GateCache {
     pub fn new(directory: PathBuf, enabled: bool) -> GateCache {
-        let tree = if enabled { tree_hash() } else { None };
-        let env = tree.as_ref().and_then(|_| environment_key());
-
         GateCache {
             directory,
-            tree,
-            env,
+            context: enabled.then(Context::current).flatten(),
         }
     }
 
     pub fn enabled(&self) -> bool {
-        self.tree.is_some() && self.env.is_some()
+        self.context.is_some()
     }
 
     fn path(&self, stage: &str, scope: &[&str]) -> PathBuf {
         let mut digest = Sha256::default();
-        let key = format!(
-            "{:?}|{:?}|{stage}|{}",
-            self.tree,
-            self.env,
-            scope.join("\u{1}")
-        );
+        let key = format!("{:?}|{stage}|{}", self.context, scope.join("\u{1}"));
         digest.update(key.as_bytes());
 
         self.directory
             .join(format!("{stage}-{}", &digest.hex()[..32]))
     }
 
-    /// Seconds of an earlier pass of this stage on this tree.
+    /// Seconds of an earlier pass after rechecking its complete context.
     pub fn hit(&self, stage: &str, scope: &[&str]) -> Option<String> {
         if !self.enabled() {
             return None;
         }
 
         let text = std::fs::read_to_string(self.path(stage, scope)).ok()?;
+        let seconds = text.split_whitespace().next()?;
+        if Context::current() != self.context {
+            return None;
+        }
 
-        text.split_whitespace().next().map(str::to_string)
+        Some(seconds.to_owned())
     }
 
-    /// Record a pass, unless the tree changed while the stage ran.
+    /// Record a pass only if source, selection, tools, environment and CPUs still match.
     pub fn record(&self, stage: &str, scope: &[&str], seconds: f64) -> bool {
-        if !self.enabled() || tree_hash() != self.tree {
+        if !self.enabled() || Context::current() != self.context {
             return false;
         }
 
@@ -137,4 +157,16 @@ pub fn lint_passed(directory: PathBuf) -> bool {
     GateCache::new(directory, true)
         .hit("lint", &LINT_COMMAND)
         .is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equal_sized_cpu_sets_cannot_reuse_each_others_passes() {
+        let first = environment_key(&[0, 1]).expect("test environment can be fingerprinted");
+        let other = environment_key(&[2, 3]).expect("test environment can be fingerprinted");
+        assert_ne!(first, other);
+    }
 }

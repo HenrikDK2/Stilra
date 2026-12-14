@@ -19,6 +19,10 @@ can pull in large reference tables. Add `--area ui` for visual or interaction
 work and `--area performance` for optimization; recompute whenever scope changes. Use `just layout WORD`, `just ctx` and
 `just section FILE HEADING` for further retrieval instead of following every link.
 
+Exact source routes add owning guides without replacing directory guidance;
+`nix/component-source.nix` and `nix/tests/package-source.py` also select
+[Nix packaging](nix-packaging.md).
+
 ## Supply the first packet
 
 ```sh

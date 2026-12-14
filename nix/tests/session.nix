@@ -68,6 +68,7 @@ in pkgs.testers.nixosTest {
     (python.toPythonModule (pkgs.runCommand "journey-log-guard" { } ''
       install -Dm644 ${./log_guard.py} "$out/${python.python.sitePackages}/log_guard.py"
       install -Dm644 ${./directory_events.py} "$out/${python.python.sitePackages}/directory_events.py"
+      install -Dm644 ${./session_diagnostics.py} "$out/${python.python.sitePackages}/session_diagnostics.py"
     ''))
   ];
   nodes.machine = { config, lib, ... }: {
@@ -120,17 +121,16 @@ in pkgs.testers.nixosTest {
     from datetime import timedelta
     from directory_events import CREATE, MODIFY, DirectoryEvents
     from log_guard import LogGuard
+    from session_diagnostics import wait_for_event
 
     def event(pattern, *filters):
         if not any("=" in item and not item.startswith("--") for item in filters):
             filters += ("SYSLOG_IDENTIFIER=stilra-session",)
 
-        wait = shlex.join(["timeout", "90s", "${journalEvent}", pattern, *filters])
-        recent = shlex.join(["journalctl", "--boot", "--no-pager", "-n", "40", *filters])
-        status, output = machine.execute(
-            f"{wait} || {{ {recent}; exit 1; }}", timeout=timedelta(minutes=2)
+        wait_for_event(
+            machine, pattern, filters, "${journalEvent}",
+            ("${pkgs.python3}/bin/python3", "${./session_diagnostics.py}"),
         )
-        assert status == 0, f"missing journal event {pattern}:\n{output}"
 
     def after_now():
         cursor = machine.succeed("journalctl -n1 --show-cursor -o cat | sed -n 's/^-- cursor: //p'").strip()
@@ -328,6 +328,7 @@ in pkgs.testers.nixosTest {
                 after = after_now()
                 machine.send_chars("journey-authorize\n")
                 event(r'namespace="stilra-polkit".*msg=first map', after)
+                event(r"component=stilra-polkit category=auth msg=authentication prompt ready$", after)
                 if cancel:
                     machine.send_key("esc")
                 else:

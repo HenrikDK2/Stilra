@@ -4,6 +4,7 @@ use super::{
     CPU_EVENT, checked_debug, command, data_file, debug_roots, elf_id, parse, splitlines, which,
 };
 
+use crate::diagnostics::{self, Stage as DiagnosticStage};
 use crate::json::{Dict, Value};
 use crate::obj;
 use crate::perf_symbols::resolve_split;
@@ -121,18 +122,22 @@ fn symbol_tree(
     tree: &Path,
     progress: &Scope<'_>,
 ) -> (Vec<String>, HashSet<String>, HashMap<String, PathBuf>) {
+    let _tree = diagnostics::stage(DiagnosticStage::SymbolTree);
     let argv = [
         executable.as_os_str(),
         OsStr::new("buildid-list"),
         OsStr::new("-i"),
         data.as_os_str(),
     ];
-    let result = progress.run(Stage::BuildIds, || command(&argv, None));
+    let result = progress.run(Stage::BuildIds, || {
+        diagnostics::during(DiagnosticStage::BuildIdList, || command(&argv, None))
+    });
     let roots = debug_roots(&[]);
     let mut problems = Vec::new();
     let mut aliases = HashSet::new();
     let mut debug_files = HashMap::new();
 
+    let validation = diagnostics::stage(DiagnosticStage::MappedElfValidation);
     for (index, line) in splitlines(&result.stdout).into_iter().enumerate() {
         let Some((build_id, filename)) = parse::build_id(line) else {
             continue;
@@ -176,6 +181,7 @@ fn symbol_tree(
         }
     }
 
+    drop(validation);
     if result.returncode != 0 {
         let stderr = result.stderr.trim();
         problems.push(if stderr.is_empty() {
@@ -231,6 +237,7 @@ pub fn decode(
     progress: &Scope<'_>,
 ) -> (Vec<Sample>, Value) {
     progress.run(Stage::Decode, || {
+        let _decode = diagnostics::stage(DiagnosticStage::PerfDecode);
         let data = directory.join(data_file(source));
         let executable = which("perf");
 
@@ -288,7 +295,9 @@ pub fn decode(
             OsStr::new("-F"),
             OsStr::new("comm,pid,tid,time,period,event,ip,sym,dso,dsoff"),
         ];
-        let result = progress.run(Stage::PerfScript, || command(&argv, None));
+        let result = progress.run(Stage::PerfScript, || {
+            diagnostics::during(DiagnosticStage::PerfScript, || command(&argv, None))
+        });
 
         if result.returncode != 0 {
             let reason = Value::from(result.stderr.trim());
@@ -303,9 +312,11 @@ pub fn decode(
 
         // Retain the line index through symbolization, as before the stage wrapper.
         let (_lines, dropped, mut rows) = progress.run(Stage::PerfParse, || {
+            let _parse = diagnostics::stage(DiagnosticStage::PerfParse);
             selected_samples(&result.stdout, &aliases, source)
         });
         progress.run(Stage::SplitSymbols, || {
+            let _symbols = diagnostics::stage(DiagnosticStage::SplitSymbols);
             resolve_split(&mut rows, &debug_files, &mut problems, progress);
         });
         let loss = obj! { "dropped" => Value::Null, "overwritten" => 0, "lane_exhausted" => 0 };
@@ -324,21 +335,4 @@ pub fn decode(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn samples_decode_leaf_first() {
-        let aliases: HashSet<String> = ["/bin/wm".to_owned()].into();
-        let text = "wm 1/2 3.000000004: 997 software/cpu-clock/u:\n\
-                    \t abc main (/bin/wm+0x1c)\n\
-                    \t def abc (/lib/other.so)\n\
-                    \n";
-        let rows = samples(text.split_inclusive('\n'), &aliases);
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].timestamp_ns, 3_000_000_004);
-        assert_eq!(rows[0].leaf_first[0].function, "main");
-        assert_eq!(rows[0].leaf_first[0].offset, Some(0x1c));
-        assert_eq!(rows[0].leaf_first[1].function, "[unknown]");
-    }
-}
+mod tests;
