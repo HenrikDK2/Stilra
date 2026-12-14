@@ -135,10 +135,7 @@ fn missing_origin_branch_does_not_fall_back_to_a_local_branch() {
 #[test]
 fn archive_failure_retains_the_worktree_and_copied_evidence() {
     let fixture = Fixture::new();
-    fixture.install_tool(
-        "python3",
-        "#!/bin/sh\nprintf 'injected archive failure\\n' >&2\nexit 71\n",
-    );
+    fixture.link_tool("python3", "fail-archive.sh");
     let output = fixture.run(&["HEAD", "--runs", "1"]);
     assert!(!output.status.success());
     assert_eq!(fixture.call_count(), 1);

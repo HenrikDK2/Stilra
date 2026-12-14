@@ -27,10 +27,17 @@ impl Directory {
         Self(path)
     }
 
-    fn wm(&self, script: &str) {
-        let path = self.0.join("wm");
-        fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    fn session(&self, mode: &str) -> Result<Session, String> {
+        // Parallel child spawning can inherit writable fixture fds before exec closes them.
+        // Execute an unchanged source fixture so no test holds its executable open for writing.
+        let wm = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/session-wm.sh");
+        Session::start_with(
+            &self.0,
+            &wm,
+            &[],
+            &[("STILRA_BENCH_TEST_WM_MODE", Some(mode))],
+            None,
+        )
     }
 }
 
@@ -108,8 +115,7 @@ fn runtime_is_private_with_standard_umask() {
         return;
     }
     let directory = Directory::new();
-    directory.wm("printf 'wm-test\\n'");
-    let session = Session::start(&directory.0, &[], &[], None).unwrap();
+    let session = directory.session("ready").unwrap();
     assert_eq!(
         fs::metadata(&session.path).unwrap().permissions().mode() & 0o777,
         0o700
@@ -122,8 +128,7 @@ fn runtime_is_private_with_standard_umask() {
 #[test]
 fn early_exit_reports_stderr_and_exit_status() {
     let directory = Directory::new();
-    directory.wm("printf 'fatal: fixture startup failed\\n' >&2; exit 23");
-    let error = Session::start(&directory.0, &[], &[], None).err().unwrap();
+    let error = directory.session("early-exit").err().unwrap();
     assert!(error.contains("EOF waiting for \"wm-test\""), "{error}");
     assert!(error.contains("exit status: 23"), "{error}");
     assert!(error.contains("fatal: fixture startup failed"), "{error}");
