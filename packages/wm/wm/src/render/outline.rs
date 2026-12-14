@@ -197,6 +197,15 @@ impl Outline {
         self.width
     }
 
+    /// Actual stroke width and clockwise inner radii used by `visit`.
+    pub fn shape(self) -> [i32; 5] {
+        if self.width == 0 {
+            return [0; 5];
+        }
+        let [tl, tr, br, bl] = self.corners.0;
+        [self.width, tl, tr, br, bl]
+    }
+
     pub fn preview(self, source: i32, target: i32) -> Self {
         Self {
             width: if self.width == 0 {

@@ -35,7 +35,9 @@ in pkgs.testers.nixosTest {
   };
   testScript = ''
     import os
+    import tarfile
     from datetime import timedelta
+    from pathlib import Path
 
     assert os.access("/dev/kvm", os.R_OK | os.W_OK), "stress smoke requires KVM"
     machine.start()
@@ -58,6 +60,13 @@ in pkgs.testers.nixosTest {
             )
             if status:
                 print(f"stress-vm: evidence export failed ({status}): {output}")
+            elif destination := os.environ.get("STILRA_STRESS_EVIDENCE"):
+                evidence = machine.shared_dir / "stress"
+                if evidence.is_dir():
+                    temporary = Path(destination + ".tmp")
+                    with tarfile.open(temporary, "w:gz", dereference=False) as archive:
+                        archive.add(evidence, arcname="stress")
+                    temporary.replace(destination)
         except Exception as error:
             print(f"stress-vm: evidence export unavailable: {error}")
   '';

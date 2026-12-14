@@ -10,21 +10,20 @@ Borderless squares avoid rounded-edge coverage arithmetic; native blit compariso
 
 Capture fixtures use udmabuf LINEAR export and verify unmapped asynchronous GPU readback. Tiled hardware coverage remains available. Cases install explicit environment values before private reexecution. CI requires device access, retains guest stress evidence, and seeds Nix's separately resolved interactive-shell outputs.
 
+## 2026-12-14 — WM work suppression
+
+Blur propagation coalesces derived full-tile events and stops after every filtered tile has full dirty and stale-cache coverage. Counts stay lazy. History tracks stack prefixes, alpha, blur regions and visible outlines. Hidden content changes survive to composition; destruction and resets retire pending IDs. Regressions compare metadata and cached/fresh Vulkan pixels, including uncomposed hide/change/reveal.
+
+Callback queries use sorted membership and count waiters once. Occlusion keys track geometry, opacity and paint order. Submission, clocks and capture preserve display-owned prefixes and later hidden requests.
+
+CPU fixtures measure overlap, unique damage and callbacks; they establish neither display latency nor physical GPU gains. Native checks and original capture review remain separate requirements.
+
 ## 2026-12-14 — Shared implementation owners
 
-Configuration commands, thumbnail URI encoding, executable predicates and lexical filename checks reuse existing owners while retaining caller diagnostics and restrictions. Benchmark ICC, panel and wallpaper generators preserve bytes, ordering and failures; idle profiles share environment preparation while callers own cleanup.
+Configuration, filename, executable, URI and Exec parsing reuse owners while retaining caller diagnostics and restrictions. Benchmark assets preserve bytes, ordering and failures; idle profiles share preparation with caller-owned cleanup.
 
-Desktop-entry and thumbnail Exec tokenization share scanning while retaining each caller's rejection policy.
+Heap formatting preserves observation windows and limits. Descriptor passing shares Linux layouts; WM fixtures share nonblocking dispatch. Incremental SHA-256 passed independent vectors and prior implementations with bounded buffering and measured allocation reductions.
 
-Heap reports share formatting without changing observation windows or site limits. Descriptor passing shares Linux layouts; WM fixtures share nonblocking dispatch with caller-owned flushing and shutdown. Tools share incremental SHA-256, checked against independent vectors and both prior implementations, with bounded buffering and measured allocation reductions.
+Profiler helpers preserve evidence identity, discovery and diagnostics. D-Bus helpers retain reply ownership, malformed-input rejection and last-key precedence. Tray/menu readers avoid temporary maps. Vulkan copies share descriptors and color ranges; imports retain region-only bounds, staging requires whole-texture backing, and callers retain lifetimes and capability policy.
 
-The profiler removes an unused recorder and shares numeric helpers and evidence validation while preserving identity comparisons, discovery and diagnostics. D-Bus services share reply-origin rules and strict borrowed dictionaries, preserving owner checks, malformed-input rejection and last-key precedence.
-
-Tray and menu readers avoid temporary maps. Subscription rules use one String allocation. Vulkan buffer/image copies share descriptors and color ranges. Imported layouts retain region-only extent checks; staging requires whole-texture backing. Lifetimes and capability policy remain with callers.
-
-Focused regressions, compiler checks and full developer-tool tests passed. Native CI covers sandbox journeys; physical hardware remains separate. An OpenVPN fixture now signals EOF explicitly, with a retained-writer regression covering the reproduced concurrent-fork race.
-
-## 2026-12-14 — DE reliability audit
-
-File operations verify ownership, preserve recovery and removable-media sync, and bound cancellation. Keyring callbacks retain exchanges; drained buses disarm writes. Clipboard transfers retry interruptions. Asset indexes use bounded reads. Focused regressions passed; hardware validation remains separate.
-
+Focused regressions, compiler checks and developer-tool tests passed. OpenVPN fixtures explicitly signal EOF, with regression coverage for concurrent-fork retention.

@@ -4,14 +4,45 @@ use crate::{
 };
 
 pub(super) fn submit(state: &mut State) {
+    let overview = state.render.anim.overview.visible();
     let cursor = state.cursor.surface();
-
-    for surface in &mut state.surfaces {
-        if surface.rect.is_some() || cursor == Some(&surface.obj) {
-            surface.submitted_callbacks = surface.committed_callbacks;
-            // Vulkan composes every submitted frame.
-            surface.submit_feedback(false);
+    let first = state.surfaces.iter_mut().position(|surface| {
+        if surface.rect.is_some() && surface.committed_callbacks != 0 {
+            return true;
         }
+
+        let pointer = cursor == Some(&surface.obj);
+        submit_surface(surface, &[], overview, pointer);
+        false
+    });
+    let Some(first) = first else {
+        return;
+    };
+
+    // Earlier iterations changed no coverage inputs. The remaining surfaces
+    // share one snapshot, with no per-surface lazy-initialization branch.
+    let hidden = state.occluded_ids();
+
+    for surface in &mut state.surfaces[first..] {
+        let pointer = cursor == Some(&surface.obj);
+        submit_surface(surface, &hidden, overview, pointer);
+    }
+
+    state.occlusion.recycle(hidden);
+}
+
+fn submit_surface(surface: &mut Surface, hidden: &[u32], overview: bool, pointer: bool) {
+    surface.submitted_callbacks = if surface.committed_callbacks != 0
+        && surface.callback_visible(hidden, overview, pointer)
+    {
+        surface.committed_callbacks
+    } else {
+        0
+    };
+
+    if surface.rect.is_some() || pointer {
+        // Vulkan composes every submitted frame.
+        surface.submit_feedback(false);
     }
 }
 
@@ -19,7 +50,6 @@ pub(super) fn submit(state: &mut State) {
 pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
     let mut frame = Frame::software(&mut state.presentation_seq, refresh);
     let mut callbacks = false;
-    let cursor = state.cursor.surface();
 
     for surface in &mut state.surfaces {
         if refresh.is_some() && surface.submitted_feedback() {
@@ -33,8 +63,8 @@ pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
         frame.complete_on(surface, &state.wl_outputs, surface.output, &mut state.trace);
         let count = std::mem::take(&mut surface.submitted_callbacks);
         surface.completed_callbacks = surface.completed_callbacks.max(count);
-        callbacks |= (surface.rect.is_some() || cursor == Some(&surface.obj))
-            && surface.completed_callbacks != 0;
+        // Eligibility belongs to the submitted frame, even after a later hide.
+        callbacks |= surface.completed_callbacks != 0;
     }
 
     callbacks
@@ -59,11 +89,24 @@ pub(super) fn retire(state: &mut State, completed: bool) {
 
 fn send_completed(surface: &mut Surface, now: u32) {
     let count = std::mem::take(&mut surface.completed_callbacks);
+
+    if count == 0 {
+        return;
+    }
+
     surface.submitted_callbacks = surface.submitted_callbacks.saturating_sub(count);
     surface.committed_callbacks -= count;
 
     for callback in surface.callbacks.drain(..count) {
         callback.done(now);
+    }
+}
+
+fn callback_output(surface: &Surface, primary: u32, pointer: bool) -> u32 {
+    if surface.rect.is_none() && pointer {
+        primary
+    } else {
+        surface.output.unwrap_or(primary)
     }
 }
 
@@ -73,22 +116,26 @@ impl State {
 
         let busy = self.gpu_busy();
         let primary = self.outputs[0].id;
+        let overview = self.render.anim.overview.visible();
+        let hidden = (!busy).then(|| self.occluded_ids());
         let cursor = self.cursor.surface();
         let mut pending = 0;
 
-        for surface in self
-            .surfaces
-            .iter()
-            .filter(|surface| surface.rect.is_some() || cursor == Some(&surface.obj))
-        {
+        for surface in &self.surfaces {
+            let pointer = cursor == Some(&surface.obj);
+            let visible = surface.rect.is_some() || pointer;
             if surface.completed_callbacks != 0
                 || !busy
                     && (surface.committed_callbacks != 0
-                        || surface.ready_feedback()
-                        || surface.timing.ready)
+                        && surface.callback_visible(hidden.as_deref().unwrap(), overview, pointer)
+                        || visible && (surface.ready_feedback() || surface.timing.ready))
             {
-                pending |= output_bit(surface.output.unwrap_or(primary));
+                pending |= output_bit(callback_output(surface, primary, pointer));
             }
+        }
+
+        if let Some(hidden) = hidden {
+            self.occlusion.recycle(hidden);
         }
 
         if !busy
@@ -110,40 +157,53 @@ impl State {
     }
 
     pub(crate) fn headless_tick_output(&mut self, index: usize) {
+        self.headless_tick_output_ready(index, self.gpu_busy());
+    }
+
+    fn headless_tick_output_ready(&mut self, index: usize, busy: bool) {
         let output = &self.outputs[index];
         let id = output.id;
         let _callbacks = stilra_trace::profile::span!("frame-callbacks", [u64::from(id), 0, 0, 0]);
         let primary = self.outputs[0].id;
         let frame = Frame::software_period(&mut self.presentation_seq, output.refresh_period_ns());
         let now = (frame.ns / 1_000_000) as u32;
-        let busy = self.gpu_busy();
         let direct = self.present_path() == crate::render::direct::PresentPath::Direct;
+        let overview = self.render.anim.overview.visible();
+        let hidden = (!busy).then(|| self.occluded_ids());
         let cursor = self.cursor.surface();
 
         for surface in &mut self.surfaces {
-            let active = if surface.rect.is_some() {
-                surface.output.unwrap_or(primary) == id
-            } else {
-                cursor == Some(&surface.obj) && id == primary
-            };
+            let pointer = cursor == Some(&surface.obj);
 
-            if !active {
+            if callback_output(surface, primary, pointer) != id {
                 continue;
             }
+
+            // A completed prefix was eligible when submitted, not when this tick runs.
+            send_completed(surface, now);
 
             if busy {
-                send_completed(surface, now);
                 continue;
             }
 
-            surface.completed_callbacks = 0;
-            surface.submit_feedback(direct && surface.held.is_some());
-            frame.complete_on(surface, &self.wl_outputs, surface.output, &mut self.trace);
-            let count = std::mem::take(&mut surface.committed_callbacks);
-
-            for callback in surface.callbacks.drain(..count) {
-                callback.done(now);
+            if surface.rect.is_some() || pointer {
+                surface.submit_feedback(direct && surface.held.is_some());
+                frame.complete_on(surface, &self.wl_outputs, surface.output, &mut self.trace);
             }
+
+            if surface.committed_callbacks != 0
+                && surface.callback_visible(hidden.as_deref().unwrap(), overview, pointer)
+            {
+                let count = std::mem::take(&mut surface.committed_callbacks);
+
+                for callback in surface.callbacks.drain(..count) {
+                    callback.done(now);
+                }
+            }
+        }
+
+        if let Some(hidden) = hidden {
+            self.occlusion.recycle(hidden);
         }
     }
 
@@ -163,26 +223,20 @@ impl State {
 
         gpu.core.completed_callbacks = false;
 
-        if gpu.core.pending.is_none() {
-            for surface in &mut self.surfaces {
-                surface.completed_callbacks = 0;
-            }
+        self.headless_tick_ready(refresh, self.gpu_busy());
+    }
 
-            self.callbacks(Some(refresh));
-            return;
-        }
-
+    fn headless_tick_ready(&mut self, refresh: u32, busy: bool) {
         // Newer work may be in flight. Deliver only requests covered by a
         // previous fence and move the in-flight watermark by the same count.
         let now = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
-        let cursor = self.cursor.surface();
 
         for surface in &mut self.surfaces {
-            if surface.rect.is_some() || cursor == Some(&surface.obj) {
-                send_completed(surface, now);
-            } else {
-                surface.completed_callbacks = 0;
-            }
+            send_completed(surface, now);
+        }
+
+        if !busy {
+            self.callbacks(Some(refresh));
         }
     }
 }
@@ -192,35 +246,21 @@ impl State {
 mod retirement_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+#[path = "callbacks/eligibility_tests.rs"]
+mod eligibility_tests;
 
-    #[test]
-    fn cursor_surface_callbacks_complete_in_gpu_callbacks() {
-        let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
+#[cfg(test)]
+#[path = "callbacks/prefix_tests.rs"]
+mod prefix_tests;
 
-        assert_ne!(state.pending_headless_outputs(), 0);
-        submit(&mut state);
-        assert_eq!(state.surfaces[0].submitted_callbacks, 1);
-        assert_eq!(state.surfaces[1].submitted_callbacks, 0);
-        assert!(complete(&mut state, Some(60)));
-        assert_eq!(state.surfaces[0].completed_callbacks, 1);
-        client.assert_done(&mut display, &[]);
-        state.headless_tick_output(0);
-        assert_eq!(state.surfaces[0].committed_callbacks, 0);
-        assert!(state.surfaces[0].callbacks.is_empty());
-        assert_eq!(state.surfaces[1].committed_callbacks, 1);
-        client.assert_done(&mut display, &[0]);
-    }
+#[cfg(test)]
+#[path = "callbacks/test_client.rs"]
+pub(crate) mod test_client;
 
-    #[test]
-    fn cursor_surface_callbacks_complete_without_gpu() {
-        let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
+#[cfg(test)]
+#[path = "callbacks/cursor_tests.rs"]
+mod cursor_tests;
 
-        assert!(state.pending_callbacks());
-        state.headless_tick(60);
-        assert_eq!(state.surfaces[0].committed_callbacks, 0);
-        assert_eq!(state.surfaces[1].committed_callbacks, 1);
-        client.assert_done(&mut display, &[0]);
-    }
-}
+#[cfg(test)]
+#[path = "callbacks/cost_tests.rs"]
+mod cost_tests;

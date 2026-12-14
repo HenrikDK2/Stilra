@@ -5,17 +5,32 @@ use crate::effects::{GeometryMode, Grid, History, Scene};
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 
+#[cfg(test)]
+mod reference;
+#[cfg(test)]
+mod tests;
+
 #[derive(Default)]
 pub(super) struct Propagation {
     history: History,
     /// Output areas that changed under whatever lies above their surface.
     changes: Vec<(u32, Rect)>,
+    /// Sources whose complete current tile received dirty and stale coverage.
+    full_tiles: Vec<u32>,
+    /// Sorted source IDs with damage committed before an output placement exists.
+    unplaced: Vec<u32>,
 }
 
 impl Propagation {
     /// Records the committed damage of `surface`.
     pub fn commit(&mut self, surface: &Surface) {
         if surface.rect.is_none() {
+            if surface.damage.is_empty() {
+                return;
+            }
+            if let Err(index) = self.unplaced.binary_search(&surface.id) {
+                self.unplaced.insert(index, surface.id);
+            }
             return;
         }
 
@@ -36,6 +51,75 @@ impl Propagation {
     /// Frames Vulkan does not compose (direct scanout, resized target) drop pending changes.
     pub fn clear(&mut self) {
         self.changes.clear();
+        self.full_tiles.clear();
+        self.unplaced.clear();
+    }
+
+    /// Destroyed sources cannot be revealed by a later composition.
+    pub fn forget(&mut self, id: u32) {
+        if let Ok(index) = self.unplaced.binary_search(&id) {
+            self.unplaced.remove(index);
+        }
+    }
+
+    fn resolve_unplaced(&mut self, state: &State, mode: GeometryMode) {
+        if self.unplaced.is_empty() {
+            return;
+        }
+        for surface in &state.surfaces {
+            if self.unplaced.binary_search(&surface.id).is_err() {
+                continue;
+            }
+            if let Some(geometry) = surface.effect_geometry(mode) {
+                // Hidden damage has no output coordinates. Use the current
+                // whole tile, including any still-visible animated placement.
+                self.changes.push((surface.id, geometry.tile));
+            }
+        }
+        self.unplaced.clear();
+    }
+
+    fn prepare_unplaced(&mut self, state: &State, mode: GeometryMode) -> Option<bool> {
+        if self.unplaced.is_empty() {
+            return None;
+        }
+        let enabled = state.render.effects_enabled;
+        let needed = enabled
+            && state
+                .surfaces
+                .iter()
+                .any(|surface| filtered(enabled, surface));
+        if needed {
+            self.resolve_unplaced(state, mode);
+        } else {
+            // The composed no-filter frame prunes every backdrop cache.
+            self.unplaced.clear();
+        }
+        Some(needed)
+    }
+
+    fn fully_covered(
+        surfaces: &[Surface],
+        enabled: bool,
+        marked: usize,
+        remaining: usize,
+        count: &mut Option<usize>,
+    ) -> bool {
+        if let Some(total) = count {
+            return marked == *total;
+        }
+        // Count only when enough work remains to pay for the surface scan.
+        // This includes the derived event which would otherwise be appended.
+        if remaining <= 1 || remaining + 1 < surfaces.len() {
+            return false;
+        }
+        let total = count.get_or_insert_with(|| {
+            surfaces
+                .iter()
+                .filter(|surface| filtered(enabled, surface))
+                .count()
+        });
+        marked == *total
     }
 
     /// Adds each change, widened by the blur halo, to the filtered surfaces
@@ -43,6 +127,12 @@ impl Propagation {
     /// the surfaces above them.
     pub fn apply(&mut self, state: &mut State, caches: &mut BlurCaches) {
         let enabled = state.render.effects_enabled;
+        let geometry = if enabled {
+            GeometryMode::Animated
+        } else {
+            GeometryMode::Layout
+        };
+        let pending_filters = self.prepare_unplaced(state, geometry);
         let scene = Scene {
             surfaces: &state.surfaces,
             model: &state.model,
@@ -52,28 +142,33 @@ impl Propagation {
 
         let changes = &mut self.changes;
 
-        let geometry = if enabled {
-            GeometryMode::Animated
-        } else {
-            GeometryMode::Layout
-        };
-
         self.history.update(
             scene.ordered().filter_map(|s| s.effect_geometry(geometry)),
             &mut state.dirty,
-            |id, area, _| changes.push((id, area)),
+            |id, area, reordered| {
+                if reordered {
+                    caches.stale(id, area);
+                }
+                changes.push((id, area));
+            },
         );
 
         // Geometry history also damages moved windows. Only filtered backdrops
         // need the per-change walks above those windows and client commits.
-        if changes.is_empty() || !enabled || !scene.surfaces.iter().any(|s| filtered(enabled, s)) {
+        if changes.is_empty()
+            || !enabled
+            || !pending_filters
+                .unwrap_or_else(|| scene.surfaces.iter().any(|s| filtered(enabled, s)))
+        {
             changes.clear();
+            self.full_tiles.clear();
             return;
         }
 
         let mut next = 0;
+        let mut filtered_count = None;
 
-        while let Some(&(source, area)) = changes.get(next) {
+        'propagate: while let Some(&(source, area)) = changes.get(next) {
             next += 1;
 
             // Part of the change not yet hidden by an opaque surface between the source
@@ -112,11 +207,33 @@ impl Propagation {
                 if visible(reach) {
                     state.dirty.add(reach);
                     caches.stale(above.id, reach);
+                    let full_tile = reach == tile;
+                    if !full_tile {
+                        changes.push((above.id, reach));
+                        continue;
+                    }
+                    if self.full_tiles.contains(&above.id) {
+                        continue;
+                    }
+                    self.full_tiles.push(above.id);
+                    let remaining = changes.len() - next + 1;
+                    if Self::fully_covered(
+                        scene.surfaces,
+                        enabled,
+                        self.full_tiles.len(),
+                        remaining,
+                        &mut filtered_count,
+                    ) {
+                        // Every later reach is a subset of an already-covered
+                        // fixed tile, so dirty/stale would both be no-ops.
+                        break 'propagate;
+                    }
                     changes.push((above.id, reach));
                 }
             }
         }
 
         changes.clear();
+        self.full_tiles.clear();
     }
 }
