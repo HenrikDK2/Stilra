@@ -18,7 +18,7 @@
 
 | Task | Guide |
 | --- | --- |
-| Prepare the development environment | [Get started](development/README.md) |
+| Prepare the development environment | [Get started](development/README.md), [developer launchers](development/launchers.md) |
 | Find components and APIs | [Architecture](development/architecture.md) |
 | Implement code and interactions | [Coding style](development/coding-style.md), [Design](development/design.md) |
 | Choose and run checks | [Checks](development/checks.md) |

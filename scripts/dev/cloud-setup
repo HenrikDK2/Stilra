@@ -12,7 +12,7 @@
 #   mtimes   fresh clone only: set tracked-file mtimes to the HEAD commit time so prebuilt
 #            artifacts (newer) stay fresh; checkout time would make every crate rebuild
 #   devenv   scripts/dev/dev: realise the dev shell once
-#   fetch    cargo fetch --locked (stamp shared with scripts/dev/sandbox)
+#   fetch    cargo fetch --locked (fill dependencies for the offline sandbox)
 #   build    flow-build of the workspace (journey binaries) and flow-test --no-run (all test
 #            binaries), inside the sandbox because the build path is part of the fingerprints
 #   verdict  just test-crates -p wm: warms nextest, metadata cache and the wm test binary
@@ -61,7 +61,7 @@ nixout() {
 }
 
 fetch() {
-  scripts/dev/dev cargo fetch --locked --quiet && touch .target/dev-env/cargo-fetch.stamp
+  scripts/dev/dev cargo fetch --locked --quiet
 }
 
 build() {

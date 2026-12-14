@@ -5,6 +5,8 @@ use crate::common::Result;
 use crate::host::{self, User};
 use std::ffi::OsString;
 use std::fs;
+use std::io;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
@@ -62,19 +64,8 @@ pub fn make_profile_dir(args: &mut Args, clean: &mut Vec<(String, String)>) -> R
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
 
-    let output = (0u32..)
-        .map(|n| {
-            destination.join(format!(
-                "sandbox-{:x}{n}",
-                stamp ^ u128::from(std::process::id())
-            ))
-        })
-        .find(|path| {
-            std::os::unix::fs::DirBuilderExt::mode(fs::DirBuilder::new().recursive(false), 0o700)
-                .create(path)
-                .is_ok()
-        })
-        .ok_or("no profile output directory")?;
+    let output =
+        profile_output_dir(&destination, stamp ^ u128::from(std::process::id())).map_err(err)?;
 
     args.bind("--bind", &output, "/profile");
     clean.push(("WM_PROFILE".into(), "/profile".into()));
@@ -82,6 +73,23 @@ pub fn make_profile_dir(args: &mut Args, clean: &mut Vec<(String, String)>) -> R
     eprintln!("Profile output: {}", output.display());
 
     Ok(())
+}
+
+fn profile_output_dir(destination: &Path, stamp: u128) -> io::Result<PathBuf> {
+    let mut builder = fs::DirBuilder::new();
+    builder.mode(0o700);
+
+    for n in 0u32.. {
+        let output = destination.join(format!("sandbox-{stamp:x}{n}"));
+
+        match builder.create(&output) {
+            Ok(()) => return Ok(output),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+
+    Err(io::Error::other("no profile output directory"))
 }
 
 pub fn gpu(args: &mut Args) {
@@ -155,22 +163,27 @@ pub fn cargo_registry(
     home: &Path,
     repo: &Path,
 ) -> Result<(PathBuf, Vec<PathBuf>)> {
-    let cargo = std::env::var_os("CARGO_HOME").map_or(home.join(".cargo"), PathBuf::from);
-    let in_box = host::resolve(&cargo);
-    host::prefetch_registry(repo)?;
+    let home = std::env::var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map_or_else(|| home.to_path_buf(), PathBuf::from);
+    let cargo = std::env::var_os("CARGO_HOME")
+        .filter(|value| !value.is_empty())
+        .map_or(home.join(".cargo"), PathBuf::from);
+    let cargo = host::resolve(&repo.join(cargo));
+    host::prefetch_registry(repo, &cargo)?;
+    let cargo = host::resolve(&cargo);
     let mut mounts = Vec::new();
 
     for component in ["src", "cache", "index"] {
         let cache = cargo.join("registry").join(component);
 
         if cache.is_dir() {
-            let dest = in_box.join("registry").join(component);
-            args.bind("--ro-bind", &cache, &dest);
-            mounts.push(dest);
+            args.same("--ro-bind", &cache);
+            mounts.push(cache);
         }
     }
 
-    Ok((in_box, mounts))
+    Ok((cargo, mounts))
 }
 
 pub fn environment(user: &User, runtime: &str, shell: &str, cargo: &Path) -> Vec<(String, String)> {
@@ -203,3 +216,7 @@ pub fn environment(user: &User, runtime: &str, shell: &str, cargo: &Path) -> Vec
 
     clean
 }
+
+#[cfg(test)]
+#[path = "../tests/sandbox_environment/mod.rs"]
+mod tests;

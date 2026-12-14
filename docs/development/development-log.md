@@ -4,7 +4,7 @@ Record internal changes here when no behavior, API or configuration guide needs 
 
 ## 2026-12-14 — Developer launchers
 
-Canonicalized cache identity and skipped tool bootstrap for primary checkouts and explicit private targets. Seeding retains retries under contention and records revisions. Real-Cargo fixtures verify alias reuse, worktree isolation, artifact reuse and changed-input rebuilding.
+Canonicalized cache identity and skipped bootstrap when seeding has no work. Seeding preserves retries and records revisions. Sandbox preparation validates the selected Cargo registry and preserves interruption failures; profile-directory errors return promptly. Real-Cargo measurements and focused fixtures cover reuse, isolation and failure paths. See [launcher preparation](launchers.md).
 
 ## 2026-12-14 — WM stress optimization
 
@@ -25,7 +25,3 @@ Default to normal priority; record rejected SIGXCPU demotions. Kernel execution 
 ## 2026-12-14 — RAM profiling verification
 
 Added [phase memory evidence](memory-profiling.md), preserving report fields. Tests cover identity, timing, missing data and owners. CI exercises replies, Vulkan accounting and stress archives; guests use realized closures, KVM and serial compilation.
-
-## 2026-12-14 — WM resource use
-
-Optimized SHM hashing, covered damage, Gaussian setup and snapshot allocation, preserving fingerprints, pixels and ordering. Tests reproduce 11 baseline sandbox failures. Hardware gains remain unverified.

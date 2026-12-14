@@ -32,9 +32,6 @@ The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks pul
 
 Profiles: `flow` for tests, `bench-fast` for interactive development/benchmarks, `release` for shipping, `vmtest` for NixOS tests. VM tests do not validate shipping builds.
 
-Native cloud caches use canonical worktree paths. Symlink aliases reuse one cache; different worktrees stay isolated. Explicit `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` settings preserve private measurement outputs.
-
-`scripts/dev/seed-target` retries incomplete preparation and records the prepared revision. Busy Cargo caches are skipped; rerun after they unlock. The current shell hook can miss retries; invoke the script directly.
-Running from a primary checkout root or selecting a private target skips bootstrap.
+See [developer launcher preparation](launchers.md) for native cache identity, worktree seeding and sandbox dependencies.
 
 See `just --list`, `just tool` and the [Justfile](../../.justfile). `just bench` runs compositor benchmarks; see [profiling](profiling.md).
