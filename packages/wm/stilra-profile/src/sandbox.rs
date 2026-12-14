@@ -138,7 +138,7 @@ pub fn run(argv: &[String]) -> io::Result<PathBuf> {
     let cpu_ns = stilra_sys::scheduling::process_cpu_ns() as i64 - cpu_at_start;
     let elapsed = monotonic() - started;
     let endpoints = session.components();
-    session.request(&format!("dump {}", directory.display()), None)?;
+    let (_, dump_memory) = crate::record::dump_memory(&session, pid, &directory, "dump")?;
     let mut metadata = Dict::new();
 
     if let Value::Dict(identity) = host::identity()? {
@@ -152,6 +152,7 @@ pub fn run(argv: &[String]) -> io::Result<PathBuf> {
     metadata.insert("start_mono_ns", started);
     metadata.insert("mode", "sandbox");
     metadata.insert("deep_perf", false);
+    metadata.insert("dump_memory", dump_memory);
     metadata.insert("collector_cpu_ns", cpu_ns);
     metadata.insert(
         "collector_cpu_percent",

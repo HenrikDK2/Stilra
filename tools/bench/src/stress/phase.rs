@@ -1,9 +1,10 @@
 //! Stress diagnostics beside the unmodified profile report.
-use super::Input;
+mod measure;
+
+pub(super) use measure::measure;
+
 use super::evidence::{cursor, frames, switches};
 use crate::common::{Result, json::Json};
-use crate::proc::{cpu_time, sample};
-use crate::stage::trace::clock_ns;
 use crate::{stats, stress_spans};
 use std::fs;
 use std::ops::Range;
@@ -16,25 +17,6 @@ pub(super) struct Phase {
     pub pss_kib: Option<i64>,
     pub lags: Vec<f64>,
     pub sent: Vec<u64>,
-}
-
-pub(super) fn measure(
-    name: &'static str,
-    pid: u32,
-    input: &mut Input,
-    body: impl FnOnce(&mut Input) -> Result<()>,
-) -> Result<Phase> {
-    let (cpu, start) = (cpu_time(pid)?, clock_ns()?);
-    body(input)?;
-    let end = clock_ns()?;
-    Ok(Phase {
-        name,
-        window: start..end,
-        cpu_ns: cpu_time(pid)?.checked_sub(cpu),
-        pss_kib: sample(pid).ok().map(|sample| sample.pss_kib),
-        lags: std::mem::take(&mut input.lags),
-        sent: std::mem::take(&mut input.sent),
-    })
 }
 
 pub(super) fn ms(values: &[f64], fraction: f64) -> String {
@@ -166,6 +148,7 @@ pub(super) fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> V
     let mut rows = vec![
         "# WM stress".into(),
         "CPU and end PSS include profiling. Lag measures pointer roundtrips. A dash means unavailable.".into(),
+        crate::proc::cpu_basis(),
         String::new(),
         "| phase | start mono ns | end mono ns | wall s | wm CPU s | PSS MiB | probes | lag p50 ms | p95 | max | > 50 ms |".into(),
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|".into(),

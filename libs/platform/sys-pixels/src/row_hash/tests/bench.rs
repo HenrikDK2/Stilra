@@ -1,3 +1,5 @@
+//! Real-time kernel measurements compiled only by the row-hash test harness.
+
 use super::*;
 use std::{hint::black_box, time::Instant};
 

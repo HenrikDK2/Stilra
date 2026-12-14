@@ -2,6 +2,11 @@
 let
   storePaths = builtins.filter (path: path != "")
     (pkgs.lib.splitString "\n" (builtins.readFile "${seed}/store-paths"));
+  scripts = pkgs.runCommand "stilra-stress-test-scripts" { } ''
+    mkdir -p "$out"
+    cp ${./stress.py} "$out/stress.py"
+    cp ${./stress_memory.py} "$out/stress_memory.py"
+  '';
 in pkgs.testers.nixosTest {
   name = "stilra-stress";
   nodes.machine = { lib, ... }: {
@@ -24,7 +29,7 @@ in pkgs.testers.nixosTest {
       writableStore = true;
       writableStoreUseTmpfs = false;
       vlans = [ ];
-      qemu.forceAccel = true;
+      qemu.forceAccel = lib.mkForce true;
       qemu.networkingOptions = lib.mkForce [ "-nic none" ];
     };
   };
@@ -41,7 +46,7 @@ in pkgs.testers.nixosTest {
     try:
         output = machine.succeed(
             "runuser -u stress -- env XDG_RUNTIME_DIR=/run/user/1000 "
-            "python3 ${./stress.py} ${seed}", timeout=timedelta(minutes=90)
+            "python3 ${scripts}/stress.py ${seed}", timeout=timedelta(minutes=90)
         )
         print(output)
     finally:

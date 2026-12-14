@@ -7,9 +7,10 @@ use crate::common::json::Json;
 use regex_lite::Regex;
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::net::UnixDatagram;
 use std::path::Path;
-use std::time::Duration;
+
+mod control;
+pub use control::request;
 
 #[derive(Default, Clone)]
 pub struct Profile {
@@ -28,33 +29,7 @@ impl Profile {
 /// Ask the compositor to dump its rings and snapshots into `directory`.
 pub fn dump(runtime: &Path, display: &str, directory: &Path) -> Result<()> {
     fs::create_dir_all(directory).map_err(|e| e.to_string())?;
-    let scratch = runtime.join(format!("pf{}", std::process::id()));
-    fs::create_dir_all(&scratch).map_err(|e| e.to_string())?;
-    let result = (|| {
-        let channel = UnixDatagram::bind(scratch.join("s")).map_err(|e| e.to_string())?;
-        let timeout = Some(Duration::from_secs(15));
-        channel
-            .set_read_timeout(timeout)
-            .map_err(|e| e.to_string())?;
-        channel
-            .connect(runtime.join(format!("{display}.profile")))
-            .map_err(|e| format!("profile socket: {e}"))?;
-        channel
-            .send(format!("dump {}", directory.display()).as_bytes())
-            .map_err(|e| e.to_string())?;
-        let mut reply = [0u8; 8192];
-        let size = channel
-            .recv(&mut reply)
-            .map_err(|e| format!("profile dump reply: {e}"))?;
-        let text = String::from_utf8_lossy(&reply[..size]).into_owned();
-
-        (text == "ok" || text.starts_with("ok "))
-            .then_some(())
-            .ok_or(format!("profile dump: {text}"))
-    })();
-    let _ = fs::remove_dir_all(&scratch);
-
-    result
+    request(runtime, display, &format!("dump {}", directory.display())).map(drop)
 }
 
 /// Wake source name of a main-loop token, as the profile report names it.

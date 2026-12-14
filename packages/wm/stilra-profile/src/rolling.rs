@@ -24,7 +24,13 @@ fn reason_text(reason: &str) -> Option<&'static str> {
 fn capture(session: &Session, cutoff: i64, trigger: &str, directory: &Path) -> io::Result<()> {
     let components = session.components();
     let end = stilra_sys::time::monotonic_ns() as i64;
-    let pid = session.request(&format!("rolling {cutoff} {}", directory.display()), None)?;
+    let expected_pid = session.request("status", None)?;
+    let (pid, dump_memory) = crate::record::dump_memory(
+        session,
+        expected_pid,
+        directory,
+        &format!("rolling {cutoff}"),
+    )?;
     let mut metadata = Dict::new();
     let identity = host::identity()?;
     metadata.extend(
@@ -43,6 +49,7 @@ fn capture(session: &Session, cutoff: i64, trigger: &str, directory: &Path) -> i
     );
     metadata.insert("mode", "rolling");
     metadata.insert("deep_perf", false);
+    metadata.insert("dump_memory", dump_memory);
     metadata.insert(
         "missing_component_dumps",
         crate::record::missing(session.finish_components(&components, directory)),

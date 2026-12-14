@@ -29,6 +29,7 @@ use stilra_json as json;
 use stilra_json::{list, obj};
 mod memory;
 mod memory_components;
+mod memory_diagnostics;
 mod memory_tree;
 mod metadata;
 use stilra_json::num;

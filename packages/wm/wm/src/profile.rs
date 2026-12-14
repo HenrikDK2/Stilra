@@ -133,6 +133,10 @@ impl Control {
             ..
         } = self;
         socket.dispatch_deferred(|command, replier| {
+            if command.starts_with("memory-stats ") {
+                memory::start_stats(command, state, replier)?;
+                return Ok(None);
+            }
             if let Some(case) = command.strip_prefix("bisect ") {
                 return bisect
                     .apply(case, config, state)
@@ -280,7 +284,9 @@ fn run_command(
 ) -> io::Result<String> {
     match command {
         "status" => {}
-        "memory" => memory::sample(state),
+        "memory" => {
+            memory::sample(state);
+        }
         "trim" => return trim::run(),
         "active" => {
             return Ok(if profile::enabled() {

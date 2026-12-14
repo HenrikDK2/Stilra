@@ -27,6 +27,21 @@ pub(crate) struct WarmPools {
 }
 
 impl WarmPools {
+    /// Mapped spans and the subset read since the last sweep. Neither is RSS;
+    /// observing them must not consume read flags or retire a mapping.
+    pub(crate) fn memory_spans(&self) -> (usize, usize) {
+        self.pools
+            .iter()
+            .filter_map(|(pool, _)| pool.upgrade())
+            .fold((0, 0), |(total, recent), map| {
+                let bytes = map.mapped_bytes();
+                (
+                    total + bytes,
+                    recent + if map.recently_read() { bytes } else { 0 },
+                )
+            })
+    }
+
     pub(super) fn track(&mut self, map: &Arc<Mapping>) {
         // A pool that was never read does not arm the timer. Remove dead
         // mappings before growing the list even in those workloads.
@@ -205,6 +220,24 @@ mod tests {
 
         assert_eq!(Arc::weak_count(&survivor), 1);
         assert!(warm.pools.len() <= TRACKED_RESERVE);
+    }
+
+    #[test]
+    fn memory_observation_keeps_read_flags_and_pool_owners() {
+        let file = anonymous_file().unwrap();
+        file.set_len(4096).unwrap();
+        stilra_sys::memory::seal_size(&file).unwrap();
+        let map = Arc::new(Mapping::new(&file, 4096).unwrap());
+        let mut warm = WarmPools::default();
+        warm.track(&map);
+        assert_eq!(warm.memory_spans(), (4096, 0));
+        assert_eq!(map.image(0, 4, 4, 1).unwrap(), &[0; 4]);
+        assert_eq!(warm.memory_spans(), (4096, 4096));
+        assert_eq!(warm.memory_spans(), (4096, 4096));
+        assert!(map.recently_read());
+        assert_eq!(Arc::strong_count(&map), 1);
+        assert_eq!(warm.pools.len(), 1);
+        assert!(!warm.armed);
     }
 
     #[test]

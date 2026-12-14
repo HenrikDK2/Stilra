@@ -69,8 +69,9 @@ fn dump(
     };
 
     let started_ns = stilra_sys::time::monotonic_ns();
-    memory::sample(state);
-    // The kernel side of the pixel ledger, at the same instant as the gauges above.
+    let gauges = memory::sample(state);
+    let before_copy = memory::BeforeCopy::read();
+    // Bracket kernel observations before any trace copy; they are sequential reads.
     let maps = memory::ProcessMaps::read();
     remember_live_app_ids(state);
 
@@ -109,7 +110,7 @@ fn dump(
     });
     let snapshot = Arc::clone(&shared);
     writer.file(directory.join("memory.snapshot.json"), move |out| {
-        evidence::memory_snapshot(out, snapshot.get(), &maps)
+        evidence::memory_snapshot(out, snapshot.get(), &maps, gauges, &before_copy)
     });
     writer.file(directory.join("wm.wakeups.json"), move |out| {
         profile::write_wakeups(out, "wm", rings)

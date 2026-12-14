@@ -2,7 +2,7 @@
 
 use crate::json::Value;
 use crate::py::str_of;
-use crate::{memory_components, memory_tree};
+use crate::{memory_components, memory_diagnostics, memory_tree};
 
 const MIB: f64 = 1_048_576.0;
 
@@ -190,5 +190,6 @@ pub fn markdown(data: &Value) -> Vec<String> {
         }
     }
 
+    lines.extend(memory_diagnostics::markdown(&data["phase_diagnostics"]));
     lines
 }

@@ -20,6 +20,12 @@ pub struct CanvasMemory {
     pub uploads: usize,
     pub capture: usize,
     pub retired_textures: usize,
+    /// Pooled, cached and retired effect image allocations; overlap `backdrops`.
+    pub effect_allocations: [usize; 3],
+    /// Upload-ring capacity, included in `uploads`.
+    pub upload_ring: usize,
+    /// Pending, in-flight, free and spare commit capacities, included in `uploads`.
+    pub commit_capacities: [usize; 4],
 }
 
 /// Device allocation backing a live cached texture.
@@ -82,7 +88,16 @@ impl Canvas {
                 .iter()
                 .map(|texture| texture.allocation_bytes)
                 .sum(),
+            effect_allocations: self.effects.allocations(),
+            upload_ring: self.uploads.capacity_bytes(),
+            commit_capacities: self.commits.memory(),
         }
+    }
+
+    /// Live blur-cache owner IDs, dimensions and device allocations. These overlap
+    /// the cached effect aggregate; IDs are renderer cache IDs, not surface IDs.
+    pub fn effect_cache_memory(&self) -> impl Iterator<Item = (u32, (u32, u32), usize)> + '_ {
+        self.effects.cache_memory()
     }
 
     /// List cached textures and their device allocation sizes.

@@ -1,12 +1,9 @@
 //! Extra files a profile dump carries: resources, overhead, memory snapshot and identities.
 use crate::{State, capture::policy::Origin};
-use std::{
-    collections::BTreeMap,
-    io::{self, Write},
-};
+use std::io::{self, Write};
 
 use stilra_trace::profile::resources;
-use stilra_trace::profile::{self, Snapshot, json_string};
+use stilra_trace::profile::{self, json_string};
 use wayland_server::Resource;
 
 /// Start the trace recording and the wm-owned resource sampler together.
@@ -174,111 +171,7 @@ pub(super) fn identities(out: &mut impl Write, state: &State) -> io::Result<()> 
     out.write_all(b"]}\n")
 }
 
-fn kib(rollup: &str, key: &str) -> Option<u64> {
-    rollup.lines().find_map(|line| {
-        line.strip_prefix(key)?
-            .strip_prefix(':')?
-            .split_whitespace()
-            .next()?
-            .parse()
-            .ok()
-    })
-}
-
-/// `memory.snapshot.json`: the latest tracked allocation counters plus heap totals.
-pub(super) fn memory_snapshot(
-    out: &mut impl Write,
-    recording: &Snapshot,
-    maps: &super::memory::ProcessMaps,
-) -> io::Result<()> {
-    let samples = recording.samples();
-    let mut marks = samples
-        .iter()
-        .rev()
-        .filter(|sample| sample.name == "memory:Sample");
-    let last = marks.next().map_or(u64::MAX, |sample| sample.timestamp_ns);
-    let before = marks.next().map_or(0, |sample| sample.timestamp_ns);
-    let mut latest: BTreeMap<(&str, u64), [u64; 4]> = BTreeMap::new();
-
-    for sample in samples.iter().filter(|sample| {
-        sample.counter
-            && sample.name.starts_with("memory:")
-            && sample.name != "memory:Sample"
-            && sample.timestamp_ns > before
-            && sample.timestamp_ns <= last
-    }) {
-        latest.insert((sample.name, sample.args[1]), sample.args);
-    }
-
-    write!(
-        out,
-        r#"{{"mono_ns":{},"categories":["#,
-        stilra_sys::time::monotonic_ns()
-    )?;
-    let mut holders: BTreeMap<u64, (Vec<&str>, u64)> = BTreeMap::new();
-
-    for (index, ((name, id), args)) in latest.iter().enumerate() {
-        if index != 0 {
-            out.write_all(b",")?;
-        }
-
-        out.write_all(br#"{"name":"#)?;
-        json_string(out, name)?;
-        write!(
-            out,
-            r#","bytes":{},"surface_id":{id},"width":{},"height":{}}}"#,
-            args[0], args[2], args[3]
-        )?;
-
-        // A gauge that reads zero holds nothing: only real copies count as holders.
-        if name.starts_with("memory:Surface ") && *id != 0 && args[0] != 0 {
-            let entry = holders.entry(*id).or_default();
-            entry.0.push(name);
-            entry.1 += args[0];
-        }
-    }
-
-    let rollup = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
-    write!(
-        out,
-        concat!(
-            r#"],"heap":{{"rss_kib":{},"pss_kib":{},"pss_anon_kib":{},"#,
-            r#""pss_file_kib":{},"pss_shmem_kib":{}}},"surfaces":["#,
-        ),
-        kib(&rollup, "Rss").unwrap_or(0),
-        kib(&rollup, "Pss").unwrap_or(0),
-        kib(&rollup, "Pss_Anon").unwrap_or(0),
-        kib(&rollup, "Pss_File").unwrap_or(0),
-        kib(&rollup, "Pss_Shmem").unwrap_or(0)
-    )?;
-
-    for (index, (id, (names, bytes))) in holders.iter().enumerate() {
-        if index != 0 {
-            out.write_all(b",")?;
-        }
-
-        write!(out, r#"{{"id":{id},"holders":["#)?;
-
-        for (position, name) in names.iter().enumerate() {
-            if position != 0 {
-                out.write_all(b",")?;
-            }
-
-            json_string(out, name)?;
-        }
-
-        write!(
-            out,
-            r#"],"duplicated":{},"bytes":{bytes}}}"#,
-            names.len() > 1
-        )?;
-    }
-
-    out.write_all(b"]")?;
-    super::memory::write_process(out, maps)?;
-
-    out.write_all(b"}\n")
-}
+pub(super) use super::memory::write_snapshot as memory_snapshot;
 
 /// `profiler.json`: what the profiler itself costs.
 /// `rings` is `profile::ring_bytes()`, read on the control thread that owns private lanes.

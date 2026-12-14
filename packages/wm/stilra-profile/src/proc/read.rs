@@ -95,7 +95,7 @@ pub fn number(text: &str) -> Option<i64> {
         .and_then(|word| word.parse().ok())
 }
 
-fn number_of(dict: &Dict, key: &str) -> Value {
+pub(super) fn number_of(dict: &Dict, key: &str) -> Value {
     dict.get(key)
         .and_then(Value::as_str)
         .and_then(number)
@@ -243,7 +243,17 @@ pub fn details(path: &Path, stat: &Dict) -> Value {
     row.insert("rss_kib", rss);
     let mut rollup = Dict::new();
 
-    for key in ["Pss_Anon", "Pss_File", "Pss_Shmem", "Swap", "SwapPss"] {
+    for key in [
+        "Pss_Anon",
+        "Pss_File",
+        "Pss_Shmem",
+        "Swap",
+        "SwapPss",
+        "Private_Clean",
+        "Private_Dirty",
+        "Shared_Clean",
+        "Shared_Dirty",
+    ] {
         rollup.insert(key, number_of(&memory, key));
     }
 
@@ -302,28 +312,9 @@ fn energy() -> Dict {
 
 /// Pressure, CPU clocks, load and energy (`system()`).
 pub fn system() -> Value {
-    let mut pressure = Dict::new();
-
-    for resource in ["cpu", "memory", "io"] {
-        for line in read(&Path::new(PROC).join("pressure").join(resource)).lines() {
-            let mut words = line.split_whitespace();
-            let Some(kind) = words.next() else { continue };
-            let mut stalls = Dict::new();
-
-            for pair in words {
-                let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-
-                let parsed = if key == "total" {
-                    value.parse::<i64>().map(Value::from).unwrap_or_default()
-                } else {
-                    value.parse::<f64>().map(Value::from).unwrap_or_default()
-                };
-                stalls.insert(key, parsed);
-            }
-
-            pressure.insert(format!("{resource}_{kind}"), stalls);
-        }
-    }
+    let root = Path::new(PROC);
+    let pressure = super::memory::pressure(root, &["cpu", "memory", "io"]);
+    let (memory, swap) = super::memory::system_memory(root);
 
     let load = read(&Path::new(PROC).join("loadavg"));
     let load: Vec<Value> = load
@@ -352,5 +343,7 @@ pub fn system() -> Value {
         "cpu_freq_khz" => clocks,
         "load" => load,
         "energy_domains" => energy(),
+        "memory_kib" => memory,
+        "vmstat" => swap,
     }
 }

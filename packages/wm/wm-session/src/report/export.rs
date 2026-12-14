@@ -143,6 +143,13 @@ pub(super) fn log_name(name: &str) -> bool {
     component(stem)
 }
 
+fn memory_checkpoint(name: &str) -> bool {
+    name.strip_prefix("memory-stats-")
+        .and_then(|name| name.strip_suffix(".json"))
+        .and_then(|digits| digits.parse::<u64>().ok().map(|id| (digits, id)))
+        .is_some_and(|(digits, id)| digits == id.to_string())
+}
+
 /// Explicit profile attachments retain native formats for offline analysis.
 /// Exclude unrelated files even if the recording directory also holds logs.
 pub(super) fn attachment(name: &str, segments: bool) -> bool {
@@ -163,6 +170,9 @@ pub(super) fn attachment(name: &str, segments: bool) -> bool {
             | "gpu-state.jsonl"
             | "profiler.samples.jsonl"
             | "memory.snapshot.json"
+            | "stress.phases.json"
+            | "memory-diagnostics.json"
+            | "memory-diagnostics.md"
             | "surfaces.identity.json"
             | "profiler.json"
             | "perf.data"
@@ -175,7 +185,8 @@ pub(super) fn attachment(name: &str, segments: bool) -> bool {
             | "report.txt"
             | "segment.trace.json"
             | "trace.json"
-    ) {
+    ) || memory_checkpoint(name)
+    {
         return true;
     }
     let Some((source, kind)) = name.trim_start_matches('.').split_once('.') else {
@@ -194,5 +205,38 @@ pub(super) fn attachment(name: &str, segments: bool) -> bool {
                 .is_some_and(|(owner, stamp)| numbered(owner) && stamp.parse::<u64>().is_ok())
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::attachment;
+
+    #[test]
+    fn memory_evidence_names_are_fixed_or_canonical_numeric_checkpoints() {
+        for name in [
+            "stress.phases.json",
+            "memory-diagnostics.json",
+            "memory-diagnostics.md",
+            "memory-stats-0.json",
+            "memory-stats-18446744073709551615.json",
+        ] {
+            assert!(attachment(name, false), "{name}");
+            assert!(!attachment(name, true), "{name}");
+        }
+        for name in [
+            "memory-stats-.json",
+            "memory-stats-01.json",
+            "memory-stats-+1.json",
+            "memory-stats--1.json",
+            "memory-stats-18446744073709551616.json",
+            "../memory-stats-1.json",
+            ".memory-stats-1.json",
+            "memory-stats-1.json.bak",
+            "memory-stats-1/2.json",
+            "stress.phases.json.bak",
+        ] {
+            assert!(!attachment(name, false), "{name}");
+        }
     }
 }

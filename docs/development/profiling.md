@@ -12,7 +12,7 @@ Manual control: `stilra-profile start`, `stilra-profile status`, `stilra-profile
 
 ## Stress a branch
 
-From `nix develop`:
+Inside `nix develop`:
 
 ```sh
 just stress main
@@ -20,7 +20,7 @@ just stress feature/window-work
 just stress HEAD --runs 1 -- --rounds 1
 ```
 
-Bare names fetch `origin` branches; `HEAD`, explicit `refs/...` and known commit IDs use local objects. Default: three release runs in the selected revision's Nix environment and an isolated checkout. Captures, logs, revision metadata and a ZIP go under `.target/stress/`. Failure prints diagnostics, stops repetition and retains evidence. Workload options follow `--`; output paths are automatic. The stress compositor uses lavapipe.
+Bare names fetch `origin` branches; `HEAD`, explicit `refs/...` and known commit IDs use local objects. Default: three isolated release runs in the selected revision's Nix environment. Captures, logs, revision metadata and a ZIP go under `.target/stress/`. Failures retain evidence and stop repetition. Workload options follow `--`; output is automatic. Stress uses lavapipe.
 
 Runtime directories are private; startup errors include exit status and stderr. Older revisions get umask `077`.
 
@@ -28,7 +28,7 @@ Runtime directories are private; startup errors include exit status and stderr. 
 
 Captures: `$XDG_STATE_HOME/stilra/profiles/`, default `~/.local/state/stilra/profiles/`. Saving prints the ZIP path. Review app names, window titles and paths before sharing.
 
-Read `report.md` and its coverage notes; `report.json` is structured, `trace.json` opens in [Perfetto](https://ui.perfetto.dev). Rebuild: `stilra-profile report DIR_OR_ZIP`.
+Read `report.md` and its coverage notes; `report.json` is structured, `trace.json` opens in [Perfetto](https://ui.perfetto.dev). Rebuild: `stilra-profile report DIR_OR_ZIP`. For RAM growth, read [memory diagnostics](memory-profiling.md).
 
 ## Interpretation
 
@@ -44,4 +44,4 @@ Service/event joins require matching identities and reliable clocks. PipeWire de
 
 Field owners: [services](../../packages/wm/stilra-profile/src/services/join.rs), [resources](../../packages/wm/stilra-profile/src/resources/summary.rs), [memory](../../packages/wm/stilra-profile/src/memory/mod.rs), [work](../../packages/wm/stilra-profile/src/work). Interpretation: [rules](../reference/profiler-rules.md), [trace](../reference/trace.md), [benchmark weights](../reference/benchmark-weights.md).
 
-Legacy `wm --trace FILE` writes monotonic timestamp/event/argument lines on exit. Events establish ordering, not keyboard hardware, scanout or panel latency.
+Legacy `wm --trace FILE` writes monotonic timestamp/event/argument lines on exit. Ordering alone cannot establish physical latency.

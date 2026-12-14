@@ -12,6 +12,7 @@ mod animation;
 mod desktop;
 mod evidence;
 mod firefox;
+mod memory;
 mod options;
 mod phase;
 mod scene;
@@ -41,6 +42,7 @@ struct Input {
     at: (i32, i32),
     lags: Vec<f64>,
     sent: Vec<u64>,
+    memory: Option<memory::Context>,
 }
 
 impl Input {
@@ -69,6 +71,7 @@ impl Input {
             at: (size.0 / 2, size.1 / 2),
             lags: Vec::new(),
             sent: Vec::new(),
+            memory: None,
         })
     }
 
@@ -223,6 +226,7 @@ fn mixed(options: &Options) -> Result<Duration> {
     );
     let cli = Some(bin.join("stilra-profile"));
     let mut collector = Collector::start(&session, &[], options.perf, cli)?.without_archive();
+    input.memory = Some(memory::Context::new(pid, &session.path, &collector.folder));
     let capture = Instant::now();
     let mut missing = 0;
     let workspaces = options.workspaces;

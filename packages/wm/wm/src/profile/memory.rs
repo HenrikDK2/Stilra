@@ -1,8 +1,17 @@
+mod gauges;
 mod kernel;
+mod process;
 mod smaps;
+mod snapshot;
+mod stats;
+mod surfaces;
 
 pub(in crate::profile) use kernel::{ProcessMaps, write_process};
+pub(in crate::profile) use process::{BeforeCopy, Window, kib, write_windows};
+pub(in crate::profile) use snapshot::write as write_snapshot;
+pub(super) use stats::start as start_stats;
 
+use gauges::Gauge;
 use stilra_sys_profiling::heap_profile::SamplingAllocator;
 
 /// Off, this is the system allocator plus one relaxed load; profiling turns sampling on.
@@ -11,85 +20,112 @@ static ALLOCATOR: SamplingAllocator = SamplingAllocator;
 
 use crate::State;
 use stilra_trace::profile;
-use wayland_server::Resource;
 
-pub(super) fn sample(state: &State) {
+pub(super) fn sample(state: &State) -> Option<Window> {
     if !profile::enabled() {
-        return;
+        return None;
     }
 
-    profile::sample_ring_memory();
-    let size = (state.w, state.h);
-    profile::memory(
-        "memory:Software canvas",
-        state.frame.resident_bytes(),
-        0,
-        size,
-    );
-
-    state.capture.sample_memory();
-    profile::memory(
-        "memory:Toplevel icons",
-        state.toplevel_icons.retained_bytes(),
-        0,
-        size,
-    );
-
-    if let Some(renderer) = &state.render.gpu {
-        renderer.core.sample_memory(size);
-    }
-
-    output_buffers(state, size);
-
+    let start = stilra_sys::time::monotonic_ns();
+    profile::instant!("memory-sample-begin");
+    visit(state, &mut |gauge| {
+        if gauge.traced {
+            profile::memory(gauge.name, gauge.bytes, gauge.owner.1, gauge.size);
+        }
+    });
     for surface in &state.surfaces {
-        surface_copies(surface);
-        crate::profile::storage::backing(surface, crate::profile::storage::Change::Sample);
-        let dma = surface
-            .dma
-            .current
-            .as_ref()
-            .and_then(|buffer| buffer.data::<crate::handlers::linux_dmabuf::Image>());
-
-        if let Some(image) = dma
-            && let Some(mapping) = image.map.as_ref()
-        {
-            profile::memory(
-                "memory:Surface mapped DMA-BUF",
-                mapping.mapped_bytes(),
-                surface.id,
-                (image.width, image.height),
-            );
-        }
-
-        let shm = surface
-            .held
-            .as_ref()
-            .and_then(|held| held.buffer().data::<crate::handlers::Buffer>());
-
-        if let Some(buffer) = shm {
-            profile::memory(
-                "memory:Surface held SHM buffer",
-                buffer.stride * buffer.h as usize,
-                surface.id,
-                (buffer.w, buffer.h),
-            );
-        }
+        super::storage::backing(surface, super::storage::Change::Sample);
     }
-
     profile::finish_memory_sample();
+    Some(Window::since(start))
 }
 
-/// Whole-output buffers outside the renderer: KMS dumb buffers (DRM mappings), the HDR output
-/// target (heap `Vec`), and the SHM row-diff scratch (`stilra:pixels`).
-fn output_buffers(state: &State, size: (i32, i32)) {
+/// One owner walk serves legacy trace counters and the bounded direct export.
+/// Detail rows overlap the legacy categories and are never added to their totals.
+fn visit(state: &State, emit: &mut impl FnMut(Gauge)) {
+    let process = ("process", 0);
+    let (reserved, allocated, occupied) = profile::ring_bytes();
+    for (name, basis, bytes) in [
+        ("memory:Profiler rings reserved", "capacity_limit", reserved),
+        ("memory:Profiler rings resident", "capacity", allocated),
+        ("memory:Profiler ring entries", "logical_size", occupied),
+    ] {
+        emit(Gauge::new(name, basis, process, bytes, (0, 0)));
+    }
+
+    let size = (state.w, state.h);
+    emit(Gauge::new(
+        "memory:Software canvas",
+        "resident_page_estimate",
+        process,
+        state.frame.resident_bytes(),
+        size,
+    ));
+    emit(
+        Gauge::new(
+            "memory:Software canvas span",
+            "logical_size",
+            process,
+            state.frame.len(),
+            size,
+        )
+        .detail(),
+    );
+    state
+        .capture
+        .visit_memory(|name, basis, owner, bytes, size| {
+            emit(Gauge::new(name, basis, owner, bytes, size));
+        });
+    emit(Gauge::new(
+        "memory:Toplevel icons",
+        "capacity",
+        process,
+        state.toplevel_icons.retained_bytes(),
+        size,
+    ));
+
+    if let Some(renderer) = &state.render.gpu {
+        renderer
+            .core
+            .visit_memory(size, |name, basis, owner, bytes, size, traced| {
+                let mut gauge = Gauge::new(name, basis, owner, bytes, size);
+                gauge.traced = traced;
+                emit(gauge);
+            });
+    }
+    output_buffers(state, size, emit);
+    let (mapped, recent) = state.shm_warm.memory_spans();
+    for (name, bytes) in [
+        ("memory:SHM pool mappings", mapped),
+        ("memory:SHM recently read pool mappings", recent),
+    ] {
+        emit(Gauge::new(name, "mapped_span", process, bytes, (0, 0)).detail());
+    }
+    for surface in &state.surfaces {
+        surfaces::visit(surface, emit);
+    }
+}
+
+/// Whole-output buffers outside the renderer; the painted subset overlaps the mapped size.
+fn output_buffers(state: &State, size: (i32, i32), emit: &mut impl FnMut(Gauge)) {
     use crate::backend::kms::{DUMB_BYTES, DUMB_PAINTED_BYTES, Pixels};
     use std::sync::atomic::Ordering::Relaxed;
 
-    profile::memory("memory:KMS dumb buffers", DUMB_BYTES.load(Relaxed), 0, size);
-    // The part of the line above that was ever written; the rest only stands by.
-    let painted = DUMB_PAINTED_BYTES.load(Relaxed);
-    profile::memory("memory:KMS dumb buffers painted", painted, 0, size);
-
+    let process = ("process", 0);
+    emit(Gauge::new(
+        "memory:KMS dumb buffers",
+        "mapped_span",
+        process,
+        DUMB_BYTES.load(Relaxed),
+        size,
+    ));
+    emit(Gauge::new(
+        "memory:KMS dumb buffers painted",
+        "logical_size",
+        process,
+        DUMB_PAINTED_BYTES.load(Relaxed),
+        size,
+    ));
     let hdr = match state
         .render
         .output_color
@@ -99,52 +135,25 @@ fn output_buffers(state: &State, size: (i32, i32)) {
         Some(Pixels::Memory(words)) => words.len() * 4,
         _ => 0,
     };
-
-    profile::memory("memory:HDR output buffer", hdr, 0, size);
-    let scratch = state.row_scratch_bytes();
-    profile::memory("memory:SHM row-diff scratch", scratch, 0, (0, 0));
-    // Surface pixels a replaced or closed surface left to an upload still reading them.
-    let pinned = stilra_sys::memory::orphaned_pixel_bytes();
-    profile::memory("memory:Pinned pixels awaiting the GPU", pinned, 0, (0, 0));
-}
-
-/// Per-surface CPU images, each a `stilra:pixels` mapping except the readback host buffer.
-fn surface_copies(surface: &crate::state::Surface) {
-    let size = (surface.image_w, surface.image_h);
-    let bytes = surface.pixels.resident_bytes();
-
-    // Sampled dmabufs keep `pixels` sized for software readers (`dmabuf.rs::stale_pixels`).
-    let name = if surface.dma.current.is_some() {
-        "memory:Surface DMA-BUF fallback image"
-    } else {
-        "memory:Surface pixel copy"
-    };
-    profile::memory(name, bytes, surface.id, size);
-
-    if let Some(parked) = &surface.scaling.other {
-        let size = (parked.width, parked.height);
-        let bytes = parked.pixels.resident_bytes();
-        profile::memory(
-            "memory:Surface parked unscaled pixels",
-            bytes,
-            surface.id,
-            size,
-        );
-    }
-
-    if let Some(copy) = surface
-        .scaling
-        .gpu_pixels
-        .as_ref()
-        .and_then(|cell| cell.get())
-    {
-        let bytes = copy.resident_bytes();
-        profile::memory("memory:Surface CPU reader copy", bytes, surface.id, size);
-    }
-
-    let spare = surface.dma.spare_bytes();
-
-    if spare != 0 {
-        profile::memory("memory:DMA-BUF readback spare", spare, surface.id, size);
-    }
+    emit(Gauge::new(
+        "memory:HDR output buffer",
+        "logical_size",
+        process,
+        hdr,
+        size,
+    ));
+    emit(Gauge::new(
+        "memory:SHM row-diff scratch",
+        "resident_page_estimate",
+        process,
+        state.row_scratch_bytes(),
+        (0, 0),
+    ));
+    emit(Gauge::new(
+        "memory:Pinned pixels awaiting the GPU",
+        "mapped_span",
+        process,
+        stilra_sys::memory::orphaned_pixel_bytes(),
+        (0, 0),
+    ));
 }

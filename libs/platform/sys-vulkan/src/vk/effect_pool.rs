@@ -109,6 +109,29 @@ impl EffectImages {
         pool + caches
     }
 
+    /// Device allocations of pooled images, live caches and deferred cache releases.
+    /// Separate from the legacy extent-size total above, which excludes retired caches.
+    pub(super) fn allocations(&self) -> [usize; 3] {
+        [
+            self.images.iter().map(|image| image.allocation_bytes).sum(),
+            self.caches
+                .values()
+                .map(|cache| cache.image.allocation_bytes)
+                .sum(),
+            self.retired
+                .iter()
+                .map(|cache| cache.image.allocation_bytes)
+                .sum(),
+        ]
+    }
+
+    pub(super) fn cache_memory(&self) -> impl Iterator<Item = (u32, (u32, u32), usize)> + '_ {
+        self.caches.iter().map(|(&id, cache)| {
+            let image = &cache.image;
+            (id, (image.width, image.height), image.allocation_bytes)
+        })
+    }
+
     /// Makes cache `id` hold exactly `size` cells from `cells`. Returns true
     /// when its texels are new and must all be written.
     pub fn cache(
@@ -155,5 +178,46 @@ impl EffectImages {
     pub fn retain_caches(&mut self, keep: impl Fn(u32) -> bool) {
         let dropped = self.caches.extract_if(|id, _| !keep(*id));
         self.retired.extend(dropped.map(|(_, cache)| cache));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memory_breakdown_keeps_retired_cache_allocations_without_reaping() {
+        let Ok(device) = crate::vk::Device::open(0) else {
+            eprintln!("skipped: no Vulkan device");
+            return;
+        };
+        let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+        let mut effects = EffectImages::default();
+        let index = effects.acquire(&graphics, Kind::Layer, 13, 17).unwrap();
+        let pooled = effects.images[index].allocation_bytes;
+        effects.cache(&graphics, 9, [0, 0], [12, 16]).unwrap();
+        let retired = effects.caches[&9].image.allocation_bytes;
+        effects.cache(&graphics, 9, [0, 0], [13, 17]).unwrap();
+        let cached = effects.caches[&9].image.allocation_bytes;
+        assert!(pooled > 0 && cached > 0 && retired > 0);
+        for _ in 0..2 {
+            assert_eq!(effects.allocations(), [pooled, cached, retired]);
+            assert_eq!(
+                effects.cache_memory().collect::<Vec<_>>(),
+                [(9, (13, 17), cached)]
+            );
+            assert_eq!(
+                effects.bytes(),
+                effects.images[index].bytes() + effects.caches[&9].image.bytes()
+            );
+        }
+        assert_eq!(
+            (
+                effects.images.len(),
+                effects.caches.len(),
+                effects.retired.len()
+            ),
+            (1, 1, 1)
+        );
     }
 }
