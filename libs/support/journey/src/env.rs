@@ -47,16 +47,16 @@ const KEEP_PREFIX: &[&str] = &["CARGO_", "NEXTEST_"];
 const DIRS: &[&str] = &["home", "config", "data", "state", "cache", "runtime"];
 
 /// The case's private root, after re-executing into it if this process is not yet.
-pub(crate) fn ensure(name: &str) -> PathBuf {
+pub(crate) fn ensure(name: &str, environment: &[(&str, &str)]) -> PathBuf {
     if let Some(root) = std::env::var_os(ROOT) {
         return root.into();
     }
 
-    let error = reexec(name);
+    let error = reexec(name, environment);
     panic!("journey: enter the case environment: {error}");
 }
 
-fn reexec(name: &str) -> io::Error {
+fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
     let root = std::env::temp_dir().join(format!("stilra-journey-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
 
@@ -83,6 +83,8 @@ fn reexec(name: &str) -> io::Error {
             command.env(key, value);
         }
     }
+
+    command.envs(environment.iter().copied());
 
     let at = |dir: &str| root.join(dir);
     command

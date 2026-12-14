@@ -62,6 +62,26 @@ fn image(paint: &mut Paint<'_>, viewport: Area, clip: Area, opacity: f32, square
     }
 }
 
+fn difference(blit: &[u8], rounded: &[u8], width: u32) -> String {
+    let mut count = 0;
+    let mut first = None;
+    for (index, (left, right)) in blit
+        .chunks_exact(4)
+        .zip(rounded.chunks_exact(4))
+        .enumerate()
+    {
+        if left != right {
+            count += 1;
+            first.get_or_insert((index % width as usize, index / width as usize, left, right));
+        }
+    }
+    format!(
+        "{count} pixels differ; sizes {} / {}; first (x, y, blit BGRA, rounded BGRA): {first:?}",
+        blit.len(),
+        rounded.len()
+    )
+}
+
 #[test]
 fn blits_preserve_sampling_alpha_and_scissors_at_fractional_scales() {
     let Ok(device) = Device::open(0) else {
@@ -93,14 +113,14 @@ fn blits_preserve_sampling_alpha_and_scissors_at_fractional_scales() {
                         canvas.completed().unwrap();
                         canvas.dump().unwrap()
                     };
-                    assert_eq!(
-                        render(false),
-                        render(true),
-                        "linear={linear}, alpha={alpha}, opacity={opacity}, viewport=({}, {}, {}, {})",
-                        viewport.x,
-                        viewport.y,
-                        viewport.width,
-                        viewport.height,
+                    let blit = render(false);
+                    let rounded = render(true);
+                    assert!(
+                        blit == rounded,
+                        "linear={linear}, alpha={alpha}, opacity={opacity}, viewport={:?}, clip={:?}: {}",
+                        (viewport.x, viewport.y, viewport.width, viewport.height),
+                        (clip.x, clip.y, clip.width, clip.height),
+                        difference(&blit, &rounded, full.width),
                     );
                 }
             }

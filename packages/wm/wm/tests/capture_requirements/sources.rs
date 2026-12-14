@@ -19,66 +19,76 @@ fn dma_pattern(frame: &Frame, inverted: bool) {
 
 #[test]
 fn sampled_dma_source_waits_for_its_readback_without_downloading_the_output() {
-    stilra_journey::run(&CAPTURE_REQUIREMENTS, options(), |journey| {
-        let _neighbour = Painter::open(journey, "neighbour", 9);
-        let stop = journey.record_profile();
-        let app = journey.flow_piped(
-            &["160", "dma-gpu-sampled", "gpu-source"],
-            &[("WM_COPY_FLOW_NODE", "1")],
-        );
-        journey.until("a tiled dma-buf producer", |j| {
-            j.app(app).log().contains("gpu ready")
-        });
-        // The producer can report unsupported modifiers. That is a failed capability
-        // requirement here: it must never count as a successful pixel/readback test.
-        assert!(!journey.app(app).log().contains("gpu skip"));
-        journey.app(app).send("");
-        journey.until("the first sampled dma-buf", |j| {
-            j.app(app).log().contains("gpu frame")
-        });
-        let id = journey.window("gpu-source").id;
-        journey.advance(Duration::from_nanos(1));
-        assert!(
-            stop()
-                .samples()
-                .iter()
-                .any(|s| s.name == "surface-zero-copy" && s.args[0] == u64::from(id)),
-            "the source must be sampled on Vulkan before capture starts"
-        );
-        assert!(journey.composed_on_gpu());
-
-        let stop = journey.record_profile();
-        let mut portal = Portal::open(journey);
-        let source = portal.window(id);
-        let stream = portal.start(journey, &source, (320, 240));
-        let mut previous = portal.capture(journey, stream);
-        dma_pattern(&previous, false);
-        for generation in 2..=3 {
-            journey.until("the next queued dma-buf", |j| {
-                j.app(app).log().matches("gpu ready").count() >= generation
+    stilra_journey::run_with_env(
+        &CAPTURE_REQUIREMENTS,
+        options(),
+        &[("WM_COPY_FLOW_NODE", "0")],
+        |journey| {
+            let _neighbour = Painter::open(journey, "neighbour", 9);
+            let stop = journey.record_profile();
+            let app = journey.flow_piped(&["160", "dma-gpu-sampled-linear", "gpu-source"], &[]);
+            journey.until("a sampled LINEAR dma-buf producer", |j| {
+                j.app(app).log().contains("gpu ready")
             });
-            portal.arm(stream);
+            // Missing native DMA-BUF export or readback support must fail this case.
+            assert!(!journey.app(app).log().contains("gpu skip"));
             journey.app(app).send("");
-            journey.until("the dma-buf commit's frame callback", |j| {
-                j.app(app).log().matches("gpu frame").count() >= generation
+            journey.until("the first sampled dma-buf", |j| {
+                j.app(app).log().contains("gpu frame")
             });
-            let frame = portal.receive(journey, stream);
-            dma_pattern(&frame, generation == 2);
-            assert_eq!(frame.seq, previous.seq + 1);
-            assert!(frame.pts >= previous.pts);
-            previous = frame;
-        }
-        journey.advance(Duration::from_nanos(1));
-        let snapshot = stop();
-        assert!(
-            snapshot
-                .samples()
-                .iter()
-                .any(|s| s.name == "dmabuf-lease-import" && s.args[0] == u64::from(id)),
-            "the captured source must execute its asynchronous lease import"
-        );
-        no_scene_copy(&snapshot, "sampled dma window");
-    });
+            let id = journey.window("gpu-source").id;
+            journey.advance(Duration::from_nanos(1));
+            assert!(
+                stop()
+                    .samples()
+                    .iter()
+                    .any(|s| s.name == "surface-zero-copy" && s.args[0] == u64::from(id)),
+                "the source must be sampled on Vulkan before capture starts"
+            );
+            assert!(journey.composed_on_gpu());
+
+            let stop = journey.record_profile();
+            let mut portal = Portal::open(journey);
+            let source = portal.window(id);
+            let stream = portal.start(journey, &source, (320, 240));
+            let mut previous = portal.capture(journey, stream);
+            dma_pattern(&previous, false);
+            for generation in 2..=3 {
+                journey.until("the next queued dma-buf", |j| {
+                    j.app(app).log().matches("gpu ready").count() >= generation
+                });
+                portal.arm(stream);
+                journey.app(app).send("");
+                journey.until("the dma-buf commit's frame callback", |j| {
+                    j.app(app).log().matches("gpu frame").count() >= generation
+                });
+                let frame = portal.receive(journey, stream);
+                dma_pattern(&frame, generation == 2);
+                assert_eq!(frame.seq, previous.seq + 1);
+                assert!(frame.pts >= previous.pts);
+                previous = frame;
+            }
+            journey.advance(Duration::from_nanos(1));
+            let snapshot = stop();
+            assert!(
+                snapshot
+                    .samples()
+                    .iter()
+                    .any(|s| s.name == "dmabuf-lease-import" && s.args[0] == u64::from(id)),
+                "the captured source must execute its asynchronous lease import"
+            );
+            assert!(
+                snapshot.samples().iter().any(|sample| {
+                    sample.name == "surface-readback"
+                        && sample.args[0] == u64::from(id)
+                        && sample.args[2] == 0
+                        && sample.args[3] == 1
+                }),
+                "the LINEAR source must complete GPU readback without a CPU mapping"
+            );
+            no_scene_copy(&snapshot, "sampled dma window");
+        },
+    );
 }
 
 fn composite(frame: &Frame, patched: bool) {

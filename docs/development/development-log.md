@@ -2,6 +2,14 @@
 
 Record purpose, area and verification. Follow [documentation maintenance](documentation.md); Git retains history.
 
+## 2026-12-14 — Merge verification
+
+[Launcher fixtures](../../tools/launch/tests) cover rustup selectors and standalone compilers, asserting revalidation and cache publication for both.
+
+Borderless squares avoid rounded-edge coverage arithmetic; native blit comparisons remain exact and report bounded pixel differences. Shaders use the locked compiler.
+
+Capture fixtures use udmabuf LINEAR export and verify unmapped asynchronous GPU readback. Tiled hardware coverage remains available. Cases install explicit environment values before private reexecution. CI requires device access, retains guest stress evidence, and seeds Nix's separately resolved interactive-shell outputs.
+
 ## 2026-12-14 — Shared implementation owners
 
 Configuration commands, thumbnail URI encoding, executable predicates and lexical filename checks reuse existing owners while retaining caller diagnostics and restrictions. Benchmark ICC, panel and wallpaper generators preserve bytes, ordering and failures; idle profiles share environment preparation while callers own cleanup.
@@ -20,10 +28,3 @@ Focused regressions, compiler checks and full developer-tool tests passed. Nativ
 
 File operations verify ownership, preserve recovery and removable-media sync, and bound cancellation. Keyring callbacks retain exchanges; drained buses disarm writes. Clipboard transfers retry interruptions. Asset indexes use bounded reads. Focused regressions passed; hardware validation remains separate.
 
-## 2026-12-14 — Developer launchers
-
-Improved startup and cache correctness; [preparation and verification](launchers.md).
-
-## 2026-12-14 — WM reliability
-
-WM fixes cover listeners, fences, geometry, transfers, portal ordering, input ownership and teardown. HDR and display resources preserve retirement obligations. Renderer retries preserve newer content and atomic updates; failed submissions preserve pacing. Idle transitions retain [inhibitor timing](../usage/session.md#idle-and-power). Regressions cover [capture privacy](../usage/capture.md#screen-sharing); physical scanout remains unverified.

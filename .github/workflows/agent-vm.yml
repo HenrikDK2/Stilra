@@ -90,6 +90,25 @@ jobs:
         run: |
           nix develop --no-write-lock-file -c cargo clippy --locked --profile flow \
             -p files -p files-ops --all-targets -- --no-deps -D warnings
+      - name: Prepare the native DMA-BUF capture device
+        if: ${{ !cancelled() && matrix.suite == 'desktop' }}
+        run: |
+          if [[ ! -c /dev/udmabuf ]] && ! sudo modprobe udmabuf; then
+            echo "Native capture needs /dev/udmabuf; its kernel module could not be loaded." >&2
+            exit 1
+          fi
+          if [[ ! -c /dev/udmabuf ]]; then
+            echo "The udmabuf module did not create /dev/udmabuf." >&2
+            exit 1
+          fi
+          sudo chown "$(id -u):$(id -g)" /dev/udmabuf
+          sudo chmod 0600 /dev/udmabuf
+          python3 - <<'PY'
+          import os
+          descriptor = os.open("/dev/udmabuf", os.O_RDWR | os.O_CLOEXEC)
+          os.close(descriptor)
+          print("Native capture can open /dev/udmabuf for reading and writing")
+          PY
       - name: Verify live and retired Vulkan memory accounting
         if: matrix.suite == 'desktop'
         run: |
@@ -240,6 +259,9 @@ jobs:
             # Re-evaluate derivations from the archived sources in the guest.
             # Raw .drv closures can reference build sources never realized on this host.
             readlink -f "$RUNNER_TEMP/stress-shell-$selected" >> "$seed/store-paths"
+            # nix develop resolves the default interactive shell outputs separately.
+            nix build --inputs-from "$source" --no-write-lock-file --no-link \
+              --print-out-paths nixpkgs#bashInteractive >> "$seed/store-paths"
             git worktree remove --force "$source"
           done
           cp -a "$CARGO_HOME/registry" "$seed/cargo/"
@@ -258,7 +280,8 @@ jobs:
               inherit pkgs;
               seed = builtins.storePath (builtins.getEnv "STILRA_STRESS_SEED");
             }).driver')
-          XDG_RUNTIME_DIR=$(mktemp -d)
+          XDG_RUNTIME_DIR="$RUNNER_TEMP/stress-vm"
+          install -d -m 0700 "$XDG_RUNTIME_DIR"
           export XDG_RUNTIME_DIR
           "$driver/bin/nixos-test-driver" -o "$XDG_RUNTIME_DIR" 2>&1 | tee "$RUNNER_TEMP/stress.log"
       - name: Run full NixOS session with KVM
@@ -295,6 +318,7 @@ jobs:
             ${{ runner.temp }}/wm-native/**/golden/*.bgra
             ${{ runner.temp }}/wm-native/**/pixels/*.bgra
             ${{ runner.temp }}/stress.log
+            ${{ runner.temp }}/stress-vm/shared-xchg/stress/
             ${{ runner.temp }}/session.log
       - name: Preserve Files Network screenshots
         if: ${{ always() && matrix.suite == 'desktop' }}
