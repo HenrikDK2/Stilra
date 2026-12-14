@@ -1,5 +1,6 @@
 """Real Cargo regressions for mutable selection and unsupported local dependencies."""
 
+import json
 import subprocess
 
 
@@ -114,7 +115,33 @@ def check_toolchain(root, base, call, environment):
     call()
 
 
+def check_corrupt_stamps(root, call):
+    state = next((root / ".target/.stilra-launchers").glob("*/dev.json"))
+    original = state.read_text()
+    invalid = ["{", "[]"]
+    for key, value in (
+        ("target", []),
+        ("build_directory", None),
+        ("binary", []),
+        ("files", {}),
+        ("eligible", "invalid"),
+        ("build_directory", "relative"),
+    ):
+        changed = json.loads(original)
+        changed[key] = value
+        invalid.append(json.dumps(changed))
+    changed = json.loads(original)
+    changed["files"][next(iter(changed["files"]))] = []
+    invalid.append(json.dumps(changed))
+    for contents in invalid:
+        state.write_text(contents)
+        _, commands, _ = call()
+        assert "metadata" in commands and "build" in commands
+        assert not call()[1]
+
+
 def check(root, base, call, stamp, environment, real_cargo):
     check_patch(root, base, call, stamp, environment, real_cargo)
     check_routes(root, base, call, stamp)
     check_toolchain(root, base, call, environment)
+    check_corrupt_stamps(root, call)

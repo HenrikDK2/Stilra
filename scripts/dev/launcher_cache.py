@@ -312,7 +312,7 @@ def main():
         hint, ".stilra-launchers", inputs.digest(root), tool + ".json"
     )
     saved = inputs.read_json(location)
-    if inputs.current(saved, root, environment):
+    if inputs.valid_header(saved, root, environment):
         with ExitStack() as stack:
             lock(stack, [saved["target"], saved["build_directory"]])
             if inputs.current(saved, root, environment):

@@ -6,7 +6,7 @@ Use the [development environment](README.md) for developer tools, caches and pri
 
 `stilra-dev`, `stilra-bench` and `stilra-launch` execute Cargo's selected artifact, including custom targets. Nonempty `STILRA_*_BIN` overrides bypass preparation. Arguments and caller directory are preserved.
 
-Successful validation records worktree, inputs, compiler and executable identity. Only the supported pinned graph and configuration skip Cargo; other configurations use Cargo validation. Untrusted artifacts trigger cleaning of affected development tool packages. Successful no-op validation updates the marker.
+Successful validation records worktree, inputs, compiler and executable identity. Warm execution scans the full inventory once under lock. Only the supported pinned graph and configuration skip Cargo; other configurations use Cargo validation. Untrusted artifacts trigger cleaning of affected development tool packages. Successful no-op validation updates the marker.
 
 ## Nix preparation
 

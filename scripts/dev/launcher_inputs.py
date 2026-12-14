@@ -51,14 +51,37 @@ def read_json(path):
         return {}
 
 
-def current(saved, root, environment):
+def valid_header(saved, root, environment):
     if saved.get("version") != VERSION or saved.get("root") != root:
         return False
     if (
         saved.get("environment") != digest(environment)
-        or not saved.get("eligible")
+        or saved.get("eligible") is not True
         or saved.get("routes") != routes(root, environment)
     ):
+        return False
+    paths = (saved.get("target"), saved.get("build_directory"))
+    binary = saved.get("binary")
+    return (
+        all(
+            isinstance(path, str) and os.path.isabs(path) and "\0" not in path
+            for path in paths
+        )
+        and isinstance(saved.get("files"), dict)
+        and bool(saved["files"])
+        and isinstance(saved.get("directories"), dict)
+        and bool(saved["directories"])
+        and isinstance(saved.get("absent"), list)
+        and isinstance(binary, list)
+        and len(binary) == 2
+        and isinstance(binary[0], str)
+        and os.path.isabs(binary[0])
+        and "\0" not in binary[0]
+    )
+
+
+def current(saved, root, environment):
+    if not valid_header(saved, root, environment):
         return False
     try:
         return (
@@ -70,7 +93,7 @@ def current(saved, root, environment):
             and not any(os.path.lexists(path) for path in saved["absent"])
             and identity(saved["binary"][0]) == saved["binary"][1]
         )
-    except (KeyError, OSError, TypeError, AttributeError):
+    except (KeyError, OSError, TypeError, AttributeError, IndexError, ValueError):
         return False
 
 
