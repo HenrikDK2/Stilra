@@ -147,9 +147,9 @@ fn exported_surface_loss_invalidates_all_imports_exactly_once() {
             pair.pump();
         }
         pair.pump();
-        assert_eq!(pair.parent(&child), None);
-        assert_eq!(pair.destroyed(1, &used), 1);
-        assert_eq!(pair.destroyed(1, &unused), 1);
+        assert_eq!(pair.parent(&child), None, "disconnect={disconnect}");
+        assert_eq!(pair.destroyed(1, &used), 1, "disconnect={disconnect}");
+        assert_eq!(pair.destroyed(1, &unused), 1, "disconnect={disconnect}");
     }
 }
 

@@ -294,7 +294,8 @@ in pkgs.testers.nixosTest {
             assert mouse, mice
             machine.send_monitor_command(f"mouse_set {mouse[1]}")
             machine.send_monitor_command("mouse_move -4096 -4096")
-            machine.send_monitor_command("mouse_move 240 180")
+            # Click the file pane so sidebar actions cannot open a dialog.
+            machine.send_monitor_command("mouse_move 640 360")
             machine.send_monitor_command("mouse_button 1")
             machine.send_monitor_command("mouse_button 0")
             event(r"wl_pointer[@#]\d+\.button", "_SYSTEMD_USER_UNIT=files-test.service")
