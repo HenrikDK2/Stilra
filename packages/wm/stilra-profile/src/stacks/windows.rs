@@ -1,7 +1,8 @@
 //! Evidence sidecars and the inferred frame / input windows `capture_stacks` adds (stacks.py).
 
-use super::{CLOCK_DOMAIN, SCHEMA_VERSION};
+use crate::analysis::{frame_time, missed_time};
 use crate::events::Analyzer;
+use crate::evidence::validate_envelope;
 use crate::json::{self, Dict, Value};
 use crate::num;
 use crate::obj;
@@ -11,41 +12,20 @@ use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::Path;
 
-// TODO dedupe: evidence::read_sidecar (contract.read_sidecar).
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod sidecars_tests;
+
 fn read_sidecar(path: &Path, capture_id: &Value, boot_id: &Value) -> Result<Value, String> {
     let shown = path.display();
     let bytes =
         std::fs::read(path).map_err(|error| crate::perf::os_error(&error, path.as_os_str()))?;
     let document = json::parse(&bytes).map_err(|error| error.to_string())?;
 
-    if document.as_dict().is_none() {
-        return Err(format!("{shown}: expected an evidence object"));
-    }
-
-    if !matches!(document["schema_version"], Value::Int(SCHEMA_VERSION)) {
-        return Err(format!("{shown}: unsupported schema_version"));
-    }
-
-    let clock = Value::from(CLOCK_DOMAIN);
-
-    for (key, expected) in [
-        ("clock_domain", &clock),
-        ("capture_id", capture_id),
-        ("boot_id", boot_id),
-    ] {
-        if !expected.truthy() || document[key] != *expected {
-            return Err(format!("{shown}: incompatible {key}"));
-        }
-    }
-
-    let source = document["source"].as_str().is_some();
-
-    if !source
-        || document["coverage"].as_dict().is_none()
-        || !matches!(document["records"], Value::List(_))
-    {
-        return Err(format!("{shown}: invalid evidence envelope"));
-    }
+    validate_envelope(&document, capture_id, boot_id, Value::eq)
+        .map_err(|reason| format!("{shown}: {reason}"))?;
 
     Ok(document)
 }
@@ -99,34 +79,6 @@ pub fn owner(capture: &Value, status: &Value) -> Dict {
 
 fn or<'a>(left: &'a Value, right: &'a Value) -> &'a Value {
     if left.truthy() { left } else { right }
-}
-
-// TODO dedupe: analysis::frame_time.
-fn frame_time(frame: &Value) -> Value {
-    or(
-        or(&frame["duration_ns"], &frame["stages_ns"]["compose"]),
-        &Value::Int(0),
-    )
-    .clone()
-}
-
-// TODO dedupe: analysis::missed_time (with analysis.MISS_STAGES).
-fn missed_time(frame: &Value) -> Value {
-    let stage = match frame["miss_reason"].s() {
-        "compose_over_budget" => Some("compose"),
-        "repaint_timer_late" => Some("timer_late"),
-        "fence" => Some("fence"),
-        "scanout" => Some("flip"),
-        _ => None,
-    };
-
-    let staged = stage.map_or(&json::NULL, |stage| &frame["stages_ns"][stage]);
-
-    if staged.truthy() {
-        staged.clone()
-    } else {
-        frame_time(frame)
-    }
 }
 
 fn window(
@@ -215,7 +167,7 @@ struct Link {
     output: Value,
 }
 
-// TODO dedupe: attribution::stamp.
+// Preserve integer microseconds exactly; attribution uses trace's float conversion.
 fn stamp(event: &Value) -> i64 {
     match &event["ts"] {
         Value::Int(number) => number * 1000,
@@ -223,7 +175,7 @@ fn stamp(event: &Value) -> i64 {
     }
 }
 
-// TODO dedupe: attribution::input_links (only the members stacks.py reads; coverage None).
+// Stack windows retain their timestamp and identity rules and composited-time fallback.
 fn input_links(events: &Analyzer, frames: &[Value]) -> Vec<Link> {
     const RESPONSE_NS: i64 = 250_000_000;
     let mut rows: BTreeMap<i64, Link> = BTreeMap::new();
@@ -323,7 +275,7 @@ fn input_links(events: &Analyzer, frames: &[Value]) -> Vec<Link> {
     rows.into_values().collect()
 }
 
-// TODO dedupe: attribution::presented_commits.
+// Stack windows use ordered JSON identities; attribution normalizes typed keys.
 fn presented_commits(frames: &[Value]) -> Ordered<(Value, &Value)> {
     let mut presented: Ordered<(Value, &Value)> = Ordered::new();
 

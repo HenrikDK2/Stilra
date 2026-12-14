@@ -46,7 +46,7 @@ mod startup_panel;
 mod suite;
 mod tables;
 pub(super) mod trace;
-mod wallpaper;
+pub(crate) mod wallpaper;
 mod wallpaper_frames;
 mod xrun;
 mod xwayland;

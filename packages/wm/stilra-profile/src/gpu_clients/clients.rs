@@ -18,6 +18,20 @@ fn int(value: &Value) -> i128 {
     value.as_i128().unwrap_or(0)
 }
 
+/// Decode the four little-endian format bytes, replacing non-ASCII bytes.
+pub(crate) fn fourcc(code: u32) -> String {
+    code.to_le_bytes()
+        .iter()
+        .map(|&byte| {
+            if byte < 0x80 {
+                char::from(byte)
+            } else {
+                '\u{FFFD}'
+            }
+        })
+        .collect()
+}
+
 /// gpu_clients.buffer_info: the decoded `surface-buffer` event.
 pub fn buffer_info(args: &Value) -> Dict {
     let packed = int(&args["arg1"]);
@@ -31,17 +45,7 @@ pub fn buffer_info(args: &Value) -> Dict {
     };
 
     let code = (packed >> 32) as u32;
-    let format: String = code
-        .to_le_bytes()
-        .iter()
-        .map(|&byte| {
-            if byte < 0x80 {
-                char::from(byte)
-            } else {
-                '\u{FFFD}'
-            }
-        })
-        .collect();
+    let format = fourcc(code);
     let mut out = Dict::new();
     out.insert("type", kind);
     out.insert("format", format);

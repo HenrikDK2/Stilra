@@ -2,14 +2,12 @@ use std::{
     env,
     ffi::OsStr,
     fs, io,
-    os::unix::{
-        ffi::OsStrExt,
-        fs::{FileExt, PermissionsExt},
-    },
+    os::unix::{ffi::OsStrExt, fs::FileExt},
     path::{Component, Path, PathBuf},
     process::Command,
 };
 
+use stilra_desktop::is_executable;
 use stilra_os::archive::Format;
 use stilra_sys::{fs::open_regular, process_output::ProcessOutput};
 
@@ -41,11 +39,6 @@ pub(crate) fn checked(path: &Path) -> Option<(Format, crate::fileops::Stamp, fs:
 }
 
 pub fn executable(program: &OsStr) -> Option<PathBuf> {
-    let is_executable = |path: &Path| {
-        fs::metadata(path)
-            .is_ok_and(|data| data.is_file() && data.permissions().mode() & 0o111 != 0)
-    };
-
     let path = Path::new(program);
 
     if program.as_bytes().contains(&b'/') {

@@ -1,29 +1,16 @@
-//! Synthetic RGB display profiles for color benchmarks (port of icc_fixture.py).
+//! Fixed Display P3 profile shared by the color benchmarks (port of icc_fixture.py).
 
 /// Display P3 colorants adapted to D50 (ICC PCS), one XYZ per primary.
-pub const P3: [[f64; 3]; 3] = [
+const P3: [[f64; 3]; 3] = [
     [0.5151, 0.2412, -0.0011],
     [0.2920, 0.6922, 0.0419],
     [0.1571, 0.0666, 0.7841],
 ];
 
-/// Python's `round`: half to even.
-fn round_even(value: f64) -> i64 {
-    let floor = value.floor();
-    let diff = value - floor;
-
-    if diff > 0.5 || (diff == 0.5 && floor % 2.0 != 0.0) {
-        floor as i64 + 1
-    } else {
-        floor as i64
-    }
-}
-
 fn fixed(values: &[f64]) -> Vec<u8> {
-    values
-        .iter()
-        .flat_map(|value| (round_even(value * 65536.0) as i32).to_be_bytes())
-        .collect()
+    let encode = |v: &f64| ((v * 65536.0).round_ties_even() as i32).to_be_bytes();
+
+    values.iter().flat_map(encode).collect()
 }
 
 /// A minimal RGB display profile with XYZ PCS holding `tags` (signature, bytes).
@@ -55,28 +42,30 @@ fn profile(tags: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-/// An `A2B0` mft2 table with a 2x2x2 CLUT holding the additive colorant sums.
-pub fn lut_profile(colorants: &[[f64; 3]; 3], interaction: f64) -> Vec<u8> {
-    let ramp: Vec<u8> = (0..3).flat_map(|_| [0u8, 0, 0xff, 0xff]).collect();
+/// A 2x2x2 `A2B0` LUT with the benchmark's fixed 0.15 red/green interaction.
+pub fn display_p3_profile() -> Vec<u8> {
+    let ramp: Vec<u8> = [0u16, 65535]
+        .repeat(3)
+        .iter()
+        .flat_map(|v| v.to_be_bytes())
+        .collect();
     let mut nodes = Vec::new();
 
-    for red in [0.0, 1.0] {
-        for green in [0.0, 1.0] {
-            for blue in [0.0, 1.0] {
-                let on = [red, green, blue];
-                let mut xyz: Vec<f64> = (0..3)
-                    .map(|axis| (0..3).map(|c| colorants[c][axis] * on[c]).sum())
-                    .collect();
+    for index in 0..8usize {
+        let on = [index >> 2 & 1, index >> 1 & 1, index & 1];
+        let mut xyz = [0.0; 3];
 
-                if red == 1.0 && green == 1.0 && blue == 0.0 {
-                    xyz[0] += interaction;
-                }
+        for (axis, value) in xyz.iter_mut().enumerate() {
+            *value = (0..3).map(|c| P3[c][axis] * on[c] as f64).sum();
+        }
 
-                for value in xyz {
-                    let node = round_even(value * 32768.0).max(0) as u16;
-                    nodes.extend(node.to_be_bytes());
-                }
-            }
+        if on[0] == 1 && on[1] == 1 && on[2] == 0 {
+            xyz[0] += 0.15;
+        }
+
+        for value in xyz {
+            let node = (value * 32768.0).round_ties_even().max(0.0) as u16;
+            nodes.extend(node.to_be_bytes());
         }
     }
 
@@ -86,7 +75,7 @@ pub fn lut_profile(colorants: &[[f64; 3]; 3], interaction: f64) -> Vec<u8> {
     table.extend(identity);
     table.extend([0, 2, 0, 2]);
     table.extend(&ramp);
-    table.extend(&nodes);
+    table.extend(nodes);
     table.extend(&ramp);
 
     profile(&[(b"A2B0", table)])
@@ -98,10 +87,11 @@ mod tests {
 
     #[test]
     fn profile_has_the_icc_frame() {
-        let bytes = lut_profile(&P3, 0.15);
+        let bytes = display_p3_profile();
 
+        assert_eq!(bytes.len(), 268);
         assert_eq!(
-            u32::from_be_bytes(bytes[0..4].try_into().unwrap()) as usize,
+            u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize,
             bytes.len()
         );
         assert_eq!(&bytes[36..40], b"acsp");
@@ -111,20 +101,11 @@ mod tests {
     /// Digest of the profile icc_fixture.py builds for the same arguments.
     #[test]
     fn profile_matches_python_bytes() {
-        let digest = crate::stage::report::sha256(&lut_profile(&P3, 0.15));
+        let digest = crate::stage::report::sha256(&display_p3_profile());
 
         assert_eq!(
             digest,
             "439a66953edec56f7491ee78492ce116008c78980595f5b80f98377ea0781050"
         );
-    }
-
-    #[test]
-    fn rounding_is_half_even() {
-        assert_eq!(
-            (round_even(0.5), round_even(1.5), round_even(2.5)),
-            (0, 2, 2)
-        );
-        assert_eq!(round_even(-0.5), 0);
     }
 }

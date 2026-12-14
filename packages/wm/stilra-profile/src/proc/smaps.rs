@@ -1,5 +1,4 @@
 //! Per-source totals of `/proc/PID/smaps` (memory.py `mapping`, `smaps_fields`, `mappings`).
-// TODO dedupe: memory::mappings (memory.rs is ported by another group)
 
 use crate::json::{Dict, Value};
 use std::collections::{BTreeMap, BTreeSet};

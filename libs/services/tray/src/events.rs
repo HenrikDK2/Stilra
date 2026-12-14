@@ -44,7 +44,7 @@ impl Tray {
 
         if self.snapshot.is_some()
             && self.snapshot == message.reply_serial
-            && reply_from(message, self.watcher_owner.owner(NAME))
+            && message.is_reply_from(self.watcher_owner.owner(NAME))
         {
             self.snapshot = None;
             return if message.kind == Kind::Return {
@@ -69,7 +69,7 @@ impl Tray {
         for entry in &mut self.registrations {
             if entry.pending.is_some()
                 && entry.pending == message.reply_serial
-                && reply_from(message, Some(&entry.owner))
+                && message.is_reply_from(Some(&entry.owner))
             {
                 entry.pending = None;
 
@@ -188,12 +188,6 @@ impl Tray {
             self.menu = None;
         }
     }
-}
-
-fn reply_from(message: &Message, owner: Option<&str>) -> bool {
-    matches!(message.kind, Kind::Return | Kind::Error)
-        && (message.sender.as_deref() == owner && owner.is_some()
-            || message.kind == Kind::Error && message.sender.as_deref() == Some(BUS))
 }
 
 fn item_changed(message: &Message) -> bool {

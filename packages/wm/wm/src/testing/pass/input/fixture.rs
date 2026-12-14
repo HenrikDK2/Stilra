@@ -1,6 +1,6 @@
 use super::*;
 use std::os::fd::AsFd;
-use wayland_client::{Connection, Dispatch, EventQueue, Proxy, backend::WaylandError};
+use wayland_client::{Connection, Dispatch, EventQueue, Proxy};
 
 pub(super) struct Peer {
     connection: Connection,
@@ -45,14 +45,8 @@ impl Peer {
 
     fn dispatch(&mut self) {
         self.connection.flush().unwrap();
-        if let Some(guard) = self.queue.prepare_read() {
-            match guard.read() {
-                Ok(_) => {}
-                Err(WaylandError::Io(error)) if error.kind() == std::io::ErrorKind::WouldBlock => {}
-                Err(error) => panic!("input dispatch failed: {error}"),
-            }
-        }
-        self.queue.dispatch_pending(&mut self.probe).unwrap();
+        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
+            .unwrap_or_else(|error| panic!("input dispatch failed: {error}"));
         self.connection.flush().unwrap();
     }
 }

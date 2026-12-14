@@ -5,10 +5,10 @@ use super::blur::LayerImage;
 use super::ffi::*;
 use super::staging::Staging;
 use super::texture::{
-    VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
-    VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED, color_range,
-    record_image_barrier,
+    VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
+    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
 };
+use super::upload_region::region_copy;
 
 use super::{Area, Canvas, Uploads};
 use std::io::{Error, Result};
@@ -93,22 +93,16 @@ impl Canvas {
                 u64::from((patch.area.x - area.x) as u32),
                 u64::from((patch.area.y - area.y) as u32),
             );
-            let copy = BufferImageCopy {
-                buffer_offset: (y * u64::from(area.width) + x) * BYTES_PER_PIXEL,
-                buffer_row_length: area.width,
-                image_subresource: ImageSubresourceLayers {
-                    aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
-                    layer_count: 1,
-                    ..Default::default()
-                },
-                image_offset: Offset3D::default(),
-                image_extent: Extent3D {
+            let copy = region_copy(
+                (y * u64::from(area.width) + x) * BYTES_PER_PIXEL,
+                area.width,
+                Area {
+                    x: 0,
+                    y: 0,
                     width: patch.area.width,
                     height: patch.area.height,
-                    depth: 1,
                 },
-                buffer_image_height: 0,
-            };
+            );
 
             // SAFETY: recording outside any pass; the layer stays in GENERAL and
             // its finished pass wrote it. `patch_capture` checked that the rows

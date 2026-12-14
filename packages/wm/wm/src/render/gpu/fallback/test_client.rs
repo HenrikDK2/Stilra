@@ -1,11 +1,7 @@
 //! A real toplevel configure recipient; pixel residency is supplied without a GPU.
 use super::State;
 use crate::state::PixelStorage;
-use std::io::ErrorKind;
-use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, backend::WaylandError, delegate_noop,
-    protocol::*,
-};
+use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, delegate_noop, protocol::*};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_server::Display;
 use wm_core::layout::Rect;
@@ -181,14 +177,8 @@ impl Wire {
         self.connection.flush().unwrap();
         self.display.dispatch_clients(&mut self.state).unwrap();
         self.display.flush_clients().unwrap();
-        if let Some(read) = self.queue.prepare_read() {
-            match read.read() {
-                Ok(_) => {}
-                Err(WaylandError::Io(error)) if error.kind() == ErrorKind::WouldBlock => {}
-                Err(error) => panic!("read replacement configure: {error}"),
-            }
-        }
-        self.queue.dispatch_pending(&mut self.client).unwrap();
+        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.client)
+            .unwrap_or_else(|error| panic!("read replacement configure: {error}"));
     }
 
     pub(super) fn configures(&mut self) -> Vec<Configure> {

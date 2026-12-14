@@ -1,6 +1,9 @@
 use crate::{Connection, Kind, Message, Value, server::PROPS};
 use std::io;
 
+#[cfg(test)]
+mod tests;
+
 /// An interface at a fixed path or at a path supplied by discovery.
 ///
 /// ```text
@@ -87,15 +90,23 @@ impl<'a> Proxy<'a> {
         sender: Option<&str>,
         arg0: Option<&str>,
     ) -> io::Result<Message> {
-        let mut rule = String::from("type='signal'");
-
-        for (key, value) in [
+        let fields = [
             ("interface", Some(self.interface)),
             ("member", member),
             ("path", Some(self.path).filter(|path| !path.is_empty())),
             ("sender", sender),
             ("arg0", arg0),
-        ] {
+        ];
+        let prefix = "type='signal'";
+        let capacity = prefix.len()
+            + fields
+                .iter()
+                .filter_map(|(key, value)| value.map(|value| key.len() + value.len() + 4))
+                .sum::<usize>();
+        let mut rule = String::with_capacity(capacity);
+        rule.push_str(prefix);
+
+        for (key, value) in fields {
             if let Some(value) = value {
                 if value.contains('\'') {
                     return Err(io::Error::new(
@@ -104,7 +115,11 @@ impl<'a> Proxy<'a> {
                     ));
                 }
 
-                rule.push_str(&format!(",{key}='{value}'"));
+                rule.push(',');
+                rule.push_str(key);
+                rule.push_str("='");
+                rule.push_str(value);
+                rule.push('\'');
             }
         }
         Ok(Message::bus("AddMatch", vec![Value::String(rule)]))

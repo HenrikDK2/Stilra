@@ -4,9 +4,7 @@ use std::{
     fs::File,
     os::unix::{fs::FileExt, net::UnixStream},
 };
-use wayland_client::{
-    Connection, EventQueue, QueueHandle, backend::WaylandError, protocol::wl_registry,
-};
+use wayland_client::{Connection, EventQueue, QueueHandle, protocol::wl_registry};
 use wayland_protocols::wp::linux_dmabuf::zv1::{
     client::{
         zwp_linux_dmabuf_feedback_v1 as client_feedback, zwp_linux_dmabuf_v1 as client_manager,
@@ -187,14 +185,8 @@ impl Wire {
         self.connection.flush().unwrap();
         self.display.dispatch_clients(&mut self.server).unwrap();
         self.display.flush_clients().unwrap();
-        if let Some(read) = self.queue.prepare_read() {
-            match read.read() {
-                Ok(_) => {}
-                Err(WaylandError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock => {}
-                Err(error) => panic!("read feedback: {error}"),
-            }
-        }
-        self.queue.dispatch_pending(&mut self.probe).unwrap();
+        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
+            .unwrap_or_else(|error| panic!("read feedback: {error}"));
     }
 
     pub(super) fn last(&self, id: usize) -> &[(u32, u64)] {

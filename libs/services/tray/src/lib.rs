@@ -99,11 +99,7 @@ impl Tray {
             bus.add_match(&format!("type='signal',interface='{interface}'"))?;
         }
 
-        bus.add_match(&format!(
-            "type='signal',interface='org.freedesktop.DBus.Properties',\
-             member='PropertiesChanged',arg0='{}'",
-            item::INTERFACE
-        ))?;
+        Proxy::new("", item::INTERFACE).watch_properties(&mut bus)?;
 
         Menu::subscribe(&mut bus)?;
 

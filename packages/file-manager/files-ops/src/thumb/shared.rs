@@ -42,23 +42,8 @@ fn lookup_in(
 
 /// `file://` URI with RFC 3986 percent-encoding of everything but unreserved bytes and `/`.
 pub(super) fn uri(path: &Path) -> Option<String> {
-    use std::os::unix::ffi::OsStrExt;
-
-    if !path.is_absolute() {
-        return None;
-    }
-
-    let mut uri = String::from("file://");
-
-    for &byte in path.as_os_str().as_bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/') {
-            uri.push(byte as char);
-        } else {
-            uri.push_str(&format!("%{byte:02X}"));
-        }
-    }
-
-    Some(uri)
+    path.is_absolute()
+        .then(|| stilra_os::file_uri::encode(path))
 }
 
 fn matches(png: &[u8], uri: &str, mtime: i64) -> bool {
@@ -134,11 +119,26 @@ mod tests {
 
     #[test]
     fn encodes_uri_like_gio() {
-        assert_eq!(
-            uri(Path::new("/a b/é.mkv")).unwrap(),
-            "file:///a%20b/%C3%A9.mkv"
-        );
-        assert_eq!(uri(Path::new("rel")), None);
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+        let cases: &[(&[u8], Option<&str>)] = &[
+            (b"/", Some("file:///")),
+            (b"/azAZ09-._~/literal", Some("file:///azAZ09-._~/literal")),
+            ("/a b/é.mkv".as_bytes(), Some("file:///a%20b/%C3%A9.mkv")),
+            (b"/a%#?\\\xff\0", Some("file:///a%25%23%3F%5C%FF%00")),
+            (b"//a//b", Some("file:////a//b")),
+            (b"", None),
+            (b"rel", None),
+            (b"../rel", None),
+        ];
+
+        for &(path, expected) in cases {
+            assert_eq!(
+                uri(Path::new(OsStr::from_bytes(path))).as_deref(),
+                expected,
+                "{path:?}"
+            );
+        }
     }
 
     #[test]

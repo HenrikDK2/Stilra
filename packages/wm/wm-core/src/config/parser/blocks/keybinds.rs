@@ -64,8 +64,7 @@ fn spawn_action(
     keys: &mut crate::config::Keys,
 ) -> Result<Option<Action>, Diagnostic> {
     match command_words(command) {
-        Ok(words) if !words.is_empty() => Ok(Some(Action::Spawn(keys.spawn_index(command)))),
-        Ok(_) => Err(value.error(SPAWN_COMMAND, COMMAND_EXPECTED)),
+        Ok(_) => Ok(Some(Action::Spawn(keys.spawn_index(command)))),
         Err(message) => Err(value.error(message, COMMAND_EXPECTED)),
     }
 }

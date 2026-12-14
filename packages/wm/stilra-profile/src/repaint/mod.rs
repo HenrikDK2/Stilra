@@ -3,6 +3,7 @@
 mod cadence;
 
 use crate::analysis::{Key, key};
+use crate::gpu_clients::fourcc;
 use crate::json::Value;
 use crate::num::{self, cmp};
 use crate::trace::stamp;
@@ -192,24 +193,8 @@ pub fn evidence(events: &[crate::events::Event], frames: &mut [Value]) {
     }
 }
 
-/// `arg1` four-character code (`int.to_bytes(4, "little").decode("ascii", "replace")`).
-fn fourcc(code: &Value) -> String {
-    let code = code.as_i128().unwrap_or(0);
-    (0..4)
-        .map(|byte| ((code >> (8 * byte)) & 0xff) as u8)
-        .map(|byte| {
-            if byte < 0x80 {
-                byte as char
-            } else {
-                '\u{fffd}'
-            }
-        })
-        .collect()
-}
-
 /// Longest CPU resample / readback per kind, with the buffer it worked on.
 pub fn surface_paths(events: &[crate::events::Event]) -> Value {
-    // TODO dedupe: gpu_clients::buffer_info (only `format` and `modifier` are read here).
     let mut buffers: HashMap<Key, (Value, Value)> = HashMap::new();
     let mut readbacks: HashSet<Key> = HashSet::new();
     let mut longest: Vec<(&str, Value)> = Vec::new();
@@ -227,7 +212,7 @@ pub fn surface_paths(events: &[crate::events::Event]) -> Value {
                 buffers.insert(
                     key(surface),
                     (
-                        Value::Str(fourcc(&Value::from(packed >> 32))),
+                        Value::Str(fourcc((packed >> 32) as u32)),
                         args["arg2"].clone(),
                     ),
                 );
@@ -239,7 +224,10 @@ pub fn surface_paths(events: &[crate::events::Event]) -> Value {
                     readbacks.insert(key(surface));
 
                     if args["arg1"].truthy() {
-                        buffer = (Value::Str(fourcc(&args["arg1"])), args["arg2"].clone());
+                        buffer = (
+                            Value::Str(fourcc(args["arg1"].as_i128().unwrap_or(0) as u32)),
+                            args["arg2"].clone(),
+                        );
                     }
 
                     let reason = if args["arg3"] == Value::Int(1) {
@@ -281,51 +269,4 @@ pub fn surface_paths(events: &[crate::events::Event]) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::list;
-
-    fn missed(kms_end: i64, gpu_done: i64) -> Value {
-        obj! {
-            "primary_cause" => "unobserved",
-            "missed_vblank" => true,
-            "repaint_deadline_ns" => 1000,
-            "repaint_wake_ns" => 2000,
-            "frame_ns" => 2000,
-            "target_vblank_ns" => 5000,
-            "presented_ns" => 9000,
-            "gpu_done_ns" => gpu_done,
-            "kms_atomic" => list![
-                obj! { "test_only" => true, "result" => "ok", "end_ns" => 99999 },
-                obj! { "test_only" => false, "result" => "ok", "end_ns" => kms_end },
-            ],
-        }
-    }
-
-    #[test]
-    fn unobserved_misses_split_into_kms_and_presentation_slips() {
-        let mut frames = vec![missed(6000, 4000), missed(4500, 4000), missed(4500, 5500)];
-        evidence(&[], &mut frames);
-        assert_eq!(frames[0]["primary_cause"].s(), "kms-submit-late");
-        assert_eq!(frames[0]["cause_span_ns"], Value::Int(1000));
-        assert_eq!(frames[1]["primary_cause"].s(), "presentation-slip");
-        assert_eq!(frames[1]["cause_span_ns"], Value::Int(4500));
-        assert_eq!(frames[2]["primary_cause"].s(), "unobserved");
-    }
-
-    #[test]
-    fn blocking_work_prefers_specific_work() {
-        let span = |name: &str, ts: f64, dur: f64| {
-            obj! { "name" => name, "ph" => "X", "ts" => ts, "dur" => dur, "args" => obj! {} }
-        };
-
-        let wait = span("syncobj-wait", 1.1, 0.8);
-        let handler = span("event-handler", 1.0, 0.95);
-        let mut frames = vec![missed(0, 0)];
-        frames[0].set("primary_cause", "deadline-plan");
-        evidence(&[wait.into(), handler.into()], &mut frames);
-        assert_eq!(frames[0]["primary_cause"].s(), "fence-wait");
-        assert_eq!(frames[0]["cause_span_ns"], Value::Int(800));
-        assert_eq!(frames[0]["contributing_causes"], list!["deadline-plan"]);
-    }
-}
+mod tests;

@@ -1,8 +1,8 @@
 //! Opt-in `perf record` beside a timed capture (perf.py `Perf`, `snapshot`, `tool_env`).
-// TODO dedupe: perf::Perf (perf.rs is ported by another group; this is the capture-side copy)
 
 use crate::json::{self, Dict, Style};
 use crate::obj;
+use crate::perf::{EVENTS, data_file, record_flags, tool_env};
 use crate::proc::read::{PROC, counters, entries, name_of};
 use std::fs::{self, File};
 use std::io::Read;
@@ -11,47 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::Duration;
 
-const CPU_HZ: i64 = 997;
 const SIGINT: i64 = 2;
-
-/// `(source, file, perf record flags)`.
-fn events() -> [(&'static str, &'static str, Vec<String>); 2] {
-    let words = |items: &[&str]| {
-        items
-            .iter()
-            .map(|item| (*item).to_owned())
-            .collect::<Vec<_>>()
-    };
-
-    let rate = CPU_HZ.to_string();
-
-    [
-        (
-            "cpu",
-            "perf.data",
-            words(&[
-                "-e",
-                "software/cpu-clock/u",
-                "-F",
-                &rate,
-                "--user-callchains",
-                "--call-graph",
-                "dwarf,8192",
-            ]),
-        ),
-        (
-            "off_cpu",
-            "perf-offcpu.data",
-            words(&[
-                "-e",
-                "software/dummy/u",
-                "--off-cpu",
-                "--off-cpu-thresh",
-                "0",
-            ]),
-        ),
-    ]
-}
 
 /// Process and thread start ticks of `pids` (`snapshot()`).
 fn snapshot(pids: &[i64]) -> Dict {
@@ -137,7 +97,7 @@ impl Perf {
             end_ns: None,
         };
 
-        for (source, name, flags) in events() {
+        for (source, name) in EVENTS {
             let Some(executable) = executable.as_ref().filter(|_| !perf.before.is_empty()) else {
                 let reason = if enabled {
                     "perf missing or no target"
@@ -157,17 +117,13 @@ impl Perf {
                 let mut command = Command::new(executable);
                 command
                     .args(["record", "-N", "--clockid", "monotonic"])
-                    .args(&flags)
+                    .args(record_flags(source))
                     .args(["-p", &targets.join(","), "-o"])
                     .arg(&path)
                     .stdin(Stdio::inherit())
                     .stdout(Stdio::null())
-                    .stderr(errors)
-                    .envs([
-                        ("LC_ALL", "C"),
-                        ("DEBUGINFOD_URLS", ""),
-                        ("PERF_CONFIG", "/dev/null"),
-                    ]);
+                    .stderr(errors);
+                tool_env(&mut command);
                 stilra_sys::inherit::new_session(&mut command);
                 prepare(&mut command);
                 command.spawn()
@@ -216,17 +172,8 @@ impl Perf {
         } else {
             snapshot(&self.pids)
         };
-        let names: Vec<(&str, &str)> = events()
-            .iter()
-            .map(|(source, name, _)| (*source, *name))
-            .collect();
-
         for (source, mut child) in std::mem::take(&mut self.children) {
-            let name = names
-                .iter()
-                .find(|(known, _)| *known == source)
-                .map_or("perf.data", |(_, name)| name);
-            let path = self.directory.join(name);
+            let path = self.directory.join(data_file(source));
             let code = exit_code(wait(&mut child));
             let mut diagnostic = String::new();
 

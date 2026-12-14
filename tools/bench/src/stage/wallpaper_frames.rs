@@ -8,42 +8,9 @@ use super::lines::Kid;
 use super::session::{Session, WARMUP};
 use super::{Ctx, Results};
 use crate::common::Result;
-use std::fs;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
-const SLIDE_COUNT: usize = 2;
-const SLIDE_SEED_BASE: usize = 29;
 const OVERALL_DEADLINE: Duration = Duration::from_secs(120);
-
-/// Create the slide images the wallpaper client cycles through.
-fn write_slides(ctx: &Ctx, session: &Session, folder: &Path) -> Result<()> {
-    fs::create_dir(folder).map_err(|e| e.to_string())?;
-
-    for index in 0..SLIDE_COUNT {
-        let image = folder.join(format!("{index}.ppm"));
-
-        if ctx.var("WM_BENCH_WALLPAPER") == Some("synthetic-solid") {
-            let mut data = b"P6\n1 1\n255\n".to_vec();
-            data.extend([(index * 140) as u8, 50, 80]);
-            fs::write(&image, data).map_err(|e| e.to_string())?;
-            continue;
-        }
-
-        let seed = (SLIDE_SEED_BASE + index).to_string();
-        let status = std::process::Command::new(&session.bench)
-            .args(["wallpaper", &ctx.size, &seed])
-            .arg(&image)
-            .status()
-            .map_err(|e| e.to_string())?;
-
-        if !status.success() {
-            return Err(format!("wm-bench wallpaper failed: {status}"));
-        }
-    }
-
-    Ok(())
-}
 
 /// Nanoseconds from each frame callback `done` to the following commit.
 fn transition_samples(client: &Kid, count: usize, timeout: Duration) -> Result<Vec<f64>> {
@@ -92,7 +59,7 @@ pub fn wallpaper(ctx: &mut Ctx, count: usize) -> Result<Results> {
 
     let mut session = Session::start(ctx, opts)?;
     let folder = session.path.join("slides");
-    write_slides(ctx, &session, &folder)?;
+    super::wallpaper::slides(ctx, &session.bench, &folder, |error| error.to_string())?;
     let program = session.bench.with_file_name("wallpaper");
     let args = [
         "-i",

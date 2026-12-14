@@ -2,6 +2,11 @@
 //!
 //! Both calls take caller-provided buffers and keep the control message on the
 //! stack, so a steady send/receive loop never allocates.
+use crate::socket_message::{
+    CONTROL_HEADER_SIZE, ControlBuffer, MSG_CMSG_CLOEXEC, MessageHeader, SCM_RIGHTS, SOL_SOCKET,
+    align, recvmsg, retry_interrupted, sendmsg,
+};
+use crate::syscall::IoVec;
 use std::{
     ffi::c_void,
     io,
@@ -13,48 +18,12 @@ use std::{
 /// closed by the kernel and reported through `Received::fds_truncated`.
 pub const MAX_FDS: usize = 32;
 
-const SOL_SOCKET: i32 = 1;
-const SCM_RIGHTS: i32 = 1;
 const MSG_CTRUNC: i32 = 0x8;
 const MSG_TRUNC: i32 = 0x20;
 const MSG_NOSIGNAL: i32 = 0x4000;
-const MSG_CMSG_CLOEXEC: i32 = 0x4000_0000;
 
 const FD_SIZE: usize = size_of::<RawFd>();
-const CONTROL_HEADER_SIZE: usize = 16;
-const CONTROL_ALIGNMENT: usize = 8;
 const CONTROL_SIZE: usize = align(CONTROL_HEADER_SIZE) + align(MAX_FDS * FD_SIZE);
-
-unsafe extern "C" {
-    fn sendmsg(socket: i32, message: *const MessageHeader, flags: i32) -> isize;
-    fn recvmsg(socket: i32, message: *mut MessageHeader, flags: i32) -> isize;
-}
-
-/// Linux x86_64 `struct iovec`.
-#[repr(C)]
-struct IoVec {
-    base: *mut c_void,
-    len: usize,
-}
-
-/// Linux x86_64 `struct msghdr`.
-#[repr(C)]
-struct MessageHeader {
-    name: *mut c_void,
-    name_len: u32,
-    iov: *mut IoVec,
-    iov_len: usize,
-    control: *mut c_void,
-    control_len: usize,
-    flags: i32,
-}
-
-/// Stack storage for one control message, aligned like `struct cmsghdr`.
-#[repr(C, align(8))]
-struct ControlBuffer([u8; CONTROL_SIZE]);
-
-const _: () = assert!(size_of::<MessageHeader>() == 56);
-const _: () = assert!(size_of::<IoVec>() == 16);
 
 /// Outcome of one `recv` call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,26 +34,6 @@ pub struct Received {
     pub data_truncated: bool,
     /// The peer sent more than `MAX_FDS` descriptors; the excess was closed.
     pub fds_truncated: bool,
-}
-
-const fn align(length: usize) -> usize {
-    (length + CONTROL_ALIGNMENT - 1) & !(CONTROL_ALIGNMENT - 1)
-}
-
-fn retry_interrupted(mut call: impl FnMut() -> isize) -> io::Result<usize> {
-    loop {
-        let result = call();
-
-        if result >= 0 {
-            return Ok(result as usize);
-        }
-
-        let error = io::Error::last_os_error();
-
-        if error.kind() != io::ErrorKind::Interrupted {
-            return Err(error);
-        }
-    }
 }
 
 /// Send `data` with `fds` attached; returns bytes sent.
@@ -102,7 +51,7 @@ pub fn send(socket: impl AsFd, data: &[u8], fds: &[BorrowedFd<'_>]) -> io::Resul
     let mut control = ControlBuffer([0; CONTROL_SIZE]);
     let control_len = encode_rights(&mut control.0, fds);
     let mut iov = IoVec {
-        base: data.as_ptr() as *mut c_void,
+        ptr: data.as_ptr() as *mut c_void,
         len: data.len(),
     };
 
@@ -136,7 +85,7 @@ pub fn send(socket: impl AsFd, data: &[u8], fds: &[BorrowedFd<'_>]) -> io::Resul
 pub fn recv(socket: impl AsFd, buffer: &mut [u8], fds: &mut Vec<OwnedFd>) -> io::Result<Received> {
     let mut control = ControlBuffer([0; CONTROL_SIZE]);
     let mut iov = IoVec {
-        base: buffer.as_mut_ptr().cast(),
+        ptr: buffer.as_mut_ptr().cast(),
         len: buffer.len(),
     };
 

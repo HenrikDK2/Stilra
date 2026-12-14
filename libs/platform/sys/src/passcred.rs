@@ -1,5 +1,10 @@
 //! Sender credentials attached by the kernel to Unix socket messages
 //! (`SO_PASSCRED`, `SCM_CREDENTIALS`).
+use crate::socket_message::{
+    CONTROL_HEADER_SIZE, ControlBuffer, MSG_CMSG_CLOEXEC, MessageHeader, SCM_RIGHTS, SOL_SOCKET,
+    align, recvmsg, retry_interrupted,
+};
+use crate::syscall::IoVec;
 use std::{
     ffi::c_void,
     io,
@@ -7,12 +12,8 @@ use std::{
     ptr,
 };
 
-const SOL_SOCKET: i32 = 1;
 const SO_PASSCRED: i32 = 16;
-const SCM_RIGHTS: i32 = 1;
 const SCM_CREDENTIALS: i32 = 2;
-const MSG_CMSG_CLOEXEC: i32 = 0x4000_0000;
-const CONTROL_HEADER_SIZE: usize = 16;
 const UCRED_SIZE: usize = 12;
 /// `CMSG_SPACE(sizeof(struct ucred))`.
 const CONTROL_SIZE: usize = CONTROL_HEADER_SIZE + 16;
@@ -20,33 +21,7 @@ const CONTROL_SIZE: usize = CONTROL_HEADER_SIZE + 16;
 unsafe extern "C" {
     fn close(fd: i32) -> i32;
     fn setsockopt(socket: i32, level: i32, option: i32, value: *const c_void, length: u32) -> i32;
-    fn recvmsg(socket: i32, message: *mut MessageHeader, flags: i32) -> isize;
 }
-
-/// Linux x86_64 `struct iovec`.
-#[repr(C)]
-struct IoVec {
-    base: *mut c_void,
-    len: usize,
-}
-
-/// Linux x86_64 `struct msghdr`.
-#[repr(C)]
-struct MessageHeader {
-    name: *mut c_void,
-    name_len: u32,
-    iov: *mut IoVec,
-    iov_len: usize,
-    control: *mut c_void,
-    control_len: usize,
-    flags: i32,
-}
-
-/// Stack storage for one control message, aligned like `struct cmsghdr`.
-#[repr(C, align(8))]
-struct ControlBuffer([u8; CONTROL_SIZE]);
-
-const _: () = assert!(size_of::<MessageHeader>() == 56);
 
 /// The sender identity the kernel attached to one message (`struct ucred`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,7 +54,7 @@ pub fn enable(socket: impl AsFd) -> io::Result<()> {
 pub fn recv(socket: impl AsFd, buffer: &mut [u8]) -> io::Result<(usize, Option<Credentials>)> {
     let mut control = ControlBuffer([0; CONTROL_SIZE]);
     let mut iov = IoVec {
-        base: buffer.as_mut_ptr().cast(),
+        ptr: buffer.as_mut_ptr().cast(),
         len: buffer.len(),
     };
 
@@ -95,21 +70,11 @@ pub fn recv(socket: impl AsFd, buffer: &mut [u8]) -> io::Result<(usize, Option<C
 
     let raw_socket = socket.as_fd().as_raw_fd();
 
-    let bytes = loop {
+    let bytes = retry_interrupted(|| {
         // SAFETY: header points at live stack storage and the caller's buffer for the whole
         // call; the kernel writes at most the stated lengths.
-        let result = unsafe { recvmsg(raw_socket, &mut header, MSG_CMSG_CLOEXEC) };
-
-        if result >= 0 {
-            break result as usize;
-        }
-
-        let error = io::Error::last_os_error();
-
-        if error.kind() != io::ErrorKind::Interrupted {
-            return Err(error);
-        }
-    };
+        unsafe { recvmsg(raw_socket, &mut header, MSG_CMSG_CLOEXEC) }
+    })?;
 
     let control_len = header.control_len.min(CONTROL_SIZE);
 
@@ -156,7 +121,7 @@ fn decode(control: &[u8]) -> Option<Credentials> {
             }
         }
 
-        offset += (message_len + 7) & !7;
+        offset += align(message_len);
     }
 
     credentials
@@ -190,9 +155,7 @@ mod tests {
 
     #[test]
     fn unexpected_scm_rights_descriptors_are_closed() {
-        unsafe extern "C" {
-            fn sendmsg(socket: i32, message: *const MessageHeader, flags: i32) -> isize;
-        }
+        use crate::socket_message::sendmsg;
 
         let (left, right) = UnixDatagram::pair().unwrap();
         let (pipe_r, pipe_w) = std::io::pipe().unwrap();
@@ -208,7 +171,7 @@ mod tests {
 
         let mut payload = *b"x";
         let mut iov = IoVec {
-            base: payload.as_mut_ptr().cast(),
+            ptr: payload.as_mut_ptr().cast(),
             len: payload.len(),
         };
         let header = MessageHeader {

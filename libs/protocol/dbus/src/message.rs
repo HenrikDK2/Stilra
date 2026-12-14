@@ -130,6 +130,15 @@ impl Message {
         message
     }
 
+    /// Accept a return or error from the expected owner, or an error from the broker.
+    /// With no owner, only broker errors qualify. The caller must match the reply serial.
+    pub fn is_reply_from(&self, owner: Option<&str>) -> bool {
+        matches!(self.kind, Kind::Return | Kind::Error)
+            && self.sender.as_deref().is_some_and(|sender| {
+                Some(sender) == owner || self.kind == Kind::Error && sender == BUS_NAME
+            })
+    }
+
     /// Call a method on the message bus itself.
     pub fn bus(member: &str, body: Vec<Value>) -> Self {
         Self::call(BUS_NAME, BUS_PATH, BUS_NAME, member, body)

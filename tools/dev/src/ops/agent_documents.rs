@@ -1,6 +1,7 @@
 //! Known instruction sources and one validated in-memory snapshot of each body.
 
-use super::{agent_routes, sha256::Sha256};
+use super::agent_routes;
+pub(super) use crate::common::sha256::sha256 as fingerprint;
 use crate::common::{Result, repo};
 
 pub(super) const COMMON: &[&str] = &[
@@ -68,12 +69,6 @@ pub(super) fn read(path: &str) -> Result<String> {
     }
 
     Ok(body)
-}
-
-pub(super) fn fingerprint(bytes: &[u8]) -> String {
-    let mut hash = Sha256::default();
-    hash.update(bytes);
-    hash.hex()
 }
 
 pub(super) fn load(paths: &[&'static str]) -> Result<Vec<Document>> {
