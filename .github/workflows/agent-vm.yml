@@ -42,6 +42,14 @@ jobs:
             tee "$RUNNER_TEMP/shm.log"
           grep -F 'quiet_pools_are_unmapped_one_sweep_after_their_last_read ... ok' \
             "$RUNNER_TEMP/shm.log"
+      - name: Verify native Files network browsing
+        if: matrix.suite == 'desktop'
+        run: |
+          nix develop --no-write-lock-file -c bash -eu -c '
+            cargo test --locked --profile flow -p files-ops network::
+            cargo test --locked --profile flow -p files-ops gvfs::
+            cargo test --locked --profile flow -p files --bin files app::network::
+          '
       - name: Drive Files in the private Vulkan compositor
         if: matrix.suite == 'desktop'
         run: |

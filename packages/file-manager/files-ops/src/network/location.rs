@@ -1,0 +1,148 @@
+use std::{io, path::PathBuf};
+
+use super::uri;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Scheme {
+    Network,
+    Smb,
+    Wsdd,
+    DnsSd,
+}
+
+/// A validated, credential-free browse or share URI. Decoded path components
+/// cannot contain separators, controls or traversal components.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Location {
+    scheme: Scheme,
+    host: String,
+    port: Option<u16>,
+    parts: Vec<String>,
+    uri: String,
+}
+
+impl Location {
+    pub fn root() -> Self {
+        Self::new(Scheme::Network, String::new(), None, Vec::new())
+    }
+
+    pub fn parse(value: &str) -> io::Result<Self> {
+        let value = value.trim();
+        if value.len() > 8192 || value.chars().any(char::is_control) {
+            return Err(uri::invalid());
+        }
+        let (scheme, rest) = value.split_once(':').ok_or_else(uri::invalid)?;
+        let scheme = match scheme.to_ascii_lowercase().as_str() {
+            "network" => Scheme::Network,
+            "smb" => Scheme::Smb,
+            "wsdd" => Scheme::Wsdd,
+            "dns-sd" => Scheme::DnsSd,
+            _ => return Err(uri::invalid()),
+        };
+        if rest.contains(['?', '#', '\\']) || (!rest.is_empty() && !rest.starts_with('/')) {
+            return Err(uri::invalid());
+        }
+        let rest = rest.strip_prefix("//").unwrap_or(rest);
+        let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+        let (host, port) = uri::authority(authority)?;
+        let parts = path
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .map(uri::component)
+            .collect::<io::Result<Vec<_>>>()?;
+        match scheme {
+            Scheme::Smb if host.is_empty() && !parts.is_empty() => {
+                return Err(uri::invalid());
+            }
+            Scheme::Network | Scheme::Wsdd
+                if !host.is_empty() || port.is_some() || !parts.is_empty() =>
+            {
+                return Err(uri::invalid());
+            }
+            Scheme::DnsSd if host.is_empty() || port.is_some() || !parts.is_empty() => {
+                return Err(uri::invalid());
+            }
+            _ => {}
+        }
+        Ok(Self::new(scheme, host, port, parts))
+    }
+
+    fn new(scheme: Scheme, host: String, port: Option<u16>, parts: Vec<String>) -> Self {
+        let protocol = match scheme {
+            Scheme::Network => "network",
+            Scheme::Smb => "smb",
+            Scheme::Wsdd => "wsdd",
+            Scheme::DnsSd => "dns-sd",
+        };
+        let mut uri = format!("{protocol}://{host}");
+        if let Some(port) = port {
+            uri.push_str(&format!(":{port}"));
+        }
+        uri.push('/');
+        uri.push_str(&parts.iter().map(|part| uri::encode(part)).collect::<Vec<_>>().join("/"));
+        Self { scheme, host, port, parts, uri }
+    }
+
+    pub fn uri(&self) -> &str {
+        &self.uri
+    }
+
+    pub fn label(&self) -> String {
+        if let Some(part) = self.parts.last() {
+            return part.clone();
+        }
+        match self.scheme {
+            Scheme::Network => "Network".into(),
+            Scheme::Wsdd => "Windows discovery".into(),
+            Scheme::DnsSd => format!("Devices in {}", self.host),
+            Scheme::Smb if self.host.is_empty() => "Windows Network".into(),
+            Scheme::Smb => self.host.clone(),
+        }
+    }
+
+    pub fn is_share(&self) -> bool {
+        self.scheme == Scheme::Smb && !self.host.is_empty() && !self.parts.is_empty()
+    }
+
+    pub fn parent(&self) -> Option<Self> {
+        if self.scheme == Scheme::Network {
+            return None;
+        }
+        if self.parts.is_empty() {
+            return Some(Self::root());
+        }
+        let mut parts = self.parts.clone();
+        parts.pop();
+        Some(Self::new(self.scheme, self.host.clone(), self.port, parts))
+    }
+
+    /// GVfs mount-spec fields, without credentials or a dependency on D-Bus.
+    pub fn mount_fields(&self) -> Vec<(&'static str, String)> {
+        let kind = match self.scheme {
+            Scheme::Network => "network",
+            Scheme::Wsdd => "wsdd",
+            Scheme::DnsSd => "dns-sd",
+            Scheme::Smb if self.host.is_empty() => "smb-network",
+            Scheme::Smb if self.parts.is_empty() => "smb-server",
+            Scheme::Smb => "smb-share",
+        };
+        let mut fields = vec![("type", kind.into())];
+        if !self.host.is_empty() {
+            let key = if self.scheme == Scheme::DnsSd { "host" } else { "server" };
+            fields.push((key, self.host.clone()));
+        }
+        if self.is_share() {
+            fields.push(("share", self.parts[0].to_lowercase()));
+        }
+        if let Some(port) = self.port {
+            fields.push(("port", port.to_string()));
+        }
+        fields
+    }
+
+    /// Path within the mount, never an absolute local path.
+    pub fn relative_path(&self) -> PathBuf {
+        let skip = usize::from(self.is_share());
+        self.parts.iter().skip(skip).collect()
+    }
+}

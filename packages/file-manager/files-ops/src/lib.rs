@@ -14,6 +14,7 @@ pub mod lanes;
 pub mod launcher;
 pub mod listing;
 pub mod loader;
+pub mod network;
 pub mod places;
 pub mod properties;
 mod statvfs;

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use super::{GvfsDevice, GvfsDeviceType};
+use super::{GvfsDevice, GvfsDeviceType, smb};
 
 fn device_type_for_uri(uri: &str) -> GvfsDeviceType {
     if uri.starts_with("mtp://") {
@@ -9,6 +9,8 @@ fn device_type_for_uri(uri: &str) -> GvfsDeviceType {
         GvfsDeviceType::Afc
     } else if uri.starts_with("gphoto2://") {
         GvfsDeviceType::Gphoto2
+    } else if smb::is_uri(uri) {
+        GvfsDeviceType::Smb
     } else {
         GvfsDeviceType::Other
     }
@@ -72,7 +74,7 @@ impl ParseState {
 
     fn set_uri(&mut self, uri: &str) {
         // An activation URI identifies a device; it does not prove a mount.
-        if !uri.is_empty() {
+        if !uri.is_empty() && (!smb::is_uri(uri) || smb::safe_userinfo(uri)) {
             self.uri = uri.to_string();
         }
     }
@@ -85,7 +87,7 @@ impl ParseState {
 
         let rest = rest.trim();
 
-        if let Some((label, target)) = rest.split_once("->") {
+        if let Some((label, target)) = rest.rsplit_once("->") {
             let label = label.trim();
 
             if self.name.is_empty() && !label.is_empty() {

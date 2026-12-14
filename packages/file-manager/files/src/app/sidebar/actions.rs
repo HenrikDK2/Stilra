@@ -5,6 +5,11 @@ use stilra_app::ui::Rect;
 
 use super::{Row, Sidebar, devices, places};
 
+pub(in crate::app) enum Action {
+    Open(PathBuf),
+    Network,
+}
+
 impl Sidebar {
     pub fn empty_trash_at(&self, area: Rect, at: (i32, i32)) -> bool {
         self.rows(area).any(|(rect, row)| {
@@ -25,7 +30,7 @@ impl Sidebar {
             .any(|place| place.path == path && place.trash_count.is_some_and(|count| count > 0))
     }
 
-    pub fn click(&mut self, area: Rect, at: (i32, i32), now: Option<u64>) -> Option<PathBuf> {
+    pub fn click(&mut self, area: Rect, at: (i32, i32), now: Option<u64>) -> Option<Action> {
         let (rect, row) = self
             .rows(area)
             .find(|(rect, _)| rect.contains(at.0, at.1))?;
@@ -34,11 +39,14 @@ impl Sidebar {
                 self.sections.toggle(index, now);
                 None
             }
-            Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
+            Row::Place(place) | Row::Bookmark(place) => {
+                place.available.then(|| Action::Open(place.path.clone()))
+            }
+            Row::Network => Some(Action::Network),
             Row::Drive(drive) => {
                 let (path, request) = self.devices.click(drive, &self.spaces, rect, at);
                 self.devices.queue(request);
-                path
+                path.map(Action::Open)
             }
         }
     }
@@ -88,7 +96,7 @@ impl Sidebar {
         area: Rect,
         index: usize,
         now: Option<u64>,
-    ) -> Option<PathBuf> {
+    ) -> Option<Action> {
         let rect = self.rows(area).nth(index)?.0;
         let at = (rect.center().0, rect.y + 12);
 

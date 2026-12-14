@@ -2,6 +2,7 @@ mod gvfs;
 mod launch;
 mod mounts;
 mod replies;
+mod startup;
 mod watch;
 
 use std::{fs::File, ops::ControlFlow, path::Path, sync::Arc};
@@ -117,6 +118,7 @@ pub(super) fn window(
         list: Default::default(),
         thumbnails: Default::default(),
         navigation: Navigation::new(path.clone()),
+        network: Default::default(),
         pathbar: Default::default(),
         input: Default::default(),
         filter: Default::default(),
@@ -139,19 +141,7 @@ pub(super) fn window(
         scroll_paint: super::paint::ScrollPaint::from_env(),
     };
 
-    app.update_mounts(&mut mounts)?;
-    app.navigate(path, Direction::Visit);
-    app.queue_places();
-    app.prepare_text();
-    app.lookup_archiver();
-    app.lanes
-        .load(TIME_ZONE_TOKEN, None, Priority::Visible, Task::TimeZone);
-
-    app.watch_properties(&mut runtime)?;
-    app.register_flash(&mut runtime)?;
-
-    app.register_devices(&runtime);
-    app.watch_transfers(&mut runtime)?;
+    app.start_browser(&mut runtime, path, &mut mounts)?;
     runtime.on_readable(app_watch, move |app, watch| {
         watch::watched(app, watch, watch_clipboard)
     })?;
@@ -172,6 +162,7 @@ impl App {
 
         if self.window.closed {
             self.navigation.folder_sizes.cancel();
+            self.close_network();
         }
 
         if self.window.closed && !self.sidebar.edits.writing() {
@@ -188,6 +179,7 @@ impl App {
             return Ok(ControlFlow::Break(()));
         }
 
+        let network_due = self.network_deadline(now);
         self.apply_window_request();
         let listing_due = self.slow_listing_due(now);
         wl::seat::dispatch_repeats(self, now);
@@ -272,6 +264,7 @@ impl App {
             caret_due,
             self.drag_deadline(now),
             self.menu_deadline(now),
+            network_due,
         ];
         let next = timers.into_iter().flatten().min();
         self.trace.emit(format_args!(

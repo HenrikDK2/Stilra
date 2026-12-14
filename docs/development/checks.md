@@ -20,6 +20,10 @@ Broad changes can select all crates; logs: `.target/logs/`.
 
 Focus with `just test-crates -p PACKAGE -- TEST_NAME`. [Testing](testing.md) covers journeys, authentication, locking and hardware; `REDUCED` only proves greeter boot.
 
+The Agent VM desktop job runs Files network-address, discovery, mount/authentication
+and GVfs device tests. These isolated fixtures check protocol and UI state;
+discovering and opening a real SMB server still needs session verification.
+
 ## Documentation and agent checks
 
 Follow the mandatory [documentation maintenance rules](documentation.md#update-and-review) for coverage and relevance. Lint checks documentation against the branch base, including uncommitted changes.

@@ -1,24 +1,18 @@
 use stilra_app::{
-    ui::{Brush, Damage, Rect, Text, Theme, Widgets},
+    ui::{Brush, Rect, Widgets},
     wl::Error,
 };
 
 use stilra_sys::time::monotonic_ns;
 
-use super::{
-    App,
-    flash::{Flash, TargetHit},
-    input::paint_header,
-    layout::Layout,
-    ops_ui::{self, Layer, Operations},
-    picker::{self, Picker},
-    window::Window,
-};
+use super::{App, input::paint_header, ops_ui::Layer};
 
 mod footer;
+mod overlays;
 
 pub(super) use footer::DEVICE_FOOTER_TEXT;
 use footer::paint_status;
+use overlays::{paint_glass, paint_modals};
 
 pub(super) enum ScrollPaint {
     Redraw,
@@ -94,9 +88,9 @@ impl App {
             self.scroll_paint.copying(drop_highlight.or(marquee)),
         )?;
 
-        let (ops, flash) = (&self.ops, &self.flash);
+        let (ops, flash, network) = (&self.ops, &self.flash, &self.network);
         let tints = (&operation_tint, &flash_tint, &picker_tint);
-        let modals = (ops, flash, self.picker.as_ref());
+        let modals = (ops, flash, self.picker.as_ref(), network);
         let glass = (layout, &mut *text, theme, &mut self.damage);
         let (separate_dialog, overlay_layer) = paint_glass(window, glass, modals, tints)?;
 
@@ -145,7 +139,7 @@ impl App {
                 paint_list_feedback(brush, body_drop, marquee);
 
                 ops.paint(brush, layout, list.scroll, separate_dialog, &operation_tint);
-                let modals = (ops, flash, self.picker.as_ref());
+                let modals = (ops, flash, self.picker.as_ref(), network);
                 paint_modals(brush, (layout, overlay_layer), modals, tints);
 
                 super::viewer::paint(self.viewer.as_ref(), brush, layout.full);
@@ -184,6 +178,10 @@ impl App {
         let now = monotonic_ns();
         self.advance_sidebar(now);
         self.scroll_tick(now);
+
+        if self.network.advance(now, self.settings.animations == super::theme::Animations::On) {
+            self.damage.add(self.overlay_damage());
+        }
 
         if self.view_toggle.needs_frame() {
             self.damage.add(self.layout.view_toggle());
@@ -261,6 +259,7 @@ impl App {
             && self.list.size_fades.is_empty()
             && !self.ops.overlays_list()
             && !self.flash.open()
+            && !self.network.open()
             && !self.viewer_open()
     }
 
@@ -306,56 +305,4 @@ fn paint_list_feedback(brush: &mut Brush, drop: Option<Rect>, marquee: Option<Re
     if let Some(area) = marquee {
         stilra_app::ui::widgets::selection_marquee(brush, area);
     }
-}
-
-/// Modals outside the operation sheet: Extract to folder, Compress, Flash to
-/// drive and the picker's Replace prompt.
-type Modals<'a> = (&'a Operations, &'a Flash, Option<&'a Picker>);
-type Tints<'a, O, D, C> = (&'a O, &'a D, &'a C);
-
-fn paint_modals<O, D, C>(
-    brush: &mut Brush,
-    (layout, layer): (Layout, Layer),
-    (ops, flash, picker): Modals<'_>,
-    (operation, drive, chooser): Tints<'_, O, D, C>,
-) where
-    O: Fn(ops_ui::Target) -> f32,
-    D: Fn(TargetHit) -> f32,
-    C: Fn(picker::Target) -> f32,
-{
-    ops.paint_overlay(brush, layout, layer, operation);
-    flash.paint(brush, layout, layer, drive);
-
-    if let Some(picker) = picker {
-        picker.paint_modal(brush, layout.full, layer, chooser);
-    }
-}
-
-/// Paint the operation sheet, else the open modals' cards, on the glass layer.
-fn paint_glass<O, D, C>(
-    window: &mut Window,
-    (layout, text, theme, damage): (Layout, &mut Text, &Theme, &mut Damage),
-    modals: Modals<'_>,
-    tints: Tints<'_, O, D, C>,
-) -> Result<(bool, Layer), Error>
-where
-    O: Fn(ops_ui::Target) -> f32,
-    D: Fn(TargetHit) -> f32,
-    C: Fn(picker::Target) -> f32,
-{
-    let (ops, flash, picker) = modals;
-    let open = ops.overlay() || flash.open() || picker.is_some_and(Picker::modal);
-    let draw = |brush: &mut Brush| paint_modals(brush, (layout, Layer::Card), modals, tints);
-    let draw: Option<&dyn Fn(&mut Brush)> = open.then_some(&draw);
-
-    let before = window.overlay_layer;
-    let painted = window.paint_confirmations(ops, layout, (text, theme), (tints.0, draw))?;
-
-    // A card that fell back to the main surface (no free glass buffer) after a
-    // one-pixel commit frame needs the whole surface again.
-    if before == Layer::Scrim && painted.1 != Layer::Scrim {
-        damage.add(layout.full);
-    }
-
-    Ok(painted)
 }

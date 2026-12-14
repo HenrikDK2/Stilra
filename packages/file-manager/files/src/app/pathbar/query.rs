@@ -14,6 +14,14 @@ impl App {
         };
 
         let value = edit.value();
+        if super::super::network::is_address(value) {
+            if !complete {
+                let address = value.to_owned();
+                self.open_network(Some(&address));
+            }
+            return;
+        }
+
         self.pathbar.request = self.pathbar.request.wrapping_add(1);
         self.pathbar.attempted_completion = complete;
         let expand = value.starts_with('~') || value.contains('$');
