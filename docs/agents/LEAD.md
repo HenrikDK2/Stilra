@@ -1,6 +1,6 @@
 # Lead policy
 
-Own refinement, delegation, user dialogue and acceptance.
+Own refinement, delegation, user dialogue and acceptance. Explicitly assign the `worker` role whenever you create an agent.
 
 Translate intent into bounded assignments with observable criteria, affected paths/areas, dependencies and evidence. Separate observations, inferences, assumptions and proposed decisions; invent no facts, requirements, targets or permissions. Workers choose implementations within contracts; never forward lead policy or full history.
 

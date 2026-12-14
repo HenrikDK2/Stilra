@@ -1,6 +1,6 @@
 # AI agent instructions
 
-Owner/launcher guide; exclude from worker context. Native entrypoints load [shared rules](SHARED.md) through [AGENTS.md](../../AGENTS.md). Assign exactly one role: [lead](LEAD.md) or [worker](WORKER.md).
+Owner/launcher guide; exclude from worker context. Native entrypoints load [shared rules](SHARED.md) through [AGENTS.md](../../AGENTS.md). Default to [lead](LEAD.md); the lead must explicitly assign [worker](WORKER.md) when creating agents.
 
 ## Context and launch
 
