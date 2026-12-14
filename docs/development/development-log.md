@@ -4,7 +4,7 @@ Record internal changes here when no behavior, API or configuration guide needs 
 
 ## 2026-12-14 — Developer launchers
 
-Canonicalized cache identity and skipped bootstrap when seeding has no work. Seeding preserves retries and records revisions. Sandbox preparation validates the selected Cargo registry and preserves interruption failures; profile-directory errors return promptly. Sessions require private runtime ownership and clean up failed state publication. Nix preparation records the complete validated GitHub source set. Real-Cargo measurements and focused fixtures cover reuse, isolation and failure paths. See [launcher preparation](launchers.md).
+Tool wrappers validate target selection, worktree/input identity and successful preparation. Canonical native caches reuse aliases; seeding skips needless bootstrap and preserves retries. Sandbox preparation validates its Cargo registry and preserves interruption failures. Sessions require private ownership and clean up failed publication. Nix preparation records complete GitHub sources. Real-Cargo measurements and focused fixtures cover reuse, isolation and failure paths. See [launcher preparation](launchers.md).
 
 ## 2026-12-14 — WM stress optimization
 

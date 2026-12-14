@@ -1,18 +1,9 @@
 #!/usr/bin/env bash
-# Run the launcher tool (tools/launch): build it when a source is newer than the binary, then exec it.
-#
-#     scripts/dev/stilra-launch <command> [args]       (stilra-launch without arguments lists commands)
-#
-# Private session, sandbox and target-seeding wrappers exec this tool.
+# Validate the host tool and execute its Cargo artifact.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-bin=${STILRA_LAUNCH_BIN:-$root/.target/debug/stilra-launch}
-
-if [ -z "${STILRA_LAUNCH_BIN:-}" ]; then
-  if [ ! -x "$bin" ] || [ -n "$(find "$root/tools/launch" "$root/tools/common" "$root/Cargo.toml" "$root/Cargo.lock" -newer "$bin" \( -name '*.rs' -o -name 'Cargo.*' \) -print -quit)" ]; then
-    (cd "$root" && cargo build --quiet --locked -p stilra-launch) >&2
-  fi
+if [[ -n ${STILRA_LAUNCH_BIN:-} ]]; then
+  exec "$STILRA_LAUNCH_BIN" "$@"
 fi
-
-exec "$bin" "$@"
+exec python3 -I -S "$root/scripts/dev/launcher_cache.py" "$root" stilra-launch "$@"
