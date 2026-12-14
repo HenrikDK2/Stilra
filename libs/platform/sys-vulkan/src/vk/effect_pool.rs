@@ -187,9 +187,12 @@ mod tests {
 
     #[test]
     fn memory_breakdown_keeps_retired_cache_allocations_without_reaping() {
-        let Ok(device) = crate::vk::Device::open(0) else {
-            eprintln!("skipped: no Vulkan device");
-            return;
+        let device = match crate::vk::Device::open(0) {
+            Ok(device) => device,
+            Err(error) => {
+                eprintln!("skipped: no Vulkan device: {error}");
+                return;
+            }
         };
         let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
         let mut effects = EffectImages::default();

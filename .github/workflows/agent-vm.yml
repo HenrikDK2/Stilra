@@ -62,6 +62,7 @@ jobs:
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
             test -r "${icds[0]}"
             export VK_DRIVER_FILES="${icds[0]}"
+            export VK_LOADER_LAYERS_DISABLE="*"
             cargo flow-test --locked -p stilra-sys-vulkan --lib \
               vk::effect_pool::tests::memory_breakdown_keeps_retired_cache_allocations_without_reaping \
               -- --exact --nocapture

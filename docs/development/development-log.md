@@ -4,7 +4,7 @@ Record internal changes here when no behavior, API or configuration guide needs 
 
 ## 2026-12-14 — RAM profiling verification
 
-Added [phase memory evidence](memory-profiling.md) and preserved existing report fields. Parser, identity, timing, missing-data and owner-observation tests cover its contracts. CI exercises datagram replies, live Vulkan allocation accounting and evidence inside a real stress ZIP. The offline guest uses realized shell closures, explicit KVM priority and serial release compilation after observed derivation and memory-budget failures.
+Added [phase memory evidence](memory-profiling.md) and preserved existing report fields. Parser, identity, timing, missing-data and owner-observation tests cover its contracts. CI exercises datagram replies, live Vulkan allocation accounting and evidence inside a real stress ZIP. The offline guest uses realized shell closures, explicit KVM priority and serial release compilation after observed derivation and memory-budget failures. Standalone Vulkan checks supply the loader's required startup setting.
 
 ## 2026-12-14 — WM resource use
 
