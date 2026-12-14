@@ -1,7 +1,7 @@
 # Performance
 
 - [Usage profile](usage-profile.md). Prioritize idle desktop services and WM: CPU, wakes, redraws, retained RAM; focus switching/frame latency under load.
-- Profile desktop CPU, RAM and latency; exclude measurement overhead. Optimize profilers/benches only on owner request.
+- Profile desktop CPU, RAM and latency; exclude measurement overhead.
 - Improve latency, cadence, throughput, memory, energy; preserve behavior/security/quality. No sleeps, delayed input, skipped checks or dropped required work to hide load.
 
 ### Architecture

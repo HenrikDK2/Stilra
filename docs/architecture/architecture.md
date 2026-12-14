@@ -3,7 +3,7 @@
 ## Layout
 - Owners: `just layout <word>...`; source/callers: `scripts/dev/ctx find`/`ctx impact`. Maps: [1 packages](architecture-layout-1.md), [2 platform/protocol/toolkit/desktop](architecture-layout-2.md), [3 services/facade/support/tools](architecture-layout-3.md), [4 scripts/Nix/docs](architecture-layout-4.md).
 - `packages/<component>/<crate>` owns product policy; `libs/<layer>/<crate>` owns shared mechanisms. Tools: `tools/dev`, `tools/bench`, `tools/tables` (layout 3); `just tables` runs stilra-tables.
-- Root: docs, libs, nix, packages, scripts, tools, tool config dirs; README.md, LICENSE.md, AGENTS.md, Cargo/Nix manifests/locks, tool discovery files (`check-guards`). [Handoff](../workflow/handoff.md); scratch/evidence: `.target/`.
+- Root: docs, libs, nix, packages, scripts, tools, tool config dirs; README.md, LICENSE.md, Cargo/Nix manifests/locks, tool discovery files (`check-guards`). [Project findings](../workflow/handoff.md); scratch/evidence: `.target/`.
 - Lib layers (lowest first): platform (OS/hardware/pure models), support (logs, trace, test helpers), protocol (wire clients), toolkit (visual primitives/widgets), services (config/service mirrors), facade (app/lock-screen; packages count as facade).
 - Five sys crates (roles in layout 2): sys, sys-display, sys-profiling, sys-pixels, sys-vulkan. Only sys and sys-pixels are leaves; others use sys.
 - Wm tiers: layout 1, `COMPONENT_TIERS`. `wm` is composition root; wm-portal, wm-wallpaper, wm-bench, stilra-profile are separate binaries.

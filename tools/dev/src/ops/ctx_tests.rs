@@ -1,7 +1,7 @@
 //! ctx over a throwaway git repository: spans and kinds, fresh index, queries, co-change.
 
 use super::ctx_walk::rust_items;
-use super::{ctx_cmds, ctx_history, ctx_impact, ctx_index, ctx_pack, ctx_terms};
+use super::{ctx_cmds, ctx_history, ctx_impact, ctx_index};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -159,14 +159,6 @@ fn queries_see_edits_and_new_files_at_once() {
     assert!(impact.contains("apps/user/src/main.rs:2 tick"), "{impact}");
     assert!(impact.contains("tests (1 items in 1 files)"));
     assert!(impact.contains("test-crates -p clock -p user"));
-
-    let (packed, chosen) = ctx_pack::pack(&view, "window state", 120, Some(&history));
-    assert!(ctx_terms::tokens_of(&packed) <= 140);
-    assert!(
-        chosen
-            .iter()
-            .any(|u| u.path == "scripts/tool.py" || u.path == "notes/guide.md")
-    );
 
     write(
         &root,

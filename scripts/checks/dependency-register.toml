@@ -1,7 +1,7 @@
 # Dependency register. Read by stilra-dev check-deps.
 #
-# Rule: a third-party crate is allowed only where own code is not and cannot be faster. The lead
-# decides and records it here. check-deps fails when Cargo.lock holds a third-party crate that
+# Rule: a third-party crate is allowed only where own code is not and cannot be faster.
+# Record the decision here. check-deps fails when Cargo.lock holds a third-party crate that
 # has no [dependency] entry, when an entry names a crate that is no longer locked, and when an
 # entry lacks reason or verdict.
 #

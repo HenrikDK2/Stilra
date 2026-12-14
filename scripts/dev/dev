@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run a command inside the Nix dev shell without evaluating the flake per call.
 #
-#     scripts/dev/dev just start
+#     scripts/dev/dev just doctor
 #     scripts/dev/dev cargo flow-test --locked -p wm
 #
 # The first call (or any call after flake.nix, flake.lock, nix/ or the shell's
@@ -59,7 +59,7 @@ if [ ! -s "$file" ] || [ "${STILRA_DEV_REFRESH:-}" = 1 ]; then
         fi
         tail -n 4 .target/logs/cloud-nix-prep.log | cut -c1-300 >&2
       fi
-      echo "scripts/dev/dev: nix cannot download inputs (logs .target/logs/dev-env.log, cloud-nix-prep.log); message the lead as blocked" >&2
+      echo "scripts/dev/dev: nix cannot download inputs; inspect .target/logs/dev-env.log and .target/logs/cloud-nix-prep.log" >&2
       exit 1
     fi
     echo "scripts/dev/dev: nix print-dev-env failed (log .target/logs/dev-env.log); falling back to nix develop" >&2

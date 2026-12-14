@@ -1,4 +1,4 @@
-//! `bench-stress`: a short, heavy desktop session for agents to profile and optimize the
+//! `bench-stress`: a short, heavy desktop session to profile and optimize the
 //! compositor. One private headless wm at the owner's output (5120x1440, scale 1.15, animations
 //! on) gets ~100 windows over several workspaces: Firefox, Files, foot and `wm-bench` fillers
 //! with scale-2 buffers (see `stress_load`). Exercise cursor-only focus bursts, Super+W,

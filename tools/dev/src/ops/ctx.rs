@@ -4,7 +4,6 @@
 //!     ctx show NAME                one item's source + parent, siblings, callees
 //!     ctx outline FILE|DIR|CRATE   items with spans (crate/dir: public items only)
 //!     ctx impact NAME|FILE         definitions, callers, tests, crates, journey cases
-//!     ctx pack TASK... [--budget N] best code for a task under N tokens (default 800)
 //!     ctx index                    parse the tree and print index stats
 //!
 //! NAME is `name`, `Type::name` or `path/suffix.rs:name`. The index is rebuilt from the working
@@ -12,20 +11,20 @@
 //! cached, in `.target/ctx`, as are the per-file facts (reused while mtime and size match).
 
 use super::args::Args;
-use super::{ctx_cmds, ctx_history, ctx_impact, ctx_index, ctx_pack};
+use super::{ctx_cmds, ctx_history, ctx_impact, ctx_index};
 use crate::common::{Result, repo};
 use std::process::ExitCode;
 use std::time::Instant;
 
-const USAGE: &str = "usage: ctx {find,show,outline,impact,pack,index} ...";
+const USAGE: &str = "usage: ctx {find,show,outline,impact,index} ...";
 
 fn dispatch(command: &str, rest: &[String]) -> Result<(String, i32)> {
     let started = Instant::now();
-    let args = Args::parse(rest, &["-k", "--limit", "--budget"], &[])?;
+    let args = Args::parse(rest, &["-k", "--limit"], &[])?;
     let positional = &args.positional;
     let root = repo::root();
     // Co-change history loads while the index does.
-    let wanted = matches!(command, "find" | "impact" | "pack");
+    let wanted = matches!(command, "find" | "impact");
     let early = wanted.then(|| std::thread::spawn(move || ctx_history::ensure(repo::root())));
     let (view, parsed) = ctx_index::ensure(root)?;
     let history = move || match early {
@@ -67,15 +66,6 @@ fn dispatch(command: &str, rest: &[String]) -> Result<(String, i32)> {
             &need("target")?,
             Some(&history()?),
         )),
-        "pack" => {
-            need("task")?;
-            let budget = args.number("--budget", 800)?;
-
-            Ok((
-                ctx_pack::pack(&view, &positional.join(" "), budget, Some(&history()?)).0,
-                0,
-            ))
-        }
         "index" => Ok((
             format!(
                 "{} files, {} symbol terms; parsed={parsed} changed={parsed} \

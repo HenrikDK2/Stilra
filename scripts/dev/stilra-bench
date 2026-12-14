@@ -3,7 +3,7 @@
 #
 #     scripts/dev/stilra-bench <command> [args]       (stilra-bench without arguments lists commands)
 #
-# Thin wrappers in this directory (read, explore, section, merge, state, ...) exec this.
+# Benchmark wrappers and recipes exec this tool.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -15,7 +15,4 @@ if [ -z "${STILRA_BENCH_BIN:-}" ]; then
   fi
 fi
 
-# A wrapper may set the process name (argv[0]): the Stop hook finds a running merge by it.
-argv0=${STILRA_BENCH_ARGV0:-$bin}
-unset STILRA_BENCH_ARGV0
-exec -a "$argv0" "$bin" "$@"
+exec "$bin" "$@"

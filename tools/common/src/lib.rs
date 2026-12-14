@@ -4,18 +4,13 @@
     reason = "shared helpers are used by the parts as they land"
 )]
 
-pub mod agent_context;
 pub mod cargo;
 pub mod git;
 pub mod json;
-pub mod markdown;
 pub mod process;
-pub mod regex;
-pub mod regex_run;
 pub mod repo;
 pub mod rx;
 pub mod scan;
-pub mod sha256;
 pub mod shlex;
 pub mod slot;
 pub mod toml;

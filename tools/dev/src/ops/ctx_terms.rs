@@ -112,20 +112,6 @@ pub fn add(terms: &mut Terms, words: &[String], weight: f32) {
     }
 }
 
-/// Estimated model tokens of TEXT (3.7 bytes per token).
-pub fn tokens_of(text: &str) -> usize {
-    #[expect(clippy::cast_precision_loss, reason = "text sizes are small")]
-    let bytes = text.len() as f64;
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "rounded positive count"
-    )]
-    let tokens = (bytes / 3.7).round() as usize;
-
-    tokens
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

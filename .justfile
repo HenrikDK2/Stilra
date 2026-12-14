@@ -27,7 +27,7 @@ workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test -
 workspace-tests:
     @timeout -k 10 "${FLOW_TEST_TIMEOUT:-1800}" scripts/dev/run workspace-tests -- scripts/dev/sandbox env {{workspace_test}}
 
-# Quiet nextest for named crates (package, short name or directory): `just test-crates -p wm -p wlclient`; `--changed` tests the affected crates. Doctests run in `just gate`, merge and `just test`, or here with `--doc`.
+# Quiet nextest for named crates (package, short name or directory): `just test-crates -p wm -p wlclient`; `--changed` tests the affected crates. Doctests run in `just gate` and `just test`, or here with `--doc`.
 [positional-arguments]
 test-crates +args:
     @scripts/dev/stilra-dev test-crates --no-doc "$@"
@@ -52,7 +52,7 @@ check-docs:
 ui-catalog:
     cargo run -q --locked -p stilra-dev -- check-ui-home --catalog
 
-# The repository dev tool (tools/dev): `just tool task-context show ID...`; `just tool` lists its commands.
+# The repository dev tool (tools/dev): `just tool check-docs`; `just tool` lists its commands.
 [positional-arguments]
 tool *args:
     @cargo run -q --locked -p stilra-dev -- "$@"
@@ -208,7 +208,7 @@ bench-idle *args:
     @cargo build --quiet --locked -p stilra-bench
     @scripts/dev/run --tail 40 bench-idle -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench-idle "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
-# Agent stress run: ~100 windows (Firefox, Files, foot, fillers) at 5120x1440 scale 1.15, cursor bursts, Dashboard, previews,
+# Desktop stress run: ~100 windows (Firefox, Files, foot, fillers) at 5120x1440 scale 1.15, cursor bursts, Dashboard, previews,
 # Super+W, overlapping retiles, reorders, sends and toggles. Per-phase lag, CPU and frame pacing in .target/stress.
 [positional-arguments]
 bench-stress *args:
@@ -285,10 +285,6 @@ read +args:
 doctor:
     @scripts/dev/doctor
 
-# Print session orientation: branch, HEAD, main tip, dirty files, CPUs, nix, render nodes.
-start:
-    @scripts/dev/stilra-dev start
-
 # Print architecture layout entries matching words, with parents and children.
 [no-exit-message]
 [positional-arguments]
@@ -306,25 +302,12 @@ review *paths:
 outline *files:
     @./scripts/dev/outline "$@"
 
-# Print a cloud worker's final report from a saved list_events JSON file.
-[positional-arguments]
-last-report file *args:
-    @scripts/dev/last-report "$@"
-
-# Run the hook tests (guards, launcher, digest) in the dev tool.
-test-hooks:
-    @cargo test -q -p stilra-dev --test hooks_bash --test hooks_state --test hooks_worker_stop --test hooks_digest --test hooks_launcher
-
-# Test the result-digest hook fixtures (the dev tools: cargo test -p stilra-dev).
-test-lead-tools:
-    @cargo test -q -p stilra-dev --test hooks_digest
-
 # Print one section of a Markdown doc by heading text. `file` may be a path or a docs name.
 [positional-arguments]
 section file heading:
     @./scripts/dev/section "$@"
 
-# Deterministic code retrieval: find, show, outline, impact, pack (see scripts/dev/ctx).
+# Deterministic code retrieval: find, show, outline, impact (see scripts/dev/ctx).
 [no-exit-message]
 [positional-arguments]
 ctx +args:

@@ -69,7 +69,7 @@ impl Nanos for std::fs::Metadata {
 /// Environment as the suites see it: volatile variables dropped, nix-shell scratch normalized.
 pub fn suite_environment() -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = std::env::vars()
-        .filter(|(name, _)| !matches!(name.as_str(), "_" | "SHLVL" | "CODEX_TOOL_CALL_ID"))
+        .filter(|(name, _)| !matches!(name.as_str(), "_" | "SHLVL"))
         .collect();
     let scratch = std::env::var("NIX_BUILD_TOP").unwrap_or_default();
     let is_scratch = scratch

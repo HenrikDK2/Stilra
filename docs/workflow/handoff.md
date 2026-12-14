@@ -1,14 +1,16 @@
-# Handoff
+# Project findings
+
+Recorded findings and verification status from the revisions and repair branches below.
 
 ## RAM first pass
 
-- [ ] Accept `agent-vm-ram-first-pass`, based on `c0d06c3a8a534a1bec764c99197d92413e0b92c8`, before any main merge. Scope: retained shape-mask budget, JPEG buffer lifetimes, and deleted Files metadata. The other RAM audit findings remain outside this pass.
-- Native regression checks cover cache limits, JPEG pixels, stable Files identities and incremental indexes. Full desktop RAM/PSS and frame-pacing acceptance remain unmeasured; the local namespace sandbox cannot create its NETLINK_ROUTE socket. Use Agent VM for the existing desktop/session checks, then the required release RAM comparison.
-- Baseline repository-wide line/quality, context-budget and crate-graph violations were reproduced independently on the unchanged base. Keep that debt separate from this candidate. Sparse public Files ID lookups now use binary search after compaction; bulk sorting retains direct record indexes and paired timings show no material sort/filter regression.
+- [ ] Verification pending for `agent-vm-ram-first-pass`, based on `c0d06c3a8a534a1bec764c99197d92413e0b92c8`. Scope: retained shape-mask budget, JPEG buffer lifetimes, and deleted Files metadata. The other RAM audit findings remain outside this pass.
+- Native regression checks cover cache limits, JPEG pixels, stable Files identities and incremental indexes. Full desktop RAM/PSS and frame-pacing acceptance remain unmeasured; the local namespace sandbox cannot create its NETLINK_ROUTE socket. The existing CI desktop/session checks and release RAM comparison remain outstanding.
+- Baseline repository-wide line/quality and crate-graph violations were reproduced independently on the unchanged base; that debt predates this candidate. Sparse public Files ID lookups now use binary search after compaction; bulk sorting retains direct record indexes and paired timings show no material sort/filter regression.
 
-## Active tasks
+## Recorded findings
 
-Cycle 1 repairs are local and start from `b789e155f`. Each needs independent acceptance before closure.
+The recorded Cycle 1 repair branches start from `b789e155f`; independent verification remained pending.
 
 ### Distinguish elapsed compose spans from CPU time
 
@@ -20,7 +22,7 @@ Cycle 1 repairs are local and start from `b789e155f`. Each needs independent acc
 
 ### Validate cloud stress memory capacity
 
-- [ ] Assigned to `repair/accounting`. The default 100-window bench-fast stress with positional SHM reached cursor trials but yielded no `stress.md`. The 16 GiB cgroup logged 12 OOM kills. An isolated scale-2 terminal resize at 5120×1440 and scale 1.15 matched both slot hashes with disk-backed and resident atlases. The atlas alone grew from 23,577,600 to 94,310,400 bytes. Validate the entire unmodified workload with zero new OOM kills, complete window and trace coverage, recorded memory and disk peaks, and independent native comparisons before interpreting any proxy gains.
+- [ ] Recorded branch: `repair/accounting`. The default 100-window bench-fast stress with positional SHM reached cursor trials but yielded no `stress.md`. The 16 GiB cgroup logged 12 OOM kills. An isolated scale-2 terminal resize at 5120×1440 and scale 1.15 matched both slot hashes with disk-backed and resident atlases. The atlas alone grew from 23,577,600 to 94,310,400 bytes. Validate the entire unmodified workload with zero new OOM kills, complete window and trace coverage, recorded memory and disk peaks, and independent native comparisons before interpreting any proxy gains.
 
 ### Clarify blocking-submit timestamps
 
@@ -53,19 +55,19 @@ until a separate physical display run supplies matched visibility evidence.
 
 ### Mixed session placement
 
-- [ ] Assigned to timing in repair/handle. Confirm every planned window and filler enter at startup. Observed 11 and 45 unconfirmed respectively.
+- [ ] Recorded branch: `repair/handle`. Confirm every planned window and filler enter at startup. Observed 11 and 45 unconfirmed respectively.
 
 ### Mixed animation coverage
 
-- [ ] Assigned to spans in repair/indicator. Only 3 of 50 intervals overlapped. Require sustained overlap with the original input sequence.
+- [ ] Recorded branch: `repair/indicator`. Only 3 of 50 intervals overlapped. Require sustained overlap with the original input sequence.
 
 ### Firefox setup
 
-- [ ] Assigned to accounting in repair/firefox. All 11 isolated tests and 28 combined stress tests passed locally. Full verification pending. No settled pair dump. Recheck full exact transitions in the combined run.
+- [ ] Recorded branch: `repair/firefox`. All 11 isolated tests and 28 combined stress tests passed locally. Full verification pending. No settled pair dump. Recheck full exact transitions in the combined run.
 
 ### Context focus timeout
 
-- [ ] Assigned to accounting in repair/focus-contract. Owner intent confirmed by 6f858b34c. Frozen-clock tests pending. Reconcile the context focus indicator timeout. The focus indicator
+- [ ] Recorded branch: `repair/focus-contract`. Intended behavior recorded in `6f858b34c`. Frozen-clock tests pending. Reconcile the context focus indicator timeout. The focus indicator
   contract in `docs/behavior/behavior-windowing.md` and the comments in
   `wm/tests/journey_windows_indicator.rs` expect roughly 0.9 seconds.
   `packages/wm/wm/src/render/animation/indicator.rs` sets `HOLD_NS`
@@ -76,7 +78,7 @@ until a separate physical display run supplies matched visibility evidence.
 
 ### Handle occlusion
 
-- [ ] Assigned to timing in repair/opaque-child. Check whether an opaque subsurface hides the default focus handle.
+- [ ] Recorded branch: `repair/opaque-child`. Check whether an opaque subsurface hides the default focus handle.
   In the same trace, 113 separate 480-pixel settle clips paint Firefox
   parent 8 then child 5 with a full opaque declaration (scene flags 3).
   `render/gpu/scene/draw.rs` draws the handle inside the parent pass.
@@ -88,11 +90,11 @@ until a separate physical display run supplies matched visibility evidence.
 
 ### Partial Files traces
 
-- [ ] Assigned to spans in repair/files-sampling. Four Files reports lack CPU samples in the mixed capture. Check process lifetime and observer loss and verify representative recording on a full run.
+- [ ] Recorded branch: `repair/files-sampling`. Four Files reports lack CPU samples in the mixed capture. Check process lifetime and observer loss and verify representative recording on a full run.
 
 ### Software cursor alpha
 
-- [ ] Assigned to accounting in repair/cursor-alpha. Verify alpha blending of software cursors over overlapping damage.
+- [ ] Recorded branch: `repair/cursor-alpha`. Verify alpha blending of software cursors over overlapping damage.
   `packages/wm/wm/src/render/gpu/cursor.rs::sdr_sprites` clips once per
   dirty rectangle, `libs/platform/sys-vulkan/src/vk/mirror.rs` preserves
   the list and `display_overlay.rs` blits each sprite over prior draws.
@@ -105,8 +107,8 @@ until a separate physical display run supplies matched visibility evidence.
 
 ### Refresh Task Manager RSS tooltip within a grouped row
 
-- [ ] Assigned to timing in repair/tooltip. In Task Manager, `src/runtime/protocol/input.rs:71–81` returns on pointer moves if the row hit and inspected time are unchanged. `src/paint/table.rs:58–66` also depends on whether the pointer is over column 4 of a grouped row. A move across columns can leave the summed-RSS note missing or stale until another repaint. Reproduce in paused grouped view after animations settle. Move within one row into and out of the memory column. Verify the correct tooltip appears and clears immediately, including old and new tooltip damage on alternating buffers, without repainting every same-cell move.
+- [ ] Recorded branch: `repair/tooltip`. In Task Manager, `src/runtime/protocol/input.rs:71–81` returns on pointer moves if the row hit and inspected time are unchanged. `src/paint/table.rs:58–66` also depends on whether the pointer is over column 4 of a grouped row. A move across columns can leave the summed-RSS note missing or stale until another repaint. Reproduce in paused grouped view after animations settle. Move within one row into and out of the memory column. Verify the correct tooltip appears and clears immediately, including old and new tooltip damage on alternating buffers, without repainting every same-cell move.
 
 ### Preserve missing data for infinite sparkline samples
 
-- [ ] Assigned to spans in repair/task-input. At `303c0d169`, `libs/toolkit/ui/src/widgets/sparkline.rs::paint` promises that nonfinite observations break the curve. Both the single-sample guide and multi-sample mapping clamp before the rasterizer filters nonfinite values. Positive and negative infinity consequently become valid high and low readings. Verify that either infinity and NaN produce the same pixels as None for a lone sample and for a gap between valid readings. Keep finite out-of-range observations clamped and preserve the behavior of SparklineTrend.
+- [ ] Recorded branch: `repair/task-input`. At `303c0d169`, `libs/toolkit/ui/src/widgets/sparkline.rs::paint` promises that nonfinite observations break the curve. Both the single-sample guide and multi-sample mapping clamp before the rasterizer filters nonfinite values. Positive and negative infinity consequently become valid high and low readings. Verify that either infinity and NaN produce the same pixels as None for a lone sample and for a gap between valid readings. Keep finite out-of-range observations clamped and preserve the behavior of SparklineTrend.

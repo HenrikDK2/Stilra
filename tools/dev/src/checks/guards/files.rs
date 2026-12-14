@@ -1,9 +1,8 @@
-//! Nothing stored in git that is evidence: images, frame dumps, profile bundles, plan docs.
+//! Nothing stored in git that is evidence: images, frame dumps and profile bundles.
 //!
 //! Frames go to `<target>/journey-shots/` and stay out of git. Product assets and decoder test
-//! inputs are named below with the reason; everything else fails. Scratch plans stay untracked.
+//! inputs are named below with the reason; everything else fails.
 
-use crate::common::rx::re;
 use crate::common::{Result, git, repo};
 use std::path::Path;
 
@@ -11,7 +10,6 @@ const EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "gif", "bmp", "ppm", "pgm", "pnm", "tga", "avif", "tif", "tiff",
     "raw", "rgba", "bgra", "yuv", "dump", "dmp", "zip", "trace", "mp4", "webm", "mkv", "mov",
 ];
-const DOCUMENTS: &[&str] = &["md", "txt", "rst", "org"];
 
 /// Tracked files or directories (prefix) that may match: path, reason.
 const ALLOWED: &[(&str, &str)] = &[
@@ -34,19 +32,6 @@ fn extension(name: &str) -> String {
         .map_or(String::new(), |(_, extension)| extension.to_lowercase())
 }
 
-fn is_plan_document(name: &str) -> bool {
-    let words = re(r"(?i)(?:^|[-_ .])(?:plans?|decisions?|adrs?|roadmap)(?:[-_ .]|$)");
-    let stem = name.rsplit('/').next().unwrap_or(name);
-    let directory = name
-        .split('/')
-        .rev()
-        .skip(1)
-        .any(|part| ["plans", "decisions", "adr"].contains(&part));
-    let document = DOCUMENTS.contains(&extension(name).as_str());
-
-    directory || (document && words.is_match(stem))
-}
-
 pub fn check() -> Result<Vec<String>> {
     let mut problems = Vec::new();
     let mut used = vec![false; ALLOWED.len()];
@@ -66,12 +51,6 @@ pub fn check() -> Result<Vec<String>> {
                 )),
             }
         }
-
-        if is_plan_document(name) {
-            problems.push(format!(
-                "{name}: scratch plans stay untracked; record decisions in the active handoff"
-            ));
-        }
     }
 
     for ((prefix, _), used) in ALLOWED.iter().zip(&used) {
@@ -83,17 +62,4 @@ pub fn check() -> Result<Vec<String>> {
     }
 
     Ok(problems)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_plan_document;
-
-    #[test]
-    fn stored_plan_documents_are_flagged() {
-        assert!(is_plan_document("notes/refactor-plan.md"));
-        assert!(is_plan_document("notes/decisions/0001.md"));
-        assert!(is_plan_document(".agents/plan-refactor.md"));
-        assert!(!is_plan_document("packages/wm/wm-kms/src/plan.rs"));
-    }
 }

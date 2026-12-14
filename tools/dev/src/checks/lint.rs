@@ -5,7 +5,7 @@ use super::rustfmt::run_format;
 use super::scope::{Changes, Directories, affected_crates, changed_files, directories};
 use super::{crates, deps};
 use crate::common::cargo::{self, Package};
-use crate::common::{Result, git, repo};
+use crate::common::{Result, repo};
 use std::process::{Command, ExitCode};
 
 struct Rules {
@@ -93,8 +93,6 @@ fn preflight(mode: &str, rules: &mut Rules) {
     }
 
     for (name, command) in [
-        ("context budget", "check-budget"),
-        ("attribution", "check-attribution"),
         ("perf doc", "check-perf-doc"),
         ("virtual clock time", "check-vclock"),
         ("test switches", "check-test-switches"),
@@ -110,7 +108,6 @@ fn preflight(mode: &str, rules: &mut Rules) {
     }
 
     rules.tool("python style", &["check-python"]);
-    rules.tool("context index", &["task-context", "check"]);
 
     if mode != "docs" {
         rules.tool("code quality", &["check-quality"]);
@@ -157,36 +154,5 @@ pub fn run(args: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    record_pass(mode);
-
     ExitCode::SUCCESS
-}
-
-/// Note that this clean tree passed, for the worker Stop hook (`worker-stop-guard.py`).
-fn record_pass(mode: &str) {
-    if mode == "preflight" {
-        return;
-    }
-
-    let status = git::output(&["status", "--porcelain", "--untracked-files=normal"]);
-
-    if status.is_err() || status.is_ok_and(|text| !text.is_empty()) {
-        return;
-    }
-
-    let Ok(tree) = git::output(&["rev-parse", "HEAD^{tree}"]) else {
-        return;
-    };
-
-    let target = std::env::var("CARGO_TARGET_DIR")
-        .ok()
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| ".target".to_string());
-    let directory = repo::root().join(target).join("gate-cache");
-    let record = format!(r#"{{"tree": "{tree}", "mode": "{mode}"}}"#);
-    let short = tree.get(..32).unwrap_or(&tree);
-
-    if std::fs::create_dir_all(&directory).is_ok() {
-        let _ = std::fs::write(directory.join(format!("lint-pass-{short}")), record);
-    }
 }

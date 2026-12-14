@@ -29,10 +29,9 @@
     journey-boot/    lib & bin `journey-boot` (dev only): tier-2 real-session cases (greeter, lock, terminal, notifications, profiler, Firefox, dmabuf), `gate`, `ram`
 tools/
   dev/               bin `stilra-dev`: repo tool; only `stilra-tool-common` dependency
-    src/checks/      lint/guards (`check-*`, `lint`), context index (`docs-context`, `task-context`)
-    src/ops/         `read`, `explore`, `section`, `layout`, `ctx`, `gate`, `verdict`, `test-crates`, `merge`, `orchestrate`, `state`, `lead-event`, `token-ledger`, `transcript-stats`, `watch`, `start`
-    src/hooks/       agent/git hooks (`stilra-dev hook NAME`), result digests, token/push guards
-    tests/           hook/launcher tests
+    src/checks/      lint/guards (`check-*`, `lint`), documentation link checks (`check-docs`)
+    src/ops/         `read`, `explore`, `section`, `layout`, `ctx`, `gate`, `verdict`, `test-crates`
+    tests/           tooling/launcher tests
   common/            shared tool helpers (cargo, git, JSON, TOML, regex-lite, process)
   launch/            bin `stilra-launch`: private sessions/sandboxes, target seeding
   tables/            bin `stilra-tables`: checked-in table generators
