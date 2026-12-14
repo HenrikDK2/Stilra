@@ -6,7 +6,9 @@ Record internal changes with purpose, affected area and verification. Keep recen
 
 Validated security-context listeners and removed poll registrations on rejection, terminal errors and close. Preserved explicit acquire fences through descriptor failures and planes without fence support. Geometry inset and buffer placement arithmetic saturates after combining offsets. Virtual wheel events include their continuous axis and bounded discrete metadata.
 
-Regressions cover these boundaries and [capture consent/revocation transitions](../usage/capture.md#screen-sharing). Focused tests pass locally; listener binding needs native CI. Rebased main has eleven sandbox failures; baselines are unchanged. Physical scanout remains unverified.
+Xwayland transfers unregister before closing descriptors, including expiry and reset; expired requests receive refusals. Native clipboard discovery uses the shared authorized owner and excludes X text from re-export.
+
+Regressions cover these boundaries and [capture consent/revocation transitions](../usage/capture.md#screen-sharing). Native Linux CI passes the WM/component suites, including listener and SHM checks restricted locally. Baselines are unchanged. Vulkan cases skip without a device; physical scanout remains unverified.
 
 ## 2026-12-14 — WM stress optimization
 
@@ -23,7 +25,3 @@ Added typed Settings dispatch and regressions for [GTK font defaults](../usage/d
 ## 2026-12-14 — Realtime scheduling safety
 
 Default to normal priority; record rejected SIGXCPU demotions. Kernel execution remains pending. Dedicated test modules preserve real deadlines; corrected kernel/credential test lint without exemptions.
-
-## 2026-12-14 — RAM profiling verification
-
-Added [phase memory evidence](memory-profiling.md), preserving report fields. Tests cover identity, timing, missing data and owners. CI exercises replies, Vulkan accounting and stress archives; guests use realized closures, KVM and serial compilation.

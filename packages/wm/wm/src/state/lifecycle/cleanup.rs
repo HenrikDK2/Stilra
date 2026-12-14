@@ -62,6 +62,7 @@ impl State {
         if changed {
             self.arrange()
         }
+        self.cleanup_pointer_grab();
     }
 
     /// A role can die before its wl_surface. Only destroy callbacks and remove

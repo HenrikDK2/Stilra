@@ -96,7 +96,12 @@ impl Dispatch<pool::WmSharePoolV1, ()> for Probe {
             } => {
                 let slot = &state.slots[&slot];
                 let mut pixels = vec![0; SIDE * SIDE * 4];
-                for (y, row) in pixels.chunks_exact_mut(SIDE * 4).enumerate() {
+                for (y, row) in pixels
+                    .as_chunks_mut::<{ SIDE * 4 }>()
+                    .0
+                    .iter_mut()
+                    .enumerate()
+                {
                     let offset = u64::from(slot.offset) + y as u64 * u64::from(slot.stride);
                     slot.file.read_exact_at(row, offset).unwrap();
                 }

@@ -6,6 +6,9 @@ use std::{os::unix::net::UnixStream, sync::Arc, time::Duration};
 use wayland_server::Display;
 use wm_core::{config::Config, keymap::Mods, layout::Rect};
 
+#[cfg(test)]
+mod pointer;
+
 pub struct PassHarness {
     display: Display<State>,
     state: State,

@@ -34,8 +34,16 @@ jobs:
         run: |
           version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
           test -n "$version"
-          rustup toolchain install "$version" --profile minimal
+          rustup toolchain install "$version" --profile minimal --component clippy
           rustup default "$version"
+      - name: Check modified crates with Clippy
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo clippy --locked --profile flow --no-deps \
+            -p wm -p wm-portal -p wm-input -p wm-xwayland -p wm-session \
+            -p stilra-sys -p stilra-scale --all-targets -- -D warnings \
+            2>&1 | tee "$RUNNER_TEMP/wm-clippy.log"
       - name: Verify native geometry and socket boundaries
         shell: bash
         run: |
@@ -59,5 +67,6 @@ jobs:
           name: wm-reliability-evidence
           if-no-files-found: warn
           path: |
+            ${{ runner.temp }}/wm-clippy.log
             ${{ runner.temp }}/wm-boundaries.log
             ${{ runner.temp }}/wm-reliability.log

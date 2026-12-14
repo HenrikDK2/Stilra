@@ -1,0 +1,170 @@
+//! The X bridge uses the same native clipboard owner as Wayland offers.
+use super::*;
+use std::{
+    fs::File,
+    io::{Read, Write},
+    os::{fd::OwnedFd, unix::net::UnixStream},
+    sync::atomic::{AtomicBool, Ordering},
+};
+use wayland_server::{Display, backend::ObjectId};
+use wm_xwayland::XwmHost;
+
+const TEXT: &[u8] = b"restored clipboard";
+
+struct ControlText {
+    object: WlDataSource,
+    allowed: AtomicBool,
+    mimes: Vec<String>,
+    sent: Mutex<Vec<String>>,
+}
+
+impl ControlSource for ControlText {
+    fn id(&self) -> ObjectId {
+        self.object.id()
+    }
+
+    fn is_alive(&self) -> bool {
+        self.object.is_alive()
+    }
+
+    fn authorized(&self) -> bool {
+        self.allowed.load(Ordering::Relaxed)
+    }
+
+    fn mimes(&self) -> Vec<String> {
+        self.mimes.clone()
+    }
+
+    fn send(&self, mime: &str, fd: OwnedFd) {
+        self.sent.lock().unwrap().push(mime.to_owned());
+        File::from(fd).write_all(TEXT).unwrap();
+    }
+
+    fn cancel(&self) {}
+}
+
+struct ClipboardCase {
+    display: Display<State>,
+    state: State,
+    owner: Arc<ControlText>,
+    _peers: [UnixStream; 2],
+}
+
+impl ClipboardCase {
+    fn new(mimes: &[&str]) -> Self {
+        let (harness, peer) = crate::testing::PassHarness::new(false);
+        let (display, mut state) = harness.into_parts();
+        let mut handle = display.handle();
+        let (server, client_peer) = UnixStream::pair().unwrap();
+        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let client = handle.insert_client(server, Arc::new(origin)).unwrap();
+        let object = client
+            .create_resource::<WlDataSource, _, State>(&handle, 3, Mutex::new(Source::default()))
+            .unwrap();
+        let owner = Arc::new(ControlText {
+            object,
+            allowed: AtomicBool::new(true),
+            mimes: mimes.iter().map(|mime| (*mime).to_owned()).collect(),
+            sent: Mutex::default(),
+        });
+        let surface = client
+            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, ())
+            .unwrap();
+        state.new_surface(surface.clone());
+        state.surfaces[0].x.window = Some(42);
+        state.focused = Some(surface);
+        state.control_select(Some(owner.clone()));
+
+        Self {
+            display,
+            state,
+            owner,
+            _peers: [peer, client_peer],
+        }
+    }
+
+    fn send(&mut self) -> Option<Vec<u8>> {
+        let (writer, mut reader) = UnixStream::pair().unwrap();
+        reader.set_nonblocking(true).unwrap();
+        let sent = self.state.send_native_text(writer.into());
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).unwrap();
+        sent.then_some(bytes)
+    }
+}
+
+#[test]
+fn control_text_is_announced_and_sent_to_the_focused_x_client() {
+    let mut case = ClipboardCase::new(&["text/plain", "text/plain;charset=utf-8"]);
+    assert!(case.state.has_native_text());
+    assert!(case.state.take_native_changed());
+    case.state.announce_native_text();
+    assert!(case.state.take_native_changed());
+    assert_eq!(case.send().as_deref(), Some(TEXT));
+    assert_eq!(
+        *case.owner.sent.lock().unwrap(),
+        ["text/plain;charset=utf-8"]
+    );
+}
+
+#[test]
+fn control_text_falls_back_to_plain_text() {
+    let mut case = ClipboardCase::new(&["text/plain"]);
+    assert_eq!(case.send().as_deref(), Some(TEXT));
+    assert_eq!(*case.owner.sent.lock().unwrap(), ["text/plain"]);
+}
+
+#[test]
+fn revoked_or_destroyed_control_text_is_not_exported() {
+    for destroyed in [false, true] {
+        let mut case = ClipboardCase::new(&["text/plain"]);
+        if destroyed {
+            case.display
+                .handle()
+                .backend_handle()
+                .destroy_object::<State>(&case.owner.id())
+                .unwrap();
+        } else {
+            case.owner.allowed.store(false, Ordering::Relaxed);
+        }
+        case.state.take_native_changed();
+        assert!(!case.state.has_native_text());
+        case.state.announce_native_text();
+        assert!(!case.state.take_native_changed());
+        assert_eq!(case.send(), None);
+        assert!(case.owner.sent.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn native_text_requires_x_focus_before_sending() {
+    let mut case = ClipboardCase::new(&["text/plain"]);
+    case.state.focused = None;
+    assert_eq!(case.send(), None);
+    assert!(case.owner.sent.lock().unwrap().is_empty());
+}
+
+#[test]
+fn x_text_is_not_announced_or_sent_back_to_x() {
+    let mut case = ClipboardCase::new(&["text/plain"]);
+    State::set_x_text(&mut case.state, Some(Arc::from(TEXT)));
+    case.state.take_native_changed();
+    assert!(!case.state.has_native_text());
+    case.state.announce_native_text();
+    assert!(!case.state.take_native_changed());
+    assert_eq!(case.send(), None);
+    assert!(case.state.clipboard.writes.is_empty());
+}
+
+#[test]
+fn ordinary_wayland_text_remains_available_to_x() {
+    let mut case = ClipboardCase::new(&["text/plain"]);
+    case.state.control_select(None);
+    source(&case.owner.object).lock().unwrap().mimes = vec!["text/plain".to_owned()];
+    case.state.clipboard.source = Some(case.owner.object.clone());
+    assert!(case.state.has_native_text());
+    assert_eq!(
+        case.state.clipboard.native_text().map(|(_, mime)| mime),
+        Some("text/plain".to_owned())
+    );
+}

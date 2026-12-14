@@ -199,7 +199,7 @@ impl Harness {
     }
 
     pub(super) fn start_copy(&mut self, pixel: [u8; 4], pts: u64) {
-        for target in self.state.frame.chunks_exact_mut(4) {
+        for target in self.state.frame.as_chunks_mut::<4>().0 {
             target.copy_from_slice(&pixel);
         }
         let delivery = Delivery {
