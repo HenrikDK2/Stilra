@@ -170,6 +170,7 @@ impl State {
 
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.cleanup();
+        self.foreign_links.forget_child(obj);
         self.model.reserve(self.surfaces.len());
         let surface = self.surface_mut(obj)?;
         surface.limits = Default::default();

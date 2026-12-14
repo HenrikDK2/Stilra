@@ -11,7 +11,7 @@ impl State {
         self.refresh_virtual_input(crate::handlers::VirtualRefresh::Disconnected);
         self.cursor_cleanup();
         self.activation_cleanup();
-        self.foreign_links.prune();
+        self.cleanup_foreign_links();
 
         // The seat, outputs and surfaces all belong to one display.
         let handle = self.surfaces.first().and_then(|s| s.obj.handle().upgrade());
