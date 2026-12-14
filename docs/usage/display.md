@@ -42,6 +42,10 @@ unreadable images fall back to a placeholder or solid background.
 Panel settings choose fonts; complex text shaping remains limited.
 See [default settings](configuration.md#defaults).
 
+The session portal gives GTK apps grayscale font smoothing and slight hinting,
+including at fractional display scales. Restart GTK apps after updating the portal
+to reload their font settings.
+
 ## Renderer selection and recovery
 
 Stilra uses Vulkan: DRM/KMS for the desktop, memory rendering for headless tests.
