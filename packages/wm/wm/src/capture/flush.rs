@@ -29,10 +29,16 @@ impl State {
     ///
     /// Runs once per loop pass, after the frame was handed to the backend.
     pub(crate) fn flush_capture(&mut self) {
+        self.release_unused_hdr_bytes();
+
         if !self.capture.active() {
             return;
         }
 
+        self.flush_active_capture();
+    }
+
+    fn flush_active_capture(&mut self) {
         let bounds = Rect::new(0, 0, self.w, self.h);
         self.refresh_cursor_sprite();
         let locked = self.session_lock.locked();

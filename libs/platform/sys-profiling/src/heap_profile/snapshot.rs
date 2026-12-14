@@ -1,7 +1,7 @@
 //! Live heap by call site and glibc allocator totals, read at dump time.
 use super::{
     BUSY, DROPPED, LIVE, MEAN, STARTED_NS, Subsystem,
-    tables::{Entry, STACKS, Stack, TOMBSTONE, locked},
+    tables::{Entry, Stack, TOMBSTONE, locked},
 };
 
 use std::sync::atomic::Ordering::Relaxed;
@@ -91,7 +91,6 @@ pub struct Snapshot {
 pub fn snapshot() -> Snapshot {
     // Reserve outside the lock: the allocator must not re-enter it.
     let mut copy: Vec<Entry> = Vec::with_capacity(LIVE.load(Relaxed) + 256);
-    let mut stacks: Vec<Stack> = Vec::with_capacity(STACKS.min(1024));
     let guard = BUSY.replace(true);
 
     locked(|tables| {
@@ -113,10 +112,8 @@ pub fn snapshot() -> Snapshot {
     wanted.sort_unstable();
     wanted.dedup();
 
-    if stacks.capacity() < wanted.len() {
-        stacks.reserve(wanted.len());
-    }
-
+    // Reserve only the live stack count, before taking the table lock.
+    let mut stacks: Vec<Stack> = Vec::with_capacity(wanted.len());
     let mut index_of = std::collections::HashMap::with_capacity(wanted.len());
     locked(|tables| {
         for &index in &wanted {

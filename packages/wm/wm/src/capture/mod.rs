@@ -136,8 +136,15 @@ impl Capture {
     }
 
     /// Whether any session or stream copies the composed output from `State.frame`;
-    /// window and cursor sessions do not.
+    /// window sources and cursor sessions do not.
     pub(crate) fn reads_frame(&self) -> bool {
+        self.streams.iter().any(|stream| stream.window.is_none())
+            || self.sessions.iter().any(Session::reads_frame)
+    }
+
+    /// Portal delivery follows completed composition even for an off-screen window
+    /// source. Its timestamp and completion wake do not require output pixels.
+    pub(crate) fn needs_composition(&self) -> bool {
         !self.streams.is_empty() || self.sessions.iter().any(Session::reads_frame)
     }
 
@@ -152,8 +159,14 @@ impl Capture {
         })
     }
 
-    /// Output capture needs the scene and a visible indicator needs display composition.
+    /// Portal timing, output capture and a visible indicator need display composition.
     pub(crate) fn blocks_direct(&self) -> bool {
+        self.needs_composition() || !self.indicator.strips.is_empty()
+    }
+
+    /// Window streams keep their own trees readable through `Surface.captured`.
+    /// Other captures and the indicator retain the existing CPU-reader guard.
+    pub(crate) fn blocks_lazy(&self) -> bool {
         self.reads_frame() || !self.indicator.strips.is_empty()
     }
 

@@ -250,4 +250,24 @@ impl Slots {
     }
 }
 
-requests!(wl_buffer::WlBuffer, Image, |_s, _obj, _req, _ud, _init| {});
+impl Dispatch<wl_buffer::WlBuffer, Image> for State {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &wl_buffer::WlBuffer,
+        _: wl_buffer::Request,
+        _: &Image,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        buffer: &wl_buffer::WlBuffer,
+        _: &Image,
+    ) {
+        state.forget_dmabuf_import(buffer);
+    }
+}

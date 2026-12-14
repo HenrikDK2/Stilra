@@ -63,7 +63,10 @@ impl State {
         if retain {
             let last = buffer.offset + buffer.image_span(bounds) - 1;
 
-            if !buffer.map.copy_rows(last, 1, &mut [0], 1, 1, 1) {
+            if !buffer
+                .read_mapping()
+                .is_ok_and(|map| map.copy_rows(last, 1, &mut [0], 1, 1, 1))
+            {
                 surface.obj.post_error(0u32, "unreadable shm buffer");
                 return false;
             }
@@ -174,6 +177,7 @@ impl State {
         let mut narrowed: Option<Vec<Rect>> = None;
         let mut diffed = false;
         let mut diffed_area = 0_i64;
+        let source = std::cell::OnceCell::new();
 
         for damage in surface.damage.iter() {
             let damage = damage.clip(bounds);
@@ -181,6 +185,11 @@ impl State {
             if damage.w == 0 || damage.h == 0 {
                 continue;
             }
+
+            let Ok(map) = source.get_or_init(|| buffer.read_mapping()) else {
+                surface.obj.post_error(0u32, "unreadable shm buffer");
+                return false;
+            };
 
             let (y, rows) = (damage.y as usize, damage.h as usize);
             let diff = !new_image
@@ -196,9 +205,9 @@ impl State {
                 diffed = true;
                 diffed_area += i64::from(damage.w) * i64::from(damage.h);
                 let Some(bands) = buffer.copy_changed(
+                    map,
                     damage,
-                    bounds.w as usize,
-                    &mut surface.pixels,
+                    (bounds.w as usize, &mut surface.pixels),
                     &mut surface.solid_rows,
                     &mut self.row_scratch,
                 ) else {
@@ -215,6 +224,7 @@ impl State {
             narrowed.get_or_insert_with(Vec::new).push(damage);
 
             let readable = buffer.copy_damage(
+                map,
                 damage,
                 bounds.w as usize,
                 new_image,

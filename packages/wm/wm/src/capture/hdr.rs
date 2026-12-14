@@ -10,7 +10,18 @@ use super::{Formats, Session};
 use crate::{backend::kms::Pixels, state::State};
 use wayland_server::Resource;
 
+#[cfg(test)]
+mod tests;
+
 impl State {
+    /// Keep incremental PQ pixels while any output reader can need them again.
+    pub(super) fn release_unused_hdr_bytes(&mut self) {
+        if self.capture.hdr_bytes.capacity() != 0 && !self.capture.reads_frame() {
+            let bytes = std::mem::take(&mut self.capture.hdr_bytes);
+            self.capture.jobs.release(&self.dma_poll, bytes);
+        }
+    }
+
     /// Whether a new session may offer the HDR format now.
     pub(crate) fn hdr_capture_available(&self) -> bool {
         self.capture.exclude.is_empty() && self.has_pq_pixels()

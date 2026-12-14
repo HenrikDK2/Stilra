@@ -104,9 +104,10 @@ fn read_shm(buffer: &Buffer) -> Option<Rc<Image>> {
     }
 
     let (width, height) = (buffer.w as usize, buffer.h as usize);
+    let map = buffer.read_mapping().ok()?;
     let mut bytes = vec![0; width * height * 4];
 
-    let copied = buffer.map.copy_rows(
+    let copied = map.copy_rows(
         buffer.offset,
         buffer.stride,
         &mut bytes,

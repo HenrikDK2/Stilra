@@ -9,6 +9,10 @@ use std::rc::Rc;
 /// Image edges round up to this many pixels, so nearby sizes share images.
 const SIZE_STEP: u32 = 64;
 
+/// Across frames, reuse images up to four times the rounded request's area.
+/// Nearby sizes still share storage without small effects keeping large images alive.
+const REUSE_AREA: u64 = 4;
+
 /// Frames an unused image survives before it is freed.
 const IDLE_FRAMES: u64 = 32;
 
@@ -67,18 +71,29 @@ impl EffectImages {
         height: u32,
     ) -> Result<usize> {
         let frame = self.frame;
-        let free = self.images.iter().position(|image| {
-            (image.used != frame || image.reusable)
-                && image.kind == kind
-                && image.width >= width
-                && image.height >= height
-        });
+        let round = |edge: u32| edge.div_ceil(SIZE_STEP) * SIZE_STEP;
+        let (width, height) = (round(width), round(height));
+        let area_limit = (u64::from(width) * u64::from(height)).saturating_mul(REUSE_AREA);
+        let free = self
+            .images
+            .iter()
+            .enumerate()
+            .filter(|(_, image)| {
+                (image.used != frame || image.reusable)
+                    && image.kind == kind
+                    && image.width >= width
+                    && image.height >= height
+                    // Same-frame recycling cannot extend the image's retention.
+                    && (image.used == frame
+                        || u64::from(image.width) * u64::from(image.height) <= area_limit)
+            })
+            .min_by_key(|(_, image)| image.allocation_bytes)
+            .map(|(index, _)| index);
 
         let index = match free {
             Some(index) => index,
             None => {
-                let round = |edge: u32| edge.div_ceil(SIZE_STEP) * SIZE_STEP;
-                let image = EffectImage::new(graphics.clone(), kind, round(width), round(height))?;
+                let image = EffectImage::new(graphics.clone(), kind, width, height)?;
                 self.images.push(image);
                 self.images.len() - 1
             }
@@ -184,6 +199,39 @@ impl EffectImages {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recycled_images_keep_indices_and_do_not_allocate_again_within_a_frame() {
+        let Ok(device) = crate::vk::Device::open(0) else {
+            eprintln!("skipped: no Vulkan device");
+            return;
+        };
+        let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+        let mut effects = EffectImages::default();
+        effects.rewind();
+        let large = effects.acquire(&graphics, Kind::Layer, 1024, 1024).unwrap();
+        let preserved = effects.acquire(&graphics, Kind::Layer, 32, 32).unwrap();
+        let handle = effects.get(large).image;
+        effects.recycle(large);
+        for _ in 0..8 {
+            let reused = effects.acquire(&graphics, Kind::Layer, 32, 32).unwrap();
+            assert_eq!(reused, large);
+            assert_eq!(effects.get(reused).image, handle);
+            effects.recycle(reused);
+        }
+        assert_eq!(effects.images.len(), 2);
+        assert_ne!(effects.get(preserved).image, handle);
+        effects.rewind();
+        let small = effects.acquire(&graphics, Kind::Layer, 32, 32).unwrap();
+        assert_eq!(small, preserved);
+        let small_handle = effects.get(small).image;
+        for _ in 0..IDLE_FRAMES {
+            effects.rewind();
+            let small = effects.acquire(&graphics, Kind::Layer, 32, 32).unwrap();
+            assert_eq!(effects.get(small).image, small_handle);
+        }
+        assert_eq!(effects.images.len(), 1);
+    }
 
     #[test]
     fn memory_breakdown_keeps_retired_cache_allocations_without_reaping() {

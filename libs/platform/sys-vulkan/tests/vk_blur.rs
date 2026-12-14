@@ -1,5 +1,8 @@
 //! Blur scratch may be overwritten after its last read. Cached results,
 //! borrowed layers and capture patches can outlive subsequent filter passes.
+#[path = "vk_blur/pool.rs"]
+mod pool;
+
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Area, BlurSpec, Canvas, CapturePlanes, Device, QuadPipelines};
 

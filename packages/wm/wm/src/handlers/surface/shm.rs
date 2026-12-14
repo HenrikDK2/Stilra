@@ -1,6 +1,6 @@
 use crate::handlers::*;
-use std::fs::File;
 use std::sync::Arc;
+use std::{borrow::Cow, fs::File, io};
 use stilra_sys::memory::Mapping;
 use wm_core::layout::Rect;
 
@@ -28,6 +28,17 @@ pub struct Buffer {
 }
 
 impl Buffer {
+    /// One view for a new read attempt. A prior fault leaves the old view poisoned
+    /// for concurrent readers; only later attempts open the regrown pool again.
+    pub(crate) fn read_mapping(&self) -> io::Result<Cow<'_, Arc<Mapping>>> {
+        Ok(match self.map.recovery_mapping(&*self.file)? {
+            Some(map) => Cow::Owned(Arc::new(map)),
+            None => Cow::Borrowed(&self.map),
+        })
+    }
+
+    /// Copies from the view selected once for this import, without reopening it
+    /// between damaged rectangles or scratch batches.
     #[expect(
         clippy::too_many_arguments,
         reason = "quality backlog: group related parameters"
@@ -38,6 +49,7 @@ impl Buffer {
     )]
     pub fn copy_damage(
         &self,
+        map: &Mapping,
         rect: wm_core::layout::Rect,
         image_width: usize,
         new_image: bool,
@@ -57,11 +69,11 @@ impl Buffer {
         let src = self.offset + y * self.stride + x;
         let dst = y * stride + x;
 
-        let _rows = crate::profile::pixels::Rows::begin(&self.map, width, self.stride, rows, 5);
+        let _rows = crate::profile::pixels::Rows::begin(map, width, self.stride, rows, 5);
         let track_solid = self.alpha && !solid_rows.is_empty();
 
         if !new_image && !track_solid && width == stride && self.stride > width {
-            return self.map.copy_packed_rows(
+            return map.copy_packed_rows(
                 src,
                 self.stride,
                 width,
@@ -70,10 +82,7 @@ impl Buffer {
         }
 
         if !track_solid || (!new_image && solid_rows[y..y + rows].iter().all(Option::is_none)) {
-            if !self
-                .map
-                .copy_rows(src, self.stride, &mut pixels[dst..], stride, width, rows)
-            {
+            if !map.copy_rows(src, self.stride, &mut pixels[dst..], stride, width, rows) {
                 return false;
             }
 
@@ -95,7 +104,7 @@ impl Buffer {
             let count = batch.min(rows - first);
             let block = &mut scratch[..count * width];
 
-            if !self.map.copy_rows(
+            if !map.copy_rows(
                 src + first * self.stride,
                 self.stride,
                 block,
@@ -142,12 +151,13 @@ impl Buffer {
     /// Copies the rows of `rect` that differ from `pixels` and returns the changed row
     /// bands. Clients often damage a whole surface for a few changed rows; the bands
     /// carry the damage that actually changed. `pixels` must hold the previous image in
-    /// full (`!new_image`, no solid rows in range). None when unreadable.
+    /// full (`!new_image`, no solid rows in range). `map` is this import's selected
+    /// view. None when unreadable; a fault never opens another view in this copy.
     pub(crate) fn copy_changed(
         &self,
+        map: &Mapping,
         rect: Rect,
-        image_width: usize,
-        pixels: &mut [u8],
+        (image_width, pixels): (usize, &mut [u8]),
         solid_rows: &mut [Option<[u8; 4]>],
         scratch: &mut [u8],
     ) -> Option<Vec<Rect>> {
@@ -157,8 +167,7 @@ impl Buffer {
         let stride = image_width * 4;
         let batch = (scratch.len() / width).min(16);
         let rows = rect.h as usize;
-        let mut sample =
-            crate::profile::pixels::Rows::begin(&self.map, width, self.stride, rows, 6);
+        let mut sample = crate::profile::pixels::Rows::begin(map, width, self.stride, rows, 6);
         let mut changed = 0;
         let mut open: Option<(usize, usize)> = None;
 
@@ -167,10 +176,7 @@ impl Buffer {
             let block = &mut scratch[..count * width];
             let source = self.offset + (y + first) * self.stride + x;
 
-            if !self
-                .map
-                .copy_rows(source, self.stride, block, width, width, count)
-            {
+            if !map.copy_rows(source, self.stride, block, width, width, count) {
                 return None;
             }
 

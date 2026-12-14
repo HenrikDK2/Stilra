@@ -12,7 +12,7 @@ use std::{
     io,
     os::fd::{AsFd, AsRawFd},
     sync::{
-        Condvar, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, Ordering::Relaxed},
     },
     thread::JoinHandle,
@@ -43,8 +43,8 @@ struct Row {
 #[derive(Default)]
 struct Store {
     rows: Vec<Row>,
-    stacks: Vec<Vec<u64>>,
-    index: HashMap<Vec<u64>, u32>,
+    stacks: Vec<Arc<[u64]>>,
+    index: HashMap<Arc<[u64]>, u32>,
     status: String,
     dropped_rows: u64,
     lost: u64,
@@ -222,12 +222,14 @@ fn absorb(batch: &mut Vec<stilra_sys_profiling::perf::CpuSample>, lost: u64, unc
             })
             .map_or(0, |run| run.token);
         let next = store.stacks.len();
-
-        let stack = match store.index.get(&sample.frames) {
+        let stack = match store.index.get(sample.frames.as_slice()) {
             Some(&id) => id,
             None if next < MAX_STACKS => {
-                store.index.insert(sample.frames.clone(), next as u32);
-                store.stacks.push(sample.frames);
+                // The lookup key and export table share one immutable stack;
+                // keeping two Vec allocations duplicates every sampled address.
+                let frames: Arc<[u64]> = sample.frames.into();
+                store.index.insert(frames.clone(), next as u32);
+                store.stacks.push(frames);
                 next as u32
             }
             None => u32::MAX,

@@ -20,7 +20,9 @@ fn distant_damage_reads_only_changed_pixels_and_preserves_every_gap() {
         .into_iter()
         .enumerate()
     {
-        renderer.capture.record(Some(rects.iter().copied()), bounds);
+        renderer
+            .capture
+            .record(Some(rects.iter().copied()), bounds, false);
         let mut uploads = renderer.canvas.uploads().unwrap();
         renderer
             .capture

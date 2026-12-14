@@ -208,6 +208,7 @@ fn bound_damage(damage: &mut Vec<Rect>, bounds: Rect) {
 /// on the copy path does. An unreadable buffer is a client error.
 fn copy_on_cpu(canvas: &mut Canvas, id: u32, held: &Held, damage: &[Rect]) {
     let buffer = held.attachment.shm();
+    let mapping = std::cell::OnceCell::new();
 
     for rect in damage {
         let row = rect.w as usize * 4;
@@ -217,8 +218,13 @@ fn copy_on_cpu(canvas: &mut Canvas, id: u32, held: &Held, damage: &[Rect]) {
             return;
         };
 
-        if !crate::state::shm_copy::copy_into(
-            &buffer.map,
+        let Ok(map) = mapping.get_or_init(|| buffer.read_mapping()) else {
+            held.attachment.fault();
+            return;
+        };
+
+        if !crate::state::shm_copy::copy_mapping(
+            map,
             &buffer.file,
             source,
             buffer.stride,

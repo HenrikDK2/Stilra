@@ -23,7 +23,7 @@ const FREE_BYTES: usize = 16 << 20;
 /// How long a texture's spare waits for the next commit. A burst of commits (typing,
 /// scrolling, video) reuses it; after a pause the next commit allocates again.
 pub(super) const SPARE_NS: u64 = 3_000_000_000;
-/// A spare serves requests down to this fraction of its size.
+/// Reusable buffers serve requests down to this fraction of their size.
 const SPARE_FIT: usize = 4;
 /// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
 pub(super) const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
@@ -93,10 +93,11 @@ impl CommitCopies {
     /// Idle buffer for texture `id` that fits `size`: its spare, else the free
     /// buffer with the least waste.
     pub(super) fn take(&mut self, id: u32, size: usize) -> Option<Staging> {
+        let limit = bucket(size).saturating_mul(SPARE_FIT);
         if let Some((spare, used)) = self.spare.remove(&id) {
             // A spare several times the request stays where it is: small commits must
             // not keep an image-sized buffer alive past its retention.
-            if spare.len() >= size && spare.len() <= bucket(size) * SPARE_FIT {
+            if spare.len() >= size && spare.len() <= limit {
                 return Some(spare);
             }
 
@@ -111,7 +112,9 @@ impl CommitCopies {
             .free
             .iter()
             .enumerate()
-            .filter(|(_, staging)| staging.len() >= size)
+            // A generic buffer becomes this texture's spare after completion;
+            // apply the same fit bound before giving it a new retention window.
+            .filter(|(_, staging)| staging.len() >= size && staging.len() <= limit)
             .min_by_key(|(_, staging)| staging.len())
             .map(|(index, _)| index)?;
 
@@ -203,5 +206,49 @@ impl CommitCopies {
             self.free.iter().map(Staging::len).sum(),
             self.spare.values().map(|(staging, _)| staging.len()).sum(),
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::rc::Rc;
+
+    #[test]
+    fn free_fits_reuse_the_smallest_buffer_and_preserve_oversized_spare_expiry() {
+        let Ok(device) = crate::vk::Device::open(0) else {
+            eprintln!("skipped: no Vulkan device");
+            return;
+        };
+        let graphics = Rc::new(crate::vk::QuadPipelines::new(Rc::new(device)).unwrap());
+        let mut copies = CommitCopies::default();
+        for size in [8, 4, 1, 2].map(|size| size * GRANULE) {
+            copies
+                .recycle(Staging::new(graphics.clone(), size, BUFFER_USAGE_TRANSFER_SRC).unwrap());
+        }
+        let small = copies.take(7, GRANULE - 1).unwrap();
+        assert_eq!(small.len(), GRANULE);
+        let handle = small.buffer;
+        copies.recycle_for(7, small);
+        for _ in 0..8 {
+            let reused = copies.take(7, GRANULE - 1).unwrap();
+            assert_eq!(reused.buffer, handle);
+            copies.recycle_for(7, reused);
+        }
+        copies.release(7);
+        for expected in [2, 4].map(|size| size * GRANULE) {
+            assert_eq!(copies.take(8, GRANULE - 1).unwrap().len(), expected);
+        }
+        assert!(copies.take(8, GRANULE - 1).is_none());
+        assert_eq!(copies.memory()[2], 8 * GRANULE);
+        let large = copies.take(8, 8 * GRANULE).unwrap();
+        copies.recycle_for(8, large);
+        let at = copies.spare[&8].1;
+        assert!(copies.take(8, GRANULE - 1).is_none());
+        assert_eq!(copies.spare[&8].1, at);
+        copies.expire_spares(at + SPARE_NS - 1);
+        assert_eq!(copies.memory()[3], 8 * GRANULE);
+        copies.expire_spares(at + SPARE_NS);
+        assert_eq!(copies.bytes(), 0);
     }
 }

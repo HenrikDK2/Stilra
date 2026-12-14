@@ -6,6 +6,12 @@ const WAIT_ALL: u32 = 1;
 const VK_NOT_READY: i32 = 1;
 
 impl Submission {
+    /// Completion was confirmed for this recording, not an earlier submission.
+    /// `begin` clears the flag before any new commands may reference resources.
+    pub(in crate::vk) fn confirmed(&self) -> bool {
+        self.confirmed
+    }
+
     /// Blocks until the pending submission, if any, completes.
     pub fn wait(&self) -> Result<()> {
         if self.pending && !self.confirmed {

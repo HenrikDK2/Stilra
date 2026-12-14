@@ -22,6 +22,13 @@ use crate::handlers::*;
 use crate::trace::Event;
 use wayland_server::backend::ClientId;
 
+#[path = "session/retarget.rs"]
+mod retarget;
+
+#[cfg(test)]
+#[path = "session/tests.rs"]
+mod tests;
+
 /// DRM fourcc of the SDR stream format: little-endian B, G, R, X bytes.
 pub(super) const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 
@@ -318,48 +325,6 @@ impl Dispatch<WmShareSessionV1, SessionData> for State {
 
     fn destroyed(state: &mut Self, _: ClientId, _: &WmShareSessionV1, data: &SessionData) {
         state.end_stream(data.0, StopReason::Client);
-    }
-}
-
-impl State {
-    fn retarget(&mut self, object: &WmShareSessionV1, id: u32, source: &WmShareSourceV1) {
-        let Some(new) = source.data::<ShareSource>().cloned() else {
-            return;
-        };
-
-        if matches!(new, ShareSource::Thumbnail { .. } | ShareSource::Still(_)) {
-            object.post_error(
-                session::Error::BadSource,
-                "retarget to a thumbnail or still",
-            );
-            return;
-        }
-
-        let content = new.content().clone();
-
-        let resolved = self.resolve(&content);
-
-        let Some(stream) = self.capture.stream_mut(id) else {
-            return;
-        };
-
-        // A switchable stream stays switchable after replacing its source.
-        let source = match stream.source {
-            ShareSource::Switchable(_) => ShareSource::Switchable(Box::new(content)),
-            _ => content,
-        };
-
-        let old_window = stream.window.take();
-        let window = old_window.is_some() || source.window().is_some();
-        stream.retarget(source, resolved);
-
-        if let Some(old_window) = old_window {
-            self.capture.jobs.release(&self.dma_poll, old_window);
-        }
-
-        if window {
-            self.mark_captured();
-        }
     }
 }
 

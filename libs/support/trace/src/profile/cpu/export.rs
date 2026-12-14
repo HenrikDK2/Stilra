@@ -129,7 +129,7 @@ pub fn write_samples(out: &mut impl Write, component: &str) -> io::Result<()> {
             + store
                 .stacks
                 .iter()
-                .map(|stack| stack.capacity() * 8)
+                .map(|stack| stack.len() * 8)
                 .sum::<usize>()
     )?;
 

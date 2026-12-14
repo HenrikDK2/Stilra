@@ -66,6 +66,37 @@ fn take_damage(
     (damage, false)
 }
 
+/// Stage every inline rectangle through the operation's one lazily selected view.
+fn copy_inline_damage<'a>(
+    gpu: &mut crate::gpu::Renderer,
+    id: u32,
+    buffer: &Buffer,
+    damages: Vec<Rect>,
+    mut read: impl FnMut() -> Option<&'a stilra_sys::memory::Mapping>,
+) -> bool {
+    for damage in damages {
+        let Ok(rows) = gpu.commit_rows(id, damage) else {
+            return false;
+        };
+
+        let row = damage.w as usize * 4;
+        let source = buffer.offset + damage.y as usize * buffer.stride + damage.x as usize * 4;
+        let Some(map) = read() else { return false };
+        if !crate::state::shm_copy::copy_mapping(
+            map,
+            &buffer.file,
+            source,
+            buffer.stride,
+            row,
+            rows,
+        ) {
+            return false;
+        }
+    }
+
+    true
+}
+
 impl State {
     /// Whether this commit of `buffer` can bypass `Surface::pixels`.
     pub(super) fn lazy_commit_ok(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
@@ -155,7 +186,7 @@ impl State {
                 surface.alpha && surface.has_pixel_corners() && !surface.corner_key_supported(),
                 gate::CORNERS,
             ),
-            (self.capture.blocks_direct(), gate::CAPTURE_BLOCKS),
+            (self.capture.blocks_lazy(), gate::CAPTURE_BLOCKS),
             (!gpu.takes_commits(surface), gate::TEXTURE),
         ];
 
@@ -269,12 +300,22 @@ impl State {
             gpu.commit_return(surface.id, rows);
         }
 
+        let mapping = std::cell::OnceCell::new();
         let bands = match diffed {
             Some(bands) => bands,
-            None => match surface.diff_rows_inline(buffer, &damages, bounds) {
-                Ok(bands) => bands,
-                Err(()) => return false,
-            },
+            None if surface.diffs_rows(&damages, bounds) => {
+                let Ok(map) = mapping.get_or_init(|| buffer.read_mapping()) else {
+                    return false;
+                };
+                match surface.diff_rows_inline(buffer, map, &damages, bounds) {
+                    Ok(bands) => bands,
+                    Err(()) => return false,
+                }
+            }
+            None => {
+                surface.forget_rows(&damages);
+                None
+            }
         };
 
         surface.row_epoch = surface.row_epoch.wrapping_add(1);
@@ -297,26 +338,13 @@ impl State {
 
         super::shm::set_copied(&mut copy, damages.iter().map(super::shm::area_px).sum());
 
-        for damage in damages {
-            let Ok(rows) = gpu.commit_rows(surface.id, damage) else {
-                return false;
-            };
-
-            let row = damage.w as usize * 4;
-            let source = buffer.offset + damage.y as usize * buffer.stride + damage.x as usize * 4;
-            if !crate::state::shm_copy::copy_into(
-                &buffer.map,
-                &buffer.file,
-                source,
-                buffer.stride,
-                row,
-                rows,
-            ) {
-                return false;
-            }
-        }
-
-        true
+        copy_inline_damage(gpu, surface.id, buffer, damages, || {
+            mapping
+                .get_or_init(|| buffer.read_mapping())
+                .as_ref()
+                .ok()
+                .map(|map| &***map)
+        })
     }
 
     /// Commit only the imported extent. Source rows still use the client's stride.

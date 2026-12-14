@@ -1,0 +1,188 @@
+use crate::{
+    backend::kms::Pixels,
+    capture::{
+        Content, Session, StopReason,
+        jobs::{Finished, Owner},
+        window::Window,
+    },
+    render::output_color::{self, Settings},
+    state::State,
+};
+use std::{sync::mpsc, time::Duration};
+use wm_core::layout::Rect;
+
+/// A marker after all current work proves how many release jobs were submitted.
+fn finished(state: &mut State) -> Vec<Finished> {
+    let marker = Owner::Pool(u32::MAX, u32::MAX);
+    state
+        .capture
+        .jobs
+        .spawn(&state.dma_poll, marker, || Ok(()))
+        .unwrap();
+    let mut results = Vec::new();
+
+    for _ in 0..100 {
+        state.capture.jobs.finished(&mut results);
+        if results.iter().any(|done| done.owner == marker) {
+            return results;
+        }
+        state.dma_poll.wait_timeout(10).unwrap();
+    }
+    panic!("capture worker did not finish");
+}
+
+fn releases(results: &[Finished]) -> usize {
+    results
+        .iter()
+        .filter(|done| done.owner == Owner::Release)
+        .count()
+}
+
+#[test]
+fn inactive_capture_releases_reserved_hdr_capacity_once() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    state.capture.hdr_bytes = Vec::with_capacity(4096);
+    assert!(!state.capture.active());
+    assert!(state.capture.hdr_bytes.is_empty());
+
+    for _ in 0..3 {
+        state.flush_capture();
+    }
+
+    assert_eq!(state.capture.hdr_bytes.capacity(), 0);
+    assert_eq!(releases(&finished(&mut state)), 1);
+    state.flush_capture();
+    assert_eq!(releases(&finished(&mut state)), 0);
+}
+
+#[test]
+fn window_and_cursor_readers_do_not_retain_hdr_scratch() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let surface = &mut state.surfaces[1];
+    surface.mapped = true;
+    surface.image_w = 64;
+    surface.image_h = 32;
+    let mut window = Session::new(1, None, Content::Output { cursor: false });
+    window.window = Some(Box::new(Window::new(
+        (surface.id, surface.map_generation),
+        Rect::new(0, 0, 64, 32),
+    )));
+    state.capture.sessions.push(window);
+    state
+        .capture
+        .sessions
+        .push(Session::new(2, None, Content::Cursor));
+    state.capture.hdr_bytes = vec![0x5a; 4096];
+    assert!(state.capture.active());
+    assert!(!state.capture.reads_frame());
+
+    state.flush_capture();
+
+    assert_eq!(state.capture.sessions.len(), 2);
+    assert_eq!(state.capture.hdr_bytes.capacity(), 0);
+    assert_eq!(releases(&finished(&mut state)), 1);
+}
+
+#[test]
+fn continuing_sdr_output_reader_keeps_the_complete_hdr_cache() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let mut session = Session::new(1, None, Content::Output { cursor: false });
+    session.held = true;
+    assert!(!session.wants_hdr());
+    state.capture.sessions.push(session);
+    state.capture.hdr_bytes = (0..4096)
+        .map(|index| (index ^ (index >> 8)) as u8)
+        .collect();
+    let original = state.capture.hdr_bytes.clone();
+    let capacity = state.capture.hdr_bytes.capacity();
+    state.capture.private = true;
+
+    for _ in 0..3 {
+        state.flush_capture();
+    }
+
+    assert_eq!(state.capture.hdr_bytes, original);
+    assert_eq!(state.capture.hdr_bytes.capacity(), capacity);
+    assert_eq!(releases(&finished(&mut state)), 0);
+}
+
+#[test]
+fn unused_hdr_release_waits_behind_busy_capture_work() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (started, running) = mpsc::channel();
+    let (release, held) = mpsc::channel();
+    let blocker = Owner::Session(u32::MAX);
+    state
+        .capture
+        .jobs
+        .spawn(&state.dma_poll, blocker, move || {
+            started.send(()).unwrap();
+            held.recv_timeout(Duration::from_secs(2)).unwrap();
+            Ok(())
+        })
+        .unwrap();
+    running.recv_timeout(Duration::from_secs(1)).unwrap();
+    state.capture.hdr_bytes = vec![0x91; 4096];
+    state.flush_capture();
+    state.flush_capture();
+    let mut early = Vec::new();
+    state.capture.jobs.finished(&mut early);
+    release.send(()).unwrap();
+
+    assert!(early.is_empty());
+    assert_eq!(state.capture.hdr_bytes.capacity(), 0);
+    let results = finished(&mut state);
+    assert_eq!(results[0].owner, blocker);
+    assert_eq!(results[1].owner, Owner::Release);
+    assert_eq!(releases(&results), 1);
+}
+
+#[test]
+fn resumed_readable_hdr_fill_replaces_every_pixel() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let words: Vec<u32> = (0..state.frame_bytes() / 4)
+        .map(|index| 0x1550_0300 + index as u32)
+        .collect();
+    let settings = Settings {
+        white: Some(203),
+        frame_average: None,
+        peak: Some(1000.),
+        min: None,
+        edid_primaries: None,
+        tuning: Default::default(),
+        monitor: Default::default(),
+    };
+    output_color::start_with_target(&mut state, settings, Pixels::Memory(words.clone().into()));
+    state.start_capture(1, None, Content::Output { cursor: false }, None);
+    assert!(state.fill_hdr_bytes());
+    assert_eq!(state.capture.hdr_bytes.len(), words.len() * 4);
+    state.end_capture(1, StopReason::Client);
+    state.flush_capture();
+    assert_eq!(state.capture.hdr_bytes.capacity(), 0);
+    assert_eq!(releases(&finished(&mut state)), 1);
+
+    let output = state.render.output_color.as_mut().unwrap();
+    let Pixels::Memory(current) = &mut output.pixels else {
+        panic!("readable HDR fixture")
+    };
+    let previous_reader = current.clone();
+    for word in std::sync::Arc::make_mut(current) {
+        *word ^= 0x2aa0_00ff;
+    }
+    state.start_capture(2, None, Content::Output { cursor: false }, None);
+    assert!(state.fill_hdr_bytes());
+
+    for (bytes, word) in state
+        .capture
+        .hdr_bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(&words)
+    {
+        assert_eq!(*bytes, (word ^ 0x2aa0_00ff).to_le_bytes());
+    }
+    assert_eq!(state.capture.hdr_bytes.len(), words.len() * 4);
+    assert_eq!(&**previous_reader, &words);
+    assert_eq!(releases(&finished(&mut state)), 0);
+}

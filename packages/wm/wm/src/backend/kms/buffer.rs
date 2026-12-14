@@ -187,6 +187,41 @@ impl Buffer {
         }
     }
 
+    fn copy_shm(&mut self, frame: &DirectPresent) {
+        if self.damage.is_empty() {
+            return;
+        }
+
+        let buffer = frame.shm();
+        let Ok(source) = buffer.read_mapping() else {
+            frame.fault();
+            return;
+        };
+        let Pixels::Scanout { map, .. } = &mut self.target else {
+            unreachable!()
+        };
+
+        for rect in self.damage.iter() {
+            let x = rect.x as usize * 4;
+            let y = rect.y as usize;
+            let width = rect.w as usize * 4;
+            let rows = map.bytes_mut()[y * self.pitch..]
+                .chunks_exact_mut(self.pitch)
+                .take(rect.h as usize)
+                .map(|row| [&mut row[x..x + width], &mut [][..], &mut [][..]]);
+            if !source.scatter_rows(
+                &*buffer.file,
+                buffer.offset + y * buffer.stride + x,
+                buffer.stride,
+                width,
+                rows,
+            ) {
+                frame.fault();
+                break;
+            }
+        }
+    }
+
     /// Copies the presented client buffer in, then draws the veil, share indicator and
     /// `cursor` sprite over it (no plane carries them).
     pub(super) fn paint(&mut self, s: &mut State, cursor: Option<Rect>) -> Result<()> {
@@ -198,27 +233,7 @@ impl Buffer {
         if !frame.is_shm() {
             self.copy_dmabuf(frame);
         } else {
-            let b = frame.shm();
-            let Pixels::Scanout { map, .. } = &mut self.target else {
-                unreachable!()
-            };
-
-            for r in self.damage.iter() {
-                let x = r.x as usize * 4;
-                let y = r.y as usize;
-                let width = r.w as usize * 4;
-                let rows = map.bytes_mut()[y * self.pitch..]
-                    .chunks_exact_mut(self.pitch)
-                    .take(r.h as usize)
-                    .map(|row| [&mut row[x..x + width], &mut [][..], &mut [][..]]);
-                if !b
-                    .map
-                    .scatter_rows(&*b.file, b.offset + y * b.stride + x, b.stride, width, rows)
-                {
-                    frame.fault();
-                    break;
-                }
-            }
+            self.copy_shm(frame);
         }
 
         if s.veil_active() {

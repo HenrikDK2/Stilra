@@ -111,11 +111,15 @@ fn interval(before: &Value, after: &Value, duration: f64, ticks: &Value) -> Valu
         })
         .collect();
     let engines = &before["gpu_engine_ns"];
-    let gpu_ns = optional_sum(
-        after["gpu_engine_ns"]
-            .entries()
-            .map(|(engine, now)| delta(&engines[engine.as_str()], now)),
-    );
+    let gpu_ns = if gpu::engines_available(before) && gpu::engines_available(after) {
+        optional_sum(
+            after["gpu_engine_ns"]
+                .entries()
+                .map(|(engine, now)| delta(&engines[engine.as_str()], now)),
+        )
+    } else {
+        Value::Null
+    };
     let cpu_ticks = delta(
         &num::add(&before["utime"], &before["stime"]),
         &num::add(&after["utime"], &after["stime"]),
@@ -198,6 +202,9 @@ pub fn intervals<'a>(samples: &'a [Value], ticks: &Value) -> Vec<Interval<'a>> {
 
     found
 }
+
+#[cfg(test)]
+mod engine_tests;
 
 #[cfg(test)]
 mod tests {

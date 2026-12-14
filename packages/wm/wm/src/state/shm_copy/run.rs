@@ -5,7 +5,7 @@ use super::*;
 /// Reads each part's rows from the pool file into its staging. A job with a row table
 /// hashes the rows first and skips the copy when the diff pays: the commit then copies
 /// only the changed bands when it applies. A job without parts only hashes.
-pub(super) fn run(job: Job) -> Done {
+pub(super) fn run(mut job: Job) -> Done {
     if job
         .state
         .compare_exchange(QUEUED, RUNNING, Ordering::AcqRel, Ordering::Acquire)
@@ -27,10 +27,17 @@ pub(super) fn run(job: Job) -> Done {
         .sum::<usize>()
         + job.pixel_job.as_ref().map_or(0, |p| p.pixels.len());
     let _span = stilra_trace::profile::span!("shm-copy", [job.surface.into(), bytes as u64, 0, 0]);
-    let mut ok = true;
+    let mut ok = match job.map.recovery_mapping(&*job.file) {
+        Ok(Some(map)) => {
+            job.map = Arc::new(map);
+            true
+        }
+        Ok(None) => true,
+        Err(_) => false,
+    };
     let mut found = None;
 
-    if let Some(request) = &job.diff {
+    if ok && let Some(request) = &job.diff {
         let (rect, table) = (request.rect, &request.previous);
         found = diff::diff(
             &job.map,
@@ -50,13 +57,13 @@ pub(super) fn run(job: Job) -> Done {
         let rows = part.target.bytes();
 
         if ok && copy {
-            ok = copy_into(&job.map, &job.file, part.source, job.stride, part.row, rows);
+            ok = packed::copy_mapping(&job.map, &job.file, part.source, job.stride, part.row, rows);
         }
     }
 
     let pixels = job.pixel_job.map(|mut pixel_job| {
         if ok {
-            ok = copy_into(
+            ok = packed::copy_mapping(
                 &job.map,
                 &job.file,
                 pixel_job.source,

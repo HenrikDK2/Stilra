@@ -190,6 +190,10 @@ mod tests {
 
     #[test]
     fn unexpected_scm_rights_descriptors_are_closed() {
+        unsafe extern "C" {
+            fn sendmsg(socket: i32, message: *const MessageHeader, flags: i32) -> isize;
+        }
+
         let (left, right) = UnixDatagram::pair().unwrap();
         let (pipe_r, pipe_w) = std::io::pipe().unwrap();
         let raw_fd = pipe_w.as_raw_fd();
@@ -202,7 +206,7 @@ mod tests {
         cmsg.0[12..16].copy_from_slice(&SCM_RIGHTS.to_ne_bytes());
         cmsg.0[16..20].copy_from_slice(&raw_fd.to_ne_bytes());
 
-        let mut payload = [b'x'];
+        let mut payload = *b"x";
         let mut iov = IoVec {
             base: payload.as_mut_ptr().cast(),
             len: payload.len(),
@@ -216,10 +220,6 @@ mod tests {
             control_len: CONTROL_HEADER_SIZE + 8,
             flags: 0,
         };
-
-        unsafe extern "C" {
-            fn sendmsg(socket: i32, message: *const MessageHeader, flags: i32) -> isize;
-        }
 
         // SAFETY: header points at live stack buffers for the duration of sendmsg.
         let sent = unsafe { sendmsg(left.as_raw_fd(), &header, 0) };

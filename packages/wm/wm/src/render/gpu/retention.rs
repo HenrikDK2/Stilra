@@ -4,6 +4,9 @@
 use crate::state::{State, Surface};
 use stilra_sys_vulkan::vk::Canvas;
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Default)]
 pub(super) struct Retention {
     /// Mapped surface id and whether its ordinary texture must survive.
@@ -11,10 +14,18 @@ pub(super) struct Retention {
 }
 
 impl Retention {
-    pub(super) fn prepare(&mut self, state: &State, canvas: &Canvas) {
+    pub(super) fn prepare(
+        &mut self,
+        state: &State,
+        canvas: &Canvas,
+        holds: &super::shm_holds::Holds,
+    ) {
         self.mapped.clear();
         for surface in state.surfaces.iter().filter(|s| s.mapped) {
-            let keep = surface.solid_pixel.is_none() && keep_texture(state, canvas, surface);
+            let keep = surface.solid_pixel.is_none()
+                && (holds.holds(surface.id)
+                    || canvas.commit_pending(surface.id)
+                    || keep_texture(state, surface));
             self.mapped.push((surface.id, keep));
         }
         self.mapped.sort_unstable_by_key(|&(id, _)| id);
@@ -29,9 +40,16 @@ impl Retention {
     }
 }
 
-/// A hidden surface with CPU pixels can discard a texture it must replace on show.
-fn keep_texture(state: &State, canvas: &Canvas, surface: &Surface) -> bool {
+/// A hidden image can be uploaded on reveal when complete current CPU pixels remain.
+fn keep_texture(state: &State, surface: &Surface) -> bool {
     if surface.lazy
+        || surface.pixels_lost
+        || surface.held.is_some()
+        || surface.dma.current.is_some()
+        || !surface.dma.idle()
+        || surface.dma.active_copy.is_some()
+        || surface.ten_bit
+        || surface.hdr.is_some()
         || surface.rect.is_some()
         || surface.visual.is_some()
         || surface.captured
@@ -41,17 +59,10 @@ fn keep_texture(state: &State, canvas: &Canvas, surface: &Surface) -> bool {
         return true;
     }
 
-    let native = surface.native_scaled_image();
-    let (width, height) = native.map_or((surface.image_w, surface.image_h), |image| {
-        (image.width, image.height)
-    });
-    let alpha = surface.alpha && !(state.render.effects_enabled && surface.force_opaque);
+    if surface.native_scaled_image().is_some() {
+        return !surface.native_pixels_held();
+    }
 
-    canvas.texture_matches(
-        surface.id,
-        width.max(0) as u32,
-        height.max(0) as u32,
-        alpha,
-        native.is_some(),
-    )
+    let (width, height) = (surface.image_w, surface.image_h);
+    width <= 0 || height <= 0 || surface.pixels.len() != width as usize * height as usize * 4
 }

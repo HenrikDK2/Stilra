@@ -17,6 +17,7 @@ impl Costs {
             4 => "kernel",
             5 => "damage copy",
             6 => "compare",
+            7 => "guarded",
             _ => return,
         };
         let recent = if flags & 256 == 0 {
@@ -74,5 +75,32 @@ impl Costs {
                 crate::py::round0(event["dur"].f() * 1000.),
             );
         }
+    }
+}
+
+#[test]
+fn guarded_copy_costs_keep_kernel_fallback_and_residency_separate() {
+    let mut costs = Costs::default();
+    for flags in [4, 7, 7 | 256] {
+        costs.observe(
+            true,
+            "shm-rows",
+            &crate::obj! {"dur" => 1.5, "args" => crate::obj! {
+                "arg0" => (12_i64 << 32) + 16, "arg1" => 8_i64 << 32,
+                "arg2" => flags, "arg3" => 1001
+            }},
+        );
+    }
+    let report = costs.summary();
+    let cpu = report["SHM CPU"].items();
+    assert_eq!(cpu.len(), 3);
+    for path in [
+        "kernel pitched 12/16 B first since sweep",
+        "guarded pitched 12/16 B first since sweep",
+        "guarded pitched 12/16 B recent",
+    ] {
+        let row = cpu.iter().find(|row| row["path"].s() == path).unwrap();
+        assert_eq!(row["count"].i(), 1);
+        assert_eq!(row["total"].i(), 1000);
     }
 }

@@ -7,6 +7,7 @@ pub(crate) struct Rows {
     span: Span,
     rows: u64,
     cpu: u64,
+    flags: u64,
 }
 
 impl Rows {
@@ -17,15 +18,16 @@ impl Rows {
         rows: usize,
         backend: u64,
     ) -> Option<Self> {
-        let span = profile::span!(
-            "shm-rows",
+        let mut flags = backend;
+        let span = profile::span!("shm-rows", {
+            flags |= u64::from(map.recently_read()) << 8;
             [
                 (row as u64) << 32 | stride as u64,
                 (rows as u64) << 32,
-                backend | u64::from(map.recently_read()) << 8,
+                flags,
                 0,
             ]
-        )?;
+        })?;
         let cpu = if row.saturating_mul(rows) >= 64 * 1024 {
             thread_cpu_ns()
         } else {
@@ -35,11 +37,17 @@ impl Rows {
             span,
             rows: rows as u64,
             cpu,
+            flags,
         })
     }
 
     pub(crate) fn changed(&mut self, count: usize) {
         self.span.set_arg(1, self.rows << 32 | (count as u64 + 1));
+    }
+
+    pub(crate) fn backend(&mut self, backend: u64) {
+        self.flags = (self.flags & !255) | backend;
+        self.span.set_arg(2, self.flags);
     }
 }
 

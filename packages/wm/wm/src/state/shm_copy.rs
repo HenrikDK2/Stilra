@@ -45,7 +45,9 @@ mod run;
 mod start;
 
 pub(crate) use diff::RowDiff;
+#[cfg(test)]
 pub(crate) use packed::copy_into;
+pub(crate) use packed::copy_mapping;
 use run::run;
 
 /// Commits whose damage copies at least this many bytes copy off the event loop.
@@ -238,12 +240,20 @@ impl ShmCopies {
         self.sweep(gpu);
     }
 
-    /// Frees the records whose commit was dropped (surface destroyed, protocol error)
-    /// once the worker no longer writes them.
+    /// Withdraws abandoned queued jobs; a job already taken by the worker keeps
+    /// its destinations until completion. Joined commits can still need its result.
     pub(crate) fn sweep(&mut self, mut gpu: Option<&mut crate::gpu::Renderer>) {
+        let worker = self.worker.as_ref();
         let orphans = self
             .records
-            .extract_if(.., |r| Rc::strong_count(&r.ready) == 1 && !r.in_flight())
+            .extract_if(.., |r| {
+                Rc::strong_count(&r.ready) == 1
+                    && (!r.in_flight()
+                        || (r.joined.is_empty()
+                            && worker.is_some_and(|worker| {
+                                worker.remove_queued(|job| job.id == r.id).is_some()
+                            })))
+            })
             .collect::<Vec<_>>();
 
         for record in orphans {
@@ -392,3 +402,6 @@ mod tests {
 
 #[cfg(test)]
 mod cancellation;
+
+#[cfg(test)]
+mod orphans;

@@ -14,6 +14,7 @@ use crate::handlers::Buffer;
 use crate::output::scale::surface::Placement;
 use crate::scale::resample::Source;
 use crate::state::{PixelStorage, State, Surface};
+use stilra_sys::memory::Mapping;
 
 /// Inputs of one corner detection.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -39,8 +40,8 @@ impl Surface {
             .is_none_or(|placement| placement.transform.is_normal())
     }
 
-    /// Detection inputs for the committed state; `buffer` is the commit's shm buffer.
-    pub(crate) fn corner_key(&self, buffer: Option<&Buffer>) -> CornerKey {
+    /// Detection inputs for the committed state and its chosen shm read view.
+    pub(crate) fn corner_key(&self, source: Option<(&Buffer, &Mapping)>) -> CornerKey {
         let mut key = CornerKey {
             geometry: self.geometry_rect(),
             image: (self.image_w, self.image_h),
@@ -48,7 +49,7 @@ impl Surface {
             alpha: None,
         };
 
-        key.alpha = buffer.and_then(|buffer| key.hash(self, buffer));
+        key.alpha = source.and_then(|(buffer, map)| key.hash(self, buffer, map));
 
         key
     }
@@ -71,7 +72,7 @@ impl CornerKey {
     }
 
     /// Hash of the alpha bytes of every buffer pixel a corner probe can sample.
-    fn hash(&self, surface: &Surface, buffer: &Buffer) -> Option<u64> {
+    fn hash(&self, surface: &Surface, buffer: &Buffer, map: &Mapping) -> Option<u64> {
         if !surface.corner_key_supported() {
             return None;
         }
@@ -93,14 +94,7 @@ impl CornerKey {
                 let stride = buffer.stride;
 
                 if !block.is_empty()
-                    && !buffer.map.copy_rows(
-                        source,
-                        stride,
-                        &mut block,
-                        width,
-                        width,
-                        rows as usize,
-                    )
+                    && !map.copy_rows(source, stride, &mut block, width, width, rows as usize)
                 {
                     return None;
                 }
@@ -161,7 +155,11 @@ impl State {
     pub(crate) fn detect_corners(&mut self, index: usize, buffer: Option<&Buffer>) -> Corners {
         let surface = &self.surfaces[index];
         let probed = surface.alpha && surface.has_pixel_corners();
-        let mut key = probed.then(|| surface.corner_key(buffer));
+        let mapping = buffer
+            .filter(|_| probed && surface.corner_key_supported())
+            .and_then(|buffer| buffer.read_mapping().ok());
+        let source = buffer.zip(mapping.as_ref().map(|map| &***map));
+        let mut key = probed.then(|| surface.corner_key(source));
 
         // A commit without a buffer leaves the image, and so its corner alpha, as it was.
         if buffer.is_none()
@@ -187,7 +185,8 @@ impl State {
         // loop: ~50 ms per commit for a 3 Mpx window whose corner alpha follows focus.
         let surface = &self.surfaces[index];
 
-        if let Some(corners) = buffer.and_then(|buffer| buffer_corners(surface, buffer)) {
+        if let Some(corners) = source.and_then(|(buffer, map)| buffer_corners(surface, buffer, map))
+        {
             return corners;
         }
 
@@ -242,7 +241,7 @@ impl State {
 /// committed image. A placed buffer (viewport, fractional scale) is sampled through its
 /// placement as the native-scaled readback would be. None when the buffer cannot stand
 /// in for the image: a transform, 10-bit pixels, or an unplaced size mismatch.
-fn buffer_corners(surface: &Surface, buffer: &Buffer) -> Option<Corners> {
+fn buffer_corners(surface: &Surface, buffer: &Buffer, map: &Mapping) -> Option<Corners> {
     let placement = surface.scaling.placement;
 
     if buffer.ten_bit
@@ -268,7 +267,7 @@ fn buffer_corners(surface: &Surface, buffer: &Buffer) -> Option<Corners> {
             continue;
         }
 
-        blocks.push((probe, region, copy_region(buffer, region)?));
+        blocks.push((probe, region, copy_region(buffer, map, region)?));
     }
 
     Some(Corners::detect(geometry, limit, |column, row| {
@@ -330,22 +329,20 @@ fn buffer_region(probe: Rect, placement: &Placement) -> Rect {
 }
 
 /// Packed copy of `region` (inside the buffer) of the client's pixels.
-fn copy_region(buffer: &Buffer, region: Rect) -> Option<Vec<u8>> {
+fn copy_region(buffer: &Buffer, map: &Mapping, region: Rect) -> Option<Vec<u8>> {
     let width = region.w as usize * 4;
     let mut pixels = vec![0; width * region.h as usize];
     let source = buffer.offset + region.y as usize * buffer.stride + region.x as usize * 4;
 
-    buffer
-        .map
-        .copy_rows(
-            source,
-            buffer.stride,
-            &mut pixels,
-            width,
-            width,
-            region.h as usize,
-        )
-        .then_some(pixels)
+    map.copy_rows(
+        source,
+        buffer.stride,
+        &mut pixels,
+        width,
+        width,
+        region.h as usize,
+    )
+    .then_some(pixels)
 }
 
 #[cfg(test)]
