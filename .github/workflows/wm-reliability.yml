@@ -38,6 +38,13 @@ jobs:
           test -n "$version"
           rustup toolchain install "$version" --profile minimal --component clippy
           rustup default "$version"
+      - name: Install software Vulkan
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libvulkan1 mesa-vulkan-drivers vulkan-tools
+          vulkaninfo --summary 2>&1 | tee "$RUNNER_TEMP/wm-vulkan.log"
       - name: Check modified crates with Clippy
         shell: bash
         run: |
@@ -70,6 +77,7 @@ jobs:
           name: wm-reliability-evidence
           if-no-files-found: warn
           path: |
+            ${{ runner.temp }}/wm-vulkan.log
             ${{ runner.temp }}/wm-clippy.log
             ${{ runner.temp }}/wm-boundaries.log
             ${{ runner.temp }}/wm-reliability.log
