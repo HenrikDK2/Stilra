@@ -1,4 +1,4 @@
-use super::{ControlFlow, Input, Overlay, Result, Role, Size, WindowDialog};
+use super::{ControlFlow, Input, Overlay, OverlaySession, Result, Role, Size, WindowDialog};
 use crate::{
     text_field::Credential,
     ui::{TextEdit, TextStorage},
@@ -182,6 +182,21 @@ impl<'a> Menu<'a> {
         }
     }
 
+    fn open_session(&self, look: &stilra_config::Look, editable: bool) -> Result<OverlaySession<'a>> {
+        let background = (self.background)(&look.theme).premultiplied_argb();
+        let mut session = Overlay::open_with_wake(
+            self.role(),
+            true,
+            self.bounds.map(|_| background),
+            &self.wake,
+            self.size.is_some(),
+            editable,
+        )?;
+        crate::profiling::milestone("service:overlay-menu-ready", [0; 3]);
+        session.window.background = background;
+        Ok(session)
+    }
+
     fn run_inner<M, L, B: TextStorage>(
         self,
         model: &mut M,
@@ -197,17 +212,7 @@ impl<'a> Menu<'a> {
         ),
     ) -> Result<(Option<stilra_sys::peercred::PeerProcess>, Option<String>)> {
         let look = stilra_config::Look::load();
-        let background = (self.background)(&look.theme).premultiplied_argb();
-        let mut session = Overlay::open_with_wake(
-            self.role(),
-            true,
-            self.bounds.map(|_| background),
-            &self.wake,
-            self.size.is_some(),
-            field.is_some(),
-        )?;
-        crate::profiling::milestone("service:overlay-menu-ready", [0; 3]);
-        session.window.background = background;
+        let mut session = self.open_session(&look, field.is_some())?;
         let compositor = session.compositor.take();
         let mut text = stilra_ui::Text::new(&look.font, &look.mono);
         let mut had_focus = false;

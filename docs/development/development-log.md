@@ -2,6 +2,10 @@
 
 Record internal changes with purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
 
+## 2026-12-14 — Overlay initialization
+
+Extracted menu setup preserves background, wake descriptors and clipboard eligibility. Source review confirms unchanged initialization and event handling.
+
 ## 2026-12-14 — WM reliability
 
 Security-context listeners validate socket roles and retire failed registrations. Acquire fences survive errors and unsupported planes. Geometry saturates combined offsets; virtual scrolling supplies continuous and bounded discrete events.

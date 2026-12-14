@@ -15,6 +15,8 @@ Journeys require Linux user namespaces and Bubblewrap. Initial downloads need ne
 
 Package cases use `tests/journey_*.rs`; follow [launcher](../../packages/launcher/stilra-seek/tests/journey_placement.rs) or [Files](../../packages/file-manager/files/tests/journey_grid_names.rs) examples. Session cases use the [harness](../../libs/support/journey-boot/src/gate.rs). Assert visible results, bound waits and reuse fixtures.
 
+Advance virtual time before painting when checking strictly increasing timestamps.
+
 ## VM
 
 Full coverage requires usable `/dev/kvm`. A successful `vm-test REDUCED` only proves greeter boot; [CI](README.md#ci-verification) requires full KVM coverage.
