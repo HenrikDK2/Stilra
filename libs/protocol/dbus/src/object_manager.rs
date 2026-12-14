@@ -10,7 +10,6 @@ use std::io;
 
 pub const MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 pub const PROPS: &str = "org.freedesktop.DBus.Properties";
-const BROKER: &str = "org.freedesktop.DBus";
 
 /// One path touched by a snapshot or signal.
 ///
@@ -240,7 +239,7 @@ impl ObjectMirror {
             Kind::Return | Kind::Error
                 if self.snapshot.is_some()
                     && self.snapshot == message.reply_serial
-                    && (from_owner || (sender == Some(BROKER) && message.kind == Kind::Error)) =>
+                    && message.is_reply_from(self.owner()) =>
             {
                 self.snapshot = None;
 

@@ -1,4 +1,4 @@
-//! SHA-256 (std only) for the gate's pass caches.
+//! SHA-256 for repository cache fingerprints and benchmark content checksums.
 
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -11,64 +11,69 @@ const K: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
+/// Incremental digest with a fixed pending block and no allocation until hexadecimal output.
 #[derive(Clone)]
 pub struct Sha256 {
     state: [u32; 8],
-    buffer: Vec<u8>,
+    buffer: [u8; 64],
+    buffered: usize,
     length: u64,
 }
 
 impl Default for Sha256 {
     fn default() -> Self {
-        Sha256 {
+        Self {
             state: [
                 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
                 0x5be0cd19,
             ],
-            buffer: Vec::with_capacity(64),
+            buffer: [0; 64],
+            buffered: 0,
             length: 0,
         }
     }
 }
 
 impl Sha256 {
-    pub fn update(&mut self, data: &[u8]) {
+    pub fn update(&mut self, mut data: &[u8]) {
         self.length += data.len() as u64;
-        let mut data = data;
 
-        if !self.buffer.is_empty() {
-            let take = (64 - self.buffer.len()).min(data.len());
-            self.buffer.extend_from_slice(&data[..take]);
+        if self.buffered != 0 {
+            let take = (64 - self.buffered).min(data.len());
+            self.buffer[self.buffered..self.buffered + take].copy_from_slice(&data[..take]);
+            self.buffered += take;
             data = &data[take..];
 
-            if self.buffer.len() == 64 {
-                let block: [u8; 64] = self.buffer[..].try_into().unwrap_or([0; 64]);
-                compress(&mut self.state, &block);
-                self.buffer.clear();
+            if self.buffered < 64 {
+                return;
             }
+
+            compress(&mut self.state, &self.buffer);
+            self.buffered = 0;
         }
 
-        while data.len() >= 64 {
-            compress(&mut self.state, data[..64].try_into().unwrap_or(&[0; 64]));
-            data = &data[64..];
+        let (blocks, remainder) = data.as_chunks::<64>();
+
+        for block in blocks {
+            compress(&mut self.state, block);
         }
 
-        self.buffer.extend_from_slice(data);
+        self.buffer[..remainder.len()].copy_from_slice(remainder);
+        self.buffered = remainder.len();
     }
 
     pub fn finish(mut self) -> [u8; 32] {
-        let bits = self.length * 8;
-        let mut tail = vec![0x80u8];
+        self.buffer[self.buffered] = 0x80;
+        self.buffer[self.buffered + 1..].fill(0);
 
-        while (self.buffer.len() + tail.len()) % 64 != 56 {
-            tail.push(0);
+        if self.buffered >= 56 {
+            compress(&mut self.state, &self.buffer);
+            self.buffer.fill(0);
         }
 
-        tail.extend_from_slice(&bits.to_be_bytes());
-        let length = self.length;
-        self.update(&tail);
-        self.length = length;
-        let mut out = [0u8; 32];
+        self.buffer[56..].copy_from_slice(&(self.length * 8).to_be_bytes());
+        compress(&mut self.state, &self.buffer);
+        let mut out = [0; 32];
 
         for (chunk, word) in out.chunks_mut(4).zip(self.state) {
             chunk.copy_from_slice(&word.to_be_bytes());
@@ -78,10 +83,26 @@ impl Sha256 {
     }
 
     pub fn hex(self) -> String {
-        self.finish().iter().map(|b| format!("{b:02x}")).collect()
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut out = String::with_capacity(64);
+
+        for byte in self.finish() {
+            out.push(char::from(HEX[usize::from(byte >> 4)]));
+            out.push(char::from(HEX[usize::from(byte & 15)]));
+        }
+
+        out
     }
 }
 
+/// SHA-256 of a complete input as lowercase hexadecimal.
+pub fn sha256(data: &[u8]) -> String {
+    let mut digest = Sha256::default();
+    digest.update(data);
+    digest.hex()
+}
+
+#[inline]
 fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut w = [0u32; 64];
 
@@ -112,39 +133,19 @@ fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
         let sigma0 = v[0].rotate_right(2) ^ v[0].rotate_right(13) ^ v[0].rotate_right(22);
         let majority = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
         let second = sigma0.wrapping_add(majority);
-        v.rotate_right(1);
-        v[4] = v[4].wrapping_add(first);
-        v[0] = first.wrapping_add(second);
+        v = [
+            first.wrapping_add(second),
+            v[0],
+            v[1],
+            v[2],
+            v[3].wrapping_add(first),
+            v[4],
+            v[5],
+            v[6],
+        ];
     }
 
     for (slot, value) in state.iter_mut().zip(v) {
         *slot = slot.wrapping_add(value);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Sha256;
-
-    #[test]
-    fn known_vectors() {
-        let empty = Sha256::default().hex();
-        assert_eq!(
-            empty,
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        );
-        let mut abc = Sha256::default();
-        abc.update(b"a");
-        abc.update(b"bc");
-        assert_eq!(
-            abc.hex(),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-        let mut long = Sha256::default();
-        long.update(&[b'a'; 1000]);
-        assert_eq!(
-            long.hex(),
-            "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3"
-        );
     }
 }

@@ -30,6 +30,7 @@ pub mod secret;
 pub mod shared_mapping;
 pub mod shm_dmabuf;
 pub mod socket;
+mod socket_message;
 pub mod syscall;
 pub mod test_switch;
 pub mod time;

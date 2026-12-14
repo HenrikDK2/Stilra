@@ -1,5 +1,5 @@
 use super::*;
-use std::time::Duration;
+use std::{net::Shutdown, time::Duration};
 use stilra_sys::event::wait_readable;
 
 const FORM: &[u8] = b"[VPN Plugin UI]\nVersion=2\n[password]\nShouldAsk=true\n";
@@ -22,11 +22,18 @@ fn exit(dialog: &mut Dialog) {
     assert!(wait_readable(dialog.process.as_fd(), Duration::from_secs(2)).unwrap());
 }
 
+fn finish_output(mut writer: UnixStream) {
+    writer.write_all(FORM).unwrap();
+    // Signal EOF even while a concurrent child still holds a forked descriptor.
+    writer.shutdown(Shutdown::Write).unwrap();
+}
+
 #[test]
 fn completed_output_is_disarmed_while_exit_is_pending() {
-    let (mut dialog, mut writer) = dialog();
-    writer.write_all(FORM).unwrap();
-    drop(writer);
+    let (mut dialog, writer) = dialog();
+    // A concurrent fork may retain the writer until its child reaches exec.
+    let _inherited_writer = writer.try_clone().unwrap();
+    finish_output(writer);
 
     dialog.read_output().unwrap();
     assert!(dialog.output_done);
@@ -42,15 +49,14 @@ fn completed_output_is_disarmed_while_exit_is_pending() {
 
 #[test]
 fn completed_exit_waits_for_output_and_is_disarmed() {
-    let (mut dialog, mut writer) = dialog();
+    let (mut dialog, writer) = dialog();
     exit(&mut dialog);
 
     assert!(dialog.ready(false).unwrap().is_none());
     assert!(dialog.status.unwrap().success());
     assert!(dialog.poll.try_wait().unwrap().is_none());
 
-    writer.write_all(FORM).unwrap();
-    drop(writer);
+    finish_output(writer);
     assert!(wait_readable(dialog.as_fd(), Duration::from_secs(2)).unwrap());
     assert_eq!(
         dialog.ready(false).unwrap().unwrap().required[0].key,

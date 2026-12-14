@@ -1,6 +1,7 @@
 //! Visible parts of a staged commit after newer commits have overwritten it.
-use super::super::ffi::{BufferImageCopy, Extent3D, ImageSubresourceLayers, Offset3D};
-use super::{Area, BYTES_PER_PIXEL, IMAGE_ASPECT_COLOR};
+use super::super::ffi::BufferImageCopy;
+use super::super::upload_region::region_copy;
+use super::{Area, BYTES_PER_PIXEL};
 
 /// Keep recording work bounded when commits form a fragmented grid.
 const MAX_REGIONS: usize = 16;
@@ -98,30 +99,13 @@ fn subtract(area: Area, cover: Area) -> impl Iterator<Item = Area> {
 pub(super) fn copy(packed: Area, area: Area) -> BufferImageCopy {
     let row = (area.y - packed.y) as u64;
     let column = (area.x - packed.x) as u64;
-    BufferImageCopy {
-        buffer_offset: (row * u64::from(packed.width) + column) * BYTES_PER_PIXEL as u64,
-        buffer_row_length: if packed.width == area.width {
-            0
-        } else {
-            packed.width
-        },
-        image_subresource: ImageSubresourceLayers {
-            aspect_mask: IMAGE_ASPECT_COLOR,
-            layer_count: 1,
-            ..Default::default()
-        },
-        image_offset: Offset3D {
-            x: area.x,
-            y: area.y,
-            z: 0,
-        },
-        image_extent: Extent3D {
-            width: area.width,
-            height: area.height,
-            depth: 1,
-        },
-        ..Default::default()
-    }
+    let offset = (row * u64::from(packed.width) + column) * BYTES_PER_PIXEL as u64;
+    let row_length = if packed.width == area.width {
+        0
+    } else {
+        packed.width
+    };
+    region_copy(offset, row_length, area)
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 use std::path::Path;
-use stilra_dbus::{Kind, Message, Value};
+use stilra_dbus::{DictSv, Kind, Message, Value};
 use stilra_icons::PixelIcon;
 
 pub(super) const INTERFACE: &str = "org.kde.StatusNotifierItem";
@@ -74,7 +74,7 @@ impl Item {
             return None;
         };
 
-        let properties = properties.as_dict_sv().ok()?;
+        let properties = DictSv::new(properties)?;
         let string = |key| match properties.get(key) {
             Some(Value::String(value)) => bounded(value),
             _ => String::new(),
@@ -125,7 +125,7 @@ impl Item {
             overlay: icon("OverlayIconName", "OverlayIconPixmap"),
             attention: icon("AttentionIconName", "AttentionIconPixmap"),
             theme_path,
-            item_is_menu: properties.get("ItemIsMenu") == Some(&&Value::Bool(true)),
+            item_is_menu: properties.get("ItemIsMenu") == Some(&Value::Bool(true)),
             menu: match properties.get("Menu") {
                 Some(Value::Path(path))
                     if path != "/NO_DBUSMENU" && path.len() <= MAX_STRING_BYTES =>
@@ -204,33 +204,4 @@ fn pixels(value: &Value, budget: &mut usize) -> Option<PixelIcon> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn packed_pixmap_keeps_argb_byte_order_and_checks_length() {
-        let icon = |bytes, budget: &mut usize| {
-            pixels(
-                &Value::Struct(vec![Value::I32(2), Value::I32(1), Value::Bytes(bytes)]),
-                budget,
-            )
-        };
-        let mut budget = MAX_ITEM_PIXMAP_BYTES;
-        let mut bytes = vec![255, 1, 2, 3, 127, 4, 5, 6];
-        assert_eq!(
-            icon(bytes.clone(), &mut budget),
-            PixelIcon::argb(2, 1, vec![0xff010203, 0x7f040506])
-        );
-        assert_eq!(budget, MAX_ITEM_PIXMAP_BYTES - 8);
-
-        let mut tiny = 4;
-        assert!(icon(bytes.clone(), &mut tiny).is_none());
-
-        bytes.pop();
-        assert!(icon(bytes, &mut budget).is_none());
-        assert_eq!(
-            bounded(&"a".repeat(MAX_STRING_BYTES + 100)).len(),
-            MAX_STRING_BYTES
-        );
-    }
-}
+mod tests;

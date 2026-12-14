@@ -6,7 +6,7 @@ use super::texture::{
 };
 
 use super::Format;
-use super::upload_region::upload_region_valid;
+use super::upload_region::{region_copy, upload_region_valid};
 
 use std::io::{Error, Result};
 use std::ptr::null;
@@ -17,9 +17,6 @@ const BYTES_PER_PIXEL: usize = 4;
 
 /// Bound the packed-copy path to small uploads; larger uploads copy row by row.
 const MAX_PACKED_UPLOAD_BYTES: usize = 2 * 1024 * 1024;
-
-/// `VK_IMAGE_ASPECT_COLOR_BIT`.
-const IMAGE_ASPECT_COLOR: u32 = 0x1;
 
 /// `VK_IMAGE_LAYOUT_GENERAL`: textures stay in this layout after creation.
 const IMAGE_LAYOUT_GENERAL: u32 = 1;
@@ -123,29 +120,6 @@ impl Canvas {
                 null(),
             )
         };
-    }
-}
-
-/// Copy of tightly packed `rect` rows at `buffer_offset` into the same texture region.
-fn region_copy(buffer_offset: usize, rect: Area) -> BufferImageCopy {
-    BufferImageCopy {
-        buffer_offset: buffer_offset as u64,
-        image_subresource: ImageSubresourceLayers {
-            aspect_mask: IMAGE_ASPECT_COLOR,
-            layer_count: 1,
-            ..Default::default()
-        },
-        image_offset: Offset3D {
-            x: rect.x,
-            y: rect.y,
-            z: 0,
-        },
-        image_extent: Extent3D {
-            width: rect.width,
-            height: rect.height,
-            depth: 1,
-        },
-        ..Default::default()
     }
 }
 
@@ -345,7 +319,7 @@ impl Uploads<'_> {
             }
         }
 
-        let copy = region_copy(offset, rect);
+        let copy = region_copy(offset as u64, 0, rect);
 
         // SAFETY: both regions are in bounds. Slot retains source and destination.
         unsafe {

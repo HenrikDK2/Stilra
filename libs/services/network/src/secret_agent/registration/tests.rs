@@ -99,6 +99,39 @@ fn registration_ignores_unrelated_kind_sender_and_serial() {
 }
 
 #[test]
+fn registration_ignores_replies_without_an_owner_or_sender() {
+    for (owner, sender) in [
+        (None, Some("org.freedesktop.DBus")),
+        (None, None),
+        (Some(":1.2"), None),
+    ] {
+        for kind in [Kind::Return, Kind::Error] {
+            let mut pending = Some(7);
+            let mut reply = Message::bus("RegisterWithCapabilities", vec![]);
+            reply.kind = kind;
+            reply.reply_serial = Some(7);
+            reply.sender = sender.map(str::to_owned);
+            assert!(!registration_reply(owner, &mut pending, &reply).unwrap());
+            assert_eq!(pending, Some(7));
+        }
+    }
+}
+
+#[test]
+fn registration_accepts_the_broker_when_it_is_the_expected_owner() {
+    for kind in [Kind::Return, Kind::Error] {
+        let mut pending = Some(7);
+        let mut reply = Message::bus("RegisterWithCapabilities", vec![]);
+        reply.kind = kind;
+        reply.reply_serial = Some(7);
+        reply.sender = Some("org.freedesktop.DBus".into());
+        let result = registration_reply(Some("org.freedesktop.DBus"), &mut pending, &reply);
+        assert_eq!(result.is_err(), kind == Kind::Error);
+        assert_eq!(pending, None);
+    }
+}
+
+#[test]
 fn changed_credentials_identity_and_policy_keep_separate_contexts() {
     let original = job(&eap("account", 1, Some("first")), profile::EAP);
     for changed in [

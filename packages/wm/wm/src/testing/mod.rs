@@ -47,6 +47,7 @@ mod hdr;
 mod input;
 pub mod pass;
 mod query;
+pub(crate) mod wayland;
 mod xwayland;
 
 pub use client::{Client, Window, WindowId};

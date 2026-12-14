@@ -52,7 +52,6 @@ pub fn uuid4_hex() -> io::Result<String> {
 }
 
 /// `evidence.identity()`.
-// TODO dedupe: evidence::identity
 pub fn identity() -> io::Result<Value> {
     Ok(obj! {
         "schema_version" => SCHEMA_VERSION,

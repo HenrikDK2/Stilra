@@ -10,6 +10,7 @@ use stilra_app::{
     },
     wl::KeyEvent,
 };
+use stilra_os::filename::is_single_component;
 
 use super::{
     super::{bindings, layout::Layout},
@@ -171,7 +172,7 @@ impl App {
 
         let value = name.edit.value();
 
-        if value.is_empty() || value == "." || value == ".." || value.contains('/') {
+        if !is_single_component(value.as_ref()) {
             self.report("Enter a single file or folder name".into());
             return;
         }

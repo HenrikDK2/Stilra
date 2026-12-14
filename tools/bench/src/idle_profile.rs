@@ -26,6 +26,18 @@ impl Profile {
     }
 }
 
+/// Prepare the profiling directory and variables for a measured idle session.
+/// Existing captures are retained; workloads choose whether to clear them first.
+pub fn environment(directory: &Path) -> Result<[(&'static str, String); 2]> {
+    fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let full = fs::canonicalize(directory).map_err(|error| error.to_string())?;
+
+    Ok([
+        ("WM_PROFILE", full.display().to_string()),
+        ("STILRA_PROFILE", "1".into()),
+    ])
+}
+
 /// Ask the compositor to dump its rings and snapshots into `directory`.
 pub fn dump(runtime: &Path, display: &str, directory: &Path) -> Result<()> {
     fs::create_dir_all(directory).map_err(|e| e.to_string())?;
@@ -215,6 +227,27 @@ pub fn regions(directory: &Path) -> Result<BTreeMap<String, f64>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn environment_keeps_existing_capture_and_uses_a_canonical_directory() {
+        let scratch = crate::fixture_io::Scratch::new("idle-profile-env-").unwrap();
+        let directory = scratch.path().join("capture");
+        let configured = environment(&directory).unwrap();
+        let expected = [
+            (
+                "WM_PROFILE",
+                directory.canonicalize().unwrap().display().to_string(),
+            ),
+            ("STILRA_PROFILE", "1".to_owned()),
+        ];
+        assert_eq!(configured, expected);
+        let retained = directory.join("capture.json");
+        fs::write(&retained, "retained").unwrap();
+        assert_eq!(environment(&directory.join(".")).unwrap(), expected);
+        assert_eq!(fs::read_to_string(&retained).unwrap(), "retained");
+        let error = fs::create_dir_all(&retained).unwrap_err().to_string();
+        assert_eq!(environment(&retained).unwrap_err(), error);
+    }
 
     #[test]
     fn percentile_is_nearest_rank_with_even_rounding() {

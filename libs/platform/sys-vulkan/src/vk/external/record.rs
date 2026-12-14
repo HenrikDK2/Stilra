@@ -1,32 +1,22 @@
 //! Transfer commands and barriers recorded into a work's command buffer.
+pub(super) use super::super::texture::color_range as color_subresource_range;
+#[cfg(any(test, feature = "flow-client"))]
+use super::super::{Area, upload_region::region_copy};
 use super::*;
-
-/// The single mip level and array layer of a color image.
-pub(super) fn color_subresource_range() -> ImageSubresourceRange {
-    ImageSubresourceRange {
-        aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
-        level_count: 1,
-        layer_count: 1,
-        ..Default::default()
-    }
-}
 
 /// Copy the whole color image to or from a tightly packed buffer.
 #[cfg(any(test, feature = "flow-client"))]
 pub(super) fn full_image_region(width: u32, height: u32) -> BufferImageCopy {
-    BufferImageCopy {
-        image_subresource: ImageSubresourceLayers {
-            aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
-            layer_count: 1,
-            ..Default::default()
-        },
-        image_extent: Extent3D {
+    region_copy(
+        0,
+        0,
+        Area {
+            x: 0,
+            y: 0,
             width,
             height,
-            depth: 1,
         },
-        ..Default::default()
-    }
+    )
 }
 
 /// Source and destination pipeline stage masks of a barrier.

@@ -10,7 +10,6 @@ mod effects_run;
 mod effects_trace;
 pub(crate) mod flow;
 mod gpu;
-mod icc;
 mod latency;
 mod machine;
 mod markdown;

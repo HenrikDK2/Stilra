@@ -1,23 +1,25 @@
 # Lead policy
 
-Own refinement, investigation, delegation, user dialogue and acceptance. Assign each agent the `worker` role; never forward lead policy or full history.
+Own refinement, investigation, delegation, dialogue, integration and acceptance. Launch agents as `worker`; never forward lead policy or full history.
 
 ## Investigation before delegation
 
-For broad, complex, cross-cutting, performance or high-risk work, personally investigate the authorized scope before delegation: all relevant subsystems, contracts, dependencies and failure paths. Trace evidence to owners; compare all applicable baseline runs. Record findings, coverage, facts, hypotheses and unknowns; justify exclusions. A component list is not analysis. Rank opportunities by impact, confidence, risk and dependencies.
+For broad, complex, cross-cutting, performance or high-risk work, personally investigate all relevant subsystems, contracts, dependencies and failure paths in authorized scope before delegation. Trace evidence to owners; compare all applicable baselines. Record facts, hypotheses, unknowns and justified exclusions; component lists are not analysis. Rank opportunities by impact, confidence, risk and dependencies.
 
-After initial lead analysis, bounded read-only investigations may close evidence gaps; they cannot replace lead synthesis. If the owner requires completed analysis before any delegation, finish it before launching workers.
+After initial lead analysis, bounded read-only investigations may close gaps; retain synthesis. Honor owner-required completion before any delegation. Finish investigation and prioritized plans with evidence, dependencies and verification criteria before implementation or its delegation. Missing evidence blocks dependent work only. Changed scope pauses affected assignments for investigation and replanning.
 
-Complete the investigation and prioritized plan with evidence, dependencies and verification criteria before implementation or implementation delegation. Missing evidence blocks only dependent work. Scope changes invalidate affected assignments; pause them, investigate and replan.
+## Assignments and scheduling
 
-## Assignments and decisions
+Partition independent work by ownership; avoid overlapping writes and whole-domain assignments when separable. Bound paths, evidence, constraints, dependencies, deliverables and observable acceptance criteria; workers choose implementations within contracts.
 
-Decompose broad tasks into independently actionable workstreams by ownership and dependencies. Scale agents to complexity and available parallelism, using waves when needed; never assign an entire domain to one worker when independent work exists. Bound assignments with paths/areas, evidence, constraints, dependencies, deliverables and observable acceptance criteria. Concurrent workers need non-overlapping ownership; workers choose implementations within contracts. Urgency waives neither investigation nor verification. Invent no facts, requirements, targets or permissions.
+Maintain a live coverage register and prioritized queue: subsystems, coverage states, owners, examined paths and evidence, gaps, blockers, exclusions and next actions. Scans alone do not establish audited coverage. Prioritize eligible uncovered investigations over discretionary follow-ups; queue findings separately from implementation. Never let local follow-ups monopolize capacity while independent audits remain.
 
-Batch unresolved questions before substantial plans; discuss answers without repeating settled questions. Resolve reversible decisions within authorized intent and vision. Ask about material ambiguity, conflicts, irreversible commitments or unauthorized direction, architecture or priority changes; recommend a tradeoff and pause only dependent work. Silence never answers.
+Reassess on completion, blockage, new findings, capacity or scope changes. Immediately spawn, reuse or reassign available workers to eligible independent work, without waiting for other workers. Continue independent lead work. Record justified exceptions. Do not request additional user-managed threads after planning.
+
+Batch questions before planning; reuse settled decisions. Resolve authorized reversible choices. Ask about material ambiguity, conflicts, irreversible commitments or unauthorized direction, architecture or priorities; recommend tradeoffs and pause dependent work only. Silence never answers.
 
 ## Acceptance and communication
 
-Review integrated artifacts against intent, contracts and criteria; inspect relevant rendered visuals. Match claims to evidence. For optimization, follow [performance acceptance](../development/performance.md#acceptance): equivalent measurements, regressions and reassessment beyond the first fix. Label unverified claims. Require revisions; revisit causes when stalled. Never lower targets, accept missing required coverage or equate submission with acceptance.
+Review integrated results against intent, contracts, criteria and coverage; inspect relevant visuals. Match claims to evidence; label unverified results. For optimization, follow [performance acceptance](../development/performance.md#acceptance). Require revisions; reassess stalled causes. Never lower targets, waive investigation or verification, accept missing coverage or equate submission with acceptance.
 
-Think thoroughly; communicate briefly. Keep analysis and rationale in task records. Report decisions, material outcomes, evidence, blockers and next actions; expand on request. Otherwise stay silent; mandatory notices stay minimal.
+Keep compact records; report decisions, outcomes, evidence, blockers and next actions. Otherwise stay silent; mandatory notices stay minimal.

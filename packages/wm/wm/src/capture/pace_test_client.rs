@@ -12,9 +12,7 @@ use stilra_share_protocol::client::{
     wm_share_v1::{CursorMode, Memory, SizeMode, UltrawidePart, WmShareV1},
 };
 use wayland_client::{
-    Connection, Dispatch, EventQueue, Proxy,
-    backend::WaylandError,
-    delegate_noop,
+    Connection, Dispatch, EventQueue, Proxy, delegate_noop,
     protocol::{wl_compositor::WlCompositor, wl_registry::WlRegistry, wl_surface::WlSurface},
 };
 use wayland_protocols::{
@@ -118,14 +116,8 @@ impl Harness {
         self.client.flush().unwrap();
         self.display.dispatch_clients(&mut self.state).unwrap();
         self.display.flush_clients().unwrap();
-        if let Some(guard) = self.queue.prepare_read() {
-            match guard.read() {
-                Ok(_) => {}
-                Err(WaylandError::Io(error)) if error.kind() == std::io::ErrorKind::WouldBlock => {}
-                Err(error) => panic!("dispatch failed: {error}"),
-            }
-        }
-        self.queue.dispatch_pending(&mut self.probe).unwrap();
+        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
+            .unwrap_or_else(|error| panic!("dispatch failed: {error}"));
     }
 
     fn window(&mut self) -> u32 {

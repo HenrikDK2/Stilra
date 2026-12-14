@@ -1,9 +1,10 @@
 //! Explicit frame dumps use private staging and wait for completion. They
 //! never replace the persistent mappings used by a running capture.
 use super::super::target::Layout;
+use super::super::upload_region::region_copy;
 use super::{
     BYTES_PER_CODE, Canvas, Staging, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, download,
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 };
 use std::io::{Error, Result};
 
@@ -34,7 +35,7 @@ impl Canvas {
             self.target.image,
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             &staging,
-            &[download(self.full_readback_area(), 0)],
+            &[region_copy(0, 0, self.full_readback_area())],
         );
         self.transition(
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -66,7 +67,11 @@ impl Canvas {
 
         self.slot.begin()?;
         self.acquire_pq();
-        self.record_codes(image, &staging, &[download(self.full_readback_area(), 0)]);
+        self.record_codes(
+            image,
+            &staging,
+            &[region_copy(0, 0, self.full_readback_area())],
+        );
         self.record_host_read_barrier();
         self.release_pq();
         let submission = self.slot.submit();
@@ -93,7 +98,11 @@ impl Canvas {
 
         self.slot.begin()?;
         self.acquire_pq();
-        self.record_codes(image, &staging, &[download(self.full_readback_area(), 0)]);
+        self.record_codes(
+            image,
+            &staging,
+            &[region_copy(0, 0, self.full_readback_area())],
+        );
         self.record_host_read_barrier();
         self.release_pq();
         let submission = self.slot.submit();

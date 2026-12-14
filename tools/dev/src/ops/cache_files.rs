@@ -1,6 +1,6 @@
 //! File and environment hashing shared by the gate's pass caches (check_gate_cache.py).
 
-use super::sha256::Sha256;
+use crate::common::sha256::Sha256;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 

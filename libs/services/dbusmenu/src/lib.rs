@@ -1,7 +1,7 @@
 //! Signal-driven client for one com.canonical.dbusmenu object.
 
 use std::io;
-use stilra_dbus::{Connection, Kind, Message, Proxy, Type, Value};
+use stilra_dbus::{Connection, DictSv, Kind, Message, Proxy, Type, Value};
 
 const PAGE_ROWS: usize = 128;
 const PAGE_ART: usize = 1 << 20;
@@ -46,8 +46,8 @@ impl Row {
             return None;
         };
 
-        let properties = properties.as_dict_sv().ok()?;
-        if properties.get("visible") == Some(&&Value::Bool(false)) {
+        let properties = DictSv::new(properties)?;
+        if properties.get("visible") == Some(&Value::Bool(false)) {
             return None;
         }
         let string = |key| match properties.get(key) {
@@ -88,7 +88,7 @@ impl Row {
         Some(Self {
             id: *id,
             label: label[..label.floor_char_boundary(label.len().min(LABEL_BYTES))].to_owned(),
-            enabled: properties.get("enabled") != Some(&&Value::Bool(false)),
+            enabled: properties.get("enabled") != Some(&Value::Bool(false)),
             separator: string("type") == "separator",
             submenu: string("children-display") == "submenu" || !children.is_empty(),
             toggle: match string("toggle-type") {
@@ -196,10 +196,7 @@ impl Menu {
     }
 
     pub fn handle(&mut self, bus: &mut Connection, message: &Message) -> io::Result<bool> {
-        let from_owner = matches!(message.kind, Kind::Return | Kind::Error)
-            && (message.sender.as_deref() == Some(&self.owner)
-                || message.kind == Kind::Error
-                    && message.sender.as_deref() == Some("org.freedesktop.DBus"));
+        let from_owner = message.is_reply_from(Some(&self.owner));
 
         if self.about.is_some() && self.about == message.reply_serial && from_owner {
             self.about = None;
@@ -261,38 +258,5 @@ fn page_rows(children: &[Value]) -> Vec<Row> {
         .collect()
 }
 
-#[test]
-fn page_text_and_decoded_icons_are_bounded_together() {
-    use stilra_image::{Image, Png};
-    let bytes = Png::encode(&Image {
-        width: 256,
-        height: 256,
-        pixels: vec![0xff00ff00; 256 * 256],
-    })
-    .unwrap();
-    let row = Value::Variant(Box::new(Value::Struct(vec![
-        Value::I32(1),
-        Value::dict_sv([
-            ("icon-data".into(), Value::Bytes(bytes)),
-            ("label".into(), Value::String("雪".repeat(300))),
-            ("icon-name".into(), Value::String("x".repeat(256))),
-        ]),
-        Value::Array(Type::Basic('v'), vec![]),
-    ])));
-    let rows = page_rows(&vec![row; 6]);
-    assert_eq!(rows.len(), 6);
-    let bytes: usize = rows
-        .iter()
-        .filter_map(|row| row.icon_data.as_ref())
-        .map(|icon| {
-            let (width, height) = icon.size();
-            width * height * 4
-        })
-        .sum();
-    assert_eq!(bytes, 1 << 20);
-    assert!(
-        rows.iter()
-            .all(|row| row.label.len() == 510 && row.icon_name.is_empty())
-    );
-    assert!(rows.last().unwrap().enabled);
-}
+#[cfg(test)]
+mod tests;

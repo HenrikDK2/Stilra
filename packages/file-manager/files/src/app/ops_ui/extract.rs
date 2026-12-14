@@ -2,10 +2,7 @@ mod availability;
 mod keys;
 mod paint;
 
-use std::{
-    path::{Component, PathBuf},
-    sync::atomic::Ordering,
-};
+use std::{path::PathBuf, sync::atomic::Ordering};
 
 use files_ops::{
     extract::Placement,
@@ -15,6 +12,7 @@ use files_ops::{
 };
 
 use stilra_app::ui::{TextEdit, interact::FocusRing};
+use stilra_os::filename::is_single_component;
 
 use stilra_sys::time::monotonic_ns;
 
@@ -231,12 +229,8 @@ impl App {
         } else {
             let edit = self.ops.archive.edit.as_ref().expect("destination editor");
             let name = edit.name.value();
-            let mut parts = std::path::Path::new(name).components();
 
-            let valid = matches!(parts.next(), Some(Component::Normal(part)) if part == name)
-                && parts.next().is_none();
-
-            if !valid {
+            if !is_single_component(name.as_ref()) {
                 self.report("Enter a folder name".into());
                 return;
             }

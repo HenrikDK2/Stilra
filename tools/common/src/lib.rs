@@ -11,6 +11,7 @@ pub mod process;
 pub mod repo;
 pub mod rx;
 pub mod scan;
+pub mod sha256;
 pub mod shlex;
 pub mod slot;
 pub mod toml;

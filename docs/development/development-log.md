@@ -4,15 +4,25 @@ Record purpose, area and verification. Follow [documentation maintenance](docume
 
 ## 2026-12-14 — WM work suppression
 
-Blur propagation coalesces derived full-tile events and stops once every filtered tile has full dirty and stale-cache coverage. Counts stay lazy. History tracks stack prefixes, alpha, blur regions and visible outlines. Hidden content changes survive to composition; destruction and cache resets retire pending IDs. Regressions compare metadata and cached/fresh Vulkan pixels, including uncomposed hide/change/reveal.
+Blur propagation coalesces derived full-tile events and stops after every filtered tile has full dirty and stale-cache coverage. Counts stay lazy. History tracks stack prefixes, alpha, blur regions and visible outlines. Hidden content changes survive to composition; destruction and resets retire pending IDs. Regressions compare metadata and cached/fresh Vulkan pixels, including uncomposed hide/change/reveal.
 
-Callback queries use sorted membership and count waiters once. Occlusion keys track effective geometry, opacity and paint order. Submission, clocks and capture preserve display-owned prefixes and retain later requests while hidden.
+Callback queries use sorted membership and count waiters once. Occlusion keys track geometry, opacity and paint order. Submission, clocks and capture preserve display-owned prefixes and later hidden requests.
 
-CPU fixtures compare overlap, unique-damage, waiters and submission. They do not establish display latency or physical GPU gains. Native session checks and original capture review remain separate acceptance requirements.
+CPU fixtures measure overlap, unique damage and callbacks; they establish neither display latency nor physical GPU gains. Native checks and original capture review remain separate requirements.
+
+## 2026-12-14 — Shared implementation owners
+
+Configuration, filename, executable, URI and Exec parsing reuse owners while retaining caller diagnostics and restrictions. Benchmark assets preserve bytes, ordering and failures; idle profiles share preparation with caller-owned cleanup.
+
+Heap formatting preserves observation windows and limits. Descriptor passing shares Linux layouts; WM fixtures share nonblocking dispatch. Incremental SHA-256 passed independent vectors and prior implementations with bounded buffering and measured allocation reductions.
+
+Profiler helpers preserve evidence identity, discovery and diagnostics. D-Bus helpers retain reply ownership, malformed-input rejection and last-key precedence. Tray/menu readers avoid temporary maps. Vulkan copies share descriptors and color ranges; imports retain region-only bounds, staging requires whole-texture backing, and callers retain lifetimes and capability policy.
+
+Focused regressions, compiler checks and developer-tool tests passed. OpenVPN fixtures explicitly signal EOF, with regression coverage for concurrent-fork retention.
 
 ## 2026-12-14 — DE reliability audit
 
-Copy, archive and cleanup workflows verify inputs, preserve recovery, bound space and cancel helpers reliably. Moves retain removable-media sync. Keyring, clipboard, icon, thumbnail and UI fixes preserve ownership, progress and lint limits. Focused regressions passed; full desktop and hardware validation remain separate.
+File operations preserve ownership, recovery, cancellation and removable-media sync. Keyring, clipboard, bus and asset fixes retain bounded progress. Hardware validation remains separate.
 
 ## 2026-12-14 — Developer launchers
 
@@ -20,14 +30,4 @@ Improved startup and cache correctness; [preparation and verification](launchers
 
 ## 2026-12-14 — WM reliability
 
-WM fixes cover listeners, fences, geometry, scrolling, Xwayland transfers, clipboard ownership and portal launch ordering.
-
-HDR staging preserves ownership. Display resources retire after successful modesets. Color restoration follows committed signaling; failed VRR restoration retains its obligation. Foreign parenting survives teardown. DND completion survives grab release; destination loss cancels unfinished modern drops once.
-
-Input routing tracks independent holds and delivery evidence. Focus clears logical keys; reset cancels drags/gestures, and unplug retires sources before ID reuse.
-
-Pointer constraints retire on lost focus or unusable geometry; confinement uses wide coordinate arithmetic.
-
-Idle transitions preserve [inhibitor timing](../usage/session.md#idle-and-power). Renderer retries preserve newer content and atomic subsurface updates. Failed submissions discard presentation feedback, preserving pacing callbacks. Failed replacement completion uses source restoration. Shortcut revocation owns delayed replies and preserves later approvals.
-
-Earlier native CI passed WM/component suites; regressions cover [capture privacy](../usage/capture.md#screen-sharing). Baselines remain unchanged; logs record Vulkan skips and physical scanout remains unverified.
+Input, transfers and teardown preserve ownership. Display resources retain retirement obligations. Renderer retries preserve content and pacing. Regressions cover [idle timing](../usage/session.md#idle-and-power) and [capture privacy](../usage/capture.md#screen-sharing); physical scanout remains unverified.

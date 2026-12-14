@@ -118,10 +118,7 @@ fn send_callbacks(surface: &mut crate::state::Surface, count: usize, ns: u64) {
 pub(crate) mod tests {
     use super::*;
     use crate::handlers::cursor_surface::Source;
-    use std::io::ErrorKind;
-    use wayland_client::{
-        Connection, Dispatch, EventQueue, QueueHandle, backend::WaylandError, protocol::*,
-    };
+    use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
     use wayland_server::Display;
 
     #[derive(Default)]
@@ -145,15 +142,8 @@ pub(crate) mod tests {
         // Both socket ends live on this thread. A roundtrip would wait for a
         // server that cannot dispatch the sync request until the wait ends.
         fn receive(&mut self) {
-            if let Some(read) = self.queue.prepare_read() {
-                match read.read() {
-                    Ok(_) => {}
-                    Err(WaylandError::Io(error)) if error.kind() == ErrorKind::WouldBlock => {}
-                    Err(error) => panic!("read cursor events: {error}"),
-                }
-            }
-
-            self.queue.dispatch_pending(&mut self.client).unwrap();
+            crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.client)
+                .unwrap_or_else(|error| panic!("read cursor events: {error}"));
         }
     }
 
