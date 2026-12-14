@@ -1,8 +1,8 @@
 //! Manage entry: edit or revoke a remembered trigger after approval.
 //!
-//! `org.stilra.PortalShortcuts` on the portal object, open to every peer of
-//! the user's session bus (the portal frontend check does not apply). A
-//! settings tool or `busctl` calls it:
+//! `org.stilra.PortalShortcuts` on the portal object. List and Manage are open
+//! to the user's session bus; Revoke and SetTrigger require the current portal
+//! frontend. A settings tool or `busctl` calls:
 //! - `List()`: lists live and remembered shortcuts by app.
 //! - `Manage(app_id)`: opens that app's shortcut editor.
 //! - `Revoke(app_id, shortcut_id)`: forgets the trigger; live shortcuts lose it.
@@ -78,6 +78,7 @@ impl GlobalShortcuts {
 
     fn revoke(&mut self, app_id: &str, id: &str, env: &mut Env) -> io::Result<()> {
         self.store.forget(app_id, id);
+        let ready = self.retire_pending(app_id, id, env.wm.as_deref_mut(), env.picker);
 
         for edit in &mut self.edits {
             if edit.id == id
@@ -114,6 +115,11 @@ impl GlobalShortcuts {
             }
 
             self.changed(&path, &[&bound], env)?;
+        }
+
+        // Completing a disabled entry earlier would include it in the loop above.
+        for pending in ready {
+            self.advance(pending, env)?;
         }
 
         Ok(())

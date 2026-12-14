@@ -15,6 +15,8 @@ mod manage;
 mod preferences;
 mod request;
 mod store;
+#[cfg(test)]
+mod tests;
 pub(crate) use wm_portal_picker::trigger;
 
 use crate::{

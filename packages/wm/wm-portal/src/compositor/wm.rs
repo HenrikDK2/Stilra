@@ -9,6 +9,9 @@
 mod capture;
 #[path = "wm/shortcuts.rs"]
 mod shortcuts;
+#[cfg(test)]
+#[path = "wm/testing.rs"]
+pub(crate) mod testing;
 #[path = "wm/topology.rs"]
 mod topology;
 

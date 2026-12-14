@@ -149,8 +149,7 @@ requests!(
 
         state.input_lock.add_constraint(object, surface, oneshot);
 
-        let target = state.constraint_target();
-        state.input_lock.sync_constraints(target.as_ref());
+        state.input_lock_geometry();
     }
 );
 
