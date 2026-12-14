@@ -10,6 +10,20 @@ stilra-profile record 30s
 
 Manual control: `stilra-profile start`, `stilra-profile status`, `stilra-profile stop`. Add `--perf` to `record`/`start` for stacks. **Mod+Shift+F12** records 30 seconds; press again to save early. With `STILRA_PROFILE=1`, it saves the ongoing recording.
 
+## Stress a branch
+
+From `nix develop`:
+
+```sh
+just stress main
+just stress feature/window-work
+just stress HEAD --runs 1 -- --rounds 1
+```
+
+Bare names fetch `origin` branches; `HEAD`, explicit `refs/...` and known commit IDs use local objects. Default: three release runs in the selected revision's Nix environment and an isolated checkout. Captures, logs, revision metadata and a ZIP go under `.target/stress/`. Failure stops repetition and retains evidence. Workload options follow `--`; output paths are automatic. The stress compositor uses lavapipe.
+
+Runtime directories are private; startup errors include exit status and stderr. Older revisions get umask `077`.
+
 ## Results
 
 Captures: `$XDG_STATE_HOME/stilra/profiles/`, default `~/.local/state/stilra/profiles/`. Saving prints the ZIP path. Review app names, window titles and paths before sharing.
