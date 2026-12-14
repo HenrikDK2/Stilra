@@ -210,7 +210,6 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     !needle.is_empty() && haystack.windows(needle.len()).any(|w| w == needle)
 }
 
-/// Stage the donor's `<profile>/build` at `staged`. `WouldBlock` when the donor is building.
 /// What a worktree seed needs to know about itself.
 pub struct Context<'a> {
     pub worktree: &'a Path,
@@ -218,19 +217,20 @@ pub struct Context<'a> {
     pub roots: &'a [Vec<u8>],
 }
 
+/// True when reusable units were staged; `WouldBlock` when the donor is building.
 pub fn copy_donor(
     primary: &Path,
     ctx: &Context,
     profile: &str,
     staged: &Path,
     donor_packages: &Packages,
-) -> Res<()> {
+) -> Res<bool> {
     let (worktree, local, roots) = (ctx.worktree, ctx.local, ctx.roots);
     let donor = primary.join(".target").join(profile);
     let build = donor.join("build");
 
     if !build.is_dir() || resolve(&build) != build {
-        return Ok(());
+        return Ok(false);
     }
 
     // Cargo holds this lock while it updates build units. Open read-only so seeding cannot
@@ -250,17 +250,26 @@ pub fn copy_donor(
     };
 
     if profile == "debug" && keep.get(&build).is_none_or(BTreeSet::is_empty) {
-        return Ok(());
+        return Ok(false);
     }
 
     if !copy_tree(&build, staged, &keep)? {
         fs::remove_dir_all(staged)?;
 
-        return Ok(());
+        return Ok(false);
     }
 
     let mut inputs = Inputs::new(primary, worktree);
     rebase_fingerprints(staged, &mut inputs, donor_packages, local, roots);
 
-    Ok(())
+    if subdirs(staged)
+        .iter()
+        .all(|package| subdirs(package).is_empty())
+    {
+        fs::remove_dir_all(staged)?;
+
+        return Ok(false);
+    }
+
+    Ok(true)
 }

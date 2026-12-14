@@ -1,4 +1,4 @@
-use super::{ControlFlow, Input, Overlay, Result, Role, Size, WindowDialog};
+use super::{ControlFlow, Input, Overlay, OverlaySession, Result, Role, Size, WindowDialog};
 use crate::{
     text_field::Credential,
     ui::{TextEdit, TextStorage},
@@ -182,8 +182,12 @@ impl<'a> Menu<'a> {
         }
     }
 
-    fn open(&self, theme: &stilra_ui::Theme, editable: bool) -> Result<super::OverlaySession<'a>> {
-        let background = (self.background)(theme).premultiplied_argb();
+    fn open_session(
+        &self,
+        look: &stilra_config::Look,
+        editable: bool,
+    ) -> Result<OverlaySession<'a>> {
+        let background = (self.background)(&look.theme).premultiplied_argb();
         let mut session = Overlay::open_with_wake(
             self.role(),
             true,
@@ -212,7 +216,7 @@ impl<'a> Menu<'a> {
         ),
     ) -> Result<(Option<stilra_sys::peercred::PeerProcess>, Option<String>)> {
         let look = stilra_config::Look::load();
-        let mut session = self.open(&look.theme, field.is_some())?;
+        let mut session = self.open_session(&look, field.is_some())?;
         let compositor = session.compositor.take();
         let mut text = stilra_ui::Text::new(&look.font, &look.mono);
         let mut had_focus = false;

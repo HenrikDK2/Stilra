@@ -13,6 +13,9 @@ An app keeps pointer input until its last pressed mouse button is released, even
 when the pointer leaves its window. Closing or hiding that surface cancels the
 gesture; remaining releases are not sent to another app.
 
+Pointer locks and confinement stop when their window loses focus or usable content.
+Persistent constraints can resume when the window becomes eligible again.
+
 Keys and buttons held by several devices stay pressed until the last device
 releases them. Disconnecting a device releases its own input. Session handoff
 cancels active drags and resets held input. Input-method forwarding shares held

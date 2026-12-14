@@ -48,7 +48,11 @@ fn visible(frame: &Frame, [x, y, width, height]: Rect) -> bool {
 fn open(journey: &mut Journey, card: Rect) {
     journey.key("Ctrl+l");
     journey.key("Ctrl+a");
-    journey.text("smb://192.0.2.1/share");
+    journey.text("smb");
+    // US-layout Shift+semicolon types the colon missing from Journey::text's map.
+    journey.chord(&[42], 39);
+    journey.advance(std::time::Duration::ZERO);
+    journey.text("//192.0.2.1/share");
     journey.key("Return");
     journey.until_frame("Network to show its address and service error", |shown| {
         visible(shown, card)

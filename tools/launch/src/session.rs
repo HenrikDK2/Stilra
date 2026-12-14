@@ -1,12 +1,15 @@
-//! `stilra-dev session`: operate one private headless wm (port of `scripts/dev/session`).
+//! `stilra-launch session`: operate one private headless wm (port of `scripts/dev/session`).
 //!
 //! Without pidfds the process is identified by pid plus its /proc start token, checked before
 //! every signal. `WM_SESSION_DIR` selects another session.
 
+#[path = "session_publication.rs"]
+mod publication;
+
 use crate::common::{Result, json::Json, shlex};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, Stdio};
@@ -69,12 +72,7 @@ impl Session {
         let target = fs::canonicalize(&target).unwrap_or(target);
         let root =
             std::env::var_os("WM_SESSION_DIR").map_or(target.join("wm-session"), PathBuf::from);
-        let mut made = fs::DirBuilder::new();
-        made.recursive(true)
-            .mode(0o700)
-            .create(&root)
-            .map_err(|e| e.to_string())?;
-        let root = fs::canonicalize(&root).map_err(|e| e.to_string())?;
+        let root = crate::session_runtime::prepare(&root)?;
         let path = |name: &str| root.join(name).display().to_string();
         // WM_PORTAL="": a private session never starts wm-portal on the user's bus.
         let env = vec![
@@ -165,7 +163,12 @@ impl Session {
                 return Err("session already running".into());
             }
 
-            let _ = fs::remove_file(&self.state);
+            fs::remove_file(&self.state).map_err(|error| {
+                format!(
+                    "remove stale session state {}: {error}",
+                    self.state.display()
+                )
+            })?;
         }
 
         let log = File::create(self.root.join("stderr")).map_err(|e| e.to_string())?;
@@ -194,9 +197,7 @@ impl Session {
             return Err(fs::read_to_string(self.root.join("stderr")).unwrap_or_default());
         }
 
-        let pid = child.id();
-        let token = start_token(pid)?;
-        fs::write(&self.state, format!("[{pid}, \"{token}\"]")).map_err(|e| e.to_string())?;
+        publication::publish(&mut child, &self.state)?;
         println!(
             "XDG_RUNTIME_DIR={} WAYLAND_DISPLAY=wm-session",
             shlex::quote(&self.root.display().to_string())

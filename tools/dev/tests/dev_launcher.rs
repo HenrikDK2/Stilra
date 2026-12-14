@@ -1,13 +1,13 @@
-//! The dev tool launcher must honor the configured isolated build directory.
+//! Host tool launchers preserve build isolation and validate cached executables.
 
 #[test]
-fn launcher_uses_private_cargo_target() {
+fn host_launchers_validate_current_inputs() {
     let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/dev_launcher.sh");
     let status = std::process::Command::new("bash")
         .arg(script)
         .status()
         .unwrap();
-    assert!(status.success(), "dev launcher target regression: {status}");
+    assert!(status.success(), "host launcher cache regression: {status}");
 }
 
 #[test]

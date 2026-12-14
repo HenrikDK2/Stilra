@@ -67,7 +67,7 @@ pub(super) fn parse(current: &Location, bytes: &[u8]) -> io::Result<Vec<Entry>> 
         let Some(target) = attributes.strip_prefix("standard::target-uri=") else {
             continue;
         };
-        let Ok(location) = Location::parse(target) else {
+        let Ok(location) = current.browse_target(target) else {
             continue;
         };
         if location == *current

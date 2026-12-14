@@ -20,7 +20,6 @@ no-op on hosts without the proxy CA. Usage:
 `scripts/dev/dev` runs this automatically when Nix fails to download.
 """
 
-import hashlib
 import json
 import os
 import shutil
@@ -30,6 +29,14 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from nix_preparation import (
+    input_key,
+    preparation_lock,
+    read_completion,
+    required_store_path,
+    write_completion,
+)
 
 CA = Path("/root/.ccr/ca-bundle.crt")
 NIX_CONF = (
@@ -64,13 +71,14 @@ def configure_nix():
     print(f"configured {NIX_CONF}")
 
 
-def store_valid(path):
-    return run("nix-store", "--check-validity", path, check=False).returncode == 0
+def store_valid(*paths):
+    return run("nix-store", "--check-validity", *paths, check=False).returncode == 0
 
 
-def add_from_git(owner, repo, rev, name, expected=None):
+def add_from_git(owner, repo, rev, name, expected):
     """Clone owner/repo at rev and add it to the store as a recursive
     sha256 fixed-output path called `name`; return the store path."""
+    required_store_path(expected)
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / name
         src.mkdir()
@@ -90,13 +98,9 @@ def add_from_git(owner, repo, rev, name, expected=None):
             "nix-store", "--add-fixed", "--recursive", "sha256", str(src)
         ).stdout.strip()
 
-    if expected and out != expected:
-        print(
-            f"warning: {owner}/{repo}@{rev[:12]} gave {out}, expected {expected}",
-            file=sys.stderr,
-        )
-    else:
-        print(f"added {owner}/{repo}@{rev[:12]} -> {out}")
+    if out != expected:
+        raise RuntimeError(f"{owner}/{repo}@{rev[:12]} gave {out}, expected {expected}")
+    print(f"added {owner}/{repo}@{rev[:12]} -> {out}")
 
     return out
 
@@ -104,6 +108,7 @@ def add_from_git(owner, repo, rev, name, expected=None):
 def flake_inputs():
     lock = json.loads((ROOT / "flake.lock").read_text())
     missing = []
+    paths = set()
 
     for node in lock["nodes"].values():
         locked = node.get("locked", {})
@@ -113,8 +118,9 @@ def flake_inputs():
 
         # A flake input lives at the "source" fixed-output path of its narHash.
         path = store_path_for_nar("source", locked["narHash"])
+        paths.add(path)
 
-        if not (path and store_valid(path)):
+        if not store_valid(path):
             missing.append((locked, path))
 
     # Clones are network-bound and independent: fetch the missing inputs concurrently.
@@ -126,6 +132,7 @@ def flake_inputs():
 
         for future in futures:
             future.result()
+    return paths
 
 
 def store_path_for_nar(name, nar_hash):
@@ -138,36 +145,21 @@ def store_path_for_nar(name, nar_hash):
         f' name = "{name}"; system = "x"; builder = "x";'
         f' outputHashMode = "recursive"; outputHashAlgo = "sha256";'
         f' outputHash = "{nar_hash}"; }}).outPath)',
-        check=False,
     )
-    return out.stdout.strip() if out.returncode == 0 else None
-
-
-def pending_drvs(installable):
-    res = run("nix", "build", "--dry-run", "--no-link", installable, check=False)
-    drvs, take = [], False
-
-    for line in res.stderr.splitlines():
-        if "will be built" in line:
-            take = True
-            continue
-
-        if take and line.startswith("  /nix/store/") and line.endswith(".drv"):
-            drvs.append(line.strip())
-        elif take and not line.startswith("  "):
-            take = False
-
-    return drvs
+    return required_store_path(out.stdout.strip())
 
 
 def github_sources(installable):
-    drvs = pending_drvs(installable)
-
-    if not drvs:
-        return
-
-    shown = json.loads(run("nix", "derivation", "show", *drvs).stdout)
-    shown = shown.get("derivations", shown)
+    run("nix", "build", "--dry-run", "--no-link", installable)
+    # Pending builds omit realized sources; the manifest must cover those as well.
+    shown = json.loads(
+        run("nix", "derivation", "show", "--recursive", installable).stdout
+    )
+    if isinstance(shown, dict):
+        shown = shown.get("derivations", shown)
+    if not isinstance(shown, dict) or not shown:
+        raise RuntimeError(f"Nix returned no derivations for {installable}")
+    paths = set()
 
     for info in shown.values():
         attrs = info.get("structuredAttrs") or info.get("env", {})
@@ -185,15 +177,19 @@ def github_sources(installable):
         out = info["outputs"]["out"]
         expected = out.get("path")
 
-        if expected and not expected.startswith("/nix/store/"):
+        if not expected:
+            raise RuntimeError(f"unresolved output path for {info['name']}")
+        if not expected.startswith("/nix/store/"):
             expected = "/nix/store/" + expected
+        paths.add(required_store_path(expected))
 
-        if expected and store_valid(expected):
+        if store_valid(expected):
             continue
 
         add_from_git(
             attrs["owner"], attrs["repo"], attrs["rev"], info["name"], expected
         )
+    return paths
 
 
 def main():
@@ -208,50 +204,28 @@ def main():
         return
 
     start = time.monotonic()
-    configure_nix()
     installable = (
         sys.argv[1] if len(sys.argv) > 1 else f"{ROOT}#devShells.x86_64-linux.default"
     )
-    key = stamp_key(installable)
+    with preparation_lock(STAMP.parent):
+        configure_nix()
+        key = stamp_key(installable)
+        previous = read_completion(STAMP, key)
+        if previous is not None and store_valid(*previous):
+            return
 
-    if STAMP.exists() and STAMP.read_text() == key and store_valid(stamp_probe()):
-        return  # Same flake inputs and sources as a completed run: nothing to fetch.
-
-    flake_inputs()
-    github_sources(installable)
-    STAMP.parent.mkdir(parents=True, exist_ok=True)
-    STAMP.write_text(key)
+        paths = flake_inputs() | github_sources(installable)
+        if not store_valid(*sorted(paths)):
+            raise RuntimeError("Nix preparation left missing store paths")
+        if stamp_key(installable) != key:
+            raise RuntimeError("Nix inputs changed during preparation; retry")
+        write_completion(STAMP, key, paths)
     print(f"cloud-nix-prep done in {time.monotonic() - start:.1f}s")
 
 
 def stamp_key(installable):
     """Hash of everything that decides which sources must be in the store."""
-    digest = hashlib.sha256(installable.encode())
-
-    for path in [
-        ROOT / "flake.nix",
-        ROOT / "flake.lock",
-        *sorted((ROOT / "nix").rglob("*")),
-    ]:
-        if path.is_file():
-            digest.update(path.read_bytes())
-
-    return digest.hexdigest()
-
-
-def stamp_probe():
-    """One locked input's store path: a wiped store invalidates the stamp."""
-    lock = json.loads((ROOT / "flake.lock").read_text())
-
-    for node in lock["nodes"].values():
-        locked = node.get("locked", {})
-
-        if locked.get("type") == "github":
-            return (
-                store_path_for_nar("source", locked["narHash"]) or "/nix/store/missing"
-            )
-
-    return "/nix/store/missing"
+    return input_key(ROOT, installable)
 
 
 if __name__ == "__main__":

@@ -56,8 +56,8 @@ Desktop sessions default to a GPU; headless sessions use Mesa lavapipe.
 
 After GPU failure, Stilra attempts lavapipe recovery. Nix packages include it;
 without it, rendering cannot continue.
-After a replacement renderer becomes available, recovery retries unchanged GPU
-buffers.
+Renderer replacement retries unchanged GPU buffers. Failed completion uses source
+restoration or repaint requests for texture-only images.
 
 ## Updates and app buffers
 
