@@ -57,11 +57,8 @@ fn repeat(
             Ok(status) => run.status = Some(status),
             Err(error) => run.error = Some(error.to_string()),
         }
-        if !run.status.is_some_and(|status| status.success())
-            && let Ok(tail) = command::failure_tail(&directory.join("console.log"))
-            && !tail.is_empty()
-        {
-            eprintln!("stress: failed run {index} console tail:\n{tail}");
+        if !run.status.is_some_and(|status| status.success()) {
+            command::print_failure_tail(index, "console", &directory.join("console.log"));
         }
         if let Err(error) = artifacts::collect(paths, run) {
             work.incomplete = true;
@@ -73,6 +70,7 @@ fn repeat(
         let launch_error = run.error.clone();
         manifest.write(paths)?;
         if !status.is_some_and(|status| status.success()) {
+            command::print_failure_tail(index, "harness", &directory.join("bench-stress.log"));
             let reason = launch_error
                 .unwrap_or_else(|| status.map_or_else(|| "no status".into(), |s| s.to_string()));
             return Err(io::Error::other(format!(

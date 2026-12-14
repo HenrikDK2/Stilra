@@ -20,7 +20,7 @@ just stress feature/window-work
 just stress HEAD --runs 1 -- --rounds 1
 ```
 
-Bare names fetch `origin` branches; `HEAD`, explicit `refs/...` and known commit IDs use local objects. Default: three release runs in the selected revision's Nix environment and an isolated checkout. Captures, logs, revision metadata and a ZIP go under `.target/stress/`. Failure stops repetition and retains evidence. Workload options follow `--`; output paths are automatic. The stress compositor uses lavapipe.
+Bare names fetch `origin` branches; `HEAD`, explicit `refs/...` and known commit IDs use local objects. Default: three release runs in the selected revision's Nix environment and an isolated checkout. Captures, logs, revision metadata and a ZIP go under `.target/stress/`. Failure prints diagnostics, stops repetition and retains evidence. Workload options follow `--`; output paths are automatic. The stress compositor uses lavapipe.
 
 Runtime directories are private; startup errors include exit status and stderr. Older revisions get umask `077`.
 

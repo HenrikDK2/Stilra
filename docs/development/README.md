@@ -39,3 +39,5 @@ just session stop
 The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks development tooling, agent context, documentation, branch-runner isolation and startup diagnostics on pull requests.
 
 The [Agent VM workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, a branch-runner smoke workload, packages and a NixOS session. Full session coverage requires KVM; physical graphics require separate [hardware testing](testing.md#hardware).
+
+Subprocess test scripts are tracked executables. Avoid generating them during parallel tests: another child can temporarily inherit a writer and cause `ETXTBSY`.
