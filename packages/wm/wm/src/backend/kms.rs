@@ -185,16 +185,22 @@ impl<'a> Session<'a> {
     }
 
     fn restore_output(&mut self) -> io::Result<()> {
-        if std::mem::take(&mut self.enabled)
-            && let Some(vrr) = &self.vrr
-        {
-            let mut request = self.plan.card.atomic_request();
-            let _ = request
-                .set(self.plan.crtc, vrr, 0)
-                .and_then(|()| request.commit(0, 0));
+        let (vrr, color) = restore::output(
+            &mut self.enabled,
+            || {
+                let Some(vrr) = &self.vrr else {
+                    return Ok(());
+                };
+                let mut request = self.plan.card.atomic_request();
+                request.set(self.plan.crtc, vrr, 0)?;
+                request.commit(0, 0)
+            },
+            || self.restore_color.restore(|| self.plan.restore_color()),
+        );
+        if let Err(error) = vrr {
+            stilra_log::warn!("kms", "failed to disable VRR: {error}");
         }
-
-        self.restore_color.restore(|| self.plan.restore_color())
+        color
     }
 
     pub fn presented(&self) -> bool {
