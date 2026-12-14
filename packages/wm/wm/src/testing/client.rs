@@ -107,16 +107,7 @@ impl Client {
     pub(super) fn dispatch(&mut self) -> io::Result<()> {
         self.flush()?;
 
-        if let Some(guard) = self.queue.prepare_read() {
-            match guard.read() {
-                Ok(_) => {}
-                Err(WaylandError::Io(error)) if error.kind() == io::ErrorKind::WouldBlock => {}
-                Err(error) => return Err(io::Error::other(error)),
-            }
-        }
-
-        self.queue
-            .dispatch_pending(&mut self.handlers)
+        super::wayland::dispatch_available(&mut self.queue, &mut self.handlers)
             .map_err(io::Error::other)?;
 
         self.flush()

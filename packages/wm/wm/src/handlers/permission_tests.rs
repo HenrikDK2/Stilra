@@ -2,9 +2,7 @@
 use crate::state::State;
 use std::collections::BTreeMap;
 use wayland_client::{
-    Connection, Dispatch, EventQueue, Proxy, QueueHandle,
-    backend::WaylandError,
-    delegate_noop,
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop,
     protocol::{wl_registry, wl_seat::WlSeat},
 };
 use wayland_server::Display;
@@ -91,14 +89,8 @@ impl TestSeat {
         self.client.flush().unwrap();
         self.display.dispatch_clients(&mut self.state).unwrap();
         self.display.flush_clients().unwrap();
-        if let Some(guard) = self.queue.prepare_read() {
-            match guard.read() {
-                Ok(_) => {}
-                Err(WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
-                Err(e) => panic!("dispatch failed: {e}"),
-            }
-        }
-        self.queue.dispatch_pending(&mut self.probe).unwrap();
+        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
+            .unwrap_or_else(|error| panic!("dispatch failed: {error}"));
     }
 }
 

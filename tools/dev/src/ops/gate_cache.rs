@@ -5,8 +5,8 @@
 //! `.target`, so another worktree never reads it.
 
 use super::cache_files::{add_external, suite_environment};
-use super::sha256::Sha256;
 use super::util::{allowed_cpus, now};
+use crate::common::sha256::Sha256;
 use std::path::PathBuf;
 use std::process::Command;
 

@@ -4,9 +4,7 @@ use std::{
     os::{fd::AsFd, unix::net::UnixStream},
 };
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle,
-    backend::WaylandError,
-    delegate_noop,
+    Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
     protocol::{wl_compositor::WlCompositor, wl_registry, wl_surface::WlSurface},
 };
 use wayland_protocols::xdg::{
@@ -142,14 +140,8 @@ impl Peer {
 
     pub fn dispatch(&mut self) {
         self.connection.flush().unwrap();
-        if let Some(guard) = self.queue.prepare_read() {
-            match guard.read() {
-                Ok(_) => {}
-                Err(WaylandError::Io(error)) if error.kind() == std::io::ErrorKind::WouldBlock => {}
-                Err(error) => panic!("foreign client dispatch failed: {error}"),
-            }
-        }
-        self.queue.dispatch_pending(&mut self.probe).unwrap();
+        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
+            .unwrap_or_else(|error| panic!("foreign client dispatch failed: {error}"));
         self.connection.flush().unwrap();
     }
 }

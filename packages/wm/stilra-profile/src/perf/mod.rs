@@ -1,20 +1,15 @@
 //! Opt-in perf recording and offline callchain decoding (perf.py): tool invocation, ELF build-id
 //! checks and the legacy flat summary.
 
-mod capture;
 mod decode;
 mod parse;
 mod run;
 
-#[expect(
-    unused_imports,
-    reason = "the capture side records with it once it is ported"
-)]
-pub use capture::Perf;
 pub use decode::{Frame, Sample, decode};
 pub use parse::address as parse_address;
-pub use run::{command, exit_code, os_error};
+pub use run::{command, os_error};
 
+pub use crate::host::which;
 use crate::json::Value;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -69,21 +64,6 @@ pub fn tool_env(command: &mut Command) {
         .env("LC_ALL", "C")
         .env("DEBUGINFOD_URLS", "")
         .env("PERF_CONFIG", "/dev/null");
-}
-
-/// Python `shutil.which(name)`.
-pub fn which(name: &str) -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-
-    let path = std::env::var_os("PATH")?;
-
-    std::env::split_paths(&path)
-        .map(|directory| directory.join(name))
-        .find(|candidate| {
-            candidate
-                .metadata()
-                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-        })
 }
 
 /// Python `str.splitlines()`.

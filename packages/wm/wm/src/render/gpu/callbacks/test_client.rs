@@ -1,10 +1,6 @@
 //! Real callback and presentation resources; renderer completion is injected by tests.
 use super::State;
-use std::io::ErrorKind;
-use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, backend::WaylandError, delegate_noop,
-    protocol::*,
-};
+use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, delegate_noop, protocol::*};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 use wayland_server::Display;
 use wm_core::layout::Rect;
@@ -194,14 +190,8 @@ impl Wire {
         self.display.dispatch_clients(&mut self.state).unwrap();
         self.state.ready_dma();
         self.display.flush_clients().unwrap();
-        if let Some(read) = self.queue.prepare_read() {
-            match read.read() {
-                Ok(_) => {}
-                Err(WaylandError::Io(error)) if error.kind() == ErrorKind::WouldBlock => {}
-                Err(error) => panic!("read presentation events: {error}"),
-            }
-        }
-        self.queue.dispatch_pending(&mut self.client).unwrap();
+        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.client)
+            .unwrap_or_else(|error| panic!("read presentation events: {error}"));
     }
 
     pub(super) fn events(&mut self) -> Vec<Event> {

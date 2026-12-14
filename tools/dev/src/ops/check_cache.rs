@@ -2,9 +2,9 @@
 
 use super::cache_files::{Stamp, add_external, add_files, stamp, suite_environment};
 use super::gate_cache::uname;
-use super::sha256::Sha256;
 use super::util::uid;
 use crate::common::json::Json;
+use crate::common::sha256::Sha256;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

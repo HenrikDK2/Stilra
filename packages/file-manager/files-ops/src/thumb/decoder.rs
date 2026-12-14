@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+use stilra_desktop::is_executable;
 
 const TRY_EXECUTABLES: [&str; 2] = ["ffmpegthumbnailer", "ffmpeg"];
 
@@ -303,21 +304,14 @@ fn split(exec: &str) -> Option<Vec<String>> {
 }
 
 fn which(program: &str, path: &[PathBuf]) -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-
-    let executable = |candidate: &Path| {
-        fs::metadata(candidate)
-            .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
-    };
-
     if program.contains('/') {
-        return (Path::new(program).is_absolute() && executable(Path::new(program)))
+        return (Path::new(program).is_absolute() && is_executable(Path::new(program)))
             .then(|| PathBuf::from(program));
     }
 
     path.iter()
         .map(|directory| directory.join(program))
-        .find(|candidate| executable(candidate))
+        .find(|candidate| is_executable(candidate))
 }
 
 #[cfg(test)]

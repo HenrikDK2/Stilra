@@ -256,74 +256,11 @@ fn write_kernel(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<()> {
 /// Sampled live heap, by subsystem and by call chain. Frame addresses are runtime
 /// addresses; `modules` maps them to files for offline symbolisation.
 fn write_sites(out: &mut impl Write) -> io::Result<Window> {
-    const SITES: usize = 250;
     let start = stilra_sys::time::monotonic_ns();
     let snapshot = heap_profile::snapshot();
     let window = Window::since(start);
-    let mut by_subsystem: BTreeMap<&str, u64> = BTreeMap::new();
-
-    for site in &snapshot.sites {
-        *by_subsystem.entry(site.subsystem.name()).or_default() += site.live_bytes;
-    }
-
-    write!(
-        out,
-        concat!(
-            r#""heap_sites":{{"enabled":{},"mean_bytes":{},"live_samples":{},"#,
-            r#""dropped":{},"running_s":{},"estimated_live_bytes":{},"by_subsystem":{{"#
-        ),
-        heap_profile::enabled(),
-        snapshot.mean_bytes,
-        snapshot.live_samples,
-        snapshot.dropped,
-        snapshot.running_s,
-        snapshot
-            .sites
-            .iter()
-            .map(|site| site.live_bytes)
-            .sum::<u64>()
-    )?;
-
-    for (position, (name, bytes)) in by_subsystem.iter().enumerate() {
-        if position != 0 {
-            out.write_all(b",")?;
-        }
-
-        write!(out, r#""{name}":{bytes}"#)?;
-    }
-
-    out.write_all(b"},\"sites\":[")?;
-
-    for (position, site) in snapshot.sites.iter().take(SITES).enumerate() {
-        if position != 0 {
-            out.write_all(b",")?;
-        }
-
-        write!(
-            out,
-            concat!(
-                r#"{{"live_bytes":{},"samples":{},"recent_bytes":{},"oldest_age_s":{},"#,
-                r#""subsystem":"{}","frames":["#
-            ),
-            site.live_bytes,
-            site.samples,
-            site.recent_bytes,
-            site.oldest_age_s,
-            site.subsystem.name()
-        )?;
-
-        for (index, frame) in site.frames.iter().enumerate() {
-            if index != 0 {
-                out.write_all(b",")?;
-            }
-
-            write!(out, r#""{frame:#x}""#)?;
-        }
-
-        out.write_all(b"]}")?;
-    }
-
-    out.write_all(b"]}")?;
+    out.write_all(br#""heap_sites":"#)?;
+    stilra_trace::profile::write_heap_sites(out, &snapshot, heap_profile::enabled())?;
     Ok(window)
 }
 
