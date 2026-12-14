@@ -38,5 +38,7 @@ an AES-capable reader.
 Supported images and videos get thumbnails. AppImage and Windows artwork previews
 do not run programs; unsupported files retain type icons.
 
+See [behavior contracts](../contracts/files.md) for developer-facing invariants.
+
 The `files` block in [configuration](configuration.md#defaults) controls views,
 sorting, thumbnails, archives, visible devices and custom actions.

@@ -104,6 +104,10 @@ pub fn for_path(path: &str) -> Vec<&'static str> {
     documents
 }
 
+pub fn classifies(path: &str) -> bool {
+    agent_paths::classifies(path)
+}
+
 pub fn documents() -> Vec<&'static str> {
     AREAS
         .iter()

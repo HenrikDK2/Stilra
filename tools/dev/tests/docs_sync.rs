@@ -159,7 +159,10 @@ fn removing_code_still_requires_documentation() {
     std::fs::remove_file(repo.dir.join(SOURCE)).unwrap();
     assert_eq!(check(&repo, &[]).code, 1);
 
-    repo.write("README.md", "The obsolete code was removed.\n");
+    repo.write(
+        "docs/development/development-log.md",
+        "The obsolete internal code was removed.\n",
+    );
     assert_eq!(check(&repo, &[]).code, 0);
 }
 
@@ -278,4 +281,15 @@ fn git_inspection_failure_is_not_treated_as_an_empty_diff() {
     let run = check(&repo, &[]);
     assert_eq!(run.code, 1, "{}", run.stderr);
     assert!(run.stderr.contains("git diff"));
+}
+
+#[test]
+fn unrelated_documentation_does_not_cover_multiple_components() {
+    let repo = Repo::new("main", "unrelated-doc");
+    repo.write("packages/file-manager/files/src/view.rs", "changed\n");
+    repo.write("packages/wm/wm-gpu/src/render.rs", "changed\n");
+    repo.write("docs/usage/files.md", "File behavior changed.\n");
+    assert_eq!(check(&repo, &[]).code, 1);
+    repo.write("docs/usage/display.md", "Rendering behavior changed.\n");
+    assert_eq!(check(&repo, &[]).code, 0);
 }

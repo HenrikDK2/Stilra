@@ -1,32 +1,26 @@
 # Agent workflow
 
-Owner/launcher guide; exclude it from worker context. Native entrypoints load [shared rules](../../AGENTS.md). Assign exactly one role: [lead](agents/LEAD.md) or [worker](agents/WORKER.md).
+Owner/launcher guide; exclude from worker context. Native entrypoints load [shared rules](../../AGENTS.md). Assign exactly one role: [lead](agents/LEAD.md) or [worker](agents/WORKER.md).
 
-## Context before code
+## Context and launch
 
 ```sh
 just agent-context worker --list packages/file-manager/files/src
 just agent-context worker --area ui packages/file-manager/files/src
 ```
 
-`--list` names required sources; it does not prove they were read. The second command emits a deduplicated packet. Supply it as instructions to an independent session with a bounded assignment. Reuse unchanged context; load only missing sources.
+Supply the deduplicated packet as instructions to an independent session. List mode does not prove reading. `--explain` reports selection reasons, sizes and content fingerprints; unmatched paths warn in every mode. CI requires every workspace component to have a route or explicit general classification. Load missing/changed guidance; recompute on scope expansion. Add explicit areas for cross-cutting work. Retrieve exact reference data only when needed; `just layout WORD` locates source.
 
-Use affected paths and explicit areas. Add `--area ui` for visual/interaction work. Missing guidance, unsafe paths and unknown roles/areas fail before output. Read precise reference data only when the task needs it; `just layout WORD` finds source locations without loading the complete map.
+Codex reads AGENTS.md; [settings](../../.codex/config.toml) set compaction. Claude [imports it](../../CLAUDE.md); [settings](../../.claude/settings.json) set compaction. [Copilot](../../.github/copilot-instructions.md) links it; API launchers supply instructions.
 
-## Runtime integration
+## Task records
 
-- Codex reads `AGENTS.md`; [configuration](../../.codex/config.toml) sets its trusted-project compaction target.
-- Claude imports it through [CLAUDE.md](../../CLAUDE.md); [settings](../../.claude/settings.json) set compaction.
-- [Copilot](../../.github/copilot-instructions.md) links to the shared rules. API launchers must supply the packet as instructions.
+For substantial plans, clarify owner intent and priorities before settling scope. Record intent, bounded paths/areas, criteria, constraints, dependencies and evidence. Lead resolves decisions; workers choose implementation. States: refined → assigned → submitted → review → accepted; revisions return to assigned. Blocked pauses only dependent work. Keep facts, assumptions, decisions, scope changes, artifacts and checks distinct. Acceptance is lead-owned and requires integrated results; passing checks alone is insufficient.
 
-Keep roles immutable. Never fork lead history or share conversation/response IDs with workers. Remove worker user-contact/delegation tools. Workers return parent-directed SUBMITTED/BLOCKED records; leads review artifacts and resolve gaps before acceptance.
+## Isolation and compaction
 
-Use runtime status events and quiet execution; omit routine narration. Context separation does not restrict filesystem access. Strict isolation requires excluding lead policies, this guide, history and retrieval sources from worker mounts/tools, including Git history/remotes.
+Keep roles immutable; never fork lead history or share conversation/response IDs. Remove worker user-contact/delegation tools; restrict write scope. Workers return parent-directed SUBMITTED/BLOCKED records. Strict isolation requires excluding lead policies, owner guide, history and retrieval sources from worker mounts/tools, including Git history/remotes. Context filtering alone is not enforcement.
 
-## Compaction
+Target 300,000 active-context tokens or earlier safe runtime limit, not a working-context goal. Preserve role, authority, task record, blockers, review state and next actions; refresh changed guidance. Compaction grants no permissions or acceptance.
 
-Target 300,000 active-context tokens or the earlier safe provider limit, leaving output/tool headroom. Verify runtime settings; repository files cannot control hosted services. Preserve role, intent, authorization, decisions, artifacts, blockers, review/check status and next actions. Reload the same role; compaction grants no approval or permissions.
-
-## Gates
-
-Follow [documentation maintenance](documentation.md). [Checks](checks.md) validate required context, links and documentation updates. The lead still reviews relevance and actual results; CI does not prove model comprehension, permission isolation or visual quality.
+Use quiet execution and runtime status events. See [documentation](documentation.md) and [checks](checks.md). CI cannot establish comprehension, isolation or visual quality.

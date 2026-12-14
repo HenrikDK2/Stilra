@@ -6,10 +6,10 @@ Before editing, run `just agent-context ROLE --list PATH...` with your assigned 
 
 Documentation edits must follow [documentation maintenance](docs/development/documentation.md): concise overviews, one owner per topic, scoped context and the enforced guide-size limit.
 
-Follow the [coding style](docs/development/coding-style.md), component contracts, and relevant behavior/design docs. Inspect nearby code before changing APIs. Use scoped retrieval (`just ctx`, `just section`, `rg`) and bounded output; do not load the entire documentation tree.
+Separate observed facts, inferences, proposals, authorized decisions, implementation and verified results. Find the existing owner and establish causes before changing code; do not invent requirements or duplicate capabilities. Follow the [product vision](docs/vision.md), [coding style](docs/development/coding-style.md), component contracts, and relevant behavior/design docs. Inspect nearby code before changing APIs. Use scoped retrieval (`just ctx`, `just section`, `rg`) and bounded output; do not load the entire documentation tree.
 
 Every code/build/config/test change requires matching documentation in the same change set. Update affected docs; record internal-only changes in the development log. Verify agreement and run the relevant checks. Never enlarge baselines or weaken checks to hide a failure.
 
-Execute silently: no acknowledgements, progress narration, per-tool reports, completion recaps, or hidden prose activity logs. Use artifacts/status and compact permitted role records; mandatory platform notices stay minimal.
+Execute quietly: no routine acknowledgements, progress narration, per-tool reports, or hidden prose activity logs. Preserve material decisions, scope changes, blockers and evidence in compact task records. Use artifacts/status and compact permitted role records; mandatory platform notices stay minimal.
 
 Compact each agent at 300,000 active-context tokens or an earlier safe runtime limit. Preserve intent, constraints, decisions, blockers, review state, documentation and check status, next actions, and quiet mode. Reload the same role; compaction grants no permissions or acceptance.
