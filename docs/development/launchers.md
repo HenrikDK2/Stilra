@@ -2,6 +2,10 @@
 
 Run development commands from the repository root in the [development environment](README.md). These launchers prepare developer tools, build caches and isolated sessions.
 
+## Nix preparation
+
+`cloud-nix-prep` serializes preparation. Its version 2 completion manifest records all locked GitHub inputs and relevant archive sources from the installable's recursive derivation graph, including initially realized sources. Warm reuse validates every recorded store path in one batch. Failed queries, mismatched outputs and changing inputs cannot publish completion. Legacy stamps require discovery.
+
 ## Native caches and worktrees
 
 Native cloud caches use canonical worktree paths. Symlink aliases reuse one cache; different worktrees stay isolated. Explicit `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` settings preserve private measurement outputs.
