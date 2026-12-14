@@ -4,9 +4,7 @@ Record internal changes here when no behavior, API or configuration guide needs 
 
 ## 2026-12-14 — Developer launchers
 
-Canonicalized cache identity. Regression tests and real Cargo builds verify alias reuse while preserving worktree isolation.
-
-Seeding preserves retry eligibility under Cargo contention and records completed revisions. Real-Cargo fixtures verify artifact reuse and changed-input rebuilding.
+Canonicalized cache identity and skipped tool bootstrap for primary checkouts and explicit private targets. Seeding retains retries under contention and records revisions. Real-Cargo fixtures verify alias reuse, worktree isolation, artifact reuse and changed-input rebuilding.
 
 ## 2026-12-14 — WM stress optimization
 

@@ -35,5 +35,6 @@ Profiles: `flow` for tests, `bench-fast` for interactive development/benchmarks,
 Native cloud caches use canonical worktree paths. Symlink aliases reuse one cache; different worktrees stay isolated. Explicit `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` settings preserve private measurement outputs.
 
 `scripts/dev/seed-target` retries incomplete preparation and records the prepared revision. Busy Cargo caches are skipped; rerun after they unlock. The current shell hook can miss retries; invoke the script directly.
+Running from a primary checkout root or selecting a private target skips bootstrap.
 
 See `just --list`, `just tool` and the [Justfile](../../.justfile). `just bench` runs compositor benchmarks; see [profiling](profiling.md).
