@@ -16,4 +16,10 @@ Each preparation runs `cargo fetch --locked --offline --quiet`; an ordinary fail
 
 Profile output directories remain private. Name collisions retry; other creation errors return immediately with their diagnostic.
 
+## Private sessions
+
+Existing runtime directories must belong to the caller and have mode `0700`. Invalid directories are rejected before control or state access; their permissions are not changed.
+
+Stale-state removal errors prevent startup. If a ready WM cannot publish its process identity, startup kills and boundedly reaps that owned child, preserving the original error. Publication cleanup covers ordinary errors.
+
 [Launcher tests](../../tools/launch/tests) cover preparation errors and private paths. [Testing prerequisites](testing.md#harness) still apply; command fixtures do not establish real Bubblewrap or Nix integration.

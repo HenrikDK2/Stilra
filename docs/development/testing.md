@@ -1,6 +1,6 @@
 # Testing
 
-Run from the repository root in the [development environment](README.md). [Checks](checks.md) select coverage for a change.
+Run from the repository root in the [development environment](README.md). Select coverage with [Checks](checks.md).
 
 | Command | Coverage |
 | --- | --- |
@@ -12,6 +12,8 @@ Run from the repository root in the [development environment](README.md). [Check
 ## Harness
 
 Journeys require Linux user namespaces and Bubblewrap. Initial downloads need network access; tests isolate homes, sockets, services and networks. Outputs stay under `.target/`.
+
+[Developer launcher tests](../../tools/launch/tests) cover preparation and session publication without graphical workloads.
 
 Package cases use `tests/journey_*.rs`; follow [launcher](../../packages/launcher/stilra-seek/tests/journey_placement.rs) or [Files](../../packages/file-manager/files/tests/journey_grid_names.rs) examples. Session cases use the [harness](../../libs/support/journey-boot/src/gate.rs). Assert visible results, bound waits and reuse fixtures.
 
