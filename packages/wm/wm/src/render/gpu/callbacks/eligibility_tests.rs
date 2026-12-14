@@ -1,0 +1,258 @@
+//! Callback eligibility uses real Wayland resources without a renderer.
+
+use super::*;
+use crate::state::output_bit;
+use wm_core::layout::Rect;
+
+use super::test_client::{Event, Wire};
+
+fn covered() -> Wire {
+    let mut wire = Wire::new();
+    wire.callback(0, 1);
+    wire.commit(0);
+    cover_layout(&mut wire);
+    assert!(!wire.state.pending_callbacks());
+    wire
+}
+
+fn cover_layout(wire: &mut Wire) {
+    for (index, surface) in wire.state.surfaces.iter_mut().enumerate() {
+        surface.rect = Some(Rect::new(0, 0, 16, 16));
+        surface.image_w = 16;
+        surface.image_h = 16;
+        surface.alpha = false;
+        surface.border = false;
+        surface.stack = index as i8;
+        surface.stack_root = None;
+    }
+
+    wire.state.dirty.clear();
+}
+
+#[test]
+fn fully_covered_waiters_do_not_arm_an_output_clock() {
+    let wire = covered();
+    assert_eq!(wire.state.pending_headless_outputs(), 0);
+}
+
+#[test]
+fn fully_covered_waiters_do_not_enter_a_gpu_submission() {
+    let mut wire = covered();
+    submit(&mut wire.state);
+    assert_eq!(wire.state.surfaces[0].submitted_callbacks, 0);
+    assert!(!complete(&mut wire.state, Some(60)));
+    assert_eq!(wire.state.surfaces[0].completed_callbacks, 0);
+    assert!(wire.events().is_empty());
+}
+
+#[test]
+fn fully_covered_waiters_do_not_complete_on_an_output_tick() {
+    let mut wire = covered();
+    wire.state.headless_tick_output(0);
+    assert!(wire.events().is_empty());
+    assert_eq!(wire.state.surfaces[0].committed_callbacks, 1);
+}
+
+#[test]
+fn an_unplaced_overview_window_keeps_its_callback_clock() {
+    let mut wire = Wire::new();
+    wire.callback(0, 1);
+    wire.commit(0);
+    let id = wire.state.surfaces[0].id;
+    wire.state.model.insert_with_geometry(id, None, None);
+    wire.state.cycle_overview();
+    wire.state.surfaces[0].rect = None;
+    wire.state.dirty.clear();
+    assert!(wire.state.render.anim.overview.visible());
+    assert!(!wire.state.render.anim.active());
+    assert!(wire.state.pending_callbacks());
+    assert_eq!(
+        wire.state.pending_headless_outputs(),
+        output_bit(wire.state.outputs[0].id)
+    );
+    submit(&mut wire.state);
+    assert_eq!(wire.state.surfaces[0].submitted_callbacks, 1);
+    assert!(complete(&mut wire.state, Some(60)));
+    wire.state.headless_tick_output(0);
+    assert_eq!(wire.events(), [Event::Callback(1)]);
+}
+
+#[test]
+fn overview_keeps_a_covered_placed_window_eligible() {
+    let mut wire = covered();
+    let id = wire.state.surfaces[0].id;
+    wire.state.model.insert_with_geometry(id, None, None);
+    wire.state.cycle_overview();
+    cover_layout(&mut wire);
+    assert!(
+        wire.state
+            .surfaces
+            .iter()
+            .all(|surface| surface.rect == Some(Rect::new(0, 0, 16, 16)))
+    );
+    assert!(wire.state.render.anim.overview.visible());
+    assert!(!wire.state.render.anim.active());
+    assert!(wire.state.pending_callbacks());
+}
+
+#[test]
+fn a_visible_submission_remains_deliverable_after_unplacing() {
+    let mut wire = Wire::new();
+    wire.callback(0, 1);
+    wire.commit(0);
+    submit(&mut wire.state);
+    wire.state.surfaces[0].rect = None;
+    assert!(complete(&mut wire.state, Some(60)));
+    assert_ne!(wire.state.pending_headless_outputs(), 0);
+    wire.state.headless_tick_output(0);
+    assert_eq!(wire.events(), [Event::Callback(1)]);
+    assert_eq!(wire.state.surfaces[0].committed_callbacks, 0);
+}
+
+#[test]
+fn a_completed_visible_prefix_does_not_include_new_covered_requests() {
+    let mut wire = covered();
+    wire.state.surfaces[1].rect = Some(Rect::new(32, 0, 16, 16));
+    submit(&mut wire.state);
+    assert!(complete(&mut wire.state, Some(60)));
+    wire.callback(0, 2);
+    wire.commit(0);
+    wire.state.surfaces[1].rect = Some(Rect::new(0, 0, 16, 16));
+    wire.state.dirty.clear();
+    assert_ne!(wire.state.pending_headless_outputs(), 0);
+    wire.state.headless_tick_output(0);
+    assert_eq!(wire.events(), [Event::Callback(1)]);
+    assert_eq!(wire.state.surfaces[0].committed_callbacks, 1);
+    assert_eq!(wire.state.pending_headless_outputs(), 0);
+}
+
+#[test]
+fn partial_and_translucent_cover_keep_callbacks_running() {
+    for translucent in [false, true] {
+        let mut wire = covered();
+
+        if translucent {
+            wire.state.surfaces[1].alpha = true;
+        } else {
+            wire.state.surfaces[1].rect = Some(Rect::new(1, 0, 16, 16));
+        }
+
+        assert!(wire.state.pending_callbacks());
+        assert_ne!(wire.state.pending_headless_outputs(), 0);
+        wire.state.headless_tick_output(0);
+        assert_eq!(wire.events(), [Event::Callback(1)]);
+    }
+}
+
+#[test]
+fn covered_callbacks_do_not_throttle_presentation_or_fifo() {
+    for composed in [false, true] {
+        let mut wire = covered();
+        wire.feedback(0, 2);
+        wire.commit(0);
+        // A full commit restores the real child's configured position at x=32.
+        cover_layout(&mut wire);
+        let hidden = wire.state.occluded_ids();
+        assert_eq!(hidden, [wire.state.surfaces[0].id]);
+        wire.state.occlusion.recycle(hidden);
+        wire.state.surfaces[0].timing.ready = true;
+        assert_ne!(wire.state.pending_headless_outputs(), 0);
+
+        if composed {
+            submit(&mut wire.state);
+            assert!(wire.state.surfaces[0].timing.submitted);
+            assert!(!complete(&mut wire.state, Some(60)));
+        } else {
+            wire.state.headless_tick_output(0);
+        }
+
+        assert_eq!(wire.events(), [Event::Sync(2), Event::Presented(2, 1)]);
+        assert_eq!(wire.state.surfaces[0].committed_callbacks, 1);
+        assert!(!wire.state.surfaces[0].timing.ready);
+        assert!(!wire.state.surfaces[0].timing.submitted);
+        assert_eq!(wire.state.pending_headless_outputs(), 0);
+    }
+}
+
+#[test]
+fn feedback_without_callbacks_still_enters_and_completes_a_submission() {
+    let mut wire = Wire::new();
+    wire.feedback(0, 1);
+    wire.commit(0);
+    wire.state.surfaces[0].timing.ready = true;
+    submit(&mut wire.state);
+    assert!(wire.state.surfaces[0].timing.submitted);
+    assert_eq!(wire.state.surfaces[0].submitted_callbacks, 0);
+    assert!(!complete(&mut wire.state, Some(60)));
+    assert_eq!(wire.events(), [Event::Sync(1), Event::Presented(1, 1)]);
+    assert!(!wire.state.surfaces[0].timing.submitted);
+}
+
+#[test]
+fn output_blanking_holds_callbacks_until_unblanked() {
+    let mut wire = Wire::new();
+    wire.callback(0, 1);
+    wire.commit(0);
+    wire.state.idle.outputs_off.push(wire.state.outputs[0].id);
+    wire.state.dirty.clear();
+    assert_eq!(wire.state.pending_headless_outputs(), 0);
+    submit(&mut wire.state);
+    assert!(!complete(&mut wire.state, Some(60)));
+    wire.state.headless_tick_output(0);
+    assert!(wire.events().is_empty());
+
+    wire.state.idle.outputs_off.clear();
+    assert_ne!(wire.state.pending_headless_outputs(), 0);
+    wire.state.headless_tick_output(0);
+    assert_eq!(wire.events(), [Event::Callback(1)]);
+}
+
+#[test]
+fn output_capture_exclusion_keeps_underlay_callbacks_running() {
+    use crate::capture::{Content, Session};
+    use wm_core::config::{ExcludeMatch, ExcludeMode, ExcludeRule};
+
+    let mut wire = covered();
+    wire.state.surfaces[1].app_id = Some("excluded".into());
+    wire.state
+        .capture
+        .sessions
+        .push(Session::new(1, None, Content::Output { cursor: false }));
+    wire.state.capture.exclude.set_rules(vec![ExcludeRule {
+        matcher: ExcludeMatch::AppId("excluded".into()),
+        mode: ExcludeMode::Mask,
+        name: "excluded".into(),
+    }]);
+    wire.state.prepare_capture();
+    assert!(wire.state.capture.exclude.hides(wire.state.surfaces[1].id));
+    assert!(wire.state.pending_callbacks());
+    assert_ne!(wire.state.pending_headless_outputs(), 0);
+    submit(&mut wire.state);
+    assert!(complete(&mut wire.state, Some(60)));
+    wire.state.headless_tick_output(0);
+    assert_eq!(wire.events(), [Event::Callback(1)]);
+}
+
+#[test]
+fn each_output_tick_releases_only_its_own_callbacks() {
+    let mut wire = Wire::new();
+    wire.callback(0, 1);
+    wire.callback(1, 2);
+    wire.commit(1);
+    wire.commit(0);
+    wire.state.add_outputs(1);
+    wire.state.outputs[1].refresh_mhz = 144_000;
+    let primary = wire.state.outputs[0].id;
+    let secondary = wire.state.outputs[1].id;
+    wire.state.surfaces[1].output = Some(secondary);
+    assert_eq!(
+        wire.state.pending_headless_outputs(),
+        output_bit(primary) | output_bit(secondary)
+    );
+    wire.state.headless_tick_output(1);
+    assert_eq!(wire.events(), [Event::Callback(2)]);
+    assert_eq!(wire.state.pending_headless_outputs(), output_bit(primary));
+    wire.state.headless_tick_output(0);
+    assert_eq!(wire.events(), [Event::Callback(1)]);
+    assert_eq!(wire.state.pending_headless_outputs(), 0);
+}

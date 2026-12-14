@@ -182,6 +182,7 @@ pub(super) fn attachment(name: &str, segments: bool) -> bool {
             | "report.md"
             | "stacks.md"
             | "report.json"
+            | "report-stage.json"
             | "report.txt"
             | "segment.trace.json"
             | "trace.json"
@@ -213,8 +214,9 @@ mod tests {
     use super::attachment;
 
     #[test]
-    fn memory_evidence_names_are_fixed_or_canonical_numeric_checkpoints() {
+    fn diagnostic_evidence_names_are_fixed_or_canonical_numeric_checkpoints() {
         for name in [
+            "report-stage.json",
             "stress.phases.json",
             "memory-diagnostics.json",
             "memory-diagnostics.md",
@@ -225,6 +227,9 @@ mod tests {
             assert!(!attachment(name, true), "{name}");
         }
         for name in [
+            "../report-stage.json",
+            ".report-stage.json",
+            "report-stage.json.bak",
             "memory-stats-.json",
             "memory-stats-01.json",
             "memory-stats-+1.json",

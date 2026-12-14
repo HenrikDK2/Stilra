@@ -1,0 +1,120 @@
+use super::equivalence::resize;
+use super::*;
+use crate::render::gpu::{effects, scene};
+use std::rc::Rc;
+use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
+
+mod hidden;
+mod transitions;
+
+fn render(
+    state: &State,
+    canvas: &mut Canvas,
+    caches: &mut BlurCaches,
+    source: u32,
+    changed: Option<Rect>,
+) -> Vec<u8> {
+    let mut uploads = canvas.uploads().unwrap();
+    for surface in &state.surfaces {
+        let size = Rect::new(0, 0, surface.image_w, surface.image_h);
+        uploads
+            .texture(surface.id, size.w as u32, size.h as u32, surface.alpha)
+            .unwrap();
+        let pixels: Vec<_> = (0..size.w * size.h)
+            .flat_map(|at| {
+                if surface.id != source {
+                    return [8, 12, 16, 32];
+                }
+                let pixel = Rect::new(at % size.w, at / size.w, 1, 1);
+                let updated = changed.is_some_and(|rect| rect.clip(pixel) == pixel);
+                let alpha = if surface.alpha { 128 } else { 255 };
+                [
+                    (at % 251 * alpha / 255) as u8,
+                    (at / 7 % 239 * alpha / 255) as u8,
+                    ((if updated { 27 } else { 201 }) * alpha / 255) as u8,
+                    alpha as u8,
+                ]
+            })
+            .collect();
+        uploads
+            .write(surface.id, scene::area(size), &pixels, &[])
+            .unwrap();
+    }
+    let (backdrops, _) = effects::prepare(state, &mut uploads, caches).unwrap();
+    let mut paint = uploads.paint();
+    scene::paint(state, &mut paint, &backdrops).unwrap();
+    drop(paint.submit().unwrap());
+    canvas.completed().unwrap();
+    canvas.dump().unwrap()
+}
+
+fn check_committed_damage(graphics: &Rc<QuadPipelines>) {
+    for (limited, small_lower) in [(false, false), (true, false), (false, true)] {
+        with_scene(4, |state| {
+            resize(state, 96);
+            for (index, surface) in state.surfaces.iter_mut().enumerate().skip(1) {
+                surface.effects.blur = (index * 2 + 1) as u16;
+                surface.effects.frost = 15;
+                surface.effects.opacity = 75;
+                if limited {
+                    let mut region = crate::effects::Region::default();
+                    region.add(Rect::new(8, 8, 80, 80));
+                    surface.blur.apply(&region, wm_output::scale::Scale::ONE);
+                    surface.blur.set_limited(true);
+                }
+            }
+            if small_lower {
+                let lower = &mut state.surfaces[1];
+                lower.rect = Some(Rect::new(24, 24, 40, 40));
+                lower.image_w = 40;
+                lower.image_h = 40;
+                lower.effects.blur = 15;
+            }
+            let source = state.surfaces[0].id;
+            let mut canvas = Canvas::new(graphics.clone(), 96, 96).unwrap();
+            let mut fresh = Canvas::new(graphics.clone(), 96, 96).unwrap();
+            let mut caches = BlurCaches::default();
+            let mut propagation = Propagation::default();
+            let bounds = state.bounds();
+            state.dirty.clear();
+            state.dirty.add(bounds);
+            propagation.apply(state, &mut caches);
+            let initial = render(state, &mut canvas, &mut caches, source, None);
+
+            let patch = Rect::new(41, 35, 3, 7);
+            state.dirty.clear();
+            state.dirty.add(patch);
+            commit(&mut propagation, state, patch);
+            commit(&mut propagation, state, patch);
+            propagation.apply(state, &mut caches);
+            let updated = render(state, &mut canvas, &mut caches, source, Some(patch));
+
+            state.dirty.clear();
+            state.dirty.add(bounds);
+            let expected = render(
+                state,
+                &mut fresh,
+                &mut BlurCaches::default(),
+                source,
+                Some(patch),
+            );
+            assert_ne!(initial, updated, "the lower-source update must show");
+            assert_eq!(
+                updated, expected,
+                "limited={limited}, small_lower={small_lower}"
+            );
+        });
+    }
+}
+
+#[test]
+fn propagated_cached_pixels_match_complete_refiltering() {
+    let Ok(device) = Device::open(0) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    check_committed_damage(&graphics);
+    transitions::check(&graphics);
+    hidden::check(&graphics);
+}

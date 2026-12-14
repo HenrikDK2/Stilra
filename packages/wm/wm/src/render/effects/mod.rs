@@ -1,7 +1,7 @@
 //! Effects data lives in `wm-effects`; this module re-exports it at the old
 //! paths and keeps the glue that reads `State` and `Surface`.
 use crate::{
-    render::animated::Placement,
+    render::{animated::Placement, outline::Outline},
     state::{State, Surface},
 };
 
@@ -51,12 +51,26 @@ impl Surface {
     pub fn effect_geometry(&self, mode: GeometryMode) -> Option<Geometry> {
         // Vulkan samples animated placements. Software backdrop sampling uses
         // layout geometry, even while the output paints animated windows.
-        let (tile, buffer, animation_opacity) = match (mode, self.visual) {
+        let visible_outline = self.border && self.outline_color(false)[3] != 0;
+        let (tile, buffer, animation_opacity, outline) = match (mode, self.visual) {
             (GeometryMode::Animated, Some(visual)) => {
                 let placement = Placement::of(self)?;
-                (placement.tile, placement.image, visual.opacity)
+                let shape = if visible_outline {
+                    placement.outline.shape()
+                } else {
+                    [0; 5]
+                };
+                (placement.tile, placement.image, visual.opacity, shape)
             }
-            _ => (self.rect?, self.buffer_rect(), 100),
+            _ => {
+                let tile = self.rect?;
+                let shape = if visible_outline {
+                    Outline::for_surface(self, tile).shape()
+                } else {
+                    [0; 5]
+                };
+                (tile, self.buffer_rect(), 100, shape)
+            }
         };
 
         Some(Geometry {
@@ -66,6 +80,9 @@ impl Surface {
             border: self.border,
             opaque: self.force_opaque,
             animation_opacity,
+            alpha_modifier: self.alpha_modifier.current(),
+            blur_serial: self.blur_limited().then_some(self.blur.serial),
+            outline,
             effects: self.effects,
         })
     }

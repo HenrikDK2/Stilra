@@ -1,6 +1,8 @@
 mod audit;
 mod banner;
 mod callbacks;
+#[cfg(test)]
+pub(crate) use callbacks::test_client;
 mod capture;
 pub(crate) use capture::CAPTURE;
 mod color;
@@ -79,6 +81,7 @@ impl Renderer {
     }
 
     pub fn forget(&mut self, id: u32) {
+        self.propagation.forget(id);
         self.core.damage.remove(&id);
         self.drop_shm_hold(id);
         self.core.canvas.discard_texture(id);

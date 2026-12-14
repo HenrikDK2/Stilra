@@ -7,6 +7,7 @@ use super::{
 use crate::json::{Dict, Value};
 use crate::obj;
 use crate::perf_symbols::resolve_split;
+use crate::report::progress::{Scope, Stage};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -90,11 +91,35 @@ pub fn samples<'a>(
     rows
 }
 
+/// Select one source and count losses, retaining its line index until decode returns.
+fn selected_samples<'a>(
+    text: &'a str,
+    aliases: &HashSet<String>,
+    source: &str,
+) -> (Vec<&'a str>, usize, Vec<Sample>) {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let dropped = lines
+        .iter()
+        .filter(|line| line.contains("PERF_RECORD_LOST"))
+        .count();
+    let event = if source == "off_cpu" {
+        "offcpu-time"
+    } else {
+        CPU_EVENT
+    };
+    let rows = samples(lines.iter().copied(), aliases)
+        .into_iter()
+        .filter(|sample| sample.event == event)
+        .collect();
+    (lines, dropped, rows)
+}
+
 /// Python `symbol_tree`: link build-id-verified mapped ELFs into `tree`.
 fn symbol_tree(
     executable: &Path,
     data: &Path,
     tree: &Path,
+    progress: &Scope<'_>,
 ) -> (Vec<String>, HashSet<String>, HashMap<String, PathBuf>) {
     let argv = [
         executable.as_os_str(),
@@ -102,13 +127,13 @@ fn symbol_tree(
         OsStr::new("-i"),
         data.as_os_str(),
     ];
-    let result = command(&argv, None);
+    let result = progress.run(Stage::BuildIds, || command(&argv, None));
     let roots = debug_roots(&[]);
     let mut problems = Vec::new();
     let mut aliases = HashSet::new();
     let mut debug_files = HashMap::new();
 
-    for line in splitlines(&result.stdout) {
+    for (index, line) in splitlines(&result.stdout).into_iter().enumerate() {
         let Some((build_id, filename)) = parse::build_id(line) else {
             continue;
         };
@@ -118,14 +143,17 @@ fn symbol_tree(
             .components()
             .any(|part| part == Component::ParentDir);
 
-        if dotted || !original.is_file() || elf_id(original).as_deref() != Some(build_id) {
+        let progress = progress.item(index);
+        if progress.run(Stage::MappedElf, || {
+            dotted || !original.is_file() || elf_id(original).as_deref() != Some(build_id)
+        }) {
             problems.push(format!(
                 "missing or mismatched mapped ELF: {filename} ({build_id})"
             ));
             continue;
         }
 
-        let (debug, rejected) = checked_debug(build_id, &roots);
+        let (debug, rejected) = progress.run(Stage::SplitDebug, || checked_debug(build_id, &roots));
         problems.extend(
             rejected
                 .iter()
@@ -196,103 +224,103 @@ fn with(status: &Value, entries: &[(&str, Value)]) -> Value {
 }
 
 /// Python `decode(directory, source, status)`: the samples of one source and its coverage.
-pub fn decode(directory: &Path, source: &str, status: Value) -> (Vec<Sample>, Value) {
-    let data = directory.join(data_file(source));
-    let executable = which("perf");
+pub fn decode(
+    directory: &Path,
+    source: &str,
+    status: Value,
+    progress: &Scope<'_>,
+) -> (Vec<Sample>, Value) {
+    progress.run(Stage::Decode, || {
+        let data = directory.join(data_file(source));
+        let executable = which("perf");
 
-    if status["status"].s() == "unavailable" {
-        return (Vec::new(), status);
-    }
+        if status["status"].s() == "unavailable" {
+            return (Vec::new(), status);
+        }
 
-    let Some(executable) = executable.filter(|_| data.is_file()) else {
-        let reason = if which("perf").is_none() {
-            "perf decoder missing"
-        } else {
-            "perf data missing"
-        };
-        return (
-            Vec::new(),
-            with(
-                &status,
-                &[("status", "unavailable".into()), ("reason", reason.into())],
-            ),
-        );
-    };
-
-    let tree = match TemporaryDirectory::new("stilra-symfs-") {
-        Ok(tree) => tree,
-        Err(error) => {
+        let Some(executable) = executable.filter(|_| data.is_file()) else {
+            let reason = if which("perf").is_none() {
+                "perf decoder missing"
+            } else {
+                "perf data missing"
+            };
             return (
                 Vec::new(),
                 with(
                     &status,
-                    &[
-                        ("status", "unavailable".into()),
-                        ("reason", error.to_string().into()),
-                    ],
+                    &[("status", "unavailable".into()), ("reason", reason.into())],
+                ),
+            );
+        };
+
+        let tree = match TemporaryDirectory::new("stilra-symfs-") {
+            Ok(tree) => tree,
+            Err(error) => {
+                return (
+                    Vec::new(),
+                    with(
+                        &status,
+                        &[
+                            ("status", "unavailable".into()),
+                            ("reason", error.to_string().into()),
+                        ],
+                    ),
+                );
+            }
+        };
+
+        let (mut problems, aliases, debug_files) =
+            symbol_tree(&executable, &data, &tree.0, progress);
+        let cache = tree.0.join("cache");
+        let argv = [
+            executable.as_os_str(),
+            OsStr::new("--buildid-dir"),
+            cache.as_os_str(),
+            OsStr::new("script"),
+            OsStr::new("-i"),
+            data.as_os_str(),
+            OsStr::new("--ns"),
+            OsStr::new("--no-inline"),
+            OsStr::new("--show-kernel-path"),
+            OsStr::new("--show-lost-events"),
+            OsStr::new("--symfs"),
+            tree.0.as_os_str(),
+            OsStr::new("-F"),
+            OsStr::new("comm,pid,tid,time,period,event,ip,sym,dso,dsoff"),
+        ];
+        let result = progress.run(Stage::PerfScript, || command(&argv, None));
+
+        if result.returncode != 0 {
+            let reason = Value::from(result.stderr.trim());
+            return (
+                Vec::new(),
+                with(
+                    &status,
+                    &[("status", "unavailable".into()), ("reason", reason)],
                 ),
             );
         }
-    };
 
-    let (mut problems, aliases, debug_files) = symbol_tree(&executable, &data, &tree.0);
-    let cache = tree.0.join("cache");
-    let argv = [
-        executable.as_os_str(),
-        OsStr::new("--buildid-dir"),
-        cache.as_os_str(),
-        OsStr::new("script"),
-        OsStr::new("-i"),
-        data.as_os_str(),
-        OsStr::new("--ns"),
-        OsStr::new("--no-inline"),
-        OsStr::new("--show-kernel-path"),
-        OsStr::new("--show-lost-events"),
-        OsStr::new("--symfs"),
-        tree.0.as_os_str(),
-        OsStr::new("-F"),
-        OsStr::new("comm,pid,tid,time,period,event,ip,sym,dso,dsoff"),
-    ];
-    let result = command(&argv, None);
-
-    if result.returncode != 0 {
-        let reason = Value::from(result.stderr.trim());
-        return (
-            Vec::new(),
-            with(
-                &status,
-                &[("status", "unavailable".into()), ("reason", reason)],
-            ),
+        // Retain the line index through symbolization, as before the stage wrapper.
+        let (_lines, dropped, mut rows) = progress.run(Stage::PerfParse, || {
+            selected_samples(&result.stdout, &aliases, source)
+        });
+        progress.run(Stage::SplitSymbols, || {
+            resolve_split(&mut rows, &debug_files, &mut problems, progress);
+        });
+        let loss = obj! { "dropped" => Value::Null, "overwritten" => 0, "lane_exhausted" => 0 };
+        let problems = Value::List(problems.into_iter().map(Value::from).collect());
+        let status = with(
+            &status,
+            &[
+                ("symbol_problems", problems),
+                ("lost_records", dropped.into()),
+                ("loss", loss),
+            ],
         );
-    }
 
-    let lines: Vec<&str> = result.stdout.split_inclusive('\n').collect();
-    let dropped = lines
-        .iter()
-        .filter(|line| line.contains("PERF_RECORD_LOST"))
-        .count();
-    let event = if source == "off_cpu" {
-        "offcpu-time"
-    } else {
-        CPU_EVENT
-    };
-    let mut rows: Vec<Sample> = samples(lines.iter().copied(), &aliases)
-        .into_iter()
-        .filter(|sample| sample.event == event)
-        .collect();
-    resolve_split(&mut rows, &debug_files, &mut problems);
-    let loss = obj! { "dropped" => Value::Null, "overwritten" => 0, "lane_exhausted" => 0 };
-    let problems = Value::List(problems.into_iter().map(Value::from).collect());
-    let status = with(
-        &status,
-        &[
-            ("symbol_problems", problems),
-            ("lost_records", dropped.into()),
-            ("loss", loss),
-        ],
-    );
-
-    (rows, status)
+        (rows, status)
+    })
 }
 
 #[cfg(test)]
