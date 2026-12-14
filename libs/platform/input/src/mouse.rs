@@ -65,6 +65,19 @@ impl Mouse {
         self.accel = Accel::new(settings.profile, settings.speed);
     }
 
+    /// Discards an interrupted frame and scroll gesture, keeping device geometry.
+    pub fn reset(&mut self, out: &mut impl FnMut(Event)) {
+        self.pending = (0, 0);
+        self.absolute_changed = false;
+        self.wheel_axes = Default::default();
+        self.last_frame_us = 0;
+        self.scroll_button_down = false;
+        if std::mem::take(&mut self.scrolling) {
+            out(Event::ScrollEnd);
+        }
+        self.accel = Accel::new(self.settings.profile, self.settings.speed);
+    }
+
     pub fn event(&mut self, raw: Raw, out: &mut impl FnMut(Event)) {
         match (raw.kind, raw.code) {
             (EV_ABS, code @ (ABS_X | ABS_Y)) => {
@@ -115,7 +128,6 @@ impl Mouse {
 
             if !down && std::mem::take(&mut self.scrolling) {
                 out(Event::ScrollEnd);
-                return;
             }
         }
 
@@ -177,6 +189,82 @@ impl Mouse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reset_ends_scrolling_without_flushing_an_interrupted_frame() {
+        let mut settings = Settings::mouse();
+        settings.scroll.method = ScrollMethod::OnButtonDown;
+        let mut mouse = Mouse::new(settings);
+        for (kind, code, value) in [
+            (EV_KEY, BTN_MIDDLE, 1),
+            (EV_REL, REL_Y, 5),
+            (EV_SYN, SYN_REPORT, 0),
+            (EV_REL, REL_X, 9),
+            (EV_REL, REL_WHEEL, 1),
+        ] {
+            mouse.event(
+                Raw {
+                    kind,
+                    code,
+                    value,
+                    time_us: 8_000,
+                },
+                &mut |_| {},
+            );
+        }
+        let mut events = Vec::new();
+        mouse.reset(&mut |event| events.push(event));
+        mouse.event(
+            Raw {
+                kind: EV_SYN,
+                code: SYN_REPORT,
+                time_us: 16_000,
+                ..Raw::default()
+            },
+            &mut |event| events.push(event),
+        );
+        assert_eq!(events, [Event::ScrollEnd]);
+    }
+
+    #[test]
+    fn button_scrolling_closes_the_immediate_button_press() {
+        for motion in [false, true] {
+            let mut settings = Settings::mouse();
+            settings.scroll.method = ScrollMethod::OnButtonDown;
+            let mut mouse = Mouse::new(settings);
+            let mut events = Vec::new();
+            let mut feed = |kind, code, value| {
+                mouse.event(
+                    Raw {
+                        kind,
+                        code,
+                        value,
+                        time_us: 8_000,
+                    },
+                    &mut |event| events.push(event),
+                );
+            };
+            feed(EV_KEY, BTN_MIDDLE, 1);
+            if motion {
+                feed(EV_REL, REL_Y, 5);
+                feed(EV_SYN, SYN_REPORT, 0);
+            }
+            feed(EV_KEY, BTN_MIDDLE, 0);
+            let mut expected = vec![Event::Button {
+                code: BTN_MIDDLE,
+                down: true,
+            }];
+            if motion {
+                expected.push(Event::Scroll { dx: 0.0, dy: 5.0 });
+                expected.push(Event::ScrollEnd);
+            }
+            expected.push(Event::Button {
+                code: BTN_MIDDLE,
+                down: false,
+            });
+            assert_eq!(events, expected);
+        }
+    }
 
     #[test]
     fn hostile_rel_values_saturate_instead_of_overflowing() {

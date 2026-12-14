@@ -209,6 +209,10 @@ impl Server {
             }
         }
 
+        if let Some(server) = self.running.as_mut() {
+            server.manager.selection.clear(poll);
+        }
+
         self.running = Some(running);
         Ok(())
     }
@@ -223,7 +227,7 @@ impl Server {
         let result = if token == WIRE {
             m.dispatch(state, poll)
         } else if token >= TRANSFER {
-            m.transfer(token)
+            m.transfer(token, poll)
         } else {
             Ok(())
         }
@@ -279,6 +283,10 @@ impl Server {
     }
 
     fn reset(&mut self, state: &mut impl XwmHost, poll: &Poll) -> io::Result<()> {
+        if let Some(server) = self.running.as_mut() {
+            server.manager.selection.clear(poll);
+        }
+
         let lost = self.running.take();
         let early = lost.as_ref().is_some_and(|s| !s.announced);
 

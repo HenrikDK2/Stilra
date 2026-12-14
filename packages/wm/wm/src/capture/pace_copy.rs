@@ -62,7 +62,7 @@ pub(super) struct Delivery<'a> {
 
 /// A slot write running on the worker, and what `ready` reports once it lands.
 pub(crate) struct StreamCopy {
-    /// The lock began while this slot was being written.
+    /// State or source changed while this slot was being written; discard its completion.
     pub(in crate::capture) masked: bool,
     pub(in crate::capture) live: bool,
     index: usize,

@@ -6,50 +6,15 @@
 //! centered on the exported window. Destroying the imported object, or the
 //! export, or the exported surface, ends the parenting.
 use crate::handlers::*;
-use std::hash::{BuildHasher, RandomState};
+use std::hash::BuildHasher;
 use wayland_protocols::xdg::foreign::zv2::server::{
     zxdg_exported_v2 as exported, zxdg_exporter_v2 as exporter, zxdg_imported_v2 as imported,
     zxdg_importer_v2 as importer,
 };
 
-struct Export {
-    handle: String,
-    surface: wl_surface::WlSurface,
-}
-
-struct Link {
-    handle: String,
-    object: imported::ZxdgImportedV2,
-    child: wl_surface::WlSurface,
-}
-
-/// Exported handles and the parentings made through them.
-pub struct Registry {
-    keys: RandomState,
-    count: u64,
-    exports: Vec<Export>,
-    links: Vec<Link>,
-}
-
-impl Default for Registry {
-    fn default() -> Self {
-        Self {
-            keys: RandomState::new(),
-            count: 0,
-            exports: Vec::new(),
-            links: Vec::new(),
-        }
-    }
-}
-
-impl Registry {
-    /// Drops exports and parentings whose surfaces or objects are gone.
-    pub fn prune(&mut self) {
-        self.exports.retain(|export| export.surface.is_alive());
-        self.links
-            .retain(|link| link.child.is_alive() && link.object.is_alive());
-    }
-}
+mod registry;
+pub use registry::Registry;
+use registry::{Export, Import};
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, exporter::ZxdgExporterV2, _>(1, ());
@@ -83,7 +48,11 @@ requests!(
 
         let object = init.init(id, handle.clone());
         object.handle(handle.clone());
-        registry.exports.push(Export { handle, surface });
+        registry.exports.push(Export {
+            handle,
+            object,
+            surface,
+        });
     }
 );
 
@@ -106,13 +75,17 @@ requests!(
         };
 
         let object = init.init(id, handle.clone());
-        let exists = state
-            .foreign_links
-            .exports
-            .iter()
-            .any(|export| export.handle == handle && export.surface.is_alive());
+        let exists = state.foreign_links.exports.iter().any(|export| {
+            export.handle == handle && export.object.is_alive() && export.surface.is_alive()
+        });
 
-        if !exists {
+        if exists {
+            state.foreign_links.imports.push(Import {
+                handle,
+                object,
+                children: Vec::new(),
+            });
+        } else {
             object.destroyed();
         }
     }
@@ -140,11 +113,22 @@ impl State {
         handle: &str,
         child: wl_surface::WlSurface,
     ) {
+        let Some(index) = self
+            .foreign_links
+            .imports
+            .iter()
+            .position(|import| import.object == *object)
+        else {
+            return;
+        };
+
         let parent = self
             .foreign_links
             .exports
             .iter()
-            .find(|export| export.handle == handle && export.surface.is_alive())
+            .find(|export| {
+                export.handle == handle && export.object.is_alive() && export.surface.is_alive()
+            })
             .map(|export| export.surface.clone());
 
         let ids = parent.and_then(|parent| {
@@ -169,32 +153,24 @@ impl State {
             return;
         };
 
-        self.unlink(object);
-        self.foreign_links.links.push(Link {
-            handle: handle.to_owned(),
-            object: object.clone(),
-            child: child.clone(),
-        });
+        self.foreign_links.forget_child(&child);
+        self.foreign_links.imports[index].children.push(child);
         self.set_parent_id(child_id, Some(parent_id));
     }
 
-    /// Ends the parenting made through `object`.
+    /// Ends every parenting still owned by `object`.
     fn unlink(&mut self, object: &imported::ZxdgImportedV2) {
         let Some(index) = self
             .foreign_links
-            .links
+            .imports
             .iter()
-            .position(|link| link.object == *object)
+            .position(|import| import.object == *object)
         else {
             return;
         };
 
-        let link = self.foreign_links.links.remove(index);
-
-        if let Some(child) = self.surfaces.iter().find(|s| s.obj == link.child) {
-            let id = child.id;
-            self.set_parent_id(id, None);
-        }
+        let import = self.foreign_links.imports.remove(index);
+        self.clear_foreign_children(import.children);
     }
 
     /// Withdraws the export `handle`: imports go inert and children lose the parent.
@@ -203,16 +179,48 @@ impl State {
             .exports
             .retain(|export| export.handle != handle);
 
-        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.foreign_links.links)
+        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.foreign_links.imports)
             .into_iter()
-            .partition(|link| link.handle == handle);
-        self.foreign_links.links = kept;
+            .partition(|import| import.handle == handle);
+        self.foreign_links.imports = kept;
 
-        for link in gone {
-            link.object.destroyed();
+        for import in gone {
+            if import.object.is_alive() {
+                import.object.destroyed();
+            }
+            self.clear_foreign_children(import.children);
+        }
+    }
 
-            if let Some(child) = self.surfaces.iter().find(|s| s.obj == link.child) {
-                let id = child.id;
+    /// Invalidate dead handles before cleanup removes their surfaces.
+    pub(crate) fn cleanup_foreign_links(&mut self) {
+        while let Some(handle) = self.foreign_links.exports.iter().find_map(|export| {
+            (!export.object.is_alive() || !export.surface.is_alive()).then(|| export.handle.clone())
+        }) {
+            self.unexport(&handle);
+        }
+
+        let mut index = 0;
+        while index < self.foreign_links.imports.len() {
+            let import = &mut self.foreign_links.imports[index];
+            if import.object.is_alive() {
+                import.children.retain(Resource::is_alive);
+                index += 1;
+            } else {
+                let import = self.foreign_links.imports.remove(index);
+                self.clear_foreign_children(import.children);
+            }
+        }
+    }
+
+    fn clear_foreign_children(&mut self, children: Vec<wl_surface::WlSurface>) {
+        for child in children {
+            if let Some(id) = self
+                .surfaces
+                .iter()
+                .find(|surface| surface.obj == child && child.is_alive())
+                .map(|surface| surface.id)
+            {
                 self.set_parent_id(id, None);
             }
         }
@@ -233,3 +241,8 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+mod test_client;
+#[cfg(test)]
+mod tests;

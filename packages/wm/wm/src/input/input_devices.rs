@@ -2,6 +2,7 @@
 //! events reach `State` through `apply`; `source` feeds fake devices to flows.
 
 mod apply;
+mod lifecycle;
 pub(crate) mod source;
 pub(crate) mod touch;
 

@@ -2,6 +2,7 @@
 
 use super::{Devices, Spec};
 use crate::handlers::tablet::Hardware;
+use crate::input::ownership::Source;
 use crate::state::State;
 use stilra_input::{Event, Raw};
 use wayland_server::{
@@ -114,11 +115,26 @@ impl State {
         }
     }
 
-    fn apply_input(&mut self, id: usize, time: u32, raw_time: u64, event: Event, monotonic: bool) {
+    pub(super) fn apply_input(
+        &mut self,
+        id: usize,
+        time: u32,
+        raw_time: u64,
+        event: Event,
+        monotonic: bool,
+    ) {
         // Routed motion can be batched. Timestamp the triggering record.
         let source = monotonic.then(|| raw_time.saturating_mul(1000));
         match event {
-            Event::Key { code, down } => self.key(time, u32::from(code), down),
+            Event::Key { code, down } => {
+                let input = self.trace.next_input_id();
+                self.source_key(
+                    (time, u32::from(code), down),
+                    Source::Routed(id),
+                    (input, source),
+                    None,
+                );
+            }
             Event::Motion {
                 dx,
                 dy,
@@ -133,7 +149,7 @@ impl State {
                     ButtonState::Released
                 };
 
-                self.pointer_button_from_device(time, u32::from(code), state, source);
+                self.source_button((time, u32::from(code), state), Source::Routed(id), source);
             }
             Event::Scroll { dx, dy } => self.pointer_scroll(id, time, dx, dy, AxisSource::Finger),
             Event::Wheel { dx, dy } => self.pointer_scroll(id, time, dx, dy, AxisSource::Wheel),

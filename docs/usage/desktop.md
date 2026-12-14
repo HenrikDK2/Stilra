@@ -9,6 +9,15 @@ Windows tile automatically; each workspace remembers its layout. New windows
 receive focus; closing one focuses another. Pointer movement changes focus
 unless `focus-follows-mouse = no` is set.
 
+An app keeps pointer input until its last pressed mouse button is released, even
+when the pointer leaves its window. Closing or hiding that surface cancels the
+gesture; remaining releases are not sent to another app.
+
+Keys and buttons held by several devices stay pressed until the last device
+releases them. Disconnecting a device releases its own input. Session handoff
+cancels active drags and resets held input. Input-method forwarding shares held
+keys with focused app shortcuts without duplicating presses.
+
 **Mod+W** opens live workspace previews. Select with the mouse or Tab, then release
 the opening modifiers. Escape cancels. **Mod+Tab** cycles layouts.
 
@@ -35,3 +44,5 @@ Leaving fullscreen or floating restores previous placement where possible.
 X11 apps share workspaces and window controls with Wayland apps. XWayland starts
 on demand by default. Clipboard support is shared; clipboard managers need
 [application permission](configuration.md#application-rules).
+Text restored by an authorized clipboard manager is available to focused X11 apps,
+subject to the same lock and clipboard permissions as other native text.

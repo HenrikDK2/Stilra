@@ -1,6 +1,6 @@
 //! The compositor side of the X11 window manager: [`XwmHost`] on [`State`].
 
-use std::{fs::File, os::fd::BorrowedFd, sync::Arc};
+use std::{fs::File, os::fd::OwnedFd, sync::Arc};
 
 use stilra_x11::{Event, wm::Atoms};
 use wm_xwayland::{CursorImage, Launch, Placement, Reconcile, XState, XwmHost};
@@ -106,16 +106,16 @@ impl XwmHost for State {
         }
     }
 
-    fn send_native_text(&mut self, fd: BorrowedFd<'_>) -> bool {
+    fn send_native_text(&mut self, fd: OwnedFd) -> bool {
         if !self.x_clipboard_allowed() {
             return false;
         }
 
-        let Some((source, mime)) = self.clipboard.native_text() else {
+        let Some((owner, mime)) = self.clipboard.native_text() else {
             return false;
         };
 
-        source.send(mime, fd);
+        owner.send(&mime, fd, &mut self.clipboard.writes);
 
         true
     }

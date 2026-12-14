@@ -311,6 +311,7 @@ impl Dispatch<WmShareSessionV1, SessionData> for State {
             session::Request::Retarget { source } => state.retarget(object, data.0, &source),
             session::Request::Pause { on } => {
                 stream.paused = on != 0;
+                state.sync_stream_states();
                 state.panel_capture_state_changed();
             }
             session::Request::ViewerAdded { viewer_id, name } => {

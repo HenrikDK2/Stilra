@@ -10,6 +10,8 @@ impl Manager {
             return self.flush(poll);
         };
 
+        self.selection
+            .expire(&mut self.conn, poll, stilra_sys::time::monotonic_ns())?;
         self.selection.writes(host, poll);
 
         if host.take_native_changed() {

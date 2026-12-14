@@ -84,9 +84,7 @@ impl Session<'_> {
         let enabled = self.plan.vrr.enabled(super::pacing::vrr_wants(s));
         let changed = enabled != self.enabled;
 
-        if self.callback_vblank.is_some()
-            && (s.dirty.is_empty() || changed || super::pacing::may_tear(s))
-        {
+        if self.vblank.pending() && (s.dirty.is_empty() || changed || super::pacing::may_tear(s)) {
             return Ok(());
         }
 
@@ -159,26 +157,8 @@ impl Session<'_> {
         let mut initial;
 
         let req = if self.modeset {
-            initial = self.initial.clone();
+            initial = super::prepared::initial_request(&self.plan, &self.initial)?;
             Self::reattached_cursor_plane(&mut self.cursor_plane);
-
-            for id in self.plan.card.plane_ids()? {
-                if id == self.plan.plane || Some(id) == self.plan.cursor {
-                    continue;
-                }
-
-                let p = self.plan.card.plane(id)?;
-
-                if p.crtc == self.plan.crtc {
-                    for key in ["FB_ID", "CRTC_ID"] {
-                        let prop = p
-                            .properties
-                            .get(key)
-                            .ok_or("missing plane attachment property")?;
-                        initial.set(id, &self.plan.card.scalar_property(prop.id)?, 0)?;
-                    }
-                }
-            }
 
             &mut initial
         } else {
@@ -222,12 +202,14 @@ impl Session<'_> {
             "gpu-pass" => crate::profile::motion::PATH_GPU_PASS,
             _ => crate::profile::motion::PATH_CPU,
         });
-        let commit = |request: &drm::AtomicRequest| {
+        let mut commit = |request: &drm::AtomicRequest, state: &mut State| {
             // Give the blocking modeset and the work following it separate deadlines.
             self.watchdog.restart();
             let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET;
             let result = frame_trace::atomic(seq, false, || request.commit(flags, seq));
             self.watchdog.restart();
+            self.restore_color.committed(&self.plan.color, &result);
+            state.scanout_modeset(self.plan.crtc, &result);
             result
         };
 
@@ -236,7 +218,7 @@ impl Session<'_> {
                 self.flip_mode = super::FlipMode::Vsync;
             }
 
-            commit(req)
+            commit(req, s)
         } else {
             self.retry_flip.submit(
                 &mut self.flip_mode,
@@ -285,7 +267,7 @@ impl Session<'_> {
             paint_dumb(&mut self.buffers, self.next, self.cursor, s, true)?;
             let fb = self.buffers[self.next].fb.id;
             req.set(self.plan.plane, &self.fb, fb.into())?;
-            commit(req)?;
+            commit(req, s)?;
             self.buffers[self.next ^ 1].damage.add(s.bounds());
         }
 

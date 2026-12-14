@@ -10,7 +10,7 @@ use super::protocol::{
 
 use crate::{
     capture::{
-        CaptureEvent, StopReason,
+        CaptureEvent, Source, StopReason,
         policy::{ExtList, Origin, Verdict},
     },
     state::State,
@@ -30,9 +30,8 @@ pub(crate) struct Pending {
     consent: WmShareConsentV1,
     client: Client,
     exe: String,
-    /// What the dialog asked about; only requests for the same source join it.
-    kind: SourceKind,
-    label: String,
+    /// What the dialog authorizes, independent of its display label.
+    permission: Permission,
     sessions: Vec<u32>,
     lists: Vec<ExtList>,
 }
@@ -46,8 +45,17 @@ impl Pending {
     }
 }
 
-/// What the dialog shows about the source.
+/// A capture source or independent permission named by a consent dialog.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Permission {
+    Source(Source),
+    Cursor,
+    List,
+}
+
+/// The permission being requested and its display label.
 pub(crate) struct Subject<'a> {
+    pub(crate) permission: Permission,
     pub(crate) kind: SourceKind,
     pub(crate) label: &'a str,
 }
@@ -74,10 +82,9 @@ impl State {
             Held::List(list) => self.policy.gate(list.clone()),
         }
 
-        let joined =
-            self.policy.pending.iter_mut().find(|pending| {
-                pending.client.id() == client.id() && same_source(pending, subject)
-            });
+        let joined = self.policy.pending.iter_mut().find(|pending| {
+            pending.client.id() == client.id() && pending.permission == subject.permission
+        });
 
         if let Some(pending) = joined {
             pending.add(held);
@@ -94,8 +101,7 @@ impl State {
             consent,
             client: client.clone(),
             exe,
-            kind: subject.kind,
-            label: subject.label.to_owned(),
+            permission: subject.permission,
             sessions: Vec::new(),
             lists: Vec::new(),
         };
@@ -111,6 +117,7 @@ impl State {
             Verdict::Deny => self.policy.gate(list.clone()),
             Verdict::Ask => {
                 let subject = Subject {
+                    permission: Permission::List,
                     kind: SourceKind::Toplevel,
                     label: "",
                 };
@@ -271,15 +278,6 @@ impl State {
     }
 }
 
-/// Whether the pending dialog asks about the source `subject` names.
-fn same_source(pending: &Pending, subject: &Subject<'_>) -> bool {
-    source_matches((pending.kind, &pending.label), subject)
-}
-
-fn source_matches(asked: (SourceKind, &str), subject: &Subject<'_>) -> bool {
-    asked.0 == subject.kind && asked.1 == subject.label
-}
-
 fn origin_exe(client: &Client) -> String {
     client
         .get_data::<Origin>()
@@ -328,31 +326,4 @@ impl Dispatch<WmShareConsentV1, ()> for State {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{SourceKind, Subject, source_matches};
-
-    #[test]
-    fn a_different_source_never_joins_a_pending_dialog() {
-        let window = Subject {
-            kind: SourceKind::Toplevel,
-            label: "Notes",
-        };
-
-        let everything = Subject {
-            kind: SourceKind::Toplevel,
-            label: "",
-        };
-
-        let screen = Subject {
-            kind: SourceKind::Output,
-            label: "Notes",
-        };
-
-        assert!(source_matches((SourceKind::Toplevel, "Notes"), &window));
-        assert!(!source_matches(
-            (SourceKind::Toplevel, "Notes"),
-            &everything
-        ));
-        assert!(!source_matches((SourceKind::Toplevel, "Notes"), &screen));
-    }
-}
+mod tests;

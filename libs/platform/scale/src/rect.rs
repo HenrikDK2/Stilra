@@ -46,13 +46,16 @@ impl Rect {
         )
     }
 
-    /// Shrinks the rectangle by `border` on every side.
+    /// Shrinks the rectangle by `border` on every side; negative borders expand it.
+    /// Coordinates and sizes saturate at their representable limits.
     pub fn inset_by(self, border: i32) -> Self {
+        let extent =
+            |size| (i64::from(size) - 2 * i64::from(border)).clamp(0, i64::from(i32::MAX)) as i32;
         Self::new(
-            self.x + border,
-            self.y + border,
-            (self.w - 2 * border).max(0),
-            (self.h - 2 * border).max(0),
+            self.x.saturating_add(border),
+            self.y.saturating_add(border),
+            extent(self.w),
+            extent(self.h),
         )
     }
 

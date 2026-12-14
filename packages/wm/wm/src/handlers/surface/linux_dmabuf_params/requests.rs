@@ -11,12 +11,7 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
         dh: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
-        let formats = state
-            .render
-            .copier
-            .feedback
-            .as_ref()
-            .map_or(FORMATS, |f| &f.formats);
+        let formats = state.render.copier.accepted_formats();
         let mut slots = data.0.lock().unwrap();
 
         let (id, width, height, format, flags) = match req {

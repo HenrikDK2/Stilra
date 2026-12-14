@@ -1,4 +1,4 @@
-//! Runtime HDR on/off: one modeset through the pause and resume path.
+//! Runtime HDR on/off: prepare display resources, then replace them in place.
 
 use super::{
     Session,
@@ -15,13 +15,14 @@ use super::Start as _;
 use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog};
-use stilra_sys_display::drm;
+
+#[cfg(test)]
+#[path = "hdr_switch_tests.rs"]
+mod tests;
 
 pub(crate) struct Parts<'a, 'k> {
     pub devices: &'k RefCell<Devices>,
     pub session: &'a mut Option<Session<'k>>,
-    pub poll: &'k Poll,
-    pub watchdog: &'k StallWatchdog,
 }
 
 impl<'a, 'k> Parts<'a, 'k> {
@@ -29,14 +30,13 @@ impl<'a, 'k> Parts<'a, 'k> {
     pub(crate) fn new(
         devices: Option<&'k RefCell<Devices>>,
         session: &'a mut Option<Session<'k>>,
-        poll: &'k Poll,
+        _poll: &'k Poll,
         watchdog: Option<&'k StallWatchdog>,
     ) -> Option<Self> {
+        watchdog?;
         Some(Self {
             devices: devices?,
             session,
-            poll,
-            watchdog: watchdog?,
         })
     }
 }
@@ -94,15 +94,6 @@ pub(crate) fn probe(
     )
 }
 
-impl Session<'_> {
-    /// Asks the driver whether the modeset this session starts with is acceptable.
-    fn test_modeset(&self) -> Result<(), String> {
-        self.initial
-            .commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0)
-            .map_err(|error| format!("TEST_ONLY check rejected the modeset ({error})"))
-    }
-}
-
 /// Whether the active session drives HDR.
 pub(crate) fn active(session: Option<&Session<'_>>) -> bool {
     session.is_some_and(|session| session.plan.color.hdr.is_some())
@@ -113,37 +104,18 @@ pub(crate) fn connector(session: Option<&Session<'_>>) -> Option<String> {
     session.map(|session| session.plan.name.clone())
 }
 
-fn start(
-    parts: &mut Parts<'_, '_>,
-    options: &mut Options,
+/// Keep preparation separate from the infallible installation of ready resources.
+fn stage<A, Ready>(
+    active: &mut Option<A>,
     state: &mut State,
-    plan: Plan,
+    prepare: impl FnOnce(&A, &State) -> Result<Ready, String>,
+    disarm: impl FnOnce(&A) -> Result<(), String>,
+    install: impl FnOnce(&mut A, &mut State, Ready),
 ) -> Result<(), String> {
-    options
-        .start_planes(state, None, Some(&plan))
-        .map_err(|error| error.to_string())?;
-
-    if state.render.output_color.take().is_some() {
-        state.set_output_color(Default::default());
-    }
-
-    options.start_color(state, Some(&plan), "kms");
-    let mut session = Session::new(plan, parts.devices, parts.poll, parts.watchdog)
-        .map_err(|error| error.to_string())?;
-
-    if session.plan.color.hdr.is_some()
-        && let Err(reason) = session.test_modeset()
-    {
-        let _ = session.pause(state, false);
-
-        return Err(reason);
-    }
-
-    session
-        .open_inputs(state)
-        .map_err(|error| error.to_string())?;
-    *parts.session = Some(session);
-    state.dirty.add(state.bounds());
+    let held = active.as_mut().ok_or("display not active")?;
+    let ready = prepare(held, state)?;
+    disarm(held)?;
+    install(held, state, ready);
     Ok(())
 }
 
@@ -171,12 +143,10 @@ fn apply(
         return Ok(());
     }
 
-    let rollback = Request::from(active.plan.color.hdr.is_some());
-    let rollback = candidate(parts.devices, active, options, Some(rollback))?;
     let held = (options.runtime_hdr, options.hdr_engaged);
     set(options);
 
-    swap(parts, options, state, plan, rollback)
+    swap(parts, options, state, plan)
         .inspect_err(|_| (options.runtime_hdr, options.hdr_engaged) = held)
 }
 
@@ -234,21 +204,12 @@ pub(crate) fn reload(
     };
 
     let held = options.runtime_hdr;
-    let rollback = candidate(
-        parts.devices,
-        active,
-        options,
-        Some(Request::from(active.plan.color.hdr.is_some())),
-    );
     options.reload_hdr(config);
-    let planned = rollback.and_then(|rollback| {
-        let plan = candidate(parts.devices, active, options, None)?;
-
-        Ok((!plan.color.same_signalling(&active.plan.color)).then_some((plan, rollback)))
-    });
+    let planned = candidate(parts.devices, active, options, None)
+        .map(|plan| (!plan.color.same_signalling(&active.plan.color)).then_some(plan));
 
     let swapped = match planned {
-        Ok(Some((plan, rollback))) => swap(parts, options, state, plan, rollback),
+        Ok(Some(plan)) => swap(parts, options, state, plan),
         Ok(None) => Ok(()),
         Err(reason) => Err(reason),
     };
@@ -267,27 +228,57 @@ fn same_size(plan: &Plan, state: &State) -> Result<(), String> {
     Ok(())
 }
 
-/// Replaces the active session by one running `plan`; when that fails, by `rollback`.
+fn same_output(active: (u32, u32), output: (u32, u32)) -> Result<(), String> {
+    if output != active {
+        return Err("display connector or CRTC changed".into());
+    }
+    Ok(())
+}
+
+/// Prepares the replacement while the known-good output keeps every owner.
 fn swap(
     parts: &mut Parts<'_, '_>,
     options: &mut Options,
     state: &mut State,
     plan: Plan,
-    rollback: Plan,
 ) -> Result<(), String> {
     same_size(&plan, state)?;
-    let mut old = parts.session.take().ok_or("display not active")?;
-    old.pause(state, true).map_err(|error| error.to_string())?;
-    state.scanout = None;
-    state.planes = None;
-    drop(old);
-
-    if let Err(error) = start(parts, options, state, plan) {
-        start(parts, options, state, rollback)
-            .map_err(|lost| format!("{error}; restoring the previous mode failed: {lost}"))?;
-        return Err(error);
-    }
-
+    let active = parts.session.as_ref().ok_or("display not active")?;
+    let output = |plan: &Plan| (plan.connector, plan.crtc);
+    same_output(output(&active.plan), output(&plan))?;
+    let options: &Options = options;
+    stage(
+        parts.session,
+        state,
+        |active, state| {
+            let mut plan = plan;
+            // Same device and output: share the registered descriptor and property identity.
+            plan.card = active.plan.card.clone();
+            let planes =
+                super::start::PreparedPlanes::new(options, state.render.gpu.is_some(), &plan)
+                    .map_err(|error| error.to_string())?;
+            let prepared =
+                super::prepared::Prepared::new(plan).map_err(|error| error.to_string())?;
+            if prepared.plan.color.hdr.is_some() {
+                prepared.test_modeset().map_err(|error| error.to_string())?;
+            }
+            Ok((prepared, planes))
+        },
+        |active| {
+            active
+                .disarm_for_replacement()
+                .map_err(|error| error.to_string())
+        },
+        |active, state, (prepared, planes)| {
+            active.install(prepared, state);
+            planes.install(state);
+            if state.render.output_color.take().is_some() {
+                state.set_output_color(Default::default());
+            }
+            options.start_color(state, Some(&active.plan), "kms");
+            state.dirty.add(state.bounds());
+        },
+    )?;
     state
         .trace
         .push(crate::trace::Event::Number("kms-hdr-switch", state.seq));

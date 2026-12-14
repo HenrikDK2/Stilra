@@ -54,6 +54,11 @@ pub struct Copy {
 }
 
 impl Copy {
+    /// Device that owns this submission, including after the copier is replaced.
+    pub fn device(&self) -> &Rc<Device> {
+        &self.work.dev
+    }
+
     /// Keep only the host destination for the next submission. Pending copies
     /// retain all resources until their fence completes.
     pub fn recycle(mut self) -> Option<HostBuffer> {

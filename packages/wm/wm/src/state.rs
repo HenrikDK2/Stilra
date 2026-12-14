@@ -114,6 +114,7 @@ pub struct State {
     pub(crate) present_path: Option<crate::render::direct::PresentPath>,
     pub(crate) planes: Option<Box<crate::render::planes::Planner>>,
     pub(crate) scanout: Option<Box<crate::backend::kms::scanout::Scanout>>,
+    pub(crate) scanout_retirement: crate::backend::kms::scanout::Retirement,
     pub(crate) fake_leases: crate::handlers::drm_lease::FakeLeases,
     pub(crate) commit_scheduler: crate::handlers::commit_timing::Scheduler,
     pub frame: PixelStorage,

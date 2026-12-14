@@ -10,6 +10,33 @@ use crate::{
 use stilra_sys_display::drm::Card;
 use wm_kms::scanout::setup::device_planes;
 
+/// Plane discovery can fail without replacing the active planner or its imports.
+pub(super) struct PreparedPlanes {
+    scanout: Option<Box<Scanout>>,
+    planner: Option<Box<Planner>>,
+}
+
+impl PreparedPlanes {
+    pub(super) fn new(options: &Options, gpu: bool, plan: &Plan) -> Result<Self> {
+        if !options.scanout && !gpu {
+            return Ok(Self {
+                scanout: None,
+                planner: None,
+            });
+        }
+        let device = device_planes(&plan.card, plan.pipe, plan.plane, plan.cursor, &plan.mode)?;
+        Ok(Self {
+            scanout: Some(Scanout::new(device.planes, plan.crtc, &device.model)),
+            planner: options.scanout.then(|| Planner::new(device.model)),
+        })
+    }
+
+    pub(super) fn install(self, state: &mut State) {
+        state.scanout = self.scanout;
+        state.planes = self.planner;
+    }
+}
+
 /// Starts of the root's subsystems from the KMS options; implemented on [`Options`].
 pub(crate) trait Start {
     /// Starts the planner from `--planes` `model` (with `--kms-fake`: also a fake
@@ -55,11 +82,11 @@ impl Start for Options {
             return Ok(());
         };
 
-        let device = device_planes(&plan.card, plan.pipe, plan.plane, plan.cursor, &plan.mode)?;
-        state.scanout = Some(Scanout::new(device.planes, plan.crtc, &device.model));
+        let prepared = PreparedPlanes::new(self, state.render.gpu.is_some(), plan)?;
+        state.scanout = prepared.scanout;
 
         if self.scanout {
-            state.planes = Some(Planner::new(device.model));
+            state.planes = prepared.planner;
         }
 
         Ok(())

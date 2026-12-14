@@ -312,8 +312,8 @@ impl Manager {
         }
     }
 
-    pub fn transfer(&mut self, token: u64) -> io::Result<()> {
-        self.selection.service(&mut self.conn, token)
+    pub fn transfer(&mut self, token: u64, poll: &Poll) -> io::Result<()> {
+        self.selection.service(&mut self.conn, poll, token)
     }
 }
 

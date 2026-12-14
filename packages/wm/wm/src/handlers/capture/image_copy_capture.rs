@@ -11,21 +11,20 @@ use crate::capture::{
 use crate::handlers::*;
 
 use super::share::{
-    consent::{Held, Subject},
+    consent::{Held, Permission, Subject},
     protocol::wm_share_v1::SourceKind,
 };
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use wayland_protocols::ext::image_copy_capture::v1::server::{
-    ext_image_copy_capture_cursor_session_v1::{
-        self as cursor_session, ExtImageCopyCaptureCursorSessionV1,
-    },
     ext_image_copy_capture_frame_v1::{self as frame, ExtImageCopyCaptureFrameV1},
     ext_image_copy_capture_manager_v1::{self as manager, ExtImageCopyCaptureManagerV1},
     ext_image_copy_capture_session_v1::{self as session, ExtImageCopyCaptureSessionV1},
 };
 
 use wm_core::layout::Rect;
+
+mod cursor;
 
 /// What an `ext_image_copy_capture_session_v1` captures.
 pub(crate) enum SessionData {
@@ -109,18 +108,23 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                 }
 
                 // A toplevel gone already stopped the session: nothing to ask about.
-                if verdict == Verdict::Ask && state.capture.session_mut(id).is_some() {
-                    let title = state.source_title(source.data::<Source>());
+                if verdict == Verdict::Ask
+                    && state.capture.session_mut(id).is_some()
+                    && let Some(source) = source.data::<Source>().copied()
+                {
+                    let title = state.source_title(Some(&source));
 
                     let output_name =
-                        super::image_capture_source::output_name(state, source.data());
+                        super::image_capture_source::output_name(state, Some(&source));
 
                     let subject = match &title {
                         Some(title) => Subject {
+                            permission: Permission::Source(source),
                             kind: SourceKind::Toplevel,
                             label: title,
                         },
                         None => Subject {
+                            permission: Permission::Source(source),
                             kind: SourceKind::Output,
                             label: output_name.as_deref().unwrap_or(OUTPUT_NAME),
                         },
@@ -154,64 +158,6 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
             }
             _ => {}
         }
-    }
-}
-
-impl Dispatch<ExtImageCopyCaptureCursorSessionV1, CursorData> for State {
-    fn request(
-        state: &mut Self,
-        client: &Client,
-        cursor: &ExtImageCopyCaptureCursorSessionV1,
-        request: cursor_session::Request,
-        data: &CursorData,
-        handle: &DisplayHandle,
-        init: &mut DataInit<'_, Self>,
-    ) {
-        let cursor_session::Request::GetCaptureSession { session } = request else {
-            return;
-        };
-
-        if data.created.swap(true, Ordering::Relaxed) {
-            cursor.post_error(
-                cursor_session::Error::DuplicateSession,
-                "capture session already created",
-            );
-            return;
-        }
-
-        let verdict = state.admit(client);
-        let refused = data.id.is_none() || verdict == Verdict::Deny;
-
-        if refused || state.capture.live() >= MAX_SESSIONS {
-            init.init(session, SessionData::Stopped).stopped();
-            return;
-        }
-
-        let id = state.capture.allocate_id();
-        let object = init.init(session, SessionData::Capture(id));
-        state.start_capture(id, Some(object), Content::Cursor, None);
-
-        // The sprite waits on the client's consent dialog like any other session.
-        if verdict == Verdict::Ask {
-            let subject = Subject {
-                kind: SourceKind::Output,
-                label: OUTPUT_NAME,
-            };
-
-            state.hold(client, handle, Held::Session(id), &subject);
-        }
-    }
-
-    fn destroyed(
-        state: &mut Self,
-        _: wayland_server::backend::ClientId,
-        _: &ExtImageCopyCaptureCursorSessionV1,
-        data: &CursorData,
-    ) {
-        state
-            .capture
-            .cursors
-            .retain(|cursor| Some(cursor.id) != data.id);
     }
 }
 

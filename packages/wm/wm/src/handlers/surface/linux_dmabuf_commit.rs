@@ -64,7 +64,7 @@ fn head_deadline(surface: &Surface, head: &Commit) -> Option<u64> {
     if head.fence.is_some()
         || head.shm_copy.as_ref().is_some_and(|copy| !copy.ready())
         || surface.dma.restoring
-        || (surface.dma.active_copy.is_some() && head.copy != CopyState::Ready)
+        || (surface.dma.active_copy.is_some() && !head.copy.ready())
     {
         return Some(u64::MAX);
     }
@@ -85,6 +85,14 @@ pub(super) enum CopyState {
     Start,
     Waiting,
     Ready,
+    /// The failed old-device copy may recover on the selected replacement.
+    ReadyRetry,
+}
+
+impl CopyState {
+    pub(super) fn ready(self) -> bool {
+        matches!(self, Self::Ready | Self::ReadyRetry)
+    }
 }
 
 pub(super) struct Commit {
