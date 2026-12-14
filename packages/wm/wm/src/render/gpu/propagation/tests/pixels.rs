@@ -4,6 +4,7 @@ use crate::render::gpu::{effects, scene};
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
 
+mod hidden;
 mod transitions;
 
 fn render(
@@ -115,4 +116,5 @@ fn propagated_cached_pixels_match_complete_refiltering() {
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
     check_committed_damage(&graphics);
     transitions::check(&graphics);
+    hidden::check(&graphics);
 }

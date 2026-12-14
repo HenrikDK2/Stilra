@@ -4,12 +4,11 @@ Record purpose, area and verification. Follow [documentation maintenance](docume
 
 ## 2026-12-14 — WM work suppression
 
-Blur propagation suppresses repeated derived full-tile invalidations in first-event order; partial regions retain their traversal. Regression fixtures compare warmed cache and damage metadata with the previous traversal, including cover, geometry transitions and distinct halo paths.
-History invalidation tracks changed stack prefixes, alpha, blur regions and visible outline shape.
+Blur propagation coalesces derived full-tile events and stops once every filtered tile has full dirty and stale-cache coverage. Counts stay lazy. History tracks stack prefixes, alpha, blur regions and visible outlines. Hidden content changes survive to composition; destruction and cache resets retire pending IDs. Regressions compare metadata and cached/fresh Vulkan pixels, including uncomposed hide/change/reveal.
 
 Callback queries use sorted membership and count waiters once. Occlusion keys track effective geometry, opacity and paint order. Submission, clocks and capture preserve display-owned prefixes and retain later requests while hidden.
 
-Optimized CPU fixtures compare overlap, unique-damage, waiter and submission costs. They do not measure display latency or physical GPU performance. Native Vulkan/session verification and capture review remain separate acceptance requirements.
+CPU fixtures compare overlap, unique-damage, waiters and submission. They do not establish display latency or physical GPU gains. Native session checks and original capture review remain separate acceptance requirements.
 
 ## 2026-12-14 — DE reliability audit
 

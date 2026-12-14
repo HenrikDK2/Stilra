@@ -3,8 +3,12 @@ use crate::render::gpu::effects::propagation_test_support as cache;
 use std::{hint::black_box, time::Instant};
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 
+mod completion;
 mod diagnostics;
 mod equivalence;
+mod hidden;
+mod hidden_cost;
+mod hidden_lifecycle;
 mod history;
 mod outline_diagnostic;
 mod pixels;
