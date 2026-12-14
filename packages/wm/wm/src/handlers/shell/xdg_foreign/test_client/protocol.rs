@@ -1,5 +1,8 @@
 //! Client event decoding and nonblocking dispatch for the parenting fixture.
-use std::os::unix::net::UnixStream;
+use std::{
+    net::Shutdown,
+    os::{fd::AsFd, unix::net::UnixStream},
+};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle,
     backend::WaylandError,
@@ -132,6 +135,11 @@ impl Peer {
         }
     }
 
+    pub fn disconnect(self) {
+        let fd = self.connection.as_fd().try_clone_to_owned().unwrap();
+        UnixStream::from(fd).shutdown(Shutdown::Both).unwrap();
+    }
+
     pub fn dispatch(&mut self) {
         self.connection.flush().unwrap();
         if let Some(guard) = self.queue.prepare_read() {
@@ -144,4 +152,18 @@ impl Peer {
         self.queue.dispatch_pending(&mut self.probe).unwrap();
         self.connection.flush().unwrap();
     }
+}
+
+#[test]
+fn disconnect_closes_transport_with_a_duplicate_descriptor() {
+    use std::io::Read;
+
+    let (mut server, client) = UnixStream::pair().unwrap();
+    server.set_nonblocking(true).unwrap();
+    let duplicate = client.try_clone().unwrap();
+    let peer = Peer::new(client);
+    peer.disconnect();
+    // Buffered protocol traffic is allowed, but shutdown must make EOF immediate.
+    server.read_to_end(&mut Vec::new()).unwrap();
+    drop(duplicate);
 }

@@ -170,7 +170,9 @@ impl Pair {
     }
 
     pub fn disconnect(&mut self, peer: usize) {
-        self.peers[peer] = None;
+        if let Some(peer) = self.peers[peer].take() {
+            peer.disconnect();
+        }
         self.pump();
     }
 
