@@ -3,7 +3,7 @@ use std::path::Path;
 use super::*;
 use stilra_app::{text_field::Credential, ui::Rect};
 
-fn entry(uri: &str) -> Entry {
+pub(super) fn entry(uri: &str) -> Entry {
     let location = Location::parse(uri).unwrap();
     Entry {
         name: location.label(),
@@ -11,7 +11,7 @@ fn entry(uri: &str) -> Entry {
     }
 }
 
-fn prompt() -> mount::Prompt {
+pub(super) fn prompt() -> mount::Prompt {
     mount::Prompt::new(
         1 | 2 | 4 | 16,
         "default-user".into(),
@@ -19,7 +19,7 @@ fn prompt() -> mount::Prompt {
     )
 }
 
-fn listing(token: u64, location: &str) -> Network {
+pub(super) fn listing(token: u64, location: &str) -> Network {
     let mut dialog = Dialog::new();
     dialog.location = Location::parse(location).unwrap();
     dialog.phase = Phase::Listing;
@@ -37,9 +37,9 @@ fn old_discovery_cannot_replace_the_new_server_or_reopen_a_closed_dialog() {
     let current = Location::parse("smb://current-server").unwrap();
     let mut network = listing(42, current.uri());
 
-    assert!(!network.listed(41, &old, vec![entry("smb://old-server/share")]));
-    assert!(!network.listed(42, &old, vec![entry("smb://old-server/share")]));
-    assert!(network.listed(42, &current, vec![entry("smb://current-server/share")]));
+    assert!(!network.listed(41, &old, vec![entry("smb://old-server/share")], 0));
+    assert!(!network.listed(42, &old, vec![entry("smb://old-server/share")], 0));
+    assert!(network.listed(42, &current, vec![entry("smb://current-server/share")], 0));
     let dialog = network.dialog.as_ref().unwrap();
     assert_eq!(
         dialog.entries[0].location.uri(),
@@ -48,14 +48,14 @@ fn old_discovery_cannot_replace_the_new_server_or_reopen_a_closed_dialog() {
     assert_eq!(dialog.selected, Some(0));
 
     network.dialog = None;
-    assert!(!network.listed(42, &current, vec![entry("smb://current-server/other")]));
+    assert!(!network.listed(42, &current, vec![entry("smb://current-server/other")], 0));
     assert!(!network.open());
 }
 
 #[test]
 fn untouched_address_opens_the_selection_and_an_edited_address_opens_that_target() {
     let mut network = listing(4, "network:///");
-    assert!(network.listed(4, &Location::root(), vec![entry("smb://server")]));
+    assert!(network.listed(4, &Location::root(), vec![entry("smb://server")], 0));
     let dialog = network.dialog.as_mut().unwrap();
 
     assert!(dialog.enabled(Focus::Open));
@@ -170,6 +170,8 @@ fn network_controls_fit_the_minimum_window() {
         let content = geometry.modal.content();
 
         assert!(geometry.list.bottom() <= content.bottom());
+        assert_eq!(geometry.location.right() + 8, geometry.refresh.x);
+        assert_eq!(geometry.refresh.right(), geometry.address.right());
         assert!(auth.guest_area(&geometry).bottom() <= content.bottom());
         assert!(geometry.actions[0].y >= content.bottom());
         assert!(geometry.modal.bounds().bottom() <= area.bottom());

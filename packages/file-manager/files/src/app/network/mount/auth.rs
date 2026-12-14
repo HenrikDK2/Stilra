@@ -5,6 +5,7 @@ use stilra_sys::{secret, time::monotonic_ns};
 
 use super::{
     AUTH_NS, Answer, Authentication, BUS, CONNECT_NS, Event, MountService, OPERATION, Phase, Prompt,
+    trace,
 };
 
 mod identity;
@@ -57,6 +58,13 @@ impl MountService {
             .as_deref()
             .is_some_and(|expected| sender != expected)
         {
+            stilra_log::warn!(
+                "network",
+                request = active.request,
+                phase = "authentication",
+                reason = "sender_mismatch",
+                "Rejected an unexpected GVfs authenticator"
+            );
             bus.send(message.error(
                 "org.freedesktop.DBus.Error.AccessDenied",
                 "Unexpected authenticator",
@@ -96,17 +104,26 @@ impl MountService {
         if verification.is_none() {
             return self.offer(bus);
         }
+        trace(active.request, "authentication", "verifying");
         Ok(None)
     }
 
     fn verified(&mut self, bus: &mut Connection, message: &Message) -> io::Result<Option<Event>> {
         let active = self.active.as_mut().unwrap();
-        if !identity::trusted(message, &active.location) {
+        if let Err(reason) = identity::verify(message, &active.location) {
+            stilra_log::warn!(
+                "network",
+                request = active.request,
+                phase = "authentication",
+                reason = reason,
+                error_kind = io::ErrorKind::PermissionDenied,
+                "GVfs sign-in service verification failed"
+            );
             return self.fail(
                 bus,
                 io::Error::new(
                     io::ErrorKind::PermissionDenied,
-                    "Could not verify the GVfs authentication service",
+                    "Could not verify the GVfs sign-in service. Restart GVfs and try again",
                 ),
             );
         }
@@ -118,14 +135,22 @@ impl MountService {
 
     fn offer(&mut self, bus: &mut Connection) -> io::Result<Option<Event>> {
         if secret::disable_dumps().is_err() {
+            stilra_log::warn!(
+                "network",
+                request = self.active.as_ref().unwrap().request,
+                phase = "authentication",
+                reason = "credential_protection",
+                "Could not protect GVfs sign-in details"
+            );
             return self.fail(
                 bus,
-                io::Error::other("Could not protect network credentials"),
+                io::Error::other("Could not protect sign-in details. Restart Files and try again"),
             );
         }
         let active = self.active.as_mut().unwrap();
         let auth = active.authentication.as_mut().unwrap();
         active.deadline = monotonic_ns().saturating_add(AUTH_NS);
+        trace(active.request, "authentication", "offered");
         Ok(auth.prompt.take().map(|prompt| Event::Authenticate {
             request: active.request,
             challenge: auth.challenge,
@@ -152,6 +177,7 @@ impl MountService {
         let body = reply(&mut answer, auth.flags)?;
         let auth = active.authentication.take().unwrap();
         bus.send(auth.call.reply(body))?;
+        trace(active.request, "authentication", "replied");
         active.deadline = monotonic_ns().saturating_add(CONNECT_NS);
         Ok(())
     }

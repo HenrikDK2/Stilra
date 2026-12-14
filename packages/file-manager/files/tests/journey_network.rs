@@ -1,4 +1,4 @@
-//! Native Network error and cancellation rendering in the isolated no-bus session.
+//! Native Network location, error and cancellation rendering in the isolated no-bus session.
 //! This checks the UI without contacting an SMB server.
 
 use stilra_journey::{
@@ -7,8 +7,8 @@ use stilra_journey::{
 
 const NETWORK_DIALOG: Meta = Meta {
     name: "network_dialog",
-    risk: "An SMB address opens as a local path, the Network error or address is invisible, \
-           or dismissing the modal loses the local folder",
+    risk: "An SMB address opens as a local path, destination breadcrumbs cannot be activated, \
+           errors are invisible, or dismissing the modal loses the local folder",
     doc: "docs/usage/files.md#network-shares",
     paths: &[
         "packages/file-manager/files/src/app/network.rs",
@@ -40,7 +40,7 @@ fn visible(frame: &Frame, [x, y, width, height]: Rect) -> bool {
         && frame.count(title, frame::rgb(0xeceef2), 24) > 80
         && frame.count(address, frame::rgb(0xeceef2), 24) > 80
         && frame.count(notice, frame::rgb(0xb6bcc8), 24) > 100
-        // The retryable Open action is enabled after the unavailable-service error.
+        // Retry is enabled after the unavailable-service error.
         // During the initial connection the unchanged destination disables it.
         && frame.count(open, frame::rgb(0x1266aa), 0) > 1_500
 }
@@ -66,6 +66,28 @@ fn restored(journey: &mut Journey, before: &Frame, content: Rect, areas: [Rect; 
             .into_iter()
             .all(|area| files_a::same(before, area, shown, area))
     });
+}
+
+fn ancestors(journey: &mut Journey, [x, y, width, _]: Rect) {
+    let address = [x + 28, y + 76, width - 56, 28];
+    let location = [x + 24, y + 116, width - 144, 32];
+    journey.key("Tab");
+    files_a::settle(journey);
+    let share = journey.frame();
+    journey.key("Return");
+    journey.until_frame("the focused server breadcrumb to replace the share address", |shown| {
+        !files_a::same(&share, address, shown, address)
+            && !files_a::same(&share, location, shown, location)
+    });
+    journey.shot("network-server-location");
+
+    let server = journey.frame();
+    files_a::click(journey, x + 48, y + 132);
+    journey.until_frame("the Network breadcrumb to return to server discovery", |shown| {
+        !files_a::same(&server, address, shown, address)
+            && !files_a::same(&server, location, shown, location)
+    });
+    journey.shot("network-discovery-location");
 }
 
 #[test]
@@ -98,6 +120,7 @@ fn network_dialog() {
             // therefore produces a local service error, with no external network use.
             open(journey, card);
             journey.shot("network-service-error");
+            ancestors(journey, card);
             journey.key("Escape");
             restored(journey, &before, content, areas);
             journey.shot("network-escape-cancelled");

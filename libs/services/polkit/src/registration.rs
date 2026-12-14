@@ -40,7 +40,8 @@ impl Registration {
     pub fn open(bus: &mut Connection) -> io::Result<Option<Self>> {
         let mut pending = VecDeque::new();
         bus.add_match(&owner_changed_rule(SERVICE))?;
-        let Some(owner) = unique_owner(bus, SERVICE, &mut pending)? else {
+        let Some(owner) = authority_owner(|request| call(bus, request, BUS_NAME, &mut pending))?
+        else {
             return Ok(None);
         };
 
@@ -137,6 +138,50 @@ impl Registration {
     }
 }
 
+fn authority_owner(
+    mut request: impl FnMut(Message) -> io::Result<Message>,
+) -> io::Result<Option<String>> {
+    let lookup = || Message::bus("GetNameOwner", vec![Value::String(SERVICE.into())]);
+    let response = request(lookup())?;
+    if response.kind != Kind::Error
+        || response.error_name.as_deref() != Some("org.freedesktop.DBus.Error.NameHasNoOwner")
+    {
+        return Ok(reply_owner(&response));
+    }
+
+    let activation = request(Message::bus(
+        "StartServiceByName",
+        vec![Value::String(SERVICE.into()), Value::U32(0)],
+    ));
+    let outcome = match &activation {
+        Ok(reply) if reply.kind == Kind::Return && reply.body == [Value::U32(1)] => "started",
+        Ok(reply) if reply.kind == Kind::Return && reply.body == [Value::U32(2)] => "already_running",
+        Ok(reply)
+            if reply.kind == Kind::Error
+                && reply.error_name.as_deref() == Some("org.freedesktop.DBus.Error.ServiceUnknown") =>
+        {
+            "not_installed"
+        }
+        Ok(_) => "not_started",
+        Err(_) => "transport_error",
+    };
+    stilra_log::info!(
+        "polkit",
+        phase = "activation",
+        outcome = outcome,
+        error_kind = activation.as_ref().err().map(io::Error::kind),
+        "Polkit authority activation attempted"
+    );
+
+    // Resolve once even after an activation error: another client may have
+    // started the authority, or activation metadata may be unavailable.
+    let owner = reply_owner(&request(lookup())?);
+    if owner.is_none() {
+        activation?;
+    }
+    Ok(owner)
+}
+
 fn unique_owner(
     bus: &mut Connection,
     name: &str,
@@ -145,11 +190,15 @@ fn unique_owner(
     let request = Message::bus("GetNameOwner", vec![Value::String(name.into())]);
     let response = call(bus, request, BUS_NAME, pending)?;
 
+    Ok(reply_owner(&response))
+}
+
+fn reply_owner(response: &Message) -> Option<String> {
     match response.body.as_slice() {
         [Value::String(name)] if response.kind == Kind::Return && name.starts_with(':') => {
-            Ok(Some(name.clone()))
+            Some(name.clone())
         }
-        _ => Ok(None),
+        _ => None,
     }
 }
 
@@ -170,3 +219,6 @@ fn call(
         pending.remove(index)
     })
 }
+
+#[cfg(test)]
+mod tests;

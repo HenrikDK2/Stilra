@@ -5,7 +5,7 @@ pub(super) const PITCH: i32 = 44;
 pub(super) struct Geometry {
     pub modal: Modal,
     pub address: Rect,
-    pub back: Rect,
+    pub location: Rect,
     pub refresh: Rect,
     pub notice: Rect,
     pub list: Rect,
@@ -19,9 +19,9 @@ impl Geometry {
         let modal = Modal::at(Modal::centered(area, 480, height), 1);
         let content = modal.content();
         let address = Rect::new(content.x, content.y, content.width, 56);
-        let back = Rect::new(content.x, address.bottom() + 8, 88, 32);
-        let refresh = Rect::new(back.right() + 8, back.y, 88, back.height);
-        let notice = Rect::new(content.x, back.bottom() + 8, content.width, 40);
+        let refresh = Rect::new(content.right() - 88, address.bottom() + 8, 88, 32);
+        let location = Rect::new(content.x, refresh.y, refresh.x - content.x - 8, 32);
+        let notice = Rect::new(content.x, location.bottom() + 8, content.width, 40);
         let top = notice.bottom() + 8;
         let rows = ((content.bottom() - top).max(PITCH) / PITCH) as usize;
         let list = Rect::new(content.x, top, content.width, rows as i32 * PITCH);
@@ -29,7 +29,7 @@ impl Geometry {
         Self {
             modal,
             address,
-            back,
+            location,
             refresh,
             notice,
             list,

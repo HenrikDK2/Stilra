@@ -1,4 +1,10 @@
-use std::{io, path::Path, process::Command, sync::atomic::Ordering, time::Duration};
+use std::{
+    io,
+    path::Path,
+    process::Command,
+    sync::atomic::Ordering,
+    time::{Duration, Instant},
+};
 
 use super::{Entry, Location, Request};
 
@@ -11,6 +17,50 @@ pub fn list(request: &Request) -> io::Result<Vec<Entry>> {
 }
 
 pub(super) fn list_with(gio: &Path, request: &Request) -> io::Result<Vec<Entry>> {
+    let started = Instant::now();
+    let location_type = request.location.kind();
+    stilra_log::debug!(
+        "network",
+        phase = "list",
+        location_type = location_type,
+        status = "started",
+        "Network listing started"
+    );
+    let result = run(gio, request);
+    let elapsed_ms = started.elapsed().as_millis();
+    match &result {
+        Ok(entries) => stilra_log::info!(
+            "network",
+            phase = "list",
+            location_type = location_type,
+            elapsed_ms = elapsed_ms,
+            status = "complete",
+            count = entries.len(),
+            "Network listing completed"
+        ),
+        Err(error) if error.kind() == io::ErrorKind::Interrupted => stilra_log::debug!(
+            "network",
+            phase = "list",
+            location_type = location_type,
+            elapsed_ms = elapsed_ms,
+            status = "cancelled",
+            error_kind = error.kind(),
+            "Network listing cancelled"
+        ),
+        Err(error) => stilra_log::warn!(
+            "network",
+            phase = "list",
+            location_type = location_type,
+            elapsed_ms = elapsed_ms,
+            status = "failed",
+            error_kind = error.kind(),
+            "Network listing failed"
+        ),
+    }
+    result
+}
+
+fn run(gio: &Path, request: &Request) -> io::Result<Vec<Entry>> {
     let mut command = Command::new(gio);
     command
         .args([

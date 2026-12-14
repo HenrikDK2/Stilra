@@ -3,7 +3,7 @@ use std::io;
 use stilra_dbus::{Connection, Kind, Message, Value};
 use stilra_sys::time::monotonic_ns;
 
-use super::{BUS, DAEMON, Event, FUSE_NS, MountService, Phase, RETRY_NS, protocol};
+use super::{BUS, DAEMON, Event, FUSE_NS, MountService, Phase, RETRY_NS, errors, protocol, trace};
 
 impl MountService {
     pub(super) fn message(
@@ -38,17 +38,24 @@ impl MountService {
             }
             Phase::Delay(_) => return Ok(None),
         };
-        if message.reply_serial != Some(serial) || message.sender.as_deref() != Some(sender) {
+        let expected_sender = message.sender.as_deref() == Some(sender)
+            || message.kind == Kind::Error && message.sender.as_deref() == Some(BUS);
+        if message.reply_serial != Some(serial) || !expected_sender {
             return Ok(None);
         }
         match active.phase {
             Phase::FindOwner(_) => self.find_owner(bus, message),
-            Phase::Activate(_) => self.activated(bus),
+            Phase::Activate(_) => self.activated(bus, message),
             Phase::Owner(_) => self.owner(bus, message),
             Phase::Mount(_) => {
+                if message.kind == Kind::Error && !errors::already_mounted(message) {
+                    return self.fail(bus, errors::remote(message));
+                }
                 if let Some(authentication) = active.authentication.take() {
+                    trace(active.request, "authentication", "cancelled");
                     super::auth::abort(bus, &authentication.call)?;
                 }
+                trace(active.request, "mount", "completed");
                 active.deadline = monotonic_ns().saturating_add(FUSE_NS);
                 active.phase = Phase::Delay(monotonic_ns().saturating_add(RETRY_NS));
                 Ok(None)
@@ -67,14 +74,26 @@ impl MountService {
                 vec![Value::String(DAEMON.into()), Value::U32(0)],
             ))?;
             self.active.as_mut().unwrap().phase = Phase::Activate(serial);
+            trace(self.active.as_ref().unwrap().request, "activate", "requested");
             return Ok(None);
         }
         self.owner(bus, message)
     }
 
-    fn activated(&mut self, bus: &mut Connection) -> io::Result<Option<Event>> {
+    fn activated(&mut self, bus: &mut Connection, message: &Message) -> io::Result<Option<Event>> {
         // Activation metadata can be absent while the daemon already owns its
         // name. Resolve once after either activation result; never retry activation.
+        if message.kind == Kind::Error {
+            let error = errors::remote(message);
+            stilra_log::debug!(
+                "network",
+                request = self.active.as_ref().unwrap().request,
+                phase = "activate",
+                error_kind = error.kind(),
+                reason = errors::reason(&error),
+                "Checking GVfs owner after activation failed"
+            );
+        }
         let serial = bus.send(Message::bus(
             "GetNameOwner",
             vec![Value::String(DAEMON.into())],
@@ -84,6 +103,9 @@ impl MountService {
     }
 
     fn owner(&mut self, bus: &mut Connection, message: &Message) -> io::Result<Option<Event>> {
+        if message.kind == Kind::Error {
+            return self.fail(bus, errors::remote(message));
+        }
         let [Value::String(owner)] = message.body.as_slice() else {
             return self.fail(bus, protocol::unavailable());
         };
@@ -111,6 +133,7 @@ impl MountService {
         ))?;
         active.owner = Some(owner.clone());
         active.phase = Phase::Mount(serial);
+        trace(active.request, "mount", "requested");
         Ok(None)
     }
 
@@ -119,13 +142,12 @@ impl MountService {
         let result = if message.kind == Kind::Return {
             protocol::mounted(&message.body, &active.location)
         } else {
-            Err(io::Error::other(
-                "Could not connect to this network location",
-            ))
+            Err(errors::remote(message))
         };
         match result {
             Ok(path) => {
                 let active = self.active.take().unwrap();
+                trace(active.request, "lookup", "ready");
                 Ok(Some(Event::Ready {
                     request: active.request,
                     location: active.location,
@@ -133,6 +155,10 @@ impl MountService {
                 }))
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                if !active.fuse_pending {
+                    trace(active.request, "lookup", "waiting_for_fuse");
+                }
+                active.fuse_pending = true;
                 active.phase = Phase::Delay(monotonic_ns().saturating_add(RETRY_NS));
                 Ok(None)
             }

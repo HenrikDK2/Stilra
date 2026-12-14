@@ -1,6 +1,6 @@
 # Build and checks
 
-Run from the repository root in the [development shell](README.md).
+Use the repository root and [development shell](README.md).
 
 ## Checks
 
@@ -23,12 +23,14 @@ Focus with `just test-crates -p PACKAGE -- TEST_NAME`. [Testing](testing.md) cov
 The Agent VM desktop job runs isolated Files network-address, discovery,
 mount/authentication and GVfs device tests covering protocol and UI state.
 Real SMB discovery and opening need session verification.
+DE reliability exercises Polkit authority activation on a private bus; WM
+reliability tests bounded credential-agent recovery.
 The Network dialog journey checks rendering and cancellation with an unavailable
 session bus, preserves screenshots and contacts no SMB server.
 Branches beginning with `agent-vm-files-` run scoped lint and preserve its log
 and formatting patch; formatting changes fail.
-An additional Files-only Clippy run reports package diagnostics when dependency
-lint fails; it does not replace the scoped lint gate.
+Files-only Clippy reports package diagnostics when dependency lint fails; scoped
+lint remains required.
 
 ## Documentation and agent checks
 
@@ -44,4 +46,4 @@ Profiles: `flow` for tests, `bench-fast` for interactive development/benchmarks,
 
 See [developer launcher preparation](launchers.md) for Nix preparation, native cache identity, worktree seeding and sandbox dependencies.
 
-See `just --list`, `just tool` and the [Justfile](../../.justfile). `just bench` runs compositor benchmarks; see [profiling](profiling.md).
+The [Justfile](../../.justfile) lists recipes; [profiling](profiling.md) covers benchmarks.

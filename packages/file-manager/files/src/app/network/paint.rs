@@ -4,7 +4,7 @@ use stilra_app::ui::{
     widgets::{Button, Checkbox, CredentialDialog, LabeledInput, Leading, Modal, Row, TextField},
 };
 
-use super::{Dialog, Focus, Network, Phase, Target, fields, layout::Geometry};
+use super::{Dialog, Focus, Network, Target, fields, layout::Geometry};
 use crate::app::ops_ui::Layer;
 
 impl Network {
@@ -27,7 +27,7 @@ impl Network {
             let bounds = geometry.modal.bounds();
             CredentialDialog::new(bounds, bounds.height).paint(brush);
             brush.label_left(
-                "Sign in to server",
+                &dialog.authentication_title(),
                 Modal::TITLE,
                 geometry.modal.title(),
                 brush.theme.text1,
@@ -38,17 +38,14 @@ impl Network {
             paint_browser(brush, &geometry, dialog);
         }
 
-        let primary = if dialog.authentication.is_some() {
-            if dialog.error.is_some() {
-                "Retry"
-            } else {
-                "Connect"
-            }
-        } else {
-            "Open"
-        };
         paint_button(brush, geometry.actions[0], "Cancel", Target::Cancel, dialog);
-        paint_button(brush, geometry.actions[1], primary, Target::Open, dialog);
+        paint_button(
+            brush,
+            geometry.actions[1],
+            dialog.primary_label(),
+            Target::Open,
+            dialog,
+        );
     }
 }
 
@@ -58,18 +55,10 @@ fn paint_browser(brush: &mut Brush, geometry: &Geometry, dialog: &Dialog) {
     TextField::new(field.input())
         .placeholder("smb://server/share")
         .paint(brush, &dialog.address, dialog.focus() == Focus::Address);
-    paint_button(brush, geometry.back, "Back", Target::Back, dialog);
+    dialog.navigation.paint(brush, dialog);
     paint_button(brush, geometry.refresh, "Refresh", Target::Refresh, dialog);
 
-    let message = dialog.error.as_deref().unwrap_or(match dialog.phase {
-        Phase::Connecting => "Connecting to the network…",
-        Phase::Listing => "Looking for servers and shared folders…",
-        Phase::Ready if dialog.entries.is_empty() => {
-            "No servers found. Enter an SMB address to connect."
-        }
-        Phase::Ready => "Choose a server or shared folder, then Open.",
-    });
-    Modal::paint_body(brush, message, geometry.notice, 2);
+    Modal::paint_body(brush, &dialog.browser_message(), geometry.notice, 2);
 
     let clip = brush.painter.clip();
     brush.painter.set_clip(clip.intersection(geometry.list));
@@ -89,6 +78,7 @@ fn paint_browser(brush: &mut Brush, geometry: &Geometry, dialog: &Dialog) {
         Row::new(row, &entry.name)
             .detail(entry.location.uri())
             .leading(Leading::Icon(icon))
+            .reserve_right(28)
             .active(selected)
             .pointer_tint(dialog.pointer.amount(Target::Entry(index), dialog.sample))
             .paint(
@@ -99,6 +89,13 @@ fn paint_browser(brush: &mut Brush, geometry: &Geometry, dialog: &Dialog) {
                     ..State::default()
                 },
             );
+        brush.painter.glyph(
+            2,
+            IconKind::ChevronRight,
+            Rect::new(row.right() - 24, row.y, 24, row.height),
+            16,
+            brush.theme.text2,
+        );
     }
 
     brush.painter.set_clip(clip);
@@ -154,7 +151,7 @@ fn paint_authentication(brush: &mut Brush, geometry: &Geometry, dialog: &Dialog)
 
 fn paint_button(brush: &mut Brush, area: Rect, label: &str, target: Target, dialog: &Dialog) {
     let focus = match target {
-        Target::Back => Focus::Back,
+        Target::Parent | Target::Location(_) => Focus::Location,
         Target::Refresh => Focus::Refresh,
         Target::Cancel => Focus::Cancel,
         _ => Focus::Open,

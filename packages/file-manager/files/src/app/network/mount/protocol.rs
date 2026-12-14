@@ -1,7 +1,7 @@
 use std::{
     io,
-    os::unix::ffi::OsStringExt,
-    path::{Component, PathBuf},
+    os::unix::ffi::{OsStrExt, OsStringExt},
+    path::PathBuf,
 };
 
 use files_ops::network::Location;
@@ -12,7 +12,7 @@ use super::{TRACKER, TRACKER_PATH};
 pub(super) fn unavailable() -> io::Error {
     io::Error::new(
         io::ErrorKind::NotConnected,
-        "Network browsing requires a running GVfs service",
+        "GVfs is unavailable. Check that GVfs and its SMB backend are running",
     )
 }
 
@@ -37,8 +37,11 @@ pub(super) fn spec(location: &Location) -> Value {
             )
         })
         .collect();
+    let mut prefix = vec![b'/'];
+    prefix.extend_from_slice(location.relative_path().as_os_str().as_bytes());
+    prefix.push(0);
     Value::Struct(vec![
-        bytestring("/"),
+        Value::Bytes(prefix),
         Value::Array(
             Type::Entry(Box::new(Type::Basic('s')), Box::new(Type::Basic('v'))),
             fields,
@@ -93,8 +96,8 @@ fn matching(spec: &Value, location: &Location) -> bool {
     })
 }
 
-/// A tracker record is typed data; its FUSE path must be absolute and free of
-/// traversal. Do not stat or canonicalize it here: FUSE can perform network I/O.
+/// GVfs exports a stable-name child below runtime/gvfs or the ~/.gvfs fallback.
+/// Keep checks lexical: stat or canonicalize can perform network I/O through FUSE.
 pub(super) fn mounted(body: &[Value], location: &Location) -> io::Result<Option<PathBuf>> {
     let [Value::Struct(values)] = body else {
         return Err(invalid());
@@ -115,9 +118,14 @@ pub(super) fn mounted(body: &[Value], location: &Location) -> io::Result<Option<
     let path = PathBuf::from(std::ffi::OsString::from_vec(path));
     if !path.is_absolute()
         || path
-            .components()
-            .any(|part| matches!(part, Component::ParentDir | Component::CurDir))
-        || !path.components().any(|part| part.as_os_str() == "gvfs")
+            .as_os_str()
+            .as_bytes()
+            .split(|byte| *byte == b'/')
+            .any(|part| matches!(part, b"." | b".."))
+        || !path
+            .parent()
+            .and_then(|parent| parent.file_name())
+            .is_some_and(|parent| parent == "gvfs" || parent == ".gvfs")
     {
         return Err(invalid());
     }

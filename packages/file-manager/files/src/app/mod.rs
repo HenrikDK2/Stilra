@@ -215,7 +215,7 @@ impl App {
                 .max_scroll(self.list.entries.visible().len()),
         );
         self.layout_pathbar();
-        self.network.relayout(self.layout.full);
+        self.layout_network();
         self.drop_layout_changed();
         self.refresh_main_feedback();
         self.invalidate();
@@ -230,6 +230,14 @@ impl App {
                 self.window.target.scale(),
             );
         }
+    }
+
+    fn layout_network(&mut self) {
+        self.network.relayout(
+            self.layout.full,
+            &mut self.text,
+            self.window.target.scale(),
+        );
     }
 }
 
