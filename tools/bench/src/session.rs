@@ -4,16 +4,23 @@
 //! client processes started through it; dropping it kills every process group and removes the
 //! directory.
 
-use crate::client::{Pipes, Proc, piped, wait_line};
+mod startup;
+mod streams;
+#[cfg(test)]
+mod tests;
+
+use crate::client::{Pipes, Proc, piped};
 use crate::common::Result;
 use crate::env::base_env;
 use crate::slot;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::BufReader;
+use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 
 pub struct Session {
     pub path: PathBuf,
@@ -22,8 +29,8 @@ pub struct Session {
     wm: PathBuf,
     env: Vec<(String, Option<String>)>,
     children: Vec<Child>,
-    wm_stdout: Option<BufReader<ChildStdout>>,
-    pub wm_stderr: Option<BufReader<ChildStderr>>,
+    wm_stdout: Option<BufReader<UnixStream>>,
+    pub wm_stderr: Option<streams::LogReader>,
 }
 
 impl Session {
@@ -65,7 +72,10 @@ impl Session {
             std::process::id(),
             stamp.as_nanos()
         ));
-        fs::create_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         let mut vars = base_env(&path);
         vars.extend(
             env.iter()
@@ -103,70 +113,6 @@ impl Session {
             .and_then(|(_, v)| v.as_deref())
     }
 
-    fn spawn_wm(&mut self, extra: &[&str], env: &[(&str, &str)]) -> Result<()> {
-        let layers = env
-            .iter()
-            .find(|(k, _)| *k == "VK_LOADER_LAYERS_DISABLE")
-            .map_or("*", |(_, v)| v);
-        let mut wm_env = vec![("VK_LOADER_LAYERS_DISABLE".to_owned(), layers.to_owned())];
-        wm_env.push((
-            "WM_TEST_VIRTUAL_INPUT".to_owned(),
-            self.bin.join("wm-bench").display().to_string(),
-        ));
-        let selection = "VK_LOADER_DRIVERS_SELECT";
-        let overridden = [selection, "VK_DRIVER_FILES", "VK_ICD_FILENAMES"]
-            .iter()
-            .any(|name| std::env::var_os(name).is_some() || self.lookup(name).is_some());
-
-        if !overridden {
-            if self.lookup("WM_COPY_FLOW_NODE") == Some("0") {
-                self.env.push((selection.into(), Some("lvp_icd*".into())));
-            } else if self.lookup("WM_VK_RENDER_NODE") == Some("0") {
-                wm_env.push((selection.into(), "lvp_icd*".into()));
-            }
-        }
-
-        let path = self.path.clone();
-        let mut args: Vec<std::ffi::OsString> = [
-            "--backend",
-            "headless",
-            "--socket",
-            "wm-test",
-            "--size",
-            "320x240",
-        ]
-        .iter()
-        .map(Into::into)
-        .collect();
-        args.extend([
-            "--dump".into(),
-            path.join("frame").into(),
-            "--trace".into(),
-            path.join("trace").into(),
-        ]);
-        args.extend(extra.iter().map(Into::into));
-        let wm = self.wm.clone();
-        let pipes = Pipes {
-            stdin: false,
-            stdout: true,
-            stderr: true,
-        };
-
-        let mut proc = self.spawn(&wm, &args, &wm_env, pipes)?;
-        self.wm_pid = proc.pid;
-        let mut first = proc.stdout.take().ok_or("wm stdout")?;
-        let line = wait_line(&mut first, "wm-test")?;
-
-        if line != "wm-test\n" {
-            return Err(format!("unexpected wm startup line {line:?}"));
-        }
-
-        self.wm_stdout = Some(first);
-        self.wm_stderr = proc.stderr.take();
-
-        Ok(())
-    }
-
     /// Run `program` in the session environment plus `extra_env`; killed when the session ends.
     pub fn spawn(
         &mut self,
@@ -174,6 +120,21 @@ impl Session {
         args: &[impl AsRef<OsStr>],
         extra_env: &[(String, String)],
         pipes: Pipes,
+    ) -> Result<Proc> {
+        self.spawn_io(
+            program,
+            args,
+            extra_env,
+            [piped(pipes.stdin), piped(pipes.stdout), piped(pipes.stderr)],
+        )
+    }
+
+    fn spawn_io(
+        &mut self,
+        program: &Path,
+        args: &[impl AsRef<OsStr>],
+        extra_env: &[(String, String)],
+        streams: [Stdio; 3],
     ) -> Result<Proc> {
         let mut command = Command::new(program);
         command.args(args).process_group(0);
@@ -190,10 +151,8 @@ impl Session {
         }
 
         slot::mark_child(&mut command);
-        command
-            .stdin(piped(pipes.stdin))
-            .stdout(piped(pipes.stdout))
-            .stderr(piped(pipes.stderr));
+        let [stdin, stdout, stderr] = streams;
+        command.stdin(stdin).stdout(stdout).stderr(stderr);
         let mut child = command
             .spawn()
             .map_err(|e| format!("{}: {e}", program.display()))?;

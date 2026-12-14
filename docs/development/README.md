@@ -14,6 +14,8 @@ just build-dev
 
 Run commands from the repository root. `just doctor` checks the toolchain and local dependencies; `just build-dev` builds the development compositor.
 
+For repeated branch measurements, use `just stress main`; see [stress profiling](profiling.md#stress-a-branch) for refs, options and saved results.
+
 ## Everyday workflow
 
 1. Read the [coding style](coding-style.md), [architecture](architecture.md) and relevant [usage guide](../README.md).
@@ -34,6 +36,6 @@ just session stop
 
 ## CI verification
 
-The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks development tooling, agent context and documentation on pull requests.
+The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks development tooling, agent context, documentation, branch-runner isolation and startup diagnostics on pull requests.
 
-The [Agent VM workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, packages and a NixOS session. Full session coverage requires KVM; physical graphics require separate [hardware testing](testing.md#hardware).
+The [Agent VM workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, a branch-runner smoke workload, packages and a NixOS session. Full session coverage requires KVM; physical graphics require separate [hardware testing](testing.md#hardware).

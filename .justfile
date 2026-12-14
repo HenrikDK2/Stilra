@@ -213,6 +213,12 @@ bench-idle *args:
     @cargo build --quiet --locked -p stilra-bench
     @scripts/dev/run --tail 40 bench-idle -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench-idle "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
+# Stress a branch or commit in isolation; keep repeated release captures, logs and a ZIP.
+[positional-arguments]
+stress reference *args:
+    @cargo build --quiet --locked -p stilra-bench
+    @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" bench-stress-ref "$@"
+
 # Desktop stress run: ~100 windows (Firefox, Files, foot, fillers) at 5120x1440 scale 1.15, cursor bursts, Dashboard, previews,
 # Super+W, overlapping retiles, reorders, sends and toggles. Per-phase lag, CPU and frame pacing in .target/stress.
 [positional-arguments]

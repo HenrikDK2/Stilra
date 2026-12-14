@@ -39,6 +39,7 @@ mod stats;
 mod steps;
 mod stress;
 mod stress_load;
+mod stress_ref;
 mod stress_spans;
 mod tearing;
 mod umbrella;
@@ -155,6 +156,11 @@ pub const COMMANDS: &[Command] = &[
             "BIN_DIR [bench|tiled|smoke-tiled|profile|smoke-profile]"
         ),
         run: dmabuf_gpu::run,
+    },
+    Command {
+        name: "bench-stress-ref",
+        help: "stress a branch or commit in its Nix environment: REF [--runs N] [-- STRESS_ARGS...]",
+        run: stress_ref::run,
     },
     Command {
         name: "bench-stress",

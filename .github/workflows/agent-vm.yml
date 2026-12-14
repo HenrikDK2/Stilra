@@ -54,6 +54,14 @@ jobs:
             cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
           ' | tee "$RUNNER_TEMP/viewer.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 1
+      - name: Run branch stress smoke test
+        if: matrix.suite == 'desktop'
+        run: |
+          for stress_ref in main HEAD; do
+            nix develop --no-write-lock-file -c just stress "$stress_ref" --runs 1 -- \
+              --windows 1 --firefox 0 --files 0 --terminals 0 --rounds 0 \
+              --size 320x240 --scale 1
+          done
       - name: Verify repository tooling and policies
         if: matrix.suite == 'packages'
         run: |
