@@ -133,19 +133,19 @@ fn check_app_folder(journey: &mut Journey) {
         &entry,
         text.replace(
             "NoDisplay=true",
-            "NoDisplay=true\\nCategories=System;FileManager;",
+            "NoDisplay=true\nCategories=System;FileManager;",
         ),
     )
     .unwrap();
     write(
         &applications,
         "editor.desktop",
-        "[Desktop Entry]\\nType=Application\\nName=AAA Editor\\nExec=false %f\\nMimeType=inode/directory;\\nCategories=TextEditor;\\n",
+        "[Desktop Entry]\nType=Application\nName=AAA Editor\nExec=false %f\nMimeType=inode/directory;\nCategories=TextEditor;\n",
     );
     write(
         &xdg("XDG_CONFIG_HOME"),
         "mimeapps.list",
-        "[Default Applications]\\n",
+        "[Default Applications]\n",
     );
 
     let seek = open_seek(journey, SEEK_EXE);

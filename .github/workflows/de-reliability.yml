@@ -95,3 +95,69 @@ jobs:
             -p stilra-bluetooth -p files-ops -p files -p stilra-seek \
             -p stilra-polkit -p stilra-greeter -p image-viewer -p panel-system -p panel \
             --features stilra-app/ui,stilra-app/audio --all-targets -- -D warnings
+
+  journeys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
+      - name: Exercise desktop interactions in the private compositor
+        shell: bash
+        run: |
+          set -euo pipefail
+          nix develop --no-write-lock-file -c bash -euo pipefail <<'SH'
+          cargo fetch --locked
+          cargo build --locked -p stilra-launch
+          for tool in bwrap dbus-daemon mold-linker; do
+            command -v "$tool" >/dev/null
+          done
+          icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+          test -r "${icds[0]}"
+          test -d "$JOURNEY_FONTS"
+          export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+          logs="${RUNNER_TEMP:?}/de-journeys"
+          mkdir -p "$logs"
+
+          JOURNEY_GPU=cpu scripts/dev/sandbox env \
+            "VK_DRIVER_FILES=${icds[0]}" CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 \
+            cargo flow-build --locked -p image-viewer -p files
+
+          run_case() {
+            local package="$1" target="$2" case_name="$3"
+            local log="$logs/$case_name.log"
+            JOURNEY_GPU=cpu scripts/dev/sandbox env \
+              "VK_DRIVER_FILES=${icds[0]}" CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 \
+              cargo flow-test --locked -p "$package" \
+                --test "$target" "$case_name" -- --exact --nocapture --test-threads=1 \
+              2>&1 | tee "$log"
+            if grep -Eiw 'skip|skipped|skipping' "$log"; then return 1; fi
+            test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$log")" = 1
+          }
+
+          run_case osd journey_volume osd_volume
+          run_case stilra-greeter journey_greeter greeter_choices
+          run_case stilra-polkit journey_polkit polkit_dialog
+          run_case stilra-polkit journey_keyring keyring_prompt
+          run_case stilra-polkit journey_secrets network_secrets
+          run_case stilra-seek journey_launch_paths seek_launch_paths
+          run_case files journey_picker picker_save_focus
+          run_case files journey_picker picker_cancel
+          run_case files journey_file_chooser file_chooser_save
+          run_case files journey_ops file_ops
+          run_case files journey_viewer viewer_slide
+          SH
+      - name: Preserve desktop journey evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: de-journey-evidence
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/de-journeys/*.log
+            .target/journey-shots/**

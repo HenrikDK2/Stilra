@@ -39,12 +39,13 @@ just session stop
 
 The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks tooling, agent context, documentation, profiling contracts, stress fixtures, branch isolation and startup diagnostics on pull requests.
 
-The [Portal settings workflow](../../.github/workflows/portal-settings.yml) runs the GTK font-settings dispatch regression and private D-Bus journey for related changes. It verifies portal responses; rendering needs visual inspection.
+The [Portal settings workflow](../../.github/workflows/portal-settings.yml) tests GTK font settings and private D-Bus responses. Rendering needs visual inspection.
 
 The [DE reliability workflow](../../.github/workflows/de-reliability.yml) checks desktop
 packages and focused process, clipboard, overlay, file recovery, authentication, icon and
-panel-service regressions. It requires the private D-Bus fixtures to run; live
-desktop journeys and physical devices still need separate validation.
+panel-service regressions. Private Vulkan journeys exercise picker, launcher,
+greeter, authentication and OSD interactions with valid handler fixtures.
+Physical devices and real PAM/session integration need separate validation.
 
 The [Agent VM workflow](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, packages, memory profiling, Vulkan allocation accounting and a NixOS session. A four-core VM verifies branch stress captures, [hidden-window lifecycle](hidden-workspaces.md) and archived memory evidence, preserving two cores for the desktop. Guests use seeded sources, realized shell closures and serial Cargo builds. CI requires KVM; physical graphics require separate [hardware testing](testing.md#hardware).
 
