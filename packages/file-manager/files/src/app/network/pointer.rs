@@ -54,6 +54,9 @@ impl App {
                 if pressed {
                     let focus = field.or_else(|| hit.action().map(Target::focus));
                     dialog.focus.pointer(focus.map(|focus| focus as usize), now);
+                    if let Some(Target::Location(index)) = hit.action() {
+                        dialog.navigation.select(index);
+                    }
                 }
                 dialog.pointer.button(hit, pressed, now)
             }
@@ -89,7 +92,7 @@ impl App {
 impl Target {
     fn focus(self) -> Focus {
         match self {
-            Self::Back => Focus::Back,
+            Self::Parent | Self::Location(_) => Focus::Location,
             Self::Refresh => Focus::Refresh,
             Self::Entry(_) => Focus::Entries,
             Self::Guest => Focus::Guest,
@@ -102,7 +105,6 @@ impl Target {
 impl Dialog {
     fn target(&self, geometry: &Geometry, x: i32, y: i32) -> Option<Target> {
         let buttons = [
-            (geometry.back, Target::Back),
             (geometry.refresh, Target::Refresh),
             (geometry.actions[0], Target::Cancel),
             (geometry.actions[1], Target::Open),
@@ -118,6 +120,10 @@ impl Dialog {
         if let Some(auth) = &self.authentication {
             return (self.enabled(Focus::Guest) && auth.guest_area(geometry).contains(x, y))
                 .then_some(Target::Guest);
+        }
+
+        if let Some(index) = self.navigation.hit(&self.location, x, y) {
+            return Some(Target::Location(index));
         }
 
         if !self.enabled(Focus::Entries) || !geometry.list.contains(x, y) {

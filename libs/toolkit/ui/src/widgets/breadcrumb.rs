@@ -149,6 +149,13 @@ impl<T> Breadcrumb<T> {
         Some((item.hit, item.value.as_ref()?))
     }
 
+    /// Visible destinations and their logical hit areas, in reading order.
+    pub fn regions(&self) -> impl Iterator<Item = (Rect, &T)> {
+        self.items
+            .iter()
+            .filter_map(|item| item.value.as_ref().map(|value| (item.hit, value)))
+    }
+
     fn index_at(&self, x: i32, y: i32) -> Option<usize> {
         self.items
             .iter()

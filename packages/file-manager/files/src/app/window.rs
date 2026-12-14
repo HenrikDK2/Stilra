@@ -192,6 +192,7 @@ impl ScaleHandler for App {
             Role::Main => {
                 self.reset_thumbnails();
                 self.layout_pathbar();
+                self.layout_network();
                 self.drop_layout_changed();
                 self.invalidate();
             }

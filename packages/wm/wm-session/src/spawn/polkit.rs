@@ -11,6 +11,7 @@ use stilra_sys::event::Signals;
 pub(super) struct Agent {
     enabled: bool,
     child: Option<Child>,
+    polkit_retried: bool,
     network: Option<Child>,
     network_retried: bool,
 }
@@ -24,14 +25,17 @@ impl Agent {
         self.enabled = enabled;
         stop(&mut self.child);
         stop(&mut self.network);
+        self.polkit_retried = false;
         self.network_retried = false;
 
         if enabled {
             if let Some(path) = executable() {
-                let polkit =
-                    start(&path, socket, signals, false).map(|child| self.child = Some(child));
-                let network =
-                    start(&path, socket, signals, true).map(|child| self.network = Some(child));
+                let polkit = start(&path, socket, signals, false)
+                    .inspect_err(|error| launch_failed("polkit", "launch", error))
+                    .map(|child| self.child = Some(child));
+                let network = start(&path, socket, signals, true)
+                    .inspect_err(|error| launch_failed("network-secret", "launch", error))
+                    .map(|child| self.network = Some(child));
                 polkit.and(network)?;
             } else {
                 stilra_log::info!(
@@ -46,30 +50,24 @@ impl Agent {
     }
 
     pub fn reap(&mut self, socket: &str, signals: &Signals) {
-        if let Some(child) = &mut self.child
-            && matches!(child.try_wait(), Ok(Some(_)))
-        {
-            self.child = None;
-        }
+        self.reap_with(|network| restart(socket, signals, network));
+    }
 
-        if let Some(child) = &mut self.network
-            && let Ok(Some(status)) = child.try_wait()
-        {
-            self.network = None;
-
-            if !status.success() && !self.network_retried && self.enabled {
-                self.network_retried = true;
-
-                if let Some(path) = executable() {
-                    match start(&path, socket, signals, true) {
-                        Ok(child) => self.network = Some(child),
-                        Err(error) => {
-                            stilra_log::warn!("app", "network secret agent restart failed: {error}")
-                        }
-                    }
-                }
-            }
-        }
+    fn reap_with(&mut self, mut restart: impl FnMut(bool) -> io::Result<Child>) {
+        reap_agent(
+            &mut self.child,
+            &mut self.polkit_retried,
+            self.enabled,
+            "polkit",
+            || restart(false),
+        );
+        reap_agent(
+            &mut self.network,
+            &mut self.network_retried,
+            self.enabled,
+            "network-secret",
+            || restart(true),
+        );
     }
 }
 
@@ -78,6 +76,68 @@ impl Drop for Agent {
         stop(&mut self.child);
         stop(&mut self.network);
     }
+}
+
+fn reap_agent(
+    child: &mut Option<Child>,
+    retried: &mut bool,
+    enabled: bool,
+    role: &'static str,
+    restart: impl FnOnce() -> io::Result<Child>,
+) {
+    let Some(process) = child.as_mut() else {
+        return;
+    };
+    let status = match process.try_wait() {
+        Ok(Some(status)) => status,
+        Ok(None) => return,
+        Err(error) => {
+            stilra_log::warn!(
+                "app",
+                role = role,
+                error_kind = error.kind(),
+                "credential agent status unavailable"
+            );
+            return;
+        }
+    };
+    *child = None;
+
+    let retry = enabled && !status.success() && !*retried;
+    stilra_log::info!(
+        "app",
+        role = role,
+        status = status,
+        retry = retry,
+        "credential agent exited"
+    );
+    if retry {
+        *retried = true;
+        match restart() {
+            Ok(process) => *child = Some(process),
+            Err(error) => launch_failed(role, "restart", &error),
+        }
+    }
+}
+
+fn launch_failed(role: &'static str, phase: &'static str, error: &io::Error) {
+    stilra_log::warn!(
+        "app",
+        role = role,
+        phase = phase,
+        error_kind = error.kind(),
+        "credential agent launch failed"
+    );
+}
+
+fn restart(socket: &str, signals: &Signals, network: bool) -> io::Result<Child> {
+    let path = executable().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "Credential agent executable unavailable",
+        )
+    })?;
+    start(&path, socket, signals, network)
 }
 
 fn executable() -> Option<PathBuf> {
@@ -111,3 +171,6 @@ fn stop(child: &mut Option<Child>) {
         let _ = child.wait();
     }
 }
+
+#[cfg(test)]
+mod tests;

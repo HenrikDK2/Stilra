@@ -280,10 +280,7 @@ fn main() -> std::process::ExitCode {
 
     if let Err(error) = result {
         stilra_log::fatal(format_args!("stilra-polkit: {error}"));
-
-        if network {
-            return std::process::ExitCode::FAILURE;
-        }
+        return std::process::ExitCode::FAILURE;
     }
 
     std::process::ExitCode::SUCCESS

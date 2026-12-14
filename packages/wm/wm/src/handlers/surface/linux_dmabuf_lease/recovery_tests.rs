@@ -257,3 +257,34 @@ fn a_plane_lease_takes_the_placeholder_and_its_retry_permission() {
             .any(|rect| rect == Rect::new(0, 0, 8, 4))
     );
 }
+
+#[test]
+fn finishing_a_lease_import_preserves_uncommitted_client_damage() {
+    for pending_damage in [None, Some(Rect::new(1, 1, 4, 2))] {
+        let (display, mut state, current, _trace, _client) = fixture();
+        let next = buffer(&display, &state);
+        let surface = &mut state.surfaces[1];
+        surface.pending = Update::Set(next.clone());
+        surface.damage.clear();
+        if let Some(rect) = pending_damage {
+            surface.damage.add(rect);
+        }
+        surface.dma.restoring = true;
+
+        assert!(!state.finish_lease_import(1));
+
+        let surface = &state.surfaces[1];
+        assert!(!surface.dma.restoring);
+        assert_eq!(surface.dma.current.as_ref(), Some(&current));
+        assert_eq!(surface.pending.as_set(), Some(&next));
+        assert_eq!(
+            surface.damage.iter().collect::<Vec<_>>(),
+            pending_damage.into_iter().collect::<Vec<_>>(),
+            "restoring the current image must preserve the next commit's damage"
+        );
+        assert!(
+            !state.dirty.is_empty(),
+            "lease completion must repaint the current surface"
+        );
+    }
+}

@@ -1,6 +1,6 @@
 use stilra_app::{
     text_field::{self, Credential},
-    ui::{Rect, Text, TextEdit, widgets::LabeledInput},
+    ui::{Rect, Scale, Text, TextEdit, widgets::LabeledInput},
     wl::PointerEvent,
 };
 use stilra_sys::{secret::SecretInput, time::monotonic_ns};
@@ -14,6 +14,7 @@ use super::{
 const PASSWORD_CAPACITY: usize = 4096;
 
 pub(super) struct Authentication {
+    pub request: Option<u64>,
     pub challenge: Option<u64>,
     pub prompt: Prompt,
     pub username: TextEdit,
@@ -25,6 +26,7 @@ pub(super) struct Authentication {
 impl Authentication {
     pub fn new(challenge: u64, prompt: Prompt) -> Self {
         let mut auth = Self {
+            request: None,
             challenge: Some(challenge),
             username: TextEdit::new(prompt.default_user.clone(), 0),
             domain: TextEdit::new(prompt.default_domain.clone(), 0),
@@ -161,9 +163,16 @@ impl Network {
         }
     }
 
-    pub(in crate::app) fn relayout(&mut self, area: Rect) {
+    pub(in crate::app) fn relayout(&mut self, area: Rect, text: &mut Text, scale: Scale) {
         if let Some(dialog) = &mut self.dialog {
+            dialog.pointer = Default::default();
             dialog.resize(area);
+            dialog
+                .navigation
+                .layout(&dialog.location, Geometry::new(area).location, text, scale);
+            if dialog.focus() == Focus::Location && !dialog.enabled(Focus::Location) {
+                dialog.focus.goto(Focus::Address as usize, monotonic_ns());
+            }
         }
     }
 }

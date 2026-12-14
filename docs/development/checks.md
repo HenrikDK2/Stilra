@@ -1,6 +1,6 @@
 # Build and checks
 
-Use the [development shell](README.md) at repository root.
+Use the [development shell](README.md).
 
 ## Checks
 
@@ -16,17 +16,19 @@ Use the [development shell](README.md) at repository root.
 | `just check` | Formatting, lints, packages, tests, journeys, release builds |
 | `just full` | Uncached gate, extended journeys, NixOS VMs |
 
-Broad changes can select all crates; logs: `.target/logs/`.
+Broad changes select all crates; logs: `.target/logs/`.
 
-Focus with `just test-crates -p PACKAGE -- TEST_NAME`. [Testing](testing.md) covers journeys and hardware; `REDUCED` proves greeter boot.
+Select: `just test-crates -p PACKAGE -- TEST_NAME`. [Testing](testing.md) covers journeys and hardware; `REDUCED` proves greeter boot.
 
 Agent VM tests Files addresses, discovery, mount/authentication and GVfs.
-The Network dialog journey checks rendering/cancellation without a session bus
-or SMB server and retains screenshots. SMB discovery/opening requires session verification.
-The desktop job also tests blur history and compares cached blur pixels with
-complete refiltering on lavapipe; unavailable devices fail. Logs are retained.
+The Network journey checks breadcrumbs, errors and cancellation, retaining screenshots
+without SMB servers. Discovery/opening requires session verification. DE reliability
+tests Polkit activation; WM reliability tests bounded agent recovery. Session tests
+wait for graphical-session.target readiness.
+Desktop tests compare blur history and cached pixels with complete lavapipe
+refiltering; unavailable devices fail. Logs are retained.
 Stress jobs retain failed and successful captures; export preserves workload errors.
-Missing artifacts fail verification. Package checks run all profiler tests,
+Missing artifacts fail verification. Packages run all profiler tests,
 including stage snapshots and control sockets.
 `agent-vm-files-` and `agent-vm-wm-` branches preserve scoped lint logs and
 formatting patches; formatting changes fail. Files-only Clippy reports package
@@ -36,7 +38,7 @@ diagnostics after dependency lint failures; scoped lint remains required.
 
 Follow [documentation maintenance](documentation.md#update-and-review). Lint checks documentation against branch base, including uncommitted changes.
 
-The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks pull requests; [context](context.md) selects guidance.
+[Agent policy](../../.github/workflows/agent-policy.yml) checks pull requests; [context](context.md) selects guidance.
 
 ## Build profile
 

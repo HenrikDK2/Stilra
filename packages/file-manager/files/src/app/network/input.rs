@@ -37,16 +37,26 @@ impl App {
             stilra_app::keymap::F5 if browsing => self.network_action(Target::Refresh),
             114 if event.mods.ctrl() && browsing => self.network_action(Target::Refresh),
             bindings::LEFT | bindings::UP if event.mods.alt() && browsing => {
-                self.network_action(Target::Back);
+                self.network_action(Target::Parent);
             }
-            bindings::BACKSPACE if focus == Focus::Entries => self.network_action(Target::Back),
+            bindings::BACKSPACE if focus == Focus::Entries => self.network_action(Target::Parent),
             bindings::ENTER => self.network_activate_focus(),
             0x20 if matches!(
                 focus,
-                Focus::Back | Focus::Refresh | Focus::Guest | Focus::Cancel | Focus::Open
+                Focus::Location | Focus::Refresh | Focus::Guest | Focus::Cancel | Focus::Open
             ) =>
             {
                 self.network_activate_focus();
+            }
+            symbol if focus == Focus::Location => {
+                let delta = match symbol {
+                    bindings::LEFT => -1,
+                    bindings::RIGHT => 1,
+                    bindings::HOME => isize::MIN,
+                    bindings::END => isize::MAX,
+                    _ => 0,
+                };
+                dialog.navigation.step(&dialog.location, delta);
             }
             symbol if focus == Focus::Entries => {
                 let page = Geometry::new(self.layout.full).rows as isize;
@@ -79,14 +89,9 @@ impl App {
             return;
         };
 
-        let target = match dialog.focus() {
-            Focus::Back => Target::Back,
-            Focus::Refresh => Target::Refresh,
-            Focus::Guest => Target::Guest,
-            Focus::Cancel => Target::Cancel,
-            _ => Target::Open,
-        };
-        self.network_action(target);
+        if let Some(target) = dialog.activation() {
+            self.network_action(target);
+        }
     }
 
     pub(super) fn network_action(&mut self, target: Target) {
@@ -96,8 +101,17 @@ impl App {
 
         match target {
             Target::Cancel => self.close_network(),
-            Target::Back if dialog.enabled(Focus::Back) => {
+            Target::Parent if dialog.authentication.is_none() => {
                 if let Some(location) = dialog.location.parent() {
+                    self.visit_network(location, false);
+                }
+            }
+            Target::Location(index) if dialog.enabled(Focus::Location) => {
+                if let Some(location) = dialog
+                    .navigation
+                    .destination(index, &dialog.location)
+                    .cloned()
+                {
                     self.visit_network(location, false);
                 }
             }
@@ -111,9 +125,9 @@ impl App {
                 }
             }
             Target::Entry(index) if dialog.enabled(Focus::Entries) => {
-                if index < dialog.entries.len() {
-                    dialog.selected = Some(index);
-                    dialog.scroll.reveal(index, monotonic_ns());
+                if let Some(entry) = dialog.entries.get(index) {
+                    let location = entry.location.clone();
+                    self.visit_network(location, false);
                 }
             }
             Target::Open => self.open_network_choice(),
@@ -123,6 +137,20 @@ impl App {
 }
 
 impl Dialog {
+    pub(super) fn activation(&self) -> Option<Target> {
+        match self.focus() {
+            Focus::Location => self
+                .navigation
+                .selected(&self.location)
+                .map(Target::Location),
+            Focus::Entries => self.selected.map(Target::Entry),
+            Focus::Refresh => Some(Target::Refresh),
+            Focus::Guest => Some(Target::Guest),
+            Focus::Cancel => Some(Target::Cancel),
+            _ => Some(Target::Open),
+        }
+    }
+
     fn step(&mut self, delta: isize, now: u64) {
         if self.enabled(Focus::Entries) {
             let index = self

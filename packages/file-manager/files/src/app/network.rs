@@ -1,14 +1,21 @@
 mod browse;
+mod discovery;
 mod fields;
 mod input;
 mod layout;
 mod mount;
+mod navigation;
+mod notification;
 mod paint;
 mod pointer;
+mod refresh;
 mod service;
+mod status;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ui_tests;
 
 use std::sync::{
     Arc,
@@ -27,7 +34,9 @@ use stilra_app::{
 };
 
 use super::App;
+use discovery::Discovery;
 use fields::Authentication;
+use navigation::Navigation;
 
 #[derive(Default)]
 pub(super) struct Network {
@@ -51,12 +60,14 @@ impl Drop for Network {
 
 struct Dialog {
     location: Location,
+    navigation: Navigation,
     address: TextEdit,
     entries: Vec<Entry>,
     selected: Option<usize>,
     scroll: ScrollWindow,
     scroll_feed: ScrollFeed,
     phase: Phase,
+    discovery: Option<Discovery>,
     error: Option<String>,
     authentication: Option<Authentication>,
     focus: FocusRing<10>,
@@ -68,13 +79,14 @@ struct Dialog {
 enum Phase {
     Connecting,
     Listing,
+    Discovering,
     Ready,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Focus {
     Address,
-    Back,
+    Location,
     Refresh,
     Entries,
     Username,
@@ -88,7 +100,7 @@ enum Focus {
 impl Focus {
     const ALL: [Self; 10] = [
         Self::Address,
-        Self::Back,
+        Self::Location,
         Self::Refresh,
         Self::Entries,
         Self::Username,
@@ -102,7 +114,8 @@ impl Focus {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Target {
-    Back,
+    Parent,
+    Location(usize),
     Refresh,
     Entry(usize),
     Guest,
@@ -119,22 +132,47 @@ impl Network {
         self.dialog.is_some() && self.token == token
     }
 
-    fn listed(&mut self, token: u64, location: &Location, entries: Vec<Entry>) -> bool {
+    fn listed(&mut self, token: u64, location: &Location, entries: Vec<Entry>, now: u64) -> bool {
         if !self.accepts(token) {
             return false;
         }
 
         let dialog = self.dialog.as_mut().expect("network dialog");
 
-        if dialog.phase != Phase::Listing || dialog.location != *location {
+        if !matches!(dialog.phase, Phase::Listing | Phase::Discovering)
+            || dialog.location != *location
+        {
             return false;
         }
 
+        let refreshing = dialog.phase == Phase::Discovering;
+        let selected = dialog
+            .selected
+            .and_then(|index| dialog.entries.get(index))
+            .map(|entry| &entry.location);
+        let next = selected
+            .and_then(|selected| entries.iter().position(|entry| entry.location == *selected));
         dialog.entries = entries;
-        dialog.selected = (!dialog.entries.is_empty()).then_some(0);
+        dialog.pointer = Default::default();
+        dialog.selected = next.or_else(|| (!dialog.entries.is_empty()).then_some(0));
         dialog.scroll.set_count(dialog.entries.len());
-        dialog.scroll.jump_to_row(0);
+
+        if !refreshing {
+            dialog.scroll.jump_to_row(0);
+        }
+
         dialog.phase = Phase::Ready;
+        if dialog
+            .discovery
+            .as_mut()
+            .is_some_and(|discovery| !discovery.complete(now))
+        {
+            dialog.discovery = None;
+        }
+
+        if !refreshing && dialog.focus() == Focus::Open && dialog.selected.is_some() {
+            dialog.focus.goto(Focus::Entries as usize, now);
+        }
         self.stop = None;
         true
     }
@@ -158,12 +196,14 @@ impl Dialog {
     fn new() -> Self {
         Self {
             location: Location::root(),
+            navigation: Navigation::default(),
             address: TextEdit::default(),
             entries: Vec::new(),
             selected: None,
             scroll: ScrollWindow::new(layout::PITCH, 1, 0),
             scroll_feed: ScrollFeed::default(),
             phase: Phase::Ready,
+            discovery: None,
             error: None,
             authentication: None,
             focus: FocusRing::new(Focus::Address as usize),
@@ -173,7 +213,7 @@ impl Dialog {
     }
 
     fn busy(&self) -> bool {
-        self.phase != Phase::Ready
+        matches!(self.phase, Phase::Connecting | Phase::Listing)
     }
 
     fn focus(&self) -> Focus {
@@ -216,12 +256,12 @@ impl Dialog {
         }
 
         match focus {
-            Focus::Back => self.location.parent().is_some(),
+            Focus::Location => self.navigation.selected(&self.location).is_some(),
             Focus::Refresh => true,
             Focus::Address => true,
             Focus::Entries => !self.busy() && !self.entries.is_empty(),
             Focus::Open => {
-                self.chosen().is_some()
+                self.primary_destination().is_some()
                     && (!self.busy() || self.address.value() != display_address(&self.location))
             }
             _ => false,
