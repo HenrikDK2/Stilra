@@ -3,7 +3,7 @@ use crate::secret_agent::{AGENT, ALLOW_INTERACTION, PATH};
 use std::os::unix::net::UnixListener;
 use stilra_dbus::Type;
 
-use crate::secret_agent::test_support as support;
+use crate::secret_agent::tests as support;
 
 fn settings(uuid: &str, identity: &str) -> Value {
     let connection = Value::dict_sv([

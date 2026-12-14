@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::secret_agent::test_support as support;
+use crate::secret_agent::tests as support;
 
 #[test]
 fn one_cancel_finishes_exact_duplicates_of_the_visible_request() {

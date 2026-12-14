@@ -1,3 +1,5 @@
+//! Private socket fixture shared by the secret-agent regression modules.
+
 use super::{RESTART_TIMEOUT, SecretAgent, TIMEOUT};
 use std::{
     io,

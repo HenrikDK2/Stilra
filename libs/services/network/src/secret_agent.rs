@@ -12,7 +12,7 @@ mod store;
 pub use store::Exchange;
 
 #[cfg(test)]
-mod test_support;
+mod tests;
 
 use self::{
     profile::{Fields, Profile, Secrets},
