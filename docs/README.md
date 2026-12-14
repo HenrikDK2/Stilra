@@ -1,6 +1,6 @@
 # Documentation
 
-[Project overview](../README.md) · [Required documentation rules](development/documentation.md)
+[Project overview](../README.md) · [Product vision](vision.md) · [Required documentation rules](development/documentation.md)
 
 ## Usage
 
@@ -21,6 +21,10 @@
 
 [Design](development/design.md) · [Coding style](development/coding-style.md) ·
 [Agent workflow](development/agent-workflow.md) · [Development log](development/development-log.md)
+
+## Contracts and decisions
+
+[Behavior contracts](contracts/README.md) · [Architectural decisions](decisions/README.md)
 
 ## Reference
 

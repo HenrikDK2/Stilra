@@ -2,6 +2,10 @@
 
 Record internal changes here when no behavior, API or configuration guide needs revision. Name the purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
 
+## 2026-12-14 — Agent and documentation refinement
+
+Added product vision, behavior contracts and decision records. Clarified bounded lead autonomy, concise replies, task evidence and runtime isolation. Context routing and documentation checks accompany the change; CI records verification.
+
 ## 2026-12-14 — Documentation structure
 
 Grouped docs into usage, development and reference; consolidated overlapping guides. Updated scoped agent routes, source/test links and reference consumers. Added mandatory documentation guidance and a 350-word guide limit to `check-docs`. Reference data remains checked by its consumers. Tooling, routing, size-limit and reference tests cover the change; CI records results.

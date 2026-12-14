@@ -6,6 +6,7 @@ mod crates;
 mod crates_scan;
 mod deps;
 mod docs;
+mod docs_anchors;
 mod docs_style;
 mod docs_sync;
 mod guards;
@@ -58,7 +59,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "check-docs",
-        help: "docs length, reachability, dangling docs paths and broken links",
+        help: "docs length, reachability, dangling docs paths and broken links/anchors",
         run: docs::run,
     },
     Command {

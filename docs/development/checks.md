@@ -7,7 +7,7 @@ Run from the repository root in the [development shell](README.md).
 | Command | Purpose |
 | --- | --- |
 | `just verdict` | Build/test affected code while iterating |
-| `just check-docs` | Check Markdown and agent context |
+| `just check-docs` | Check Markdown links/headings and agent context |
 | `just tool check-agent-context` | Validate guidance and agent entrypoints |
 | `just tool check-docs-sync [--base REF]` | Check matching documentation updates |
 | `just lint` | Format changed Rust; source checks/scoped Clippy |
@@ -22,7 +22,7 @@ Focus with `just test-crates -p PACKAGE -- TEST_NAME`. [Testing](testing.md) cov
 
 ## Documentation and agent checks
 
-Follow the mandatory [documentation maintenance rules](documentation.md). Lint checks documentation against the branch base, including uncommitted changes. Code/build/config/test changes require relevant docs; internal changes use the [development log](development-log.md).
+Follow the mandatory [documentation maintenance rules](documentation.md). Lint checks documentation against the branch base, including uncommitted changes. Code/build/config/test changes require an owning guide selected by source route; internal changes use the [development log](development-log.md). Each changed path needs coverage. The lead verifies relevance and distinguishes behavior from internal changes.
 
 The [Agent policy workflow](../../.github/workflows/agent-policy.yml) checks pull requests. Passing checks still requires reviewing documentation relevance.
 

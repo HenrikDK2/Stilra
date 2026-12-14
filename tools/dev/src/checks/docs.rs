@@ -40,7 +40,7 @@ fn exists(path: &str) -> bool {
 /// Remove fenced blocks: a line starting with three backticks or tildes up to the next line
 /// starting with the same three characters (that line's remainder stays), like
 /// `^(```|~~~).*?^\1` in multiline mode.
-fn without_fences(markdown: &str) -> String {
+pub(super) fn without_fences(markdown: &str) -> String {
     let lines: Vec<&str> = markdown.split_inclusive('\n').collect();
     let mut out = String::new();
     let mut index = 0;
@@ -70,18 +70,25 @@ fn without_fences(markdown: &str) -> String {
 }
 
 /// The relative link targets of a markdown text, code excluded.
-pub fn link_targets(markdown: &str) -> Vec<String> {
+pub(super) fn relative_targets(markdown: &str) -> Vec<String> {
     let prose = without_fences(markdown);
     let prose = re(r"`[^`\n]*`").replace_all(&prose, "");
     let inline = re(r#"\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)"#);
     let reference = re(r"(?m)^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s+.*)?$");
-    let external = re(r"^([a-zA-Z][a-zA-Z0-9+.-]*:|#|//)");
+    let external = re(r"^([a-zA-Z][a-zA-Z0-9+.-]*:|//)");
 
     inline
         .captures_iter(&prose)
         .chain(reference.captures_iter(&prose))
         .filter_map(|c| c.get(1).map(|m| m.as_str().to_string()))
         .filter(|target| !external.is_match(target))
+        .collect()
+}
+
+pub fn link_targets(markdown: &str) -> Vec<String> {
+    relative_targets(markdown)
+        .into_iter()
+        .filter(|target| !target.starts_with('#'))
         .map(|target| {
             target
                 .split('#')
@@ -96,7 +103,7 @@ pub fn link_targets(markdown: &str) -> Vec<String> {
 }
 
 /// `target` joined to the directory of `source`, with `.` and `..` resolved lexically.
-fn normalized(source: &str, target: &str) -> String {
+pub(super) fn normalized(source: &str, target: &str) -> String {
     let joined = Path::new(source)
         .parent()
         .unwrap_or(Path::new(""))
@@ -278,6 +285,10 @@ fn problems_in(files: &[String]) -> Vec<String> {
             &unreachable_docs(files),
         ),
         section("broken relative links:", &broken_links(&markdown)),
+        section(
+            "broken Markdown heading links:",
+            &super::docs_anchors::problems(&markdown),
+        ),
     ];
 
     sections.into_iter().flatten().collect()

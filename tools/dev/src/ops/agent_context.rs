@@ -1,16 +1,17 @@
 //! Load one agent role and the authoritative documents for an explicit task scope.
 
-use super::agent_routes;
-use crate::common::{Result, finish, repo};
+use super::{agent_routes, sha256::Sha256};
+use crate::common::{Result, finish, git, repo};
 use std::path::{Component, Path};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: agent-context lead|worker [--list] [--area NAME ...] [PATH ...]; supply an area or path";
+const USAGE: &str = "usage: agent-context lead|worker [--list | --explain] [--area NAME ...] [PATH ...]; supply an area or path";
 const COMMON: &[&str] = &[
     "AGENTS.md",
     "docs/development/coding-style.md",
     "docs/development/documentation.md",
     "docs/development/checks.md",
+    "docs/vision.md",
 ];
 const LEAD: &str = "docs/development/agents/LEAD.md";
 const WORKER: &str = "docs/development/agents/WORKER.md";
@@ -18,6 +19,8 @@ const WORKER: &str = "docs/development/agents/WORKER.md";
 struct Selection<'a> {
     role: &'a str,
     list: bool,
+    explain: bool,
+    scopes: Vec<(String, Vec<&'static str>)>,
     documents: Vec<&'static str>,
 }
 
@@ -68,6 +71,8 @@ fn selection(args: &[String]) -> Result<Selection<'_>> {
     let mut selected = Selection {
         role,
         list: false,
+        explain: false,
+        scopes: Vec::new(),
         documents: vec![COMMON[0], role_doc],
     };
     append(&mut selected.documents, &COMMON[1..]);
@@ -78,6 +83,7 @@ fn selection(args: &[String]) -> Result<Selection<'_>> {
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--list" => selected.list = true,
+            "--explain" => selected.explain = true,
             "--area" => {
                 let area = arguments.next().ok_or("--area requires a name")?;
                 let documents = agent_routes::area(area).ok_or_else(|| {
@@ -87,6 +93,9 @@ fn selection(args: &[String]) -> Result<Selection<'_>> {
                     )
                 })?;
                 append(&mut selected.documents, documents);
+                selected
+                    .scopes
+                    .push((format!("area {area}"), documents.to_vec()));
                 scoped = true;
             }
             option if option.starts_with('-') => {
@@ -94,13 +103,15 @@ fn selection(args: &[String]) -> Result<Selection<'_>> {
             }
             value => {
                 let path = selector_path(value)?;
-                append(&mut selected.documents, &agent_routes::for_path(&path));
+                let documents = agent_routes::for_path(&path);
+                append(&mut selected.documents, &documents);
+                selected.scopes.push((format!("path {path}"), documents));
                 scoped = true;
             }
         }
     }
 
-    if !scoped {
+    if !scoped || (selected.list && selected.explain) {
         return Err(USAGE.into());
     }
 
@@ -133,17 +144,77 @@ fn render(args: &[String]) -> Result<String> {
     let selected = selection(args)?;
     let mut output = format!("# Agent context: {}\n\n", selected.role.to_uppercase());
 
-    for path in selected.documents {
+    for path in &selected.documents {
         let body = read_document(path)?;
 
-        if selected.list {
+        if selected.explain {
+            output.push_str(&explanation(&selected, path, &body));
+        } else if selected.list {
             output.push_str(&format!("{path}\n"));
         } else {
             output.push_str(&format!("## Source: {path}\n\n{}\n\n", body.trim_end()));
         }
     }
 
+    for (scope, docs) in &selected.scopes {
+        if docs.is_empty() {
+            let warning = format!("Unmatched {scope}: general context only");
+            if selected.explain {
+                output.push_str(&format!("{warning}\n"));
+            } else {
+                eprintln!("{warning}");
+            }
+        }
+    }
+
     Ok(output)
+}
+
+fn explanation(selected: &Selection<'_>, path: &str, body: &str) -> String {
+    let mut hash = Sha256::default();
+    hash.update(body.as_bytes());
+    let mut reasons = Vec::new();
+
+    if COMMON.contains(&path)
+        || agent_routes::GENERAL.contains(&path)
+        || matches!(path, LEAD | WORKER)
+    {
+        reasons.push("bootstrap".to_string());
+    }
+
+    for (scope, docs) in &selected.scopes {
+        if docs.contains(&path) {
+            reasons.push(scope.clone());
+        }
+    }
+
+    format!(
+        "{path}: {} bytes, {} words, sha256 {}, reasons: {}\n",
+        body.len(),
+        body.split_whitespace().count(),
+        hash.hex(),
+        reasons.join(", ")
+    )
+}
+
+fn validate_components() -> Result<()> {
+    for path in git::working_files(&[])? {
+        let Some(component) = path.strip_suffix("/Cargo.toml") else {
+            continue;
+        };
+        let depth = component.split('/').count();
+        let member = (depth == 3
+            && (component.starts_with("packages/") || component.starts_with("libs/")))
+            || (depth == 2 && component.starts_with("tools/"));
+
+        if member && repo::root().join(&path).is_file() && !agent_routes::classifies(component) {
+            return Err(format!(
+                "agent context: unclassified workspace component {component}"
+            ));
+        }
+    }
+
+    Ok(())
 }
 
 /// Verify all routes, even those outside the current task, and native bootstrap imports.
@@ -156,6 +227,8 @@ pub fn validate() -> Result<()> {
     for path in documents {
         read_document(path)?;
     }
+
+    validate_components()?;
 
     let claude = read_document("CLAUDE.md")?;
 

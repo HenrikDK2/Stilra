@@ -1,6 +1,7 @@
 //! Require a documentation companion for code changes; the lead reviews its relevance.
 
 use crate::common::{Result, finish, git, process, repo};
+use crate::ops::agent_routes;
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -166,18 +167,33 @@ fn check(reference: Option<&str>) -> Result<()> {
         return Ok(());
     }
 
+    let mut companions = BTreeSet::new();
+
     for path in changes.iter().filter(|path| project_documentation(path)) {
         if has_content(path)? {
-            return Ok(());
+            companions.insert(path.as_str());
         }
     }
 
-    Err(concat!(
-        "Code/build/config/test changes need a documentation update: ",
-        "edit README.md or a relevant nonempty Markdown file under docs/. ",
-        "Deleted docs and role policies do not count; the lead reviews relevance."
-    )
-    .to_string())
+    for path in changes.iter().filter(|path| needs_documentation(path)) {
+        let owners = agent_routes::for_path(path);
+        let covered = companions.contains("docs/development/development-log.md")
+            || owners.iter().any(|owner| companions.contains(owner))
+            || (owners.is_empty()
+                && (companions.contains("README.md")
+                    || companions.contains("docs/development/architecture.md")));
+
+        if !covered {
+            return Err(format!(
+                "Code/build/config/test changes need a documentation update for {path}: \
+                 expected an owning guide ({}) or development log for internal work. \
+                 The lead reviews relevance.",
+                owners.join(", ")
+            ));
+        }
+    }
+
+    Ok(())
 }
 
 pub fn run(args: &[String]) -> ExitCode {

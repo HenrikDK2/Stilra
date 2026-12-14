@@ -1,13 +1,14 @@
 //! Source ownership routes. Directory selectors include the routes nested beneath them.
 
 use super::agent_routes::{
-    APP_API, BENCHMARK_WEIGHTS, CAPTURE, CONFIG, DEPENDENCIES, DESIGN, DIAGNOSTICS, FILES, INPUT,
-    NIX, PERFORMANCE, PROFILER_RULES, RENDERING, SESSION, SOURCE_MAP, TESTING, TOOLING, TRACE, UI,
-    UI_CAPTURE, UI_FILES, UI_PANEL, UI_RENDERING, UI_SESSION, UI_SURFACES, WINDOWING,
+    APP_API, BENCHMARK_WEIGHTS, CAPTURE, CONFIG, DEPENDENCIES, DESIGN, DIAGNOSTICS, FILES, GENERAL,
+    INPUT, NIX, PERFORMANCE, PROFILER_RULES, RENDERING, SESSION, SOURCE_MAP, TESTING, TOOLING, TRACE,
+    UI, UI_CAPTURE, UI_FILES, UI_PANEL, UI_RENDERING, UI_SESSION, UI_SURFACES, WINDOWING,
 };
 
 const ROUTES: &[(&str, &[&str])] = &[
     ("packages/file-manager", UI_FILES),
+    ("packages/file-manager", &["docs/contracts/files.md"]),
     ("packages/panel", UI_PANEL),
     ("packages/notifications", UI_SURFACES),
     ("packages/on-screen-display", UI_SURFACES),
@@ -49,6 +50,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ),
     ("packages/wm/stilra-profile/src/evaluate/span_map.rs", TRACE),
     ("packages/wm/wm-bench", PERFORMANCE),
+    ("packages/wm/wm", &[WINDOWING]),
     ("packages/wm/wm/src/render", RENDERING),
     ("packages/wm/wm/src/render.rs", RENDERING),
     ("packages/wm/wm/src/backend", RENDERING),
@@ -88,6 +90,10 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/toolkit/image", UI_RENDERING),
     ("libs/toolkit/color", RENDERING),
     ("libs/toolkit/icons", UI_FILES),
+    ("libs/platform/disk-image", &[FILES]),
+    ("libs/platform/os", GENERAL),
+    ("libs/platform/sys", GENERAL),
+    ("libs/platform/time", GENERAL),
     ("libs/platform/display", RENDERING),
     ("libs/platform/scale", RENDERING),
     ("libs/platform/sys-display", RENDERING),
@@ -96,6 +102,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/platform/input", INPUT),
     ("libs/platform/keymap", INPUT),
     ("libs/platform/sys-profiling", PERFORMANCE),
+    ("libs/protocol/dbus", GENERAL),
     ("libs/protocol/wlclient", &[DESIGN, APP_API, WINDOWING]),
     ("libs/protocol/x11", &[WINDOWING]),
     ("libs/protocol/panel-protocol", UI_PANEL),
@@ -119,6 +126,8 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/services/tray", UI_PANEL),
     ("libs/services/dbusmenu", UI_PANEL),
     ("libs/services/notifications", UI_SURFACES),
+    ("libs/support/json", GENERAL),
+    ("libs/support/keyfile", GENERAL),
     ("libs/support/log", &[DIAGNOSTICS]),
     ("libs/support/trace", TRACE),
     ("libs/support/test", TESTING),
@@ -155,6 +164,8 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("docs/reference/benchmark-weights.md", &[BENCHMARK_WEIGHTS]),
     ("docs/reference/trace.md", TRACE),
     ("docs/usage/files.md", UI_FILES),
+    ("docs/contracts/files.md", UI_FILES),
+    ("docs/contracts/files.md", &["docs/contracts/files.md"]),
     ("docs/usage/panel.md", UI_PANEL),
     ("docs/usage/apps.md", UI_SURFACES),
     ("docs/usage/capture.md", UI_CAPTURE),
@@ -177,6 +188,12 @@ pub fn select(path: &str) -> Vec<&'static str> {
         .filter(|(prefix, _)| path == *prefix || beneath(path, prefix) || beneath(prefix, path))
         .flat_map(|(_, docs)| docs.iter().copied())
         .collect()
+}
+
+pub fn classifies(path: &str) -> bool {
+    ROUTES
+        .iter()
+        .any(|(prefix, _)| path == *prefix || beneath(path, prefix))
 }
 
 pub fn documents() -> impl Iterator<Item = &'static str> {

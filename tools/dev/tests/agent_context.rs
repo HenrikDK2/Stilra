@@ -12,6 +12,8 @@ const DOCUMENTS: &[&str] = &[
     "docs/development/documentation.md",
     "docs/development/architecture.md",
     "docs/development/checks.md",
+    "docs/vision.md",
+    "docs/contracts/files.md",
     "docs/development/design.md",
     "docs/development/profiling.md",
     "docs/development/testing.md",
@@ -245,4 +247,35 @@ fn dedicated_validation_rejects_repositories_without_policy_files() {
     assert_ne!(run.code, 0);
     assert!(run.stdout.is_empty());
     assert!(run.stderr.contains("required document AGENTS.md"));
+}
+
+#[test]
+fn explain_reports_fingerprints_and_unmatched_scopes_without_bodies() {
+    let repo = fixture();
+    let run = context(
+        &repo,
+        &["lead", "--explain", "packages/file-manager", "future/path"],
+    );
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert!(run.stdout.contains("Unmatched path future/path"));
+    assert!(run.stdout.contains("docs/contracts/files.md:"));
+    assert!(run.stdout.contains("sha256 "));
+    assert!(run.stdout.contains("reasons: path packages/file-manager"));
+    assert!(!run.stdout.contains("BODY:"));
+    assert!(!run.stdout.contains("WORKER_POLICY_UNIQUE"));
+    assert_ne!(
+        context(&repo, &["lead", "--explain", "--list", "--area", "ui"]).code,
+        0
+    );
+}
+
+#[test]
+fn workspace_components_must_have_a_route_or_explicit_general_classification() {
+    let repo = fixture();
+    repo.write("libs/platform/os/Cargo.toml", "[package]\n");
+    assert_eq!(command(&repo, &["check-agent-context"]).code, 0);
+    repo.write("libs/platform/new-component/Cargo.toml", "[package]\n");
+    let run = command(&repo, &["check-agent-context"]);
+    assert_ne!(run.code, 0);
+    assert!(run.stderr.contains("unclassified workspace component"));
 }

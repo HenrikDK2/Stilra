@@ -2,7 +2,7 @@
 
 pub(crate) mod agent_context;
 mod agent_paths;
-mod agent_routes;
+pub(crate) mod agent_routes;
 mod args;
 mod cache_files;
 mod check_cache;
@@ -44,7 +44,7 @@ use crate::Command;
 pub const COMMANDS: &[Command] = &[
     Command {
         name: "agent-context",
-        help: "role policy and required docs: lead|worker [--area NAME] [PATH...] [--list]",
+        help: "role policy and required docs: lead|worker [--area NAME] [PATH...] [--list | --explain]",
         run: agent_context::run,
     },
     Command {
