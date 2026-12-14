@@ -48,8 +48,7 @@ impl Session<'_> {
             for e in self.plan.card.read_events(&mut [0; 4096])? {
                 let e = e?;
 
-                if !e.page_flip && self.callback_vblank == Some(e.user_data) {
-                    self.callback_vblank = None;
+                if self.vblank.complete(&e) {
                     self.timing.observe_callback(super::timing::timestamp(&e));
                     super::timing::complete_callback_vblank(s, &e);
                 } else if self.pending == Some(e.user_data) {
@@ -229,14 +228,11 @@ impl Session<'_> {
                             continue;
                         }
 
-                        if code == 69 && down {
+                        let num_lock = (code == 69 && down).then(|| {
                             let enabled = !s.share.shortcuts.num_lock_led.unwrap_or(false);
-
-                            match device.device.set_num_lock_led(enabled).ok().flatten() {
-                                Some(enabled) => s.set_num_lock(enabled),
-                                None => s.set_num_lock(enabled),
-                            }
-                        }
+                            let led = device.device.set_num_lock_led(enabled);
+                            led.ok().flatten().unwrap_or(enabled)
+                        });
 
                         let held = |left: usize, right: usize| {
                             self.held[left] != 0 || self.held[right] != 0
@@ -284,7 +280,7 @@ impl Session<'_> {
                         }
 
                         if down || s.seat.pressed[i] {
-                            s.key_from_device(time, code.into(), down, id, source);
+                            s.key_from_device((time, code.into(), down), id, source, num_lock);
                         }
                     }
                     (2, code @ 0..=1) => {

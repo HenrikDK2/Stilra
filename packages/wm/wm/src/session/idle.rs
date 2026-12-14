@@ -12,6 +12,15 @@ pub(crate) mod screensaver;
 mod stages;
 mod veil;
 
+#[cfg(test)]
+mod inhibit_tests;
+#[cfg(test)]
+mod lifecycle_tests;
+#[cfg(test)]
+mod notification_tests;
+#[cfg(test)]
+mod test_client;
+
 use std::io;
 
 use stilra_sys::event::{Poll, Timer};
@@ -21,7 +30,7 @@ use wayland_protocols::{
 };
 
 use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1 as power;
-use wayland_server::protocol::wl_surface::WlSurface;
+use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 use wm_core::config::Idle as IdleConfig;
 
 pub(crate) use veil::{Veil, shade_rgb, shade_xr30};
@@ -36,6 +45,8 @@ pub(crate) struct Watch {
     pub(crate) object: ExtIdleNotificationV1,
     pub(crate) timeout_ms: u32,
     pub(crate) timeout_ns: u64,
+    /// The minimum timeout starts when the notification is created.
+    pub(crate) created_ns: u64,
     /// `get_idle_notification`: idle is held back while an inhibitor is active.
     pub(crate) respects_inhibitors: bool,
     pub(crate) idled: bool,
@@ -45,6 +56,8 @@ pub(crate) struct Watch {
 pub(crate) struct Inhibitor {
     pub(crate) object: ZwpIdleInhibitorV1,
     pub(crate) surface: WlSurface,
+    /// Created during an idle-policy phase, so it takes effect only after a wake.
+    waiting_for_wake: bool,
 }
 
 #[expect(
@@ -107,6 +120,23 @@ impl Idle {
 
     pub(crate) fn watch(&self, poll: &Poll) -> io::Result<()> {
         self.timer.watch(poll, TOKEN)
+    }
+
+    /// Stage entry defines the idle-policy phase, not measured hardware or lock success.
+    pub(crate) fn inhibit(&mut self, object: ZwpIdleInhibitorV1, surface: WlSurface) {
+        self.inhibitors.push(Inhibitor {
+            object,
+            surface,
+            waiting_for_wake: self.fired.contains(&true),
+        });
+    }
+
+    /// Releases dead protocol resources without changing activity or timer deadlines.
+    pub(crate) fn cleanup(&mut self) {
+        self.watches.retain(|watch| watch.object.is_alive());
+        self.inhibitors
+            .retain(|inhibitor| inhibitor.object.is_alive());
+        self.power_objects.retain(Resource::is_alive);
     }
 
     /// Divides every timeout by `scale`.

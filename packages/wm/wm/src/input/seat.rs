@@ -5,6 +5,7 @@ pub struct SeatHandlers {
     /// Fractional horizontal and vertical wheel steps per device, in 120ths.
     pub(crate) wheel_remainders: Vec<[i32; 2]>,
     pub(crate) virtual_input: crate::handlers::VirtualInput,
+    pub(crate) ownership: super::ownership::Ownership,
     pub(crate) tablets: crate::handlers::tablet::Tablets,
     pub(crate) gestures: crate::handlers::pointer_gestures::Gestures,
     pub(crate) grab_press: Option<crate::handlers::dnd_grab::Press>,
@@ -17,6 +18,7 @@ pub(crate) fn new(keymap: std::fs::File, keymap_size: u32, binding_mod: u32) -> 
     let handlers = SeatHandlers {
         wheel_remainders: Vec::new(),
         virtual_input: Default::default(),
+        ownership: Default::default(),
         tablets: Default::default(),
         gestures: Default::default(),
         grab_press: None,

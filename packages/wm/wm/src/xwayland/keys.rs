@@ -128,13 +128,7 @@ impl crate::State {
 }
 
 impl crate::State {
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: rename local bindings"
-    )]
     pub fn finish_xfocus(&mut self, window: u32) {
-        use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
-
         if self.x.focus.window != Some(window) {
             return;
         }
@@ -145,45 +139,21 @@ impl crate::State {
                 && surface.rect.is_some()
                 && Some(&surface.obj) == self.focused.as_ref()
         }) {
-            self.x.focus.change(None);
+            self.change_xfocus(None);
             return;
         }
 
-        if self.x.focus.keys.is_empty() {
-            self.x.focus.finish();
-            return;
-        }
-
-        for keyboard in &self.seat.keyboards {
-            let k = &keyboard.object;
-
-            if !self
-                .focused
-                .as_ref()
-                .is_some_and(|s| k.id().same_client_as(&s.id()))
-            {
-                continue;
-            }
-
-            for event in &self.x.focus.keys {
-                let [d, l, b, g] = event.mods;
-                k.modifiers(event.serial, d, l, b, g);
-                k.key(
-                    event.serial,
-                    event.time,
-                    event.key,
-                    if event.down {
-                        KeyState::Pressed
-                    } else {
-                        KeyState::Released
-                    },
-                );
-            }
-
-            let [d, l, b, g] = self.seat.mods;
-            k.modifiers(self.serial, d, l, b, g);
-        }
-
+        let overflowed = self.x.focus.overflowed();
+        let keys = std::mem::take(&mut self.x.focus.keys);
         self.x.focus.finish();
+        for event in keys {
+            self.replay_xkey(event);
+        }
+        // Lost queue history may include an up for an earlier delivered press.
+        // Retire only client delivery; physical/source ownership remains intact.
+        if overflowed {
+            self.release_delivered_keys();
+        }
+        self.seat.send_modifiers(self.serial, self.focused.as_ref());
     }
 }

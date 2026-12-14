@@ -9,6 +9,10 @@ use super::super::{
 
 impl App {
     pub fn key(&mut self, event: KeyEvent) {
+        if self.network_key(event) {
+            return;
+        }
+
         if self.cancel_marquee() && event.sym == bindings::ESC {
             return;
         }

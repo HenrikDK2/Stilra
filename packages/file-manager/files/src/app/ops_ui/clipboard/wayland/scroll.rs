@@ -7,7 +7,7 @@ impl App {
     pub(super) fn edge_scroll(&self, at: (i32, i32)) -> i32 {
         let list = self.layout.list.area();
 
-        if !list.contains(at.0, at.1) || self.navigation.pending.is_some() {
+        if self.network.open() || !list.contains(at.0, at.1) || self.navigation.pending.is_some() {
             return 0;
         }
 

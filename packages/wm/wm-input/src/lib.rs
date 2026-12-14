@@ -14,6 +14,7 @@ pub mod hover;
 pub mod keyboard;
 pub mod keymap;
 pub mod layouts;
+pub mod ownership;
 pub mod route;
 pub mod seat;
 pub mod source;
@@ -61,5 +62,11 @@ pub struct InputContext<'a, H, S, D: Detail> {
 /// Delivery the seat cannot do alone: the Xwayland focus handover.
 pub trait InputSink {
     /// Offers a key to the Xwayland focus handover; `true` holds it back from clients.
-    fn hold_xkey(&mut self, serial: u32, time: u32, key: u32, down: bool, mods: [u32; 4]) -> bool;
+    fn hold_xkey(
+        &mut self,
+        serial: u32,
+        event: route::KeyEvent,
+        lane: keyboard::KeyLane,
+        mods: [u32; 4],
+    ) -> bool;
 }

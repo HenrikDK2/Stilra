@@ -22,11 +22,9 @@ impl Plan {
         }
     }
 
+    /// Writes inherited originals. The caller tracks whether the committed hardware
+    /// needs restoration; this plan may already describe an uncommitted replacement.
     pub fn restore_color(&self) -> std::io::Result<()> {
-        if self.color.hdr.is_none() && self.color.settings.iter().all(|p| p.previous == p.value) {
-            return Ok(());
-        }
-
         let mut request = self.card.atomic_request();
         // Recreate saved bytes: the old blob ID can expire after the first commit.
         let blob = self

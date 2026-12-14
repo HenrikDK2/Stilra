@@ -1,6 +1,7 @@
 mod coalesce;
 pub(crate) use coalesce::{Coalesce, TOKEN as MOTION};
 mod follow;
+mod grab;
 mod recorder;
 pub(super) use recorder::Recorder;
 mod space;
@@ -23,15 +24,14 @@ impl State {
             && self.drag_drop.is_none();
 
         if idle || exclusive && self.drag_drop.is_none() {
+            if exclusive {
+                self.seat.pointer_focus.grab.cancel();
+            }
             self.route_pointer(0, false, None);
         }
     }
 
-    pub fn pointer_button(&mut self, time: u32, button: u32, value: server_pointer::ButtonState) {
-        self.pointer_button_from_device(time, button, value, None);
-    }
-
-    pub(crate) fn pointer_button_from_device(
+    pub(super) fn dispatch_pointer_button(
         &mut self,
         time: u32,
         button: u32,
@@ -39,6 +39,7 @@ impl State {
         source: Option<u64>,
     ) {
         self.flush_motion();
+        self.cleanup_pointer_grab();
         let down = value == server_pointer::ButtonState::Pressed;
         let dispatch = stilra_trace::profile::span!(
             "pointer-button-dispatch",
@@ -75,12 +76,18 @@ impl State {
             self.seat.pointer_focus.buttons_held =
                 self.seat.pointer_focus.buttons_held.saturating_sub(1);
         }
+        let cancelled = self.seat.pointer_focus.grab.event(button, down);
 
         if self.dnd_button(button, down) {
             return;
         }
 
         if self.overview_button(button, down) {
+            return;
+        }
+
+        if cancelled {
+            self.finish_pointer_button(time, down);
             return;
         }
 
@@ -121,6 +128,7 @@ impl State {
                 self.check_clicked_xfocus();
             }
             self.pass_xbutton(time, button);
+            self.record_pointer_press(button);
         }
 
         for p in self.pointer_targets() {
@@ -139,10 +147,7 @@ impl State {
             self.finish_pointer_frame(p);
         }
 
-        if !down && self.drag.is_none() {
-            self.overview_resume_pointer();
-            self.route_pointer(time, false, None);
-        }
+        self.finish_pointer_button(time, down);
     }
 
     /// Motion and axes do not advance the Wayland serial. Mark the event only
@@ -161,25 +166,6 @@ impl State {
                 .as_ref()
                 .is_some_and(|s| p.id().same_client_as(&s.id()))
         })
-    }
-
-    pub(crate) fn pointer_leave(&mut self) {
-        self.finish_surface_motion();
-
-        if let Some(old) = &self.hover.over
-            && old.is_alive()
-        {
-            for p in self.pointer_targets() {
-                p.leave(self.serial, old);
-
-                self.finish_pointer_frame(p);
-            }
-        }
-
-        self.hover.over = None;
-        self.seat.handlers.wheel_remainders.fill([0; 2]);
-        self.input_lock_pointer_left();
-        self.set_cursor_shape(crate::handlers::cursor_shape::DEFAULT);
     }
 
     /// Real pointer motion: delivers it, then lets keyboard focus follow.
@@ -249,6 +235,7 @@ impl State {
     /// Delivers enter/motion to the surface under the pointer and returns
     /// the window it belongs to, if it is a focusable one.
     fn route_pointer(&mut self, time: u32, send_motion: bool, source: Option<u64>) -> Option<u32> {
+        self.cleanup_pointer_grab();
         if self.overview_pointer() {
             return None;
         }
@@ -263,7 +250,9 @@ impl State {
             ]
         );
         let (x, y) = self.hover.position;
-        let hit = self.surface_at((x, y), None);
+        let hit = self
+            .grabbed_pointer_surface()
+            .or_else(|| self.surface_at((x, y), None));
         let same = self.hover.over.as_ref() == hit.map(|s| &s.obj);
         let window = hit.and_then(Surface::focusable_window);
 

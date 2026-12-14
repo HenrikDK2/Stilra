@@ -211,6 +211,7 @@ requests!(
                 }
             }
             xdg_toplevel::Request::SetParent { parent } => {
+                s.foreign_links.forget_child(surface);
                 s.foreign.changed();
                 let parent = parent.and_then(|p| {
                     s.surfaces

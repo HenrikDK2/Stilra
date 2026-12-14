@@ -1,5 +1,7 @@
 #[path = "linux_dmabuf_fence/coalesce.rs"]
 mod coalesce;
+#[path = "linux_dmabuf_fence/fallback.rs"]
+mod fallback;
 #[path = "linux_dmabuf_fence/ready.rs"]
 mod ready;
 
@@ -24,7 +26,7 @@ pub(crate) const TOKEN: u64 = u64::MAX - 1;
 #[derive(Default)]
 pub(crate) struct Pending {
     pub(super) queue: VecDeque<Commit>,
-    pub(super) placeholder: bool,
+    pub(super) fallback: fallback::Fallback,
     pub(super) retain_pixels: bool,
     pub(crate) active_copy: Option<Copy>,
     /// `active_copy` imports the current buffer after it left a plane
@@ -139,7 +141,7 @@ impl State {
             if let Some(image) = gpu_image {
                 // Pixels behind a plane lease were never imported.
                 surface.dma.retain_pixels = surface.mapped
-                    && !surface.dma.placeholder
+                    && !surface.dma.placeholder()
                     && surface.held.is_none()
                     && surface.next_color() == *surface.current_color()
                     && !crate::gpu::dmabuf::samples_current(&self.render.gpu, surface)
@@ -312,7 +314,7 @@ impl Pending {
 
     pub(crate) fn leave_copy_path(&mut self) {
         self.spare = None;
-        self.placeholder = false;
+        self.replace_placeholder(false);
         self.retain_pixels = false;
     }
 
@@ -346,6 +348,7 @@ impl Pending {
         id: u32,
         trace: &mut crate::trace::Trace,
     ) {
+        self.cancel_recovery();
         // A lease import still reads the current buffer: release it once the copy ends.
         let restoring = std::mem::take(&mut self.restoring).then(|| self.active_copy.take());
 

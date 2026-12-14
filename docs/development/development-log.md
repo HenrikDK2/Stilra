@@ -1,27 +1,25 @@
 # Development log
 
-Record internal changes here when no behavior, API or configuration guide needs revision. Name the purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
+Record internal changes with purpose, affected area and verification. Keep recent entries brief; Git retains older history. Follow [documentation maintenance](documentation.md).
 
 ## 2026-12-14 — Developer launchers
 
-Tool artifacts track compiler contents; warm starts scan under lock. Native caches reuse aliases; seeding skips needless bootstrap and preserves retries. Cloud setup preserves source timestamps. Nix environment generation is serialized; named inputs track symlinks. Preparation records complete GitHub sources. Sandboxes validate Cargo dependencies and preserve interruption failures. Sessions require private ownership and clean up failed publication. Real-Cargo measurements and fixtures cover reuse, isolation and failures. See [launcher preparation](launchers.md).
+Improved startup and cache correctness across wrappers, worktrees, environments, sandboxes and sessions. Tests and measurements: [launcher preparation](launchers.md).
 
-## 2026-12-14 — WM stress optimization
+## 2026-12-14 — WM reliability
 
-Specialized opaque blits without changing sampled pixels; bounded oversized effect/staging reuse. Hidden textures with complete CPU sources can be discarded, destroyed imports respect remaining readers, and completed submissions release frame references. Abandoned queued SHM jobs release ownership before recycling destinations; running jobs remain protected. Guarded SHM copies recover through fresh views after faults.
+Security-context listeners validate socket roles and retire failed registrations. Acquire fences survive errors and unsupported planes. Geometry saturates combined offsets; virtual scrolling supplies continuous and bounded discrete events.
 
-Separated capture completion from output readback, preserving sources, timestamps, privacy and first-output initialization. HDR scratch retires after all output readers leave. Profiler stacks share addresses; heap snapshots reserve live stack capacity. Rebased diagnostics onto the upstream DRM implementation, retaining its categories, coverage and bounded storage ([trace contract](../reference/trace.md)). Descriptor discovery follows per-process sampling.
+Xwayland transfers unregister on completion, failure, expiry and reset; expiry sends refusals. Restored clipboard text uses authorized native ownership without X-text feedback. Portal attachment precedes child launch and retries cleanly.
 
-Added lifetime/recovery tests, capture journeys and paired native benchmark CI. Local CPU suites, independent recovery review and shader pixel comparisons pass; production Vulkan and hardware before/after validation remain pending. Benchmark method and capability limits: [profiling](profiling.md).
+Staged HDR replacement preserves device/input owners and callback cookies; construction owns blobs. Scanout and cursor resources retire after a successful blocking modeset. Color restoration follows committed signaling, including earlier metadata writes. Failed VRR restoration retains its obligation while color restoration still runs.
 
-## 2026-12-14 — GTK portal regression coverage
+Foreign parenting survives multiple children, reparenting, role reuse and teardown. DND offers retain completion after grabs end; destination loss cancels unfinished modern drops once, preserving legacy rules.
 
-Added typed Settings dispatch and regressions for [GTK font defaults](../usage/display.md#appearance), method agreement and namespace filters. [Focused CI](README.md#ci-verification) runs private D-Bus coverage.
+Input holds retain hardware, routed and virtual sources; IME forwarding and pass copies share delivery evidence. Focus changes clear logical keys; abandoned X queues close matched releases without erasing source holds. Reset retires drags, overrides and gestures; unplug retires sources before ID reuse. Button scrolling closes its press. Key-caused modifiers follow delivery, queued keys retain historical masks, and standalone updates remain immediate.
 
-## 2026-12-14 — Realtime scheduling safety
+Idle notifications start their minimum timeout at creation. Deadline addition saturates; lifecycle cleanup retires dead observers. Centralized transitions honor [inhibitor creation timing](../usage/session.md#idle-and-power) and preserve notification alternation.
 
-Default to normal priority; record rejected SIGXCPU demotions. Kernel execution remains pending. Dedicated test modules preserve real deadlines; corrected kernel/credential test lint without exemptions.
+Copier selection and advertised capabilities refresh together; old-copy errors identify their device. Renderer changes retry eligible current GPU buffers while preserving newer queued content and atomic subsurface updates. Failed renderer submissions discard submitted presentation feedback while preserving callbacks for subsequent pacing.
 
-## 2026-12-14 — RAM profiling verification
-
-Added [phase memory evidence](memory-profiling.md), preserving report fields. Tests cover identity, timing, missing data and owners. CI exercises replies, Vulkan accounting and stress archives; guests use realized closures, KVM and serial compilation.
+Regressions cover these owners and [capture privacy](../usage/capture.md#screen-sharing). Native CI passes published WM/component suites, including operations restricted locally. Baselines are unchanged; logs record Vulkan skips and physical scanout remains unverified. Earlier optimization evidence remains in [profiling](profiling.md) and Git.

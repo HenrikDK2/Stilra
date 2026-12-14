@@ -5,6 +5,8 @@ mod input;
 mod places;
 mod selection;
 
+pub(super) use actions::Action;
+
 pub(super) const DEFAULT_WIDTH: i32 = 240;
 /// Saved sidebar widths, in logical pixels.
 pub(super) const WIDTHS: std::ops::RangeInclusive<i32> = 160..=480;
@@ -66,6 +68,7 @@ impl Default for Sidebar {
 enum Row<'a> {
     Section(usize, &'static str),
     Place(&'a Place),
+    Network,
     Bookmark(&'a Place),
     Drive(&'a Drive),
 }
@@ -112,6 +115,7 @@ impl Sidebar {
             .find(|(rect, _)| rect.contains(at.0, at.1))
             .and_then(|(rect, row)| match row {
                 Row::Section(..) => Some(rect),
+                Row::Network => Some(rect),
                 Row::Place(place)
                     if place.trash_count.is_some_and(|count| count > 0)
                         && places::empty_button(rect).contains(at.0, at.1) =>
@@ -136,8 +140,11 @@ impl Sidebar {
             area.y + SectionList::<3>::TOP_INSET,
             (0, Row::Section(0, "Places")),
             (
-                self.places.len() as i32 * ROW_HEIGHT,
-                self.places.iter().map(Row::Place),
+                (self.places.len() as i32 + 1) * ROW_HEIGHT,
+                self.places
+                    .iter()
+                    .map(Row::Place)
+                    .chain(std::iter::once(Row::Network)),
             ),
             |_| ROW_HEIGHT,
         );
@@ -245,6 +252,14 @@ impl Sidebar {
                         ..State::default()
                     },
                     (strength, tint(places::empty_button(rect))),
+                ),
+                Row::Network => SectionList::<3>::paint_icon_link_eased(
+                    brush,
+                    rect,
+                    stilra_app::ui::IconKind::Ethernet,
+                    "Network",
+                    State::default(),
+                    (0.0, 0, strength),
                 ),
                 Row::Bookmark(place) => {
                     if !hidden {

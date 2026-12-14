@@ -32,10 +32,9 @@ impl State {
     /// their pixels except texture-only ones (`forget_lazy_pixels`: their clients are
     /// asked to repaint and they show nothing until they do). Sampled dma-bufs are
     /// copied back through the copier (until that lands a surface shows its previous
-    /// pixels). A copier
-    /// on the lost device fails the same way and re-advertises linear-only
-    /// dma-buf feedback (`Copier::lost`). The whole output repaints on the next
-    /// compose.
+    /// pixels). A copier on the lost device re-advertises linear-only feedback;
+    /// late failures from an older device preserve a selected replacement
+    /// (`Copier::copy_failed`). The whole output repaints on the next compose.
     pub(super) fn gpu_lost(&mut self, mut gpu: Renderer, cause: Error, poll: &Poll) {
         stilra_log::warn!("renderer", "Vulkan device lost: {cause}");
         let lost_gpu = !gpu.core.lavapipe();
@@ -46,11 +45,7 @@ impl State {
 
             if !self.fake_kms_clock {
                 self.finish_dma_release();
-                callbacks::complete(self, None);
-
-                for surface in &mut self.surfaces {
-                    surface.completed_callbacks = 0;
-                }
+                callbacks::retire(self, false);
             }
         }
 

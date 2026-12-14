@@ -25,6 +25,7 @@ use crate::{
     fileops::clipboard::{Clipboard, Request, Updated},
     gvfs::{self, GvfsAction, GvfsDevice},
     listing::{self, Metadata},
+    network,
     places::{self, Place},
     thumb,
 };
@@ -112,6 +113,7 @@ pub enum Task {
     Space(PathBuf),
     GvfsDevices,
     GvfsAction(GvfsAction),
+    NetworkList(network::Request),
     Thumbnail(thumb::Request),
     FlushThumbnails,
 }
@@ -184,6 +186,7 @@ pub enum Loaded {
     Space(PathBuf, Option<Space>),
     GvfsDevices(Vec<GvfsDevice>),
     GvfsAction(GvfsAction, io::Result<String>),
+    NetworkList(network::Location, io::Result<Vec<network::Entry>>),
     Thumbnail(thumb::Result),
     ThumbnailsFlushed,
 }
@@ -292,6 +295,10 @@ impl Task {
             }
             Self::GvfsDevices => Loaded::GvfsDevices(gvfs::discover()),
             Self::GvfsAction(action) => Loaded::GvfsAction(action.clone(), gvfs::perform(&action)),
+            Self::NetworkList(request) => {
+                let result = network::list(&request);
+                Loaded::NetworkList(request.location, result)
+            }
         }
     }
 }

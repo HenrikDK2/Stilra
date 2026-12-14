@@ -22,6 +22,7 @@ impl State {
                 self.render.gpu = Some(Renderer::new(renderer));
                 self.render.copier.reset();
                 self.render.copier.prepare(self.render.gpu.as_ref());
+                self.recover_dma_placeholders();
                 self.render
                     .gpu_recovery
                     .get_or_insert_with(Recovery::none)
@@ -43,18 +44,14 @@ impl State {
     /// their pixels back from it first, so `next` uploads them and no client repaints.
     pub(super) fn gpu_replace(&mut self, next: Renderer, poll: &Poll) {
         if let Some(mut old) = self.render.gpu.take() {
-            let _ = old.core.canvas.completed();
+            let completed = old.core.canvas.completed().is_ok();
 
             if let Some(fence) = old.core.pending.take() {
                 let _ = poll.unwatch(fence.as_fd());
 
                 if !self.fake_kms_clock {
                     self.finish_dma_release();
-                    callbacks::complete(self, None);
-
-                    for surface in &mut self.surfaces {
-                        surface.completed_callbacks = 0;
-                    }
+                    callbacks::retire(self, completed);
                 }
             }
 
@@ -65,8 +62,8 @@ impl State {
         }
 
         self.render.gpu = Some(next);
-        self.render.copier.reset();
-        self.render.copier.prepare(self.render.gpu.as_ref());
+        self.render.copier.replace(self.render.gpu.as_ref());
+        self.recover_dma_placeholders();
         self.dirty.add(self.bounds());
     }
 }

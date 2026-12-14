@@ -28,7 +28,7 @@ struct Target {
 
 pub(crate) struct DragDrop {
     source: Option<WlDataSource>,
-    origin: WlSurface,
+    pub(super) origin: WlSurface,
     pub(super) grab: Grab,
     pub(super) icon: Option<WlSurface>,
     moving: Option<u32>,
@@ -280,7 +280,7 @@ impl State {
                 if detached {
                     object.dnd_finished();
                 }
-            } else if !dropped {
+            } else if !dropped && object.version() >= 3 {
                 object.cancelled();
             }
         }

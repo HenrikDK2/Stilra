@@ -87,22 +87,6 @@ pub fn apply_saved(
 }
 
 impl State {
-    pub(crate) fn release_reloaded_focus(&mut self, time: u32, key: u32) {
-        use wayland_server::protocol::wl_keyboard::KeyState;
-        self.serial = self.serial.wrapping_add(1);
-
-        for k in &mut self.seat.keyboards {
-            let i = key as usize;
-            let mask = 1u64 << (i % 64);
-            let bits = &mut k.focused_presses[i / 64];
-
-            if *bits & mask != 0 {
-                k.object.key(self.serial, time, key, KeyState::Released);
-                *bits &= !mask;
-            }
-        }
-    }
-
     /// Tearing, focus and idle policy, at startup and on reload.
     pub(crate) fn apply_policies(
         &mut self,

@@ -1,4 +1,7 @@
-use crate::{handlers::presentation::Frame, state::State};
+use crate::{
+    handlers::presentation::Frame,
+    state::{State, Surface},
+};
 
 pub(super) fn submit(state: &mut State) {
     let cursor = state.cursor.surface();
@@ -35,6 +38,33 @@ pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
     }
 
     callbacks
+}
+
+/// A renderer handover ends its pending headless submission. Committed callback
+/// requests stay queued for the replacement's normal pacing tick.
+pub(super) fn retire(state: &mut State, completed: bool) {
+    if completed {
+        complete(state, None);
+    }
+
+    for surface in &mut state.surfaces {
+        if !completed {
+            surface.discard_submitted_feedback(&mut state.trace);
+        }
+
+        surface.submitted_callbacks = 0;
+        surface.completed_callbacks = 0;
+    }
+}
+
+fn send_completed(surface: &mut Surface, now: u32) {
+    let count = std::mem::take(&mut surface.completed_callbacks);
+    surface.submitted_callbacks = surface.submitted_callbacks.saturating_sub(count);
+    surface.committed_callbacks -= count;
+
+    for callback in surface.callbacks.drain(..count) {
+        callback.done(now);
+    }
 }
 
 impl State {
@@ -101,17 +131,15 @@ impl State {
                 continue;
             }
 
-            let completed = std::mem::take(&mut surface.completed_callbacks);
+            if busy {
+                send_completed(surface, now);
+                continue;
+            }
 
-            let count = if busy {
-                surface.submitted_callbacks = surface.submitted_callbacks.saturating_sub(completed);
-                surface.committed_callbacks -= completed;
-                completed
-            } else {
-                surface.submit_feedback(direct && surface.held.is_some());
-                frame.complete_on(surface, &self.wl_outputs, surface.output, &mut self.trace);
-                std::mem::take(&mut surface.committed_callbacks)
-            };
+            surface.completed_callbacks = 0;
+            surface.submit_feedback(direct && surface.held.is_some());
+            frame.complete_on(surface, &self.wl_outputs, surface.output, &mut self.trace);
+            let count = std::mem::take(&mut surface.committed_callbacks);
 
             for callback in surface.callbacks.drain(..count) {
                 callback.done(now);
@@ -150,19 +178,18 @@ impl State {
         let cursor = self.cursor.surface();
 
         for surface in &mut self.surfaces {
-            let count = std::mem::take(&mut surface.completed_callbacks);
-
             if surface.rect.is_some() || cursor == Some(&surface.obj) {
-                surface.submitted_callbacks = surface.submitted_callbacks.saturating_sub(count);
-                surface.committed_callbacks -= count;
-
-                for callback in surface.callbacks.drain(..count) {
-                    callback.done(now);
-                }
+                send_completed(surface, now);
+            } else {
+                surface.completed_callbacks = 0;
             }
         }
     }
 }
+
+#[cfg(test)]
+#[path = "callbacks/tests.rs"]
+mod retirement_tests;
 
 #[cfg(test)]
 mod tests {

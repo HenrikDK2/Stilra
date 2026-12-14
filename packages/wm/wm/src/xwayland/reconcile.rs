@@ -254,7 +254,7 @@ impl State {
         }
 
         if focus == 0 && s.x.focus.window.is_some() {
-            s.x.focus.change(None);
+            s.change_xfocus(None);
         }
 
         s.resolve_effects();

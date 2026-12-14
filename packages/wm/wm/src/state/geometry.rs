@@ -3,6 +3,9 @@
 use super::Surface;
 use wm_core::layout::Rect;
 
+#[cfg(test)]
+mod tests;
+
 impl Surface {
     pub fn buffer_rect(&self) -> Rect {
         self.buffer_rect_in(self.content())
@@ -18,18 +21,28 @@ impl Surface {
     /// Buffer rectangle when the content area is `c`.
     pub fn buffer_rect_in(&self, content: Rect) -> Rect {
         let geometry = self.geometry_rect();
-
-        let x = if self.border && self.anchor_buffer.0 {
-            content.x + content.w - geometry.x - geometry.w
-        } else {
-            content.x - geometry.x
+        let origin = |position, size, offset, extent, anchored| {
+            let mut value = i64::from(position) - i64::from(offset);
+            if anchored {
+                value += i64::from(size) - i64::from(extent);
+            }
+            value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
         };
 
-        let y = if self.border && self.anchor_buffer.1 {
-            content.y + content.h - geometry.y - geometry.h
-        } else {
-            content.y - geometry.y
-        };
+        let x = origin(
+            content.x,
+            content.w,
+            geometry.x,
+            geometry.w,
+            self.border && self.anchor_buffer.0,
+        );
+        let y = origin(
+            content.y,
+            content.h,
+            geometry.y,
+            geometry.h,
+            self.border && self.anchor_buffer.1,
+        );
 
         Rect::new(x, y, self.image_w, self.image_h)
     }
