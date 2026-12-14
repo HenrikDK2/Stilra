@@ -78,6 +78,8 @@ nix develop
 
 The [project tour](docs/README.md) connects the desktop, [design language](docs/architecture/design-language.md), session, frame and component architecture. [Development](docs/development/dev-shell.md) and [isolated journeys](docs/testing/journey.md) cover the build and test environment.
 
+Agents start with [AGENTS.md](AGENTS.md). The [agent workflow](docs/development/agent-workflow.md) loads role-specific rules and the relevant design, behavior, and [coding style](docs/development/coding-style.md) before implementation.
+
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md): use, modify and share for noncommercial purposes; commercial use is not permitted. Redistribute with the license terms (or their URL) and this required notice:

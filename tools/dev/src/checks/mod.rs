@@ -6,6 +6,7 @@ mod crates;
 mod crates_scan;
 mod deps;
 mod docs;
+mod docs_sync;
 mod guards;
 mod lines;
 mod lint;
@@ -58,6 +59,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-docs",
         help: "docs reachability, dangling docs paths and broken links",
         run: docs::run,
+    },
+    Command {
+        name: "check-docs-sync",
+        help: "code changes require a project documentation update [--base REF]",
+        run: docs_sync::run,
     },
     Command {
         name: "check-ui-home",

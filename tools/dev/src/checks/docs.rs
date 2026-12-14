@@ -284,6 +284,13 @@ fn problems_in(files: &[String]) -> Vec<String> {
 }
 
 pub fn check() -> Result<()> {
+    if ["AGENTS.md", "CLAUDE.md", "docs/development/agents"]
+        .iter()
+        .any(|path| repo::root().join(path).exists())
+    {
+        crate::ops::agent_context::validate()?;
+    }
+
     let files: Vec<String> = git::working_files(&[])?
         .into_iter()
         .filter(|p| repo::root().join(p).is_file())
