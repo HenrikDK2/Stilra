@@ -257,20 +257,7 @@ pub(super) fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) 
 
     match exclusive(source, destination) {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            let retired = Stage::retire_after_copy(source, |held| {
-                let stage = prepare(held, destination, cancel, |_| {})?;
-                exclusive(&stage.path().join("payload"), destination)
-            })?;
-
-            if let Err(error) = retired.cleanup() {
-                stilra_log::warn!(
-                    "action",
-                    operation = "move",
-                    "Moved item but cleanup failed: {error}"
-                );
-            }
-
-            Ok(())
+            direct::move_copy(source, destination, cancel)
         }
         result => result,
     }

@@ -58,7 +58,7 @@ pub(super) struct Operations {
 impl Drop for Operations {
     fn drop(&mut self) {
         if let Some(active) = &self.active {
-            active.progress.cancel();
+            active.progress.force_cancel();
         }
     }
 }
@@ -76,6 +76,9 @@ impl App {
         active.progress.cancel();
         let due = *self.ops.close_due_ns.get_or_insert(now_ns + CLOSE_WAIT_NS);
 
+        if now_ns >= due {
+            active.progress.force_cancel();
+        }
         (now_ns < due).then_some(due)
     }
 

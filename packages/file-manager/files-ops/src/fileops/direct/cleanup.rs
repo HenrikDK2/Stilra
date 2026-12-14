@@ -17,6 +17,34 @@ pub(super) struct Copy {
 }
 
 impl Copy {
+    pub(super) fn published_at(&mut self, staged: &Path, destination: &Path) -> io::Result<()> {
+        let relative = self
+            .destination
+            .strip_prefix(staged)
+            .map_err(io::Error::other)?;
+        let root = relative.as_os_str().is_empty();
+        self.destination = if root {
+            destination.to_path_buf()
+        } else {
+            destination.join(relative)
+        };
+
+        if root {
+            let current = Stamp::from(&self.destination.symlink_metadata()?);
+            // Publishing the root changes its ctime, but no other copied state.
+            if current
+                != (Stamp {
+                    changed: current.changed,
+                    ..self.published
+                })
+            {
+                return Err(io::Error::other("Destination changed during move"));
+            }
+            self.published = current;
+        }
+        Ok(())
+    }
+
     pub(super) fn new(
         source: &Path,
         before: &Metadata,

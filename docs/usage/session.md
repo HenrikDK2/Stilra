@@ -49,6 +49,8 @@ binary at `/usr/libexec/stilra/lock`, or the absolute build-time
 
 The optional greetd greeter selects users and sessions. Enable it through
 [NixOS](nix.md#nixos).
+Failed sign-in keeps its error message. If cancellation fails, the next attempt
+uses a fresh connection.
 
 ## Polkit agent
 
@@ -61,3 +63,7 @@ wrapper. NixOS supplies this integration.
 Network credentials can be saved through Secret Service. Password login should
 unlock the keyring through PAM. Without protected storage, credentials can be used
 for the current connection without saving.
+
+Stored usernames accompany saved credentials. Automatic identity restoration
+finishes before its form appears. Identical pending requests share one prompt;
+requests with different identities or credential policies remain separate.

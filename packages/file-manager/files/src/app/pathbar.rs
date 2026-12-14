@@ -124,6 +124,7 @@ pub(super) enum EditTarget {
     Bookmark,
     Path,
     Filter,
+    Save,
 }
 
 impl super::App {
@@ -206,6 +207,7 @@ impl super::App {
                     &mut self.sidebar.edits,
                     &mut self.pathbar,
                     &mut self.filter,
+                    self.picker.as_mut(),
                 )
             })
             .flatten()
@@ -228,6 +230,7 @@ impl super::App {
             &mut self.sidebar.edits,
             &mut self.pathbar,
             &mut self.filter,
+            self.picker.as_mut(),
         ) else {
             return false;
         };
@@ -254,6 +257,12 @@ impl super::App {
             EditTarget::Bookmark => self.damage.add(self.layout.sidebar),
             EditTarget::Path => self.path_text_changed(true),
             EditTarget::Filter => self.path_text_changed(false),
+            EditTarget::Save => {
+                if let Some(picker) = &mut self.picker {
+                    picker.text_changed();
+                }
+                self.damage.add(self.layout.footer);
+            }
         }
     }
 
@@ -310,6 +319,7 @@ fn active_edit<'a>(
     bookmarks: &'a mut super::sidebar::bookmarks::Editor,
     path: &'a mut PathBar,
     filter: &'a mut super::filter::Filter,
+    picker: Option<&'a mut super::picker::Picker>,
 ) -> Option<(EditTarget, &'a mut TextEdit)> {
     if ops.captures_text_keys() {
         return ops.text_edit().map(|edit| (EditTarget::Operation, edit));
@@ -323,5 +333,12 @@ fn active_edit<'a>(
         return Some((EditTarget::Path, edit));
     }
 
-    filter.query.as_mut().map(|edit| (EditTarget::Filter, edit))
+    if let Some(edit) = &mut filter.query {
+        return Some((EditTarget::Filter, edit));
+    }
+
+    picker?.active_edit().map(|edit| (EditTarget::Save, edit))
 }
+
+#[cfg(test)]
+mod tests;

@@ -20,6 +20,10 @@ controls. Availability depends on host services and devices.
 **Mod+N** opens the calendar. Escape closes popovers; click the clock or status
 indicator to reopen them.
 
+Brightness scrolling advances even on hardware with only a few brightness levels;
+the slider still selects an absolute percentage. Media controls preserve newer
+track and position updates while a full player refresh is pending.
+
 ## Tray
 
 Compatible application indicators appear in the tray. Drag to reorder them; manage

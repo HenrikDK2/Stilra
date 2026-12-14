@@ -102,6 +102,39 @@ impl WindowIcons {
 }
 
 impl State {
+    fn finish_sketch(&mut self) {
+        let desktop = &mut self.desktop;
+        let mut sketches = 0;
+        let mut marks_changed = false;
+
+        for (i, changed) in desktop.changed_sketch.iter_mut().enumerate() {
+            if !std::mem::take(changed) {
+                continue;
+            }
+
+            std::mem::swap(&mut desktop.pending_sketch[i], &mut desktop.sketch[i]);
+            // Geometry and mode only affect the popup. Urgency also changes rail marks.
+            sketches += 1;
+            marks_changed |= desktop.pending_urgent[i] != desktop.urgent[i];
+            std::mem::swap(&mut desktop.pending_urgent[i], &mut desktop.urgent[i]);
+
+            for (_, screen) in self.screens.iter_mut() {
+                if let Some(popup) = &mut screen.popup
+                    && popup.detail == crate::popup::Detail::Workspace(i + 1)
+                {
+                    popup.dirty = true;
+                }
+            }
+        }
+
+        desktop.changed |= marks_changed;
+        desktop.modes = desktop.pending_modes;
+        stilra_app::profiling::milestone(
+            "panel-sketch",
+            [sketches, marks_changed.into(), desktop.changed.into()],
+        );
+    }
+
     fn show_panel(&mut self, origin: panel::Origin) {
         let output = self
             .seat
@@ -208,38 +241,7 @@ impl Dispatch<WmPanelV1, ()> for State {
 
                 desktop.pending_urgent[desktop.pending_workspace].push(app);
             }
-            panel::Event::Done => {
-                let desktop = &mut state.desktop;
-
-                let mut sketches = 0;
-                let mut marks_changed = false;
-                for (i, changed) in desktop.changed_sketch.iter_mut().enumerate() {
-                    if !std::mem::take(changed) {
-                        continue;
-                    }
-
-                    std::mem::swap(&mut desktop.pending_sketch[i], &mut desktop.sketch[i]);
-                    // Geometry and mode only affect the popup. Urgency also changes rail marks.
-                    sketches += 1;
-                    marks_changed |= desktop.pending_urgent[i] != desktop.urgent[i];
-                    std::mem::swap(&mut desktop.pending_urgent[i], &mut desktop.urgent[i]);
-
-                    for (_, screen) in state.screens.iter_mut() {
-                        if let Some(popup) = &mut screen.popup
-                            && popup.detail == crate::popup::Detail::Workspace(i + 1)
-                        {
-                            popup.dirty = true;
-                        }
-                    }
-                }
-
-                desktop.changed |= marks_changed;
-                desktop.modes = desktop.pending_modes;
-                stilra_app::profiling::milestone(
-                    "panel-sketch",
-                    [sketches, marks_changed.into(), desktop.changed.into()],
-                );
-            }
+            panel::Event::Done => state.finish_sketch(),
             event => match state.desktop.window_icons.apply(event) {
                 Some(event) => state.live.handle(object, event),
                 None => state.desktop.changed = true,

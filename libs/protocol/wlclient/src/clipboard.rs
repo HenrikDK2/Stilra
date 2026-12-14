@@ -1,5 +1,9 @@
 //! Putting data on the clipboard through wlr or ext data control, without a surface or focus.
-use std::{fs::File, io::Write, os::fd::OwnedFd};
+use std::{
+    io,
+    os::fd::{AsFd, OwnedFd},
+    sync::Arc,
+};
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
@@ -14,9 +18,11 @@ use wayland_protocols::ext::data_control::v1::client::{
     ext_data_control_source_v1::{self, ExtDataControlSourceV1},
 };
 
-use crate::Error;
+use crate::{ClientWait, Error, Poll, Source, Wake, data_transfer::Transfers};
 
 mod wlr;
+
+const TRANSFERS: u64 = 0;
 
 /// Makes `data` the clipboard selection as `mime` and answers every paste with it.
 ///
@@ -42,7 +48,7 @@ pub fn offer(mime: &str, data: &[u8], ready: impl FnOnce()) -> Result<(), Error>
     offer_owned(mime, data.to_vec(), ready)
 }
 
-/// Serve an owned selection without duplicating its payload.
+/// Serve an owned selection, sharing its payload across concurrent transfers.
 ///
 /// ```no_run
 /// stilra_wlclient::clipboard::offer_owned("text/plain", b"hello".to_vec(), || {})?;
@@ -68,10 +74,7 @@ pub fn offer_owned(mime: &str, data: Vec<u8>, ready: impl FnOnce()) -> Result<()
         device.set_selection(Some(&source));
     }
 
-    let mut state = Copy {
-        data,
-        cancelled: false,
-    };
+    let mut state = Copy::new(data)?;
 
     queue.roundtrip(&mut state)?;
 
@@ -79,16 +82,50 @@ pub fn offer_owned(mime: &str, data: Vec<u8>, ready: impl FnOnce()) -> Result<()
         ready();
     }
 
-    while !state.cancelled {
-        queue.blocking_dispatch(&mut state)?;
-    }
-
-    Ok(())
+    state.serve(Source::from_queue(connection, queue))
 }
 
 struct Copy {
-    data: Vec<u8>,
+    data: Arc<[u8]>,
+    transfers: Transfers<()>,
     cancelled: bool,
+}
+
+impl Copy {
+    fn new(data: Vec<u8>) -> io::Result<Self> {
+        Ok(Self {
+            data: data.into(),
+            transfers: Transfers::new(0)?,
+            cancelled: false,
+        })
+    }
+
+    fn paste(&mut self, fd: OwnedFd) {
+        let _ = self.transfers.send(fd, self.data.clone());
+    }
+
+    fn serve(mut self, source: Source<Self>) -> Result<(), Error> {
+        let poll = Poll::new()?;
+        poll.watch(self.transfers.readiness().as_fd(), TRANSFERS)?;
+        let mut wait = ClientWait::new(source, poll)?;
+
+        while !self.cancelled {
+            wait.dispatch_pending(&mut self)?;
+            if self.cancelled {
+                break;
+            }
+
+            match wait.next(None, false)? {
+                Wake::External(TRANSFERS) => {
+                    self.transfers.ready()?;
+                }
+                Wake::Disconnected(error) => return Err(error),
+                _ => {}
+            }
+        }
+
+        Ok(())
+    }
 }
 
 delegate_noop!(Copy: ignore wl_seat::WlSeat);
@@ -133,14 +170,12 @@ impl Dispatch<ExtDataControlSourceV1, ()> for Copy {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            ext_data_control_source_v1::Event::Send { fd, .. } => paste(fd, &state.data),
+            ext_data_control_source_v1::Event::Send { fd, .. } => state.paste(fd),
             ext_data_control_source_v1::Event::Cancelled => state.cancelled = true,
             _ => {}
         }
     }
 }
 
-/// Writes `data` to the pasting client; a reader that went away is not an error.
-fn paste(fd: OwnedFd, data: &[u8]) {
-    let _ = File::from(fd).write_all(data);
-}
+#[cfg(test)]
+mod tests;

@@ -7,7 +7,7 @@ use wayland_protocols_wlr::data_control::v1::client::{
 
 pub(super) type Manager = manager::ZwlrDataControlManagerV1;
 
-use super::{Connection, Copy, Dispatch, QueueHandle, delegate_noop, paste, wl_seat};
+use super::{Connection, Copy, Dispatch, QueueHandle, delegate_noop, wl_seat};
 
 pub(super) fn set(
     manager: &Manager,
@@ -50,7 +50,7 @@ impl Dispatch<Source, ()> for Copy {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            source::Event::Send { fd, .. } => paste(fd, &state.data),
+            source::Event::Send { fd, .. } => state.paste(fd),
             source::Event::Cancelled => state.cancelled = true,
             _ => {}
         }

@@ -45,6 +45,8 @@ pub struct Search {
     theme: usize,
     current: Option<ThemeSearch>,
     pixmap: usize,
+    /// Next format in the current theme root or pixmap directory.
+    extension: usize,
     path: PathBuf,
     file_name: String,
 }
@@ -67,6 +69,7 @@ impl Search {
             theme: 0,
             current: None,
             pixmap: 0,
+            extension: 0,
             path: PathBuf::new(),
             file_name: String::new(),
         }
@@ -99,12 +102,11 @@ impl Search {
             };
 
             match self.advance(theme, &mut search, budget) {
-                Step::Found(path) => return Step::Found(path),
                 Step::Missing => self.theme += 1,
-                Step::Pending => {
+                step => {
                     self.current = Some(search);
 
-                    return Step::Pending;
+                    return step;
                 }
             }
         }
@@ -115,11 +117,12 @@ impl Search {
             }
 
             *budget = budget.saturating_sub(EXTENSIONS.len() as u32);
-            self.pixmap += 1;
 
             if let Some(path) = self.file_in(dir, Formats::ALL) {
                 return Step::Found(path);
             }
+
+            self.pixmap += 1;
         }
 
         Step::Missing
@@ -136,23 +139,25 @@ impl Search {
                 let directory = &theme.directories[position];
                 let root = &mut theme.roots[search.root];
                 let listing = &search.listings[search.root];
-                search.root += 1;
                 *budget = budget.saturating_sub(1);
 
                 let formats = match listing {
-                    Some(listing) => match listing.iter().find(|entry| entry.0 == position) {
-                        Some(entry) => entry.1,
-                        None => continue,
-                    },
-                    None if root.has_directory(&directory.path) => Formats::ALL,
-                    None => continue,
+                    Some(listing) => listing
+                        .iter()
+                        .find(|entry| entry.0 == position)
+                        .map(|entry| entry.1),
+                    None => root.has_directory(&directory.path).then_some(Formats::ALL),
                 };
 
-                *budget = budget.saturating_sub(1);
+                if let Some(formats) = formats {
+                    *budget = budget.saturating_sub(1);
 
-                if let Some(path) = self.file_in(&root.path().join(&directory.path), formats) {
-                    return Step::Found(path);
+                    if let Some(path) = self.file_in(&root.path().join(&directory.path), formats) {
+                        return Step::Found(path);
+                    }
                 }
+
+                search.root += 1;
             }
 
             search.directory += 1;
@@ -162,9 +167,12 @@ impl Search {
         Step::Missing
     }
 
-    /// The first existing `<dir>/<name>.<extension>` among the `formats`.
+    /// The next existing `<dir>/<name>.<extension>` among the `formats`.
     fn file_in(&mut self, dir: &Path, formats: Formats) -> Option<PathBuf> {
-        for (extension, wanted) in EXTENSIONS.into_iter().zip([formats.png, formats.svg]) {
+        while let Some(extension) = EXTENSIONS.get(self.extension) {
+            let wanted = [formats.png, formats.svg][self.extension];
+            self.extension += 1;
+
             if !wanted {
                 continue;
             }
@@ -182,6 +190,7 @@ impl Search {
             }
         }
 
+        self.extension = 0;
         None
     }
 }
@@ -261,3 +270,6 @@ fn listing(theme: &mut Theme, root: usize, name: &str) -> Option<Listing> {
 
     Some(listing)
 }
+
+#[cfg(test)]
+mod tests;

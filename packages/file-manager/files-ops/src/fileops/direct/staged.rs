@@ -1,0 +1,124 @@
+//! Publish native cross-device moves atomically, then retire only verified entries.
+
+use std::{io, os::unix::fs::MetadataExt, path::Path, sync::atomic::AtomicBool};
+use stilra_os::file_tree::{CopyOptions, Stage};
+use stilra_sys::rename::exclusive;
+
+use super::{
+    Published, cleanup,
+    copy::{Policy, copy_tree_with},
+};
+
+pub(in crate::fileops) fn move_copy(
+    source: &Path,
+    destination: &Path,
+    cancel: &AtomicBool,
+) -> io::Result<()> {
+    let original = source.symlink_metadata()?;
+    let stage = Stage::beside(destination)?;
+    let payload = stage.path().join("payload");
+    let options = if crate::devices::removable(stage.path().metadata()?.dev()) {
+        CopyOptions::default().removable()
+    } else {
+        CopyOptions::default()
+    };
+    let mut copies = copy_tree_with(
+        source,
+        &payload,
+        false,
+        cancel,
+        &|_| {},
+        Policy::native(options),
+    )?;
+    exclusive(&payload, destination)?;
+
+    let mut retire = || {
+        for copy in &mut copies {
+            copy.published_at(&payload, destination)?;
+        }
+        cleanup::retire(&copies, &original)
+    };
+    retire().map_err(|error| io::Error::other(Published(error, destination.into())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn staged_move_publishes_the_complete_tree_and_retires_source() {
+        let area = Stage::with_prefix(&std::env::temp_dir(), ".staged-move-").unwrap();
+        let source = area.path().join("source");
+        let destination = area.path().join("destination");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(source.join("folder")).unwrap();
+        fs::write(source.join("folder/file"), b"content").unwrap();
+        std::os::unix::fs::symlink("folder/file", source.join("link")).unwrap();
+
+        move_copy(&source, &destination, &AtomicBool::new(false)).unwrap();
+
+        assert!(!source.exists());
+        assert_eq!(
+            fs::read(destination.join("folder/file")).unwrap(),
+            b"content"
+        );
+        assert_eq!(
+            fs::read_link(destination.join("link")).unwrap(),
+            Path::new("folder/file")
+        );
+        assert_eq!(fs::read_dir(area.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn rejected_publication_preserves_both_existing_entries() {
+        let area = Stage::with_prefix(&std::env::temp_dir(), ".staged-conflict-").unwrap();
+        let source = area.path().join("source");
+        let destination = area.path().join("destination");
+        fs::write(&source, b"source").unwrap();
+        fs::write(&destination, b"destination").unwrap();
+
+        assert!(move_copy(&source, &destination, &AtomicBool::new(false)).is_err());
+
+        assert_eq!(fs::read(&source).unwrap(), b"source");
+        assert_eq!(fs::read(&destination).unwrap(), b"destination");
+        assert_eq!(fs::read_dir(area.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn staged_move_preserves_file_and_symlink_roots() {
+        let area = Stage::with_prefix(&std::env::temp_dir(), ".staged-roots-").unwrap();
+        let file = area.path().join("file");
+        let copied = area.path().join("copied");
+        fs::write(&file, b"content").unwrap();
+        move_copy(&file, &copied, &AtomicBool::new(false)).unwrap();
+        assert_eq!(fs::read(&copied).unwrap(), b"content");
+        assert!(!file.exists());
+
+        let link = area.path().join("link");
+        let moved_link = area.path().join("moved-link");
+        std::os::unix::fs::symlink("copied", &link).unwrap();
+        move_copy(&link, &moved_link, &AtomicBool::new(false)).unwrap();
+        assert_eq!(fs::read_link(moved_link).unwrap(), Path::new("copied"));
+        assert!(link.symlink_metadata().is_err());
+    }
+
+    #[test]
+    fn failed_retirement_preserves_published_copy_and_all_source_links() {
+        let area = Stage::with_prefix(&std::env::temp_dir(), ".staged-links-").unwrap();
+        let source = area.path().join("source");
+        let destination = area.path().join("destination");
+        fs::create_dir(&source).unwrap();
+        fs::write(source.join("file"), b"content").unwrap();
+        fs::hard_link(source.join("file"), source.join("link")).unwrap();
+
+        let error = move_copy(&source, &destination, &AtomicBool::new(false)).unwrap_err();
+        assert!(error.get_ref().unwrap().is::<Published>());
+        for root in [&source, &destination] {
+            for name in ["file", "link"] {
+                assert_eq!(fs::read(root.join(name)).unwrap(), b"content");
+            }
+        }
+        assert_eq!(fs::read_dir(area.path()).unwrap().count(), 2);
+    }
+}

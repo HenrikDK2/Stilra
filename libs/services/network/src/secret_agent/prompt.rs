@@ -25,6 +25,14 @@ impl Job {
             return None;
         };
 
+        if get
+            .identity_update
+            .as_ref()
+            .is_some_and(|update| update.restoring())
+        {
+            return None;
+        }
+
         if !get.fields.has_missing(&get.values) && get.prompt_identity().is_none() {
             return None;
         }

@@ -117,6 +117,9 @@ impl Viewer {
             return ControlFlow::Break(());
         }
 
+        // The chooser shares this wake; drain it before polling the chooser reply.
+        self.dirty |= self.loader.receive(Some(&mut self.view)).unwrap_or(false);
+
         if let Some(reply) = self
             .chooser
             .as_ref()
@@ -138,8 +141,7 @@ impl Viewer {
             self.dirty = true;
         }
 
-        self.dirty |=
-            self.loader.receive(Some(&mut self.view)).unwrap_or(false) || self.view.animating();
+        self.dirty |= self.view.animating();
         self.view.advance(monotonic_ns());
 
         ControlFlow::Continue(std::mem::take(&mut self.dirty))

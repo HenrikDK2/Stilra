@@ -75,7 +75,17 @@ impl Save {
 
     pub fn edit(&mut self, event: KeyEvent) -> bool {
         let handled = text_field::key(&mut self.name, event);
+        self.changed();
 
+        handled
+    }
+
+    pub fn text_edit(&mut self) -> &mut TextEdit {
+        &mut self.name
+    }
+
+    /// Caret and selection changes preserve the original native filename bytes.
+    pub fn changed(&mut self) {
         if self
             .native_name
             .as_ref()
@@ -83,8 +93,6 @@ impl Save {
         {
             self.native_name = None;
         }
-
-        handled
     }
 
     pub fn filename(&self) -> Option<&Path> {

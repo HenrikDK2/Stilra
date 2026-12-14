@@ -7,13 +7,14 @@ use super::{
 
 use std::{
     collections::{HashMap, HashSet},
-    fs,
     os::unix::fs::MetadataExt,
     path::PathBuf,
 };
 
 /// Theme every chain ends with.
 const FALLBACK_THEME: &str = "hicolor";
+/// Theme metadata is limited to 1 MiB, including sections this reader ignores.
+const MAX_INDEX_BYTES: u64 = 1 << 20;
 /// Splits a comma-separated `index.theme` list value.
 fn list(value: &str) -> impl Iterator<Item = &str> {
     value
@@ -116,9 +117,14 @@ impl Theme {
             .map(Root::open)
             .collect();
 
-        let text = roots
-            .iter()
-            .find_map(|root| fs::read_to_string(root.path().join("index.theme")).ok())?;
+        let text = roots.iter().find_map(|root| {
+            let bytes = stilra_sys::fs::read_regular_limited(
+                &root.path().join("index.theme"),
+                MAX_INDEX_BYTES,
+            )
+            .ok()?;
+            String::from_utf8(bytes).ok()
+        })?;
         let index = index::parse(&text)?;
         let listed = [index.directories, index.scaled_directories]
             .into_iter()
@@ -203,40 +209,4 @@ pub fn chain(requested: &[&str], icon_dirs: &[PathBuf]) -> Vec<Theme> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Entry, Theme, directory};
-
-    #[test]
-    fn index_theme_cannot_point_outside_the_theme() {
-        let base = std::env::temp_dir().join(format!("stilra-icons-theme-{}", std::process::id()));
-        let root = base.join("evil");
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(
-            root.join("index.theme"),
-            "[Icon Theme]\nInherits=../x,/etc,good\nDirectories=/abs,../up,16x16/apps\n\n\
-             [/abs]\nSize=16\n[../up]\nSize=16\n[16x16/apps]\nSize=16\n",
-        )
-        .unwrap();
-
-        let theme = Theme::load("evil", std::slice::from_ref(&base)).unwrap();
-        std::fs::remove_dir_all(&base).unwrap();
-
-        assert_eq!(theme.inherits, ["good"]);
-        let paths: Vec<_> = theme.directories.iter().map(|d| d.path.as_str()).collect();
-        assert_eq!(paths, ["16x16/apps"]);
-    }
-
-    #[test]
-    fn distance_handles_large_theme_metrics() {
-        let entry = Entry {
-            size: Some(u32::MAX),
-            scale: Some(2),
-            ..Entry::default()
-        };
-
-        let directory = directory("large/apps", &entry);
-
-        assert_eq!(directory.distance(u32::MAX, 2), 0);
-        assert_eq!(directory.distance(32, 1), u32::MAX);
-    }
-}
+mod tests;

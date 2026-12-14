@@ -42,6 +42,8 @@ pub(super) struct Navigation {
     /// next sort, visit or reload.
     pub size_settled: bool,
     metadata_start: u64,
+    /// Dirty names stay owned until their reply, including across an interrupted visit.
+    inflight_changes: BTreeSet<OsString>,
     retired: HashSet<WatchId>,
     during_listing: HashSet<WatchId>,
 }
@@ -52,6 +54,8 @@ pub(super) struct Visit {
     pub start: u64,
     /// The listing was requested sorted by size.
     pub sized: bool,
+    /// Refresh work to restore if this visit fails before replacing the shown listing.
+    rescan_before_visit: bool,
 }
 
 impl Navigation {
@@ -69,12 +73,37 @@ impl Navigation {
             size_cache: size_cache::SizeCache::default(),
             size_settled: false,
             metadata_start: 0,
+            inflight_changes: BTreeSet::new(),
             retired: HashSet::new(),
             during_listing: HashSet::new(),
         }
     }
 
+    fn begin(&mut self, generation: u64, mut visit: Visit) {
+        self.interrupt_metadata();
+        visit.rescan_before_visit = self.rescan
+            || self
+                .pending
+                .as_ref()
+                .is_some_and(|visit| visit.rescan_before_visit);
+        self.rescan = false;
+        self.generation = generation;
+        self.folder_sizes.invalidate(None);
+        self.pending = Some(visit);
+    }
+
+    fn failed(&mut self, visit: &Visit) {
+        // Report a failed reload instead of immediately retrying it.
+        if !matches!(visit.direction, Direction::Reload) {
+            self.rescan |= visit.rescan_before_visit;
+        }
+    }
+
     pub fn show(&mut self, pending: Visit) {
+        if pending.path != self.history.path() {
+            self.changed.clear();
+        }
+
         match pending.direction {
             Direction::Visit => self.history.visit(pending.path),
             Direction::Back => self.history.go_back(),
@@ -116,7 +145,6 @@ impl App {
         self.dismiss_name();
         let next = self.navigation.generation.wrapping_add(1).max(2);
         let device = self.mounts.device(&path);
-        self.lanes.cancel(self.navigation.generation);
         let sized = self.settings.sort.column == Column::Size;
 
         let task = if sized {
@@ -131,6 +159,7 @@ impl App {
         };
 
         if self.lanes.load(next, device, Priority::Listing, task) {
+            self.lanes.cancel(self.navigation.generation);
             if !matches!(direction, Direction::Reload) {
                 let current = self.navigation.history.path();
                 self.navigation
@@ -138,18 +167,16 @@ impl App {
                     .remember(current, &self.list.entries);
             }
 
-            self.navigation.generation = next;
-            self.navigation.folder_sizes.invalidate(None);
-            self.navigation.pending = Some(Visit {
-                path,
-                direction,
-                start: monotonic_ns(),
-                sized,
-            });
-            self.navigation.changed.clear();
-            self.navigation.rescan = false;
-            self.navigation.metadata = None;
-            self.navigation.inflight_metadata = false;
+            self.navigation.begin(
+                next,
+                Visit {
+                    path,
+                    direction,
+                    start: monotonic_ns(),
+                    sized,
+                    rescan_before_visit: false,
+                },
+            );
 
             if !self.status.is_empty() {
                 self.status.clear();
@@ -199,6 +226,7 @@ impl App {
                 self.navigation.size_settled = sized;
             }
             Err(error) => {
+                self.navigation.failed(&visit);
                 self.navigation.retired.extend(watch);
                 self.report(format!("Could not open {}: {error}", visit.path.display()));
                 self.pathbar.failed = self.pathbar.edit.is_some();

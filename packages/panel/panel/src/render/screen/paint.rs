@@ -73,6 +73,30 @@ impl Screen {
         (rail_moving, drawer_moving)
     }
 
+    fn launch_glow(&self, launches: Option<&crate::desktop::Launches>) -> stilra_ui::Damage {
+        let mut damage = stilra_ui::Damage::default();
+
+        if let Some(launches) = launches
+            && let Some(rail) = &self.rail
+        {
+            for (index, widget) in rail.widgets.iter().enumerate() {
+                if !widget.invisible()
+                    && let Some(app) = rail.app_at(index)
+                    && launches.contains(&app.key)
+                    && let Some(rect) = crate::paint::dock_tile_rect(
+                        &self.dock_preview,
+                        index - rail.dock_start(),
+                        widget.rect,
+                    )
+                {
+                    damage.add(rect);
+                }
+            }
+        }
+
+        damage
+    }
+
     pub fn paint(
         &mut self,
         mut frame: ViewFrame<'_, State, Option<stilra_ui::Damage>>,
@@ -109,26 +133,7 @@ impl Screen {
             .unwrap_or_default();
         let launching =
             (!desktop.launches.is_empty()).then(|| (&desktop.launches, std::time::Instant::now()));
-        let mut next_glow = stilra_ui::Damage::default();
-
-        if let Some((launches, _)) = launching
-            && let Some(rail) = &self.rail
-        {
-            for (index, widget) in rail.widgets.iter().enumerate() {
-                if !widget.invisible()
-                    && let Some(app) = rail.app_at(index)
-                    && launches.contains(&app.key)
-                    && let Some(rect) = crate::paint::dock_tile_rect(
-                        &self.dock_preview,
-                        index - rail.dock_start(),
-                        widget.rect,
-                    )
-                {
-                    next_glow.add(rect);
-                }
-            }
-        }
-
+        let next_glow = self.launch_glow(launching.map(|(launches, _)| launches));
         let mut glow_damage = self.launch_damage;
 
         for &rect in next_glow.rects() {

@@ -1,14 +1,23 @@
-use super::{Card, Popup, TimedOverlay, run_commands};
+use super::{Card, Popup, Revision, TimedOverlay, run_commands};
 use crate::{
     CommandSocket, ServiceHandle,
     overlay::Result,
     pulse::{self, AudioEvent, LazyClient},
 };
 
-use std::{cell::RefCell, collections::VecDeque, io, ops::ControlFlow, time::Duration};
+use std::{cell::RefCell, io, ops::ControlFlow, time::Duration};
 use stilra_sys::time::monotonic_ns;
 
-const SOURCE_TIMEOUT: Duration = Duration::from_secs(3);
+mod work;
+use work::Work;
+
+const AUDIO_TIMEOUT: Duration = Duration::from_secs(3);
+
+fn audio_deadline() -> u64 {
+    let timeout = AUDIO_TIMEOUT / stilra_os::time::scale();
+    monotonic_ns().saturating_add(timeout.as_nanos() as u64)
+}
+
 /// Command policy for a card. Audio commands wait for the first Pulse snapshot.
 ///
 /// ```ignore
@@ -52,10 +61,7 @@ impl TimedOverlay<'_> {
             popup: Popup::new(self.duration, self.centered_glyph),
             apply,
             audio: None,
-            waiting: Vec::new(),
-            source: VecDeque::new(),
-            source_active: false,
-            source_deadline: None,
+            work: Work::new(),
         });
 
         if let Some(path) = pulse::path() {
@@ -70,8 +76,14 @@ impl TimedOverlay<'_> {
             let mut state = state.borrow_mut();
 
             match policy.borrow_mut()(command) {
-                Request::Audio(command) => state.audio_command(command),
-                Request::SourceMute(card) => state.source_command(card),
+                Request::Audio(command) => {
+                    let revision = state.popup.request();
+                    state.audio_command(revision, command);
+                }
+                Request::SourceMute(card) => {
+                    let revision = state.popup.request();
+                    state.source_command(revision, card);
+                }
                 Request::Show(reading) => state.popup.show(reading),
                 Request::Ignore => {}
             }
@@ -79,20 +91,17 @@ impl TimedOverlay<'_> {
 
         run_commands(session, first, socket, handle, |window| {
             let mut state = state.borrow_mut();
-            let source_deadline = state.source_deadline;
+            let now = monotonic_ns();
+            state.expire_audio(now);
 
-            if source_deadline.is_some_and(|deadline| monotonic_ns() >= deadline) {
+            if state.work.source_expired(now) {
                 return Ok(ControlFlow::Break(()));
             }
 
-            let pending = !state.waiting.is_empty() || source_deadline.is_some();
+            let pending = state.work.pending();
+            let audio_deadline = state.work.deadline();
             let update = state.popup.update(window, pending)?;
-            Ok(
-                update.map_continue(|deadline| match (deadline, source_deadline) {
-                    (Some(popup), Some(source)) => Some(popup.min(source)),
-                    (popup, source) => popup.or(source),
-                }),
-            )
+            Ok(update.map_continue(|deadline| deadline.into_iter().chain(audio_deadline).min()))
         })
     }
 }
@@ -102,22 +111,17 @@ struct AudioIndicator<'a, C, R, F> {
     popup: Popup<R>,
     apply: F,
     audio: Option<ServiceHandle<LazyClient>>,
-    waiting: Vec<C>,
-    source: VecDeque<fn(bool) -> R>,
-    source_active: bool,
-    source_deadline: Option<u64>,
+    work: Work<C, R>,
 }
 
 impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<'_, C, R, F> {
-    fn source_command(&mut self, card: fn(bool) -> R) {
-        let timeout = SOURCE_TIMEOUT / stilra_os::time::scale();
-        self.source_deadline = Some(monotonic_ns().saturating_add(timeout.as_nanos() as u64));
-        self.source.push_back(card);
+    fn source_command(&mut self, revision: Revision, card: fn(bool) -> R) {
+        self.work.queue_source(revision, card, audio_deadline());
         self.advance_source();
     }
 
     fn advance_source(&mut self) {
-        if self.source.is_empty() {
+        if !self.work.has_source() {
             return;
         }
 
@@ -127,17 +131,18 @@ impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<
                 audio.command(|audio| {
                     let client = audio.connect()?;
 
-                    if let Some(result) = client.take_source_mute_result() {
-                        self.source_active = false;
-
-                        if let Some(card) = self.source.pop_front() {
-                            self.popup.show(card(result?));
-                        }
+                    if let Some(result) = client.take_source_mute_result()
+                        && let Some((revision, reading)) = self.work.source_result(result)?
+                    {
+                        self.popup.complete(revision, reading);
                     }
 
-                    if !self.source_active && !self.source.is_empty() && client.snapshot.available {
+                    if !self.work.source_active
+                        && self.work.has_source()
+                        && client.snapshot.available
+                    {
                         client.toggle_default_source_mute()?;
-                        self.source_active = true;
+                        self.work.source_active = true;
                     }
 
                     Ok(())
@@ -147,16 +152,18 @@ impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<
 
         if let Err(error) = result {
             stilra_log::warn!("app", "{}: microphone: {error}", self.name);
-            self.source.clear();
-            self.source_active = false;
-        }
-
-        if self.source.is_empty() {
-            self.source_deadline = None;
+            self.work.clear_source();
         }
     }
 
-    fn audio_command(&mut self, command: C) {
+    fn expire_audio(&mut self, now: u64) {
+        if self.work.expire_audio(now) {
+            stilra_log::warn!("app", "{}: audio snapshot timed out", self.name);
+        }
+    }
+
+    fn audio_command(&mut self, revision: Revision, command: C) {
+        self.expire_audio(monotonic_ns());
         let Some(audio) = &self.audio else {
             stilra_log::warn!("app", "{}: no Pulse server", self.name);
             return;
@@ -171,13 +178,13 @@ impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<
             if client.snapshot.available {
                 (self.apply)(client, &command).map(Some)
             } else {
-                self.waiting.push(command);
+                self.work.queue_audio(revision, command, audio_deadline());
                 Ok(None)
             }
         });
 
         match reading {
-            Ok(Some(reading)) => self.popup.show(reading),
+            Ok(Some(reading)) => self.popup.complete(revision, reading),
             Ok(None) => {}
             Err(error) => stilra_log::warn!("app", "{}: audio: {error}", self.name),
         }
@@ -186,6 +193,7 @@ impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<
     fn audio_ready(&mut self, event: AudioEvent) {
         match event {
             AudioEvent::Changed => {
+                self.expire_audio(monotonic_ns());
                 self.advance_source();
                 let ready = self.audio.as_ref().is_some_and(|handle| {
                     handle.state(|audio| {
@@ -196,17 +204,14 @@ impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<
                 });
 
                 if ready {
-                    for command in std::mem::take(&mut self.waiting) {
-                        self.audio_command(command);
+                    for (revision, command) in self.work.take_audio() {
+                        self.audio_command(revision, command);
                     }
                 }
             }
             AudioEvent::Disconnected(error) => {
                 stilra_log::warn!("app", "{}: audio: {error}", self.name);
-                self.waiting.clear();
-                self.source.clear();
-                self.source_active = false;
-                self.source_deadline = None;
+                self.work.disconnected();
             }
         }
     }

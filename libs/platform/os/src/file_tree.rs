@@ -1,9 +1,12 @@
 //! Filesystem tree operations for worker threads.
 
 use std::{
-    fs::{self, DirBuilder, File, FileTimes, OpenOptions},
+    fs::{self, DirBuilder, File, FileTimes, Metadata, OpenOptions},
     io::{self, Read},
-    os::unix::fs::{DirBuilderExt, PermissionsExt, symlink},
+    os::{
+        fd::AsRawFd,
+        unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt, symlink},
+    },
     path::{Path, PathBuf},
 };
 
@@ -156,6 +159,16 @@ impl Default for CopyOptions {
 }
 
 impl CopyOptions {
+    /// Maximum bytes copied before the caller can check cancellation.
+    pub fn chunk_bytes(&self) -> u64 {
+        self.chunk_bytes
+    }
+
+    /// Whether a completed destination must be synchronized before publication.
+    pub fn sync(&self) -> bool {
+        self.sync
+    }
+
     pub fn removable(self) -> Self {
         Self {
             chunk_bytes: 1024 * 1024,
@@ -165,7 +178,8 @@ impl CopyOptions {
 }
 
 /// Copy a tree into a fresh path inside a private staging directory.
-/// Links are copied as links. The caller owns cleanup after an error.
+/// Links are copied as links; special permission bits are not copied.
+/// The caller owns cleanup after an error.
 ///
 /// ```no_run
 /// use std::path::Path;
@@ -190,9 +204,11 @@ pub fn copy(
     }
 
     let output = if kind.is_dir() {
-        fs::create_dir(destination)?;
+        let input = stilra_sys::fs::open_directory(source)?;
+        check_identity(&metadata, &input)?;
+        DirBuilder::new().mode(0o700).create(destination)?;
 
-        for entry in fs::read_dir(source)? {
+        for entry in fs::read_dir(format!("/proc/self/fd/{}", input.as_raw_fd()))? {
             let entry = entry?;
             copy(
                 &entry.path(),
@@ -202,12 +218,14 @@ pub fn copy(
             )?;
         }
 
-        File::open(destination)?
+        stilra_sys::fs::open_directory(destination)?
     } else if kind.is_file() {
-        let mut input = File::open(source)?;
+        let mut input = stilra_sys::fs::open_regular(source)?;
+        check_identity(&metadata, &input)?;
         let mut output = OpenOptions::new()
             .create_new(true)
             .write(true)
+            .mode(0o600)
             .open(destination)?;
         loop {
             let copied = io::copy(&mut (&mut input).take(options.chunk_bytes), &mut output)?;
@@ -227,12 +245,20 @@ pub fn copy(
         .set_accessed(metadata.accessed()?)
         .set_modified(metadata.modified()?);
     output.set_times(times)?;
-    output.set_permissions(metadata.permissions())?;
+    output.set_permissions(fs::Permissions::from_mode(metadata.mode() & 0o777))?;
 
     if options.sync {
         output.sync_all()?;
     }
 
+    Ok(())
+}
+
+fn check_identity(expected: &Metadata, file: &File) -> io::Result<()> {
+    let opened = file.metadata()?;
+    if (expected.dev(), expected.ino()) != (opened.dev(), opened.ino()) {
+        return Err(io::Error::other("Source changed during copy"));
+    }
     Ok(())
 }
 
@@ -246,21 +272,5 @@ pub fn remove(path: &Path) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cancelled_move_restores_the_original_entry() {
-        let stage = Stage::with_prefix(Path::new("/tmp"), ".move-test-").unwrap();
-        let source = stage.path().join("notes");
-        fs::write(&source, b"fixture").unwrap();
-        let result = Stage::retire_after_copy(&source, |held| {
-            assert!(!entry_exists(&source)?);
-            assert_eq!(fs::read(held)?, b"fixture");
-            Err(io::ErrorKind::Interrupted.into())
-        });
-        assert_eq!(result.err().unwrap().kind(), io::ErrorKind::Interrupted);
-        assert_eq!(fs::read(source).unwrap(), b"fixture");
-        assert_eq!(fs::read_dir(stage.path()).unwrap().count(), 1);
-    }
-}
+#[path = "file_tree/tests.rs"]
+mod tests;

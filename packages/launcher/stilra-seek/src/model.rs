@@ -21,7 +21,7 @@ use crate::{
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Intent {
     Editing,
-    WaitingToOpen,
+    WaitingToOpen { containing_folder: bool },
     Closing,
 }
 
@@ -149,8 +149,8 @@ impl<'a> Seek<'a> {
             self.modifiers = held;
             self.dirty |= self.art.update(self.artwork, &self.results, self.selected);
 
-            if self.intent == Intent::WaitingToOpen {
-                self.accept(false);
+            if let Intent::WaitingToOpen { containing_folder } = self.intent {
+                self.accept(containing_folder);
             }
         }
 
@@ -276,7 +276,7 @@ impl<'a> Seek<'a> {
         self.intent = if self.action.is_some() {
             Intent::Closing
         } else if self.searching {
-            Intent::WaitingToOpen
+            Intent::WaitingToOpen { containing_folder }
         } else {
             Intent::Editing
         };

@@ -37,4 +37,10 @@ impl Progress {
         self.cancel.store(true, Ordering::Relaxed);
         self.child.cancel();
     }
+
+    /// Stop external helpers when the UI's orderly close interval expires.
+    pub fn force_cancel(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+        self.child.force_cancel();
+    }
 }

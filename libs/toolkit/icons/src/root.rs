@@ -29,19 +29,38 @@ impl Root {
         &self.path
     }
 
-    /// Whether `directory` exists below this root; each answer costs at most one `stat`,
-    /// and a missing parent such as `48x48` rules out every `48x48/<context>` at once.
+    /// Cache each directory prefix; a missing parent such as `48x48` rules out
+    /// every `48x48/<context>` without probing the children.
     pub fn has_directory(&mut self, directory: &str) -> bool {
         if let Some(&known) = self.present.get(directory) {
             return known;
         }
 
-        let parent_exists = directory
-            .rsplit_once('/')
-            .is_none_or(|(parent, _)| self.has_directory(parent));
-        let exists = parent_exists && self.path.join(directory).is_dir();
-        self.present.insert(directory.to_owned(), exists);
+        let ends = directory
+            .match_indices('/')
+            .map(|(end, _)| end)
+            .chain(std::iter::once(directory.len()));
 
-        exists
+        for end in ends {
+            let prefix = &directory[..end];
+            let exists = match self.present.get(prefix) {
+                Some(&known) => known,
+                None => {
+                    let exists = self.path.join(prefix).is_dir();
+                    self.present.insert(prefix.to_owned(), exists);
+                    exists
+                }
+            };
+
+            if !exists {
+                self.present.insert(directory.to_owned(), false);
+                return false;
+            }
+        }
+
+        true
     }
 }
+
+#[cfg(test)]
+mod tests;

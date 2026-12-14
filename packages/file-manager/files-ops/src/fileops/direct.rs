@@ -17,7 +17,9 @@ use super::{
 
 mod cleanup;
 mod copy;
+mod staged;
 use copy::{copy_tree, validate_target};
+pub(super) use staged::move_copy;
 
 #[cfg(test)]
 mod tests;

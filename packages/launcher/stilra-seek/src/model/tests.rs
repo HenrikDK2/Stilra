@@ -129,10 +129,17 @@ fn shortcut_ignores_stale_results_and_keeps_calculator_copy() {
     seek.results.stale = true;
     key(&mut seek, RETURN, KeyMods::CTRL);
     assert!(seek.action.is_none());
-    assert!(seek.intent == Intent::WaitingToOpen);
+    assert!(
+        seek.intent
+            == Intent::WaitingToOpen {
+                containing_folder: true
+            }
+    );
     seek.results.stale = false;
-    let _ = seek.update(KeyMods::CTRL);
-    assert!(matches!(seek.action, Some(Action::App(_))));
+    let _ = seek.update(KeyMods::NONE);
+    assert!(
+        matches!(seek.action, Some(Action::File(path)) if path == Path::new("/app data/applications"))
+    );
     let mut seek = Seek::new(&search, &worker);
     seek.query.replace("6 * 7");
     key(&mut seek, RETURN, KeyMods::CTRL);

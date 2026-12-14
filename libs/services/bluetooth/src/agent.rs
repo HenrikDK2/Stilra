@@ -30,6 +30,44 @@ pub(crate) struct Agent {
     pub(super) discovery: Option<String>,
 }
 
+impl Agent {
+    pub(super) fn sync_discovery(&mut self, objects: &stilra_dbus::object_manager::Objects) {
+        let Some(path) = self.discovery.as_deref() else {
+            return;
+        };
+        // An invalidated property or failed refresh is not evidence that our session ended.
+        let retained = objects
+            .get(path, super::ADAPTER)
+            .is_some_and(|props| props.flag("Powered") != Some(false));
+
+        if !retained {
+            self.discovery = None;
+        }
+    }
+
+    pub(super) fn discovery_target<'a>(
+        &'a self,
+        objects: &'a stilra_dbus::object_manager::Objects,
+        start: bool,
+    ) -> io::Result<Option<&'a str>> {
+        if !start {
+            return Ok(self
+                .discovery
+                .as_deref()
+                .filter(|path| objects.get(path, super::ADAPTER).is_some()));
+        }
+
+        let (adapter, _) = objects
+            .all(super::ADAPTER)
+            .next()
+            .filter(|(_, props)| props.flag("Powered") == Some(true))
+            .ok_or_else(unavailable)?;
+
+        // Keep the existing session addressable if another adapter sorts first later.
+        Ok(self.discovery.is_none().then_some(adapter))
+    }
+}
+
 impl Bluetooth {
     pub(super) fn pair_device(&mut self, bus: &mut Connection, path: &str) -> io::Result<()> {
         if self.bluetooth_agent.pairing.is_some() {
@@ -228,3 +266,6 @@ impl Bluetooth {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod discovery_tests;

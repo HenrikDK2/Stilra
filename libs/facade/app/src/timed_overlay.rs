@@ -16,6 +16,9 @@ use stilra_ui::{
     widgets::{FeedbackCard, Indicator as IndicatorCard},
 };
 
+mod content;
+use content::{Content, Revision};
+
 /// Content of an indicator card.
 ///
 /// ```
@@ -137,8 +140,7 @@ fn run_commands<'s, C: std::str::FromStr>(
 }
 
 struct Popup<R> {
-    duration: Duration,
-    visible: Option<(R, u64)>,
+    content: Content<R>,
     look: Look,
     text: Text,
     dirty: bool,
@@ -151,8 +153,7 @@ impl<R: Card> Popup<R> {
         let fade = Duration::from_millis(220) / stilra_os::time::scale();
 
         Self {
-            duration,
-            visible: None,
+            content: Content::new(duration),
             text: Text::new(&look.font, &look.mono),
             look,
             dirty: false,
@@ -165,38 +166,38 @@ impl<R: Card> Popup<R> {
     }
 
     fn show(&mut self, reading: R) {
-        crate::profiling::milestone("service:overlay-show", [0; 3]);
-        let duration = u64::try_from(self.duration.as_nanos()).unwrap_or(u64::MAX);
-        self.visible = Some((reading, monotonic_ns().saturating_add(duration)));
-        self.dirty = true;
+        let revision = self.request();
+        self.complete(revision, reading);
+    }
+
+    fn request(&mut self) -> Revision {
+        self.content.request()
+    }
+
+    fn complete(&mut self, revision: Revision, reading: R) {
+        if self.content.complete(revision, reading, monotonic_ns()) {
+            crate::profiling::milestone("service:overlay-show", [0; 3]);
+            self.dirty = true;
+        }
     }
 
     fn update(&mut self, app: &mut Overlay, pending: bool) -> Result<ControlFlow<(), Option<u64>>> {
-        let Some((reading, deadline)) = &self.visible else {
-            if pending && self.fade_ns != 0 {
-                app.draw(|_, _| {})?;
-            }
-
-            return Ok(if !pending {
-                ControlFlow::Break(())
-            } else {
-                ControlFlow::Continue(None)
-            });
+        let now = monotonic_ns();
+        let ControlFlow::Continue(expired) = self.content.advance(now, pending) else {
+            return Ok(ControlFlow::Break(()));
         };
 
-        let remaining = deadline.saturating_sub(monotonic_ns());
-
-        if remaining == 0 {
-            if pending && self.fade_ns != 0 {
-                self.visible = None;
+        let Some((reading, deadline)) = &self.content.visible else {
+            if expired {
                 app.invalidate();
-                app.draw(|_, _| {})?;
-                return Ok(ControlFlow::Continue(None));
             }
 
-            return Ok(ControlFlow::Break(()));
-        }
+            // Retry the transparent frame when a released buffer becomes available.
+            app.draw(|_, _| {})?;
+            return Ok(ControlFlow::Continue(None));
+        };
 
+        let remaining = deadline.saturating_sub(now);
         let fading = remaining <= self.fade_ns;
 
         if std::mem::take(&mut self.dirty) || fading {

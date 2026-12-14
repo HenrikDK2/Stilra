@@ -44,6 +44,7 @@ unsafe extern "C" {
 #[derive(Default)]
 pub struct ProcessOutput {
     cancelled: AtomicBool,
+    forced: AtomicBool,
     group: Mutex<Option<i32>>,
     runner: Mutex<()>,
 }
@@ -53,8 +54,25 @@ impl ProcessOutput {
         self.cancelled.store(true, Ordering::Relaxed);
 
         if let Some(group) = *self.group.lock().unwrap() {
-            terminate(group);
+            self.signal(group);
         }
+    }
+
+    /// End the owned process group before the caller's shutdown deadline.
+    /// Sticky forced cancellation also covers a child still being spawned.
+    pub fn force_cancel(&self) {
+        self.forced.store(true, Ordering::Relaxed);
+        self.cancel();
+    }
+
+    fn signal(&self, group: i32) {
+        let signal = if self.forced.load(Ordering::Relaxed) {
+            SIGKILL
+        } else {
+            SIGTERM
+        };
+        // SAFETY: the group mutex prevents reaping until this owned leader is signaled.
+        unsafe { kill(-group, signal) };
     }
 
     pub fn run(&self, command: Command, mut line: impl FnMut(&[u8])) -> io::Result<ExitStatus> {
@@ -120,18 +138,17 @@ impl ProcessOutput {
             return Err(io::Error::from(io::ErrorKind::Interrupted));
         }
 
-        let mut child = command.spawn()?;
+        // Keep unprivileged helpers bound even if shutdown wins before group publication.
+        let mut child = crate::inherit::spawn_bound(command)?;
         let pid = child.id();
         {
             let mut group = self.group.lock().unwrap();
             *group = Some(pid as i32);
 
             if self.cancelled.load(Ordering::Relaxed) {
-                terminate(pid as i32);
+                self.signal(pid as i32);
             }
         }
-
-        drop(command);
 
         // A child that ignores SIGTERM keeps the pipe open; escalate once cancelled.
         let mut cancelled_since = None;
@@ -273,22 +290,25 @@ fn watch(
 fn read_lines(
     reader: UnixStream,
     line: &mut impl FnMut(&[u8]) -> io::Result<()>,
-    mut idle: impl FnMut(),
+    mut tick: impl FnMut(),
 ) -> io::Result<()> {
     reader.set_read_timeout(Some(STOP_TICK))?;
     let mut reader = BufReader::with_capacity(BUFFER, reader);
     let mut bytes = Vec::new();
 
     loop {
+        // Cancellation must advance even while a child continuously emits output.
+        tick();
         let available = match reader.fill_buf() {
             Ok(available) => available,
             Err(error)
                 if matches!(
                     error.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
                 ) =>
             {
-                idle();
                 continue;
             }
 

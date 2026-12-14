@@ -4,7 +4,7 @@ use stilra_os::file_tree::Stage;
 
 #[test]
 fn copy_direct_respects_replace_and_skips_staging() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-copy-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-copy-").unwrap();
     let src = stage.path().join("src.txt");
     let dst = stage.path().join("dst.txt");
     fs::write(&src, b"hello phone").unwrap();
@@ -28,7 +28,7 @@ fn copy_direct_respects_replace_and_skips_staging() {
 
 #[test]
 fn move_direct_handles_conflicts_and_cleanup() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-move-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-move-").unwrap();
     let src = stage.path().join("src.txt");
     let dst = stage.path().join("dst.txt");
     fs::write(&src, b"from-phone").unwrap();
@@ -45,7 +45,7 @@ fn move_direct_handles_conflicts_and_cleanup() {
 
 #[test]
 fn cancelled_copy_cleans_partial_destination() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-cancel-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-cancel-").unwrap();
     let src = stage.path().join("src.bin");
     let dst = stage.path().join("dst.bin");
     fs::write(&src, vec![7u8; 4096]).unwrap();
@@ -69,7 +69,7 @@ fn ignore_unsupported_handles_fuse_errnos() {
 
 #[test]
 fn cancelled_directory_copy_removes_created_tree_and_keeps_source() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-tree-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-tree-").unwrap();
     let src = stage.path().join("source");
     let dst = stage.path().join("destination");
     fs::create_dir(&src).unwrap();
@@ -90,7 +90,7 @@ fn cancelled_directory_copy_removes_created_tree_and_keeps_source() {
 
 #[test]
 fn rollback_preserves_unexpected_destination_entry() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-foreign-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-foreign-").unwrap();
     let src = stage.path().join("source");
     let dst = stage.path().join("destination");
     fs::create_dir(&src).unwrap();
@@ -113,7 +113,7 @@ fn rollback_preserves_unexpected_destination_entry() {
 
 #[test]
 fn replace_never_removes_the_source_containing_directory() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-ancestor-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-ancestor-").unwrap();
     let dst = stage.path().join("parent");
     fs::create_dir(&dst).unwrap();
     let src = dst.join("payload");
@@ -128,7 +128,7 @@ fn replace_never_removes_the_source_containing_directory() {
 
 #[test]
 fn replace_rejects_another_name_for_the_source_inode() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-same-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-same-").unwrap();
     let src = stage.path().join("source");
     let dst = stage.path().join("alias");
     fs::write(&src, b"original").unwrap();
@@ -143,7 +143,7 @@ fn replace_rejects_another_name_for_the_source_inode() {
 
 #[test]
 fn unsupported_exclusive_move_preserves_late_collision() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-collision-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-collision-").unwrap();
     let src = stage.path().join("source");
     let dst = stage.path().join("destination");
     fs::write(&src, b"original").unwrap();
@@ -169,7 +169,7 @@ fn unsupported_exclusive_move_preserves_late_collision() {
 
 #[test]
 fn unsupported_exclusive_move_copies_before_removing_source() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-fallback-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-fallback-").unwrap();
     let src = stage.path().join("source");
     let dst = stage.path().join("destination");
     fs::write(&src, b"original").unwrap();
@@ -201,7 +201,7 @@ fn unsupported_exclusive_move_copies_before_removing_source() {
 
 #[test]
 fn replacing_move_with_missing_source_preserves_destination() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-missing-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-missing-").unwrap();
     let src = stage.path().join("missing");
     let dst = stage.path().join("destination");
     fs::write(&dst, b"existing").unwrap();
@@ -214,7 +214,7 @@ fn replacing_move_with_missing_source_preserves_destination() {
 
 #[test]
 fn fallback_move_reports_published_copy_and_keeps_replaced_source() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-race-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-race-").unwrap();
     let src = stage.path().join("source");
     let dst = stage.path().join("destination");
     fs::write(&src, b"original").unwrap();
@@ -242,7 +242,7 @@ fn fallback_move_reports_published_copy_and_keeps_replaced_source() {
 #[test]
 fn fallback_move_keeps_new_children_changed_files_and_unpublished_sources() {
     for race in ["new", "edited", "replaced"] {
-        let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-tree-").unwrap();
+        let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-tree-").unwrap();
         let src = stage.path().join("source");
         let dst = stage.path().join("destination");
         fs::create_dir(&src).unwrap();
@@ -290,7 +290,7 @@ fn fallback_move_keeps_new_children_changed_files_and_unpublished_sources() {
 
 #[test]
 fn fallback_move_leaves_all_hard_links_intact() {
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-links-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-links-").unwrap();
     let src = stage.path().join("source");
     let dst = stage.path().join("destination");
     fs::create_dir(&src).unwrap();
@@ -314,7 +314,7 @@ fn fallback_move_leaves_all_hard_links_intact() {
 #[test]
 fn copy_starts_private_and_drops_privileged_mode_bits() {
     use std::os::unix::fs::PermissionsExt;
-    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-mode-").unwrap();
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".direct-mode-").unwrap();
     let src = stage.path().join("source");
     let dst = stage.path().join("destination");
     fs::create_dir(&src).unwrap();

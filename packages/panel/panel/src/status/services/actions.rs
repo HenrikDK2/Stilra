@@ -192,13 +192,11 @@ impl Services {
                 self.set_microphone((i32::from(level) + delta).clamp(0, 100) as u8)
             }
             Control::Brightness => {
-                let Brightness::Percent(level) = self.system.brightness(false) else {
+                if !matches!(self.system.brightness(false), Brightness::Percent(_)) {
                     return Ok(());
-                };
+                }
 
-                let percent = (i32::from(level) + delta).clamp(0, 100);
-
-                self.system.set_brightness(percent as u8)
+                self.system.step_brightness(delta as i16)
             }
             _ => Ok(()),
         }

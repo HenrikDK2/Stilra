@@ -63,7 +63,7 @@ impl ThemeCache {
     /// Opens `<root>/icon-theme.cache` unless it is missing, malformed or older than the
     /// theme directory (the cache is stale after a theme update that did not rebuild it).
     pub fn open(root: &Path) -> Option<Self> {
-        let file = File::open(root.join(CACHE_FILE)).ok()?;
+        let file = stilra_sys::fs::open_regular_follow_links(&root.join(CACHE_FILE)).ok()?;
         let cache_time = file.metadata().ok()?.modified().ok()?;
         let root_time = root.metadata().ok()?.modified().ok()?;
 
@@ -216,14 +216,4 @@ fn icon_name_hash(name: &str) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::list_entry_offset;
-
-    #[test]
-    fn cache_entry_offsets_reject_overflow() {
-        assert_eq!(list_entry_offset(12, 3), Some(28));
-        assert_eq!(list_entry_offset(u32::MAX - 3, 0), None);
-        assert_eq!(list_entry_offset(12, u32::MAX / 4), None);
-        assert_eq!(list_entry_offset(12, u32::MAX / 4 + 1), None);
-    }
-}
+mod tests;

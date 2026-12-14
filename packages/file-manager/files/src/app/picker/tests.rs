@@ -1,5 +1,7 @@
 use super::{Focus, Mode, Picker, PickerRequest, PointerTarget, Rect, save::Save};
 
+mod text;
+
 #[test]
 fn save_name_returns_in_both_tab_directions_and_skips_disabled_submit() {
     let mut request = PickerRequest::files(".", vec![]);
@@ -53,4 +55,36 @@ fn header_edit_and_modal_suspend_footer_focus_without_losing_it() {
         picker.pointer_target(footer, x, y, || true),
         PointerTarget::Captured(None)
     ));
+}
+
+#[test]
+fn cancelled_picker_rejects_a_late_result() {
+    for mode in [Mode::Single, Mode::SaveFile] {
+        let mut request = PickerRequest::files(".", vec![]);
+        request.mode = mode;
+        let mut picker = Picker::new(request);
+        let mut closed = true;
+
+        picker.finish(&mut closed, vec!["late-file".into()]);
+
+        assert!(closed);
+        assert!(picker.result.is_empty());
+    }
+}
+
+#[test]
+fn picker_completion_keeps_the_first_accepted_result() {
+    for mode in [Mode::Single, Mode::SaveFile] {
+        let mut request = PickerRequest::files(".", vec![]);
+        request.mode = mode;
+        let mut picker = Picker::new(request);
+        let mut closed = false;
+
+        picker.finish(&mut closed, Vec::new());
+        assert!(!closed);
+        picker.finish(&mut closed, vec!["chosen-file".into()]);
+        assert!(closed);
+        picker.finish(&mut closed, vec!["late-file".into()]);
+        assert_eq!(picker.result, [std::path::PathBuf::from("chosen-file")]);
+    }
 }

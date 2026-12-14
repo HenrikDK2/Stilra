@@ -170,35 +170,7 @@ impl Service {
                     path: path.clone(),
                 };
 
-                let open = self
-                    .sessions
-                    .keys()
-                    .filter(|k| k.sender == key.sender)
-                    .count();
-
-                if open >= MAX_SESSIONS && !self.sessions.contains_key(&key) {
-                    bus.send(call.error(FAILED, "Too many open prompts"))?;
-                    return Ok(Vec::new());
-                }
-
-                match Exchange::new() {
-                    Ok(exchange) => {
-                        let first = exchange.begin();
-                        self.sessions.insert(
-                            key.clone(),
-                            Session {
-                                exchange,
-                                props: Props::default(),
-                                waiting: false,
-                            },
-                        );
-                        bus.send(call.reply(vec![]))?;
-                        ready(bus, &key, "", &first)?;
-                    }
-                    Err(error) => {
-                        bus.send(call.error(FAILED, &error.to_string()))?;
-                    }
-                }
+                self.begin(bus, &call, key)?;
             }
             ("PerformPrompt", [Value::Path(path), ..]) => {
                 let key = Key {
@@ -224,6 +196,43 @@ impl Service {
         }
 
         Ok(Vec::new())
+    }
+
+    fn begin(&mut self, bus: &mut Connection, call: &Message, key: Key) -> io::Result<()> {
+        if self.sessions.contains_key(&key) {
+            return bus
+                .send(call.error(FAILED, "Already begun prompting for this prompt callback"))
+                .map(drop);
+        }
+
+        let open = self
+            .sessions
+            .keys()
+            .filter(|k| k.sender == key.sender)
+            .count();
+
+        if open >= MAX_SESSIONS {
+            return bus
+                .send(call.error(FAILED, "Too many open prompts"))
+                .map(drop);
+        }
+
+        match Exchange::new() {
+            Ok(exchange) => {
+                let first = exchange.begin();
+                self.sessions.insert(
+                    key.clone(),
+                    Session {
+                        exchange,
+                        props: Props::default(),
+                        waiting: false,
+                    },
+                );
+                bus.send(call.reply(vec![]))?;
+                ready(bus, &key, "", &first)
+            }
+            Err(error) => bus.send(call.error(FAILED, &error.to_string())).map(drop),
+        }
     }
 
     /// Subscribed before the caller lookup: a peer gone before the rule applies fails the lookup.

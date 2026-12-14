@@ -1,6 +1,13 @@
 use super::{App, Focus, Kind, Mode, Path, PathBuf, Picker, PointerTarget, Rect, Target};
 
 impl Picker {
+    pub(super) fn finish(&mut self, closed: &mut bool, paths: Vec<PathBuf>) {
+        if !*closed && !paths.is_empty() {
+            self.result = paths;
+            *closed = true;
+        }
+    }
+
     pub(in crate::app) fn pointer_target(
         &self,
         footer: Rect,
@@ -72,6 +79,10 @@ impl App {
     }
 
     pub(in crate::app) fn confirm_picker(&mut self, activated: Option<PathBuf>) {
+        if self.window.closed {
+            return;
+        }
+
         if self
             .picker
             .as_ref()
@@ -112,15 +123,17 @@ impl App {
             paths.truncate(1);
         }
 
-        if !paths.is_empty() {
-            self.picker.as_mut().expect("active picker").result = paths;
-            self.window.closed = true;
-        }
+        self.picker
+            .as_mut()
+            .expect("active picker")
+            .finish(&mut self.window.closed, paths);
     }
 
     fn finish_save(&mut self, path: PathBuf) {
-        self.picker.as_mut().expect("active picker").result = vec![path];
-        self.window.closed = true;
+        self.picker
+            .as_mut()
+            .expect("active picker")
+            .finish(&mut self.window.closed, vec![path]);
     }
 
     pub(in crate::app) fn picker_click(&mut self, x: i32, y: i32) -> bool {
@@ -149,6 +162,12 @@ impl App {
                 if self.filter.close(&mut self.list.entries) {
                     self.path_text_changed(false);
                 }
+                self.text_pointer(stilra_app::wl::PointerEvent::Button {
+                    pressed: true,
+                    button: stilra_app::wl::BUTTON_LEFT,
+                    x: f64::from(x),
+                    y: f64::from(y),
+                });
                 return true;
             }
         }
@@ -188,6 +207,10 @@ impl App {
     pub(in crate::app) fn picker_key(&mut self, event: stilra_app::wl::KeyEvent) -> bool {
         use super::super::bindings::{DOWN, ESC, TAB, UP};
         let enabled = self.picker_enabled();
+        let name_active = matches!(
+            self.focused_text_edit(),
+            Some((super::super::pathbar::EditTarget::Save, _))
+        );
         let Some(picker) = &mut self.picker else {
             return false;
         };
@@ -202,10 +225,7 @@ impl App {
                 return true;
             }
 
-            if picker.focus == Focus::Name
-                && self.pathbar.edit.is_none()
-                && self.filter.query.is_none()
-            {
+            if name_active {
                 match event.sym {
                     0xff0d | 0xff8d => {
                         if enabled {

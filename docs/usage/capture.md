@@ -4,7 +4,8 @@
 
 **Mod+Space** searches apps, files and folders. Enter opens a result;
 Ctrl+Enter opens its containing folder. Seek also evaluates simple arithmetic
-and copies the result.
+and copies the result. Enter and Ctrl+Enter keep their requested action while
+waiting for search results, even after the modifier is released.
 
 ## Screenshots
 

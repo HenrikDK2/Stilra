@@ -1,10 +1,68 @@
 use std::ffi::OsString;
 
-use files_core::Column;
+use files_core::{Column, Entries};
 use files_ops::{lanes::Priority, listing::Metadata, loader::Task};
 use stilra_sys::time::monotonic_ns;
 
-use super::{App, BATCH, Direction};
+use super::{App, BATCH, Direction, Navigation};
+
+impl Navigation {
+    fn submit_metadata(
+        &mut self,
+        entries: &Entries,
+        submit: impl FnOnce(Vec<OsString>, bool) -> bool,
+    ) -> Option<bool> {
+        let dirty = !self.changed.is_empty();
+        let (names, next) = if dirty {
+            (self.changed.iter().cloned().collect(), self.metadata)
+        } else {
+            let start = self.metadata?;
+            let mut scanned = entries.indexed_from(start);
+            let names: Vec<_> = scanned
+                .by_ref()
+                .take(BATCH)
+                .filter_map(|(_, id)| entries.name(id).map(OsString::from))
+                .collect();
+            (names, scanned.next().map(|(index, _)| index))
+        };
+
+        if names.is_empty() {
+            self.metadata = next;
+            return None;
+        }
+        if !submit(names, dirty) {
+            return None;
+        }
+
+        if dirty {
+            self.inflight_changes = std::mem::take(&mut self.changed);
+        } else {
+            self.metadata = next;
+        }
+        self.inflight_metadata = true;
+        Some(dirty)
+    }
+
+    fn finish_metadata(&mut self) {
+        self.inflight_metadata = false;
+        self.inflight_changes.clear();
+    }
+
+    pub(super) fn interrupt_metadata(&mut self) {
+        if self.inflight_metadata && self.inflight_changes.is_empty() {
+            // The cursor already passed the batch whose reply is now stale.
+            self.metadata = Some(0);
+        }
+        for name in std::mem::take(&mut self.inflight_changes) {
+            if self.changed.len() < BATCH {
+                self.changed.insert(name);
+            } else if !self.changed.contains(&name) {
+                self.rescan = true;
+            }
+        }
+        self.inflight_metadata = false;
+    }
+}
 
 impl App {
     pub fn queue_metadata(&mut self) {
@@ -16,50 +74,35 @@ impl App {
             self.relative_navigation(Direction::Reload);
             return;
         }
-
-        let entries = &self.list.entries;
-        let dirty = !self.navigation.changed.is_empty();
-
-        let names = if dirty {
-            std::mem::take(&mut self.navigation.changed)
-                .into_iter()
-                .collect::<Vec<_>>()
-        } else if let Some(start) = self.navigation.metadata {
-            let mut scanned = entries.indexed_from(start);
-            let mut names = Vec::with_capacity(BATCH.min(entries.len()));
-
-            for (_, id) in scanned.by_ref().take(BATCH) {
-                if let Some(name) = entries.name(id) {
-                    names.push(name.to_owned());
-                }
-            }
-
-            self.navigation.metadata = scanned.next().map(|(index, _)| index);
-
-            if names.is_empty() {
-                self.metadata_complete();
-            }
-
-            names
-        } else {
-            return;
-        };
-
-        if names.is_empty() {
+        if self.navigation.changed.is_empty() && self.navigation.metadata.is_none() {
             return;
         }
 
-        self.navigation.inflight_metadata = self.lanes.load(
-            self.navigation.generation,
-            self.mounts.device(self.current()),
-            if dirty {
-                Priority::Visible
-            } else {
-                Priority::Metadata
-            },
-            Task::Metadata(self.current().to_owned(), names),
-        );
-        self.metadata_for_change = dirty;
+        let path = self.current().to_owned();
+        let device = self.mounts.device(&path);
+        let generation = self.navigation.generation;
+        let scanning = self.navigation.metadata.is_some();
+        let lanes = &mut self.lanes;
+        let submitted = self
+            .navigation
+            .submit_metadata(&self.list.entries, |names, dirty| {
+                lanes.load(
+                    generation,
+                    device,
+                    if dirty {
+                        Priority::Visible
+                    } else {
+                        Priority::Metadata
+                    },
+                    Task::Metadata(path, names),
+                )
+            });
+
+        if let Some(dirty) = submitted {
+            self.metadata_for_change = dirty;
+        } else if scanning && self.navigation.metadata.is_none() {
+            self.metadata_complete();
+        }
     }
 
     pub fn update_metadata(&mut self, rows: Vec<(OsString, Option<Metadata>)>) {
@@ -67,7 +110,7 @@ impl App {
             viewport.invalidate();
         }
 
-        self.navigation.inflight_metadata = false;
+        self.navigation.finish_metadata();
         let change = self.metadata_for_change;
         let fade_from = self.animation_time();
         // Removing a file can shift visible rows before the next filter pass.
@@ -164,3 +207,6 @@ impl App {
         ));
     }
 }
+
+#[cfg(test)]
+mod tests;

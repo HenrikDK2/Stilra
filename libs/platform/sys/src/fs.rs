@@ -48,9 +48,20 @@ pub fn discard_file_cache(file: &File) -> io::Result<()> {
 
 /// Open a regular file for reading. A final symlink or special file is rejected.
 pub fn open_regular(path: &Path) -> io::Result<File> {
+    regular_file(path, O_NOFOLLOW)
+}
+
+/// Open a user-selected file or installed asset, following symlinks.
+/// Check the opened descriptor and reject non-regular files without waiting on a pipe.
+/// For paths where links are forbidden, use [`open_regular`] instead.
+pub fn open_regular_follow_links(path: &Path) -> io::Result<File> {
+    regular_file(path, 0)
+}
+
+fn regular_file(path: &Path, flags: i32) -> io::Result<File> {
     let file = OpenOptions::new()
         .read(true)
-        .custom_flags(O_NOFOLLOW | O_NONBLOCK)
+        .custom_flags(flags | O_NONBLOCK)
         .open(path)?;
     if file.metadata()?.is_file() {
         Ok(file)
@@ -66,18 +77,8 @@ pub fn open_regular(path: &Path) -> io::Result<File> {
 /// Check the opened descriptor and reject growth beyond the byte limit.
 /// For paths where links are forbidden, use [`open_regular`] instead.
 pub fn read_regular_limited(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
-    let source = OpenOptions::new()
-        .read(true)
-        .custom_flags(O_NONBLOCK)
-        .open(path)?;
-    let metadata = source.metadata()?;
-    if !metadata.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Not a regular file",
-        ));
-    }
-    if metadata.len() > limit {
+    let source = open_regular_follow_links(path)?;
+    if source.metadata()?.len() > limit {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "File exceeds byte limit",
@@ -223,4 +224,28 @@ fn growing_reads_stop_after_the_first_excess_byte() {
     );
     assert_eq!(source, b"fghij");
     assert_eq!(read_limited(source, 5).unwrap(), b"fghij");
+}
+
+#[test]
+fn regular_file_openers_preserve_their_link_policy() {
+    use std::os::unix::fs::symlink;
+
+    let root = std::env::temp_dir().join(format!(
+        "stilra-regular-{}-{}",
+        std::process::id(),
+        crate::time::monotonic_ns()
+    ));
+    fs::create_dir(&root).unwrap();
+    let source = root.join("source");
+    let link = root.join("link");
+    fs::write(&source, b"asset").unwrap();
+    symlink(&source, &link).unwrap();
+    let followed = open_regular_follow_links(&link).unwrap();
+    let strict_rejected = open_regular(&link).is_err();
+    let directory_rejected = open_regular_follow_links(&root).is_err();
+    fs::remove_dir_all(root).unwrap();
+
+    assert_eq!(followed.metadata().unwrap().len(), 5);
+    assert!(strict_rejected);
+    assert!(directory_rejected);
 }

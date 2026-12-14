@@ -5,6 +5,10 @@
 Open Files with **Mod+E**, the dock or `files [path]`. File pickers use the same
 browsing interface.
 
+Save pickers support text selection and clipboard editing in the filename field.
+Closing or accepting a picker makes its result final. A failed folder visit keeps
+the displayed folder's metadata refresh active.
+
 ## Selection and views
 
 **Ctrl+1** selects Details; **Ctrl+2** selects Grid. Ctrl-click toggles selection,
@@ -21,6 +25,11 @@ The sidebar lists places, bookmarks and devices. **Ctrl+D** bookmarks the curren
 Menus and shortcuts copy, move, rename and trash files. Dragging within a volume
 moves; across volumes it copies. Ctrl forces copying; Shift forces moving.
 Permanent deletion asks for confirmation; permission errors may offer administrator authentication.
+
+Cross-filesystem moves verify copied entries before removing their originals.
+If the source changes or cleanup fails, Files reports the recovery location and
+keeps remaining data. Closing cancels operations; cleanup failures retain their
+reported recovery paths.
 
 ## Opening files
 

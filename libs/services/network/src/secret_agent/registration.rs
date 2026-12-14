@@ -7,20 +7,17 @@ use super::{
 use std::io;
 use stilra_dbus::{Kind, Message, Value};
 
+mod context;
+pub(super) use context::Context;
+
 impl SecretAgent {
     pub(super) fn message(&mut self, call: &mut Message) -> io::Result<()> {
         if let Some(change) = self.watch.handle(&mut self.bus, call)? {
             return self.register(change.owner);
         }
 
-        if self.registering.is_some() && self.registering == call.reply_serial {
-            self.registering = None;
-
-            if call.kind == Kind::Error {
-                return Err(io::Error::other(
-                    "NetworkManager rejected secret agent registration",
-                ));
-            }
+        if registration_reply(self.owner.as_deref(), &mut self.registering, call)? {
+            return Ok(());
         }
 
         if self.identity_reply(call)? || self.restart_reply(call)? || self.vpn_cancel_reply(call)? {
@@ -148,21 +145,14 @@ impl SecretAgent {
     }
 
     fn enqueue(&mut self, mut job: Job) {
-        if let Request::Get(get) = &job.request {
-            let existing = self.active.iter_mut().chain(self.queue.iter_mut()).find(|pending| {
-                pending.uuid == job.uuid
-                    && pending.matches(&get.path, &get.setting)
-                    && matches!(
-                        &pending.request,
-                        Request::Get(other) if other.flags == get.flags && other.hints == get.hints
-                    )
-            });
-
-            if let Some(pending) = existing {
-                pending.calls.append(&mut job.calls);
-
-                return;
-            }
+        if let Some(pending) = self
+            .active
+            .iter_mut()
+            .chain(self.queue.iter_mut())
+            .find(|pending| pending.same_request(&job))
+        {
+            pending.calls.append(&mut job.calls);
+            return;
         }
 
         self.queue.push_back(job);
@@ -193,6 +183,31 @@ impl SecretAgent {
     }
 }
 
+fn registration_reply(
+    owner: Option<&str>,
+    registering: &mut Option<u32>,
+    reply: &Message,
+) -> io::Result<bool> {
+    if registering.is_none()
+        || *registering != reply.reply_serial
+        || !matches!(reply.kind, Kind::Return | Kind::Error)
+        || owner.is_none()
+        || (reply.sender.as_deref() != owner
+            && !(reply.kind == Kind::Error
+                && reply.sender.as_deref() == Some("org.freedesktop.DBus")))
+    {
+        return Ok(false);
+    }
+
+    *registering = None;
+    if reply.kind == Kind::Error {
+        return Err(io::Error::other(
+            "NetworkManager rejected secret agent registration",
+        ));
+    }
+    Ok(true)
+}
+
 fn get_request(
     settings: &Value,
     path: &str,
@@ -214,18 +229,22 @@ fn get_request(
         );
     }
 
+    let openvpn = profile.openvpn(setting);
+    let identity = profile.identity(setting);
+    let original = Context::new(&fields, &values, openvpn.as_ref(), identity.as_deref());
     let request = Request::Get(Box::new(Get {
         path: path.into(),
         setting: setting.into(),
+        original,
         fields,
         interactive: flags & ALLOW_INTERACTION != 0,
         fresh,
         values,
         flags,
         hints: hints.to_vec(),
-        openvpn: profile.openvpn(setting),
+        openvpn,
         challenge: None,
-        identity: profile.identity(setting),
+        identity,
         identity_update: None,
         saving: None,
         error: fresh.then_some("Enter fresh credentials to continue."),
@@ -234,3 +253,6 @@ fn get_request(
 
     Some((profile.uuid.into(), profile.name.into(), request))
 }
+
+#[cfg(test)]
+mod tests;
