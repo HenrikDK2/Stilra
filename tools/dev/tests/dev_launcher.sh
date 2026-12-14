@@ -9,7 +9,7 @@ mkdir -p "$root/scripts/dev" "$root/tools/dev" "$root/tools/common" "$fixture/bi
 cp "$source_root/scripts/dev/stilra-dev" "$root/scripts/dev/stilra-dev"
 touch "$root/Cargo.toml" "$root/Cargo.lock"
 export PATH="$fixture/bin:$PATH"
-unset CARGO_TARGET_DIR STILRA_DEV_BIN STILRA_DEV_ARGV0
+unset CARGO_TARGET_DIR STILRA_DEV_BIN
 export BUILD_LOG="$fixture/builds"
 cat > "$fixture/bin/cargo" <<'CARGO'
 #!/usr/bin/env bash
@@ -37,19 +37,19 @@ expect() {
 }
 
 # A fresh default build and an existing, wrong default binary must not mask a private target.
-expect default 'private: start' "$launcher" start
+expect default 'private: check-lines' "$launcher" check-lines
 printf '#!/usr/bin/env bash\necho wrong-default\n' > "$root/.target/debug/stilra-dev"
 chmod +x "$root/.target/debug/stilra-dev"
-expect absolute 'private: start' env CARGO_TARGET_DIR="$fixture/private build" "$launcher" start
+expect absolute 'private: check-lines' env CARGO_TARGET_DIR="$fixture/private build" "$launcher" check-lines
 
 # Cargo builds from the root, even when the launcher is invoked from another directory.
 cd "$fixture"
-expect relative 'private: start' env CARGO_TARGET_DIR='private relative' "$launcher" start
+expect relative 'private: check-lines' env CARGO_TARGET_DIR='private relative' "$launcher" check-lines
 before=$(wc -l < "$BUILD_LOG")
-expect reuse 'private: start' env CARGO_TARGET_DIR='private relative' "$launcher" start
+expect reuse 'private: check-lines' env CARGO_TARGET_DIR='private relative' "$launcher" check-lines
 [[ $(wc -l < "$BUILD_LOG") == "$before" ]]
 
 # An explicit executable override still wins and never invokes Cargo.
 expect override 'wrong-default' env CARGO_TARGET_DIR="$fixture/unused" \
-    STILRA_DEV_BIN="$root/.target/debug/stilra-dev" "$launcher" start
+    STILRA_DEV_BIN="$root/.target/debug/stilra-dev" "$launcher" check-lines
 [[ $(wc -l < "$BUILD_LOG") == "$before" ]]

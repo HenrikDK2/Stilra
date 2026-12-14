@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# The process keeps this script's name: the lead Stop hook recognizes a running merge by it.
-STILRA_DEV_ARGV0=$0 exec "$(dirname "${BASH_SOURCE[0]}")/stilra-dev" merge "$@"

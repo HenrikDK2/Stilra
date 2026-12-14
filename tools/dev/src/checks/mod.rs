@@ -1,20 +1,10 @@
 //! Repository checks (`just lint` runs them): one module per check, each listed in `COMMANDS`.
 
 mod advisories;
-mod attribution;
-mod budget;
 mod cargo_runs;
-mod context;
-mod context_cli;
-mod context_derive;
-mod context_search;
-mod context_show;
-#[cfg(test)]
-mod context_tests;
 mod crates;
 mod crates_scan;
 mod deps;
-mod doccontext;
 mod docs;
 mod guards;
 mod lines;
@@ -51,16 +41,6 @@ pub const COMMANDS: &[Command] = &[
         run: lines::run,
     },
     Command {
-        name: "check-budget",
-        help: "size caps of the mandatory agent instructions",
-        run: budget::run,
-    },
-    Command {
-        name: "check-attribution",
-        help: "no co-author or tool attribution in commits and files",
-        run: attribution::run,
-    },
-    Command {
         name: "check-vclock",
         help: "real-time reads outside the allowlist",
         run: vclock::run,
@@ -77,7 +57,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "check-docs",
-        help: "docs reachability, dangling docs paths, broken links, provenance tags",
+        help: "docs reachability, dangling docs paths and broken links",
         run: docs::run,
     },
     Command {
@@ -99,16 +79,6 @@ pub const COMMANDS: &[Command] = &[
         name: "check-quality",
         help: "API/test names against baseline [FILES...|--baseline|--update]",
         run: quality::run,
-    },
-    Command {
-        name: "task-context",
-        help: "context index lookup: check|list|search|show|gates",
-        run: context_cli::run,
-    },
-    Command {
-        name: "docs-context",
-        help: "docs headings and budget audit: find QUERY | check [--strict-size]",
-        run: doccontext::run,
     },
     Command {
         name: "check-python",

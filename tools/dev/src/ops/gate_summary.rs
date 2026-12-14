@@ -1,7 +1,7 @@
 //! Short gate summary: at most five lines on stdout, failure excerpts in a log.
 //!
-//! The header and the stage rows keep the format `merge` reads (the last token of a row is its
-//! log). One trailing line names what failed in every failed stage.
+//! Each stage row ends with its log path. One trailing line names what failed in every failed
+//! stage.
 
 use super::gate_full::REDUCED_MARK;
 use regex_lite::Regex;

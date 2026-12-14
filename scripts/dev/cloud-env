@@ -1,4 +1,4 @@
-# Sourced by dev and cloud-setup on native cloud workers.
+# Sourced by dev and cloud-setup in native cloud build environments.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 if [[ -n ${STILRA_CLOUD_CACHE:-} && $STILRA_CLOUD_CACHE != /* ]]; then
     echo 'STILRA_CLOUD_CACHE must be absolute' >&2

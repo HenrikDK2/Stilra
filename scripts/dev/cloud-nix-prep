@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare Nix in a cloud agent container whose proxy blocks GitHub archives.
+"""Prepare Nix in a cloud container whose proxy blocks GitHub archives.
 
 Cloud containers reach GitHub through a proxy that serves plain git but
 refuses `/archive/*.tar.gz` downloads, and their TLS chain ends at a
@@ -17,7 +17,7 @@ no-op on hosts without the proxy CA. Usage:
     scripts/dev/cloud-nix-prep [installable]   # default: the dev shell
     scripts/dev/cloud-nix-prep --configure-only  # only write nix.conf (boot, CA not there yet)
 
-`scripts/dev/dev` runs this by itself when Nix fails to download, so agents never call it first.
+`scripts/dev/dev` runs this automatically when Nix fails to download.
 """
 
 import hashlib

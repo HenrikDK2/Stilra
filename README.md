@@ -295,8 +295,7 @@ cd Stilra
 nix develop
 ```
 
-Start with [AGENTS.md](AGENTS.md) for workspace instructions and the
-[documentation index](docs/README.md) for behavior, architecture, testing,
+Start with the [documentation index](docs/README.md) for behavior, architecture, testing,
 performance and Nix integration.
 
 See [desktop journeys](docs/testing/journey.md) for testing. Keep tests isolated

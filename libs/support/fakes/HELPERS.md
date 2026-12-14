@@ -29,7 +29,7 @@ Client xdg-activation needs real seat/input serial. No stand-in used; listed, no
 ## Parity
 
 - X11: `python journey x11_*.py` execs Rust client with adjacent `fake_x11.flag`
-  (local, untracked). Three lines/counts in handoff.
+  (local, untracked).
 - greetd/polkit/keyring/NM secrets/prompter: Python cases run fakes in-process via
   own bus code, no helper to swap. `tests/scripted.rs` verifies Rust fakes;
   port = replace case drivers.

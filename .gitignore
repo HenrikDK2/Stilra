@@ -10,9 +10,7 @@ __pycache__/
 *.py[cod]
 /.ruff_cache/
 
-# Agent and editor state
-/.claude/worktrees/
-/.claude/settings.local.json
+# Editor state
 *.swp
 *~
 *.orig

@@ -3,7 +3,7 @@
 //! Layout: packages/<component>/<crate>, libs/<layer>/<crate>, tools/<crate>. Each component
 //! owns its crates. All libraries share one owner. Tools depend on no workspace crate.
 //!
-//! Rules (AGENTS.md "Modular"):
+//! Component and layer rules:
 //! - A component crate depends on crates of its own group and libs crates.
 //! - A libs crate depends on libs crates of its own layer or a lower one. Layer order, lowest
 //!   first: platform < support < protocol < toolkit < services < facade (packages count as facade).

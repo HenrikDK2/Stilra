@@ -1,4 +1,4 @@
-//! The dev tool launcher must honor the worker's isolated build directory.
+//! The dev tool launcher must honor the configured isolated build directory.
 
 #[test]
 fn launcher_uses_private_cargo_target() {

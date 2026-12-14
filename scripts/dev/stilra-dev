@@ -3,7 +3,7 @@
 #
 #     scripts/dev/stilra-dev <command> [args]       (stilra-dev without arguments lists commands)
 #
-# Thin wrappers in this directory (read, explore, section, merge, state, ...) exec this.
+# Thin wrappers for source navigation exec this tool.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -17,7 +17,4 @@ if [ -z "${STILRA_DEV_BIN:-}" ]; then
   fi
 fi
 
-# A wrapper may set the process name (argv[0]): the Stop hook finds a running merge by it.
-argv0=${STILRA_DEV_ARGV0:-$bin}
-unset STILRA_DEV_ARGV0
-exec -a "$argv0" "$bin" "$@"
+exec "$bin" "$@"

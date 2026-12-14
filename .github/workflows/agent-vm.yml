@@ -68,10 +68,7 @@ jobs:
             scripts/dev/stilra-dev check-advisories
             scripts/dev/stilra-dev check-crates
             scripts/dev/stilra-dev check-quality
-            scripts/dev/stilra-dev check-budget
             scripts/dev/stilra-dev check-docs
-            scripts/dev/stilra-dev docs-context check
-            scripts/dev/stilra-dev task-context check
           '
       - name: Build locked package and module checks
         if: matrix.suite == 'packages'

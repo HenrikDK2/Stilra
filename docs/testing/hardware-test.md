@@ -1,12 +1,12 @@
 # Single-output KMS acceptance
 
-## First login (owner only)
+## First login
 Keep Plasma and separate VT/SSH. Enable [Stilra on NixOS](../nix/nix.md#nixos); record `loginctl session-status`. Start from display manager/local logind seat; verify display/input/app launch/logout/return to existing desktop.
 
 ## Run on the text VT
 `nix develop -c scripts/dev/tty-check`: wm options, reports trace dir. Inspect `--dry-run` before live KMS.
 
-## Polkit authentication (owner only)
+## Polkit authentication
 `pkexec true`: check details, correct/wrong-then-correct credentials, cancel, exhausted attempts. Failed/cancelled never authorize.
 
 ## Recovery
@@ -31,8 +31,8 @@ From other VT/SSH: `loginctl terminate-session ID`, choose Plasma. `stilra repor
 - Scroll a large SHM window (terminal, editor) under `stilra-profile`: `commit-copy` path 3 with 0 bytes, `surface-upload-path` pinned bytes equal to the damage, lower `commit-copy` and upload staging time; no tearing, stale rows or black frames, also while resizing, minimizing, capturing and after output off/on.
 - A hidden or occluded window that keeps committing gets its buffers back within 100 ms (no client stall); closing clients returns `Unevictable`/`Shmem` in `/proc/meminfo` to the baseline. Many SHM clients together pin at most 512 MiB.
 
-## Owner acceptance checks
-Unverified in cloud; owner hardware needed.
+## Hardware acceptance checks
+Unverified in cloud; physical hardware needed.
 - Real GPU and KMS: every frame composes on Vulkan (no CPU path); lavapipe KMS (`WM_VK_RENDER_NODE=0` or `--renderer software`) shows correct frames in dumb buffers, XR30 SDR and HDR.
 - VM session with KVM: `just vm-test` full run (without KVM it prints `vm-test REDUCED`).
 - `dmabuf-gpu` and `gpu-dmabuf` (no render node in cloud); churn Vulkan retained-textures row; multi-monitor replug timing.

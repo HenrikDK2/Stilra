@@ -2,8 +2,8 @@
 # Warm a cloud container so the first test verdict of a session is a no-op build.
 #
 # Nix mode only. Native cloud mode reports failures via exit status.
-# Owner pastes this one line into the cloud environment's setup script (it runs at every
-# boot, after the clone, before the agent starts, with network but without the agent proxy CA):
+# Add this line to the cloud environment's setup script (it runs at every
+# boot, after the clone, with network but before the container proxy CA is available):
 #
 #     cd /home/user/Stilra && { bash scripts/dev/cloud-setup || true; }
 #

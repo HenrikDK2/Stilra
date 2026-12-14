@@ -1,7 +1,7 @@
 # Third-party dependencies
 
 ## Rule
-Lead-approved crates only if own code isn't and can't be faster. `scripts/checks/dependency-register.toml`: direct/transitive deps, reason, verdict, own-code comparison, measurements. `check-deps` rejects missing/stale lock entries or missing reasons/verdicts.
+Accept third-party crates only if own code isn't and can't be faster. `scripts/checks/dependency-register.toml`: direct/transitive deps, reason, verdict, own-code comparison, measurements. `check-deps` rejects missing/stale lock entries or missing reasons/verdicts.
 
 Interleave release runs on identical inputs; compare output equivalence, speed, memory, build/binary size, advisories. Record in register/commits, not duplicate tables; temp workspaces untracked.
 

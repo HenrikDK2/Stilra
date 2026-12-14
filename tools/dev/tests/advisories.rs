@@ -6,7 +6,7 @@ use support::Repo;
 
 #[test]
 fn locked_vulnerability_blocks_until_patched() {
-    let repo = Repo::new("worker/audit", "audit");
+    let repo = Repo::new("test/audit", "audit");
     repo.write(
         "advisory-db/crates/fixture/RUSTSEC-2024-0001.md",
         r#"```toml

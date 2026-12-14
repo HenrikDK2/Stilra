@@ -21,7 +21,7 @@ fn check(repo: &Repo, args: &[&str]) -> support::Run {
 
 #[test]
 fn crate_growth_is_advisory_but_file_limit_still_blocks() {
-    let repo = Repo::new("worker/size", "size");
+    let repo = Repo::new("test/size", "size");
 
     for name in [
         "scripts/checks/crate-size-caps",
@@ -66,7 +66,7 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
 
 #[test]
 fn quality_checks_names_without_rewriting_formatting() {
-    let repo = Repo::new("worker/quality", "quality");
+    let repo = Repo::new("test/quality", "quality");
     let path = "tools/sample/src/lib.rs";
     let compact = "fn first() {\n}\nfn second() {\n    let x = 1; let y = 2;\n}\n";
     repo.write("scripts/checks/quality-baseline", "");
@@ -87,25 +87,8 @@ fn quality_checks_names_without_rewriting_formatting() {
 }
 
 #[test]
-fn attribution_reads_tracked_working_files_and_exempts_hook_literals() {
-    let repo = Repo::new("worker/attribution", "attribution");
-    let path = "tools/sample/source with spaces.rs";
-    let marker = concat!("co-authored", "-by: example");
-    repo.write(path, "");
-    repo.write("scripts/hooks/commit-msg", marker);
-    repo.commit("tracked fixtures");
-    repo.write("untracked.rs", marker);
-    assert_eq!(check(&repo, &["check-attribution"]).code, 0);
-
-    repo.write(path, marker);
-    let run = check(&repo, &["check-attribution"]);
-    assert_ne!(run.code, 0);
-    assert!(run.stderr.contains(path));
-}
-
-#[test]
 fn docs_check_keeps_plain_path_references_and_rejects_missing_targets() {
-    let repo = Repo::new("worker/paths", "paths");
+    let repo = Repo::new("test/paths", "paths");
     let path = ["docs", "asset.txt"].join("/");
     repo.write(&path, "asset");
     repo.write("scripts/tool", &path);
@@ -116,4 +99,24 @@ fn docs_check_keeps_plain_path_references_and_rejects_missing_targets() {
     let run = check(&repo, &["check-docs"]);
     assert_ne!(run.code, 0);
     assert!(run.stderr.contains("scripts/tool"));
+}
+
+#[test]
+fn docs_are_reachable_from_project_readmes() {
+    let repo = Repo::new("test/docs", "docs");
+    repo.write("README.md", "[Guide](docs/README.md)\n");
+    repo.write(
+        "docs/README.md",
+        "[Architecture](architecture/architecture.md)\n",
+    );
+    repo.write("docs/architecture/architecture.md", "# Architecture\n");
+    repo.commit("project documentation");
+    assert_eq!(check(&repo, &["check-docs"]).code, 0);
+
+    let unlinked = ["docs", "unlinked.md"].join("/");
+    repo.write(&unlinked, "# Unlinked\n");
+    repo.commit("unlinked document");
+    let run = check(&repo, &["check-docs"]);
+    assert_ne!(run.code, 0);
+    assert!(run.stderr.contains(&unlinked));
 }

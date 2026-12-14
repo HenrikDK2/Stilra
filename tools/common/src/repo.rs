@@ -3,13 +3,10 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 
-pub const HANDOFF: &str = "docs/workflow/handoff.md";
-
 const ROOT_FILES: &[&str] = &[
     ".envrc",
     ".gitignore",
     ".justfile",
-    "AGENTS.md",
     "Cargo.lock",
     "Cargo.toml",
     "LICENSE.md",
@@ -18,7 +15,7 @@ const ROOT_FILES: &[&str] = &[
     "flake.nix",
 ];
 const ROOT_DIRS: &[&str] = &[
-    ".cargo", ".claude", ".codex", ".github", "docs", "libs", "nix", "packages", "scripts", "tools",
+    ".cargo", ".github", "docs", "libs", "nix", "packages", "scripts", "tools",
 ];
 
 /// Keep tracked files under their owning directory, except tool-discovered root entry points.
@@ -78,7 +75,7 @@ pub fn resolve(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::{HANDOFF, layout_problem};
+    use super::layout_problem;
 
     #[test]
     fn root_entry_points_and_owned_files_are_allowed() {
@@ -86,7 +83,7 @@ mod tests {
             "README.md",
             "Cargo.toml",
             "flake.nix",
-            HANDOFF,
+            "docs/README.md",
             ".cargo/clippy.toml",
             "nix/tests/ruff.toml",
             "tools/bench/src/main.rs",
@@ -101,11 +98,9 @@ mod tests {
     #[test]
     fn loose_files_and_unowned_directories_are_rejected() {
         for name in [
-            "HANDOFF.md",
+            "notes.md",
             "migration.md",
             "bench/dependency-bench/Cargo.toml",
-            "integration/CLAUDE.md.example",
-            ".agents/plan.md",
             ".clippy.toml",
             ".ruff.toml",
             "docs-backup/note.md",

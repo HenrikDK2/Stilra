@@ -55,12 +55,12 @@
 - Gaps: `VK_EXT_device_memory_report` (RADV needs real GPU, absent in dev VM), allocator in non-wm binaries (PF6 control/profiling), wayland/render/input tags.
 
 ## Improvement report
-After profiler work handoff, send lead `profiler:` (report only). Rank gaps: problem, design, value, effort S/M/L, file:line, journey/bench proof.
+Rank gaps by problem, design, value, effort S/M/L, file:line and journey/bench proof.
 - Coverage: kernel/GPU (DRM flip arm, fences, sched wake/preempt, faults), per-pass GPU time, per-surface uploads.
 - Causality: commit→upload→compose→fence→flip→feedback IDs by client/surface.
 - Diagnosis: slow-frame critical path, slip cause, anomaly flags.
 - Comparison: noisy A/B, clock uncertainty, ring loss.
-- Repro: owner capture→headless replay, fake-clock latency/jitter, injected ground truth.
+- Repro: hardware capture→headless replay, fake-clock latency/jitter, injected ground truth.
 - Overhead: observer effect, smart triggers, query CLI, Perfetto flows, versioned schema.
 
 End: top 3, hardware-only items.

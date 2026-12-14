@@ -2,11 +2,9 @@
 
 ## Principles
 
-Full contract: core and all groups.
-
 ### Core principles
 
-Apply all affected principles, including nested/shared components; cite rule names in reviews. Before edits/review, load `design.core` plus `design.popovers` (popovers/menus/dialogs/tooltips/pickers), `design.lists` (sidebars/lists/grids/tables/settings/sizing/readings), `design.scroll` (scrolling) as affected. If unsure, load all `design.principles`.
+These principles apply to shared components and app-specific views.
 
 - **Component reuse**: map controls to shared stilra_ui widgets before building views; extend widgets first for missing capabilities. Widgets own internal layout, hit testing, styling, focus, selection and transition rendering. Apps supply data/actions/state; stilra_app owns common wiring. Reject local copies, including theme overrides recreating states; no check-ui-home exceptions.
 - **Progressive disclosure**: primary action first on open/reopen, peer choices together; explicit details, keep selection on close.
@@ -57,8 +55,8 @@ Apply all affected principles, including nested/shared components; cite rule nam
 - **Scroll feel**: stilra_ui::scroll::Scroller + stilra_app::ScrollFeed; eased accelerating wheel, 1:1 touchpad+fling, hard clamp, keyboard/reveal glide, reduced motion jumps. No local scroll math: integer offset ScrollDriver, fixed rows ScrollWindow, menus Menu::set_frame + scroll_tick. Clip viewport; schedule frames only during animation (SCROLL_FRAME_NS or Motion::keep).
 
 ## Review evidence
-- Research comparable desktops; reuse shipped style/content. New indicators preserve adjacent layout; new designs need owner approval.
-- All states at 1.15/1×/2×: `journey.shot(name)` in real Rust journeys. No temporary hooks/zoomed copies. Measure native pixels: `stilra_journey::frame`; [commands](../testing/journey.md#agent-quick-reference).
-- Privately open exact artifact before handoff: full flow, alternatives/outcomes, real input, focus/dismissal, native and 2×; fix/recheck. Storyboard/clip/mockup: motion in playback/keyframes, full-output effects fullscreen, tall flows natively scrolled. Lead verifies owner's viewer.
-- Handoff: approved revision, viewer/steps, simulated/source layers. Reproduce approved states before edits; resolve conflicts with author/lead. Compare same scale/content side by side (incl. overlays); measure deviations.
+- Research comparable desktops; reuse shipped style/content. New indicators preserve adjacent layout.
+- All states at 1.15/1×/2×: `journey.shot(name)` in real Rust journeys. No temporary hooks/zoomed copies. Measure native pixels: `stilra_journey::frame`; [commands](../testing/journey.md#commands).
+- Inspect exact artifacts: full flow, alternatives/outcomes, real input, focus/dismissal, native and 2×; fix/recheck. Storyboard/clip/mockup: motion in playback/keyframes, full-output effects fullscreen, tall flows natively scrolled.
+- Record revision, viewer/steps and simulated/source layers. Reproduce approved states before edits. Compare same scale/content side by side (incl. overlays); measure deviations.
 - Match shipped sidebar at same scale: label starts, row heights, group gaps, both trailing-action insets. Match dialog action rows; vary labels/width/selection; check hierarchy/insets/gaps/clipping and mixed/max readings.
