@@ -6,6 +6,15 @@ Follow [installation](install.md) to start the desktop. The session starts the
 compositor and enabled components, then stops them on logout.
 Use **Mod+Shift+E** to log out; **Ctrl+Alt+Backspace** exits an unlocked session.
 
+## Scheduling
+
+The compositor uses normal scheduling (`SCHED_OTHER`) and requests nice `-5`
+through RTKit or the kernel when permitted. If neither grants the boost, it
+continues at its existing priority. Set `STILRA_REALTIME=1` in the session
+launch environment to opt into minimum-priority `SCHED_RR`. Realtime can
+trigger a kernel CPU-time-limit kill; leave it disabled unless testing latency.
+SIGXCPU demotion failures are reported if the event loop survives.
+
 ## State across restarts
 
 Settings, dock pins, input preferences and display configuration persist.

@@ -49,7 +49,9 @@ pub(crate) struct Latency {
 impl Latency {
     /// Request low-latency scheduling, adjust the OOM score and log both.
     pub(crate) fn start() -> Self {
-        let priority = LatencyPriority::request();
+        let priority = LatencyPriority::request_with_realtime(
+            std::env::var("STILRA_REALTIME").as_deref() == Ok("1"),
+        );
         stilra_log::info!(
             "startup",
             priority = priority,
@@ -78,22 +80,31 @@ impl Latency {
         let now = stilra_sys::time::monotonic_ns();
 
         if let Some(demotion) = scheduling::take_demotion() {
-            self.demoted_at = Some(now);
-            // Profiles report the grant per frame; a demoted thread no longer holds it.
-            crate::backend::kms::frame_trace::latency_grant(LatencyPriority::Unchanged);
+            self.demoted_at = (demotion.failures == 0).then_some(now);
+            // Only report a lost grant when the kernel confirms demotion.
+            if scheduling::current_policy() == Some(0) {
+                crate::backend::kms::frame_trace::latency_grant(LatencyPriority::Unchanged);
+            }
+            if demotion.failures > 0 {
+                stilra_log::warn!(
+                    "scheduling",
+                    "SIGXCPU scheduler demotion failed {} time(s); automatic realtime retry disabled",
+                    demotion.failures
+                );
+            }
             stilra_log::warn!(
                 "scheduling",
-                "Realtime thread ran past the RLIMIT_RTTIME soft limit ({}) {} time(s) and was \
-                 demoted to SCHED_OTHER during {}",
+                "Realtime thread ran past the RLIMIT_RTTIME soft limit ({}) {} time(s) (successful demotions: {}) during {}",
                 log_limits(),
                 demotion.count,
+                demotion.count.saturating_sub(demotion.failures),
                 describe(demotion.phase)
             );
         } else if self
             .demoted_at
             .is_some_and(|at| now.saturating_sub(at) >= COOLDOWN_NS)
         {
-            let priority = LatencyPriority::request();
+            let priority = LatencyPriority::request_with_realtime(true);
             let regained = matches!(priority, LatencyPriority::RealtimeKitRoundRobin);
             stilra_log::info!(
                 "scheduling",
