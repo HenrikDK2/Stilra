@@ -24,6 +24,17 @@ struct Dialog {
 }
 
 impl Dialog {
+    fn new(confirm: bool) -> Self {
+        Self {
+            field: Credential::field(2048),
+            focus: usize::from(confirm),
+            confirm,
+            done: None,
+            dirty: true,
+            controls: Cell::new([Rect::default(); 3]),
+        }
+    }
+
     fn control_at(&self, x: f64, y: f64) -> Option<usize> {
         self.controls
             .get()
@@ -100,14 +111,7 @@ fn run() -> Option<()> {
     }
 
     let height = 144 + rows as u32 * 24 + if confirm { 0 } else { 64 };
-    let mut model = Dialog {
-        field: Credential::field(2048),
-        focus: usize::from(confirm),
-        confirm,
-        done: None,
-        dirty: true,
-        controls: Cell::new([Rect::default(); 3]),
-    };
+    let mut model = Dialog::new(confirm);
 
     Overlay::dialog("stilra-ssh-askpass", Size::new(640, height))
         .run_edit(

@@ -32,6 +32,8 @@ Panel covers Bluetooth ownership changes.
 
 Apps share clipboard readiness, seat setup, key symbols, menu sizing and configuration traversal.
 
+SSH prompt construction stays separate.
+
 DE smoke cases use compiled catalogs. Nix checks component selection against Cargo metadata.
 
 Check plans explain selection. Doctor probes task prerequisites.
