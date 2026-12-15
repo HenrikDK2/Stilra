@@ -297,7 +297,12 @@ fn show(agent: &mut SecretAgent, id: u64, mut dialog: Dialog, vpn: bool) -> io::
         agent.cancel_prompt()?;
     }
 
-    Ok(result.is_ok())
+    // An overlay failure cancels only this prompt; the agent stays registered.
+    if let Err(error) = result {
+        stilra_log::warn!("polkit", "network secret dialog unavailable: {error}");
+    }
+
+    Ok(true)
 }
 
 pub fn run() -> io::Result<()> {

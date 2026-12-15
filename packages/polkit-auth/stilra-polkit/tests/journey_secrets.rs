@@ -29,7 +29,7 @@ const NETWORK_SECRETS: Meta = Meta {
            keyring with anything but NoSecrets, does not store saved secrets, answers a \
            duplicate or system-only request wrongly, does not cancel both requests on \
            Escape or close on CancelGetSecrets, loses the typed secret without a keyring, \
-           or leaves its prompt on screen",
+           or leaves its prompt on screen, or stops after one prompt's overlay fails",
     doc: "docs/usage/session.md#polkit-agent",
     paths: &[
         "packages/polkit-auth/stilra-polkit/src/network.rs",
@@ -221,6 +221,36 @@ fn duplicate(journey: &mut Journey, service: &Service, agent: usize, idle: &Fram
     });
 }
 
+/// The compositor connection serves one prompt, so the second prompt's overlay fails: that
+/// request is cancelled and the agent still answers the next one.
+fn overlay_failure(journey: &mut Journey, service: &Service, agent: usize, idle: &Frame) {
+    let first = service.run(journey, "a first request", |fakes| {
+        let agent = fakes.agent().clone();
+        let peer = &mut fakes.peer;
+        let serial = get_secrets(peer, &agent, &Profile::new("missing"), &["password"], 1)?;
+        keyring::search(peer, "missing", &[], Some(serial), &[])?;
+        Ok(serial)
+    });
+    shown(journey, agent, idle);
+    journey.key("Escape");
+    service.run(journey, "the first request cancelled", move |fakes| {
+        error_is(&mut fakes.peer, first, "UserCanceled")?;
+        Ok(0)
+    });
+    closed(journey, idle);
+
+    for _ in 0..2 {
+        service.run(journey, "a request whose overlay fails", |fakes| {
+            let agent = fakes.agent().clone();
+            let peer = &mut fakes.peer;
+            let serial = get_secrets(peer, &agent, &Profile::new("missing"), &["password"], 1)?;
+            keyring::search(peer, "missing", &[], Some(serial), &[])?;
+            error_is(peer, serial, "UserCanceled")?;
+            Ok(0)
+        });
+    }
+}
+
 type Step = fn(&mut Journey, &Service, usize, &Frame);
 
 #[test]
@@ -238,7 +268,7 @@ fn network_secrets() {
         quiet(journey, &service, &idle);
         stop(journey, agent);
 
-        for step in [duplicate, cancelled, no_keyring] as [Step; 3] {
+        for step in [duplicate, cancelled, no_keyring, overlay_failure] as [Step; 4] {
             let agent = launch(journey, &service, bus.address());
             step(journey, &service, agent, &idle);
             stop(journey, agent);
