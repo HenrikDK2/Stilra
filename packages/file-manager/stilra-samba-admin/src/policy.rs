@@ -1,11 +1,10 @@
 //! Compare the installed Nix declarations, Samba's effective settings and
 //! usershare inventory. A managed operation cannot replace an external export.
-use std::{collections::BTreeMap, path::Path, process::Command, time::Duration};
+use crate::tools::{LIMIT, tool};
+use std::{collections::BTreeMap, path::Path};
 use stilra_os::permissions::verified_tool;
 use stilra_samba_admin::{CHECK, CONFIG, Error, Export, FILE, STATIC, VETO};
-use stilra_sys::process_output::run_timeout;
 
-const LIMIT: usize = 1024 * 1024;
 type Section = BTreeMap<String, String>;
 type Catalog = BTreeMap<String, Section>;
 
@@ -14,32 +13,9 @@ fn read(path: &str) -> Result<Vec<u8>, Error> {
     stilra_sys::fs::read_regular_limited(&trusted, LIMIT as u64).map_err(|_| Error::Unavailable)
 }
 
-pub(super) fn command(path: Option<&str>) -> Result<Command, Error> {
-    let trusted = verified_tool(Path::new(path.ok_or(Error::Unavailable)?))
-        .map_err(|_| Error::Unavailable)?;
-    let mut command = Command::new(trusted);
-    command
-        .env_clear()
-        .env("LC_ALL", "C.UTF-8")
-        .current_dir("/")
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    Ok(command)
-}
-
-pub(super) fn tool(path: Option<&str>, args: &[&str]) -> Result<String, Error> {
-    let mut command = command(path)?;
-    command.args(args);
-    let (status, bytes) = run_timeout(command, Duration::from_secs(5), || false, LIMIT + 1)
-        .map_err(|_| Error::Failed)?;
-    if !status.success() || bytes.len() > LIMIT {
-        return Err(Error::Failed);
-    }
-    String::from_utf8(bytes).map_err(|_| Error::Failed)
-}
-
 pub(super) fn reload() -> Result<(), Error> {
     tool(
+        "reload Samba",
         option_env!("STILRA_SMBCONTROL"),
         &["-s", CONFIG, "smbd", "reload-config"],
     )
@@ -234,6 +210,7 @@ pub(super) fn validate(current: &[Export], proposed: &[Export]) -> Result<(), Er
     declarations(&fixed, current)?;
     declarations(&fixed, proposed)?;
     let rows = catalog(&tool(
+        "read Samba settings",
         option_env!("STILRA_TESTPARM"),
         &["-s", "-v", CONFIG],
     )?)?;
@@ -251,6 +228,7 @@ pub(super) fn validate(current: &[Export], proposed: &[Export]) -> Result<(), Er
         .ok_or(Error::Unavailable)?;
     if limit > 0 {
         let listing = tool(
+            "list usershares",
             option_env!("STILRA_NET"),
             &["-s", CONFIG, "usershare", "info", "--long"],
         )?;

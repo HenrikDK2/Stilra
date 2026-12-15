@@ -9,7 +9,7 @@ const GUARD: &str = "stilra-share-guard.service";
 const SMBD: &str = "samba-smbd.service";
 
 fn systemctl(args: &[&str]) -> Result<bool, Error> {
-    let mut command: Command = crate::policy::command(option_env!("STILRA_SYSTEMCTL"))?;
+    let mut command: Command = crate::tools::command(option_env!("STILRA_SYSTEMCTL"))?;
     let status = command.args(args).status().map_err(|_| Error::Failed)?;
     Ok(status.success())
 }

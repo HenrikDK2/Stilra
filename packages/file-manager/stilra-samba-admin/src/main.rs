@@ -5,7 +5,9 @@ mod access;
 mod password;
 mod person;
 mod policy;
+mod samba;
 mod state;
+mod tools;
 mod units;
 
 use std::{env, fs, process::ExitCode};

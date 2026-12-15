@@ -1,16 +1,15 @@
 //! Share-only accounts: a systemd user record, a Samba password entry and a
 //! row in people.json. Only the inviting owner can change a person.
-use crate::policy::{command, tool};
+use crate::{samba, tools::command};
 use std::{
     fs::{self, File},
     io::{self, Write},
     os::{fd::AsFd, unix::fs::FileTypeExt},
     path::{Path, PathBuf},
-    process::Stdio,
 };
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
-    CONFIG, Error, exports,
+    Error, exports,
     people::{self, Person, UIDS},
 };
 use stilra_sys::secret;
@@ -49,7 +48,10 @@ fn unused(name: &str, uid: u32) -> Result<bool, Error> {
         match status.code() {
             Some(2) => {}
             Some(0) => return Ok(false),
-            _ => return Err(Error::Failed),
+            _ => {
+                eprintln!("stilra-samba-admin: getent passwd {key} failed: {status}");
+                return Err(Error::Failed);
+            }
         }
     }
     Ok(!record(name).exists())
@@ -99,36 +101,14 @@ fn set_password(account: &str, create: bool, out: &mut File) -> Result<(), Error
     }
     let mut line = std::mem::take(&mut text).into_bytes();
     line.push(b'\n');
-    let result = (|| {
-        let input = crate::password::replacement(line.as_slice())?;
-        let mut change = command(option_env!("STILRA_SMBPASSWD"))?;
-        change.args(["-c", CONFIG, "-s"]);
-        if create {
-            change.arg("-a");
-        }
-        change.arg(account).stdin(input).stdout(Stdio::null());
-        if !change.status().map_err(|_| Error::Failed)?.success() {
-            return Err(Error::Failed);
-        }
-        if create {
-            flags(account, "[DU]")?;
-        }
-        out.write_all(&line).map_err(|_| Error::Failed)
-    })();
+    let result = samba::set_password(account, create, &line).and_then(|()| {
+        out.write_all(&line).map_err(|error| {
+            eprintln!("stilra-samba-admin: handing over the password failed: {error}");
+            Error::Failed
+        })
+    });
     secret::erase(&mut line);
     result
-}
-
-fn flags(account: &str, flags: &str) -> Result<(), Error> {
-    tool(
-        option_env!("STILRA_PDBEDIT"),
-        &["-s", CONFIG, "-c", flags, "-u", account],
-    )?;
-    tool(
-        option_env!("STILRA_PDBEDIT"),
-        &["-s", CONFIG, "-z", "-u", account],
-    )
-    .map(drop)
 }
 
 /// `add NAME FOLDER`: prints the account name and its password on stdout.
@@ -212,7 +192,7 @@ pub(super) fn enable(owner: u32, args: &[String]) -> Result<(), Error> {
     if list[index].pending.is_some() {
         return Err(Error::Invalid);
     }
-    flags(account, "[U]")?;
+    samba::flags("enable the account", account, people::ENABLE)?;
     list[index].disabled = false;
     save(&list)
 }
@@ -226,7 +206,7 @@ pub(super) fn activate(owner: u32, shares: &[stilra_samba_admin::Export]) -> Res
         .filter(|p| p.owner == owner && p.pending.is_some())
     {
         if shares.iter().any(|s| s.people().contains(&person.account)) {
-            flags(&person.account, "[U]")?;
+            samba::flags("enable the invited account", &person.account, people::ENABLE)?;
             person.pending = None;
             changed = true;
         }
@@ -249,10 +229,7 @@ pub(super) fn remove(owner: u32, account: &str) -> Result<(), Error> {
     {
         return Err(Error::Conflict);
     }
-    let _ = tool(
-        option_env!("STILRA_SMBPASSWD"),
-        &["-c", CONFIG, "-x", account],
-    );
+    let _ = samba::delete(account);
     let uid = list[index].uid;
     for path in [
         record(account),

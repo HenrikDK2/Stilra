@@ -14,6 +14,11 @@ const SUFFIX: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
 pub const PASSWORD_GROUPS: usize = 4;
 pub const PASSWORD_GROUP: usize = 5;
 pub const MAX_PEOPLE: usize = 256;
+/// `pdbedit -c` values. pdbedit sets only the [NDHLX] flags and refuses any
+/// other, such as `U`; it keeps the account type itself.
+pub const DISABLE: &str = "[D]";
+/// Clears the disable and lockout flags.
+pub const ENABLE: &str = "[]";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Person {

@@ -169,10 +169,14 @@ impl Guard {
     }
 
     fn disable(&mut self, account: &str) {
-        let _ = tools::output(
+        if tools::output(
             option_env!("STILRA_PDBEDIT"),
-            &["-s", SAMBA_CONFIG, "-c", "[DU]", "-u", account],
-        );
+            &["-s", SAMBA_CONFIG, "-c", people::DISABLE, "-u", account],
+        )
+        .is_err()
+        {
+            eprintln!("stilra-share-guard: pdbedit could not disable {account}");
+        }
         let _ = with_lock(|| {
             let mut list = stilra_samba_admin::people()?;
             for person in list.iter_mut().filter(|p| p.account == account) {

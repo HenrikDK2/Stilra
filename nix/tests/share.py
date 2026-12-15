@@ -9,8 +9,12 @@ FOLDER = "/home/alice/Photos"
 
 def helper(*args, fail=False):
     quoted = " ".join("'" + a + "'" for a in args)
-    command = f"{HELPER} {quoted} | cat"
-    return server.fail(command) if fail else server.succeed(command)
+    status, out = server.execute(f"{HELPER} {quoted} 2>/tmp/helper.err | cat")
+    if (status != 0) != fail:
+        _, err = server.execute("cat /tmp/helper.err")
+        raise Exception(f"samba-admin {args[0]} exited {status}, expected "
+                        f"{'failure' if fail else 'success'}; stderr:\n{err}")
+    return out
 
 
 def identity(path):
@@ -161,7 +165,7 @@ with subtest("two lockouts within a day disable the person and ban the sources")
         lan.fail(smb(lan, anna, "wrong"))
     server.wait_until_succeeds(f"pdbedit -L -v -u {anna} | grep 'Account Flags' | grep -q L")
     server.wait_until_succeeds("grep -l 'Sign-in paused' /run/stilra-share-guard/notify/1000/*.json")
-    server.succeed(f"pdbedit -z -c '[U]' -u {anna}")
+    server.succeed(f"pdbedit -z -c '[]' -u {anna}")
     server.succeed("date -s '+31 minutes'")
     for _ in range(5):
         lan.fail(smb(lan, anna, "wrong"))
