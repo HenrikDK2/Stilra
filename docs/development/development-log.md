@@ -8,7 +8,7 @@ The compositor checks tearing intent before looking up fullscreen windows, defer
 Quiet hidden surfaces skip empty feedback drains and unchanged configure writes. Protocol tests distinguish captured, pending and discardable feedback.
 
 Supervised commands wait for exit while the watchdog retains the process group. Files rejects ASCII search candidates by their final byte. Tests cover cancellation and Unicode folding.
-Files shares recursive watches on demand. Tests cover close, reopen, stale readiness and nested edits.
+Files shares on-demand watches and reports attachment failures. Tests cover reopening, stale readiness and nested edits.
 
 Files submits up to eight separate damage regions per frame. Protocol tests check physical coordinates, older surfaces’ logical fallback and callback pacing. GPU transfers combine matching bands without copying gaps. Software rendering cannot establish hardware savings.
 When no visible surface needs a filter, the renderer skips ordered traversal. Tests check that disabling filters retires cached backdrops.
