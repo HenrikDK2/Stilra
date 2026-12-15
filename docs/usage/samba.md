@@ -45,8 +45,8 @@ Devices show their name or address and last attempt.
 ## Privacy
 
 Only you read your people, devices, bans and networks. Generated account names stay
-visible to local users; display names do not. The guard watches ZeroTier's
-saved settings, so a network turning private or public applies at once.
+visible to local users; display names do not. Saved ZeroTier settings apply at once; the guard asks the service only if
+root owns its port.
 
 See sign-ins with `journalctl -t stilra-share-check`.
 

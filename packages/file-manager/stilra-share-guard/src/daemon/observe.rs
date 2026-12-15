@@ -10,9 +10,12 @@ use stilra_samba_admin::{
     Network,
     reach::{Kind as Reach, Reachable},
 };
-use stilra_share_guard::pairs::{Link, Observed, Prefix};
+use stilra_share_guard::{
+    local_api,
+    pairs::{Link, Observed, Prefix},
+};
 
-const ZEROTIER: &str = "127.0.0.1:9993";
+const PORT: &str = "/var/lib/zerotier-one/zerotier-one.port";
 const TOKEN: &str = "/var/lib/zerotier-one/authtoken.secret";
 
 /// A joined ZeroTier network with its interface and addresses.
@@ -46,12 +49,15 @@ fn joined(row: &Value) -> Option<Joined> {
         .iter()
         .filter_map(|a| a.as_str()?.split_once('/')?.0.parse().ok())
         .collect();
+    let interface = row.get("portDeviceName").as_str()?;
+    // Only a ZeroTier tap can carry a private ZeroTier link.
+    local_api::tap(interface).then_some(())?;
     Some(Joined {
         id,
         name: row.get("name").as_str().unwrap_or_default().into(),
         addresses,
         link: Link {
-            interface: row.get("portDeviceName").as_str()?.into(),
+            interface: interface.into(),
             network: Some(Network::ZeroTier(id)),
             zerotier_private: row.get("type").as_str() == Some("PRIVATE"),
             prefixes,
@@ -66,13 +72,25 @@ pub fn parse_networks(body: &[u8]) -> Option<Vec<Joined>> {
     Some(rows.iter().filter_map(joined).collect())
 }
 
+/// Whether root owns every listener on the API port: the token goes nowhere
+/// else, so a user who binds the port of a stopped service learns nothing.
+fn trusted(port: u16) -> bool {
+    let read = |path| std::fs::read_to_string(path).unwrap_or_default();
+    let (v4, v6) = (read("/proc/net/tcp"), read("/proc/net/tcp6"));
+    local_api::trusted(&[&v4, &v6], port)
+}
+
 /// `None` when ZeroTier answers but cannot be read: its links stay closed.
-/// No service or no token means no ZeroTier networks.
+/// No service, no token or an unverified listener means no ZeroTier networks.
 pub fn zerotier() -> Option<Vec<Joined>> {
+    let port = local_api::port(std::fs::read_to_string(PORT).ok().as_deref());
+    if !trusted(port) {
+        return Some(Vec::new());
+    }
     let Ok(token) = std::fs::read_to_string(TOKEN) else {
         return Some(Vec::new());
     };
-    let address: SocketAddr = ZEROTIER.parse().ok()?;
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
     let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_secs(2)) else {
         return Some(Vec::new());
     };
@@ -185,6 +203,8 @@ mod tests {
         );
         assert!(!networks[1].link.zerotier_private);
         assert!(parse_networks(b"{}").is_none());
+        let fake = br#"[{"id":"8056c2e21c000001","status":"OK","type":"PRIVATE","portDeviceName":"wlp2s0","assignedAddresses":["192.168.1.5/24"]}]"#;
+        assert!(parse_networks(fake).unwrap().is_empty());
         assert_eq!(
             observed(&ActiveNetworks::Unknown, Some(&networks)),
             Observed::Unknown

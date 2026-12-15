@@ -190,6 +190,19 @@ with subtest("bans survive a reboot"):
     server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
     lan2.fail(smb(lan2, anna, anna_password) + " --timeout=5")
 
+with subtest("a user's listener on ZeroTier's port never gets the token"):
+    server.succeed("mkdir -p /var/lib/zerotier-one && echo secrettoken > /var/lib/zerotier-one/authtoken.secret")
+    server.succeed(
+        "systemd-run --uid=alice --unit=fake-zt -p StandardOutput=file:/tmp/zt-seen "
+        "perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalAddr=>q(127.0.0.1:9993),Listen=>1,ReuseAddr=>1); "
+        "$c=$s->accept; $|=1; print scalar <$c>'"
+    )
+    server.wait_until_succeeds("ss -ltn | grep -q 127.0.0.1:9993")
+    server.succeed("systemctl restart stilra-share-guard.service")
+    server.wait_for_unit("stilra-share-guard.service")
+    server.succeed("sleep 5; ! grep -q secrettoken /tmp/zt-seen 2>/dev/null")
+    server.succeed("systemctl stop fake-zt.service || true")
+
 with subtest("stopping the last share stops both and empties the sets"):
     change(["Photos", anna, "", "private"], None)
     server.wait_until_fails("systemctl is-active samba-smbd.service")
