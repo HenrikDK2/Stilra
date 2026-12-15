@@ -16,7 +16,7 @@ Use the [development shell](README.md).
 | `just check` | Formatting, lints, packages, tests, journeys, release builds |
 | `just full` | Uncached gate, extended journeys, NixOS VMs |
 
-Shared build inputs select all crates and journeys. Cache hits recheck clean HEAD,
+Shared inputs select all crates and journeys. Cache hits recheck clean HEAD,
 branch scope, environment and CPU settings before use and recording.
 Logs: `.target/logs/`; see [CI measurements](ci-performance.md) and [cache decisions](ci-cache.md).
 
@@ -26,11 +26,11 @@ Focus with `just test-crates -p PACKAGE -- TEST_NAME`.
 Agent VM tests Files addresses, discovery, mount/authentication and GVfs.
 The Network journey checks breadcrumbs, errors and cancellation, retaining screenshots
 without SMB servers. Discovery/opening requires session verification. DE reliability
-covers desktop PRs (journeys, UI, portal picker), `de-review-*` pushes,
-Polkit, panel history and 1×/2× notifications. Regressions install
-`fonts-noto-core` and `fonts-noto-mono`. WM reliability tests bounded agent recovery.
-Desktop compares cached blur pixels against full lavapipe refiltering,
-unavailable devices fail. Stress retains failed and successful captures without
+covers desktop PRs (journeys, UI, portal picker), Polkit, panel history
+and 1×/2× notifications with `fonts-noto-core` and `fonts-noto-mono`. See [CI triggers](README.md#ci-verification).
+WM reliability tests bounded agent recovery.
+Desktop compares cached blur pixels against full lavapipe refiltering.
+Unavailable devices fail. Stress retains failed and successful captures without
 masking errors. Missing artifacts fail. Packages run all profiler tests, including stage snapshots and control sockets.
 `agent-vm-files-` and `agent-vm-wm-` branches retain scoped lint logs and patches;
 formatting changes fail. Files-only Clippy supplements dependency lint failures.
