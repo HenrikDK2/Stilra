@@ -24,6 +24,8 @@ GVfs and SMB share strict URI encoding.
 
 Files and Seek share executable artwork, mount checks and desktop metadata.
 
+Files and Image Viewer share cursor feedback.
+
 ## 2026-12-15 — CI performance
 
 Busy-host medians (default three ABBA blocks) cannot establish CI gains.

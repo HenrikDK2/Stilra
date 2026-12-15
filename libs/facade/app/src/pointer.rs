@@ -14,7 +14,7 @@ use stilra_wlclient::{
 pub fn shape<K>(hit: PointerHit<K>) -> Shape {
     match hit {
         PointerHit::None => Shape::Default,
-        PointerHit::Action(_) => Shape::Pointer,
+        PointerHit::Action(_) | PointerHit::Pointer => Shape::Pointer,
         PointerHit::Text => Shape::Text,
         PointerHit::Drag => Shape::Grab,
         PointerHit::Grabbing => Shape::Grabbing,

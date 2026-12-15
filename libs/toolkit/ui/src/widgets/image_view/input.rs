@@ -1,6 +1,26 @@
 use super::{Control, Heading, ImageInput, ImageSource, ImageView, Layout};
+use crate::interact::PointerHit;
 
 impl ImageView {
+    fn button_at(&self, layout: &Layout, x: f64, y: f64) -> Option<Control> {
+        layout
+            .buttons
+            .iter()
+            .find(|(_, area)| area.contains(x as i32, y as i32))
+            .map(|(control, _)| *control)
+            .filter(|&control| layout.available(self, control))
+    }
+
+    /// The viewer handles presses itself. Hidden and disabled controls leave
+    /// the default cursor in both the standalone window and Files preview.
+    pub fn pointer_hit(&self, layout: &Layout, x: f64, y: f64) -> PointerHit<usize> {
+        if self.button_at(layout, x, y).is_some() {
+            PointerHit::Pointer
+        } else {
+            PointerHit::None
+        }
+    }
+
     fn track_outside(&mut self, layout: &Layout, x: f64, y: f64) {
         if let Some((start_x, start_y)) = self.outside_press
             && (layout.card.contains(x as i32, y as i32) || (x - start_x).hypot(y - start_y) > 4.0)
@@ -82,11 +102,7 @@ impl ImageView {
                 self.outside_press = (!layout.standalone
                     && !layout.card.contains(x as i32, y as i32))
                 .then_some((x, y));
-                layout
-                    .buttons
-                    .iter()
-                    .find(|(_, area)| area.contains(x as i32, y as i32))
-                    .map(|(control, _)| *control)
+                self.button_at(layout, x, y)
             }
         };
 

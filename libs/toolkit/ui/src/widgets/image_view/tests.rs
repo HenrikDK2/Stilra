@@ -258,3 +258,46 @@ fn preview_keeps_native_pixels_centered_until_the_next_picture_is_ready() {
         );
     }
 }
+
+#[test]
+fn viewer_hit_tracks_enabled_controls_without_delaying_press() {
+    use crate::interact::PointerHit;
+    let bounds = Rect::new(0, 0, 920, 688);
+    for standalone in [true, false] {
+        let mut source = Source(TransitionStyle::Slide);
+        let layout = Layout::new(bounds, standalone);
+        let make = if standalone {
+            ImageView::new
+        } else {
+            ImageView::embedded
+        };
+        let mut view = make(vec!["first".into(), "next".into()], 0, &mut source);
+        let single = make(vec!["first".into()], 0, &mut source);
+        for (control, rect) in layout.buttons {
+            let (x, y) = rect.center();
+            let at = |view: &ImageView| view.pointer_hit(&layout, x.into(), y.into());
+            let enabled = control == Control::Close || standalone && control == Control::Open;
+            assert_eq!(at(&single) == PointerHit::Pointer, enabled);
+            assert_eq!(
+                at(&view) == PointerHit::Pointer,
+                enabled || control == Control::Next
+            );
+            assert_eq!(at(&view).action(), None);
+        }
+        let center = |control| {
+            layout
+                .buttons
+                .iter()
+                .find(|(kind, _)| *kind == control)
+                .unwrap()
+                .1
+                .center()
+        };
+        let (x, y) = center(Control::Next);
+        view.input(&layout, &mut source, ImageInput::Press(x.into(), y.into()));
+        assert_eq!(view.selected, 1);
+        let (x, y) = center(Control::Previous);
+        assert!(view.pointer_hit(&layout, x.into(), y.into()) == PointerHit::Pointer);
+        assert!(view.pointer_hit(&layout, 210., 220.) == PointerHit::None);
+    }
+}

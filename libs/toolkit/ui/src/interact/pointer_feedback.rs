@@ -12,6 +12,9 @@ pub enum PointerHit<K> {
     #[default]
     None,
     Action(K),
+    /// An enabled control that handles its own presses. Show a hand without
+    /// asking the host to convert its click to a matched release.
+    Pointer,
     Text,
     Drag,
     Grabbing,
