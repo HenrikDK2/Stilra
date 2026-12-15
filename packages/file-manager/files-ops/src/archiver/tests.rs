@@ -48,3 +48,19 @@ fn listing_limits_stop_the_child_and_leave_the_runner_reusable() {
     let valid = archiver.list(&source, &output).unwrap();
     assert_eq!(valid.entries, [(PathBuf::from("file"), 4)]);
 }
+
+#[test]
+fn passphrase_diagnostics_override_the_last_line_only_on_failure() {
+    let output = ProcessOutput::default();
+    let invoke = |script: &str| {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        run(&output, command, |_| {})
+    };
+
+    let error = invoke("echo 'Missing PaSsPhRaSe!'; echo failed; exit 1").unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+    let error = invoke("echo 'Missing passphras'; echo failed; exit 1").unwrap_err();
+    assert_eq!(error.to_string(), "failed");
+    invoke("echo passphrase.txt").unwrap();
+}
