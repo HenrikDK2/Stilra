@@ -135,9 +135,12 @@ impl ScrollViewport {
 
             let wide = ViewportGrid::in_rect(source).row_height(row_height);
 
-            if !self.rows.draw(backing, source, |pixels, clip| {
-                draw(pixels, clip, wide, (top, None));
-            })? {
+            if !self
+                .rows
+                .draw_rows(backing, source, (row_height, top), |pixels, clip| {
+                    draw(pixels, clip, wide, (top, None));
+                })?
+            {
                 self.hide(dirty, shown);
                 return Ok(false);
             }

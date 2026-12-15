@@ -100,8 +100,21 @@ impl CroppedSurface {
     /// Replaces the retained pixels. A crop must be queued before the parent commits.
     pub fn draw<D>(
         &mut self,
+        backing: (&WlShm, &QueueHandle<D>),
+        area: Rect,
+        paint: impl FnMut(&mut [u32], Rect),
+    ) -> Result<bool, Error>
+    where
+        D: Dispatch<WlBuffer, Arc<BufferData>> + Dispatch<WlShmPool, ()> + 'static,
+    {
+        self.draw_rows(backing, area, (1, 0), paint)
+    }
+
+    pub(crate) fn draw_rows<D>(
+        &mut self,
         (shm, queue): (&WlShm, &QueueHandle<D>),
         area: Rect,
+        (height, scroll): (i32, i32),
         mut paint: impl FnMut(&mut [u32], Rect),
     ) -> Result<bool, Error>
     where
@@ -114,17 +127,13 @@ impl CroppedSurface {
 
         let width = area.width as usize;
 
-        for top in (area.y..area.bottom()).step_by(BAND_ROWS as usize) {
-            let band = Rect::new(
-                area.x,
-                top,
-                area.width,
-                (area.bottom() - top).min(BAND_ROWS),
-            );
-            self.pixels.resize(width * band.height as usize, 0);
-            paint(&mut self.pixels, band);
+        self.pixels
+            .resize(width * area.height.clamp(0, BAND_ROWS) as usize, 0);
+        for band in bands(area, height, scroll) {
+            let pixels = &mut self.pixels[..width * band.height as usize];
+            paint(pixels, band);
             slot.memory()
-                .copy_pixels((top - area.y) as usize * width, &self.pixels);
+                .copy_pixels((band.y - area.y) as usize * width, pixels);
         }
 
         slot.attach(&self.child);
@@ -284,4 +293,52 @@ fn closing_glass_releases_window_storage_and_hover_reuses_a_band() {
     hide_scratch(&mut pixels, size);
     assert!(pixels.is_empty());
     assert_eq!(pixels.capacity(), size.area());
+}
+
+// End each band at a row boundary so text and icons need painting only
+// once per row. Taller rows still use bounded scratch space.
+fn bands(area: Rect, height: i32, scroll: i32) -> impl Iterator<Item = Rect> {
+    let mut top = area.y;
+    let pitch = if (1..=BAND_ROWS).contains(&height) {
+        height
+    } else {
+        1
+    };
+    let step = BAND_ROWS - BAND_ROWS % pitch;
+    let mut rows = BAND_ROWS - (scroll.rem_euclid(pitch) + BAND_ROWS) % pitch;
+    std::iter::from_fn(move || {
+        if top >= area.bottom() {
+            return None;
+        }
+        let band = Rect::new(area.x, top, area.width, (area.bottom() - top).min(rows));
+        top = band.bottom();
+        rows = step;
+        Some(band)
+    })
+}
+
+#[test]
+fn list_bands_cover_the_crop_without_splitting_rows_that_fit() {
+    let area = Rect::new(13, 17, 211, 1278);
+    for height in [0, -1, 65, i32::MAX] {
+        assert_eq!(
+            bands(area, height, i32::MAX).next().unwrap().height,
+            BAND_ROWS
+        );
+    }
+    assert!(bands(Rect::default(), 42, 0).next().is_none());
+    for height in [1, 16, 34, 38, 42, 52, 64, 70] {
+        for scroll in 0..height {
+            let mut y = area.y;
+            for band in bands(area, height, scroll) {
+                assert_eq!((band.x, band.y, band.width), (area.x, y, area.width));
+                assert!((1..=BAND_ROWS).contains(&band.height));
+                y = band.bottom();
+                if height <= BAND_ROWS && y < area.bottom() {
+                    assert_eq!((scroll + y - area.y) % height, 0);
+                }
+            }
+            assert_eq!(y, area.bottom());
+        }
+    }
 }
