@@ -3,9 +3,12 @@
 import contextlib
 import io
 import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
+from package_source_fixtures import baseline_entries, clone_fixture, replace
 import package_source_timing as timing
 
 
@@ -23,6 +26,31 @@ class Output(io.StringIO):
             json.loads(line.removeprefix("package-source-timing: "))
             for line in self.getvalue().splitlines()
         ]
+
+
+class FixtureTests(unittest.TestCase):
+    def test_clones_keep_links_and_isolate_replacements(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base"
+            (base / "nested").mkdir(parents=True)
+            source = base / "nested/script"
+            source.write_bytes(b"original")
+            source.chmod(0o755)
+            (base / "alias").symlink_to("nested")
+            (base / "dangling").symlink_to("missing")
+            entries = list(baseline_entries(base))
+            first, second = base.parent / "first", base.parent / "second"
+            clone_fixture(entries, first)
+            clone_fixture(entries, second)
+            self.assertTrue((first / "nested/script").samefile(source))
+            replace(first / "nested/script", b"edited")
+            self.assertEqual((first / "nested/script").read_bytes(), b"edited")
+            for root in [base, second]:
+                script = root / "nested/script"
+                self.assertEqual(script.read_bytes(), b"original")
+                self.assertEqual(script.stat().st_mode & 0o777, 0o755)
+                self.assertEqual((root / "alias").readlink(), Path("nested"))
+                self.assertEqual((root / "dangling").readlink(), Path("missing"))
 
 
 class TimingTests(unittest.TestCase):
