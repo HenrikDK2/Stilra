@@ -35,6 +35,7 @@ mod film;
 mod gauge;
 mod image;
 pub use image::image_bounds;
+mod ring;
 mod stacked;
 mod text;
 
@@ -191,67 +192,6 @@ impl<'a> Painter<'a> {
             }
         }
         self.canvas.composite(mask, rect.x, rect.y, color);
-    }
-
-    /// Ring `width` logical pixels wide inside the rounded `rect`.
-    pub fn ring(&mut self, rect: Rect, radius: i32, width: i32, rgba: Rgba) {
-        if rgba.alpha == 0
-            || rect.width <= 2 * width
-            || rect.height <= 2 * width
-            || !self.clip.intersects(rect)
-        {
-            return;
-        }
-
-        self.ring_pixels(
-            rect.scaled(self.scale),
-            self.scale.physical(radius),
-            self.scale.physical(width),
-            rgba,
-        );
-    }
-
-    pub(crate) fn ring_pixels(&mut self, rect: Rect, radius: i32, width: i32, rgba: Rgba) {
-        // Coverage exists only in the four corner squares and along the edges
-        // between them; blend those disjoint parts so the empty interior is
-        // never scanned. Rects too small for that are blended whole.
-        let corner = radius.max(width) + 1;
-        let edge = width + 1;
-        let (x, y, w, h) = (rect.x, rect.y, rect.width, rect.height);
-        let clip = self.clip.scaled(self.scale);
-        let whole = [rect];
-        let split = [
-            Rect::new(x + corner, y, w - 2 * corner, edge),
-            Rect::new(x + corner, y + h - edge, w - 2 * corner, edge),
-            Rect::new(x, y + corner, edge, h - 2 * corner),
-            Rect::new(x + w - edge, y + corner, edge, h - 2 * corner),
-            Rect::new(x, y, corner, corner),
-            Rect::new(x + w - corner, y, corner, corner),
-            Rect::new(x, y + h - corner, corner, corner),
-            Rect::new(x + w - corner, y + h - corner, corner, corner),
-        ];
-        let small = w <= 2 * corner || h <= 2 * corner;
-        let parts: &[Rect] = if small { &whole } else { &split };
-
-        let mut visible = parts
-            .iter()
-            .map(|&part| part.intersection(clip))
-            .filter(|part| !part.is_empty())
-            .peekable();
-
-        if visible.peek().is_none() {
-            return;
-        }
-
-        let mask = self.shapes.rounded(rect.width, rect.height, radius, width);
-        let color = Color::from(rgba);
-
-        for part in visible {
-            self.canvas.set_clip(part.raster());
-            self.canvas.composite(&mask, x, y, color);
-        }
-
-        self.canvas.set_clip(clip.raster());
     }
 
     /// Focus indicator: a 2 px `focus` ring 2 px outside `rect`.

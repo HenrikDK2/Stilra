@@ -132,7 +132,8 @@ impl Shapes {
     }
 
     /// Coverage of a `width` x `height` rounded rectangle, or of a ring `ring`
-    /// pixels wide inside it.
+    /// pixels wide inside it. For separable rings only the four corner squares
+    /// are retained. The painter fills the straight spans at full coverage.
     pub(crate) fn rounded(
         &mut self,
         width: i32,
@@ -224,6 +225,10 @@ impl Shapes {
 
             mask.fill(&path, FillRule::EvenOdd);
             mask.release_scratch();
+            let corner = radius.max(ring).saturating_add(1);
+            if pack_ring(width, height, corner, ring) {
+                pack_corners(&mut mask, corner as usize);
+            }
             mask
         })
     }
@@ -276,6 +281,35 @@ impl Shapes {
 
         self.glyphs.entry(key).or_default()
     }
+}
+
+/// Outside the corner squares both contours are pixel-aligned straight lines.
+/// Only pack shapes at least twice as long as the square of corners.
+pub(crate) fn pack_ring(width: i32, height: i32, corner: i32, ring: i32) -> bool {
+    ring > 0
+        && width.max(height) <= 1 << 24
+        && width.min(height) > corner.saturating_mul(2)
+        && width.max(height) >= corner.saturating_mul(4)
+}
+
+// Rasterize in the original coordinates: translating a Bézier curve before
+// flattening can change rounding. Each destination precedes its source.
+fn pack_corners(mask: &mut Mask, corner: usize) {
+    let side = 2 * corner;
+    for row in 0..side {
+        let y = if row < corner {
+            row
+        } else {
+            row + mask.height - side
+        };
+        let left = y * mask.width;
+        let right = left + mask.width - corner;
+        mask.pixels.copy_within(left..left + corner, row * side);
+        mask.pixels
+            .copy_within(right..right + corner, row * side + corner);
+    }
+    mask.resize(side, side);
+    mask.pixels.shrink_to_fit();
 }
 
 #[cfg(test)]
