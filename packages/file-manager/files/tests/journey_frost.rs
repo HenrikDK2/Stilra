@@ -59,7 +59,7 @@ fn files_frost() {
         let list = [1020, 650, 16, 16];
         let storage = [640, 650, 16, 16];
         j.until_frame("default glass on Files and Properties", |f| {
-            f.uniform(list, frame::rgb(0x2b2d32), 2) && f.uniform(storage, frame::rgb(0x2b2d32), 2)
+            f.uniform(list, frame::rgb(0x25262c), 2) && f.uniform(storage, frame::rgb(0x25262c), 2)
         });
 
         let opaque = "animations = off\nfiles {\n translucent = no\n}\n";

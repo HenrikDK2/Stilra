@@ -234,7 +234,7 @@ impl Frame<'_, '_, '_> {
             sigma: grid.sigma(),
             reach: grid.reach(),
             frost: surface.effects.frost,
-            smooth: surface.backdrop == Backdrop::Smooth,
+            smooth: matches!(surface.backdrop, Backdrop::Smooth | Backdrop::Wallpaper),
         };
 
         if !visible(key.area) {
