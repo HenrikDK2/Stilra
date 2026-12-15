@@ -1,8 +1,8 @@
 # Development log
 
-## WM and panel
+## [Multiwindow](multiwindow.md) performance
 
-[Multiwindow](multiwindow.md) measures real clients. WM tracks per-surface focus, grows workspace lists lazily, skips hidden output scans, packs uploads, counts staging reuse, narrows activation damage and culls draws behind opaque children. VAES interleaves four rows.
+WM hashes sealed corners directly, tracks per-surface focus, grows workspace lists lazily, skips hidden output scans, packs uploads, counts staging reuse, narrows activation damage and culls draws behind opaque children. VAES interleaves four rows.
 
 Panel moves strings, skips title-only layouts, limits damage and frees stopped previews. Dock marks track focus. Cycling remembers press focus.
 

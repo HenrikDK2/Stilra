@@ -89,19 +89,14 @@ impl CornerKey {
         for (y, rows) in down {
             for (x, columns) in across {
                 let width = columns as usize * 4;
-                block.resize(width * rows as usize, 0);
                 let source = buffer.offset + y as usize * buffer.stride + x as usize * 4;
-                let stride = buffer.stride;
-
-                if !block.is_empty()
-                    && !map.copy_rows(source, stride, &mut block, width, width, rows as usize)
-                {
-                    return None;
-                }
-
-                for pixel in block.as_chunks::<4>().0 {
-                    hash = (hash ^ u64::from(pixel[3])).wrapping_mul(0x0000_0100_0000_01B3);
-                }
+                hash = hash_block(
+                    hash,
+                    map,
+                    (source, buffer.stride),
+                    (width, rows as usize),
+                    &mut block,
+                )?;
 
                 hash ^= hash >> 29;
             }
@@ -147,6 +142,43 @@ impl CornerKey {
             range(start + size - reach, start + size + 1),
         ]
     }
+}
+
+/// A size-sealed mapping lends the checked span. Only hash the pixels of
+/// each probe row, never the gap between the left and right corner blocks.
+fn hash_block(
+    mut hash: u64,
+    map: &Mapping,
+    (offset, stride): (usize, usize),
+    (width, rows): (usize, usize),
+    scratch: &mut Vec<u8>,
+) -> Option<u64> {
+    if width == 0 || rows == 0 {
+        return Some(hash);
+    }
+
+    let mut visit = |pixels: &[u8]| {
+        for pixel in pixels.as_chunks::<4>().0 {
+            hash = (hash ^ u64::from(pixel[3])).wrapping_mul(0x0000_0100_0000_01B3);
+        }
+    };
+
+    if width <= stride
+        && let Some(data) = map.image(offset, stride, width, rows)
+    {
+        for row in data.chunks(stride) {
+            visit(&row[..width]);
+        }
+    } else {
+        // Unsealed pools can shrink during the read. Keep the kernel copy.
+        scratch.resize(width.checked_mul(rows)?, 0);
+        if !map.copy_rows(offset, stride, scratch, width, width, rows) {
+            return None;
+        }
+        visit(scratch);
+    }
+
+    Some(hash)
 }
 
 impl State {
