@@ -1,23 +1,21 @@
 # Development log
 
-Record purpose, area and verification. Follow [documentation maintenance](documentation.md); Git retains history.
+Record purpose, area and verification. Follow [documentation maintenance](documentation.md). Git retains history.
 
 ## 2026-12-15 — CI performance
 
-Local medians on a busy host do not establish hosted CI savings. Timings use three ABBA blocks unless stated.
+Local medians on a busy host do not establish hosted CI or shipping gains. Timings use three ABBA blocks unless stated.
 
-Agent policy fetches the PR merge and both parents for explicit base comparisons. Agent VM retains full history for stress and scoped desktop comparisons. A local shallow desktop checkout reduced packed bytes from 56,584,263 to 7,761,457 for the same tree.
+Agent policy fetches the merge and parents for explicit base comparisons. Agent VM keeps full history for stress and scoped desktop checks. A local shallow checkout reduced packed bytes from 56,584,263 to 7,761,457.
 
-Policy and Agent VM execute one locked tool build directly. Grouping benchmark filters preserved all names and left timeout-sensitive collector tests isolated. Pinned debug harness times fell from 603 to 463 ms (59 tests) and 358 to 251 ms (15 tests), excluding Cargo.
+Both run one locked tool build directly. Grouped benchmark filters preserved test names and isolated collector timeouts. Pinned debug harness times fell from 603 to 463 ms (59 tests) and 358 to 251 ms (15 tests), excluding Cargo.
 
-Reauditing Cargo.lock restored filtering. A Files edit invalidated one derivation instead of fifteen. Rust scans skip absent tokens. Omitted targets share directory creation.
+Reauditing Cargo.lock restored filtering. At fixed revision a Files edit invalidated one derivation instead of fifteen. Guarding input scans across 87 members reduced CPU time from 17.0 to 6.4 seconds but increased peak RSS from 159 to 250 MiB (Nix 2.31.2, one noisy ABBA block). Batching directory creation across fifteen postPatch scripts reduced external commands from 6,822 to 15 and elapsed time from 60.05 to 0.55 seconds (one ABBA block, tmpfs). All 5,938 entries matched.
 
-Across 4,503 entries, median fixture cloning time fell from 210 to 98.5 ms (CPU 76.5 to 38.5 ms, ten ABBA blocks). All 29 clones share one 38.4 ms scan. Fixtures replace edited hardlinks and require fresh crate directories. Copying private writable graphs in one pass took 1.95 instead of 3.58 seconds.
+Fixture cloning across 4,503 entries fell from 210 to 98.5 ms (ten ABBA blocks). All 29 clones share a 38.4 ms scan. Edits replace hardlinks. Single-pass writable graph copies took 1.95 instead of 3.58 seconds.
 
-WM pixel checks use the CI shell. Direct inputs fell from 51 to 39. Sixteen excluded outputs total 294,983,761 compressed bytes according to cache metadata. Actual transfers depend on existing store contents.
+WM pixel checks use the CI shell. Direct inputs fell from 51 to 39. Sixteen excluded outputs total 294,983,761 compressed bytes in cache metadata. Actual transfers vary.
 
-DE regression filters share four Cargo runs instead of ten. Archive fixtures batch identical rows while preserving child termination and reuse checks.
+DE filters share four Cargo runs instead of ten. Archive fixtures batch identical rows. Reusing a locked launcher outside writable sandbox outputs reduced warm usage checks from 1.491 to 0.043 seconds.
 
-DE journeys reuse a locked launcher outside writable sandbox outputs. Warm sandbox usage checks took 0.043 instead of 1.491 seconds. Task Manager, Files, panel and greeter journeys save 23 observed frames directly. Eleven Task Manager frames alone avoid 45,056,000 readback bytes at 1280×800.
-
-Frame comparisons skip identical rows and bound damage from row endpoints. Fixtures check RGB tolerance, alpha exclusion and clipping. For synthetic 1280×800 frames with 320×160 corner changes, median CPU time fell from 4.87 to 1.26 ms for maximum difference and 3.34 to 0.93 ms for damage bounds (Rust 1.100.1, flow settings, five ABBA blocks).
+Journeys save 23 observed frames directly. Eleven Task Manager frames avoid 45,056,000 readback bytes at 1280×800. Comparisons skip identical rows and bound damage from row endpoints. For synthetic 1280×800 frames with 320×160 corner changes, CPU time fell from 4.87 to 1.26 ms for maximum difference and 3.34 to 0.93 ms for damage bounds (Rust 1.100.1, flow settings, five ABBA blocks).
