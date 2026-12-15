@@ -32,6 +32,10 @@ impl super::Programs {
         self.panel.pid()
     }
 
+    pub fn notifications_pid(&self) -> Option<u32> {
+        self.notifications.pid()
+    }
+
     pub fn panel(&mut self, run: Option<Option<&Path>>) -> io::Result<()> {
         self.panel
             .configure(config_arguments(run), &self.socket, &self.signals)

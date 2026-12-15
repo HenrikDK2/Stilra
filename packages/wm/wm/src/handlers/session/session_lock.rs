@@ -94,6 +94,11 @@ pub struct SessionLock {
 }
 
 impl SessionLock {
+    #[cfg(test)]
+    pub(crate) fn set_locked(&mut self, locked: bool) {
+        self.locked = locked;
+    }
+
     /// Whether the session is locked, with or without a live lock client.
     pub(crate) fn locked(&self) -> bool {
         self.locked

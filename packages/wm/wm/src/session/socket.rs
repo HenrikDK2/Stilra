@@ -68,6 +68,7 @@ pub fn accept_clients(
 
         let mut origin = crate::capture::policy::Origin::new(&client, &state.policy);
         origin.identify_panel(state.programs.panel_pid());
+        origin.identify_notifications(state.programs.notifications_pid());
         if origin.pid.is_some_and(|pid| state.programs.png_writer(pid)) {
             origin.identify_png_writer();
         }

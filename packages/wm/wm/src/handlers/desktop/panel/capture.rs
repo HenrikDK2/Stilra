@@ -171,6 +171,8 @@ impl State {
                 self.panel.capture_batch(obj, self);
             }
         }
+
+        self.flush_holders();
     }
 
     pub(crate) fn panel_capture_changed(&mut self) {

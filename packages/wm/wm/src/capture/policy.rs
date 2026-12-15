@@ -43,6 +43,7 @@ pub(crate) enum Verdict {
 enum ClientRole {
     Public,
     Panel,
+    Notifications,
     Screenshot,
     PngWriter,
 }

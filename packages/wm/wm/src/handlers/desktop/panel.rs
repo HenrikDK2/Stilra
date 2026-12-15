@@ -28,6 +28,7 @@ mod icons;
 
 pub(crate) mod capture;
 mod color;
+mod hold;
 mod keyboard;
 mod launch;
 mod peek;
@@ -76,6 +77,8 @@ pub struct Panel {
     pub dirty: bool,
     pub(super) groups: Vec<workspace::Subscription>,
     clients: Vec<WmPanelV1>,
+    /// The notifications daemon's objects: they receive `notification_hold` only.
+    holders: hold::Holders,
     icons: std::collections::BTreeMap<u32, icons::WindowIcon>,
     pub(crate) icons_dirty: bool,
     sketches: [Sketch; 10],
@@ -233,6 +236,8 @@ impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
         let obj = init.init(new, ());
 
         if !is_trusted_panel(state, client) {
+            state.bind_holder(client, obj);
+
             return;
         }
 
@@ -338,6 +343,7 @@ impl Dispatch<WmPanelV1, ()> for State {
     }
 
     fn destroyed(state: &mut State, _: wayland_server::backend::ClientId, obj: &WmPanelV1, _: &()) {
+        state.panel.forget_holder(obj);
         let was_registered = state.panel.clients.iter().any(|client| client == obj);
         state.panel.clients.retain(|client| client != obj);
 

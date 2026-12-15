@@ -221,3 +221,19 @@ fn explicit_denials_override_grants_even_through_a_symlink() {
         }
     }
 }
+
+#[test]
+fn notifications_role_needs_the_launched_pid_and_grants_no_panel_control() {
+    let (stream, _peer) = UnixStream::pair().unwrap();
+    let policy = Policy::load();
+    let mut origin = Origin::new(&stream, &policy);
+    let pid = origin.pid;
+    origin.identify_notifications(None);
+    assert!(!origin.is_notifications(pid));
+    origin.identify_notifications(Some(pid.unwrap().wrapping_add(1)));
+    assert!(!origin.is_notifications(pid));
+    origin.identify_notifications(pid);
+    assert!(origin.is_notifications(pid));
+    assert!(!origin.is_notifications(None));
+    assert!(!policy.panel_allowed(&origin, pid));
+}

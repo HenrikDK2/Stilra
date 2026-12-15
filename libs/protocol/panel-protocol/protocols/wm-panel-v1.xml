@@ -188,7 +188,8 @@
     <event name="notification_hold" since="7">
       <description summary="hold notification toasts during capture">
         Sent on bind and in updated capture batches. A nonzero value holds
-        toasts until a later event clears the hold.
+        toasts until a later event clears the hold. The launched notifications
+        daemon receives this event alone, whenever the hold changes.
       </description>
       <arg name="held" type="uint"/>
     </event>

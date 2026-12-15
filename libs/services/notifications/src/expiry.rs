@@ -131,3 +131,52 @@ fn an_empty_or_sticky_only_stack_has_no_deadline_and_nothing_counting() {
     notes.hold_toasts(false, true, stilra_sys::time::instant());
     assert!(notes.deadline().is_none() && !notes.counting());
 }
+
+#[test]
+fn privacy_hold_hides_toasts_and_new_arrivals_until_later_ones() {
+    use crate::{NAME, Notifications, notifications::PATH, strings};
+    use stilra_dbus::{Message, Value};
+
+    let notify = |sender: &str| {
+        let mut call = Message::call(
+            NAME,
+            PATH,
+            NAME,
+            "Notify",
+            vec![
+                Value::String("Messages".into()),
+                Value::U32(0),
+                Value::String(String::new()),
+                Value::String("Conversation".into()),
+                Value::String(String::new()),
+                strings(&[]),
+                Value::dict_sv([]),
+                Value::I32(4000),
+            ],
+        );
+        call.sender = Some(sender.into());
+        call
+    };
+
+    let mut notes = Notifications::default();
+    notes.handle(&notify(":1.100"), &mut vec![]);
+    assert_eq!(notes.toasts().count(), 1);
+    assert!(notes.deadline().is_some());
+
+    let now = stilra_sys::time::instant();
+    notes.hold_toasts(true, false, now);
+    assert_eq!(notes.toasts().count(), 0, "a held toast is not shown");
+
+    notes.handle(&notify(":1.101"), &mut vec![]);
+    assert_eq!(notes.toasts().count(), 0);
+    assert_eq!(notes.history().len(), 2, "both stay in the history");
+
+    notes.hold_toasts(false, false, now);
+    assert_eq!(
+        notes.toasts().count(),
+        0,
+        "toasts suppressed under privacy stay hidden"
+    );
+    notes.handle(&notify(":1.102"), &mut vec![]);
+    assert_eq!(notes.toasts().count(), 1);
+}

@@ -164,3 +164,17 @@ pub(crate) fn can_publish(object: &impl Resource, mime: &str) -> bool {
         approved(&client, Access::Clipboard) || (mime == "image/png" && png_writer(&client))
     })
 }
+
+impl super::Origin {
+    /// Only set on the public socket while the notifications companion's child PID is held by wm.
+    pub(crate) fn identify_notifications(&mut self, pid: Option<u32>) {
+        if pid.is_some() && self.pid == pid {
+            self.role = super::ClientRole::Notifications;
+        }
+    }
+
+    /// The launched notifications daemon: it may only receive `notification_hold`.
+    pub(crate) fn is_notifications(&self, pid: Option<u32>) -> bool {
+        self.role == super::ClientRole::Notifications && self.pid == pid && self.sandbox.is_none()
+    }
+}
