@@ -11,18 +11,17 @@ and the unchanged lockfile. Components receive their normal/build path dependenc
 including optional and target-specific dependencies, complete crate directories,
 literal included resources and installation data. Unrelated targets retain names
 but contain compile errors, preventing unexpected dependencies producing replacement executables.
-Each recursive walk shares its directory listing; separate source evaluations remain independent.
+Walks share listings within each evaluation.
 
 Unsupported member globs, unresolved local dependencies, missing member manifests
 or missing declared target sources fail evaluation.
-Filtering requires the audited Cargo.lock hash. Lockfile changes retain the complete
-workspace until external macro readers are reviewed.
+Filtering requires an audited Cargo.lock hash. Recheck external readers even for workspace-only changes.
+Unreviewed lockfiles retain the workspace.
 Symlinks, external targets, unknown includes, workspace procedural macros and
 unreviewed build scripts also broaden sources. The revision script and local
 shader macro have audited hashes; changes remove exemptions. Review readers and inputs
 before updating hashes in [input discovery](../../nix/source-inputs.nix)
-or source selection. POSIX expressions use character classes for brackets
-and braces. Unsupported tokens, renamed includes, inner path attributes and
+or source selection. Scanners skip expressions when input lacks a required literal. POSIX classes match brackets/braces. Unsupported tokens, renamed includes, inner path attributes and
 conditional attributes beyond existing Debug/PartialEq test derives broaden
 sources without whole-file wildcard backtracking.
 
