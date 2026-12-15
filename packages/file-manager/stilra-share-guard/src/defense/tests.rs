@@ -52,7 +52,15 @@ fn a_source_is_blocked_then_banned_on_the_second_block_within_a_day() {
         }
     ));
     assert!(defense.bans.is_banned(&source.device));
-    assert!(defense.bans.is_banned(&Device::Ip(source.ip)));
+    // DHCP hands the IP to other devices: it is only blocked for a while.
+    assert!(!defense.bans.is_banned(&Device::Ip(source.ip)));
+    assert_eq!(
+        last[1],
+        Action::Block {
+            devices: vec![Device::Ip(source.ip)],
+            secs: SOURCE_BLOCK_SECS
+        }
+    );
     assert!(defense.failure(start + 50, source, None).is_empty());
 }
 
@@ -98,7 +106,11 @@ fn a_second_lockout_within_a_day_disables_the_account_and_bans_every_contributor
         panic!("no ban: {second:?}");
     };
     assert_eq!(*reason, Reason::Lockout);
-    assert_eq!(devices, &[one.device, Device::Ip(one.ip), two.device]);
+    assert_eq!(devices, &[one.device, two.device]);
+    assert!(second.contains(&Action::Block {
+        devices: vec![Device::Ip(one.ip)],
+        secs: SOURCE_BLOCK_SECS
+    }));
     assert!(!defense.bans.is_banned(&lan(4).device));
     assert!(defense.bans.banned.iter().all(|e| e.owner == Some(1000)));
 }

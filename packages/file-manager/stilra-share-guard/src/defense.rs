@@ -34,14 +34,31 @@ pub struct Source {
 }
 
 impl Source {
-    /// A LAN device is banned by its hardware address and its IP. A ZeroTier
-    /// node is banned by node; its IP belongs to the controller.
+    /// A LAN device is blocked by its hardware address and its IP. A ZeroTier
+    /// node is blocked by node; its IP belongs to the controller.
     fn devices(self) -> Vec<Device> {
         match self.device {
             Device::Mac(_) => vec![self.device, Device::Ip(self.ip)],
             _ => vec![self.device],
         }
     }
+
+    /// A LAN IP moves to other devices with DHCP, so only a block holds it,
+    /// never a ban.
+    fn leased(self) -> Option<Device> {
+        matches!(self.device, Device::Mac(_)).then_some(Device::Ip(self.ip))
+    }
+}
+
+/// Ban `sources` by their lasting identity and block their LAN IPs for a while.
+fn ban_actions(sources: &[Source]) -> (Vec<Device>, Option<Action>) {
+    let devices = sources.iter().map(|s| s.device).collect();
+    let leased: Vec<_> = sources.iter().filter_map(|s| s.leased()).collect();
+    let block = (!leased.is_empty()).then_some(Action::Block {
+        devices: leased,
+        secs: SOURCE_BLOCK_SECS,
+    });
+    (devices, block)
 }
 
 #[derive(Default)]
@@ -157,14 +174,17 @@ impl Defense {
             return Vec::new();
         }
         self.failures.remove(&source.device);
+        if self.strike(source.device.to_string(), Reason::Source, now) {
+            let (devices, block) = ban_actions(&[source]);
+            let mut actions = vec![self.ban(&devices, Reason::Source, now, None)];
+            actions.extend(block);
+            actions.push(Action::Save);
+            return actions;
+        }
         let devices = source.devices();
-        let action = if self.strike(source.device.to_string(), Reason::Source, now) {
-            self.ban(&devices, Reason::Source, now, None)
-        } else {
-            Action::Block {
-                devices,
-                secs: SOURCE_BLOCK_SECS,
-            }
+        let action = Action::Block {
+            devices,
+            secs: SOURCE_BLOCK_SECS,
         };
         vec![action, Action::Save]
     }
@@ -190,11 +210,18 @@ impl Defense {
             actions.push(Action::Disable {
                 account: account.into(),
             });
-            let sources = self.contributors.remove(account).unwrap_or_default();
-            let devices: Vec<_> = sources.into_iter().flat_map(|(s, _)| s.devices()).collect();
+            let sources: Vec<Source> = self
+                .contributors
+                .remove(account)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(s, _)| s)
+                .collect();
+            let (devices, block) = ban_actions(&sources);
             if !devices.is_empty() {
                 actions.push(self.ban(&devices, Reason::Lockout, now, owner));
             }
+            actions.extend(block);
         }
         actions.push(Action::Save);
         actions
