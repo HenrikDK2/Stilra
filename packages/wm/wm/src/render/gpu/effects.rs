@@ -134,11 +134,17 @@ pub(super) fn prepare(
 ) -> Result<(Backdrops, usize)> {
     let scene = scene(state);
     let enabled = state.render.effects_enabled;
-    let live: HashSet<u32> = scene
-        .ordered()
-        .filter(|s| filtered(enabled, s))
-        .map(|s| s.id)
-        .collect();
+    // Walking the stack visits every layer and every floating root. A flat
+    // scan can rule out all backdrops before we need the stack membership.
+    let live: HashSet<u32> = if enabled && scene.surfaces.iter().any(|s| filtered(enabled, s)) {
+        scene
+            .ordered()
+            .filter(|s| filtered(enabled, s))
+            .map(|s| s.id)
+            .collect()
+    } else {
+        HashSet::new()
+    };
 
     caches.entries.retain(|id, _| live.contains(id));
     uploads.retain_blur_caches(|id| live.contains(&id));
