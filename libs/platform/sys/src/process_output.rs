@@ -17,7 +17,7 @@ use std::{
 
 mod timeout;
 
-pub use timeout::run_timeout;
+pub use timeout::{read_until, run_timeout};
 
 const SIGKILL: i32 = 9;
 const SIGTERM: i32 = 15;

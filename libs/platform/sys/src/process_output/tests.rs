@@ -146,3 +146,62 @@ fn secret_stdin_is_one_line_and_keeps_group_cancellation() {
 }
 
 mod scoped;
+
+#[test]
+fn stopped_or_expired_reader_never_spawns() {
+    let absent = || Command::new("/no/such/helper");
+    assert_eq!(
+        run_timeout(absent(), Duration::from_secs(5), || true, 0)
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::Interrupted
+    );
+    let error = read_until(absent(), Instant::now(), |_| Ok(())).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+}
+
+#[test]
+fn strict_reader_does_not_wait_for_a_descendant_holding_diagnostics() {
+    let start = Instant::now();
+    let error = read_until(
+        shell("sleep 10 >/dev/null & exit 0"),
+        start + Duration::from_millis(150),
+        |_| Ok(()),
+    )
+    .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    assert!(start.elapsed() < Duration::from_secs(3));
+}
+
+#[test]
+fn strict_reader_rejects_output_before_the_deadline() {
+    let start = Instant::now();
+    let error = read_until(
+        shell("printf x; sleep 10"),
+        start + Duration::from_secs(5),
+        |out| {
+            out.read_exact(&mut [0])?;
+            Err::<(), _>(io::ErrorKind::FileTooLarge.into())
+        },
+    )
+    .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::FileTooLarge);
+    assert!(start.elapsed() < Duration::from_secs(3));
+}
+
+#[test]
+fn strict_reader_drains_diagnostics_and_preserves_nonzero_status() {
+    let (status, value, diagnostics) = read_until(
+        shell("head -c 262144 /dev/zero >&2; printf x; exit 7"),
+        Instant::now() + Duration::from_secs(5),
+        |out| {
+            let mut value = [0];
+            out.read_exact(&mut value)?;
+            Ok(value)
+        },
+    )
+    .unwrap();
+    assert_eq!(status.code(), Some(7));
+    assert_eq!(value, *b"x");
+    assert_eq!(diagnostics.len(), 4096);
+}

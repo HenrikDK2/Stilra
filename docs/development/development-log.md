@@ -26,6 +26,8 @@ Viewers share cursor feedback. Animation settings retain precision.
 
 Network controls name their inputs.
 
+AppImage readers share a process-group watchdog and retain prefix limits.
+
 ## 2026-12-15 — CI performance
 
 Busy-host medians (default three ABBA blocks) cannot establish CI gains.
