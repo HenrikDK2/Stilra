@@ -4,19 +4,21 @@ Use configured tokens, frosted surfaces, restrained color with default orange ac
 
 ## Owner approval
 
-Prototype new and revised visuals in standalone runnable native code using Stilra [widgets](architecture.md#app-api), tokens, layout, rendering and fixtures. Isolate reusable code from production. No HTML or substitutes.
+Run isolated reusable standalone native mockups using Stilra [widgets](architecture.md#app-api), tokens, layout, rendering and fixtures. No HTML or substitutes.
 
-Leads withhold unreviewed work and share each verified mockup immediately. Require explicit owner approval before assigning, implementing or wiring production changes. Requests and silence grant none. Record scope, brief workers and reconfirm material changes.
+Leads withhold unreviewed work and share each verified mockup immediately. Require explicit owner approval before production assignments, implementation or wiring. Requests and silence never qualify. Record scope, brief workers and reconfirm material changes.
 
 ## Desktop consistency
 
-Before sketching, inspect contracts, renders, consumers and `just ui-catalog`. Map controls to shared widgets and tokens. Reuse or extend widgets and interactions unless justified beforehand. Apps own state, content and actions.
+Before sketching inspect contracts, renders, consumers and `just ui-catalog`. Map controls to shared widgets and tokens. Reuse or extend widgets and interactions unless justified beforehand. Apps own state, content and actions.
 
-Simplify primary tasks by grouping actions with actionable status and contextual guidance. Lead sidebars with navigation. Group entry points with destinations above footer metadata and capacity. Keep diagnostics and IDs in details.
+Group primary actions, actionable status and contextual guidance. Minimize steps. Lead sidebars with navigation, pairing entry points and destinations above footer metadata and capacity. Keep IDs and diagnostics in details.
 
-Space headings by level and rows consistently. Align edges, headers, icons, labels, values and chevrons. Keep controls near labels, secondary text and long names readable. Prevent loading and hover shifts.
+Reveal tree levels instantly through indentation, distinct headings and group spacing. Align siblings, edges, headers, icons, labels, values and chevrons. Keep rows consistent, controls near labels, secondary text and long names readable.
 
-Emphasize selection over meters and accents. Support keyboard access. Distinguish active, offline, unknown, error, selection, progress and proportionate focus beyond color.
+Details inherit parent hierarchy and rhythm. Align tightly paired back icon and title with content without stacking padding or shrinking hit targets.
+
+Prevent loading and hover shifts. Prioritize selection over meters and accents. Ensure keyboard access. Distinguish active, offline, unknown, errors, selection, progress and proportionate focus beyond color.
 
 Respond immediately with brief smooth transitions respecting reduced motion. Stop idle drawing. Share wheel, touchpad, fling and keyboard scrolling. Keep focus visible and text clear of edges and pinned controls.
 
@@ -24,8 +26,8 @@ Anchor popovers to triggers. Use familiar labels, preserve input, offer recovery
 
 ## Visual verification
 
-Before sharing, critique your rendered mockups and implementations beside the closest native peer. Preserve behavior and justify departures. Match hierarchy, steps, layout, surfaces, typography, icons, control placement and interactions including switches, focus, shortcuts, hover, motion and scrolling.
+Before sharing, critique your rendered mockups and implementations beside the closest native peer. Match behavior, hierarchy, steps, layout, trees, details, surfaces, typography, icons, placement, switches, focus, shortcuts, hover, motion and scrolling. Justify departures.
 
-Check cancellation, disabled, error and loading states, reduced motion and narrow/wide layouts at 1×, 1.15× and 2×. Tests alone cannot verify appearance. Store captures in `<target>/journey-shots/`, outside Git.
+Check cancellation, disabled, error and loading states, reduced motion and narrow/wide layouts at 1×, 1.15× and 2×. Require renders in `<target>/journey-shots/`, outside Git.
 
-Record specific problems, fix them, rerender and recheck. Submit comparisons and fixes. Immediately flag missing evidence and mark reviews incomplete.
+Document problems, fix, rerender and recheck. Submit comparisons and fixes. Immediately flag reviews lacking evidence as incomplete.
