@@ -261,8 +261,7 @@ impl App {
             self.ops.ring = Default::default();
         }
 
-        self.damage.add(self.layout.list.area());
-        self.damage.add(self.layout.footer);
+        self.damage.add(self.layout.full);
     }
 
     /// Refresh due progress and return the next monotonic nanosecond deadline.
@@ -347,7 +346,7 @@ impl Operations {
                 .paint(brush);
         }
 
-        if self.sheet && layout.list.area().intersects(brush.painter.clip()) {
+        if self.sheet && layout.full.intersects(brush.painter.clip()) {
             self.paint_sheet(brush, layout, separate_dialog, tint);
         }
     }

@@ -20,22 +20,13 @@ pub const ALT: KeyMods = KeyMods::ALT;
 pub const SHIFT: KeyMods = KeyMods::SHIFT;
 pub const SUPER: KeyMods = KeyMods::LOGO;
 
-pub const BACKSPACE: u32 = 0xff08;
-pub const TAB: u32 = 0xff09;
-pub const ENTER: u32 = 0xff0d;
-pub const ESC: u32 = 0xff1b;
-pub const HOME: u32 = 0xff50;
-pub const LEFT: u32 = 0xff51;
-pub const UP: u32 = 0xff52;
-pub const RIGHT: u32 = 0xff53;
-pub const DOWN: u32 = 0xff54;
-pub const PAGE_UP: u32 = 0xff55;
-pub const PAGE_DOWN: u32 = 0xff56;
-pub const END: u32 = 0xff57;
-pub const F5: u32 = 0xffc2;
-pub const F6: u32 = 0xffc3;
-pub const F2: u32 = 0xffbf;
-pub const DELETE: u32 = 0xffff;
+pub use crate::wl::keysyms::{
+    BACKSPACE, DELETE, DOWN, END, ESCAPE as ESC, HOME, ISO_LEFT_TAB, LEFT, PAGE_DOWN, PAGE_UP,
+    RETURN as ENTER, RIGHT, TAB, UP,
+};
+pub const F2: u32 = crate::wl::keysyms::F1 + 1;
+pub const F5: u32 = crate::wl::keysyms::F1 + 4;
+pub const F6: u32 = crate::wl::keysyms::F1 + 5;
 pub const CTRL_SHIFT: KeyMods = CTRL.with(SHIFT);
 
 impl Binding {
@@ -64,11 +55,14 @@ impl Binding {
     }
 
     pub fn event(event: KeyEvent) -> Self {
-        let mods = event.mods.held();
+        let mut mods = event.mods.held();
 
         let sym = match event.sym {
             65..=90 => event.sym + 32,
-            0xfe20 => TAB,
+            ISO_LEFT_TAB => {
+                mods = mods.with(SHIFT);
+                TAB
+            }
             value => value,
         };
 
@@ -93,23 +87,77 @@ impl Binding {
     }
 }
 
+const NAMED: &[(&str, u32)] = &[
+    ("Backspace", BACKSPACE),
+    ("Tab", TAB),
+    ("Enter", ENTER),
+    ("Esc", ESC),
+    ("Home", HOME),
+    ("Left", LEFT),
+    ("Up", UP),
+    ("Right", RIGHT),
+    ("Down", DOWN),
+    ("PageUp", PAGE_UP),
+    ("PageDown", PAGE_DOWN),
+    ("End", END),
+    ("Delete", DELETE),
+    ("Del", DELETE),
+    ("plus", 43),
+    ("minus", 45),
+];
+
+impl Binding {
+    /// Prefer the newest effective override, then the first unshadowed default.
+    /// The same resolver drives keyboard input and menu hints.
+    pub fn preferred<A: Copy + Eq>(
+        action: A,
+        overrides: &[(Self, Option<A>)],
+        defaults: &[(KeyMods, &[u32])],
+        resolve_default: impl Fn(Self) -> Option<A>,
+    ) -> Option<Self> {
+        let custom = overrides
+            .iter()
+            .rev()
+            .filter_map(|&(binding, target)| (target == Some(action)).then_some(binding));
+        let built_in = defaults
+            .iter()
+            .flat_map(|&(mods, symbols)| symbols.iter().map(move |&sym| Self { mods, sym }));
+        custom
+            .chain(built_in)
+            .find(|key| key.resolve(overrides, &resolve_default) == Some(action))
+    }
+
+    /// Canonical spelling accepted by [Binding::parse]. Unknown keysyms have no hint.
+    pub fn label(self) -> Option<String> {
+        let mut label = String::new();
+        for (active, prefix) in [
+            (self.mods.ctrl(), "Ctrl+"),
+            (self.mods.alt(), "Alt+"),
+            (self.mods.shift(), "Shift+"),
+            (self.mods.logo(), "Super+"),
+        ] {
+            if active {
+                label.push_str(prefix);
+            }
+        }
+        if let Some((name, _)) = NAMED.iter().find(|(_, key)| *key == self.sym) {
+            label.push_str(name);
+        } else if (0xffbe..=0xffe0).contains(&self.sym) {
+            label.push_str(&format!("F{}", self.sym - 0xffbd));
+        } else if (0x21..=0x7e).contains(&self.sym) {
+            label.push((self.sym as u8 as char).to_ascii_uppercase());
+        } else {
+            return None;
+        }
+        Some(label)
+    }
+}
+
 fn symbol(name: &str) -> Option<u32> {
+    if let Some((_, key)) = NAMED.iter().find(|(alias, _)| *alias == name) {
+        return Some(*key);
+    }
     Some(match name {
-        "Backspace" => BACKSPACE,
-        "Tab" => TAB,
-        "Enter" => ENTER,
-        "Esc" => ESC,
-        "Home" => HOME,
-        "Left" => LEFT,
-        "Up" => UP,
-        "Right" => RIGHT,
-        "Down" => DOWN,
-        "PageUp" => PAGE_UP,
-        "PageDown" => PAGE_DOWN,
-        "End" => END,
-        "Delete" | "Del" => DELETE,
-        "plus" => u32::from(b'+'),
-        "minus" => u32::from(b'-'),
         value if value.starts_with('F') && value.len() > 1 => {
             let function = value[1..].parse::<u32>().ok()?;
 
@@ -125,6 +173,8 @@ fn symbol(name: &str) -> Option<u32> {
 }
 
 /// Declare action names and default chords in one table. Defaults compile to a match.
+/// Prefix a Copy + Eq action enum with `shortcuts` to also derive menu hints from
+/// literal chords, including alternatives such as `(NONE, F6 | TAB)`.
 ///
 /// ```text
 /// #[derive(PartialEq)]
@@ -140,6 +190,19 @@ fn symbol(name: &str) -> Option<u32> {
 /// ```
 #[macro_export]
 macro_rules! app_keymap {
+    (shortcuts $action:ident { $($variant:ident: $name:literal, [$(($mods:ident, $($sym:tt)|+)),*]),* $(,)? }) => {
+        $crate::app_keymap! { $action { $($variant: $name, [$(($mods, $($sym)|+)),*]),* } }
+        impl $action {
+            /// Shortcut to show in a menu using the current keymap.
+            pub fn shortcut(self, overrides: &[($crate::keymap::Binding, Option<Self>)]) -> Option<String> {
+                let defaults: &[($crate::wl::KeyMods, &[u32])] = match self {
+                    $(Self::$variant => &[$(($mods, &[$($sym),+])),*],)*
+                };
+                $crate::keymap::Binding::preferred(self, overrides, defaults, Self::default_binding)
+                    .and_then($crate::keymap::Binding::label)
+            }
+        }
+    };
     ($action:ident { $($variant:ident: $name:literal, [$($chord:pat),*]),* $(,)? }) => {
         impl $action {
             pub fn from_name(name: &str) -> Option<Self> {
@@ -157,4 +220,30 @@ macro_rules! app_keymap {
             }
         }
     };
+}
+
+#[test]
+fn reverse_tab_resolves_the_shift_binding_even_without_a_separate_shift_event() {
+    let shortcuts = [
+        (Binding::parse("Tab").unwrap(), Some(1)),
+        (Binding::parse("Shift+Tab").unwrap(), Some(2)),
+        (Binding::parse("Ctrl+Shift+Tab").unwrap(), None),
+    ];
+
+    for (sym, mods, expected) in [
+        (TAB, NONE, Some(1)),
+        (TAB, SHIFT, Some(2)),
+        (ISO_LEFT_TAB, NONE, Some(2)),
+        (ISO_LEFT_TAB, SHIFT, Some(2)),
+        (ISO_LEFT_TAB, CTRL, None),
+    ] {
+        let binding = Binding::event(KeyEvent {
+            key: 15,
+            sym,
+            text: None,
+            mods,
+            repeated: false,
+        });
+        assert_eq!(binding.resolve(&shortcuts, |_| Some(3)), expected);
+    }
 }

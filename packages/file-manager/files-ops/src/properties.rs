@@ -172,7 +172,14 @@ impl Properties {
             _ => None,
         };
 
-        let choices = regular.map(|path| Choices::load(path, None));
+        let mut lookup = Lookup::default();
+        let artwork = regular.and_then(|path| {
+            lookup.lookup(path, (144, 144), limits, Access::Explicit, || {
+                stop.load(Ordering::Relaxed)
+            })
+        });
+        let choices = regular
+            .map(|path| Choices::with_catalog(path, None, false, lookup.into_applications()));
         let mut program = false;
         let mut mime_description = choices
             .as_ref()
@@ -183,11 +190,7 @@ impl Properties {
                 if crate::launcher::is_launcher(path) && !stop.load(Ordering::Relaxed) {
                     let preview = crate::launcher::icon(&mut None, path, (144, 144), limits);
                     (Vec::new(), preview.map(Artwork::Program))
-                } else if let Some(found) =
-                    Lookup::default().lookup(path, (144, 144), limits, Access::Explicit, || {
-                        stop.load(Ordering::Relaxed)
-                    })
-                {
+                } else if let Some(found) = artwork {
                     program = found.program;
                     if let Some(description) = found.description {
                         mime_description = Some(description.into());

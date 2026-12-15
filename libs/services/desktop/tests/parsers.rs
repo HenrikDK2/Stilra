@@ -117,3 +117,42 @@ fn mime_globs_distinguish_case_sensitive_names_and_extensions() {
     assert_eq!(globs.lookup("Build"), Some("text/plain"));
     assert_eq!(globs.lookup("main.src"), None);
 }
+
+#[test]
+fn owned_picker_uses_the_same_visible_snapshot_and_a_new_scan_sees_changes() {
+    use std::fs;
+    use stilra_desktop::Applications;
+    use stilra_test::Sandbox;
+
+    let sandbox = Sandbox::new("desktop-picker");
+    let dir = sandbox.create_dir("applications");
+    let write = |id, name, extra| {
+        fs::write(
+            dir.join(format!("{id}.desktop")),
+            format!("[Desktop Entry]\nType=Application\nName={name}\nExec=fixture\n{extra}"),
+        )
+        .unwrap();
+    };
+    write("a", "Zebra", "");
+    write("b", "ant", "");
+    write("c", "Bee", "NoDisplay=true");
+    write("d", "Hidden", "Hidden=true");
+    let scan = || Applications::scan(std::slice::from_ref(&dir));
+    let catalog = scan();
+    let expected: Vec<_> = catalog
+        .visible_commands()
+        .map(|app| app.id.clone())
+        .collect();
+    assert_eq!(expected, ["b", "a"]);
+    write("e", "new", "");
+    fs::remove_file(dir.join("b.desktop")).unwrap();
+    let ids = |catalog: Applications| {
+        catalog
+            .into_visible_commands()
+            .into_iter()
+            .map(|app| app.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(catalog), expected);
+    assert_eq!(ids(scan()), ["e", "a"]);
+}

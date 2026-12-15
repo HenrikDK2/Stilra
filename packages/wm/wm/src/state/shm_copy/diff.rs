@@ -9,10 +9,10 @@
 //! changes again; with 64 bits that is one in 2^64 per row and commit, and it can only
 //! affect the client's own window.
 
+mod history;
 use super::Rect;
-use crate::handlers::Buffer;
 use crate::state::Surface;
-use crate::state::lazy::{DIFF_OFF, DIFF_RETRY};
+pub(crate) use history::{PendingRows, RowHistory};
 use stilra_sys::memory::Mapping;
 
 /// Unchanged rows between changed ones that still merge into one band.
@@ -38,104 +38,15 @@ pub(crate) struct RowDiff {
     pub(crate) bands: Option<Vec<Rect>>,
     /// The table held a hash for every row: the outcome says whether diffing pays.
     known: bool,
-    /// `Surface::row_epoch` of the table the rows were compared with.
+    /// Generation of the table the rows were compared with.
     epoch: u32,
 }
 
-fn mostly_unknown(rows: &[u64]) -> bool {
-    rows.iter().filter(|&&hash| hash == UNKNOWN).count() > rows.len() / 2
-}
-
 impl Surface {
-    /// Whether a commit with this damage is diffed by row hash: it damages the whole
-    /// image, is large enough to leave the event loop and the diff has not been failing.
-    pub(crate) fn diffs_rows(&self, damage: &[Rect], bounds: Rect) -> bool {
-        let bytes = bounds.w.max(0) as usize * bounds.h.max(0) as usize * 4;
-
-        damage == [bounds] && bytes >= super::THRESHOLD && self.diff_score > DIFF_OFF
-    }
-
-    /// Whether the diff has paid for this surface: its commits are hashed without
-    /// reserving staging for a copy that is not expected.
-    pub(crate) fn diff_proven(&self) -> bool {
-        // Without a usable baseline the next copy must be full. Let the
-        // worker reserve staging rather than copying on the event loop.
-        self.diff_score > 0 && !self.row_hashes.is_empty() && !mostly_unknown(&self.row_hashes)
-    }
-
-    /// The table no longer describes the texture (another image, pixels read back).
+    /// A different image or a readback invalidates the retained recovery source too.
     pub(crate) fn forget_row_hashes(&mut self) {
         self.release_hashed_source();
-        self.row_hashes = Vec::new();
-        self.row_epoch = self.row_epoch.wrapping_add(1);
-    }
-
-    /// A commit's damage went to the texture undiffed: its rows are unknown now.
-    pub(crate) fn forget_rows(&mut self, damage: &[Rect]) {
-        for rect in damage {
-            let rows = rect.y.max(0) as usize..(rect.y + rect.h).max(0) as usize;
-
-            if let Some(rows) = self.row_hashes.get_mut(rows) {
-                rows.fill(UNKNOWN);
-            }
-        }
-    }
-
-    /// Makes `diff` the row table when it was taken against the current one, scores
-    /// whether diffing pays and returns the changed bands to copy in place of the
-    /// damage. None: the table is unknown and the whole damage must be copied.
-    pub(crate) fn take_row_diff(&mut self, diff: Option<RowDiff>) -> Option<Vec<Rect>> {
-        let Some(diff) = diff.filter(|diff| diff.epoch == self.row_epoch) else {
-            self.row_hashes = Vec::new();
-
-            return None;
-        };
-
-        if diff.known {
-            // At least half the rows unchanged pays for the pass; a surface that fails
-            // it backs off for `DIFF_RETRY` commits, a proven one decays.
-            self.diff_score = match (diff.bands.is_some(), self.diff_score) {
-                (true, score) => (score + 1).min(4),
-                (false, score) if score > 1 => score - 1,
-                // A thin partial update may invalidate most rows. This full
-                // copy seeds their hashes but says nothing about future edits.
-                // Give that baseline one try. A second miss still backs off.
-                (false, 0 | 1) if mostly_unknown(&self.row_hashes) => -1,
-                (false, _) => DIFF_RETRY,
-            };
-        }
-
-        self.row_hashes = diff.hashes;
-
-        diff.bands
-    }
-
-    /// Row diff on the event loop, for a commit that did not go through the copy
-    /// thread, using the same view as its subsequent copies. `Err` when the pool
-    /// is unreadable; otherwise as `take_row_diff`.
-    pub(crate) fn diff_rows_inline(
-        &mut self,
-        buffer: &Buffer,
-        map: &Mapping,
-        damage: &[Rect],
-        bounds: Rect,
-    ) -> Result<Option<Vec<Rect>>, ()> {
-        if !self.diffs_rows(damage, bounds) {
-            self.forget_rows(damage);
-
-            return Ok(None);
-        }
-
-        let found = diff(
-            map,
-            buffer.offset,
-            buffer.stride,
-            bounds,
-            &self.row_hashes,
-            self.row_epoch,
-        );
-
-        Ok(self.take_row_diff(Some(found.ok_or(())?)))
+        self.rows.discard();
     }
 }
 

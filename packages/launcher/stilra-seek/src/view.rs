@@ -10,14 +10,16 @@ use stilra_app::{
     },
 };
 
-use crate::{model::Seek, results::Row};
+use crate::{
+    model::{COPY, Seek},
+    results::Row,
+};
 
 pub const QUERY_HEIGHT: i32 = 66;
 pub const ROW_HEIGHT: i32 = 54;
 const INSET: i32 = 12;
 
 const MAX_ROWS: usize = 3;
-const COPY: usize = 31;
 
 #[derive(Clone, Copy)]
 pub struct Layout {
@@ -80,6 +82,9 @@ pub fn hit(model: &Seek, layout: &Layout, x: f64, y: f64) -> PointerHit<usize> {
         return PointerHit::Text;
     }
 
+    if model.results.stale {
+        return PointerHit::None;
+    }
     let grid = layout.grid(model.motion.height(content_height(model)));
 
     grid.hit(x, y, model.scroll, model.results.rows.len())

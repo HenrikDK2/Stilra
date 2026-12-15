@@ -75,8 +75,13 @@ fn cached_frost_has_stable_phase_across_split_draws_and_preserves_flat_areas() {
         assert!(!paint.can_frost(&plain, 1));
         assert!(!paint.can_frost(&cells, 2));
         if split {
+            assert!(paint.frosted_client(&plain, 1, FULL).is_none());
+            assert!(paint.frosted_client(&cells, 2, FULL).is_none());
+            assert!(paint.frosted(&plain, 1, FULL, FULL).is_err());
+            let mut draw = paint.frosted_client(&cells, 1, FULL).unwrap();
+            assert!(draw.replace_piece(stripe(65)).is_err());
             for left in [0, 32, 64] {
-                paint.frosted(&cells, 1, FULL, stripe(left)).unwrap();
+                draw.replace_piece(stripe(left)).unwrap();
             }
         } else {
             paint.frosted(&cells, 1, FULL, FULL).unwrap();

@@ -158,3 +158,32 @@ requests!(
         }
     }
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negative_half_pixel_popup_anchor_uses_output_edges() {
+        let scale = crate::scale::Scale::from_120(138);
+        let client = stilra_scale::Scale::from_units(138);
+        // Client raster spans tie toward positive infinity. The positioner
+        // places logical anchors using output edges, tying away from zero.
+        assert_eq!(client.physical_span(-10, 1), (-11, 1));
+        let popup = Positioner {
+            anchor: Rect::new(-10, -10, 1, 1),
+            w: 20,
+            h: 20,
+            edge: 5,    // top left
+            gravity: 8, // bottom right
+            ..Default::default()
+        }
+        .to_physical(scale);
+        assert_eq!(popup.anchor, Rect::new(-12, -12, 2, 2));
+        let parent = Rect::new(10, 20, 80, 80);
+        let bounds = Rect::new(0, 0, 100, 100);
+        assert_eq!(popup.rect(parent, bounds), Rect::new(-2, 8, 23, 23));
+        let slide_x = Positioner { adjust: 1, ..popup };
+        assert_eq!(slide_x.rect(parent, bounds), Rect::new(0, 8, 23, 23));
+    }
+}

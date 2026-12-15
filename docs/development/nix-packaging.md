@@ -1,16 +1,16 @@
 # Nix component builds
 
-[Packages](../../nix/packages.nix) retain separate Cargo invocations and default
-features. Wrappers, compile-time paths, release profiles and debug outputs remain
-component-specific.
+Run `just explain-package files` for selected crates, resources, fallback reasons,
+declared runtime inputs and installer references. [Packages](../../nix/packages.nix)
+retain separate Cargo invocations and default features. This evaluates metadata,
+without building or checking the installed closure.
 
 ## Source identity
 
 [Source selection](../../nix/component-source.nix) retains every workspace manifest
 and the unchanged lockfile. Components receive their normal/build path dependency closure,
 including optional and target-specific dependencies, complete crate directories,
-literal included resources and installation data. Unrelated targets retain names and fail compilation. One command creates their parent directories.
-Walks share listings within each evaluation.
+literal included resources and installation data. Unrelated targets retain names and fail compilation.
 
 Unsupported member globs, unresolved local dependencies, missing member manifests
 or missing declared target sources fail evaluation.
@@ -20,7 +20,7 @@ Symlinks, external targets, unknown includes, workspace procedural macros and
 unreviewed build scripts also broaden sources. The revision script and local
 shader macro have audited hashes; changes remove exemptions. Review readers and inputs
 before updating hashes in [input discovery](../../nix/source-inputs.nix)
-or source selection. Scanners skip expressions when input lacks a required literal.
+or source selection.
 POSIX classes match brackets and braces. Unsupported tokens, renamed includes, inner path attributes and
 conditional attributes beyond existing Debug/PartialEq test derives broaden
 sources without whole-file wildcard backtracking.
@@ -33,7 +33,8 @@ fixed-revision `vmtest` packages can reuse unaffected outputs.
 
 ## Verification
 
-With Nix, run `python3 nix/tests/package-source.py`;
+With Nix, `python3 nix/tests/package_scope.py` checks filtered components against
+locked Cargo metadata. For full verification, run `python3 nix/tests/package-source.py`;
 `--identity-report PATH` saves validated identities, excluding graph/build proof.
 [Fixtures](../../nix/tests/package_source_fixtures.py) share one snapshot listing.
 Edits replace hardlinks. New crates require fresh directories. Graph checks copy writable trees once.
@@ -43,11 +44,9 @@ and fallback changes, then verify bytes and independent Cargo graphs.
 Run package/full-session checks for build evidence.
 Nix failures retain error context.
 
-Flushed `package-source-timing` rows distinguish preparation, evaluation, realization and graphs. `parent` and `includes_children` identify
+Read `package-source-timing` rows individually. `parent` and `includes_children` identify
 inclusive intervals: never sum parents with descendants. Failure rows preserve
 exceptions without command/environment dumps. Check diagnostics with
 `python3 nix/tests/package_source_timing_test.py`.
-Outer timing includes cleanup.
 
-Dependency reuse and VM debug-output changes require measurements preserving
-independent features, embedded paths and diagnostics.
+Measure dependency reuse and VM debug changes while preserving features, paths and diagnostics.

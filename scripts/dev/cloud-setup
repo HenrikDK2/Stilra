@@ -67,8 +67,8 @@ if ! command -v nix >/dev/null; then
   failed=0
   step native 600 scripts/dev/cloud-packages native
   source scripts/dev/cloud-env
-  if ! just --list >/dev/null 2>&1; then
-    step just 600 cargo install just --version '=1.46.0' --locked --debug --root "$just_root"
+  if [[ $(just --version 2>/dev/null) != "just $just_version" ]] || ! just --list >/dev/null 2>&1; then
+    step just 600 cargo install just --version "=$just_version" --locked --debug --root "$just_root"
   fi
   step fetch 600 cargo fetch --locked --quiet
   step guest 600 scripts/dev/cloud-packages guest

@@ -114,10 +114,25 @@ mod tests {
             .split_once(';')
             .unwrap()
             .0;
+        // The helper's destination contains a placeholder. Check each concrete
+        // call as well as any entries installed directly.
+        let calls = nix.split("desktopEntry ").skip(1).filter_map(|args| {
+            let args = args.trim_start();
+            if args.starts_with('=') {
+                return None;
+            }
+            let name = args
+                .split('"')
+                .nth(3)
+                .expect("desktopEntry directory and name");
+            Some(name)
+        });
         let launchers: Vec<_> = nix
             .split("$out/share/applications/")
             .skip(1)
             .map(|entry| entry.split_once(".desktop").expect("desktop entry").0)
+            .filter(|name| *name != "${name}")
+            .chain(calls)
             .collect();
         assert!(!launchers.is_empty(), "installed launcher registry moved");
         for name in launchers {

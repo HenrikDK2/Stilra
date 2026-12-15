@@ -74,7 +74,7 @@ pub(super) fn run(
             "--attributes=standard::target-uri",
             "--",
         ])
-        .arg(location.uri())
+        .arg(location.gvfs_uri().as_ref())
         .env("LC_ALL", "C");
     let (status, bytes) = stilra_sys::process_output::run_timeout(
         command,

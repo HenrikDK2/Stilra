@@ -170,7 +170,7 @@ impl BindUi {
             UP if self.zone != Zone::Rows => self.zone = Zone::Rows,
             UP => self.focus_row(self.row.saturating_sub(1)),
             DOWN if self.zone == Zone::Rows => self.focus_row(self.row + 1),
-            TAB | ISO_LEFT_TAB => self.tab(key.mods.shift() || key.sym == ISO_LEFT_TAB),
+            TAB | ISO_LEFT_TAB => self.tab(key.mods.reverse_tab(key.sym)),
             LEFT | RIGHT if matches!(self.zone, Zone::Deny | Zone::Allow) => {
                 self.zone = if self.zone == Zone::Deny {
                     Zone::Allow

@@ -6,6 +6,8 @@ mod modal;
 mod paint;
 mod pointer;
 mod ring;
+#[cfg(test)]
+mod tests;
 
 pub(in crate::app) use modal::{Layer, checkbox};
 pub(in crate::app) use pointer::Target;
@@ -15,7 +17,7 @@ use std::path::PathBuf;
 use files_ops::fileops::{Answer, Details, Job, Kind};
 use stilra_app::{
     ui::{
-        Rect,
+        IconKind, Rect,
         widgets::{ConfirmDialog, Decision, Modal},
     },
     wl::KeyEvent,
@@ -62,14 +64,21 @@ impl Dialog {
     }
 
     pub fn delete(paths: Vec<PathBuf>) -> Self {
-        Self::Delete(Kind::Delete, paths, ConfirmDialog::new().destructive())
+        Self::Delete(
+            Kind::Delete,
+            paths,
+            ConfirmDialog::new()
+                .icon(IconKind::Trash)
+                .primary_label(confirm::PERMANENT)
+                .destructive(),
+        )
     }
 
     pub fn empty_trash() -> Self {
         Self::Delete(
             Kind::EmptyTrash,
             Vec::new(),
-            ConfirmDialog::new().destructive(),
+            ConfirmDialog::new().icon(IconKind::Trash).destructive(),
         )
     }
 
@@ -148,7 +157,7 @@ impl Dialog {
 }
 
 pub(super) fn sheet(layout: Layout) -> Rect {
-    Modal::centered(layout.list.area(), 600, 210)
+    Modal::centered(layout.full, 600, 210)
 }
 
 impl App {
@@ -187,8 +196,8 @@ impl App {
             self.hide_operation_sheet();
         } else if let Some(dialog) = self.ops.dialog.as_mut() {
             match event.sym {
-                bindings::TAB if event.mods.shift() => dialog.focus(-1),
-                0xfe20 | bindings::LEFT => dialog.focus(-1),
+                sym if event.mods.reverse_tab(sym) => dialog.focus(-1),
+                bindings::LEFT => dialog.focus(-1),
                 bindings::TAB | bindings::RIGHT => dialog.focus(1),
                 32 if let Dialog::Conflict { all, details, .. } = dialog
                     && details.other_conflicts > 0 =>
@@ -241,11 +250,7 @@ impl App {
             return true;
         }
 
-        if self
-            .ops
-            .pill(self.layout)
-            .is_some_and(|pill| pill.contains(x, y))
-        {
+        if self.ops.pill_hit(self.layout, x, y) {
             self.ops.sheet = !self.ops.sheet;
             self.operation_damage();
             return true;

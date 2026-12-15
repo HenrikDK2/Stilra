@@ -44,14 +44,8 @@ impl State {
             return;
         }
 
-        for index in 0..self.base.targets.len() {
-            if self.base.targets.get(index).map(|target| &target.command)
-                != stack.targets.get(index).map(|target| &target.command)
-            {
-                self.pointer.forget(index);
-                self.focus.forget(index);
-            }
-        }
+        self.base
+            .forget_replaced(&stack, &mut self.pointer, &mut self.focus);
 
         let width = if stack.width > 0 {
             stack.width

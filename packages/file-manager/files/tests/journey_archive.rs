@@ -126,13 +126,13 @@ fn archive_extract() {
             "the damaged archive was reported done"
         );
         // The "File operation stopped" card, centred in the 1280x800 window.
-        let card = [470, 330, 580, 200];
+        let card = [400, 300, 480, 200];
         journey.until_frame("the error dialog to open", |now| {
             frame::max_difference(&before, now, card) > 20
         });
-        // The shared modal (432x190 at 544,332) leads with Cancel and ends with the primary
+        // The shared modal leads with Cancel and ends with the primary
         // Retry; Cancel closes it and the queue goes on.
-        let cancel = Input::PointerTo { x: 776.0, y: 482.0 };
+        let cancel = Input::PointerTo { x: 680.0, y: 460.0 };
         journey.input(cancel);
 
         for down in [true, false] {
@@ -243,14 +243,15 @@ fn archive_progress() {
         map_files(journey, &config, &folder, &[]);
 
         // Compress, accept: the archiver now waits on the gate.
-        compress_dialog(journey, ROW_Y[0]);
-        let dialog = journey.frame();
+        // Compare with the undimmed footer before opening the window-wide dialog.
+        let idle = journey.frame();
+        compress_dialog(journey, ROW_Y[0], false);
         journey.key("Return");
         journey.until("the archiver to start", |_| ready.exists());
-        let [width, height] = [dialog.width as i32, dialog.height as i32];
+        let [width, height] = [idle.width as i32, idle.height as i32];
         let pill = [width / 2 - 80, height - 60, 160, 60];
         let held = journey.until_frame("the progress pill to appear", |now| {
-            frame::max_difference(&dialog, now, pill) > 20
+            frame::max_difference(&idle, now, pill) > 20
         });
         let archive = folder.join("a.zip");
         assert!(
@@ -263,7 +264,7 @@ fn archive_progress() {
         std::fs::write(&gate, "go\n").expect("open the gate");
         journey.until("the archive to land", |_| archive.exists());
         journey.until_frame("the pill to disappear", |now| {
-            frame::max_difference(&dialog, now, pill) <= 20
+            frame::max_difference(&idle, now, pill) <= 20
         });
     });
 }

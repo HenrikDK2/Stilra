@@ -4,9 +4,11 @@
 use std::borrow::Cow;
 
 use files_ops::fileops::{Answer, Kind};
-use stilra_app::ui::widgets::ConfirmDialog;
+use stilra_app::ui::{IconKind, widgets::ConfirmDialog};
 
 use super::{super::App, Dialog};
+
+pub(super) const PERMANENT: &str = "Delete permanently";
 
 pub(super) type Confirmation<'a> = (
     &'a ConfirmDialog,
@@ -32,7 +34,7 @@ pub(super) fn delete_content(
     (
         "Delete permanently?",
         format!("Permanently delete {count} selected {items}?").into(),
-        "Delete permanently",
+        PERMANENT,
     )
 }
 
@@ -41,7 +43,10 @@ impl Dialog {
         Self::Elevate {
             batch,
             count,
-            confirm: ConfirmDialog::new().destructive(),
+            confirm: ConfirmDialog::new()
+                .icon(IconKind::Lock)
+                .primary_label(PERMANENT)
+                .destructive(),
         }
     }
 
@@ -79,10 +84,9 @@ impl Dialog {
             } => {
                 let body = if *batch {
                     let others = count - 1;
-                    let items = if others == 1 { "item" } else { "items" };
+                    let items = if others == 1 { "other" } else { "others" };
                     format!(
-                        "Permanently delete this item and any of the other {others} remaining \
-                         {items} that need administrator rights? This cannot be undone."
+                        "Permanently delete this item and up to {others} {items} needing administrator rights? This cannot be undone."
                     )
                 } else {
                     "Permanently delete 1 item with administrator rights? This cannot be undone."
@@ -92,7 +96,7 @@ impl Dialog {
                     confirm,
                     "Delete with administrator rights?",
                     body.into(),
-                    "Delete permanently",
+                    PERMANENT,
                 ))
             }
             _ => None,
@@ -105,7 +109,10 @@ impl App {
         if entry.trusted {
             self.launch_application(&entry.id, entry.terminal, entry.argv, entry.directory);
         } else if self.ops.confirmation.is_none() {
-            self.ops.confirmation = Some(Dialog::Launcher(entry, ConfirmDialog::new()));
+            self.ops.confirmation = Some(Dialog::Launcher(
+                entry,
+                ConfirmDialog::new().icon(IconKind::Run),
+            ));
             self.ops.sheet = true;
             self.operation_damage();
         }

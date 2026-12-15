@@ -51,9 +51,9 @@ fn format_menu_stays_over_its_anchor_and_captures_outside_clicks() {
             None,
             None,
         );
-        assert_eq!(layout.compress_area() == layout.full, height == 420);
         let mut edit = edit();
         let geometry = Geometry::new(layout, &edit);
+        assert_eq!(geometry.modal.bounds().center(), layout.full.center());
         click(&mut edit, layout, geometry.suffix);
         let menu = geometry.menu_area();
         assert_eq!(menu.x, geometry.suffix.x);

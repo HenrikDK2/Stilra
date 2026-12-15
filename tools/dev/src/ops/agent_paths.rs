@@ -212,6 +212,8 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("docs/usage/desktop.md", &[WINDOWING]),
     ("docs/usage/configuration.md", CONFIG),
     ("docs/usage/display.md", RENDERING),
+    ("docs/usage/display-handoff.md", RENDERING),
+    ("docs/usage/display-handoff.md", SESSION),
     ("docs/usage/troubleshooting.md", &[DIAGNOSTICS]),
 ];
 

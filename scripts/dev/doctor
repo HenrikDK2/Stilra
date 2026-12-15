@@ -4,7 +4,12 @@ set -eu
 export RUSTUP_AUTO_INSTALL=0
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
-if ! command -v nix >/dev/null && [[ -d ${STILRA_CLOUD_TOOLS:-/workspace/.stilra-tools} ]]; then
+task=${1-all}
+if (( $# > 1 )) || [[ ! $task =~ ^(all|docs|journey|nix)$ ]]; then
+    echo "usage: scripts/dev/doctor [docs|journey|nix]" >&2
+    exit 2
+fi
+if [[ $task != nix ]] && ! command -v nix >/dev/null && [[ -d ${STILRA_CLOUD_TOOLS:-/workspace/.stilra-tools} ]]; then
     source scripts/dev/cloud-env
     echo "Native cloud build (Nix gates unavailable)"
 fi
@@ -15,13 +20,46 @@ check() {
     if "$@" >/dev/null 2>&1; then echo "ok    $name"
     else echo "FAIL  $name"; failed=1; fi
 }
+if [[ $task == nix ]]; then
+    check "Nix with flakes enabled" nix --offline --extra-experimental-features 'nix-command flakes' eval --expr 1
+    check "Nix store" nix --offline --extra-experimental-features nix-command store ping
+    if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then echo "Optional KVM unavailable for accelerated VM tests"; fi
+    exit "$failed"
+fi
+
 pin=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
 check "rustc $pin" grep -Fq "rustc $pin " <<<"$(rustc --version 2>/dev/null || :)"
-check "Cargo dependencies (locked, offline)" cargo fetch --locked --offline
-check "Clippy" cargo clippy --version
 check "Just recipes" just --list
+if [[ $task == docs ]]; then
+    check "Python launcher" python3 -I -S --version
+    check "Locked workspace metadata" cargo metadata --format-version 1 --no-deps --locked --offline
+    check "Python source checks" ruff --version
+    check "Local or remote main merge base" bash -c 'git merge-base refs/heads/main HEAD || git merge-base refs/remotes/origin/main HEAD'
+    exit "$failed"
+fi
+
+check "Cargo dependencies (locked, offline)" cargo fetch --locked --offline
+if [[ $task == all ]]; then check "Clippy" cargo clippy --version; fi
 check "Mold" mold --version
-if [[ -n ${just_root:-} ]]; then
+if [[ $task == journey ]]; then
+    check "Journey fonts" test -d "${JOURNEY_FONTS:-}"
+    check "Sandbox store" test -d /nix/store
+    check "Mesa Lavapipe manifest (WM_APPS_MESA)" compgen -G "${WM_APPS_MESA:-}/share/vulkan/icd.d/lvp_icd*.json"
+    # Match the launcher's namespaces without exposing the checkout or a writable home.
+    probe=$(realpath "$(type -P true)" || :)
+    if [[ $probe == /nix/store/* ]]; then
+        mounts=(--ro-bind /nix/store /nix/store)
+    else
+        mounts=(--ro-bind /usr /usr --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64)
+    fi
+    if ! bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL --clearenv "${mounts[@]}" -- "$probe"; then
+        echo "FAIL  Bubblewrap namespace launch"
+        failed=1
+    else
+        echo "ok    Bubblewrap namespace launch"
+    fi
+fi
+if [[ $task == all && -n ${just_root:-} ]]; then
     for tool in ruff glslangValidator spirv-val cargo-nextest bwrap; do
         command -v "$tool" >/dev/null || echo "Gate dependency missing  $tool"
     done
@@ -30,6 +68,9 @@ if [[ -n ${just_root:-} ]]; then
     check "Lavapipe manifest" test -r "${native:-}/usr/share/vulkan/icd.d/lvp_icd.json"
     if scripts/dev/cloud-packages guest --check >/dev/null; then echo 'Guest packages cached'
     else echo 'Guest packages cold (agent-shm downloads on demand)'; fi
+fi
+if [[ $task == journey && $failed != 0 ]]; then
+    echo "Use a namespace-capable Nix development host or the journey CI job."
 fi
 for profile in debug flow bench-fast release; do
     dir=${CARGO_BUILD_BUILD_DIR:-${CARGO_TARGET_DIR:-.target}}/$profile

@@ -7,14 +7,14 @@ use std::{
 use stilra_app::{
     text_field,
     ui::{
-        Brush, Rect, TextEdit,
+        Brush, IconKind, Rect, TextEdit,
         widgets::{ConfirmDialog, Decision, Modal, TextField},
     },
     wl::KeyEvent,
 };
 use stilra_os::filename::is_single_component;
 
-use super::super::{layout::Layout, ops_ui::Layer};
+use super::super::{bindings, layout::Layout, ops_ui::Layer};
 
 pub(super) struct Save {
     name: TextEdit,
@@ -34,7 +34,7 @@ impl Save {
             name,
             native_name,
             replace: None,
-            dialog: ConfirmDialog::new().destructive(),
+            dialog: ConfirmDialog::new().icon(IconKind::Save).destructive(),
             footer: Cell::new(Rect::new(0, 0, 0, 0)),
         }
     }
@@ -133,7 +133,7 @@ impl Save {
     pub fn replace_key(&mut self, event: KeyEvent) -> Option<PathBuf> {
         let choice = match event.sym {
             0xff1b => Decision::Cancel,
-            0xff09 | 0xfe20 | 0xff51 | 0xff53 => {
+            bindings::TAB | bindings::ISO_LEFT_TAB | bindings::LEFT | bindings::RIGHT => {
                 self.dialog.move_focus();
                 return None;
             }

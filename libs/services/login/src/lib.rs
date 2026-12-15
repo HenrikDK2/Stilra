@@ -3,6 +3,7 @@
 
 mod accounts;
 mod call;
+pub mod greeter;
 mod seat;
 mod session;
 

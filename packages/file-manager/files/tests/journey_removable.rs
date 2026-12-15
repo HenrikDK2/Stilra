@@ -90,7 +90,7 @@ fn removable_drive() {
         });
         settled(journey);
         // The drive row: a click mounts it through UDisks and opens its mount point.
-        let [x, y, _, _] = journey.window("files").content.expect("laid out");
+        let [x, y, width, height] = journey.window("files").content.expect("laid out");
         // Home and Trash, Browse Network and Connect, empty Bookmarks, then System and USB.
         let usb = y + 396;
         point(journey, f64::from(x + 100), f64::from(usb));
@@ -118,19 +118,8 @@ fn removable_drive() {
                 && log.contains("files-flash-targets count=1")
         });
         settled(journey);
-        // Pick the drive, press Flash: the erase confirmation comes first, then the write.
-        point(journey, 760.0, 388.0);
-        click(journey);
-        settled(journey);
-        point(journey, 932.0, 555.0);
-        click(journey);
-        journey.until("the erase confirmation", |j| {
-            j.app(files).log().contains("files-flash-confirm")
-        });
-        settled(journey);
-        click(journey);
-        fake.expect_call("OpenDevice");
-        fake.release_open();
+        let center = (f64::from(x + width / 2), f64::from(y + height / 2));
+        let primary = begin_write(journey, files, &fake, center);
         journey.until("the flash to finish", |j| {
             j.app(files).log().contains("files-flash-result Done")
         });
@@ -141,7 +130,7 @@ fn removable_drive() {
             written[1024..].iter().all(|byte| *byte == 0),
             "wrote past the image"
         );
-        eject(journey, files, &fake);
+        eject(journey, files, &fake, primary);
     });
 }
 
@@ -190,9 +179,38 @@ fn unmount(journey: &mut Journey, files: usize, fake: &Udisks, x: i32, y: i32) {
     settled(journey);
 }
 
+/// Pick the drive and verify the erase prompt before releasing the fake device.
+fn begin_write(
+    journey: &mut Journey,
+    files: usize,
+    fake: &Udisks,
+    center: (f64, f64),
+) -> (f64, f64) {
+    let primary = (center.0 + 154., center.1 + 123.);
+    point(journey, center.0, center.1 - 30.);
+    click(journey);
+    settled(journey);
+    point(journey, primary.0, primary.1);
+    click(journey);
+    journey.until("the erase confirmation", |j| {
+        j.app(files).log().contains("files-flash-confirm")
+    });
+    settled(journey);
+    click(journey);
+    fake.expect_call("OpenDevice");
+
+    // A running write has just one button. The old Back position must be inert.
+    settled(journey);
+    point(journey, center.0 + 40., primary.1);
+    click(journey);
+    settled(journey);
+    fake.release_open();
+    primary
+}
+
 /// Eject powers the drive off through UDisks.
-fn eject(journey: &mut Journey, files: usize, fake: &Udisks) {
-    point(journey, 932.0, 555.0);
+fn eject(journey: &mut Journey, files: usize, fake: &Udisks, primary: (f64, f64)) {
+    point(journey, primary.0, primary.1);
     click(journey);
     fake.expect_call("PowerOff");
     journey.until("Flash to report the drive ejected", |j| {

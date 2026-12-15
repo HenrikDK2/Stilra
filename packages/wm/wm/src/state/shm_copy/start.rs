@@ -265,17 +265,15 @@ impl State {
         let (id, bounds) = (surface.id, Rect::new(0, 0, buffer.w, buffer.h));
         // One commit at a time diffs: a second copy in flight would diff against rows
         // the first has not applied yet.
-        let diff = (surface.diffs_rows(&damage, bounds) && self.shm_copies.in_flight(id) == 0)
-            .then(|| diff::Request {
-                rect: bounds,
-                source: buffer.offset,
-                previous: surface.row_hashes.clone(),
-                epoch: surface.row_epoch,
-            });
+        let diff = if self.shm_copies.in_flight(id) == 0 {
+            surface.rows.request(&damage, bounds, buffer.offset)
+        } else {
+            None
+        };
         // A surface whose diff has paid reserves no staging: its changed bands are
         // small and copy when the commit applies. Should most rows change after all,
         // that one commit copies on the event loop.
-        let hash_only = diff.is_some() && surface.diff_proven();
+        let hash_only = diff.is_some() && surface.rows.proven();
         let to_copy: &[Rect] = if hash_only { &[] } else { &damage };
         let bytes = to_copy.iter().map(rect_bytes).sum::<usize>();
         let copies = &mut self.shm_copies;

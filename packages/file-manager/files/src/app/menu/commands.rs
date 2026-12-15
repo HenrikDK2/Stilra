@@ -221,7 +221,11 @@ impl Choice<'_> {
         (self, MenuItem::Submenu(self.label()))
     }
 
-    pub(super) fn decorate(self, item: MenuItem<'static>) -> PopupItem<'static> {
+    pub(super) fn decorate<'a>(
+        self,
+        item: MenuItem<'static>,
+        hints: &'a super::hints::Hints,
+    ) -> PopupItem<'a> {
         let (label, enabled, submenu, checked) = match item {
             MenuItem::Row(label) => (label, true, false, false),
             MenuItem::Submenu(label) => (label, true, true, false),
@@ -230,11 +234,7 @@ impl Choice<'_> {
             _ => unreachable!("popup declaration contains a form control"),
         };
 
-        let (label, shortcut) = label
-            .split_once("    ")
-            .map_or((label, ""), |(label, shortcut)| {
-                (label, shortcut.trim_start())
-            });
+        let shortcut = hints.get(self);
         let mut row = PopupItem::new(label).enabled(enabled).shortcut(shortcut);
 
         if submenu {
@@ -262,34 +262,33 @@ impl Choice<'_> {
                 | Self::EmptyTrash
         );
 
-        let (icon, shortcut) = match self {
-            Self::Open => (IconKind::Folder, "Enter"),
-            Self::OpenWith => (IconKind::GridLauncher, ""),
-            Self::Edit => (IconKind::Edit, ""),
-            Self::Run => (IconKind::Run, "Enter"),
-            Self::RunInTerminal => (IconKind::Terminal, ""),
-            Self::Cut => (IconKind::Cut, "Ctrl+X"),
-            Self::Copy => (IconKind::Copy, "Ctrl+C"),
-            Self::Paste | Self::PasteInto => (IconKind::Clipboard, "Ctrl+V"),
-            Self::Rename | Self::RenameBookmark => (IconKind::Edit, "F2"),
-            Self::Trash => (IconKind::Trash, "Delete"),
-            Self::EmptyTrash | Self::ExtractTrash => (IconKind::Trash, ""),
-            Self::Delete | Self::RemoveBookmark => (IconKind::Close, shortcut),
-            Self::Share => (IconKind::Ethernet, ""),
-            Self::Compress | Self::ExtractHere => (IconKind::Archive, ""),
-            Self::Properties | Self::DeviceProperties => (IconKind::Properties, "Alt+Enter"),
-            Self::NewFolder => (IconKind::NewFolder, "Ctrl+Shift+N"),
-            Self::NewFile => (IconKind::File, ""),
-            Self::Terminal => (IconKind::Terminal, "Ctrl+Alt+T"),
-            Self::Bookmark | Self::BookmarkCurrent => (IconKind::Bookmark, ""),
-            Self::NewWindow => (IconKind::NewWindow, "Ctrl+N"),
-            Self::Hidden if checked => (IconKind::Check, "Ctrl+H"),
-            Self::Hidden => return row.shortcut("Ctrl+H"),
-            Self::SortMenu => (IconKind::Sort, ""),
-            Self::Flash => (IconKind::Drive, ""),
+        let icon = match self {
+            Self::Open => IconKind::Folder,
+            Self::OpenWith => IconKind::GridLauncher,
+            Self::Edit => IconKind::Edit,
+            Self::Run => IconKind::Run,
+            Self::RunInTerminal => IconKind::Terminal,
+            Self::Cut => IconKind::Cut,
+            Self::Copy => IconKind::Copy,
+            Self::Paste | Self::PasteInto => IconKind::Clipboard,
+            Self::Rename | Self::RenameBookmark => IconKind::Edit,
+            Self::Trash => IconKind::Trash,
+            Self::EmptyTrash | Self::ExtractTrash => IconKind::Trash,
+            Self::Delete | Self::RemoveBookmark => IconKind::Close,
+            Self::Share => IconKind::Ethernet,
+            Self::Compress | Self::ExtractHere => IconKind::Archive,
+            Self::Properties | Self::DeviceProperties => IconKind::Properties,
+            Self::NewFolder => IconKind::NewFolder,
+            Self::NewFile => IconKind::File,
+            Self::Terminal => IconKind::Terminal,
+            Self::Bookmark | Self::BookmarkCurrent => IconKind::Bookmark,
+            Self::NewWindow => IconKind::NewWindow,
+            Self::Hidden if checked => IconKind::Check,
+            Self::SortMenu => IconKind::Sort,
+            Self::Flash => IconKind::Drive,
             _ => return row,
         };
 
-        row.symbol(icon).shortcut(shortcut)
+        row.symbol(icon)
     }
 }

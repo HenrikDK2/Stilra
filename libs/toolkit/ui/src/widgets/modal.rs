@@ -1,6 +1,8 @@
 //! The one modal style every prompt shares: a frosted, content-sized card with
 //! 24 px insets, a regular-weight leading heading, stacked content and a
 //! trailing Cancel/primary action row.
+mod heading;
+
 use super::{Brush, dialog_controls::trailing_actions};
 use crate::{Rect, Text, text::Style};
 
@@ -17,6 +19,7 @@ use crate::{Rect, Text, text::Style};
 pub struct Modal {
     card: Rect,
     title_lines: i32,
+    heading: Option<i32>,
     content: i32,
 }
 
@@ -55,6 +58,7 @@ impl Modal {
         Self {
             card,
             title_lines,
+            heading: None,
             content,
         }
     }
@@ -102,6 +106,7 @@ impl Modal {
         Self {
             card,
             title_lines,
+            heading: None,
             content: (card.height - used).max(0),
         }
     }
@@ -157,13 +162,13 @@ impl Modal {
             area.x,
             area.y,
             area.width,
-            self.title_lines * Self::TITLE_LINE,
+            self.heading.unwrap_or(self.title_lines * Self::TITLE_LINE),
         )
     }
 
     pub fn content(self) -> Rect {
         let title = self.title();
-        let top = title.bottom() + Self::TITLE_GAP;
+        let top = title.bottom() + self.heading.map_or(Self::TITLE_GAP, |_| Self::CONTENT_GAP);
 
         Rect::new(title.x, top, title.width, self.content)
     }

@@ -282,3 +282,24 @@ fn reordered_matches_keep_the_selected_path_at_its_screen_position() {
     key(&mut seek, RETURN, KeyMods::NONE);
     assert!(matches!(seek.action, Some(Action::File(path)) if path == Path::new("/home/sam/b")));
 }
+
+#[test]
+fn revision_and_copy_slots_cannot_alias_the_last_match() {
+    let search = Search::start(crate::MATCH_LIMIT).unwrap();
+    let worker = Worker::start(32).unwrap();
+    let mut seek = Seek::new(&search, &worker);
+    let last = 2 * crate::MATCH_LIMIT - 1;
+    seek.hit_revision = usize::MAX;
+    let before = seek.pointer_id(last);
+    assert_eq!(before % STRIDE, last);
+    assert_ne!(before, seek.pointer_id(COPY));
+    seek.hit_revision = seek.hit_revision.wrapping_add(1);
+    assert_ne!(before, seek.pointer_id(last));
+    fixture(&mut seek);
+    seek.results.stale = true;
+    assert!(
+        view::hit(&seek, &Layout::new(crate::SIZE), 95., 145.)
+            .action()
+            .is_none()
+    );
+}

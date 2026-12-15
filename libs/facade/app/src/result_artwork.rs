@@ -1,9 +1,13 @@
 //! Background artwork for lists of desktop applications and documents.
 
+mod changes;
+
+use changes::Changes;
 use std::{
     io::{self, Read},
     os::fd::{AsFd, BorrowedFd},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use stilra_desktop::MimeGlobs;
@@ -53,6 +57,9 @@ impl Artwork {
     }
 }
 
+/// Bound source tracking and the popup artwork cache to the same working set.
+pub const CACHE_CAPACITY: usize = 32;
+
 type Reply = (Source, u32, Option<Artwork>);
 
 /// Loads desktop icons and file thumbnails without blocking the UI.
@@ -66,6 +73,7 @@ type Reply = (Source, u32, Option<Artwork>);
 pub struct Worker {
     complete: Completions<Reply>,
     lane: Lane<(Source, u32)>,
+    changes: Option<Arc<Changes>>,
 }
 
 impl Worker {
@@ -75,6 +83,8 @@ impl Worker {
         let mut globs = None;
         let mut programs = Lookup::default();
         let size = size.clamp(1, 128);
+        let changes = Changes::new().map(Arc::new);
+        let observer = changes.clone();
 
         let lane = complete.lane("result-artwork", 1, move |(source, scale)| {
             let artwork = match &source {
@@ -84,6 +94,9 @@ impl Worker {
                     .map(Artwork::Icon),
                 Source::File(path) => {
                     let physical = (size * scale) as usize;
+                    if let Some(observer) = &observer {
+                        observer.observe(path);
+                    }
                     if let Some(item) = programs.lookup(
                         path,
                         (physical, physical),
@@ -122,7 +135,22 @@ impl Worker {
             (source, scale, artwork)
         })?;
 
-        Ok(Self { complete, lane })
+        Ok(Self {
+            complete,
+            lane,
+            changes,
+        })
+    }
+
+    /// Wake on replacement of locally watched files without a polling timer.
+    pub fn changes_fd(&self) -> Option<BorrowedFd<'_>> {
+        self.changes.as_ref().map(|changes| changes.watch.as_fd())
+    }
+
+    pub fn drain_changes(&self, changed: impl FnMut(&Path)) {
+        if let Some(changes) = &self.changes {
+            changes.drain(changed);
+        }
     }
 
     pub fn request(&self, source: Source, scale: u32) -> bool {

@@ -1,18 +1,18 @@
 # Developer launcher preparation
 
-Use the [development environment](README.md).
+[Native setup](README.md) follows CI’s Just version.
 
 ## Host tools
 
-`stilra-dev`, `stilra-bench` and `stilra-launch` execute Cargo's selected artifact, including custom targets. Nonempty `STILRA_*_BIN` overrides bypass preparation. Arguments and caller directory are preserved.
+`stilra-dev`, `stilra-bench` and `stilra-launch` execute Cargo's selected artifact, including custom targets. Nonempty `STILRA_*_BIN` overrides bypass preparation. `just check-docs` and `just agent-context` always validate, ignoring overrides.
 
-Validation records worktree, inputs, compiler contents and executable identity. Warm runs scan the inventory once under lock. Only supported pinned graphs and configurations skip Cargo. Unsupported compiler or dependency reuse stops validation. Rebuild only untrusted development artifacts, preserving releases. Successful no-op validation updates the marker.
+Validation records worktree, inputs, compiler contents and executable identity. Warm runs scan the inventory once under lock. Only supported pinned graphs and configurations skip Cargo. Unsupported compiler or dependency reuse stops validation. Rebuild only untrusted development artifacts, preserving releases. Validation updates the marker.
 
 ## Nix preparation
 
 `dev` serializes generation and sourcing, checks the GC-root profile, and unlocks before caller execution. Named inputs include symlink targets and contents. Failed or cancelled preparation leaves no new environment; changed inputs retry once.
 
-`cloud-nix-prep` serializes preparation. Its version 2 manifest records locked GitHub inputs and archive sources from the complete recursive derivation graph, including realized sources. Warm reuse validates every recorded path together. Failed queries, mismatched outputs and changing inputs cannot publish completion. Legacy stamps require discovery.
+`cloud-nix-prep` serializes preparation. Its version 2 manifest records locked GitHub inputs and archive sources from the complete recursive derivation graph, including realized sources. Warm reuse validates every recorded path together. Failed queries, mismatched outputs and changing inputs cannot publish completion. Recheck legacy stamps.
 
 ## Native caches and worktrees
 

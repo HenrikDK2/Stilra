@@ -205,7 +205,7 @@ impl App {
     }
 
     pub(in crate::app) fn picker_key(&mut self, event: stilra_app::wl::KeyEvent) -> bool {
-        use super::super::bindings::{DOWN, ESC, TAB, UP};
+        use super::super::bindings::{DOWN, ESC, ISO_LEFT_TAB, TAB, UP};
         let enabled = self.picker_enabled();
         let name_active = matches!(
             self.focused_text_edit(),
@@ -234,7 +234,7 @@ impl App {
 
                         return true;
                     }
-                    TAB | 0xfe20 => {}
+                    TAB | ISO_LEFT_TAB => {}
                     _ if !event.mods.alt() && save.edit(event) => {
                         self.damage.add(self.layout.footer);
                         return true;
@@ -267,8 +267,8 @@ impl App {
         }
 
         if self.pathbar.edit.is_none() && self.filter.query.is_none() {
-            if matches!(event.sym, TAB | 0xfe20) {
-                picker.tab(event.mods.shift() || event.sym == 0xfe20, enabled);
+            if matches!(event.sym, TAB | ISO_LEFT_TAB) {
+                picker.tab(event.mods.reverse_tab(event.sym), enabled);
                 self.damage.add(self.layout.footer);
                 return true;
             }

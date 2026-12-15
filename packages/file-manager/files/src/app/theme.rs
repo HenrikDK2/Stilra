@@ -11,8 +11,7 @@ use files_ops::{
     extract::HereMode,
 };
 
-use stilra_config::Look;
-use stilra_config::{block_header, uncomment};
+use stilra_config::{Look, visit_entries};
 use stilra_os::xdg;
 
 use super::{
@@ -106,33 +105,13 @@ impl Settings {
 
     pub fn parse(source: &str) -> Self {
         let mut settings = Self::initial(source);
-        let mut blocks = Vec::new();
         let (mut terminal, mut inherited_terminal) = (None, None);
 
-        for (index, line) in source.lines().enumerate() {
-            let line = uncomment(line).trim();
-
-            if let Some(header) = block_header(line) {
-                if !line.ends_with('}') {
-                    blocks.push(header.trim());
-                }
-
-                continue;
-            }
-
-            if line == "}" {
-                blocks.pop();
-                continue;
-            }
-
-            let Some((key, value)) = line
-                .split_once('=')
-                .map(|(key, value)| (key.trim(), value.trim()))
-            else {
-                continue;
+        visit_entries(source, |blocks, entry| {
+            let Some((key, value)) = entry.setting() else {
+                return;
             };
-
-            let valid = match blocks.as_slice() {
+            let valid = match blocks {
                 [] if key == "terminal" => {
                     inherited_terminal = command(value);
                     inherited_terminal.is_some()
@@ -168,10 +147,10 @@ impl Settings {
                 stilra_log::warn!(
                     "config",
                     "files: config line {}: invalid setting {key} = {value}",
-                    index + 1
+                    entry.line.number
                 );
             }
-        }
+        });
 
         settings.finish_actions();
         settings.animations.apply_test_override();

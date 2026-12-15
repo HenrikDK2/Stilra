@@ -8,6 +8,7 @@ use std::{
     sync::Arc,
 };
 
+use stilra_login::greeter::Handoff;
 use stilra_sys::{event::Signals, inherit::descriptor};
 use wayland_server::{DisplayHandle, backend::ClientData};
 
@@ -38,7 +39,11 @@ impl ClientData for Peer {
     }
 }
 
-pub struct Greeter(Child);
+pub struct Greeter {
+    child: Child,
+    handoff: Option<Handoff>,
+    started_stilra: bool,
+}
 
 impl Greeter {
     pub fn launch(
@@ -62,15 +67,31 @@ impl Greeter {
             .env_remove("DISPLAY")
             .stdin(Stdio::null());
         signals.restore_in_child(&mut command);
-        let child = Self(command.spawn()?);
+        let enabled = std::env::var("STILRA_GREETER_HANDOFF").as_deref() == Ok("1");
+        let handoff = Handoff::attach(&mut command, enabled).unwrap_or_default();
+        let child = Self {
+            child: command.spawn()?,
+            handoff,
+            started_stilra: false,
+        };
         display.insert_client(server, Arc::new(Peer))?;
 
         Ok(child)
     }
 
+    pub fn started_stilra(&self) -> bool {
+        self.started_stilra
+    }
+
     pub fn exited(&mut self) -> io::Result<bool> {
-        match self.0.try_wait()? {
-            Some(status) if status.success() => Ok(true),
+        match self.child.try_wait()? {
+            Some(status) if status.success() => {
+                self.started_stilra = self
+                    .handoff
+                    .take()
+                    .is_some_and(|handoff| handoff.accepted(status));
+                Ok(true)
+            }
             Some(status) => Err(io::Error::other(format!(
                 "stilra-greeter exited with {status}"
             ))),
@@ -81,7 +102,7 @@ impl Greeter {
 
 impl Drop for Greeter {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }

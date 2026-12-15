@@ -144,7 +144,7 @@ impl Canvas {
             .as_ref()
             .ok_or_else(|| Error::other("tuning without a scene image"))?;
         let sets = [scene.set, lut];
-        let layout = graphics.hdr.sdr_layout;
+        let layout = graphics.hdr.two_set_layout;
         let mut output = self.begin_pass();
 
         // SAFETY: both sets and the pipeline match this layout and render pass.

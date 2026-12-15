@@ -23,8 +23,10 @@ impl App {
 
         match event.sym {
             bindings::ESC => self.edit_decision(0),
-            bindings::TAB => edit.focus.tab(event.mods.shift(), |_| true, now),
-            0xfe20 => edit.focus.tab(true, |_| true, now),
+            bindings::TAB | bindings::ISO_LEFT_TAB => {
+                edit.focus
+                    .tab(event.mods.reverse_tab(event.sym), |_| true, now)
+            }
             bindings::ENTER | 0x20 if stop > 0 => self.edit_decision(stop - 1),
             bindings::ENTER => self.edit_decision(2),
             _ if stop > 0 => edit.focus.key(now),

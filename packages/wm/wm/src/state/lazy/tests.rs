@@ -59,18 +59,18 @@ fn texture_only_transition_invalidates_cpu_rows_once_and_keeps_later_hashes() {
     surface.lazy = false;
     surface.pixels = PixelStorage::new(12);
     surface.solid_rows = vec![Some([18, 30, 45, 80]), None, Some([0; 4])];
-    surface.row_hashes = vec![7; 3];
+    surface.rows.seed(vec![7; 3]);
     surface.enter_lazy();
     assert!(surface.lazy);
     assert!(surface.pixels.is_empty());
     assert_eq!(surface.solid_rows, [None; 3]);
-    assert!(surface.row_hashes.is_empty());
+    assert!(surface.rows.hashes().is_empty());
 
-    let epoch = surface.row_epoch;
-    surface.row_hashes = vec![9; 3];
+    surface.rows.seed(vec![9; 3]);
+    let epoch = surface.rows.epoch();
     surface.enter_lazy();
-    assert_eq!(surface.row_epoch, epoch);
-    assert_eq!(surface.row_hashes, [9; 3]);
+    assert_eq!(surface.rows.epoch(), epoch);
+    assert_eq!(surface.rows.hashes(), [9; 3]);
     assert_eq!(surface.solid_rows, [None; 3]);
 }
 

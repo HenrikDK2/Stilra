@@ -74,9 +74,7 @@ impl BindUi {
             ESCAPE => self.modifier_action(5),
             SPACE | RETURN | KP_ENTER => self.modifier_action(focus),
             UP | DOWN | TAB | ISO_LEFT_TAB => {
-                let back = key.sym == UP
-                    || key.sym == ISO_LEFT_TAB
-                    || (key.sym == TAB && key.mods.shift());
+                let back = key.sym == UP || key.mods.reverse_tab(key.sym);
                 loop {
                     editor.focus = (editor.focus + if back { 6 } else { 1 }) % 7;
                     if editor.enabled(editor.focus) {

@@ -112,6 +112,26 @@ fn backdrop(
     backdrops: &Backdrops,
     opacity: f32,
 ) -> Result<bool> {
+    // The full-window live backdrop is part of the opening image. A separate
+    // opaque reconstruction would erase the scene below the fading client.
+    if surface.backdrop.full_window() && place.opacity < 1.0 {
+        let shown = place.image.clip(place.content).clip(clip);
+        if visible(shown)
+            && place.opacity > 0.0
+            && surface.solid_pixel.is_none()
+            && !lazy::without_texture(surface)
+            && let Some(blurred) = backdrops.get(&surface.id)
+            && let Some(mut draw) = frame.frosted_client(blurred, surface.id, area(place.image))
+        {
+            draw.blend_piece(
+                area(shown),
+                place.opacity,
+                (opacity / place.opacity).min(1.0),
+            )?;
+            return Ok(true);
+        }
+        return Ok(false);
+    }
     let mut pieces = effects::pieces(surface, clip).peekable();
     if pieces.peek().is_none() {
         return Ok(false);
@@ -123,16 +143,17 @@ fn backdrop(
         && surface.visual.is_none()
         && surface.solid_pixel.is_none()
         && !lazy::without_texture(surface)
-        && frame.can_frost(blurred, surface.id)
+        && let Some(mut draw) = frame.frosted_client(blurred, surface.id, area(place.image))
     {
         // Preserve the unfiltered parts of rounded popovers, shadows and
         // gaps between dock segments. Fused draws replace only blur pieces.
         let shown = place.image.clip(place.content);
-        if !surface.blur.covers_at(place.image, shown) {
-            blit(frame, surface.id, place, clip, opacity)?;
+        let scissor = shown.clip(clip);
+        if !surface.blur.covers_at(place.image, shown) && visible(scissor) {
+            draw.blit_client(area(scissor))?;
         }
         for rect in pieces {
-            frame.frosted(blurred, surface.id, area(place.image), area(rect))?;
+            draw.replace_piece(area(rect))?;
         }
         return Ok(true);
     }

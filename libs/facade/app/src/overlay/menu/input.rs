@@ -59,7 +59,11 @@ pub(super) fn dispatch<M, L, B: TextStorage>(
 }
 
 fn edit_event<B: TextStorage>(
-    (edit, editing, export): ActiveField<'_, B>,
+    ActiveField {
+        edit,
+        editing,
+        export,
+    }: ActiveField<'_, B>,
     clipboard: &mut Option<Clipboard>,
     queue: &QueueHandle<Overlay>,
     serial: u32,

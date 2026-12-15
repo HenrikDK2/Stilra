@@ -3,6 +3,7 @@ use crate::{
     view::State,
 };
 use stilra_keymap::keysyms;
+use stilra_ui::interact::{Focus, Interact};
 use stilra_wlclient::{
     BUTTON_LEFT, KeyEvent, PointerEvent, Seat, SeatHandler,
     wayland_client::protocol::wl_surface::WlSurface,
@@ -11,6 +12,14 @@ use stilra_wlclient::{
 stilra_wlclient::delegate_seat!(State);
 
 impl State {
+    pub(super) fn track_pointer(&mut self, (x, y): (f64, f64)) {
+        let hit = self.reply.hit(&self.stack, x, y);
+        self.update_cursor(hit);
+        if self.pointer.hover(hit.action()).is_some() {
+            self.repaint();
+        }
+    }
+
     fn activate(&mut self, command: Command) {
         match command {
             Command::Invoke(id, ref key) if key == "inline-reply" => {
@@ -36,6 +45,16 @@ impl State {
 }
 
 impl Stack {
+    /// A target index must never transfer a held press or focus to another action.
+    pub(super) fn forget_replaced(&self, next: &Self, pointer: &mut Interact, focus: &mut Focus) {
+        for (index, previous) in self.targets.iter().enumerate() {
+            if Some(&previous.command) != next.targets.get(index).map(|target| &target.command) {
+                pointer.forget(index);
+                focus.forget(index);
+            }
+        }
+    }
+
     /// An open editor is a tab stop between the last and first buttons.
     fn next_button(
         &self,
@@ -86,13 +105,7 @@ impl SeatHandler for State {
     fn pointer_event(&mut self, _: u32, event: PointerEvent) {
         if let Some((x, y)) = event.position() {
             self.pointer_inside = true;
-            let hit = self.reply.hit(&self.stack, x, y);
-            self.update_cursor(hit);
-            let target = hit.action();
-
-            if self.pointer.hover(target).is_some() {
-                self.repaint();
-            }
+            self.track_pointer((x, y));
         }
 
         if self.reply.pointer(&mut self.text, event) {
@@ -149,7 +162,7 @@ impl SeatHandler for State {
             keysyms::TAB | keysyms::ISO_LEFT_TAB => {
                 self.focus.set(self.stack.next_button(
                     button,
-                    key.mods.shift(),
+                    key.mods.reverse_tab(key.sym),
                     recipient.is_some(),
                 ));
             }
@@ -208,4 +221,41 @@ fn tab_visits_the_editor_and_enter_activates_the_focused_button() {
     assert_eq!(stack.next_button(None, true, false), dismiss);
     assert_eq!(stack.next_button(None, false, false), send);
     assert_eq!(Stack::default().next_button(None, false, false), None);
+}
+
+#[test]
+fn replacing_a_toast_under_a_held_pointer_cannot_activate_its_successor() {
+    use crate::{reply::Reply, toast::Target};
+    use stilra_ui::Rect;
+    let card = |id, x| Stack {
+        targets: vec![Target {
+            card: id,
+            command: Command::Dismiss(id),
+            area: Rect::new(x, 0, 24, 24),
+            label: None,
+        }],
+        ..Stack::default()
+    };
+    let reply = Reply::default();
+    let hover = |stack: &Stack| reply.hit(stack, 12., 12.).action();
+    let mut pointer = Interact::default();
+    let mut focus = Focus::default();
+    let old = card(1, 0);
+    pointer.hover(hover(&old));
+    pointer.press();
+    focus.set(Some(0));
+
+    let next = card(2, 0);
+    old.forget_replaced(&next, &mut pointer, &mut focus);
+    pointer.hover(hover(&next));
+    assert_eq!(pointer.hovered(), Some(0));
+    assert_eq!(focus.current(), None);
+    assert_eq!(pointer.release(), None);
+
+    pointer.hover(hover(&card(2, 24)));
+    assert_eq!(pointer.hovered(), None);
+    pointer.hover(hover(&next));
+    pointer.press();
+    next.forget_replaced(&next, &mut pointer, &mut focus);
+    assert_eq!(pointer.release(), Some(0));
 }

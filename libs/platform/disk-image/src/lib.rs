@@ -5,7 +5,7 @@ use std::{
     io::{self, Read, Write},
     os::{
         fd::{AsFd, BorrowedFd},
-        unix::fs::{FileExt, MetadataExt, PermissionsExt},
+        unix::fs::{FileExt, MetadataExt},
     },
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -86,12 +86,7 @@ pub struct Image {
 }
 
 fn xz() -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?)
-        .map(|dir| dir.join("xz"))
-        .find(|path| {
-            path.metadata()
-                .is_ok_and(|info| info.is_file() && info.permissions().mode() & 0o111 != 0)
-        })
+    fs::find_executable("xz", std::env::split_paths(&std::env::var_os("PATH")?))
 }
 
 static XZ: OnceLock<Option<PathBuf>> = OnceLock::new();

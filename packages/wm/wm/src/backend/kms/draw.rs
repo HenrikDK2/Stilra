@@ -1,9 +1,15 @@
 mod cursor;
 mod dumb;
+mod reuse;
 
 use dumb::paint_dumb;
 
-use super::{Session, cursor::Target, frame_trace, plan::Result};
+use super::{
+    Session,
+    cursor::Target,
+    frame_trace,
+    plan::{self, Result},
+};
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys_display::drm;
 
@@ -179,9 +185,21 @@ impl Session<'_> {
             )?;
         }
 
+        let seq = s.seq + 1;
+        let reused = self.inherited_link && self.modeset && s.seq == 0 && !s.greeter && {
+            self.inherited_link = false;
+            self.watchdog.restart();
+            let presented = reuse::present(&self.plan, &self.blobs, req, enabled, seq);
+            self.watchdog.restart();
+            s.trace
+                .push(Event::Number("kms-link-reused", u64::from(presented)));
+            presented
+        };
+
         // Ask the driver about the HDR modeset first: a refusal picks SDR before
         // any frame of the failed configuration is committed.
         if self.modeset
+            && !reused
             && self.plan.color.hdr.is_some()
             && s.render.output_color.is_some()
             && let Err(e) = req.commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0)
@@ -189,7 +207,6 @@ impl Session<'_> {
             return self.fall_back_to_sdr(s, &format!("TEST_ONLY check rejected ({e})"));
         }
 
-        let seq = s.seq + 1;
         let cpu_cursor = software && !(vulkan && s.cursor.pass.is_some());
         s.cursor.path = match (cpu_cursor, software) {
             (false, true) => "gpu-pass",
@@ -203,11 +220,16 @@ impl Session<'_> {
             _ => crate::profile::motion::PATH_CPU,
         });
         let mut commit = |request: &drm::AtomicRequest, state: &mut State| {
-            // Give the blocking modeset and the work following it separate deadlines.
-            self.watchdog.restart();
-            let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET;
-            let result = frame_trace::atomic(seq, false, || request.commit(flags, seq));
-            self.watchdog.restart();
+            let result = if reused {
+                Ok(())
+            } else {
+                // Give the blocking modeset and the work following it separate deadlines.
+                self.watchdog.restart();
+                let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET;
+                let result = frame_trace::atomic(seq, false, || request.commit(flags, seq));
+                self.watchdog.restart();
+                result
+            };
             self.restore_color.committed(&self.plan.color, &result);
             state.scanout_modeset(self.plan.crtc, &result);
             result

@@ -173,7 +173,7 @@ mod menu;
 mod place;
 mod role;
 mod seat;
-pub use menu::{Menu, MenuExit, PointerPaint};
+pub use menu::{ActiveField, Menu, MenuExit, PointerPaint};
 use role::{Role, WindowDialog};
 
 impl Overlay {

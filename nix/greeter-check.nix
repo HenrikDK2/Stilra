@@ -13,6 +13,14 @@ let
     ];
   }).config;
   enabled = evaluate true { services.stilra.greeter.users = [ "alice" "bob" ]; };
+  bridge = evaluate true {
+    services.stilra.greeter.displayKeeper = {
+      enable = true;
+      renderNode = "/dev/dri/renderD129";
+    };
+  };
+  keeper = bridge.systemd.services.stilra-display-keeper;
+  service = keeper.serviceConfig;
   sddm = evaluate false {
     programs.stilra.enable = true;
     programs.nix-ld.enable = true;
@@ -28,6 +36,25 @@ let
   command = builtins.unsafeDiscardStringContext enabled.services.greetd.settings.default_session.command;
   contains = needle: pkgs.lib.hasInfix (builtins.unsafeDiscardStringContext needle) command;
 in
+assert !enabled.services.stilra.greeter.displayKeeper.enable;
+assert !(contains "STILRA_GREETER_HANDOFF");
+assert pkgs.lib.hasInfix "STILRA_GREETER_HANDOFF=1" bridge.services.greetd.settings.default_session.command;
+assert !(enabled.systemd.services ? stilra-display-keeper);
+assert !(enabled.users.users ? stilra-display-keeper);
+assert enabled.services.stilra.greeter.displayKeeper.renderNode == "/dev/dri/renderD128";
+assert bridge.users.users.stilra-display-keeper.isSystemUser;
+assert bridge.users.users.greeter.isSystemUser && bridge.users.users.greeter.group == service.Group;
+assert bridge.services.greetd.settings.default_session.user == "greeter";
+assert bridge.boot.kernelParams == enabled.boot.kernelParams;
+assert builtins.elem "greetd.service" keeper.before;
+assert builtins.elem "greetd.service" keeper.wantedBy;
+assert service.ExecStart == "${packages.compositor}/bin/wm --display-keeper";
+assert service.User == "stilra-display-keeper" && service.Group == "greeter";
+assert service.SupplementaryGroups == [ "render" ];
+assert service.RuntimeDirectory == service.User && service.RuntimeDirectoryMode == "0755";
+assert service.UMask == "0027" && service.NoNewPrivileges && service.CapabilityBoundingSet == "";
+assert service.RestrictAddressFamilies == [ "AF_UNIX" ];
+assert service.DevicePolicy == "closed" && service.DeviceAllow == [ "/dev/dri/renderD129 r" ];
 assert enabled.services.greetd.enable;
 assert enabled.services.greetd.settings.default_session.user == "greeter";
 # greetd already runs the command as `exec <command>` under sh; a second exec fails.

@@ -119,6 +119,7 @@ pub use xdg::{Configure, Popup, Window, XdgData, XdgHandler};
 pub use stilra_sys::{event::Poll, time::monotonic_ns};
 
 /// Re-exported so apps and the `delegate_*` macros name the same crate version.
+pub use stilra_keymap::keysyms;
 pub use wayland_client;
 pub use wayland_protocols;
 pub use wayland_protocols_wlr;

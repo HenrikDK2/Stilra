@@ -40,6 +40,13 @@ use self::{
     theme::Settings, window::Window,
 };
 
+/// Request IDs shared across windows and service lanes, above listing generations.
+fn next_token() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1 << 63);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 struct App {
     picker: Option<picker::Picker>,
     viewer: Option<viewer::Embedded>,

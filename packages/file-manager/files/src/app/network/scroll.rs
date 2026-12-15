@@ -4,7 +4,7 @@ use stilra_ui::scroll::thumb::Drag;
 
 impl App {
     pub(super) fn network_scroll(&mut self, event: PointerEvent, geometry: &Geometry) -> bool {
-        let dialog = self.network.dialog.as_mut().expect("network dialog");
+        let dialog = self.network.active.browse_mut().expect("network dialog");
         if !dialog.scroll_pointer(event, geometry) {
             return false;
         }

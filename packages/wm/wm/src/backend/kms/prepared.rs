@@ -96,8 +96,18 @@ pub(super) fn initial_request(
     initial: &drm::AtomicRequest,
 ) -> Result<drm::AtomicRequest> {
     let mut request = initial.clone();
+    detach_others(plan, &mut request, plan.cursor)?;
+    Ok(request)
+}
+
+/// The final neutral frame keeps only the primary plane.
+pub(super) fn detach_others(
+    plan: &Plan,
+    request: &mut drm::AtomicRequest,
+    cursor: Option<u32>,
+) -> Result<()> {
     for id in plan.card.plane_ids()? {
-        if id == plan.plane || Some(id) == plan.cursor {
+        if id == plan.plane || Some(id) == cursor {
             continue;
         }
         let plane = plan.card.plane(id)?;
@@ -111,7 +121,7 @@ pub(super) fn initial_request(
             }
         }
     }
-    Ok(request)
+    Ok(())
 }
 
 impl Session<'_> {

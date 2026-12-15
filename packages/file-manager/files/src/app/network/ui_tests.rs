@@ -9,7 +9,7 @@ use super::{
 fn typing_wins_over_nearby_results_and_host_and_share_actions_differ() {
     let mut network = listing(7, "network:///");
     assert!(network.listed(7, &Location::root(), vec![entry("smb://server")], 0));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     assert!(dialog.focus() == Focus::Address);
     assert!(!dialog.enabled(Focus::Open));
     assert!(dialog.enabled(Focus::Entries));
@@ -68,10 +68,10 @@ fn retry_and_sign_in_actions_describe_the_operation_they_perform() {
 fn discovery_updates_preserve_the_draft_selected_uri_focus_and_scroll() {
     let root = Location::root();
     let mut network = listing(9, root.uri());
-    network.dialog.as_mut().unwrap().discovery = Discovery::start(&root, 0);
+    network.active.browse_mut().unwrap().discovery = Discovery::start(&root, 0);
     let entries = || (0..20).map(|index| entry(&format!("smb://server-{index}")));
     assert!(network.listed(9, &root, entries().collect(), 0));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     dialog.selected = Some(10);
     dialog.scroll.jump_to_row(8);
     dialog.focus_address(0);
@@ -86,7 +86,7 @@ fn discovery_updates_preserve_the_draft_selected_uri_focus_and_scroll() {
         .chain(entries())
         .collect();
     assert!(network.listed(9, &root, updated, 5_000_000_000));
-    let dialog = network.dialog.as_ref().unwrap();
+    let dialog = network.active.browse().unwrap();
     assert_eq!(dialog.address.value(), "smb://typed/share");
     assert!(dialog.focus() == Focus::Address);
     assert_eq!(dialog.scroll.first(), 8);
@@ -102,18 +102,18 @@ fn a_discovery_update_cancels_a_press_before_a_row_changes_destination() {
     let root = Location::root();
     let mut network = listing(12, root.uri());
     assert!(network.listed(12, &root, vec![entry("smb://old-server")], 0));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     let hit = PointerHit::Action(Target::Entry(0));
     dialog.pointer.button(hit, true, 0);
     dialog.phase = Phase::Discovering;
 
     assert!(network.listed(12, &root, vec![entry("smb://old-server")], 1));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     assert!(dialog.pointer.button(hit, false, 2).1 == Some(Target::Entry(0)));
     dialog.pointer.button(hit, true, 3);
     dialog.phase = Phase::Discovering;
     assert!(network.listed(12, &root, vec![entry("smb://new-server")], 4));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     assert!(dialog.pointer.button(hit, false, 5).1.is_none());
 }
 
@@ -133,7 +133,7 @@ fn browser_targets_and_text_do_not_overlap_at_each_scale() {
             let mut network = listing(1, "network:///");
             let host = "smb://[2001:db8::1]:1445/";
             assert!(network.listed(1, &Location::root(), vec![entry(host)], 0));
-            let dialog = network.dialog.as_mut().unwrap();
+            let dialog = network.active.browse_mut().unwrap();
             dialog.set_address(&format!("{host}Photos/Long-folder-name-at-every-scale"));
             let g = layout::Geometry::for_dialog(area, dialog);
             assert_eq!(g.actions[1].x - g.address.right(), 8);
@@ -158,7 +158,7 @@ fn browser_targets_and_text_do_not_overlap_at_each_scale() {
                 |b| network.paint(b, area, crate::app::ops_ui::Layer::All),
             );
             let start = pixels.clone();
-            let dialog = network.dialog.as_mut().unwrap();
+            let dialog = network.active.browse_mut().unwrap();
             dialog.location = dialog.chosen().unwrap();
             dialog.error = Some("Failed".into());
             stilra_ui::Widgets::new(&mut text, &theme, &mut shapes).draw(
@@ -210,7 +210,7 @@ fn refresh_keeps_a_visible_keyboard_target_in_view_without_resetting_scrolled_co
             .collect::<Vec<_>>()
     };
     assert!(network.listed(8, &root, entries(), 0));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     dialog.scroll.set_animate(false);
     dialog.focus.goto(Focus::Entries as usize, 0);
     dialog.step(0, 0);
@@ -218,14 +218,14 @@ fn refresh_keeps_a_visible_keyboard_target_in_view_without_resetting_scrolled_co
     let mut reordered = entries();
     reordered.rotate_left(1);
     assert!(network.listed(8, &root, reordered, 1));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     assert_eq!(dialog.selected, Some(19));
     assert!(dialog.scroll.visible().contains(&19));
 
     dialog.scroll.feed(|s| s.jump(69.0));
     dialog.phase = Phase::Discovering;
     assert!(network.listed(8, &root, entries(), 2));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     assert_eq!(dialog.scroll.offset(), 69);
     dialog.focus_address(3);
     dialog.focus.goto(Focus::Entries as usize, 4);
@@ -260,14 +260,14 @@ fn unchanged_discovery_does_not_snap_a_partly_visible_row_during_drag() {
             .collect()
     };
     assert!(network.listed(12, &root, entries(), 0));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     dialog.focus.goto(Focus::Entries as usize, 0);
     dialog.scroll.set_animate(false);
     dialog.scroll.feed(|s| s.jump(9.));
     dialog.scrollbar_drag = Some(stilra_ui::scroll::thumb::Drag::Thumb { y: 120, scroll: 9 });
     dialog.phase = Phase::Discovering;
     assert!(network.listed(12, &root, entries(), 1));
-    let dialog = network.dialog.as_ref().unwrap();
+    let dialog = network.active.browse().unwrap();
     assert!(dialog.scrollbar_drag.is_some());
     assert_eq!(dialog.scroll.offset(), 9);
 }

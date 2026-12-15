@@ -14,12 +14,12 @@ impl App {
             return true;
         }
 
-        if self.network.sharing.is_some() {
+        if self.network.active.sharing().is_some() {
             self.sharing_key(event);
             return true;
         }
 
-        let dialog = self.network.dialog.as_mut().expect("network dialog");
+        let dialog = self.network.active.browse_mut().expect("network dialog");
         let now = monotonic_ns();
         dialog.focus.key(now);
         let focus = dialog.focus();
@@ -30,10 +30,10 @@ impl App {
                 self.network_action(Target::Parent)
             }
             bindings::ESC => self.close_network(),
-            bindings::TAB | 0xfe20 => {
+            bindings::TAB | bindings::ISO_LEFT_TAB => {
                 let allowed = Focus::ALL.map(|focus| dialog.enabled(focus));
                 dialog.focus.tab(
-                    event.mods.shift() || event.sym == 0xfe20,
+                    event.mods.reverse_tab(event.sym),
                     |index| allowed[index],
                     now,
                 );
@@ -47,7 +47,7 @@ impl App {
                     dialog.location = dialog.listing.clone();
                     self.cancel_network_request();
                 }
-                if let Some(dialog) = self.network.dialog.as_mut() {
+                if let Some(dialog) = self.network.active.browse_mut() {
                     dialog.focus_address(now);
                 }
             }
@@ -96,7 +96,7 @@ impl App {
     }
 
     fn network_activate_focus(&mut self) {
-        let Some(dialog) = &self.network.dialog else {
+        let Some(dialog) = self.network.active.browse() else {
             return;
         };
 
@@ -106,7 +106,7 @@ impl App {
     }
 
     pub(super) fn network_action(&mut self, target: Target) {
-        let Some(dialog) = &mut self.network.dialog else {
+        let Some(dialog) = self.network.active.browse_mut() else {
             return;
         };
 
@@ -121,7 +121,7 @@ impl App {
                 let location = dialog.listing.clone();
                 let draft = std::mem::take(&mut dialog.address);
                 self.visit_network(location, false);
-                if let Some(dialog) = self.network.dialog.as_mut() {
+                if let Some(dialog) = self.network.active.browse_mut() {
                     dialog.address = draft;
                 }
             }

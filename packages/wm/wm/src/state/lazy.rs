@@ -3,16 +3,11 @@
 //! A commit into an existing texture copies the client's damage straight into upload
 //! staging and the surface keeps no `Surface::pixels`. Readers that need the pixels
 //! call `materialize_pixels`, which reads the texture back.
-use super::shm_copy::Prepared;
+use super::shm_copy::{Prepared, diff::PendingRows};
 use super::{Damage, PixelStorage, Rect, State, Surface};
 use crate::handlers::Buffer;
 use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
-
-/// `Surface::diff_score` at or below which the row diff stays off for the surface.
-pub(crate) const DIFF_OFF: i8 = -3;
-/// Score after a failed diff: it counts up once per commit and retries above `DIFF_OFF`.
-pub(crate) const DIFF_RETRY: i8 = -64;
 
 /// Commits of one surface that may wait in staging before they merge into one copy.
 const COMMIT_LIMIT: usize = 32;
@@ -236,9 +231,7 @@ impl State {
         surface.enter_lazy();
 
         // A surface whose diff failed tries again later: its content can change character.
-        if surface.diff_score <= DIFF_OFF {
-            surface.diff_score += 1;
-        }
+        surface.rows.retry();
 
         // A deferred commit may bring its rows, copied off the event loop.
         let prepared = self.applying_copy.take_if(|(id, _)| *id == surface.id);
@@ -249,9 +242,6 @@ impl State {
             return true;
         }
 
-        // Changed row bands that replace the damage (`shm_copy::diff`), once diffed.
-        let mut diffed = None;
-
         // Past the limit, one copy of the bounding area from this buffer replaces
         // every waiting commit: the buffer holds the newest pixels everywhere, and
         // sliding damage cannot grow the list without bound (SYS-03).
@@ -259,16 +249,14 @@ impl State {
         let (mut damages, matches) =
             take_damage(&surface.damage, bounds, waiting, prepared.as_mut());
 
-        let unused = match prepared {
+        let (unused, pending) = match prepared {
             Some(Prepared::Hashed { regions, diff, .. }) if matches => {
-                diffed = surface.take_row_diff(Some(diff)).map(Some);
-                regions
+                (regions, PendingRows::Hashed(diff))
             }
             Some(Prepared::Copied {
                 mut regions, diff, ..
             }) if matches => {
-                surface.take_row_diff(diff);
-                diffed = Some(None);
+                surface.rows.copied(diff);
 
                 // A hash-only job brought no rows: the damage copies below.
                 if !regions.is_empty() && regions.iter_mut().all(|(_, rows)| gpu.commit_owns(rows))
@@ -283,20 +271,20 @@ impl State {
                         let _ = gpu.commit_attach(surface.id, rect, rows);
                     }
 
-                    surface.row_epoch = surface.row_epoch.wrapping_add(1);
-
                     return true;
                 }
 
-                regions
+                (regions, PendingRows::Copied)
             }
             // Damage or the waiting commits changed since the copy started.
             Some(
                 Prepared::Copied { regions, .. }
                 | Prepared::Hashed { regions, .. }
                 | Prepared::Inline(regions),
-            ) => regions,
-            Some(Prepared::Pixels { .. } | Prepared::Superseded) | None => Vec::new(),
+            ) => (regions, PendingRows::Inline),
+            Some(Prepared::Pixels { .. } | Prepared::Superseded) | None => {
+                (Vec::new(), PendingRows::Inline)
+            }
         };
 
         for (_, rows) in unused {
@@ -304,24 +292,16 @@ impl State {
         }
 
         let mapping = std::cell::OnceCell::new();
-        let bands = match diffed {
-            Some(bands) => bands,
-            None if surface.diffs_rows(&damages, bounds) => {
-                let Ok(map) = mapping.get_or_init(|| buffer.read_mapping()) else {
-                    return false;
-                };
-                match surface.diff_rows_inline(buffer, map, &damages, bounds) {
-                    Ok(bands) => bands,
-                    Err(()) => return false,
-                }
-            }
-            None => {
-                surface.forget_rows(&damages);
-                None
-            }
+        let read = || {
+            mapping
+                .get_or_init(|| buffer.read_mapping())
+                .as_ref()
+                .ok()
+                .map(|map| &***map)
         };
-
-        surface.row_epoch = surface.row_epoch.wrapping_add(1);
+        let Ok(bands) = surface.rows.bands(pending, &damages, bounds, buffer, read) else {
+            return false;
+        };
 
         // The rows that changed are this commit's damage, for the copy and the scene.
         if let Some(bands) = bands {
@@ -341,13 +321,7 @@ impl State {
 
         super::shm::set_copied(&mut copy, damages.iter().map(super::shm::area_px).sum());
 
-        copy_inline_damage(gpu, surface.id, buffer, damages, || {
-            mapping
-                .get_or_init(|| buffer.read_mapping())
-                .as_ref()
-                .ok()
-                .map(|map| &***map)
-        })
+        copy_inline_damage(gpu, surface.id, buffer, damages, read)
     }
 
     /// Commit only the imported extent. Source rows still use the client's stride.

@@ -38,13 +38,15 @@ impl<'a> DialogHeading<'a> {
         self
     }
 
-    pub fn wrap(mut self, brush: &mut Brush, width: i32) -> Self {
+    pub fn wrap(self, brush: &mut Brush, width: i32) -> Self {
+        self.measured(brush.text, width, 2)
+    }
+
+    /// Wrap before drawing so layout, pointer targets and painting agree.
+    pub fn measured(mut self, text: &mut crate::Text, width: i32, lines: usize) -> Self {
         let width = Modal::wrap_width(width - 48);
-        self.titles = brush.text.wrap(self.title, Modal::TITLE, width, 2).to_vec();
-        self.lines = brush
-            .text
-            .wrap(self.subtitle, Modal::BODY, width, 2)
-            .to_vec();
+        self.titles = text.wrap(self.title, Modal::TITLE, width, 2).to_vec();
+        self.lines = text.wrap(self.subtitle, Modal::BODY, width, lines).to_vec();
         self
     }
 

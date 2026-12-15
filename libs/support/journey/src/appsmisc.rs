@@ -225,20 +225,25 @@ pub mod rows {
         journey.until_frame(what, |now| frame::max_difference(before, now, BODY) > 20)
     }
 
-    /// Right-clicks the row at `y`, takes the menu's last entry (Compress), waits for the dialog.
-    pub fn compress_dialog(journey: &mut Journey, y: f64) {
+    /// Open Compress on a file or folder row and wait for the primary button.
+    pub fn compress_dialog(journey: &mut Journey, y: f64, folder: bool) {
+        use crate::frame::Pixels;
         journey.input(Input::PointerTo { x: ROW_X, y });
         let plain = journey.frame();
         click(journey, y, BUTTON_RIGHT);
         redraw(journey, "the context menu to open", &plain);
         settled(journey);
-        let menu = journey.frame();
-
-        for _ in 0..10 {
-            journey.key("Down");
+        // Move past Trash, Properties and the folder-only sharing action.
+        journey.key("End");
+        journey.key("Up");
+        journey.key("Up");
+        if folder {
+            journey.key("Up");
         }
-
         journey.key("Return");
-        redraw(journey, "the Compress dialog to open", &menu);
+        // A final popup hover frame can arrive before the modal owns the keyboard.
+        journey.until_frame("the Compress dialog to open", |frame| {
+            frame.uniform([738, 491, 8, 8], frame::rgb(0xf5a524), 8)
+        });
     }
 }

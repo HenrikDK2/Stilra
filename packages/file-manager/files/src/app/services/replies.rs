@@ -183,9 +183,7 @@ impl App {
                     self.open_file(path);
                 }
             }
-            Loaded::Metadata(rows) if token == self.navigation.generation => {
-                self.update_metadata(rows)
-            }
+            Loaded::Metadata(rows) => self.update_metadata(token, rows),
             Loaded::Places(places, bookmarks, saved, watched) => {
                 self.services.places_pending = false;
 

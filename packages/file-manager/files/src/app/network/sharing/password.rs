@@ -137,13 +137,10 @@ impl Password {
         let stop = self.focus.stop();
         match event.sym {
             bindings::ESC if !event.repeated => return self.activate(CANCEL),
-            bindings::TAB | 0xfe20 => {
+            bindings::TAB | bindings::ISO_LEFT_TAB => {
                 let allowed = [self.protected, self.protected, true, self.valid()];
-                self.focus.tab(
-                    event.mods.shift() || event.sym == 0xfe20,
-                    |i| allowed[i],
-                    now,
-                );
+                self.focus
+                    .tab(event.mods.reverse_tab(event.sym), |i| allowed[i], now);
             }
             bindings::ENTER if !event.repeated => return self.activate(stop),
             0x20 if stop >= CANCEL && !event.repeated => return self.activate(stop),

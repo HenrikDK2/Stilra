@@ -41,11 +41,49 @@ use fields::Authentication;
 
 #[derive(Default)]
 pub(super) struct Network {
-    dialog: Option<Dialog>,
-    sharing: Option<sharing::Sharing>,
+    active: Active,
     service: Option<SystemHandle<'static, App, mount::MountService>>,
     token: u64,
     stop: Option<Arc<AtomicBool>>,
+}
+
+// Both dialogs contain substantial editable state. Allocate only the active one.
+#[derive(Default)]
+enum Active {
+    #[default]
+    Closed,
+    Browse(Box<Dialog>),
+    Sharing(Box<sharing::Sharing>),
+}
+
+impl Active {
+    fn browse(&self) -> Option<&Dialog> {
+        match self {
+            Self::Browse(dialog) => Some(dialog),
+            _ => None,
+        }
+    }
+
+    fn browse_mut(&mut self) -> Option<&mut Dialog> {
+        match self {
+            Self::Browse(dialog) => Some(dialog),
+            _ => None,
+        }
+    }
+
+    fn sharing(&self) -> Option<&sharing::Sharing> {
+        match self {
+            Self::Sharing(dialog) => Some(dialog),
+            _ => None,
+        }
+    }
+
+    fn sharing_mut(&mut self) -> Option<&mut sharing::Sharing> {
+        match self {
+            Self::Sharing(dialog) => Some(dialog),
+            _ => None,
+        }
+    }
 }
 
 impl Drop for Network {
@@ -128,17 +166,17 @@ enum Target {
 
 impl Network {
     pub fn open(&self) -> bool {
-        self.dialog.is_some() || self.sharing.is_some()
+        !matches!(self.active, Active::Closed)
     }
 
     fn accepts(&self, token: u64) -> bool {
-        self.dialog.is_some() && self.token == token
+        self.active.browse().is_some() && self.token == token
     }
 
     // Listing reuses a mount's token, but cannot accept another mount reply.
     fn accepts_mount(&self, token: u64) -> bool {
         self.token == token
-            && self.dialog.as_ref().is_some_and(|dialog| {
+            && self.active.browse().is_some_and(|dialog| {
                 let challenge = dialog
                     .authentication
                     .as_ref()
@@ -152,7 +190,7 @@ impl Network {
             return false;
         }
 
-        let dialog = self.dialog.as_mut().expect("network dialog");
+        let dialog = self.active.browse_mut().expect("network dialog");
 
         if !matches!(dialog.phase, Phase::Listing | Phase::Discovering)
             || dialog.location != *location
@@ -207,11 +245,11 @@ impl Network {
     }
 
     pub(super) fn advance(&mut self, now: u64, animate: bool) -> bool {
-        if let Some(sharing) = &mut self.sharing {
+        if let Some(sharing) = self.active.sharing_mut() {
             return sharing.advance(now, animate);
         }
 
-        let Some(dialog) = &mut self.dialog else {
+        let Some(dialog) = self.active.browse_mut() else {
             return false;
         };
 

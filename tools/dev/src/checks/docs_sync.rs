@@ -38,7 +38,7 @@ fn default_base() -> Result<String> {
         "refs/remotes/origin/main",
     ])?;
 
-    for reference in ["refs/heads/main", "refs/remotes/origin/main"] {
+    for reference in git::MAIN_REFS {
         if !references.lines().any(|name| name == reference) {
             continue;
         }
@@ -66,34 +66,14 @@ fn default_base() -> Result<String> {
 }
 
 fn changed_paths(base: &str) -> Result<BTreeSet<String>> {
-    let mut paths = BTreeSet::new();
-
-    for args in [
-        vec![
-            "diff",
-            "--no-ext-diff",
-            "--no-renames",
-            "--name-only",
-            "-z",
-            base,
-            "--",
-        ],
-        vec!["ls-files", "--others", "--exclude-standard", "-z", "--"],
-    ] {
-        let bytes = process::stdout("git", &args)?;
-
-        for path in bytes
-            .split(|byte| *byte == 0)
-            .filter(|path| !path.is_empty())
-        {
-            paths.insert(
-                String::from_utf8(path.to_vec())
-                    .map_err(|error| format!("git returned a non-UTF-8 path: {error}"))?,
-            );
-        }
-    }
-
-    Ok(paths)
+    super::scope::changes::changed_since(base)?
+        .into_iter()
+        .map(|path| {
+            path.into_os_string()
+                .into_string()
+                .map_err(|path| format!("git returned a non-UTF-8 path: {path:?}"))
+        })
+        .collect()
 }
 
 fn needs_documentation(name: &str) -> bool {
@@ -156,7 +136,10 @@ fn has_content(name: &str) -> Result<bool> {
     }
 }
 
-fn check(reference: Option<&str>) -> Result<()> {
+pub(crate) fn obligations(
+    reference: Option<&str>,
+    mut visit: impl FnMut(&str, &[&str], bool) -> Result<()>,
+) -> Result<()> {
     let base = match reference {
         Some(reference) => commit(reference)?,
         None => default_base()?,
@@ -183,17 +166,23 @@ fn check(reference: Option<&str>) -> Result<()> {
                 && (companions.contains("README.md")
                     || companions.contains("docs/development/architecture.md")));
 
-        if !covered {
-            return Err(format!(
-                "Code/build/config/test changes need a documentation update for {path}: \
-                 expected an owning guide ({}) or development log for internal work. \
-                 The lead reviews relevance.",
-                owners.join(", ")
-            ));
-        }
+        visit(path, &owners, covered)?;
     }
-
     Ok(())
+}
+
+fn check(reference: Option<&str>) -> Result<()> {
+    obligations(reference, |path, owners, covered| {
+        if covered {
+            return Ok(());
+        }
+        Err(format!(
+            "Code/build/config/test changes need a documentation update for {path}: \
+             expected an owning guide ({}) or development log for internal work. \
+             The lead reviews relevance.",
+            owners.join(", ")
+        ))
+    })
 }
 
 pub fn run(args: &[String]) -> ExitCode {

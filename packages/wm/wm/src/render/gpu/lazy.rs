@@ -138,20 +138,17 @@ pub(super) fn upload_commits(
 
     if holds.holds(id) {
         let mut upload = crate::profile::surfaces::upload(id, false);
-        crate::profile::surfaces::upload_stats(
-            upload.as_mut(),
-            stats.bytes,
-            stats.rects,
-            stats.pool_hits,
-            stats.pool_misses,
-        );
         uploads.gpu_upload_boundary(0);
         // Staged commits are older than the held buffer.
         if uploads.apply_commits(id)? {
             uploads.order_upload_writes();
         }
         holds.record(uploads, id)?;
-        crate::profile::surfaces::upload_routes(&mut upload, uploads, id);
+        crate::profile::surfaces::upload_routes(
+            &mut upload,
+            id,
+            &[stats, uploads.write_stats_take(id)],
+        );
         uploads.gpu_upload_boundary(id);
         damage.remove(&id);
 
@@ -167,13 +164,7 @@ pub(super) fn upload_commits(
     }
 
     let mut upload = crate::profile::surfaces::upload(id, false);
-    crate::profile::surfaces::upload_stats(
-        upload.as_mut(),
-        stats.bytes,
-        stats.rects,
-        stats.pool_hits,
-        stats.pool_misses,
-    );
+    crate::profile::surfaces::upload_routes(&mut upload, id, &[stats]);
     uploads.gpu_upload_boundary(0);
     uploads.apply_commits(id)?;
     uploads.gpu_upload_boundary(id);

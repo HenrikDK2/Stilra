@@ -5,7 +5,7 @@ use plain::Action;
 pub(crate) use plain::Choice;
 use std::{cell::RefCell, io, ops::ControlFlow, os::fd::AsFd};
 use stilra_app::{
-    overlay::{Input, Overlay},
+    overlay::{ActiveField, Input, Overlay},
     text_field::{self, Credential},
 };
 
@@ -116,10 +116,7 @@ impl Dialog {
         }
     }
 
-    fn overlay_field(
-        &mut self,
-        event: Option<Input>,
-    ) -> Option<(&mut TextEdit<Credential>, bool, bool)> {
+    fn overlay_field(&mut self, event: Option<Input>) -> Option<ActiveField<'_>> {
         let editing = !self.busy && self.action == Action::Edit;
 
         if editing
@@ -142,7 +139,7 @@ impl Dialog {
         }
 
         self.focused_edit()
-            .map(|(edit, echo)| (edit, editing, echo))
+            .map(|(edit, echo)| ActiveField::new(edit).editing(editing).allow_export(echo))
     }
 
     fn cancel_index(&self) -> usize {

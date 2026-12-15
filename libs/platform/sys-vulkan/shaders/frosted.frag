@@ -7,9 +7,9 @@ layout(location=0) out vec4 pixel;
 layout(set=1,binding=0) uniform sampler2D client;
 
 void main() {
-    vec4 front = texture(client, uv);
+    vec4 front = texture(client, uv) * p.norm;
     if (front.a == 1.0) {
-        pixel = front;
+        pixel = front * p.ratio;
         return;
     }
 
@@ -37,4 +37,6 @@ void main() {
         vec3 color = front.rgb + background * (1.0 - front.a);
         pixel = vec4(floor(color * 255.0 + threshold(pos)) / 255.0, 1.0);
     }
+    // Fade the completed premultiplied group, including its backdrop.
+    pixel *= p.ratio;
 }

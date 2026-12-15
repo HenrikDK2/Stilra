@@ -9,6 +9,7 @@ pub(crate) mod fake_clock;
 mod flip;
 pub(crate) mod frame_trace;
 pub(crate) use wm_kms::gpu_target;
+mod handoff;
 pub(crate) mod hdr_auto;
 mod hdr_metadata;
 pub(crate) mod hdr_switch;
@@ -85,6 +86,7 @@ pub struct Session<'a> {
     buffers: [Buffer; 2],
     next: usize,
     first_presented: bool,
+    inherited_link: bool,
     blobs: blobs::Blobs,
     initial: drm::AtomicRequest,
     flip: drm::AtomicRequest,
@@ -155,6 +157,7 @@ impl<'a> Session<'a> {
             buffers,
             next: 0,
             first_presented: false,
+            inherited_link: false,
             blobs,
             initial,
             flip,
@@ -182,6 +185,15 @@ impl<'a> Session<'a> {
             plan,
             cursor: Rect::new(0, 0, 12, 20),
         })
+    }
+
+    /// Only a matched neutral greeter handoff can reuse a live mode. Restore
+    /// its saved connector values even if the desktop fails before presenting.
+    pub(crate) fn inherit_link(&mut self) {
+        if let Some(retained) = crate::keeper::inherit(&mut self.plan) {
+            self.inherited_link = retained;
+            self.restore_color = restore::ColorRestore::inherited();
+        }
     }
 
     fn restore_output(&mut self) -> io::Result<()> {

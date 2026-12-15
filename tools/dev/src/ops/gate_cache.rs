@@ -58,6 +58,12 @@ pub fn uname() -> String {
         .join("|")
 }
 
+fn add_host(digest: &mut Sha256, kernel: &str, cpus: &[usize], compiler: &[u8]) {
+    digest.update(kernel.as_bytes());
+    digest.update(format!("{cpus:?}").as_bytes());
+    digest.update(compiler);
+}
+
 fn environment_key(cpus: &[usize]) -> Option<String> {
     let mut digest = Sha256::default();
 
@@ -71,9 +77,7 @@ fn environment_key(cpus: &[usize]) -> Option<String> {
     if !toolchain.status.success() {
         return None;
     }
-    digest.update(uname().as_bytes());
-    digest.update(format!("{cpus:?}").as_bytes());
-    digest.update(&toolchain.stdout);
+    add_host(&mut digest, &uname(), cpus, &toolchain.stdout);
     add_external(&mut digest).ok()?;
 
     Some(digest.hex())
@@ -166,8 +170,14 @@ mod tests {
 
     #[test]
     fn equal_sized_cpu_sets_cannot_reuse_each_others_passes() {
-        let first = environment_key(&[0, 1]).expect("test environment can be fingerprinted");
-        let other = environment_key(&[2, 3]).expect("test environment can be fingerprinted");
-        assert_ne!(first, other);
+        // Cargo adds actively changing build directories to LD_LIBRARY_PATH. Real
+        // external inputs are exercised with an isolated environment in tests/gate_cache.rs.
+        let key = |cpus: &[usize]| {
+            let mut digest = Sha256::default();
+            add_host(&mut digest, "Linux", cpus, b"rustc fixture");
+            digest.hex()
+        };
+        assert_eq!(key(&[0, 1]), key(&[0, 1]));
+        assert_ne!(key(&[0, 1]), key(&[2, 3]));
     }
 }

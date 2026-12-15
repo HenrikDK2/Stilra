@@ -37,7 +37,17 @@ pub(crate) enum Backdrop {
     #[default]
     Scene,
     Smooth,
-    Wallpaper,
+    Window,
+}
+
+impl Backdrop {
+    pub(crate) fn smooth(self) -> bool {
+        matches!(self, Self::Smooth | Self::Window)
+    }
+
+    pub(crate) fn full_window(self) -> bool {
+        self == Self::Window
+    }
 }
 
 impl Surface {
@@ -75,7 +85,7 @@ impl Surface {
 
         let buffer = self.buffer_rect();
         if self.blur_pieces(buffer).any(|piece| piece == buffer) {
-            Backdrop::Wallpaper
+            Backdrop::Window
         } else {
             Backdrop::Scene
         }
@@ -211,7 +221,7 @@ impl State {
 }
 
 #[test]
-fn only_complete_application_windows_sample_the_wallpaper() {
+fn complete_application_windows_fade_the_live_backdrop_as_a_group() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[0];
     surface.image_w = 100;
@@ -223,7 +233,7 @@ fn only_complete_application_windows_sample_the_wallpaper() {
     for id in ["files", "stilra-task-manager"] {
         assert_eq!(
             surface.region_backdrop(Some(id), None, false),
-            Backdrop::Wallpaper
+            Backdrop::Window
         );
         assert_eq!(
             surface.region_backdrop(Some(id), None, true),
@@ -248,4 +258,12 @@ fn only_complete_application_windows_sample_the_wallpaper() {
         surface.region_backdrop(Some("files"), None, false),
         Backdrop::Scene
     );
+}
+
+#[test]
+fn smooth_surfaces_share_the_live_scene_but_only_windows_fade_as_a_group() {
+    for mode in [Backdrop::Scene, Backdrop::Smooth, Backdrop::Window] {
+        assert_eq!(mode.smooth(), mode != Backdrop::Scene);
+        assert_eq!(mode.full_window(), mode == Backdrop::Window);
+    }
 }

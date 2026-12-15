@@ -191,7 +191,7 @@ fn replies_are_bound_to_the_folder_generation_and_specific_request() {
     let request = Action::Create("Projects".into(), Access::ReadOnly);
     dialog.pending = Some(request.clone());
     network.token = 16;
-    network.sharing = Some(dialog);
+    network.active = crate::app::network::Active::Sharing(Box::new(dialog));
     assert!(network.pending_share(15, &path, &request).is_none());
     assert!(
         network
@@ -201,7 +201,7 @@ fn replies_are_bound_to_the_folder_generation_and_specific_request() {
     assert!(network.pending_share(16, &path, &Action::Inspect).is_none());
     assert!(network.pending_share(16, &path, &request).is_some());
     assert!(network.text_edit().is_none());
-    network.sharing = None;
+    network.active = crate::app::network::Active::Closed;
     assert!(network.pending_share(16, &path, &request).is_none());
     assert!(!network.open());
 }
@@ -214,7 +214,7 @@ fn stale_mutations_refresh_exports_without_changing_the_new_dialog() {
     let create = Action::Create("Projects".into(), Access::ReadOnly);
     dialog.submitted(create.clone(), true);
     network.token = 16;
-    network.sharing = Some(dialog);
+    network.active = crate::app::network::Active::Sharing(Box::new(dialog));
 
     let failed = network.finish_share(15, &path, &create, Err(Error::Failed));
     assert!(failed.refresh_mounts);
@@ -226,7 +226,7 @@ fn stale_mutations_refresh_exports_without_changing_the_new_dialog() {
     assert!(dialog.creating());
     assert!(dialog.failure.is_none());
 
-    network.sharing = None;
+    network.active = crate::app::network::Active::Closed;
     let stop = Action::Stop("Team".into());
     let closed = network.finish_share(16, &path, &stop, Ok(status(None)));
     assert!(closed.refresh_mounts);
@@ -241,19 +241,19 @@ fn only_a_confirmed_stop_closes_the_dialog_and_inspection_never_refreshes() {
     let stop = Action::Stop("Team".into());
     dialog.submitted(stop.clone(), true);
     network.token = 16;
-    network.sharing = Some(dialog);
+    network.active = crate::app::network::Active::Sharing(Box::new(dialog));
     let failure = network.finish_share(16, &path, &stop, Err(Error::Failed));
     assert!(failure.refresh_mounts);
     assert!(matches!(failure.dialog, DialogUpdate::Redraw));
-    let dialog = network.sharing.as_mut().unwrap();
+    let dialog = network.active.sharing_mut().unwrap();
     assert_eq!(dialog.failure, Some(Error::Failed));
     dialog.submitted(Action::Inspect, true);
     let inspect = network.finish_share(16, &path, &Action::Inspect, Ok(status(Some(true))));
     assert!(!inspect.refresh_mounts);
     assert!(matches!(inspect.dialog, DialogUpdate::Redraw));
     network
-        .sharing
-        .as_mut()
+        .active
+        .sharing_mut()
         .unwrap()
         .submitted(stop.clone(), true);
     let success = network.finish_share(16, &path, &stop, Ok(status(None)));
@@ -271,4 +271,24 @@ fn rejected_submission_leaves_no_pending_mutation_and_retries_with_inspection() 
         key(&mut dialog, bindings::ENTER),
         Some(Effect::Submit(a)) if *a==Action::Inspect
     ));
+}
+
+#[test]
+fn replacing_a_share_dialog_rejects_replies_even_with_the_same_token() {
+    use crate::app::network::{Active, tests::listing};
+    let mut network = listing(42, "smb://studio/");
+    let location = network.active.browse().unwrap().location.clone();
+    let mut dialog = fixture(None);
+    let path = dialog.path.clone();
+    let action = Action::Create("Projects".into(), Access::ReadOnly);
+    dialog.submitted(action.clone(), true);
+    network.active = Active::Sharing(Box::new(dialog));
+    assert!(!network.listed(42, &location, vec![], 0));
+    assert!(network.pending_share(42, &path, &action).is_some());
+    network.active = Active::Browse(Box::new(crate::app::network::Dialog::new()));
+    let reply = network.finish_share(42, &path, &action, Err(Error::Failed));
+    assert!(reply.refresh_mounts);
+    assert!(matches!(reply.dialog, DialogUpdate::Ignore));
+    assert!(!network.finish_password(42, Ok(())));
+    assert!(network.active.browse().is_some());
 }

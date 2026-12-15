@@ -18,11 +18,11 @@ impl Network {
         if !layer.card() {
             return;
         }
-        if let Some(sharing) = &self.sharing {
+        if let Some(sharing) = self.active.sharing() {
             sharing.paint(brush, area);
             return;
         }
-        let dialog = self.dialog.as_ref().expect("network dialog");
+        let dialog = self.active.browse().expect("network dialog");
         let geometry = Geometry::for_dialog(area, dialog);
         if dialog.authentication.is_none() {
             geometry.modal.paint_card(brush);

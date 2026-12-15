@@ -37,6 +37,11 @@ impl Accounts {
         })
     }
 
+    /// UID recorded in the local passwd file, including service accounts.
+    pub fn uid(&self, user: &str) -> Option<u32> {
+        self.fields(user)?.nth(1)?.parse().ok()
+    }
+
     pub fn users(&self) -> impl Iterator<Item = &str> {
         self.passwd.lines().filter_map(|line| {
             let mut fields = line.split(':');

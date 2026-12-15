@@ -101,7 +101,7 @@ impl Window {
             overlay_layer: Layer::All,
             activation,
             cursor_shapes,
-            frost: stilra_app::Frost::bind(globals, &shell.compositor, &shell.queue),
+            frost: shell.frost(globals),
             frost_region: stilra_app::FrostRegion::default(),
             role,
             shell,

@@ -60,7 +60,8 @@ impl ArchiveUi {
     }
 
     pub(super) fn text_edit(&mut self) -> Option<&mut TextEdit> {
-        self.edit.as_mut().map(|edit| &mut edit.name)
+        let edit = self.edit.as_mut()?;
+        (edit.focus.stop() == 0).then_some(&mut edit.name)
     }
 }
 
@@ -264,6 +265,7 @@ impl App {
             self.edit_decision(index);
         } else if let Some(edit) = self.ops.archive.edit.as_mut() {
             edit.focus.pointer(Some(0), monotonic_ns());
+            self.operation_damage();
         }
 
         true

@@ -46,7 +46,7 @@ lint-preflight:
 
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
-    cargo run -q --locked -p stilra-dev -- lint docs
+    @env -u STILRA_DEV_BIN scripts/dev/stilra-dev lint docs
 
 # Print the shared UI components (generated from libs/toolkit/ui widgets/mod.rs docs; nothing is committed).
 ui-catalog:
@@ -60,7 +60,7 @@ tool *args:
 # Emit scoped guidance; --list/--explain inspect it, --since reuses a same-session manifest.
 [positional-arguments]
 agent-context +args:
-    @cargo run -q --locked -p stilra-dev -- agent-context "$@"
+    @env -u STILRA_DEV_BIN scripts/dev/stilra-dev agent-context "$@"
 
 [private]
 lint-format:
@@ -295,8 +295,9 @@ read +args:
     @scripts/dev/read "$@"
 
 # Check the pinned toolchain and local caches without downloading dependencies.
-doctor:
-    @scripts/dev/doctor
+[positional-arguments]
+doctor *args:
+    @scripts/dev/doctor "$@"
 
 # Print architecture layout entries matching words, with parents and children.
 [no-exit-message]
@@ -336,3 +337,18 @@ share-real *args:
     @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-portal -p wm-bench --bins --example flow-client
     @cargo build --quiet --locked -p stilra-bench
     scripts/dev/sandbox .target/debug/stilra-bench share-real "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
+
+# Explain the Nix source selection and declared runtime inputs of a Rust component.
+[positional-arguments]
+explain-package component:
+    @python3 nix/tests/package_scope.py "$1"
+
+# Run the catalog-checked CI desktop smoke cases in the Nix development shell.
+[positional-arguments]
+smoke-de *args:
+    @python3 scripts/checks/de_smoke.py "$@"
+
+# Report staged Rust changes and preview optional Development-Log trailers.
+[positional-arguments]
+review-size *args:
+    @python3 scripts/checks/review_size.py "$@"

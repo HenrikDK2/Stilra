@@ -17,8 +17,12 @@ pub(in crate::app) enum Target {
 }
 
 impl Operations {
+    pub fn modal(&self) -> bool {
+        self.sheet || self.overlay()
+    }
+
     pub fn overlays_list(&self) -> bool {
-        self.compress_overlay() || self.sheet || self.name.is_some() || self.extract_overlay()
+        self.modal() || self.name.is_some()
     }
 
     pub(in crate::app::ops_ui) fn pill(&self, layout: Layout) -> Option<Rect> {
@@ -31,6 +35,11 @@ impl Operations {
             168,
             footer.height - 6,
         ))
+    }
+
+    pub(super) fn pill_hit(&self, layout: Layout, x: i32, y: i32) -> bool {
+        (!self.sheet || self.visible_dialog().is_none())
+            && self.pill(layout).is_some_and(|area| area.contains(x, y))
     }
 
     pub(in crate::app) fn pointer_target(
@@ -56,11 +65,11 @@ impl Operations {
             return None;
         }
 
-        if self.pill(layout).is_some_and(|area| area.contains(x, y)) {
+        if self.pill_hit(layout, x, y) {
             return Some(Target::Pill);
         }
 
-        if !self.sheet || !layout.list.area().contains(x, y) {
+        if !self.sheet || !layout.full.contains(x, y) {
             return None;
         }
 

@@ -37,7 +37,7 @@ mod upload;
 mod upload_region;
 pub use upload::Uploads;
 mod submission;
-pub use blur::{BlurSpec, Blurred, Layer, LayerImage};
+pub use blur::{BlurSpec, Blurred, FrostedClient, Layer, LayerImage};
 pub use canvas::{Area, Canvas, Paint};
 pub use commit_stats::CommitStats;
 mod display_overlay;

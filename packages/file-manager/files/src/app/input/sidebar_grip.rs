@@ -9,7 +9,7 @@ impl App {
     fn sidebar_grip_enabled(&self) -> bool {
         self.menu.is_none()
             && self.pending_menu.is_none()
-            && !self.flash.open()
+            && !self.modal_open()
             && !self.ops.overlays_list()
     }
 

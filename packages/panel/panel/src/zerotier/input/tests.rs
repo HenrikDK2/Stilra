@@ -262,3 +262,33 @@ fn read_only_refresh_closes_join_but_preserves_network_details() {
 }
 
 mod members;
+
+#[test]
+fn popup_frost_follows_reveal_and_clears_on_close() {
+    use crate::drawer::POPOVER_RADIUS;
+    use stilra_ui::{Painter, Shapes, Text, Theme};
+
+    let mut view = View::default();
+    let data = online();
+    let body = Rect::new(8, 3, 388, view.height(&data));
+    let partial = Rect::new(4, 17, 194, 58);
+    let mut shapes = Shapes::default();
+    let mut text = Text::new("sans", "monospace");
+    for visible in [body, partial, Rect::default(), partial, body] {
+        let mut pixels = vec![0; 420 * 200];
+        shapes.begin_frost(true);
+        view.paint(
+            &mut Painter::new(&mut pixels, (420, 200), 1, &mut shapes)
+                .widgets(&mut text, &Theme::default()),
+            body,
+            visible,
+            &data,
+        );
+        if visible.is_empty() {
+            assert!(shapes.frost_shapes().is_empty());
+            assert!(pixels.iter().all(|pixel| *pixel == 0));
+        } else {
+            assert_eq!(shapes.frost_shapes(), &[(visible, POPOVER_RADIUS)]);
+        }
+    }
+}

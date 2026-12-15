@@ -16,6 +16,9 @@ let
   version = (builtins.fromTOML (builtins.readFile ../Cargo.toml)).workspace.package.version;
   sourceFor = import ./component-source.nix { inherit (pkgs) lib; };
 
+  desktopEntry = directory: name:
+    ''install -Dm644 "${directory}/${name}.desktop" "$out/share/applications/${name}.desktop"'';
+
   # One installable component: builds `crates` (cargo -p names) and nothing else.
   # Tests run through `just check`, never inside a nix build.
   component = { pname, crates, inputs ? [ ], resources ? [], postInstall ? "", passthru ? {} }:
@@ -24,7 +27,11 @@ let
     platform.buildRustPackage {
       inherit pname version postInstall buildType;
       inherit (source) src postPatch;
-      passthru = passthru // { sourceScope = source.scope; };
+      passthru = passthru // { sourceScope = source.scope // {
+        inherit crates;
+        runtimeInputs = map pkgs.lib.getName (passthru.runtimeInputs or []);
+        installReferences = builtins.attrNames (builtins.getContext postInstall);
+      }; };
       STILRA_BUILD_COMMIT = revision;
       cargoLock.lockFile = ../Cargo.lock;
       cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
@@ -184,7 +191,7 @@ let
     passthru.runtimeInputs = filesRuntime;
     postInstall = ''
       data=packages/file-manager/files/data
-      install -Dm644 "$data/files.desktop" "$out/share/applications/files.desktop"
+      ${desktopEntry "$data" "files"}
       install -Dm644 "$data/files.portal" -t "$out/share/xdg-desktop-portal/portals"
       service=org.freedesktop.impl.portal.desktop.files.service
       install -Dm644 "$data/$service" -t "$out/share/dbus-1/services"
@@ -225,10 +232,7 @@ let
   image-viewer = component {
     pname = "image-viewer";
     crates = [ "image-viewer" ];
-    postInstall = ''
-      install -Dm644 packages/image-viewer/image-viewer/data/image-viewer.desktop \
-        "$out/share/applications/image-viewer.desktop"
-    '';
+    postInstall = desktopEntry "packages/image-viewer/image-viewer/data" "image-viewer";
   };
 
   stilra-task-manager = (component {
@@ -236,8 +240,7 @@ let
     crates = [ "stilra-task-manager" ];
     postInstall = ''
       data=packages/task-manager/task-manager/data
-      install -Dm644 "$data/stilra-task-manager.desktop" \
-        "$out/share/applications/stilra-task-manager.desktop"
+      ${desktopEntry "$data" "stilra-task-manager"}
       mkdir -p "$out/libexec"
       mv "$out/bin/stilra-priority" "$out/libexec/stilra-priority"
       policy="$out/share/polkit-1/actions/org.stilra.task-manager.policy"

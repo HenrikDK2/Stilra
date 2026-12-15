@@ -1,5 +1,4 @@
 //! Which shm commits are left to the frame's GPU copy (`render::gpu::shm_holds`).
-use super::lazy::DIFF_OFF;
 use super::{Rect, State};
 use crate::render::direct::DirectPresent;
 use crate::render::gpu::shm_holds::Miss;
@@ -123,13 +122,10 @@ impl State {
         surface.enter_lazy();
 
         // As on the copy path, a surface whose diff failed tries it again later.
-        if surface.diff_score <= DIFF_OFF {
-            surface.diff_score += 1;
-        }
+        surface.rows.retry();
 
         // The rows reach the texture unread.
-        surface.forget_rows(&damage);
-        surface.row_epoch = surface.row_epoch.wrapping_add(1);
+        surface.rows.uploaded(&damage);
 
         true
     }

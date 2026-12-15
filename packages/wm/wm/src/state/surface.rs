@@ -138,15 +138,8 @@ pub struct Surface {
     pub(crate) resend_configure: bool,
     /// Recovery source for the last shm attachment, independent of buffer release.
     pub(super) shm_source: Option<shm_restore::Source>,
-    /// Row-diff payoff of large client damage: at `DIFF_OFF` or below the diff is skipped
-    /// until the score counts back up (content changes everywhere).
-    pub(crate) diff_score: i8,
-    /// One hash per image row of a textured-only surface (`shm_copy::diff`); empty when
-    /// unknown. A commit that damages the whole image uploads only rows whose hash changed.
-    pub(crate) row_hashes: Vec<u64>,
-    /// Counts every change of what `row_hashes` describes: a diff taken against an older
-    /// table is discarded.
-    pub(crate) row_epoch: u32,
+    /// Texture baseline and the shared payoff of row comparisons.
+    pub(crate) rows: shm_copy::diff::RowHistory,
     pub ten_bit: bool,
     pub hdr: Option<Box<crate::render::hdr_surface::Image>>,
     pub(crate) solid_pixel: Option<[u8; 4]>,

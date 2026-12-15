@@ -1,7 +1,7 @@
 use std::{cell::Cell, fs::File, io::Write, ops::ControlFlow, os::fd::AsFd, process::ExitCode};
 use stilra_app::{
     Size,
-    overlay::{Input, Overlay},
+    overlay::{ActiveField, Input, Overlay},
     text_field::{self, Credential},
 };
 
@@ -24,6 +24,17 @@ struct Dialog {
 }
 
 impl Dialog {
+    fn new(confirm: bool) -> Self {
+        Self {
+            field: Credential::field(2048),
+            focus: usize::from(confirm),
+            confirm,
+            done: None,
+            dirty: true,
+            controls: Cell::new([Rect::default(); 3]),
+        }
+    }
+
     fn control_at(&self, x: f64, y: f64) -> Option<usize> {
         self.controls
             .get()
@@ -100,14 +111,7 @@ fn run() -> Option<()> {
     }
 
     let height = 144 + rows as u32 * 24 + if confirm { 0 } else { 64 };
-    let mut model = Dialog {
-        field: Credential::field(2048),
-        focus: usize::from(confirm),
-        confirm,
-        done: None,
-        dirty: true,
-        controls: Cell::new([Rect::default(); 3]),
-    };
+    let mut model = Dialog::new(confirm);
 
     Overlay::dialog("stilra-ssh-askpass", Size::new(640, height))
         .run_edit(
@@ -168,7 +172,10 @@ fn run() -> Option<()> {
                             .paint(brush, row(height - 56, Modal::ACTIONS));
                     dialog.controls.set([input, cancel, submit]);
                 },
-                |dialog, _| (!confirm).then_some((&mut dialog.field, dialog.focus == 0, false)),
+                |dialog, _| {
+                    (!confirm)
+                        .then_some(ActiveField::new(&mut dialog.field).editing(dialog.focus == 0))
+                },
             ),
         )
         .ok()?;

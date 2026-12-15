@@ -36,7 +36,7 @@ const BOOT_PREFIXES: [&str; 11] = [
 type Plan = Vec<(&'static str, Vec<String>)>;
 
 /// Session code or shared build/environment inputs; None (no change list) means full.
-fn journey_needed(changes: &Option<BTreeSet<String>>) -> bool {
+pub(super) fn journey_needed(changes: &Option<BTreeSet<String>>) -> bool {
     changes.as_ref().is_none_or(|paths| {
         paths.iter().any(|path| {
             global_change(path) || BOOT_PREFIXES.iter().any(|prefix| path.starts_with(prefix))

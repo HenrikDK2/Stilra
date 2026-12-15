@@ -23,7 +23,7 @@ pub enum Reply {
 }
 
 pub fn key(model: &mut Model, catalog: &Catalog, layout: &Layout, key: &Key) -> Reply {
-    let backwards = key.mods.shift() || key.sym == ISO_LEFT_TAB;
+    let backwards = key.mods.reverse_tab(key.sym);
 
     if model.options_open {
         return options(model, layout, key.sym, backwards);

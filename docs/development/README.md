@@ -33,7 +33,7 @@ Verify workflows exclude `dev` pushes. [Native CI](ci-performance.md) uses `nix 
 
 [Portal settings](../../.github/workflows/portal-settings.yml) checks GTK fonts and private D-Bus. Inspect rendering separately.
 
-[DE reliability](../../.github/workflows/de-reliability.yml) tests packages, services and recovery. Vulkan journeys use Bubblewrap and `apparmor-profiles`, retaining logs and captures. On `de-review-*`, guide-only pushes skip DE. Mixed changes and machine-readable references still run. New runs supersede earlier runs per branch or PR. Dispatches remain independent. Cancelled runs never verify a revision.
+[DE reliability](../../.github/workflows/de-reliability.yml) checks packages, services and recovery. In Nix, `just smoke-de` checks selected journeys against compiled catalogs using Bubblewrap. `--list` previews candidates. CI retains logs and captures. Guide-only pushes skip DE on `de-review-*`. New runs supersede branch or PR checks. Dispatches stay independent. Cancelled runs do not verify revisions.
 
 [WM reliability](../../.github/workflows/wm-reliability.yml) checks Clippy, compositor, input, KMS, Vulkan, geometry and listeners, recording capabilities and skips. [WM pixels](wm-pixels.md) compares frames. Verify scanout on [hardware](testing.md#hardware).
 

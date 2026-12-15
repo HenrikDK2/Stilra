@@ -5,6 +5,7 @@
 
 use crate::common::{Result, finish, git, repo};
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -49,10 +50,23 @@ fn is_source(name: &str) -> bool {
         .and_then(Path::file_name)
         .is_some_and(|dir| dir == "scripts");
 
-    in_scripts && std::fs::read(path).is_ok_and(|bytes| bytes.starts_with(b"#!"))
+    let mut prefix = [0; 2];
+    (in_scripts || path.starts_with("scripts"))
+        && std::fs::File::open(path)
+            .and_then(|mut file| file.read_exact(&mut prefix))
+            .is_ok()
+        && prefix == *b"#!"
 }
 
-fn read_exempt() -> Result<BTreeMap<String, usize>> {
+pub(crate) fn budget(name: &str, exempt: &BTreeMap<String, usize>) -> Option<(usize, usize)> {
+    let path = Path::new(name);
+    if !ROOTS.iter().any(|root| path.starts_with(root)) || path.is_symlink() || !is_source(name) {
+        return None;
+    }
+    Some((count(path)?, exempt.get(name).copied().unwrap_or(LIMIT)))
+}
+
+pub(crate) fn read_exempt() -> Result<BTreeMap<String, usize>> {
     let text =
         std::fs::read_to_string(repo::root().join(EXEMPT)).map_err(|e| format!("{EXEMPT}: {e}"))?;
     let mut exempt = BTreeMap::new();

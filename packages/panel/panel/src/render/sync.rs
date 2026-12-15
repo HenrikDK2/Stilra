@@ -129,7 +129,7 @@ impl State {
         content: &mut Content,
         queue: &QueueHandle<State>,
     ) -> Result<()> {
-        let pointer = self.seat.pointer_focus().filter(|key| !key.popup);
+        let pointer = self.seat.pointer_focus();
         let mut cursor_changed = false;
         let result = self.screens.update(
             queue,
@@ -151,8 +151,12 @@ impl State {
                 screen.sync_live(&self.live);
                 screen.sync_zerotier(&self.zerotier);
                 screen.paint(frame, queue, content, (&self.desktop, &self.frost))?;
-                if pointer.is_some_and(|key| key.output == output.id()) {
-                    cursor_changed = previous != screen.card_hit;
+                if let Some(key) = pointer.filter(|key| key.output == output.id()) {
+                    cursor_changed = if key.popup {
+                        screen.app_menu.is_some()
+                    } else {
+                        previous != screen.card_hit
+                    };
                 }
                 screen.sync_previews(self.panel.as_ref(), output, queue);
                 screen.update_popup(

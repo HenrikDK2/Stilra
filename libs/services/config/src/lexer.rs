@@ -122,3 +122,67 @@ pub fn block_settings<'a>(
         None
     })
 }
+
+/// Visit nonempty entries in source order with the current nested block path.
+/// The path is borrowed for this call. The [crate::Word] retains its original line,
+/// even for malformed entries, so the caller can diagnose them or skip them.
+/// This uses [uncomment]. Use [block_settings] for direct color settings.
+///
+/// ```
+/// let mut found = None;
+/// stilra_config::visit_entries("files {\n keys {\n F5 = reload\n }\n}", |path, entry| {
+///     if path == ["files", "keys"] {
+///         found = entry.setting();
+///     }
+/// });
+/// assert_eq!(found, Some(("F5", "reload")));
+/// ```
+pub fn visit_entries<'a>(source: &'a str, mut visit: impl FnMut(&[&'a str], crate::Word<'a>)) {
+    let mut blocks = Vec::new();
+    for (index, raw) in source.lines().enumerate() {
+        let text = uncomment(raw).trim();
+        if let Some(header) = block_header(text) {
+            if !text.ends_with('}') {
+                blocks.push(header.trim());
+            }
+        } else if text == "}" {
+            blocks.pop();
+        } else if !text.is_empty() {
+            let line = crate::Line {
+                number: index + 1,
+                source: raw,
+            };
+            visit(&blocks, crate::Word { line, text });
+        }
+    }
+}
+
+impl<'a> crate::Word<'a> {
+    /// Split a setting once, preserving embedded equals signs and quoted values.
+    pub fn setting(self) -> Option<(&'a str, &'a str)> {
+        let (key, value) = self.text.split_once('=')?;
+        Some((key.trim(), value.trim()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_scopes_keep_order_comments_and_invalid_line_locations() {
+        let source = "}\nfiles {\n action test { }\n keys {\n  F2 = \"a=#b\" # note\n }\n  bad # syntax\n}\nterminal=foot";
+        let mut entries = Vec::new();
+        visit_entries(source, |path, word| entries.push((path.to_vec(), word)));
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].0, ["files", "keys"]);
+        assert_eq!(entries[0].1.setting(), Some(("F2", "\"a=#b\"")));
+        assert_eq!(entries[1].0, ["files"]);
+        assert!(entries[1].1.setting().is_none());
+        let diagnostic = entries[1].1.error("invalid", "key = value");
+        assert_eq!((diagnostic.line, diagnostic.column), (7, 3));
+        assert_eq!(diagnostic.source, "  bad # syntax");
+        assert!(entries[2].0.is_empty());
+        assert_eq!(entries[2].1.setting(), Some(("terminal", "foot")));
+    }
+}

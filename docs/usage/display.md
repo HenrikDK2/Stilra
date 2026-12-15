@@ -2,7 +2,8 @@
 
 ## Outputs
 
-Hardware supports one connected display. Use `output` globally or `output DP-1` per display.
+Stilra supports one display. Configure `output` globally or per display (`output DP-1`).
+See [greeter handoff](display-handoff.md).
 
 ## Scale
 
@@ -35,8 +36,8 @@ Stilra respects reduced motion.
 
 ## Appearance
 
-Files, Properties and Task Manager sample only the wallpaper (28 px smooth blur,
-7% visibility). Without wallpaper, they use the desktop color.
+Files, Properties and Task Manager blur the visible scene behind them (28 px smooth blur,
+7% visibility). Opaque windows hide the wallpaper.
 The [panel](panel.md) blurs live content. Separate Files and panel menus
 use the `popover` tint. Embedded menus stay opaque.
 

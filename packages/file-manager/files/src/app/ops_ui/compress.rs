@@ -319,7 +319,7 @@ impl App {
         edit.refresh();
         self.ops.compress = Some(edit);
         self.trace.emit(format_args!("files-compress-dialog"));
-        self.damage.add(self.layout.compress_area());
+        self.damage.add(self.layout.full);
     }
 
     fn create_archive(&mut self) {

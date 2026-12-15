@@ -75,26 +75,32 @@ pub fn upload_stats(
     }
 }
 
-/// Close a composition-time CPU upload: the staging pool outcome goes on the span (arg3) and
-/// `surface-upload-path` splits the bytes by route (arg1 staged through the frame pool, arg2
-/// copied on the GPU from pinned client pages).
+/// Complete one upload with the ledgers drained for this texture. Commit staging
+/// and later frame writes are disjoint, even on a surface with a held buffer.
 pub fn upload_routes(
     span: &mut Option<stilra_trace::profile::Span>,
-    uploads: &mut stilra_sys_vulkan::vk::Uploads<'_>,
     surface: u32,
+    writes: &[stilra_sys_vulkan::vk::CommitStats],
 ) {
-    let stats = uploads.write_stats_take(surface);
-
-    if let Some(span) = span {
-        span.set_arg(
-            3,
-            (stats.pool_hits.min(u32::MAX.into()) << 32) | stats.pool_misses.min(u32::MAX.into()),
-        );
+    let Some(span) = span else { return };
+    let mut total = stilra_sys_vulkan::vk::CommitStats::default();
+    for write in writes {
+        total.bytes += write.bytes;
+        total.pinned_bytes += write.pinned_bytes;
+        total.rects += write.rects;
+        total.pool_hits += write.pool_hits;
+        total.pool_misses += write.pool_misses;
     }
-
+    upload_stats(
+        Some(span),
+        total.bytes + total.pinned_bytes,
+        total.rects,
+        total.pool_hits,
+        total.pool_misses,
+    );
     stilra_trace::profile::instant!(
         "surface-upload-path",
-        [surface.into(), stats.bytes, stats.pinned_bytes, 0]
+        [surface.into(), total.bytes, total.pinned_bytes, 0]
     );
 }
 
@@ -122,3 +128,6 @@ pub fn upload(surface: u32, full: bool) -> Option<stilra_trace::profile::Span> {
     };
     stilra_trace::profile::span!(path, [surface.into(), 0, 0, 0])
 }
+
+#[cfg(test)]
+mod tests;

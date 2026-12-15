@@ -1,3 +1,4 @@
+mod generation;
 use super::super::Visit;
 use super::*;
 use files_core::Kind;
@@ -174,7 +175,7 @@ fn finished_metadata_keeps_changes_that_arrived_during_the_batch() {
         .changed
         .extend(["changed", "later"].map(OsString::from));
 
-    navigation.finish_metadata();
+    assert!(navigation.finish_metadata(navigation.generation));
 
     assert!(!navigation.inflight_metadata);
     assert!(navigation.inflight_changes.is_empty());

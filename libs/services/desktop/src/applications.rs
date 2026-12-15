@@ -2,6 +2,7 @@
 
 use super::{DesktopEntry, Locale, dirs};
 use std::{
+    borrow::Borrow,
     cell::OnceCell,
     fs,
     path::{Path, PathBuf},
@@ -135,22 +136,25 @@ impl Applications {
 
     /// Entries a menu lists (no `NoDisplay`, no `Hidden`), sorted by name.
     pub fn visible(&self) -> Vec<&DesktopEntry> {
-        let mut entries: Vec<&DesktopEntry> = self
-            .entries()
-            .iter()
-            .filter(|entry| entry.is_visible())
-            .collect();
-        entries.sort_by_cached_key(|entry| entry.name.to_lowercase());
-
-        entries
+        sorted_visible(self.entries().iter())
     }
 
     /// Menu and search candidates. An Exec line is display metadata here,
     /// not an assertion that the command can be run.
     pub fn visible_commands(&self) -> impl Iterator<Item = &DesktopEntry> {
-        self.visible()
-            .into_iter()
-            .filter(|entry| entry.exec.is_some())
+        commands(self.entries().iter()).into_iter()
+    }
+
+    /// Move the same menu candidates out of this catalog for an owned picker.
+    /// No entry is reparsed or cloned after the first full catalog query.
+    pub fn into_visible_commands(self) -> Vec<DesktopEntry> {
+        self.entries();
+        commands(
+            self.parsed
+                .into_inner()
+                .expect("entries initialized")
+                .into_iter(),
+        )
     }
 
     /// Visible entries that list `mime` in `MimeType`, sorted by name.
@@ -220,4 +224,16 @@ impl Applications {
             .find_map(|matches| self.files.iter().find(|file| matches(file)))
             .map(|file| file.path.as_path())
     }
+}
+
+fn commands<T: Borrow<DesktopEntry>>(entries: impl Iterator<Item = T>) -> Vec<T> {
+    sorted_visible(entries.filter(|entry| entry.borrow().exec.is_some()))
+}
+
+fn sorted_visible<T: Borrow<DesktopEntry>>(entries: impl Iterator<Item = T>) -> Vec<T> {
+    let mut entries: Vec<T> = entries
+        .filter(|entry| entry.borrow().is_visible())
+        .collect();
+    entries.sort_by_cached_key(|entry| entry.borrow().name.to_lowercase());
+    entries
 }

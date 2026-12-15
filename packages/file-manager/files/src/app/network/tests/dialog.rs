@@ -16,7 +16,7 @@ fn folders() -> Network {
 #[test]
 fn tab_preserves_a_typed_share_until_the_user_chooses_a_folder() {
     let mut network = folders();
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     dialog.set_address("smb://studio");
     assert_eq!(dialog.primary_label(), "Connect");
     assert!(!dialog.enabled(Focus::Open));
@@ -32,7 +32,7 @@ fn tab_preserves_a_typed_share_until_the_user_chooses_a_folder() {
 #[test]
 fn keyboard_reveal_and_row_hits_agree_through_resize_and_back() {
     let mut network = folders();
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     dialog.focus.goto(Focus::Entries as usize, 0);
     for area in [SMALL, LARGE, SMALL] {
         dialog.scroll.set_animate(false);
@@ -68,9 +68,9 @@ fn keyboard_reveal_and_row_hits_agree_through_resize_and_back() {
 #[test]
 fn manual_input_and_notices_fit_above_the_actions() {
     let mut network = folders();
-    network.dialog.as_mut().unwrap().focus_address(0);
+    network.active.browse_mut().unwrap().focus_address(0);
     for area in [SMALL, LARGE] {
-        let dialog = network.dialog.as_ref().unwrap();
+        let dialog = network.active.browse().unwrap();
         let geometry = Geometry::for_dialog(area, dialog);
         let address = geometry.address;
         assert!(
@@ -93,7 +93,7 @@ fn manual_input_and_notices_fit_above_the_actions() {
 fn dragging_the_thumb_over_a_folder_scrolls_without_activating_it() {
     use stilra_app::wl::{BUTTON_LEFT, PointerEvent};
     let mut network = folders();
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
 
     let geometry = Geometry::for_dialog(SMALL, dialog);
     let track = geometry.track();
@@ -123,7 +123,7 @@ fn dragging_the_thumb_over_a_folder_scrolls_without_activating_it() {
 #[test]
 fn browser_controls_remain_separate_from_the_last_row() {
     let mut network = folders();
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     for area in [SMALL, LARGE] {
         let geometry = Geometry::for_dialog(area, dialog);
         assert!(geometry.location.right() + 8 <= geometry.refresh.x);
@@ -143,7 +143,7 @@ fn background_results_cannot_redirect_a_manual_submission_or_back() {
     let mut network = listing(12, root.uri());
     let draft = "smb://studio/Projects";
     for phase in [Phase::Listing, Phase::Discovering] {
-        let dialog = network.dialog.as_mut().unwrap();
+        let dialog = network.active.browse_mut().unwrap();
         dialog.phase = phase;
         dialog.focus_address(0);
         dialog.set_address(draft);
@@ -155,7 +155,7 @@ fn background_results_cannot_redirect_a_manual_submission_or_back() {
         assert!(!network.accepts_mount(12));
         assert!(!network.listed(11, &root, vec![entry("smb://old")], 2));
         assert!(network.listed(12, &root, vec![entry("smb://nearby")], 3));
-        let dialog = network.dialog.as_mut().unwrap();
+        let dialog = network.active.browse_mut().unwrap();
         assert!(dialog.focus() == Focus::Open);
         assert_eq!(dialog.address.value(), draft);
         assert!(dialog.pointer.button(open, false, 4).1 == Some(Target::Open));
@@ -173,34 +173,34 @@ fn background_results_cannot_redirect_a_manual_submission_or_back() {
 #[test]
 fn mount_replies_require_a_current_connection_outside_the_editor() {
     let mut network = listing(7, "smb://studio/Projects");
-    network.dialog.as_mut().unwrap().phase = Phase::Connecting;
+    network.active.browse_mut().unwrap().phase = Phase::Connecting;
     assert!(network.accepts_mount(7));
     assert!(!network.accepts_mount(6));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     assert!(!dialog.enabled(Focus::Address));
     dialog.phase = Phase::Ready;
     dialog.focus_address(0);
     dialog.set_address("smb://typed/share");
     assert!(!network.accepts_mount(7));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     assert_eq!(dialog.server().uri(), "smb://studio/");
     dialog.phase = Phase::Connecting;
     network.token = 8;
     assert!(!network.accepts_mount(7));
     assert!(network.accepts_mount(8));
-    network.dialog = None;
+    network.active = Active::Closed;
     assert!(!network.accepts_mount(8));
 }
 
 #[test]
 fn a_pending_prompt_can_still_receive_its_own_mount_timeout() {
     let mut network = listing(12, "smb://studio/Projects");
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     assert!(dialog.authenticate(12, 1, prompt()).is_none());
     assert!(dialog.phase == Phase::Ready);
     assert!(!network.accepts_mount(11));
     assert!(network.accepts_mount(12));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     dialog.authentication.as_mut().unwrap().challenge = None;
     assert!(!network.accepts_mount(12));
 }
@@ -209,14 +209,18 @@ fn a_pending_prompt_can_still_receive_its_own_mount_timeout() {
 fn stationary_pointer_follows_draft_and_connection_state() {
     use stilra_app::ui::interact::PointerHit;
     let mut network = folders();
-    let geometry = Geometry::for_dialog(SMALL, network.dialog.as_ref().unwrap());
+    let geometry = Geometry::for_dialog(SMALL, network.active.browse().unwrap());
     let (x, y) = geometry.actions[1].center();
     let (tx, ty) = geometry.address.center();
     assert!(network.hit(&geometry, x, y).1 == PointerHit::None);
     assert!(network.hit(&geometry, tx, ty).1 == PointerHit::Text);
-    network.dialog.as_mut().unwrap().set_address("studio/Other");
+    network
+        .active
+        .browse_mut()
+        .unwrap()
+        .set_address("studio/Other");
     assert!(network.hit(&geometry, x, y).1 == PointerHit::Action(Target::Open));
-    network.dialog.as_mut().unwrap().phase = Phase::Connecting;
+    network.active.browse_mut().unwrap().phase = Phase::Connecting;
     assert!(network.hit(&geometry, x, y).1 == PointerHit::None);
     assert!(network.hit(&geometry, tx, ty).1 == PointerHit::None);
 }

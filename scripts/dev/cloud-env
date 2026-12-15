@@ -11,7 +11,8 @@ if [[ -x $tools/cargo/bin/rustup ]]; then
 fi
 RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$root/nix/rust-toolchain.toml")
 export RUSTUP_TOOLCHAIN
-just_root=${STILRA_CLOUD_CACHE:-$root/.target/cloud}/just-1.46
+just_version=1.59.0
+just_root=${STILRA_CLOUD_CACHE:-$root/.target/cloud}/just-$just_version
 export PATH="$just_root/bin:$PATH:$root/scripts/dev"
 if native=$("$root/scripts/dev/cloud-packages" native --check); then
     export PATH="$native/usr/bin:$PATH"

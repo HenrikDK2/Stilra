@@ -257,7 +257,7 @@ impl AppMenu {
 
         let (stack, rows) = self.split();
 
-        stack.size(text, scale, &rows)
+        stack.size_at(text, scale, &rows, stilra_wlclient::monotonic_ns())
     }
 
     /// The stack with the rows of its pages.

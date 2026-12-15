@@ -140,7 +140,6 @@ impl Renderer {
             self.core.canvas.drop_mirror();
         }
 
-        let overview_visible = state.render.anim.overview.visible();
         self.retention
             .prepare(state, &self.core.canvas, &self.shm_holds);
 
@@ -156,16 +155,7 @@ impl Renderer {
             .prepare(&mut uploads, state.gpu_capture_planes())?;
         let mapped = |id| self.retention.texture(id).is_some();
 
-        let uses_lut = state.render.sdr_output.is_some() || color::cube(state).is_some();
-        uploads.retain(|id| {
-            (id == color::LUT && uses_lut)
-                || (id == overview::CHROME_TEXTURE && overview_visible)
-                || self.retention.texture(id) == Some(true)
-                || ghost::ghost_shown(state, id)
-                || hdr::native_shown(state, id)
-                || (id == cursor::TEXTURE && state.cursor.pass.is_some())
-                || (id == super::banner::TEXTURE && super::banner::Texture::shown(state).is_some())
-        });
+        uploads.retain(self.retention.for_frame(state));
 
         self.cursor.upload(state, &mut uploads)?;
 
@@ -242,7 +232,7 @@ impl Renderer {
                 let mut upload = surfaces::upload_rects(surf.id, &[bounds], bounds);
                 uploads.gpu_upload_boundary(0);
                 pinned::write(&mut uploads, surf, bounds, pixels, width)?;
-                surfaces::upload_routes(&mut upload, &mut uploads, surf.id);
+                surfaces::upload_routes(&mut upload, surf.id, &[uploads.write_stats_take(surf.id)]);
                 uploads.gpu_upload_boundary(surf.id);
             } else if let Some((_, damage)) = self.core.damage.get(&surf.id) {
                 coalesce::coalesce(
@@ -256,7 +246,11 @@ impl Renderer {
                     uploads.gpu_upload_boundary(0);
 
                     pinned::write_all(&mut uploads, surf, &self.core.merged, pixels, width)?;
-                    surfaces::upload_routes(&mut upload, &mut uploads, surf.id);
+                    surfaces::upload_routes(
+                        &mut upload,
+                        surf.id,
+                        &[uploads.write_stats_take(surf.id)],
+                    );
                     uploads.gpu_upload_boundary(surf.id);
                 }
             }

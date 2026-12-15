@@ -17,17 +17,8 @@ use super::{AppChild, DesktopEntry};
 mod document;
 mod independent;
 
-/// Tests whether a path names a regular file with an executable bit.
-///
-/// ```
-/// use std::path::Path;
-/// use stilra_desktop::is_executable;
-/// let installed = is_executable(Path::new("/usr/bin/editor"));
-/// ```
-pub fn is_executable(path: &Path) -> bool {
-    path.metadata()
-        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
+use stilra_sys::fs::find_executable;
+pub use stilra_sys::fs::is_executable;
 
 /// Tests the filename suffix used to recognize AppImages for launching and previews.
 ///
@@ -69,16 +60,6 @@ pub fn executable(word: &str) -> Option<PathBuf> {
         word,
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
     )
-}
-
-fn find_executable(
-    word: &str,
-    directories: impl IntoIterator<Item = impl AsRef<Path>>,
-) -> Option<PathBuf> {
-    directories
-        .into_iter()
-        .map(|dir| dir.as_ref().join(word))
-        .find(|path| is_executable(path))
 }
 
 /// Resolves a batch of commands against one PATH, searching each bare name once.

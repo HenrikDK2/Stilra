@@ -34,7 +34,7 @@ cancelling the picker resumes an idle viewer.
 
 Open with **Ctrl+Alt+Delete**, Seek or `stilra-task-manager`. Browse
 app groups or all processes, search with **Ctrl+F**, and select a resource card
-for performance graphs. [Wallpaper tint](display.md#appearance) defaults on. Partially visible rows remain selectable.
+for performance graphs. [Window tint](display.md#appearance) defaults on. Partially visible rows remain selectable.
 As graphs move under the pointer, the reading follows the graph beneath it.
 Scrolling preserves the sample you selected with the keyboard.
 

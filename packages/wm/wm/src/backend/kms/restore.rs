@@ -35,6 +35,10 @@ pub(super) struct ColorRestore {
 }
 
 impl ColorRestore {
+    pub(super) fn inherited() -> Self {
+        Self { required: true }
+    }
+
     pub(super) fn committed(&mut self, color: &ConnectorPlan, result: &io::Result<()>) {
         if result.is_ok() {
             self.required = color.hdr.is_some()

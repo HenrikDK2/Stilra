@@ -5,7 +5,7 @@ mod view;
 
 use dialog::{Dialog, Outcome};
 use std::{collections::VecDeque, io, ops::ControlFlow, os::fd::AsFd, rc::Rc};
-use stilra_app::overlay::{MenuExit, Overlay};
+use stilra_app::overlay::{ActiveField, MenuExit, Overlay};
 use stilra_dbus::{Connection, Kind, Message, Value};
 use stilra_polkit_agent::{
     AGENT, CANCELLED, FAILED, PATH, authority::Challenge, registration::Registration,
@@ -164,11 +164,11 @@ impl Agent {
                             |agent, _| {
                                 let dialog = agent.active.as_mut()?;
                                 let (_, echo) = dialog.prompt.as_ref()?;
-                                dialog.picker.is_none().then_some((
-                                    &mut dialog.answer,
-                                    dialog.focus == 2,
-                                    *echo,
-                                ))
+                                dialog.picker.is_none().then_some(
+                                    ActiveField::new(&mut dialog.answer)
+                                        .editing(dialog.focus == 2)
+                                        .allow_export(*echo),
+                                )
                             },
                         ),
                     );

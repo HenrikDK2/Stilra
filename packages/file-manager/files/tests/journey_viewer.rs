@@ -93,7 +93,12 @@ impl Viewer {
 fn open(journey: &mut Journey, transition: &str) -> (Viewer, Frame) {
     let extra = format!("image-viewer {{\n transition = {transition}\n}}\n");
     let folder = folder(journey);
-    let app = files_a::launch_animated(journey, env!("CARGO_BIN_EXE_files"), &folder, &extra);
+    let app = files_a::FilesFixture::themed(env!("CARGO_BIN_EXE_files"))
+        .settings(&extra)
+        .animated()
+        .with_viewer()
+        .launch(journey, &folder)
+        .app;
     files_a::listed(journey, app, &folder, COLORS.len());
     let [x, y, width, height] = journey.window("files").content.expect("laid out");
     // 12px surround, 52px toolbar, 12px lower inset.

@@ -204,14 +204,16 @@ fn paint_rects(
 
 /// A lone static wallpaper covering every sample replaces the desktop fill.
 /// Anything else (including an output seam) needs the normal scene paint.
-pub(super) fn opaque_wallpaper(state: &State, source: Rect) -> Option<(u32, Rect)> {
+pub(super) fn opaque_wallpaper(state: &State, target: u32, source: Rect) -> Option<(u32, Rect)> {
     let mut walls = effects::scene(state)
-        .layer(-2)
-        .filter(|s| s.wallpaper_source() && !state.overlay_shows(s.id))
+        .ordered()
+        .take_while(|s| s.id != target)
+        .filter(|s| !state.overlay_shows(s.id))
         .filter_map(|s| Some((s, Placement::of(s)?)))
         .filter(|(_, place)| visible(place.tile.clip(source)));
     let (wall, place) = walls.next()?;
-    if walls.next().is_some()
+    if !wall.wallpaper_source()
+        || walls.next().is_some()
         || wall.visual.is_some()
         || wall.alpha
         || !wall.full_opacity()
@@ -244,15 +246,6 @@ pub(super) fn paint_below(
 ) -> Result<()> {
     let scene = effects::scene(state);
     frame.fill(area(source), background(scene.background))?;
-
-    // Every output's wallpaper already has its output-space placement.
-    // Uncovered pixels retain the desktop fill, even behind opaque windows.
-    if target.backdrop == crate::effects::Backdrop::Wallpaper {
-        for surface in scene.layer(-2).filter(|s| s.wallpaper_source()) {
-            draw(state, frame, surface, source, backdrops, false)?;
-        }
-        return Ok(());
-    }
 
     let lower = scene
         .ordered()

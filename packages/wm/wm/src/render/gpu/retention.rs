@@ -1,6 +1,7 @@
 //! Per-frame surface membership for GPU resources. The scene itself is in
 //! stacking order, so repeated id lookups there would scan it once per resource.
 
+use super::{banner, color, cursor, ghost, hdr, overview};
 use crate::state::{State, Surface};
 use stilra_sys_vulkan::vk::Canvas;
 
@@ -29,6 +30,22 @@ impl Retention {
             self.mapped.push((surface.id, keep));
         }
         self.mapped.sort_unstable_by_key(|&(id, _)| id);
+    }
+
+    /// Texture residency also covers frame resources that have no surface.
+    /// Borrow the prepared membership and scene for this retain call only.
+    pub(super) fn for_frame<'a>(&'a self, state: &'a State) -> impl Fn(u32) -> bool + 'a {
+        let uses_lut = state.render.sdr_output.is_some() || color::cube(state).is_some();
+        let overview_visible = state.render.anim.overview.visible();
+        move |id| {
+            (id == color::LUT && uses_lut)
+                || (id == overview::CHROME_TEXTURE && overview_visible)
+                || self.texture(id) == Some(true)
+                || ghost::ghost_shown(state, id)
+                || hdr::native_shown(state, id)
+                || (id == cursor::TEXTURE && state.cursor.pass.is_some())
+                || (id == banner::TEXTURE && banner::Texture::shown(state).is_some())
+        }
     }
 
     /// Damage and native path history survive even if the texture does not.

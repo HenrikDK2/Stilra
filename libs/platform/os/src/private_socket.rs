@@ -1,7 +1,7 @@
 //! Framing shared by the private sockets: compositor control (`stilra-ctl`, stream, one
 //! request line, `ok`/`err` reply), profile control (datagram, one UTF-8 command) and the app
 //! command socket (stream, UTF-8 text until EOF). Transport and reply shape stay per socket;
-//! the limits, UTF-8 check, line reading, owner-only bind and reply prefix live here.
+//! the limits, UTF-8 check, line reading, checked bind and reply prefix live here.
 //!
 //! ```
 //! use stilra_os::private_socket::{decode, reply};
@@ -53,16 +53,16 @@ pub fn read_line(stream: &UnixStream, limit: u64) -> io::Result<String> {
     Ok(line)
 }
 
-/// Refuse a socket directory another user could traverse or plant a socket in: it must be
-/// owned by this user and accessible only to them (`$XDG_RUNTIME_DIR` is 0700; `/tmp` is refused).
-fn check_parent(path: &Path) -> io::Result<()> {
+/// A private parent is owner-only. A service directory can be traversed
+/// by peers, but only its owner may add or replace socket entries.
+fn check_parent(path: &Path, forbidden: u32) -> io::Result<()> {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let meta = std::fs::metadata(parent)?;
 
-    if meta.uid() != stilra_sys::peercred::effective_uid() || meta.mode() & 0o077 != 0 {
+    if meta.uid() != stilra_sys::peercred::effective_uid() || meta.mode() & forbidden != 0 {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             format!("{} is not a private directory", parent.display()),
@@ -92,7 +92,7 @@ pub fn accept_owner(listener: &UnixListener) -> io::Result<Option<UnixStream>> {
 
 /// Bind a nonblocking, owner-only stream listener at `path`, in a private directory.
 pub fn bind_stream(path: &Path) -> io::Result<UnixListener> {
-    check_parent(path)?;
+    check_parent(path, 0o077)?;
     let listener = UnixListener::bind(path)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     listener.set_nonblocking(true)?;
@@ -100,9 +100,18 @@ pub fn bind_stream(path: &Path) -> io::Result<UnixListener> {
     Ok(listener)
 }
 
+/// Bind a blocking service listener for a dedicated service group (0660).
+/// The service must set a restrictive umask and validate each peer's UID.
+pub fn bind_group_stream(path: &Path) -> io::Result<UnixListener> {
+    check_parent(path, 0o022)?;
+    let listener = UnixListener::bind(path)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))?;
+    Ok(listener)
+}
+
 /// Bind a nonblocking, owner-only datagram socket at `path`, in a private directory.
 pub fn bind_datagram(path: &Path) -> io::Result<UnixDatagram> {
-    check_parent(path)?;
+    check_parent(path, 0o077)?;
     let socket = UnixDatagram::bind(path)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     socket.set_nonblocking(true)?;
@@ -149,6 +158,7 @@ mod tests {
             std::env::temp_dir().join(format!("stilra-private-socket-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(bind_group_stream(&dir.join("service")).is_err());
         let error = bind_stream(&dir.join("a")).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         assert!(bind_datagram(&dir.join("b")).is_err());
@@ -162,6 +172,12 @@ mod tests {
             bind_datagram(&dir.join("b")).unwrap_err().kind(),
             io::ErrorKind::PermissionDenied
         );
+
+        let service = dir.join("service");
+        let listener = bind_group_stream(&service).unwrap();
+        assert_eq!(std::fs::metadata(&service).unwrap().mode() & 0o777, 0o660);
+        let _peer = UnixStream::connect(&service).unwrap();
+        listener.accept().unwrap();
 
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
         let listener = bind_stream(&dir.join("a")).unwrap();

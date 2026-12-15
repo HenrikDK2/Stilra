@@ -166,12 +166,7 @@ impl Propagation {
             // and the filtered surface: backdrops show that surface, not what lies below.
             let mut open = vec![area];
 
-            let mut stack = scene.ordered();
-            let Some(origin) = stack.find(|s| s.id == source) else {
-                continue;
-            };
-            let wallpaper = origin.wallpaper_source();
-            for above in stack {
+            for above in scene.ordered().skip_while(|s| s.id != source).skip(1) {
                 let Some(tile) = above.rect.filter(|_| filtered(enabled, above)) else {
                     if let Some(cover) =
                         crate::render::visibility::occluder(state, above, area, enabled)
@@ -182,23 +177,14 @@ impl Propagation {
                             .collect();
                     }
 
-                    if open.is_empty() && !wallpaper {
+                    if open.is_empty() {
                         break;
                     }
 
                     continue;
                 };
 
-                // Desktop-tinted roots see the wallpaper through ordinary
-                // windows. Changes in those windows never affect that cache.
-                let area = if above.backdrop == crate::effects::Backdrop::Wallpaper {
-                    if !wallpaper {
-                        continue;
-                    }
-                    area
-                } else if let Some(exposed) = open.iter().copied().reduce(Rect::union) {
-                    exposed
-                } else {
+                let Some(area) = open.iter().copied().reduce(Rect::union) else {
                     continue;
                 };
 

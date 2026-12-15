@@ -53,3 +53,38 @@ fn grabbing_the_painted_thumb_stops_glide_without_seeking() {
     send(&mut model, Pointer::Leave);
     assert!(model.scrollbar_drag.is_none());
 }
+
+#[test]
+fn footer_keeps_standard_widths_or_shrinks_clear_of_options() {
+    use crate::hit::hit_test;
+    use stilra_ui::widgets::Modal;
+    let catalog = Catalog::default();
+    let model = Model::new(Context {
+        purpose: Purpose::ScreenCast,
+        app_id: String::new(),
+        types: SOURCE_WINDOW,
+        remember: false,
+    });
+    for width in [320, 400, 560, 1024] {
+        let layout = Layout::new(width, 600, &model, &catalog);
+        assert!(layout.options.right() + Modal::BUTTON_GAP <= layout.cancel.x);
+        assert_eq!(layout.cancel.right() + Modal::BUTTON_GAP, layout.primary.x);
+        if width >= 560 {
+            assert_eq!([layout.cancel.width, layout.primary.width], Modal::BUTTONS);
+            assert_eq!(layout.primary.right(), layout.dialog.right() - 24);
+        }
+        for (area, hit) in [
+            (layout.options, Hit::Options),
+            (layout.cancel, Hit::Cancel),
+            (layout.primary, Hit::Primary),
+        ] {
+            assert!(area.width > 0);
+            for x in [area.x, area.right() - 1] {
+                assert_eq!(
+                    hit_test(&layout, &model, &catalog, x, area.y + 16),
+                    Some(hit)
+                );
+            }
+        }
+    }
+}

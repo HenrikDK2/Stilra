@@ -1,5 +1,6 @@
 pub(super) mod commands;
 mod custom;
+mod hints;
 mod keys;
 mod kinds;
 mod layout;
@@ -11,13 +12,7 @@ pub(super) use custom::Custom;
 pub(in crate::app) use kinds::{Command, MenuKind};
 pub(super) use layout::Layout;
 
-use std::{
-    path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
-};
+use std::{path::PathBuf, sync::Arc};
 
 use files_ops::apps::Choices;
 use stilra_app::{
@@ -66,6 +61,7 @@ pub(super) struct MenuData {
     editor_label: String,
     paste: bool,
     removal: [MenuItem<'static>; 2],
+    hints: hints::Hints,
     compress: Option<bool>,
     flash: bool,
     layout: Option<Vec<commands::Choice<'static>>>,
@@ -82,11 +78,6 @@ pub(super) struct PendingMenu {
 }
 
 impl PopupMenu {
-    pub fn next_token() -> u64 {
-        static NEXT: AtomicU64 = AtomicU64::new(1 << 63);
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    }
-
     pub fn new(
         app: &mut App,
         kind: MenuKind,
@@ -128,6 +119,7 @@ impl PopupMenu {
             kind,
             target,
             removal,
+            hints: hints::Hints::new(&app.settings.bindings),
             compress,
             flash,
             layout: app.settings.menu.resolve(kind, &app.settings.actions),
@@ -180,7 +172,7 @@ impl PopupMenu {
                 .shell
                 .point_popup(&window.role, size, at, grab.map(|seat| (seat, serial)))
         };
-        let token = Self::next_token();
+        let token = super::next_token();
         let (role, scale) = window.shell.popup(popup, Role::Menu(token));
         let area = Rect::new(0, 0, size.width as i32, size.height as i32);
         let mut damage = Damage::default();
@@ -317,6 +309,7 @@ impl MenuData {
         rows::Declaration {
             kind: self.kind,
             removal: self.removal,
+            hints: &self.hints,
             compress: self.compress,
             flash: self.flash,
             layout: self.layout.as_deref(),

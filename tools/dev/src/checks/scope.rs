@@ -6,9 +6,8 @@
 
 use super::crates;
 use crate::common::cargo::{self, Package};
-use crate::common::{Result, git, process, repo};
+use crate::common::repo;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsStr;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -41,65 +40,18 @@ pub struct Member {
 /// Relative crate directory -> crate.
 pub type Directories = BTreeMap<PathBuf, Member>;
 
-fn paths(args: &[&str]) -> Result<Vec<PathBuf>> {
-    let bytes = process::stdout("git", args)?;
-
-    Ok(bytes
-        .split(|byte| *byte == 0)
-        .filter(|name| !name.is_empty())
-        .map(|name| PathBuf::from(OsStr::from_bytes(name)))
-        .collect())
-}
-
-fn tracked_since(base: &str) -> Result<Changes> {
-    let args = [
-        "diff",
-        "--no-ext-diff",
-        "--no-renames",
-        "--name-only",
-        "-z",
-        base,
-    ];
-
-    Ok(paths(&args)?.into_iter().collect())
-}
-
-fn changed_since(base: &str) -> Result<Changes> {
-    let mut found = tracked_since(base)?;
-    found.extend(paths(&["ls-files", "-z", "-o", "--exclude-standard"])?);
-
-    Ok(found)
-}
-
-fn branch_base() -> Option<String> {
-    git::MAIN_REFS
-        .into_iter()
-        .find_map(|reference| git::output(&["merge-base", reference, "HEAD"]).ok())
-}
-
-/// Lint both the branch delta and working edits, even when an edit undoes a commit.
-pub fn changed_files() -> Option<Changes> {
-    let mut found = changed_since("HEAD").ok()?;
-
-    if let Some(base) = branch_base() {
-        found.extend(tracked_since(&base).ok()?);
-    }
-
-    Some(found)
-}
-
-/// Paths changed since the merge base with main or origin/main; None when unknown or empty.
-pub fn branch_changes() -> Option<Changes> {
-    changed_since(&branch_base()?)
-        .ok()
-        .filter(|found| !found.is_empty())
-}
+pub mod changes;
+pub use changes::{branch_changes, changed_files};
 
 pub fn directories(packages: &[Package]) -> Directories {
+    directories_at(packages, repo::root())
+}
+
+pub fn directories_at(packages: &[Package], root: &Path) -> Directories {
     packages
         .iter()
         .filter_map(|package| {
-            let relative = repo::relative(package.directory())?;
+            let relative = package.directory().strip_prefix(root).ok()?;
             let member = Member {
                 name: package.name.clone(),
                 edition: package.edition.clone(),
@@ -159,23 +111,40 @@ pub fn affected_crates(
     references: &References,
 ) -> Option<BTreeSet<String>> {
     let seeds = seeds(changes, directories, references)?;
-    let mut readers_of: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    Some(dependents(
+        seeds,
+        packages,
+        directories,
+        references,
+        |_, _, _| {},
+    ))
+}
+
+/// Expand all reverse Cargo and include edges. The observer sees one reason per new crate.
+pub fn dependents(
+    seeds: BTreeSet<String>,
+    packages: &[Package],
+    directories: &Directories,
+    references: &References,
+    mut explain: impl FnMut(&str, &str, &str),
+) -> BTreeSet<String> {
+    let mut readers_of: BTreeMap<&str, BTreeMap<&str, &str>> = BTreeMap::new();
 
     for package in packages {
         for dependency in &package.dependencies {
             readers_of
-                .entry(dependency.name.clone())
+                .entry(&dependency.name)
                 .or_default()
-                .insert(package.name.clone());
+                .insert(&package.name, &dependency.kind);
         }
     }
 
     for (file, readers) in references {
         if let Some(member) = owner(Path::new(file), directories) {
             readers_of
-                .entry(member.name.clone())
+                .entry(&member.name)
                 .or_default()
-                .extend(readers.iter().cloned());
+                .extend(readers.iter().map(|r| (r.as_str(), "include")));
         }
     }
 
@@ -183,14 +152,15 @@ pub fn affected_crates(
     let mut queue: Vec<String> = seeds.into_iter().collect();
 
     while let Some(name) = queue.pop() {
-        for reader in readers_of.get(&name).into_iter().flatten() {
-            if affected.insert(reader.clone()) {
-                queue.push(reader.clone());
+        for (&reader, &kind) in readers_of.get(name.as_str()).into_iter().flatten() {
+            if affected.insert(reader.to_owned()) {
+                explain(reader, kind, &name);
+                queue.push(reader.to_owned());
             }
         }
     }
 
-    Some(affected)
+    affected
 }
 
 /// Affected crate names for `changes`; None: the whole workspace or unknown.

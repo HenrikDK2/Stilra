@@ -10,6 +10,7 @@ mod diagnostics;
 mod drag;
 mod handlers;
 mod input;
+mod keeper;
 mod output;
 mod profile;
 mod render;
@@ -30,5 +31,8 @@ use state::State;
 
 /// The compositor process entry: parse arguments, run, map errors to an exit code.
 pub fn main() -> std::process::ExitCode {
+    if std::env::args_os().skip(1).eq(["--display-keeper"]) {
+        return keeper::serve();
+    }
     diagnostics::run(run::run)
 }
