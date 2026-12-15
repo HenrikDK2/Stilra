@@ -248,3 +248,17 @@ fn vpn_and_zerotier_share_switch_and_first_row_placement() {
         }
     }
 }
+
+#[test]
+fn read_only_refresh_closes_join_but_preserves_network_details() {
+    let mut data = online();
+    let mut view = View::default();
+    view.navigate(Page::Join);
+    data.read_only = true;
+    view.refresh(&data);
+    assert!(view.page == Page::List);
+    assert!(!Page::Join.available(&data));
+    assert!(Page::Details(data.networks[0].id.clone(), None).available(&data));
+}
+
+mod members;

@@ -17,6 +17,7 @@ use stilra_sys::inotify::Watch;
 pub struct BusEndpoint {
     address: String,
     watches: Vec<Watch>,
+    negotiate_fds: bool,
 }
 
 impl BusEndpoint {
@@ -27,11 +28,26 @@ impl BusEndpoint {
                 ServiceBus::Session => connection::session_address()?,
             },
             watches: Vec::new(),
+            negotiate_fds: false,
         })
     }
 
+    // A session service can receive ProcessFD from GetConnectionCredentials.
+    // Negotiate on every connection, including after a socket replacement.
+    pub(crate) fn session_services(address: String) -> Self {
+        Self {
+            address,
+            watches: Vec::new(),
+            negotiate_fds: true,
+        }
+    }
+
     pub fn connect(&mut self) -> io::Result<Connection> {
-        let connection = Connection::connect(&self.address)?;
+        let connection = if self.negotiate_fds {
+            Connection::connect_with_fds(&self.address)?
+        } else {
+            Connection::connect(&self.address)?
+        };
         self.watches.clear();
 
         Ok(connection)

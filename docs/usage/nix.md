@@ -51,6 +51,14 @@ Optional settings:
 - `programs.stilra.installDefaults = true;` supplies system-wide defaults;
   personal settings take precedence.
 
+With the panel and `services.zerotierone.enable` enabled, the module gives
+`wheel` members read-only access to ZeroTier status, local device ID, network
+names, IDs, membership and addresses through a system socket. Set
+`programs.stilra.zerotierStatusGroup` to an existing group or `null` to
+disable the socket. Rebuild and log in again after changing groups.
+Joining still requires CLI access. For other devices, configure an optional
+[member directory](zerotier-directory.md).
+
 ## Home Manager
 
 Make `inputs` available through `extraSpecialArgs`:

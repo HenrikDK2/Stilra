@@ -73,7 +73,9 @@ impl Monitor {
             Command::Join(id) => {
                 if !valid_id(id) {
                     Some("Enter all 16 hexadecimal digits.")
-                } else if !matches!(current.health, Health::Online | Health::Offline) {
+                } else if current.read_only
+                    || !matches!(current.health, Health::Online | Health::Offline)
+                {
                     Some("Check local ZeroTier access.")
                 } else if client.run("zerotier-cli", &["join", id]).is_none() {
                     Some("Couldn’t join. Check ZeroTier access.")

@@ -14,6 +14,7 @@ pub enum IconKind {
     Vpn,
     VpnOff,
     VpnConnecting,
+    ZeroTier,
     Bluetooth,
     VolumeMute,
     VolumeLow,

@@ -1,18 +1,38 @@
-use std::{path::Path, process::Command, time::Duration};
+use std::{io::Read, os::unix::net::UnixStream, path::Path, process::Command, time::Duration};
 
-use super::{Health, Snapshot, parse};
+use super::{Health, Snapshot, members, parse};
 use stilra_sys::process_output::run_timeout;
 
 const UNITS: [&str; 2] = ["zerotierone.service", "zerotier-one.service"];
 const PROPERTIES: &str = "--property=LoadState,UnitFileState,ActiveState,WantedBy";
 
 pub(super) trait Client {
+    fn status(&mut self) -> Option<Vec<u8>>;
+    fn directory(&mut self, network_id: &str) -> Option<Vec<u8>>;
     fn run(&mut self, program: &str, args: &[&str]) -> Option<Vec<u8>>;
 }
 
 pub(super) struct Local;
 
 impl Client for Local {
+    fn directory(&mut self, network_id: &str) -> Option<Vec<u8>> {
+        let root = if stilra_sys::test_switch::ENABLED {
+            let dir = stilra_sys::test_var!("WM_TEST_PANEL_ZEROTIER")?;
+            let path = Path::new(&dir);
+            path.is_absolute().then(|| path.join("members"))?
+        } else {
+            Path::new("/run/stilra-zerotier/members").to_owned()
+        };
+        members::read(&root, network_id)
+    }
+
+    fn status(&mut self) -> Option<Vec<u8>> {
+        if stilra_sys::test_switch::ENABLED {
+            return None;
+        }
+        read_status(UnixStream::connect("/run/stilra-zerotier.sock").ok()?)
+    }
+
     fn run(&mut self, program: &str, args: &[&str]) -> Option<Vec<u8>> {
         let path = if stilra_sys::test_switch::ENABLED {
             // Journeys never contact the host service, even without fixtures.
@@ -38,6 +58,14 @@ impl Client for Local {
         let (status, data) = run_timeout(command, timeout, || false, 1_048_576).ok()?;
         status.success().then_some(data)
     }
+}
+
+pub(super) fn read_status(stream: UnixStream) -> Option<Vec<u8>> {
+    const LIMIT: usize = 1_048_576;
+    stream.set_read_timeout(Some(Duration::from_secs(6))).ok()?;
+    let mut bytes = Vec::new();
+    let size = stream.take(LIMIT as u64 + 1).read_to_end(&mut bytes).ok()?;
+    (size <= LIMIT).then_some(bytes)
 }
 
 #[derive(Default)]
@@ -70,6 +98,7 @@ impl Monitor {
             };
             if health == Health::Unknown {
                 populate(client, &mut snapshot);
+                members::attach(client, &mut snapshot);
             }
             return snapshot;
         }
@@ -105,21 +134,30 @@ fn service(properties: &str, manually_stopped: bool) -> Option<Health> {
 }
 
 fn populate(client: &mut impl Client, snapshot: &mut Snapshot) {
-    let Some((health, id)) = client
+    let info = client
         .run("zerotier-cli", &["-j", "info"])
-        .and_then(|bytes| parse::info(&bytes))
-    else {
-        snapshot.error = Some("Check local ZeroTier access.".into());
-        return;
-    };
-    snapshot.health = health;
-    snapshot.device_id = Some(id);
-    if let Some(networks) = client
-        .run("zerotier-cli", &["-j", "listnetworks"])
-        .and_then(|bytes| parse::networks(&bytes, health))
-    {
+        .and_then(|bytes| parse::info(&bytes));
+    if let Some((health, id)) = info {
+        snapshot.health = health;
+        snapshot.device_id = Some(id);
+        if let Some(networks) = client
+            .run("zerotier-cli", &["-j", "listnetworks"])
+            .and_then(|bytes| parse::networks(&bytes, health))
+        {
+            snapshot.networks = networks;
+            return;
+        }
+    }
+
+    // Replace both readings together so a daemon restart cannot mix identities.
+    if let Some((health, id, networks)) = client.status().and_then(|bytes| parse::status(&bytes)) {
+        snapshot.health = health;
+        snapshot.device_id = Some(id);
         snapshot.networks = networks;
-    } else {
+        snapshot.read_only = true;
+    } else if snapshot.device_id.is_some() {
         snapshot.error = Some("Couldn’t load ZeroTier networks.".into());
+    } else {
+        snapshot.error = Some("Check ZeroTier status permissions.".into());
     }
 }

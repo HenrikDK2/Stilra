@@ -81,7 +81,7 @@ esac
         j.key("Tab");
         j.key("Ctrl+c");
         j.until_frame("copy status", |f| {
-            f.pixels([378, 568, 78, 26])
+            f.pixels([378, 504, 78, 26])
                 .any(|(_, _, [r, _, _])| r > 150)
         });
         j.shot("copied");

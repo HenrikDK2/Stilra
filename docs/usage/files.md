@@ -10,11 +10,11 @@ Launch via **Mod+E**, dock or `files [path]`. Pickers share browsing. Save suppo
 
 ## Navigation and devices
 
-Navigate with breadcrumbs, **Ctrl+L** (path) or **Alt+Up** (parent). Toggle sidebar groups **Places**, **Network**, **Bookmarks** and **Devices**. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks the current folder.
+Navigate with breadcrumbs, **Ctrl+L** (path) or **Alt+Up** (parent). Select bold sidebar headings to toggle **Places**, **Network**, **Bookmarks** and **Devices**. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks the current folder.
 
 ## Network shares
 
-Choose **Browse Network** (**Browse** in narrow sidebars). Select a nearby server, then a shared folder. For direct access, choose **Enter address** or press **Ctrl+L** and enter `smb://server/share`. Sign in when prompted. **Cancel** preserves your folder.
+Choose **Browse Network** (**Browse** in narrow sidebars). Select a server and share. Alternatively, choose **Enter address** or press **Ctrl+L** and enter `smb://server/share`. Sign in when prompted. **Cancel** preserves your folder.
 
 Navigate the trail with Tab, arrows and Enter. Discovery refreshes for 30 seconds, preserving edits, selection and scroll. **Refresh** restarts discovery. Errors offer **Retry**.
 

@@ -1,5 +1,6 @@
 //! Local ZeroTier service control. The local client cannot enumerate network members.
 mod local;
+mod members;
 mod parse;
 #[cfg(test)]
 mod tests;
@@ -14,8 +15,8 @@ pub struct Snapshot {
     pub health: Health,
     pub error: Option<String>,
     pub device_id: Option<String>,
-    pub firewall: Option<bool>,
     pub networks: Vec<Network>,
+    pub read_only: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -49,6 +50,8 @@ pub struct Network {
     pub addresses: Vec<String>,
     /// None means no authorized directory, distinct from an empty one.
     pub devices: Option<Vec<Device>>,
+    /// Original directory snapshot time in Unix seconds, independent of panel refresh.
+    pub members_updated_at: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

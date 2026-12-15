@@ -1,14 +1,16 @@
 # Development log
 
-Follow [documentation maintenance](documentation.md). Git retains history.
+## Files sign-in
+
+Shared session connections negotiate descriptor passing for D-Bus ProcessFD replies. Private buses exercise credential checks and descriptor delivery. Files identifies local bus failures during mounts.
 
 ## 2026-12-15 — Resource use
 
-The compositor checks tearing intent before fullscreen lookup, defers battery reads and borrows HDR output names. Hidden surfaces skip empty feedback drains and unchanged configure writes. Tests cover inhibition, output changes and feedback.
+The compositor defers battery reads and fullscreen lookups. Tests cover inhibition, HDR and hidden feedback.
 
 Wayland arms the pointer timer only for motion held at batch end. Clean dispatches skip redundant probes. Tests cover missing frames, disconnects and role loss. Full-width unrotated 1:1 viewport rows reuse source storage. SHM avoids redundant full copies and compares packed rows in place. Vulkan imports only covered pages and stages overlapping rebinds. Tests check pitch, fallback and rebinding.
 
-Supervised commands wait for exit while the watchdog retains the process group. Files shares on-demand watches. Tests cover cancellation and nested edits.
+Tests verify supervised cancellation and shared Files watches.
 
 Files borrows listing names, reuses ordered indexes and skips refiltering unchanged sizes. Reclamation compacts names in place and releases oversized indexes. Filename comparisons skip redundant scans. MIME rules store one pattern. Tests cover metadata, Unicode, padding and precedence.
 

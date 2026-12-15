@@ -9,9 +9,9 @@ Follow [setup](README.md) and [checks](checks.md).
 
 ## Harness
 
-Journeys require Linux user namespaces, Bubblewrap and initial network downloads. They isolate homes, sockets, services and networks; outputs: `.target/`.
+Journeys need Linux user namespaces, Bubblewrap and initial downloads. They isolate homes, sockets, services and networks; outputs: `.target/`.
 
-Case leases reject concurrent reuse; [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify sandbox/fake teardown before directory release. Harness dependencies trigger DE CI.
+Leases prevent concurrent reuse; [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify sandbox/fake teardown before directory release. Harness dependencies trigger DE CI.
 
 [Launcher tests](../../tools/launch/tests) cover preparation/session publication without graphics.
 
@@ -19,7 +19,7 @@ Use `tests/journey_*.rs` ([launcher](../../packages/launcher/stilra-seek/tests/j
 
 Advance virtual time before painting strictly increasing timestamps.
 
-Pointer fixtures click content. Disconnect fixtures shut down transport despite duplicate descriptors; assert EOF and protocol invalidation.
+Pointer fixtures click content. Session peers test descriptors. Disconnect fixtures shut down transport despite duplicates and assert EOF and protocol invalidation.
 
 ## VM
 

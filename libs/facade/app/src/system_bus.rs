@@ -23,12 +23,12 @@ pub(crate) const SESSION_TOKEN: u64 = (u32::MAX as u64 - 1) << u32::BITS;
 ///
 /// ```text
 /// use stilra_app::system_bus::ServiceEvent;
-/// assert!(matches!(ServiceEvent::<bool>::Disconnected, ServiceEvent::Disconnected));
+/// let event = ServiceEvent::<bool>::Disconnected(std::io::ErrorKind::UnexpectedEof);
 /// ```
 pub enum ServiceEvent<E> {
     Message(E),
     BatchComplete,
-    Disconnected,
+    Disconnected(io::ErrorKind),
     Reconnected,
 }
 
@@ -109,7 +109,8 @@ enum Update<'m> {
     BatchComplete,
     Clear,
     Attach,
-    Notify(bool),
+    Disconnected(io::ErrorKind),
+    Reconnected,
 }
 
 type Listener<'a, M> =
@@ -132,9 +133,9 @@ impl<M> SystemBus<'_, M> {
 
                 self.publish(model, Update::BatchComplete)?;
             }
-            BusReady::Disconnected => {
+            BusReady::Disconnected(reason) => {
                 self.publish(model, Update::Clear)?;
-                self.publish(model, Update::Notify(false))?;
+                self.publish(model, Update::Disconnected(reason))?;
                 let connected = self.bus.borrow_mut().recover()?;
 
                 if connected {
@@ -150,7 +151,7 @@ impl<M> SystemBus<'_, M> {
 
     fn reconnected(&mut self, model: &mut M) -> io::Result<()> {
         self.publish(model, Update::Attach)?;
-        self.publish(model, Update::Notify(true))
+        self.publish(model, Update::Reconnected)
     }
 
     fn publish(&mut self, model: &mut M, update: Update<'_>) -> io::Result<()> {
@@ -176,7 +177,8 @@ impl<M> SystemBus<'_, M> {
                 Update::BatchComplete => Update::BatchComplete,
                 Update::Clear => Update::Clear,
                 Update::Attach => Update::Attach,
-                Update::Notify(connected) => Update::Notify(*connected),
+                Update::Disconnected(reason) => Update::Disconnected(*reason),
+                Update::Reconnected => Update::Reconnected,
             };
 
             match listener(model, update, &self.bus) {
@@ -269,8 +271,8 @@ impl<'a, M: 'static> Runtime<'a, M> {
                         .replace(Some(bus.borrow_mut().command(S::attach_bus)?));
                     return Ok(true);
                 }
-                Update::Notify(false) => ServiceEvent::Disconnected,
-                Update::Notify(true) => ServiceEvent::Reconnected,
+                Update::Disconnected(reason) => ServiceEvent::Disconnected(reason),
+                Update::Reconnected => ServiceEvent::Reconnected,
             };
 
             if let Some(observer) = subscription.observer.borrow_mut().as_mut() {
