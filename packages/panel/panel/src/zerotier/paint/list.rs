@@ -46,13 +46,13 @@ struct Item<'a> {
 }
 
 impl View {
-    pub(super) fn list(&mut self, b: &mut Brush, data: &Snapshot) {
+    pub(super) fn list(&mut self, brush: &mut Brush, data: &Snapshot) {
         let mut index = 0;
         lines(data, |line| {
             let row = index;
             index += 1;
             let item = match line {
-                Line::Caption(label) => return self.caption(b, row, label),
+                Line::Caption(label) => return self.caption(brush, row, label),
                 Line::Network(n) => {
                     let active = n.connected && data.health == Health::Online;
                     Item {
@@ -88,25 +88,25 @@ impl View {
                     positive: false,
                 },
             };
-            self.item(b, row, item);
+            self.item(brush, row, item);
         });
     }
 
-    fn item(&mut self, b: &mut Brush, index: i32, item: Item<'_>) {
+    fn item(&mut self, brush: &mut Brush, index: i32, item: Item<'_>) {
         let bounds = self.row(index);
         let arrow = matches!(item.action, Some(Hit::Open(Page::Details(..))));
         let state = item
             .action
             .map_or_else(State::default, |h| self.target(bounds, h));
-        if !bounds.intersects(b.painter.clip()) {
+        if !bounds.intersects(brush.painter.clip()) {
             return;
         }
         let active = item.positive;
-        let t = b.theme;
+        let t = brush.theme;
         let slot = 200 + (index % 24) as usize;
         let (icon, label) = (20, 48);
         let note_end = if arrow { 34 } else { 3 };
-        let note_width = b
+        let note_width = brush
             .text
             .measure(item.note, Style::new(12, 400))
             .min((bounds.width - label - note_end - 56).max(0));
@@ -123,7 +123,7 @@ impl View {
             .active(active)
             .trailing_icon(arrow.then_some(I::ChevronRight))
             .reserve_right((reserve - if arrow { 24 } else { 0 }).max(0))
-            .paint(b, state);
+            .paint(brush, state);
         if !item.note.is_empty() {
             let note_width = 76.max(note_width + 4);
             let value = Rect::new(
@@ -132,7 +132,7 @@ impl View {
                 note_width,
                 ROW,
             );
-            b.label_right(
+            brush.label_right(
                 item.note,
                 Style::new(12, 400),
                 value,

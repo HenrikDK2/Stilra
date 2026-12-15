@@ -46,27 +46,27 @@ impl View {
         }
     }
 
-    pub(super) fn group(&self, b: &mut Brush, index: i32, title: &str, note: &str) {
+    pub(super) fn group(&self, brush: &mut Brush, index: i32, title: &str, note: &str) {
         let area = self.row(index).inset(6);
         let style = Style::new(14, 600);
-        let left = area.x + b.text.measure(title, style) + 12;
-        b.label_left(title, style, area, b.theme.text1);
+        let left = area.x + brush.text.measure(title, style) + 12;
+        brush.label_left(title, style, area, brush.theme.text1);
         let mut right = area.right();
         if !note.is_empty() {
             let space = Rect::from_edges(left, area.y, right, area.bottom());
-            b.label_right(note, NOTE, space, b.theme.text2);
-            right -= b.text.measure(note, NOTE) + 12;
+            brush.label_right(note, NOTE, space, brush.theme.text2);
+            right -= brush.text.measure(note, NOTE) + 12;
         }
         if right - left >= 12 {
-            b.separator(Rect::new(left, area.center().1, right - left, 1));
+            brush.separator(Rect::new(left, area.center().1, right - left, 1));
         }
     }
 
-    pub(super) fn members(&mut self, b: &mut Brush, network: &Network) {
+    pub(super) fn members(&mut self, brush: &mut Brush, network: &Network) {
         self.age_deadline = None;
         let Some(members) = network.devices.as_ref() else {
-            self.group(b, FIRST - 1, "Other members", "");
-            self.caption(b, FIRST, "List unavailable. Check directory setup.");
+            self.group(brush, FIRST - 1, "Other members", "");
+            self.caption(brush, FIRST, "List unavailable. Check directory setup.");
             return;
         };
         let updated = network.members_updated_at.and_then(|timestamp| {
@@ -85,19 +85,19 @@ impl View {
         });
         let heading = format!("Other members ({})", members.len());
         self.group(
-            b,
+            brush,
             FIRST - 1,
             &heading,
             updated.as_deref().unwrap_or("Age unknown"),
         );
         if members.is_empty() {
-            self.caption(b, FIRST, "No other members listed.");
+            self.caption(brush, FIRST, "No other members listed.");
         }
         for (index, member) in members.iter().enumerate() {
             let rect = self.row(FIRST + index as i32);
             let page = Page::Details(network.id.clone(), Some(member.id.clone()));
             let state = self.target(rect, Hit::Open(page));
-            if !rect.intersects(b.painter.clip()) {
+            if !rect.intersects(brush.painter.clip()) {
                 continue;
             }
             let ip = member
@@ -105,16 +105,16 @@ impl View {
                 .first()
                 .map_or("IP unknown", String::as_str);
             let note = Style::new(13, 400);
-            let width = b.text.measure(ip, note).min(rect.width / 2 - 24) + 4;
+            let width = brush.text.measure(ip, note).min(rect.width / 2 - 24) + 4;
             Row::choice(rect, name(member), 200 + index % 24)
                 .style(Style::new(14, 400))
                 .leading_icon(Some(I::Monitor))
                 .leading_insets(12, 28)
                 .trailing_icon(Some(I::ChevronRight))
                 .reserve_right(width + 18)
-                .paint(b, state);
+                .paint(brush, state);
             let value = Rect::new(rect.right() - 32 - width, rect.y, width, rect.height);
-            b.label_right(ip, note, value, b.theme.text2);
+            brush.label_right(ip, note, value, brush.theme.text2);
         }
     }
 }

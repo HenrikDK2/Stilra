@@ -22,10 +22,8 @@ DE grouped ten Cargo runs into four. Archive fixtures batch identical rows. Diag
 
 Journeys reuse 23 frames. Eleven Task Manager frames avoid 45,056,000 readback bytes at 1280×800. Comparisons skip identical rows. Threshold checks stop at the first RGB mismatch beyond tolerance. For synthetic 1280×800 frames with 320×160 corner changes, CPU time fell from 4.87 to 1.26 ms for maximum difference and 3.34 to 0.93 ms for damage bounds (Rust 1.100.1, flow settings, five ABBA blocks).
 
-## WM
+## Internals
 
-Pending-state checks classify tracked requests at call sites.
+WM checks classify tracked request invocations. ZeroTier painters use descriptive brush parameters.
 
-## Resource use
-
-Tests cover compositor transfers, client caches, [profiling](profiling.md) and [optimization](performance.md).
+Tests cover transfers, caches, [profiling](profiling.md) and [optimization](performance.md).
