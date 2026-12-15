@@ -158,6 +158,8 @@ impl State {
                     surface.scaling.other = Some(parked);
                 }
             }
+
+            crate::render::hdr_surface::park(surface);
         }
 
         surface.scaling.placement = next;

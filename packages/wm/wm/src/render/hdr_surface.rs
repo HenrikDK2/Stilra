@@ -134,6 +134,23 @@ pub(crate) fn begin(s: &mut Surface) {
     }
 }
 
+/// A resampled surface just got its buffer-size image back for importers. Leave it
+/// there through `begin` and make the native physical image the resample target,
+/// so the shadow never reaches importers or the resampled native image.
+pub(crate) fn park(surface: &mut Surface) {
+    let Some(h) = &mut surface.hdr else { return };
+    let native = std::mem::take(&mut h.raw);
+    let shadow = match surface.scaling.other.as_deref_mut() {
+        Some(target) if target.pixels.len() == native.len() => {
+            std::mem::replace(&mut target.pixels, native)
+        }
+        _ => PixelStorage::default(),
+    };
+
+    h.raw = std::mem::replace(&mut surface.pixels, shadow);
+    std::mem::swap(&mut h.raw_rows, &mut surface.solid_rows);
+}
+
 fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Option<&Pool>) {
     if !s.mapped {
         s.hdr = None;

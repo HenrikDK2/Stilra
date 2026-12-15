@@ -8,7 +8,7 @@ Approved Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs
 
 [Archive passwords](../contracts/files.md#archive-availability) have [guest ZIP coverage](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd with nix-ld.
 
-Approved Create archive R3 shows source, optional size and archive icon.
+Approved Create archive R3 shows source, optional size and icon.
 
 Approved Files R1 layout 2 centers confirmations over full-window dimming. Approved R1 dialogs move by heading.
 
@@ -51,6 +51,8 @@ WM row history tracks generations and retries. Delayed comparisons require full 
 WM checks callback state and shares retention policy and frosted client bindings. Eligible wallpaper blurs skip an intermediate layer.
 
 Window frost samples visible content throughout fades.
+
+Viewport-scaled HDR stays whole.
 
 Upload profiles preserve mixed routes.
 
