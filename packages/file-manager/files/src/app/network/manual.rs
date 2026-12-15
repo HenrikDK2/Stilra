@@ -1,10 +1,19 @@
 use stilra_app::ui::{
     Brush, IconKind, Rect,
     interact::State,
-    widgets::{Button, FormNotice, LabeledInput, Modal, TextField},
+    widgets::{Button, DialogHeading, FormNotice, LabeledInput, Modal, TextField},
 };
 
 use super::{Dialog, Focus, Target, fields, layout::Geometry};
+
+impl Dialog {
+    pub(super) fn connect(now: u64) -> Self {
+        let mut dialog = Self::new();
+        dialog.phase = super::Phase::Direct;
+        dialog.enter_manual(now);
+        dialog
+    }
+}
 
 pub(super) fn height() -> i32 {
     232
@@ -12,20 +21,25 @@ pub(super) fn height() -> i32 {
 
 pub(super) fn paint(brush: &mut Brush, geometry: &Geometry, dialog: &Dialog) {
     let title = geometry.modal.title();
-    let back = geometry.back;
-    Button::glyph(back, IconKind::ChevronLeft, 0, 18)
-        .radius(8)
-        .focus_gap(0)
-        .focus_amount(dialog.focus.amount(Focus::Location as usize, dialog.sample))
-        .pointer_tint(dialog.pointer.amount(Target::Parent, dialog.sample))
-        .paint(brush, State::default());
-    let left = back.right() + 4;
-    brush.label_left(
-        "Enter address",
-        Modal::TITLE,
-        Rect::new(left, title.y, title.right() - left, back.height),
-        brush.theme.text1,
-    );
+    if dialog.phase == super::Phase::Direct {
+        DialogHeading::new(IconKind::Ethernet, "Connect to SMB", "")
+            .paint(brush, Rect::new(title.x, title.y, title.width, 36));
+    } else {
+        let back = geometry.back;
+        Button::glyph(back, IconKind::ChevronLeft, 0, 18)
+            .radius(8)
+            .focus_gap(0)
+            .focus_amount(dialog.focus.amount(Focus::Location as usize, dialog.sample))
+            .pointer_tint(dialog.pointer.amount(Target::Parent, dialog.sample))
+            .paint(brush, State::default());
+        let left = back.right() + 4;
+        brush.label_left(
+            "Enter address",
+            Modal::TITLE,
+            Rect::new(left, title.y, title.right() - left, back.height),
+            brush.theme.text1,
+        );
+    }
 
     let row = geometry.address;
     let field = LabeledInput::new(row, fields::label(Focus::Address));
@@ -54,7 +68,7 @@ fn notice(dialog: &Dialog) -> FormNotice<'static> {
 
     let value = dialog.address.value();
     if value.is_empty() && !dialog.rejected_credentials {
-        return FormNotice::Info("Browse a server or connect directly to a shared folder.");
+        return FormNotice::Info("Use a server name, IP address or SMB path.");
     }
 
     FormNotice::Error(if value.is_empty() || value.contains('@') {

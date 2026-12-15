@@ -11,7 +11,6 @@ use files_ops::{
     extract::HereMode,
 };
 
-use stilra_app::{image_view::motion_from_config, ui::widgets::ImageMotion};
 use stilra_config::Look;
 use stilra_config::{block_header, uncomment};
 use stilra_os::xdg;
@@ -44,7 +43,6 @@ pub(super) struct Settings {
     pub menu: super::menu::Layout,
     pub editor: Option<String>,
     pub actions: Vec<super::menu::Custom>,
-    pub image_motion: ImageMotion,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -90,7 +88,7 @@ impl Settings {
             double_click_ms: super::click::desktop_interval().unwrap_or(super::click::DEFAULT_MS),
             hidden: false,
             single_click: false,
-            translucent: false,
+            translucent: true,
             terminal: vec![stilra_desktop::default_terminal().into()],
             archiver: vec!["bsdtar".into()],
             extract_here: HereMode::Smart,
@@ -103,7 +101,6 @@ impl Settings {
             menu: Default::default(),
             editor: None,
             actions: Vec::new(),
-            image_motion: motion_from_config(source),
         }
     }
 

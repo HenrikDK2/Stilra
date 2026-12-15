@@ -1,8 +1,6 @@
-use super::{Brush, Hit, I, Rect, Snapshot, View};
+use super::{Brush, Hit, I, Rect, Snapshot, Style, View};
 use panel_system::zerotier::{Device, Network, valid_id};
-use stilra_ui::widgets::{Button, PropertyRow, TextField};
-
-struct Reading<'a>(I, &'static str, &'a str, bool);
+use stilra_ui::widgets::{Button, Disclosure, PropertyRow, TextField};
 
 impl View {
     pub(super) fn properties(
@@ -13,59 +11,68 @@ impl View {
         device: Option<&Device>,
     ) {
         if let Some(d) = device {
-            self.property(
-                brush,
-                0,
-                Reading(I::Ethernet, "Network", &network.name, false),
-            );
-            self.property(brush, 1, Reading(I::Monitor, "Device ID", &d.id, false));
+            self.property(brush, 0, I::Ethernet, "Network", &network.name);
+            self.property(brush, 1, I::Monitor, "Device ID", &d.id);
             if d.addresses.is_empty() {
                 self.caption(brush, 2, "Virtual IP unknown");
             }
-            for (index, ip) in d.addresses.iter().enumerate() {
-                self.property(brush, index + 2, Reading(I::Plug, "Virtual IP", ip, false));
-            }
+            self.virtual_ips(brush, 2, &d.addresses);
             return;
         }
-        self.group(brush, 0, "My details", "");
-        let readings = [
-            Reading(
-                I::Check,
-                "Membership",
-                &network.status,
-                network.status == "Authorized",
-            ),
-            Reading(I::Ethernet, "Network ID", &network.id, false),
-            Reading(I::Plug, "My virtual IP", address(&network.addresses), false),
-            Reading(
+        let row = self.row(0);
+        let status = PropertyRow::value(row, &network.status, 200)
+            .positive(network.status == "Authorized")
+            .value_style(Style::new(13, 500));
+        let target = self.copy_value(brush, 0, status);
+        brush.label_left(
+            "This device",
+            Style::new(14, 600),
+            Rect::from_edges(row.x + 6, row.y, target.x, row.bottom()),
+            brush.theme.text1,
+        );
+        let ip = address(&network.addresses);
+        let value = PropertyRow::new(self.row(1), "My virtual IP", ip, 201)
+            .icon(I::Plug)
+            .value_style(Style::new(14, 500))
+            .ink(brush.theme.text1);
+        self.copy_value(brush, 1, value);
+        let row = self.row(2);
+        let rect = Rect::new(row.x + 4, row.y, row.width - 8, row.height);
+        let state = self.target(rect, Hit::Ids);
+        Disclosure::new(rect, "Network and device IDs", self.show_ids).paint(brush, state);
+        if self.show_ids {
+            self.property(brush, 3, I::Ethernet, "Network ID", &network.id);
+            self.property(
+                brush,
+                4,
                 I::Monitor,
                 "My device ID",
                 data.device_id.as_deref().unwrap_or("Unknown"),
-                false,
-            ),
-        ];
-        for (index, reading) in readings.into_iter().enumerate() {
-            self.property(brush, index + 1, reading);
+            );
         }
         self.members(brush, network);
     }
 
-    fn property(
-        &mut self,
-        brush: &mut Brush,
-        index: usize,
-        Reading(icon, label, value, positive): Reading,
-    ) {
+    pub(super) fn virtual_ips(&mut self, brush: &mut Brush, start: usize, addresses: &[String]) {
+        for (index, ip) in addresses.iter().enumerate() {
+            self.property(brush, start + index, I::Plug, "Virtual IP", ip);
+        }
+    }
+
+    fn property(&mut self, brush: &mut Brush, index: usize, icon: I, label: &str, value: &str) {
         let rect = self.row(index as i32);
-        let property = PropertyRow::new(rect, label, value, 200 + index % 24)
-            .icon(icon)
-            .positive(positive)
-            .feedback(self.feedback.for_row(index));
+        let property = PropertyRow::new(rect, label, value, 200 + index % 24).icon(icon);
+        self.copy_value(brush, index, property);
+    }
+
+    fn copy_value(&mut self, brush: &mut Brush, index: usize, property: PropertyRow<'_>) -> Rect {
         let state = self.target(
             property.target(brush.text),
-            Hit::Copy(index, value.to_owned()),
+            Hit::Copy(index, property.source().to_owned()),
         );
-        property.paint(brush, state);
+        property
+            .feedback(self.feedback.for_row(index))
+            .paint(brush, state)
     }
 
     pub(super) fn join(&mut self, brush: &mut Brush) {

@@ -1,5 +1,7 @@
 //! Blur scratch may be overwritten after its last read. Cached results,
 //! borrowed layers and capture patches can outlive subsequent filter passes.
+#[path = "vk_blur/frosted.rs"]
+mod frosted;
 #[path = "vk_blur/pool.rs"]
 mod pool;
 
@@ -30,6 +32,7 @@ fn spec(scale: i32) -> BlurSpec {
         sigma: 1.5,
         reach: 3,
         frost: 0,
+        smooth: false,
     }
 }
 

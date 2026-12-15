@@ -7,7 +7,7 @@ cache=${STILRA_CLOUD_CACHE:-$PWD/.target/cloud}
 [[ $cache = /* ]] || { echo 'STILRA_CLOUD_CACHE must be absolute' >&2; exit 1; }
 case ${1:-} in
     native) packages=(mold libtbb12 libtbbmalloc2 libdisplay-info2 mesa-vulkan-drivers/trixie-backports) ;;
-    guest) packages=(busybox-static cpio seabios qemu-system-x86 qemu-system-common
+    guest) packages=(libarchive-tools busybox-static cpio seabios qemu-system-x86 qemu-system-common
         qemu-system-data libslirp0 libcapstone5 libfdt1 libaio1t64 liburing2 libpmem1
         libndctl6 libdaxctl1 libvdeplug2t64 libexecs1) ;;
     *) echo 'usage: cloud-packages native|guest [--check]' >&2; exit 2 ;;
@@ -55,7 +55,7 @@ for package in *.deb; do dpkg-deb -x "$package" local; done
 if [[ $1 = native ]]; then
     [[ -x local/usr/bin/mold && -r local/usr/share/vulkan/icd.d/lvp_icd.json ]]
 else
-    [[ -x local/usr/bin/qemu-system-x86_64 && -r local/boot/vmlinuz-${kernel#linux-image-} ]]
+    [[ -x local/usr/bin/bsdtar && -x local/usr/bin/qemu-system-x86_64 && -r local/boot/vmlinuz-${kernel#linux-image-} ]]
 fi
 touch local/.complete
 mv -T local "$dest"

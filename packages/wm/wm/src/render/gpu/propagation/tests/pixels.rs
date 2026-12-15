@@ -9,6 +9,7 @@ mod evidence;
 mod hidden;
 mod reference_scene;
 mod transitions;
+mod window;
 
 fn render(
     state: &State,
@@ -151,4 +152,5 @@ fn propagated_cached_pixels_match_complete_refiltering() {
     transitions::check(&graphics);
     hidden::check(&graphics);
     commits::check(&graphics);
+    window::check(&graphics);
 }

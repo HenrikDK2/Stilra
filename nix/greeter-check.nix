@@ -15,6 +15,8 @@ let
   enabled = evaluate true { services.stilra.greeter.users = [ "alice" "bob" ]; };
   sddm = evaluate false {
     programs.stilra.enable = true;
+    programs.nix-ld.enable = true;
+    programs.nix-ld.libraries = [ pkgs.wayland ];
     services.displayManager.sddm.enable = true;
     services.xserver.xkb.layout = "dk";
   };
@@ -22,6 +24,7 @@ let
     programs.stilra.enable = true;
     services.displayManager.gdm.enable = true;
   };
+  withoutStilra = evaluate false { programs.nix-ld.enable = true; };
   command = builtins.unsafeDiscardStringContext enabled.services.greetd.settings.default_session.command;
   contains = needle: pkgs.lib.hasInfix (builtins.unsafeDiscardStringContext needle) command;
 in
@@ -48,4 +51,10 @@ assert gdm.services.displayManager.gdm.enable && !gdm.services.greetd.enable;
 assert sddm.services.displayManager.defaultSession == null;
 assert sddm.environment.sessionVariables.XKB_DEFAULT_LAYOUT == "dk";
 assert gdm.services.displayManager.defaultSession == null;
+# Preserve nix-ld's stock libraries and the host's additions alongside EGL.
+assert builtins.all (pkg: builtins.elem pkg sddm.programs.nix-ld.libraries)
+  [ pkgs.openssl pkgs.wayland pkgs.libglvnd ];
+assert !gdm.programs.nix-ld.enable;
+assert !(builtins.elem pkgs.libglvnd gdm.programs.nix-ld.libraries);
+assert !(builtins.elem pkgs.libglvnd withoutStilra.programs.nix-ld.libraries);
 pkgs.runCommand "stilra-greeter-module-check" {} "touch $out"

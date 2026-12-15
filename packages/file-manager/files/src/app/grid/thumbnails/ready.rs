@@ -1,7 +1,7 @@
 //! Applies a finished tile, from either the image or the video lane.
 
 use files_core::EntryId;
-use files_ops::thumb::{Result, TileCache};
+use files_ops::thumb::Result;
 
 use super::App;
 
@@ -9,6 +9,7 @@ impl App {
     pub(super) fn tile_ready(&mut self, id: EntryId, result: Result) {
         let thumbs = &mut self.thumbnails;
 
+        let program = matches!(result, Result::Program);
         match result {
             Result::Finished(ready) => {
                 if let Some(ready) = &ready {
@@ -17,26 +18,33 @@ impl App {
                         u8::from(ready.hit),
                         ready.elapsed
                     ));
-                    let viewport = self.layout.list;
-                    let visible = self.list.entries.visible();
-
-                    for index in viewport.visible(visible.len(), self.list.scroll) {
-                        if visible[index] == id {
-                            let tile = viewport.cell(index, self.list.scroll);
-                            self.damage.add(tile.intersection(viewport.area()));
-                            break;
-                        }
-                    }
+                } else if thumbs.tiles.get(id).is_none() {
+                    thumbs.tiles.insert(id, None);
+                    return;
                 }
-
                 thumbs.tiles.insert(id, ready.map(|ready| ready.tile));
             }
+            Result::Program => thumbs.tiles.remove(id),
             Result::Excluded => {
+                thumbs.reset();
                 thumbs.excluded = true;
-                thumbs.tiles = TileCache::default();
                 self.damage.add(self.layout.list.area());
+                return;
             }
-            Result::Cancelled => {}
+            Result::Cancelled => return,
+        }
+
+        let viewport = self.layout.list;
+        let visible = self.list.entries.visible();
+        if let Some(index) = viewport
+            .visible(visible.len(), self.list.scroll)
+            .find(|&index| visible[index] == id)
+        {
+            if program {
+                thumbs.programs.insert(id, index);
+            }
+            let tile = viewport.cell(index, self.list.scroll);
+            self.damage.add(tile.intersection(viewport.area()));
         }
     }
 }

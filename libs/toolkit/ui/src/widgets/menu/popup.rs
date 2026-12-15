@@ -33,6 +33,13 @@ impl Menu {
         2 * Self::POPUP_ROW_INSET + super::scroll::content_height(rows.len(), &|i| rows[i])
     }
 
+    /// Use the popover material on a separate surface with backdrop blur.
+    /// Embedded menus remain opaque over their host's content.
+    pub fn frosted(mut self) -> Self {
+        self.frosted = true;
+        self
+    }
+
     /// Fade the popup surface when the host fades the foreground palette.
     pub fn popup_opacity(&mut self, amount: f32) {
         self.popup_opacity = Some(amount.clamp(0., 1.));
@@ -41,7 +48,10 @@ impl Menu {
     fn popup_surface(&self, brush: &mut Brush, area: Rect) {
         let body = area.inset(SHADOW);
         let opacity = self.popup_opacity.unwrap_or(1.);
-        if opacity == 1. {
+        if opacity == 1. && self.frosted {
+            brush.popover_shadow(body, RADIUS, SHADOW);
+            brush.popover(body, RADIUS, true);
+        } else if opacity == 1. {
             brush.shadowed_popover(body, RADIUS, SHADOW);
         } else {
             brush.popover_shadow(body, RADIUS, SHADOW);

@@ -1,19 +1,20 @@
 # Panel
 
-The left panel contains pinned apps, running windows, a calendar and system controls.
+The left panel shows pinned apps, running windows, a calendar and system controls.
+The dock shares the panel’s [live blur](display.md#appearance). Panel cards use
+`popover` unless you set `glass`.
 
 ## Dock
 
-Click an app to launch it or switch windows. Use its context menu or drag items
-to pin, unpin and reorder them. The `panel` block in [configuration](configuration.md)
-controls dock entries, clock format and appearance.
+Click apps to launch or switch windows. Right-click or drag to pin, unpin
+and reorder them. [Configure](configuration.md) dock entries, clock format
+and appearance in `panel`.
 
 ## Window previews
 
-Hover a running app for live previews. Select one to restore or focus its window,
-including windows on other workspaces. When you scroll, the preview under the
-pointer changes as cards move. Keyboard navigation keeps the selected card
-active while it scrolls into view. Launch indicators show apps starting.
+Hover running apps for live previews. Select one to focus or restore its window
+on any workspace. Scrolling updates the hovered card. Keyboard navigation keeps
+selections visible. Indicators show apps starting.
 
 ## System controls
 
@@ -41,12 +42,13 @@ service without changing boot settings. Authorization may be required.
 With CLI access, **Join network** accepts a 16-digit hexadecimal network ID.
 Membership may require approval.
 
-Select a connected network for **My details**. **Other members** shows
-[authorized devices](zerotier-directory.md) excluding yours, including offline devices.
-Check the snapshot age. An unavailable directory cannot confirm membership.
+Select a connected network to check authorization and copy **My virtual IP**.
+Expand **Network and device IDs** for both identifiers. **Other members** lists
+[authorized devices](zerotier-directory.md) except yours, including offline devices.
+Check the snapshot age. Select a device for its ID and addresses.
 
-Select a device for its ID and virtual addresses. Hover or focus values to reveal
-**Copy**. Escape goes back.
+Without a directory, **Observed addresses** shows cached IPs, possibly stale.
+Hover or focus **Virtual IP** to reveal **Copy**. Escape goes back.
 
 ## Tray
 

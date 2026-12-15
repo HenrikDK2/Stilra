@@ -6,6 +6,8 @@ mod motion;
 mod paint;
 mod swipe;
 #[cfg(test)]
+mod switch_tests;
+#[cfg(test)]
 mod tests;
 
 use std::path::{Path, PathBuf};
@@ -74,6 +76,7 @@ pub struct ImageView {
     motion: Option<Motion>,
     heading: Heading,
     settings: ImageMotion,
+    embedded: bool,
     pending: Option<Frame>,
     scroll: swipe::Scroll,
     failed: bool,
@@ -96,6 +99,7 @@ impl ImageView {
             motion: None,
             heading: Heading::Next,
             settings: source.motion(),
+            embedded: false,
             pending: None,
             scroll: swipe::Scroll::default(),
             failed: false,
@@ -104,6 +108,25 @@ impl ImageView {
             outside_press: None,
             closing: None,
         }
+    }
+
+    /// A Files preview replaces each picture and its caption together.
+    /// Standalone transition settings must not delay an embedded switch.
+    pub fn embedded(paths: Vec<PathBuf>, selected: usize, source: &mut impl ImageSource) -> Self {
+        let mut view = Self::new(paths, selected, source);
+        view.embedded = true;
+        view.settings = ImageMotion::new(TransitionStyle::None, 0);
+        view
+    }
+
+    fn displayed_index(&self) -> usize {
+        self.base
+            .as_ref()
+            .map_or(self.selected, |frame| frame.index)
+    }
+
+    fn loading(&self) -> bool {
+        self.request.is_some()
     }
 
     pub fn focus_open(&mut self) {
@@ -163,6 +186,9 @@ impl ImageView {
 
     fn decoded(&mut self, index: usize, image: Option<Picture>, now: u64) {
         let Some(image) = image else {
+            if self.embedded {
+                self.base = None;
+            }
             self.failed = true;
             return;
         };

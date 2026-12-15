@@ -10,6 +10,23 @@ use crate::{State, popup::Detail, rail_actions::RailAction, widgets::Kind};
 const SCROLL_STEP: f64 = 10.;
 
 impl State {
+    pub(super) fn dock_origin(&mut self, key: SurfaceKey, event: PointerEvent) -> Option<u64> {
+        if key.popup
+            || !matches!(
+                event,
+                PointerEvent::Leave
+                    | PointerEvent::Button {
+                        button: BUTTON_LEFT,
+                        ..
+                    }
+            )
+        {
+            return None;
+        }
+        let rail = self.screens.get_mut(key.output)?.rail.as_mut()?;
+        rail.track_dock_press(event, &self.desktop)
+    }
+
     /// Handles `event` when it belongs to the rail's app tiles or switcher, or to the
     /// open app menu. `true` when consumed.
     pub(super) fn rail_pointer(&mut self, key: SurfaceKey, event: PointerEvent) -> bool {
@@ -187,7 +204,7 @@ fn scroll(screen: &mut crate::Screen, index: usize, vertical: f64) {
     screen.rail_actions.push(action);
 }
 
-pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>) {
+pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>, origin: Option<u64>) {
     use crate::widgets::Kind;
     use crate::{drawer::View, popup::Control};
 
@@ -237,7 +254,7 @@ pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>) {
         Kind::Cell(_) | Kind::Dock(_) => {
             screen
                 .rail_actions
-                .extend(crate::rail_actions::primary(rail, index));
+                .extend(crate::rail_actions::primary(rail, index, origin));
             return;
         }
         _ => return,

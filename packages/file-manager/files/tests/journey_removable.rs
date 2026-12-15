@@ -91,8 +91,8 @@ fn removable_drive() {
         settled(journey);
         // The drive row: a click mounts it through UDisks and opens its mount point.
         let [x, y, _, _] = journey.window("files").content.expect("laid out");
-        // Home and Trash, Browse Network, empty Bookmarks, then System and USB.
-        let usb = y + 364;
+        // Home and Trash, Browse Network and Connect, empty Bookmarks, then System and USB.
+        let usb = y + 396;
         point(journey, f64::from(x + 100), f64::from(usb));
         click(journey);
         journey.until("UDisks to mount the drive", |_| fake.mounted());
@@ -103,7 +103,7 @@ fn removable_drive() {
                 .any(|l| l.starts_with(listed) && l.contains(mount.to_str().expect("utf-8")))
         });
         settled(journey);
-        // Back to the images; right-click the iso, last entry: Flash.
+        // Back to the images to flash the ISO.
         point(journey, 28.0, 28.0);
         click(journey);
         journey.until("Files to list the images again", |j| {
@@ -111,9 +111,7 @@ fn removable_drive() {
         });
         settled(journey);
         unmount(journey, files, &fake, x + 184, usb);
-        context_menu(journey, files);
-        journey.key("End");
-        journey.key("Return");
+        choose_flash(journey, files);
         journey.until("the Flash dialog to find the image and the drive", |j| {
             let log = j.app(files).log();
             log.contains("files-flash-image bytes=1024")
@@ -148,14 +146,18 @@ fn removable_drive() {
 }
 
 /// Right-clicks the first row and waits for its menu: it opens once its choices load, and
-/// keys sent before then go to the list.
-fn context_menu(journey: &mut Journey, files: usize) {
+/// keys sent before then go to the list. Flash precedes Properties and Trash.
+fn choose_flash(journey: &mut Journey, files: usize) {
     let menus = journey.app(files).log().matches("files-menu-ready").count();
     rows::click(journey, rows::ROW_Y[0], rows::BUTTON_RIGHT);
     journey.until("the context menu to open", |j| {
         j.app(files).log().matches("files-menu-ready").count() > menus
     });
     settled(journey);
+    journey.key("End");
+    journey.key("Up");
+    journey.key("Up");
+    journey.key("Return");
 }
 
 /// The sidebar unmount click unmounts the drive through UDisks and the control goes away;

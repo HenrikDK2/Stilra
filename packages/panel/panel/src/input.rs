@@ -109,6 +109,7 @@ impl State {
     }
 
     fn dispatch_pointer(&mut self, key: SurfaceKey, event: PointerEvent) {
+        let origin = self.dock_origin(key, event);
         if self.zerotier_pointer(key, event) {
             return;
         }
@@ -150,7 +151,7 @@ impl State {
             _ => None,
         };
 
-        if !key.popup && self.dock_press(key.output, event, rail_action) {
+        if !key.popup && self.dock_press(key.output, event, rail_action, origin) {
             return;
         }
 
@@ -158,7 +159,7 @@ impl State {
             && let Some(screen) = self.screens.get_mut(key.output)
         {
             screen.focus_rail(None);
-            activate_rail(screen, Some(index));
+            activate_rail(screen, Some(index), origin);
             return;
         }
 

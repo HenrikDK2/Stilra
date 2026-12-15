@@ -144,7 +144,9 @@ fn window_color_matches_window_paint_and_frost_silhouette() {
     let full = Rect::new(0, 0, 107, 69);
     let clip = Rect::new(5, 64, 102, 5);
     for alpha in [0, 1, 128, 254, 255] {
-        theme.glass.alpha = alpha;
+        let mut glass = theme.glass;
+        glass.alpha = alpha;
+        assert!(theme.set("glass", glass));
         for frost in [false, true] {
             theme.frost = frost;
             for (supported, translucent) in
@@ -160,7 +162,11 @@ fn window_color_matches_window_paint_and_frost_silhouette() {
                     });
                     let expected = widgets.frost_shapes().to_vec();
                     widgets.begin_frost(supported);
-                    let color = widgets.window_color(full, translucent).premultiplied_argb();
+                    let resolved = widgets.window_color(full, translucent);
+                    let active = supported && frost && translucent && alpha < 255;
+                    assert_eq!(resolved.alpha, if active { alpha } else { 255 });
+                    assert_eq!(expected.len(), usize::from(active));
+                    let color = resolved.premultiplied_argb();
                     assert!(pixels.iter().all(|pixel| *pixel == color));
                     assert_eq!(widgets.frost_shapes(), expected);
                 }

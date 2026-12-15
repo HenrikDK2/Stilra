@@ -141,7 +141,7 @@ impl App {
                 kind,
                 MenuKind::Context { .. }
                     | MenuKind::Archive { .. }
-                    | MenuKind::Folder
+                    | MenuKind::Folder { .. }
                     | MenuKind::Empty { .. }
             )
         }) {
@@ -266,6 +266,7 @@ impl App {
                 }
             }
             Some(Command::Run(path)) => self.run_file(&path),
+            Some(Command::RunInTerminal(path, stamp)) => self.run_in_terminal(&path, stamp),
             Some(Command::Custom(action, path, folder)) => self.run_custom(&action, path, folder),
             Some(Command::Launch(app, path)) => self.launch_file(&app, &path),
             Some(Command::Operation(Action::Bookmark)) => self.bookmark_current(),
@@ -273,6 +274,7 @@ impl App {
             Some(Command::EmptyTrash) => self.confirm_empty_trash(),
             Some(Command::PasteInto(path)) => self.paste_into(path),
             Some(Command::Extract(path, destination)) => self.begin_extract(path, destination),
+            Some(Command::Share(path)) => self.open_sharing(path),
             Some(Command::Compress(path)) => self.begin_compress(path),
             Some(Command::Flash(path)) => self.start_flash(path),
             Some(Command::Bookmark(action, path)) => self.bookmark_menu(action, path),

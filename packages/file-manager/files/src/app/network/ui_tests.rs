@@ -18,6 +18,14 @@ fn browsing_and_manual_entry_activate_only_the_visible_destination() {
 
     dialog.enter_manual(0);
     assert!(!dialog.enabled(Focus::Entries));
+    dialog.set_address("192.0.2.45");
+    assert_eq!(
+        dialog.primary_destination().unwrap().uri(),
+        "smb://192.0.2.45/"
+    );
+    assert_eq!(dialog.primary_label(), "Browse");
+    dialog.set_address("192.0.2.999");
+    assert!(dialog.primary_destination().is_none());
     dialog.set_address("smb://typed/share");
     assert_eq!(
         dialog.primary_destination().unwrap().uri(),
@@ -273,4 +281,28 @@ fn unchanged_discovery_does_not_snap_a_partly_visible_row_during_drag() {
     let dialog = network.dialog.as_ref().unwrap();
     assert!(dialog.scrollbar_drag.is_some());
     assert_eq!(dialog.scroll.offset(), 9);
+}
+
+#[test]
+fn direct_form_focuses_the_address_without_discovery_or_back() {
+    let mut dialog = Dialog::connect(0);
+    assert!(dialog.focus() == Focus::Address);
+    assert!(dialog.manual && dialog.phase == super::Phase::Direct && !dialog.busy());
+    assert!(dialog.discovery.is_none() && dialog.enabled(Focus::Cancel));
+    assert!(!dialog.enabled(Focus::Open) && !dialog.enabled(Focus::Location));
+    let area = Rect::new(0, 0, 400, 312);
+    let g = layout::Geometry::for_dialog(area, &dialog);
+    let (x, y) = g.back.center();
+    assert!(dialog.target(&g, x, y).is_none());
+    dialog.set_address("studio.local");
+    assert_eq!(dialog.primary_label(), "Browse");
+    assert!(dialog.activation() == Some(Target::Open));
+    dialog.set_address(r"\\studio\Projects");
+    assert_eq!(dialog.primary_label(), "Connect");
+    assert_eq!(
+        dialog.primary_destination().unwrap().uri(),
+        "smb://studio/Projects"
+    );
+    dialog.set_address("smb://user:secret@studio/Projects");
+    assert!(!dialog.enabled(Focus::Open));
 }

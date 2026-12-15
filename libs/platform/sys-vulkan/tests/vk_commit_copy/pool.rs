@@ -68,3 +68,26 @@ fn small_commits_do_not_inherit_oversized_free_buffers() {
         "reuse after the first small allocation"
     );
 }
+
+#[test]
+fn detached_commits_report_the_original_pool_lookup() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    submit(&mut canvas, false);
+    let mut pixels = base_pixels();
+    for (color, expected) in [(31, (0, 1)), (42, (1, 0))] {
+        let mut rows = canvas.commit_detach(ID, pixels.len()).unwrap();
+        rows.target().unwrap().bytes().fill(color);
+        assert!(canvas.commit_attach(ID, full(), rows).is_ok());
+        let stats = canvas.commit_stats_take(ID);
+        assert_eq!((stats.pool_hits, stats.pool_misses), expected);
+        assert_eq!(stats.bytes, pixels.len() as u64);
+        assert_eq!(stats.rects, 1);
+        submit(&mut canvas, true);
+        canvas.reap_completed().unwrap();
+        canvas.read_texture(ID, &mut pixels).unwrap();
+        assert!(pixels.iter().all(|&byte| byte == color));
+    }
+}

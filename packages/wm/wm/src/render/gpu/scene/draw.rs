@@ -56,21 +56,15 @@ pub(in super::super) fn draw(
         frame.fill(area(content), [0.0, 0.0, 0.0, 1.0])?;
     }
 
-    if effects::filtered(state.render.effects_enabled, surface) {
-        for rect in effects::pieces(surface, clip) {
-            let blurred = backdrops
-                .get(&surface.id)
-                .ok_or_else(|| Error::other("backdrop not prepared"))?;
-            frame.blurred(blurred, area(rect))?;
-        }
-    }
-
     let opacity = if state.render.effects_enabled {
         place.opacity * f32::from(surface.effects.opacity) / 100.0
             * (surface.alpha_modifier.current() as f32 / u32::MAX as f32)
     } else {
         place.opacity
     };
+
+    let fused = effects::filtered(state.render.effects_enabled, surface)
+        && backdrop(frame, surface, &place, clip, backdrops, opacity)?;
 
     if let Some(color) = solid_color(state, surface) {
         solid(frame, &place, clip, color, opacity)?;
@@ -81,7 +75,9 @@ pub(in super::super) fn draw(
             record_draw(span, state, surface, &place, clip, focus);
         }
     } else if !lazy::without_texture(surface) {
-        blit(frame, surface.id, &place, clip, opacity)?;
+        if !fused {
+            blit(frame, surface.id, &place, clip, opacity)?;
+        }
         if let Some(span) = &mut draw {
             record_draw(span, state, surface, &place, clip, focus);
         }
@@ -105,6 +101,46 @@ pub(in super::super) fn draw(
     }
 
     Ok(())
+}
+
+/// Returns whether the backdrop pass also painted the client.
+fn backdrop(
+    frame: &mut Paint<'_>,
+    surface: &Surface,
+    place: &Placement,
+    clip: Rect,
+    backdrops: &Backdrops,
+    opacity: f32,
+) -> Result<bool> {
+    let mut pieces = effects::pieces(surface, clip).peekable();
+    if pieces.peek().is_none() {
+        return Ok(false);
+    }
+    let blurred = backdrops
+        .get(&surface.id)
+        .ok_or_else(|| Error::other("backdrop not prepared"))?;
+    if opacity == 1.0
+        && surface.visual.is_none()
+        && surface.solid_pixel.is_none()
+        && !lazy::without_texture(surface)
+        && frame.can_frost(blurred, surface.id)
+    {
+        // Preserve the unfiltered parts of rounded popovers, shadows and
+        // gaps between dock segments. Fused draws replace only blur pieces.
+        let shown = place.image.clip(place.content);
+        if !surface.blur.covers_at(place.image, shown) {
+            blit(frame, surface.id, place, clip, opacity)?;
+        }
+        for rect in pieces {
+            frame.frosted(blurred, surface.id, area(place.image), area(rect))?;
+        }
+        return Ok(true);
+    }
+
+    for rect in pieces {
+        frame.blurred(blurred, area(rect))?;
+    }
+    Ok(false)
 }
 
 fn solid_color(state: &State, surface: &Surface) -> Option<[u8; 4]> {

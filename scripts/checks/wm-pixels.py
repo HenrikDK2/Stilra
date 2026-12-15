@@ -28,6 +28,12 @@ COMMAND = [
     "--test-threads=1",
 ]
 CASES = {
+    "window-capsule",
+    "window-wallpaper",
+    "window-clipped",
+    "window-live",
+    "window-gap",
+    "window-live-update",
     "reference-overlap",
     "reference-move",
     "blur-full",

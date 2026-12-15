@@ -44,7 +44,7 @@ impl Sidebar {
         brush: &mut Brush,
         area: Rect,
         current: &Path,
-        (input, browsing): (&Input, bool),
+        (input, network): (&Input, &crate::app::network::Network),
         tint: &impl Fn(Rect) -> f32,
     ) {
         let clip = brush.painter.clip();
@@ -54,9 +54,13 @@ impl Sidebar {
         let theme = sidebar_theme(brush.theme);
         let brush = &mut brush.painter.widgets(brush.text, &theme);
         let viewport = area.intersection(clip);
+        let browsing = network.open();
+        let focused_index = (!browsing && input.keyboard_navigation() && input.sidebar_focused)
+            .then_some(input.sidebar_cursor);
         let mut index = 0;
         let mut bookmark = 0;
         let active = self.active_share(current);
+        let share_state = (active.unwrap_or(current), browsing);
         let selection = |path: &Path| {
             if browsing || active.is_some() {
                 0.
@@ -67,11 +71,7 @@ impl Sidebar {
 
         for (bounds, visible, row) in self.layout(area).1 {
             let full = bounds == visible;
-            let focused = full
-                && !browsing
-                && input.keyboard_navigation()
-                && input.sidebar_focused
-                && input.sidebar_cursor == index;
+            let focused = full && focused_index == Some(index);
             index += usize::from(full);
             let hidden = matches!(row, Row::Bookmark(_)) && {
                 bookmark += 1;
@@ -113,21 +113,21 @@ impl Sidebar {
                     },
                     (strength, tint(places::empty_button(rect))),
                 ),
-                Row::Network => paint_browse(brush, rect, browsing, strength),
+                Row::Network | Row::Connect => {
+                    let direct = matches!(row, Row::Connect);
+                    paint_network_action(
+                        brush,
+                        rect,
+                        direct,
+                        network.active_action(direct),
+                        strength,
+                    );
+                }
                 Row::Bookmark(place) => {
                     self.edits
                         .paint_row(brush, rect, place, selection(&place.path), strength)
                 }
-                Row::Drive(drive) if network::is_share(drive) => {
-                    self.paint_share(
-                        brush,
-                        rect,
-                        drive,
-                        (active.unwrap_or(current), browsing),
-                        strength,
-                    );
-                }
-                Row::Drive(drive) => devices::paint(
+                Row::Drive(drive) if !network::is_share(drive) => devices::paint(
                     &self.devices,
                     brush,
                     rect,
@@ -138,6 +138,9 @@ impl Sidebar {
                         tint,
                     ),
                 ),
+                Row::Local(_) | Row::Saved(_) | Row::Drive(_) => {
+                    self.paint_share(brush, rect, row, share_state, strength);
+                }
             }
             if focused && !input.sidebar_action {
                 self.sections.paint_focus(brush, rect);
@@ -153,16 +156,27 @@ impl Sidebar {
         &self,
         brush: &mut Brush,
         rect: Rect,
-        drive: &super::Drive,
+        row: Row<'_>,
         (active, browsing): (&Path, bool),
-        tint: f32,
+        strength: f32,
     ) {
-        let selected = !browsing && drive.points.iter().any(|point| point == active);
+        let (labels, points) = match row {
+            Row::Local(share) => (
+                (share.name.as_str(), Some("This computer")),
+                std::slice::from_ref(&share.path),
+            ),
+            Row::Saved(saved) => (
+                (saved.entry.name.as_str(), Some(saved.detail.as_str())),
+                [].as_slice(),
+            ),
+            Row::Drive(drive) => (self.share(drive), drive.points.as_slice()),
+            _ => return,
+        };
+        let selected = !browsing && points.iter().any(|point| point == active);
         let amount = if browsing {
             0.
         } else {
-            drive
-                .points
+            points
                 .iter()
                 .map(|p| self.selection.amount(p, active))
                 .fold(0., f32::max)
@@ -171,25 +185,29 @@ impl Sidebar {
             brush,
             rect,
             IconKind::Folder,
-            self.share(drive),
+            labels,
             selected,
-            (amount, tint),
+            (amount, strength),
         );
     }
 }
 
-fn paint_browse(brush: &mut Brush, rect: Rect, selected: bool, tint: f32) {
-    let label = "Browse Network";
+fn paint_network_action(brush: &mut Brush, rect: Rect, direct: bool, selected: bool, tint: f32) {
+    let (label, compact, icon) = if direct {
+        ("Connect to SMB…", "Connect…", IconKind::Plus)
+    } else {
+        ("Browse Network", "Browse", IconKind::Ethernet)
+    };
     let name = if brush.text.measure(label, Style::new(13, 400)) > Sections::label_area(rect).width
     {
-        "Browse"
+        compact
     } else {
         label
     };
     Sections::paint_icon_link(
         brush,
         rect,
-        IconKind::Ethernet,
+        icon,
         name,
         State {
             selected,

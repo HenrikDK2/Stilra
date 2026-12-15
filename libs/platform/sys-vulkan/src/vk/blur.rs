@@ -12,6 +12,7 @@
 use super::blur_kernel::Kernels;
 use super::canvas::{Area, Paint};
 use super::ffi::*;
+use super::hdr_pipelines::OutputPipeline;
 use super::layers::{Kind, Stage};
 use super::pipelines::{
     BLUR_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
@@ -37,6 +38,8 @@ pub struct BlurSpec {
     pub reach: i32,
     /// Frost strength in percent.
     pub frost: u8,
+    /// Average all sixteen pixels at scale four and allow fused compositing.
+    pub smooth: bool,
 }
 
 impl BlurSpec {
@@ -188,7 +191,37 @@ impl Paint<'_> {
     /// replacing what lies there.
     pub fn blurred(&mut self, blurred: &Blurred, clip: Area) -> Result<()> {
         self.set_area(clip, clip)?;
+        self.reconstruct(blurred, None)
+    }
 
+    /// The fused shader accepts only plain uploaded RGBA textures with no
+    /// extra opacity, color transform, external binding or explicit frost.
+    pub fn can_frost(&self, blurred: &Blurred, id: u32) -> bool {
+        blurred.spec.smooth
+            && blurred.spec.scale == 4
+            && blurred.spec.frost == 0
+            && self.canvas.dmabufs.binding(id).is_none()
+            && self.canvas.textures.contains_key(&id)
+    }
+
+    /// Replaces the scissor with a reconstructed backdrop and the client
+    /// above it. Use the same viewport as blit, even for partial damage.
+    pub fn frosted(
+        &mut self,
+        blurred: &Blurred,
+        id: u32,
+        viewport: Area,
+        clip: Area,
+    ) -> Result<()> {
+        if !self.can_frost(blurred, id) {
+            return Err(Error::other("unsupported frosted surface"));
+        }
+        self.set_area(viewport, clip)?;
+        let client = self.canvas.textures[&id].set(self.canvas.recording);
+        self.reconstruct(blurred, Some(client))
+    }
+
+    fn reconstruct(&mut self, blurred: &Blurred, client: Option<Handle>) -> Result<()> {
         let push = shaders::Blur {
             dst_origin: [self.origin.0, self.origin.1],
             src_origin: blurred.cells,
@@ -212,27 +245,35 @@ impl Paint<'_> {
             }
         };
 
-        // SAFETY: a pass is active; the set samples a finished blur image of
-        // this frame, and the push matches the BLUR layout range.
+        let sets = [set, client.unwrap_or_default()];
+        let (pipeline, layout, count) = if client.is_some() {
+            (
+                graphics.output_pipeline(OutputPipeline::Frosted)?,
+                graphics.hdr.sdr_layout,
+                2,
+            )
+        } else {
+            (graphics.pipelines[BLUR_PIPELINE], graphics.layout, 1)
+        };
+
+        // SAFETY: a pass is active. Set zero samples finished cells, and
+        // only the two-set layout reads the uploaded client at set one.
+        // Both fragment push ranges accept the same BLUR constants.
         unsafe {
-            (functions.bind_pipeline)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                graphics.pipelines[BLUR_PIPELINE],
-            );
+            (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             (functions.bind_set)(
                 command,
                 VK_PIPELINE_BIND_POINT_GRAPHICS,
-                graphics.layout,
+                layout,
                 0,
-                1,
-                &set,
+                count,
+                sets.as_ptr(),
                 0,
                 null(),
             );
             (functions.push)(
                 command,
-                graphics.layout,
+                layout,
                 VK_SHADER_STAGE_FRAGMENT_BIT,
                 0,
                 size_of::<shaders::Blur>() as u32,

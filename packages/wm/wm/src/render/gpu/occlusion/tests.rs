@@ -1,3 +1,5 @@
+mod subsurface;
+
 use super::super::{
     effects::{self, Backdrops},
     scene,

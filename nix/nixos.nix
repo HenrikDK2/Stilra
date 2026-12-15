@@ -21,10 +21,13 @@ in {
     environment.systemPackages = [ stilraPackages.compositor stilraPackages.stilra-profile ]
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (name: enabled: enabled && name != "portal") cfg.components)
-      ++ lib.optionals cfg.components.files [ pkgs.libimobiledevice ];
+      # GVfs starts wsdd in discovery-only mode from the session PATH.
+      ++ lib.optionals cfg.components.files [ pkgs.libimobiledevice pkgs.wsdd ];
     fonts.packages = [ pkgs.inter pkgs.noto-fonts-color-emoji ];
     # Mesa in /run/opengl-driver carries lavapipe, the renderer without a usable GPU.
     hardware.graphics.enable = lib.mkDefault true;
+    # Foreign GUI binaries can load libEGL.so.1 at runtime through nix-ld.
+    programs.nix-ld.libraries = lib.mkIf config.programs.nix-ld.enable [ pkgs.libglvnd ];
     services.udisks2.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
     services.gvfs.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
     services.usbmuxd.enable = lib.mkIf cfg.components.files (lib.mkDefault true);

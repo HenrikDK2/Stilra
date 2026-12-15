@@ -79,7 +79,8 @@ impl Frost {
         }
     }
 
-    pub(crate) fn supported(&self) -> bool {
+    /// Whether the compositor currently advertises background blur.
+    pub fn supported(&self) -> bool {
         self.supported.load(Ordering::Relaxed)
     }
 

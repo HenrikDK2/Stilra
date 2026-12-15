@@ -17,7 +17,7 @@ pub fn app_tip(
             visible,
             crate::drawer::POPOVER_RADIUS,
             crate::drawer::POPOVER_SHADOW,
-            theme.glass,
+            theme.panel_popover(),
         );
     painter.set_clip(
         painter

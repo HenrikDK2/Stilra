@@ -227,7 +227,11 @@ impl Uploads<'_> {
             dst_origin: origin,
             src_origin: layer_origin,
             src_size: layer_size,
-            ..push(spec, 3, &mut canvas.effects.kernels)
+            ..push(
+                spec,
+                if spec.smooth && spec.scale == 4 { 4 } else { 3 },
+                &mut canvas.effects.kernels,
+            )
         };
 
         record(

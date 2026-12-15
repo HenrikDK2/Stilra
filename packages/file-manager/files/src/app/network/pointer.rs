@@ -16,6 +16,11 @@ impl App {
             self.input.at = (x as i32, y as i32);
         }
 
+        if self.network.sharing.is_some() {
+            self.sharing_pointer(event);
+            return true;
+        }
+
         let dialog = self.network.dialog.as_ref().expect("network dialog");
         let geometry = Geometry::for_dialog(self.layout.full, dialog);
         if self.network_scroll(event, &geometry) {
@@ -129,7 +134,8 @@ impl Dialog {
         }
 
         if self.manual {
-            return geometry.back.contains(x, y).then_some(Target::Parent);
+            return (self.enabled(Focus::Location) && geometry.back.contains(x, y))
+                .then_some(Target::Parent);
         }
         if self.enabled(Focus::Location)
             && let Some(index) = self.navigation.hit(&self.location, x, y)

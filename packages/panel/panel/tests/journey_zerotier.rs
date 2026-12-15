@@ -76,15 +76,7 @@ esac
                 .any(|(_, _, [r, _, _])| r > 150)
         });
         j.shot("network");
-        j.key("Tab");
-        j.key("Tab");
-        j.key("Tab");
-        j.key("Ctrl+c");
-        j.until_frame("copy status", |f| {
-            f.pixels([378, 504, 78, 26])
-                .any(|(_, _, [r, _, _])| r > 150)
-        });
-        j.shot("copied");
+        copy_network_id(j);
         j.key("Escape");
         j.until_frame("network list", |f| f.rgb(420, 688)[0] > 160);
         click(j, (190, 770), BUTTON_LEFT);
@@ -112,6 +104,26 @@ esac
             "join 8056c2e21c000001\n"
         );
     });
+}
+
+fn copy_network_id(j: &mut Journey) {
+    // Back, status, virtual IP, disclosure.
+    for _ in 0..4 {
+        j.key("Tab");
+    }
+    j.key("Return");
+    j.until_frame("expanded network and device IDs", |f| {
+        f.pixels([100, 490, 360, 60])
+            .any(|(_, _, [r, _, _])| r > 150)
+    });
+    j.shot("expanded");
+    j.key("Tab");
+    j.key("Ctrl+c");
+    j.until_frame("copy status", |f| {
+        f.pixels([378, 504, 78, 26])
+            .any(|(_, _, [r, _, _])| r > 150)
+    });
+    j.shot("copied");
 }
 
 stilra_journey::catalog!(ZEROTIER);

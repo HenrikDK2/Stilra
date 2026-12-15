@@ -2,6 +2,16 @@
 
 To show other authorized devices, including offline ones, supply a complete administrator export for each network. Include the local device. The [panel](panel.md) shows a snapshot. It cannot infer current reachability or detect revocations until you replace or remove the file.
 
+Without a usable export, **Observed addresses** uses `ip -j neigh show`
+(iproute2) for the connected ZeroTier interface identified by local status.
+**Local cache** may be incomplete or stale. An empty list means no eligible
+addresses were observed. Unavailable data means the interface or cache could
+not be read. Cached addresses cannot establish membership, identity,
+reachability or file sharing.
+
+Copy a known Windows server’s virtual IPv4 address into **Enter address**
+in [Files](files.md#network-shares) to browse its shares.
+
 ## NixOS
 
 Enable the [panel and ZeroTier](nix.md#nixos). Choose an existing group trusted to read **all** configured directories. Readers also need local status access.

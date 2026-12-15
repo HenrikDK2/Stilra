@@ -1,12 +1,12 @@
 # Developer launcher preparation
 
-Use the [development environment](README.md) for developer tools, caches and private sessions.
+Use the [development environment](README.md).
 
 ## Host tools
 
 `stilra-dev`, `stilra-bench` and `stilra-launch` execute Cargo's selected artifact, including custom targets. Nonempty `STILRA_*_BIN` overrides bypass preparation. Arguments and caller directory are preserved.
 
-Validation records worktree, inputs, compiler and executable identity. Warm execution scans the full inventory once under lock. Only the supported pinned graph and configuration skip Cargo; other configurations require validation. Compiler contents bind artifact ownership. Untrusted artifacts require scoped development rebuilding, preserving unrelated and release outputs. Unsupported compiler or dependency reuse stops validation. Successful no-op validation updates the marker.
+Validation records worktree, inputs, compiler contents and executable identity. Warm runs scan the inventory once under lock. Only supported pinned graphs and configurations skip Cargo. Unsupported compiler or dependency reuse stops validation. Rebuild only untrusted development artifacts, preserving releases. Successful no-op validation updates the marker.
 
 ## Nix preparation
 
@@ -16,11 +16,11 @@ Validation records worktree, inputs, compiler and executable identity. Warm exec
 
 ## Native caches and worktrees
 
-Native caches use canonical worktree paths: aliases reuse caches; separate worktrees stay isolated. Explicit target settings preserve private outputs.
+Canonical worktree paths isolate caches while sharing aliases. Explicit targets keep outputs private. Cloud setup preserves checkout timestamps. Rebuild unverified artifacts as needed.
 
-Cloud setup preserves checkout timestamps; unverified restored artifacts may need rebuilding.
+`seed-target` records revisions and retries incomplete preparation. It skips busy caches, primary checkouts and private targets. Rerun directly if the shell hook misses a retry.
 
-`seed-target` records revisions and retries incomplete preparation. Busy caches are skipped. Primary checkouts and private targets skip bootstrap. The current shell hook can miss retries; rerun the script directly.
+Native ZIP tests require trusted root-owned `bsdtar` for encryption and PATH access for extraction. On non-Nix Debian 13 amd64, `scripts/dev/dev scripts/dev/agent-guest zip` downloads dependencies and tests passwords in offline QEMU without host root or KVM.
 
 ## Sandbox dependencies
 
@@ -28,7 +28,7 @@ Preparation and read-only mounts share the resolved Cargo home: nonempty `CARGO_
 
 Each preparation runs locked offline fetch, with one visible online retry for ordinary failure. Interruption stops preparation; old fetch stamps are ignored.
 
-Private profile-directory creation retries collisions and reports other errors immediately.
+Private profile creation retries only collisions.
 
 ## Private sessions
 

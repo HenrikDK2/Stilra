@@ -1,17 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 layout(location=0) out vec4 pixel;
-layout(set=0,binding=0) uniform sampler2D source;
-layout(push_constant) uniform Blur {
-    ivec2 dst_origin;
-    ivec2 src_origin;
-    ivec2 src_size;
-    int scale;
-    float ratio;
-    int reach;
-    int pass;
-    int frost;
-    float norm;
-} p;
+#include "blur.glsl"
 
 // effects/frost.rs xorshift noise: 256 nibbles (value + 8), eight per word.
 const uint NOISE[32] = uint[32](
@@ -22,14 +12,18 @@ const uint NOISE[32] = uint[32](
     0x24825c71u, 0x549c84f0u, 0xfca74590u, 0x7f2fe2a2u, 0x6bef674eu, 0x4d5f53c5u,
     0x6c5cb96au, 0x66903584u);
 
-vec3 fetch(ivec2 pos) {
-    ivec2 index = clamp(pos - p.src_origin, ivec2(0), p.src_size - 1);
-    return texelFetch(source, index, 0).rgb;
-}
-
 vec3 cell(ivec2 pos) {
     ivec2 anchor = pos * p.scale;
     if (p.scale == 1) return fetch(anchor);
+    // A one-pixel stroke must contribute equally at every phase of the
+    // four-pixel grid. The existing halo already covers this footprint.
+    if (p.pass == 4) {
+        vec3 sum = vec3(0.0);
+        for (int y = -2; y < 2; ++y)
+            for (int x = -2; x < 2; ++x)
+                sum += fetch(anchor + ivec2(x, y));
+        return sum / 16.0;
+    }
     int hi = p.scale / 4;
     int lo = -hi - 1;
     ivec2 first = clamp(anchor + lo - p.src_origin, ivec2(0), p.src_size - 1);
@@ -87,7 +81,7 @@ void main() {
         pixel = vec4(frost(color, pos) / 255.0, 1.0);
         return;
     }
-    if (p.pass == 3) {
+    if (p.pass == 3 || p.pass == 4) {
         pixel = vec4(cell(pos), 1.0);
         return;
     }

@@ -86,6 +86,9 @@ pub(super) fn label(focus: Focus) -> &'static str {
 impl Network {
     /// Only non-secret fields participate in the ordinary text clipboard.
     pub(in crate::app) fn text_edit(&mut self) -> Option<&mut TextEdit> {
+        if let Some(sharing) = &mut self.sharing {
+            return sharing.edit();
+        }
         let dialog = self.dialog.as_mut()?;
         let focus = dialog.focus();
 
@@ -144,6 +147,9 @@ impl Network {
     }
 
     pub(in crate::app) fn blur(&mut self) {
+        if let Some(sharing) = &mut self.sharing {
+            sharing.blur();
+        }
         if let Some(dialog) = &mut self.dialog {
             dialog.address.stop_caret();
             dialog.focus.pointer(None, monotonic_ns());
@@ -157,6 +163,9 @@ impl Network {
     }
 
     pub(in crate::app) fn relayout(&mut self, area: Rect, text: &mut Text, scale: Scale) {
+        if let Some(sharing) = &mut self.sharing {
+            sharing.reset_pointer();
+        }
         if let Some(dialog) = &mut self.dialog {
             dialog.pointer = Default::default();
             dialog.scrollbar_drag = None;

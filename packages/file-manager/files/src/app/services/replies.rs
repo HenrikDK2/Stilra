@@ -104,6 +104,12 @@ impl App {
 
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
+            Loaded::Sharing(path, action, result) => {
+                if !matches!(action, files_ops::devices::sharing::Action::Inspect) {
+                    self.services.pending_mounts = Some(self.mounts.snapshot());
+                }
+                self.sharing_reply(token, path, action, result);
+            }
             Loaded::NetworkList(location, result) => self.network_listed(token, location, result),
             Loaded::FileAction(path, action) => self.file_action_reply(token, path, action),
             Loaded::Archiver(command, found) => self.archiver_reply(command, found),
@@ -173,7 +179,7 @@ impl App {
             Loaded::Metadata(rows) if token == self.navigation.generation => {
                 self.update_metadata(rows)
             }
-            Loaded::Places(places, bookmarks, watched) => {
+            Loaded::Places(places, bookmarks, saved, watched) => {
                 self.services.places_pending = false;
 
                 for watch in &self.sidebar.watched {
@@ -184,7 +190,7 @@ impl App {
                     }
                 }
 
-                self.replace_places(places, bookmarks);
+                self.replace_places(places, bookmarks, saved);
                 self.sidebar.watched = watched;
                 self.damage.add(self.layout.sidebar);
 
@@ -192,7 +198,7 @@ impl App {
                     self.queue_places();
                 }
             }
-            Loaded::Devices(drives) => self.mounted_devices(drives),
+            Loaded::Devices(drives, local) => self.mounted_devices(drives, local),
             Loaded::BusyDevice(process) => self.device_busy(process),
             Loaded::Space(path, Some(space)) => {
                 self.trace.emit(format_args!(

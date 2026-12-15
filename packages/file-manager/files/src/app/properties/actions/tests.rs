@@ -127,6 +127,7 @@ fn property_copy_excludes_pending_checksums_and_nonlocal_devices() {
         }],
         choices: None,
         mime_description: None,
+        program: false,
         accounts: Accounts {
             users: vec![],
             groups: vec![],

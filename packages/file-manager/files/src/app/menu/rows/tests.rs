@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn an_archive_offers_properties_like_any_file() {
     let declaration = Declaration {
-        kind: MenuKind::archive(0, None),
+        kind: MenuKind::archive(0, None, false),
         removal: [MenuItem::Row("Move to trash"), MenuItem::Row("Delete")],
         compress: Some(true),
         flash: true,
@@ -23,4 +23,181 @@ fn an_archive_offers_properties_like_any_file() {
             .iter()
             .any(|(choice, _)| *choice == Choice::Properties)
     );
+}
+
+fn folder(shift: bool, sharing: Option<bool>) -> super::super::MenuData {
+    super::super::MenuData {
+        kind: MenuKind::Folder { sharing, shift },
+        target: Some("/home/test/Projects".into()),
+        choices: None,
+        default_label: String::new(),
+        editor_label: String::new(),
+        paste: false,
+        removal: MenuItem::file_removal(true),
+        compress: Some(true),
+        flash: false,
+        layout: None,
+        actions: Vec::new(),
+    }
+}
+
+#[test]
+fn default_folder_groups_keep_their_keys_and_context() {
+    let mut menu = folder(false, Some(false));
+    let rows = menu.declaration(false).rows();
+    let labels: Vec<_> = (0..rows.len()).map(|i| rows.at(i).1.label).collect();
+    assert_eq!(
+        labels,
+        [
+            "Open",
+            "Open in terminal",
+            "Cut",
+            "Copy",
+            "Rename",
+            "Compress",
+            "Share on network…",
+            "Properties",
+            "Move to Trash"
+        ]
+    );
+    let starts: Vec<_> = (0..rows.len()).filter(|&i| rows.at(i).1.section).collect();
+    assert_eq!(starts, [2, 5, 8]);
+    assert_eq!(rows.at(2).1.shortcut, "Ctrl+X");
+    assert_eq!(rows.at(3).1.shortcut, "Ctrl+C");
+    assert_eq!(rows.at(7).1.shortcut, "Alt+Enter");
+    menu.paste = true;
+    let rows = menu.declaration(false).rows();
+    assert_eq!(rows.at(4).1.label, "Paste into");
+    assert_eq!(rows.at(4).1.shortcut, "Ctrl+V");
+    let unavailable = folder(false, None);
+    let rows = unavailable.declaration(false).rows();
+    assert!((0..rows.len()).all(|i| rows.at(i).0 != Choice::Share));
+}
+
+#[test]
+fn shift_and_trash_route_only_the_last_row_to_confirmed_delete() {
+    use crate::app::{bindings::Action, menu::Command};
+    use stilra_app::ui::{
+        Rect,
+        widgets::{Menu, MenuAction},
+    };
+    for (shift, trash) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut data = folder(shift, None);
+        data.removal = MenuItem::file_removal(!trash);
+        let rows = data.declaration(false).rows();
+        let last = rows.len() - 1;
+        let mut menu = Menu::popup().quiet_focus();
+        let area = Rect::new(0, 0, 320, 160);
+        let mut key = |key| menu.key_popup(area, key, rows.len(), |i| rows.at(i).1);
+        assert_eq!(key(107), MenuAction::Redraw);
+        let action = key(28);
+        assert_eq!(action, MenuAction::Activate(last));
+        let row = rows.at(last).1;
+        assert!(row.enabled && row.destructive && row.section);
+        let command = data.command(action, false);
+        if shift || trash {
+            assert_eq!(row.shortcut, "Shift+Delete");
+            assert!(matches!(command, Some(Command::Operation(Action::Delete))));
+        } else {
+            assert_eq!(row.shortcut, "Delete");
+            assert!(matches!(command, Some(Command::Operation(Action::Trash))));
+        }
+    }
+}
+
+#[test]
+fn explicit_folder_menus_preserve_both_removals_and_sharing() {
+    for shared in [false, true] {
+        let mut menu = folder(true, Some(shared));
+        let mut layout = super::super::Layout::default();
+        let names = ["share", "delete", "trash", "paste"].map(String::from);
+        assert!(layout.set("folder", &names));
+        menu.layout = layout.resolve(menu.kind, &[]);
+        let rows = menu.declaration(false).rows();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(
+            rows.at(0).1.label,
+            if shared {
+                "Manage sharing…"
+            } else {
+                "Share on network…"
+            }
+        );
+        assert!(rows.at(1).0 == Choice::Delete && rows.at(2).0 == Choice::Trash);
+        assert!(rows.at(3).0 == Choice::PasteInto && !rows.at(3).1.enabled);
+    }
+}
+
+#[test]
+fn item_menu_width_preserves_the_card_and_fits_the_window() {
+    for kind in [
+        folder(false, Some(false)).kind,
+        MenuKind::context(0, true, None, false),
+        MenuKind::archive(0, None, false),
+    ] {
+        assert_eq!(kind.popup_width(200, 800), 280);
+        assert_eq!(kind.popup_width(360, 800), 360);
+        assert_eq!(kind.popup_width(360, 240), 240);
+    }
+    assert_eq!(MenuKind::Sort.popup_width(160, 800), 160);
+}
+
+#[test]
+fn terminal_action_requires_a_runnable_file_with_a_worker_stamp() {
+    use crate::app::menu::Command;
+    use files_ops::fileops::Stamp;
+    use stilra_app::ui::widgets::MenuAction;
+
+    let stamp = Stamp::from(&std::fs::metadata(std::env::current_exe().unwrap()).unwrap());
+    let mut menu = folder(false, None);
+    menu.kind = MenuKind::context(3, true, Some(stamp), false);
+    let rows = menu.declaration(false).rows();
+    assert_eq!(rows.at(0).1.label, "Run");
+    assert_eq!(rows.at(1).1.label, "Run in terminal");
+    assert_eq!(rows.at(2).1.label, "Open With");
+    let action = menu.command(MenuAction::Activate(1), false);
+    assert!(
+        matches!(action, Some(Command::RunInTerminal(ref path, original)) if Some(path) == menu.target.as_ref() && original == stamp)
+    );
+
+    let mut layout = super::super::Layout::default();
+    let names = ["run-in-terminal", "open"].map(String::from);
+    assert!(layout.set("file", &names));
+    menu.layout = layout.resolve(menu.kind, &[]);
+    let rows = menu.declaration(false).rows();
+    assert!(rows.at(0).0 == Choice::RunInTerminal && rows.at(1).0 == Choice::Run);
+    for kind in [
+        MenuKind::context(3, true, None, false),
+        MenuKind::context(3, false, Some(stamp), false),
+        MenuKind::archive(3, Some(stamp), false),
+    ] {
+        menu.kind = kind;
+        let rows = menu.declaration(false).rows();
+        assert_eq!(rows.len(), 1);
+        assert!(rows.at(0).0 != Choice::RunInTerminal);
+    }
+}
+
+#[test]
+fn files_and_archives_keep_one_removal_action_after_properties() {
+    for shift in [false, true] {
+        for kind in [
+            MenuKind::context(3, false, None, shift),
+            MenuKind::archive(3, None, shift),
+        ] {
+            let mut menu = folder(false, None);
+            menu.kind = kind;
+            let rows = menu.declaration(false).rows();
+            let last = rows.len() - 1;
+            assert!(rows.at(last - 1).0 == Choice::Properties);
+            assert!(rows.at(last).0 == if shift { Choice::Delete } else { Choice::Trash });
+            assert!(rows.at(last).1.section);
+            assert!((0..last).all(|i| !matches!(rows.at(i).0, Choice::Trash | Choice::Delete)));
+            if matches!(kind, MenuKind::Archive { .. }) {
+                assert!(
+                    rows.at(2).0 == Choice::ExtractHere && rows.at(3).0 == Choice::ExtractTrash
+                );
+            }
+        }
+    }
 }

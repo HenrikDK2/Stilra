@@ -80,3 +80,48 @@ fn embedded_popup_and_measured_popup_share_rows_and_focus() {
         MenuAction::Activate(2)
     );
 }
+
+#[test]
+fn only_frosted_popup_surfaces_request_rounded_backdrop_blur() {
+    use crate::{Shapes, Theme, Widgets};
+
+    let mut text = Text::new("Inter", "monospace");
+    let area = Rect::new(0, 0, 112, 56);
+    for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
+        let bounds = area.scaled(scale);
+        let mut pixels = vec![0; (bounds.width * bounds.height) as usize];
+        for (separate, supported, enabled, alpha) in [
+            (true, true, true, 235),
+            (true, true, true, 128),
+            (true, true, true, 255),
+            (true, false, true, 235),
+            (true, true, false, 235),
+            (false, true, true, 235),
+        ] {
+            let mut theme = Theme {
+                frost: enabled,
+                ..Theme::default()
+            };
+            theme.shadow.alpha = 0;
+            theme.popover.alpha = alpha;
+            let mut shapes = Shapes::default();
+            let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+            widgets.begin_frost(supported);
+            let menu = Menu::popup();
+            let menu = if separate { menu.frosted() } else { menu };
+            pixels.fill(0);
+            widgets.draw(&mut pixels, area, scale, |brush| {
+                menu.popup_surface(brush, area)
+            });
+            let (x, y) = bounds.center();
+            let actual = pixels[(y * bounds.width + x) as usize] >> 24;
+            if separate && supported && enabled && alpha < 255 {
+                assert_eq!(widgets.frost_shapes(), &[(area.inset(SHADOW), RADIUS)]);
+                assert_eq!(actual, u32::from(alpha));
+            } else {
+                assert!(widgets.frost_shapes().is_empty());
+                assert_eq!(actual, 255);
+            }
+        }
+    }
+}

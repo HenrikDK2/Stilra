@@ -170,8 +170,11 @@ let
   };
 
   # Compress and Extract probe `archiver = bsdtar` on PATH, so the wrapper supplies it;
-  # video thumbnails run `ffmpegthumbnailer` the same way.
-  filesRuntime = [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.dwarfs pkgs.libarchive pkgs.ffmpegthumbnailer pkgs.glib ];
+  # video thumbnails use ffmpegthumbnailer and network browsing reads local addresses with ip.
+  filesRuntime = [
+    pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.dwarfs
+    pkgs.libarchive pkgs.ffmpegthumbnailer pkgs.glib pkgs.iproute2
+  ];
 
   files-runtime = pkgs.symlinkJoin { name = "files-runtime"; paths = filesRuntime; };
 

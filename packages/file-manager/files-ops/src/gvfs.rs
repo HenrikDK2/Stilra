@@ -1,6 +1,7 @@
 mod gio;
 mod smb;
 pub use gio::parse_gio_mount_li;
+pub use smb::smb_location;
 
 use std::{
     io,

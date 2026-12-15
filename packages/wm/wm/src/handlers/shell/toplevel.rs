@@ -272,7 +272,7 @@ tracked_requests!(
                     );
                 }
             }
-            xdg_toplevel::Request::SetTitle { title } => {
+            xdg_toplevel::Request::SetTitle { title } if top.title != title => {
                 top.title = title;
                 s.foreign.changed();
             }

@@ -52,13 +52,22 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn mounted_devices(&mut self, drives: Vec<Drive>) {
+    pub(in crate::app) fn mounted_devices(
+        &mut self,
+        drives: Vec<Drive>,
+        local: Vec<files_ops::devices::LocalShare>,
+    ) {
+        let destination = self.sidebar_destination();
+        self.sidebar.local_shares = local;
         self.sidebar.devices.mounted = drives;
-        self.refresh_devices();
+        self.rebuild_devices(destination);
     }
 
     pub(in crate::app) fn refresh_devices(&mut self) {
-        let destination = self.sidebar_destination();
+        self.rebuild_devices(self.sidebar_destination());
+    }
+
+    fn rebuild_devices(&mut self, destination: Option<super::super::scroll::Destination>) {
         let devices = &self.sidebar.devices;
         let merge = |disks: Option<&std::collections::BTreeMap<String, stilra_udisks::Disk>>| {
             rows::merge(
@@ -74,6 +83,7 @@ impl App {
             .as_ref()
             .and_then(|link| link.state(|client| merge(Some(client.disks()))))
             .unwrap_or_else(|| merge(None));
+        self.sidebar.refresh_saved_shares();
         self.restore_sidebar_destination(destination);
         self.sidebar.spaces.retain(|point, _| {
             self.sidebar

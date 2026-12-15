@@ -146,3 +146,52 @@ fn placed_region_samples_like_the_whole_buffer() {
         }
     }
 }
+
+#[test]
+fn sealed_probe_reads_only_the_requested_alpha_bytes() {
+    use std::os::unix::fs::FileExt;
+    use stilra_sys::memory::{Mapping, anonymous_file, seal_size};
+
+    let file = anonymous_file().unwrap();
+    let mut pixels = [0xff; 64];
+    // Two pixels at offset 4 per row with a stride of 20, including a final
+    // partial row that ends exactly at the mapping boundary.
+    let mut expected = 19_u64;
+    for (alpha, at) in [7, 11, 27, 31, 47, 51].into_iter().enumerate() {
+        pixels[at] = alpha as u8;
+        expected = (expected ^ alpha as u64).wrapping_mul(0x0000_0100_0000_01B3);
+    }
+    file.write_all_at(&pixels, 0).unwrap();
+    seal_size(&file).unwrap();
+    let map = Mapping::new(&file, 52).unwrap();
+    let mut scratch = Vec::new();
+    let mut probe = |offset, size| super::hash_block(19, &map, (offset, 20), size, &mut scratch);
+    assert_eq!(probe(4, (8, 3)), Some(expected));
+    assert_eq!(probe(4, (0, 3)), Some(19));
+    assert_eq!(probe(4, (8, 0)), Some(19));
+    // A size seal still allows changing RGB and alpha between commits.
+    file.write_all_at(&[0x01, 0x02, 0x03], 4).unwrap();
+    assert_eq!(probe(4, (8, 3)), Some(expected));
+    file.write_all_at(&[0x07], 7).unwrap();
+    assert_ne!(probe(4, (8, 3)).unwrap(), expected);
+    assert_eq!(scratch.capacity(), 0);
+    assert_eq!(
+        super::hash_block(19, &map, (5, 20), (8, 3), &mut scratch),
+        None
+    );
+}
+
+#[test]
+fn truncated_unsealed_probe_is_rejected() {
+    use stilra_sys::memory::{Mapping, anonymous_file};
+    let file = anonymous_file().unwrap();
+    file.set_len(8192).unwrap();
+    let map = Mapping::new(&file, 8192).unwrap();
+    assert!(!map.sealed());
+    file.set_len(4096).unwrap();
+    let mut scratch = Vec::new();
+    assert_eq!(
+        super::hash_block(19, &map, (0, 4096), (4, 2), &mut scratch),
+        None
+    );
+}

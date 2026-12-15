@@ -18,26 +18,22 @@ fn inspect<'a>(file: &'a [u8], record: &[u8], directory_end: usize) -> Option<En
     let start = dword(record, 12).ok()? as usize;
     let end = start.checked_add(length)?;
     let bytes = file.get(start..end).filter(|_| start >= directory_end)?;
-    let png = bytes.starts_with(PNG_SIGNATURE);
     let dimension = |byte: u8| if byte == 0 { 256 } else { usize::from(byte) };
     let size = (dimension(record[0]), dimension(record[1]));
+    resource(bytes).filter(|entry| entry.size == size)
+}
 
-    let depth = if png {
-        if preview::png_size(bytes).ok()? != size {
-            return None;
-        }
-
-        png::icon_depth(bytes).ok()?
+fn resource(bytes: &[u8]) -> Option<Entry<'_>> {
+    let png = bytes.starts_with(PNG_SIGNATURE);
+    let (size, depth) = if png {
+        (preview::png_size(bytes).ok()?, png::icon_depth(bytes).ok()?)
     } else {
         let dib = Dib::parse(bytes, true).ok()?;
-
-        if (dib.width, dib.height) != size {
-            return None;
-        }
-
-        dib.depth
+        ((dib.width, dib.height), dib.depth)
     };
-
+    if size.0 > 256 || size.1 > 256 {
+        return None;
+    }
     Some(Entry {
         bytes,
         size,
@@ -68,9 +64,20 @@ pub(super) fn size(bytes: &[u8]) -> Result<(usize, usize), Error> {
 }
 
 pub(super) fn decode(bytes: &[u8]) -> Result<Image, Error> {
-    let entry = best(bytes)?;
+    decode_entry(best(bytes)?)
+}
 
-    if entry.bytes.starts_with(PNG_SIGNATURE) {
+/// A Windows RT_ICON is one ICO frame with no directory.
+pub(super) fn decode_resource(bytes: &[u8], limit: usize) -> Result<Image, Error> {
+    let entry = resource(bytes).ok_or("unsupported icon resource")?;
+    if crate::dimensions(entry.size.0, entry.size.1)? > limit {
+        return Err("icon exceeds pixel limit");
+    }
+    decode_entry(entry)
+}
+
+fn decode_entry(entry: Entry<'_>) -> Result<Image, Error> {
+    if entry.png {
         png::decode(entry.bytes)
     } else {
         Dib::parse(entry.bytes, true)?.decode(entry.bytes, None)

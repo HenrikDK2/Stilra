@@ -25,6 +25,7 @@ pub struct Surface {
     pub xpending: Option<u64>,
     pub xrole: bool,
     pub blur: crate::effects::BackgroundBlur,
+    pub(crate) backdrop: crate::effects::Backdrop,
     pub opaque: crate::effects::Region,
     pub pending_opaque: Option<crate::effects::Region>,
     pub(crate) input_region: Option<crate::effects::Region>,
@@ -38,6 +39,8 @@ pub struct Surface {
     pub(crate) ime_popup: Option<crate::handlers::input_method::PopupRole>,
     pub obj: WlSurface,
     pub id: u32,
+    /// Last keyboard focus for share restoration. Zero until first focus.
+    pub(crate) picker_focus_serial: u32,
     pub xdg: Option<XdgSurface>,
     pub limits: wm_core::floating::Limits,
     pub pending_limits: wm_core::floating::Limits,

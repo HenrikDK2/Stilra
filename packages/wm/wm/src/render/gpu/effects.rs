@@ -7,7 +7,7 @@
 //! All filtering of a frame is recorded before its paint pass begins; lower
 //! filtered surfaces that show through a backdrop are brought up to date first.
 use super::scene::{self, area, visible};
-use crate::effects::{Grid, Scene};
+use crate::effects::{Backdrop, Grid, Scene};
 use crate::state::{State, Surface};
 use std::collections::{HashMap, HashSet};
 use std::io::{Error, Result};
@@ -70,6 +70,7 @@ struct Key {
     /// Bounds that samples clamp into.
     clamp: Rect,
     radius: u16,
+    backdrop: Backdrop,
     background: [u8; 4],
     inactive_outline: stilra_color::Rgba,
 }
@@ -225,6 +226,7 @@ impl Frame<'_, '_, '_> {
             area: shown.clip(clamp),
             clamp,
             radius: surface.effects.blur,
+            backdrop: surface.backdrop,
         };
 
         let spec = BlurSpec {
@@ -232,6 +234,7 @@ impl Frame<'_, '_, '_> {
             sigma: grid.sigma(),
             reach: grid.reach(),
             frost: surface.effects.frost,
+            smooth: surface.backdrop == Backdrop::Smooth,
         };
 
         if !visible(key.area) {
@@ -264,7 +267,9 @@ impl Frame<'_, '_, '_> {
             }
 
             let source = expand(rect, grid.halo()).clip(clamp);
-            self.under(source, Some(surface))?;
+            if surface.backdrop != Backdrop::Wallpaper {
+                self.under(source, Some(surface))?;
+            }
 
             let mut layer = self.uploads.layer(area(source))?;
             scene::paint_below(self.state, &mut layer, surface, source, &self.backdrops)?;

@@ -7,6 +7,7 @@ fn empty_cache(area: Rect) -> BlurCaches {
         area,
         clamp: area,
         radius: 28,
+        backdrop: Backdrop::Scene,
         background: [0; 4],
         inactive_outline: stilra_color::Rgba::BLACK,
     };

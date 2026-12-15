@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, net::Ipv6Addr};
+use std::{collections::BTreeMap, net::Ipv6Addr, path::Path};
 
 const SUBDELIMS: &[u8] = b"!$&'()*+,;=";
 
@@ -183,4 +183,19 @@ pub(super) fn map_error(stderr: &str) -> String {
     } else {
         "The network share operation failed".into()
     }
+}
+
+/// Resolve a GVfs SMB path even after unmount, without using the account from
+/// the mount name. Reconnecting always goes through normal GVfs authentication.
+pub fn smb_location(path: &Path) -> Option<crate::network::Location> {
+    let runtime = stilra_os::xdg::runtime_dir()
+        .filter(|root| root.is_absolute())
+        .unwrap_or_else(|| format!("/run/user/{}", stilra_sys::peercred::effective_uid()).into());
+    let mut parts = path.strip_prefix(runtime.join("gvfs")).ok()?.components();
+    let mount = from_dirname(parts.next()?.as_os_str().to_str()?)?;
+    let rest = mount.uri.strip_prefix("smb://")?;
+    let (authority, share) = rest.split_once('/')?;
+    let server = authority.rsplit('@').next()?;
+    let tail = stilra_os::file_uri::encode_path(parts.as_path());
+    crate::network::Location::parse(&format!("smb://{server}/{share}{tail}")).ok()
 }

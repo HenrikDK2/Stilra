@@ -230,7 +230,7 @@ impl AppMenu {
     }
 
     pub(crate) fn with_rows(widget: usize, rows: Vec<MenuRow>) -> Self {
-        let view = Menu::actions(rows.len(), |index| rows[index].enabled);
+        let view = Menu::actions(rows.len(), |index| rows[index].enabled).frosted();
 
         Self {
             widget,

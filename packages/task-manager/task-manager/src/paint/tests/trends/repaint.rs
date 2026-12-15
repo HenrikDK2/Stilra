@@ -153,3 +153,28 @@ fn uniform_backdrop_preserves_glass_tooltip_and_partial_pixels() {
         }
     }
 }
+
+#[test]
+fn task_window_uses_one_layer_of_the_application_tint() {
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let mut theme = Theme::default();
+    let mut app = crate::tests::fixture();
+    let corner = Rect::new(0, 0, 1, 1);
+    for (supported, frost, alpha) in [(true, true, 230), (false, true, 255), (true, false, 255)] {
+        theme.frost = frost;
+        shapes.begin_frost(supported);
+        let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+        let mut pixel = [0];
+        frame(&mut widgets, &mut pixel, corner, Scale::ONE, &mut app);
+        let color = Rgba {
+            alpha,
+            ..theme.window_glass()
+        };
+        assert_eq!(pixel[0], color.premultiplied_argb());
+        assert_eq!(
+            shapes.frost_shapes().contains(&(app.layout.bounds, 0)),
+            supported && frost
+        );
+    }
+}

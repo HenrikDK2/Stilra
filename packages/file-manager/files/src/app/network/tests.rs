@@ -28,6 +28,7 @@ pub(super) fn listing(token: u64, location: &str) -> Network {
     Network {
         dialog: Some(dialog),
         service: None,
+        sharing: None,
         token,
         stop: None,
     }
@@ -110,6 +111,7 @@ fn password_never_enters_the_ordinary_clipboard_edit_route() {
     let mut network = Network {
         dialog: Some(Dialog::new()),
         service: None,
+        sharing: None,
         token: 0,
         stop: None,
     };
@@ -172,4 +174,74 @@ fn smb_input_bypasses_local_completion_without_changing_local_paths() {
     pathbar.edit = Some(TextEdit::new("/tmp/smb-folder".into(), 0));
     assert!(pathbar.can_complete(Path::new("/tmp")));
     assert!(!is_address("/tmp/smb://server"));
+}
+
+#[test]
+fn nearby_omits_known_servers_but_entering_one_still_lists_every_share() {
+    use files_ops::{devices::Drive, gvfs::SmbLabel};
+    let mut sidebar = crate::app::sidebar::Sidebar::default();
+    sidebar
+        .saved_shares
+        .push(entry("smb://NAS:445/Music/Albums"));
+    let runtime = stilra_os::xdg::runtime_dir()
+        .filter(|root| root.is_absolute())
+        .unwrap_or_else(|| format!("/run/user/{}", stilra_sys::peercred::effective_uid()).into());
+    sidebar.drives.push(Drive {
+        gvfs: Some(files_ops::gvfs::GvfsDeviceType::Smb),
+        smb: Some(SmbLabel {
+            server: "vault".into(),
+            share: "docs".into(),
+        }),
+        points: vec![runtime.join("gvfs/smb-share:server=vault,share=docs,user=alex,port=1445")],
+        ..Drive::default()
+    });
+    for root in ["network:///", "wsdd:///", "dns-sd://local/", "smb:///"] {
+        let mut rows = vec![
+            entry("smb://nas/"),
+            entry("smb://vault:1445/"),
+            entry("smb://vault/"),
+            entry("smb://peer/"),
+        ];
+        browse::omit_known_servers(&Location::parse(root).unwrap(), &mut rows, &sidebar);
+        assert_eq!(rows, [entry("smb://vault/"), entry("smb://peer/")]);
+    }
+    let mut shares = vec![entry("smb://nas/Music"), entry("smb://nas/New")];
+    browse::omit_known_servers(
+        &Location::parse("smb://nas/").unwrap(),
+        &mut shares,
+        &sidebar,
+    );
+    assert_eq!(shares, [entry("smb://nas/Music"), entry("smb://nas/New")]);
+}
+
+#[test]
+fn refresh_never_redirects_enter_when_the_selected_server_disappears() {
+    let root = Location::root();
+    for focus in [Focus::Open, Focus::Entries] {
+        let mut network = listing(42, root.uri());
+        assert!(network.listed(42, &root, Vec::new(), 0));
+        network.dialog.as_mut().unwrap().phase = Phase::Discovering;
+        assert!(network.listed(42, &root, vec![entry("smb://nas/")], 1));
+        let dialog = network.dialog.as_mut().unwrap();
+        assert_eq!(dialog.selected, Some(0));
+        dialog.focus.goto(focus as usize, 2);
+        let rows = || vec![entry("smb://a/"), entry("smb://b/")];
+        for snapshot in [rows(), rows(), Vec::new(), rows()] {
+            network.dialog.as_mut().unwrap().phase = Phase::Discovering;
+            assert!(network.listed(42, &root, snapshot, 3));
+            let dialog = network.dialog.as_ref().unwrap();
+            assert!(dialog.selected.is_none());
+            assert!(!dialog.enabled(Focus::Open));
+            assert!(!matches!(
+                dialog.activation(),
+                Some(Target::Entry(_) | Target::Open)
+            ));
+        }
+        let dialog = network.dialog.as_mut().unwrap();
+        dialog.focus.goto(Focus::Entries as usize, 4);
+        dialog.step(1, 5);
+        assert!(dialog.activation() == Some(Target::Entry(0)));
+        dialog.step(1, 6);
+        assert_eq!(dialog.primary_destination().unwrap().uri(), "smb://b/");
+    }
 }

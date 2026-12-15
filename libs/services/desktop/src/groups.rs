@@ -82,15 +82,16 @@ impl AppGroups {
             .iter()
             .filter_map(|id| {
                 let id = id.as_ref();
-                let installed = self.resolve(id);
-                let key = installed.clone().or_else(|| {
+                let resolved = self.resolve(id);
+                let installed = resolved.is_some();
+                let key = resolved.or_else(|| {
                     self.bookmarks
                         .get(id)
                         .map(|app| app.key.clone())
                         .or_else(|| running.contains(&id).then(|| id.to_owned()))
                 })?;
 
-                Some((id, key, installed.is_some()))
+                Some((id, key, installed))
             })
             .collect();
 
@@ -156,7 +157,8 @@ impl AppGroups {
         }
 
         for app_id in running {
-            let installed = self.resolve(app_id);
+            let resolved = self.resolve(app_id);
+            let installed = resolved.is_some();
             let pinned_image = image(app_id).and_then(|path| {
                 slots.iter().find(|slot| {
                     slot.bookmarked
@@ -169,7 +171,7 @@ impl AppGroups {
             });
             let key = pinned_image
                 .map(|slot| slot.key.clone())
-                .or_else(|| installed.clone())
+                .or(resolved)
                 .unwrap_or_else(|| {
                     slots
                         .iter()
@@ -186,7 +188,7 @@ impl AppGroups {
             match slots.iter_mut().find(|slot| slot.key == key) {
                 Some(slot) => slot.ids.push(app_id.to_string()),
                 None => slots.push(AppGroup {
-                    installed: installed.is_some(),
+                    installed,
                     name: self.name_of(&key),
                     key,
                     ids: vec![app_id.to_string()],

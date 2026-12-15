@@ -56,21 +56,22 @@ const NARROW: Rect = Rect::new(0, 52, 160, 338);
 fn shared_geometry_keeps_headings_browse_and_destinations_aligned() {
     let bar = fixture();
     let rows = bar.rows(AREA).collect::<Vec<_>>();
-    assert_eq!(rows.len(), 17);
+    assert_eq!(rows.len(), 18);
     for (index, label, top) in [
         (0, "Places", 60),
         (9, "Network", 352),
-        (12, "Bookmarks", 452),
-        (15, "Devices", 552),
+        (13, "Bookmarks", 484),
+        (16, "Devices", 584),
     ] {
         assert!(matches!(rows[index].1, Row::Section(_, title) if title == label));
         assert_eq!(rows[index].0, Rect::new(12, top, 216, 24));
     }
     assert!(matches!(rows[10].1, Row::Network));
-    assert!(matches!(rows[11].1,Row::Drive(d) if network::is_share(d)));
-    assert!(matches!(rows[16].1,Row::Drive(d) if !network::is_share(d)));
+    assert!(matches!(rows[11].1, Row::Connect));
+    assert!(matches!(rows[12].1,Row::Drive(d) if network::is_share(d)));
+    assert!(matches!(rows[17].1,Row::Drive(d) if !network::is_share(d)));
     assert_eq!(rows[11].0.height, 32);
-    assert_eq!(rows[16].0.height, 60);
+    assert_eq!(rows[17].0.height, 60);
     assert_eq!(layout::child(rows[11].0), Rect::new(24, 408, 204, 32));
 }
 
@@ -97,8 +98,8 @@ fn browse_is_an_action_with_no_drop_destination_even_in_the_indent() {
 fn collapsing_network_removes_its_children_only_and_preserves_bookmark_slots() {
     let mut bar = fixture();
     bar.drives.push(share("backup"));
-    assert_eq!(bar.rows(AREA).nth(11).unwrap().0.height, 44);
     assert_eq!(bar.rows(AREA).nth(12).unwrap().0.height, 44);
+    assert_eq!(bar.rows(AREA).nth(13).unwrap().0.height, 44);
     assert_eq!(bar.insertion(AREA, (30, 364), false), None);
     bar.click(AREA, (16, 364), None);
     assert_eq!(bar.sections.open_amount(NETWORK), 0.);
@@ -112,14 +113,14 @@ fn collapsing_network_removes_its_children_only_and_preserves_bookmark_slots() {
     assert!((0.4..0.6).contains(&bar.sections.open_amount(NETWORK)));
     bar.sections.advance(100_000_000);
     assert_eq!(bar.sections.open_amount(NETWORK), 1.);
-    assert_eq!(bar.keyboard_index(AREA, usize::MAX), 17);
+    assert_eq!(bar.keyboard_index(AREA, usize::MAX), 18);
 }
 
 #[test]
 fn reduced_motion_reveals_offscreen_destinations_and_clips_pointer_and_drop_targets() {
     let mut bar = fixture();
     let last = bar.keyboard_index(NARROW, usize::MAX);
-    assert_eq!(last, 16);
+    assert_eq!(last, 17);
     let at = bar.rows(NARROW).last().unwrap().0.center();
     assert!(bar.cursor_at(NARROW, at).is_none());
     assert!(bar.pointer_target(NARROW, at).is_none());
@@ -178,16 +179,16 @@ fn animated_reveal_settles_and_does_not_override_subsequent_manual_scroll() {
 fn asynchronous_mount_changes_keep_keyboard_destination() {
     let mut bar = fixture();
     let key = |i| scroll::Destination::from_row(bar.rows(NARROW).nth(i).unwrap().1);
-    let studio = key(11);
-    let pinned = key(13);
+    let studio = key(12);
+    let pinned = key(14);
     bar.drives.insert(0, share("backup"));
-    assert_eq!(studio.index(&bar, NARROW), Some(12));
-    assert_eq!(pinned.index(&bar, NARROW), Some(14));
-    bar.reveal(NARROW, 12, None);
+    assert_eq!(studio.index(&bar, NARROW), Some(13));
+    assert_eq!(pinned.index(&bar, NARROW), Some(15));
+    bar.reveal(NARROW, 13, None);
     assert!(
-        matches!(bar.keyboard_target(NARROW,12,None),Some(Action::Open(path)) if path == Path::new("/mnt/studio"))
+        matches!(bar.keyboard_target(NARROW,13,None),Some(Action::Open(path)) if path == Path::new("/mnt/studio"))
     );
     bar.drives.pop();
     assert_eq!(studio.index(&bar, NARROW), None);
-    assert_eq!(pinned.index(&bar, NARROW), Some(13));
+    assert_eq!(pinned.index(&bar, NARROW), Some(14));
 }

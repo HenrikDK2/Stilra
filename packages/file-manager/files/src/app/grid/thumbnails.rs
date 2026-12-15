@@ -1,15 +1,13 @@
 use std::{
-    collections::VecDeque,
-    ffi::OsStr,
+    collections::{HashMap, VecDeque},
     ops::Range,
-    path::Path,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
 };
 
-use files_core::{EntryId, Kind};
+use files_core::EntryId;
 use files_ops::{
     lanes::Priority,
     loader::Task,
@@ -18,6 +16,8 @@ use files_ops::{
 
 use super::super::App;
 
+mod admission;
+pub(in crate::app) use admission::companion_program;
 mod ready;
 mod video;
 use video::Video;
@@ -49,6 +49,8 @@ enum Flush {
 #[derive(Default)]
 pub(in super::super) struct Thumbnails {
     pub tiles: TileCache<EntryId>,
+    // Only visible, content-identified programs lacking artwork.
+    programs: HashMap<EntryId, usize>,
     view: Option<View>,
     jobs: VecDeque<(EntryId, Priority)>,
     pending: Option<Job>,
@@ -65,12 +67,21 @@ pub(in super::super) struct Thumbnails {
 }
 
 impl Thumbnails {
+    pub fn program(&self, id: EntryId) -> bool {
+        self.programs.contains_key(&id)
+    }
+
+    pub fn has_previews(&self) -> bool {
+        !self.programs.is_empty() || self.tiles.has_tiles()
+    }
+
     pub fn replan(&mut self) {
         self.view = None;
     }
 
     pub fn invalidate(&mut self, id: EntryId) {
         self.tiles.remove(id);
+        self.programs.remove(&id);
         self.replan();
 
         if let Some(job) = &self.pending
@@ -87,6 +98,7 @@ impl Thumbnails {
     pub(super) fn reset(&mut self) {
         self.suspend();
         self.tiles = TileCache::default();
+        self.programs.clear();
         self.excluded = false;
         self.revision = self.revision.wrapping_add(1);
     }
@@ -223,6 +235,9 @@ impl App {
             return;
         }
 
+        thumbs
+            .programs
+            .retain(|id, index| view.visible.contains(index) && entries.visible()[*index] == *id);
         let count = 2 * (view.visible.len() + view.ahead.len());
         thumbs.jobs.clear();
         thumbs.video.jobs.clear();
@@ -234,16 +249,11 @@ impl App {
             (view.ahead.clone(), Priority::Prefetch),
         ] {
             for &id in &entries.visible()[range] {
-                let Some(name) = entries.name(id).filter(|name| {
-                    entries.kind(id) == Some(Kind::File)
-                        || (entries.kind(id) == Some(Kind::Link)
-                            && files_ops::launcher::is_launcher(Path::new(name)))
-                }) else {
+                let Some(lane) = admission::lane(entries, id, priority) else {
                     continue;
                 };
-                let video = !preview_name(name) && files_ops::thumb::video_mime(name).is_some();
-
-                if !video && !preview_name(name) {
+                let video = lane == admission::Lane::Video;
+                if thumbs.program(id) {
                     continue;
                 }
 
@@ -326,30 +336,4 @@ impl App {
 
         (now < due).then_some(due)
     }
-}
-
-fn preview_name(name: &OsStr) -> bool {
-    let path = Path::new(name);
-
-    if files_ops::launcher::is_launcher(path)
-        || stilra_desktop::is_app_image(path)
-        || files_ops::thumb::is_pe_name(path)
-    {
-        return true;
-    }
-
-    let Some(extension) = path.extension() else {
-        return false;
-    };
-
-    [
-        "png", "jpg", "jpeg", "jfif", "ppm", "pgm", "pnm", "gif", "bmp", "ico", "webp", "tif",
-        "tiff", "svg",
-    ]
-    .iter()
-    .any(|format| {
-        extension
-            .as_encoded_bytes()
-            .eq_ignore_ascii_case(format.as_bytes())
-    })
 }

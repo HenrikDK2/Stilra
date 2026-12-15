@@ -10,6 +10,20 @@ static ALLOCATOR: stilra_sys_profiling::heap_profile::SamplingAllocator =
     stilra_sys_profiling::heap_profile::SamplingAllocator;
 
 fn main() {
+    // The terminal invokes this exact mode directly. Never parse a directory
+    // argument or a desktop activation request as a program to execute.
+    let mut args = env::args_os().skip(1);
+    if args
+        .next()
+        .is_some_and(|arg| arg == files_ops::fileops::terminal::COMMAND)
+    {
+        if let Err(error) = files_ops::fileops::terminal::run(args) {
+            eprintln!("Files: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     if !stilra_log::in_session() && env::args_os().skip(1).any(|arg| arg == "--dbus-activate") {
         std::process::exit(1);
     }

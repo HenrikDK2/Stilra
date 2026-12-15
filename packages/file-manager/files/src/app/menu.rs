@@ -193,9 +193,9 @@ impl PopupMenu {
             area,
             data,
             stack: MenuStack::new(if matches!(kind, MenuKind::OpenWith) {
-                Menu::default()
+                Menu::default().frosted()
             } else {
-                Menu::popup().quiet_focus()
+                Menu::popup().quiet_focus().frosted()
             })
             .bounded(area),
             motion: Default::default(),
@@ -219,7 +219,7 @@ impl PopupMenu {
 
         if matches!(self.data.kind, MenuKind::OpenWith) {
             if self.open_with.edit(event) {
-                *self.stack.view() = Menu::default();
+                *self.stack.view() = Menu::default().frosted();
                 return MenuAction::Redraw;
             }
 
@@ -308,7 +308,7 @@ impl MenuData {
         );
 
         Size::new(
-            width as u32,
+            self.kind.popup_width(width, app.view_size.width),
             height.min(app.view_size.height.max(160) as i32) as u32,
         )
     }
@@ -339,7 +339,7 @@ fn compress_row(app: &App, kind: MenuKind, targeted: bool) -> Option<bool> {
         && !archive_alone
         && matches!(
             kind,
-            MenuKind::Context { .. } | MenuKind::Folder | MenuKind::Archive { .. }
+            MenuKind::Context { .. } | MenuKind::Folder { .. } | MenuKind::Archive { .. }
         ))
     .then(|| app.archiver_available())
 }

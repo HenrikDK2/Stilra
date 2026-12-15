@@ -78,6 +78,7 @@ pub struct Menu {
     frame: Option<(u64, bool)>,
     hover: Option<usize>,
     popup_opacity: Option<f32>,
+    frosted: bool,
     popup_tint: Option<(usize, f32)>,
     tints: Vec<f32>,
     pointer_feedback: Option<(PointerFeedback<usize>, u64)>,

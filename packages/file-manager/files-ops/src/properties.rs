@@ -26,6 +26,7 @@ pub struct Properties {
     pub details: Vec<String>,
     pub storage: Vec<Storage>,
     pub preview: Option<Artwork>,
+    pub program: bool,
 }
 
 /// General-tab raster with either a fitted photo or the listing's program artwork.
@@ -171,7 +172,8 @@ impl Properties {
         };
 
         let choices = regular.map(|path| Choices::load(path, None));
-        let mime_description = choices
+        let mut program = false;
+        let mut mime_description = choices
             .as_ref()
             .and_then(|choices| stilra_desktop::MimeGlobs::description(&choices.mime));
         let (details, preview) = regular.zip(choices.as_ref()).map_or_else(
@@ -180,9 +182,22 @@ impl Properties {
                 if crate::launcher::is_launcher(path) && !stop.load(Ordering::Relaxed) {
                     let preview = crate::launcher::icon(&mut None, path, (144, 144), limits);
                     (Vec::new(), preview.map(Artwork::Program))
-                } else if stilra_desktop::is_app_image(path) {
-                    let preview = thumb::app_image(path, limits, || stop.load(Ordering::Relaxed));
+                } else if stilra_desktop::is_app_image(path) || thumb::is_pe_name(path) {
+                    let preview =
+                        thumb::program_icon(path, limits, || stop.load(Ordering::Relaxed));
                     (Vec::new(), preview.map(Artwork::Program))
+                } else if thumb::native_candidate(path)
+                    && let Some(found) = thumb::NativeArtwork::default().program(
+                        path,
+                        (144, 144),
+                        limits,
+                        true,
+                        || stop.load(Ordering::Relaxed),
+                    )
+                {
+                    program = true;
+                    mime_description = Some(found.description.into());
+                    (Vec::new(), found.tile.map(Artwork::Program))
                 } else {
                     let (details, preview) = details::read(path, &choices.mime, stop);
                     (details, preview.map(Artwork::Photo))
@@ -203,6 +218,7 @@ impl Properties {
             },
             details,
             preview,
+            program,
             storage: details::storage(paths),
         })
     }

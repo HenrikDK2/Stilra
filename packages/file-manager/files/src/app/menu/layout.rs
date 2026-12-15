@@ -18,9 +18,10 @@ enum Entry {
     Action(String),
 }
 
-const NAMES: [(&str, Choice<'static>); 21] = [
+const NAMES: [(&str, Choice<'static>); 23] = [
     ("open", Choice::Open),
     ("open-with", Choice::OpenWith),
+    ("run-in-terminal", Choice::RunInTerminal),
     ("edit", Choice::Edit),
     ("cut", Choice::Cut),
     ("copy", Choice::Copy),
@@ -29,6 +30,7 @@ const NAMES: [(&str, Choice<'static>); 21] = [
     ("trash", Choice::Trash),
     ("delete", Choice::Delete),
     ("properties", Choice::Properties),
+    ("share", Choice::Share),
     ("compress", Choice::Compress),
     ("extract-here", Choice::ExtractHere),
     ("extract-trash", Choice::ExtractTrash),
@@ -90,7 +92,7 @@ impl Layout {
     pub fn resolve(&self, kind: MenuKind, actions: &[Custom]) -> Option<Vec<Choice<'static>>> {
         let entries = match kind {
             MenuKind::Context { .. } | MenuKind::Archive { .. } => &self.file,
-            MenuKind::Folder => &self.folder,
+            MenuKind::Folder { .. } => &self.folder,
             MenuKind::Empty { .. } => &self.background,
             _ => return None,
         };

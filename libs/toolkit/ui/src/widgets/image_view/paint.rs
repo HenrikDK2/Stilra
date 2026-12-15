@@ -1,3 +1,5 @@
+mod preview;
+
 use crate::{
     IconKind, Rect, Rgba, image_bounds,
     interact::State,
@@ -25,16 +27,10 @@ pub struct Layout {
 
 impl Layout {
     pub fn new(outer: Rect, standalone: bool) -> Self {
-        let card = if standalone {
-            outer
-        } else {
-            outer.place(
-                (outer.width - 64).clamp(1, 920),
-                (outer.height - 60).clamp(1, 688),
-                0.5,
-                0.5,
-            )
-        };
+        if !standalone {
+            return Self::preview(outer);
+        }
+        let card = outer;
         let center = card.x + card.width / 2;
         let buttons = [
             (Control::Open, Rect::new(card.x + 8, card.y + 6, 36, 36)),
@@ -80,24 +76,10 @@ impl Layout {
 impl ImageView {
     /// Draw at monotonic time `now`, which times any running transition.
     pub fn paint(&self, brush: &mut Brush, layout: &Layout, now: u64) {
-        let exit = self.exit_progress(now);
-        let shifted;
-
         if !layout.standalone {
-            let mut scrim = brush.theme.overlay_scrim;
-            scrim.alpha = (f64::from(scrim.alpha) * (1.0 - exit)).round() as u8;
-            brush.painter.fill(layout.outer, 0, scrim);
+            self.paint_preview(brush, layout);
+            return;
         }
-
-        // Translate the whole card. Its stage and both fitted images keep their size.
-        let layout = if exit > 0.0 {
-            let distance = layout.outer.bottom() - layout.card.y;
-            let dy = (f64::from(distance) * exit * exit).round() as i32;
-            shifted = Layout::new(layout.outer.offset(0, dy), false);
-            &shifted
-        } else {
-            layout
-        };
         let card = layout.card;
 
         Modal::at(card, 1).paint_card(brush);
@@ -146,10 +128,6 @@ impl ImageView {
         }
 
         for (control, area) in layout.buttons {
-            if control == Control::Open && !layout.standalone {
-                continue;
-            }
-
             let icon = match control {
                 Control::Open => IconKind::Folder,
                 Control::Close => IconKind::Close,
@@ -157,15 +135,16 @@ impl ImageView {
                 Control::Next => IconKind::ChevronRight,
             };
 
-            Button::glyph(area, icon, 0, 18).paint(
-                brush,
-                State {
-                    hover: self.pointer.is_some_and(|(x, y)| area.contains(x, y)),
-                    focus: self.focus == Some(control),
-                    disabled: !layout.available(self, control),
-                    ..State::default()
-                },
-            );
+            Button::glyph(area, icon, 0, 18).paint(brush, self.button_state(layout, control, area));
+        }
+    }
+
+    fn button_state(&self, layout: &Layout, control: Control, area: Rect) -> State {
+        State {
+            hover: self.pointer.is_some_and(|(x, y)| area.contains(x, y)),
+            focus: self.focus == Some(control),
+            disabled: !layout.available(self, control),
+            ..State::default()
         }
     }
 }

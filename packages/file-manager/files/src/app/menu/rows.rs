@@ -7,6 +7,8 @@ use stilra_app::ui::{
 
 use super::{MenuKind, commands::Choice};
 
+mod selection;
+
 pub(super) struct Declaration<'a> {
     pub kind: MenuKind,
     pub removal: [MenuItem<'static>; 2],
@@ -134,7 +136,7 @@ impl<'a> Declaration<'a> {
                 }
             }
 
-            let row = if choice == Choice::Edit {
+            let mut row = if choice == Choice::Edit {
                 let row = PopupItem::new(self.editor_label).symbol(IconKind::Edit);
 
                 if self.editor_count() > 1 {
@@ -147,10 +149,12 @@ impl<'a> Declaration<'a> {
             } else {
                 choice.decorate(item)
             };
+            if let Some(section) = self.selection_section(choice) {
+                row.section = section;
+            }
             push((choice, row));
 
-            if matches!(self.kind, MenuKind::Context { runnable: true, .. })
-                && matches!(choice, Choice::Open | Choice::Run)
+            if self.default_after(choice)
                 && let Some(row) = default_row
             {
                 push((Choice::DefaultApplication, row.shortcut("")));
@@ -167,51 +171,15 @@ impl<'a> Declaration<'a> {
     pub(super) fn items(&self) -> ([(Choice<'static>, MenuItem<'static>); 16], usize) {
         let mut items = [(Choice::None, MenuItem::Row("")); 16];
 
-        let [trash, delete] = self.removal;
-        let extract = matches!(
-            self.kind,
-            MenuKind::Archive {
-                source: Some(_),
-                ..
-            }
-        );
-
-        let primary = if matches!(self.kind, MenuKind::Context { runnable: true, .. }) {
-            Choice::Run
-        } else {
-            Choice::Open
-        };
-
         let values: &[(Choice<'static>, MenuItem<'static>)] = match self.kind {
-            MenuKind::Archive { .. } => &[
-                Choice::Open.row(),
-                Choice::OpenWith.submenu(),
-                Choice::ExtractHere.enabled_row(extract),
-                Choice::ExtractTrash.enabled_row(extract && matches!(trash, MenuItem::Row(_))),
-                Choice::Cut.row(),
-                Choice::Copy.row(),
-                Choice::Rename.row(),
-                (Choice::Trash, trash),
-                (Choice::Delete, delete),
-                Choice::Edit.row(),
-                Choice::Properties.row(),
-            ],
+            MenuKind::Folder { shift, .. }
+            | MenuKind::Archive { shift, .. }
+            | MenuKind::Context { shift, .. } => return self.selection_items(shift),
             MenuKind::Sort => &[
                 Choice::Sort(Column::Name).row(),
                 Choice::Sort(Column::Size).row(),
                 Choice::Sort(Column::Modified).row(),
                 Choice::Sort(Column::Type).row(),
-            ],
-            MenuKind::Context { .. } => &[
-                primary.row(),
-                Choice::OpenWith.submenu(),
-                Choice::Edit.row(),
-                Choice::Cut.row(),
-                Choice::Copy.row(),
-                Choice::Rename.row(),
-                (Choice::Trash, trash),
-                (Choice::Delete, delete),
-                Choice::Properties.row(),
             ],
             MenuKind::Empty { show_sort } => &[
                 Choice::NewFolder.row(),
@@ -227,19 +195,6 @@ impl<'a> Declaration<'a> {
                 ),
                 Choice::SortMenu.submenu(),
             ][..8 + usize::from(show_sort)],
-            // Folders are bookmarked by dragging them into the sidebar, not from here.
-            MenuKind::Folder => &[
-                Choice::Open.row(),
-                Choice::Terminal.row(),
-                Choice::Edit.row(),
-                Choice::Cut.row(),
-                Choice::Copy.row(),
-                Choice::PasteInto.enabled_row(self.paste),
-                Choice::Rename.row(),
-                (Choice::Trash, trash),
-                (Choice::Delete, delete),
-                Choice::Properties.row(),
-            ],
             MenuKind::Place { empty_trash } => &[
                 Choice::Open.row(),
                 Choice::Terminal.row(),
@@ -260,19 +215,7 @@ impl<'a> Declaration<'a> {
         };
 
         items[..values.len()].copy_from_slice(values);
-        let mut count = values.len();
-
-        if let Some(item) = self.compress {
-            items[count] = Choice::Compress.enabled_row(item);
-            count += 1;
-        }
-
-        if self.flash {
-            items[count] = Choice::Flash.row();
-            count += 1;
-        }
-
-        self.arrange(items, count)
+        self.arrange(items, values.len())
     }
 
     /// Applies the configured order and visibility to the rows a menu offers.

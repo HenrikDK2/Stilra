@@ -30,6 +30,54 @@ impl Location {
         Self::parsed(value).map(|(location, _)| location)
     }
 
+    /// The address editor also accepts plain hosts and literal SMB paths.
+    /// Keep discovery, saved URIs and Ctrl+L on the strict URI parser.
+    pub fn from_address(value: &str) -> io::Result<Self> {
+        if value.len() > 8192 || value.chars().any(char::is_control) {
+            return Err(uri::invalid());
+        }
+        let value = value.trim();
+        let valid_host = |host: &str| {
+            !matches!(host, "" | "." | "..")
+                && (!host.contains('.')
+                    || !host.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+                    || host.parse::<std::net::Ipv4Addr>().is_ok())
+        };
+        if value.contains("://") {
+            let location = Self::parse(value)?;
+            return location
+                .smb_host()
+                .is_some_and(valid_host)
+                .then_some(location)
+                .ok_or_else(uri::invalid);
+        }
+
+        let (path, separator) = if let Some(path) = value.strip_prefix(r"\\") {
+            (path, '\\')
+        } else {
+            (value.strip_prefix("//").unwrap_or(value), '/')
+        };
+        let mut parts = path.split(separator);
+        let authority = parts.next().ok_or_else(uri::invalid)?;
+        let (host, port, _) = uri::authority(authority)?;
+        if !valid_host(&host) {
+            return Err(uri::invalid());
+        }
+
+        let mut folders = Vec::new();
+        for part in parts.filter(|part| !part.is_empty()) {
+            if matches!(part, "." | "..") || part.contains(['/', '\\', ':']) {
+                return Err(uri::invalid());
+            }
+            folders.push(part.to_owned());
+        }
+        let location = Self::new(Scheme::Smb, host, port, folders);
+        if location.uri.len() > 8192 {
+            return Err(uri::invalid());
+        }
+        Ok(location)
+    }
+
     fn parsed(value: &str) -> io::Result<(Self, bool)> {
         let value = value.trim();
         if value.len() > 8192 || value.chars().any(char::is_control) {
@@ -135,8 +183,32 @@ impl Location {
         }
     }
 
+    pub(super) fn smb_host(&self) -> Option<&str> {
+        (self.scheme == Scheme::Smb && !self.host.is_empty()).then_some(&self.host)
+    }
+
+    /// Compare normalized SMB endpoints, including non-default ports.
+    pub fn same_server(&self, other: &Self) -> bool {
+        self.smb_host().is_some() && self.smb_host() == other.smb_host() && self.port == other.port
+    }
+
+    /// The mount identifies the first path component, regardless of subfolder.
+    pub fn same_share(&self, other: &Self) -> bool {
+        self.same_server(other)
+            && self
+                .parts
+                .first()
+                .zip(other.parts.first())
+                .is_some_and(|(a, b)| a == b || a.to_lowercase() == b.to_lowercase())
+    }
+
     pub fn is_share(&self) -> bool {
         self.scheme == Scheme::Smb && !self.host.is_empty() && !self.parts.is_empty()
+    }
+
+    /// Includes the explicit Windows Network root, which does not auto-refresh.
+    pub fn lists_servers(&self) -> bool {
+        self.is_discovery() || self.uri() == "smb:///"
     }
 
     /// Discovery roots can receive advertised services after their first listing.

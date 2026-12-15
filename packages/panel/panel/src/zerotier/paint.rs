@@ -19,7 +19,7 @@ impl View {
     pub(crate) fn height(&self, data: &Snapshot) -> i32 {
         if let Some((network, device)) = self.page.details(data) {
             let rows = device.map_or_else(
-                || members::rows(network),
+                || members::rows(network, self.show_ids),
                 |d| 2 + d.addresses.len().max(1) as i32,
             );
             SUBHEADER + ROW * rows + ServiceCard::BOTTOM
@@ -41,7 +41,7 @@ impl View {
             area,
             crate::drawer::POPOVER_RADIUS,
             crate::drawer::POPOVER_SHADOW,
-            brush.theme.glass.lerp(brush.theme.text2, 0.13),
+            brush.theme.panel_detail(),
         );
         brush.painter.set_clip(clip.intersection(visible));
         self.targets.clear();

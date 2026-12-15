@@ -1,5 +1,5 @@
+use super::grid::Thumbnails;
 use files_core::{Column, Entries, EntryId, Kind, Sort};
-use files_ops::thumb::{Tile, TileCache};
 use stilra_app::ui::{
     Brush, Rect, Rgba,
     text::Style,
@@ -175,7 +175,7 @@ impl List {
         layout: Layout,
         status: (&str, Option<&str>),
         dates: Dates<'_>,
-        (tiles, now, cursor): (&TileCache<EntryId>, Option<u64>, Option<usize>),
+        (tiles, now, cursor): (&Thumbnails, Option<u64>, Option<usize>),
     ) {
         self.paint_at(
             brush,
@@ -191,7 +191,7 @@ impl List {
         brush: &mut Brush,
         layout: Layout,
         status: (&str, Option<&str>),
-        (dates, tiles, now): (Dates<'_>, Option<&TileCache<EntryId>>, Option<u64>),
+        (dates, tiles, now): (Dates<'_>, Option<&Thumbnails>, Option<u64>),
         (scroll, hovered, cursor): (i32, Option<usize>, Option<usize>),
     ) {
         let view = layout.list.area();
@@ -228,13 +228,7 @@ impl List {
                     (selection, (index, id, selection))
                 },
                 |brush, row, (index, id, selection)| {
-                    self.paint_entry(
-                        brush,
-                        layout,
-                        row,
-                        (id, selection),
-                        (dates, tiles.and_then(|tiles| tiles.get(id)), now),
-                    );
+                    self.paint_entry(brush, layout, row, (id, selection), (dates, tiles, now));
 
                     if cursor == Some(index) {
                         brush.item_focus(cursor_ring_rect(row), view);
@@ -249,7 +243,7 @@ impl List {
         layout: Layout,
         row: Rect,
         (id, selection): (EntryId, ItemSelection),
-        (dates, thumbnail, now): (Dates<'_>, Option<&Tile>, Option<u64>),
+        (dates, thumbnail, now): (Dates<'_>, Option<&Thumbnails>, Option<u64>),
     ) {
         let Some(name) = self.entries.name(id) else {
             return;
@@ -257,7 +251,7 @@ impl List {
 
         let [name_area, size_area, date_area, type_area] = layout.fields(row);
         let kind = self.entries.kind(id).unwrap_or(Kind::Other);
-        self.preview(kind, Some(name), thumbnail).paint_item(
+        self.preview(id, thumbnail).paint_item(
             brush,
             name_area,
             &name.to_string_lossy(),

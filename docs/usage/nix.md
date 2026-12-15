@@ -27,7 +27,7 @@ With Home Manager's `useGlobalPkgs`, put this in the NixOS configuration.
 
 ## NixOS
 
-Make `inputs` available through `specialArgs`, then import and enable the module:
+Pass `inputs` through `specialArgs`.
 
 ```nix
 { inputs, ... }:
@@ -38,12 +38,16 @@ Make `inputs` available through `specialArgs`, then import and enable the module
 }
 ```
 
-Apply the configuration and select **Stilra** at login. The module configures the
-session, lock-screen PAM service and enabled portals.
+Rebuild and select **Stilra** at login. The module configures the session,
+lock-screen PAM service and portals.
 
-Files also enables GVfs. For automatic SMB discovery, configure
-`services.samba-wsdd` and `services.avahi` on the host; direct SMB addresses work
-without advertisements. Sharing local folders is a separate Samba configuration.
+With `programs.nix-ld.enable = true;`, Stilra adds `libglvnd` to nix-ld
+for applications loading `libEGL.so.1`, including NVForever Launcher.
+
+Files includes `iproute2` for local addresses. The module enables GVfs and
+supplies `wsdd` for on-demand Windows discovery. For mDNS, configure
+`services.avahi`. See [local sharing setup](samba.md). Files reads exports
+using `testparm` and `net usershare info`. See [network folders](files.md#network-shares).
 
 Optional settings:
 
@@ -86,5 +90,4 @@ The default cursor is `Sunity-cursors` at 24 px. Change `programs.stilra.cursor.
 and `size`; an enabled `home.pointerCursor` takes precedence.
 `programs.stilra.globalShortcuts` declares [registered app shortcuts](shortcuts.md#global-shortcuts).
 
-See [module options](../../nix/options.nix), the [example](../../nix/config-example.nix)
-and [individual packages](../../nix/packages.nix) for details.
+See [options](../../nix/options.nix), [example](../../nix/config-example.nix) and [packages](../../nix/packages.nix).

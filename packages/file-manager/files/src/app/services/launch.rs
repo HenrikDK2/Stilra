@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use files_ops::fileops::clipboard::Clipboard;
+use files_ops::fileops::{Stamp, clipboard::Clipboard, terminal};
 use stilra_desktop::Launch;
 
 use super::App;
@@ -8,6 +8,13 @@ use super::App;
 impl App {
     pub fn run_file(&mut self, path: &Path) {
         self.launch(Launch::file(path));
+    }
+
+    pub fn run_in_terminal(&mut self, path: &Path, stamp: Stamp) {
+        match terminal::prepare(&self.settings.terminal, path, stamp) {
+            Ok(launch) => self.launch(launch),
+            Err(error) => self.report(error.to_string()),
+        }
     }
 
     pub fn terminal(&mut self, path: PathBuf) {

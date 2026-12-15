@@ -41,7 +41,7 @@ impl App {
             self.refresh_main_feedback();
         }
 
-        if consumed {
+        if consumed || self.compress_pointer(event) {
             return;
         }
 
@@ -219,15 +219,16 @@ impl App {
                     self.list_changed();
                 }
 
-                let menu = if kind.is_directory() {
-                    MenuKind::Folder
-                } else {
-                    MenuKind::Context {
-                        press_serial: self.seat.serial(),
-                        runnable: false,
-                    }
-                };
-                (menu, Some(path))
+                if !kind.is_directory() {
+                    let intent = crate::app::ops_ui::ArchiveIntent::Menu {
+                        at: (x, y),
+                        serial: self.seat.serial(),
+                        shift: self.input.mods.shift(),
+                    };
+                    self.probe_file_action(path, intent);
+                    return;
+                }
+                (self.folder_menu(&path), Some(path))
             } else {
                 (
                     MenuKind::Empty {
@@ -240,16 +241,7 @@ impl App {
             return;
         };
 
-        if let MenuKind::Context { press_serial, .. } = kind
-            && let Some(path) = target
-        {
-            self.probe_file_action(
-                path,
-                crate::app::ops_ui::ArchiveIntent::Menu((x, y), press_serial),
-            );
-        } else {
-            self.show_menu(kind, (x, y), target);
-        }
+        self.show_menu(kind, (x, y), target);
     }
 
     pub(in crate::app) fn primary_click(&mut self, (x, y): (i32, i32), row: Option<usize>) {

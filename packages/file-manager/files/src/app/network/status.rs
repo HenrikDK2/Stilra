@@ -2,11 +2,11 @@ use std::io::ErrorKind;
 
 use files_ops::network::Location;
 
-use super::{Dialog, Focus};
+use super::{Dialog, Entry, Focus, Phase};
 
 impl Dialog {
     pub(super) fn lists_servers(&self) -> bool {
-        self.location.is_discovery() || self.location.uri() == "smb:///"
+        self.location.lists_servers()
     }
 
     fn retrying(&self) -> bool {
@@ -41,7 +41,14 @@ impl Dialog {
 
     pub(super) fn chosen(&self) -> Option<Location> {
         if self.manual {
-            Location::parse(self.address.value()).ok()
+            let value = self.address.value();
+            Location::from_address(value).ok().or_else(|| {
+                // The original browse form also accepts explicit discovery roots.
+                if self.phase == super::Phase::Direct {
+                    return None;
+                }
+                Location::parse(value).ok().filter(Location::lists_servers)
+            })
         } else {
             self.selected
                 .and_then(|index| self.entries.get(index))
@@ -49,9 +56,27 @@ impl Dialog {
         }
     }
 
+    // Select the first result only once per listing. A refresh that drops the
+    // selected server must never redirect Enter to a different destination.
+    pub(super) fn update_selection(&mut self, entries: &[Entry]) {
+        if self.phase != Phase::Discovering {
+            self.had_results = false;
+        }
+        self.selected = if self.had_results {
+            self.selected
+                .and_then(|index| self.entries.get(index))
+                .and_then(|old| entries.iter().position(|row| row.location == old.location))
+        } else {
+            (!entries.is_empty()).then_some(0)
+        };
+        self.had_results |= !entries.is_empty();
+    }
+
     pub(super) fn focus_browser(&mut self, now: u64) {
         let focus = if self.enabled(Focus::Entries) {
-            self.step(0, now);
+            if self.selected.is_some() {
+                self.step(0, now);
+            }
             Focus::Entries
         } else if self.error.is_some() {
             Focus::Open
@@ -73,7 +98,9 @@ impl Dialog {
         self.manual = false;
         self.pointer = Default::default();
         self.address.stop_caret();
-        if self.address.value().contains('@') && Location::parse(self.address.value()).is_err() {
+        if self.address.value().contains('@')
+            && Location::from_address(self.address.value()).is_err()
+        {
             self.set_address("");
         }
         self.focus_browser(now);

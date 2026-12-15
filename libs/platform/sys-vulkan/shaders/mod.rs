@@ -62,6 +62,7 @@ shader!(SDR, "sdr.frag.spv");
 shader!(FILL, "fill.frag.spv");
 shader!(ROUNDED, "rounded.frag.spv");
 shader!(BLUR, "blur.frag.spv");
+shader!(FROSTED, "frosted.frag.spv");
 shader!(COLOR, "color.frag.spv");
 shader!(ENCODE, "encode.frag.spv");
 shader!(ICC, "icc.frag.spv");
@@ -91,7 +92,7 @@ pub struct Rounded {
     pub opacity: f32,
 }
 
-/// Draw pass 3 (cell averages, only when scale > 1), 0 (horizontal), 1
+/// Draw pass 3 (cell samples) or 4 (full 4×4 averages) when scale > 1, 0 (horizontal), 1
 /// (vertical), then 2 (reconstruct).
 /// Use floating-point intermediates and include the convolution halo plus the
 /// next grid row/column for reconstruction, even beyond output edges. Only
@@ -100,10 +101,10 @@ pub struct Rounded {
 /// (radius/(2*scale))^2 - (scale > 1 ? 0.25 : 0))); reach = ceil(3.5*sigma).
 #[repr(C)]
 pub struct Blur {
-    /// Global coordinate of framebuffer texel (0,0), in grid cells for passes 0/1/3,
+    /// Global coordinate of framebuffer texel (0,0), in grid cells for passes 0/1/3/4,
     /// output pixels for pass 2.
     pub dst_origin: [i32; 2],
-    /// Global coordinate of source texel (0,0), in pixels for pass 3 (and pass
+    /// Global coordinate of source texel (0,0), in pixels for passes 3/4 (and pass
     /// 0 at scale 1), cells otherwise.
     pub src_origin: [i32; 2],
     /// Source texels in use from (0,0); reads clamp into them.

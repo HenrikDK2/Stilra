@@ -8,6 +8,8 @@ use super::{Row, Sidebar, devices, places};
 pub(in crate::app) enum Action {
     Open(PathBuf),
     Network,
+    Connect,
+    Saved(String),
 }
 
 impl Sidebar {
@@ -53,6 +55,9 @@ impl Sidebar {
                 place.available.then(|| Action::Open(place.path.clone()))
             }
             Row::Network => Some(Action::Network),
+            Row::Connect => Some(Action::Connect),
+            Row::Local(share) => Some(Action::Open(share.path.clone())),
+            Row::Saved(saved) => Some(Action::Saved(saved.entry.location.uri().to_owned())),
             Row::Drive(drive) => {
                 let rect = super::layout::child(rect);
                 let at = at.unwrap_or((rect.x, rect.y + 12));
@@ -73,6 +78,7 @@ impl Sidebar {
 
         match row {
             Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
+            Row::Local(share) => Some(share.path.clone()),
             Row::Drive(drive) => devices::root(drive, &self.spaces).cloned(),
             _ => None,
         }
@@ -97,6 +103,11 @@ impl Sidebar {
                 ))
             }
 
+            Row::Local(share) => Some((
+                super::layout::child(rect).intersection(area),
+                &share.path,
+                false,
+            )),
             Row::Drive(drive) => Some((
                 super::layout::child(rect).intersection(area),
                 devices::root(drive, &self.spaces)?,

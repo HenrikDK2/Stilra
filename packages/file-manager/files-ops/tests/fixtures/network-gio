@@ -7,6 +7,11 @@ case "$5" in
   network:///)
     printf 'network:///nas\t0\t(shortcut)\tstandard::target-uri=smb://nas.local/\n'
     ;;
+  wsdd:///)
+    printf 'wsdd:///own\t0\t(shortcut)\tstandard::target-uri=smb://127.0.0.1/\n'
+    printf 'wsdd:///peer\t0\t(shortcut)\tstandard::target-uri=smb://192.0.2.45/\n'
+    printf 'wsdd:///nas\t0\t(shortcut)\tstandard::target-uri=smb://NAS.local:445/\n'
+    ;;
   smb://failed/)
     printf 'Untrusted server diagnostic with user:secret@server\n' >&2
     exit 1

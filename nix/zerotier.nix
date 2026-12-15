@@ -11,8 +11,9 @@ in {
     description = "Group allowed to read ZeroTier panel status. Set to null to disable the status socket.";
   };
 
-  config = lib.mkIf (cfg.enable && cfg.components.panel && zt.enable && cfg.zerotierStatusGroup != null) {
-    systemd.sockets.stilra-zerotier = {
+  config = lib.mkIf (cfg.enable && cfg.components.panel && zt.enable) {
+    environment.systemPackages = [ pkgs.iproute2 ];
+    systemd.sockets.stilra-zerotier = lib.mkIf (cfg.zerotierStatusGroup != null) {
       wantedBy = [ "sockets.target" ];
       socketConfig = {
         ListenStream = "/run/stilra-zerotier.sock";
@@ -25,7 +26,7 @@ in {
     };
 
     # Never read from the client. Only the distribution CLI accesses service credentials.
-    systemd.services."stilra-zerotier@" = {
+    systemd.services."stilra-zerotier@" = lib.mkIf (cfg.zerotierStatusGroup != null) {
       serviceConfig = {
         StandardInput = "null";
         StandardOutput = "socket";
@@ -50,7 +51,7 @@ in {
         } | ${pkgs.jq}/bin/jq -ces '
           select(length == 2 and (.[1] | type == "array")) |
           {info: (.[0] | {address, online}),
-           networks: (.[1] | map({nwid: (.nwid // .id), name, status, assignedAddresses}))}
+           networks: (.[1] | map({nwid: (.nwid // .id), name, status, assignedAddresses, portDeviceName}))}
         '
       '';
     };

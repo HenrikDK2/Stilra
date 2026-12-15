@@ -22,16 +22,19 @@ A newer indicator keeps priority over an older deferred audio result.
 
 ## Image Viewer
 
-Open supported images in Files' viewer or the standalone viewer and move between
-neighboring images. PNG, JPEG and WebP are supported; `image-viewer` settings
-control transitions. See [Files](files.md#opening-files) for app associations.
-Choosing another image or cancelling the picker resumes an idle viewer.
+Browse PNG, JPEG and WebP images with arrow keys.
+[Files](files.md#opening-files) fits images without enlarging them. It keeps
+the image and filename visible until the next image loads, then switches
+instantly. Press **Esc** or click outside the preview to close.
+
+`image-viewer` settings control standalone transitions. Selecting an image or
+cancelling the picker resumes an idle viewer.
 
 ## Task Manager
 
-Open Task Manager with **Ctrl+Alt+Delete**, Seek or `stilra-task-manager`. Browse
+Open with **Ctrl+Alt+Delete**, Seek or `stilra-task-manager`. Browse
 app groups or all processes, search with **Ctrl+F**, and select a resource card
-for performance graphs. You can select partially visible rows while scrolling.
+for performance graphs. [Wallpaper tint](display.md#appearance) defaults on. Partially visible rows remain selectable.
 As graphs move under the pointer, the reading follows the graph beneath it.
 Scrolling preserves the sample you selected with the keyboard.
 

@@ -1,0 +1,222 @@
+use super::{Backdrops, Rect, Visible, Visual, cover, scene};
+use crate::{scale::Scale, state::State, testing::pass::subsurface::pair};
+
+const DAMAGE: Rect = Rect {
+    x: 0,
+    y: 0,
+    w: 95,
+    h: 48,
+};
+
+fn setup(state: &mut State) {
+    for s in &mut state.surfaces {
+        s.mapped = true;
+        s.rect = Some(DAMAGE);
+        s.image_w = DAMAGE.w;
+        s.image_h = DAMAGE.h;
+    }
+    let top = &mut state.surfaces[1];
+    top.alpha = true;
+    top.scaling.current.destination = Some((DAMAGE.w, DAMAGE.h));
+    top.opaque.add(DAMAGE);
+}
+
+fn covered(state: &State) -> Option<Rect> {
+    cover(state, &state.surfaces[1], DAMAGE, &Backdrops::new())
+}
+
+#[test]
+fn only_static_identity_children_at_full_opacity_cover() {
+    let (_display, mut state, _connection) = pair();
+    setup(&mut state);
+    state.render.effects_enabled = true;
+    assert_eq!(covered(&state), Some(DAMAGE));
+    state.surfaces[1].rect = Some(Rect::new(-8, 4, DAMAGE.w, DAMAGE.h));
+    assert_eq!(covered(&state), Some(Rect::new(0, 4, 87, 44)));
+    state.surfaces[1].rect = Some(DAMAGE);
+    state.surfaces[1].visual = Some(Visual {
+        base: DAMAGE,
+        tile: DAMAGE,
+        opacity: 100,
+        clip: None,
+        stretch: false,
+    });
+    assert_eq!(covered(&state), None);
+    state.surfaces[1].visual = None;
+    state.surfaces[1].scale = Scale::from_120(138);
+    assert_eq!(covered(&state), None);
+    state.surfaces[1].scale = Scale::ONE;
+    state.surfaces[1].scaling.current.destination = Some((DAMAGE.w * 2, DAMAGE.h));
+    assert_eq!(covered(&state), None);
+    state.surfaces[1].scaling.current = Default::default();
+    state.surfaces[1].scaling.current.source = Some([4., 1., 40., 20.]);
+    assert_eq!(covered(&state), None);
+    state.surfaces[1].scaling.current = Default::default();
+    state.surfaces[1].scaling.current.transform.0 = 2;
+    assert_eq!(covered(&state), None);
+    state.surfaces[1].scaling.current = Default::default();
+    state.surfaces[1].effects.blur = 9;
+    assert_eq!(covered(&state), None);
+    state.surfaces[1].effects.blur = 0;
+    state.surfaces[1].effects.opacity = 85;
+    assert_eq!(covered(&state), None);
+    state.surfaces[1].effects.opacity = 100;
+    assert_eq!(covered(&state), Some(DAMAGE));
+    state.surfaces[1].opaque.subtract(Rect::new(0, 0, 1, 1));
+    assert_eq!(covered(&state), None);
+    state.surfaces[1].opaque.add(DAMAGE);
+    state.surfaces[1].alpha_modifier.apply(u32::MAX - 1);
+    assert_eq!(covered(&state), None);
+}
+
+#[test]
+fn fractional_coverage_requires_the_entire_logical_viewport() {
+    let (_display, mut state, _connection) = pair();
+    setup(&mut state);
+    let tile = Rect::new(1342, 0, 2518, 1440);
+    let scale = Scale::from_120(138);
+    let logical = Rect::new(0, 0, 2190, 1252);
+    let parent = &mut state.surfaces[0];
+    parent.scale = scale;
+    parent.rect = Some(tile);
+    (parent.image_w, parent.image_h) = (2519, 1440);
+    let child = &mut state.surfaces[1];
+    child.scale = scale;
+    child.scaling.current.destination = Some((logical.w, logical.h));
+    (child.image_w, child.image_h) = (2519, 1440);
+    child.opaque.add(logical);
+    state.position_children();
+
+    // The logical viewport rounds one pixel wider than the parent's tile.
+    let edge = Rect::new(3859, 0, 3, 1440);
+    let visible =
+        |state: &State, damage| cover(state, &state.surfaces[1], damage, &Backdrops::new());
+    assert_eq!(visible(&state, tile), Some(tile));
+    assert_eq!(visible(&state, edge), Some(Rect::new(3859, 0, 2, 1440)));
+    let mut visibility = Visible::default();
+    let stack = [(0, &state.surfaces[0]), (0, &state.surfaces[1])];
+    visibility.compute(&state, &stack, edge, &Backdrops::new());
+    assert_eq!(visibility.open, [Rect::new(3861, 0, 1, 1440)]);
+    assert!(visibility.of(0).is_empty());
+    assert_eq!(visibility.of(1), [Rect::new(3859, 0, 2, 1440)]);
+
+    state.surfaces[1]
+        .opaque
+        .subtract(Rect::new(2189, 1251, 1, 1));
+    assert_eq!(visible(&state, tile), None);
+    assert_eq!(visible(&state, edge), None);
+}
+
+#[test]
+fn opaque_child_follows_parent_commit() {
+    let (_display, mut state, _connection) = pair();
+    setup(&mut state);
+    let child = state.surfaces[1].obj.clone();
+    let parent = state.surfaces[0].obj.clone();
+    state.surfaces[1].pending_opaque = Some(Default::default());
+    state.surfaces[1].pending_dirty = true;
+    state.commit(&child);
+    assert_eq!(covered(&state), Some(DAMAGE));
+    state.commit(&parent);
+    state.schedule_commits().unwrap();
+    assert!(!state.surfaces[1].opaque.covers(DAMAGE));
+    assert_eq!(covered(&state), None);
+}
+
+#[test]
+fn detaching_a_child_reveals_its_parent_across_both_damage_clips() {
+    let (_display, mut state, _connection) = pair();
+    setup(&mut state);
+    let clips = [Rect::new(0, 0, 40, 48), Rect::new(40, 0, 55, 48)];
+    let mut visibility = Visible::default();
+    let mut parent_visible = |state: &State, shown: bool| {
+        let stack = [(0, &state.surfaces[0]), (0, &state.surfaces[1])];
+        for clip in clips {
+            visibility.compute(state, &stack, clip, &Backdrops::new());
+            if shown {
+                assert_eq!(visibility.of(0), [clip]);
+            } else {
+                assert!(visibility.of(0).is_empty());
+                assert_eq!(visibility.of(1), [clip]);
+            }
+        }
+    };
+    parent_visible(&state, false);
+    state.dirty.clear();
+    state.surfaces[1].pending = crate::handlers::staged::Update::Clear;
+    state.surfaces[1].pending_dirty = true;
+    let child = state.surfaces[1].obj.clone();
+    let parent = state.surfaces[0].obj.clone();
+    state.commit(&child);
+    parent_visible(&state, false);
+    state.commit(&parent);
+    state.schedule_commits().unwrap();
+    assert!(!state.surfaces[1].mapped);
+    assert!(state.dirty.iter().any(|rect| rect.clip(DAMAGE) == DAMAGE));
+    // The test parent has no shell role to assign a tile on rearrange.
+    state.surfaces[0].rect = Some(DAMAGE);
+    parent_visible(&state, true);
+}
+
+#[test]
+fn clipping_the_parent_preserves_vulkan_pixels() {
+    use std::rc::Rc;
+    use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
+
+    let Ok(device) = Device::open(0) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let (_display, mut state, _connection) = pair();
+    setup(&mut state);
+    let logical = Rect::new(0, 0, 83, 42);
+    state.surfaces[1].scale = Scale::from_120(138);
+    state.surfaces[1].scaling.current.destination = Some((logical.w, logical.h));
+    state.surfaces[1].opaque = Default::default();
+    let render = |state: &State| {
+        let mut canvas = Canvas::new(graphics.clone(), DAMAGE.w as u32, DAMAGE.h as u32).unwrap();
+        let mut uploads = canvas.uploads().unwrap();
+        for (index, surface) in state.surfaces.iter().enumerate() {
+            uploads
+                .linear_texture(surface.id, DAMAGE.w as u32, DAMAGE.h as u32, surface.alpha)
+                .unwrap();
+            let pixels = (0..DAMAGE.w * DAMAGE.h)
+                .flat_map(|i| {
+                    [
+                        (i % 165) as u8,
+                        (i / 9 % 165) as u8,
+                        (index * 153) as u8,
+                        255,
+                    ]
+                })
+                .collect::<Vec<_>>();
+            uploads
+                .write(surface.id, scene::area(DAMAGE), &pixels, &[])
+                .unwrap();
+        }
+        let mut frame = uploads.paint();
+        scene::paint_whole(state, &mut frame, &Backdrops::new(), DAMAGE).unwrap();
+        drop(frame.submit().unwrap());
+        canvas.completed().unwrap();
+        canvas.dump().unwrap()
+    };
+    for tile in [DAMAGE, Rect::new(-8, 4, DAMAGE.w, DAMAGE.h)] {
+        state.surfaces[1].opaque.add(logical);
+        state.surfaces[1].rect = Some(tile);
+        let mut visibility = Visible::default();
+        let stack = [(0, &state.surfaces[0]), (0, &state.surfaces[1])];
+        visibility.compute(&state, &stack, DAMAGE, &Backdrops::new());
+        assert_eq!(visibility.of(1), [tile.clip(DAMAGE)]);
+        assert!(
+            visibility
+                .of(0)
+                .iter()
+                .all(|rect| rect.clip(tile).is_empty())
+        );
+        let pixels = render(&state);
+        state.surfaces[1].opaque = Default::default();
+        assert_eq!(covered(&state), None);
+        assert_eq!(pixels, render(&state));
+    }
+}

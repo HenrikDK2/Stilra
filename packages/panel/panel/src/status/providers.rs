@@ -40,7 +40,6 @@ pub trait Status {
 }
 
 #[cfg(test)]
-#[expect(dead_code, reason = "optional demo fixture for rail tests")]
 pub struct Demo;
 
 #[cfg(test)]

@@ -156,6 +156,13 @@ impl App {
         for (name, data) in rows {
             let id = entries.find(&name);
 
+            if change
+                && let Some(program) = crate::app::grid::companion_program(&name)
+                && let Some(program) = entries.find(program)
+            {
+                self.thumbnails.invalidate(program);
+            }
+
             if change && let Some(id) = id {
                 self.thumbnails.invalidate(id);
 

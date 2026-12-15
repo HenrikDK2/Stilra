@@ -25,6 +25,9 @@ fn row_speed() {
         (1024, 64, 0),
         (17520, 1, 0),
         (17520, 3, 0),
+        (1024, 16384, 0),
+        (4096, 4096, 0),
+        (8192, 2048, 0),
         (17520, 2504, 0),
         (17936, 2608, 0),
         (9176, 938, 0),
@@ -100,6 +103,6 @@ fn previous(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) {
                 second = _mm256_aesenc_epi128(second, _mm256_loadu_si256(right.as_ptr().cast()));
             }
         }
-        hashes.push(finish(width, split_wide(first, second), tail));
+        hashes.push(finish_wide(width, first, second, tail));
     }
 }

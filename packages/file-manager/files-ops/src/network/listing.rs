@@ -5,8 +5,8 @@ use stilra_sys::time::monotonic_ns;
 use super::{Entry, Location, Request};
 
 const MAX_OUTPUT: usize = 1024 * 1024;
-const MAX_ENTRIES: usize = 4096;
-const TIMEOUT: Duration = Duration::from_secs(15);
+pub(super) const MAX_ENTRIES: usize = 4096;
+pub(super) const TIMEOUT: Duration = Duration::from_secs(15);
 
 pub fn list(request: &Request) -> io::Result<Vec<Entry>> {
     list_with(Path::new("gio"), request)
@@ -22,7 +22,11 @@ pub(super) fn list_with(gio: &Path, request: &Request) -> io::Result<Vec<Entry>>
         status = "started",
         "Network listing started"
     );
-    let result = run(gio, request);
+    let result = if request.location.lists_servers() {
+        super::discovery::list(gio, request)
+    } else {
+        run(gio, request, &request.location, TIMEOUT)
+    };
     let elapsed_ms = monotonic_ns().saturating_sub(started) / 1_000_000;
     match &result {
         Ok(entries) => stilra_log::info!(
@@ -56,7 +60,12 @@ pub(super) fn list_with(gio: &Path, request: &Request) -> io::Result<Vec<Entry>>
     result
 }
 
-fn run(gio: &Path, request: &Request) -> io::Result<Vec<Entry>> {
+pub(super) fn run(
+    gio: &Path,
+    request: &Request,
+    location: &Location,
+    timeout: Duration,
+) -> io::Result<Vec<Entry>> {
     let mut command = Command::new(gio);
     command
         .args([
@@ -65,11 +74,11 @@ fn run(gio: &Path, request: &Request) -> io::Result<Vec<Entry>> {
             "--attributes=standard::target-uri",
             "--",
         ])
-        .arg(request.location.uri())
+        .arg(location.uri())
         .env("LC_ALL", "C");
     let (status, bytes) = stilra_sys::process_output::run_timeout(
         command,
-        TIMEOUT,
+        timeout,
         || request.stop.load(Ordering::Relaxed),
         MAX_OUTPUT + 1,
     )
@@ -80,7 +89,7 @@ fn run(gio: &Path, request: &Request) -> io::Result<Vec<Entry>> {
     if bytes.len() > MAX_OUTPUT {
         return Err(io::Error::other("The network returned too many entries"));
     }
-    parse(&request.location, &bytes)
+    parse(location, &bytes)
 }
 
 fn safe_error(error: io::Error) -> io::Error {

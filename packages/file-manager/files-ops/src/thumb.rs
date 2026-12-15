@@ -18,6 +18,9 @@ pub use stilra_image::thumbnail::{Tile, TileCache};
 
 mod decoder;
 mod md5;
+mod native;
+pub(crate) use native::Artwork as NativeArtwork;
+pub use native::native_candidate;
 mod pe_icon;
 mod shared;
 mod video;
@@ -73,6 +76,8 @@ impl Request {
 pub enum Result {
     Cancelled,
     Excluded,
+    /// Recognized executable without usable application artwork.
+    Program,
     Finished(Option<Ready>),
 }
 
@@ -94,6 +99,7 @@ struct Policy {
 pub(crate) struct Loader {
     policy: Option<Policy>,
     icons: Option<stilra_icons::IconLookup>,
+    native: NativeArtwork,
     disk: Option<Option<DiskCache>>,
 }
 
@@ -111,9 +117,19 @@ impl Loader {
 
         // A theme or icon can change independently of its launcher. Cache
         // only in the listing, never under the desktop file's disk key.
+        let mut program = false;
         let tile = if crate::launcher::is_launcher(&request.path) {
             crate::launcher::icon(&mut self.icons, &request.path, request.size, request.limits)
                 .map(|tile| (tile, false))
+        } else if native_candidate(&request.path) {
+            self.native
+                .program(&request.path, request.size, request.limits, false, || {
+                    request.cancelled()
+                })
+                .and_then(|found| {
+                    program = true;
+                    found.tile.map(|tile| (tile, false))
+                })
         } else {
             read(
                 &request.path,
@@ -131,6 +147,8 @@ impl Loader {
 
         if request.cancelled() {
             Result::Cancelled
+        } else if program && tile.is_none() {
+            Result::Program
         } else {
             Result::Finished(tile)
         }
@@ -200,7 +218,11 @@ impl Loader {
 
 /// Explicit item previews share the grid decoder and limits. They do not populate
 /// the listing cache or apply its automatic prefetch scope.
-pub(crate) fn app_image(path: &Path, limits: Limits, cancelled: impl Fn() -> bool) -> Option<Tile> {
+pub(crate) fn program_icon(
+    path: &Path,
+    limits: Limits,
+    cancelled: impl Fn() -> bool,
+) -> Option<Tile> {
     read(path, (144, 144), limits, None, cancelled).map(|(tile, _)| tile)
 }
 
@@ -229,7 +251,10 @@ fn read(
     let key = if app_image {
         source_key.with_variant(limits.bytes)
     } else if pe {
-        source_key.with_variant(PE_VARIANT)
+        source_key
+            .with_variant(PE_VARIANT)
+            .with_variant(limits.bytes)
+            .with_variant(limits.pixels as u64)
     } else {
         source_key
     };
@@ -245,24 +270,24 @@ fn read(
         }
     }
 
-    let bytes = if app_image {
-        read_app_image_icon(&file, limits.bytes)?
-    } else if pe {
-        pe_icon::read_icon(&file, size.0.max(size.1))?
+    let tile = if pe {
+        pe_icon::read_icon(&file, metadata.len(), size, limits, &cancelled)?
     } else {
-        let mut bytes = Vec::new();
-        (&file)
-            .take(limits.bytes.saturating_add(1))
-            .read_to_end(&mut bytes)
-            .ok()?;
-        bytes
+        let bytes = if app_image {
+            read_app_image_icon(&file, limits.bytes)?
+        } else {
+            let mut bytes = Vec::new();
+            (&file)
+                .take(limits.bytes.saturating_add(1))
+                .read_to_end(&mut bytes)
+                .ok()?;
+            bytes
+        };
+        if bytes.len() as u64 > limits.bytes || cancelled() {
+            return None;
+        }
+        Tile::decode(&bytes, size, limits.pixels).ok()?
     };
-
-    if bytes.len() as u64 > limits.bytes || cancelled() {
-        return None;
-    }
-
-    let tile = Tile::decode(&bytes, size, limits.pixels).ok()?;
 
     if !cancelled() && Key::new(&file.metadata().ok()?, size) == source_key {
         if let Some(cache) = disk {

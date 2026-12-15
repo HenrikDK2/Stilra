@@ -89,6 +89,9 @@ impl App {
         self.wayland_clipboard = Some(clipboard);
 
         if changed {
+            if let Some(edit) = &mut self.ops.compress {
+                edit.refresh();
+            }
             self.text_edit_changed(target);
         }
 
@@ -105,6 +108,9 @@ impl App {
             && let Some((target, edit)) = self.focused_text_edit()
             && Paste::new(token, bytes).apply(edit)
         {
+            if let Some(edit) = &mut self.ops.compress {
+                edit.refresh();
+            }
             self.text_edit_changed(target);
         }
     }

@@ -1,5 +1,8 @@
+mod geometry;
 mod input;
 mod paint;
+#[cfg(test)]
+mod tests;
 
 use std::{ffi::OsStr, fs, path::PathBuf, sync::atomic::Ordering};
 
@@ -13,7 +16,7 @@ use stilra_app::{
     ui::{TextEdit, interact::Ease},
 };
 
-use stilra_sys::{secret::SecretInput, time::monotonic_ns};
+use stilra_sys::secret::SecretInput;
 
 use super::{super::list::bytes, Active, App, Operations};
 
@@ -88,12 +91,12 @@ pub(super) struct CompressEdit {
     passwords: Option<Box<Passwords>>,
     checked: Ease,
     focus: Focus,
-    /// The format list under the name suffix is open.
+    /// The format list above the name suffix is open.
     menu: bool,
     /// Focus marks show only after a key press, never after pointer input.
     keyboard: bool,
     /// What is being compressed, for the header.
-    summary: String,
+    summary: (String, Option<String>),
     /// The free name when the wanted one is taken.
     renamed: Option<String>,
     /// Eased focus ring per stop, in tab order.
@@ -103,17 +106,6 @@ pub(super) struct CompressEdit {
 }
 
 impl CompressEdit {
-    /// Retarget the focus rings and the trigger fill after focus, input mode or list changed.
-    fn sync_rings(&mut self) {
-        let now = monotonic_ns();
-        self.open.set(self.menu, now);
-        self.checked.set(self.passwords.is_some(), now);
-
-        for (index, ease) in self.ring.iter_mut().enumerate() {
-            ease.set(self.keyboard && self.focus as usize == index, now);
-        }
-    }
-
     pub(super) fn easing(&self, now: u64) -> bool {
         self.checked.moving(now)
             || self.open.moving(now)
@@ -156,7 +148,7 @@ impl CompressEdit {
     }
 
     /// Re-check the destination for a name clash after the name, format or folder changed.
-    fn refresh(&mut self) {
+    pub(super) fn refresh(&mut self) {
         let name = self.name.value();
         let wanted = format!("{name}.{}", self.format.suffix());
         let free = free_name(&self.parent, name, self.format);
@@ -234,7 +226,7 @@ fn measure(sources: &[PathBuf]) -> Option<u64> {
 }
 
 /// "name · 6 B" for one item, "3 items · 12 KB" for a selection.
-fn summary(sources: &[PathBuf]) -> String {
+fn summary(sources: &[PathBuf]) -> (String, Option<String>) {
     let what = match sources {
         [only] => only
             .file_name()
@@ -244,10 +236,10 @@ fn summary(sources: &[PathBuf]) -> String {
         _ => format!("{} items", sources.len()),
     };
 
-    match measure(sources) {
-        Some(size) => format!("{what} · {}", bytes(size)),
-        None => what,
-    }
+    (
+        what,
+        measure(sources).map(|size| format!(" · {}", bytes(size))),
+    )
 }
 
 impl Operations {
@@ -266,7 +258,7 @@ impl Operations {
             })
     }
 
-    pub(super) fn compress_overlay(&self) -> bool {
+    pub(in crate::app) fn compress_overlay(&self) -> bool {
         self.compress.as_ref().is_some()
     }
 
@@ -327,7 +319,7 @@ impl App {
         edit.refresh();
         self.ops.compress = Some(edit);
         self.trace.emit(format_args!("files-compress-dialog"));
-        self.operation_damage();
+        self.damage.add(self.layout.compress_area());
     }
 
     fn create_archive(&mut self) {

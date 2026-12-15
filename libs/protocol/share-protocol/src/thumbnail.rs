@@ -102,11 +102,7 @@ impl Thumbnail {
                     && (1..=MAX_WIDTH).contains(&self.maximum.0)
                     && (1..=MAX_HEIGHT).contains(&self.maximum.1) =>
             {
-                if let Some(pool) = self.pool.take() {
-                    pool.destroy();
-                }
-
-                self.slots = [None, None];
+                self.release_pool();
                 self.pool = Some(object.buffer_pool(
                     serial,
                     2,
@@ -128,14 +124,26 @@ impl Thumbnail {
                     return std::mem::replace(&mut self.visible, false);
                 }
             }
-            session::Event::Stopped { .. } => {
-                self.image.width = 0;
-                return std::mem::replace(&mut self.visible, false);
-            }
+            session::Event::Stopped { .. } => return self.stopped(),
             _ => {}
         }
 
         false
+    }
+
+    fn release_pool(&mut self) {
+        if let Some(pool) = self.pool.take() {
+            pool.destroy();
+        }
+
+        self.slots = [None, None];
+    }
+
+    fn stopped(&mut self) -> bool {
+        // The panel may keep the card open after the session becomes inert.
+        self.release_pool();
+        self.image = Pixels::default();
+        std::mem::replace(&mut self.visible, false)
     }
 
     /// Handle events on the pool; returns whether a new image can be painted.
@@ -195,6 +203,25 @@ impl Thumbnail {
         let row = &mut row[..width as usize * 4];
         self.image.pixels.clear();
 
+        // Reserve once for the frame. Preserve the growth thresholds of
+        // appending rows, capped at the negotiated pool dimensions.
+        let needed = (width * height) as usize;
+        let capacity = self.image.pixels.capacity();
+
+        if capacity < needed {
+            let limit = self.maximum.0.min(MAX_WIDTH) * self.maximum.1.min(MAX_HEIGHT);
+            let mut next = if capacity == 0 {
+                width as usize
+            } else {
+                capacity
+            };
+            while next < needed {
+                next = (next * 2).max(width as usize);
+            }
+
+            self.image.pixels.reserve_exact(next.min(limit as usize));
+        }
+
         for line in y..y + height {
             let Some(offset) = (line as usize)
                 .checked_mul(slot.stride)
@@ -232,10 +259,7 @@ impl Thumbnail {
 
 impl Drop for Thumbnail {
     fn drop(&mut self) {
-        if let Some(pool) = self.pool.take() {
-            pool.destroy();
-        }
-
+        self.release_pool();
         self.session.stop(Reason::Client);
     }
 }
@@ -253,17 +277,4 @@ fn crop_fits(maximum: (u32, u32), (x, y): (u32, u32), (width, height): (u32, u32
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crop_wider_than_row_buffer_is_rejected_even_inside_a_large_maximum() {
-        assert!(!crop_fits((4096, 4096), (0, 0), (MAX_WIDTH + 1, 1)));
-        assert!(!crop_fits((4096, 4096), (0, 0), (1, MAX_HEIGHT + 1)));
-        assert!(!crop_fits((u32::MAX, u32::MAX), (0, u32::MAX), (1, 1)));
-        assert!(!crop_fits((u32::MAX, u32::MAX), (u32::MAX, 0), (1, 1)));
-        assert!(crop_fits((4096, 4096), (0, 0), (MAX_WIDTH, MAX_HEIGHT)));
-        assert!(!crop_fits((320, 200), (1, 0), (320, 1)));
-        assert!(!crop_fits((320, 200), (0, 0), (0, 1)));
-    }
-}
+mod tests;

@@ -14,6 +14,11 @@ impl App {
             return true;
         }
 
+        if self.network.sharing.is_some() {
+            self.sharing_key(event);
+            return true;
+        }
+
         let dialog = self.network.dialog.as_mut().expect("network dialog");
         let now = monotonic_ns();
         dialog.focus.key(now);
@@ -74,7 +79,7 @@ impl App {
                     bindings::PAGE_DOWN => page,
                     bindings::HOME => isize::MIN,
                     bindings::END => isize::MAX,
-                    _ => 0,
+                    _ => return true,
                 };
                 dialog.step(delta, now);
             }
@@ -116,6 +121,7 @@ impl App {
                     self.cancel_network_request();
                 }
             }
+            Target::Parent if dialog.phase == super::Phase::Direct => {}
             Target::Parent if dialog.manual => {
                 dialog.leave_manual(monotonic_ns());
                 if dialog.phase == super::Phase::Connecting {
@@ -183,11 +189,12 @@ impl Dialog {
 
     pub(super) fn step(&mut self, delta: isize, now: u64) {
         if self.enabled(Focus::Entries) {
-            let index = self
-                .selected
-                .unwrap_or(0)
-                .saturating_add_signed(delta)
-                .min(self.entries.len().saturating_sub(1));
+            let last = self.entries.len() - 1;
+            let index = match self.selected {
+                Some(index) => index.saturating_add_signed(delta).min(last),
+                None if delta == isize::MAX => last,
+                None => 0,
+            };
             self.selected = Some(index);
             self.scroll.reveal(index, now);
         }

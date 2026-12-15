@@ -20,6 +20,7 @@ pub(super) enum OutputPipeline {
     IccSdr,
     IccPq,
     Display,
+    Frosted,
 }
 
 #[derive(Default)]
@@ -28,7 +29,7 @@ pub(super) struct HdrPipelines {
     pub(super) pass: Handle,
     pub(super) sdr_layout: Handle,
     pub(super) display_layout: Handle,
-    pipelines: [Cell<Handle>; 6],
+    pipelines: [Cell<Handle>; 7],
 }
 
 impl HdrPipelines {
@@ -68,10 +69,10 @@ impl QuadPipelines {
         Ok((self.output_pipeline(kind)?, layout))
     }
 
-    /// The uncorrected SDR path needs none of these. Keep each successful build
+    /// Build only the requested effect or correction. Keep each successful build
     /// on the shared device across canvas resizes, target swaps and mode changes.
     pub(super) fn output_pipeline(&self, kind: OutputPipeline) -> Result<Handle> {
-        use OutputPipeline::{Color, Display, Encode, IccPq, IccSdr, Sdr};
+        use OutputPipeline::{Color, Display, Encode, Frosted, IccPq, IccSdr, Sdr};
 
         let slot = &self.hdr.pipelines[kind as usize];
         if !slot.get().is_null() {
@@ -80,6 +81,7 @@ impl QuadPipelines {
 
         let hdr = &self.hdr;
         let (code, pass, layout, blend) = match kind {
+            Frosted => (shaders::FROSTED, self.pass, hdr.sdr_layout, false),
             Color => (shaders::COLOR, self.float_pass, self.layout, true),
             Encode => (shaders::ENCODE, hdr.pass, self.layout, false),
             Sdr => (shaders::SDR, self.pass, hdr.sdr_layout, true),

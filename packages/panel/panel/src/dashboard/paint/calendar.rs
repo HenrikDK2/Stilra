@@ -34,7 +34,7 @@ pub fn calendar_popup(
             glass,
             crate::drawer::POPOVER_RADIUS,
             crate::drawer::POPOVER_SHADOW,
-            theme.glass,
+            theme.panel_popover(),
         );
     // A 4 px inset fits inside the 12 px arcs, even as the reveal shrinks.
     painter.set_clip(

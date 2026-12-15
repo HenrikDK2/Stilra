@@ -97,6 +97,19 @@ fn copy_inline_damage<'a>(
     true
 }
 
+impl Surface {
+    /// Texture-only commits never produce row overrides. Retain the sized
+    /// table for CPU fallback, but invalidate it only on transition.
+    pub(super) fn enter_lazy(&mut self) {
+        if !self.lazy {
+            self.pixels = PixelStorage::default();
+            self.solid_rows.fill(None);
+            self.lazy = true;
+            self.forget_row_hashes();
+        }
+    }
+}
+
 impl State {
     /// Whether this commit of `buffer` can bypass `Surface::pixels`.
     pub(super) fn lazy_commit_ok(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
@@ -205,11 +218,8 @@ impl State {
 
             if !surface.lazy && held && self.texture_only_ok(surface, gpu) {
                 let surface = &mut self.surfaces[index];
-                surface.pixels = PixelStorage::default();
-                surface.solid_rows.iter_mut().for_each(|row| *row = None);
+                surface.enter_lazy();
                 surface.drop_native_pixels();
-                surface.lazy = true;
-                surface.forget_row_hashes();
             }
         }
     }
@@ -223,19 +233,12 @@ impl State {
 
         let surface = &mut self.surfaces[index];
 
-        if !surface.lazy {
-            surface.pixels = PixelStorage::default();
-            surface.lazy = true;
-            surface.forget_row_hashes();
-        }
+        surface.enter_lazy();
 
         // A surface whose diff failed tries again later: its content can change character.
         if surface.diff_score <= DIFF_OFF {
             surface.diff_score += 1;
         }
-
-        // Rows go to the texture as copied; no row is known solid.
-        surface.solid_rows.iter_mut().for_each(|row| *row = None);
 
         // A deferred commit may bring its rows, copied off the event loop.
         let prepared = self.applying_copy.take_if(|(id, _)| *id == surface.id);

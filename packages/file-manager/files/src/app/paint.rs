@@ -123,7 +123,7 @@ impl App {
                     brush,
                     layout.sidebar,
                     current,
-                    (&self.input, network.open()),
+                    (&self.input, network),
                     &sidebar_tint,
                 );
 
@@ -263,9 +263,15 @@ impl App {
     }
 
     fn retained_rows_available(&self) -> bool {
+        let theme = &self.settings.look.theme;
+        let glass = self.settings.translucent
+            && theme.frost
+            && theme.window_glass().alpha < 255
+            && self.window.frost.supported();
+
         !self.settings.grid.active
-            && !(self.settings.translucent && self.settings.look.theme.frost)
-            && !self.thumbnails.tiles.has_tiles()
+            && !glass
+            && !self.thumbnails.has_previews()
             && self.navigation.metadata.is_none()
             && !self.navigation.inflight_metadata
             && self.list.size_fades.is_empty()
