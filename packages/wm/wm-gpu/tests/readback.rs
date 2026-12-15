@@ -16,7 +16,9 @@ fn distant_damage_reads_only_changed_pixels_and_preserves_every_gap() {
     let mut hdr_bytes = Vec::new();
     let sparse = [Rect::new(0, 1, 3, 5), Rect::new(119, 89, 9, 7)];
     let overlap = [Rect::new(1, 2, 10, 4), Rect::new(4, 1, 8, 8)];
-    for (index, rects) in [[bounds].as_slice(), &sparse, &overlap]
+    let bands: [Rect; 64] =
+        std::array::from_fn(|i| Rect::new((i % 2) as i32 * 96, (i / 2) as i32, 8, 1));
+    for (index, rects) in [[bounds].as_slice(), &sparse, &overlap, &bands]
         .into_iter()
         .enumerate()
     {
@@ -31,7 +33,7 @@ fn distant_damage_reads_only_changed_pixels_and_preserves_every_gap() {
         let mut paint = uploads.paint();
         for (i, &rect) in rects.iter().enumerate() {
             paint
-                .overwrite(area(rect), [i as f32, index as f32 / 2., 0.25, 1.])
+                .overwrite(area(rect), [(i % 2) as f32, index as f32 / 3., 0.25, 1.])
                 .unwrap();
         }
         let fence = paint.submit().unwrap();
@@ -47,6 +49,11 @@ fn distant_damage_reads_only_changed_pixels_and_preserves_every_gap() {
             })
             .unwrap();
         assert_eq!(&*frame, renderer.canvas.dump().unwrap());
+        if index == 3 {
+            let regions: Vec<_> = renderer.canvas.captured_output().unwrap().collect();
+            assert_eq!(regions.len(), 2);
+            assert!(regions.iter().all(|(_, bytes)| bytes.len() == 4 * 8 * 32));
+        }
         if index == 1 {
             let mut copied = 0;
             for (_, bytes) in renderer.canvas.captured_output().unwrap() {
