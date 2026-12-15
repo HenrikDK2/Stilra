@@ -9,6 +9,9 @@ use super::network::{format_mac, parse_mac};
 
 /// In its own directory: the only state Samba's connection check writes.
 pub const PINS: &str = "/var/lib/stilra-samba/pins/pins.json";
+/// Refused new devices per person, waiting for Allow or Block. Same format
+/// as [`PINS`]; written by the connection check under the pin lock.
+pub const WAITING: &str = "/var/lib/stilra-samba/pins/waiting.json";
 pub const BANS: &str = "/var/lib/stilra-samba/bans.json";
 pub const MAX_DEVICES: usize = 4096;
 

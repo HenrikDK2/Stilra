@@ -143,7 +143,7 @@ in {
           "${samba.package}/bin/pdbedit -P \"reset count minutes\" -C 30"
         ];
         ExecStart = "${guard}/bin/stilra-share-guard run ${backend}";
-        ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
+        ExecReload = "${pkgs.coreutils}/bin/kill -USR1 $MAINPID";
         # Whatever ended the guard, nothing stays allowed.
         ExecStopPost = "${guard}/bin/stilra-share-guard close ${backend}";
         ProtectHome = true;
@@ -152,8 +152,6 @@ in {
         RuntimeDirectoryMode = "0755";
         CapabilityBoundingSet = [ "CAP_NET_ADMIN" "CAP_CHOWN" "CAP_FOWNER" "CAP_DAC_OVERRIDE" ];
         RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" "AF_NETLINK" ];
-        IPAddressAllow = "localhost";
-        IPAddressDeny = "any";
       };
     };
 

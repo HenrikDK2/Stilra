@@ -83,7 +83,7 @@ pub fn remote(text: &str) -> Option<IpAddr> {
 }
 
 fn samba(message: &str) -> Option<Event> {
-    let record = parse(message[message.find('{')?..].as_bytes()).ok()?;
+    let record = parse(&message.as_bytes()[message.find('{')?..]).ok()?;
     if record.get("type").as_str()? != "Authentication" {
         return None;
     }

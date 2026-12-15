@@ -87,32 +87,8 @@ fn first_device_pins_and_others_are_refused_until_allowed() {
     assert_eq!(decision.kind, CheckKind::NewDevice);
 }
 
-#[test]
-fn unknown_state_wrong_network_bans_and_strangers_are_refused_without_pinning() {
-    let people = [
-        person("anna-k7f3"),
-        Person {
-            disabled: true,
-            ..person("ben-x2q9")
-        },
-    ];
-    let members = ["anna-k7f3".to_string(), "ben-x2q9".to_string()];
-    let allowed = allowed();
-    let mut bans = Bans::default();
-    bans.banned.push(Entry {
-        key: "mac:02:00:00:00:00:66".into(),
-        reason: Reason::Owner,
-        at: 0,
-    });
-    let state = State {
-        people: &people,
-        members: &members,
-        allowed: Some(&allowed),
-        bans: &bans,
-    };
-    let ip = "192.168.1.9".parse().unwrap();
-    let mut pins = Pins::new();
-    let cases = [
+fn refusals(ip: std::net::IpAddr) -> Vec<(Request<'static>, Option<Neighbour>)> {
+    vec![
         (
             Request {
                 account: "anna-k7f3",
@@ -183,7 +159,35 @@ fn unknown_state_wrong_network_bans_and_strangers_are_refused_without_pinning() 
                 mac: [6, 0, 0, 0, 0, 1],
             }),
         ),
+    ]
+}
+
+#[test]
+fn unknown_state_wrong_network_bans_and_strangers_are_refused_without_pinning() {
+    let people = [
+        person("anna-k7f3"),
+        Person {
+            disabled: true,
+            ..person("ben-x2q9")
+        },
     ];
+    let members = ["anna-k7f3".to_string(), "ben-x2q9".to_string()];
+    let allowed = allowed();
+    let mut bans = Bans::default();
+    bans.banned.push(Entry {
+        key: "mac:02:00:00:00:00:66".into(),
+        reason: Reason::Owner,
+        at: 0,
+    });
+    let state = State {
+        people: &people,
+        members: &members,
+        allowed: Some(&allowed),
+        bans: &bans,
+    };
+    let ip = "192.168.1.9".parse().unwrap();
+    let mut pins = Pins::new();
+    let cases = refusals(ip);
     for (index, (request, neighbour)) in cases.iter().enumerate() {
         let decision = decide(request, &state, neighbour.as_ref(), &mut pins);
         assert_eq!(decision.kind, CheckKind::Refused, "case {index}");

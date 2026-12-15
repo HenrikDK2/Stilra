@@ -1144,7 +1144,9 @@ dependencies = [
 name = "stilra-share-guard"
 version = "0.1.0"
 dependencies = [
+ "stilra-dbus",
  "stilra-json",
+ "stilra-network",
  "stilra-os",
  "stilra-samba-admin",
  "stilra-sys",

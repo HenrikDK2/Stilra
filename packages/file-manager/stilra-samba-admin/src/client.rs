@@ -103,6 +103,11 @@ pub fn pins() -> Result<Pins, Error> {
     devices::decode_pins(&read(Path::new(devices::PINS))?).ok_or(Error::Unavailable)
 }
 
+/// Devices refused as new, per person, until Allow or Block.
+pub fn waiting() -> Result<Pins, Error> {
+    devices::decode_pins(&read(Path::new(devices::WAITING))?).ok_or(Error::Unavailable)
+}
+
 pub fn trusted_networks(owner: u32) -> Result<Vec<Trusted>, Error> {
     Ok(trust::decode(&read(&trust::path(owner))?).unwrap_or_default())
 }

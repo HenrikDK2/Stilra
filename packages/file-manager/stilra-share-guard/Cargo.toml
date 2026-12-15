@@ -4,7 +4,9 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+stilra-dbus.workspace = true
 stilra-json.workspace = true
+stilra-network.workspace = true
 stilra-os.workspace = true
 stilra-samba-admin.workspace = true
 stilra-sys.workspace = true

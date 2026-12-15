@@ -39,6 +39,26 @@ fn with_pins<T>(change: impl FnOnce(&mut Pins) -> Result<T, Error>) -> Result<T,
     Ok(value)
 }
 
+/// Allow or Block answers a waiting device.
+fn settle(account: Option<&str>, device: Device) -> Result<(), Error> {
+    let lock = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(Path::new(devices::PINS).with_file_name("lock"))
+        .map_err(|_| Error::Unavailable)?;
+    lock.lock().map_err(|_| Error::Unavailable)?;
+    let path = Path::new(devices::WAITING);
+    let mut waiting = devices::decode_pins(&read(path)?).unwrap_or_default();
+    for (name, list) in waiting.iter_mut() {
+        if account.is_none_or(|a| a == name) {
+            list.retain(|d| *d != device);
+        }
+    }
+    waiting.retain(|_, list| !list.is_empty());
+    write(path, devices::encode_pins(&waiting))
+}
+
 fn with_bans(change: impl FnOnce(&mut Bans)) -> Result<(), Error> {
     let path = Path::new(devices::BANS);
     let mut bans = Bans::decode(&read(path)?).ok_or(Error::Unavailable)?;
@@ -93,7 +113,8 @@ pub(super) fn grant(owner: u32, operation: &str, args: &[String]) -> Result<(), 
                     list.push(found);
                 }
                 Ok(())
-            })
+            })?;
+            settle(Some(account), found)
         }
         ("unban", [text]) => {
             let key = device(text)?.to_string();
@@ -123,7 +144,11 @@ pub(super) fn restrict(owner: u32, args: &[String]) -> Result<(), Error> {
             })
         }
         [op, text] if op == "ban" => {
-            let key = device(text)?.to_string();
+            let found = device(text)?;
+            if found.pinnable() {
+                settle(None, found)?;
+            }
+            let key = found.to_string();
             with_bans(|bans| {
                 if !bans.banned.iter().any(|e| e.key == key) {
                     bans.banned.push(devices::Entry {

@@ -9,6 +9,7 @@ pub mod check;
 pub mod defense;
 pub mod firewall;
 pub mod limits;
+pub mod notice;
 pub mod pairs;
 pub mod runtime;
 pub mod zerotier;
