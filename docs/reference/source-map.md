@@ -6,7 +6,6 @@ Use `just layout WORD` for a filtered view. The command reads the first fenced b
 packages/<component>/<crate>/
   wm/                tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-capture, wm-session, wm-profile-probe, wm-input, wm-xwayland; then wm
     stilra-session.target  systemd graphical user target
-    stilra.desktop   Wayland session entry
     wm/              bins: wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
     wm-core/         config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
     wm-output/       outputs, scale/apply, surface placement/resampling
@@ -82,7 +81,7 @@ libs/
     ui/              geometry, damage, theme, paint, input, widgets/text
     color/           pure HDR/SDR models/transforms
   services/
-    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-keyfile
+    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-keyfile; data/stilra.desktop stock session entry
                      Applications (IDs/menus/MIME); MimeParents (subclasses); MimeGlobs (globs2)
                      AppGroups (bookmarks/windows/detached launches); installed wayland_sessions
                      file_picker (Files requests/results/child lifecycle); Launch/Children (clean env, setsid/activation, capture/reap)

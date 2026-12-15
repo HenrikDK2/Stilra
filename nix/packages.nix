@@ -100,10 +100,10 @@ let
     pname = "wm";
     crates = [ "wm" ];
     inputs = buildInputs;
-    resources = [ "packages/wm/stilra.desktop" "packages/wm/stilra-session.target" ];
+    resources = [ "libs/services/desktop/data/stilra.desktop" "packages/wm/stilra-session.target" ];
     passthru.providedSessions = [ "stilra" ];
     postInstall = ''
-      install -Dm644 packages/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
+      install -Dm644 libs/services/desktop/data/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
       install -Dm644 packages/wm/stilra-session.target "$out/lib/systemd/user/stilra-session.target"
       test -r ${lavapipeIcd}
       wrapProgram "$out/bin/wm" --run ${cursorEnvironment} --run ${lavapipeEnvironment} \

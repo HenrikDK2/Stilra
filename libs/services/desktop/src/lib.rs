@@ -41,7 +41,7 @@ mod mime_icon;
 mod parents;
 pub mod scope;
 mod sessions;
-pub use sessions::wayland_sessions;
+pub use sessions::{STILRA_SESSION, wayland_sessions};
 
 pub mod arithmetic;
 pub mod search;

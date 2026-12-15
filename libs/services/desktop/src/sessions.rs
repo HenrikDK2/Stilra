@@ -3,6 +3,9 @@
 use crate::{DesktopEntry, Locale};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
+/// The stock Stilra session entry the compositor package installs as `stilra.desktop`.
+pub const STILRA_SESSION: &str = include_str!("../data/stilra.desktop");
+
 /// Read visible Wayland sessions from system XDG and NixOS data directories.
 /// Earlier directories take precedence for duplicate session IDs.
 pub fn wayland_sessions() -> Vec<DesktopEntry> {

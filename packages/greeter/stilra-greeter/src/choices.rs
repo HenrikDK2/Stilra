@@ -110,12 +110,8 @@ impl super::App {
 
 #[test]
 fn only_the_stock_stilra_session_requests_handoff() {
-    let entry = DesktopEntry::parse(
-        "stilra",
-        include_str!("../../../wm/stilra.desktop"),
-        &Locale::default(),
-    )
-    .unwrap();
+    let entry =
+        DesktopEntry::parse("stilra", stilra_desktop::STILRA_SESSION, &Locale::default()).unwrap();
     let mut session = Session {
         command: entry.command(&[]).unwrap(),
         id: entry.id,
