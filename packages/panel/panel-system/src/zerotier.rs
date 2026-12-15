@@ -14,6 +14,7 @@ mod neighbors;
 mod nicknames;
 mod parse;
 mod probe;
+mod revive;
 mod rtnl;
 mod session;
 #[cfg(test)]

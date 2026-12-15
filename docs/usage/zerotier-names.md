@@ -1,6 +1,6 @@
 # ZeroTier names and live data
 
-The panel reads ZeroTier when you open it and when the service or a ZeroTier interface changes. Closed, it runs no timers, probes or helper processes. Opening a network's member list adds a 2-second refresh; leaving it stops that.
+The panel reads ZeroTier when you open it and when the service or a ZeroTier interface changes. Closed, it runs no timers, probes or helper processes unless rebuilding a lost event source. Opening a network's member list adds a 2-second refresh; leaving stops it.
 
 ## Device names
 

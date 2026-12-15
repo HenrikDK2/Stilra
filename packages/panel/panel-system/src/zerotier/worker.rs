@@ -14,12 +14,14 @@ use stilra_sys::{
     netlink::RouteMonitor,
 };
 
+use sources::{bus_ready, links_ready, sync_links};
+
 use super::{
     Command, Health, Snapshot,
     clock::Moment,
     local::{Client, Local, Monitor},
     nicknames::Nicknames,
-    rtnl,
+    revive::Revive,
     session::{Session, Step},
     units::Units,
     valid_id,
@@ -73,6 +75,17 @@ impl Drop for Handle {
 /// the popup is open) and for one timer that is armed only while the user is
 /// on a network's member list or a refresh is settling.
 pub fn watch(publish: impl FnMut(Snapshot) -> bool + Send + 'static) -> io::Result<Handle> {
+    let openers = Openers {
+        units: Box::new(|poll| Units::system(poll, BUS)),
+        links: Box::new(RouteMonitor::subscribe),
+    };
+    spawn(publish, openers)
+}
+
+fn spawn(
+    publish: impl FnMut(Snapshot) -> bool + Send + 'static,
+    openers: Openers,
+) -> io::Result<Handle> {
     let (sender, inbox) = mpsc::channel();
     let wake = Arc::new(EventFd::new(0, false)?);
     let poll = Arc::new(Poll::new()?);
@@ -85,18 +98,23 @@ pub fn watch(publish: impl FnMut(Snapshot) -> bool + Send + 'static) -> io::Resu
     thread::Builder::new()
         .name("panel-zerotier".into())
         .spawn(move || {
-            let units = Units::system(poll.clone(), BUS).ok();
-            let links = RouteMonitor::subscribe().ok();
             let sources = Sources {
                 wake,
                 poll,
                 timer,
-                units,
-                links,
+                openers,
             };
-            let _ = run(publish, inbox, sources);
+            if let Err(error) = run(publish, inbox, sources) {
+                stilra_log::warn!("zerotier", "worker stopped: {error}");
+            }
         })?;
     Ok(handle)
+}
+
+/// How the worker builds the event sources it can lose and rebuild.
+struct Openers {
+    units: Box<dyn Fn(Arc<Poll>) -> io::Result<Units> + Send>,
+    links: Box<dyn Fn() -> io::Result<RouteMonitor> + Send>,
 }
 
 /// Everything the worker sleeps on.
@@ -104,8 +122,7 @@ struct Sources {
     wake: Arc<EventFd>,
     poll: Arc<Poll>,
     timer: Timer,
-    units: Option<Units>,
-    links: Option<RouteMonitor>,
+    openers: Openers,
 }
 
 fn run(
@@ -117,9 +134,11 @@ fn run(
         wake,
         poll,
         mut timer,
-        mut units,
-        links,
+        openers,
     } = sources;
+    let open_units = || (openers.units)(poll.clone());
+    let mut units = Revive::open("system bus", Moment::now(), open_units);
+    let mut links = Revive::open("interface events", Moment::now(), &openers.links);
     let poll = &*poll;
     let mut session = Session::new(Local, Nicknames::load());
     if !publish(session.start()) {
@@ -128,14 +147,22 @@ fn run(
     let (mut watching, mut armed) = (false, None);
     let mut messages = Vec::new();
     loop {
-        sync_links(
-            poll,
-            links.as_ref(),
-            session.wants_links(),
-            &mut watching,
-            &mut messages,
-        )?;
-        let deadline = session.deadline();
+        let now = Moment::now();
+        units.revive(now, open_units);
+        let wants_links = session.wants_links();
+        if wants_links && links.revive(now, &openers.links) {
+            watching = false;
+        }
+        sync_links(poll, &mut links, wants_links, &mut watching, &mut messages);
+        // A broken source is rebuilt on a backoff; a healthy worker arms nothing.
+        let deadline = [
+            session.deadline(),
+            units.deadline(),
+            links.deadline().filter(|_| wants_links),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
         if deadline != armed {
             let wait = deadline.map_or(0, |at| {
                 at.duration_since(Moment::now()).as_nanos().max(1) as u64
@@ -164,26 +191,12 @@ fn run(
                 step
             }
             LINKS => {
-                if let Some(links) = &links {
-                    messages.clear();
-                    let lost = links.drain(&mut messages)?;
-                    if lost || zerotier_event(&messages) {
-                        session.event(Moment::now());
-                    }
+                if links_ready(&mut links, &mut session, &mut messages) {
+                    watching = false;
                 }
                 Step::Continue
             }
-            BUS => {
-                let mut step = Step::Continue;
-                if let Some(units) = &mut units {
-                    for state in units.ready()? {
-                        if let Step::Quit = session.unit(&state, Moment::now(), &mut publish) {
-                            step = Step::Quit;
-                        }
-                    }
-                }
-                step
-            }
+            BUS => bus_ready(&mut units, &mut session, &mut publish),
             _ => {
                 timer.consume()?;
                 armed = None;
@@ -194,57 +207,6 @@ fn run(
             return Ok(());
         }
     }
-}
-
-/// Watch interface events only while the popup is open. Closed, the socket is
-/// removed from epoll, so link churn costs no wakeups; it is drained and
-/// ignored on the way back in, because opening reads everything afresh.
-fn sync_links(
-    poll: &Poll,
-    links: Option<&RouteMonitor>,
-    wanted: bool,
-    watching: &mut bool,
-    scratch: &mut Vec<u8>,
-) -> io::Result<()> {
-    let Some(links) = links else {
-        return Ok(());
-    };
-    if wanted == *watching {
-        return Ok(());
-    }
-    if wanted {
-        scratch.clear();
-        links.drain(scratch)?;
-        scratch.clear();
-        poll.watch(links.as_fd(), LINKS)?;
-    } else {
-        poll.unwatch(links.as_fd())?;
-    }
-    *watching = wanted;
-    Ok(())
-}
-
-/// Whether any message concerns a ZeroTier interface (`zt…`).
-fn zerotier_event(messages: &[u8]) -> bool {
-    rtnl::link_events(messages)
-        .iter()
-        .any(|event| match &event.name {
-            Some(name) => name.starts_with("zt"),
-            None => zerotier_index(event.index),
-        })
-}
-
-/// Address messages carry an index only; map it through sysfs.
-fn zerotier_index(index: u32) -> bool {
-    std::fs::read_dir("/sys/class/net")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("zt"))
-        .any(|entry| {
-            std::fs::read_to_string(entry.path().join("ifindex"))
-                .is_ok_and(|text| text.trim().parse() == Ok(index))
-        })
 }
 
 impl Monitor {
@@ -313,5 +275,6 @@ impl Monitor {
     }
 }
 
+mod sources;
 #[cfg(test)]
 mod tests;
