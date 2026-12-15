@@ -8,14 +8,14 @@ Local medians on a busy host do not establish hosted CI or shipping gains. Timin
 
 Agent policy fetches the merge and parents for explicit base comparisons. Agent VM keeps full history for stress and scoped desktop checks. A local shallow checkout reduced packed bytes from 56,584,263 to 7,761,457.
 
-Both run one locked tool build directly. Grouped benchmark filters preserved test names and isolated collector timeouts. Pinned debug harness times fell from 603 to 463 ms (59 tests) and 358 to 251 ms (15 tests), excluding Cargo.
+Both reuse freshly built tools. Grouping benchmark filters preserved test names and isolated collector tests. Pinned debug harness times fell from 603 to 463 ms (59 tests) and 358 to 251 ms (15 tests), excluding Cargo. Batching Git setup reduced stress fixture CPU from 296 to 187 ms with identical refs.
 
 Reauditing Cargo.lock restored filtering. At fixed revision a Files edit invalidated one derivation instead of fifteen. Guarding input scans across 87 members reduced CPU time from 17.0 to 6.4 seconds but increased peak RSS from 159 to 250 MiB (Nix 2.31.2, one noisy ABBA block). Batching directory creation across fifteen postPatch scripts reduced external commands from 6,822 to 15 and elapsed time from 60.05 to 0.55 seconds (one ABBA block, tmpfs). All 5,938 entries matched.
 
 Fixture cloning across 4,503 entries fell from 210 to 98.5 ms (ten ABBA blocks). All 29 clones share a 38.4 ms scan. Edits replace hardlinks. Single-pass writable graph copies took 1.95 instead of 3.58 seconds.
 
-WM pixel checks use the CI shell. Direct inputs fell from 51 to 39. Sixteen excluded outputs total 294,983,761 compressed bytes in cache metadata. Actual transfers vary.
+WM pixel checks use the CI shell. Direct inputs fell from 51 to 39. Sixteen excluded outputs total 294,983,761 compressed bytes in cache metadata.
 
-DE filters share four Cargo runs instead of ten. Archive fixtures batch identical rows. Reusing a locked launcher outside writable sandbox outputs reduced warm usage checks from 1.491 to 0.043 seconds.
+DE grouped ten Cargo runs into four. Archive fixtures batch identical rows. Reusing a locked launcher outside writable sandbox outputs reduced warm usage checks from 1.491 to 0.043 seconds.
 
 Journeys save 23 observed frames directly. Eleven Task Manager frames avoid 45,056,000 readback bytes at 1280×800. Comparisons skip identical rows and bound damage from row endpoints. For synthetic 1280×800 frames with 320×160 corner changes, CPU time fell from 4.87 to 1.26 ms for maximum difference and 3.34 to 0.93 ms for damage bounds (Rust 1.100.1, flow settings, five ABBA blocks).
