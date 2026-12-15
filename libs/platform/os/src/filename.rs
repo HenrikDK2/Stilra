@@ -81,10 +81,13 @@ impl Filter {
         }
 
         if name.as_bytes().is_ascii() {
-            return name
-                .as_bytes()
-                .windows(self.0.len())
-                .any(|window| window.eq_ignore_ascii_case(self.0.as_bytes()));
+            let query = self.0.as_bytes();
+            // Reject most windows with one byte, even when names share a long prefix.
+            let last = query.len() - 1;
+            return name.as_bytes().windows(query.len()).any(|window| {
+                window[last].eq_ignore_ascii_case(&query[last])
+                    && window[..last].eq_ignore_ascii_case(&query[..last])
+            });
         }
 
         fold(&name.to_string_lossy()).contains(&self.0)
@@ -137,6 +140,31 @@ fn replacement(ch: char) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filtering_matches_folded_substrings() {
+        for name in ["", "AAaAaAaB.JPG", "Café", "CAFE", "Straße", "A[b]"] {
+            for query in [
+                "",
+                "a",
+                "B",
+                "aaaab",
+                "aaaaax",
+                "aaaabaaab",
+                "JpG",
+                "CAFÉ",
+                "ss",
+                "a{",
+                "λ",
+            ] {
+                assert_eq!(
+                    Filter::new(query).matches(OsStr::new(name)),
+                    fold(name).contains(&fold(query)),
+                    "{name:?} {query:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn single_component_is_lexical_and_preserves_native_bytes() {
