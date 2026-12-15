@@ -104,21 +104,7 @@ impl Model<'_> {
             .pointer
             .filter(|(output, _)| *output == id)
             .map(|(_, p)| p);
-        let candidate = crop.or_else(|| {
-            if self.selection.is_some() {
-                return None;
-            }
-
-            match self.mode {
-                Mode::Region => None,
-                Mode::Output => pointer.map(|_| bounds),
-                Mode::Window => self
-                    .target
-                    .filter(|(output, _)| *output == id)
-                    .map(|(_, point)| point)
-                    .and_then(|point| self.topology.window(name, point).map(|window| window.area)),
-            }
-        });
+        let candidate = crop.or_else(|| self.hover_candidate(id, name, bounds, pointer));
 
         if let Some(frame) = self.frames.get(name) {
             let visible = candidate
@@ -218,6 +204,28 @@ impl Model<'_> {
         );
 
         self.draw_dialogs(&mut brush, bounds, id, selection.is_some());
+    }
+
+    fn hover_candidate(
+        &self,
+        id: u32,
+        name: &str,
+        bounds: Rect,
+        pointer: Option<Point>,
+    ) -> Option<Rect> {
+        if self.selection.is_some() {
+            return None;
+        }
+
+        match self.mode {
+            Mode::Region => None,
+            Mode::Output => pointer.map(|_| bounds),
+            Mode::Window => self
+                .target
+                .filter(|(output, _)| *output == id)
+                .map(|(_, point)| point)
+                .and_then(|point| self.topology.window(name, point).map(|window| window.area)),
+        }
     }
 
     fn paint_crop(
