@@ -10,6 +10,8 @@ Agent policy fetches the PR merge and both parents for explicit base comparisons
 
 Policy and Agent VM execute one locked tool build directly. Grouping benchmark filters preserved all names and left timeout-sensitive collector tests isolated. Pinned debug harness times fell from 603 to 463 ms (59 tests) and 358 to 251 ms (15 tests), excluding Cargo.
 
+Reauditing Cargo.lock restored filtering. A Files edit invalidated one derivation instead of fifteen. Rust scans skip absent tokens. Omitted targets share directory creation.
+
 Across 4,503 entries, median fixture cloning time fell from 210 to 98.5 ms (CPU 76.5 to 38.5 ms, ten ABBA blocks). All 29 clones share one 38.4 ms scan. Fixtures replace edited hardlinks and require fresh crate directories. Copying private writable graphs in one pass took 1.95 instead of 3.58 seconds.
 
 WM pixel checks use the CI shell. Direct inputs fell from 51 to 39. Sixteen excluded outputs total 294,983,761 compressed bytes according to cache metadata. Actual transfers depend on existing store contents.
