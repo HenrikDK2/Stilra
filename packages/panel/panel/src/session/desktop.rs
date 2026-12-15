@@ -2,6 +2,8 @@
 mod actions;
 #[path = "desktop/cycle.rs"]
 mod cycle;
+#[path = "desktop/focus.rs"]
+mod focus;
 #[path = "desktop/launch.rs"]
 mod launch;
 #[path = "desktop/panel_events.rs"]
@@ -52,6 +54,13 @@ struct SpaceSlot {
     flags: u32,
 }
 
+/// Changes that can update individual marks without rebuilding the dock plan.
+#[derive(Default)]
+pub(crate) struct RailUpdates {
+    pub layout: bool,
+    pub focus: bool,
+}
+
 /// Desktop snapshots published at each protocol's done boundary.
 #[derive(Default)]
 pub struct Desktop {
@@ -78,7 +87,7 @@ pub struct Desktop {
     pub changed: bool,
     pub layout: Option<crate::widgets::status::LayoutLabel>,
     layout_switchable: bool,
-    pub layout_changed: bool,
+    pub(crate) updates: RailUpdates,
 }
 
 impl Desktop {

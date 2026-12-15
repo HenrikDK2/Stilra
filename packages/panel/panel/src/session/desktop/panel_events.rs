@@ -207,7 +207,7 @@ impl Dispatch<WmPanelV1, ()> for State {
 
                 if desktop.layout != next {
                     desktop.layout = next;
-                    desktop.layout_changed = true;
+                    desktop.updates.layout = true;
                 }
             }
             panel::Event::Show {

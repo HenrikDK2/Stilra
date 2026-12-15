@@ -45,7 +45,7 @@ impl State {
 
     /// Applies changes from the last batch of wm panel protocol events.
     pub fn update_panel_status(&mut self, services: &mut Services) {
-        let layout_changed = std::mem::take(&mut self.desktop.layout_changed);
+        let layout_changed = std::mem::take(&mut self.desktop.updates.layout);
         let color_changed = services.color != self.color;
 
         if !layout_changed && !color_changed {
@@ -71,8 +71,10 @@ impl State {
     pub fn sync_desktop(&mut self, content: &mut Content, worker: &stilra_icons::ProcessIcons) {
         self.desktop.update_launches(&mut content.dock);
 
-        stilra_app::profiling::milestone("panel-sync", [self.desktop.changed.into(), 0, 0]);
-        if !self.desktop.changed {
+        let focus = std::mem::take(&mut self.desktop.updates.focus);
+        let changed = self.desktop.changed || focus;
+        stilra_app::profiling::milestone("panel-sync", [changed.into(), 0, 0]);
+        if !changed {
             return;
         }
 
@@ -88,6 +90,17 @@ impl State {
             {
                 eprintln!("active-workspace {number}");
             }
+        }
+
+        // A simultaneous structural, launch or workspace change always takes precedence.
+        if !self.desktop.changed {
+            for (_, screen) in self.screens.iter_mut() {
+                if let Some(rail) = &mut screen.rail {
+                    rail.update_focus(&self.desktop, &mut screen.dirty);
+                }
+                screen.refresh_previews(&self.desktop);
+            }
+            return;
         }
 
         let plan = content.plan(&self.desktop);

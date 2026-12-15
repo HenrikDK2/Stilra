@@ -48,8 +48,8 @@ impl Desktop {
             true
         });
 
+        self.updates.focus |= committed.active != pending.active;
         self.changed |= previous_app.is_some()
-            || committed.active != pending.active
             || committed.minimized != pending.minimized
             || committed.seq != pending.seq
             || committed.handle != pending.handle;
@@ -128,7 +128,8 @@ mod tests {
 
         desktop.pending_windows.get_mut(&id).unwrap().active = true;
         assert!(!desktop.commit_window(id.clone()));
-        assert!(std::mem::take(&mut desktop.changed));
+        assert!(std::mem::take(&mut desktop.updates.focus));
+        assert!(!desktop.changed);
         desktop.pending_windows.get_mut(&id).unwrap().minimized = true;
         desktop.commit_window(id.clone());
         assert!(std::mem::take(&mut desktop.changed));
