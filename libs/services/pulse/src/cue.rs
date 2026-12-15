@@ -9,7 +9,6 @@ mod tone;
 use std::{
     ffi::OsString,
     fs, io,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -73,12 +72,7 @@ impl Environment {
 
     fn player(&self) -> Option<PathBuf> {
         PLAYERS.iter().find_map(|name| {
-            std::env::split_paths(&self.path)
-                .map(|dir| dir.join(name))
-                .find(|path| {
-                    path.metadata()
-                        .is_ok_and(|info| info.is_file() && info.permissions().mode() & 0o111 != 0)
-                })
+            stilra_sys::fs::find_executable(name, std::env::split_paths(&self.path))
         })
     }
 

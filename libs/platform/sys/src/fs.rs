@@ -17,6 +17,9 @@ use std::{
 
 use crate::syscall::{O_NONBLOCK, check};
 
+mod executable;
+pub use executable::{find_executable, is_executable};
+
 const O_NOFOLLOW: i32 = 0o400000;
 const O_DIRECTORY: i32 = 0o200000;
 const O_PATH: i32 = 0o10000000;

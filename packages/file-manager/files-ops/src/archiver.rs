@@ -45,9 +45,7 @@ pub fn executable(program: &OsStr) -> Option<PathBuf> {
         return is_executable(path).then(|| path.to_owned());
     }
 
-    env::split_paths(&env::var_os("PATH")?)
-        .map(|dir| dir.join(program))
-        .find(|path| is_executable(path))
+    stilra_sys::fs::find_executable(program, env::split_paths(&env::var_os("PATH")?))
 }
 
 pub(crate) struct Archiver {

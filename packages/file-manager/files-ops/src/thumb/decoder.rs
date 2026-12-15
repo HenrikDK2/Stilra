@@ -273,9 +273,7 @@ fn which(program: &str, path: &[PathBuf]) -> Option<PathBuf> {
             .then(|| PathBuf::from(program));
     }
 
-    path.iter()
-        .map(|directory| directory.join(program))
-        .find(|candidate| is_executable(candidate))
+    stilra_sys::fs::find_executable(program, path)
 }
 
 #[cfg(test)]

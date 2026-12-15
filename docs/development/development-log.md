@@ -18,6 +18,8 @@ Approved disclosures reverse over 100 ms by default. Dashboard and Task Manager 
 
 ## Maintenance
 
+Executable lookup checks file type and permissions across consumers.
+
 DE smoke cases use compiled catalogs. Nix checks component selection against Cargo metadata.
 
 Check plans explain selection. Doctor probes task prerequisites.
@@ -28,14 +30,14 @@ WM row history owns baselines, generations and retries. Delayed comparisons requ
 
 Files retries scans. Services retain failures. Helpers verify pkexec. Apps share executable artwork, AppImage readers, mount checks and pointer feedback. Eligible wallpaper blurs skip an intermediate layer.
 
-## 2026-12-15 — CI performance
+## CI performance
 
-Busy-host medians (default three ABBA blocks) cannot establish CI gains.
+Busy-host medians cannot establish hosted gains. Measurements used three ABBA blocks unless noted.
 
-- Shallow checkout cut packed bytes 56,584,263→7,761,457. Batched Git cut stress CPU 296→187 ms (identical refs).
-- Cargo.lock filtering cut Files rebuilds 15→1 derivations. Guarding 87 scans cut CPU 17.0→6.4 seconds, raising peak RSS 159→250 MiB (Nix 2.31.2, one noisy ABBA).
-- Batching directory creation cut commands 6,822→15 and time 60.05→0.55 seconds (one ABBA, tmpfs, 5,938 matching entries).
+- Checkout shrank 56,584,263→7,761,457 bytes. Batched Git reduced CPU 296→187 ms.
+- Files rebuilds fell 15→1 derivations. Guarding 87 scans cut CPU 17.0→6.4 seconds but raised peak RSS 159→250 MiB (Nix 2.31.2, one noisy ABBA).
+- Batching 5,938 entries reduced commands 6,822→15 and time 60.05→0.55 seconds (one ABBA, tmpfs).
 - Cloning 4,503 entries fell 210→98.5 ms (ten ABBA). 29 clones share one 38.4 ms scan.
-- CI shell reuse cut WM pixel-check inputs 51→39. DE grouped Cargo runs 10→4.
+- WM pixel inputs fell 51→39. DE grouped Cargo runs fell 10→4.
 
 Synthetic corner checks improved 4.87→1.26 ms (maximum difference, flow, five ABBA blocks).
