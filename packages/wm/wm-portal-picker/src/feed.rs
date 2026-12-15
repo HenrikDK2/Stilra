@@ -5,7 +5,6 @@ use super::{
 };
 
 use stilra_share_protocol::client::wm_share_picker_v1::{self, ToplevelState, WmSharePickerV1};
-use stilra_share_protocol::picker::{Output, OutputMode};
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 
 #[derive(Default)]
@@ -29,32 +28,10 @@ impl Dispatch<WmSharePickerV1, ()> for State {
     ) {
         let feed = &mut state.feed;
 
+        let Some(event) = feed.catalog.outputs.apply_output_event(event) else {
+            return;
+        };
         match event {
-            wm_share_picker_v1::Event::Output {
-                name,
-                x,
-                y,
-                width,
-                height,
-                scale,
-                refresh_mhz,
-                hdr,
-            } => feed.catalog.outputs.set(Output::new(
-                name,
-                OutputMode {
-                    x,
-                    y,
-                    width,
-                    height,
-                    scale,
-                    refresh_mhz,
-                    hdr: hdr != 0,
-                },
-            )),
-            wm_share_picker_v1::Event::OutputRemoved { name } => feed.catalog.outputs.remove(&name),
-            wm_share_picker_v1::Event::OutputTransform { name, transform } => {
-                feed.catalog.outputs.set_transform(&name, transform);
-            }
             wm_share_picker_v1::Event::Toplevel {
                 handle,
                 focus_serial,
