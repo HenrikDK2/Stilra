@@ -16,3 +16,7 @@ Use 1920×1080 at scale 1, animations enabled and two lavapipe threads. Each wor
 Measure ten seconds idle, 80 title commands, twelve workspace switches, moving a terminal away and back, closing and reopening it, and directional focus separately. Reject failed trials. Check application IDs, placement and final counts. Keep synthetic fallback results separate.
 
 Repeat in alternating order with fresh sandboxes. Compare phase wall time, WM and panel CPU seconds separately and combined, endpoint PSS and switch confirmation distributions. Tick resolution limits short measurements. Confirmation includes injection and scene dumps. Software rendering, debug builds and headless tests cannot establish shipping performance, hardware GPU savings or physical latency.
+
+## Pointer focus
+
+Prefix the wrapper with `POINTER_FOCUS=cpu` for ten seconds idle and four 600-move trials targeting 60 Hz. Stay inside Firefox, alternate Firefox and Foot every six moves, stay inside Foot, then reverse crossings. No clicks. Record actual intervals, user/system CPU and llvmpipe worker time included in WM CPU. Run separately with `POINTER_FOCUS=wire`. Between stderr phase markers count distinct keyboard-enter serials. Expect 100 per crossing trial and zero for controls.

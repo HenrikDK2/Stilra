@@ -63,12 +63,12 @@ impl ServiceCard {
 
     pub(crate) fn paint_header(
         self,
-        b: &mut Brush,
+        brush: &mut Brush,
         title: &str,
         glyph: IconKind,
         switch: Option<(bool, State, f32)>,
     ) {
-        let t = b.theme;
+        let t = brush.theme;
         let (fill, ink) = if switch.is_some_and(|(on, _, _)| on) {
             (t.accent, t.ink)
         } else {
@@ -77,12 +77,12 @@ impl ServiceCard {
         IconDisc::new(self.icon(), glyph, 190)
             .fill(fill)
             .ink(ink)
-            .paint(b);
-        b.label_left(title, Style::new(15, 400), self.title(), t.text1);
+            .paint(brush);
+        brush.label_left(title, Style::new(15, 400), self.title(), t.text1);
         if let Some((on, state, tint)) = switch {
             Toggle::new(self.switch(), on)
                 .compact()
-                .paint_feedback(b, state, tint);
+                .paint_feedback(brush, state, tint);
         }
     }
 }

@@ -100,7 +100,9 @@ fn texture_loss_restores_padded_alpha_rows_without_old_solid_colors() {
     assert!(!restored.lazy && !restored.pixels_lost && restored.alpha);
     assert_eq!(restored.solid_rows, [None; 3]);
     let expected = input
-        .chunks_exact(20)
+        .as_chunks::<20>()
+        .0
+        .iter()
         .flat_map(|row| &row[..16])
         .copied()
         .collect::<Vec<_>>();

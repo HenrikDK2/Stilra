@@ -3,7 +3,12 @@
 set -euo pipefail
 bin=$(realpath "${1:?pass the build directory}")
 script=$(realpath "$(dirname "$0")/multiwindow.py")
-args=()
+args=(--ro-bind "$(dirname "$script")/pointer_focus.py" /pointer_focus.py)
+case "${POINTER_FOCUS:-off}" in
+    off) ;;
+    cpu|wire) args+=(--setenv POINTER_FOCUS "$POINTER_FOCUS") ;;
+    *) echo "Use POINTER_FOCUS=cpu or wire" >&2; exit 2 ;;
+esac
 for f in /etc/{ld.so.cache,fonts,passwd,group,localtime,machine-id,alternatives,dbus-1,xdg,gtk-3.0} /var/cache/fontconfig; do
     if [[ -e "$f" ]]; then args+=(--ro-bind "$f" "$f"); fi
 done
