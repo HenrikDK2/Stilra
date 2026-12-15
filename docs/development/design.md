@@ -6,6 +6,10 @@ Use configured design tokens, regular Inter, shared icons and symmetric 4/8 px s
 
 See the [app API](architecture.md#app-api) for widgets and [visual verification](#visual-verification) for review.
 
+## Owner approval
+
+For every design, redesign or feature requiring new visuals, present a reviewable proposal before implementation. Investigation and standalone mockups may proceed. Wait for explicit project owner approval, record the approved scope and share it with workers. Reconfirm material changes. A request or silence alone grants no approval.
+
 ## Principles
 
 - **Reuse controls.** Reuse `stilra-ui` widgets and its layout, painting, focus and interaction support; apps supply state, content and actions. Use `just ui-catalog` before introducing a component.
