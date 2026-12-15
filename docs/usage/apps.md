@@ -17,18 +17,17 @@ Volume, microphone and brightness keys show brief indicators. **Super+M** toggle
 microphone mute. **Mod+Escape** opens the power menu, which confirms logout,
 restart and power off.
 
-Pending audio work has a short timeout when the server does not respond.
-A newer indicator keeps priority over an older deferred audio result.
+Pending audio work times out when the server does not respond.
+A newer indicator outranks an older deferred audio result.
 
 ## Image Viewer
 
-Browse PNG, JPEG and WebP images with arrow keys.
-[Files](files.md#opening-files) fits images without enlarging them. It keeps
-the image and filename visible until the next image loads, then switches
-instantly. Press **Esc** or click outside the preview to close.
+Browse PNG, JPEG and WebP images with arrow keys. [Files](files.md#opening-files)
+and the window share a viewer; fit never enlarges. **Esc** or a click outside Files closes. Zoom with **+**, **-**, Ctrl+wheel or pinch; **0** fits, **1** shows 100%, one
+image pixel per screen pixel; double-click toggles, drag pans.
 
-`image-viewer` settings control standalone transitions. Selecting an image or
-cancelling the picker resumes an idle viewer.
+The window resizes and adds **Open**; `image-viewer` settings set transitions.
+Choosing resumes an idle viewer.
 
 ## Task Manager
 
@@ -43,11 +42,11 @@ to copy the focused value. Command lines are excluded because they can
 contain secrets.
 
 Right-click an application group to expand it and select all its processes.
-Use **Main process** to target just the parent after clearing the group selection.
+Use **Main process** to target just the parent after clearing the selection.
 
 Suspending, resuming, ending or changing the priority of another user's process
 requires [administrator authentication](session.md#polkit-agent). Restricted priority
 changes can also prompt. Kernel threads and essential session processes stay locked.
 Task Manager rechecks the selected process before reporting a priority change and
 asks you to refresh if it cannot confirm the result.
-Closing Task Manager does not undo process changes.
+Closing Task Manager keeps process changes.

@@ -96,9 +96,9 @@ impl Declaration<'_> {
         } = self.kind
         {
             let label = if shared {
-                "Manage sharing…"
+                "Manage sharing"
             } else {
-                "Share on network…"
+                "Share on network"
             };
             push((Choice::Share, MenuItem::Row(label)));
         }

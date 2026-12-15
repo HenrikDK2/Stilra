@@ -1,11 +1,10 @@
 //! Compare the installed Nix declarations, Samba's effective settings and
 //! usershare inventory. A managed operation cannot replace an external export.
-use std::{collections::BTreeMap, path::Path, process::Command, time::Duration};
+use crate::tools::{LIMIT, tool};
+use std::{collections::BTreeMap, path::Path};
 use stilra_os::permissions::verified_tool;
-use stilra_samba_admin::{CONFIG, Error, Export, FILE, STATIC};
-use stilra_sys::process_output::run_timeout;
+use stilra_samba_admin::{CHECK, CONFIG, Error, Export, FILE, STATIC, VETO};
 
-const LIMIT: usize = 1024 * 1024;
 type Section = BTreeMap<String, String>;
 type Catalog = BTreeMap<String, Section>;
 
@@ -14,32 +13,9 @@ fn read(path: &str) -> Result<Vec<u8>, Error> {
     stilra_sys::fs::read_regular_limited(&trusted, LIMIT as u64).map_err(|_| Error::Unavailable)
 }
 
-pub(super) fn command(path: Option<&str>) -> Result<Command, Error> {
-    let trusted = verified_tool(Path::new(path.ok_or(Error::Unavailable)?))
-        .map_err(|_| Error::Unavailable)?;
-    let mut command = Command::new(trusted);
-    command
-        .env_clear()
-        .env("LC_ALL", "C.UTF-8")
-        .current_dir("/")
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    Ok(command)
-}
-
-pub(super) fn tool(path: Option<&str>, args: &[&str]) -> Result<String, Error> {
-    let mut command = command(path)?;
-    command.args(args);
-    let (status, bytes) = run_timeout(command, Duration::from_secs(5), || false, LIMIT + 1)
-        .map_err(|_| Error::Failed)?;
-    if !status.success() || bytes.len() > LIMIT {
-        return Err(Error::Failed);
-    }
-    String::from_utf8(bytes).map_err(|_| Error::Failed)
-}
-
 pub(super) fn reload() -> Result<(), Error> {
     tool(
+        "reload Samba",
         option_env!("STILRA_SMBCONTROL"),
         &["-s", CONFIG, "smbd", "reload-config"],
     )
@@ -137,17 +113,17 @@ fn declarations(bytes: &[u8], items: &[Export]) -> Result<(), Error> {
 
 fn restricted(global: &Section, row: &Section, share: &Export) -> bool {
     let value = |key: &str| row.get(key).or_else(|| global.get(key)).map(String::as_str);
-    let users = share
-        .readers
-        .iter()
-        .chain(&share.writers)
-        .cloned()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let is =
+        |key: &str, expected: &str| value(key).is_some_and(|v| v.eq_ignore_ascii_case(expected));
+    let users = share.people().join(" ");
     let writers = share.writers.join(" ");
     value("path") == share.path.to_str()
+        && value("force user") == Some(share.owner.as_str())
         && value("valid users") == Some(users.as_str())
         && value("write list") == Some(writers.as_str())
+        && value("veto files") == Some(VETO)
+        && value("root preexec") == Some(CHECK)
+        && is("available", if users.is_empty() { "No" } else { "Yes" })
         && [
             "guest ok",
             "guest only",
@@ -156,19 +132,21 @@ fn restricted(global: &Section, row: &Section, share: &Export) -> bool {
             "printable",
             "inherit permissions",
             "inherit acls",
+            "browseable",
+            "delete veto files",
         ]
         .iter()
-        .all(|k| value(k) == Some("No"))
-        && ["available", "read only"]
+        .all(|k| is(k, "No"))
+        && ["read only", "hide dot files", "root preexec close"]
             .iter()
-            .all(|k| value(k) == Some("Yes"))
+            .all(|k| is(k, "Yes"))
         && [
             "admin users",
-            "force user",
             "force group",
             "read list",
-            "root preexec",
             "root postexec",
+            "preexec",
+            "postexec",
         ]
         .iter()
         .all(|k| value(k) == Some(""))
@@ -180,6 +158,29 @@ fn restricted(global: &Section, row: &Section, share: &Export) -> bool {
             .all(|k| value(k) == Some("0700"))
 }
 
+/// The hardened globals from the NixOS module. Spellings follow testparm.
+fn hardened(setting: impl Fn(&str) -> Option<String>) -> bool {
+    let one_of = |key: &str, allowed: &[&str]| {
+        setting(key).is_some_and(|v| allowed.iter().any(|a| v.eq_ignore_ascii_case(a)))
+    };
+    one_of(
+        "server min protocol",
+        &["SMB3", "SMB3_00", "SMB3_02", "SMB3_11"],
+    ) && one_of("server smb encrypt", &["required", "mandatory", "forced"])
+        && one_of("server signing", &["required", "mandatory"])
+        && one_of("ntlm auth", &["ntlmv2-only", "disabled"])
+        && one_of("lanman auth", &["No"])
+        && one_of("restrict anonymous", &["2"])
+        && one_of("map to guest", &["Never"])
+        && one_of("disable netbios", &["Yes"])
+        && one_of("load printers", &["No"])
+        && one_of("server multi channel support", &["No"])
+        // Samba 4.25 reports these under their newer names.
+        && (one_of("server smb transports", &["445"]) || one_of("smb ports", &["445"]))
+        && (one_of("smb1 unix extensions", &["No"]) || one_of("unix extensions", &["No"]))
+        && one_of("smb3 unix extensions", &["No"])
+}
+
 fn effective(rows: &Catalog, items: &[Export]) -> Result<(), Error> {
     let global = rows.get("global").ok_or(Error::Unavailable)?;
     let setting = |key| global.get(key).map(String::as_str);
@@ -189,6 +190,7 @@ fn effective(rows: &Catalog, items: &[Export]) -> Result<(), Error> {
         || setting("username map script") != Some("")
         || !matches!(setting("server role"), Some("standalone server" | "auto"))
         || !matches!(setting("security"), Some("USER" | "AUTO"))
+        || !hardened(|key| global.get(key).cloned())
     {
         return Err(Error::Unavailable);
     }
@@ -208,6 +210,7 @@ pub(super) fn validate(current: &[Export], proposed: &[Export]) -> Result<(), Er
     declarations(&fixed, current)?;
     declarations(&fixed, proposed)?;
     let rows = catalog(&tool(
+        "read Samba settings",
         option_env!("STILRA_TESTPARM"),
         &["-s", "-v", CONFIG],
     )?)?;
@@ -225,6 +228,7 @@ pub(super) fn validate(current: &[Export], proposed: &[Export]) -> Result<(), Er
         .ok_or(Error::Unavailable)?;
     if limit > 0 {
         let listing = tool(
+            "list usershares",
             option_env!("STILRA_NET"),
             &["-s", CONFIG, "usershare", "info", "--long"],
         )?;
@@ -239,64 +243,4 @@ pub(super) fn validate(current: &[Export], proposed: &[Export]) -> Result<(), Er
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn row() -> Export {
-        Export {
-            owner: "alex".into(),
-            path: "/home/alex/Private".into(),
-            name: "Shared".into(),
-            readers: vec!["bob".into()],
-            writers: vec!["alex".into()],
-        }
-    }
-    #[test]
-    fn opt_in_requires_the_exact_disabled_include_marker() {
-        let text = format!(
-            "[global]\n[stilra-managed-exports]\n-valid = no\ndirectory = /var/empty\ninclude = {FILE}\n[other]\npath=/srv/data\n"
-        );
-        assert!(has_marker(&text));
-        for other in [
-            text.replace("-valid = no", "-valid = yes"),
-            text.replace(FILE, "/tmp/other"),
-            text.replace("stilra-managed-exports", "global"),
-            text.replace("[other]", "include = /tmp/other"),
-        ] {
-            assert!(!has_marker(&other));
-        }
-    }
-    #[test]
-    fn static_exports_reserve_names_and_paths() {
-        for data in [
-            r#"[{"name":"SHARED","path":"/other"}]"#,
-            r#"[{"name":"other","path":"/home/alex/Private"}]"#,
-        ] {
-            assert_eq!(
-                declarations(data.as_bytes(), &[row()]),
-                Err(Error::Conflict)
-            );
-        }
-        assert_eq!(declarations(b"[]", &[row()]), Ok(()));
-        assert_eq!(declarations(b"{}", &[row()]), Err(Error::Unavailable));
-    }
-    #[test]
-    fn samba_must_report_the_expected_effective_restrictions() {
-        let text = "[global]\nregistry shares = No\ndomain logons = No\nusername map =\nusername map script =\nserver role = auto\nsecurity = USER\nroot preexec =\nroot postexec =\ninherit permissions = No\ninherit acls = No\nadmin users =\nforce user =\nforce group =\nread list =\nguest ok = No\nguest only = No\nwide links = No\nprintable = No\navailable = Yes\nread only = Yes\n[Shared]\npath = /home/alex/Private\nvalid users = bob alex\nwrite list = alex\ncreate mask = 0600\nforce create mode = 0600\ndirectory mask = 0700\nforce directory mode = 0700\nfollow symlinks = No\n";
-        assert_eq!(effective(&catalog(text).unwrap(), &[row()]), Ok(()));
-        for mismatch in [
-            "guest ok = Yes",
-            "valid users = bob",
-            "read only = No",
-            "write list = bob alex",
-            "force group = staff",
-            "follow symlinks = Yes",
-            "directory mask = 0777",
-        ] {
-            let invalid = format!("{text}{mismatch}\n");
-            assert_eq!(
-                effective(&catalog(&invalid).unwrap(), &[row()]),
-                Err(Error::Changed)
-            );
-        }
-    }
-}
+mod tests;

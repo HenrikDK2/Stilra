@@ -47,7 +47,7 @@ pub(super) struct Operations {
     name: Option<NameEdit>,
     compress: Option<compress::CompressEdit>,
     archive: extract::ArchiveUi,
-    folder: Option<extract::FolderPick>,
+    folder: Option<Box<extract::DestinationEdit>>,
     sheet: bool,
     /// Eased focus ring of the dialog's answer buttons.
     ring: stilra_app::ui::interact::FocusRing<8>,

@@ -8,7 +8,6 @@ use super::{Row, Sidebar, devices, places};
 pub(in crate::app) enum Action {
     Open(PathBuf),
     Network,
-    ShareFolder,
     Saved(String),
 }
 
@@ -49,7 +48,6 @@ impl Sidebar {
                 place.available.then(|| Action::Open(place.path.clone()))
             }
             Row::Network => Some(Action::Network),
-            Row::ShareFolder => Some(Action::ShareFolder),
             Row::Local(share) => Some(Action::Open(share.path.clone())),
             Row::Saved(saved) => Some(Action::Saved(saved.entry.location.uri().to_owned())),
             Row::Drive(drive) => {
@@ -79,7 +77,7 @@ impl Sidebar {
                 place.path.clone(),
             )),
             Row::Local(share) => {
-                let kind = if self.network_actions == super::NetworkActions::All {
+                let kind = if self.sharing_menu {
                     MenuKind::LocalShare
                 } else {
                     MenuKind::Place { empty_trash: false }

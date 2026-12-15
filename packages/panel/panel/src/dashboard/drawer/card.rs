@@ -4,9 +4,7 @@ use crate::details::{Action, Kind, LevelTarget, Options, Prompt, Row, notices};
 use crate::popup::Control;
 use stilra_ui::{Rect, widgets::DialogActions};
 
-#[path = "card/service.rs"]
-mod service;
-pub(crate) use service::ServiceCard;
+pub(crate) use stilra_ui::widgets::ServiceCard;
 #[path = "card/rows.rs"]
 mod rows;
 use rows::row_height;

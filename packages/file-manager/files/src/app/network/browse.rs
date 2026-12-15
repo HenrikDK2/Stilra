@@ -35,22 +35,14 @@ fn display_address(location: &Location) -> &str {
 }
 
 impl super::Network {
-    pub(in crate::app) fn active_action(&self, direct: bool) -> bool {
-        if direct {
-            self.active.sharing().is_some()
-        } else {
-            self.active.browse().is_some()
-        }
+    pub(in crate::app) fn active_action(&self) -> bool {
+        self.active.browse().is_some()
     }
 }
 
 impl App {
     pub(super) fn prepare_network(&mut self) -> bool {
-        if self.ops.overlays_list()
-            || self.ops.picking_share_folder()
-            || self.flash.open()
-            || self.viewer_open()
-        {
+        if self.ops.overlays_list() || self.flash.open() || self.viewer_open() {
             return false;
         }
 
@@ -102,6 +94,7 @@ impl App {
         }
 
         self.cancel_network_request();
+        self.follow_owner_view(false);
 
         self.network.active = super::Active::Closed;
         self.invalidate();

@@ -1,299 +1,225 @@
-use super::*;
+//! Paint with the panel's service-card grammar: header with a switch, 36 px
+//! icon rows, headed groups and pages with Back.
+use super::{
+    Focus, Hit, Line, Question, Sharing,
+    place::Placed,
+    rows::{device_row, dropdown, here_row, icon_label, person, property, secret_row},
+};
 use stilra_app::ui::{
     Brush, IconKind, Rect,
     interact::State,
     text::Style,
     widgets::{
-        Avatar, Button, ConfirmDialog, DialogActions, DialogHeading, FormNotice, Modal, TextField,
+        DialogActions, Disclosure, Modal, Row, ServiceCard, TextField, paint_back_heading,
+        paint_group,
     },
 };
 
-const PERMISSIONS: [&str; 3] = ["Read only", "Read and write", "Remove access…"];
+pub(super) const LABEL: Style = Style::new(14, 400);
+pub(super) const CHOICE: i32 = 148;
+
+pub(super) fn choice(row: Rect) -> Rect {
+    row.place(CHOICE, 30, 1., 0.5)
+}
+
 impl Sharing {
-    pub(super) fn person_row(&self, brush: &mut Brush, layout: &Layout, i: usize) {
-        let row = layout.person(self, i);
-        let owner = self.status.as_ref().map_or("", |s| &s.owner);
-        let (name, access) = if self.page == Page::Managed {
-            let user = &self.people[i];
-            (user.0.as_str(), user.1)
-        } else {
-            (owner, self.access)
-        };
-        let avatar = Avatar::new(Rect::new(row.x, row.y + 2, 28, 28));
-        let label = if name.is_empty() {
-            avatar.paint_placeholder(brush);
-            "You".into()
-        } else {
-            avatar.paint_initial(brush, &name.to_uppercase(), Modal::BODY);
-            if name == owner {
-                format!("{name} (you)")
-            } else {
-                name.to_owned()
-            }
-        };
-        brush.label_left(
-            &label,
-            Modal::BODY,
-            Rect::new(row.x + 40, row.y, row.width - 204, 32),
-            brush.theme.text1,
-        );
-        let mut state = self.state(Person);
-        let target = if self.page == Page::Managed {
-            Target::Person(i)
-        } else {
-            Target::Button(Person)
-        };
-        state.focus &= i == self.person;
-        state.selected = i == self.person && self.choice.is_some();
-        let tint = self.pointer.amount(target, self.sample);
-        layout.permissions(self, i).paint_feedback(
-            brush,
-            PERMISSIONS[usize::from(access == Access::ReadWrite)],
-            state,
-            Some(tint),
-        );
-    }
-    fn popup(&self, brush: &mut Brush, layout: &Layout, index: usize) {
-        let tint = |i| self.pointer.amount(Target::Option(i), self.sample);
-        if self.page == Page::AddPerson {
-            let names: Vec<_> = self
-                .accounts
-                .iter()
-                .map(|name| (name.as_str(), true))
-                .collect();
-            self.dropdown.paint_feedback(
-                brush,
-                layout.rect(self, Account),
-                &names,
-                &self.accounts[self.account],
-                |i| if index == i { 1. } else { tint(i) },
-            );
-        } else {
-            layout.permissions(self, self.person).paint_menu_feedback(
-                brush,
-                self.selected(),
-                |i| State {
-                    focus: i == index && self.state(Person).focus,
-                    ..State::default()
-                },
-                |i| PERMISSIONS[i],
-                |i| Some(tint(i)),
-            );
+    fn state(&self, hit: Hit, focus: bool) -> State {
+        State {
+            focus,
+            hover: self.pointer.hovered() == Some(hit),
+            pressed: self.pointer.pressed() == Some(hit),
+            disabled: self.pending.is_some(),
+            ..State::default()
         }
     }
 
-    fn edit_form(&self, brush: &mut Brush, layout: &Layout) {
-        brush.label_left(
-            "Share name",
-            Modal::BODY,
-            layout.row(60, 36),
-            brush.theme.text1,
-        );
-        TextField::new(layout.rect(self, Name))
-            .rounded(8, 12)
-            .error(self.invalid().is_some())
-            .paint(
-                brush,
-                &self.name,
-                self.enabled(Name) && self.focus.stop() == Name as usize,
-            );
-        let draft = self
-            .status
-            .as_ref()
-            .and_then(|s| address(&s.host, self.name.value()));
-        if let Some(reason) = self.invalid() {
-            FormNotice::Error(reason).paint(brush, layout.row(104, 20));
-        } else if self.creating() {
-            brush.label_left(
-                draft.as_deref().unwrap_or("SMB address unavailable"),
-                Modal::BODY,
-                layout::right(layout.row(100, 24), layout.modal.title().width - 120),
-                brush.theme.text2,
-            );
-        } else {
-            self.property(brush, layout, Address);
-            if self.renamed() {
-                brush.label_left(
-                    "After saving",
-                    Modal::BODY,
-                    layout.row(132, 22),
-                    brush.theme.text1,
-                );
-                brush.label_right(
-                    draft.as_deref().unwrap_or("Unavailable"),
-                    Modal::BODY,
-                    layout::right(layout.row(132, 22), layout.modal.title().width - 120)
-                        .offset(-8, 0),
-                    brush.theme.text2,
-                );
-            }
-        }
-        if self.page == Page::Legacy {
-            let y = if self.renamed() { 164 } else { 148 };
-            brush.label_left("Access", Modal::BODY, layout.row(y, 36), brush.theme.text1);
-            let detail = if self.segmented() {
-                self.segment(brush, layout);
-                "All Samba accounts with local access share this setting. Guests can’t connect. Individual controls aren’t available here."
-            } else {
-                brush.label_right("Custom", Modal::BODY, layout.row(y, 36), brush.theme.text2);
-                "Renaming preserves the existing Samba permissions. Guests can’t connect."
-            };
-            Modal::paint_body(brush, detail, layout.row(y + 52, 60), 3);
-        } else {
-            self.people_list(brush, layout);
-        }
-    }
-
-    fn people_list(&self, brush: &mut Brush, layout: &Layout) {
-        let head = layout.row(144 + layout.offset, 32);
-        brush.label_left(
-            "People with access",
-            Style::new(14, 500),
-            head,
-            brush.theme.text1,
-        );
-        if self.accounts.is_empty() {
-            brush.label_right("No guests", Modal::BODY, head, brush.theme.text2);
-        } else {
-            self.button(brush, layout, Add, "Add person…");
-        }
-        let clip = brush.painter.clip();
-        brush.painter.set_clip(clip.intersection(layout.list()));
-        for i in self.scroll.visible() {
-            if i > 0 {
-                brush.separator(
-                    layout
-                        .person(self, i)
-                        .offset(0, -6)
-                        .place(head.width, 1, 0., 0.),
-                );
-            }
-            self.person_row(brush, layout, i);
-        }
-        brush.painter.set_clip(clip);
-        brush.scroll_thumb(
-            layout::right(layout.list(), 4).offset(10, 0),
-            self.scroll.offset(),
-            self.scroll.max(),
-        );
-        let status = self.status.as_ref().expect("managed");
-        if self.private() {
-            brush.separator(layout.row(if self.renamed() { 236 } else { 220 }, 1));
-            brush.label_left(
-                "Only you can open this folder",
-                Style::new(14, 500),
-                layout.row(if self.renamed() { 240 } else { 232 }, 24),
-                brush.theme.text1,
-            );
-            let reason = if self.creating() {
-                format!(
-                    "Sign in as {} with your Samba password. To share with others, choose a folder they can open.",
-                    status.owner
-                )
-            } else {
-                format!(
-                    "{} is private. To share with others, choose a folder they can open.",
-                    status.blocked_at.as_ref().unwrap().display()
-                )
-            };
-            Modal::paint_body(
-                brush,
-                &reason,
-                layout.row(if self.renamed() { 264 } else { 260 }, 40),
-                2,
-            );
-        } else {
-            let hint = if status.blocked_at.is_some() {
-                "Local folder permissions block other accounts."
-            } else {
-                "No guests. Local permissions still apply."
-            };
-            brush.label_left(
-                hint,
-                Modal::BODY,
-                layout.row(268 + layout.offset, 20),
-                brush.theme.text2,
-            );
-        }
+    fn tint(&self, hit: Hit) -> f32 {
+        self.pointer.amount(hit, self.sample)
     }
 
     pub(in crate::app::network) fn paint(&self, brush: &mut Brush, bounds: Rect) {
-        if let Some(prompt) = &self.password {
-            return prompt.paint(brush, bounds);
-        }
-        let layout = self.layout(brush.text, bounds);
-        let rings =
-            [Secondary, Primary].map(|control| self.focus.amount(control as usize, self.sample));
-        let tint = [Secondary, Primary]
-            .map(|control| self.pointer.amount(Target::Button(control), self.sample));
-        if let Some((title, body, label)) = self.confirmation() {
-            ConfirmDialog::new()
-                .destructive()
-                .focus_rings(rings)
-                .accept_enabled(self.enabled(Primary))
-                .paint_card_feedback(
-                    brush,
-                    layout.modal.bounds(),
-                    (&title, body),
-                    if self.pending.is_some() {
-                        "Stopping…"
-                    } else {
-                        label
-                    },
-                    tint,
-                );
+        if self.status.is_none() {
             return;
         }
-        layout.modal.paint_card(brush);
-        let subtitle = if self.page == Page::AddPerson {
-            self.address().unwrap_or_default()
+        let placed = self.place(bounds);
+        let area = placed.area;
+        brush.shadowed_panel_glass(area, 12, 12, brush.theme.popover);
+        let clip = brush.painter.clip();
+        brush.painter.set_clip(clip.intersection(area));
+        if let Some(Line::Back(title)) = placed.rows.first().map(|(_, l)| l) {
+            let state = self.state(Hit::Line(0), self.focus == Focus::Line(0));
+            paint_back_heading(brush, area, title, state);
         } else {
-            self.path.to_string_lossy().into_owned()
+            self.header(brush, area);
+        }
+        for (index, (row, line)) in placed.rows.iter().enumerate() {
+            let selected = self.popup.as_ref().is_some_and(|p| p.line == index);
+            let mut state = self.state(Hit::Line(index), self.focus == Focus::Line(index));
+            state.selected = selected;
+            self.line(brush, index, *row, line, state);
+        }
+        self.footer(brush, &placed);
+        brush.painter.set_clip(clip);
+        self.paint_popup(brush, &placed, bounds);
+    }
+
+    fn header(&self, brush: &mut Brush, area: Rect) {
+        let card = ServiceCard(area);
+        let switch = self.switch(area);
+        let on = self.shared() || self.starting() || self.question == Some(Question::Ask);
+        let status = if self.starting() {
+            "Sharing…"
+        } else if self.shared() {
+            "Shared"
+        } else {
+            "Not shared"
         };
-        let mut heading = layout.row(0, 44);
-        if self.page == Page::Managed {
-            heading.width -= 184;
-        }
-        DialogHeading::new(IconKind::Ethernet, self.heading(), &subtitle).paint(brush, heading);
-        if self.page == Page::Managed {
-            self.button(
-                brush,
-                &layout,
-                Password,
-                if self.password_notice_until.is_some() {
-                    "Password updated"
-                } else {
-                    "My Samba password…"
-                },
-            );
-        }
-        if matches!(self.page, Page::Managed | Page::Legacy) {
-            self.edit_form(brush, &layout);
+        let title = if switch.is_some() {
+            card.title()
         } else {
-            self.paint_extra(brush, &layout);
+            Rect::from_edges(
+                card.title().x,
+                card.title().y,
+                area.right() - 16,
+                card.title().bottom(),
+            )
+        };
+        brush.label_right(status, Style::new(12, 400), title, brush.theme.text2);
+        let name = self
+            .path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        let width = (title.width - brush.text.measure(status, Style::new(12, 400)) - 12).max(0);
+        let switch = switch.map(|_| {
+            let state = self.state(Hit::Switch, self.focus == Focus::Switch);
+            (on, state, self.tint(Hit::Switch))
+        });
+        card.paint_header(brush, "", IconKind::Folder, switch);
+        let label = Rect { width, ..title };
+        brush.label_left(name, Style::new(15, 400), label, brush.theme.text1);
+    }
+
+    fn line(&self, brush: &mut Brush, index: usize, row: Rect, line: &Line, state: State) {
+        let theme = brush.theme;
+        let tint = self.tint(Hit::Line(index));
+        let copied = self
+            .copied
+            .filter(|(line, ..)| *line == index)
+            .map(|(_, feedback, _)| feedback);
+        match line {
+            Line::Property(icon, label, value) => {
+                property(brush, (index, row), (*icon, label, value), (state, copied));
+            }
+            Line::Network(name, value) => {
+                property(
+                    brush,
+                    (index, row),
+                    (IconKind::Plug, name, value),
+                    (state, copied),
+                );
+            }
+            Line::Secret(secret) => secret_row(brush, (index, row), secret, (state, copied)),
+            Line::Available(value) => {
+                icon_label(brush, row, IconKind::Ethernet, "Available on");
+                dropdown(brush, row, value, state, tint);
+            }
+            Line::Here(name, private, wifi) => {
+                here_row(brush, row, (name, *private, *wifi), (state, tint));
+            }
+            Line::Group(title) => {
+                paint_group(
+                    brush,
+                    Rect {
+                        y: row.y + 4,
+                        height: row.height - 4,
+                        ..row
+                    },
+                    title,
+                    "",
+                );
+            }
+            Line::Person {
+                name, note, access, ..
+            } => {
+                person(brush, row, (name, note, *access), (state, tint));
+            }
+            Line::Add => {
+                Row::choice(row, "Add person", 0)
+                    .style(LABEL)
+                    .leading_icon(Some(IconKind::Plus))
+                    .highlight_active()
+                    .pointer_tint(tint)
+                    .paint(brush, state);
+            }
+            Line::Field => {
+                if let Some(edit) = &self.name {
+                    let field = Rect::new(row.x + 22, row.y + 2, row.width - 22, row.height - 4);
+                    TextField::new(field).placeholder("Name, then Enter").paint(
+                        brush,
+                        edit,
+                        state.focus,
+                    );
+                }
+            }
+            Line::Disclosure(open) => {
+                let rect = Rect::new(row.x + 4, row.y + 2, row.width - 8, row.height - 4);
+                Disclosure::new(rect, "Addresses and this network", *open).paint(brush, state);
+            }
+            Line::Device {
+                waiting,
+                name,
+                seen,
+                ..
+            } => {
+                let value = if *waiting { "Waiting" } else { "Allowed" };
+                device_row(brush, row, (name, seen), (value, state, tint));
+            }
+            Line::Banned(_, name, when) => {
+                device_row(brush, row, (name, when), ("Blocked", state, tint))
+            }
+            Line::Back(_) => {}
+            Line::Title(text) => {
+                brush.label_left(text, Style::new(15, 500), row.inset(6), theme.text1)
+            }
+            Line::Note(text) => {
+                let area = Rect::new(row.x + 6, row.y + 6, row.width - 12, row.height - 12);
+                Modal::paint_body(brush, text, area, 2);
+            }
+            Line::Caption(text) => {
+                let area = Rect {
+                    x: row.x + 6,
+                    width: row.width - 12,
+                    ..row
+                };
+                brush.label_left(text, Style::new(13, 400), area, theme.text2);
+            }
         }
-        if let Some(label) = self.extra_label() {
-            self.button(brush, &layout, Extra, label);
-        }
-        if self.page == Page::Restricted {
-            Button::new(layout.buttons[1], "Done")
-                .primary()
-                .radius(8)
-                .paint(brush, self.state(Primary));
-        } else {
-            let actions = DialogActions::new(self.primary_label())
-                .cancel(if self.page == Page::Setup && self.share().is_some() {
-                    "Back"
-                } else {
-                    "Cancel"
-                })
-                .enabled(self.enabled(Primary))
-                .focus_rings(Some(rings))
-                .pointer_tint(tint);
-            actions.paint_in(brush, layout.buttons);
-        }
-        if let Some(index) = self.choice {
-            self.popup(brush, &layout, index);
-        }
+    }
+
+    fn footer(&self, brush: &mut Brush, placed: &Placed) {
+        let (Some(buttons), Some(question)) = (placed.buttons, &self.question) else {
+            return;
+        };
+        let (submit, cancel, destructive) = match question {
+            Question::Stop => ("Stop sharing", "Cancel", true),
+            Question::Ask => ("Yes", "Not this one", false),
+            Question::Trust => ("Make private", "Cancel", true),
+            Question::Risk(_) => ("Share there", "Cancel", true),
+        };
+        let focus = match self.focus {
+            Focus::Button(index) => Some(index),
+            _ => None,
+        };
+        DialogActions::new(submit)
+            .cancel(cancel)
+            .destructive(destructive)
+            .focus(focus)
+            .hover(self.pointer.hovered().and_then(|h| match h {
+                Hit::Button(index) => Some(index),
+                _ => None,
+            }))
+            .pointer_tint([self.tint(Hit::Button(0)), self.tint(Hit::Button(1))])
+            .paint_in(brush, buttons);
     }
 }

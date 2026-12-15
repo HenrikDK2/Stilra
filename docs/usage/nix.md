@@ -19,6 +19,7 @@ The modules use your package set. Allow Stilra's [noncommercial packages](../../
     "stilra-profile" "stilra-seek" "wm" "wallpaper" "wm-portal" "panel"
     "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter"
     "screenshot" "image-viewer" "stilra-task-manager" "stilra-samba-admin"
+    "stilra-share-guard"
   ];
 }
 ```
@@ -51,8 +52,8 @@ using `testparm` and `net usershare info`. See [network folders](files.md#networ
 
 Optional settings:
 
-- `services.stilra.greeter.enable = true;` enables greetd.
-  See [display handoff](display-handoff.md).
+- `services.stilra.greeter.enable = true;` enables greetd and the
+  [display keeper](display-handoff.md).
 - `programs.stilra.installDefaults = true;` supplies system-wide defaults;
   personal settings take precedence.
 
@@ -61,8 +62,8 @@ With the panel and `services.zerotierone.enable` enabled, the module gives
 names, IDs, membership and addresses through a system socket. Set
 `programs.stilra.zerotierStatusGroup` to an existing group or `null` to
 disable the socket. Rebuild and log in again after changing groups.
-Joining still requires CLI access. For other devices, configure an optional
-[member directory](zerotier-directory.md).
+Joining still requires CLI access. Other devices: optional
+[member directory](zerotier-directory.md) and [metrics](zerotier-names.md#nixos-metrics).
 
 ## Home Manager
 

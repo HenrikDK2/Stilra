@@ -2,10 +2,10 @@ use std::path::{Path, PathBuf};
 
 use files_core::Kind;
 use stilra_app::ui::{
-    Brush, Rect, TextEdit,
+    Brush, Rect, Text, TextEdit,
     interact::State,
     text::Style,
-    widgets::{DialogActions, Dropdown},
+    widgets::{DialogActions, Dropdown, Modal},
 };
 
 use stilra_desktop::MimeGlobs;
@@ -224,17 +224,30 @@ impl Picker {
         self.save.as_ref().is_some_and(|save| save.replacing())
     }
 
+    /// A drag can move the prompt before the next painted footer arrives.
+    pub fn reset_replace_hit(&self) {
+        if let Some(save) = &self.save {
+            save.reset_footer();
+        }
+    }
+
+    pub fn drag_area(&self, text: &mut Text, bounds: Rect) -> Option<(Rect, Rect)> {
+        let (card, _) = self.save.as_ref()?.replacement(text, bounds)?;
+        Some((card, Modal::drag_heading(card)))
+    }
+
     pub fn paint_modal(
         &self,
         brush: &mut Brush,
         bounds: Rect,
+        dialog: Rect,
         layer: super::ops_ui::Layer,
         tint: impl Fn(Target) -> f32,
     ) {
         if let Some(save) = &self.save {
             save.paint_replace(
                 brush,
-                bounds,
+                (bounds, dialog),
                 [tint(Target::Replace(0)), tint(Target::Replace(1))],
                 layer,
             );

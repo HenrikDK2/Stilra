@@ -129,6 +129,7 @@ impl State {
         content: &mut Content,
         queue: &QueueHandle<State>,
     ) -> Result<()> {
+        self.sync_zerotier_watch();
         let pointer = self.seat.pointer_focus();
         let mut cursor_changed = false;
         let result = self.screens.update(

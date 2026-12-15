@@ -29,6 +29,12 @@ enum Surface {
 }
 
 impl<'a> Badge<'a> {
+    /// Logical side of the artwork [`Badge::application`] draws in `tile`.
+    #[cfg(feature = "icons")]
+    pub fn application_side(tile: Rect) -> i32 {
+        (tile.width.min(tile.height) - 12).clamp(1, 32)
+    }
+
     /// A dock tile's themed artwork or an outlined initial. While launching an
     /// AppImage, show its cached icon or the executable symbol in the same slot.
     #[cfg(feature = "icons")]
@@ -40,7 +46,7 @@ impl<'a> Badge<'a> {
         slot: usize,
         ink: Rgba,
     ) {
-        let side = (tile.width.min(tile.height) - 12).clamp(1, 32);
+        let side = Self::application_side(tile);
         let badge = tile.place(side, side, 0.5, 0.5);
         if let Some(path) = image {
             if let Some(icon) = icons.app_image(path) {

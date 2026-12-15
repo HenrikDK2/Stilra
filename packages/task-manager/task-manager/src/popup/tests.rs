@@ -164,6 +164,7 @@ fn command_scroll_reaches_both_edges_after_wrap_resize_and_page_changes() {
                 source: ScrollSource::Wheel,
                 notches: (0., 1.),
                 stop: (false, false),
+                mods: Default::default(),
                 time: 1,
             },
             &mut text,

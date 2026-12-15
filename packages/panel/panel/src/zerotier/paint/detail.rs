@@ -1,5 +1,6 @@
+use super::super::input::Member;
 use super::{Brush, Hit, I, Rect, Snapshot, Style, View};
-use panel_system::zerotier::{Device, Network, valid_id};
+use panel_system::zerotier::{Network, valid_id};
 use stilra_ui::widgets::{Button, Disclosure, PropertyRow, TextField};
 
 impl View {
@@ -8,15 +9,15 @@ impl View {
         brush: &mut Brush,
         data: &Snapshot,
         network: &Network,
-        device: Option<&Device>,
+        device: Option<Member<'_>>,
     ) {
         if let Some(d) = device {
             self.property(brush, 0, I::Ethernet, "Network", &network.name);
-            self.property(brush, 1, I::Monitor, "Device ID", &d.id);
+            self.property(brush, 1, I::Monitor, "Device ID", d.id);
             if d.addresses.is_empty() {
                 self.caption(brush, 2, "Virtual IP unknown");
             }
-            self.virtual_ips(brush, 2, &d.addresses);
+            self.virtual_ips(brush, 2, d.addresses);
             return;
         }
         let row = self.row(0);

@@ -39,6 +39,7 @@ impl Overlay {
             wake: Vec::new(),
             size: None,
             window: None,
+            resizable: None,
             top_inset: None,
             top_fraction: None,
             animation_frames: false,
@@ -72,6 +73,7 @@ pub struct Menu<'a> {
     bounds: Option<fn(Size) -> stilra_ui::Rect>,
     size: Option<Size>,
     window: Option<(&'a str, stilra_ui::Rect)>,
+    resizable: Option<Size>,
     top_inset: Option<i32>,
     top_fraction: Option<f64>,
     animation_frames: bool,
@@ -113,6 +115,21 @@ impl<'a> Menu<'a> {
     /// ```
     pub fn movable(mut self, title: &'a str, drag: stilra_ui::Rect) -> Self {
         self.window = Some((title, drag));
+        self
+    }
+
+    /// Let the user resize a [`movable`](Menu::movable) dialog down to `min`.
+    /// The layout callback receives the current size and the drag region
+    /// keeps its margins as the window grows.
+    ///
+    /// ```
+    /// use stilra_app::{Size, overlay::Overlay, ui::Rect};
+    /// let viewer = Overlay::dialog("viewer", Size::new(920, 688))
+    ///     .movable("Viewer", Rect::new(48, 0, 824, 48))
+    ///     .resizable(Size::new(480, 360));
+    /// ```
+    pub fn resizable(mut self, min: Size) -> Self {
+        self.resizable = Some(min);
         self
     }
 
@@ -160,7 +177,11 @@ impl<'a> Menu<'a> {
             (Some(size), Some((title, drag))) => Role::Dialog {
                 name: self.name,
                 title,
-                dialog: WindowDialog { size, drag },
+                dialog: WindowDialog {
+                    size,
+                    drag,
+                    min: self.resizable,
+                },
             },
             (Some(size), None) if self.top_fraction.is_some() => Role::Proportional(TopPlacement {
                 name: self.name,

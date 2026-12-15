@@ -42,7 +42,7 @@ impl App {
             | PointerEvent::Move { x, y }
             | PointerEvent::Button { x, y, .. } => Some((x as i32, y as i32)),
             PointerEvent::Leave => None,
-            PointerEvent::Scroll { .. } => return,
+            PointerEvent::Scroll { .. } | PointerEvent::Pinch { .. } => return,
         };
 
         let hit = point.map_or(PointerHit::None, |(x, y)| self.sign_in_target(output, x, y));

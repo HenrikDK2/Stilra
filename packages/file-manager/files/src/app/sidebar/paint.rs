@@ -113,15 +113,8 @@ impl Sidebar {
                     },
                     (strength, tint(places::empty_button(rect))),
                 ),
-                Row::Network | Row::ShareFolder => {
-                    let direct = matches!(row, Row::ShareFolder);
-                    paint_network_action(
-                        brush,
-                        rect,
-                        direct,
-                        network.active_action(direct),
-                        strength,
-                    );
+                Row::Network => {
+                    paint_network_action(brush, rect, network.active_action(), strength);
                 }
                 Row::Bookmark(place) => {
                     self.edits
@@ -212,22 +205,18 @@ impl Sidebar {
     }
 }
 
-fn paint_network_action(brush: &mut Brush, rect: Rect, direct: bool, selected: bool, tint: f32) {
-    let (label, compact, icon) = if direct {
-        ("Share a folder…", "Share…", IconKind::Plus)
-    } else {
-        ("Connect to server…", "Connect…", IconKind::Ethernet)
-    };
+fn paint_network_action(brush: &mut Brush, rect: Rect, selected: bool, tint: f32) {
+    let label = "Connect to server";
     let name = if brush.text.measure(label, Style::new(13, 400)) > Sections::label_area(rect).width
     {
-        compact
+        "Connect"
     } else {
         label
     };
     Sections::paint_icon_link(
         brush,
         rect,
-        icon,
+        IconKind::Ethernet,
         name,
         State {
             selected,

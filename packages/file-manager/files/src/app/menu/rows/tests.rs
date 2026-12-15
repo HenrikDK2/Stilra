@@ -57,7 +57,7 @@ fn default_folder_groups_keep_their_keys_and_context() {
             "Copy",
             "Rename",
             "Compress",
-            "Share on network…",
+            "Share on network",
             "Properties",
             "Move to Trash"
         ]
@@ -120,9 +120,9 @@ fn explicit_folder_menus_preserve_both_removals_and_sharing() {
         assert_eq!(
             rows.at(0).1.label,
             if shared {
-                "Manage sharing…"
+                "Manage sharing"
             } else {
-                "Share on network…"
+                "Share on network"
             }
         );
         assert!(rows.at(1).0 == Choice::Delete && rows.at(2).0 == Choice::Trash);
@@ -137,11 +137,63 @@ fn item_menu_width_preserves_the_card_and_fits_the_window() {
         MenuKind::context(0, true, None, false),
         MenuKind::archive(0, None, false),
     ] {
-        assert_eq!(kind.popup_width(200, 800), 280);
-        assert_eq!(kind.popup_width(360, 800), 360);
-        assert_eq!(kind.popup_width(360, 240), 240);
+        assert_eq!(kind.popup_width(200, 280, 800), 280);
+        assert_eq!(kind.popup_width(360, 280, 800), 360);
+        assert_eq!(kind.popup_width(360, 280, 240), 240);
     }
-    assert_eq!(MenuKind::Sort.popup_width(160, 800), 160);
+    assert_eq!(MenuKind::Sort.popup_width(160, 0, 800), 160);
+}
+
+/// Widths, shadow included, of the menus before their rows lost "Delete permanently
+/// Shift+Delete" and the label dots: logical pixels at 1x, the owner's 1.15x and 2x. The
+/// background menu at 1x is 8 narrower since only digits take tabular figures.
+#[test]
+fn context_menu_widths_stay_where_they_were() {
+    use stilra_app::ui::{Scale, Text, widgets::Menu};
+    let mut text = Text::new("Inter", "monospace");
+    let mut width = |kind: MenuKind, scale: Scale, listed: bool| {
+        let mut menu = folder(false, Some(false));
+        menu.kind = kind;
+        menu.choices = listed.then(|| {
+            std::sync::Arc::new(files_ops::apps::Choices {
+                mime: String::new(),
+                default: None,
+                fallback: None,
+                handlers: Vec::new(),
+                all: Vec::new(),
+                editors: Vec::new(),
+            })
+        });
+        let rows = menu.declaration(false).rows();
+        let (measured, _) =
+            Menu::popup_size(&mut text, scale, rows.len(), |index| rows.at(index).1);
+        let leading = (0..rows.len()).any(|index| rows.at(index).1.icon.is_some());
+        let floor = kind.popup_floor(&mut text, scale, leading);
+        kind.popup_width(measured, floor, 2000)
+    };
+
+    for (scale, items, background, applications, loading) in [
+        (Scale::ONE, 280, 248, 184, 160),
+        (Scale::from_units(138), 288, 256, 192, 168),
+        (Scale::from_integer(2), 280, 248, 184, 160),
+    ] {
+        assert_eq!(width(folder(false, Some(false)).kind, scale, false), items);
+        assert_eq!(width(folder(true, None).kind, scale, false), items);
+        assert_eq!(
+            width(MenuKind::context(0, false, None, false), scale, false),
+            items
+        );
+        assert_eq!(
+            width(MenuKind::archive(0, None, false), scale, false),
+            items
+        );
+        assert_eq!(
+            width(MenuKind::Empty { show_sort: true }, scale, false),
+            background
+        );
+        assert_eq!(width(MenuKind::Applications, scale, true), applications);
+        assert_eq!(width(MenuKind::Applications, scale, false), loading);
+    }
 }
 
 #[test]
@@ -227,5 +279,5 @@ fn reloaded_keys_change_hints_and_measurement_without_changing_commands() {
     assert!(rows.at(last).0 == Choice::Delete);
     assert_eq!(rows.at(last).1.shortcut, "Ctrl+Alt+Shift+Super+PageDown");
     assert!(width(&rows) > before);
-    assert_eq!(menu.kind.popup_width(width(&rows), 250), 250);
+    assert_eq!(menu.kind.popup_width(width(&rows), 280, 250), 250);
 }

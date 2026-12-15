@@ -283,7 +283,6 @@ impl Editor {
     }
 }
 
-pub(super) const SAVE_AS: PopupItem<'static> =
-    PopupItem::new("Save As…").symbol(IconKind::Download);
+pub(super) const SAVE_AS: PopupItem<'static> = PopupItem::new("Save As").symbol(IconKind::Download);
 
 mod actions;

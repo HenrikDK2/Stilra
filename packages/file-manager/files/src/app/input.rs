@@ -1,4 +1,5 @@
 mod details;
+mod dialog_move;
 mod enabled;
 mod feedback;
 mod focus;
@@ -37,6 +38,7 @@ pub(super) enum Navigation {
 
 #[derive(Default)]
 pub(super) struct Input {
+    dialog: dialog_move::Movement,
     pub mods: KeyMods,
     pub(super) at: (i32, i32),
     last_click: Option<(usize, u32)>,

@@ -1,63 +1,212 @@
 use std::{
     io,
-    sync::mpsc::{self, RecvTimeoutError, Sender},
+    os::fd::AsFd,
+    sync::{
+        Arc,
+        mpsc::{self, Receiver, SendError, Sender},
+    },
     thread,
-    time::Duration,
 };
+
+use stilra_sys::{
+    event::{Poll, Timer},
+    eventfd::EventFd,
+    netlink::RouteMonitor,
+};
+
+use sources::{bus_ready, links_ready, sync_links};
 
 use super::{
     Command, Health, Snapshot,
+    clock::Moment,
     local::{Client, Local, Monitor},
+    nicknames::Nicknames,
+    revive::Revive,
+    session::{Session, Step},
+    units::Units,
     valid_id,
 };
 
-/// Serialize actions and polling away from the Wayland thread. A closed
-/// mailbox (publish returns false) or dropping every sender ends the worker.
-pub fn watch(
-    mut publish: impl FnMut(Snapshot) -> bool + Send + 'static,
-) -> io::Result<Sender<Command>> {
+const COMMANDS: u64 = 0;
+const LINKS: u64 = 1;
+const BUS: u64 = 2;
+const TIMER: u64 = 3;
+
+/// Sends commands to the worker and wakes it, since it sleeps with no timer.
+pub struct Handle {
+    inbox: Option<Sender<Command>>,
+    wake: Option<Arc<EventFd>>,
+}
+
+impl Handle {
+    pub fn send(&self, command: Command) -> Result<(), SendError<Command>> {
+        let inbox = self.inbox.as_ref().ok_or(SendError(command.clone()))?;
+        inbox.send(command)?;
+        if let Some(wake) = &self.wake {
+            let _ = wake.signal(1);
+        }
+        Ok(())
+    }
+
+    /// A handle whose commands only queue, for tests that read the channel.
+    pub fn detached(inbox: Sender<Command>) -> Self {
+        Self {
+            inbox: Some(inbox),
+            wake: None,
+        }
+    }
+}
+
+impl Drop for Handle {
+    /// Close the channel, then wake the worker so it sees the hang-up and ends.
+    fn drop(&mut self) {
+        self.inbox = None;
+        if let Some(wake) = &self.wake {
+            let _ = wake.signal(1);
+        }
+    }
+}
+
+/// Serialize actions and events away from the Wayland thread. A closed
+/// mailbox (publish returns false) or dropping every handle ends the worker.
+///
+/// The thread blocks in epoll with no timeout. It wakes for a command, for
+/// ZeroTier's systemd unit changing, for interface changes (watched only while
+/// the popup is open) and for one timer that is armed only while the user is
+/// on a network's member list or a refresh is settling.
+pub fn watch(publish: impl FnMut(Snapshot) -> bool + Send + 'static) -> io::Result<Handle> {
+    let openers = Openers {
+        units: Box::new(|poll| Units::system(poll, BUS)),
+        links: Box::new(RouteMonitor::subscribe),
+    };
+    spawn(publish, openers)
+}
+
+fn spawn(
+    publish: impl FnMut(Snapshot) -> bool + Send + 'static,
+    openers: Openers,
+) -> io::Result<Handle> {
     let (sender, inbox) = mpsc::channel();
+    let wake = Arc::new(EventFd::new(0, false)?);
+    let poll = Arc::new(Poll::new()?);
+    poll.watch(wake.as_fd(), COMMANDS)?;
+    let timer = Timer::registered(&poll, TIMER)?;
+    let handle = Handle {
+        inbox: Some(sender),
+        wake: Some(wake.clone()),
+    };
     thread::Builder::new()
         .name("panel-zerotier".into())
         .spawn(move || {
-            let mut monitor = Monitor::default();
-            let mut client = Local;
-            let mut current = monitor.read(&mut client);
-            if !publish(current.clone()) {
-                return;
-            }
-            loop {
-                let seconds = match current.health {
-                    Health::Starting | Health::Stopping => 2,
-                    _ if current.visible => 15,
-                    _ => 60,
-                };
-                let next = match inbox.recv_timeout(Duration::from_secs(seconds)) {
-                    Err(RecvTimeoutError::Disconnected) => return,
-                    Err(RecvTimeoutError::Timeout) => {
-                        let update = monitor.read(&mut client);
-                        if update == current {
-                            continue;
-                        }
-                        update
-                    }
-                    Ok(action) => {
-                        let Some(update) =
-                            monitor.execute(&mut client, &current, action, &mut publish)
-                        else {
-                            return;
-                        };
-                        update
-                    }
-                };
-                if !publish(next.clone()) {
-                    return;
-                }
-                current = next;
-                current.reply = None;
+            let sources = Sources {
+                wake,
+                poll,
+                timer,
+                openers,
+            };
+            if let Err(error) = run(publish, inbox, sources) {
+                stilra_log::warn!("zerotier", "worker stopped: {error}");
             }
         })?;
-    Ok(sender)
+    Ok(handle)
+}
+
+/// How the worker builds the event sources it can lose and rebuild.
+struct Openers {
+    units: Box<dyn Fn(Arc<Poll>) -> io::Result<Units> + Send>,
+    links: Box<dyn Fn() -> io::Result<RouteMonitor> + Send>,
+}
+
+/// Everything the worker sleeps on.
+struct Sources {
+    wake: Arc<EventFd>,
+    poll: Arc<Poll>,
+    timer: Timer,
+    openers: Openers,
+}
+
+fn run(
+    mut publish: impl FnMut(Snapshot) -> bool,
+    inbox: Receiver<Command>,
+    sources: Sources,
+) -> io::Result<()> {
+    let Sources {
+        wake,
+        poll,
+        mut timer,
+        openers,
+    } = sources;
+    let open_units = || (openers.units)(poll.clone());
+    let mut units = Revive::open("system bus", Moment::now(), open_units);
+    let mut links = Revive::open("interface events", Moment::now(), &openers.links);
+    let poll = &*poll;
+    let mut session = Session::new(Local, Nicknames::load());
+    if !publish(session.start()) {
+        return Ok(());
+    }
+    let (mut watching, mut armed) = (false, None);
+    let mut messages = Vec::new();
+    loop {
+        let now = Moment::now();
+        units.revive(now, open_units);
+        let wants_links = session.wants_links();
+        if wants_links && links.revive(now, &openers.links) {
+            watching = false;
+        }
+        sync_links(poll, &mut links, wants_links, &mut watching, &mut messages);
+        // A broken source is rebuilt on a backoff; a healthy worker arms nothing.
+        let deadline = [
+            session.deadline(),
+            units.deadline(),
+            links.deadline().filter(|_| wants_links),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        if deadline != armed {
+            let wait = deadline.map_or(0, |at| {
+                at.duration_since(Moment::now()).as_nanos().max(1) as u64
+            });
+            timer.set(wait)?;
+            armed = deadline;
+        }
+        let step = match poll.wait()? {
+            COMMANDS => {
+                let _ = wake.read();
+                let mut step = Step::Continue;
+                loop {
+                    match inbox.try_recv() {
+                        Ok(command) => {
+                            if let Step::Quit =
+                                session.command(command, Moment::now(), &mut publish)
+                            {
+                                step = Step::Quit;
+                                break;
+                            }
+                        }
+                        Err(mpsc::TryRecvError::Empty) => break,
+                        Err(mpsc::TryRecvError::Disconnected) => return Ok(()),
+                    }
+                }
+                step
+            }
+            LINKS => {
+                if links_ready(&mut links, &mut session, &mut messages) {
+                    watching = false;
+                }
+                Step::Continue
+            }
+            BUS => bus_ready(&mut units, &mut session, &mut publish),
+            _ => {
+                timer.consume()?;
+                armed = None;
+                session.due(Moment::now(), &mut publish)
+            }
+        };
+        if let Step::Quit = step {
+            return Ok(());
+        }
+    }
 }
 
 impl Monitor {
@@ -69,7 +218,9 @@ impl Monitor {
         publish: &mut impl FnMut(Snapshot) -> bool,
     ) -> Option<Snapshot> {
         let error = match &command {
-            Command::Refresh => None,
+            Command::Refresh | Command::Nickname(..) | Command::Watch(_) | Command::Probing(_) => {
+                None
+            }
             Command::Join(id) => {
                 if !valid_id(id) {
                     Some("Enter all 16 hexadecimal digits.")
@@ -123,3 +274,7 @@ impl Monitor {
         Some(next)
     }
 }
+
+mod sources;
+#[cfg(test)]
+mod tests;

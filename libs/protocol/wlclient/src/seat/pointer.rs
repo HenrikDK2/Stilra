@@ -206,6 +206,7 @@ fn flush<D: SeatHandler>(app: &mut D) {
     }
 
     if let Some(key) = app.seat().pointer_focus {
+        let mods = app.seat().keys.mods();
         app.pointer_event(
             key,
             PointerEvent::Scroll {
@@ -215,6 +216,7 @@ fn flush<D: SeatHandler>(app: &mut D) {
                 notches: (frame.notches.0, frame.notches.1),
                 stop: frame.stop,
                 time: frame.time,
+                mods,
             },
         );
     }

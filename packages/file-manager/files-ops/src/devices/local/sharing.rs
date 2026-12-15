@@ -6,14 +6,44 @@ use stilra_sys::peercred::effective_uid;
 
 mod admin;
 mod edit;
+mod fixture;
 mod model;
+mod people;
 
 use super::{CONFIG, EXPORTS, Options, Section, output, sections, usershare_defaults};
-pub use model::{Access, Action, Error, Origin, Share, Status, Usershare, address, valid_name};
+pub use model::{
+    Access, Action, Change, Error, Issued, Origin, People, Share, Status, Usershare, address,
+    valid_name,
+};
 
-pub use stilra_samba_admin::client_password::MAX_BYTES as PASSWORD_BYTES;
-pub use stilra_samba_admin::{Error as AdminError, Export, valid_name as valid_admin_name};
-pub use stilra_sys::secret::SecretInput;
+pub use stilra_samba_admin::{
+    Availability, Error as AdminError, Export, Network,
+    devices::{Device, Entry, Reason},
+    known::{Known, label as device_label},
+    pending::Permission,
+    people::Person,
+    people::display_name as valid_person,
+    reach::{Kind as Reach, Reachable},
+    safety::Unsafe,
+    trust::Trusted,
+    valid_name as valid_admin_name,
+};
+
+/// The file to watch for changes to people, devices and networks, if any.
+pub fn watched() -> Option<std::path::PathBuf> {
+    fixture::home().is_none().then(people::watched)
+}
+
+/// People, devices and networks as the owner's view holds them now, without
+/// asking Samba. A small local file; `None` when unreadable or under the test switch.
+pub fn people_now() -> Option<People> {
+    fixture::home().is_none().then(people::current).flatten()
+}
+
+/// The stand-in's export while a journey runs, instead of Samba's listing.
+pub(super) fn test_shares() -> Option<Vec<super::LocalShare>> {
+    fixture::home().map(|_| fixture::shares())
+}
 
 /// Cheap eligibility check for the menu. The worker verifies ownership and location again.
 pub fn local(path: &Path, mounts: &[mountinfo::Mount], hidden: &[String]) -> bool {
@@ -238,6 +268,9 @@ fn target(path: &Path, hidden: &[String]) -> Result<(u64, u64, u32), Error> {
 pub(crate) fn perform(path: &Path, action: &Action, hidden: &[String]) -> Result<Status, Error> {
     static SERIAL: Mutex<()> = Mutex::new(());
     let _guard = SERIAL.lock().map_err(|_| Error::Failed)?;
+    if let Some(home) = fixture::home() {
+        return fixture::perform(path, &home, action);
+    }
     let original = target(path, hidden)?;
     if !Path::new(CONFIG).is_file() || effective_uid() == 0 {
         return Err(Error::Setup);

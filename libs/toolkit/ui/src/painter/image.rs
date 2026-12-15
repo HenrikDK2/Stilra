@@ -1,3 +1,5 @@
+use stilra_raster::{Pyramid, Region};
+
 use crate::{Painter, Rect};
 
 /// Center an aspect-fit image of the given pixel size inside a logical frame.
@@ -43,6 +45,27 @@ impl Painter<'_> {
                 pixels,
                 size,
                 rect.scaled(self.scale).raster(),
+                opacity,
+            );
+        }
+    }
+
+    /// Blend `region` of a premultiplied image over a rectangle in buffer pixels, filtered:
+    /// enlargements interpolate and large reductions average through `pyramid`.
+    pub fn image_region(
+        &mut self,
+        area: Rect,
+        region: Region,
+        (size, pixels): ((usize, usize), &[u32]),
+        pyramid: &mut Pyramid,
+        opacity: u8,
+    ) {
+        if !area.is_empty() {
+            pyramid.blit(
+                &mut self.canvas,
+                (pixels, size),
+                region,
+                area.raster(),
                 opacity,
             );
         }

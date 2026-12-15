@@ -91,8 +91,8 @@ fn removable_drive() {
         settled(journey);
         // The drive row: a click mounts it through UDisks and opens its mount point.
         let [x, y, width, height] = journey.window("files").content.expect("laid out");
-        // Home and Trash, Browse Network and Connect, empty Bookmarks, then System and USB.
-        let usb = y + 396;
+        // Home and Trash, Network with Connect, empty Bookmarks, then System and USB.
+        let usb = y + 364;
         point(journey, f64::from(x + 100), f64::from(usb));
         click(journey);
         journey.until("UDisks to mount the drive", |_| fake.mounted());
@@ -118,7 +118,11 @@ fn removable_drive() {
                 && log.contains("files-flash-targets count=1")
         });
         settled(journey);
-        let center = (f64::from(x + width / 2), f64::from(y + height / 2));
+        let (cx, cy) = (x + width / 2, y + height / 2);
+        // Keep the new position through selection, confirmation and eject.
+        stilra_journey::files_a::drag(journey, (cx, cy - 130), (cx + 64, cy - 190));
+        settled(journey);
+        let center = (f64::from(cx + 64), f64::from(cy - 60));
         let primary = begin_write(journey, files, &fake, center);
         journey.until("the flash to finish", |j| {
             j.app(files).log().contains("files-flash-result Done")

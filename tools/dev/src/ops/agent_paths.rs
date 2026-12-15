@@ -123,6 +123,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/services/greetd", SESSION),
     ("libs/services/polkit", SESSION),
     ("libs/services/network", UI_PANEL),
+    ("libs/services/announce", UI_PANEL),
     ("libs/services/bluetooth", UI_PANEL),
     ("libs/services/upower", UI_PANEL),
     ("libs/services/pulse", UI_PANEL),

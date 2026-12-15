@@ -13,7 +13,7 @@ pub use motion::{AccountFrame, AccountMotion};
 pub use pointer::PointerPaint;
 pub use screen::{Screen, Surface};
 pub use stilra_ui::widgets::sign_in::{
-    Account, AccountAction, AccountRow, AccountsMenu, Control, Layout, PointerTarget,
+    Account, AccountAction, AccountRow, AccountsMenu, Control, Layout, OTHER_USER, PointerTarget,
 };
 
 /// Answer state of the sign-in panel; the credential stays in the app's storage.

@@ -22,7 +22,7 @@ mod ctx_index;
 mod ctx_parse;
 mod ctx_pyfacts;
 mod ctx_rank;
-mod ctx_rust;
+pub(crate) mod ctx_rust;
 mod ctx_shards;
 mod ctx_terms;
 #[cfg(test)]

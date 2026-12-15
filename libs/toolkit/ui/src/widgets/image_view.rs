@@ -2,26 +2,47 @@
 //! input adaptation belong to the host; it feeds this view through [`ImageSource`].
 
 mod input;
+mod layout;
 mod motion;
 mod paint;
+mod pan;
 mod swipe;
 #[cfg(test)]
 mod switch_tests;
 #[cfg(test)]
 mod tests;
+mod zoom;
+#[cfg(test)]
+mod zoom_scale_tests;
+#[cfg(test)]
+mod zoom_tests;
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        Mutex,
+        atomic::{AtomicU32, Ordering},
+    },
+};
 
 use motion::{Heading, Motion};
+use pan::Pan;
+use stilra_raster::Pyramid;
+use zoom::Zoom;
 
+pub use layout::Layout;
 pub use motion::{ImageMotion, TransitionStyle};
-pub use paint::Layout;
+
+use crate::{Scale, scroll::AxisFrame};
 
 /// A decoded image: straight-alpha 0xAARRGGBB pixels, row-major.
 pub struct Picture {
     pub width: usize,
     pub height: usize,
     pub pixels: Vec<u32>,
+    /// Filtered reductions. Decoders build them off the UI thread with
+    /// [`Pyramid::build`]; left empty, they are built when first drawn small.
+    pub levels: Pyramid,
 }
 
 /// The host side of an [`ImageView`]: starts decodes and supplies the clock.
@@ -44,18 +65,26 @@ pub enum ImageInput {
     },
     Move(f64, f64),
     Leave,
+    /// A scroll frame: the horizontal and vertical axes, and whether Ctrl was held.
     Scroll {
-        vertical: f64,
-        notches: f64,
-        stop: bool,
+        axes: (AxisFrame, AxisFrame),
+        ctrl: bool,
     },
     Press(f64, f64),
     Release(f64, f64),
+    /// A touchpad pinch started at a point.
+    PinchBegin(f64, f64),
+    /// The spread since `PinchBegin`: 1 is unchanged, above 1 zooms in.
+    Pinch(f64),
+    PinchEnd,
+    /// The pinch was cancelled: the zoom returns to where it started.
+    PinchCancel,
 }
 
 /// A control routed back to the host window.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Control {
+    Zoom,
     Open,
     Close,
     Previous,
@@ -65,6 +94,19 @@ pub enum Control {
 struct Frame {
     index: usize,
     image: Picture,
+    /// Filtered reductions of the picture, moved out of it so painting can add levels.
+    levels: Mutex<Pyramid>,
+}
+
+impl Frame {
+    fn new(index: usize, mut image: Picture) -> Self {
+        let levels = Mutex::new(std::mem::take(&mut image.levels));
+        Self {
+            index,
+            image,
+            levels,
+        }
+    }
 }
 
 /// One image sequence and its current view.
@@ -84,6 +126,14 @@ pub struct ImageView {
     focus: Option<Control>,
     outside_press: Option<(f64, f64)>,
     closing: Option<u64>,
+    zoom: Zoom,
+    pan: Pan,
+    /// The scale a pinch started from, and the zoom to restore if it is cancelled.
+    pinch: Option<(f64, Option<zoom::Place>)>,
+    last_press: Option<(u64, (f64, f64))>,
+    /// The output scale of the last paint, in 1/120 units. Zoom works in buffer
+    /// pixels, so input converts logical pointer offsets with it.
+    output: AtomicU32,
 }
 
 impl ImageView {
@@ -91,6 +141,7 @@ impl ImageView {
         let request = paths
             .get(selected)
             .map(|path| (source.load(path), selected));
+        let settings = source.motion();
         Self {
             paths,
             selected,
@@ -98,7 +149,7 @@ impl ImageView {
             base: None,
             motion: None,
             heading: Heading::Next,
-            settings: source.motion(),
+            settings,
             embedded: false,
             pending: None,
             scroll: swipe::Scroll::default(),
@@ -107,6 +158,11 @@ impl ImageView {
             focus: None,
             outside_press: None,
             closing: None,
+            zoom: Zoom::new(settings.zoom),
+            pan: Pan::default(),
+            pinch: None,
+            last_press: None,
+            output: AtomicU32::new(Scale::ONE.units()),
         }
     }
 
@@ -115,8 +171,21 @@ impl ImageView {
     pub fn embedded(paths: Vec<PathBuf>, selected: usize, source: &mut impl ImageSource) -> Self {
         let mut view = Self::new(paths, selected, source);
         view.embedded = true;
-        view.settings = ImageMotion::new(TransitionStyle::None, 0);
+        view.settings = ImageMotion {
+            zoom: view.settings.zoom,
+            ..ImageMotion::new(TransitionStyle::None, 0)
+        };
         view
+    }
+
+    /// The output scale the view was last drawn at.
+    fn output(&self) -> Scale {
+        Scale::from_units(self.output.load(Ordering::Relaxed))
+    }
+
+    /// Buffer pixels per logical pixel at the last painted scale, exact for 1/120 steps.
+    fn factor(&self) -> f64 {
+        f64::from(self.output().units()) / f64::from(stilra_scale::UNITS_PER_ONE)
     }
 
     fn displayed_index(&self) -> usize {
@@ -193,11 +262,12 @@ impl ImageView {
             return;
         };
 
-        let frame = Frame { index, image };
+        let frame = Frame::new(index, image);
 
         // The opening image enters like any other, over the empty stage.
         if self.settings.style == TransitionStyle::None {
             self.base = Some(frame);
+            self.zoom.reset();
         } else if self.motion.is_some() {
             self.pending = Some(frame);
         } else {
@@ -245,10 +315,13 @@ impl ImageView {
     }
 
     pub fn animating(&self) -> bool {
-        self.closing() || self.motion.is_some()
+        self.closing() || self.motion.is_some() || self.zoom.gliding() || self.pan.animating()
     }
 
     pub fn advance(&mut self, now: u64) {
+        self.zoom.advance(now);
+        self.pan.tick(&mut self.zoom, now);
+
         if self
             .motion
             .as_ref()
@@ -258,6 +331,7 @@ impl ImageView {
 
             if motion.forward() {
                 self.base = Some(motion.frame);
+                self.zoom.reset();
             }
 
             if let Some(frame) = self.pending.take() {

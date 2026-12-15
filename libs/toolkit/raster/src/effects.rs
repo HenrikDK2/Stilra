@@ -1,5 +1,7 @@
 mod sampling;
 
+pub use sampling::Region;
+
 use crate::{Canvas, Color, Mask, Path, Rect, path::Command};
 
 /// Number of box blur passes that together approximate one Gaussian blur.
@@ -282,6 +284,20 @@ impl Canvas<'_> {
         destination: Rect,
     ) {
         self.blit_premultiplied_opacity(source, (width, height), destination, 255);
+    }
+
+    /// Bilinear source-over of the `region` of premultiplied pixels, stretched over
+    /// `destination` with uniform opacity. Only the part of `destination` inside the
+    /// clip is sampled, so a small crop of a huge image costs a window's worth of pixels.
+    pub fn blit_premultiplied_region(
+        &mut self,
+        source: &[u32],
+        size: (usize, usize),
+        region: Region,
+        destination: Rect,
+        opacity: u8,
+    ) {
+        self.blit_region_sampled((source, size), region, destination, opacity, |pixel| pixel);
     }
 
     /// Bilinear source-over with uniform opacity applied to premultiplied pixels.

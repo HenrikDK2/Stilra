@@ -144,7 +144,7 @@ impl App {
     fn apply_filter_preserving(&mut self, focus: filter::Focus) {
         self.cancel_marquee();
         self.sidebar.browsing = self.ops.picking_folder();
-        self.sync_network_actions();
+        self.sync_sharing_menu();
         self.thumbnails.replan();
         self.filter.apply(
             &mut self.list.entries,
@@ -212,6 +212,7 @@ impl App {
             self.picker.as_ref().map(picker::Picker::mode),
         );
 
+        self.place_dialog();
         self.ops.reserve_folder_controls(&mut self.layout);
         if self.layout.columns != previous.columns || self.layout.details != previous.details {
             self.cancel_details_gesture();
@@ -243,6 +244,7 @@ impl App {
 
     fn layout_network(&mut self) {
         self.network.relayout();
+        self.anchor_sharing();
     }
 }
 

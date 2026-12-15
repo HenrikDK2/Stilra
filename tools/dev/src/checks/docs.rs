@@ -5,6 +5,7 @@
 //!    when scripts/, the justfile, packages/, libs/ or a reachable doc names its path (relative
 //!    to that doc). Delete docs that nothing links to (git keeps history).
 //! 2. No tracked markdown file may contain a broken relative link.
+//! 3. The Nix guide's unfree allow-list matches flake.nix.
 
 use crate::common::rx::{find_unless_preceded, re};
 use crate::common::{Result, finish, git, repo};
@@ -309,6 +310,7 @@ pub fn check() -> Result<()> {
         .filter(|p| repo::root().join(p).is_file())
         .collect();
     problems.extend(problems_in(&files));
+    problems.extend(super::docs_unfree::problems());
 
     if problems.is_empty() {
         Ok(())

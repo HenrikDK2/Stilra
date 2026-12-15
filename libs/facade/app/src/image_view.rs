@@ -13,10 +13,14 @@ use std::{
 use stilra_sys::{eventfd::EventFd, time::monotonic_ns};
 
 use crate::{
+    ScrollFeed,
     motion::MotionPreference,
     overlay::Input,
-    ui::widgets::{ImageInput, ImageMotion, ImageSource, ImageView, Picture, TransitionStyle},
-    wl::{BUTTON_LEFT, PointerEvent},
+    ui::{
+        Pyramid,
+        widgets::{ImageInput, ImageMotion, ImageSource, ImageView, Picture, TransitionStyle},
+    },
+    wl::{BUTTON_LEFT, PinchPhase, PointerEvent},
 };
 
 pub use read::{FORMATS, neighbors, supported_path};
@@ -64,15 +68,15 @@ pub fn view_input(input: Input) -> Option<ImageInput> {
             ImageInput::Move(x, y)
         }
         Input::Pointer(PointerEvent::Leave) => ImageInput::Leave,
-        Input::Pointer(PointerEvent::Scroll {
-            vertical,
-            notches,
-            stop,
-            ..
-        }) => ImageInput::Scroll {
-            vertical,
-            notches: notches.1,
-            stop: stop.1,
+        Input::Pointer(event @ PointerEvent::Scroll { mods, .. }) => ImageInput::Scroll {
+            axes: ScrollFeed::axes(event)?,
+            ctrl: mods.ctrl(),
+        },
+        Input::Pointer(PointerEvent::Pinch { phase, scale, x, y }) => match phase {
+            PinchPhase::Begin => ImageInput::PinchBegin(x, y),
+            PinchPhase::Update => ImageInput::Pinch(scale),
+            PinchPhase::End => ImageInput::PinchEnd,
+            PinchPhase::Cancel => ImageInput::PinchCancel,
         },
         Input::Pointer(PointerEvent::Button {
             pressed,
@@ -152,7 +156,9 @@ impl ImageLoader {
                     let stale = slot.lock().unwrap().take();
                     drop(stale);
 
+                    // Reductions are built here so a large picture never stalls a paint.
                     let picture = read::image(&request.1).map(|image| Picture {
+                        levels: Pyramid::build(&image.pixels, (image.width, image.height)),
                         width: image.width,
                         height: image.height,
                         pixels: image.pixels,
@@ -274,4 +280,20 @@ fn pending_decode_replies_keep_only_the_latest_generation() {
     assert!(stilra_sys::event::wait_readable(ready.as_fd(), Duration::from_secs(3)).unwrap());
     assert!(!loader.receive(None).unwrap());
     assert!(loader.reply.lock().unwrap().is_none());
+}
+
+#[test]
+fn decoded_pictures_arrive_with_their_reductions_built() {
+    use std::{env, time::Duration};
+
+    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
+    let path = dir.path().join("four.ppm");
+    fs::write(&path, format!("P3 4 4 255 {}\n", "255 0 0 ".repeat(16))).unwrap();
+    let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
+    loader.load(&path);
+    assert!(
+        stilra_sys::event::wait_readable(loader.ready.as_fd(), Duration::from_secs(3)).unwrap()
+    );
+    let (_, picture) = loader.reply.lock().unwrap().take().unwrap();
+    assert_eq!(picture.unwrap().levels.levels(), 2);
 }

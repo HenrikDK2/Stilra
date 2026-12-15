@@ -77,6 +77,16 @@ impl Timer {
         Ok(Self(unsafe { File::from_raw_fd(fd) }, AtomicU64::new(0)))
     }
 
+    /// Blocks for `duration` on a fresh timer, so a journey's virtual clock can skip it.
+    /// Real time still ends the wait after `duration`.
+    #[track_caller]
+    pub fn sleep(duration: std::time::Duration) -> io::Result<()> {
+        let timer = Self::new()?;
+        timer.set(u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX))?;
+        super::wait_readable(timer.as_fd(), duration)?;
+        Ok(())
+    }
+
     /// Expire `ns` nanoseconds from now.
     #[track_caller]
     pub fn set(&self, ns: u64) -> io::Result<()> {

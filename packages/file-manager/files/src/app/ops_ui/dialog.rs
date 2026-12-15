@@ -157,7 +157,7 @@ impl Dialog {
 }
 
 pub(super) fn sheet(layout: Layout) -> Rect {
-    Modal::centered(layout.full, 600, 210)
+    Modal::centered(layout.dialog, 600, 210)
 }
 
 impl App {

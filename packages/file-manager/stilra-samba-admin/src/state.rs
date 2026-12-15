@@ -8,7 +8,7 @@ use std::{
 };
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
-    Change, DIRECTORY, Error, Export, FILE, accounts, encode, exports, target,
+    Change, DIRECTORY, Error, Export, FILE, encode, exports, pending, target,
 };
 
 pub(super) fn lock() -> Result<File, Error> {
@@ -101,14 +101,30 @@ fn commit(
 pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
     let inspect = || exports().map_err(|_| Error::Unavailable);
     let current = inspect()?;
-    let next = proposed(
-        current.clone(),
-        change,
-        &accounts().map_err(|_| Error::Invalid)?,
-    )?;
+    let invited: Vec<_> = stilra_samba_admin::people()
+        .map_err(|_| Error::Unavailable)?
+        .into_iter()
+        .filter(|person| person.owner == uid)
+        .collect();
+    // Clients place pending people the same way before they compare.
+    let mut after = change.after.clone();
+    if let Some(after) = &mut after {
+        pending::place(after, &invited);
+    }
+    let change = &Change {
+        before: change.before.clone(),
+        after,
+        identity: change.identity,
+    };
+    let people: Vec<_> = invited.into_iter().map(|person| person.account).collect();
+    let next = proposed(current.clone(), change, &people)?;
     let old = encode(&current).ok_or(Error::Changed)?;
     let new = encode(&next).ok_or(Error::Invalid)?;
     policy::validate(&current, &next)?;
+    if change.after.is_some() {
+        let (_, home) = stilra_samba_admin::account(uid).map_err(|_| Error::Denied)?;
+        stilra_samba_admin::safety::check(change.path(), &home).map_err(|_| Error::Unsafe)?;
+    }
     let guard = || {
         crate::check_installation()?;
         if target(uid, change.path()).ok() != Some(change.identity) {
@@ -131,8 +147,16 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
             }
             policy::validate(&next, &next)
         },
-        policy::reload,
-    )
+        || {
+            if crate::units::smbd_running()? {
+                policy::reload()
+            } else {
+                Ok(())
+            }
+        },
+    )?;
+    crate::person::activate(uid, &next)?;
+    crate::units::sync(!next.is_empty())
 }
 
 #[cfg(test)]
@@ -142,7 +166,8 @@ mod tests {
     use stilra_os::file_tree::Stage;
 
     fn request(old: &str, new: &str) -> Change {
-        let owner = |name: &str| if name.is_empty() { "" } else { "alex" };
+        let person = |name: &str| if name.is_empty() { "" } else { "anna-k7f3" };
+        let available = |name: &str| if name.is_empty() { "" } else { "private" };
         Change::parse(
             "alex",
             &[
@@ -150,11 +175,13 @@ mod tests {
                 "1",
                 "2",
                 old,
-                owner(old),
+                person(old),
                 "",
+                available(old),
                 new,
-                owner(new),
+                person(new),
                 "",
+                available(new),
             ]
             .map(str::to_owned),
         )
@@ -163,13 +190,14 @@ mod tests {
 
     #[test]
     fn owner_changes_preserve_unrelated_exports_and_reject_stale_state() {
-        let users = ["alex".into()];
+        let users = ["anna-k7f3".into()];
         let extra = Export {
             owner: "bob".into(),
             path: "/home/bob/Media".into(),
             name: "Other".into(),
             readers: vec![],
-            writers: vec!["bob".into()],
+            writers: vec!["carl-2222".into()],
+            available: stilra_samba_admin::Availability::All,
         };
         let original = vec![extra];
         let created = proposed(original.clone(), &request("", "First"), &users).unwrap();

@@ -21,7 +21,7 @@ Confine unsafe access to designated `sys*` wrappers. Use `stilra-log` for operat
 
 Test harnesses reuse `stilra-test` for child ownership and `stilra-sys` for stable process identities.
 
-Reuse existing implementations. See [architectural decisions](../decisions/README.md) for durable rationale. Record reasons, verdicts and relevant comparisons in the [dependency register](../../scripts/checks/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates require that own code is not and cannot be faster.
+Reuse existing implementations. [Architectural decisions](../decisions/README.md) record durable rationale. Record reasons, verdicts and comparisons in the [dependency register](../../scripts/checks/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates require that own code cannot be faster.
 
 Store durable preferences in [configuration](../usage/configuration.md) or Home Manager; credentials and temporary state stay with their service.
 
@@ -42,5 +42,6 @@ Pair `paint_checked_link` with `checked_link_height` for two-line destinations.
 `ScrollWindow::with_height` handles partial uniform rows. Use `ScrollDriver` for variable layouts. Share `scroll::thumb` geometry for painting and dragging.
 `NotificationCard::reply_with_focus` preserves visible drafts across focus changes.
 Breadcrumbs share measured keyboard and pointer targets after truncation.
+`Icons::preload` and `Hold` cap first-frame theme icon waits at 100 ms.
 
 `PropertyRow` and `SettingsGroup::property` expose nonsecret values. `CopyStatus` times `CopyFeedback` after `Clipboard::copy` submission. `Row::leading_insets` and `reserve_right` align columns. `Theme::positive()` and `Theme::error_text()` adapt colors. Panel services share `ServiceCard`.

@@ -42,6 +42,7 @@ PACKAGES = {
     "stilra-profile",
     "stilra-seek",
     "stilra-samba-admin",
+    "stilra-share-guard",
 }
 COMPONENTS = PACKAGES | {"all", "original"}
 ACTIVE = []

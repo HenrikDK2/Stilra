@@ -100,10 +100,10 @@ let
     pname = "wm";
     crates = [ "wm" ];
     inputs = buildInputs;
-    resources = [ "packages/wm/stilra.desktop" "packages/wm/stilra-session.target" ];
+    resources = [ "libs/services/desktop/data/stilra.desktop" "packages/wm/stilra-session.target" ];
     passthru.providedSessions = [ "stilra" ];
     postInstall = ''
-      install -Dm644 packages/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
+      install -Dm644 libs/services/desktop/data/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
       install -Dm644 packages/wm/stilra-session.target "$out/lib/systemd/user/stilra-session.target"
       test -r ${lavapipeIcd}
       wrapProgram "$out/bin/wm" --run ${cursorEnvironment} --run ${lavapipeEnvironment} \
@@ -224,6 +224,24 @@ let
       STILRA_SMBCONTROL = "${bin}/smbcontrol";
       STILRA_SMBPASSWD = "${bin}/smbpasswd";
       STILRA_PDBEDIT = "${bin}/pdbedit";
+      STILRA_SYSTEMCTL = "${pkgs.systemd}/bin/systemctl";
+      STILRA_GETENT = "${pkgs.getent}/bin/getent";
+    })
+  ) {};
+
+  # Root service and Samba connection check for the opt-in sharing module.
+  stilra-share-guard = pkgs.lib.makeOverridable ({ samba ? pkgs.samba }:
+    let bin = "${pkgs.lib.getBin samba}/bin";
+    in (component {
+      pname = "stilra-share-guard";
+      crates = [ "stilra-share-guard" ];
+    }).overrideAttrs (_: {
+      STILRA_PDBEDIT = "${bin}/pdbedit";
+      STILRA_SMBCONTROL = "${bin}/smbcontrol";
+      STILRA_NFT = "${pkgs.nftables}/bin/nft";
+      STILRA_IPSET = "${pkgs.ipset}/bin/ipset";
+      STILRA_IP = "${pkgs.iproute2}/bin/ip";
+      STILRA_JOURNALCTL = "${pkgs.systemd}/bin/journalctl";
     })
   ) {};
 
@@ -293,7 +311,7 @@ let
 in {
   inherit rust libraries buildInputs appImageReaders;
   packages = components // {
-    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime stilra-samba-admin;
+    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime stilra-samba-admin stilra-share-guard;
     default = desktop;
   };
 }

@@ -87,10 +87,7 @@ fn point(
 
     let target = if text_dragging {
         PointerHit::Text
-    } else if window
-        .dialog
-        .is_some_and(|dialog| dialog.drag.contains(x as i32, y as i32))
-    {
+    } else if window.in_drag(x, y) {
         PointerHit::Drag
     } else {
         hit(x, y)

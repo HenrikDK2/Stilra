@@ -73,7 +73,9 @@ impl App {
             && item_animation.is_none()
             && cut.is_none()
             && drop_highlight.or(marquee).is_none();
+        let shared = self.sidebar.shared_names(current);
         let view = super::viewport::View {
+            shared: &shared,
             layout,
             list: &self.list,
             theme,
@@ -187,12 +189,16 @@ impl App {
         let now = monotonic_ns();
         self.advance_sidebar(now);
         self.scroll_tick(now);
+        self.advance_viewer(now);
 
         if self.network.advance(
             now,
             self.settings.animations == super::theme::Animations::On,
         ) {
             self.damage.add(self.overlay_damage());
+        }
+        if !self.damage.is_empty() {
+            self.place_dialog();
         }
         if self.network.open() && !self.damage.is_empty() {
             self.refresh_network_cursor(now);

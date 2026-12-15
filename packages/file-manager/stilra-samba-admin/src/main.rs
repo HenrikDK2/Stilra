@@ -1,9 +1,14 @@
 //! Per-operation polkit entry point. The caller cannot supply a configuration,
 //! program, identity or alternate state directory.
 #![forbid(unsafe_code)]
+mod access;
 mod password;
+mod person;
 mod policy;
+mod samba;
 mod state;
+mod tools;
+mod units;
 
 use std::{env, fs, process::ExitCode};
 use stilra_samba_admin::{Change, Error, account, installed};
@@ -27,17 +32,27 @@ fn run() -> Result<(), Error> {
     let (login, _) = account(uid).map_err(|_| Error::Denied)?;
     let args: Vec<_> = env::args_os()
         .skip(1)
-        .take(11)
+        .take(13)
         .map(|s| s.into_string().map_err(|_| Error::Invalid))
         .collect::<Result<_, _>>()?;
     let (operation, rest) = args.split_first().ok_or(Error::Invalid)?;
     check_installation()?;
     let _lock = state::lock()?;
     match operation.as_str() {
-        "password" => password::run(uid, rest),
         "change" => state::apply(uid, &Change::parse(&login, rest)?),
-        _ => Err(Error::Invalid),
+        // Publishes before the password leaves on stdout.
+        "add" => person::add(uid, rest),
+        "renew" => person::renew(uid, rest),
+        "enable" => person::enable(uid, rest).and_then(|()| publish()),
+        "permit" => person::permit(uid, rest).and_then(|()| publish()),
+        "restrict" => access::restrict(uid, rest).and_then(|()| publish()),
+        other => access::grant(uid, other, rest).and_then(|()| publish()),
     }
+}
+
+/// Every owner's readable view follows the root-only state.
+fn publish() -> Result<(), Error> {
+    stilra_samba_admin::view::publish().map_err(|_| Error::Failed)
 }
 
 fn check_installation() -> Result<(), Error> {

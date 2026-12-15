@@ -1,8 +1,10 @@
 pub(crate) mod field;
 pub use field::Caret;
 mod pointer;
+mod units;
 mod wrapped;
 pub use pointer::FieldPointer;
+pub use units::{EditDirection, EditSelection, EditUnit};
 
 use std::{
     cell::Cell,
@@ -13,27 +15,6 @@ use std::{
 use crate::Rect;
 
 static NEXT_PASTE: AtomicU64 = AtomicU64::new(1);
-
-/// Direction along the text, from its start toward its end or vice versa.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum EditDirection {
-    Backward,
-    Forward,
-}
-
-/// Distance of a single caret move or deletion.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum EditUnit {
-    Character,
-    Word,
-}
-
-/// What a caret move does to the selection anchor.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum EditSelection {
-    Collapse,
-    Extend,
-}
 
 /// UTF-8 backing storage for a text field. Credentials use erasable storage.
 ///
@@ -213,18 +194,24 @@ impl<B: TextStorage> TextEdit<B> {
         self.replace(character.encode_utf8(&mut [0; 4]));
     }
 
-    /// Replace the selected text and collapse the selection after the insertion.
+    /// Replace the selected text and collapse the selection after what the
+    /// storage kept of the insertion.
     pub fn replace(&mut self, value: &str) -> bool {
         let selection = self.selection();
         let Some(value) = field::fit_room(value, self.value().len() - selection.len()) else {
             self.paste = None;
             return false;
         };
-        let cursor = selection.start + value.len();
+        let retained = self.value().len() - selection.len();
+        let start = selection.start;
         let changed = self.value.replace_text(selection, value);
 
         if changed {
-            self.move_to(cursor, EditSelection::Collapse);
+            // Storage may keep less than it was given, so measure what stayed.
+            self.move_to(
+                start + self.value().len() - retained,
+                EditSelection::Collapse,
+            );
         }
 
         changed

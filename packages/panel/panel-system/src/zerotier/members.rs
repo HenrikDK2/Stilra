@@ -84,8 +84,9 @@ fn directory(bytes: &[u8], network: &str, local: &str, now: u64) -> Option<(u64,
 
 fn device(id: &str, member: &Value) -> Option<Device> {
     let name = member.get("name").s().trim();
+    let id = id.to_ascii_lowercase();
     let name = if name.is_empty() || name.contains(char::is_control) {
-        id
+        &id
     } else {
         name
     };
@@ -97,8 +98,8 @@ fn device(id: &str, member: &Value) -> Option<Device> {
         .map(|value| Some(value.as_str()?.parse::<IpAddr>().ok()?.to_string()))
         .collect::<Option<Vec<_>>>()?;
     Some(Device {
-        id: id.to_ascii_lowercase(),
         name: name.into(),
+        id,
         addresses,
         ..Device::default()
     })

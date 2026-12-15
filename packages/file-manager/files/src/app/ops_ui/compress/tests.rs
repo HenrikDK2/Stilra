@@ -42,6 +42,30 @@ fn click(edit: &mut CompressEdit, layout: Layout, rect: Rect) -> Option<Decision
 }
 
 #[test]
+fn moved_compress_card_keeps_targets_and_yields_drag_to_the_format_menu() {
+    let mut layout = Layout::initial(Size::new(1280, 800), 240, Default::default(), None, None);
+    let mut ops = Operations::default();
+    assert!(ops.archive_drag_area(layout).is_none());
+    ops.compress = Some(edit());
+    let (card, heading) = ops.archive_drag_area(layout).unwrap();
+    layout.dialog = layout.full.offset(160, -90);
+    let (moved, handle) = ops.archive_drag_area(layout).unwrap();
+    assert_eq!(moved, card.offset(160, -90));
+    assert_eq!(handle, heading.offset(160, -90));
+    let edit = ops.compress.as_mut().unwrap();
+    let geometry = Geometry::new(layout, edit);
+    click(edit, layout, geometry.suffix);
+    assert_eq!(
+        ops.archive_drag_area(layout),
+        Some((moved, Rect::default()))
+    );
+    let edit = ops.compress.as_mut().unwrap();
+    click(edit, layout, geometry.menu().options(0).nth(1).unwrap().1);
+    assert!(edit.format == ArchiveFormat::ALL[1]);
+    assert_eq!(ops.archive_drag_area(layout), Some((moved, handle)));
+}
+
+#[test]
 fn format_menu_stays_over_its_anchor_and_captures_outside_clicks() {
     for (width, height, sidebar) in [(640, 420, 400), (640, 600, 264), (1280, 800, 240)] {
         let layout = Layout::initial(

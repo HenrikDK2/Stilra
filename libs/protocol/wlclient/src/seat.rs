@@ -58,6 +58,7 @@
 
 mod event;
 mod keyboard;
+mod pinch;
 mod pointer;
 
 use wayland_protocols::wp::cursor_shape::v1::client::{
@@ -73,9 +74,14 @@ use wayland_client::{
         wl_surface::WlSurface,
     },
 };
+use wayland_protocols::wp::pointer_gestures::zv1::client::{
+    zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1,
+    zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
+};
 
 pub use event::{
-    BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, KeyMods, PointerEvent, ScrollSource,
+    BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, KeyMods, PinchPhase, PointerEvent,
+    ScrollSource,
 };
 
 use keyboard::Keys;
@@ -236,6 +242,9 @@ impl SeatBuilder {
             cursor_shape: None,
             pointer_enter: 0,
             keyboard: None,
+            gestures: None,
+            pinch: None,
+            pinch_scale: 1.0,
             pointer_focus: None,
             keyboard_focus: None,
             position: (0.0, 0.0),
@@ -269,6 +278,9 @@ pub struct Seat<K> {
     cursor_shape: Option<wp_cursor_shape_device_v1::Shape>,
     pointer_enter: u32,
     keyboard: Option<WlKeyboard>,
+    gestures: Option<ZwpPointerGesturesV1>,
+    pinch: Option<ZwpPointerGesturePinchV1>,
+    pinch_scale: f64,
     pointer_focus: Option<K>,
     keyboard_focus: Option<K>,
     position: (f64, f64),
@@ -427,6 +439,10 @@ fn drop_pointer<H: SeatHandler>(app: &mut H) {
         cursor.destroy();
     }
 
+    if let Some(pinch) = seat.pinch.take() {
+        pinch.destroy();
+    }
+
     if let Some(pointer) = seat.pointer.take()
         && pointer.version() >= 3
     {
@@ -453,7 +469,11 @@ fn drop_keyboard<H: SeatHandler>(app: &mut H) {
 
 impl<D> Dispatch<WlSeat, (), D> for Seat<D::Key>
 where
-    D: SeatHandler + Dispatch<WlSeat, ()> + Dispatch<WlPointer, ()> + Dispatch<WlKeyboard, ()>,
+    D: SeatHandler
+        + Dispatch<WlSeat, ()>
+        + Dispatch<WlPointer, ()>
+        + Dispatch<WlKeyboard, ()>
+        + Dispatch<ZwpPointerGesturePinchV1, ()>,
 {
     fn event(
         app: &mut D,
@@ -476,7 +496,9 @@ where
             let has = capabilities.contains(wl_seat::Capability::Pointer);
 
             if has && app.seat().pointer.is_none() {
-                app.seat().pointer = Some(seat.get_pointer(queue, ()));
+                let pointer = seat.get_pointer(queue, ());
+                app.seat().pinch = pinch::open(app.seat().gestures.as_ref(), &pointer, queue);
+                app.seat().pointer = Some(pointer);
             } else if !has {
                 drop_pointer(app);
             }

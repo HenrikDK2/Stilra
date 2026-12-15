@@ -6,7 +6,7 @@ use std::{
 use stilra_samba_admin as bridge;
 use stilra_sys::peercred::effective_uid;
 
-use super::{Action, Error, Export, Origin, Share, Status, Usershare, output, usershare};
+use super::{Action, Error, Export, Origin, Share, Status, Usershare, output, people, usershare};
 
 // Other accounts need search access to every directory. This is only a
 // definite barrier, never a positive assertion about access or Samba login.
@@ -58,6 +58,18 @@ pub(super) fn status(
     } else {
         (String::new(), Vec::new())
     };
+    let issued = match action {
+        Action::People(_) if !managed => return Err(Error::Managed),
+        Action::People(change) => {
+            recheck()?;
+            people::apply(change, path)?
+        }
+        _ => None,
+    };
+    let action = match action {
+        Action::People(_) => &Action::Inspect,
+        other => other,
+    };
     let current = if let Action::Apply { before, after } = action {
         if !managed
             || (before.is_none() && after.is_none())
@@ -69,8 +81,8 @@ pub(super) fn status(
             return Err(Error::Managed);
         }
         recheck()?;
-        bridge::apply(before.as_ref(), after.as_ref()).map_err(Error::Admin)?;
-        after.clone().map(Share::Managed)
+        bridge::apply(before.as_deref(), after.as_deref()).map_err(Error::Admin)?;
+        after.as_deref().cloned().map(Share::Managed)
     } else {
         let found = usershare(
             path.to_str().ok_or(Error::InvalidFolder)?,
@@ -99,6 +111,13 @@ pub(super) fn status(
         owner,
         accounts,
         blocked_at: blocked_at(path),
+        refusal: people::refusal(path),
+        people: if managed {
+            people::read()
+        } else {
+            Default::default()
+        },
+        issued,
         host: fs::read_to_string("/proc/sys/kernel/hostname")
             .unwrap_or_default()
             .trim()
@@ -135,6 +154,7 @@ mod tests {
             owner: "alice".into(),
             readers: vec!["alice".into()],
             writers: vec![],
+            available: Default::default(),
         };
         let configured = Ok(Some(Share::Configured("Pictures".into())));
         assert_eq!(classify(path, "alice", found.clone(), vec![]), configured);

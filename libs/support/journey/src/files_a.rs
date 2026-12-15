@@ -211,16 +211,27 @@ pub fn picked(journey: &mut Journey, app: usize, paths: &[Vec<u8>]) {
 
 /// A left click at `(x, y)`: move, press, release (the app sees them in order).
 pub fn click(journey: &mut Journey, x: i32, y: i32) {
+    drag(journey, (x, y), (x, y));
+}
+
+/// Press at `from`, move with the left button held and release at `to`.
+pub fn drag(journey: &mut Journey, from: (i32, i32), to: (i32, i32)) {
     use crate::{BUTTON_LEFT, Input};
-    journey.input(Input::PointerTo {
+    let point = |(x, y)| Input::PointerTo {
         x: f64::from(x),
         y: f64::from(y),
-    });
+    };
+    journey.input(point(from));
     journey.frames(1);
     journey.input(Input::Button {
         code: BUTTON_LEFT,
         down: true,
     });
+    if from != to {
+        journey.frames(1);
+        journey.input(point(to));
+        journey.frames(1);
+    }
     journey.input(Input::Button {
         code: BUTTON_LEFT,
         down: false,

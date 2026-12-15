@@ -15,7 +15,7 @@ use stilra_sys::inotify::DirectoryWatch;
 
 use crate::{
     fileops::{Engine, Job as Operation, Notice},
-    loader::{Loaded, Task},
+    loader::{IconTask, Loaded, Task},
     properties::{Edit, Edited, Properties, PropertyLease, PropertyWatch},
     thumb::Loader as Thumbnails,
 };
@@ -28,7 +28,7 @@ use std::{
 use stilra_os::file_usage::Usage;
 
 mod sharing;
-use crate::devices::sharing::{Action, AdminError, Error, Status};
+use crate::devices::sharing::{Action, Error, Status};
 
 pub type Device = [u32; 2];
 
@@ -42,7 +42,6 @@ pub enum Priority {
 
 pub enum Reply {
     Sharing(u64, PathBuf, Box<Action>, Box<Result<Status, Error>>),
-    SambaPassword(u64, Result<(), AdminError>),
     Loaded {
         worker: usize,
         token: u64,
@@ -54,6 +53,7 @@ pub enum Reply {
     Property(u64, PropertyReply),
     FolderSize(Option<u64>),
     Video(crate::thumb::Result),
+    Icons(Loaded),
 }
 
 pub enum PropertyReply {
@@ -110,6 +110,10 @@ pub struct Lanes {
     thumbnails: Arc<Mutex<Thumbnails>>,
     /// One idle-priority worker, so decoder processes never compete with image tiles.
     video: Lane<crate::thumb::Request>,
+    /// Theme artwork for the first view runs beside the listing, never queued behind it.
+    /// Symbols and file types have a thread each, so neither waits for the other.
+    icons: Lane<IconTask>,
+    types: Lane<IconTask>,
 }
 
 impl Lanes {
@@ -146,6 +150,8 @@ impl Lanes {
             })?
         };
 
+        let icons = workers.lane("files-icons", 8, |task: IconTask| Reply::Icons(task.run()))?;
+        let types = workers.lane("files-types", 64, |task: IconTask| Reply::Icons(task.run()))?;
         let primary = open_loader(&workers, &watch, &thumbnails, 0)?;
         let loaders = PriorityLanes::new(primary, 64, Duration::from_millis(300))
             .disconnect_message("loader disconnected");
@@ -161,6 +167,8 @@ impl Lanes {
                 loaders,
                 thumbnails,
                 video,
+                icons,
+                types,
             },
             results,
         ))
@@ -177,6 +185,16 @@ impl Lanes {
         request.mark("service:files-submit", priority as u64);
         self.loaders
             .submit(token, device, priority as usize, (task, request))
+    }
+
+    /// Load theme artwork on its own thread.
+    pub fn icons(&self, task: IconTask) -> bool {
+        let lane = match task {
+            IconTask::Types(..) => &self.types,
+            _ => &self.icons,
+        };
+
+        lane.submit(task).is_ok()
     }
 
     /// Queue a video frame request on its own lane. Cancel by bumping the request's generation.

@@ -243,6 +243,7 @@ impl SeatHandler for App {
                     self.set_keyboard_navigation(false);
                 }
                 if !self.viewer_input(stilra_app::overlay::Input::Pointer(event))
+                    && !self.dialog_move(event)
                     && !self.update_marquee(event)
                 {
                     self.pointer(event);

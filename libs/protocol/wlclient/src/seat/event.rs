@@ -61,7 +61,28 @@ pub enum PointerEvent {
         stop: (bool, bool),
         /// Compositor timestamp of the last axis event, milliseconds.
         time: u32,
+        /// Modifiers held when the frame arrived, for Ctrl+wheel zoom.
+        mods: KeyMods,
     },
+
+    /// A touchpad pinch (`zwp_pointer_gesture_pinch_v1`) at the pointer position.
+    Pinch {
+        phase: PinchPhase,
+        /// Spread relative to the start of the gesture: 1 at `Begin`, above 1 zooms in.
+        scale: f64,
+        x: f64,
+        y: f64,
+    },
+}
+
+/// Where a pinch gesture is in its life.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PinchPhase {
+    Begin,
+    Update,
+    End,
+    /// The gesture was cancelled; undo what it did.
+    Cancel,
 }
 
 /// Origin of a scroll frame (`wl_pointer.axis_source`).
@@ -82,7 +103,10 @@ impl PointerEvent {
     /// Logical position supplied by a hit-testable pointer event.
     pub fn position(self) -> Option<(f64, f64)> {
         match self {
-            Self::Enter { x, y } | Self::Move { x, y } | Self::Button { x, y, .. } => Some((x, y)),
+            Self::Enter { x, y }
+            | Self::Move { x, y }
+            | Self::Button { x, y, .. }
+            | Self::Pinch { x, y, .. } => Some((x, y)),
             Self::Leave | Self::Scroll { .. } => None,
         }
     }

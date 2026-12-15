@@ -22,6 +22,7 @@ fn picture(width: usize, height: usize) -> Option<Picture> {
         width,
         height,
         pixels: vec![0xffaabbcc; width * height],
+        levels: Default::default(),
     })
 }
 

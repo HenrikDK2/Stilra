@@ -190,7 +190,7 @@ impl SeatHandler for Editor {
                 self.change();
                 return;
             }
-            PointerEvent::Scroll { .. } => {}
+            PointerEvent::Scroll { .. } | PointerEvent::Pinch { .. } => {}
         }
 
         self.update_pointer_feedback();

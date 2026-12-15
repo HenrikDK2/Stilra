@@ -17,12 +17,38 @@ struct AxisSample {
     far_weight: f64,
 }
 
+/// A rectangle of source pixels, with fractional edges, that fills a destination.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Region {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl Region {
+    /// The whole of a `width` × `height` image.
+    pub fn whole((width, height): (usize, usize)) -> Self {
+        Self {
+            x: 0.0,
+            y: 0.0,
+            width: width as f64,
+            height: height as f64,
+        }
+    }
+}
+
 /// Map destination `position` inside the span `start..start + length` to the
-/// source axis of `source_length` samples, aligning pixel centers.
+/// source samples `origin..origin + span`, aligning pixel centers.
 #[inline]
-fn sample_axis(position: i32, start: i32, length: u32, source_length: usize) -> AxisSample {
+fn sample_axis(
+    position: i32,
+    (start, length): (i32, u32),
+    (origin, span): (f64, f64),
+    source_length: usize,
+) -> AxisSample {
     let source_position =
-        (((position as f64 - start as f64 + 0.5) * source_length as f64 / length as f64) - 0.5)
+        (((position as f64 - start as f64 + 0.5) * span / f64::from(length)) + origin - 0.5)
             .clamp(0., source_length as f64 - 1.);
     let near = source_position as usize;
 
@@ -73,12 +99,29 @@ impl Canvas<'_> {
     pub(super) fn blit_sampled(
         &mut self,
         source: &[u32],
-        (source_width, source_height): (usize, usize),
+        size: (usize, usize),
         destination: Rect,
         opacity: u8,
         premultiply: impl Fn(u32) -> u32,
     ) {
-        if source_width == 0 || source_height == 0 {
+        self.blit_region_sampled(
+            (source, size),
+            Region::whole(size),
+            destination,
+            opacity,
+            premultiply,
+        );
+    }
+
+    pub(super) fn blit_region_sampled(
+        &mut self,
+        (source, (source_width, source_height)): (&[u32], (usize, usize)),
+        region: Region,
+        destination: Rect,
+        opacity: u8,
+        premultiply: impl Fn(u32) -> u32,
+    ) {
+        if source_width == 0 || source_height == 0 || destination.width == 0 {
             return;
         }
 
@@ -95,14 +138,19 @@ impl Canvas<'_> {
             for (i, column) in columns.iter_mut().enumerate() {
                 *column = sample_axis(
                     left + i as i32,
-                    destination.x,
-                    destination.width,
+                    (destination.x, destination.width),
+                    (region.x, region.width),
                     source_width,
                 );
             }
 
             for y in clip.y..clip.y + clip.height as i32 {
-                let row = sample_axis(y, destination.y, destination.height, source_height);
+                let row = sample_axis(
+                    y,
+                    (destination.y, destination.height),
+                    (region.y, region.height),
+                    source_height,
+                );
                 let top = &source[row.near * source_width..][..source_width];
                 let bottom = &source[row.far * source_width..][..source_width];
                 let start = self.pixel_index(left, y);
@@ -140,4 +188,20 @@ fn interpolation_preserves_the_float_just_below_a_half_channel() {
 
     assert_eq!(bilinear(&colors, 0.5_f64.next_down(), 0.0), 0);
     assert_eq!(bilinear(&colors, 0.5, 0.0), 0x0101_0101);
+}
+
+#[test]
+fn a_region_crops_the_source_and_fills_the_destination() {
+    let source = [0xff00_0000, 0xff00_00ff, 0xffff_0000];
+    let mut pixels = [0; 2];
+    let mut canvas = Canvas::new(&mut pixels, 2, 1, 2);
+    let region = Region {
+        x: 1.0,
+        y: 0.0,
+        width: 2.0,
+        height: 1.0,
+    };
+
+    canvas.blit_premultiplied_region(&source, (3, 1), region, Rect::new(0, 0, 2, 1), 255);
+    assert_eq!(pixels, [0xff00_00ff, 0xffff_0000]);
 }

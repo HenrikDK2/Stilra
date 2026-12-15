@@ -38,7 +38,12 @@ impl TransitionStyle {
 pub struct ImageMotion {
     pub(super) style: TransitionStyle,
     pub(super) duration: u64,
+    /// Nanoseconds a zoom glide takes; zero zooms instantly.
+    pub(super) zoom: u64,
 }
+
+/// A zoom glides briefly, shorter than an image change.
+const ZOOM_NS: u64 = 140_000_000;
 
 impl ImageMotion {
     /// `style` over `duration` nanoseconds; no motion at zero.
@@ -49,7 +54,20 @@ impl ImageMotion {
             style
         };
 
-        Self { style, duration }
+        Self {
+            style,
+            duration,
+            zoom: if duration == 0 { 0 } else { ZOOM_NS },
+        }
+    }
+
+    /// A view that switches images in place, such as the Files preview. It still glides
+    /// between zoom levels unless `animate` is false (reduced motion).
+    pub fn embedded(animate: bool) -> Self {
+        Self {
+            zoom: if animate { ZOOM_NS } else { 0 },
+            ..Self::new(TransitionStyle::None, 0)
+        }
     }
 }
 

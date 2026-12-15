@@ -102,6 +102,7 @@ impl App {
                     self.track_pointer();
                 }
             }
+            PointerEvent::Pinch { .. } => {}
         }
     }
 

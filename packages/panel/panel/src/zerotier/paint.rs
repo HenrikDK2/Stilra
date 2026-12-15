@@ -2,6 +2,8 @@
 mod detail;
 mod list;
 mod members;
+mod menu;
+mod peers;
 
 use super::input::{Hit, Page, View};
 use crate::drawer::ServiceCard;
@@ -66,7 +68,7 @@ impl View {
             card.viewport()
         } else {
             let title = details.map_or("Join network", |(n, d)| {
-                d.map_or(n.name.as_str(), members::name)
+                d.map_or(n.name.as_str(), |d| d.name)
             });
             self.subheader(brush, area, title);
             Rect::from_edges(
@@ -93,6 +95,7 @@ impl View {
         }
         self.reconcile();
         brush.painter.set_clip(clip);
+        self.paint_menu(brush, visible, data);
     }
 
     fn row(&self, index: i32) -> Rect {

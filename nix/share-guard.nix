@@ -1,0 +1,169 @@
+{ config, lib, pkgs, stilraPackages, ... }:
+let
+  cfg = config.programs.stilra;
+  samba = config.services.samba;
+  guard = stilraPackages.stilra-share-guard.override { samba = samba.package; };
+  directory = "/var/lib/stilra-samba";
+  # The helper creates it with the first share and removes it with the last.
+  active = "${directory}/active";
+  nftables = config.networking.nftables.enable;
+  backend = if nftables then "nftables" else "iptables";
+  firewallUnit = if nftables then "nftables.service" else "firewall.service";
+  ipset = "${pkgs.ipset}/bin/ipset";
+  # Keep in step with packages/file-manager/stilra-share-guard/src/limits.rs.
+  limit = "30/minute burst 30 packets";
+  # Bans first, then the per-source meter, then only computed pairs.
+  # A separate base chain so trusted interfaces and temporary ports cannot
+  # bypass it; the accept itself stays in the NixOS input chain.
+  nftContent = ''
+    set stilra-allow4 { type ifname . ipv4_addr; flags interval; }
+    set stilra-allow6 { type ifname . ipv6_addr; flags interval; }
+    set stilra-ban4 { type ipv4_addr; flags timeout; }
+    set stilra-ban6 { type ipv6_addr; flags timeout; }
+    set stilra-banmac { type ether_addr; flags timeout; }
+    set stilra-rate4 { type ipv4_addr; flags dynamic, timeout; timeout 2m; size 65535; }
+    set stilra-rate6 { type ipv6_addr; flags dynamic, timeout; timeout 2m; size 65535; }
+
+    chain stilra-share {
+      type filter hook input priority filter - 1; policy accept;
+      tcp dport 445 jump stilra-share-smb
+    }
+
+    chain stilra-share-smb {
+      ip saddr @stilra-ban4 drop
+      ip6 saddr @stilra-ban6 drop
+      ether saddr @stilra-banmac drop
+      ct state new add @stilra-rate4 { ip saddr limit rate over ${limit} } drop
+      ct state new add @stilra-rate6 { ip6 saddr limit rate over ${limit} } drop
+      iifname . ip saddr @stilra-allow4 return
+      iifname . ip6 saddr @stilra-allow6 return
+      drop
+    }
+  '';
+  iptablesCommands = ''
+    ${ipset} create -exist stilra-allow4 hash:net,iface family inet
+    ${ipset} create -exist stilra-allow6 hash:net,iface family inet6
+    ${ipset} create -exist stilra-ban4 hash:ip family inet timeout 0
+    ${ipset} create -exist stilra-ban6 hash:ip family inet6 timeout 0
+    ${ipset} create -exist stilra-banmac hash:mac timeout 0
+    # Fail closed until the guard refills after this reload.
+    ${ipset} flush stilra-allow4
+    ${ipset} flush stilra-allow6
+    for family in iptables ip6tables; do
+      set=stilra-allow4; ban=stilra-ban4
+      if [ "$family" = ip6tables ]; then set=stilra-allow6; ban=stilra-ban6; fi
+      while $family -w -D INPUT -p tcp --dport 445 -j stilra-share 2>/dev/null; do :; done
+      $family -w -N stilra-share 2>/dev/null || $family -w -F stilra-share
+      $family -w -A stilra-share -m set --match-set "$ban" src -j DROP
+      $family -w -A stilra-share -m set --match-set stilra-banmac src -j DROP
+      $family -w -A stilra-share -m conntrack --ctstate NEW -m hashlimit \
+        --hashlimit-above 30/min --hashlimit-burst 30 --hashlimit-mode srcip \
+        --hashlimit-name "stilra-$family" -j DROP
+      $family -w -A stilra-share -m set --match-set "$set" src,src -j ACCEPT
+      $family -w -A stilra-share -j DROP
+      $family -w -I INPUT 1 -p tcp --dport 445 -j stilra-share
+    done
+  '';
+  # Shared hardening. Samba keeps root to switch to each owner (force user).
+  sandbox = {
+    NoNewPrivileges = true;
+    ProtectSystem = "strict";
+    PrivateTmp = true;
+    PrivateDevices = true;
+    ProtectKernelTunables = true;
+    ProtectKernelModules = true;
+    ProtectKernelLogs = true;
+    ProtectControlGroups = true;
+    ProtectClock = true;
+    ProtectHostname = true;
+    LockPersonality = true;
+    MemoryDenyWriteExecute = true;
+    RestrictRealtime = true;
+    RestrictSUIDSGID = true;
+    RestrictNamespaces = true;
+    SystemCallArchitectures = "native";
+    SystemCallFilter = [ "@system-service" ];
+  };
+in {
+  config = lib.mkIf cfg.sambaAdmin.enable {
+    assertions = [{
+      assertion = config.networking.firewall.enable && config.networking.networkmanager.enable;
+      message = "Stilra file sharing is enforced by the NixOS firewall and follows NetworkManager.";
+    }];
+
+    networking.nftables.tables."nixos-fw".content = lib.mkIf nftables (lib.mkAfter nftContent);
+    networking.firewall.extraInputRules = lib.mkIf nftables ''
+      tcp dport 445 iifname . ip saddr @stilra-allow4 accept
+      tcp dport 445 iifname . ip6 saddr @stilra-allow6 accept
+    '';
+    networking.firewall.extraCommands = lib.mkIf (!nftables) iptablesCommands;
+    networking.firewall.extraPackages = lib.mkIf (!nftables) [ pkgs.ipset ];
+
+    systemd.targets.samba.wantedBy = lib.mkForce [ ];
+    # Started and stopped by the helper; at boot only when something is shared.
+    systemd.targets.stilra-share = {
+      description = "Stilra file sharing";
+      wants = [ "stilra-share-guard.service" "samba-smbd.service" ];
+    };
+
+    systemd.services.samba-smbd = {
+      wantedBy = lib.mkForce [ "multi-user.target" ];
+      partOf = [ "stilra-share.target" ];
+      after = [ "stilra-share-guard.service" ];
+      unitConfig.ConditionPathExists = active;
+      serviceConfig = sandbox // {
+        # Shares can be any owner folder under /home; force user keeps each
+        # connection to its owner's permissions.
+        ProtectHome = false;
+        ReadWritePaths = [ "/home" "/var/lib/samba" "-/var/cache/samba" "-/var/log/samba"
+          "-/var/lock/samba" "${directory}/pins" "${directory}/owners" ];
+        RuntimeDirectory = "samba";
+        CapabilityBoundingSet = [ "CAP_SETUID" "CAP_SETGID" "CAP_CHOWN" "CAP_FOWNER"
+          "CAP_DAC_OVERRIDE" "CAP_DAC_READ_SEARCH" "CAP_NET_BIND_SERVICE"
+          "CAP_SYS_RESOURCE" "CAP_KILL" "CAP_AUDIT_WRITE" ];
+        RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" "AF_NETLINK" ];
+      };
+    };
+
+    systemd.services.stilra-share-guard = {
+      description = "Stilra file sharing guard";
+      wantedBy = [ "multi-user.target" ];
+      partOf = [ "stilra-share.target" firewallUnit ];
+      after = [ firewallUnit "NetworkManager.service" "zerotierone.service" ];
+      unitConfig = {
+        ConditionPathExists = active;
+        ReloadPropagatedFrom = [ firewallUnit ];
+      };
+      path = [ samba.package ];
+      serviceConfig = sandbox // {
+        Type = "notify";
+        Restart = "on-failure";
+        ExecStartPre = [
+          "${samba.package}/bin/pdbedit -P \"bad lockout attempt\" -C 5"
+          "${samba.package}/bin/pdbedit -P \"lockout duration\" -C 30"
+          "${samba.package}/bin/pdbedit -P \"reset count minutes\" -C 30"
+        ];
+        ExecStart = "${guard}/bin/stilra-share-guard run ${backend}";
+        ExecReload = "${pkgs.coreutils}/bin/kill -USR1 $MAINPID";
+        # Whatever ended the guard, nothing stays allowed.
+        ExecStopPost = "${guard}/bin/stilra-share-guard close ${backend}";
+        ProtectHome = true;
+        ReadWritePaths = [ directory "/var/lib/samba" "-/var/cache/samba" "-/var/lock/samba" ];
+        RuntimeDirectory = "stilra-share-guard";
+        RuntimeDirectoryMode = "0755";
+        CapabilityBoundingSet = [ "CAP_NET_ADMIN" "CAP_CHOWN" "CAP_FOWNER" "CAP_DAC_OVERRIDE" ];
+        RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" "AF_NETLINK" ];
+      };
+    };
+
+    # Runs in the owner's session only when the guard leaves a notice.
+    systemd.user.paths.stilra-share-notify = {
+      wantedBy = [ "default.target" ];
+      pathConfig.DirectoryNotEmpty = "/run/stilra-share-guard/notify/%U";
+    };
+    systemd.user.services.stilra-share-notify = {
+      description = "Stilra file sharing notices";
+      serviceConfig.ExecStart = "${guard}/bin/stilra-share-guard notify";
+    };
+  };
+}

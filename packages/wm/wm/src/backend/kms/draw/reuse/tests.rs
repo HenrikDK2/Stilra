@@ -1,66 +1,192 @@
-use super::super::plan::hdr::Setting;
+use super::fake::{self, CONNECTOR, CRTC, Commit, Driver, Fake, PLANE};
 use super::*;
 
-fn props(entries: &[(&str, u64)]) -> Properties {
-    entries
-        .iter()
-        .enumerate()
-        .map(|(index, &(key, value))| {
-            (
-                key.to_owned(),
-                drm::Property {
-                    id: index as u32 + 1,
-                    value,
-                    flags: 0,
-                    values: vec![],
-                    enums: vec![],
-                },
-            )
-        })
+const PQ: [u8; 4] = [0, 0, 2, 0];
+const BT2020: (u64, u64) = (9, 10);
+const SDR: (u64, u64) = (0, 16);
+
+struct Desired {
+    mode: Vec<u8>,
+    metadata: Option<Vec<u8>>,
+    color: (u64, u64),
+    vrr: bool,
+}
+
+fn hdr(hz: u32) -> Desired {
+    Desired {
+        mode: fake::mode(hz),
+        metadata: Some(PQ.to_vec()),
+        color: BT2020,
+        vrr: false,
+    }
+}
+
+/// The full initial request of a fresh session, with its own blobs (as `Prepared`).
+fn session(device: &Fake, desired: &Desired) -> (Route, fake::Request) {
+    let route = Route {
+        crtc: CRTC,
+        connector: CONNECTOR,
+        mode: device.create(desired.mode.clone()),
+        hdr: desired
+            .metadata
+            .clone()
+            .map_or(0, |bytes| device.create(bytes)),
+    };
+    let request = [
+        (CRTC, "ACTIVE", 1),
+        (CRTC, "MODE_ID", route.mode.into()),
+        (CRTC, drm::VRR_ENABLED, desired.vrr.into()),
+        (CONNECTOR, "CRTC_ID", CRTC.into()),
+        (CONNECTOR, drm::COLORSPACE, desired.color.0),
+        (CONNECTOR, drm::MAX_BPC, desired.color.1),
+        (CONNECTOR, drm::HDR_OUTPUT_METADATA, route.hdr.into()),
+        // Every session scans out its own framebuffer.
+        (PLANE, "FB_ID", route.mode.into()),
+    ]
+    .into_iter()
+    .map(|(object, key, value)| ((object, fake::id(key)), value))
+    .collect();
+    (route, request)
+}
+
+/// The draw path: keep the link, else the normal ALLOW_MODESET commit.
+fn first(device: &Fake, desired: &Desired) -> bool {
+    let (route, request) = session(device, desired);
+    let kept = keep(device, route, &request, 1, |_, commit| commit());
+    if !kept {
+        let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET;
+        device.commit(&request, flags, 1).unwrap();
+    }
+    kept
+}
+
+fn applied(device: &Fake) -> Vec<Commit> {
+    device
+        .log
+        .take()
+        .into_iter()
+        .filter(|commit| commit.accepted && commit.flags & drm::TEST_ONLY == 0)
         .collect()
 }
 
+fn flip(changed: &[&'static str]) -> Vec<Commit> {
+    vec![Commit {
+        flags: drm::PAGE_FLIP_EVENT,
+        accepted: true,
+        modeset: false,
+        changed: changed.to_vec(),
+    }]
+}
+
 #[test]
-fn only_reuse_the_active_route_with_unchanged_color_and_vrr() {
-    let mut crtc = props(&[("ACTIVE", 1), ("MODE_ID", 7), (drm::VRR_ENABLED, 0)]);
-    let mut connector = props(&[
-        ("CRTC_ID", 8),
-        (drm::MAX_BPC, 10),
-        (drm::COLORSPACE, 9),
-        ("link-status", 0),
-    ]);
-    let settings = [
-        Setting {
-            key: drm::MAX_BPC,
-            id: 2,
-            previous: 8,
-            value: 10,
-            sdr: 8,
-        },
-        Setting {
-            key: drm::COLORSPACE,
-            id: 3,
-            previous: 0,
-            value: 9,
-            sdr: 0,
-        },
-    ];
-    assert!(matches_link(8, &crtc, &connector, &settings, false));
-    assert!(!matches_link(8, &crtc, &connector, &settings, true));
-    for (key, value) in [
-        ("CRTC_ID", 7),
-        (drm::MAX_BPC, 8),
-        (drm::COLORSPACE, 0),
-        ("link-status", 1),
-    ] {
-        let old = std::mem::replace(&mut connector.get_mut(key).unwrap().value, value);
-        assert!(!matches_link(8, &crtc, &connector, &settings, false));
-        connector.get_mut(key).unwrap().value = old;
+fn the_same_hdr_configuration_changes_nothing_but_the_frame() {
+    for driver in [Driver::Amdgpu, Driver::I915] {
+        let device = Fake::new(driver, fake::mode(120), Some(PQ.to_vec()), BT2020);
+        assert!(first(&device, &hdr(120)));
+        assert_eq!(applied(&device), flip(&["FB_ID"]));
+        assert_eq!(device.value(drm::COLORSPACE), 9);
     }
-    for key in ["ACTIVE", "MODE_ID"] {
-        let previous = crtc.remove(key).unwrap();
-        assert!(!matches_link(8, &crtc, &connector, &settings, false));
-        crtc.insert(key.to_owned(), previous);
+}
+
+#[test]
+fn a_renamed_mode_with_equal_timing_is_kept() {
+    let device = Fake::new(Driver::Amdgpu, fake::mode(120), Some(PQ.to_vec()), BT2020);
+    let mut desired = hdr(120);
+    desired.mode[36] = b'x';
+    assert!(first(&device, &desired));
+    assert_eq!(applied(&device), flip(&["FB_ID"]));
+}
+
+#[test]
+fn property_only_differences_commit_without_a_modeset() {
+    let device = Fake::new(Driver::Amdgpu, fake::mode(120), Some(PQ.to_vec()), BT2020);
+    let mut desired = hdr(120);
+    desired.metadata = Some(vec![0, 0, 2, 1]);
+    desired.vrr = true;
+    assert!(first(&device, &desired));
+    let changed = [drm::VRR_ENABLED, drm::HDR_OUTPUT_METADATA, "FB_ID"];
+    assert_eq!(applied(&device), flip(&changed));
+}
+
+#[test]
+fn the_driver_still_decides_when_an_infoframe_change_needs_a_modeset() {
+    let device = Fake::new(Driver::I915, fake::mode(120), Some(PQ.to_vec()), BT2020);
+    let mut desired = hdr(120);
+    desired.metadata = Some(vec![0, 0, 2, 1]);
+    assert!(!first(&device, &desired));
+    assert!(applied(&device)[0].modeset);
+}
+
+#[test]
+fn a_real_mode_change_still_modesets_without_asking() {
+    let device = Fake::new(Driver::Amdgpu, fake::mode(60), Some(PQ.to_vec()), BT2020);
+    assert!(!first(&device, &hdr(120)));
+    let log = device.log.take();
+    assert_eq!(log.len(), 1, "no doomed test commit");
+    assert!(log[0].modeset);
+    assert_eq!(device.value(drm::COLORSPACE), 9);
+}
+
+#[test]
+fn entering_hdr_from_a_restored_sdr_console_modesets() {
+    let device = Fake::new(Driver::Amdgpu, fake::mode(120), None, SDR);
+    assert!(!first(&device, &hdr(120)));
+    assert!(applied(&device)[0].modeset);
+}
+
+#[test]
+fn resuming_or_replacing_an_unchanged_session_keeps_the_link() {
+    let device = Fake::new(Driver::Amdgpu, fake::mode(120), None, SDR);
+    assert!(!first(&device, &hdr(120)));
+    device.log.take();
+    // A VT return, a forced pause or an HDR replacement opens a new session on the link.
+    for _ in 0..3 {
+        assert!(first(&device, &hdr(120)));
+        assert_eq!(applied(&device), flip(&["FB_ID"]));
+    }
+}
+
+/// Greeter to desktop at the same HDR settings. Without the keeper, the greeter's exit
+/// restores the console's SDR values (`Plan::restore_color`) and the desktop must
+/// re-enter HDR: two modesets. A handoff leaves the link as the greeter ran it.
+#[test]
+fn hdr_login_modesets_only_through_the_restored_console() {
+    for handoff in [false, true] {
+        let device = Fake::new(Driver::Amdgpu, fake::mode(120), None, SDR);
+        assert!(!first(&device, &hdr(120)), "the greeter enters HDR");
+        device.log.take();
+        if !handoff {
+            let restore = [
+                (drm::COLORSPACE, SDR.0),
+                (drm::MAX_BPC, SDR.1),
+                (drm::HDR_OUTPUT_METADATA, 0),
+            ]
+            .map(|(key, value)| ((CONNECTOR, fake::id(key)), value));
+            device
+                .commit(&restore.into(), drm::ALLOW_MODESET, 0)
+                .unwrap();
+        }
+        assert_eq!(first(&device, &hdr(120)), handoff);
+        let modesets = applied(&device).iter().filter(|c| c.modeset).count();
+        assert_eq!(modesets, if handoff { 0 } else { 2 });
+    }
+}
+
+#[test]
+fn an_inactive_or_rerouted_link_takes_the_modeset_path() {
+    for (key, value) in [("ACTIVE", 0), ("CRTC_ID", 0), ("link-status", 1)] {
+        let device = Fake::new(Driver::Amdgpu, fake::mode(120), Some(PQ.to_vec()), BT2020);
+        let object = if key == "ACTIVE" { CRTC } else { CONNECTOR };
+        device
+            .commit(
+                &[((object, fake::id(key)), value)].into(),
+                drm::ALLOW_MODESET,
+                0,
+            )
+            .unwrap();
+        device.log.take();
+        let (route, request) = session(&device, &hdr(120));
+        assert!(candidate(&device, route, &request).is_none(), "{key}");
     }
 }
 

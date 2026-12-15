@@ -155,7 +155,7 @@ fn browser_targets_and_text_do_not_overlap_at_each_scale() {
                 &mut pixels,
                 area,
                 scale,
-                |b| network.paint(b, area, crate::app::ops_ui::Layer::All),
+                |b| network.paint(b, area, area, crate::app::ops_ui::Layer::All),
             );
             let start = pixels.clone();
             let dialog = network.active.browse_mut().unwrap();
@@ -165,7 +165,7 @@ fn browser_targets_and_text_do_not_overlap_at_each_scale() {
                 &mut pixels,
                 area,
                 scale,
-                |b| network.paint(b, area, crate::app::ops_ui::Layer::Card),
+                |b| network.paint(b, area, area, crate::app::ops_ui::Layer::Card),
             );
             let button = g.actions[1].scaled(scale).raster();
             for y in button.y..button.y + button.height as i32 {
@@ -270,4 +270,27 @@ fn unchanged_discovery_does_not_snap_a_partly_visible_row_during_drag() {
     let dialog = network.active.browse().unwrap();
     assert!(dialog.scrollbar_drag.is_some());
     assert_eq!(dialog.scroll.offset(), 9);
+}
+
+#[test]
+fn heading_drag_keeps_network_actions_and_credentials_aligned() {
+    let mut network = listing(1, "smb://server/");
+    let mut text = Text::new("Inter", "monospace");
+    let bounds = Rect::new(0, 0, 1080, 780).offset(-128, 66);
+    for authentication in [false, true] {
+        let dialog = network.active.browse_mut().unwrap();
+        if authentication {
+            dialog.authenticate(2, 2, prompt());
+        }
+        let geometry = layout::Geometry::for_dialog(bounds, dialog);
+        let (card, heading) = network.drag_area(&mut text, bounds).unwrap();
+        assert_eq!(card, geometry.modal.bounds());
+        assert!(heading.contains(card.x + 36, card.y + 34));
+        let (x, y) = geometry.actions[0].center();
+        assert!(!heading.contains(x, y));
+        assert!(matches!(
+            network.hit(&geometry, x, y).1,
+            PointerHit::Action(Target::Cancel)
+        ));
+    }
 }

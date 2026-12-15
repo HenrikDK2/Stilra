@@ -86,7 +86,6 @@ pub struct Session<'a> {
     buffers: [Buffer; 2],
     next: usize,
     first_presented: bool,
-    inherited_link: bool,
     blobs: blobs::Blobs,
     initial: drm::AtomicRequest,
     flip: drm::AtomicRequest,
@@ -157,7 +156,6 @@ impl<'a> Session<'a> {
             buffers,
             next: 0,
             first_presented: false,
-            inherited_link: false,
             blobs,
             initial,
             flip,
@@ -187,11 +185,10 @@ impl<'a> Session<'a> {
         })
     }
 
-    /// Only a matched neutral greeter handoff can reuse a live mode. Restore
-    /// its saved connector values even if the desktop fails before presenting.
+    /// A matched greeter handoff passes on the console's saved connector values:
+    /// restore them even if the desktop fails before presenting.
     pub(crate) fn inherit_link(&mut self) {
-        if let Some(retained) = crate::keeper::inherit(&mut self.plan) {
-            self.inherited_link = retained;
+        if crate::keeper::inherit(&mut self.plan) {
             self.restore_color = restore::ColorRestore::inherited();
         }
     }

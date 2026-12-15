@@ -1,5 +1,5 @@
 use stilra_app::ui::{
-    Brush, IconKind,
+    Brush, IconKind, Rect,
     interact::State,
     widgets::{Button, DialogHeading, Modal, Row, progress_bar},
 };
@@ -16,6 +16,12 @@ use crate::app::list::bytes;
 use crate::app::ops_ui::Layer;
 
 impl Flash {
+    pub(in crate::app) fn drag_area(&self, layout: Layout) -> Option<(Rect, Rect)> {
+        self.dialog.as_ref()?;
+        let bounds = card(layout).modal().bounds();
+        Some((bounds, Modal::drag_heading(bounds)))
+    }
+
     pub(in crate::app) fn paint(
         &self,
         brush: &mut Brush,

@@ -186,10 +186,9 @@ impl Session<'_> {
         }
 
         let seq = s.seq + 1;
-        let reused = self.inherited_link && self.modeset && s.seq == 0 && !s.greeter && {
-            self.inherited_link = false;
+        let reused = self.modeset && {
             self.watchdog.restart();
-            let presented = reuse::present(&self.plan, &self.blobs, req, enabled, seq);
+            let presented = reuse::present(&self.plan, &self.blobs, req, seq);
             self.watchdog.restart();
             s.trace
                 .push(Event::Number("kms-link-reused", u64::from(presented)));

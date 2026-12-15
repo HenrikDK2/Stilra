@@ -1,5 +1,6 @@
 use super::*;
 use crate::drawer::ServiceCard;
+use panel_system::zerotier::Device;
 use stilra_wlclient::{BUTTON_LEFT, KeyEvent, PointerEvent};
 
 fn online() -> Snapshot {
@@ -62,7 +63,7 @@ fn join_uses_the_entire_row_and_invalid_input_stays_editable() {
     assert!(press(&mut view, 28, &data).is_none());
     assert!(view.invalid);
     assert_eq!(view.edit().unwrap().value(), "a");
-    view.field = TextEdit::new("8056c2e21c000001".into(), 0);
+    view.field = Field::plain("8056c2e21c000001");
     assert!(
         matches!(press(&mut view,28,&data),Some(Effect::Command(Command::Join(id))) if id=="8056c2e21c000001")
     );
@@ -262,6 +263,7 @@ fn read_only_refresh_closes_join_but_preserves_network_details() {
 }
 
 mod members;
+mod rename;
 
 #[test]
 fn popup_frost_follows_reveal_and_clears_on_close() {

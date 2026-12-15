@@ -178,7 +178,7 @@ fn shortcuts_keep_network_order_targets_and_focus_across_refresh() {
         .rows(area)
         .position(|(_, row)| matches!(row, Row::Network))
         .unwrap();
-    let index = browse + 2;
+    let index = browse + 1;
     let local = Path::new("/srv/projects");
     check_local_targets(&mut bar, area, index, local);
 
@@ -253,31 +253,23 @@ fn saved_labels_retain_bracketed_ipv6_and_only_nondefault_ports() {
 }
 
 #[test]
-fn share_folder_is_an_action_with_stable_focus_and_no_drop_target() {
-    use crate::app::sidebar::{Action, Rect, Row, scroll::Destination};
+fn connect_keeps_stable_focus_when_saved_shares_appear() {
+    use crate::app::sidebar::{Rect, Row, scroll::Destination};
 
     let mut bar = Sidebar::with_width(160);
     let area = Rect::new(0, 0, 160, 400);
-    let browse = bar
+    let connect = bar
         .rows(area)
         .position(|(_, row)| matches!(row, Row::Network))
         .unwrap();
-    let connect = browse + 1;
-    let (rect, row) = bar.rows(area).nth(connect).unwrap();
-    let direct = Destination::from_row(row);
-    let at = rect.center();
-    assert!(matches!(
-        bar.click(area, at, None),
-        Some(Action::ShareFolder)
-    ));
-    assert!(matches!(
-        bar.keyboard_target(area, connect, None),
-        Some(Action::ShareFolder)
-    ));
-    assert_eq!(bar.drop_target(area, at), None);
-    assert!(bar.context_target(area, at).is_none());
+    let (_, row) = bar.rows(area).nth(connect).unwrap();
+    let destination = Destination::from_row(row);
 
     bar.saved_shares.push(saved("smb://server/Photos"));
     bar.refresh_saved_shares();
-    assert_eq!(direct.index(&bar, area), Some(connect));
+    assert_eq!(destination.index(&bar, area), Some(connect));
+    assert!(matches!(
+        bar.rows(area).nth(connect + 1),
+        Some((_, Row::Saved(_)))
+    ));
 }

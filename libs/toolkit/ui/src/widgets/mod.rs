@@ -34,6 +34,7 @@ mod confirm;
 mod credential;
 mod crop_frame;
 mod destination_dialog;
+mod device_row;
 mod dialog;
 mod dialog_controls;
 mod dialog_form;
@@ -70,6 +71,7 @@ mod pulse_glow;
 mod readings;
 mod row;
 mod section_list;
+mod service_card;
 mod settings_group;
 mod settings_popover;
 mod settings_tile;
@@ -140,7 +142,7 @@ pub use form::{FormNotice, LabeledInput, OperationProgress};
 pub use loupe::{CELLS, Loupe};
 
 /// Modal surface geometry and shared dialog text styles.
-pub use modal::Modal;
+pub use modal::{Modal, ModalDrag};
 
 /// Feedback card with icon, title and detail.
 pub use feedback::FeedbackCard;
@@ -169,6 +171,8 @@ pub use image_view::{
     Layout as ImageLayout, Picture, TransitionStyle,
 };
 
+/// A device with its name source, presence dot, copyable address and chevron.
+pub use device_row::{DeviceRow, Presence};
 /// Searchable result list for pickers.
 pub use picker::PickerList;
 /// Selectable thumbnail tile with one caption.
@@ -183,9 +187,10 @@ pub use readings::{Reading, paint_readings};
 pub use row::{Leading, Row};
 /// Headed sections of rows with layout.
 pub use section_list::SectionList;
+/// Popover shell for quick settings.
+pub use service_card::{ServiceCard, back_target, paint_back_heading, paint_group};
 /// Rounded group of settings rows.
 pub use settings_group::SettingsGroup;
-/// Popover shell for quick settings.
 pub use settings_popover::SettingsPopover;
 /// Dashboard setting tile with artwork, title and detail.
 pub use settings_tile::{SettingsTile, TransportLayout};

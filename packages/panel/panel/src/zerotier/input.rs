@@ -1,9 +1,15 @@
 //! Keep focus and presses on their original network or device across service refreshes.
+mod entry;
 mod events;
+mod menu;
+mod rename;
 #[cfg(test)]
 mod tests;
 
-use panel_system::zerotier::{Command, Device, Health, Network, Snapshot};
+pub(super) use entry::{Entry, Field};
+pub(super) use menu::RowMenu;
+use panel_system::zerotier::{Command, Health, Network, Snapshot};
+pub(super) use rename::Rename;
 use stilra_app::{ScrollDriver, ScrollFeed};
 use stilra_ui::{
     Rect, TextEdit,
@@ -18,6 +24,14 @@ pub(crate) enum Effect {
     Close,
 }
 
+/// A device on a network's member page.
+#[derive(Clone, Copy)]
+pub(super) struct Member<'a> {
+    pub(super) id: &'a str,
+    pub(super) name: &'a str,
+    pub(super) addresses: &'a [String],
+}
+
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(super) enum Page {
     #[default]
@@ -30,7 +44,7 @@ impl Page {
     pub(super) fn details<'a>(
         &self,
         snapshot: &'a Snapshot,
-    ) -> Option<(&'a Network, Option<&'a Device>)> {
+    ) -> Option<(&'a Network, Option<Member<'a>>)> {
         let Self::Details(id, device) = self else {
             return None;
         };
@@ -39,10 +53,36 @@ impl Page {
             .iter()
             .find(|n| n.id == *id && n.connected)?;
         let device = match device {
-            Some(id) => Some(network.devices.as_ref()?.iter().find(|d| d.id == *id)?),
+            Some(id) => Some(Self::member(network, id)?),
             None => None,
         };
         Some((network, device))
+    }
+
+    /// The live list knows every member; a directory device without a live
+    /// entry still has a page.
+    fn member<'a>(network: &'a Network, id: &str) -> Option<Member<'a>> {
+        if let Some(peer) = network
+            .peers
+            .as_ref()
+            .and_then(|peers| peers.list.iter().find(|p| p.id == id))
+        {
+            return Some(Member {
+                id: &peer.id,
+                name: &peer.name.text,
+                addresses: &peer.addresses,
+            });
+        }
+        let device = network.devices.as_ref()?.iter().find(|d| d.id == id)?;
+        Some(Member {
+            id: &device.id,
+            name: if device.name.is_empty() {
+                &device.id
+            } else {
+                &device.name
+            },
+            addresses: &device.addresses,
+        })
     }
 
     pub(super) fn available(&self, snapshot: &Snapshot) -> bool {
@@ -70,7 +110,9 @@ pub(super) enum Hit {
 #[derive(Default)]
 pub(crate) struct View {
     pub(super) page: Page,
-    pub(super) field: TextEdit,
+    pub(super) field: Field,
+    pub(super) rename: Option<Rename>,
+    pub(super) menu: Option<RowMenu>,
     pub(super) invalid: bool,
     pub(super) ids: DisclosureMotion,
     pub(super) ids_bottom: i32,
@@ -93,16 +135,29 @@ impl View {
     pub(crate) fn refresh(&mut self, data: &Snapshot) {
         self.pressed = None;
         self.targets.clear();
+        if self.rename.is_some() && self.renaming(data).is_none() {
+            self.finish_rename(false);
+        }
         if !self.page.available(data) {
             self.back(data);
-        } else if matches!(self.focus, Some(Hit::Copy(..))) {
+        } else if matches!(self.focus, Some(Hit::Copy(..))) && self.listed_network().is_none() {
             self.focus = None;
             self.feedback = Default::default();
         }
     }
 
-    pub(crate) fn edit(&mut self) -> Option<&mut TextEdit> {
-        (self.page == Page::Join && self.focus == Some(Hit::Field)).then_some(&mut self.field)
+    /// The network whose member list is on screen, if any.
+    pub(crate) fn listed_network(&self) -> Option<&str> {
+        match &self.page {
+            Page::Details(network, None) => Some(network),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn edit(&mut self) -> Option<&mut TextEdit<Entry>> {
+        let editing =
+            self.rename.is_some() || (self.page == Page::Join && self.focus == Some(Hit::Field));
+        editing.then_some(&mut *self.field)
     }
 
     pub(crate) fn hovering(&self) -> bool {
@@ -124,10 +179,14 @@ impl View {
 
     fn hovered(&self) -> Option<&Hit> {
         let (x, y) = self.pointer?;
-        self.targets
+        let mut over = self
+            .targets
             .iter()
-            .find(|(r, h)| self.contains(*r, h, x, y))
-            .map(|(_, h)| h)
+            .filter(|(r, h)| self.contains(*r, h, x, y))
+            .map(|(_, h)| h);
+        // A copy target sits inside its row and wins over it.
+        let first = over.next()?;
+        Some(over.find(|h| matches!(h, Hit::Copy(..))).unwrap_or(first))
     }
 
     pub(super) fn target(&mut self, rect: Rect, hit: Hit) -> State {
@@ -135,7 +194,7 @@ impl View {
             focus: self.focus.as_ref() == Some(&hit),
             hover: self
                 .pointer
-                .is_some_and(|(x, y)| self.contains(rect, &hit, x, y)),
+                .is_some_and(|(x, y)| self.menu.is_none() && self.contains(rect, &hit, x, y)),
             pressed: self.pressed.as_ref() == Some(&hit),
             ..Default::default()
         };
@@ -165,6 +224,10 @@ impl View {
             self.ids.settle();
         }
         self.page = page;
+        if self.rename.take().is_some() {
+            self.field = Field::default();
+        }
+        self.menu = None;
         self.restore = false;
         self.age_deadline = None;
         self.invalid = false;

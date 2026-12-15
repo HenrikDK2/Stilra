@@ -142,3 +142,52 @@ fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
     state.finish_scaled_import(1);
     assert_eq!(&state.surfaces[1].pixels[..], &original);
 }
+
+#[test]
+fn native_color_images_keep_the_buffer_image_for_importers() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let surface = &mut state.surfaces[1];
+    surface.drag_icon = true;
+    surface.mapped = true;
+    surface.ten_bit = true;
+    surface.scale = crate::scale::Scale::ONE;
+    surface.image_w = 64;
+    surface.image_h = 64;
+    surface.pixels = PixelStorage::new(64 * 64 * 4);
+    for (i, byte) in surface.pixels.iter_mut().enumerate() {
+        *byte = (i ^ (i >> 8)) as u8;
+    }
+    let original = surface.pixels.to_vec();
+    surface.scaling.current.destination = Some((32, 32));
+    state.show_buffer_image(1);
+    crate::render::hdr_surface::import(&mut state, 1);
+
+    for (width, height, left) in [(32, 32, 8), (16, 32, 0), (40, 24, 16)] {
+        let surface = &mut state.surfaces[1];
+        surface.scaling.pending.destination = Some((width, height));
+        surface.scaling.pending.source = Some([f64::from(left), 0., 48., 64.]);
+        surface.damage.clear();
+        assert!(state.begin_scaled_import(1));
+        crate::render::hdr_surface::begin(&mut state.surfaces[1]);
+        let surface = &state.surfaces[1];
+        assert_eq!((surface.image_w, surface.image_h), (64, 64));
+        assert_eq!(&surface.pixels[..], &original);
+
+        state.finish_scaled_import(1);
+        crate::render::hdr_surface::import(&mut state, 1);
+        let surface = &state.surfaces[1];
+        let mut expected = vec![0; (width * height * 4) as usize];
+        resample(
+            &Source {
+                pixels: &original,
+                width: 64,
+                height: 64,
+                ten_bit: true,
+            },
+            &surface.scaling.placement.unwrap(),
+            &mut expected,
+            (0, 0, width, height),
+        );
+        assert_eq!(surface.hdr.as_ref().unwrap().native().0, &expected[..]);
+    }
+}

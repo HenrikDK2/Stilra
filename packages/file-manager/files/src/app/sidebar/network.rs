@@ -26,6 +26,15 @@ impl Sidebar {
         self.local_shares.iter().any(|share| share.path == path)
     }
 
+    /// Folders directly in `folder` that this computer shares.
+    pub(in crate::app) fn shared_names(&self, folder: &Path) -> Vec<std::ffi::OsString> {
+        self.local_shares
+            .iter()
+            .filter(|share| share.path.parent() == Some(folder))
+            .filter_map(|share| share.path.file_name().map(Into::into))
+            .collect()
+    }
+
     pub(in crate::app) fn mounted_shares(&self) -> Vec<files_ops::network::Location> {
         self.drives
             .iter()

@@ -1,5 +1,7 @@
 #[path = "screen/drop.rs"]
 mod dock_drop;
+#[path = "screen/first_icons.rs"]
+mod first_icons;
 #[path = "screen/paint.rs"]
 mod paint;
 #[path = "screen/rail.rs"]

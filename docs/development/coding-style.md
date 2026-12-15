@@ -18,6 +18,7 @@ For UI work, follow the [design rules](design.md), [app API](architecture.md#app
 - Verify behavior, hierarchy, steps, layout, surfaces, typography, icons, placement, switches, focus, shortcuts, hover and scrolling. Test expansion/collapse, cancellation, disabled/error/loading states and narrow/wide layouts at 1×, 1.15× and 2×. Render in `<target>/journey-shots/`, outside Git.
 - Use shared feedback primitives. Check [motion](design.md#motion) at start, midpoint, interruption, reversal and completion. Verify immediate reduced-motion equivalents and no idle frames. Exercise pointer and keyboard input during transitions. Keep authentication boundaries opaque to sensitive content.
 - Share painted geometry and enabled checks across cursor, hover and activation. Preserve press and release semantics. Check stationary pointers after keyboard, focus, layout, scrolling, enablement and overlay changes.
+- `just tool check-ellipsis` fails on literals ending in “…” missing from `scripts/checks/ellipsis-allowlist`.
 
 ## Changes and verification
 

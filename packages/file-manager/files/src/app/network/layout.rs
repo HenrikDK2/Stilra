@@ -1,5 +1,5 @@
-use super::{Dialog, auth};
-use stilra_app::ui::{Rect, widgets::Modal};
+use super::{Dialog, Network, auth};
+use stilra_app::ui::{Rect, Text, widgets::Modal};
 
 pub(super) const PITCH: i32 = 36;
 pub(super) const ROWS: usize = 2;
@@ -53,5 +53,20 @@ impl Geometry {
     }
     pub fn track(&self) -> Rect {
         Rect::new(self.list.right() + 8, self.list.y, 4, self.list.height)
+    }
+}
+
+impl Network {
+    pub(in crate::app) fn drag_area(&self, text: &mut Text, bounds: Rect) -> Option<(Rect, Rect)> {
+        let _ = text;
+        let dialog = self.active.browse()?;
+        let geometry = Geometry::for_dialog(bounds, dialog);
+        let card = geometry.modal.bounds();
+        let mut heading = Modal::drag_heading(card);
+        if dialog.authentication.is_none() {
+            // Reserve the entire close column, even when the action is disabled.
+            heading.width = (geometry.actions[0].x - heading.x).max(0);
+        }
+        Some((card, heading))
     }
 }

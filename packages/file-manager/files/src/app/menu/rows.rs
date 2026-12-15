@@ -53,7 +53,7 @@ impl<'a> Rows<'a> {
         };
 
         if self.other && index + 1 == self.count {
-            let mut row = PopupItem::new("Other application…").symbol(IconKind::GridLauncher);
+            let mut row = PopupItem::new("Other application").symbol(IconKind::GridLauncher);
             row.section = index > 0;
             return (Choice::OtherApplication, row);
         }
@@ -95,7 +95,7 @@ impl<'a> Declaration<'a> {
             } else {
                 rows.commands[0] = (
                     Choice::OtherApplication,
-                    PopupItem::new("Other application…").enabled(false),
+                    PopupItem::new("Other application").enabled(false),
                 );
                 rows.count = 1;
             }
@@ -204,7 +204,7 @@ impl<'a> Declaration<'a> {
             MenuKind::LocalShare => &[
                 Choice::Open.row(),
                 Choice::Terminal.row(),
-                (Choice::Share, MenuItem::Row("Manage sharing…")),
+                (Choice::Share, MenuItem::Row("Manage sharing")),
             ],
             MenuKind::Device => &[
                 Choice::Open.row(),

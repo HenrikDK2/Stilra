@@ -174,7 +174,7 @@ impl Operations {
             return None;
         }
 
-        let area = layout.full;
+        let area = layout.dialog;
 
         // Every sheet is one content-sized modal on the frosted dialog surface.
         match self.visible_dialog() {

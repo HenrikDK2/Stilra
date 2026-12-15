@@ -1,8 +1,9 @@
 use super::*;
+use panel_system::zerotier::Device;
 use stilra_ui::{Scale, Shapes, Text, Theme, Widgets};
 
-fn render(view: &mut View, data: &Snapshot) {
-    let area = Rect::new(0, 0, 308, view.height(data).min(260));
+pub(super) fn render(view: &mut View, data: &Snapshot) {
+    let area = Rect::new(0, 0, 308, view.height(data).min(420));
     let mut pixels = vec![0; (area.width * area.height) as usize];
     let mut text = Text::new("sans", "monospace");
     Widgets::new(&mut text, &Theme::default(), &mut Shapes::default()).draw(

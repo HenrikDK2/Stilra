@@ -1,5 +1,5 @@
 use stilra_app::ui::{
-    Brush,
+    Brush, IconKind,
     widgets::{GridItem, GridView},
 };
 
@@ -16,7 +16,12 @@ impl Grid {
         layout: Layout,
         list: &List,
         thumbs: &Thumbnails,
-        (now, renaming, cursor): (Option<u64>, Option<usize>, Option<usize>),
+        (now, renaming, cursor, shared): (
+            Option<u64>,
+            Option<usize>,
+            Option<usize>,
+            &[std::ffi::OsString],
+        ),
     ) {
         let entries = &list.entries;
         GridView::new(layout.list, entries.visible().len(), self.size())
@@ -29,7 +34,9 @@ impl Grid {
             .paint(brush, |index| {
                 let id = entries.visible()[index];
                 let name = entries.name(id);
-                let mut item = GridItem::new(list.preview(id, Some(thumbs)));
+                let emblem = name.is_some_and(|name| shared.iter().any(|s| s == name));
+                let mut item = GridItem::new(list.preview(id, Some(thumbs)))
+                    .emblem(emblem.then_some(IconKind::Ethernet));
 
                 if let Some(name) = name
                     && renaming != Some(index)

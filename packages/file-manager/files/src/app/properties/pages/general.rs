@@ -148,7 +148,7 @@ impl State {
                 .map_or("None", |app| app.name.as_str());
             group
                 .pointer_tint(self.tint(super::Target::DefaultApp))
-                .value(brush, 1, "Opens with", app, Some("Change…"));
+                .value(brush, 1, "Opens with", app, Some("Change"));
         } else if let Some(target) = entry.and_then(|entry| entry.link.as_ref()) {
             if let Some(value) = target.to_str() {
                 self.property(

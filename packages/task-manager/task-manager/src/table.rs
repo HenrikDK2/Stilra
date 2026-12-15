@@ -1,3 +1,4 @@
+pub(crate) mod icons;
 mod tree;
 use crate::{App, Hit, Item, LEVELS, Process, Request, Scope, Snapshot, actions, level, paint};
 use std::fmt::Write;

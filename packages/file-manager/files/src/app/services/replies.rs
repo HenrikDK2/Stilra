@@ -10,7 +10,6 @@ use stilra_config::Look;
 use super::{App, DEVICES_TOKEN, Direction, Settings};
 
 const TEXT_TOKEN: u64 = u64::MAX - 16;
-const FILE_TYPES_TOKEN: u64 = u64::MAX - 17;
 
 impl App {
     pub fn queue_space(&mut self) {
@@ -34,13 +33,10 @@ impl App {
             .filter(|&id| list.entries.kind(id) == Some(Kind::File))
             .filter_map(|id| list.entries.name(id)?.to_str());
 
-        for keys in list.types.unresolved(names) {
-            self.lanes.load(
-                FILE_TYPES_TOKEN,
-                None,
-                Priority::Visible,
-                Task::FileTypes(keys),
-            );
+        let batches = list.types.unresolved(names);
+
+        for (index, keys) in batches.into_iter().enumerate() {
+            self.load_file_types(keys, index == 0);
         }
     }
 
@@ -85,13 +81,10 @@ impl App {
                 self.lanes.sharing_finished();
                 self.sharing_reply(token, path, *action, *result);
             }
-            Reply::SambaPassword(token, result) => {
-                self.lanes.sharing_finished();
-                self.samba_password_reply(token, result);
-            }
             Reply::Property(token, reply) => self.property_reply(token, reply),
             Reply::FolderSize(bytes) => self.folder_sized(bytes),
             Reply::Video(result) => self.video_reply(result),
+            Reply::Icons(loaded) => self.loaded(0, loaded),
             Reply::Operation(job, notice) => self.operation_reply(job, notice),
             Reply::Started(Ok(())) => {}
             Reply::Started(Err(error)) => self.report(format!("Could not launch: {error}")),
@@ -140,31 +133,8 @@ impl App {
                 self.relayout();
             }
 
-            Loaded::FileSymbols(symbols) => {
-                self.window.shapes.add_file_symbols(symbols);
-
-                if let Some(viewport) = &mut self.window.viewport {
-                    viewport.invalidate();
-                }
-
-                self.invalidate();
-                self.trace.emit(format_args!("files-symbols-ready"));
-            }
-            Loaded::TileSymbols(symbols) => {
-                self.window.shapes.add_file_symbols(symbols);
-
-                if self.settings.grid.active {
-                    self.damage.add(self.layout.list.area());
-                }
-
-                self.trace.emit(format_args!("files-tile-symbols-ready"));
-            }
-            Loaded::FileTypes(types) => {
-                for art in self.list.types.resolved(types) {
-                    self.window.shapes.add_file_art(art);
-                }
-
-                self.damage.add(self.layout.list.area());
+            icons @ (Loaded::FileSymbols(_) | Loaded::TileSymbols(_) | Loaded::FileTypes(..)) => {
+                self.icons_loaded(icons)
             }
             Loaded::Listed(result, watch) => {
                 self.listed(token, result, watch);

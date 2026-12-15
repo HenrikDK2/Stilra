@@ -23,9 +23,7 @@ impl SeatHandler for Overlay {
             x,
             y,
         } = event
-            && self
-                .dialog
-                .is_some_and(|dialog| dialog.drag.contains(x as i32, y as i32))
+            && self.in_drag(x, y)
             && let Some(window) = self.view.as_ref().and_then(NamedView::window)
             && let Some(seat) = self.seat.wl_seat()
         {

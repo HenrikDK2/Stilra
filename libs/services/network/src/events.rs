@@ -1,4 +1,4 @@
-use super::{LinkEvent, Network, PROFILE, Pending, links};
+use super::{LinkEvent, Network, PROFILE, Pending, active, links};
 use std::io;
 use stilra_dbus::{
     Connection, Kind, Message, Proxy,
@@ -9,6 +9,7 @@ impl Network {
     /// Apply a bus message and report whether observers should refresh.
     pub fn dispatch(&mut self, bus: &mut Connection, msg: &mut Message) -> io::Result<bool> {
         self.links.clear();
+        self.identity_changed = false;
         let changed = self.apply(bus, msg)?;
 
         if changed {
@@ -22,11 +23,13 @@ impl Network {
         let generation = self.mirror.generation();
         let profiles = &mut self.profiles;
         let links = &mut self.links;
+        let identity = &mut self.identity_changed;
         let mut followups = Vec::new();
         let handled = self.mirror.dispatch(bus, msg, |change, objects| {
             if let Some(event) = links::observation(&change, objects, profiles) {
                 links.push(event);
             }
+            *identity |= active::identity_change(&change);
             match change {
                 ObjectChange::Added(path) if objects.get(path, PROFILE).is_some() => {
                     followups.push(Pending::Profile(path.into()));
@@ -47,6 +50,7 @@ impl Network {
 
         if self.mirror.generation() != generation {
             links.push(LinkEvent::Reset);
+            self.identity_changed = true;
             self.profiles = Objects::default();
             self.pending.clear();
             return Ok(true);
@@ -55,6 +59,7 @@ impl Network {
         if handled {
             if msg.kind == Kind::Return {
                 links.push(LinkEvent::Ready);
+                self.identity_changed = true;
             }
             for followup in followups {
                 self.request(bus, followup)?;
@@ -134,6 +139,7 @@ impl Network {
 
         match (pending, msg.body.pop()) {
             (Pending::Properties(path, interface), Some(value)) => {
+                self.identity_changed |= active::identity_interface(&interface);
                 self.mirror.replace_properties(path, interface, value);
             }
             (Pending::Profile(path), Some(value))

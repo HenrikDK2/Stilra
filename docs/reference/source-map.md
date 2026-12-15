@@ -6,7 +6,6 @@ Use `just layout WORD` for a filtered view. The command reads the first fenced b
 packages/<component>/<crate>/
   wm/                tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-capture, wm-session, wm-profile-probe, wm-input, wm-xwayland; then wm
     stilra-session.target  systemd graphical user target
-    stilra.desktop   Wayland session entry
     wm/              bins: wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
     wm-core/         config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
     wm-output/       outputs, scale/apply, surface placement/resampling
@@ -50,6 +49,8 @@ packages/<component>/<crate>/
     files/           bins files (manager/native selection), files-portal (activatable FileChooser)
     files-core/      compact listings, views/selection, history/undo/bookmarks, operation names
     files-ops/       loader/operation lanes
+    stilra-samba-admin/  polkit helper: Samba shares, share-only people, devices, bans, trusted networks
+    stilra-share-guard/  root service: firewall sets, Samba connection check, owner Allow/Block notices
 libs/
   platform/
     display/         EDID/CTA/DisplayID, luminance overrides, DRM HDR metadata
@@ -80,7 +81,7 @@ libs/
     ui/              geometry, damage, theme, paint, input, widgets/text
     color/           pure HDR/SDR models/transforms
   services/
-    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-keyfile
+    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-keyfile; data/stilra.desktop stock session entry
                      Applications (IDs/menus/MIME); MimeParents (subclasses); MimeGlobs (globs2)
                      AppGroups (bookmarks/windows/detached launches); installed wayland_sessions
                      file_picker (Files requests/results/child lifecycle); Launch/Children (clean env, setsid/activation, capture/reap)
@@ -88,7 +89,8 @@ libs/
     tray/            StatusNotifier watcher/host, item snapshots/actions
     notifications/   protocol/bounded history/hints, panel snapshots
     dbusmenu/        remote menu pages/actions/signals
-    network/         NetworkManager mirror, borrowed Wi-Fi/Ethernet/VPN, async commands, optional Secret Service agent
+    network/         NetworkManager mirror, borrowed Wi-Fi/Ethernet/VPN, async commands, active-network identity (profile + SSID or gateway MAC) with change flag, optional Secret Service agent
+    announce/        name a device announces (Bonjour/NetBIOS/LLMNR), asked of the device only, with a timeout; safe-name cleaning
     bluetooth/       BlueZ mirror, borrowed adapters/devices, outgoing pairing agent
     upower/          battery aggregation/snapshot ownership
     udisks/          filtered UDisks2 mirror, async mount, sequential unmount/power-off

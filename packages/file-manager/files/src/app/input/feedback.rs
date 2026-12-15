@@ -190,7 +190,10 @@ impl App {
             _ => PointerHit::None,
         };
 
-        let shape = details.unwrap_or_else(|| stilra_app::pointer::shape(hit));
+        let shape = self
+            .modal_cursor()
+            .or(details)
+            .unwrap_or_else(|| stilra_app::pointer::shape(hit));
         let action = hit.action();
         let feedback = &mut self.input.header_feedback;
         let previous = feedback.tint.hovered();

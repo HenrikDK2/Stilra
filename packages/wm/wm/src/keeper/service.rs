@@ -10,7 +10,7 @@ use std::{
     },
     time::Duration,
 };
-use stilra_sys::{peercred, time::monotonic_ns};
+use stilra_sys::{event::Timer, peercred, time::monotonic_ns};
 
 fn render(card: u8) -> io::Result<File> {
     let device = fs::canonicalize(format!("/sys/class/drm/card{card}/device"))?;
@@ -74,8 +74,7 @@ pub(super) fn exchange<T>(
 fn handle(stream: UnixStream, greeter: u32) -> io::Result<()> {
     let _node = exchange(stream, greeter, render, publish)?;
     eprintln!("display keeper holding render node");
-    std::thread::sleep(HOLD);
-    Ok(())
+    Timer::sleep(HOLD)
 }
 
 pub(super) fn run() -> io::Result<()> {

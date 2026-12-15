@@ -2,21 +2,29 @@
 mod events;
 pub(crate) mod input;
 mod paint;
+mod watch;
 
 use crate::{
     Screen, State,
     popup::Detail,
     widgets::{Kind, Rail},
 };
-use panel_system::zerotier::{self, Command, Snapshot};
-use std::{rc::Rc, sync::mpsc::Sender};
+use panel_system::zerotier::{self, Command, Handle, Snapshot, Watch};
+use std::rc::Rc;
 use stilra_ui::{Brush, Rect};
 
 #[derive(Default)]
 pub(crate) struct Service {
     current: Rc<Snapshot>,
     pending: Option<Command>,
-    sender: Option<Sender<Command>>,
+    sender: Option<Handle>,
+    watching: Watch,
+    /// Whether other members may be contacted, true only on a member list.
+    probing: bool,
+    /// Renames that arrived while another command was unanswered.
+    queued: Vec<Command>,
+    /// A failed nickname, waiting to become a desktop notification.
+    notice: Option<String>,
 }
 
 impl Service {
@@ -25,13 +33,24 @@ impl Service {
         if self.pending == snapshot.reply.take() {
             self.pending = None;
         }
+        self.keep_members(&mut snapshot);
+        if let Some(text) = snapshot.name_failure.take() {
+            self.notice = Some(text);
+        }
         if *self.current != snapshot {
             self.current = Rc::new(snapshot);
         }
+        if self.pending.is_none() && !self.queued.is_empty() {
+            let next = self.queued.remove(0);
+            self.send(next);
+        }
     }
 
-    fn send(&mut self, command: Command) {
+    pub(crate) fn send(&mut self, command: Command) {
         if self.pending.is_some() {
+            if matches!(command, Command::Nickname(..)) {
+                self.queued.push(command);
+            }
             return;
         }
         if self
@@ -47,6 +66,11 @@ impl Service {
 }
 
 impl State {
+    /// A nickname failure to announce through the notifications service, once.
+    pub(crate) fn take_zerotier_notice(&mut self) -> Option<String> {
+        self.zerotier.notice.take()
+    }
+
     pub(crate) fn watch_zerotier(
         &mut self,
         runtime: &mut stilra_app::Runtime<'_, Self>,
@@ -174,7 +198,7 @@ mod tests {
     fn intervening_poll_and_transition_do_not_unlock_a_second_command() {
         let (sender, inbox) = mpsc::channel();
         let mut service = Service {
-            sender: Some(sender),
+            sender: Some(Handle::detached(sender)),
             ..Default::default()
         };
         service.send(Command::Start);
@@ -203,6 +227,23 @@ mod tests {
         service.send(Command::Start);
         assert!(service.current.error.is_some());
         assert!(service.pending.is_none());
+    }
+
+    #[test]
+    fn only_the_network_page_counts_as_a_member_list() {
+        use input::Page;
+        let mut view = input::View::default();
+        assert_eq!(view.listed_network(), None);
+        view.page = Page::Join;
+        assert_eq!(view.listed_network(), None);
+        view.page = Page::Details("0123456789abcdef".into(), None);
+        assert_eq!(view.listed_network(), Some("0123456789abcdef"));
+        view.page = Page::Details("0123456789abcdef".into(), Some("0123456789".into()));
+        assert_eq!(
+            view.listed_network(),
+            None,
+            "a member's own page is not the list"
+        );
     }
 
     struct Empty;

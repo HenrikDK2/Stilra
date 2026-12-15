@@ -31,6 +31,17 @@ impl Network {
 }
 
 impl App {
+    pub(in crate::app::network) fn set_network_cursor<T>(&mut self, hit: PointerHit<T>) {
+        let cursor = self
+            .modal_cursor()
+            .unwrap_or_else(|| stilra_app::pointer::shape(hit));
+        self.seat.set_pointer_cursor(
+            self.window.cursor_shapes.as_ref(),
+            &self.window.shell.queue,
+            cursor,
+        );
+    }
+
     // Listing, clipboard and validation changes can replace a stationary hit.
     // Re-evaluate without synthesizing input or moving keyboard focus.
     pub(in crate::app) fn refresh_network_cursor(&mut self, now: u64) {
@@ -42,16 +53,12 @@ impl App {
             return;
         };
         let (x, y) = self.seat.position();
-        let geometry = Geometry::for_dialog(self.layout.full, dialog);
+        let geometry = Geometry::for_dialog(self.layout.dialog, dialog);
         let (_, hit) = self.network.hit(&geometry, x as i32, y as i32);
         if let Some(dialog) = self.network.active.browse_mut() {
             dialog.pointer.track(hit.action(), now);
         }
-        self.seat.set_pointer_cursor(
-            self.window.cursor_shapes.as_ref(),
-            &self.window.shell.queue,
-            stilra_app::pointer::shape(hit),
-        );
+        self.set_network_cursor(hit);
     }
 
     pub(in crate::app) fn network_pointer(&mut self, event: PointerEvent) -> bool {
@@ -69,7 +76,7 @@ impl App {
         }
 
         let dialog = self.network.active.browse().expect("network dialog");
-        let geometry = Geometry::for_dialog(self.layout.full, dialog);
+        let geometry = Geometry::for_dialog(self.layout.dialog, dialog);
         if self.network_scroll(event, &geometry) {
             return true;
         }
@@ -108,11 +115,7 @@ impl App {
         };
 
         if event.position().is_some() {
-            self.seat.set_pointer_cursor(
-                self.window.cursor_shapes.as_ref(),
-                &self.window.shell.queue,
-                stilra_app::pointer::shape(hit),
-            );
+            self.set_network_cursor(hit);
         }
 
         let edited = self.network.field_pointer(&mut self.text, event);

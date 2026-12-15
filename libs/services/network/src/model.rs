@@ -95,17 +95,7 @@ impl VpnState {
 impl<'a> Snapshot<'a> {
     /// Read one access point; None while its properties are incomplete.
     pub(super) fn ap(&self, path: &'a str) -> Option<AccessPoint<'a>> {
-        let props = self.objects.get(path, AP)?;
-        let fields = AccessPointFields::read_fields(|key| props.get(key));
-
-        Some(AccessPoint {
-            path,
-            ssid: fields.ssid?,
-            strength: fields.strength?,
-            open: fields.flags? & AP_FLAG_PRIVACY == 0
-                && fields.rsn == Some(0)
-                && fields.wpa == Some(0),
-        })
+        access_point(self.objects, path)
     }
 
     pub fn active_wifi(&self) -> Option<AccessPoint<'a>> {
@@ -178,6 +168,21 @@ impl Network {
 
         Some(network)
     }
+}
+
+/// Read one access point of the mirrored objects; None while its properties are incomplete.
+pub(super) fn access_point<'a>(objects: &'a Objects, path: &'a str) -> Option<AccessPoint<'a>> {
+    let props = objects.get(path, AP)?;
+    let fields = AccessPointFields::read_fields(|key| props.get(key));
+
+    Some(AccessPoint {
+        path,
+        ssid: fields.ssid?,
+        strength: fields.strength?,
+        open: fields.flags? & AP_FLAG_PRIVACY == 0
+            && fields.rsn == Some(0)
+            && fields.wpa == Some(0),
+    })
 }
 
 fn matching_ssid(props: &Properties, ssid: &[Value]) -> bool {

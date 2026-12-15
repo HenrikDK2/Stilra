@@ -1,58 +1,56 @@
 # Share a folder from NixOS
 
-Only the host needs Samba. On a standalone [Stilra system](nix.md), merge
-this example with existing settings. Replace `ztabc12345` with the trusted
-interface from `ip -brief address`. For ZeroTier, match **My virtual IP** in
-the [panel](panel.md#zerotier).
+Only the host needs Samba. On a standalone [Stilra system](nix.md), add:
 
 ```nix
 {
   programs.stilra.sambaAdmin.enable = true;
-  services.samba = {
-    enable = true;
-    openFirewall = false;
-    nmbd.enable = false;
-    winbindd.enable = false;
-    settings.global = {
-      interfaces = "lo ztabc12345";
-      "bind interfaces only" = true;
-      "smb ports" = "445";
-      "map to guest" = "Never";
-      "usershare max shares" = 0;
-    };
-  };
-  networking.firewall.interfaces.ztabc12345.allowedTCPPorts = [ 445 ];
+  networking.networkmanager.enable = true;
+  services.samba = { enable = true; nmbd.enable = false; winbindd.enable = false; };
 }
 ```
 
-Bring up the interface, rebuild and check `systemctl is-active samba-smbd`.
-The opt-in module requires Files, Polkit and direct Samba settings without
-additional includes or registry shares. It preserves approved definitions
-in `/var/lib/stilra-samba/shares.conf` across rebuilds.
+The module hardens Samba (SMB3, encryption, signing, NTLMv2; no guests,
+printers or NetBIOS), enables userdb and adds firewall rules. Samba and
+`stilra-share-guard` run only while something is shared.
 
-## Share and connect
+## Share and invite
 
-In [Files](files.md#network-shares), click **Share a folder…**, open a folder
-you own under your home directory and click **Choose**. Or right-click it
-and select **Share on network…**. Review the name and local accounts. Each change needs administrator
-approval. Setting your Samba password affects all your SMB connections and
-leaves your Linux password unchanged.
+In [Files](files.md#network-shares), right-click a folder under your home
+folder and choose **Share on network**. Home, hidden and key folders such
+as `.ssh` cannot be shared. Each person gets
+a share-only account with a generated name and password: no login, shell
+or home. Files are read and written as you. Someone you invite before the
+folder is shared gets the chosen permission once it is.
 
-Local permissions still apply, including traversal of parent directories.
-New files use mode 0600 and directories 0700. Guests and symlink following
-are disabled. Copy the SMB address into **Connect to server…** on the other
-computer. Substitute the host’s virtual IP if necessary. **Manage sharing…**
-lets you change access or stop sharing. Existing sessions may continue.
+The popover's switch shares it. **Add person** shows a one-time password
+to send with the **Address**.
+
+**Available on** chooses private networks (private ZeroTier networks and
+local networks you marked private), one network or all. The firewall
+admits only those links' subnets; Samba rechecks each folder on every
+connection.
+
+## Devices and bans
+
+A person's first sign-in pins that device. Another device waits until you
+**Allow** or **Block** it. Five wrong passwords pause the account for 30
+minutes; a second pause within 24 hours blocks the person and every device
+that tried. Ten failures from one device within an hour block it for an
+hour; a second block within 24 hours is permanent. Unblock them from their
+menus. **Block** bans the device on every share here. ZeroTier networks
+with an active bridge are refused: a bridge can pose as any member.
+Devices show their name or address and last attempt.
+
+## Privacy
+
+Only you read your people, devices, bans and networks. Generated account names stay
+visible to local users; display names do not. The guard watches ZeroTier's
+saved settings, so a network turning private or public applies at once.
+
+See sign-ins with `journalctl -t stilra-share-check`.
 
 ## Existing shares
 
-Keep configured shares in Nix unless their restrictions match this policy.
-To transfer one, record its settings, remove only its original declaration,
-rebuild, then recreate it in Files with the same access. Expect an interruption.
-Stop the Files share before restoring the original declaration.
-
-For existing usershares, retain your usershare settings instead of setting
-the limit to zero. Set `"usershare allow guests" = false;` explicitly and
-check membership of the `samba` group after logging in again. Files can stop your own usershares and edit supported
-guest-free ones. Their standard read or write settings cover every
-authenticated Samba account with filesystem access.
+Keep configured shares in Nix, or remove the declaration, rebuild and
+recreate the share in Files.

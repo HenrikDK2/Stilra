@@ -1,0 +1,273 @@
+//! What the guard knows and how it brings the firewall and the connection
+//! check's view in line with it.
+use std::{collections::BTreeMap, io};
+use stilra_dbus::Connection;
+use stilra_network::Network as Manager;
+use stilra_os::AtomicWrite;
+use stilra_samba_admin::{
+    Export, Network,
+    devices::{self, Bans, Device},
+    people::Person,
+    trust, uid_of,
+};
+use stilra_share_guard::{
+    defense::Defense,
+    firewall::{self, Backend, Drop},
+    pairs::{self, Observed, Share},
+    runtime::{ALLOWED, Allowed},
+};
+
+use super::{
+    names::Names,
+    observe::{self, Joined},
+};
+
+/// A new-device notice waiting for the device's name.
+#[derive(Clone)]
+pub struct Pending {
+    pub owner: u32,
+    pub person: String,
+    pub account: String,
+    pub source: stilra_share_guard::defense::Source,
+    pub notify: bool,
+}
+
+pub struct Guard {
+    pub backend: Backend,
+    pub bus: Connection,
+    pub manager: Manager,
+    pub defense: Defense,
+    /// Temporary blocks and when they end, in Unix seconds.
+    pub blocks: Vec<(Device, u64)>,
+    pub exports: Vec<Export>,
+    pub people: Vec<Person>,
+    pub allowed: Allowed,
+    joined: Option<Vec<Joined>>,
+    /// Gateways whose neighbour entries decide an Ethernet identity.
+    pub gateways: Vec<String>,
+    /// Gateways already probed since the links last changed.
+    probed: std::collections::BTreeSet<std::net::IpAddr>,
+    /// Numbers notice files within one second.
+    pub notices: u64,
+    /// ZeroTier networks with an active bridge, from their saved settings.
+    bridged: std::collections::BTreeSet<u64>,
+    /// The networks owners last saw.
+    reach: Option<Vec<stilra_samba_admin::reach::Reachable>>,
+    /// New LAN devices waiting for their announced name.
+    pub names: Names<Pending>,
+    pub dirty: bool,
+}
+
+/// `None` when the bans exist but cannot be read: never treat that as none.
+pub fn read_bans() -> Option<Bans> {
+    match std::fs::read(devices::BANS) {
+        Ok(bytes) => Bans::decode(&bytes),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(Bans::default()),
+        Err(_) => None,
+    }
+}
+
+impl Guard {
+    pub fn start(backend: Backend) -> io::Result<Self> {
+        // Owners' views catch up with anything written while the guard was away.
+        let _ = stilra_samba_admin::view::publish();
+        let mut bus = Connection::system()?;
+        let manager = Manager::attach(&mut bus)?;
+        Ok(Self {
+            backend,
+            bus,
+            manager,
+            // Unreadable bans stop the guard, and with it every connection.
+            defense: Defense::new(read_bans().ok_or(io::ErrorKind::InvalidData)?),
+            blocks: Vec::new(),
+            exports: Vec::new(),
+            people: Vec::new(),
+            allowed: Allowed::default(),
+            joined: None,
+            gateways: Vec::new(),
+            probed: Default::default(),
+            notices: 0,
+            names: Names::new()?,
+            reach: None,
+            bridged: Default::default(),
+            dirty: true,
+        })
+    }
+
+    pub fn bus_ready(&mut self) -> io::Result<()> {
+        for mut message in self.bus.poll_read()? {
+            self.manager.dispatch(&mut self.bus, &mut message)?;
+            self.dirty |= self.manager.identity_changed();
+        }
+        Ok(())
+    }
+
+    /// The helper changed shares, trust or bans.
+    pub fn reload(&mut self) {
+        if let Some(bans) = read_bans() {
+            self.defense.merge(bans);
+        }
+        self.dirty = true;
+    }
+
+    /// A ZeroTier network was joined, left or changed type or bridging.
+    pub fn zerotier_changed(&mut self, bridged: std::collections::BTreeSet<u64>) {
+        self.bridged = bridged;
+        self.joined = None;
+        self.dirty = true;
+    }
+
+    pub fn links_changed(&mut self, lines: &[Vec<u8>]) {
+        for line in lines {
+            let text = String::from_utf8_lossy(line);
+            let neighbour = !text.contains(" inet") && !text.contains(" link/");
+            if !neighbour {
+                // Links or addresses changed: ZeroTier may have too.
+                self.joined = None;
+                self.probed.clear();
+                self.dirty = true;
+            } else if text
+                .split_whitespace()
+                .any(|word| self.gateways.iter().any(|g| g == word))
+            {
+                // Only a gateway's entry identifies a link; other churn is ignored.
+                self.dirty = true;
+            }
+        }
+    }
+
+    pub fn settle(&mut self) -> io::Result<()> {
+        if self.dirty {
+            self.refresh()?;
+        }
+        Ok(())
+    }
+
+    fn trust(&self) -> BTreeMap<u32, Vec<Network>> {
+        let mut map = BTreeMap::new();
+        for owner in self.exports.iter().filter_map(|e| uid_of(&e.owner)) {
+            let list = std::fs::read(trust::path(owner))
+                .ok()
+                .and_then(|b| trust::decode(&b))
+                .unwrap_or_default();
+            map.insert(owner, list.into_iter().map(|t| t.network).collect());
+        }
+        map
+    }
+
+    /// Recompute everything and replace the firewall sets in one go.
+    pub fn refresh(&mut self) -> io::Result<()> {
+        self.dirty = false;
+        // Unreadable shares mean nothing is reachable, not the last good set.
+        self.exports = stilra_samba_admin::exports().unwrap_or_default();
+        self.people = stilra_samba_admin::people().unwrap_or_default();
+        if self.joined.is_none() {
+            self.joined = observe::zerotier();
+        }
+        let active = self.manager.active_networks();
+        self.gateways = active
+            .known()
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|c| c.gateways.iter().map(|g| g.ip.to_string()))
+            .collect();
+        probe_gateways(&active, &mut self.probed);
+        let observed = observe::observed(&active, self.joined.as_deref());
+        let owners: BTreeMap<_, _> = self
+            .exports
+            .iter()
+            .filter_map(|e| Some((e.name.clone(), uid_of(&e.owner)?)))
+            .collect();
+        let shares: Vec<Share<'_>> = self
+            .exports
+            .iter()
+            .filter(|e| !e.people().is_empty())
+            .filter_map(|e| {
+                Some(Share {
+                    name: &e.name,
+                    owner: *owners.get(&e.name)?,
+                    available: &e.available,
+                })
+            })
+            .collect();
+        let trust = self.trust();
+        let shares_allowed = pairs::allowed(&shares, &trust, &observed);
+        let zerotier = match &observed {
+            Observed::Known(_) => self
+                .joined
+                .iter()
+                .flatten()
+                .map(|j| (j.link.interface.clone(), j.id))
+                .collect(),
+            Observed::Unknown => BTreeMap::new(),
+        };
+        self.allowed = Allowed {
+            shares: shares_allowed,
+            zerotier,
+            bridged: self.bridged.clone(),
+        };
+        AtomicWrite::new(ALLOWED)
+            .mode(0o600)
+            .write(self.allowed.encode().as_bytes())?;
+        let reach = observe::reach(&active, self.joined.as_deref(), &self.allowed);
+        if self.reach.as_ref() != Some(&reach) {
+            if let Some(text) = stilra_samba_admin::reach::encode(&reach) {
+                AtomicWrite::private(stilra_samba_admin::reach::REACH).write(text.as_bytes())?;
+                let _ = stilra_samba_admin::view::publish();
+            }
+            self.reach = Some(reach);
+        }
+        self.apply_firewall()
+    }
+
+    pub fn apply_firewall(&mut self) -> io::Result<()> {
+        let now = devices::now();
+        self.blocks.retain(|(_, until)| *until > now);
+        let mut drops: Vec<Drop> = self
+            .defense
+            .bans
+            .banned
+            .iter()
+            .filter_map(|e| {
+                Some(Drop {
+                    device: Device::parse(&e.key)?,
+                    secs: None,
+                })
+            })
+            .collect();
+        drops.extend(self.blocks.iter().map(|(device, until)| Drop {
+            device: *device,
+            secs: Some(until - now),
+        }));
+        let networks: Vec<u64> = self.allowed.zerotier.values().copied().collect();
+        let union = pairs::union(&self.allowed.shares);
+        super::apply(
+            self.backend,
+            &firewall::script(self.backend, &drops, &networks, &union),
+        )
+    }
+}
+
+/// One datagram makes the kernel resolve a gateway that has no neighbour
+/// entry yet; the resulting neighbour event triggers a refresh. Each gateway
+/// is probed once until the links change again.
+fn probe_gateways(
+    active: &stilra_network::ActiveNetworks,
+    probed: &mut std::collections::BTreeSet<std::net::IpAddr>,
+) {
+    for connection in active.known().unwrap_or_default() {
+        for gateway in connection.gateways.iter().filter(|g| g.mac.is_none()) {
+            if !probed.insert(gateway.ip) {
+                continue;
+            }
+            let bind = if gateway.ip.is_ipv4() {
+                "0.0.0.0:0"
+            } else {
+                "[::]:0"
+            };
+            if let Ok(socket) = std::net::UdpSocket::bind(bind) {
+                let _ = socket.send_to(&[], (gateway.ip, 9));
+            }
+        }
+    }
+}

@@ -136,6 +136,12 @@ macro_rules! delegate_seat {
         $crate::wayland_client::delegate_dispatch!($app:
             [$crate::wayland_client::protocol::wl_keyboard::WlKeyboard: ()]
                 => $crate::Seat<<$app as $crate::SeatHandler>::Key>);
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::wayland_protocols::wp::pointer_gestures::zv1::client::zwp_pointer_gestures_v1::ZwpPointerGesturesV1: ()]
+                => $crate::Seat<<$app as $crate::SeatHandler>::Key>);
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::wayland_protocols::wp::pointer_gestures::zv1::client::zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1: ()]
+                => $crate::Seat<<$app as $crate::SeatHandler>::Key>);
     };
 }
 

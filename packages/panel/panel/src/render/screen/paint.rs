@@ -24,6 +24,7 @@ impl Screen {
             self.dirty[0] = true;
             self.rail = Some(rail);
             self.layout_tray(content);
+            self.preload_dock_icons(content);
             self.reflow =
                 super::reflow::repaint(self.logical.0 as i32, self.logical.1 as i32, self.scale);
             self.apply_live();

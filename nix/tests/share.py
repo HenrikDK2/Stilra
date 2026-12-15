@@ -1,0 +1,197 @@
+# Stilra file sharing: on-demand services, firewall pairs, pinning, bans
+# and Samba hardening. Helper calls run as root with PKEXEC_UID, as pkexec
+# would after authorization.
+import re
+
+HELPER = "PKEXEC_UID=1000 /etc/stilra/samba-admin"
+FOLDER = "/home/alice/Photos"
+
+
+def helper(*args, fail=False):
+    quoted = " ".join("'" + a + "'" for a in args)
+    status, out = server.execute(f"{HELPER} {quoted} 2>/tmp/helper.err | cat")
+    if (status != 0) != fail:
+        _, err = server.execute("cat /tmp/helper.err")
+        raise Exception(f"samba-admin {args[0]} exited {status}, expected "
+                        f"{'failure' if fail else 'success'}; stderr:\n{err}")
+    return out
+
+
+def identity(path):
+    return server.succeed(f"stat -c '%d %i' {path}").split()
+
+
+def change(before, after, path=FOLDER):
+    empty = ["", "", "", ""]
+    device, inode = identity(path)
+    helper("change", path, device, inode, *(before or empty), *(after or empty))
+
+
+def smb(node, account, password, command="ls", share="Photos", extra=""):
+    return (
+        f"smbclient //192.168.1.2/{share} -U '{account}%{password}' "
+        f"--option='client min protocol=SMB3' {extra} -c '{command}'"
+    )
+
+
+def sets():
+    return server.succeed("nft list table inet nixos-fw")
+
+
+def guard_pid():
+    return server.succeed("systemctl show -p MainPID --value stilra-share-guard").strip()
+
+
+start_all()
+server.wait_for_unit("multi-user.target")
+server.wait_for_unit("NetworkManager.service")
+lan.wait_for_unit("multi-user.target")
+
+with subtest("nothing shared: nothing runs and nothing is allowed"):
+    server.fail("systemctl is-active samba-smbd.service")
+    server.fail("systemctl is-active stilra-share-guard.service")
+    assert "192.168.1.0/24" not in sets()
+    lan.fail("timeout 5 bash -c '</dev/tcp/192.168.1.2/445'")
+
+server.succeed(f"install -d -o alice -m 0700 {FOLDER} /home/alice/.ssh")
+server.succeed(f"echo hello > {FOLDER}/hello.txt && chown alice {FOLDER}/hello.txt")
+server.succeed("chmod 0711 /home/alice")
+lan.wait_until_succeeds("ping -c1 192.168.1.2")
+server.wait_until_succeeds("ping -c1 192.168.1.1")
+
+with subtest("sharing the home folder or a key folder is refused"):
+    helper("change", "/home/alice", *identity("/home/alice"), "", "", "", "",
+           "Home", "", "", "private", fail=True)
+    helper("change", "/home/alice/.ssh", *identity("/home/alice/.ssh"), "", "", "", "",
+           "Keys", "", "", "private", fail=True)
+
+with subtest("the first share starts Samba and the guard"):
+    change(None, ["Photos", "", "", "private"])
+    server.wait_for_unit("stilra-share-guard.service")
+    server.wait_for_unit("samba-smbd.service")
+
+anna, anna_password = helper("add", "Anna", FOLDER).split()
+
+with subtest("a person invited before sharing cannot sign in"):
+    server.succeed(f"pdbedit -L -v -u {anna} | grep 'Account Flags' | grep -q D")
+    server.succeed(f"runuser -u alice -- jq -e '.people[0].pending == \"{FOLDER}\"' "
+                   "/var/lib/stilra-samba/owners/1000.json")
+
+uuid = server.succeed("nmcli -g connection.uuid connection show lan").strip()
+mac = server.succeed("ip -j neigh show 192.168.1.1 | jq -r '.[0].lladdr'").strip()
+change(["Photos", "", "", "private"], ["Photos", anna, "", "private"])
+server.succeed(f"pdbedit -L -v -u {anna} | grep 'Account Flags' | grep -vq D")
+server.succeed("runuser -u alice -- jq -e '.people[0].pending == null' /var/lib/stilra-samba/owners/1000.json")
+
+with subtest("a LAN not marked private is closed"):
+    lan.fail(smb(lan, anna, anna_password) + " --timeout=5")
+
+with subtest("marking it private opens it and the first device pins"):
+    helper("trust", f"ethernet:{uuid}:{mac}", "Home")
+    server.wait_until_succeeds("nft list set inet nixos-fw stilra-allow4 | grep -q 192.168.1.0/24")
+    lan.succeed(smb(lan, anna, anna_password, "get hello.txt /tmp/hello.txt"))
+    server.succeed(f"grep -q {anna} /var/lib/stilra-samba/pins/pins.json")
+
+with subtest("each owner reads only their own people and devices"):
+    view = "/var/lib/stilra-samba/owners/1000.json"
+    server.wait_until_succeeds(f"runuser -u alice -- jq -e '.pins[\"{anna}\"][0]' {view}")
+    server.succeed(f"runuser -u alice -- jq -e '.people[0].name == \"Anna\"' {view}")
+    for path in [view, "/var/lib/stilra-samba/people.json", "/var/lib/stilra-samba/pins/pins.json",
+                 "/var/lib/stilra-samba/networks/1000.json"]:
+        server.fail(f"runuser -u bob -- cat {path}")
+    server.fail("getent passwd | grep -q Anna")
+    server.wait_until_succeeds(
+        f"runuser -u alice -- jq -e '.networks[] | select(.addresses | index(\"192.168.1.2\"))"
+        f" | select(.name == \"lan\") | .shares | index(\"Photos\")' {view}")
+    server.succeed(f"runuser -u alice -- jq -e '.devices[\"mac:{mac}\"].seen > 0' {view}")
+
+with subtest("hardening: guests, anonymous, old protocols and NTLMv1 are refused"):
+    lan.fail("smbclient -N -L //192.168.1.2")
+    lan.fail(smb(lan, "guest", ""))
+    for old in ["NT1", "SMB2_10"]:
+        lan.fail(smb(lan, anna, anna_password,
+                     extra=f"--option='client max protocol={old}' --option='client min protocol=NT1'"))
+    lan.fail(smb(lan, anna, anna_password, extra="--option='client ntlmv2 auth=no'"))
+
+with subtest("a symlink out of the share is refused"):
+    server.succeed(f"ln -s /etc {FOLDER}/escape && chown -h alice {FOLDER}/escape")
+    lan.fail(smb(lan, anna, anna_password, "get escape/passwd /tmp/passwd"))
+
+with subtest("forged connection-check records from a local user are ignored"):
+    record = ("SYSLOG_IDENTIFIER=stilra-share-check\\nSTILRA_EVENT=refused\\nSTILRA_ACCOUNT=x\\n"
+              "STILRA_IP=192.168.1.3\\nSTILRA_SHARE=photos\\nSTILRA_DEVICE=ip:192.168.1.3\\nMESSAGE=x\\n")
+    for _ in range(25):
+        server.succeed(f"printf '{record}' | runuser -u bob -- logger --journald")
+    server.sleep(3)
+    server.fail("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
+
+with subtest("a second device is refused, noticed, allowed, then blocked"):
+    lan2.fail(smb(lan2, anna, anna_password))
+    server.wait_until_succeeds("ls /run/stilra-share-guard/notify/1000/*.json")
+    waiting = server.succeed(
+        "runuser -u alice -- jq -r '.waiting[][0]' /var/lib/stilra-samba/owners/1000.json").strip()
+    helper("pin", anna, waiting)
+    lan2.succeed(smb(lan2, anna, anna_password))
+    helper("restrict", "ban", waiting)
+    server.wait_until_succeeds("nft list set inet nixos-fw stilra-banmac | grep -q :")
+    lan2.fail(smb(lan2, anna, anna_password) + " --timeout=5")
+
+with subtest("a firewall reload refills allows and keeps bans"):
+    server.succeed("systemctl reload nftables.service")
+    server.wait_until_succeeds("nft list set inet nixos-fw stilra-allow4 | grep -q 192.168.1.0/24")
+    lan.succeed(smb(lan, anna, anna_password))
+    lan2.fail(smb(lan2, anna, anna_password) + " --timeout=5")
+    helper("unban", waiting)
+    server.wait_until_succeeds("! nft list set inet nixos-fw stilra-banmac | grep -q :")
+    lan2.succeed(smb(lan2, anna, anna_password))
+
+with subtest("the public network never reaches a private share"):
+    public.fail("timeout 5 bash -c '</dev/tcp/192.168.2.2/445'")
+
+with subtest("idle guard: no wakeups, small memory"):
+    pid = guard_pid()
+    def switches():
+        status = server.succeed(f"cat /proc/{pid}/status")
+        return sum(int(n) for n in re.findall(r"ctxt_switches:\s+(\d+)", status))
+    before = switches()
+    server.sleep(30)
+    after = switches()
+    rss = server.succeed(f"grep VmRSS /proc/{pid}/status").strip()
+    print(f"guard idle context switches in 30 s: {after - before}; {rss}")
+    assert after - before == 0, "the idle guard woke up"
+
+with subtest("two lockouts within a day disable the person and ban the sources"):
+    for _ in range(5):
+        lan.fail(smb(lan, anna, "wrong"))
+    server.wait_until_succeeds(f"pdbedit -L -v -u {anna} | grep 'Account Flags' | grep -q L")
+    server.wait_until_succeeds("grep -l 'Sign-in paused' /run/stilra-share-guard/notify/1000/*.json")
+    server.succeed(f"pdbedit -z -c '[]' -u {anna}")
+    server.succeed("date -s '+31 minutes'")
+    for _ in range(5):
+        lan.fail(smb(lan, anna, "wrong"))
+    server.wait_until_succeeds("grep -l 'is blocked' /run/stilra-share-guard/notify/1000/*.json")
+    server.succeed(f"jq -e '.[] | select(.account == \"{anna}\") | .disabled' /var/lib/stilra-samba/people.json")
+    server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.1")
+
+with subtest("brute force with random names blocks, then bans, the source"):
+    for index in range(10):
+        lan2.fail(smb(lan2, f"user{index}", "wrong"))
+    server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
+    server.succeed("nft flush set inet nixos-fw stilra-ban4 && nft flush set inet nixos-fw stilra-banmac")
+    server.succeed("date -s '+2 hours'")
+    for index in range(10):
+        lan2.fail(smb(lan2, f"user{index}", "wrong"))
+    server.wait_until_succeeds("jq -e '.banned[] | select(.reason == \"source\")' /var/lib/stilra-samba/bans.json")
+
+with subtest("bans survive a reboot"):
+    server.shutdown()
+    server.start()
+    server.wait_for_unit("stilra-share-guard.service")
+    server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
+    lan2.fail(smb(lan2, anna, anna_password) + " --timeout=5")
+
+with subtest("stopping the last share stops both and empties the sets"):
+    change(["Photos", anna, "", "private"], None)
+    server.wait_until_fails("systemctl is-active samba-smbd.service")
+    server.fail("systemctl is-active stilra-share-guard.service")
+    assert "192.168.1.0/24" not in sets()

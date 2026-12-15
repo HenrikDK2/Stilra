@@ -3,9 +3,18 @@
 #![forbid(unsafe_code)]
 
 mod accounts;
-pub mod client_password;
+pub mod client;
 mod config;
+pub mod devices;
+pub mod known;
+pub mod network;
+pub mod pending;
+pub mod people;
+pub mod reach;
 mod request;
+pub mod safety;
+pub mod trust;
+pub mod view;
 
 use std::{
     fs, io,
@@ -15,8 +24,9 @@ use std::{
 
 use stilra_os::permissions::{pkexec, verified_tool};
 
-pub use accounts::{account, accounts, eligible, eligible_path, owner, target};
-pub use config::{Export, decode, encode, valid_name};
+pub use accounts::{account, accounts, eligible, eligible_path, owner, target, uid_of};
+pub use config::{CHECK, Export, VETO, decode, encode, valid_name};
+pub use network::{Availability, Network};
 pub use request::Change;
 
 pub const DIRECTORY: &str = "/var/lib/stilra-samba";
@@ -34,6 +44,8 @@ pub enum Error {
     Conflict,
     Invalid,
     Failed,
+    /// See [`safety::check`] for the reason.
+    Unsafe,
 }
 
 impl Error {
@@ -45,6 +57,7 @@ impl Error {
             Self::Conflict => "A share already uses this folder or name.",
             Self::Invalid => "Check the folder, share name and local accounts.",
             Self::Failed => "Samba couldn’t confirm the change. Check sharing again.",
+            Self::Unsafe => "This folder can’t be shared.",
         }
     }
 
@@ -56,6 +69,7 @@ impl Error {
             Self::Conflict => 5,
             Self::Invalid => 6,
             Self::Failed => 7,
+            Self::Unsafe => 8,
         }
     }
 }
@@ -68,6 +82,7 @@ pub fn result(status: ExitStatus) -> Result<(), Error> {
         Some(4) => Err(Error::Changed),
         Some(5) => Err(Error::Conflict),
         Some(6) => Err(Error::Invalid),
+        Some(8) => Err(Error::Unsafe),
         _ => Err(Error::Failed),
     }
 }
@@ -84,12 +99,26 @@ pub fn enabled() -> bool {
 }
 
 pub fn exports() -> io::Result<Vec<Export>> {
-    let path = verified_tool(Path::new(FILE))?;
-    if path != Path::new(FILE) || fs::symlink_metadata(&path)?.is_symlink() {
+    let bytes = root_file(FILE, config::LIMIT)?;
+    decode(&bytes).ok_or_else(|| io::ErrorKind::InvalidData.into())
+}
+
+fn root_file(path: &str, limit: u64) -> io::Result<Vec<u8>> {
+    let trusted = verified_tool(Path::new(path))?;
+    if trusted != Path::new(path) || fs::symlink_metadata(&trusted)?.is_symlink() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    let bytes = stilra_sys::fs::read_regular_limited(&path, config::LIMIT)?;
-    decode(&bytes).ok_or_else(|| io::ErrorKind::InvalidData.into())
+    stilra_sys::fs::read_regular_limited(&trusted, limit)
+}
+
+/// Root only: everyone invited by any owner. A missing file means nobody
+/// yet. Owners read their own people through [`client::people`].
+pub fn people() -> io::Result<Vec<people::Person>> {
+    match root_file(people::PEOPLE, 1024 * 1024) {
+        Ok(bytes) => people::decode(&bytes).ok_or_else(|| io::ErrorKind::InvalidData.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
 }
 
 fn command() -> Result<Command, Error> {
@@ -103,7 +132,16 @@ fn command() -> Result<Command, Error> {
 }
 
 /// A missing prior export creates a share. A missing replacement stops it.
+/// Pending people `after` lists for their folder get their chosen
+/// permission, whichever list they are in.
 pub fn apply(before: Option<&Export>, after: Option<&Export>) -> Result<(), Error> {
+    let mut after = after.cloned();
+    if let Some(after) = &mut after {
+        let uid = stilra_sys::peercred::effective_uid();
+        let people = view::read(uid).map(|v| v.people).unwrap_or_default();
+        pending::place(after, &people);
+    }
+    let after = after.as_ref();
     let change = Change::new(before.cloned(), after.cloned())?;
     let status = command()?
         .args(change.arguments()?)

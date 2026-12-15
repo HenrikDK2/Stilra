@@ -2,7 +2,7 @@
 
 ## Launch and picker
 
-Launch with **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports clipboard editing.
+Use **Mod+E**, dock or `files [path]`. Drag dialogs by their headings. Pickers share browsing. Save supports paste.
 
 ## Selection and views
 
@@ -10,15 +10,15 @@ Launch with **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supp
 
 ## Navigation and devices
 
-Breadcrumbs start at Home inside your home folder, otherwise at the drive. Root shows only the drive. Use **Ctrl+L** (path) or **Alt+Up** (parent).
+Breadcrumbs start at Home within your home folder, otherwise at the drive. Root shows only the drive. Use **Ctrl+L** (path) or **Alt+Up** (parent).
 
-Headings toggle groups. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks this folder.
+Headings toggle groups. **Home**/**End** reach first/last rows. **Ctrl+D** bookmarks this folder.
 
 ## Network shares
 
-Under **Network**, choose **Connect to server…**. Pick a server or enter its name or IP. Choose a folder and **Connect**, or enter `\\server\share` or `smb://server/share`. **Ctrl+L** accepts SMB URLs. **F5** refreshes discovery. **Esc** returns or cancels.
+Under **Network**, choose **Connect to server**. Pick a server or enter its name or IP. Choose a folder and **Connect**, or enter `\\server\share` or `smb://server/share`. **Ctrl+L** accepts SMB URLs. **F5** refreshes discovery. **Esc** returns or cancels.
 
-**Saved** reconnects bookmarks. **This computer** opens local shares. Use **Share a folder…** to [share locally](samba.md).
+**Saved** reconnects bookmarks. **This computer** opens local shares. Right-click a folder and choose **[Share on network](samba.md)**.
 
 Requires GVfs with SMB support. See [troubleshooting](troubleshooting.md#network-folders-and-sign-in).
 

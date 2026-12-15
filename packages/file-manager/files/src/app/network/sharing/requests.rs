@@ -1,55 +1,14 @@
 use super::*;
-
-pub(super) enum DialogUpdate {
-    Ignore,
-    Close,
-    Redraw,
-}
+use choices::Effect;
+use stilra_sys::time::monotonic_ns;
 
 pub(super) struct ShareReply {
     pub(super) refresh_mounts: bool,
-    pub(super) dialog: DialogUpdate,
+    pub(super) redraw: bool,
+    pub(super) follow: Option<Action>,
 }
 
 impl Network {
-    pub(super) fn finish_password(&mut self, token: u64, result: Result<(), AdminError>) -> bool {
-        if token != self.token {
-            return false;
-        }
-        let Some(dialog) = self.active.sharing_mut() else {
-            return false;
-        };
-        let Some(prompt) = &mut dialog.password else {
-            return false;
-        };
-        if let Err(error) = result {
-            prompt.failed(match error {
-                AdminError::Denied => "Not approved. Check your account and try again.",
-                AdminError::Unavailable => "Check the local Samba configuration.",
-                _ => "Couldn’t confirm the password change.",
-            });
-        } else {
-            dialog.password = None;
-            dialog.reset_focus(Control::Password);
-            dialog.password_notice_until = Some(monotonic_ns() + 2_000_000_000);
-        }
-        true
-    }
-
-    pub(super) fn pending_share(
-        &mut self,
-        token: u64,
-        path: &std::path::Path,
-        action: &Action,
-    ) -> Option<&mut Sharing> {
-        if self.token != token {
-            return None;
-        }
-        self.active
-            .sharing_mut()
-            .filter(|dialog| dialog.path == path && dialog.pending.as_ref() == Some(action))
-    }
-
     pub(super) fn finish_share(
         &mut self,
         token: u64,
@@ -57,34 +16,70 @@ impl Network {
         action: &Action,
         result: Result<Status, Error>,
     ) -> ShareReply {
-        // Samba may have changed even if confirmation failed or this dialog is gone.
-        let refresh_mounts = !matches!(action, Action::Inspect);
-        let dialog = match self.pending_share(token, path, action) {
-            None => DialogUpdate::Ignore,
-            Some(_)
-                if matches!(action, Action::Stop(_) | Action::Apply { after: None, .. })
-                    && matches!(&result, Ok(status) if status.current.is_none()) =>
-            {
-                DialogUpdate::Close
-            }
-            Some(dialog) => {
-                dialog.receive(result);
-                DialogUpdate::Redraw
-            }
+        // Samba may have changed even if confirmation failed or the popover is gone.
+        let refresh_mounts = matches!(action, Action::Apply { .. });
+        let dialog = self.active.sharing_mut().filter(|d| {
+            self.token == token && d.path == path && d.pending.as_ref() == Some(action)
+        });
+        let Some(dialog) = dialog else {
+            return ShareReply {
+                refresh_mounts,
+                redraw: false,
+                follow: None,
+            };
         };
+        let follow = dialog.receive(action, result);
         ShareReply {
             refresh_mounts,
-            dialog,
+            redraw: true,
+            follow,
         }
     }
 }
 
 impl App {
+    /// The folder's tile or row when it is in view, else where the menu opened.
+    fn sharing_anchor(&self, path: &std::path::Path) -> Rect {
+        let entries = &self.list.entries;
+        let index = (path.parent() == Some(self.current()))
+            .then(|| {
+                let name = path.file_name()?;
+                (0..entries.visible().len()).find(|&i| {
+                    entries.name(entries.visible()[i]).map(std::ffi::OsStr::new) == Some(name)
+                })
+            })
+            .flatten();
+        let view = self.layout.list;
+        match index.map(|i| view.cell(i, self.list.scroll)) {
+            Some(cell) if cell.intersects(view.area()) => cell,
+            _ => {
+                let (x, y) = self.seat.position();
+                Rect::new(x as i32, y as i32, 0, 0)
+            }
+        }
+    }
+
+    /// Keep the popover beside its folder when the window changes size.
+    pub(in crate::app) fn anchor_sharing(&mut self) {
+        let Some(path) = self.network.active.sharing().map(|s| s.path.clone()) else {
+            return;
+        };
+        let anchor = self.sharing_anchor(&path);
+        if let Some(sharing) = self.network.active.sharing_mut() {
+            sharing.set_anchor(anchor);
+        }
+    }
+
     pub(in crate::app) fn open_sharing(&mut self, path: PathBuf) {
         if !self.prepare_network() {
             return;
         }
-        self.network.active = crate::app::network::Active::Sharing(Box::new(Sharing::new(path)));
+        let anchor = self.sharing_anchor(&path);
+        let mut sharing = Sharing::new(path, anchor);
+        sharing.here = self.network.here();
+        self.network.active = crate::app::network::Active::Sharing(Box::new(sharing));
+        self.network.watch_here();
+        self.follow_owner_view(true);
         self.drop_layout_changed();
         self.request_sharing(Action::Inspect);
     }
@@ -93,6 +88,12 @@ impl App {
         let Some(dialog) = self.network.active.sharing_mut() else {
             return;
         };
+        // A read waits for the request in flight, even an earlier popover's.
+        let read = matches!(action, Action::Inspect);
+        if read && (dialog.pending.is_some() || self.lanes.sharing_busy()) {
+            dialog.reread = true;
+            return;
+        }
         if dialog.pending.is_some() {
             return;
         }
@@ -103,8 +104,12 @@ impl App {
             action.clone(),
             self.settings.hidden_mounts.clone(),
         );
-
-        dialog.submitted(action, accepted);
+        if accepted {
+            dialog.pending = Some(action);
+        } else {
+            dialog.then = None;
+            dialog.failure = Some(Error::Failed);
+        }
         self.invalidate();
         self.refresh_sharing_cursor();
     }
@@ -120,102 +125,132 @@ impl App {
         if reply.refresh_mounts {
             self.schedule_mount_refresh();
         }
-        match reply.dialog {
-            DialogUpdate::Ignore => {}
-            DialogUpdate::Close => self.close_network(),
-            DialogUpdate::Redraw => {
-                self.invalidate();
-                self.refresh_sharing_cursor();
-            }
+        if let Some(sharing) = self.network.active.sharing() {
+            self.trace.emit(format_args!(
+                "files-sharing shared={} people={} refused={}",
+                sharing.shared(),
+                sharing.members().len(),
+                sharing.refusal().is_some()
+            ));
         }
-    }
-
-    pub(super) fn password_decision(&mut self, decision: Option<password::Decision>) {
-        let Some(dialog) = self.network.active.sharing_mut() else {
-            return;
-        };
-        match decision {
-            Some(password::Decision::Cancel) => {
-                dialog.password = None;
-                dialog.reset_focus(Control::Password);
-            }
-            Some(password::Decision::Submit(secret)) => {
-                self.network.token = crate::app::next_token();
-                if !self.lanes.samba_password(self.network.token, secret)
-                    && let Some(prompt) = &mut dialog.password
-                {
-                    prompt.failed("Sharing is busy. Try again.");
-                }
-            }
-            None => {}
+        // A reply for an earlier popover frees the lane for a waiting read.
+        let follow = reply.follow.or_else(|| {
+            let sharing = self.network.active.sharing_mut()?;
+            let waiting = sharing.pending.is_none() && std::mem::take(&mut sharing.reread);
+            waiting.then_some(Action::Inspect)
+        });
+        if let Some(follow) = follow {
+            self.request_sharing(follow);
         }
-        self.refresh_sharing_cursor();
-        self.invalidate();
-    }
-
-    pub(in crate::app) fn samba_password_reply(
-        &mut self,
-        token: u64,
-        result: Result<(), AdminError>,
-    ) {
-        if !self.network.finish_password(token, result) {
-            return;
+        if reply.redraw {
+            self.invalidate();
+            self.refresh_sharing_cursor();
         }
-        self.refresh_sharing_cursor();
-        self.invalidate();
     }
 
     pub(in crate::app::network) fn sharing_deadline(&mut self, now: u64) -> Option<u64> {
         let dialog = self.network.active.sharing_mut()?;
-        let expired = dialog
-            .password_notice_until
-            .take_if(|until| *until <= now)
-            .is_some();
-        let copied = dialog.copied.expire(now);
-        let deadline = dialog
-            .copied
-            .deadline()
-            .into_iter()
-            .chain(dialog.password_notice_until)
-            .min();
-        if expired || copied {
+        let (_, _, until) = dialog.copied?;
+        if until <= now {
+            dialog.copied = None;
             self.invalidate();
+            return None;
         }
-        deadline
+        Some(until)
+    }
+
+    pub(super) fn sharing_effect(&mut self, effect: Option<Effect>) {
+        match effect {
+            Some(Effect::Close) => self.close_network(),
+            Some(Effect::Submit(action)) => self.request_sharing(*action),
+            Some(Effect::Copy(line, value)) => {
+                let copied = self.copy_clipboard_text(&value);
+                if let Some(dialog) = self.network.active.sharing_mut() {
+                    let feedback = if copied {
+                        CopyFeedback::Copied
+                    } else {
+                        CopyFeedback::Failed
+                    };
+                    dialog.copied = Some((line, feedback, monotonic_ns() + 2_000_000_000));
+                }
+            }
+            None => {}
+        }
+        self.invalidate();
     }
 }
 
 impl Sharing {
-    pub(super) fn submitted(&mut self, action: Action, accepted: bool) {
-        if accepted {
-            self.pending = Some(action);
-            self.reset_focus(Secondary);
-        } else {
-            self.receive(Err(Error::Failed));
-        }
-    }
-    pub(super) fn receive(&mut self, result: Result<Status, Error>) {
+    /// Apply a reply; returns the follow-up to send, if any.
+    pub(super) fn receive(
+        &mut self,
+        action: &Action,
+        result: Result<Status, Error>,
+    ) -> Option<Action> {
         self.pending = None;
-        self.failure = None;
-        match result {
-            Ok(status) => self.inspected(status),
-            Err(Error::Conflict | Error::Admin(AdminError::Conflict))
-                if self.page == Page::Ready =>
-            {
-                self.conflict = Some(self.name.value().to_owned());
-                self.show(Page::NameConflict, Primary);
-            }
-            Err(Error::Conflict | Error::InvalidName | Error::Admin(AdminError::Conflict))
-                if matches!(self.page, Page::Managed | Page::Legacy) =>
-            {
-                self.conflict = Some(self.name.value().to_owned());
-                self.reset_focus(Name);
-            }
+        let first = self.status.is_none();
+        let mut status = match result {
+            Ok(status) => status,
             Err(error) => {
-                self.status = None;
-                self.failure = Some(error);
-                self.show(Page::Failure, Primary);
+                self.then = None;
+                if self.status.is_none() {
+                    self.failure = Some(error);
+                }
+                self.error = Some(error);
+                self.settle_focus();
+                return None;
+            }
+        };
+        self.failure = None;
+        self.error = None;
+        let issued = status.issued.take();
+        self.status = Some(status);
+        self.adopt_invited();
+        let mut follow = self.then.take();
+        if std::mem::take(&mut self.reread) && follow.is_none() {
+            follow = Some(Action::Inspect);
+        }
+        if let Some(issued) = issued {
+            let account = issued.account.clone();
+            self.issued = Some(issued);
+            if matches!(action, Action::People(Change::Add(_))) {
+                follow = self.added(account).or(follow);
             }
         }
+        if let Some(account) = &self.page
+            && self.person(account).is_none()
+        {
+            self.page = None;
+        }
+        if first || matches!(action, Action::Apply { .. }) {
+            self.settle_focus();
+        }
+        follow
+    }
+}
+
+impl Sharing {
+    /// People invited for this folder before it is shared stay listed until
+    /// it is, even across popovers; forgotten ones leave the draft.
+    pub(super) fn adopt_invited(&mut self) {
+        if self.shared() {
+            return;
+        }
+        let mut draft = std::mem::take(&mut self.draft);
+        let folder = self.path.to_str();
+        let people = self.people();
+        draft.retain(|(account, _)| people.iter().any(|p| &p.account == account));
+        // The helper keeps each invited person's permission.
+        let invited = people
+            .iter()
+            .filter(|p| folder.is_some() && p.pending.as_deref() == folder);
+        for person in invited {
+            let access = super::access(person.permission);
+            match draft.iter_mut().find(|(a, _)| *a == person.account) {
+                Some((_, current)) => *current = access,
+                None => draft.push((person.account.clone(), access)),
+            }
+        }
+        self.draft = draft;
     }
 }
