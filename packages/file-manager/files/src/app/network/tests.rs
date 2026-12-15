@@ -28,6 +28,7 @@ pub(super) fn listing(token: u64, location: &str) -> Network {
     Network {
         active: Active::Browse(Box::new(dialog)),
         service: None,
+        lan: None,
         token,
         stop: None,
     }
@@ -93,6 +94,7 @@ fn password_never_enters_the_ordinary_clipboard_edit_route() {
     let mut network = Network {
         active: Active::Browse(Box::new(Dialog::new())),
         service: None,
+        lan: None,
         token: 0,
         stop: None,
     };

@@ -128,6 +128,9 @@ impl GridView {
             let artwork = selection.artwork(brush, preview, view.hover == Some(index));
             item.preview
                 .paint(brush, artwork, 6, selection.scaled(self.icon_size));
+            if let Some(icon) = item.emblem {
+                super::item::paint_emblem(brush, artwork, icon);
+            }
 
             if let Some(name) = item.label {
                 if item.expansion > 0.0 {

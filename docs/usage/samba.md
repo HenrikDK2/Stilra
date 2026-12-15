@@ -23,6 +23,10 @@ a share-only account with a generated name and password: no login, shell
 or home. Files are read and written as you. Someone you invite before the
 folder is shared gets the chosen permission once it is.
 
+Its popover's switch shares the folder. Choose **Add person**, type a name,
+press Enter and send the **Address** and one-time password. Person menus
+change permissions, devices and passwords.
+
 **Available on** chooses where the folder answers: private networks
 (private ZeroTier networks and local networks you marked private), one
 network, or all networks. The firewall admits only those links' own

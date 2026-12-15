@@ -139,13 +139,6 @@ impl Network {
     }
 
     pub(in crate::app) fn caret_deadline(&mut self, now: u64) -> (Option<u64>, Option<Rect>) {
-        if let Some(deadline) = self
-            .active
-            .sharing_mut()
-            .and_then(|s| s.password_caret(now))
-        {
-            return deadline;
-        }
         if let Some(field) = self.credential() {
             return text_field::advance(field, true, now);
         }

@@ -1,0 +1,161 @@
+//! Files share popover over a stand-in helper (`WM_FILES_TEST_SHARING`): the folder
+//! menu opens it beside the folder with sharing off, the switch shares, Add person
+//! issues a password, turning the switch off asks first with Cancel focused, and an
+//! unsafe folder only explains why. No Samba, polkit or network is contacted.
+
+use stilra_journey::appsmisc::rows::{BUTTON_RIGHT, ROW_Y, click};
+use stilra_journey::files_a::until_logged;
+use stilra_journey::files_b::settled;
+use stilra_journey::{Clock, Control, Journey, Meta, Options};
+
+const SHARING: Meta = Meta {
+    name: "sharing_popover",
+    risk: "Share on network opens nothing or shares without the switch, a person is added \
+           without a password, stopping skips its confirmation, or an unsafe folder can be \
+           shared",
+    doc: "docs/usage/samba.md",
+    paths: &[
+        "packages/file-manager/files/src/app/network/sharing.rs",
+        "packages/file-manager/files/src/app/network/sharing",
+        "packages/file-manager/files-ops/src/devices/local/sharing",
+    ],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "",
+};
+
+/// Right-clicks the row and chooses Share on network (above Properties and Trash).
+fn share_menu(journey: &mut Journey, row: usize) {
+    click(journey, ROW_Y[row], BUTTON_RIGHT);
+    settled(journey);
+    journey.key("End");
+    journey.key("Up");
+    journey.key("Up");
+    journey.key("Return");
+}
+
+fn count(journey: &mut Journey, app: usize, line: &str) -> usize {
+    String::from_utf8_lossy(&journey.app(app).log_bytes())
+        .matches(line)
+        .count()
+}
+
+fn until_count(journey: &mut Journey, app: usize, line: &str, at_least: usize) {
+    journey.until(&format!("{at_least}× {line:?}"), |j| {
+        count(j, app, line) >= at_least
+    });
+    settled(journey);
+}
+
+#[test]
+fn sharing_popover() {
+    stilra_journey::run(&SHARING, Options::default(), |journey: &mut Journey| {
+        let home = journey.home();
+        let folder = home.join("Pictures");
+        std::fs::create_dir_all(folder.join("Dotfiles/.ssh")).expect("folder");
+        std::fs::create_dir_all(folder.join("Photos")).expect("folder");
+        let config = home.join("files-journey.conf");
+        std::fs::write(
+            &config,
+            "animations = off\nfiles {\n folders-first = yes\n}\n",
+        )
+        .expect("config");
+        let args = [
+            config.to_str().expect("utf-8"),
+            folder.to_str().expect("utf-8"),
+        ];
+        let env = [
+            ("WM_FILES_TRACE", "1"),
+            ("WM_TEST_ANIMATIONS", "off"),
+            ("WM_FILES_TEST_SHARING", home.to_str().expect("utf-8")),
+        ];
+        let app = journey.launch_env(
+            env!("CARGO_BIN_EXE_files"),
+            &["--config", args[0], args[1]],
+            &env,
+        );
+        journey.until("Files to map its window", |j| {
+            j.windows()
+                .iter()
+                .any(|w| w.app_id.as_deref() == Some("files"))
+        });
+        settled(journey);
+
+        // An unsafe folder opens the popover with one reason and nothing to switch.
+        share_menu(journey, 0);
+        until_logged(
+            journey,
+            app,
+            "files-sharing shared=false people=0 refused=true",
+        );
+        settled(journey);
+        journey.shot("unsafe-folder");
+        journey.key("space");
+        settled(journey);
+        assert_eq!(
+            count(journey, app, "files-sharing shared=true"),
+            0,
+            "unsafe folder shared"
+        );
+        journey.key("Escape");
+        settled(journey);
+
+        // Sharing starts off; focus is on the switch, so Space shares.
+        share_menu(journey, 1);
+        until_count(
+            journey,
+            app,
+            "files-sharing shared=false people=0 refused=false",
+            1,
+        );
+        journey.key("space");
+        until_logged(journey, app, "files-sharing shared=true people=0");
+        settled(journey);
+        journey.shot("shared");
+
+        // Add person: a name and Enter add them with a one-time password.
+        for _ in 0..2 {
+            journey.key("Tab");
+        }
+        journey.key("Return");
+        journey.text("Anna");
+        journey.key("Return");
+        until_logged(journey, app, "files-sharing shared=true people=1");
+        settled(journey);
+        journey.shot("person-added");
+
+        // Reopened, focus lands on the address. The switch asks first with Cancel
+        // focused, so Return keeps sharing; Stop sharing ends it.
+        journey.key("Escape");
+        settled(journey);
+        share_menu(journey, 1);
+        until_count(journey, app, "files-sharing shared=true people=1", 2);
+        settled(journey);
+        journey.shot("final-files-popover");
+        journey.key("Shift+Tab");
+        journey.key("Return");
+        settled(journey);
+        settled(journey);
+        journey.shot("stop-sharing-confirm");
+        journey.key("Return");
+        settled(journey);
+        journey.key("Shift+Tab");
+        journey.key("Return");
+        settled(journey);
+        journey.key("Right");
+        journey.key("Return");
+        until_count(
+            journey,
+            app,
+            "files-sharing shared=false people=0 refused=false",
+            2,
+        );
+        assert_eq!(
+            count(journey, app, "files-sharing shared=true people=1"),
+            2,
+            "Cancel stopped sharing"
+        );
+        journey.key("Escape");
+        settled(journey);
+    });
+}

@@ -1,6 +1,13 @@
 use super::{AdminError, Export, edit};
 use crate::network::Location;
 use std::path::PathBuf;
+use stilra_samba_admin::{
+    Network,
+    devices::{Device, Entry, Pins},
+    people::Person,
+    safety::Unsafe,
+    trust::Trusted,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Action {
@@ -17,6 +24,50 @@ pub enum Action {
         access: Option<Access>,
     },
     Stop(String),
+    People(Change),
+}
+
+/// One change to people, devices or networks. The helper checks ownership.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Change {
+    /// A new person by display name. The reply carries their password once.
+    Add(String),
+    Renew(String),
+    Enable(String),
+    /// Forget an account no share lists any more.
+    Forget(String),
+    Allow(String, Device),
+    Unpin(String, Device),
+    Ban(Device),
+    Unban(Device),
+    Trust(Network, String),
+    Untrust(Network),
+}
+
+/// Who can reach this owner's shares, from the helper's root-owned files.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct People {
+    /// People this owner invited.
+    pub people: Vec<Person>,
+    pub pins: Pins,
+    /// Devices refused as new, until the owner allows or blocks them.
+    pub waiting: Pins,
+    pub banned: Vec<Entry>,
+    /// Local networks this owner marked private.
+    pub trusted: Vec<Trusted>,
+}
+
+/// A password shown once, right after it was generated.
+#[derive(Clone, Eq, PartialEq)]
+pub struct Issued {
+    pub account: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for Issued {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Issued({})", self.account)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -30,6 +81,10 @@ pub struct Status {
     pub eligible: bool,
     /// An owner-only traversal barrier. None does not establish access.
     pub blocked_at: Option<PathBuf>,
+    /// Why this folder is never shared, checked before any prompt.
+    pub refusal: Option<Unsafe>,
+    pub people: People,
+    pub issued: Option<Issued>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

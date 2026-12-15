@@ -1,7 +1,7 @@
 //! Administrative approval can block. Never occupy a listing or file-operation
 //! worker, queue another prompt, or keep a second copy of the password.
 use super::{Lane, Lanes, PathBuf, Reply};
-use crate::devices::sharing::{self, Action, SecretInput};
+use crate::devices::sharing::{self, Action};
 
 #[derive(Default)]
 pub(super) struct Sharing {
@@ -11,7 +11,6 @@ pub(super) struct Sharing {
 
 enum Request {
     Share(u64, PathBuf, Box<Action>, Vec<String>),
-    Password(u64, SecretInput),
 }
 
 impl Request {
@@ -20,9 +19,6 @@ impl Request {
             Self::Share(token, path, action, hidden) => {
                 let result = sharing::perform(&path, &action, &hidden);
                 Reply::Sharing(token, path, action, Box::new(result))
-            }
-            Self::Password(token, input) => {
-                Reply::SambaPassword(token, stilra_samba_admin::client_password::set(input))
             }
         }
     }
@@ -37,10 +33,6 @@ impl Lanes {
         hidden: Vec<String>,
     ) -> bool {
         self.submit_share(Request::Share(token, path, Box::new(action), hidden))
-    }
-
-    pub fn samba_password(&mut self, token: u64, input: SecretInput) -> bool {
-        self.submit_share(Request::Password(token, input))
     }
 
     fn submit_share(&mut self, request: Request) -> bool {
@@ -73,7 +65,7 @@ fn sharing_allows_one_prompt_until_the_matching_reply_is_processed() {
     let (mut lanes, replies) = Lanes::new(watch).unwrap();
     assert!(lanes.sharing.lane.is_none());
     assert!(lanes.share(42, "/".into(), Action::Inspect, vec![]));
-    assert!(!lanes.samba_password(43, SecretInput::new(16)));
+    assert!(!lanes.share(43, "/".into(), Action::Inspect, vec![]));
     assert!(stilra_sys::event::wait_readable(replies.as_fd(), Duration::from_secs(5)).unwrap());
     let mut received = false;
     replies

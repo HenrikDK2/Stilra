@@ -6,14 +6,21 @@ use stilra_sys::peercred::effective_uid;
 
 mod admin;
 mod edit;
+mod fixture;
 mod model;
+mod people;
 
 use super::{CONFIG, EXPORTS, Options, Section, output, sections, usershare_defaults};
-pub use model::{Access, Action, Error, Origin, Share, Status, Usershare, address, valid_name};
+pub use model::{
+    Access, Action, Change, Error, Issued, Origin, People, Share, Status, Usershare, address,
+    valid_name,
+};
 
-pub use stilra_samba_admin::client_password::MAX_BYTES as PASSWORD_BYTES;
-pub use stilra_samba_admin::{Error as AdminError, Export, valid_name as valid_admin_name};
-pub use stilra_sys::secret::SecretInput;
+pub use stilra_samba_admin::{
+    Availability, Error as AdminError, Export, Network, devices::Device, people::Person,
+    people::display_name as valid_person, safety::Unsafe, trust::Trusted,
+    valid_name as valid_admin_name,
+};
 
 /// Cheap eligibility check for the menu. The worker verifies ownership and location again.
 pub fn local(path: &Path, mounts: &[mountinfo::Mount], hidden: &[String]) -> bool {
@@ -238,6 +245,9 @@ fn target(path: &Path, hidden: &[String]) -> Result<(u64, u64, u32), Error> {
 pub(crate) fn perform(path: &Path, action: &Action, hidden: &[String]) -> Result<Status, Error> {
     static SERIAL: Mutex<()> = Mutex::new(());
     let _guard = SERIAL.lock().map_err(|_| Error::Failed)?;
+    if let Some(home) = fixture::home() {
+        return fixture::perform(path, &home, action);
+    }
     let original = target(path, hidden)?;
     if !Path::new(CONFIG).is_file() || effective_uid() == 0 {
         return Err(Error::Setup);

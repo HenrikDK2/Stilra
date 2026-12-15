@@ -6,7 +6,6 @@ use stilra_wlclient::monotonic_ns;
 
 // Status, virtual IP, disclosure, optional IDs and the section heading.
 pub(super) const FIRST: i32 = 6;
-pub(super) const NOTE: Style = Style::new(12, 400);
 
 pub(super) fn rows(network: &Network) -> i32 {
     let count = match (&network.peers, &network.devices) {
@@ -50,19 +49,7 @@ impl View {
     }
 
     pub(super) fn group(&self, brush: &mut Brush, index: i32, title: &str, note: &str) {
-        let area = self.row(index).inset(6);
-        let style = Style::new(14, 600);
-        let left = area.x + brush.text.measure(title, style) + 12;
-        brush.label_left(title, style, area, brush.theme.text1);
-        let mut right = area.right();
-        if !note.is_empty() {
-            let space = Rect::from_edges(left, area.y, right, area.bottom());
-            brush.label_right(note, NOTE, space, brush.theme.text2);
-            right -= brush.text.measure(note, NOTE) + 12;
-        }
-        if right - left >= 12 {
-            brush.separator(Rect::new(left, area.center().1, right - left, 1));
-        }
+        stilra_ui::widgets::paint_group(brush, self.row(index), title, note);
     }
 
     pub(super) fn members(&mut self, brush: &mut Brush, network: &Network) {

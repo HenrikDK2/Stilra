@@ -3,6 +3,7 @@ mod browse;
 mod discovery;
 mod fields;
 mod input;
+mod lan;
 mod layout;
 mod mount;
 mod notification;
@@ -43,6 +44,7 @@ use fields::Authentication;
 pub(super) struct Network {
     active: Active,
     service: Option<SystemHandle<'static, App, mount::MountService>>,
+    lan: Option<SystemHandle<'static, App, stilra_network::Network>>,
     token: u64,
     stop: Option<Arc<AtomicBool>>,
 }

@@ -19,6 +19,8 @@ pub(super) struct View<'a> {
     pub dates: Dates<'a>,
     pub cursor: Option<usize>,
     pub settled: bool,
+    /// Names in this folder shared on the network.
+    pub shared: &'a [std::ffi::OsString],
 }
 
 impl View<'_> {
@@ -38,7 +40,13 @@ impl View<'_> {
         } = self;
 
         if grid.active && !list.entries.visible().is_empty() {
-            grid.paint(brush, layout, list, thumbs, (now, renaming, cursor));
+            grid.paint(
+                brush,
+                layout,
+                list,
+                thumbs,
+                (now, renaming, cursor, self.shared),
+            );
         } else {
             let tiles = (thumbs, now, cursor);
             list.paint_rows(brush, layout, labels, self.dates, tiles);
@@ -96,6 +104,7 @@ impl Window {
             dates,
             cursor,
             settled,
+            ..
         } = view;
         let scale = self.target.scale();
         let background = background.premultiplied_argb();

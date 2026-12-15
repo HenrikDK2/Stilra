@@ -227,6 +227,7 @@ dependencies = [
  "stilra-fakes",
  "stilra-journey",
  "stilra-log",
+ "stilra-network",
  "stilra-os",
  "stilra-sys",
  "stilra-sys-profiling",

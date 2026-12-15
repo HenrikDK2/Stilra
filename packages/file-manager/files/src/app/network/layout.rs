@@ -58,9 +58,7 @@ impl Geometry {
 
 impl Network {
     pub(in crate::app) fn drag_area(&self, text: &mut Text, bounds: Rect) -> Option<(Rect, Rect)> {
-        if let Some(sharing) = self.active.sharing() {
-            return Some(sharing.drag_area(text, bounds));
-        }
+        let _ = text;
         let dialog = self.active.browse()?;
         let geometry = Geometry::for_dialog(bounds, dialog);
         let card = geometry.modal.bounds();

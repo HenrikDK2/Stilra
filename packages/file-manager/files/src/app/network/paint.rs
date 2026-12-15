@@ -12,7 +12,7 @@ impl Network {
         if !self.open() {
             return;
         }
-        if layer.scrim() {
+        if layer.scrim() && self.active.sharing().is_none() {
             Modal::paint_scrim(brush, full);
         }
         if !layer.card() {

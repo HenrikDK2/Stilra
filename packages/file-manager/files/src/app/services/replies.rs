@@ -81,10 +81,6 @@ impl App {
                 self.lanes.sharing_finished();
                 self.sharing_reply(token, path, *action, *result);
             }
-            Reply::SambaPassword(token, result) => {
-                self.lanes.sharing_finished();
-                self.samba_password_reply(token, result);
-            }
             Reply::Property(token, reply) => self.property_reply(token, reply),
             Reply::FolderSize(bytes) => self.folder_sized(bytes),
             Reply::Video(result) => self.video_reply(result),

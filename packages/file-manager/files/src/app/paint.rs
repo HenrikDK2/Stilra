@@ -73,7 +73,9 @@ impl App {
             && item_animation.is_none()
             && cut.is_none()
             && drop_highlight.or(marquee).is_none();
+        let shared = self.sidebar.shared_names(current);
         let view = super::viewport::View {
+            shared: &shared,
             layout,
             list: &self.list,
             theme,

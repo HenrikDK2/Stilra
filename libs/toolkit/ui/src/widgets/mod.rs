@@ -71,6 +71,7 @@ mod pulse_glow;
 mod readings;
 mod row;
 mod section_list;
+mod service_card;
 mod settings_group;
 mod settings_popover;
 mod settings_tile;
@@ -186,9 +187,10 @@ pub use readings::{Reading, paint_readings};
 pub use row::{Leading, Row};
 /// Headed sections of rows with layout.
 pub use section_list::SectionList;
+/// Popover shell for quick settings.
+pub use service_card::{ServiceCard, back_target, paint_back_heading, paint_group};
 /// Rounded group of settings rows.
 pub use settings_group::SettingsGroup;
-/// Popover shell for quick settings.
 pub use settings_popover::SettingsPopover;
 /// Dashboard setting tile with artwork, title and detail.
 pub use settings_tile::{SettingsTile, TransportLayout};

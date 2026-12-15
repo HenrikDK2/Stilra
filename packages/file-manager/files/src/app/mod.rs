@@ -244,6 +244,7 @@ impl App {
 
     fn layout_network(&mut self) {
         self.network.relayout();
+        self.anchor_sharing();
     }
 }
 

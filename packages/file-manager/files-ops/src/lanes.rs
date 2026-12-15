@@ -28,7 +28,7 @@ use std::{
 use stilra_os::file_usage::Usage;
 
 mod sharing;
-use crate::devices::sharing::{Action, AdminError, Error, Status};
+use crate::devices::sharing::{Action, Error, Status};
 
 pub type Device = [u32; 2];
 
@@ -42,7 +42,6 @@ pub enum Priority {
 
 pub enum Reply {
     Sharing(u64, PathBuf, Box<Action>, Box<Result<Status, Error>>),
-    SambaPassword(u64, Result<(), AdminError>),
     Loaded {
         worker: usize,
         token: u64,

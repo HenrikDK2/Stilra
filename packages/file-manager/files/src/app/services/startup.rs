@@ -21,6 +21,7 @@ impl App {
             .load(TIME_ZONE_TOKEN, None, Priority::Visible, Task::TimeZone);
         self.register_flash(runtime)?;
         self.register_network(runtime);
+        self.register_lan(runtime);
         self.register_devices(runtime);
         self.watch_transfers(runtime)
     }
