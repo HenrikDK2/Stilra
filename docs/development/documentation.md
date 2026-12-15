@@ -19,7 +19,7 @@ Remove repetition and stale instructions. Never cram, invent abbreviations or sp
 ## Update and review
 
 - Update owning guides alongside every code, build, configuration or test change. Cover each path via source routes. Record internal changes in the [development log](development-log.md).
-- Update references, links, agent routes and consuming tools together. Verify examples against source. Run `just check-docs` and focused consumer tests.
+- Update references, links, agent routes and consuming tools together. Verify examples against source; `check-docs` matches the [Nix guide](../usage/nix.md)'s unfree list to `flake.nix`. Run `just check-docs` and focused consumer tests.
 - The lead reviews clarity, duplication, scope, context cost and whether behavior or only internals changed. Preserve precise contracts and evidence limits.
 
 ## Preview a review

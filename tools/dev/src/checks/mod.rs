@@ -9,6 +9,7 @@ mod docs;
 mod docs_anchors;
 mod docs_style;
 mod docs_sync;
+mod docs_unfree;
 mod ellipsis;
 mod guards;
 mod lines;
@@ -70,7 +71,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "check-docs",
-        help: "docs length, reachability, dangling docs paths and broken links/anchors",
+        help: "docs length, reachability, dangling docs paths, broken links/anchors, unfree list",
         run: docs::run,
     },
     Command {

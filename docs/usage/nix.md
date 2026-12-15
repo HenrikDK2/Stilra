@@ -19,6 +19,7 @@ The modules use your package set. Allow Stilra's [noncommercial packages](../../
     "stilra-profile" "stilra-seek" "wm" "wallpaper" "wm-portal" "panel"
     "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter"
     "screenshot" "image-viewer" "stilra-task-manager" "stilra-samba-admin"
+    "stilra-share-guard"
   ];
 }
 ```
