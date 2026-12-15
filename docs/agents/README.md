@@ -14,9 +14,9 @@ Codex reads AGENTS.md; [settings](../../.codex/config.toml) set compaction. Clau
 
 Clarify unresolved intent and priorities. Record scope, findings, evidence, coverage, exclusions, uncertainties, ranked opportunities, constraints, dependencies and verification criteria before implementation assignments.
 
-For work subject to the [lead investigation gate](LEAD.md#investigation-before-delegation): refined → investigated → prioritized → planned → assigned → submitted → review → accepted. Revisions return to assigned; changed scope returns affected work to investigation. Read-only research supports the lead's investigation and does not authorize implementation.
+Follow the [investigation gate](LEAD.md#investigation-before-implementation): refined → investigated → prioritized → planned → assigned → submitted → review → accepted. Revisions return to assigned; changed scope returns affected work to investigation. Workers investigate. Research never authorizes implementation.
 
-Keep facts, assumptions, decisions, artifacts and checks distinct. Blocked pauses only dependent work. Lead owns decisions and integrated acceptance; workers choose implementation. Submission and passing checks are not acceptance.
+Keep facts, assumptions, decisions, artifacts and checks distinct. Blocked pauses only dependent work. The lead coordinates and reviews evidence for acceptance. Workers perform all substantive work. Submission and passing checks are not acceptance.
 
 ## Isolation and compaction
 
