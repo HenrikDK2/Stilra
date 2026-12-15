@@ -2,6 +2,8 @@
 
 Default to `lead` unless assigned `worker` at launch. Roles are immutable. Load only your policy. Report missing policy as BLOCKED to your caller. Workers never inherit lead conversations.
 
+Follow [desktop consistency](../development/design.md#desktop-consistency) across apps. Prefer extending shared components.
+
 For designs, redesigns and features requiring new visuals, obtain the project owner’s [explicit approval](../development/design.md#owner-approval) before implementing or delegating implementation.
 
 Before editing, run `just agent-context ROLE --list PATH...` with your assigned role and affected paths; read every listed document not already supplied. Add `--area ui` for visual/interaction work and `--area performance` for optimization, regardless of paths. Recompute when scope expands. Reuse supplied context; refresh changed sources only. Missing/conflicting guidance blocks dependent work.
