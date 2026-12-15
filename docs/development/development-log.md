@@ -28,6 +28,8 @@ Files and Image Viewer share cursor feedback.
 
 Widgets support error subtitles, file symbols and icon colors.
 
+System animation settings preserve submillisecond precision.
+
 ## 2026-12-15 — CI performance
 
 Busy-host medians (default three ABBA blocks) cannot establish CI gains.

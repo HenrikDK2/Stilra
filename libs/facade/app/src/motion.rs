@@ -88,11 +88,15 @@ impl MotionPreference {
     }
 
     pub fn duration_ns(&self, millis: u64) -> u64 {
+        self.scaled_ns(Duration::from_millis(millis))
+    }
+
+    pub(crate) fn scaled_ns(&self, base: Duration) -> u64 {
         if self.0 == 0.0 {
             return 0;
         }
 
-        Duration::from_millis(millis).div_f32(self.0).as_nanos() as u64
+        base.div_f32(self.0).as_nanos() as u64
     }
 }
 
