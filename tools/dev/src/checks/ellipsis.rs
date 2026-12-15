@@ -8,55 +8,54 @@
 //! (usage and diagnostic text that is not interface copy).
 
 use crate::common::{Result, finish, process, repo};
+use crate::ops::ctx_rust::{Kind, lex};
 use std::collections::BTreeSet;
 use std::process::ExitCode;
 
 const ALLOWLIST: &str = "scripts/checks/ellipsis-allowlist";
 const KINDS: [&str; 5] = ["activity", "placeholder", "prompt", "truncation", "syntax"];
 
-/// Contents of each complete string literal on one line, in order.
-fn literals(line: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut chars = line.chars().peekable();
+/// Contents of each string literal in a Rust source, in order; comments are skipped.
+fn literals(source: &str) -> Vec<String> {
+    lex(source)
+        .into_iter()
+        .filter(|token| token.kind == Kind::Str)
+        .map(|token| contents(&token.value))
+        .collect()
+}
+
+/// A literal's text without prefix, quotes or line continuations, newlines written as `\n`.
+fn contents(token: &str) -> String {
+    let body = token.trim_start_matches(['b', 'c']);
+    let (raw, body) = match body.strip_prefix('r') {
+        Some(rest) => (true, rest),
+        None => (false, body),
+    };
+    let hashes = body.len() - body.trim_start_matches('#').len();
+    let inner = &body[hashes + 1..body.len() - hashes - 1];
+    let mut text = String::new();
+    let mut chars = inner.chars().peekable();
     while let Some(c) = chars.next() {
-        if c == '\'' && chars.clone().take(2).eq(['"', '\'']) {
-            chars.nth(1);
-        }
-        if c != '"' {
-            continue;
-        }
-        let mut text = String::new();
-        let mut closed = false;
-        while let Some(c) = chars.next() {
-            match c {
-                '\\' => {
-                    text.push(c);
-                    text.extend(chars.next());
-                }
-                '"' => {
-                    closed = true;
-                    break;
-                }
-                _ => text.push(c),
-            }
-        }
-        if closed {
-            found.push(text);
+        if raw || c != '\\' {
+            text.push(c);
+        } else if chars.peek() == Some(&'\n') {
+            while chars.next_if(|c| c.is_whitespace()).is_some() {}
+        } else {
+            text.push(c);
+            text.extend(chars.next());
         }
     }
-    found
+    text.replace('\n', "\\n")
 }
 
 fn ends_in_ellipsis(text: &str) -> bool {
-    text.ends_with('…') || text.ends_with("...")
+    text.ends_with('…') || text.ends_with("...") || text.ends_with("\\u{2026}")
 }
 
 /// `path|kind|text` keys for the ellipsis-ending literals of one file.
 fn found_in(path: &str, source: &str) -> BTreeSet<(String, String)> {
-    source
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .flat_map(literals)
+    literals(source)
+        .into_iter()
         .filter(|text| ends_in_ellipsis(text))
         .map(|text| (path.to_string(), text))
         .collect()
@@ -85,14 +84,16 @@ fn parse(list: &str) -> std::result::Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
+/// Test sources: files under `tests`, `benches`, `examples` or `*_tests` directories, and
+/// `test.rs`, `tests.rs`, `*_test.rs` and `*_tests.rs` files.
 fn is_test(path: &str) -> bool {
-    ["/tests/", "/benches/", "/examples/"]
+    let mut parts: Vec<&str> = path.split('/').collect();
+    let stem = parts.pop().and_then(|name| name.strip_suffix(".rs"));
+    let test_name = |name: &str| name.ends_with("_tests") || name.ends_with("_test");
+    parts
         .iter()
-        .any(|part| path.contains(part))
-        || path
-            .rsplit('/')
-            .next()
-            .is_some_and(|name| name.contains("test"))
+        .any(|dir| ["tests", "benches", "examples"].contains(dir) || dir.ends_with("_tests"))
+        || stem.is_some_and(|stem| matches!(stem, "test" | "tests") || test_name(stem))
 }
 
 /// Compare the literals found with the reviewed list; returns one message per mismatch.
@@ -217,5 +218,39 @@ mod tests {
             assert!(is_test(path), "{path}");
         }
         assert!(!is_test("a/src/menu.rs"));
+    }
+
+    #[test]
+    fn finds_literals_that_span_lines() {
+        let source = "Button::new(\n    \"Connect to a\n    server…\",\n);\nlet b = \"Open \\\n    later…\";";
+        let texts: Vec<_> = found(source).into_iter().map(|(_, text)| text).collect();
+        assert_eq!(texts, ["Connect to a\\n    server…", "Open later…"]);
+    }
+
+    #[test]
+    fn finds_raw_strings_holding_quotes_and_skips_comments() {
+        let source = "let a = r#\"Open \"x\" with…\"#;\nlet b = br\"Save…\"; // \"Note…\"\n/* \"Block…\" */ let c = '\"';";
+        let texts: Vec<_> = found(source).into_iter().map(|(_, text)| text).collect();
+        assert_eq!(texts, ["Open \"x\" with…", "Save…"]);
+        assert_eq!(found("x(\"Open\\u{2026}\");")[0].1, "Open\\u{2026}");
+    }
+
+    #[test]
+    fn scans_files_that_only_mention_test() {
+        for path in [
+            "a/src/latest.rs",
+            "a/src/contest/b.rs",
+            "a/src/testing.rs",
+            "a/src/test_switch.rs",
+        ] {
+            assert!(!is_test(path), "{path}");
+        }
+        for path in [
+            "a/src/hdr_tests/b.rs",
+            "a/src/profile_test.rs",
+            "a/benches/b.rs",
+        ] {
+            assert!(is_test(path), "{path}");
+        }
     }
 }
