@@ -104,8 +104,8 @@ pub use layer::{LayerData, LayerHandler, LayerSurface};
 pub use lock::{LockHandler, LockSurface, SessionLock};
 pub use output::{Output, OutputHandler, OutputId, Outputs};
 pub use seat::{
-    BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, KeyMods, PointerEvent, Seat, SeatBuilder,
-    SeatHandler,
+    BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, KeyMods, PinchPhase, PointerEvent, Seat,
+    SeatBuilder, SeatHandler,
 };
 
 pub use scale::{Scale, ScaleHandler, Scaling, SurfaceScale};

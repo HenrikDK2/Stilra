@@ -232,6 +232,7 @@ fn reduced_motion_scroll_indicator_hides_on_one_deadline_for_wheel_finger_and_ke
                     source,
                     notches: (0., 0.),
                     stop: (false, false),
+                    mods: Default::default(),
                     time: 1,
                 },
                 &mut text,

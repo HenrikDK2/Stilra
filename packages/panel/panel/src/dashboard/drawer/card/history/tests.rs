@@ -76,6 +76,7 @@ fn finger(vertical: f64, time: u32) -> PointerEvent {
         notches: (0., 0.),
         source: ScrollSource::Finger,
         stop: (false, vertical == 0.),
+        mods: Default::default(),
         time,
     }
 }
@@ -87,6 +88,7 @@ fn wheel() -> PointerEvent {
         notches: (0., 0.5),
         source: ScrollSource::Wheel,
         stop: (false, false),
+        mods: Default::default(),
         time: 0,
     }
 }

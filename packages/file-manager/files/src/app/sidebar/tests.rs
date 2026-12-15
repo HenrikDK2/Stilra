@@ -163,6 +163,7 @@ fn animated_reveal_settles_and_does_not_override_subsequent_manual_scroll() {
         source: ScrollSource::Wheel,
         notches: (0., -1.),
         stop: (false, false),
+        mods: Default::default(),
         time: 1,
     };
     let max = bar.layout(NARROW).0;

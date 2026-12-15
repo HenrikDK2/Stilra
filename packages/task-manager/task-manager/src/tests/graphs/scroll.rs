@@ -18,6 +18,7 @@ fn scrolling_retests_the_stationary_pointer_without_replacing_keyboard_inspectio
             source: ScrollSource::Wheel,
             notches: (0., 1.),
             stop: (false, false),
+            mods: Default::default(),
             time: 1,
         });
         assert!(app.performance.inspected.is_some());
@@ -53,6 +54,7 @@ fn reduced_motion_updates_hover_and_keeps_keyboard_sample_through_finger_scroll(
         source: ScrollSource::Finger,
         notches: (0., 0.),
         stop: (false, true),
+        mods: Default::default(),
         time: 1,
     });
     assert_eq!(app.performance.inspected, Some(sample));

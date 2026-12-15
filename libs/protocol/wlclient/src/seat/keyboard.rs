@@ -52,7 +52,7 @@ impl Keys {
     }
 
     /// Modifiers in effect (depressed, latched or locked) as app-facing flags.
-    fn mods(&self) -> KeyMods {
+    pub(super) fn mods(&self) -> KeyMods {
         [
             (Modifier::Shift, KeyMods::SHIFT),
             (Modifier::Control, KeyMods::CTRL),

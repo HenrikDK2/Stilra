@@ -285,6 +285,7 @@ impl Overlay {
             }
 
             app.seat.attach(seat);
+            app.seat.bind_pinch(&globals, &queue);
         }
 
         // Request keyboard and pointer devices before the surface takes focus.

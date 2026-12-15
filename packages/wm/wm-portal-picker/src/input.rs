@@ -52,7 +52,7 @@ impl SeatHandler for State {
                 self.events.push(Event::Button(kind, button));
                 return;
             }
-            PointerEvent::Button { .. } => return,
+            PointerEvent::Button { .. } | PointerEvent::Pinch { .. } => return,
         };
 
         self.events.push(Event::Pointer(kind, report));
