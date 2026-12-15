@@ -1,10 +1,7 @@
 use super::{App, CompressEdit, Ease, Focus, geometry::Geometry};
 use crate::app::{bindings, layout::Layout, theme::Animations};
 use files_ops::compress::ArchiveFormat;
-use stilra_app::{
-    ui::widgets::Decision,
-    wl::{BUTTON_LEFT, KeyEvent, PointerEvent},
-};
+use stilra_app::{ui::widgets::Decision, wl::KeyEvent};
 
 impl CompressEdit {
     pub(super) fn sync_rings(&mut self, animate: bool) {
@@ -102,24 +99,6 @@ impl App {
         true
     }
 
-    /// Keep wheel and secondary buttons away from the list behind the dialog.
-    pub(in crate::app) fn compress_pointer(&mut self, event: PointerEvent) -> bool {
-        if !self.ops.compress_overlay() {
-            return false;
-        }
-        if !self.text_pointer(event)
-            && let PointerEvent::Button {
-                pressed: true,
-                button: BUTTON_LEFT,
-                x,
-                y,
-            } = event
-        {
-            self.compress_click(x as i32, y as i32);
-        }
-        true
-    }
-
     pub(in super::super) fn compress_click(&mut self, x: i32, y: i32) -> bool {
         let Some(edit) = self.ops.compress.as_mut() else {
             return false;
@@ -139,7 +118,7 @@ impl App {
             edit.sync_rings(self.settings.animations == Animations::On);
         }
         self.trace_menu();
-        self.damage.add(self.layout.compress_area());
+        self.damage.add(self.layout.full);
     }
 
     /// Report the open list's and the trigger's x/width for the journey.

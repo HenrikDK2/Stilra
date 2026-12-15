@@ -2,7 +2,10 @@
 //! leading title, stacked content and one trailing action row.
 
 use files_ops::fileops::Kind as OperationKind;
-use stilra_app::ui::{Rect, Text, widgets::Modal};
+use stilra_app::ui::{
+    IconKind, Rect, Text,
+    widgets::{DialogHeading, Modal},
+};
 
 use super::{Dialog, Layout, Operations};
 
@@ -64,7 +67,7 @@ impl Dialog {
 
 /// Modal laid out in an already sized sheet `card` (global or surface-local).
 pub(super) fn modal(card: Rect) -> Modal {
-    Modal::at(card, 1)
+    Modal::at(card, 1).with_heading(44)
 }
 
 pub(super) fn answers(card: Rect, dialog: &Dialog) -> Vec<Rect> {
@@ -82,23 +85,38 @@ pub(super) fn cancel_progress(card: Rect) -> Rect {
     modal(card).action_row(&[CANCEL_PROGRESS])[0]
 }
 
-fn wrapped(text: &mut Text, body: &str, width: i32, max_lines: usize) -> i32 {
-    let width = Modal::wrap_width(width);
-
-    text.wrap(body, Modal::BODY, width, max_lines).len() as i32
+pub(super) fn heading<'a>(
+    dialog: Option<&'a Dialog>,
+    text: &mut Text,
+    width: i32,
+) -> DialogHeading<'a> {
+    let title = dialog.map_or("File operations", Dialog::title);
+    let (icon, subtitle) = match dialog {
+        Some(Dialog::LargeExtract { .. }) => (IconKind::Archive, LARGE_EXTRACT),
+        Some(Dialog::Error { human, elevate, .. }) => (
+            if elevate.is_some() {
+                IconKind::Lock
+            } else {
+                IconKind::File
+            },
+            human.as_str(),
+        ),
+        _ => (IconKind::Copy, ""),
+    };
+    DialogHeading::new(icon, title, subtitle).measured(text, width, MAX_BODY)
 }
 
 impl Operations {
-    /// The sheet's card in the file list `area`, sized to what it shows.
-    pub(super) fn sheet_modal(&self, area: Rect, text: &mut Text) -> Modal {
+    fn sheet_modal(&self, area: Rect, text: &mut Text) -> Modal {
         let dialog = self.visible_dialog();
-        let width = dialog.map_or(Modal::WIDTH, |dialog| Modal::width_for(&dialog.labels()));
+        let width = dialog
+            .map_or(480, |dialog| Modal::width_for(&dialog.labels()).max(480))
+            .min(area.width - 24);
         let inner = Modal::inner(width);
+        let height = heading(dialog, text, inner).height();
 
         let content = match dialog {
-            Some(Dialog::LargeExtract { .. }) => {
-                wrapped(text, LARGE_EXTRACT, inner, MAX_BODY) * Modal::BODY_LINE
-            }
+            Some(Dialog::LargeExtract { .. }) => 0,
             Some(Dialog::Conflict { details, .. }) => {
                 let check = if details.other_conflicts > 0 {
                     GAP + CHECK
@@ -109,12 +127,8 @@ impl Operations {
                 NAME + GAP + 2 * ROW + check
             }
             Some(Dialog::Error {
-                human,
-                message,
-                elevate,
-                ..
+                message, elevate, ..
             }) => {
-                let human = wrapped(text, human, inner, MAX_BODY) * Modal::BODY_LINE;
                 let raw = Modal::detail_lines(text, message, inner, MAX_DETAIL);
                 let elevated = elevate.map_or(0, |kind| {
                     let hint = Modal::detail_lines(text, elevate_hint(kind), inner, MAX_HINT);
@@ -122,14 +136,14 @@ impl Operations {
                     GAP + hint * Modal::DETAIL_LINE + GAP + CHECK
                 });
 
-                human + GAP / 2 + raw * Modal::DETAIL_LINE + elevated
+                raw * Modal::DETAIL_LINE + elevated
             }
             Some(Dialog::Launcher(..) | Dialog::Delete(..) | Dialog::Elevate { .. }) | None => {
                 PROGRESS
             }
         };
 
-        Modal::new(area, width, 1, content)
+        Modal::headed(area, width, height, content)
     }
 }
 
@@ -152,7 +166,6 @@ pub(super) fn progress_row(card: Rect) -> Rect {
     Rect::new(content.x, content.y, content.width, 20)
 }
 
-pub(super) const DETAIL_GAP: i32 = GAP / 2;
 pub(super) const HINT_GAP: i32 = GAP;
 
 impl Operations {
@@ -161,7 +174,7 @@ impl Operations {
             return None;
         }
 
-        let area = layout.list.area();
+        let area = layout.full;
 
         // Every sheet is one content-sized modal on the frosted dialog surface.
         match self.visible_dialog() {

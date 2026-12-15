@@ -17,7 +17,7 @@ impl App {
         !self.settings.grid.active
             && self.menu.is_none()
             && self.pending_menu.is_none()
-            && !self.flash.open()
+            && !self.modal_open()
             && !self.ops.overlays_list()
     }
 

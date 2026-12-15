@@ -7,7 +7,7 @@ use std::{
 use stilra_app::{
     text_field,
     ui::{
-        Brush, Rect, TextEdit,
+        Brush, IconKind, Rect, TextEdit,
         widgets::{ConfirmDialog, Decision, Modal, TextField},
     },
     wl::KeyEvent,
@@ -34,7 +34,7 @@ impl Save {
             name,
             native_name,
             replace: None,
-            dialog: ConfirmDialog::new().destructive(),
+            dialog: ConfirmDialog::new().icon(IconKind::Save).destructive(),
             footer: Cell::new(Rect::new(0, 0, 0, 0)),
         }
     }

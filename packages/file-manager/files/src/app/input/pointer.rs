@@ -41,7 +41,7 @@ impl App {
             self.refresh_main_feedback();
         }
 
-        if consumed || self.compress_pointer(event) {
+        if consumed || self.modal_pointer(event) {
             return;
         }
 
@@ -125,10 +125,6 @@ impl App {
         let PointerEvent::Scroll { vertical, .. } = event else {
             return;
         };
-
-        if self.flash_scroll(vertical) {
-            return;
-        }
 
         let (x, y) = self.input.at;
 

@@ -10,6 +10,8 @@ Approved Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs
 
 Approved Create archive R3 shows source, optional size and archive icon.
 
+Approved Files R1 layout 2 centers confirmations and headings over full-window dimming.
+
 Approved Files R4 manages shares and Samba passwords through administrator approval on a dedicated worker. Configured exports remain external. Network R5 B updates the SMB dialog, picker and sidebar.
 
 Approved login and authorized unlock fades last 300 and 260 ms from presentation. Account switches retain 220 ms.
@@ -52,6 +54,6 @@ Upload profiles preserve mixed routes.
 
 ## CI performance
 
-Busy-host timings cannot establish hosted gains. Guarding 87 scans cut CPU 17.0→6.4 seconds but raised peak RSS 159→250 MiB (Nix 2.31.2, one noisy ABBA). Batching 5,938 entries reduced commands 6,822→15 and time 60.05→0.55 seconds (one ABBA, tmpfs).
+Noisy Nix 2.31.2 ABBA measured CPU 17.0→6.4 seconds and peak RSS 159→250 MiB guarding 87 scans. Batching 5,938 entries reduced commands 6,822→15 and time 60.05→0.55 seconds (one ABBA, tmpfs).
 
 Synthetic corner checks improved 4.87→1.26 ms (maximum difference, flow, five ABBA blocks).

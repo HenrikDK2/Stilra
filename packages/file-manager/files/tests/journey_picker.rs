@@ -256,8 +256,8 @@ fn picker_replace() {
         });
         files_a::settle(journey);
         journey.shot("save-replace");
-        // The shared modal (432x148, centred) trails Cancel (88) then the primary Replace (124).
-        let (accept, cancel) = ((cx + 130, cy + 34), (cx + 16, cy + 34));
+        // Aim inside the trailing actions on the centered one-line confirmation.
+        let (accept, cancel) = ((cx + 150, cy + 34), (cx + 40, cy + 34));
 
         files_a::click(journey, cancel.0, cancel.1);
         journey.until_frame("the confirmation to close", |f| {

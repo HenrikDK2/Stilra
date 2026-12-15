@@ -1,14 +1,14 @@
 use stilra_app::ui::{
-    Brush,
+    Brush, IconKind,
     interact::State,
-    widgets::{Button, Modal, Row, progress_bar},
+    widgets::{Button, DialogHeading, Modal, Row, progress_bar},
 };
 
 use stilra_udisks::flash::{Progress, Target};
 
 use super::{
     Decision, Dialog, Flash, Layout, ROWS, Step, TargetHit, card,
-    sheet::{BODY, LINE, STATUS, Sheet},
+    sheet::{BODY, LINE, Sheet},
     target_row,
 };
 
@@ -28,7 +28,7 @@ impl Flash {
         };
 
         if layer.scrim() {
-            Modal::paint_scrim(brush, layout.list.area());
+            Modal::paint_scrim(brush, layout.full);
         }
 
         if !layer.card() {
@@ -42,15 +42,13 @@ impl Flash {
             _ => "Flash to drive",
         };
 
-        card.modal().paint(brush, title);
-
         let image = match dialog.size {
             Some(size) => format!("{} · {}", dialog.name, bytes(size)),
             None => dialog.name.clone(),
         };
 
-        let line = card.line(0, LINE);
-        brush.label_left(&image, Modal::BODY, line, brush.theme.text1);
+        let heading = DialogHeading::new(IconKind::UsbDrive, title, &image);
+        card.modal().paint_heading(brush, &heading);
         dialog.paint_content(brush, card, tint);
         dialog.paint_buttons(brush, card, tint);
     }
@@ -95,12 +93,7 @@ impl Dialog {
             Step::Ejecting(_) => "Ejecting drive…".into(),
         };
 
-        brush.label_left(
-            &label,
-            Modal::BODY,
-            card.line(STATUS, LINE),
-            brush.theme.text2,
-        );
+        brush.label_left(&label, Modal::BODY, card.line(0, LINE), brush.theme.text2);
     }
 
     fn paint_targets(&self, brush: &mut Brush, card: Sheet, tint: &impl Fn(TargetHit) -> f32) {

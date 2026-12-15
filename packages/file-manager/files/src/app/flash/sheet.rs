@@ -6,9 +6,8 @@ use stilra_app::ui::{Rect, widgets::Modal};
 use super::Layout;
 
 pub(super) const LINE: i32 = 20;
-pub(super) const STATUS: i32 = LINE + 4;
 /// Drive rows, the confirmation line and progress start here.
-pub(super) const BODY: i32 = STATUS + LINE + 8;
+pub(super) const BODY: i32 = LINE + 8;
 const ROW: i32 = 42;
 const ROW_GAP: i32 = 4;
 const CONTENT: i32 = BODY + super::ROWS as i32 * (ROW + ROW_GAP) - ROW_GAP;
@@ -43,7 +42,7 @@ impl Sheet {
 }
 
 pub(super) fn card(layout: Layout) -> Sheet {
-    Sheet(Modal::new(layout.list.area(), Modal::WIDTH, 1, CONTENT))
+    Sheet(Modal::headed(layout.full, 480, 44, CONTENT))
 }
 
 pub(super) fn target_row(card: Sheet, index: usize) -> Rect {

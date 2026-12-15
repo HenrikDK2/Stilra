@@ -251,11 +251,12 @@ impl App {
     }
 
     fn main_pointer_target(&mut self, x: i32, y: i32) -> PointerHit<Action> {
-        if self.input.marquee.is_some() {
+        if self.input.marquee.is_some() && !self.modal_open() {
             return PointerHit::Crosshair;
         }
 
         if self.seat.keyboard_focus() == Some(super::super::window::Role::Main)
+            && !self.picker.as_ref().is_some_and(|picker| picker.modal())
             && (self.ops.over_password(x, y)
                 || self
                     .focused_text_edit()

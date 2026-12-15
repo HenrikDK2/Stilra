@@ -1,6 +1,6 @@
-use crate::{Rect, Text};
+use crate::{IconKind, Rect, Text};
 
-use super::{Brush, DialogActions, Modal, dialog_controls::trailing_actions};
+use super::{Brush, DialogActions, DialogHeading, Modal, dialog_controls::trailing_actions};
 
 const MAX_LINES: usize = 3;
 
@@ -35,6 +35,8 @@ pub enum Decision {
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub struct ConfirmDialog {
+    icon: Option<IconKind>,
+    widths: [i32; 2],
     focus: Decision,
     gap: i32,
     accept_enabled: bool,
@@ -45,6 +47,8 @@ pub struct ConfirmDialog {
 impl Default for ConfirmDialog {
     fn default() -> Self {
         Self {
+            icon: None,
+            widths: Modal::BUTTONS,
             focus: Decision::Cancel,
             gap: 8,
             accept_enabled: true,
@@ -57,6 +61,18 @@ impl Default for ConfirmDialog {
 impl ConfirmDialog {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Use a dialog heading and its wrapped message in place of a plain title.
+    pub fn icon(mut self, icon: IconKind) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Keep a long primary action and its pointer target at the same width.
+    pub fn primary_label(mut self, label: &str) -> Self {
+        self.widths[1] = Modal::button_width(label, true);
+        self
     }
 
     pub fn gap(mut self, gap: i32) -> Self {
@@ -125,7 +141,7 @@ impl ConfirmDialog {
             Decision::Accept => 1,
         };
 
-        trailing_actions(footer, self.gap, Modal::BUTTONS)[index]
+        trailing_actions(footer, self.gap, self.widths)[index]
     }
 
     /// The button row of a confirmation `card`.
@@ -134,7 +150,17 @@ impl ConfirmDialog {
     }
 
     /// Size a confirmation card for its heading, wrapped message and actions.
-    pub fn card(self, text: &mut Text, backdrop: Rect, _title: &str, body: &str) -> Rect {
+    pub fn card(self, text: &mut Text, backdrop: Rect, title: &str, body: &str) -> Rect {
+        if let Some(icon) = self.icon {
+            let width = 480.min(backdrop.width - 24);
+            let heading = DialogHeading::new(icon, title, body).measured(
+                text,
+                Modal::inner(width),
+                MAX_LINES,
+            );
+            return Modal::headed(backdrop, width, heading.height(), 0).bounds();
+        }
+
         let width = Modal::inner(Modal::WIDTH.min(backdrop.width - 24)).min(296);
         let lines = text
             .wrap(body, Modal::BODY, Modal::wrap_width(width), MAX_LINES)
@@ -160,10 +186,21 @@ impl ConfirmDialog {
         let footer = self.footer(card);
 
         let modal = Modal::at(card, 1);
-        modal.paint(brush, title);
-        let content = modal.content();
-        let body_area = Rect::new(content.x, content.y, content.width.min(296), 0);
-        Modal::paint_body(brush, body, body_area, MAX_LINES);
+        if let Some(icon) = self.icon {
+            let heading = DialogHeading::new(icon, title, body).measured(
+                brush.text,
+                Modal::inner(card.width),
+                MAX_LINES,
+            );
+            modal
+                .with_heading(heading.height())
+                .paint_heading(brush, &heading);
+        } else {
+            modal.paint(brush, title);
+            let content = modal.content();
+            let body_area = Rect::new(content.x, content.y, content.width.min(296), 0);
+            Modal::paint_body(brush, body, body_area, MAX_LINES);
+        }
 
         self.paint_feedback(brush, footer, ["Cancel", accept], tint);
     }

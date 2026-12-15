@@ -1,20 +1,8 @@
-use crate::{Brush, Rect, interact::State};
+use crate::{Brush, Rect, TextEdit, interact::State, text::Style};
 
-use super::{Button, Kind, Modal, TextField};
+use super::{Button, DialogHeading, Kind, Modal, TextField};
 
-/// Path line, a gap and the folder name field.
-const PATH: i32 = 18;
-const GAP: i32 = 8;
-const FIELD: i32 = 32;
-
-/// Destination modal: parent path, folder name and actions on the shared
-/// [`Modal`]; the last label is the trailing primary.
-///
-/// ```ignore
-/// DestinationDialog::new(view, labels).paint(
-///     brush, "Extract to folder", "/home/user", "Archive",
-/// );
-/// ```
+/// Destination modal with a heading, editable folder name and trailing primary action.
 pub struct DestinationDialog<'a> {
     modal: Modal,
     labels: [&'a str; 3],
@@ -25,10 +13,10 @@ pub struct DestinationDialog<'a> {
 
 impl<'a> DestinationDialog<'a> {
     pub fn new(view: Rect, labels: [&'a str; 3]) -> Self {
-        let width = Modal::width_for(&labels);
+        let width = Modal::width_for(&labels).max(480);
 
         Self {
-            modal: Modal::new(view, width, 1, PATH + GAP + FIELD),
+            modal: Modal::headed(view, width, 44, 32),
             labels,
             tint: [0.0; 3],
             rings: [0.0; 3],
@@ -64,14 +52,12 @@ impl<'a> DestinationDialog<'a> {
         std::array::from_fn(|index| row[index])
     }
 
-    pub fn paint(&self, brush: &mut Brush, title: &str, path: &str, folder_name: &str) {
-        self.modal.paint(brush, title);
-        let content = self.modal.content();
-        let line = |y, height| Rect::new(content.x, content.y + y, content.width, height);
-        brush.label_left(path, Modal::DETAIL, line(0, PATH), brush.theme.text2);
-        TextField::new(line(PATH + GAP, FIELD))
-            .rounded(8, 4)
-            .paint_value(brush, folder_name, self.name_focus);
+    pub fn paint(&self, brush: &mut Brush, heading: &DialogHeading<'_>, folder_name: &TextEdit) {
+        self.modal.paint_heading(brush, heading);
+        TextField::new(self.modal.content())
+            .rounded(6, 12)
+            .style(Style::new(14, 400))
+            .paint(brush, folder_name, self.name_focus);
 
         let actions = self.actions().into_iter().zip(self.labels);
 

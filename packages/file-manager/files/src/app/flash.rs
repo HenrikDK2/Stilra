@@ -91,7 +91,7 @@ impl App {
                     step: Step::Pick,
                     buttons: ConfirmDialog::new(),
                 });
-                self.damage.add(self.layout.list.area());
+                self.refresh_flash();
             }
             Err(error) => self.report(format!("Could not open flash dialog: {error}")),
         }
@@ -112,7 +112,7 @@ impl App {
             dialog.update(update, &self.trace);
         }
 
-        self.damage.add(self.layout.list.area());
+        self.refresh_flash();
     }
 
     pub(super) fn flash_key(&mut self, event: KeyEvent) -> bool {
@@ -126,7 +126,7 @@ impl App {
             self.flash_decide(decision);
         }
 
-        self.damage.add(self.layout.list.area());
+        self.refresh_flash();
 
         true
     }
@@ -143,33 +143,35 @@ impl App {
                 dialog.first = (dialog.first + 1).min(dialog.targets.len().saturating_sub(ROWS));
             }
 
-            self.damage.add(self.layout.list.area());
+            self.refresh_flash();
         }
 
         true
     }
 
+    fn refresh_flash(&mut self) {
+        self.damage.add(self.layout.full);
+        self.refresh_main_feedback();
+    }
+
     pub(super) fn flash_click(&mut self, primary: bool, x: i32, y: i32) -> bool {
-        let Some(dialog) = &mut self.flash.dialog else {
+        if !self.flash.open() {
             return false;
-        };
+        }
 
-        let card = card(self.layout);
-
-        if primary {
-            if matches!(dialog.step, Step::Active(..) | Step::Ejecting(_))
-                && card.cancel().contains(x, y)
-            {
-                self.flash_decide(Decision::Cancel);
-            } else if let Some(decision) = dialog.buttons.hit(x, y, card.footer()) {
-                self.flash_decide(decision);
-            } else if matches!(dialog.step, Step::Pick)
-                && let Some(row) = (0..ROWS).find(|&row| target_row(card, row).contains(x, y))
-            {
-                dialog.select(dialog.first + row);
+        if primary && let Some(target) = self.flash.pointer_target(self.layout, x, y) {
+            match target {
+                TargetHit::Drive(index) => {
+                    if let Some(dialog) = &mut self.flash.dialog {
+                        dialog.select(index);
+                    }
+                }
+                TargetHit::Pick(choice) | TargetHit::Confirm(choice) | TargetHit::Done(choice) => {
+                    self.flash_decide(choice);
+                }
+                TargetHit::Cancel => self.flash_decide(Decision::Cancel),
             }
-
-            self.damage.add(self.layout.list.area());
+            self.refresh_flash();
         }
 
         true

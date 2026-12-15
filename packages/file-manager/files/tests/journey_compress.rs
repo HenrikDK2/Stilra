@@ -6,9 +6,10 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use stilra_journey::appsmisc::rows::{ROW_Y, click, compress_dialog};
 use stilra_journey::files_b::settled;
 use stilra_journey::frame::Pixels;
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, frame};
+use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Journey, Meta, Options, frame};
 
 const COMPRESS_MENU: Meta = Meta {
     name: "compress_menu",
@@ -26,29 +27,9 @@ const COMPRESS_MENU: Meta = Meta {
                files-compress; the easing half is not ported, see the commit body)",
 };
 
-const BUTTON_RIGHT: u32 = 273;
-/// The window body right of the sidebar and below the header, in a 1280x800 output.
-const BODY: [i32; 4] = [242, 54, 1038, 714];
-/// Row centres of the first three rows (list view, scale 1) and a column inside them.
-const ROW_X: f64 = 600.0;
-const ROW_Y: [f64; 3] = [106.0, 148.0, 190.0];
-
 /// Writes the archiver's argv, one per line, into the file named after `-f`.
 const ARCHIVER: &str = "#!/bin/sh\nwhile [ \"$1\" != -f ]; do shift; done\nout=$2\n\
                         printf '%s\\n' \"$@\" > \"$out\"\n";
-
-/// Moves the pointer to `y` in the row column and presses `button` (events stay in order).
-fn click(journey: &mut Journey, y: f64, button: u32) {
-    journey.input(Input::PointerTo { x: ROW_X, y });
-    journey.input(Input::Button {
-        code: button,
-        down: true,
-    });
-    journey.input(Input::Button {
-        code: button,
-        down: false,
-    });
-}
 
 /// Opens the context menu on the row and activates Compress, then Create.
 fn compress_row(journey: &mut Journey, row: usize) {
@@ -56,45 +37,9 @@ fn compress_row(journey: &mut Journey, row: usize) {
     journey.key("Return");
 }
 
-/// Waits for a frame that differs from `before` anywhere in the window body.
-fn redraw(journey: &mut Journey, what: &str, before: &Frame) -> Frame {
-    journey.until_frame(what, |frame| {
-        frame::max_difference(before, frame, BODY) > 20
-    })
-}
-
 /// The first row is a local folder, the second is a regular file.
 fn open_dialog(journey: &mut Journey, row: usize) {
-    journey.input(Input::PointerTo {
-        x: ROW_X,
-        y: ROW_Y[row],
-    });
-    let plain = journey.frame();
-    journey.input(Input::Button {
-        code: BUTTON_RIGHT,
-        down: true,
-    });
-    journey.input(Input::Button {
-        code: BUTTON_RIGHT,
-        down: false,
-    });
-    redraw(journey, "the context menu to open", &plain);
-    settled(journey);
-
-    // From Trash, move past Properties and the folder-only sharing action.
-    journey.key("End");
-    journey.key("Up");
-    journey.key("Up");
-    if row == 0 {
-        journey.key("Up");
-    }
-
-    journey.key("Return");
-    // A final popup hover frame can arrive before the modal owns the keyboard.
-    // Wait for the leading solid inset of the enabled Compress button.
-    journey.until_frame("the Compress dialog to open", |frame| {
-        frame.uniform([858, 518, 8, 8], frame::rgb(0xf5a524), 8)
-    });
+    compress_dialog(journey, ROW_Y[row], row == 0);
 }
 
 /// Waits for `name` in `folder` and returns the archiver's recorded arguments.
@@ -281,13 +226,13 @@ fn compress_encrypted() {
         // Wait for the app to paint all ten masked dots in each field.
         // Match their solid centers, avoiding anti-aliased edges and the caret.
         let masked = |frame: &Frame| {
-            [558, 780].into_iter().all(|x| {
+            [438, 660].into_iter().all(|x| {
                 (0..10)
-                    .all(|slot| frame.uniform([x + slot * 14, 483, 4, 4], frame::rgb(0xeceef2), 8))
+                    .all(|slot| frame.uniform([x + slot * 14, 456, 4, 4], frame::rgb(0xeceef2), 8))
             })
         };
         journey.until_frame("two masked values and an invalid confirmation", |frame| {
-            masked(frame) && frame.count([774, 469, 194, 1], frame::rgb(0xff6b5e), 12) == 194
+            masked(frame) && frame.count([654, 442, 194, 1], frame::rgb(0xff6b5e), 12) == 194
         });
         journey.shot("mismatch");
         let archive = folder.join("d.zip");
@@ -295,7 +240,7 @@ fn compress_encrypted() {
         journey.key("BackSpace");
         journey.text("y");
         journey.until_frame("matching passwords enable Compress", |frame| {
-            masked(frame) && frame.mean([860, 562, 12, 12])[0] > 170.0
+            masked(frame) && frame.mean([740, 535, 12, 12])[0] > 170.0
         });
         journey.shot("confirmed");
         journey.key("Return");

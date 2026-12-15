@@ -82,14 +82,14 @@ impl Operations {
         tint: &impl Fn(Target) -> f32,
     ) {
         if separate {
-            Modal::paint_scrim(brush, layout.list.area());
+            Modal::paint_scrim(brush, layout.full);
             return;
         }
 
         let card = self
             .dialog_card(layout, brush.text)
             .unwrap_or_else(|| sheet(layout));
-        Modal::paint_scrim(brush, layout.list.area());
+        Modal::paint_scrim(brush, layout.full);
         self.paint_sheet_content(brush, card, tint);
     }
 
@@ -112,19 +112,17 @@ impl Operations {
         }
 
         let dialog = self.visible_dialog();
-        let sheet = modal::modal(card);
-        sheet.paint(brush, dialog.map_or("File operations", Dialog::title));
+        let heading = modal::heading(dialog, brush.text, Modal::inner(card.width));
+        let sheet = Modal::at(card, 1).with_heading(heading.height());
+        sheet.paint_heading(brush, &heading);
         let content = sheet.content();
 
         match dialog {
-            Some(Dialog::LargeExtract { .. }) => {
-                Modal::paint_body(brush, modal::LARGE_EXTRACT, content, 3);
-            }
+            Some(Dialog::LargeExtract { .. }) => {}
             Some(Dialog::Conflict { details, all, .. }) => {
                 paint_conflict(brush, card, details, *all, tint(Target::All));
             }
             Some(Dialog::Error {
-                human,
                 message,
                 elevate,
                 all,
@@ -132,8 +130,6 @@ impl Operations {
             }) => {
                 // The plain summary first; the raw path and tool text stay readable below.
                 let mut area = content;
-                Self::paint_human(brush, human, &mut area);
-                area.y += modal::DETAIL_GAP;
                 area.y += Modal::paint_detail(brush, message, area, modal::MAX_DETAIL);
 
                 if let Some(kind) = elevate {
@@ -155,20 +151,6 @@ impl Operations {
         }
 
         self.paint_answers(brush, card, tint);
-    }
-
-    fn paint_human(brush: &mut Brush, human: &str, area: &mut Rect) {
-        let color = brush.theme.text1;
-        let lines = brush
-            .text
-            .wrap(human, Modal::BODY, Modal::wrap_width(area.width), 3)
-            .to_vec();
-
-        for line in &lines {
-            let row = Rect::new(area.x, area.y, area.width, Modal::BODY_LINE);
-            brush.label_left(line, Modal::BODY, row, color);
-            area.y += Modal::BODY_LINE;
-        }
     }
 
     fn paint_progress(&self, brush: &mut Brush, description: Rect, footer: Rect, tint: f32) {

@@ -14,17 +14,6 @@ const CONTENT: i32 = CHECK_TOP + 28;
 const PASSWORD_TOP: i32 = CONTENT + 8 + 24;
 const ENCRYPTED: i32 = PASSWORD_TOP + FIELD + 32;
 
-impl Layout {
-    /// Reserve room for both password fields before opening, even at minimum window size.
-    pub(in crate::app) fn compress_area(self) -> Rect {
-        let pane = self.list.area();
-        if pane.width < 376 || pane.height < 388 {
-            self.full
-        } else {
-            pane
-        }
-    }
-}
 /// Row positions shared by painting and hit testing.
 pub(super) struct Geometry {
     pub modal: Modal,
@@ -36,18 +25,17 @@ pub(super) struct Geometry {
     pub note: Rect,
     /// Cancel, then the trailing primary Compress.
     pub actions: [Rect; 2],
-    pub list: Rect,
+    window: Rect,
 }
 
 impl Geometry {
     pub fn new(layout: Layout, edit: &CompressEdit) -> Self {
-        let list = layout.compress_area();
         let height = if edit.passwords.is_some() {
             ENCRYPTED
         } else {
             CONTENT
         };
-        let modal = Modal::new(list, 480, 1, height);
+        let modal = Modal::new(layout.full, 480, 1, height);
         let c = modal.content();
         let name = Rect::new(c.x, c.y + NAME_TOP, c.width - SUFFIX - 8, FIELD);
         let half = (c.width - 12) / 2;
@@ -66,16 +54,16 @@ impl Geometry {
                 password.bottom(),
             ),
             actions: modal.buttons(),
-            list,
+            window: layout.full,
         }
     }
 
     /// Keep the action row visible. The shared dropdown fits above its anchor.
     pub fn menu(&self) -> Dropdown {
         let limit = Rect::from_edges(
-            self.list.x,
-            self.list.y,
-            self.list.right(),
+            self.window.x,
+            self.window.y,
+            self.window.right(),
             self.actions[0].y - 8,
         );
         self.trigger().in_menu(limit)

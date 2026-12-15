@@ -1,7 +1,7 @@
 use stilra_app::ui::{
-    Brush, Rect,
+    Brush, IconKind, Rect,
     interact::State,
-    widgets::{Button, DestinationDialog, Kind, Modal},
+    widgets::{Button, DestinationDialog, DialogHeading, Kind, Modal},
 };
 
 use super::{Layout, Operations};
@@ -72,7 +72,7 @@ impl Operations {
         };
 
         if layer.scrim() {
-            Modal::paint_scrim(brush, layout.list.area());
+            Modal::paint_scrim(brush, layout.full);
         }
 
         if !layer.card() {
@@ -91,15 +91,18 @@ impl Operations {
             }))
             .paint(
                 brush,
-                "Extract to folder",
-                &edit.parent.to_string_lossy(),
-                edit.name.value(),
+                &DialogHeading::new(
+                    IconKind::Archive,
+                    "Extract to folder",
+                    &edit.parent.to_string_lossy(),
+                ),
+                &edit.name,
             );
     }
 }
 
 fn dialog(layout: Layout) -> DestinationDialog<'static> {
-    DestinationDialog::new(layout.list.area(), LABELS)
+    DestinationDialog::new(layout.full, LABELS)
 }
 
 pub(in crate::app::ops_ui) fn edit_buttons(layout: Layout) -> [Rect; 3] {
@@ -111,4 +114,51 @@ pub(in crate::app::ops_ui) fn pick_buttons(layout: Layout) -> [Rect; 2] {
     std::array::from_fn(|index| {
         Rect::new(layout.header.width - 386 + index as i32 * 96, 10, 88, 32)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::DestinationEdit;
+    use super::*;
+    use stilra_app::{
+        Size,
+        ui::{TextEdit, interact::FocusRing},
+    };
+
+    #[test]
+    fn destination_actions_follow_the_card_across_sidebar_widths() {
+        let mut ops = Operations::default();
+        ops.archive.edit = Some(DestinationEdit {
+            source: "/source.zip".into(),
+            stamp: (&std::fs::metadata(".").unwrap()).into(),
+            parent: "/original".into(),
+            name: TextEdit::new("edited".into(), 6),
+            focus: FocusRing::new(0),
+        });
+        assert!(ops.text_edit().is_some());
+        ops.archive
+            .edit
+            .as_mut()
+            .unwrap()
+            .focus
+            .tab(false, |_| true, 0);
+        assert!(ops.text_edit().is_none());
+        for (width, height, sidebar) in [(640, 420, 400), (1280, 800, 240)] {
+            let layout = Layout::initial(
+                Size::new(width, height),
+                sidebar,
+                Default::default(),
+                None,
+                None,
+            );
+            let card = dialog(layout);
+            assert_eq!(card.bounds().center(), layout.full.center());
+            for (index, area) in card.actions().into_iter().enumerate() {
+                let (x, y) = area.center();
+                assert!(
+                    matches!(ops.extract_target(layout, x, y), Some(Target::ExtractAction(false,i)) if i==index)
+                );
+            }
+        }
+    }
 }

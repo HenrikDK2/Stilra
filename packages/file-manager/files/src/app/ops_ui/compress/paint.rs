@@ -62,7 +62,7 @@ impl Operations {
         let theme = brush.theme;
 
         if layer.scrim() {
-            Modal::paint_scrim(brush, geometry.list);
+            Modal::paint_scrim(brush, layout.full);
         }
 
         if !layer.card() {

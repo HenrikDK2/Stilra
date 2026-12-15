@@ -7,6 +7,7 @@ pub(super) use header::paint_header;
 mod item_click;
 mod keys;
 mod marquee;
+mod modal;
 mod pointer;
 mod scrolling;
 mod sidebar_grip;
