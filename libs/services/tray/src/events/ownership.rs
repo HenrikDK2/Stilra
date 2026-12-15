@@ -9,6 +9,7 @@ impl Tray {
         sender: Option<&str>,
     ) -> io::Result<()> {
         if self.registrations.len() + self.lookups.len() >= LIMIT
+            || sender.is_some_and(|sender| self.held_by(sender) >= SENDER_LIMIT)
             || self
                 .registrations
                 .iter()
@@ -38,6 +39,20 @@ impl Tray {
         });
 
         Ok(())
+    }
+
+    /// Registered and pending items that `sender` announced.
+    fn held_by(&self, sender: &str) -> usize {
+        let registered = self
+            .registrations
+            .iter()
+            .filter(|entry| entry.owner == sender);
+        let pending = self
+            .lookups
+            .iter()
+            .filter(|entry| entry.sender.as_deref() == Some(sender));
+
+        registered.count() + pending.count()
     }
 
     pub(super) fn bus_event(&mut self, message: &Message) -> io::Result<bool> {

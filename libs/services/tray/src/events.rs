@@ -5,6 +5,12 @@ use super::*;
 
 const BUS: &str = "org.freedesktop.DBus";
 const LIMIT: usize = 64;
+/// Items one sender may hold, so a single peer cannot take every slot.
+const SENDER_LIMIT: usize = 4;
+
+#[cfg(test)]
+#[path = "events/tests.rs"]
+mod tests;
 
 impl Tray {
     pub(super) fn handle(&mut self, message: &Message) -> io::Result<bool> {
