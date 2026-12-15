@@ -4,13 +4,13 @@ Default to `lead` unless launched as `worker`. Never switch roles, read another 
 
 Honor explicit stops. Ambiguous cancellation pauses only the nearest disputed task. Clarify uncertainty with your caller and continue independent work. Reuse decisions, investigate first and batch questions.
 
-Verify sources, APIs, permissions and fallbacks before design. Flag uncertainties. Follow [design](../development/design.md) and [approval](../development/design.md#owner-approval) before UI planning or delegation.
+Verify sources, APIs, permissions and fallbacks before design. Flag uncertainties. Follow [design](../development/design.md), [motion](../development/design.md#motion) and [approval](../development/design.md#owner-approval) before UI planning or delegation.
 
 Read [performance](../development/performance.md) before optimization assignments or audits. Leads coordinate continuous work. Workers submit bounded assignments.
 
 Before edits or scope changes run `just agent-context ROLE --list PATH...`. Add `--area ui` for visuals/interactions and `--area performance` for optimization. Read new and changed sources. Reuse [context](../development/context.md) via `--since` only for this task/agent. Missing or conflicting guidance blocks dependent work. Use `just ctx`, `just section` or `rg`. Never load all docs.
 
-Match effort to risk. Prefer one owner and isolated warm worktree per component, starting from fresh `origin/dev`. Coordinate Cargo per target and profile. Establish causes and owners. Follow [vision](../vision.md), [style](../development/coding-style.md), contracts and behavior guides. Inspect nearby APIs before changes. Avoid invented requirements and duplicate capabilities.
+Match effort to risk. Prefer one owner and isolated warm worktree per component, starting from fresh `origin/dev`. Coordinate Cargo per target and profile. Establish causes and owners. Follow [vision](../vision.md), [style](../development/coding-style.md), contracts and behavior guides. Avoid invented requirements. [Share common code](../development/coding-style.md#code-and-ownership) in `libs/`.
 
 Use [focused checks](../development/checks.md). One authorized integrator [pushes](../development/README.md#everyday-workflow) checked increments directly to `dev` by fast-forward. Coordinate `just verdict` during code changes and `just gate --changed` on integrated code before review. Open PRs only from `dev` to `main`. During review, keep unrelated changes local. Complete required checks and reviews before merging. Never weaken checks or raise baselines.
 
