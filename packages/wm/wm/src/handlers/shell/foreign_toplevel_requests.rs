@@ -126,6 +126,11 @@ impl State {
             id
         };
 
+        let visible_tile = surface.top.is_some()
+            && surface.tiled_outline
+            && surface.rect.is_some()
+            && surface.visual.is_none();
+
         self.restore_minimized(id);
 
         if owner != id {
@@ -134,10 +139,15 @@ impl State {
 
         if let Some(space) = self.model.workspace_of(owner) {
             self.demand_focus = None;
+            let same_workspace = self.model.active_workspace() == space;
             self.switch_workspace(space);
             self.model.focus(owner);
 
-            if let Some(rect) = self.model.rect(owner) {
+            // Focusing a visible tile leaves its content and stacking intact.
+            // Arrange tracks marks and geometry, and clients damage their own decorations.
+            if !(same_workspace && visible_tile)
+                && let Some(rect) = self.model.rect(owner)
+            {
                 self.dirty.add(rect);
             }
 

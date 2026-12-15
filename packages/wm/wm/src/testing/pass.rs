@@ -7,6 +7,8 @@ use wayland_server::Display;
 use wm_core::{config::Config, keymap::Mods, layout::Rect};
 
 #[cfg(test)]
+mod activation;
+#[cfg(test)]
 mod input;
 #[cfg(test)]
 mod pointer;
