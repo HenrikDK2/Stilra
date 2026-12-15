@@ -1,28 +1,15 @@
 use super::*;
 
 impl State {
-    pub(super) fn damage_committed_surface(&mut self, index: usize) {
+    pub(crate) fn damage_committed_surface(&mut self, index: usize) {
         let s = &self.surfaces[index];
 
         if self.render.anim.overview.visible() && s.rect.is_none() && !s.damage.is_empty() {
             self.dirty.add(self.bounds());
         }
 
-        if self.render.effects_enabled {
-            if s.rect.is_some() {
-                let buffer = s.buffer_rect();
-
-                for r in s.damage.iter() {
-                    let area = Rect::new(
-                        buffer.x.saturating_add(r.x),
-                        buffer.y.saturating_add(r.y),
-                        r.w,
-                        r.h,
-                    )
-                    .clip(s.content());
-                    self.dirty.add(area);
-                }
-            }
+        if self.render.effects_enabled || s.visual.is_some() {
+            crate::render::animated::project_damage(s, |rect| self.dirty.add(rect));
         } else {
             crate::render::visibility::project(
                 &mut self.dirty,

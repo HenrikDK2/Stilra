@@ -1460,6 +1460,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-display",
  "stilra-fakes",
+ "stilra-image",
  "stilra-input",
  "stilra-journey",
  "stilra-keymap",

@@ -288,3 +288,31 @@ fn finishing_a_lease_import_preserves_uncommitted_client_damage() {
         );
     }
 }
+
+#[test]
+fn leaving_a_plane_preserves_uncommitted_client_damage() {
+    use crate::render::direct::{DirectPresent, PresentPath};
+
+    for damage in [None, Some(Rect::new(1, 1, 4, 2))] {
+        let (display, mut state, current, trace, _client) = fixture();
+        let next = buffer(&display, &state);
+        let surface = &mut state.surfaces[1];
+        surface.held = DirectPresent::from_dmabuf(&current);
+        surface.pending = Update::Set(next.clone());
+        surface.damage.clear();
+        if let Some(rect) = damage {
+            surface.damage.add(rect);
+        }
+        state.present_path = Some(PresentPath::Direct);
+        state.prepare_present();
+
+        let surface = &state.surfaces[1];
+        assert!(surface.held.is_none());
+        assert_eq!(surface.pending.as_set(), Some(&next));
+        assert_eq!(
+            surface.damage.iter().collect::<Vec<_>>(),
+            damage.into_iter().collect::<Vec<_>>()
+        );
+        assert_eq!(lease_attempts(&state, &trace), 1);
+    }
+}

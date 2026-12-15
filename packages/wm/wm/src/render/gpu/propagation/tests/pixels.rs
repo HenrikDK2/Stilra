@@ -4,7 +4,10 @@ use crate::render::gpu::{effects, scene};
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
 
+mod commits;
+mod evidence;
 mod hidden;
+mod reference_scene;
 mod transitions;
 
 fn render(
@@ -13,6 +16,17 @@ fn render(
     caches: &mut BlurCaches,
     source: u32,
     changed: Option<Rect>,
+) -> Vec<u8> {
+    render_frame(state, canvas, caches, source, changed, false)
+}
+
+fn render_frame(
+    state: &State,
+    canvas: &mut Canvas,
+    caches: &mut BlurCaches,
+    source: u32,
+    changed: Option<Rect>,
+    full_stack: bool,
 ) -> Vec<u8> {
     let mut uploads = canvas.uploads().unwrap();
     for surface in &state.surfaces {
@@ -42,7 +56,20 @@ fn render(
     }
     let (backdrops, _) = effects::prepare(state, &mut uploads, caches).unwrap();
     let mut paint = uploads.paint();
-    scene::paint(state, &mut paint, &backdrops).unwrap();
+    if full_stack {
+        let bounds = state.bounds();
+        paint
+            .overwrite(
+                scene::area(bounds),
+                scene::background(state.desktop_pixel()),
+            )
+            .unwrap();
+        for surface in effects::scene(state).ordered() {
+            scene::draw(state, &mut paint, surface, bounds, &backdrops, true).unwrap();
+        }
+    } else {
+        scene::paint(state, &mut paint, &backdrops).unwrap();
+    }
     drop(paint.submit().unwrap());
     canvas.completed().unwrap();
     canvas.dump().unwrap()
@@ -99,10 +126,12 @@ fn check_committed_damage(graphics: &Rc<QuadPipelines>) {
                 Some(patch),
             );
             assert_ne!(initial, updated, "the lower-source update must show");
-            assert_eq!(
-                updated, expected,
-                "limited={limited}, small_lower={small_lower}"
-            );
+            let case = match (limited, small_lower) {
+                (true, _) => "blur-limited",
+                (_, true) => "blur-small",
+                _ => "blur-full",
+            };
+            evidence::assert_pixels(case, 96, 96, &expected, &updated);
         });
     }
 }
@@ -113,8 +142,13 @@ fn propagated_cached_pixels_match_complete_refiltering() {
         eprintln!("skipped: no Vulkan device");
         return;
     };
+    if std::env::var_os("STILRA_PIXEL_DIR").is_some() {
+        eprintln!("WM pixel renderer: {} ({})", device.name(), device.driver());
+    }
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    reference_scene::check(&graphics);
     check_committed_damage(&graphics);
     transitions::check(&graphics);
     hidden::check(&graphics);
+    commits::check(&graphics);
 }

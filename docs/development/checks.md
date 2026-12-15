@@ -27,7 +27,7 @@ Agent VM tests Files addresses, discovery, mount/authentication and GVfs.
 The Network journey checks breadcrumbs, errors and cancellation, retaining screenshots
 without SMB servers. Discovery/opening requires session verification. DE reliability
 runs for changes to either journey library and tests Polkit activation. WM reliability tests bounded agent recovery.
-Desktop also compares cached blur pixels with complete refiltering on lavapipe;
+Desktop also compares [cached blur pixels](wm-pixels.md) with complete refiltering on lavapipe;
 unavailable devices fail. Stress retains failed and successful captures without
 masking workload errors; missing artifacts fail. Package checks run all profiler
 tests, including stage snapshots and control sockets.

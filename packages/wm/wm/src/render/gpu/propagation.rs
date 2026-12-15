@@ -34,18 +34,9 @@ impl Propagation {
             return;
         }
 
-        let buffer = surface.buffer_rect();
-
-        for r in surface.damage.iter() {
-            let rect = Rect::new(
-                buffer.x.saturating_add(r.x),
-                buffer.y.saturating_add(r.y),
-                r.w,
-                r.h,
-            );
-            self.changes
-                .push((surface.id, rect.clip(surface.content())));
-        }
+        crate::render::animated::project_damage(surface, |rect| {
+            self.changes.push((surface.id, rect));
+        });
     }
 
     /// Frames Vulkan does not compose (direct scanout, resized target) drop pending changes.

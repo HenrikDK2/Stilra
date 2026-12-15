@@ -1,0 +1,22 @@
+# Verify WM pixels
+
+[WM pixels](../../.github/workflows/wm-pixels.yml) runs on relevant pull requests, manual dispatch and pushes to `wm-pixels-*`. For CI-only work, use the Actions summary and download the `wm-pixels-<sha>` artifact for the exact revision under review. Check the renderer in the logs and revision in `environment.txt`.
+
+## Diagnose a mismatch
+
+In each `comparisons/run-*/<case>/`, compare `expected.png` and `actual.png`. Magenta in `diff.png` marks any difference, including alpha. `report.json` identifies the count, first coordinate and expected and actual BGRA bytes. Inspect the first failing case in the log before interpreting missing later captures. A skipped renderer, incomplete run or disagreement between runs fails verification.
+
+The [scenes](../../packages/wm/wm/src/render/gpu/propagation/tests/pixels.rs) use fixed geometry and synthetic content. Two cases compute overlap, clipping and exposed colors independently on the CPU. The others compare retained frames against fresh renders after damage, blur, visibility, outline, animation or stacking changes. A deliberately omitted invalidation must produce a difference.
+
+For new scenarios, supply an independent expected result where possible, prove a visible change, call `assert_pixels` and register the case and dimensions in the [runner](../../scripts/checks/wm-pixels.py). Never regenerate expectations from the candidate. Keep exact comparisons and review intended visual changes with the owner. Shared rendering defects can affect both GPU passes. These checks cannot establish physical display behavior.
+
+## Reproduce
+
+From the locked development shell, use a fresh output directory.
+
+```bash
+icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+export VK_DRIVER_FILES="${icds[0]}" VK_LOADER_LAYERS_DISABLE='*'
+export LP_NUM_THREADS=1
+python3 scripts/checks/wm-pixels.py "$(mktemp -d)"
+```

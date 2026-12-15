@@ -126,7 +126,15 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
             state.dirty.add(bounds);
             let expected = render(state, &mut fresh, &mut BlurCaches::default(), source, None);
             assert_ne!(initial, updated, "visible change: {change:?}");
-            assert_eq!(updated, expected, "warm-cache change: {change:?}");
+            let case = match change {
+                Change::Removal => "removal",
+                Change::Reorder => "reorder",
+                Change::Replacement => "replacement",
+                Change::Alpha => "alpha",
+                Change::RegionShape => "region-shape",
+                Change::Outline => "outline",
+            };
+            super::evidence::assert_pixels(case, 96, 96, &expected, &updated);
         });
     }
 }

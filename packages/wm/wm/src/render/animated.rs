@@ -127,3 +127,37 @@ fn premultiplied(color: [u8; 4], opacity: f32) -> [f32; 4] {
 
     [r, g, b, alpha]
 }
+
+/// Commits can arrive while a slide is held still. Repaint and backdrop
+/// invalidation must then follow the drawn image even without a motion tick.
+pub(crate) fn project_damage(surface: &Surface, mut add: impl FnMut(Rect)) {
+    if surface.damage.is_empty() {
+        return;
+    }
+    let (image, clip) = if surface.visual.is_some() {
+        let Some(place) = Placement::of(surface) else {
+            return;
+        };
+        let clip = place.content.clip(place.tile);
+        if (place.image.w, place.image.h) != (surface.image_w, surface.image_h) {
+            // Resampling may affect adjacent pixels beyond a rounded patch.
+            add(place.image.clip(clip));
+            return;
+        }
+        (place.image, clip)
+    } else if surface.rect.is_some() {
+        (surface.buffer_rect(), surface.content())
+    } else {
+        return;
+    };
+
+    for local in surface.damage.iter() {
+        let rect = Rect::new(
+            image.x.saturating_add(local.x),
+            image.y.saturating_add(local.y),
+            local.w,
+            local.h,
+        );
+        add(rect.clip(clip));
+    }
+}

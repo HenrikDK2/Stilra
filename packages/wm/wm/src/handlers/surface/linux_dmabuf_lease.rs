@@ -69,7 +69,14 @@ impl State {
             .start(image, None, &poll, self.render.gpu.as_ref())?;
         poll.wait().ok()?;
 
-        Some(copy.pixels().ok()??.to_vec())
+        let mut pixels = copy.pixels().ok()??.to_vec();
+        image.normalize_channels(
+            &mut pixels,
+            copy.stride(),
+            image.width as usize * 4,
+            image.height as usize,
+        );
+        Some(pixels)
     }
 
     /// Applies surface `index`'s finished lease import. True while it is still running:

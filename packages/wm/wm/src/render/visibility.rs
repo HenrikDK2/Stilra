@@ -19,6 +19,15 @@ pub(crate) fn occluder(
         .find(|part| !part.is_empty() && covers(state, surface, *part, effects))
 }
 
+fn opaque_border(surface: &Surface, effects: bool) -> bool {
+    // A backdrop uses the inactive outline, even on a focused window.
+    // Shared coverage must also hold for the visible frame and callbacks.
+    !surface.border
+        || surface.border_color[3] == 255
+            && !super::uses_rounded_outline(surface)
+            && (!effects || surface.outline_color(false)[3] == 255)
+}
+
 fn covers(state: &State, surface: &Surface, area: Rect, effects: bool) -> bool {
     // Pixels under content hidden from captures must be composed.
     if state.capture.exclude.hides(surface.id) || state.overlay_shows(surface.id) {
@@ -30,7 +39,7 @@ fn covers(state: &State, surface: &Surface, area: Rect, effects: bool) -> bool {
         return false;
     }
 
-    let opaque_border = !surface.border || surface.border_color[3] == 255;
+    let opaque_border = opaque_border(surface, effects);
 
     if !effects
         && surface.stack_root.is_some()
@@ -69,29 +78,14 @@ pub(crate) fn project(
 ) {
     let source = &surfaces[index];
 
-    if source.rect.is_none() {
-        return;
-    }
-
-    let buffer = source.buffer_rect();
-    let content = source.content();
-
-    for local in source.damage.iter() {
-        let rect = Rect::new(
-            buffer.x.saturating_add(local.x),
-            buffer.y.saturating_add(local.y),
-            local.w,
-            local.h,
-        )
-        .clip(content);
-
+    super::animated::project_damage(source, |rect| {
         if source.stack == -2 || has_floats && source.stack_root.is_none() && source.stack <= 0 {
             let occluders = Occluders { surfaces, hidden };
             visible(dirty, rect, occluders, 0, source.stack == -2);
         } else {
             dirty.add(rect);
         }
-    }
+    });
 }
 
 /// Surfaces that may cover damage, minus those hidden from captures.
@@ -136,7 +130,7 @@ fn visible(
                 continue;
             }
 
-            let opaque = if image == s.content() {
+            let opaque = if image == s.content() && opaque_border(s, false) {
                 s.rect.unwrap()
             } else {
                 image
