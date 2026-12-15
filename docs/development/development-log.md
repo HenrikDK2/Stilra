@@ -2,13 +2,15 @@
 
 Record purpose, area and verification. Follow [documentation maintenance](documentation.md); Git retains history.
 
-## 2026-12-14 — Merge verification
+## 2026-12-15 — Resource use
 
-[Launcher fixtures](../../tools/launch/tests) cover rustup selectors and standalone compilers, asserting revalidation and cache publication for both.
+The compositor checks tearing intent before looking up fullscreen windows, defers battery reads until needed and borrows HDR output names between switches. Tests cover idle inhibition and output changes.
 
-Borderless squares avoid rounded-edge coverage arithmetic; native blit comparisons remain exact and report bounded pixel differences. Shaders use the locked compiler.
+Supervised commands wait for exit while the watchdog retains the process group. Files rejects ASCII search candidates by their final byte. Tests cover cancellation and Unicode folding.
 
-Capture fixtures use udmabuf LINEAR export and verify unmapped asynchronous GPU readback. Lease restoration preserves pending client damage while publishing recovered pixels. Tiled hardware coverage remains available. Cases install explicit environment values before private reexecution. CI requires device access, retains guest stress evidence, and seeds Nix's separately resolved interactive-shell outputs.
+Files submits up to eight separate damage regions per frame. Protocol tests check physical coordinates, older surfaces’ logical fallback and callback pacing. GPU transfers combine matching bands without copying gaps. Software rendering cannot establish hardware savings.
+
+Screenshot blur uses one scratch line. Pixelation samples before filling each block. Marked previews and export reuse canvas storage. Tests cover overlap, alpha, cropping and repaint.
 
 ## 2026-12-14 — WM work suppression
 
