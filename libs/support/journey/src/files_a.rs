@@ -1,6 +1,9 @@
 //! Shared by the Files journey cases: launch the app on a private folder with the
 //! fixture theme and read its caption pill from frames.
 
+mod fixture;
+pub use fixture::{FilesFixture, RunningFiles};
+
 use crate::{Control, Frame, Journey, Pixels, Rect, frame};
 use std::path::{Path, PathBuf};
 
@@ -13,50 +16,21 @@ pub const PILL: u32 = 0x2b527d;
 /// Starts Files (`exe`) on `folder` with `extra` config text plus the fixture theme, and
 /// waits for its window. Returns the app index.
 pub fn launch(journey: &mut Journey, exe: &str, folder: &Path, extra: &str) -> usize {
-    start(
-        journey,
-        exe,
-        folder,
-        &format!("animations = off\n{extra}"),
-        "off",
-    )
+    FilesFixture::themed(exe)
+        .settings(extra)
+        .launch(journey, folder)
+        .app
 }
 
-/// [`launch`] with the app's own motion on (scroll glide, flywheel).
+/// Legacy animated fixture, including its installed viewer handler. For motion
+/// alone use [FilesFixture::animated] without [FilesFixture::with_viewer].
 pub fn launch_animated(journey: &mut Journey, exe: &str, folder: &Path, extra: &str) -> usize {
-    start(journey, exe, folder, extra, "on")
-}
-
-fn start(journey: &mut Journey, exe: &str, folder: &Path, config: &str, motion: &str) -> usize {
-    CONSUMED.set(0);
-    let path = journey.home().join("files-journey.conf");
-    std::fs::write(&path, format!("{config}{THEME}")).expect("config");
-    let (config, folder) = (
-        path.to_str().expect("utf-8"),
-        folder.to_str().expect("utf-8"),
-    );
-    let args = ["--config", config, folder];
-    let mut env = vec![("WM_FILES_TRACE", "1"), ("WM_TEST_ANIMATIONS", motion)];
-
-    let bin = if motion == "on" {
-        viewer_path(journey)
-    } else {
-        String::new()
-    };
-
-    if motion == "on" {
-        env.push(("PATH", bin.as_str()));
-    }
-
-    let app = journey.launch_env(exe, &args, &env);
-    journey.until("Files to map its window", |journey| {
-        journey
-            .windows()
-            .iter()
-            .any(|w| w.app_id.as_deref() == Some("files"))
-    });
-
-    app
+    FilesFixture::themed(exe)
+        .settings(extra)
+        .animated()
+        .with_viewer()
+        .launch(journey, folder)
+        .app
 }
 
 /// Makes the Image Viewer an installed handler (its desktop entry in the private data

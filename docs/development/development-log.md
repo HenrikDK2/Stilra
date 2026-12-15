@@ -20,6 +20,8 @@ Approved disclosures reverse over 100 ms by default. Dashboard and Task Manager 
 
 Executable lookup checks file type and permissions across consumers.
 
+Files fixtures configure palette, motion and viewer independently.
+
 DE smoke cases use compiled catalogs. Nix checks component selection against Cargo metadata.
 
 Check plans explain selection. Doctor probes task prerequisites.

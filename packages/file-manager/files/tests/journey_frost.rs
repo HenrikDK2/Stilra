@@ -36,17 +36,8 @@ fn files_frost() {
 
         let folder = files_a::folder(j, "Downloads", &[]);
         std::fs::create_dir(folder.join("Archive")).expect("test folder");
-        let config = j.home().join("files-journey.conf");
-        std::fs::write(&config, "animations = off\n").expect("default settings");
-        let app = j.launch_env(
-            env!("CARGO_BIN_EXE_files"),
-            &[
-                "--config",
-                config.to_str().unwrap(),
-                folder.to_str().unwrap(),
-            ],
-            &[("WM_FILES_TRACE", "1")],
-        );
+        let files = files_a::FilesFixture::system(env!("CARGO_BIN_EXE_files")).launch(j, &folder);
+        let app = files.app;
         files_a::listed(j, app, &folder, 1);
         j.key("Home");
         j.key("Alt+Return");
@@ -63,8 +54,7 @@ fn files_frost() {
         });
 
         let opaque = "animations = off\nfiles {\n translucent = no\n}\n";
-        std::fs::write(config, format!("{opaque}{}", files_a::THEME))
-            .expect("disable translucency");
+        files.replace_settings(&format!("{opaque}{}", files_a::THEME));
         j.until_frame(
             "both windows adopt the opaque popover colour without input",
             |f| {

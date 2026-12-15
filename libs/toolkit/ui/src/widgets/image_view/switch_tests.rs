@@ -97,3 +97,22 @@ fn standalone_keeps_its_configured_motion() {
     view.advance(220_000_000);
     assert!(!view.animating());
 }
+
+#[test]
+fn returning_to_a_pending_path_rejects_its_earlier_generation() {
+    let mut source = Source(0, TransitionStyle::Fade);
+    let paths = ["a", "b", "c"].map(PathBuf::from);
+    let mut view = ImageView::embedded(paths.into(), 0, &mut source);
+    assert!(view.receive(1, picture(10, 10), 0));
+    step(&mut view, &mut source, 0xff53);
+    step(&mut view, &mut source, 0xff53);
+    step(&mut view, &mut source, 0xff51);
+    assert!(!view.receive(2, picture(20, 10), 1));
+    assert!(view.loading());
+    assert_eq!(view.displayed_index(), 0);
+    assert!(view.receive(4, picture(40, 10), 2));
+    assert!(!view.receive(3, None, 3));
+    assert!(!view.failed && !view.loading() && !view.animating());
+    assert_eq!(view.displayed_index(), 1);
+    assert_eq!(view.base.as_ref().unwrap().image.width, 40);
+}
