@@ -5,6 +5,8 @@ use stilra_sys::memory::Mapping;
 use wm_core::layout::Rect;
 
 pub(crate) mod budget;
+#[cfg(test)]
+mod changed;
 mod pool;
 mod retirement;
 pub(crate) mod warm;
@@ -28,6 +30,10 @@ pub struct Buffer {
 }
 
 impl Buffer {
+    pub(crate) fn image_span(&self, image: Rect) -> usize {
+        (image.h as usize - 1) * self.stride + image.w as usize * 4
+    }
+
     /// One view for a new read attempt. A prior fault leaves the old view poisoned
     /// for concurrent readers; only later attempts open the regrown pool again.
     pub(crate) fn read_mapping(&self) -> io::Result<Cow<'_, Arc<Mapping>>> {
@@ -171,38 +177,62 @@ impl Buffer {
         let mut changed = 0;
         let mut open: Option<(usize, usize)> = None;
 
-        for first in (0..rows).step_by(batch.max(1)) {
-            let count = batch.min(rows - first);
-            let block = &mut scratch[..count * width];
-            let source = self.offset + (y + first) * self.stride + x;
-
-            if !map.copy_rows(source, self.stride, block, width, width, count) {
-                return None;
+        let mut compare = |index: usize, row: &[u8]| {
+            let dest = &mut pixels[index * stride + x..index * stride + x + width];
+            if dest == row {
+                return;
             }
 
-            for (i, row) in block.chunks_exact(width).enumerate() {
-                let index = y + first + i;
-                let dest = &mut pixels[index * stride + x..index * stride + x + width];
+            changed += 1;
+            dest.copy_from_slice(row);
 
-                if dest == row {
-                    continue;
+            // The client can write again. Derive metadata only from our copy.
+            if self.alpha && !solid_rows.is_empty() && width == stride {
+                solid_rows[index] = solid_color(dest);
+            }
+
+            open = match open {
+                Some((start, end)) if index <= end + DIFF_GAP => Some((start, index)),
+                Some((start, end)) => {
+                    bands.push(band(rect, start, end));
+                    Some((index, index))
+                }
+                None => Some((index, index)),
+            };
+        };
+
+        // Compare packed rows in place. Only an unavailable fault guard may
+        // fall back to the scratch copy. Never retry a failed mapping read.
+        let source = self.offset + y * self.stride + x;
+        if width == self.stride
+            && let Ok(success) = map.try_read_image(source, width, width, rows, |bytes| {
+                for (i, row) in bytes.chunks_exact(width).enumerate() {
+                    compare(y + i, row);
+                }
+            })
+        {
+            if !success {
+                return None;
+            }
+        } else {
+            for first in (0..rows).step_by(batch.max(1)) {
+                let count = batch.min(rows - first);
+                let block = &mut scratch[..count * width];
+
+                if !map.copy_rows(
+                    source + first * self.stride,
+                    self.stride,
+                    block,
+                    width,
+                    width,
+                    count,
+                ) {
+                    return None;
                 }
 
-                changed += 1;
-                dest.copy_from_slice(row);
-
-                if self.alpha && !solid_rows.is_empty() && width == stride {
-                    solid_rows[index] = solid_color(row);
+                for (i, row) in block.chunks_exact(width).enumerate() {
+                    compare(y + first + i, row);
                 }
-
-                open = match open {
-                    Some((start, end)) if index <= end + DIFF_GAP => Some((start, index)),
-                    Some((start, end)) => {
-                        bands.push(band(rect, start, end));
-                        Some((index, index))
-                    }
-                    None => Some((index, index)),
-                };
             }
         }
 
@@ -216,12 +246,6 @@ impl Buffer {
 
 fn band(rect: Rect, start: usize, end: usize) -> Rect {
     Rect::new(rect.x, start as i32, rect.w, (end - start + 1) as i32)
-}
-
-impl Buffer {
-    pub(crate) fn image_span(&self, image: Rect) -> usize {
-        (image.h as usize - 1) * self.stride + image.w as usize * 4
-    }
 }
 
 fn solid_color(row: &[u8]) -> Option<[u8; 4]> {
