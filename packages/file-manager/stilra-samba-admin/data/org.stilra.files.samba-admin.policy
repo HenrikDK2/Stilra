@@ -12,4 +12,17 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">@helper@</annotate>
   </action>
+  <!-- Only removes access: ban a device, unpin a device, forget a trusted
+       network or remove a person. pkexec selects it by the first argument. -->
+  <action id="org.stilra.files.samba-restrict">
+    <description>Restrict Samba sharing on this computer</description>
+    <message>Authentication is required to remove access to your shared folders.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@helper@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">restrict</annotate>
+  </action>
 </policyconfig>

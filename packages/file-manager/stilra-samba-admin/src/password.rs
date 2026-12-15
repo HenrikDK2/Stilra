@@ -115,7 +115,7 @@ fn enabled(detail: &str, login: &str) -> bool {
     flags.contains('U') && flags.chars().all(|c| matches!(c, 'U' | 'X' | ' '))
 }
 
-fn replacement(input: impl Read) -> Result<io::PipeReader, Error> {
+pub(super) fn replacement(input: impl Read) -> Result<io::PipeReader, Error> {
     let mut line = Line([0; MAX_BYTES + 2]);
     let password = line.read(input)?;
     let (reader, mut writer) = io::pipe().map_err(|_| Error::Failed)?;

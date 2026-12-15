@@ -1,9 +1,12 @@
 //! Per-operation polkit entry point. The caller cannot supply a configuration,
 //! program, identity or alternate state directory.
 #![forbid(unsafe_code)]
+mod access;
 mod password;
+mod person;
 mod policy;
 mod state;
+mod units;
 
 use std::{env, fs, process::ExitCode};
 use stilra_samba_admin::{Change, Error, account, installed};
@@ -36,7 +39,11 @@ fn run() -> Result<(), Error> {
     match operation.as_str() {
         "password" => password::run(uid, rest),
         "change" => state::apply(uid, &Change::parse(&login, rest)?),
-        _ => Err(Error::Invalid),
+        "add" => person::add(uid, rest),
+        "renew" => person::renew(uid, rest),
+        "enable" => person::enable(uid, rest),
+        "restrict" => access::restrict(uid, rest),
+        other => access::grant(uid, other, rest),
     }
 }
 

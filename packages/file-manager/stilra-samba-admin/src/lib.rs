@@ -3,12 +3,14 @@
 #![forbid(unsafe_code)]
 
 mod accounts;
+pub mod client;
 pub mod client_password;
 mod config;
 pub mod devices;
 pub mod network;
 pub mod people;
 mod request;
+pub mod safety;
 pub mod trust;
 
 use std::{
@@ -39,6 +41,8 @@ pub enum Error {
     Conflict,
     Invalid,
     Failed,
+    /// See [`safety::check`] for the reason.
+    Unsafe,
 }
 
 impl Error {
@@ -50,6 +54,7 @@ impl Error {
             Self::Conflict => "A share already uses this folder or name.",
             Self::Invalid => "Check the folder, share name and local accounts.",
             Self::Failed => "Samba couldn’t confirm the change. Check sharing again.",
+            Self::Unsafe => "This folder can’t be shared.",
         }
     }
 
@@ -61,6 +66,7 @@ impl Error {
             Self::Conflict => 5,
             Self::Invalid => 6,
             Self::Failed => 7,
+            Self::Unsafe => 8,
         }
     }
 }
@@ -73,6 +79,7 @@ pub fn result(status: ExitStatus) -> Result<(), Error> {
         Some(4) => Err(Error::Changed),
         Some(5) => Err(Error::Conflict),
         Some(6) => Err(Error::Invalid),
+        Some(8) => Err(Error::Unsafe),
         _ => Err(Error::Failed),
     }
 }

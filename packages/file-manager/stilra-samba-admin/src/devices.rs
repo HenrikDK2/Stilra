@@ -7,7 +7,8 @@ use stilra_json::{Dict, Style, Value, dumps, parse};
 
 use super::network::{format_mac, parse_mac};
 
-pub const PINS: &str = "/var/lib/stilra-samba/pins.json";
+/// In its own directory: the only state Samba's connection check writes.
+pub const PINS: &str = "/var/lib/stilra-samba/pins/pins.json";
 pub const BANS: &str = "/var/lib/stilra-samba/bans.json";
 pub const MAX_DEVICES: usize = 4096;
 
@@ -48,6 +49,13 @@ impl fmt::Display for Device {
 }
 
 pub type Pins = BTreeMap<String, Vec<Device>>;
+
+/// Unix seconds, the time base of ban and strike records.
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
 
 pub fn encode_pins(pins: &Pins) -> Option<String> {
     let mut root = Dict::new();

@@ -109,6 +109,10 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
     let old = encode(&current).ok_or(Error::Changed)?;
     let new = encode(&next).ok_or(Error::Invalid)?;
     policy::validate(&current, &next)?;
+    if change.after.is_some() {
+        let (_, home) = stilra_samba_admin::account(uid).map_err(|_| Error::Denied)?;
+        stilra_samba_admin::safety::check(change.path(), &home).map_err(|_| Error::Unsafe)?;
+    }
     let guard = || {
         crate::check_installation()?;
         if target(uid, change.path()).ok() != Some(change.identity) {
@@ -131,8 +135,15 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
             }
             policy::validate(&next, &next)
         },
-        policy::reload,
-    )
+        || {
+            if crate::units::smbd_running()? {
+                policy::reload()
+            } else {
+                Ok(())
+            }
+        },
+    )?;
+    crate::units::sync(!next.is_empty())
 }
 
 #[cfg(test)]
