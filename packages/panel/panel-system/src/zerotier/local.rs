@@ -8,10 +8,10 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use stilra_announce::Lookup;
+
 use super::{
-    Health, Snapshot, Via,
-    announce::Lookup,
-    members,
+    Health, Snapshot, Via, members,
     metrics::{self, Metrics, Unavailable},
     neighbors, parse,
     probe::{self, Reach, Smb},

@@ -1,5 +1,4 @@
 //! Local ZeroTier service control. The local client cannot enumerate network members.
-mod announce;
 mod cache;
 mod clock;
 mod local;

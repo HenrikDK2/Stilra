@@ -183,7 +183,7 @@ fn silence_wrong_transactions_and_junk_answer_nothing() {
         mdns,
         llmnr,
     };
-    let started = Moment::now();
+    let started = std::time::Instant::now();
     assert_eq!(lookup(ports).name(LOCAL), None);
     assert!(
         started.elapsed() < Duration::from_secs(2),

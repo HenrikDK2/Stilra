@@ -3,6 +3,7 @@
 //! journal (Samba's sign-in audit and the connection check), ZeroTier's
 //! saved network configurations and signals. No timers: idle means no
 //! wakeups.
+mod names;
 mod observe;
 mod react;
 mod state;
@@ -26,6 +27,7 @@ const JOURNAL: u64 = 3;
 const SIGNAL: u64 = 4;
 const STOP: u64 = 5;
 const ZEROTIER: u64 = 6;
+const NAMES: u64 = 7;
 const SIGUSR1: u32 = 10;
 
 /// Empty every set; nothing shared means nothing allowed.
@@ -121,6 +123,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
     poll.watch(signals.termination.as_fd(), STOP)?;
     let mut zerotier = zerotier_files::ZeroTierFiles::new()?;
     poll.watch(zerotier.as_fd(), ZEROTIER)?;
+    poll.watch(guard.names.as_fd(), NAMES)?;
     guard.refresh()?;
     tools::ready();
     loop {
@@ -145,6 +148,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
                     guard.zerotier_changed();
                 }
             }
+            NAMES => guard.names_ready()?,
             STOP => return Ok(()),
             _ => {}
         }

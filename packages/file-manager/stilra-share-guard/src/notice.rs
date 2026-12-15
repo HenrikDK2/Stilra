@@ -84,8 +84,12 @@ impl Notice {
     }
 }
 
-/// How a device is named in a notice.
-pub fn device_name(device: Device) -> String {
+/// How a device is named in a notice: the name a LAN device announces,
+/// else its hardware address.
+pub fn device_name(device: Device, announced: Option<&str>) -> String {
+    if let (Device::Mac(_), Some(name)) = (device, announced) {
+        return name.into();
+    }
     match device {
         Device::ZeroTier(node) => format!("ZeroTier device {node:010x}"),
         Device::Mac(mac) => format!("Device {}", stilra_samba_admin::network::format_mac(&mac)),
@@ -119,11 +123,14 @@ mod tests {
             "Anna",
             "anna-k7f3",
             device,
-            &device_name(device),
+            &device_name(device, Some("ignored")),
             "10.147.17.5",
         );
         assert_eq!(new.title, "Anna is trying to sign in from a new device");
         assert_eq!(new.body, "ZeroTier device 89e92ceee5 · 10.147.17.5");
+        let mac = Device::Mac([2, 0, 0, 0, 0, 1]);
+        assert_eq!(device_name(mac, Some("ANNS-PC")), "ANNS-PC");
+        assert_eq!(device_name(mac, None), "Device 02:00:00:00:00:01");
         for notice in [lockout, new] {
             assert_eq!(Notice::decode(notice.encode().as_bytes()), Some(notice));
         }

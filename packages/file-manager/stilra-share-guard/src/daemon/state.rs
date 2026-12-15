@@ -17,7 +17,19 @@ use stilra_share_guard::{
     runtime::{ALLOWED, Allowed},
 };
 
-use super::observe::{self, Joined};
+use super::{
+    names::Names,
+    observe::{self, Joined},
+};
+
+/// A new-device notice waiting for the device's name.
+#[derive(Clone)]
+pub struct Pending {
+    pub owner: u32,
+    pub person: String,
+    pub account: String,
+    pub source: stilra_share_guard::defense::Source,
+}
 
 pub struct Guard {
     pub backend: Backend,
@@ -36,6 +48,8 @@ pub struct Guard {
     probed: std::collections::BTreeSet<std::net::IpAddr>,
     /// Numbers notice files within one second.
     pub notices: u64,
+    /// New LAN devices waiting for their announced name.
+    pub names: Names<Pending>,
     pub dirty: bool,
 }
 
@@ -65,6 +79,7 @@ impl Guard {
             gateways: Vec::new(),
             probed: Default::default(),
             notices: 0,
+            names: Names::new()?,
             dirty: true,
         })
     }

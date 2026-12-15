@@ -1,15 +1,18 @@
 //! Ask one device for the name it announces: DNS-SD instance names, NetBIOS
 //! node status, and mDNS and LLMNR reverse lookups, all sent straight to it.
 //!
-//! Everything is a unicast UDP question to one ZeroTier address. Nothing
+//! Everything is a unicast UDP question to one address. Nothing
 //! multicasts, and no resolver is asked: even a loopback one such as
 //! systemd-resolved or dnsmasq may forward a private address's reverse lookup
-//! off this machine. Answers are unauthenticated, so the caller treats them as
+//! off this machine. Answers are unauthenticated, so callers treat them as
 //! display hints.
 mod dns;
 mod nbns;
 #[cfg(test)]
 mod tests;
+mod text;
+
+pub use text::{MAX_CHARS, Via, clean, invisible};
 
 use std::{
     collections::hash_map::RandomState,
@@ -19,18 +22,14 @@ use std::{
     thread,
     time::Duration,
 };
-
-use super::{
-    clock::Moment,
-    names::{Via, clean},
-};
+use stilra_sys::time::monotonic_ns;
 
 const SERVICES: [&str; 2] = ["_device-info._tcp.local", "_smb._tcp.local"];
 /// Every way a name is asked for, best first. Each asks only the device.
-pub(super) const METHODS: [Via; 4] = [Via::Service, Via::NetBios, Via::Mdns, Via::Llmnr];
+const METHODS: [Via; 4] = [Via::Service, Via::NetBios, Via::Mdns, Via::Llmnr];
 
 #[derive(Clone, Copy)]
-pub(super) struct Ports {
+pub struct Ports {
     pub netbios: u16,
     pub mdns: u16,
     pub llmnr: u16,
@@ -46,13 +45,13 @@ impl Default for Ports {
     }
 }
 
-pub(super) struct Lookup {
+pub struct Lookup {
     pub ports: Ports,
     pub timeout: Duration,
 }
 
 impl Lookup {
-    pub(super) fn system() -> Self {
+    pub fn system() -> Self {
         Self {
             ports: Ports::default(),
             timeout: Duration::from_millis(700),
@@ -61,7 +60,7 @@ impl Lookup {
 
     /// The best name any method returns, preferring the machine's own label
     /// (`Service`) over NetBIOS, then mDNS and LLMNR names.
-    pub(super) fn name(&self, ip: IpAddr) -> Option<(String, Via)> {
+    pub fn name(&self, ip: IpAddr) -> Option<(String, Via)> {
         let mut found: Vec<(Via, String)> = thread::scope(|scope| {
             let jobs: Vec<_> = METHODS
                 .into_iter()
@@ -142,10 +141,11 @@ fn exchange<T>(
     let socket = UdpSocket::bind(local).ok()?;
     socket.connect(target).ok()?;
     socket.send(request).ok()?;
-    let deadline = Moment::now() + timeout;
+    // Monotonic time from `stilra_sys`, so tests on the virtual clock skip it.
+    let deadline = monotonic_ns().saturating_add(u64::try_from(timeout.as_nanos()).ok()?);
     let mut buffer = [0u8; 1500];
     loop {
-        let left = deadline.checked_duration_since(Moment::now())?;
+        let left = Duration::from_nanos(deadline.checked_sub(monotonic_ns())?);
         socket
             .set_read_timeout(Some(left.max(Duration::from_millis(1))))
             .ok()?;

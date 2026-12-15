@@ -2,18 +2,18 @@
 //! 6762, 4795): build one question, read PTR answers.
 use std::net::IpAddr;
 
-pub(super) const PTR: u16 = 12;
+pub(crate) const PTR: u16 = 12;
 const IN: u16 = 1;
 const MAX_NAME: usize = 255;
 const MAX_JUMPS: usize = 16;
 
-pub(super) struct Query {
+pub(crate) struct Query {
     pub id: u16,
     pub name: String,
     pub recursion: bool,
 }
 
-pub(super) fn reverse_name(ip: IpAddr) -> String {
+pub(crate) fn reverse_name(ip: IpAddr) -> String {
     match ip {
         IpAddr::V4(v4) => {
             let [a, b, c, d] = v4.octets();
@@ -29,7 +29,7 @@ pub(super) fn reverse_name(ip: IpAddr) -> String {
     }
 }
 
-pub(super) fn question(query: &Query) -> Option<Vec<u8>> {
+pub(crate) fn question(query: &Query) -> Option<Vec<u8>> {
     let mut bytes = query.id.to_be_bytes().to_vec();
     bytes.extend((if query.recursion { 0x0100u16 } else { 0 }).to_be_bytes());
     bytes.extend([0, 1, 0, 0, 0, 0, 0, 0]);
@@ -86,7 +86,7 @@ fn labels(bytes: &[u8], start: usize) -> Option<(Vec<String>, usize)> {
 /// Targets of PTR answers in a response to the question with `id`, as label
 /// lists. Anything that is not a well-formed, non-truncated, matching answer
 /// yields nothing.
-pub(super) fn ptr_targets(bytes: &[u8], id: u16) -> Vec<Vec<String>> {
+pub(crate) fn ptr_targets(bytes: &[u8], id: u16) -> Vec<Vec<String>> {
     parse(bytes, id).unwrap_or_default()
 }
 

@@ -29,6 +29,7 @@ stilra-input = { path = "libs/platform/input" }
 stilra-keymap = { path = "libs/platform/keymap" }
 stilra-notifications = { path = "libs/services/notifications" }
 stilra-mpris = { path = "libs/services/mpris" }
+stilra-announce = { path = "libs/services/announce" }
 stilra-network = { path = "libs/services/network" }
 stilra-bluetooth = { path = "libs/services/bluetooth" }
 stilra-upower = { path = "libs/services/upower" }

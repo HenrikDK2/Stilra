@@ -7,7 +7,7 @@ const WILDCARD: &[u8; 32] = b"CKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const WORKSTATION: u8 = 0x00;
 const GROUP: u16 = 0x8000;
 
-pub(super) fn request(id: u16) -> Vec<u8> {
+pub(crate) fn request(id: u16) -> Vec<u8> {
     let mut bytes = id.to_be_bytes().to_vec();
     bytes.extend([0, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
     bytes.push(32);
@@ -24,7 +24,7 @@ fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
 
 /// The computer name from a node status response to the request with `id`:
 /// the first unique workstation (suffix 0x00) name, right-trimmed.
-pub(super) fn computer_name(bytes: &[u8], id: u16) -> Option<String> {
+pub(crate) fn computer_name(bytes: &[u8], id: u16) -> Option<String> {
     if u16_at(bytes, 0)? != id || u16_at(bytes, 2)? & 0x8000 == 0 || u16_at(bytes, 2)? & 0xf != 0 {
         return None;
     }

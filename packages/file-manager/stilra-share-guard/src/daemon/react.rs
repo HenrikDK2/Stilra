@@ -15,7 +15,10 @@ use stilra_share_guard::{
     notice::{self, Notice},
 };
 
-use super::state::{Guard, uid_of};
+use super::{
+    names::Ask,
+    state::{Guard, Pending, uid_of},
+};
 use crate::tools::{self, SAMBA_CONFIG};
 
 fn locked(account: &str) -> bool {
@@ -188,15 +191,47 @@ impl Guard {
         let Some(person) = self.person(account).cloned() else {
             return;
         };
-        let name = notice::device_name(source.device);
+        let pending = Pending {
+            owner: person.owner,
+            person: person.name,
+            account: account.into(),
+            source,
+        };
+        if matches!(source.device, Device::Mac(_)) {
+            let ask = Ask {
+                ip: source.ip,
+                then: pending,
+            };
+            if let Err(failed) = self.names.ask(ask) {
+                tools::journal(
+                    "stilra-share-guard",
+                    &format!("no name lookup: {failed}"),
+                    &[],
+                );
+            }
+            return;
+        }
+        self.tell(pending, None);
+    }
+
+    /// Names that LAN lookups found, or did not.
+    pub fn names_ready(&mut self) -> io::Result<()> {
+        for (pending, name) in self.names.answers()? {
+            self.tell(pending, name.as_deref());
+        }
+        Ok(())
+    }
+
+    fn tell(&mut self, pending: Pending, announced: Option<&str>) {
+        let device = pending.source.device;
         let text = Notice::new_device(
-            &person.name,
-            account,
-            source.device,
-            &name,
-            &source.ip.to_string(),
+            &pending.person,
+            &pending.account,
+            device,
+            &notice::device_name(device, announced),
+            &pending.source.ip.to_string(),
         );
-        self.notify(person.owner, &text);
+        self.notify(pending.owner, &text);
     }
 
     /// Leave a notice for the owner's session in a directory only they read.
