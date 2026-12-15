@@ -13,6 +13,8 @@ mod input;
 #[cfg(test)]
 mod pointer;
 #[cfg(test)]
+pub(crate) mod session_lock;
+#[cfg(test)]
 pub(crate) mod subsurface;
 
 pub struct PassHarness {

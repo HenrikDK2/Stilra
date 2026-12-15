@@ -1,8 +1,9 @@
 //! `lock --watch`: starts the lock screen on logind's requests.
 //!
 //! Triggers: `loginctl lock-session` (logind's `Lock` signal) and suspend
-//! (`PrepareForSleep`). The watcher releases logind's delay descriptor after
-//! the lock screen's first acknowledged commit and takes it again after resume.
+//! (`PrepareForSleep`). The watcher releases logind's delay descriptor once the
+//! lock screen prints `drawn`, its first acknowledged commit after the
+//! compositor's presentation-backed `locked`, and takes it again after resume.
 
 use std::{
     io::{BufRead, BufReader, Read, Write},

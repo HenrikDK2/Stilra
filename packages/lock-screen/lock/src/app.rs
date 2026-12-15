@@ -218,16 +218,18 @@ impl App {
             (60 - u64::from(time.second)) * 1_000_000_000
         };
 
+        // `drawn` (and the watcher's suspend) waits for a frame after `locked`,
+        // which the compositor sends once the locked scene is presented.
         Ok((
             (now + interval).min(caret_due.unwrap_or(u64::MAX)),
-            painted > 0,
+            painted > 0 && self.stage != Stage::Locking,
         ))
     }
 
     fn granted(&mut self) {
         self.stage = Stage::Ready;
 
-        // `lock --watch` waits for this line before it lets the machine suspend.
+        // Logs the compositor's confirmation; `drawn` follows with the next frame.
         println!("locked");
         self.redraw();
     }

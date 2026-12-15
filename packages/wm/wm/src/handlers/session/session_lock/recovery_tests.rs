@@ -58,6 +58,9 @@ fn disconnected() -> (wayland_server::Display<State>, State) {
     let first = public(&mut handle, server, origin);
     state.take_lock(first.clone());
     assert!(state.session_lock.owns(&first));
+    state.prepare_present();
+    state.seq += 1;
+    state.lock_frame_shown(state.seq);
     drop(socket);
     display.dispatch_clients(&mut state).unwrap();
     assert!(state.session_lock.locked());

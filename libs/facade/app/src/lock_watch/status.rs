@@ -1,5 +1,6 @@
 //! One-way notifications from the compositor on the managed watcher's stdin.
-//! L reserves recovery for the compositor, D confirms a mapped lock surface,
+//! L reserves recovery for the compositor, D confirms a mapped lock surface
+//! after the locked scene was presented,
 //! U ends that lock. The watcher can never grant access to the desktop.
 use super::{Result, Screen, Supervision};
 use std::{

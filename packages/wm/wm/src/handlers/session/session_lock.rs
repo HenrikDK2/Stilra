@@ -3,9 +3,12 @@
 //! While locked, `arrange` hides every surface but lock surfaces, keyboard
 //! focus stays on a lock surface, and no binding runs. The output shows the
 //! background color wherever no lock surface is mapped. Only the owning
-//! client's `unlock_and_destroy` unlocks: a crash or a protocol error leaves
-//! the session locked. Recovery runs on a supervised private connection.
+//! client's `unlock_and_destroy` unlocks: a crash, a protocol error or
+//! abandoning the lock before `locked` leaves the session locked. `locked`
+//! follows the first presented frame of the locked scene. Recovery runs on a
+//! supervised private connection.
 
+mod presented;
 mod recovery;
 
 use crate::handlers::*;
@@ -85,6 +88,7 @@ pub struct SessionLock {
     /// Mapped replacements in a row that died within seconds.
     quick: u8,
     started: Option<std::time::Instant>,
+    presentation: presented::Presentation,
     #[cfg(feature = "testing")]
     pub(crate) fixture: Option<std::process::Command>,
 }
@@ -152,14 +156,12 @@ impl Dispatch<lock::ExtSessionLockV1, ()> for State {
                 }
             }
             lock::Request::UnlockAndDestroy => state.unlock_from(object),
-            lock::Request::Destroy => {
-                // `locked` goes out with the lock, so every owner destroy is a violation.
-                if state.session_lock.owns(object) {
-                    object.post_error(
-                        lock::Error::InvalidDestroy,
-                        "destroy while locked; use unlock_and_destroy",
-                    );
-                }
+            // Before `locked` the owner may abandon the lock; it stays locked.
+            lock::Request::Destroy if state.session_lock.owns(object) && state.lock_presented() => {
+                object.post_error(
+                    lock::Error::InvalidDestroy,
+                    "destroy while locked; use unlock_and_destroy",
+                );
             }
             _ => {}
         }
@@ -236,12 +238,16 @@ impl State {
         }
 
         self.session_changed();
-        object.locked();
+        self.announce_lock(object);
     }
 
     /// The owner asked to unlock.
     fn unlock_from(&mut self, object: &lock::ExtSessionLockV1) {
         if !self.session_lock.owns(object) {
+            return;
+        }
+        if !self.lock_presented() {
+            object.post_error(lock::Error::InvalidUnlock, "unlock before locked");
             return;
         }
 
@@ -262,6 +268,7 @@ impl State {
         self.reveal_desktop();
         self.panel_capture_changed();
         self.session_lock.owner = None;
+        self.reset_lock_presentation();
         self.capture_lock_changed();
         self.trace.push(Event::Number("session-lock", 0));
         self.session_changed();
@@ -336,5 +343,7 @@ impl State {
 #[cfg(test)]
 mod key_privacy;
 
+#[cfg(test)]
+mod presented_tests;
 #[cfg(test)]
 mod recovery_tests;

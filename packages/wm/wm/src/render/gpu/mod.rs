@@ -167,6 +167,9 @@ impl State {
 
             self.seq += 1;
             self.trace_frame(None, self.seq, self.fake_kms_clock);
+            if !self.fake_kms_clock {
+                self.lock_frame_shown(self.seq);
+            }
 
             let follows = !self.dirty.is_empty();
             let gpu = self.render.gpu.as_mut().unwrap();

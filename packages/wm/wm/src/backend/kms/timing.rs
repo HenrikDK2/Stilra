@@ -75,6 +75,7 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
 
     if event.page_flip {
         state.render.anim.session_presented(event.user_data);
+        state.lock_frame_shown(event.user_data);
         state.trace.push(Event::Number("present", event.user_data));
         state.trace.push(Event::Number("present_kernel_ns", ns));
         let period = state.outputs[0].refresh_period_ns();
@@ -266,3 +267,7 @@ pub(crate) mod tests {
         client.assert_done(&mut display, &[0]);
     }
 }
+
+#[cfg(test)]
+#[path = "timing_lock_tests.rs"]
+mod lock_tests;

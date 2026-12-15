@@ -7,6 +7,9 @@ use super::agent_routes::{
     UI_SESSION, UI_SURFACES, WINDOWING,
 };
 
+/// Observable lock and suspend-readiness guarantees.
+const SESSION_LOCK: &str = "docs/contracts/session-lock.md";
+
 const ROUTES: &[(&str, &[&str])] = &[
     ("packages/file-manager", UI_FILES),
     ("packages/file-manager", &["docs/contracts/files.md"]),
@@ -20,6 +23,17 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/screenshot", UI_CAPTURE),
     ("packages/greeter", UI_SESSION),
     ("packages/lock-screen", UI_SESSION),
+    ("packages/lock-screen", &[SESSION_LOCK]),
+    (
+        "packages/wm/wm/src/handlers/session/session_lock",
+        &[SESSION_LOCK],
+    ),
+    (
+        "packages/wm/wm/src/handlers/session/session_lock.rs",
+        &[SESSION_LOCK],
+    ),
+    ("libs/facade/app/src/lock_watch", &[SESSION_LOCK]),
+    ("libs/facade/app/src/lock_watch.rs", &[SESSION_LOCK]),
     ("packages/polkit-auth", UI_SESSION),
     ("packages/wm/wm-portal-picker", UI_CAPTURE),
     ("packages/wm/wm-portal", UI_CAPTURE),

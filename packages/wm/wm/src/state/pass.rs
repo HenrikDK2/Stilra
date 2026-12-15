@@ -35,9 +35,10 @@ impl State {
         self.flush_foreign(display);
         self.recover_lock(display);
         if self.programs.lock_watcher_running() {
+            // `D` needs both a lock surface to unlock with and a presented lock.
             let recovering = self.session_lock.watcher_managed();
-            self.programs
-                .report_lock(recovering, recovering && self.lock_surface_id().is_some());
+            let drawn = self.lock_presented() && self.lock_surface_id().is_some();
+            self.programs.report_lock(recovering, recovering && drawn);
         }
         self.start_screenshot(display);
         self.flush_panel();

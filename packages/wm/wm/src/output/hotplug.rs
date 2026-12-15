@@ -89,6 +89,7 @@ impl State {
         }
 
         self.repack_outputs();
+        self.lock_outputs_changed();
         self.trace_outputs();
         self.damage_output_layout(self.bounds());
         self.announce_scale();

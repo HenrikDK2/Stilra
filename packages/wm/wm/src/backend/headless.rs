@@ -187,5 +187,9 @@ pub fn present_direct(s: &mut crate::state::State, measure: bool) {
     if changed {
         s.seq += 1;
         s.trace_frame(None, s.seq, false);
+        // A fake KMS clock reports the frame with its flip instead.
+        if !s.fake_kms_clock {
+            s.lock_frame_shown(s.seq);
+        }
     }
 }
