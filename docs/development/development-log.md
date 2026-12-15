@@ -15,6 +15,7 @@ Screenshot blur uses one scratch line. Pixelation samples before filling each bl
 Files and Image Viewer keep only the latest decode reply. The worker releases superseded pixels before decoding. Tests cover deferred replies, readiness and dismissal.
 
 Labels release unused trailing mask rows and share cache entries for identical shaped prefixes. Tests compare clipped pixels and retained storage.
+Icon painting and readiness share one lookup. Tests cover hits, misses and queued loads.
 
 ## 2026-12-15 — Compositor correctness
 
