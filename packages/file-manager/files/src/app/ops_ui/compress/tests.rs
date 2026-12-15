@@ -145,3 +145,19 @@ fn masked_fields_capture_input_and_reject_mismatch_at_minimum_size() {
         Some(Target::CompressAction(1))
     ));
 }
+
+#[test]
+fn archive_subtitle_keeps_the_size_beside_an_open_format_menu() {
+    let mut text = Text::new("Inter", "monospace");
+    let layout = Layout::initial(Size::new(640, 600), 264, Default::default(), None, None);
+    let mut edit = edit();
+    edit.menu = true;
+    let width = Geometry::new(layout, &edit).name.width - 48;
+    edit.summary.0 = "Long archive source ".repeat(10);
+    let subtitle = paint::subtitle(&mut text, &edit, width);
+    assert!(subtitle.ends_with(" · 153.9 MB"));
+    assert!(text.measure(&subtitle, stilra_app::ui::widgets::Modal::BODY) <= width);
+
+    edit.summary = ("3 items".into(), None);
+    assert_eq!(paint::subtitle(&mut text, &edit, width), "3 items");
+}

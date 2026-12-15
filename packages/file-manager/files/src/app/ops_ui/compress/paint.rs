@@ -2,10 +2,10 @@ use files_ops::compress::ArchiveFormat;
 use stilra_sys::time::monotonic_ns;
 
 use stilra_app::ui::{
-    Brush, IconKind, Rect,
+    Brush, IconKind, Rect, Text,
     interact::State,
     text::Style,
-    widgets::{Checkbox, DialogActions, FormRow, Modal, TextField},
+    widgets::{Checkbox, DialogActions, DialogHeading, FormRow, Modal, TextField},
 };
 
 use super::{
@@ -69,7 +69,7 @@ impl Operations {
             return;
         }
 
-        geometry.modal.paint(brush, "Create archive");
+        geometry.modal.paint_card(brush);
         paint_summary(brush, &geometry, edit);
         for (area, label) in [(geometry.name, "Archive name"), (geometry.suffix, "Format")] {
             brush.label_left(
@@ -118,31 +118,23 @@ impl Operations {
 }
 
 fn paint_summary(brush: &mut Brush, geometry: &Geometry, edit: &CompressEdit) {
-    let content = geometry.modal.content();
-    let width = if edit.menu {
-        geometry.name.width
-    } else {
-        content.width
-    };
-    let area = Rect::new(content.x, content.y, width, Modal::BODY_LINE);
+    let mut row = geometry.modal.title();
+    row.height = 44;
+    if edit.menu {
+        row.width = geometry.name.width;
+    }
+    // Leave room for DialogHeading's 36 px icon and 12 px gap.
+    let summary = subtitle(brush.text, edit, row.width - 48);
+    DialogHeading::new(IconKind::Archive, "Create archive", &summary).paint(brush, row);
+}
+
+pub(super) fn subtitle(text: &mut Text, edit: &CompressEdit, width: i32) -> String {
     let (source, size) = &edit.summary;
-    let Some(suffix) = size else {
-        brush.label_left(source, Modal::BODY, area, brush.theme.text2);
-        return;
-    };
-    let room = (width - brush.text.measure(suffix, Modal::BODY) - 4).max(0);
-    brush.label_left(
-        source,
-        Modal::BODY,
-        Rect {
-            width: room,
-            ..area
-        },
-        brush.theme.text2,
-    );
-    let offset = brush.text.measure(source, Modal::BODY).min(room);
-    let tail = Rect::new(area.x + offset, area.y, width - offset, area.height);
-    brush.label_left(suffix, Modal::BODY, tail, brush.theme.text2);
+    let suffix = size.as_deref().unwrap_or_default();
+    let room = (width - text.measure(suffix, Modal::BODY) - 4).max(0);
+    let mut summary = text.ellipsize(source, Modal::BODY, room);
+    summary.push_str(suffix);
+    summary
 }
 
 fn paint_passwords(brush: &mut Brush, geometry: &Geometry, edit: &CompressEdit, tint: f32) {
