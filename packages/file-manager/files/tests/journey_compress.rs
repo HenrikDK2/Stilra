@@ -80,7 +80,6 @@ fn open_dialog(journey: &mut Journey, row: usize) {
     });
     redraw(journey, "the context menu to open", &plain);
     settled(journey);
-    let menu = journey.frame();
 
     // From Trash, move past Properties and the folder-only sharing action.
     journey.key("End");
@@ -91,7 +90,11 @@ fn open_dialog(journey: &mut Journey, row: usize) {
     }
 
     journey.key("Return");
-    redraw(journey, "the Compress dialog to open", &menu);
+    // A final popup hover frame can arrive before the modal owns the keyboard.
+    // Wait for the leading solid inset of the enabled Compress button.
+    journey.until_frame("the Compress dialog to open", |frame| {
+        frame.uniform([858, 518, 8, 8], frame::rgb(0xf5a524), 8)
+    });
 }
 
 /// Waits for `name` in `folder` and returns the archiver's recorded arguments.
@@ -99,6 +102,7 @@ fn created(journey: &mut Journey, folder: &Path, name: &str) -> Vec<String> {
     let path = folder.join(name);
     let present = format!("{name} to be created, folder holds {:?}", listing(folder));
     journey.until(&present, |_| path.exists());
+    settled(journey);
     let text = std::fs::read_to_string(&path).expect("archive file");
 
     text.lines().map(str::to_owned).collect()

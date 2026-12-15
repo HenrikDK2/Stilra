@@ -215,6 +215,15 @@ pub(super) fn paint_below(
     let scene = effects::scene(state);
     frame.fill(area(source), background(scene.background))?;
 
+    // Every output's wallpaper already has its output-space placement.
+    // Uncovered pixels retain the desktop fill, even behind opaque windows.
+    if target.backdrop == crate::effects::Backdrop::Wallpaper {
+        for surface in scene.layer(-2).filter(|s| s.wallpaper_source()) {
+            draw(state, frame, surface, source, backdrops, false)?;
+        }
+        return Ok(());
+    }
+
     let lower = scene
         .ordered()
         .take_while(|surface| surface.id != target.id);

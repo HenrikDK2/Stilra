@@ -43,6 +43,7 @@ impl State {
             xpending: None,
             xrole: false,
             blur: Default::default(),
+            backdrop: Default::default(),
             opaque: Default::default(),
             pending_opaque: None,
             input_region: None,

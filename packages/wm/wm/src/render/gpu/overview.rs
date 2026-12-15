@@ -97,6 +97,7 @@ pub(super) fn prepare(
         sigma: grid.sigma(),
         reach: grid.reach(),
         frost: 0,
+        smooth: false,
     };
 
     let frost = uploads.blur(&image, area(bounds), spec)?;

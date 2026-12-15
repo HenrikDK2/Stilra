@@ -17,6 +17,7 @@ pub(in super::super) fn warm(state: &State) -> BlurCaches {
             area: surface.buffer_rect().clip(surface.content()).clip(clamp),
             clamp,
             radius: surface.effects.blur,
+            backdrop: surface.backdrop,
             background: state.desktop_pixel(),
             inactive_outline: state.theme.outline_inactive,
         };

@@ -2,21 +2,20 @@
 
 ## Desktop
 
-[WM](multiwindow.md) hashes sealed corners directly, tracks per-surface focus, grows workspace lists lazily, skips hidden output scans, packs uploads, counts staging reuse, narrows activation damage and culls draws behind opaque children. VAES interleaves four rows.
+[WM](multiwindow.md) hashes sealed corners, tracks per-surface focus, grows workspace lists lazily, skips hidden output scans, packs uploads, counts staging reuse, limits activation damage and culls occluded draws. VAES interleaves four rows.
 
-Panel moves strings, skips title-only layouts, limits damage and frees stopped previews. Dock marks track focus. Cycling remembers press focus.
+Panel moves strings, skips title-only layouts, limits damage and frees stopped previews. Dock marks focus. Cycling remembers initial focus.
 
 Approved [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs above members or cached neighbors.
 
-Approved [10% window background](../usage/display.md#appearance).
+Approved [Frost R1](../usage/display.md#appearance) combines 10% wallpaper tint, smooth panel and dock blur, and denser menus.
 
-Approved Files R1 includes [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [Run in terminal](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares) and authenticated read-only [usershares](../usage/samba.md). Menu A R1 groups folder, file and archive actions, restoring **Compress** and 272px minimum width.
+Approved Files R1 includes [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [Run in terminal](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares) and authenticated read-only [usershares](../usage/samba.md). Menu A R1 groups actions, restoring **Compress** and 272px minimum width.
 
 [NixOS](../usage/nix.md#nixos) supplies libglvnd with nix-ld.
 
-ProcessFD negotiates descriptors. Private buses test credential delivery. Files identifies mount-time bus failures.
-
-WM classifies requests. Files separates SMB sources, shares Windows icon scaling and groups [archive passwords](../contracts/files.md#archive-availability).
+WM classifies requests. ProcessFD negotiates descriptors. Private buses test credentials.
+Files detects mount-time bus failures, separates SMB sources, shares Windows icon scaling and groups [archive passwords](../contracts/files.md#archive-availability).
 
 Tests cover transfers, caches, [profiling](profiling.md), [optimization](performance.md) and [guest ZIP encryption](launchers.md#native-caches-and-worktrees).
 
@@ -33,4 +32,4 @@ Policy fetches merge parents. Agent VM retains stress and scoped-check history. 
 - CI shell reuse cut WM pixel-check inputs 51→39, excluding 294,983,761 compressed bytes across sixteen cached outputs.
 - DE grouped Cargo runs 10→4. Archives batch duplicates. Passphrase diagnostics check initial P/p. Reusing locked launchers outside sandbox outputs cut warm checks 1.491→0.043 seconds.
 
-Journeys reuse 23 frames. Eleven 1280×800 Task Manager frames avoid 45,056,000 readback bytes. Comparisons skip matching rows. Threshold checks stop at RGB violations. Synthetic 320×160 corner changes at 1280×800 improved 4.87→1.26 ms (maximum difference) and 3.34→0.93 ms (damage bounds, Rust 1.100.1, flow, five ABBA blocks).
+Journeys reuse 23 frames. Eleven 1280×800 Task Manager frames save 45,056,000 readback bytes. Comparisons skip matching rows and stop at threshold violations. Synthetic 320×160 corner changes at 1280×800 improved 4.87→1.26 ms (maximum difference) and 3.34→0.93 ms (damage bounds, Rust 1.100.1, flow, five ABBA blocks).

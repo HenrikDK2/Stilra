@@ -308,6 +308,11 @@ impl App {
             let _ = self.update_mounts(&mut file);
         }
 
+        if self.settings.look.theme != settings.look.theme
+            && let Some(menu) = &mut self.menu
+        {
+            menu.damage_menu();
+        }
         self.update_text(&settings);
         let device_rows_changed = self.settings.device_rows != settings.device_rows;
 

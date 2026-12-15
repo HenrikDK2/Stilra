@@ -166,7 +166,12 @@ impl Propagation {
             // and the filtered surface: backdrops show that surface, not what lies below.
             let mut open = vec![area];
 
-            for above in scene.ordered().skip_while(|s| s.id != source).skip(1) {
+            let mut stack = scene.ordered();
+            let Some(origin) = stack.find(|s| s.id == source) else {
+                continue;
+            };
+            let wallpaper = origin.wallpaper_source();
+            for above in stack {
                 let Some(tile) = above.rect.filter(|_| filtered(enabled, above)) else {
                     if let Some(cover) =
                         crate::render::visibility::occluder(state, above, area, enabled)
@@ -177,14 +182,25 @@ impl Propagation {
                             .collect();
                     }
 
-                    if open.is_empty() {
+                    if open.is_empty() && !wallpaper {
                         break;
                     }
 
                     continue;
                 };
 
-                let area = open.iter().copied().reduce(Rect::union).unwrap_or(area);
+                // Desktop-tinted roots see the wallpaper through ordinary
+                // windows. Changes in those windows never affect that cache.
+                let area = if above.backdrop == crate::effects::Backdrop::Wallpaper {
+                    if !wallpaper {
+                        continue;
+                    }
+                    area
+                } else if let Some(exposed) = open.iter().copied().reduce(Rect::union) {
+                    exposed
+                } else {
+                    continue;
+                };
 
                 // Samples clamp into the blur region: changes beside it never reach it.
                 let sampled = above.blur_bounds().map_or(area, |region| area.clip(region));
@@ -198,8 +214,7 @@ impl Propagation {
                 if visible(reach) {
                     state.dirty.add(reach);
                     caches.stale(above.id, reach);
-                    let full_tile = reach == tile;
-                    if !full_tile {
+                    if reach != tile {
                         changes.push((above.id, reach));
                         continue;
                     }

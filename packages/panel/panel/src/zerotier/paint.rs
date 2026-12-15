@@ -41,7 +41,7 @@ impl View {
             area,
             crate::drawer::POPOVER_RADIUS,
             crate::drawer::POPOVER_SHADOW,
-            brush.theme.glass.lerp(brush.theme.text2, 0.13),
+            brush.theme.panel_detail(),
         );
         brush.painter.set_clip(clip.intersection(visible));
         self.targets.clear();

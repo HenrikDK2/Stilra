@@ -222,7 +222,7 @@ impl App {
         );
         popup.open_with.choices = Some(choices);
         popup.open_with.filter();
-        *popup.stack.view() = Menu::default();
+        *popup.stack.view() = Menu::default().frosted();
         self.menu = Some(popup);
     }
 

@@ -30,7 +30,57 @@ impl Stacked for Surface {
     }
 }
 
+/// Only client-requested regions on native Stilra surfaces opt into a
+/// specialized backdrop. Explicit window rules keep sampling the normal scene.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Backdrop {
+    #[default]
+    Scene,
+    Smooth,
+    Wallpaper,
+}
+
 impl Surface {
+    /// A size change can expose an unfilled edge or change whether a region
+    /// covers the whole buffer without changing the region itself.
+    pub(crate) fn effect_format_changed(&self, (alpha, w, h): (bool, i32, i32)) -> bool {
+        alpha != self.alpha
+            || (self.force_opaque || self.blur_limited()) && (w, h) != (self.image_w, self.image_h)
+    }
+
+    pub(crate) fn wallpaper_source(&self) -> bool {
+        self.stack == -2
+            && self.layer_namespace == "wallpaper"
+            && self.mapped
+            && self.effects.blur == 0
+            && self.effects.frost == 0
+    }
+
+    fn client_backdrop(&self, owner: &Self) -> Backdrop {
+        let app = owner.top.as_ref().and(owner.app_id.as_deref());
+        let layer = owner.layer.as_ref().map(|_| owner.layer_namespace.as_str());
+        self.region_backdrop(app, layer, self.id != owner.id)
+    }
+
+    fn region_backdrop(&self, app: Option<&str>, layer: Option<&str>, child: bool) -> Backdrop {
+        if layer == Some("panel") {
+            return Backdrop::Smooth;
+        }
+        if !matches!(app, Some("files" | "stilra-task-manager")) {
+            return Backdrop::Scene;
+        }
+        if child {
+            return Backdrop::Smooth;
+        }
+
+        let buffer = self.buffer_rect();
+        if self.blur_pieces(buffer).any(|piece| piece == buffer) {
+            Backdrop::Wallpaper
+        } else {
+            Backdrop::Scene
+        }
+    }
+
     /// Output-space rectangle around the blur region, clipped to the surface.
     /// Blur samples clamp into it, so what lies beside the region never
     /// changes what is blurred inside it.
@@ -123,17 +173,25 @@ impl State {
             } else {
                 Effects::default()
             };
-            let surface = &mut self.surfaces[i];
-
             // A window rule that blurs the whole window outranks the region.
             let limited =
                 !fullscreen && surface.blur.is_set() && effects.blur == 0 && effects.frost == 0;
 
-            if limited {
+            let backdrop = if limited {
                 effects.blur = REGION_RADIUS;
-            }
+                surface.client_backdrop(owner)
+            } else {
+                Backdrop::Scene
+            };
 
+            let surface = &mut self.surfaces[i];
             surface.blur.set_limited(limited);
+            if surface.backdrop != backdrop {
+                surface.backdrop = backdrop;
+                // The app ID can change without a new buffer or blur region.
+                surface.blur.serial = surface.blur.serial.wrapping_add(1);
+                self.dirty.add(surface.rect.unwrap());
+            }
 
             if surface.effects != effects || surface.force_opaque != fullscreen {
                 self.dirty.add(surface.rect.unwrap());
@@ -150,4 +208,44 @@ impl State {
 
         self.render.effects_enabled = enabled;
     }
+}
+
+#[test]
+fn only_complete_application_windows_sample_the_wallpaper() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let surface = &mut state.surfaces[0];
+    surface.image_w = 100;
+    surface.image_h = 80;
+    let mut region = Region::default();
+    region.add(Rect::new(0, 0, 100, 80));
+    surface.blur.apply(&region, wm_output::scale::Scale::ONE);
+
+    for id in ["files", "stilra-task-manager"] {
+        assert_eq!(
+            surface.region_backdrop(Some(id), None, false),
+            Backdrop::Wallpaper
+        );
+        assert_eq!(
+            surface.region_backdrop(Some(id), None, true),
+            Backdrop::Smooth
+        );
+    }
+    assert_eq!(
+        surface.region_backdrop(Some("other"), None, false),
+        Backdrop::Scene
+    );
+    assert_eq!(
+        surface.region_backdrop(None, Some("panel"), false),
+        Backdrop::Smooth
+    );
+    assert_eq!(
+        surface.region_backdrop(None, Some("other"), true),
+        Backdrop::Scene
+    );
+
+    surface.image_w += 1;
+    assert_eq!(
+        surface.region_backdrop(Some("files"), None, false),
+        Backdrop::Scene
+    );
 }

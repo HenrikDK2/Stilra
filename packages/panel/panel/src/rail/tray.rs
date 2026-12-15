@@ -315,5 +315,5 @@ fn menu_row(label: String, action: MenuAction) -> MenuRow {
 }
 
 fn menu_view(rows: &[MenuRow]) -> Menu {
-    Menu::actions(rows.len(), |index| rows[index].enabled)
+    Menu::actions(rows.len(), |index| rows[index].enabled).frosted()
 }

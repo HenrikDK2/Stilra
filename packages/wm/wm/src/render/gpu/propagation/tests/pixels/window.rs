@@ -1,0 +1,210 @@
+//! An opaque app obscures the wallpaper. Its changing white capsule must
+//! affect live blur but never the window that samples only the wallpaper.
+use super::*;
+use wm_output::scale::Scale;
+
+const WINDOW: Rect = Rect {
+    x: 2,
+    y: 2,
+    w: 92,
+    h: 92,
+};
+
+#[derive(Clone, Copy, Default)]
+struct Content {
+    capsule: bool,
+    white: bool,
+}
+
+impl Content {
+    fn middle(self, x: i32, y: i32) -> [u8; 4] {
+        let dx = x - x.clamp(26, 69);
+        let dy = y - 48;
+        let inside = self.capsule && dx * dx + dy * dy < 14 * 14;
+        let value = if inside { 255 } else { 0 };
+        [value, value, value, 255]
+    }
+
+    // Premultiplied #14161ce6 over a flat black or white wallpaper. Each
+    // white channel contributes exactly 255 - 230, independent of the kernel.
+    fn expected(self, left: i32) -> Vec<u8> {
+        let extra = if self.white { 25 } else { 0 };
+        let mut pixels = Vec::new();
+        for y in 0..96 {
+            for x in 0..96 {
+                let color = if (left..left + 92).contains(&x) && (2..94).contains(&y) {
+                    [25 + extra, 20 + extra, 18 + extra, 255]
+                } else {
+                    self.middle(x, y)
+                };
+                pixels.extend_from_slice(&color);
+            }
+        }
+        pixels
+    }
+
+    fn render(
+        self,
+        state: &State,
+        canvas: &mut Canvas,
+        caches: &mut BlurCaches,
+    ) -> (Vec<u8>, usize) {
+        let mut uploads = canvas.uploads().unwrap();
+        for (index, surface) in state.surfaces.iter().enumerate() {
+            let size = Rect::new(0, 0, surface.image_w, surface.image_h);
+            uploads
+                .texture(surface.id, size.w as u32, size.h as u32, surface.alpha)
+                .unwrap();
+            let pixels: Vec<_> = (0..size.w * size.h)
+                .flat_map(|at| match index {
+                    0 if self.white => [255; 4],
+                    0 => [0, 0, 0, 255],
+                    1 => self.middle(at % size.w, at / size.w),
+                    _ => [25, 20, 18, 230],
+                })
+                .collect();
+            uploads
+                .write(surface.id, scene::area(size), &pixels, &[])
+                .unwrap();
+        }
+        let (backdrops, refilters) = effects::prepare(state, &mut uploads, caches).unwrap();
+        let mut paint = uploads.paint();
+        scene::paint(state, &mut paint, &backdrops).unwrap();
+        drop(paint.submit().unwrap());
+        canvas.completed().unwrap();
+        (canvas.dump().unwrap(), refilters)
+    }
+}
+
+fn configure(state: &mut State) {
+    resize(state, 96);
+    state.surfaces[0].layer_namespace = "wallpaper".into();
+    let middle = &mut state.surfaces[1];
+    middle.alpha = false;
+    middle.effects.blur = 0;
+    let window = &mut state.surfaces[2];
+    window.backdrop = crate::effects::Backdrop::Wallpaper;
+    window.rect = Some(WINDOW);
+    window.image_w = WINDOW.w;
+    window.image_h = WINDOW.h;
+    window.effects.blur = 28;
+    let mut region = crate::effects::Region::default();
+    region.add(Rect::new(0, 0, 80, 80));
+    window.blur.apply(&region, Scale::from_120(138));
+    window.blur.set_limited(true);
+}
+
+fn update(state: &mut State, propagation: &mut Propagation, index: usize, patch: Rect) {
+    state.dirty.clear();
+    state.surfaces[index].damage.add(patch);
+    state.damage_committed_surface(index);
+    propagation.commit(&state.surfaces[index]);
+    state.surfaces[index].damage.clear();
+}
+
+pub(super) fn check(graphics: &Rc<QuadPipelines>) {
+    with_scene(2, |state| check_gap(state, graphics));
+    with_scene(2, |state| {
+        configure(state);
+        let bounds = state.bounds();
+        let mut canvas = Canvas::new(graphics.clone(), 96, 96).unwrap();
+        let mut caches = BlurCaches::default();
+        let mut propagation = Propagation::default();
+        let mut content = Content::default();
+        state.dirty.add(bounds);
+        propagation.apply(state, &mut caches);
+        let (initial, _) = content.render(state, &mut canvas, &mut caches);
+
+        content.capsule = true;
+        update(state, &mut propagation, 1, Rect::new(12, 34, 72, 28));
+        propagation.apply(state, &mut caches);
+        let (capsule, refilters) = content.render(state, &mut canvas, &mut caches);
+        evidence::assert_pixels("window-capsule", 96, 96, &content.expected(2), &capsule);
+        assert!(capsule == initial);
+        assert_eq!(
+            refilters, 0,
+            "an unrelated app must not invalidate wallpaper"
+        );
+
+        content.white = true;
+        update(state, &mut propagation, 0, bounds);
+        propagation.apply(state, &mut caches);
+        let (bright, refilters) = content.render(state, &mut canvas, &mut caches);
+        evidence::assert_pixels("window-wallpaper", 96, 96, &content.expected(2), &bright);
+        assert!(bright != capsule);
+        assert!(
+            refilters > 0,
+            "hidden wallpaper damage must reach the window"
+        );
+
+        let moved = Rect::new(-24, 2, 92, 92);
+        state.surfaces[2].rect = Some(moved);
+        state.dirty.clear();
+        state.dirty.add(WINDOW);
+        state.dirty.add(moved);
+        propagation.apply(state, &mut caches);
+        let (clipped, _) = content.render(state, &mut canvas, &mut caches);
+        evidence::assert_pixels("window-clipped", 96, 96, &content.expected(-24), &clipped);
+
+        // Keep the same cache, geometry and blur radius. Only the source policy changes.
+        state.surfaces[2].backdrop = crate::effects::Backdrop::Scene;
+        state.dirty.clear();
+        state.dirty.add(bounds);
+        propagation.apply(state, &mut caches);
+        let (live, _) = content.render(state, &mut canvas, &mut caches);
+        let mut fresh = Canvas::new(graphics.clone(), 96, 96).unwrap();
+        let (reference, _) = content.render(state, &mut fresh, &mut BlurCaches::default());
+        evidence::assert_pixels("window-live", 96, 96, &reference, &live);
+        assert!(live[(48 * 96 + 40) * 4] > live[(8 * 96 + 40) * 4]);
+    });
+}
+
+// A segmented live surface must paint the client exactly once, including
+// unfiltered gaps. Both variants use the same clamp and output-space grid.
+fn check_gap(state: &mut State, graphics: &Rc<QuadPipelines>) {
+    configure(state);
+    state.surfaces[2].backdrop = crate::effects::Backdrop::Smooth;
+    let bounds = state.bounds();
+    let mut canvas = Canvas::new(graphics.clone(), 96, 96).unwrap();
+    let mut caches = BlurCaches::default();
+    let mut propagation = Propagation::default();
+    let content = Content {
+        capsule: true,
+        white: false,
+    };
+    state.dirty.add(bounds);
+    propagation.apply(state, &mut caches);
+    let (mut expected, _) = content.render(state, &mut canvas, &mut caches);
+
+    let mut region = crate::effects::Region::default();
+    region.add(Rect::new(0, 0, 40, 92));
+    region.add(Rect::new(52, 0, 40, 92));
+    state.surfaces[2].blur.apply(&region, Scale::ONE);
+    state.dirty.clear();
+    state.dirty.add(bounds);
+    propagation.apply(state, &mut caches);
+    let (split, _) = content.render(state, &mut canvas, &mut caches);
+    assert!(
+        expected != split,
+        "the middle gap should reveal a sharp edge"
+    );
+    for y in 2..94 {
+        for x in 42..54 {
+            let at = ((96 * y + x) * 4) as usize;
+            let extra = if content.middle(x, y)[0] == 255 {
+                25
+            } else {
+                0
+            };
+            expected[at..at + 4].copy_from_slice(&[25 + extra, 20 + extra, 18 + extra, 255]);
+        }
+    }
+    evidence::assert_pixels("window-gap", 96, 96, &expected, &split);
+
+    update(state, &mut propagation, 1, Rect::new(12, 34, 72, 28));
+    propagation.apply(state, &mut caches);
+    let black = Content::default();
+    let (cleared, passes) = black.render(state, &mut canvas, &mut caches);
+    assert!(passes > 0, "live blur must refilter after a client commit");
+    evidence::assert_pixels("window-live-update", 96, 96, &black.expected(2), &cleared);
+}

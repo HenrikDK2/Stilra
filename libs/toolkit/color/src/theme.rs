@@ -140,6 +140,23 @@ impl Theme {
         }
     }
 
+    /// Panel cards use the denser popover tint unless the user customized panel glass.
+    pub fn panel_popover(&self) -> Rgba {
+        if self.glass_configured {
+            self.glass
+        } else {
+            self.popover
+        }
+    }
+
+    /// Distinguish detail cards without letting translucent text weaken the backdrop.
+    pub fn panel_detail(&self) -> Rgba {
+        let base = self.panel_popover();
+        let mut tint = base.lerp(self.text2, 0.13);
+        tint.alpha = tint.alpha.max(base.alpha);
+        tint
+    }
+
     /// Whether the main panel surface is darker than middle gray.
     pub fn prefers_dark(&self) -> bool {
         let Rgba {
@@ -238,4 +255,31 @@ fn window_tint_tracks_light_surfaces_until_glass_is_configured() {
     assert_eq!(theme.window_glass(), Rgba::from_u32(0x14161cc7));
     theme.apply([("popover", "#ffffffff")], invalid);
     assert_eq!(theme.window_glass(), Rgba::from_u32(0x14161cc7));
+}
+
+#[test]
+fn panel_cards_use_popover_tint_without_changing_the_rail() {
+    let mut theme = Theme::default();
+    assert_eq!(theme.panel_popover(), theme.popover);
+    assert!(theme.panel_popover().alpha > theme.window_glass().alpha);
+    assert!(theme.window_glass().alpha > theme.glass.alpha);
+    let rail = theme.glass;
+    theme.set("popover", Rgba::from_u32(0x456789f8));
+    assert_eq!(theme.panel_popover(), theme.popover);
+    assert_eq!(theme.glass, rail);
+    theme.set("glass", rail);
+    assert_eq!(theme.panel_popover(), rail);
+}
+
+#[test]
+fn translucent_secondary_text_keeps_opaque_panel_cards_solid() {
+    for key in ["popover", "glass"] {
+        let mut theme = Theme::default();
+        theme.apply([(key, "#14161cff"), ("text-2", "#ffffff80")], |_, _| {
+            panic!("invalid theme setting");
+        });
+        let card = theme.panel_detail();
+        assert_eq!(card.alpha, 255);
+        assert!(card.red > theme.panel_popover().red);
+    }
 }

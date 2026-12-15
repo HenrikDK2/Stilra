@@ -56,9 +56,9 @@ pub fn drawer(
     let theme = &content.config.theme;
 
     let tint = if matches!(view, crate::drawer::View::Section(_)) {
-        theme.glass.lerp(theme.text2, 0.13)
+        theme.panel_detail()
     } else {
-        theme.glass
+        theme.panel_popover()
     };
     painter
         .widgets(&mut content.text, theme)

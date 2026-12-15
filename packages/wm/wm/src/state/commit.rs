@@ -300,10 +300,7 @@ impl State {
         crate::profile::storage::backing(s, crate::profile::storage::Change::Commit);
         s.committed_callbacks = s.callbacks.len();
         s.damage.clear();
-        let effect_change = old_format.0 != s.alpha
-            || blur_changed
-            || alpha_changed
-            || s.force_opaque && (old_format.1, old_format.2) != (s.image_w, s.image_h);
+        let effect_change = blur_changed || alpha_changed || s.effect_format_changed(old_format);
         let id = s.id;
         let limits = s.limits;
         let border = s.border_width();

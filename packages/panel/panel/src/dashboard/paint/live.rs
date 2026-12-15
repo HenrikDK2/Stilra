@@ -48,7 +48,7 @@ pub fn live_popover(
         glass,
         12,
         crate::drawer::POPOVER_SHADOW,
-        theme.glass.lerp(theme.text2, 0.13),
+        theme.panel_detail(),
     );
     painter.set_clip(painter.clip().intersection(glass.inset(2)));
 

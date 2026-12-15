@@ -193,9 +193,9 @@ impl PopupMenu {
             area,
             data,
             stack: MenuStack::new(if matches!(kind, MenuKind::OpenWith) {
-                Menu::default()
+                Menu::default().frosted()
             } else {
-                Menu::popup().quiet_focus()
+                Menu::popup().quiet_focus().frosted()
             })
             .bounded(area),
             motion: Default::default(),
@@ -219,7 +219,7 @@ impl PopupMenu {
 
         if matches!(self.data.kind, MenuKind::OpenWith) {
             if self.open_with.edit(event) {
-                *self.stack.view() = Menu::default();
+                *self.stack.view() = Menu::default().frosted();
                 return MenuAction::Redraw;
             }
 

@@ -1,18 +1,20 @@
 # Panel
 
-The left panel contains pinned apps, running windows, a calendar and system controls.
+The left panel shows pinned apps, running windows, a calendar and system controls.
+The dock shares the panel’s [live blur](display.md#appearance). Panel cards use
+`popover` unless you set `glass`.
 
 ## Dock
 
-Click an app to launch it or switch windows. Use its context menu or drag items
-to pin, unpin and reorder them. The `panel` block in [configuration](configuration.md)
-controls dock entries, clock format and appearance.
+Click apps to launch or switch windows. Right-click or drag to pin, unpin
+and reorder them. [Configure](configuration.md) dock entries, clock format
+and appearance in `panel`.
 
 ## Window previews
 
-Hover a running app for live previews. Select one to focus or restore its window
+Hover running apps for live previews. Select one to focus or restore its window
 on any workspace. Scrolling updates the hovered card. Keyboard navigation keeps
-the selection visible. Launch indicators show apps starting.
+selections visible. Indicators show apps starting.
 
 ## System controls
 
