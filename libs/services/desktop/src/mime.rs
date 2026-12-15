@@ -7,22 +7,27 @@ use std::{cmp::Reverse, collections::HashMap, fs, path::PathBuf};
 struct Rule {
     weight: u32,
     directory: usize,
-    mime: String,
-    pattern: String,
-    case_sensitive: bool,
+    mime: Box<str>,
+    pattern_len: usize,
 }
 
 impl Rule {
     /// Prefer higher weight, then longer patterns, then earlier XDG directories.
     fn rank(&self) -> (u32, usize, Reverse<usize>) {
-        (self.weight, self.pattern.len(), Reverse(self.directory))
+        (self.weight, self.pattern_len, Reverse(self.directory))
     }
 }
 
 #[derive(Default)]
 struct Index {
-    literals: HashMap<String, Rule>,
-    suffixes: HashMap<String, Rule>,
+    literals: HashMap<Box<str>, Rule>,
+    suffixes: HashMap<Box<str>, Rule>,
+}
+
+struct Glob {
+    rule: Rule,
+    pattern: Box<str>,
+    case_sensitive: bool,
 }
 
 /// Glob rules from the installed MIME database, for typing files by name.
@@ -41,7 +46,7 @@ pub struct MimeGlobs {
     exact: Index,
     folded: Index,
     /// Everything else, matched one by one.
-    general: Vec<Rule>,
+    general: Vec<Glob>,
 }
 
 impl MimeGlobs {
@@ -105,36 +110,39 @@ impl MimeGlobs {
     ///
     /// Highest weight wins, then the longest matching glob.
     pub fn lookup(&self, file_name: &str) -> Option<&str> {
-        let lowercase = file_name.to_lowercase();
-        let mut candidates: Vec<&Rule> = Vec::new();
+        let lowercase;
+        let folded = if file_name
+            .bytes()
+            .all(|b| b.is_ascii() && !b.is_ascii_uppercase())
+        {
+            file_name
+        } else {
+            lowercase = file_name.to_lowercase();
+            &lowercase
+        };
 
-        // Try the case-sensitive spelling before an equal-ranked fallback
-        // in the same directory. Dots may move when Unicode case expands.
-        let searches = [(file_name, &self.exact), (lowercase.as_str(), &self.folded)];
-        for (name, index) in searches {
-            candidates.extend(index.literals.get(name));
-        }
-        for (name, index) in searches {
-            for (dot, _) in name.match_indices('.') {
-                candidates.extend(index.suffixes.get(&name[dot + 1..]));
-            }
-        }
-
-        for rule in &self.general {
-            let is_match = if rule.case_sensitive {
-                wildcard_match(&rule.pattern, file_name)
-            } else {
-                wildcard_match(&rule.pattern.to_lowercase(), &lowercase)
-            };
-
-            if is_match {
-                candidates.push(rule);
-            }
-        }
-
-        // The first of equal ranks wins: literals, then suffixes, then globs.
-        candidates
+        // Dots may move when Unicode case expands. Visit exact matches before
+        // folded ones within each group, keeping the first of equal ranks.
+        let searches = [(file_name, &self.exact), (folded, &self.folded)];
+        let literals = searches
             .into_iter()
+            .filter_map(|(name, index)| index.literals.get(name));
+        let suffixes = searches.into_iter().flat_map(|(name, index)| {
+            name.match_indices('.')
+                .filter_map(move |(dot, _)| index.suffixes.get(&name[dot + 1..]))
+        });
+        let general = self.general.iter().filter_map(|glob| {
+            let name = if glob.case_sensitive {
+                file_name
+            } else {
+                folded
+            };
+            wildcard_match(&glob.pattern, name).then_some(&glob.rule)
+        });
+
+        literals
+            .chain(suffixes)
+            .chain(general)
             .reduce(|best, rule| {
                 if rule.rank() > best.rank() {
                     rule
@@ -142,7 +150,7 @@ impl MimeGlobs {
                     best
                 }
             })
-            .map(|rule| rule.mime.as_str())
+            .map(|rule| rule.mime.as_ref())
     }
 
     fn add(&mut self, text: &str, directory: usize) {
@@ -159,36 +167,41 @@ impl MimeGlobs {
                 continue;
             }
 
-            self.insert(Rule {
+            let rule = Rule {
                 directory,
                 weight: weight.parse().unwrap_or(50),
-                mime: mime.to_owned(),
-                pattern: pattern.to_owned(),
-                case_sensitive: flags.split(',').any(|flag| flag == "cs"),
-            });
+                mime: mime.into(),
+                // Rank by the original pattern, even if folding expands it.
+                pattern_len: pattern.len(),
+            };
+            self.insert(rule, pattern, flags.split(',').any(|flag| flag == "cs"));
         }
     }
 
-    fn insert(&mut self, rule: Rule) {
-        let (key, index) = if rule.case_sensitive {
-            (rule.pattern.clone(), &mut self.exact)
+    fn insert(&mut self, rule: Rule, pattern: &str, case_sensitive: bool) {
+        let (key, index) = if case_sensitive {
+            (pattern.to_owned(), &mut self.exact)
         } else {
-            (rule.pattern.to_lowercase(), &mut self.folded)
+            (pattern.to_lowercase(), &mut self.folded)
         };
         let is_wild = |text: &str| text.contains(['*', '?', '[']);
 
         if !is_wild(&key) {
-            keep_best(&mut index.literals, key, rule);
+            keep_best(&mut index.literals, key.into_boxed_str(), rule);
         } else if key.starts_with("*.") && !is_wild(&key[1..]) {
-            keep_best(&mut index.suffixes, key[2..].to_owned(), rule);
+            keep_best(&mut index.suffixes, key[2..].into(), rule);
         } else {
-            self.general.push(rule);
+            self.general.push(Glob {
+                rule,
+                pattern: key.into_boxed_str(),
+                case_sensitive,
+            });
         }
     }
 }
 
 /// Inserts `rule` unless the key already holds one that ranks at least as high.
-fn keep_best(rules: &mut HashMap<String, Rule>, key: String, rule: Rule) {
+fn keep_best(rules: &mut HashMap<Box<str>, Rule>, key: Box<str>, rule: Rule) {
     match rules.get(&key) {
         Some(existing) if existing.rank() >= rule.rank() => {}
         _ => {
@@ -199,33 +212,58 @@ fn keep_best(rules: &mut HashMap<String, Rule>, key: String, rule: Rule) {
 
 /// Glob match with `*` and `?`; every other character, `[` included, is literal.
 pub(crate) fn wildcard_match(pattern: &str, text: &str) -> bool {
-    let pattern: Vec<char> = pattern.chars().collect();
-    let text: Vec<char> = text.chars().collect();
-    let (mut at_pattern, mut at_text) = (0, 0);
-    let mut backtrack: Option<(usize, usize)> = None;
+    let mut pattern = pattern.chars();
+    let mut text = text.chars();
+    let mut backtrack = None;
 
-    while at_text < text.len() {
-        match pattern.get(at_pattern) {
-            Some('*') => {
-                backtrack = Some((at_pattern, at_text));
-                at_pattern += 1;
+    while !text.as_str().is_empty() {
+        match pattern.next() {
+            Some('*') => backtrack = Some((pattern.clone(), text.clone())),
+            Some('?') => {
+                text.next();
             }
-            Some(&character) if character == '?' || character == text[at_text] => {
-                at_pattern += 1;
-                at_text += 1;
+            Some(literal) if text.next() == Some(literal) => {}
+            _ => {
+                let Some((suffix, resume)) = &mut backtrack else {
+                    return false;
+                };
+                // Retry the suffix with the last star consuming one more scalar.
+                resume.next();
+                pattern = suffix.clone();
+                text = resume.clone();
             }
-            _ => match backtrack {
-                Some((star, resume)) => {
-                    backtrack = Some((star, resume + 1));
-                    at_pattern = star + 1;
-                    at_text = resume + 1;
-                }
-                None => return false,
-            },
         }
     }
+    pattern.all(|c| c == '*')
+}
 
-    pattern[at_pattern..]
-        .iter()
-        .all(|&character| character == '*')
+#[test]
+fn wildcard_backtracking_consumes_unicode_scalars_and_treats_brackets_literally() {
+    assert!(wildcard_match("*é?*終", "aéé🙂終"));
+    assert!(wildcard_match("??[*", "α🙂[tail"));
+    assert!(!wildcard_match("??[*", "α🙂tail"));
+    assert!(!wildcard_match("*?", ""));
+    assert!(wildcard_match("**", ""));
+    assert!(!wildcard_match("*é?", "aé"));
+}
+
+#[test]
+fn folded_globs_keep_original_byte_rank_and_candidate_order() {
+    let globs = MimeGlobs::parse(concat!(
+        "50:folded/name:İ.txt\n",
+        "50:exact/name:İ.TXT:cs\n",
+        "50:folded/prefix:İ*\n",
+        "50:literal/tie:İx\n",
+        "50:suffix/plain:*.txt\n",
+        "50:general/plain:?.txt\n",
+        "80:general/exact:Α*?:cs\n",
+        "70:general/folded:Α*?\n",
+    ));
+
+    assert_eq!(globs.lookup("İ.TXT"), Some("exact/name"));
+    assert_eq!(globs.lookup("i\u{307}.TXT"), Some("folded/name"));
+    assert_eq!(globs.lookup("İx"), Some("literal/tie"));
+    assert_eq!(globs.lookup("x.TXT"), Some("suffix/plain"));
+    assert_eq!(globs.lookup("Α🙂"), Some("general/exact"));
+    assert_eq!(globs.lookup("α🙂"), Some("general/folded"));
 }
