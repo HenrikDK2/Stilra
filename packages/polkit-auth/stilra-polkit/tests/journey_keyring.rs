@@ -167,7 +167,7 @@ fn shown(journey: &mut Journey, prompter: usize, idle: &Frame) -> (Frame, Rect) 
         lockgreet::keyboard_entered(journey.app(prompter))
     });
     let shown = journey.until_frame("the prompt to show", |frame| {
-        frame::max_difference(frame, idle, WHOLE) > 20
+        frame::differs(frame, idle, WHOLE, 20)
     });
     let card = frame::changed(idle, &shown, 2).expect("the prompt drew");
     let middle = card[0] + card[2] / 2;
@@ -181,7 +181,7 @@ fn shown(journey: &mut Journey, prompter: usize, idle: &Frame) -> (Frame, Rect) 
 
 fn closed(journey: &mut Journey, idle: &Frame) {
     journey.until_frame("the prompt to close", |frame| {
-        frame::max_difference(frame, idle, WHOLE) <= 2
+        !frame::differs(frame, idle, WHOLE, 2)
     });
 }
 

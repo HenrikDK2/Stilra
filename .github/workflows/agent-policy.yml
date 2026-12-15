@@ -19,7 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
-          fetch-depth: 0
+          # Pull request merge plus both parents, including STILRA_BASE_SHA.
+          fetch-depth: 2
           persist-credentials: false
       - name: Install pinned tooling compiler
         shell: python3 scripts/dev/run --tee ci-install-pinned-tooling-compiler -- bash --noprofile --norc -euo pipefail {0}
@@ -42,22 +43,21 @@ jobs:
         run: |
           cargo test --locked -p stilra-tool-common
           cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy --test run_metrics --test cargo_runs
-          cargo test --locked -p stilra-bench --bin stilra-bench stress_ref::
-          cargo test --locked -p stilra-bench --bin stilra-bench session::
+          cargo test --locked -p stilra-bench --bin stilra-bench -- stress_ref:: session:: stress::
           cargo test --locked -p stilra-bench --bin stilra-bench collector::
-          cargo test --locked -p stilra-bench --bin stilra-bench stress::
           cargo test --locked -p stilra-bench --test stress_ref
           cargo test --locked -p stilra-profile -p stilra-trace
           cargo fmt -p stilra-dev -p stilra-tool-common -- --check
           cargo fmt -p stilra-bench -- --check
           cargo fmt -p stilra-profile -p stilra-trace -- --check
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile -p stilra-trace --all-targets -- -D warnings
-          cargo build --locked -p stilra-dev
-          scripts/dev/stilra-dev check-agent-context
-          scripts/dev/stilra-dev check-docs
-          scripts/dev/stilra-dev check-docs-sync --base "$STILRA_BASE_SHA"
-          scripts/dev/stilra-dev check-guards
-          scripts/dev/stilra-dev check-lines
+          # This job starts with a fresh target and never restores Cargo artifacts.
+          cargo build --locked --target-dir .target -p stilra-dev --bin stilra-dev
+          .target/debug/stilra-dev check-agent-context
+          .target/debug/stilra-dev check-docs
+          .target/debug/stilra-dev check-docs-sync --base "$STILRA_BASE_SHA"
+          .target/debug/stilra-dev check-guards
+          .target/debug/stilra-dev check-lines
       - name: Summarize command costs
         if: always()
         shell: bash

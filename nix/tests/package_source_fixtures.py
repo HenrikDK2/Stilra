@@ -6,7 +6,8 @@ import shutil
 
 def replace(path, contents):
     temporary = path.with_name(path.name + ".source-check-tmp")
-    temporary.write_bytes(contents)
+    with temporary.open("xb") as output:
+        output.write(contents)
     temporary.replace(path)  # Break fixture hardlinks before a mutation.
 
 
@@ -15,12 +16,60 @@ def append(root, relative, text):
     replace(path, path.read_bytes() + text.encode())
 
 
+def source_entries(base, parent=""):
+    # The snapshot is immutable. Visit parents before children and propagate scan errors.
+    with os.scandir(base) as entries:
+        for entry in entries:
+            relative = os.path.join(parent, entry.name)
+            if entry.is_symlink():
+                yield relative, None, os.readlink(entry.path)
+            elif entry.is_dir():
+                yield relative, None, None
+                yield from source_entries(entry.path, relative)
+            else:
+                yield relative, entry.path, None
+
+
+def clone_tree(entries, target, *, writable):
+    target.mkdir()
+    if writable:
+        target.chmod(0o755)
+    for relative, source, link in entries:
+        path = os.path.join(target, relative)
+        if link is not None:
+            os.symlink(link, path)
+        elif source is None:
+            os.mkdir(path)
+            if writable:
+                os.chmod(path, 0o755)
+        elif writable:
+            # Cargo graph checks patch private copies. Never chmod through a shared inode.
+            shutil.copyfile(source, path)
+            os.chmod(path, os.stat(source).st_mode | 0o600)
+        else:
+            os.link(source, path)
+
+
+def unlisted_dependency(target):
+    crate = target / "nix/unlisted-crate"
+    crate.mkdir()
+    (crate / "src").mkdir()
+    (crate / "Cargo.toml").write_text("[package]\nname = 'source-fixture'\nversion = '0.1.0'\n")
+    (crate / "src/lib.rs").write_text("pub fn fixture() {}\n")
+    append(
+        target,
+        "packages/file-manager/files/Cargo.toml",
+        "\n[build-dependencies]\nsource-fixture = { path = '../../../nix/unlisted-crate' }\n",
+    )
+
+
 def create_cases(base, temporary):
+    entries = list(source_entries(base))
     cases = {"baseline": (base, {"details": True})}
 
     def fixture(name, edit):
         target = temporary / name
-        shutil.copytree(base, target, copy_function=os.link, symlinks=True)
+        clone_tree(entries, target, writable=False)
         edit(target)
         cases[name] = (target, {})
 
@@ -70,7 +119,7 @@ def create_cases(base, temporary):
         )
         resource = target / "packages/panel/panel/data/source-fixture.txt"
         resource.parent.mkdir(parents=True, exist_ok=True)
-        resource.write_text(contents)
+        replace(resource, contents.encode())
 
     for name, contents in [
         ("lock-dependency", "first reader input\n"),
@@ -98,7 +147,7 @@ def create_cases(base, temporary):
     def lexical_fixture(target, code, content="pub const VALUE: u8 = 1;\n"):
         data = target / "packages/panel/panel/data/source-fixture.txt"
         data.parent.mkdir(parents=True, exist_ok=True)
-        data.write_text(content)
+        replace(data, content.encode())
         append(target, "packages/file-manager/files/src/main.rs", "\n" + code + "\n")
 
     for name, code in lexical.items():
@@ -107,7 +156,7 @@ def create_cases(base, temporary):
     def inner_path(target):
         data = target / "packages/panel/panel/data/source_fixture.rs"
         data.parent.mkdir(parents=True, exist_ok=True)
-        data.write_text("pub const VALUE: u8 = 1;\n")
+        replace(data, b"pub const VALUE: u8 = 1;\n")
         append(
             target,
             "packages/file-manager/files/src/main.rs",
@@ -134,17 +183,6 @@ def create_cases(base, temporary):
             (target / "Cargo.toml").read_bytes().replace(b'"tools/*"', b'"tools/**"'),
         ),
     )
-
-    def unlisted_dependency(target):
-        crate = target / "nix/unlisted-crate"
-        (crate / "src").mkdir(parents=True)
-        (crate / "Cargo.toml").write_text("[package]\nname = 'source-fixture'\nversion = '0.1.0'\n")
-        (crate / "src/lib.rs").write_text("pub fn fixture() {}\n")
-        append(
-            target,
-            "packages/file-manager/files/Cargo.toml",
-            "\n[build-dependencies]\nsource-fixture = { path = '../../../nix/unlisted-crate' }\n",
-        )
 
     fixture("unresolved-dependency", unlisted_dependency)
 

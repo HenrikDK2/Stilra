@@ -232,8 +232,10 @@ fn picker_save_focus() {
         journey.text("empty");
         journey.key("Return");
         files_a::listed(journey, app, &f.empty, 0);
-        files_a::settle(journey);
-        journey.shot("save-name");
+        {
+            let matched = files_a::settled_frame(journey);
+            journey.shot_frame("save-name", &matched);
+        }
         journey.key("Return");
         files_a::picked(journey, app, &[bytes(&f.empty.join("report"))]);
     });

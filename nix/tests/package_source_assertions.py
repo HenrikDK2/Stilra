@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from package_source_fixtures import clone_tree, source_entries
 from package_source_timing import phase
 
 
@@ -125,13 +126,7 @@ def check_identities(results):
 
 
 def materialize(source, target):
-    shutil.copytree(source, target, symlinks=True)
-    for directory, _, files in os.walk(target):
-        Path(directory).chmod(0o755)
-        for name in files:
-            path = Path(directory) / name
-            if not path.is_symlink():
-                path.chmod(path.stat().st_mode | 0o600)
+    clone_tree(source_entries(source), target, writable=True)
 
 
 def check_graphs(snapshot, temporary, run):

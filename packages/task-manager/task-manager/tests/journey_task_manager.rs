@@ -127,17 +127,19 @@ fn check_worker_identity(journey: &mut Journey, content: Rect, name: impl Fn(i32
     }
     journey.key("Ctrl+a");
     journey.text("probe tool");
-    journey.until_frame(
-        "wrapped worker by launcher name with its installed icon",
-        |f| {
-            let cyan = f
-                .pixels([x + 24, y + 310, 24, 24])
-                .filter(|(_, _, [r, g, b])| *r < 40 && *g > 220 && *b > 220)
-                .count();
-            label(f, name(0)) && !label(f, name(1)) && cyan > 200
-        },
-    );
-    journey.shot("wrapped-worker");
+    {
+        let frame = journey.until_frame(
+            "wrapped worker by launcher name with its installed icon",
+            |f| {
+                let cyan = f
+                    .pixels([x + 24, y + 310, 24, 24])
+                    .filter(|(_, _, [r, g, b])| *r < 40 && *g > 220 && *b > 220)
+                    .count();
+                label(f, name(0)) && !label(f, name(1)) && cyan > 200
+            },
+        );
+        journey.shot_frame("wrapped-worker", &frame);
+    }
     journey.key("Ctrl+a");
     journey.text("tmprobe");
 }
@@ -186,8 +188,11 @@ fn task_manager_priority() {
         });
         // Two consecutive readings produce the first segment in the CPU graph.
         journey.advance(Duration::from_secs(2));
-        journey.until_frame("CPU history", |f| label(f, [x + 176, y + 151, 92, 48]));
-        journey.shot("processes");
+        {
+            let frame =
+                journey.until_frame("CPU history", |f| label(f, [x + 176, y + 151, 92, 48]));
+            journey.shot_frame("processes", &frame);
+        }
 
         // Pause to extend the first range without an intervening sample refresh.
         click(journey, (x + content[2] - 148, y + 26), BUTTON_LEFT);
@@ -229,10 +234,12 @@ fn task_manager_priority() {
             y: f64::from(priority + 32),
         });
         let hover = [left + 252, priority + 26, 12, 16];
-        journey.until_frame("hover a priority after crossing the menu gap", |f| {
-            label(f, choice(1)) && frame::max_difference(&menu, f, hover) > 5
-        });
-        journey.shot("priority");
+        {
+            let frame = journey.until_frame("hover a priority after crossing the menu gap", |f| {
+                label(f, choice(1)) && frame::max_difference(&menu, f, hover) > 5
+            });
+            journey.shot_frame("priority", &frame);
+        }
 
         journey.key("Escape");
         journey.until_frame("only the parent menu", |f| {

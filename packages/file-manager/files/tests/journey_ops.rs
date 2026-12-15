@@ -49,7 +49,7 @@ fn wait_for(journey: &mut Journey, what: &str, ready: impl Fn() -> bool) {
 }
 
 fn redraw(journey: &mut Journey, what: &str, before: &Frame) {
-    journey.until_frame(what, |now| frame::max_difference(before, now, BODY) > 20);
+    journey.until_frame(what, |now| frame::differs(before, now, BODY, 20));
 }
 
 fn text(path: &Path) -> String {

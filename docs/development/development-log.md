@@ -4,24 +4,24 @@
 
 Shared session connections negotiate descriptor passing for D-Bus ProcessFD replies. Private buses exercise credential checks and descriptor delivery. Files identifies local bus failures during mounts.
 
-## 2026-12-15 — Resource use
+## 2026-12-15 — CI performance
 
-The compositor defers battery reads and fullscreen lookups. Tests cover inhibition, HDR and hidden feedback.
+Local medians on a busy host do not establish hosted CI or shipping gains. Timings use three ABBA blocks unless stated.
 
-Wayland arms the pointer timer only for motion held at batch end. Clean dispatches skip redundant probes. Tests cover missing frames, disconnects and role loss. Full-width unrotated 1:1 viewport rows reuse source storage. SHM avoids redundant full copies and compares packed rows in place. Vulkan imports only covered pages and stages overlapping rebinds. Tests check pitch, fallback and rebinding.
+Policy fetches merge parents. Agent VM keeps history for stress and scoped desktop checks. A local shallow checkout reduced packed bytes from 56,584,263 to 7,761,457.
 
-Tests verify supervised cancellation and shared Files watches.
+Both reuse freshly built tools. Grouped filters preserve tests and isolate collector checks. Batching Git setup reduced stress fixture CPU from 296 to 187 ms with identical refs.
 
-Files borrows listing names, reuses ordered indexes and skips refiltering unchanged sizes. Reclamation compacts names in place and releases oversized indexes. Filename comparisons skip redundant scans. MIME rules store one pattern. Tests cover metadata, Unicode, padding and precedence.
+Reauditing Cargo.lock restored filtering. At fixed revision a Files edit invalidated one derivation instead of fifteen. Guarding input scans across 87 members reduced CPU time from 17.0 to 6.4 seconds but increased peak RSS from 159 to 250 MiB (Nix 2.31.2, one noisy ABBA block). Batching directory creation across fifteen postPatch scripts reduced external commands from 6,822 to 15 and elapsed time from 60.05 to 0.55 seconds (one ABBA block, tmpfs). All 5,938 entries matched.
 
-Files and Task Manager resolve uniform backdrops before painting. Files submits sparse damage, writes packed bands once and aligns opaque XRGB scrolling bands to rows. GPU transfers combine matching bands without copying gaps. Inactive filters retire cached backdrops. Tests check coordinates, callback pacing, glass silhouettes and scaled pixels.
+Fixture cloning across 4,503 entries fell from 210 to 98.5 ms (ten ABBA blocks). All 29 clones share a 38.4 ms scan. Edits replace hardlinks.
 
-Screenshot blur uses one scratch line. Marked previews and export reuse canvas storage. Files and Image Viewer keep one decode reply. JPEG and WebP pack samples directly into EXIF display positions. Tests cover overlap, rotation and mirroring.
+WM pixel checks use the CI shell. Direct inputs fell from 51 to 39. Sixteen excluded outputs total 294,983,761 compressed bytes in cache metadata.
 
-Labels release unused rows and share identical prefixes. Font shaping and rasterization share file reads. Large rings retain corner coverage. Icon painting and readiness share one lookup. Tests check pixels and retained storage.
+DE grouped ten Cargo runs into four. Archive fixtures batch identical rows. Diagnostics match passphrase markers only at initial P or p. Reusing a locked launcher outside writable sandbox outputs reduced warm usage checks from 1.491 to 0.043 seconds.
 
-## 2026-12-15 — Profiling and investigation
+Journeys reuse 23 frames. Eleven Task Manager frames avoid 45,056,000 readback bytes at 1280×800. Comparisons skip identical rows. Threshold checks stop at the first RGB mismatch beyond tolerance. For synthetic 1280×800 frames with 320×160 corner changes, CPU time fell from 4.87 to 1.26 ms for maximum difference and 3.34 to 0.93 ms for damage bounds (Rust 1.100.1, flow settings, five ABBA blocks).
 
-[Hotspots](../reference/profiler-rules.md#finding-expensive-paths) rank elapsed work and waits. Reports distinguish dispatch activity, pointer sends, wake tokens, inclusive samples, queued bytes and paired storage peaks. Reports separate SHM requests from commit writes. Zero heap samples leave retention unknown. Recording appends segments directly to snapshots. Tests cover nested spans, ambiguous evidence and disk backlog.
+## Resource use
 
-The [performance guide](performance.md) defines continuous assignments, independent audits and handoffs.
+Focused tests cover compositor transfers, client caches, [profiling](profiling.md) and [optimization](performance.md).

@@ -104,7 +104,7 @@ fn shown(journey: &mut Journey, agent: usize, idle: &Frame) -> (Frame, Rect) {
         lockgreet::keyboard_entered(journey.app(agent))
     });
     let shown = journey.until_frame("the prompt to show", |frame| {
-        frame::max_difference(frame, idle, WHOLE) > 20
+        frame::differs(frame, idle, WHOLE, 20)
     });
     let card = frame::changed(idle, &shown, 2).expect("the prompt drew");
     let middle = card[0] + card[2] / 2;
@@ -118,7 +118,7 @@ fn shown(journey: &mut Journey, agent: usize, idle: &Frame) -> (Frame, Rect) {
 
 fn closed(journey: &mut Journey, idle: &Frame) {
     journey.until_frame("the prompt to close", |frame| {
-        frame::max_difference(frame, idle, WHOLE) <= 2
+        !frame::differs(frame, idle, WHOLE, 2)
     });
 }
 
@@ -147,7 +147,7 @@ fn quiet(journey: &mut Journey, service: &Service, idle: &Frame) {
         netsecrets::reregister(peer, &agent)?;
         Ok(0)
     });
-    assert!(frame::max_difference(&journey.frame(), idle, WHOLE) <= 2);
+    assert!(!frame::differs(&journey.frame(), idle, WHOLE, 2));
 }
 
 /// Mandatory reauthentication prompts despite a supplied password; NetworkManager's

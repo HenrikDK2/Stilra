@@ -98,8 +98,7 @@ jobs:
       - name: Verify process, transfer and asset owners
         shell: python3 scripts/dev/run --tee ci-verify-process-transfer-and-asset-owners -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo test --locked -p stilra-sys --lib process_output::
-          cargo test --locked -p stilra-sys --lib fs::
+          cargo test --locked -p stilra-sys --lib -- process_output:: fs::
           cargo test --locked -p stilra-os --lib file_tree::tests::
           cargo test --locked -p stilra-wlclient --lib
           cargo test --locked -p stilra-app --features ui,audio --lib timed_overlay::
@@ -108,16 +107,13 @@ jobs:
       - name: Verify desktop workflow recovery
         shell: python3 scripts/dev/run --tee ci-verify-desktop-workflow-recovery -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo test --locked -p files-ops --lib fileops::
-          cargo test --locked -p files-ops --lib archiver::
-          cargo test --locked -p files --bin files app::navigation::metadata::tests
-          cargo test --locked -p files --bin files app::picker::tests
-          cargo test --locked -p files --bin files app::pathbar::tests
+          cargo test --locked -p files-ops --lib -- fileops:: archiver::
+          cargo test --locked -p files --bin files -- \
+            app::navigation::metadata::tests app::picker::tests app::pathbar::tests
           cargo test --locked -p stilra-seek --bin stilra-seek model::tests
           cargo test --locked -p stilra-screenshot-editor --lib
-          cargo test --locked -p stilra-task-manager --bin stilra-task-manager actions::tests::
-          cargo test --locked -p stilra-task-manager --bin stilra-task-manager runtime::control::tests::
-          cargo test --locked -p stilra-task-manager --bin stilra-task-manager runtime::authorize::tests::
+          cargo test --locked -p stilra-task-manager --bin stilra-task-manager -- \
+            actions::tests:: runtime::control::tests:: runtime::authorize::tests::
       - name: Verify scrolling, reply focus and lock clock updates
         shell: python3 scripts/dev/run --tee ci-verify-scrolling-and-focus -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -198,6 +194,10 @@ jobs:
           test "$(readlink -f "$(command -v bwrap)")" = /usr/bin/bwrap
           cargo fetch --locked
           cargo dev-build --locked -p stilra-launch
+          # One checkout per job. Keep its launcher outside the sandbox-writable target
+          # so subsequent cases can safely reuse it without repeating Cargo validation.
+          export STILRA_LAUNCH_BIN="$host_tools/stilra-launch"
+          install -m 0555 .target/debug/stilra-launch "$STILRA_LAUNCH_BIN"
           for tool in bwrap dbus-daemon mold-linker; do
             command -v "$tool" >/dev/null
           done

@@ -171,7 +171,7 @@ impl Pointer {
 
     /// `greeter_cases.py` `feedback`: hover with the pointer cursor, press, leave (press
     /// cancelled, plain look), return (hover look, not pressed), release, leave.
-    fn feedback(&mut self, journey: &mut Journey, point: (i32, i32)) {
+    fn feedback(&mut self, journey: &mut Journey, point: (i32, i32)) -> Frame {
         let area = crop(point);
         let before = journey.frame();
         let what = format!("{point:?}");
@@ -199,7 +199,7 @@ impl Pointer {
         self.cursor(journey, SHAPE_DEFAULT);
         journey.until_frame(&format!("plain again at {what}"), |frame| {
             frame::max_difference(frame, &before, area) <= 2
-        });
+        })
     }
 }
 
@@ -262,7 +262,7 @@ fn accounts(journey: &mut Journey, pointer: &mut Pointer) {
 
 /// Opens the session list, checks its rows, chooses the first session and prepares the
 /// password for pointer submission.
-fn session_and_password(journey: &mut Journey, pointer: &mut Pointer) {
+fn session_and_password(journey: &mut Journey, pointer: &mut Pointer) -> Frame {
     let closed = journey.frame();
     Pointer::click(journey, (50, 576));
     journey.until_frame("the session list to open", |frame| {
@@ -281,7 +281,7 @@ fn session_and_password(journey: &mut Journey, pointer: &mut Pointer) {
     Pointer::move_to(journey, (400, 324));
     pointer.cursor(journey, SHAPE_TEXT);
     transition(journey, (310, 323), |journey| journey.text("test"));
-    pointer.feedback(journey, (492, 324));
+    pointer.feedback(journey, (492, 324))
 }
 
 #[test]
@@ -315,14 +315,18 @@ fn greeter_choices() {
         journey.until("the greeter to log the denial", |journey| {
             greeter_log(journey).contains("denied=true")
         });
-        journey.until_frame("the danger ring", danger_ring);
-        journey.shot("password-rejected");
+        {
+            let matched = journey.until_frame("the danger ring", danger_ring);
+            journey.shot_frame("password-rejected", &matched);
+        }
 
         // Retry in the same live greeter after checking every choice and its feedback.
         let mut pointer = Pointer::new(greeter);
         accounts(journey, &mut pointer);
-        session_and_password(journey, &mut pointer);
-        journey.shot("retry-ready");
+        {
+            let matched = session_and_password(journey, &mut pointer);
+            journey.shot_frame("retry-ready", &matched);
+        }
         retry.send(()).expect("greetd waits for the retry");
         Pointer::click(journey, (492, 324));
 

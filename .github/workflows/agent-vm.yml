@@ -28,7 +28,11 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ (matrix.suite == 'stress' || matrix.suite == 'desktop') && '0' || '1' }}
+          # Stress bundles history. Only scoped desktop lint and WM benchmarks need origin/main.
+          fetch-depth: >-
+            ${{ (matrix.suite == 'stress' ||
+            (matrix.suite == 'desktop' && (startsWith(github.ref_name, 'agent-vm-files-') ||
+            startsWith(github.ref_name, 'agent-vm-wm-')))) && '0' || '1' }}
       - name: Verify session failure diagnostics
         if: matrix.suite == 'session'
         shell: python3 scripts/dev/run --tee ci-verify-session-diagnostics -- bash --noprofile --norc -euo pipefail {0}
@@ -283,9 +287,8 @@ jobs:
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             ruff check nix/tests/stress.py nix/tests/stress_memory.py nix/tests/stress_timing.py
             ruff format --check nix/tests/stress.py nix/tests/stress_memory.py nix/tests/stress_timing.py
-            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench proc::
-            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench stress::memory::
-            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench idle_profile::control::
+            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench -- \
+              proc:: stress::memory:: idle_profile::control::
             cargo test --locked --profile flow -p stilra-bench --bin stilra-bench collector::
             cargo test --locked --profile flow -p stilra-profile -- --test-threads=1
             cargo test --locked --profile flow -p wm-session report::export::tests
@@ -300,15 +303,16 @@ jobs:
             cargo test --locked -p stilra-dev -p stilra-tool-common -p stilra-login
             cargo fmt -p stilra-dev -p stilra-tool-common -- --check
             cargo clippy --locked -p stilra-dev -p stilra-tool-common --all-targets -- -D warnings
-            cargo build --locked -p stilra-dev
-            scripts/dev/stilra-dev check-lines
-            scripts/dev/stilra-dev check-guards
-            scripts/dev/stilra-dev check-vclock
-            scripts/dev/stilra-dev check-deps
-            scripts/dev/stilra-dev check-advisories
-            scripts/dev/stilra-dev check-crates
-            scripts/dev/stilra-dev check-quality
-            scripts/dev/stilra-dev check-docs
+            # This job starts with a fresh target and never restores Cargo artifacts.
+            cargo build --locked --target-dir .target -p stilra-dev --bin stilra-dev
+            .target/debug/stilra-dev check-lines
+            .target/debug/stilra-dev check-guards
+            .target/debug/stilra-dev check-vclock
+            .target/debug/stilra-dev check-deps
+            .target/debug/stilra-dev check-advisories
+            .target/debug/stilra-dev check-crates
+            .target/debug/stilra-dev check-quality
+            .target/debug/stilra-dev check-docs
           '
       - name: Build locked package and module checks
         if: matrix.suite == 'packages'
