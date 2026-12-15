@@ -1,4 +1,4 @@
-//! DwarFS (uruntime/sharun AppImage) access through `dwarfsextract`.
+//! Read DwarFS and ISO 9660 AppImages via bounded ustar streams.
 //!
 //! The extractor writes a ustar stream to its stdout, never files. The stream is parsed
 //! in memory: entry names are only map keys, regular files over the byte bound are
@@ -13,34 +13,52 @@ use std::{
 
 use crate::{
     appimage_icon::{Entry, Kind, Source},
-    appimage_run::run,
+    appimage_run::{Budget, run},
 };
 
-/// Largest tar stream accepted from one `dwarfsextract` run.
+/// Maximum tar data across all tool runs for one lookup.
 const STREAM_LIMIT: u64 = 96 << 20;
 
-pub(crate) struct Dwarfs<'a> {
+#[derive(Clone, Copy)]
+pub(crate) enum Format {
+    Dwarfs,
+    Iso,
+}
+
+pub(crate) struct TarSource<'a> {
+    format: Format,
     file: &'a File,
     keep: u64,
+    budget: Budget,
+    remaining: u64,
     data: HashMap<String, Vec<u8>>,
 }
 
-impl<'a> Dwarfs<'a> {
-    pub fn new(file: &'a File, keep: u64) -> Self {
+impl<'a> TarSource<'a> {
+    pub fn new(file: &'a File, keep: u64, format: Format) -> Self {
         Self {
             file,
+            format,
+            budget: Budget::new(),
+            remaining: STREAM_LIMIT,
             keep: keep.max(64 << 10),
             data: HashMap::new(),
         }
     }
 }
 
-impl Source for Dwarfs<'_> {
-    fn list(&mut self, patterns: &[&str], exact: bool) -> Result<Vec<Entry>, String> {
-        let patterns = if exact { &patterns[..1] } else { patterns };
-
-        if exact && patterns[0].contains(['*', '?', '[', ']', '\\']) {
-            return Err("path has glob characters".into());
+impl Format {
+    fn command(self, patterns: &[&str]) -> Command {
+        if matches!(self, Self::Iso) {
+            // Copy matching archive entries straight to stdout. Only the open image
+            // descriptor follows @, never an archive-supplied filename.
+            let mut command = Command::new("bsdtar");
+            command.args(["-cf", "-", "--format", "ustar"]);
+            for pattern in patterns {
+                command.arg(format!("--include={pattern}"));
+            }
+            command.arg("@/proc/self/fd/0");
+            return command;
         }
 
         let mut command = Command::new("dwarfsextract");
@@ -66,9 +84,24 @@ impl Source for Dwarfs<'_> {
             command.args(["--pattern", pattern]);
         }
 
+        command
+    }
+}
+
+impl Source for TarSource<'_> {
+    fn list(&mut self, patterns: &[&str], exact: bool) -> Result<Vec<Entry>, String> {
+        let patterns = if exact { &patterns[..1] } else { patterns };
+
+        if exact && patterns[0].contains(['*', '?', '[', ']', '\\']) {
+            return Err("path has glob characters".into());
+        }
+
+        let command = self.format.command(patterns);
         let keep = self.keep;
-        let tar = run(command, self.file, |out| parse_tar(out, keep))
-            .map_err(|reason| format!("extract: {reason}"))?;
+        let tar = run(&mut self.budget, command, self.file, |out| {
+            parse_tar(out, keep, &mut self.remaining)
+        })
+        .map_err(|reason| format!("extract: {reason}"))?;
         let mut entries = Vec::new();
 
         for (entry, bytes) in tar {
@@ -83,10 +116,6 @@ impl Source for Dwarfs<'_> {
     }
 
     fn read(&mut self, path: &str, max_bytes: u64) -> Result<Vec<u8>, String> {
-        if !self.data.contains_key(path) {
-            self.list(&[path], true)?;
-        }
-
         match self.data.remove(path) {
             Some(bytes) if bytes.len() as u64 <= max_bytes => Ok(bytes),
             Some(_) => Err("over size limit".into()),
@@ -98,23 +127,25 @@ impl Source for Dwarfs<'_> {
 type Parsed = Vec<(Entry, Option<Vec<u8>>)>;
 
 /// Regular files and symlinks of a ustar stream; `None` when it passes `STREAM_LIMIT`.
-fn parse_tar(input: &mut dyn Read, keep: u64) -> io::Result<Option<Parsed>> {
+fn parse_tar(input: &mut dyn Read, keep: u64, remaining: &mut u64) -> io::Result<Option<Parsed>> {
     let mut parsed = Vec::new();
-    let mut used = 0u64;
     let mut header = [0u8; 512];
 
     loop {
-        if read_block(input, &mut header)? == 0 || header.iter().all(|byte| *byte == 0) {
-            return Ok(Some(parsed));
+        match read_block(input, &mut header)? {
+            0 => return Ok(Some(parsed)),
+            512 if header.iter().all(|byte| *byte == 0) => return Ok(Some(parsed)),
+            512 => {}
+            _ => return Ok(None),
         }
 
         let size = octal(&header[124..136]);
         let padded = size.div_ceil(512) * 512;
-        used = used.saturating_add(512 + padded);
-
-        if used > STREAM_LIMIT {
+        let Some(left) = remaining.checked_sub(512 + padded) else {
+            *remaining = 0;
             return Ok(None);
-        }
+        };
+        *remaining = left;
 
         let name = text(&header[0..100]);
 

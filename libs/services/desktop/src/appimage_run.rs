@@ -18,18 +18,44 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Wall-clock bound for one tool run.
-pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
+/// One lookup can cross several archive links. Never give each tool a fresh timeout.
+pub(crate) struct Budget {
+    until: Instant,
+    remaining: u8,
+}
+
+impl Budget {
+    pub fn new() -> Self {
+        Self {
+            until: Instant::now() + TIMEOUT,
+            remaining: 16,
+        }
+    }
+
+    fn next(&mut self) -> Result<Duration, String> {
+        self.remaining = self
+            .remaining
+            .checked_sub(1)
+            .ok_or("too many archive requests")?;
+        self.until
+            .checked_duration_since(Instant::now())
+            .ok_or_else(|| "archive lookup timed out".into())
+    }
+}
+
+const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Run `command` over `input`, feeding stdout to `consume`.
 ///
 /// `consume` returns `None` when the output exceeded its byte bound; the child is then
 /// killed. The error text is the precise reason, for the log.
 pub(crate) fn run<T>(
+    budget: &mut Budget,
     mut command: Command,
     input: &File,
     consume: impl FnOnce(&mut dyn Read) -> io::Result<Option<T>>,
 ) -> Result<T, String> {
+    let remaining = budget.next()?;
     let tool = command.get_program().to_string_lossy().into_owned();
     let mut child = command
         .stdin(input.try_clone().map_err(|error| error.to_string())?)
@@ -57,7 +83,7 @@ pub(crate) fn run<T>(
         let (child, timed_out) = (child.clone(), timed_out.clone());
 
         thread::spawn(move || {
-            if deadline.recv_timeout(TIMEOUT) == Err(mpsc::RecvTimeoutError::Timeout) {
+            if deadline.recv_timeout(remaining) == Err(mpsc::RecvTimeoutError::Timeout) {
                 timed_out.store(true, Ordering::SeqCst);
                 let _ = child.lock().map(|mut child| child.kill());
             }
@@ -89,7 +115,10 @@ pub(crate) fn run<T>(
     let line = diagnostics.join().unwrap_or_default();
 
     if timed_out.load(Ordering::SeqCst) {
-        return Err(format!("{tool} timed out after {} s", TIMEOUT.as_secs()));
+        return Err(format!(
+            "{tool} exceeded {} s lookup budget",
+            TIMEOUT.as_secs()
+        ));
     }
 
     let value = match value {

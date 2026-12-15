@@ -136,6 +136,7 @@ let
   };
 
   panelFonts = "${pkgs.inter}/share:${pkgs.noto-fonts-color-emoji}/share";
+  appImageReaders = [ pkgs.squashfs-tools pkgs.dwarfs pkgs.libarchive ];
 
   panel = component {
     pname = "panel";
@@ -144,7 +145,7 @@ let
     postInstall = ''
       wrapProgram $out/bin/panel \
         --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share:${panelFonts} \
-        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.squashfs-tools pkgs.dwarfs ]}
+        --prefix PATH : ${pkgs.lib.makeBinPath appImageReaders}
     '';
   };
 
@@ -171,9 +172,8 @@ let
 
   # Compress and Extract probe `archiver = bsdtar` on PATH, so the wrapper supplies it;
   # video thumbnails use ffmpegthumbnailer and network browsing reads local addresses with ip.
-  filesRuntime = [
-    pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.dwarfs
-    pkgs.libarchive pkgs.ffmpegthumbnailer pkgs.glib pkgs.iproute2
+  filesRuntime = [ pkgs.coreutils pkgs.glibc.getent ] ++ appImageReaders ++ [
+    pkgs.ffmpegthumbnailer pkgs.glib pkgs.iproute2
   ];
 
   files-runtime = pkgs.symlinkJoin { name = "files-runtime"; paths = filesRuntime; };
@@ -255,6 +255,7 @@ let
     crates = [ "stilra-seek" ];
     postInstall = ''
       wrapProgram "$out/bin/stilra-seek" \
+        --prefix PATH : ${pkgs.lib.makeBinPath appImageReaders} \
         --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.glib pkgs.wl-clipboard ]} \
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.shared-mime-info}/share:${pkgs.papirus-icon-theme}/share"'
     '';
@@ -287,7 +288,7 @@ let
     meta = { inherit license; };
   }) {};
 in {
-  inherit rust libraries buildInputs;
+  inherit rust libraries buildInputs appImageReaders;
   packages = components // {
     inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime stilra-samba-admin;
     default = desktop;

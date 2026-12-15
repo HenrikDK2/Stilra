@@ -27,7 +27,7 @@
       # hash would rebuild every derivation per commit, and fat-LTO release builds take about
       # 17 min on 4 vCPUs. Shipped release binaries stay covered by `just check` and `just build`.
       testPackages = (packagesAt "vm-test" "vmtest" pkgs).packages;
-      inherit (packagesFor pkgs) rust libraries buildInputs packages;
+      inherit (packagesFor pkgs) rust libraries buildInputs packages appImageReaders;
       inherit (packages) desktop compositor;
 
       mkModule = file: { pkgs, ... }: {
@@ -66,17 +66,14 @@
             rust bubblewrap pkg-config mold just glslang spirv-tools
             (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
             dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git python3 ruff
-            libarchive  # bsdtar: files archive extract and compress flows
             glibc.getent # Files ownership choices
-            squashfs-tools # Files AppImage icons and journey fixture preparation
-            dwarfs # DwarFS AppImages: Files icons and journey fixtures
             mesa zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
             libnotify pulseaudio sound-theme-freedesktop
             papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
             shared-mime-info  # MIME globs Files resolves; packaged Files wraps the same database
             # `just share-real`: private PipeWire, portal frontend and real stream consumers.
             pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
-          ] ++ lib.optionals interactive [
+          ] ++ appImageReaders ++ lib.optionals interactive [
             foot alacritty chromium firefox weston cage
             hyperfine perf strace bpftrace heaptrack cargo-bloat
           ];
@@ -165,8 +162,10 @@
           };
         };
         files-archiver = pkgs.runCommand "files-archiver-check" { } ''
-          # Compress and Extract probe the archiver on PATH; the installed wrapper must supply it.
-          PATH=${pkgs.lib.makeBinPath packages.files.runtimeInputs} command -v bsdtar
+          # Check the installed wrapper inputs independently of the shell's PATH.
+          for tool in bsdtar unsquashfs dwarfsextract; do
+            PATH=${pkgs.lib.makeBinPath packages.files.runtimeInputs} command -v "$tool"
+          done
           touch $out
         '';
         config = import ./nix/config-check.nix { inherit pkgs; wm = compositor; };

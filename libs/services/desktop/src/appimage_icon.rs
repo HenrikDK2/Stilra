@@ -51,41 +51,35 @@ pub(crate) fn find_icon(source: &mut dyn Source, max_bytes: u64) -> Result<Vec<u
         .map(|entry| (entry.path, (entry.kind, entry.size)))
         .collect();
     let mut notes = Vec::new();
-    let name = icon_name(source, &entries, &mut notes);
-    let mut order = vec![".DirIcon".to_owned()];
-    let images = |dir: &str, themed: bool| {
-        let mut found: Vec<&String> = entries
-            .keys()
-            .filter(|path| is_image(path) && in_dir(path, dir, themed))
-            .collect();
-        found.sort_by_key(|path| (theme_rank(path), path.to_string()));
-        found.into_iter().cloned().collect::<Vec<_>>()
-    };
-
-    let (root, pixmaps, themed) = (
-        images("", false),
-        images("usr/share/pixmaps/", false),
-        images("usr/share/icons/", true),
-    );
-
-    for group in [&root, &pixmaps, &themed] {
-        order.extend(group.iter().filter(|path| named(path, &name)).cloned());
+    if let Some(bytes) = try_path(source, &mut entries, ".DirIcon", max_bytes, &mut notes) {
+        return Ok(bytes);
     }
 
-    for group in [root, pixmaps, themed] {
-        order.extend(group);
+    let name = icon_name(source, &mut entries, &mut notes);
+    if let Some(path) = name.as_deref().filter(|name| name.contains('/')) {
+        let path = join("", path)?;
+
+        return try_path(source, &mut entries, &path, max_bytes, &mut notes)
+            .ok_or_else(|| notes.join("; "));
     }
 
-    let mut tried = Vec::new();
+    // With no desktop hint, prefer root art, then pixmaps and finally installed icons.
+    // Once an app names an icon, unrelated bundled artwork isn't a fallback.
+    let mut images: Vec<_> = entries
+        .keys()
+        .filter(|path| is_image(path) && name.as_deref().is_none_or(|name| named(path, name)))
+        .cloned()
+        .collect();
+    images.sort_by_key(|path| {
+        (
+            path.contains('/'),
+            path.starts_with("usr/share/icons/"),
+            theme_rank(path),
+        )
+    });
 
-    for path in order {
-        if tried.contains(&path) {
-            continue;
-        }
-
-        tried.push(path.clone());
-
-        if let Some(bytes) = try_path(source, &mut entries, &path, max_bytes, &mut notes) {
+    for path in images.iter().take(8) {
+        if let Some(bytes) = try_path(source, &mut entries, path, max_bytes, &mut notes) {
             return Ok(bytes);
         }
     }
@@ -140,10 +134,20 @@ fn resolve(
     let mut path = start.to_owned();
 
     for _ in 0..HOPS {
-        if !entries.contains_key(&path) {
-            for entry in source.list(&[&path], true)? {
-                entries.insert(entry.path, (entry.kind, entry.size));
-            }
+        if path.starts_with('-')
+            || path.chars().any(char::is_control)
+            || path.split('/').any(|part| matches!(part, "" | "." | ".."))
+        {
+            return Err("invalid archive path".into());
+        }
+
+        if !entries.contains_key(&path)
+            && let Some(entry) = source
+                .list(&[&path], true)?
+                .into_iter()
+                .find(|entry| entry.path == path)
+        {
+            entries.insert(entry.path, (entry.kind, entry.size));
         }
 
         match entries.get(&path) {
@@ -183,51 +187,43 @@ fn join(link: &str, target: &str) -> Result<String, String> {
     }
 }
 
-/// `Icon=` of the first root `.desktop` file, when it is small enough to read.
+/// A root desktop file may itself link to an installed launcher inside the image.
 fn icon_name(
     source: &mut dyn Source,
-    entries: &BTreeMap<String, (Kind, u64)>,
+    entries: &mut BTreeMap<String, (Kind, u64)>,
     notes: &mut Vec<String>,
-) -> String {
-    let Some((path, (Kind::File, size))) = entries
-        .iter()
-        .find(|(path, _)| path.ends_with(".desktop") && !path.contains('/'))
-    else {
-        return String::new();
-    };
-
-    if *size > DESKTOP_LIMIT {
-        notes.push(format!("{path}: over size limit"));
-        return String::new();
-    }
-
-    match source.read(path, DESKTOP_LIMIT) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes)
-            .lines()
-            .find_map(|line| line.strip_prefix("Icon="))
-            .map(|name| name.trim().trim_start_matches('/').to_owned())
-            .unwrap_or_default(),
-        Err(reason) => {
-            notes.push(format!("{path}: {reason}"));
-            String::new()
+) -> Option<String> {
+    let path = entries
+        .keys()
+        .find(|path| path.ends_with(".desktop") && !path.contains('/'))?
+        .clone();
+    let result = resolve(source, entries, &path).and_then(|(file, size)| {
+        if size > DESKTOP_LIMIT {
+            return Err("over size limit".into());
         }
-    }
+        source.read(&file, DESKTOP_LIMIT)
+    });
+    let bytes = result
+        .map_err(|reason| notes.push(format!("{path}: {reason}")))
+        .ok()?;
+    let text = std::str::from_utf8(&bytes).ok()?;
+    let group = crate::ini::parse_group(text, "Desktop Entry", |key| key == "Icon")?;
+
+    group
+        .get("Icon")
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
 }
 
 fn is_image(path: &str) -> bool {
     path.ends_with(".png") || path.ends_with(".svg")
 }
 
-/// Whether `path` is directly in `dir`, or under it when `themed`.
-fn in_dir(path: &str, dir: &str, themed: bool) -> bool {
-    path.strip_prefix(dir)
-        .is_some_and(|rest| themed || !rest.contains('/'))
-}
-
 fn named(path: &str, name: &str) -> bool {
     let file = path.rsplit('/').next().unwrap_or(path);
 
-    !name.is_empty() && file.rsplit_once('.').is_some_and(|(stem, _)| stem == name)
+    file == name || file.rsplit_once('.').is_some_and(|(stem, _)| stem == name)
 }
 
 /// Closest to 128 px first; scalable art counts as 128.

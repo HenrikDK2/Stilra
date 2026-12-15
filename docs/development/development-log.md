@@ -22,6 +22,8 @@ Package identity checks compare discovered components against reviewed timing la
 
 Task Manager and Files share trusted pkexec discovery.
 
+Panel, Files and Seek share SquashFS, DwarFS and ISO AppImage readers.
+
 ## 2026-12-15 — CI performance
 
 Busy-host medians (default three ABBA blocks) cannot establish CI gains.

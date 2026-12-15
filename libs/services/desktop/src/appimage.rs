@@ -1,4 +1,4 @@
-//! Type 2 AppImage icon extraction for artwork workers (SquashFS and DwarFS payloads).
+//! Read AppImage icons on artwork workers (ISO 9660, SquashFS and DwarFS payloads).
 
 use std::{
     fs::File,
@@ -9,16 +9,21 @@ use std::{
     sync::Mutex,
 };
 
-use crate::{appimage_dwarfs::Dwarfs, appimage_icon::find_icon, appimage_squashfs::Squashfs};
+use crate::{
+    appimage_icon::find_icon,
+    appimage_squashfs::Squashfs,
+    appimage_tar::{Format, TarSource},
+};
 
 /// Read `.DirIcon` or an installed application icon from an open regular AppImage,
 /// up to `max_bytes`.
 ///
-/// Run on a worker. Needs `unsquashfs` (SquashFS) and `dwarfsextract` (DwarFS) on PATH. The
+/// Run on a worker. Needs `unsquashfs` (SquashFS), `dwarfsextract` (DwarFS) or `bsdtar`
+/// (type 1 ISO 9660) on PATH for the corresponding image format. The
 /// archive is read through the open descriptor by a child bounded in output bytes and time;
 /// nothing from the archive is written to disk and symlinks resolve only inside the
 /// archive. A failure is logged once per file at Info with the precise reason. A file
-/// without the `AI\x02` ELF marker is no AppImage: one 64-byte read, logged at Debug.
+/// without a type 1 or 2 ELF marker is no AppImage: one 64-byte read, logged at Debug.
 ///
 /// ```no_run
 /// use std::fs::File;
@@ -45,8 +50,8 @@ enum Miss {
 
 fn icon(file: &File, max_bytes: u64) -> Result<Vec<u8>, Miss> {
     let found = match locate(file)? {
-        Image::Squashfs(offset) => find_icon(&mut Squashfs { file, offset }, max_bytes),
-        Image::Dwarfs => find_icon(&mut Dwarfs::new(file, max_bytes), max_bytes),
+        Image::Squashfs(offset) => find_icon(&mut Squashfs::new(file, offset), max_bytes),
+        Image::Tar(format) => find_icon(&mut TarSource::new(file, max_bytes, format), max_bytes),
     };
 
     found.map_err(Miss::Failed)
@@ -83,7 +88,7 @@ fn log_once(file: &File, miss: Miss) {
 
 enum Image {
     Squashfs(u64),
-    Dwarfs,
+    Tar(Format),
 }
 
 fn locate(file: &File) -> Result<Image, Miss> {
@@ -96,15 +101,19 @@ fn locate(file: &File) -> Result<Image, Miss> {
     }
 
     if &header[8..11] == b"AI\x01" {
-        return Err(Miss::Failed(
-            "type 1 AppImage (ISO 9660), not supported".into(),
-        ));
+        // A type 1 runtime occupies the ISO system area. Check the first
+        // volume descriptor before starting a general-purpose archive tool.
+        let mut descriptor = [0; 7];
+        if file.read_exact_at(&mut descriptor, 16 * 2048).is_ok() && &descriptor == b"\x01CD001\x01"
+        {
+            return Ok(Image::Tar(Format::Iso));
+        }
+        return Err(Miss::Failed("invalid type 1 ISO 9660 descriptor".into()));
     }
 
-    // Only the type 2 marker makes a file an AppImage; anything else is never scanned.
     if &header[8..11] != b"AI\x02" {
         return Err(Miss::Plain(
-            "no AppImage type 2 marker in the ELF header".into(),
+            "no AppImage type 1 or 2 marker in the ELF header".into(),
         ));
     }
 
@@ -188,7 +197,7 @@ fn scan(file: &File) -> Option<Image> {
             }
 
             if chunk[at..].starts_with(b"DWARFS\x02") {
-                return Some(Image::Dwarfs);
+                return Some(Image::Tar(Format::Dwarfs));
             }
         }
 
