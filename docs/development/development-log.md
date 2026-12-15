@@ -15,6 +15,7 @@ When no visible surface needs a filter, the renderer skips ordered traversal. Te
 Screenshot blur uses one scratch line. Pixelation samples before filling each block. Marked previews and export reuse canvas storage. Tests cover overlap, alpha, cropping and repaint.
 
 Files and Image Viewer keep only the latest decode reply. The worker releases superseded pixels before decoding. Tests cover deferred replies, readiness and dismissal.
+Hidden Files overlays release large scratch buffers. Tests check retention at 1× and 2×.
 
 Labels release unused trailing mask rows and share cache entries for identical shaped prefixes. Tests compare clipped pixels and retained storage.
 Icon painting and readiness share one lookup. Tests cover hits, misses and queued loads.
