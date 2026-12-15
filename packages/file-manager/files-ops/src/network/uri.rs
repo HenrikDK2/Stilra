@@ -16,7 +16,15 @@ pub(super) fn component(value: &str) -> io::Result<String> {
     Ok(value)
 }
 
-pub(super) fn authority(value: &str) -> io::Result<(String, Option<u16>, bool)> {
+/// GVfs and plain addresses use a literal zone separator. URI input may
+/// escape it as %25. Once the whole authority is decoded, never decode again.
+#[derive(Clone, Copy)]
+pub(super) enum Zone {
+    Literal,
+    Uri,
+}
+
+pub(super) fn authority(value: &str, zone: Zone) -> io::Result<(String, Option<u16>, bool)> {
     if value.contains('@') {
         return Err(invalid());
     }
@@ -25,7 +33,7 @@ pub(super) fn authority(value: &str) -> io::Result<(String, Option<u16>, bool)> 
     }
     let (host, port) = if let Some(rest) = value.strip_prefix('[') {
         let (address, tail) = rest.split_once(']').ok_or_else(invalid)?;
-        let address = ipv6(address)?;
+        let address = ipv6(address, zone)?;
         let port = if tail.is_empty() {
             None
         } else {
@@ -54,7 +62,7 @@ fn hostname(value: &str) -> io::Result<String> {
         .strip_prefix('[')
         .and_then(|value| value.strip_suffix(']'))
     {
-        return ipv6(address).map(|address| format!("[{address}]"));
+        return ipv6(address, Zone::Literal).map(|address| format!("[{address}]"));
     }
     if value.is_empty()
         || value.len() > 255
@@ -67,18 +75,18 @@ fn hostname(value: &str) -> io::Result<String> {
     Ok(value.to_lowercase())
 }
 
-fn ipv6(value: &str) -> io::Result<String> {
+fn ipv6(value: &str, source: Zone) -> io::Result<String> {
     let (address, zone) = value
         .split_once('%')
         .map_or((value, None), |(address, zone)| {
-            (
-                address,
-                Some(
-                    zone.strip_prefix("25")
-                        .filter(|zone| !zone.is_empty())
-                        .unwrap_or(zone),
-                ),
-            )
+            let zone = match source {
+                Zone::Literal => zone,
+                Zone::Uri => zone
+                    .strip_prefix("25")
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(zone),
+            };
+            (address, Some(zone))
         });
     let address: Ipv6Addr = address.parse().map_err(|_| invalid())?;
     let Some(zone) = zone else {
@@ -98,4 +106,36 @@ fn ipv6(value: &str) -> io::Result<String> {
 
 pub(super) fn encode(value: &str) -> String {
     encode_field(value, b"")
+}
+
+#[test]
+fn literal_zone_starting_with_25_is_not_decoded_twice() {
+    use super::Location;
+
+    let plain = Location::parse("smb://[fe80::1%25eth0]:1445/docs").unwrap();
+    let scoped = Location::from_address("[fe80::1%25eth0]:1445/docs").unwrap();
+    assert!(!scoped.same_server(&plain));
+    assert_eq!(scoped.uri(), "smb://[fe80::1%2525eth0]:1445/docs");
+    assert_eq!(scoped.gvfs_uri(), "smb://[fe80::1%25eth0]:1445/docs");
+    assert_eq!(Location::from_gvfs(&scoped.gvfs_uri()).unwrap(), scoped);
+    assert_eq!(Location::parse(scoped.uri()).unwrap(), scoped);
+    assert_eq!(
+        Location::parse("smb://%5Bfe80%3A%3A1%2525eth0%5D:1445/docs").unwrap(),
+        scoped
+    );
+    assert!(
+        scoped
+            .mount_fields()
+            .contains(&("server", "[fe80::1%25eth0]".into()))
+    );
+    let parent = scoped.parent().unwrap();
+    assert_eq!(
+        parent.browse_target("smb://[fe80::1%25eth0]/docs").unwrap(),
+        scoped
+    );
+    for zone in ["25", "2525", "250"] {
+        let location = Location::from_address(&format!("[fe80::1%{zone}]/docs")).unwrap();
+        assert_eq!(Location::parse(location.uri()).unwrap(), location);
+        assert_eq!(Location::from_gvfs(&location.gvfs_uri()).unwrap(), location);
+    }
 }

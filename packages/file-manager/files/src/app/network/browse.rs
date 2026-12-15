@@ -11,7 +11,7 @@ use files_ops::{
 use stilra_sys::time::monotonic_ns;
 
 use super::{App, Dialog, Focus, Phase, discovery::Discovery, status};
-use crate::app::{menu::PopupMenu, navigation::Direction, sidebar::Sidebar};
+use crate::app::{navigation::Direction, sidebar::Sidebar};
 
 pub(super) fn omit_known_servers(location: &Location, entries: &mut Vec<Entry>, sidebar: &Sidebar) {
     if !location.lists_servers() {
@@ -37,9 +37,9 @@ fn display_address(location: &Location) -> &str {
 impl super::Network {
     pub(in crate::app) fn active_action(&self, direct: bool) -> bool {
         if direct {
-            self.sharing.is_some()
+            self.active.sharing().is_some()
         } else {
-            self.dialog.is_some()
+            self.active.browse().is_some()
         }
     }
 }
@@ -85,7 +85,7 @@ impl App {
     }
 
     fn show_network(&mut self, dialog: Dialog, location: Option<Location>) {
-        self.network.dialog = Some(dialog);
+        self.network.active = super::Active::Browse(Box::new(dialog));
         self.layout_network();
         self.drop_layout_changed();
         if let Some(location) = location {
@@ -103,10 +103,9 @@ impl App {
 
         self.cancel_network_request();
 
-        if self.network.dialog.take().is_some() || self.network.sharing.take().is_some() {
-            self.invalidate();
-            self.refresh_main_feedback();
-        }
+        self.network.active = super::Active::Closed;
+        self.invalidate();
+        self.refresh_main_feedback();
     }
 
     pub(super) fn cancel_network_request(&mut self) {
@@ -124,13 +123,13 @@ impl App {
             }
         }
 
-        self.network.token = PopupMenu::next_token();
+        self.network.token = crate::app::next_token();
     }
 
     pub(super) fn visit_network(&mut self, location: Location, retry: bool) {
         self.status.clear();
         self.cancel_network_request();
-        let Some(dialog) = &mut self.network.dialog else {
+        let Some(dialog) = self.network.active.browse_mut() else {
             return;
         };
 
@@ -167,7 +166,7 @@ impl App {
             .lanes
             .load(token, None, Priority::Visible, Task::NetworkList(request))
         {
-            if let Some(dialog) = &mut self.network.dialog {
+            if let Some(dialog) = self.network.active.browse_mut() {
                 let refreshing = dialog.phase == Phase::Ready && dialog.discovery.is_some();
                 if !refreshing {
                     dialog.discovery = Discovery::start(&dialog.location, monotonic_ns());
@@ -199,7 +198,7 @@ impl App {
             return;
         }
 
-        let Some(dialog) = &self.network.dialog else {
+        let Some(dialog) = self.network.active.browse() else {
             return;
         };
         if !matches!(dialog.phase, Phase::Listing | Phase::Discovering)
@@ -229,7 +228,7 @@ impl App {
         self.report(message.clone());
         self.cancel_network_request();
 
-        if let Some(dialog) = &mut self.network.dialog {
+        if let Some(dialog) = self.network.active.browse_mut() {
             dialog.phase = Phase::Ready;
             dialog.discovery = None;
             dialog.error = Some(message);
@@ -250,7 +249,7 @@ impl App {
     }
 
     pub(super) fn open_network_choice(&mut self) {
-        let Some(dialog) = &mut self.network.dialog else {
+        let Some(dialog) = self.network.active.browse_mut() else {
             return;
         };
 

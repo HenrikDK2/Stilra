@@ -12,6 +12,7 @@ mod selection;
 pub(super) struct Declaration<'a> {
     pub kind: MenuKind,
     pub removal: [MenuItem<'static>; 2],
+    pub hints: &'a super::hints::Hints,
     pub compress: Option<bool>,
     pub flash: bool,
     pub layout: Option<&'a [Choice<'static>]>,
@@ -111,7 +112,7 @@ impl<'a> Declaration<'a> {
         let default_row = default.map(|app| {
             PopupItem::new(self.default_label)
                 .application(&app.id)
-                .shortcut("Enter")
+                .shortcut(self.hints.get(Choice::DefaultApplication))
         });
 
         for &(choice, item) in &items[..count] {
@@ -147,7 +148,7 @@ impl<'a> Declaration<'a> {
             } else if let Choice::Custom(index) = choice {
                 PopupItem::new(&self.actions[index].label).symbol(IconKind::Run)
             } else {
-                choice.decorate(item)
+                choice.decorate(item, self.hints)
             };
             if let Some(section) = self.selection_section(choice) {
                 row.section = section;

@@ -28,7 +28,7 @@ impl Sharing {
                 }
             }
             bindings::ENTER | 0x20 if !event.repeated => self.choose(index),
-            bindings::ESC | bindings::TAB | 0xfe20 => self.reset_pointer(),
+            bindings::ESC | bindings::TAB | bindings::ISO_LEFT_TAB => self.reset_pointer(),
             _ => {}
         }
     }
@@ -43,10 +43,10 @@ impl Sharing {
         let focused = CONTROLS[self.focus.stop()];
         match event.sym {
             bindings::ESC if !event.repeated => return self.cancel(),
-            bindings::TAB | 0xfe20 => {
+            bindings::TAB | bindings::ISO_LEFT_TAB => {
                 let stops = CONTROLS.map(|c| self.enabled(c));
                 self.focus
-                    .tab(event.mods.shift() || event.sym == 0xfe20, |i| stops[i], now);
+                    .tab(event.mods.reverse_tab(event.sym), |i| stops[i], now);
                 if self.focus.stop() == Person as usize {
                     self.scroll.reveal(self.person, now);
                 }
@@ -206,7 +206,7 @@ impl App {
         if self.seat.pointer_focus() != Some(crate::app::window::Role::Main) {
             return;
         }
-        let Some(dialog) = &mut self.network.sharing else {
+        let Some(dialog) = self.network.active.sharing_mut() else {
             return;
         };
         let (x, y) = self.seat.position();
@@ -219,7 +219,7 @@ impl App {
     }
 
     pub(in crate::app::network) fn sharing_key(&mut self, event: KeyEvent) {
-        let Some(dialog) = &mut self.network.sharing else {
+        let Some(dialog) = self.network.active.sharing_mut() else {
             return;
         };
         if let Some(prompt) = &mut dialog.password {
@@ -233,7 +233,7 @@ impl App {
     }
 
     pub(in crate::app::network) fn sharing_pointer(&mut self, event: PointerEvent) {
-        let Some(dialog) = &mut self.network.sharing else {
+        let Some(dialog) = self.network.active.sharing_mut() else {
             return;
         };
         if let Some(prompt) = &mut dialog.password {
@@ -272,7 +272,7 @@ impl App {
             Some(Effect::Submit(action)) => self.request_sharing(*action),
             Some(Effect::Copy(c, value)) => {
                 let copied = self.copy_clipboard_text(&value);
-                if let Some(dialog) = &mut self.network.sharing {
+                if let Some(dialog) = self.network.active.sharing_mut() {
                     dialog.copied.set(c, copied, monotonic_ns());
                 }
             }

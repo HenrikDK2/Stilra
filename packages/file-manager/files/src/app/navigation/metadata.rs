@@ -65,9 +65,15 @@ impl Navigation {
             })
     }
 
-    fn finish_metadata(&mut self) {
+    // A reload can reuse the same path and file names. Only the current
+    // batch can release this generation's slot or update its displayed rows.
+    fn finish_metadata(&mut self, generation: u64) -> bool {
+        if generation != self.generation || !self.inflight_metadata {
+            return false;
+        }
         self.inflight_metadata = false;
         self.inflight_changes.clear();
+        true
     }
 
     pub(super) fn interrupt_metadata(&mut self) {
@@ -127,12 +133,14 @@ impl App {
         }
     }
 
-    pub fn update_metadata(&mut self, rows: Vec<(OsString, Option<Metadata>)>) {
+    pub fn update_metadata(&mut self, generation: u64, rows: Vec<(OsString, Option<Metadata>)>) {
+        if !self.navigation.finish_metadata(generation) {
+            return;
+        }
         if let Some(viewport) = &mut self.window.viewport {
             viewport.invalidate();
         }
 
-        self.navigation.finish_metadata();
         let change = self.metadata_for_change;
         if self.settings.sort.column == Column::Size
             && self

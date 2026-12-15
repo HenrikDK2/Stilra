@@ -300,7 +300,7 @@ pub(super) fn path_key_action(
     edit: &mut stilra_app::ui::TextEdit,
     event: KeyEvent,
 ) -> PathKeyAction {
-    if matches!(event.sym, bindings::TAB | 0xfe20) {
+    if matches!(event.sym, bindings::TAB | bindings::ISO_LEFT_TAB) {
         PathKeyAction::Pass
     } else if event.sym == bindings::ENTER && !event.mods.alt() && !event.mods.logo() {
         PathKeyAction::Submit

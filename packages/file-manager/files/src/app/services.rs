@@ -12,11 +12,7 @@ use files_ops::{
     loader::Task,
 };
 
-use stilra_app::{
-    Runtime,
-    ui::Text,
-    wl::{self, Seat},
-};
+use stilra_app::{DesktopShell, Runtime, ui::Text, wl};
 
 use stilra_config::WatchedConfig;
 use stilra_sys::{inotify::DirectoryWatch, time::monotonic_ns};
@@ -66,10 +62,7 @@ pub(super) fn window(
     let (mut runtime, globals) = Runtime::<App>::connect_profiled(App::sample_memory)?;
     runtime.on_fonts_ready(App::invalidate)?;
     let queue = runtime.queue();
-    let seat = Seat::<window::Role>::builder()
-        .pointer()
-        .repeat()
-        .bind_with_versions(&globals, &queue, 3..=8)?;
+    let seat = DesktopShell::bind_seat(&globals, &queue)?;
     let wayland_clipboard = super::ops_ui::WaylandClipboard::bind(&globals, &queue, &seat)?;
     let window = window::Window::new(&globals, queue)?;
     let watch = Arc::new(DirectoryWatch::with_attributes(&[])?);

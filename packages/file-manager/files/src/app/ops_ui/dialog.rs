@@ -187,8 +187,8 @@ impl App {
             self.hide_operation_sheet();
         } else if let Some(dialog) = self.ops.dialog.as_mut() {
             match event.sym {
-                bindings::TAB if event.mods.shift() => dialog.focus(-1),
-                0xfe20 | bindings::LEFT => dialog.focus(-1),
+                sym if event.mods.reverse_tab(sym) => dialog.focus(-1),
+                bindings::LEFT => dialog.focus(-1),
                 bindings::TAB | bindings::RIGHT => dialog.focus(1),
                 32 if let Dialog::Conflict { all, details, .. } = dialog
                     && details.other_conflicts > 0 =>

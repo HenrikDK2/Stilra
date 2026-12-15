@@ -86,10 +86,11 @@ pub(super) fn label(focus: Focus) -> &'static str {
 impl Network {
     /// Only non-secret fields participate in the ordinary text clipboard.
     pub(in crate::app) fn text_edit(&mut self) -> Option<&mut TextEdit> {
-        if let Some(sharing) = &mut self.sharing {
-            return sharing.edit();
-        }
-        let dialog = self.dialog.as_mut()?;
+        let dialog = match &mut self.active {
+            super::Active::Closed => return None,
+            super::Active::Sharing(sharing) => return sharing.edit(),
+            super::Active::Browse(dialog) => dialog,
+        };
         let focus = dialog.focus();
 
         if !dialog.enabled(focus) {
@@ -105,7 +106,7 @@ impl Network {
     }
 
     pub(super) fn credential(&mut self) -> Option<&mut TextEdit<Credential>> {
-        let dialog = self.dialog.as_mut()?;
+        let dialog = self.active.browse_mut()?;
 
         if dialog.focus() != Focus::Password || !dialog.enabled(Focus::Password) {
             return None;
@@ -115,7 +116,7 @@ impl Network {
     }
 
     pub(super) fn field_at(&self, geometry: &Geometry, x: i32, y: i32) -> Option<Focus> {
-        let dialog = self.dialog.as_ref()?;
+        let dialog = self.active.browse()?;
 
         if let Some(auth) = &dialog.authentication {
             auth.fields().enumerate().find_map(|(index, focus)| {
@@ -138,7 +139,11 @@ impl Network {
     }
 
     pub(in crate::app) fn caret_deadline(&mut self, now: u64) -> (Option<u64>, Option<Rect>) {
-        if let Some(deadline) = self.sharing.as_mut().and_then(|s| s.password_caret(now)) {
+        if let Some(deadline) = self
+            .active
+            .sharing_mut()
+            .and_then(|s| s.password_caret(now))
+        {
             return deadline;
         }
         if let Some(field) = self.credential() {
@@ -150,10 +155,10 @@ impl Network {
     }
 
     pub(in crate::app) fn blur(&mut self) {
-        if let Some(sharing) = &mut self.sharing {
+        if let Some(sharing) = self.active.sharing_mut() {
             sharing.blur();
         }
-        if let Some(dialog) = &mut self.dialog {
+        if let Some(dialog) = self.active.browse_mut() {
             dialog.address.stop_caret();
             dialog.focus.pointer(None, monotonic_ns());
 
@@ -166,10 +171,10 @@ impl Network {
     }
 
     pub(in crate::app) fn relayout(&mut self) {
-        if let Some(sharing) = &mut self.sharing {
+        if let Some(sharing) = self.active.sharing_mut() {
             sharing.reset_pointer();
         }
-        if let Some(dialog) = &mut self.dialog {
+        if let Some(dialog) = self.active.browse_mut() {
             dialog.pointer = Default::default();
             dialog.scrollbar_drag = None;
         }

@@ -1,6 +1,7 @@
 use stilra_app::keymap::{ALT, CTRL, CTRL_SHIFT, DELETE, F2, F5, F6, NONE, SHIFT};
 pub(super) use stilra_app::keymap::{
-    BACKSPACE, Binding, DOWN, END, ENTER, ESC, HOME, LEFT, PAGE_DOWN, PAGE_UP, RIGHT, TAB, UP,
+    BACKSPACE, Binding, DOWN, END, ENTER, ESC, HOME, ISO_LEFT_TAB, LEFT, PAGE_DOWN, PAGE_UP, RIGHT,
+    TAB, UP,
 };
 
 use stilra_app::wl::KeyMods;
@@ -48,7 +49,7 @@ pub(super) enum Action {
 }
 
 stilra_app::app_keymap! {
-    Action {
+    shortcuts Action {
         Open: "open", [(NONE, ENTER)],
         Properties: "properties", [(ALT, ENTER)],
         ExtractTo: "extract-to", [(SHIFT, ENTER)],

@@ -3,15 +3,15 @@ use super::{App, discovery::Action};
 impl App {
     pub(super) fn network_discovery_deadline(&self) -> Option<u64> {
         self.network
-            .dialog
-            .as_ref()?
+            .active
+            .browse()?
             .discovery
             .as_ref()?
             .next_deadline()
     }
 
     pub(super) fn poll_network_discovery(&mut self, now: u64) {
-        let Some(dialog) = &mut self.network.dialog else {
+        let Some(dialog) = self.network.active.browse_mut() else {
             return;
         };
         let action = dialog

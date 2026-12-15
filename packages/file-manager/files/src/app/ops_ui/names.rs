@@ -151,7 +151,7 @@ impl App {
 
         match event.sym {
             bindings::ESC => self.dismiss_name(),
-            bindings::ENTER | bindings::TAB | 0xfe20 => {
+            bindings::ENTER | bindings::TAB | bindings::ISO_LEFT_TAB => {
                 self.commit_name(event.sym != bindings::ENTER)
             }
             _ if wrapped_motion(&mut name.edit, &mut self.text, event) => {}

@@ -11,9 +11,15 @@ Start with a working caller. Check its Cargo features against your app and follo
 | Draw on multiple outputs | The [screenshot editor](../../packages/screenshot/editor/src/lib.rs) binds `LayerViews` and completes an initial roundtrip. |
 | Handle output changes | Compare the [live picker](../../packages/wm/wm-portal-picker/src/feed.rs) and [one-shot topology query](../../packages/wm/wm-portal/src/compositor/wm/topology.rs). Each owns its response to `Done`. |
 
+Use `DesktopShell::bind_seat` for pointer input and key repeat, then `shell.frost` for optional background effects. [Task Manager](../../packages/task-manager/task-manager/src/runtime.rs) registers clipboard readiness with `Clipboard::watched`.
+
+[Files settings](../../packages/file-manager/files/src/app/theme.rs) use [`visit_entries`](../../libs/services/config/src/lexer.rs) for nested blocks with line diagnostics. Use `block_settings` for direct color settings.
+
 ## Widgets
 
-Start with [`MenuStack::default()`](../../libs/toolkit/ui/src/widgets/menu/stack.rs) for one popup root. Use [`MenuStack::new(view)`](../../packages/file-manager/files/src/app/menu.rs) to preserve a custom view.
+Start with [`MenuStack::default()`](../../libs/toolkit/ui/src/widgets/menu/stack.rs) for one popup root. Use [`MenuStack::new(view)`](../../packages/file-manager/files/src/app/menu.rs) to preserve a custom view. Call `invalidate_layout` after font changes. Scale and row changes invalidate measurements automatically.
+
+Derive hints from [`app_keymap! { shortcuts … }`](../../packages/file-manager/files/src/app/bindings.rs) with the same overrides as input.
 
 [Files](../../packages/file-manager/files/src/app/viewer.rs) uses `ImageView::embedded` for immediate image switches. The [standalone viewer](../../packages/image-viewer/image-viewer/src/main.rs) keeps configured transitions with `ImageView::new`.
 
@@ -27,4 +33,4 @@ After attachment fails, repeated starts return the error kind without replaying 
 
 ## Verify
 
-Test state changes with [delayed image replies](../../libs/toolkit/ui/src/widgets/image_view/switch_tests.rs) or [menu navigation](../../libs/toolkit/ui/src/widgets/menu/stack/tests.rs). Use [journeys](testing.md#harness) for visible behavior across processes.
+Test state changes with [delayed image replies](../../libs/toolkit/ui/src/widgets/image_view/switch_tests.rs) or [menu navigation](../../libs/toolkit/ui/src/widgets/menu/stack/tests.rs). Use [journeys](testing.md#harness) for visible behavior across processes. [`FilesFixture::system`](../../libs/support/journey/src/files_a/fixture.rs) keeps the default palette. Opt into animation and viewer registration independently.

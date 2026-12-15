@@ -73,7 +73,7 @@ impl App {
                 prompt,
             } if self.network.accepts_mount(request) => {
                 stilra_log::info!("network", request = request, "showing network sign-in");
-                if let Some(dialog) = &mut self.network.dialog
+                if let Some(dialog) = self.network.active.browse_mut()
                     && let Some(message) = dialog.authenticate(request, challenge, prompt)
                 {
                     self.notify_network_error(message);
@@ -100,7 +100,7 @@ impl App {
     }
 
     pub(super) fn answer_network(&mut self) {
-        let Some(dialog) = &mut self.network.dialog else {
+        let Some(dialog) = self.network.active.browse_mut() else {
             return;
         };
         let Some(auth) = &mut dialog.authentication else {

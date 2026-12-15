@@ -22,6 +22,8 @@ Executable lookup checks file type and permissions across consumers.
 
 Files fixtures configure palette, motion and viewer independently.
 
+Files resolves effective shortcuts, separates network operations and rejects stale metadata.
+
 Properties reuse installed application data.
 
 Apps share clipboard readiness, seat setup, key symbols, menu sizing and configuration traversal.

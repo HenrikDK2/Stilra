@@ -16,7 +16,7 @@ impl Network {
         if token != self.token {
             return false;
         }
-        let Some(dialog) = &mut self.sharing else {
+        let Some(dialog) = self.active.sharing_mut() else {
             return false;
         };
         let Some(prompt) = &mut dialog.password else {
@@ -45,8 +45,8 @@ impl Network {
         if self.token != token {
             return None;
         }
-        self.sharing
-            .as_mut()
+        self.active
+            .sharing_mut()
             .filter(|dialog| dialog.path == path && dialog.pending.as_ref() == Some(action))
     }
 
@@ -84,19 +84,19 @@ impl App {
         if !self.prepare_network() {
             return;
         }
-        self.network.sharing = Some(Sharing::new(path));
+        self.network.active = crate::app::network::Active::Sharing(Box::new(Sharing::new(path)));
         self.drop_layout_changed();
         self.request_sharing(Action::Inspect);
     }
 
     pub(super) fn request_sharing(&mut self, action: Action) {
-        let Some(dialog) = &mut self.network.sharing else {
+        let Some(dialog) = self.network.active.sharing_mut() else {
             return;
         };
         if dialog.pending.is_some() {
             return;
         }
-        self.network.token = PopupMenu::next_token();
+        self.network.token = crate::app::next_token();
         let accepted = self.lanes.share(
             self.network.token,
             dialog.path.clone(),
@@ -131,7 +131,7 @@ impl App {
     }
 
     pub(super) fn password_decision(&mut self, decision: Option<password::Decision>) {
-        let Some(dialog) = &mut self.network.sharing else {
+        let Some(dialog) = self.network.active.sharing_mut() else {
             return;
         };
         match decision {
@@ -140,7 +140,7 @@ impl App {
                 dialog.reset_focus(Control::Password);
             }
             Some(password::Decision::Submit(secret)) => {
-                self.network.token = PopupMenu::next_token();
+                self.network.token = crate::app::next_token();
                 if !self.lanes.samba_password(self.network.token, secret)
                     && let Some(prompt) = &mut dialog.password
                 {
@@ -166,7 +166,7 @@ impl App {
     }
 
     pub(in crate::app::network) fn sharing_deadline(&mut self, now: u64) -> Option<u64> {
-        let dialog = self.network.sharing.as_mut()?;
+        let dialog = self.network.active.sharing_mut()?;
         let expired = dialog
             .password_notice_until
             .take_if(|until| *until <= now)

@@ -22,7 +22,6 @@ use stilra_app::ui::{
 use stilra_sys::time::monotonic_ns;
 
 use super::{App, Network};
-use crate::app::menu::PopupMenu;
 use layout::Layout;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

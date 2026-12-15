@@ -1,6 +1,6 @@
 use std::{io, path::PathBuf};
 
-use super::uri;
+use super::uri::{self, Zone};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Scheme {
@@ -27,7 +27,7 @@ impl Location {
     }
 
     pub fn parse(value: &str) -> io::Result<Self> {
-        Self::parsed(value).map(|(location, _)| location)
+        Self::parsed(value, Zone::Uri).map(|(location, _)| location)
     }
 
     /// Build a URI from one literal share name, including any '%' and query markers.
@@ -67,7 +67,7 @@ impl Location {
         };
         let mut parts = path.split(separator);
         let authority = parts.next().ok_or_else(uri::invalid)?;
-        let (host, port, _) = uri::authority(authority)?;
+        let (host, port, _) = uri::authority(authority, Zone::Literal)?;
         if !valid_host(&host) {
             return Err(uri::invalid());
         }
@@ -86,7 +86,11 @@ impl Location {
         Ok(location)
     }
 
-    fn parsed(value: &str) -> io::Result<(Self, bool)> {
+    pub(crate) fn from_gvfs(value: &str) -> io::Result<Self> {
+        Self::parsed(value, Zone::Literal).map(|(location, _)| location)
+    }
+
+    fn parsed(value: &str, source: Zone) -> io::Result<(Self, bool)> {
         let value = value.trim();
         if value.len() > 8192 || value.chars().any(char::is_control) {
             return Err(uri::invalid());
@@ -104,7 +108,7 @@ impl Location {
         }
         let rest = rest.strip_prefix("//").unwrap_or(rest);
         let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
-        let (host, port, explicit_port) = uri::authority(authority)?;
+        let (host, port, explicit_port) = uri::authority(authority, source)?;
         let parts = path
             .split('/')
             .filter(|part| !part.is_empty())
@@ -128,7 +132,7 @@ impl Location {
     }
 
     pub(super) fn browse_target(&self, value: &str) -> io::Result<Self> {
-        let (target, explicit_port) = Self::parsed(value)?;
+        let (target, explicit_port) = Self::parsed(value, Zone::Literal)?;
         // GVfs's share target-uri omits the browse server's nondefault port.
         if self.scheme == Scheme::Smb
             && self.port.is_some()
@@ -154,6 +158,11 @@ impl Location {
             Scheme::DnsSd => "dns-sd",
         };
         let mut uri = format!("{protocol}://{host}");
+        // Preserve the established raw GVfs form unless it could also be
+        // read as an escaped delimiter followed by a different zone.
+        if host.contains("%25") {
+            uri = uri.replacen("%25", "%2525", 1);
+        }
         if let Some(port) = port {
             uri.push_str(&format!(":{port}"));
         }
@@ -171,6 +180,14 @@ impl Location {
             port,
             parts,
             uri,
+        }
+    }
+
+    pub(super) fn gvfs_uri(&self) -> std::borrow::Cow<'_, str> {
+        if self.host.contains("%25") {
+            self.uri.replacen("%2525", "%25", 1).into()
+        } else {
+            self.uri.as_str().into()
         }
     }
 

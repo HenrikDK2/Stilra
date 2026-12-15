@@ -145,7 +145,7 @@ impl App {
                     | MenuKind::Empty { .. }
             )
         }) {
-            let token = PopupMenu::next_token();
+            let token = crate::app::next_token();
 
             if self.load_choices(
                 token,

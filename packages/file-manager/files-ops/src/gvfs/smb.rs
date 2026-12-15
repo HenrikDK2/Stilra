@@ -158,5 +158,5 @@ pub fn smb_location(path: &Path) -> Option<crate::network::Location> {
     let (authority, share) = rest.split_once('/')?;
     let server = authority.rsplit('@').next()?;
     let tail = stilra_os::file_uri::encode_path(parts.as_path());
-    crate::network::Location::parse(&format!("smb://{server}/{share}{tail}")).ok()
+    crate::network::Location::from_gvfs(&format!("smb://{server}/{share}{tail}")).ok()
 }

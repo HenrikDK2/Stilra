@@ -39,8 +39,7 @@ impl CompressEdit {
             bindings::ENTER if self.focus == Focus::Password => self.focus = Focus::Confirm,
             bindings::ENTER => return self.valid().then_some(Decision::Accept),
             0x20 if self.focus == Focus::Create => return self.valid().then_some(Decision::Accept),
-            bindings::TAB => self.tab(event.mods.shift()),
-            0xfe20 => self.tab(true),
+            bindings::TAB | bindings::ISO_LEFT_TAB => self.tab(event.mods.reverse_tab(event.sym)),
             _ if button => {}
             0x20 if format => self.menu = !self.menu,
             bindings::DOWN | bindings::UP if format && !self.menu => self.menu = true,

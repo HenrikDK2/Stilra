@@ -28,7 +28,7 @@ use stilra_app::{
 
 use stilra_os::file_usage::Usage;
 
-use super::{App, menu::PopupMenu, window::Role};
+use super::{App, window::Role};
 
 const SIZE: Size = Size::new(568, 648);
 const TABS: &[&str] = &["General", "Permissions", "Details", "Storage"];
@@ -211,7 +211,7 @@ impl App {
         }
 
         self.menu = None;
-        let id = PopupMenu::next_token();
+        let id = crate::app::next_token();
         let state = State::new(paths);
         let title = state.title();
         let window = &self.window;

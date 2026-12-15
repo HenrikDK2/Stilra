@@ -7,7 +7,7 @@ use files_ops::{
 
 use stilra_sys::inotify::DirectoryEvent;
 
-use super::{App, PopupMenu, filename};
+use super::{App, filename};
 use stilra_app::ui::TextEdit;
 
 impl App {
@@ -38,7 +38,7 @@ impl App {
             return;
         }
 
-        state.token = PopupMenu::next_token();
+        state.token = crate::app::next_token();
         state.stop = Arc::default();
         state.work.scanning = self.lanes.property(
             state.token,

@@ -13,7 +13,7 @@ impl Network {
         x: i32,
         y: i32,
     ) -> (Option<Focus>, PointerHit<Target>) {
-        let Some(dialog) = &self.dialog else {
+        let Some(dialog) = self.active.browse() else {
             return (None, PointerHit::None);
         };
         if dialog.scrollbar_drag.is_some() {
@@ -37,14 +37,14 @@ impl App {
         if self.seat.pointer_focus() != Some(crate::app::window::Role::Main) {
             return;
         }
-        let Some(dialog) = &self.network.dialog else {
+        let Some(dialog) = self.network.active.browse() else {
             self.refresh_sharing_cursor();
             return;
         };
         let (x, y) = self.seat.position();
         let geometry = Geometry::for_dialog(self.layout.full, dialog);
         let (_, hit) = self.network.hit(&geometry, x as i32, y as i32);
-        if let Some(dialog) = &mut self.network.dialog {
+        if let Some(dialog) = self.network.active.browse_mut() {
             dialog.pointer.track(hit.action(), now);
         }
         self.seat.set_pointer_cursor(
@@ -63,19 +63,19 @@ impl App {
             self.input.at = (x as i32, y as i32);
         }
 
-        if self.network.sharing.is_some() {
+        if self.network.active.sharing().is_some() {
             self.sharing_pointer(event);
             return true;
         }
 
-        let dialog = self.network.dialog.as_ref().expect("network dialog");
+        let dialog = self.network.active.browse().expect("network dialog");
         let geometry = Geometry::for_dialog(self.layout.full, dialog);
         if self.network_scroll(event, &geometry) {
             return true;
         }
 
         if matches!(event, PointerEvent::Scroll { .. }) {
-            let dialog = self.network.dialog.as_mut().expect("network dialog");
+            let dialog = self.network.active.browse_mut().expect("network dialog");
             let (x, y) = self.input.at;
 
             if dialog.enabled(Focus::Entries) && geometry.list.contains(x, y) {
@@ -91,7 +91,7 @@ impl App {
         let (focus, hit) = event.position().map_or((None, PointerHit::None), |(x, y)| {
             self.network.hit(&geometry, x as i32, y as i32)
         });
-        let dialog = self.network.dialog.as_mut().expect("network dialog");
+        let dialog = self.network.active.browse_mut().expect("network dialog");
         let now = monotonic_ns();
         let (changed, activated) = match event {
             PointerEvent::Button {
@@ -118,7 +118,7 @@ impl App {
         let edited = self.network.field_pointer(&mut self.text, event);
 
         if let Some(target) = activated {
-            let dialog = self.network.dialog.as_mut().expect("network dialog");
+            let dialog = self.network.active.browse_mut().expect("network dialog");
             if let Target::Entry(index) = target
                 && dialog.entries[index].location.is_share()
             {

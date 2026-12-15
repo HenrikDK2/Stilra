@@ -26,9 +26,8 @@ pub(super) fn listing(token: u64, location: &str) -> Network {
     dialog.location = Location::parse(location).unwrap();
     dialog.phase = Phase::Listing;
     Network {
-        dialog: Some(dialog),
+        active: Active::Browse(Box::new(dialog)),
         service: None,
-        sharing: None,
         token,
         stop: None,
     }
@@ -43,14 +42,14 @@ fn old_discovery_cannot_replace_the_new_server_or_reopen_a_closed_dialog() {
     assert!(!network.listed(41, &old, vec![entry("smb://old-server/share")], 0));
     assert!(!network.listed(42, &old, vec![entry("smb://old-server/share")], 0));
     assert!(network.listed(42, &current, vec![entry("smb://current-server/share")], 0));
-    let dialog = network.dialog.as_ref().unwrap();
+    let dialog = network.active.browse().unwrap();
     assert_eq!(
         dialog.entries[0].location.uri(),
         "smb://current-server/share"
     );
     assert_eq!(dialog.selected, None);
 
-    network.dialog = None;
+    network.active = Active::Closed;
     assert!(!network.listed(42, &current, vec![entry("smb://current-server/other")], 0));
     assert!(!network.open());
 }
@@ -58,12 +57,12 @@ fn old_discovery_cannot_replace_the_new_server_or_reopen_a_closed_dialog() {
 #[test]
 fn typing_during_discovery_preserves_the_active_draft() {
     let mut network = listing(4, "network:///");
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     assert!(dialog.enabled(Focus::Address));
     dialog.set_address("smb://other-server/share");
     assert!(dialog.enabled(Focus::Open));
     assert!(network.listed(4, &Location::root(), vec![entry("smb://server")], 0));
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     assert!(dialog.enabled(Focus::Entries));
     assert!(dialog.focus() == Focus::Address);
     assert_eq!(dialog.chosen().unwrap().uri(), "smb://other-server/share");
@@ -92,13 +91,12 @@ fn programmatic_address_changes_replace_the_complete_field() {
 #[test]
 fn password_never_enters_the_ordinary_clipboard_edit_route() {
     let mut network = Network {
-        dialog: Some(Dialog::new()),
+        active: Active::Browse(Box::new(Dialog::new())),
         service: None,
-        sharing: None,
         token: 0,
         stop: None,
     };
-    let dialog = network.dialog.as_mut().unwrap();
+    let dialog = network.active.browse_mut().unwrap();
     dialog.authentication = Some(Authentication::new(1, prompt()));
     dialog.focus.goto(Focus::Password as usize, 0);
     network.credential().unwrap().insert('x');
@@ -106,8 +104,8 @@ fn password_never_enters_the_ordinary_clipboard_edit_route() {
     assert!(network.text_edit().is_none());
     assert_eq!(network.credential().unwrap().value(), "x");
     network
-        .dialog
-        .as_mut()
+        .active
+        .browse_mut()
         .unwrap()
         .focus
         .goto(Focus::Username as usize, 0);
@@ -203,22 +201,22 @@ fn refresh_never_redirects_enter_when_the_selected_server_disappears() {
     for focus in [Focus::Open, Focus::Entries] {
         let mut network = listing(42, root.uri());
         assert!(network.listed(42, &root, Vec::new(), 0));
-        network.dialog.as_mut().unwrap().phase = Phase::Discovering;
+        network.active.browse_mut().unwrap().phase = Phase::Discovering;
         assert!(network.listed(42, &root, vec![entry("smb://nas/")], 1));
-        let dialog = network.dialog.as_mut().unwrap();
+        let dialog = network.active.browse_mut().unwrap();
         dialog.step(0, 1);
         assert_eq!(dialog.selected, Some(0));
         dialog.focus.goto(focus as usize, 2);
         let rows = || vec![entry("smb://a/"), entry("smb://b/")];
         for snapshot in [rows(), rows(), Vec::new(), rows()] {
-            network.dialog.as_mut().unwrap().phase = Phase::Discovering;
+            network.active.browse_mut().unwrap().phase = Phase::Discovering;
             assert!(network.listed(42, &root, snapshot, 3));
-            let dialog = network.dialog.as_ref().unwrap();
+            let dialog = network.active.browse().unwrap();
             assert!(dialog.selected.is_none());
             assert!(!dialog.enabled(Focus::Open));
             assert!(!matches!(dialog.activation(), Some(Target::Entry(_))));
         }
-        let dialog = network.dialog.as_mut().unwrap();
+        let dialog = network.active.browse_mut().unwrap();
         dialog.focus.goto(Focus::Entries as usize, 4);
         dialog.step(1, 5);
         assert!(dialog.activation() == Some(Target::Entry(0)));

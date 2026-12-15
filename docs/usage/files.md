@@ -24,7 +24,7 @@ Requires GVfs with SMB support. See [troubleshooting](troubleshooting.md#network
 
 ## Moving and deleting
 
-**Paste into** appears when available. In default menus, **Shift+right-click** replaces **Move to Trash** with **Delete permanently**. Permanent deletion requires confirmation, including **Shift+Delete**. Permission errors may offer Polkit authentication.
+Reopened menus reflect shortcut overrides. **Paste into** appears when available. In default menus, **Shift+right-click** replaces **Move to Trash** with **Delete permanently**. Permanent deletion requires confirmation, including **Shift+Delete**. Permission errors may offer Polkit authentication.
 
 Cross-filesystem moves claim and verify originals in private recovery storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. If claiming fails, both copies remain and failure is reported. Closing cancels operations.
 

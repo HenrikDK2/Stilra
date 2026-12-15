@@ -174,10 +174,10 @@ mod tests {
         for area in [Rect::new(0, 0, 640, 420), Rect::new(0, 0, 960, 720)] {
             for flags in [1, 3, 7, 17, 23] {
                 let mut network = listing(42, "smb://studio.local/Projects");
-                let dialog = network.dialog.as_mut().unwrap();
+                let dialog = network.active.browse_mut().unwrap();
                 dialog.authenticate(42, 1, Prompt::new(flags, "alex".into(), "WORKGROUP".into()));
                 dialog.error = Some("Sign-in failed.".into());
-                let dialog = network.dialog.as_ref().unwrap();
+                let dialog = network.active.browse().unwrap();
                 let geometry = Geometry::for_dialog(area, dialog);
                 let auth = dialog.authentication.as_ref().unwrap();
                 let mut bottom = geometry.modal.bounds().y;
@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn guest_retry_never_focuses_or_hits_hidden_fields() {
         let mut network = listing(42, "smb://studio.local/Projects");
-        let dialog = network.dialog.as_mut().unwrap();
+        let dialog = network.active.browse_mut().unwrap();
         assert!(dialog.authenticate(42, 1, prompt()).is_none());
         assert!(dialog.focus() == Focus::Password);
         assert_eq!(height(dialog), 368);

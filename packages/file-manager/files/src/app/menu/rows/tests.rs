@@ -5,6 +5,7 @@ fn an_archive_offers_properties_like_any_file() {
     let declaration = Declaration {
         kind: MenuKind::archive(0, None, false),
         removal: [MenuItem::Row("Move to trash"), MenuItem::Row("Delete")],
+        hints: &super::super::hints::Hints::new(&[]),
         compress: Some(true),
         flash: true,
         layout: None,
@@ -34,6 +35,7 @@ fn folder(shift: bool, sharing: Option<bool>) -> super::super::MenuData {
         editor_label: String::new(),
         paste: false,
         removal: MenuItem::file_removal(true),
+        hints: super::super::hints::Hints::new(&[]),
         compress: Some(true),
         flash: false,
         layout: None,
@@ -200,4 +202,30 @@ fn files_and_archives_keep_one_removal_action_after_properties() {
             }
         }
     }
+}
+
+#[test]
+fn reloaded_keys_change_hints_and_measurement_without_changing_commands() {
+    use crate::app::theme::Settings;
+    use stilra_app::ui::{Scale, Text, widgets::Menu};
+    let mut menu = folder(true, None);
+    let mut text = Text::new("Inter", "monospace");
+    let mut width = |rows: &Rows<'_>| {
+        Menu::popup_size(&mut text, Scale::ONE, rows.len(), |index| rows.at(index).1).0
+    };
+    let original = menu.declaration(false).rows();
+    let before = width(&original);
+    let last = original.len() - 1;
+    assert_eq!(original.at(last).1.shortcut, "Shift+Delete");
+    let settings = Settings::parse(
+        "files {\n keys {\n Ctrl+C = none\n Shift+Delete = copy\n Shift+Delete = none\n Ctrl+Alt+Shift+Super+PageDown = delete\n }\n}\n",
+    );
+    menu.hints = super::super::hints::Hints::new(&settings.bindings);
+    let rows = menu.declaration(false).rows();
+    assert!(rows.at(3).0 == Choice::Copy);
+    assert_eq!(rows.at(3).1.shortcut, "");
+    assert!(rows.at(last).0 == Choice::Delete);
+    assert_eq!(rows.at(last).1.shortcut, "Ctrl+Alt+Shift+Super+PageDown");
+    assert!(width(&rows) > before);
+    assert_eq!(menu.kind.popup_width(width(&rows), 250), 250);
 }
