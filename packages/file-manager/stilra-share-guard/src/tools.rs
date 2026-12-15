@@ -87,17 +87,27 @@ pub fn neighbour(ip: IpAddr) -> Option<Neighbour> {
     })
 }
 
-/// One structured journal record through the native protocol.
+/// One structured journal record through the native protocol. A line break
+/// would start a forged field, so such a record is not sent.
 pub fn journal(identifier: &str, message: &str, fields: &[(&str, &str)]) {
+    if let Some(text) = record(identifier, message, fields)
+        && let Ok(socket) = UnixDatagram::unbound()
+    {
+        let _ = socket.send_to(text.as_bytes(), "/run/systemd/journal/socket");
+    }
+}
+
+fn record(identifier: &str, message: &str, fields: &[(&str, &str)]) -> Option<String> {
+    if identifier.contains('\n') || message.contains('\n') {
+        return None;
+    }
     let mut text = format!("SYSLOG_IDENTIFIER={identifier}\nPRIORITY=5\nMESSAGE={message}\n");
     for (key, value) in fields {
         if !value.contains('\n') {
             text.push_str(&format!("{key}={value}\n"));
         }
     }
-    if let Ok(socket) = UnixDatagram::unbound() {
-        let _ = socket.send_to(text.as_bytes(), "/run/systemd/journal/socket");
-    }
+    Some(text)
 }
 
 /// Tell systemd the firewall sets are filled.
@@ -118,5 +128,20 @@ pub fn ready() {
         None => {
             let _ = socket.send_to(b"READY=1", path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_breaks_never_reach_the_journal() {
+        let fields = [("STILRA_ACCOUNT", "anna-k7f3"), ("STILRA_IP", "1\nSTILRA_EVENT=x")];
+        let text = record("stilra-share-check", "ok", &fields).unwrap();
+        assert!(text.contains("STILRA_ACCOUNT=anna-k7f3\n"));
+        assert!(!text.contains("STILRA_EVENT"));
+        assert_eq!(record("id", "a\nSTILRA_EVENT=refused", &[]), None);
+        assert_eq!(record("id\nX=1", "a", &[]), None);
     }
 }

@@ -5,6 +5,8 @@ use stilra_json::{Dict, Style, Value, dumps, parse};
 use stilra_samba_admin::devices::Device;
 
 pub const DIRECTORY: &str = "/run/stilra-share-guard/notify";
+/// Unread notices kept per owner; more are dropped until some are read.
+pub const MAX_WAITING: usize = 32;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Notice {

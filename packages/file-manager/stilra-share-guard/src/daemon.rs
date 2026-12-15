@@ -115,8 +115,6 @@ pub fn run(backend: Backend) -> io::Result<()> {
             "--lines=0",
             "--no-pager",
             "_SYSTEMD_UNIT=samba-smbd.service",
-            "+",
-            "SYSLOG_IDENTIFIER=stilra-share-check",
         ],
         &signals,
     )?;

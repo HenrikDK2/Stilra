@@ -106,14 +106,19 @@ fn check(entry: &Value) -> Option<Event> {
 }
 
 /// One `journalctl --output=json` line. Unrelated or malformed records are
-/// ignored; they never widen access.
+/// ignored; they never widen access. Only journald's own fields are trusted:
+/// any local user can log a record that claims any identifier, but not one
+/// from Samba's unit, and not as root.
 pub fn event(line: &[u8]) -> Option<Event> {
     let entry = parse(line).ok()?;
-    if entry.get("SYSLOG_IDENTIFIER").as_str() == Some(CHECK_IDENTIFIER) {
-        return check(&entry);
-    }
     if entry.get("_SYSTEMD_UNIT").as_str() != Some("samba-smbd.service") {
         return None;
+    }
+    if entry.get("SYSLOG_IDENTIFIER").as_str() == Some(CHECK_IDENTIFIER) {
+        // Samba runs the check as root (`root preexec`).
+        return (entry.get("_UID").as_str() == Some("0"))
+            .then(|| check(&entry))
+            .flatten();
     }
     samba(entry.get("MESSAGE").as_str()?)
 }
@@ -156,7 +161,7 @@ mod tests {
 
     #[test]
     fn connection_check_records_carry_the_device() {
-        let line = br#"{"SYSLOG_IDENTIFIER":"stilra-share-check","STILRA_EVENT":"new-device","STILRA_ACCOUNT":"anna-k7f3","STILRA_IP":"192.168.1.9","STILRA_SHARE":"photos","STILRA_DEVICE":"mac:02:00:00:00:00:09"}"#;
+        let line = br#"{"_SYSTEMD_UNIT":"samba-smbd.service","_UID":"0","SYSLOG_IDENTIFIER":"stilra-share-check","STILRA_EVENT":"new-device","STILRA_ACCOUNT":"anna-k7f3","STILRA_IP":"192.168.1.9","STILRA_SHARE":"photos","STILRA_DEVICE":"mac:02:00:00:00:00:09"}"#;
         let parsed = event(line).unwrap();
         assert!(parsed.failed());
         assert_eq!(
@@ -169,5 +174,15 @@ mod tests {
                 device: Some(Device::Mac([2, 0, 0, 0, 0, 9])),
             }
         );
+        let text = std::str::from_utf8(line).unwrap();
+        // Anyone can log this identifier with `logger` or `systemd-cat`.
+        for forged in [
+            text.replace(r#""_UID":"0""#, r#""_UID":"1000""#),
+            text.replace(r#""_UID":"0","#, ""),
+            text.replace("samba-smbd.service", "user@1000.service"),
+            text.replace(r#""_SYSTEMD_UNIT":"samba-smbd.service","#, ""),
+        ] {
+            assert_eq!(event(forged.as_bytes()), None, "{forged}");
+        }
     }
 }

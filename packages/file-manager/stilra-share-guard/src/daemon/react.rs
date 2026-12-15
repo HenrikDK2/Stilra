@@ -182,30 +182,62 @@ impl Guard {
         });
     }
 
-    /// Leave a notice for the owner's session in a directory only they read.
     pub(super) fn notify(&mut self, uid: u32, notice: &Notice) {
-        let directory = Path::new(notice::DIRECTORY).join(uid.to_string());
-        let result = (|| -> io::Result<()> {
-            fs::create_dir_all(&directory)?;
-            std::os::unix::fs::chown(&directory, Some(uid), None)?;
-            fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
-            self.notices += 1;
-            let path = directory.join(format!(
-                "{}-{}.json",
-                stilra_samba_admin::devices::now(),
-                self.notices
-            ));
-            AtomicWrite::new(&path)
-                .mode(0o600)
-                .write(notice.encode().as_bytes())?;
-            std::os::unix::fs::chown(&path, Some(uid), None)
-        })();
-        if result.is_err() {
+        self.notices += 1;
+        let root = Path::new(notice::DIRECTORY);
+        if !matches!(leave(root, uid, self.notices, notice), Ok(true)) {
             tools::journal(
                 "stilra-share-guard",
                 "couldn't leave a notice for the owner",
                 &[],
             );
         }
+    }
+}
+
+/// Leave a notice for the owner's session in a directory only they can
+/// enter. The notice stays root's: the directory is the owner's, so nothing
+/// there changes ownership by path. At most [`notice::MAX_WAITING`] wait, so
+/// a flood cannot fill `/run`. `false` when the notice was dropped.
+fn leave(root: &Path, uid: u32, serial: u64, notice: &Notice) -> io::Result<bool> {
+    let directory = root.join(uid.to_string());
+    fs::create_dir_all(root)?;
+    match fs::create_dir(&directory) {
+        Ok(()) => {
+            fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
+            std::os::unix::fs::chown(&directory, Some(uid), None)?;
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e),
+    }
+    if fs::read_dir(&directory)?.count() >= notice::MAX_WAITING {
+        return Ok(false);
+    }
+    let name = format!("{}-{serial}.json", stilra_samba_admin::devices::now());
+    AtomicWrite::new(directory.join(name))
+        .mode(0o644)
+        .write(notice.encode().as_bytes())?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::MetadataExt;
+    use stilra_os::file_tree::Stage;
+
+    #[test]
+    fn notices_are_capped_and_never_handed_over_by_path() {
+        let stage = Stage::with_prefix(Path::new("/tmp"), ".notices-").unwrap();
+        let uid = stilra_sys::peercred::effective_uid();
+        let notice = Notice::lockout("Anna", "Photos");
+        for serial in 0..notice::MAX_WAITING as u64 {
+            assert!(leave(stage.path(), uid, serial, &notice).unwrap());
+        }
+        assert!(!leave(stage.path(), uid, 99, &notice).unwrap());
+        let directory = stage.path().join(uid.to_string());
+        let meta = fs::metadata(&directory).unwrap();
+        assert_eq!((meta.uid(), meta.mode() & 0o777), (uid, 0o700));
+        assert_eq!(fs::read_dir(&directory).unwrap().count(), notice::MAX_WAITING);
     }
 }
