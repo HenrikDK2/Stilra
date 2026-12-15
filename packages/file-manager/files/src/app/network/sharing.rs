@@ -8,9 +8,12 @@ mod menus;
 mod paint;
 mod place;
 mod popup;
+mod reach;
 mod requests;
+mod rows;
 #[cfg(test)]
 mod tests;
+mod watch;
 
 use files_ops::devices::sharing::{
     Access, Action, Availability, Change, Error, Export, Issued, Network as Lan, Person, Share,
@@ -26,6 +29,7 @@ use stilra_app::ui::{
 use super::{App, Network};
 use lines::Line;
 pub(super) use place::Here;
+pub(super) use watch::Owners;
 
 /// A question answered from the footer: Cancel (0) or the action (1).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,6 +96,8 @@ pub(super) struct Sharing {
     name: Option<TextEdit>,
     issued: Option<Issued>,
     declined: bool,
+    /// The owner's view changed while a request was out.
+    reread: bool,
     here: Option<Here>,
     focus: Focus,
     pointer: PointerFeedback<Hit>,
@@ -119,6 +125,7 @@ impl Sharing {
             name: None,
             issued: None,
             declined: false,
+            reread: false,
             here: None,
             focus: Focus::Switch,
             pointer: PointerFeedback::default(),

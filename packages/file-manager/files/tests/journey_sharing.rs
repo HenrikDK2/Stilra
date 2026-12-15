@@ -1,7 +1,7 @@
 //! Files share popover over a stand-in helper (`WM_FILES_TEST_SHARING`): the folder
 //! menu opens it beside the folder with sharing off, the switch shares, Add person
-//! issues a password, turning the switch off asks first with Cancel focused, and an
-//! unsafe folder only explains why. No Samba, polkit or network is contacted.
+//! issues a password, the shared folder carries a grid emblem, turning the switch
+//! off asks first with Cancel focused, and an unsafe folder only explains why. No Samba, polkit or network is contacted.
 
 use stilra_journey::appsmisc::rows::{BUTTON_RIGHT, ROW_Y, click};
 use stilra_journey::files_a::until_logged;
@@ -44,6 +44,18 @@ fn until_count(journey: &mut Journey, app: usize, line: &str, at_least: usize) {
     journey.until(&format!("{at_least}× {line:?}"), |j| {
         count(j, app, line) >= at_least
     });
+    settled(journey);
+}
+
+/// Shared, the folder carries an emblem in the grid and the sidebar lists it
+/// under Network as This computer.
+fn shared_grid(journey: &mut Journey, app: usize) {
+    journey.key("Escape");
+    until_logged(journey, app, "files-local-shares n=1");
+    journey.key("Ctrl+2");
+    settled(journey);
+    journey.shot("shared-grid");
+    journey.key("Ctrl+1");
     settled(journey);
 }
 
@@ -124,10 +136,10 @@ fn sharing_popover() {
         settled(journey);
         journey.shot("person-added");
 
+        shared_grid(journey, app);
+
         // Reopened, focus lands on the address. The switch asks first with Cancel
         // focused, so Return keeps sharing; Stop sharing ends it.
-        journey.key("Escape");
-        settled(journey);
         share_menu(journey, 1);
         until_count(journey, app, "files-sharing shared=true people=1", 2);
         settled(journey);

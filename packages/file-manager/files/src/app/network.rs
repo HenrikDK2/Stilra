@@ -1,3 +1,4 @@
+mod active;
 mod auth;
 mod browse;
 mod discovery;
@@ -37,6 +38,7 @@ use stilra_app::{
 };
 
 use super::App;
+use active::Active;
 use discovery::Discovery;
 use fields::Authentication;
 
@@ -45,47 +47,9 @@ pub(super) struct Network {
     active: Active,
     service: Option<SystemHandle<'static, App, mount::MountService>>,
     lan: Option<SystemHandle<'static, App, stilra_network::Network>>,
+    owners: Option<sharing::Owners>,
     token: u64,
     stop: Option<Arc<AtomicBool>>,
-}
-
-// Both dialogs contain substantial editable state. Allocate only the active one.
-#[derive(Default)]
-enum Active {
-    #[default]
-    Closed,
-    Browse(Box<Dialog>),
-    Sharing(Box<sharing::Sharing>),
-}
-
-impl Active {
-    fn browse(&self) -> Option<&Dialog> {
-        match self {
-            Self::Browse(dialog) => Some(dialog),
-            _ => None,
-        }
-    }
-
-    fn browse_mut(&mut self) -> Option<&mut Dialog> {
-        match self {
-            Self::Browse(dialog) => Some(dialog),
-            _ => None,
-        }
-    }
-
-    fn sharing(&self) -> Option<&sharing::Sharing> {
-        match self {
-            Self::Sharing(dialog) => Some(dialog),
-            _ => None,
-        }
-    }
-
-    fn sharing_mut(&mut self) -> Option<&mut sharing::Sharing> {
-        match self {
-            Self::Sharing(dialog) => Some(dialog),
-            _ => None,
-        }
-    }
 }
 
 impl Drop for Network {

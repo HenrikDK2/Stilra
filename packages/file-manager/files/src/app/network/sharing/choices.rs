@@ -17,7 +17,7 @@ fn people(change: Change) -> Option<Effect> {
 }
 
 impl Sharing {
-    fn create(&self) -> Option<Action> {
+    pub(super) fn create(&self) -> Option<Action> {
         let after = self.draft_export(&self.draft, self.available.clone())?;
         Some(Action::Apply {
             before: None,
@@ -98,7 +98,9 @@ impl Sharing {
         }
         self.focus = Focus::Line(index);
         match self.lines().get(index)?.clone() {
-            Line::Property(_, _, value) | Line::Secret(value) => Some(Effect::Copy(index, value)),
+            Line::Property(_, _, value) | Line::Network(_, value) | Line::Secret(value) => {
+                Some(Effect::Copy(index, value))
+            }
             Line::Available(_) => self.open(Opened::Available, index),
             Line::Here(..) => self.open(Opened::Here, index),
             Line::Person { account, .. } => self.open(Opened::Person(account), index),
@@ -106,8 +108,9 @@ impl Sharing {
                 account,
                 device,
                 waiting,
+                ..
             } => self.open(Opened::Device(account, device, waiting), index),
-            Line::Banned(device, _) => self.open(Opened::Banned(device), index),
+            Line::Banned(device, ..) => self.open(Opened::Banned(device), index),
             Line::Add => {
                 self.name = Some(TextEdit::new(String::new(), 0));
                 self.settle_focus();
@@ -146,7 +149,7 @@ impl Sharing {
             Choice::Available(available) => {
                 let risky = match &available {
                     Availability::All => true,
-                    Availability::Only(network) => !self.trusted(network),
+                    Availability::Only(network) => !self.private_network(network),
                     Availability::Private => false,
                 };
                 if risky {

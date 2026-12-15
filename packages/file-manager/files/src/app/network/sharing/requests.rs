@@ -79,6 +79,7 @@ impl App {
         sharing.here = self.network.here();
         self.network.active = crate::app::network::Active::Sharing(Box::new(sharing));
         self.network.watch_here();
+        self.follow_owner_view(true);
         self.drop_layout_changed();
         self.request_sharing(Action::Inspect);
     }
@@ -192,7 +193,11 @@ impl Sharing {
         self.error = None;
         let issued = status.issued.take();
         self.status = Some(status);
+        self.adopt_invited();
         let mut follow = self.then.take();
+        if std::mem::take(&mut self.reread) && follow.is_none() {
+            follow = Some(Action::Inspect);
+        }
         if let Some(issued) = issued {
             let account = issued.account.clone();
             self.issued = Some(issued);
@@ -209,5 +214,28 @@ impl Sharing {
             self.settle_focus();
         }
         follow
+    }
+}
+
+impl Sharing {
+    /// People invited for this folder before it is shared stay listed until
+    /// it is, even across popovers; forgotten ones leave the draft.
+    fn adopt_invited(&mut self) {
+        if self.shared() {
+            return;
+        }
+        let mut draft = std::mem::take(&mut self.draft);
+        let folder = self.path.to_str();
+        let people = self.people();
+        draft.retain(|(account, _)| people.iter().any(|p| &p.account == account));
+        for person in people {
+            if person.pending.as_deref() == folder
+                && folder.is_some()
+                && !draft.iter().any(|(a, _)| *a == person.account)
+            {
+                draft.push((person.account.clone(), Access::ReadOnly));
+            }
+        }
+        self.draft = draft;
     }
 }

@@ -30,6 +30,9 @@ static EXPORTS: Mutex<Option<(u64, Vec<LocalShare>)>> = Mutex::new(None);
 /// Called on the device worker. Coalesce bursts of mount notifications but
 /// recheck visibility and local permissions against every new mount snapshot.
 pub fn local_shares(mounts: &[Mount], hidden: &[String]) -> Vec<LocalShare> {
+    if let Some(shares) = sharing::test_shares() {
+        return shares;
+    }
     if !Path::new(CONFIG).is_file() {
         return Vec::new();
     }

@@ -129,7 +129,7 @@ impl Sharing {
                 let line = self.focus_line()?;
                 if matches!(
                     self.lines().get(line),
-                    Some(Line::Property(..) | Line::Secret(_))
+                    Some(Line::Property(..) | Line::Network(..) | Line::Secret(_))
                 ) {
                     return self.activate_line(line);
                 }

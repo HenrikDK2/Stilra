@@ -1,19 +1,22 @@
 //! Paint with the panel's service-card grammar: header with a switch, 36 px
 //! icon rows, headed groups and pages with Back.
-use super::{Focus, Hit, Line, Question, Sharing, place::Placed};
-use files_ops::devices::sharing::Access;
+use super::{
+    Focus, Hit, Line, Question, Sharing,
+    place::Placed,
+    rows::{device_row, dropdown, here_row, icon_label, person, property, secret_row},
+};
 use stilra_app::ui::{
     Brush, IconKind, Rect,
     interact::State,
     text::Style,
     widgets::{
-        CopyFeedback, DialogActions, Disclosure, Dropdown, Modal, PropertyRow, Row, ServiceCard,
-        TextField, paint_back_heading, paint_group,
+        DialogActions, Disclosure, Modal, Row, ServiceCard, TextField, paint_back_heading,
+        paint_group,
     },
 };
 
-const LABEL: Style = Style::new(14, 400);
-const CHOICE: i32 = 148;
+pub(super) const LABEL: Style = Style::new(14, 400);
+pub(super) const CHOICE: i32 = 148;
 
 pub(super) fn choice(row: Rect) -> Rect {
     row.place(CHOICE, 30, 1., 0.5)
@@ -106,13 +109,15 @@ impl Sharing {
             .map(|(_, feedback, _)| feedback);
         match line {
             Line::Property(icon, label, value) => {
-                let mut property = PropertyRow::new(row, label, value, 200 + index).icon(*icon);
-                if *label == "Address" {
-                    property = property.value_style(Style::new(14, 500)).ink(theme.text1);
-                }
-                property
-                    .feedback(copied.unwrap_or(CopyFeedback::Idle))
-                    .paint(brush, state);
+                property(brush, (index, row), (*icon, label, value), (state, copied));
+            }
+            Line::Network(name, value) => {
+                property(
+                    brush,
+                    (index, row),
+                    (IconKind::Plug, name, value),
+                    (state, copied),
+                );
             }
             Line::Secret(secret) => secret_row(brush, (index, row), secret, (state, copied)),
             Line::Available(value) => {
@@ -120,14 +125,7 @@ impl Sharing {
                 dropdown(brush, row, value, state, tint);
             }
             Line::Here(name, private, wifi) => {
-                let icon = if *wifi {
-                    IconKind::Wifi(3)
-                } else {
-                    IconKind::Ethernet
-                };
-                icon_label(brush, row, icon, name);
-                let value = if *private { "Private" } else { "Public" };
-                dropdown(brush, row, value, state, tint);
+                here_row(brush, row, (name, *private, *wifi), (state, tint));
             }
             Line::Group(title) => {
                 paint_group(
@@ -169,13 +167,16 @@ impl Sharing {
                 Disclosure::new(rect, "Addresses and this network", *open).paint(brush, state);
             }
             Line::Device {
-                device, waiting, ..
+                waiting,
+                name,
+                seen,
+                ..
             } => {
                 let value = if *waiting { "Waiting" } else { "Allowed" };
-                device_row(brush, row, *device, "", (value, state, tint));
+                device_row(brush, row, (name, seen), (value, state, tint));
             }
-            Line::Banned(device, when) => {
-                device_row(brush, row, *device, when, ("Blocked", state, tint))
+            Line::Banned(_, name, when) => {
+                device_row(brush, row, (name, when), ("Blocked", state, tint))
             }
             Line::Back(_) => {}
             Line::Title(text) => {
@@ -221,86 +222,4 @@ impl Sharing {
             .pointer_tint([self.tint(Hit::Button(0)), self.tint(Hit::Button(1))])
             .paint_in(brush, buttons);
     }
-}
-
-fn icon_label(brush: &mut Brush, row: Rect, icon: IconKind, label: &str) {
-    Row::choice(row, label, 0)
-        .style(LABEL)
-        .leading_icon(Some(icon))
-        .highlight_active()
-        .trailing_space(CHOICE)
-        .paint(brush, State::default());
-}
-
-fn dropdown(brush: &mut Brush, row: Rect, label: &str, state: State, tint: f32) {
-    let state = State {
-        disabled: false,
-        ..state
-    };
-    Dropdown::new(choice(row), 4)
-        .in_menu(row)
-        .paint_feedback(brush, label, state, Some(tint));
-}
-
-fn device_row(
-    brush: &mut Brush,
-    row: Rect,
-    device: files_ops::devices::sharing::Device,
-    detail: &str,
-    (value, state, tint): (&str, State, f32),
-) {
-    let name = super::lines::device_name(device);
-    Row::choice(row, &name, 0)
-        .style(Style::new(13, 400))
-        .leading_icon(Some(IconKind::Monitor))
-        .detail(detail)
-        .trailing_space(CHOICE)
-        .paint(brush, State::default());
-    dropdown(brush, row, value, state, tint);
-}
-
-fn secret_row(
-    brush: &mut Brush,
-    (index, row): (usize, Rect),
-    secret: &str,
-    (state, copied): (State, Option<CopyFeedback>),
-) {
-    let row = Rect {
-        x: row.x + 16,
-        width: row.width - 16,
-        ..row
-    };
-    PropertyRow::new(row, "Password", secret, 200 + index)
-        .icon(IconKind::Lock)
-        .value_style(Style::mono(13))
-        .feedback(copied.unwrap_or(CopyFeedback::Idle))
-        .paint(brush, state);
-}
-
-/// One line per person: name, a quiet note and their permission.
-fn person(
-    brush: &mut Brush,
-    row: Rect,
-    (name, note, access): (&str, &str, Access),
-    (state, tint): (State, f32),
-) {
-    let theme = brush.theme;
-    let label = Rect::from_edges(row.x + 28, row.y, choice(row).x - 8, row.bottom());
-    let ink = if note == "Blocked" {
-        theme.text3
-    } else {
-        theme.text1
-    };
-    brush.label_left(name, LABEL, label, ink);
-    let after = Rect {
-        x: label.x + brush.text.measure(name, LABEL) + 10,
-        ..label
-    };
-    brush.label_left(note, Style::new(12, 400), after, theme.text2);
-    let value = if access == Access::ReadWrite {
-        "Can edit"
-    } else {
-        "Can view"
-    };
-    dropdown(brush, row, value, state, tint);
 }

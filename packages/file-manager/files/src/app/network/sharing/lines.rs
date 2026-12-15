@@ -1,6 +1,6 @@
 //! What the popover shows, line by line, for the current state.
 use super::{Access, Availability, Question, Sharing};
-use files_ops::devices::sharing::{Device, Unsafe, address};
+use files_ops::devices::sharing::{Device, Unsafe, address, device_label};
 use stilra_app::ui::IconKind;
 
 const ROW: i32 = 36;
@@ -9,6 +9,8 @@ const ROW: i32 = 36;
 pub(super) enum Line {
     /// Read-only value with hover/focus Copy.
     Property(IconKind, &'static str, String),
+    /// Another network's name and the share's address there.
+    Network(String, String),
     /// The one-time password of a person just added.
     Secret(String),
     Available(String),
@@ -24,12 +26,16 @@ pub(super) enum Line {
     Add,
     Field,
     Disclosure(bool),
-    Banned(Device, String),
+    /// A blocked device, its name and when it was blocked.
+    Banned(Device, String, String),
     Back(String),
     Device {
         account: String,
         device: Device,
         waiting: bool,
+        name: String,
+        /// When it last tried to connect.
+        seen: String,
     },
     Note(String),
     Title(&'static str),
@@ -66,14 +72,6 @@ pub(super) fn refusal(reason: Unsafe) -> String {
     }
 }
 
-pub(super) fn device_name(device: Device) -> String {
-    match device {
-        Device::ZeroTier(node) => format!("{node:010x}"),
-        Device::Mac(mac) => mac.map(|b| format!("{b:02X}")).join(":"),
-        Device::Ip(ip) => ip.to_string(),
-    }
-}
-
 fn names(sharing: &Sharing) -> String {
     let names: Vec<_> = sharing
         .members()
@@ -105,10 +103,11 @@ pub(super) fn build(sharing: &Sharing) -> Vec<Line> {
             return vec![Line::Title("Stop sharing?"), Line::Caption(names(sharing))];
         }
         Some(Question::Risk(_) | Question::Trust) => {
-            let name = sharing
-                .here
-                .as_ref()
-                .map_or("this network", |h| h.name.as_str());
+            let name = match &sharing.question {
+                Some(Question::Risk(Availability::Only(network))) => sharing.network_name(network),
+                _ => sharing.here.as_ref().map(|h| h.name.clone()),
+            };
+            let name = name.unwrap_or_else(|| "this network".into());
             let mut lines = main(sharing);
             lines.truncate(usize::from(sharing.shared()) + 1);
             lines.push(Line::Note(format!(
@@ -138,9 +137,8 @@ pub(super) fn build(sharing: &Sharing) -> Vec<Line> {
 
 fn main(sharing: &Sharing) -> Vec<Line> {
     let mut lines = Vec::new();
-    let status = sharing.status.as_ref().expect("inspected");
     let name = sharing.share_name().unwrap_or_default();
-    let smb = address(&status.host, name).unwrap_or_default();
+    let smb = address(&sharing.main_host(), name).unwrap_or_default();
     if sharing.shared() {
         lines.push(Line::Property(IconKind::Plug, "Address", smb.clone()));
     }
@@ -189,12 +187,12 @@ fn main(sharing: &Sharing) -> Vec<Line> {
     });
     lines.push(Line::Disclosure(sharing.details));
     if sharing.details {
-        details(sharing, &mut lines, smb);
+        details(sharing, &mut lines);
     }
     lines
 }
 
-fn details(sharing: &Sharing, lines: &mut Vec<Line>, smb: String) {
+fn details(sharing: &Sharing, lines: &mut Vec<Line>) {
     if let Some(here) = sharing
         .here
         .as_ref()
@@ -204,15 +202,15 @@ fn details(sharing: &Sharing, lines: &mut Vec<Line>, smb: String) {
         lines.push(Line::Here(here.name.clone(), private, here.wifi));
     }
     let status = sharing.status.as_ref().expect("inspected");
-    let windows = format!(
-        "\\\\{}\\{}",
-        status.host,
-        sharing.share_name().unwrap_or_default()
-    );
+    let name = sharing.share_name().unwrap_or_default();
     if !sharing.shared() {
         return;
     }
-    lines.push(Line::Property(IconKind::Plug, "Name", smb));
+    for (network, ip) in sharing.other_places() {
+        let smb = address(&super::reach::host(ip), name).unwrap_or_default();
+        lines.push(Line::Network(network, smb));
+    }
+    let windows = format!("\\\\{}\\{name}", sharing.windows_host());
     lines.push(Line::Property(IconKind::Window, "Windows", windows));
     let banned = &status.people.banned;
     if !banned.is_empty() {
@@ -222,6 +220,7 @@ fn details(sharing: &Sharing, lines: &mut Vec<Line>, smb: String) {
         if let Some(device) = Device::parse(&entry.key) {
             lines.push(Line::Banned(
                 device,
+                sharing.device_label(device),
                 super::menus::when(&sharing.zone, entry.at),
             ));
         }
@@ -235,18 +234,15 @@ fn devices(sharing: &Sharing, account: &str) -> Vec<Line> {
         .status
         .as_ref()
         .and_then(|s| s.people.pins.get(account));
-    for &device in pins.into_iter().flatten() {
+    let listed = pins.into_iter().flatten().map(|&d| (d, false));
+    let waiting = sharing.waiting(account).into_iter().map(|d| (d, true));
+    for (device, waiting) in listed.chain(waiting).collect::<Vec<_>>() {
         lines.push(Line::Device {
             account: account.into(),
             device,
-            waiting: false,
-        });
-    }
-    for device in sharing.waiting(account) {
-        lines.push(Line::Device {
-            account: account.into(),
-            device,
-            waiting: true,
+            waiting,
+            name: sharing.device_label(device),
+            seen: sharing.device_seen(device),
         });
     }
     lines.push(Line::Caption(if lines.len() == 1 {
@@ -277,17 +273,28 @@ impl Sharing {
             Availability::Private => "Private networks".into(),
             Availability::All => "All networks".into(),
             Availability::Only(network) => {
-                let trusted = self
-                    .status
-                    .as_ref()
-                    .and_then(|s| s.people.trusted.iter().find(|t| &t.network == network));
-                let here = self.here.as_ref().filter(|h| &h.network == network);
-                let name = trusted
-                    .map(|t| t.name.as_str())
-                    .or(here.map(|h| h.name.as_str()))
-                    .unwrap_or("one network");
-                format!("Only {name}")
+                let name = self.network_name(network);
+                format!("Only {}", name.as_deref().unwrap_or("one network"))
             }
         }
+    }
+
+    /// The name a device announced, else its address.
+    pub(super) fn device_label(&self, device: Device) -> String {
+        let known = self
+            .status
+            .as_ref()
+            .and_then(|s| s.people.devices.get(&device));
+        device_label(device, known)
+    }
+
+    /// When a device last tried to connect: Now, Today, a weekday or a date.
+    pub(super) fn device_seen(&self, device: Device) -> String {
+        let seen = self
+            .status
+            .as_ref()
+            .and_then(|s| s.people.devices.get(&device))
+            .map_or(0, |k| k.seen);
+        super::menus::seen(&self.zone, seen)
     }
 }

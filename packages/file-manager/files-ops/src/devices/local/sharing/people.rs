@@ -1,23 +1,28 @@
-//! People, devices and private networks around a share. Reads come from the
-//! helper's root-owned files; every change goes through the helper.
-use std::path::Path;
-use stilra_samba_admin::{self as bridge, client, safety};
+//! People, devices and networks around a share. Reads come from the
+//! owner's own view file; every change goes through the helper.
+use std::path::{Path, PathBuf};
+use stilra_samba_admin::{self as bridge, client, safety, view};
 use stilra_sys::peercred::effective_uid;
 
 use super::{Change, Error, Issued, People};
 
 /// Nothing readable means nobody yet: the helper rechecks every change.
 pub(super) fn read() -> People {
-    let owner = effective_uid();
-    let mut people = bridge::people().unwrap_or_default();
-    people.retain(|person| person.owner == owner);
+    let view = client::view().unwrap_or_default();
     People {
-        people,
-        pins: client::pins().unwrap_or_default(),
-        waiting: client::waiting().unwrap_or_default(),
-        banned: client::bans().map(|bans| bans.banned).unwrap_or_default(),
-        trusted: client::trusted_networks(owner).unwrap_or_default(),
+        people: view.people,
+        pins: view.pins,
+        waiting: view.waiting,
+        banned: view.banned,
+        trusted: view.private,
+        devices: view.devices,
+        networks: view.networks,
     }
+}
+
+/// The owner's view file, rewritten whenever what they may read changes.
+pub(super) fn watched() -> PathBuf {
+    view::path(effective_uid())
 }
 
 pub(super) fn refusal(path: &Path) -> Option<safety::Unsafe> {
@@ -28,11 +33,12 @@ pub(super) fn refusal(path: &Path) -> Option<safety::Unsafe> {
     safety::check(path, &home).err()
 }
 
-pub(super) fn apply(change: &Change) -> Result<Option<Issued>, Error> {
+/// `folder` is where a new person is invited until a share lists them.
+pub(super) fn apply(change: &Change, folder: &Path) -> Result<Option<Issued>, Error> {
     let admin = |result: Result<(), bridge::Error>| result.map(|()| None).map_err(Error::Admin);
     match change {
         Change::Add(name) => {
-            let (account, password) = client::add_person(name).map_err(Error::Admin)?;
+            let (account, password) = client::add_person(name, folder).map_err(Error::Admin)?;
             Ok(Some(Issued { account, password }))
         }
         Change::Renew(account) => {

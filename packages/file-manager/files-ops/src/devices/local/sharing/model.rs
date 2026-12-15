@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use stilra_samba_admin::{
     Network,
     devices::{Device, Entry, Pins},
+    known::KnownDevices,
     people::Person,
+    reach::Reachable,
     safety::Unsafe,
     trust::Trusted,
 };
@@ -44,10 +46,10 @@ pub enum Change {
     Untrust(Network),
 }
 
-/// Who can reach this owner's shares, from the helper's root-owned files.
+/// Who can reach this owner's shares and where, from the owner's view.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct People {
-    /// People this owner invited.
+    /// People this owner invited, some still pending for an unshared folder.
     pub people: Vec<Person>,
     pub pins: Pins,
     /// Devices refused as new, until the owner allows or blocks them.
@@ -55,6 +57,10 @@ pub struct People {
     pub banned: Vec<Entry>,
     /// Local networks this owner marked private.
     pub trusted: Vec<Trusted>,
+    /// Announced names and last sightings of pinned and waiting devices.
+    pub devices: KnownDevices,
+    /// The networks this computer is on; `None` while nothing is shared.
+    pub networks: Option<Vec<Reachable>>,
 }
 
 /// A password shown once, right after it was generated.

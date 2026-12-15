@@ -22,6 +22,7 @@ impl App {
         self.register_flash(runtime)?;
         self.register_network(runtime);
         self.register_lan(runtime);
+        self.register_owner_watch(runtime)?;
         self.register_devices(runtime);
         self.watch_transfers(runtime)
     }

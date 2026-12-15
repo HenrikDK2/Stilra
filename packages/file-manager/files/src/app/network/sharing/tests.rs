@@ -1,4 +1,5 @@
 mod people;
+mod reach;
 
 use super::{choices::Effect, *};
 use crate::app::bindings;
@@ -18,6 +19,7 @@ pub(super) fn person(account: &str, name: &str, disabled: bool) -> Person {
         owner: 1000,
         uid: 60706,
         disabled,
+        pending: None,
     }
 }
 
@@ -116,6 +118,7 @@ fn sharing_starts_off_and_asks_once_on_an_unknown_network() {
         network: Lan::parse("wifi:0b8e4a3c-5a4f-4d1e-9a51-6f1e2d3c4b5a:486f6d65").unwrap(),
         name: "Home".into(),
         wifi: true,
+        addresses: vec!["192.168.0.146".parse().unwrap()],
     });
     assert!(key(&mut sharing, bindings::ENTER).is_none());
     assert_eq!(sharing.question, Some(Question::Ask));

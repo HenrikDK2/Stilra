@@ -62,7 +62,7 @@ pub(super) fn status(
         Action::People(_) if !managed => return Err(Error::Managed),
         Action::People(change) => {
             recheck()?;
-            people::apply(change)?
+            people::apply(change, path)?
         }
         _ => None,
     };

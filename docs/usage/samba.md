@@ -23,25 +23,23 @@ a share-only account with a generated name and password: no login, shell
 or home. Files are read and written as you. Someone you invite before the
 folder is shared gets the chosen permission once it is.
 
-Its popover's switch shares the folder. Choose **Add person**, type a name,
-press Enter and send the **Address** and one-time password. Person menus
-change permissions, devices and passwords.
+The popover's switch shares it. **Add person** shows a one-time password
+to send with the **Address**.
 
-**Available on** chooses where the folder answers: private networks
-(private ZeroTier networks and local networks you marked private), one
-network, or all networks. The firewall admits only those links' own
-subnets and Samba checks each folder again on every connection.
+**Available on** chooses private networks (private ZeroTier networks and
+local networks you marked private), one network or all. The firewall
+admits only those links' subnets; Samba rechecks each folder on every
+connection.
 
 ## Devices and bans
 
-A person's first sign-in pins that device. A sign-in from another device
-is refused and you are asked to **Allow** or **Block** it. Five wrong
-passwords pause the account for 30 minutes; a second pause within 24 hours
-blocks the person and every device that tried. Ten failures from one device
-within an hour block it for an hour; a second block within 24 hours is
-permanent. Unblock them in sharing settings.
-**Block** bans the device on every share here. ZeroTier networks with an
-active bridge are refused: a bridge can pose as any member.
+A person's first sign-in pins that device. Another device waits until you
+**Allow** or **Block** it. Five wrong passwords pause the account for 30
+minutes; a second pause within 24 hours blocks the person and every device
+that tried. Ten failures from one device within an hour block it for an
+hour; a second block within 24 hours is permanent. Unblock them from their
+menus. **Block** bans the device on every share here. ZeroTier networks
+with an active bridge are refused: a bridge can pose as any member.
 Devices show their name or address and last attempt.
 
 ## Privacy

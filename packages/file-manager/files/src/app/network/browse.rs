@@ -94,6 +94,7 @@ impl App {
         }
 
         self.cancel_network_request();
+        self.follow_owner_view(false);
 
         self.network.active = super::Active::Closed;
         self.invalidate();

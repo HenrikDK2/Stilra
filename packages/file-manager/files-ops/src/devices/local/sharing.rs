@@ -17,10 +17,26 @@ pub use model::{
 };
 
 pub use stilra_samba_admin::{
-    Availability, Error as AdminError, Export, Network, devices::Device, people::Person,
-    people::display_name as valid_person, safety::Unsafe, trust::Trusted,
+    Availability, Error as AdminError, Export, Network,
+    devices::Device,
+    known::{Known, label as device_label},
+    people::Person,
+    people::display_name as valid_person,
+    reach::{Kind as Reach, Reachable},
+    safety::Unsafe,
+    trust::Trusted,
     valid_name as valid_admin_name,
 };
+
+/// The file to watch for changes to people, devices and networks, if any.
+pub fn watched() -> Option<std::path::PathBuf> {
+    fixture::home().is_none().then(people::watched)
+}
+
+/// The stand-in's export while a journey runs, instead of Samba's listing.
+pub(super) fn test_shares() -> Option<Vec<super::LocalShare>> {
+    fixture::home().map(|_| fixture::shares())
+}
 
 /// Cheap eligibility check for the menu. The worker verifies ownership and location again.
 pub fn local(path: &Path, mounts: &[mountinfo::Mount], hidden: &[String]) -> bool {

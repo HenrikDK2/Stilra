@@ -58,6 +58,12 @@ impl App {
         local: Vec<files_ops::devices::LocalShare>,
     ) {
         let destination = self.sidebar_destination();
+        // Grid emblems follow the share list.
+        if local != self.sidebar.local_shares {
+            self.invalidate();
+            self.trace
+                .emit(format_args!("files-local-shares n={}", local.len()));
+        }
         self.sidebar.local_shares = local;
         self.sidebar.devices.mounted = drives;
         self.rebuild_devices(destination);

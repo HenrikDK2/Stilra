@@ -2,18 +2,63 @@
 //! Never compiled into shipped behavior: `test_var!` is `None` there.
 use std::{path::Path, sync::Mutex};
 use stilra_samba_admin::{
-    Export,
+    Export, Network,
     people::Person,
+    reach::{Kind, Reachable},
     safety::{PRIVATE, Unsafe},
 };
 
 use super::{Action, Change, Error, Issued, People, Share, Status};
+use crate::devices::LocalShare;
 
 static STATE: Mutex<(Option<Export>, Vec<Person>)> = Mutex::new((None, Vec::new()));
 
 /// The journey's home folder, which the stand-in treats as the owner's.
 pub(super) fn home() -> Option<std::path::PathBuf> {
     stilra_sys::test_var!("WM_FILES_TEST_SHARING").map(Into::into)
+}
+
+/// The stand-in's export as Samba's share listing would show it.
+pub(super) fn shares() -> Vec<LocalShare> {
+    let Ok(state) = STATE.lock() else {
+        return Vec::new();
+    };
+    state
+        .0
+        .iter()
+        .map(|e| LocalShare {
+            name: e.name.clone(),
+            path: e.path.clone(),
+        })
+        .collect()
+}
+
+/// A wired home network and a private ZeroTier network, as the guard
+/// reports them while something is shared.
+fn networks(export: &Export) -> Vec<Reachable> {
+    let network = |kind, key: &str, name: &str, address: &str| Reachable {
+        kind,
+        network: Network::parse(key),
+        name: name.into(),
+        interface: String::new(),
+        addresses: vec![address.parse().expect("address")],
+        zerotier_private: (kind == Kind::ZeroTier).then_some(true),
+        shares: vec![export.name.clone()],
+    };
+    vec![
+        network(
+            Kind::Ethernet,
+            "ethernet:0b8e4a3c-5a4f-4d1e-9a51-6f1e2d3c4b5a:02:00:00:00:00:09",
+            "Home",
+            "192.168.0.146",
+        ),
+        network(
+            Kind::ZeroTier,
+            "zerotier:8056c2e21c000001",
+            "Friends",
+            "10.147.17.5",
+        ),
+    ]
 }
 
 pub(super) fn perform(path: &Path, home: &Path, action: &Action) -> Result<Status, Error> {
@@ -24,7 +69,17 @@ pub(super) fn perform(path: &Path, home: &Path, action: &Action) -> Result<Statu
     }
     let mut issued = None;
     match action {
-        Action::Apply { before, after } if before == export => export.clone_from(after),
+        Action::Apply { before, after } if before == export => {
+            export.clone_from(after);
+            let listed = |p: &Person| {
+                after
+                    .iter()
+                    .any(|e| e.readers.contains(&p.account) || e.writers.contains(&p.account))
+            };
+            for person in people.iter_mut().filter(|p| listed(p)) {
+                person.pending = None;
+            }
+        }
         Action::Apply { .. } => return Err(Error::Changed),
         Action::People(Change::Add(name)) => {
             let account = format!("{}-abcd", name.to_lowercase());
@@ -34,6 +89,7 @@ pub(super) fn perform(path: &Path, home: &Path, action: &Action) -> Result<Statu
                 owner: stilra_sys::peercred::effective_uid(),
                 uid: 60706 + people.len() as u32,
                 disabled: false,
+                pending: path.to_str().map(Into::into),
             });
             issued = Some(Issued {
                 account,
@@ -54,6 +110,7 @@ pub(super) fn perform(path: &Path, home: &Path, action: &Action) -> Result<Statu
         refusal: refusal(path, home),
         people: People {
             people: people.clone(),
+            networks: export.as_ref().map(networks),
             ..People::default()
         },
         issued,

@@ -13,8 +13,11 @@ const PAGE_TOP: i32 = 52;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::app::network) struct Here {
     pub network: Lan,
+    /// NetworkManager's profile name, else the Wi-Fi name.
     pub name: String,
     pub wifi: bool,
+    /// This computer's addresses there, IPv4 first.
+    pub addresses: Vec<std::net::IpAddr>,
 }
 
 impl Here {
@@ -25,19 +28,28 @@ impl Here {
             .find(|c| c.activated && c.default_route && !c.tunnel)?;
         let network = Lan::parse(&connection.identity()?.key())?;
         let wifi = connection.kind == Kind::Wifi;
-        let name = match &connection.wifi {
-            Some(access) if wifi => access.ssid.to_string(),
-            _ => "Ethernet".into(),
+        let clean = |name: &str| -> String {
+            name.trim()
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(64)
+                .collect()
         };
-        let name = name.trim().chars().take(64).collect::<String>();
+        let ssid = connection
+            .wifi
+            .as_ref()
+            .filter(|_| wifi)
+            .map(|access| clean(&access.ssid.to_string()));
+        let name = [Some(clean(&connection.name)), ssid]
+            .into_iter()
+            .flatten()
+            .find(|name| !name.is_empty())
+            .unwrap_or_else(|| "Ethernet".into());
         Some(Self {
             network,
-            name: if name.is_empty() {
-                "Ethernet".into()
-            } else {
-                name
-            },
+            name,
             wifi,
+            addresses: connection.addresses.clone(),
         })
     }
 }

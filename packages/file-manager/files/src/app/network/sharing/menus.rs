@@ -82,6 +82,29 @@ pub(super) fn when(zone: &stilra_time::TimeZone, at: u64) -> String {
     zone.local_time(at as i64).compact(today)
 }
 
+/// A last sighting: Now, Today, a weekday within the week, else a date.
+pub(super) fn seen(zone: &stilra_time::TimeZone, at: u64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    seen_at(zone, at, now)
+}
+
+pub(super) fn seen_at(zone: &stilra_time::TimeZone, at: u64, now: u64) -> String {
+    if at == 0 {
+        return String::new();
+    }
+    let date = zone.local_time(at as i64).date;
+    let today = zone.local_time(now as i64).date;
+    match now.saturating_sub(at) {
+        // Sightings move in one-minute steps.
+        0..180 => "Now".into(),
+        _ if date == today => "Today".into(),
+        age if age < 6 * 86_400 => date.weekday_name().into(),
+        _ => date.day_month_year(),
+    }
+}
+
 impl Sharing {
     pub(super) fn items(&self, kind: &Opened) -> Vec<Item> {
         match kind {
@@ -126,6 +149,17 @@ impl Sharing {
         {
             options.push(Availability::Only(here.network.clone()));
         }
+        for network in self.zerotier().into_iter().filter_map(|p| p.network) {
+            let only = Availability::Only(network);
+            if !options.contains(&only) {
+                options.push(only);
+            }
+        }
+        if let Availability::Only(network) = &current
+            && !options.contains(&current)
+        {
+            options.push(Availability::Only(network.clone()));
+        }
         options.push(Availability::All);
         let last = options.len() - 1;
         options
@@ -164,7 +198,7 @@ impl Sharing {
                 .checked(access == Access::ReadWrite),
         ];
         if let [device] = self.waiting(account).as_slice() {
-            let label = format!("New device: {}", super::lines::device_name(*device));
+            let label = format!("New device: {}", self.device_label(*device));
             items.push(Item {
                 tone: Tone::Heading,
                 ..Item::new(label, Choice::None).section()
