@@ -217,18 +217,26 @@ pub fn publish() -> io::Result<()> {
 /// writes. Root never reads it back.
 fn install(owner: u32, text: &str) -> io::Result<()> {
     let target = path(owner);
-    if let Ok(meta) = fs::symlink_metadata(&target)
-        && meta.is_file()
-        && meta.uid() == owner
-        && meta.mode() & 0o7777 == 0o400
-        && fs::read(&target).is_ok_and(|old| old == text.as_bytes())
-    {
+    if current(&target, owner, text) {
         return Ok(());
     }
     AtomicWrite::new(&target).mode(0o400).write_with(|file| {
         std::os::unix::fs::fchown(&*file, Some(owner), None)?;
         file.set_permissions(fs::Permissions::from_mode(0o400))?;
         file.write_all(text.as_bytes())
+    })
+}
+
+/// Whether `target` already holds `text` for `owner`. The owner controls the
+/// file's size, so it is never read past [`LIMIT`] and a larger one is stale.
+fn current(target: &Path, owner: u32, text: &str) -> bool {
+    fs::symlink_metadata(target).is_ok_and(|meta| {
+        meta.is_file()
+            && meta.uid() == owner
+            && meta.mode() & 0o7777 == 0o400
+            && meta.len() <= LIMIT
+            && stilra_sys::fs::read_regular_limited(target, LIMIT)
+                .is_ok_and(|old| old == text.as_bytes())
     })
 }
 

@@ -142,3 +142,31 @@ fn views_round_trip_and_reject_damage() {
     assert!(View::decode(text.replace("anna-k7f3", "root").as_bytes()).is_none());
     assert!(View::decode(b"{}").is_none());
 }
+
+#[test]
+fn an_oversized_owner_file_is_stale_and_never_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("view-limit-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let uid = fs::metadata(&dir).unwrap().uid();
+    let write = |name: &str, len: Option<u64>| {
+        let file = dir.join(name);
+        fs::write(&file, "view").unwrap();
+        if let Some(len) = len {
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&file)
+                .unwrap()
+                .set_len(len)
+                .unwrap();
+        }
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o400)).unwrap();
+        file
+    };
+    assert!(current(&write("small", None), uid, "view"));
+    assert!(!current(&write("changed", None), uid, "other"));
+    // A sparse file one byte over the limit would otherwise be read whole.
+    assert!(!current(&write("huge", Some(LIMIT + 1)), uid, "view"));
+    assert!(!current(&write("sparse", Some(1 << 40)), uid, "view"));
+    fs::remove_dir_all(&dir).unwrap();
+}
