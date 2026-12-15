@@ -83,6 +83,12 @@ impl Guard {
         self.dirty = true;
     }
 
+    /// A ZeroTier network was joined, left or changed type.
+    pub fn zerotier_changed(&mut self) {
+        self.joined = None;
+        self.dirty = true;
+    }
+
     pub fn links_changed(&mut self, lines: &[Vec<u8>]) {
         for line in lines {
             let text = String::from_utf8_lossy(line);

@@ -1,10 +1,12 @@
-//! The root service. It sleeps in epoll on four sources: the system bus
+//! The root service. It sleeps in epoll on five sources: the system bus
 //! (NetworkManager), `ip monitor` (links, addresses, neighbours), the
-//! journal (Samba's sign-in audit and the connection check) and signals.
-//! No timers: idle means no wakeups.
+//! journal (Samba's sign-in audit and the connection check), ZeroTier's
+//! saved network configurations and signals. No timers: idle means no
+//! wakeups.
 mod observe;
 mod react;
 mod state;
+mod zerotier_files;
 
 use std::{
     fs::File,
@@ -23,6 +25,7 @@ const MONITOR: u64 = 2;
 const JOURNAL: u64 = 3;
 const SIGNAL: u64 = 4;
 const STOP: u64 = 5;
+const ZEROTIER: u64 = 6;
 const SIGUSR1: u32 = 10;
 
 /// Empty every set; nothing shared means nothing allowed.
@@ -116,6 +119,8 @@ pub fn run(backend: Backend) -> io::Result<()> {
     poll.watch(journal.out.as_fd(), JOURNAL)?;
     poll.watch(signals.as_fd(), SIGNAL)?;
     poll.watch(signals.termination.as_fd(), STOP)?;
+    let mut zerotier = zerotier_files::ZeroTierFiles::new()?;
+    poll.watch(zerotier.as_fd(), ZEROTIER)?;
     guard.refresh()?;
     tools::ready();
     loop {
@@ -133,6 +138,11 @@ pub fn run(backend: Backend) -> io::Result<()> {
             SIGNAL => {
                 if signals.read()?.0 == SIGUSR1 {
                     guard.reload();
+                }
+            }
+            ZEROTIER => {
+                if zerotier.changed()? {
+                    guard.zerotier_changed();
                 }
             }
             STOP => return Ok(()),

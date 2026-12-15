@@ -2,6 +2,10 @@
 //! network ID, and drops frames whose source address does not match the
 //! sending node. A neighbour entry on a ZeroTier interface therefore names
 //! the peer's node, whatever virtual IP it uses.
+//!
+//! zerotier-one keeps each joined network's configuration in
+//! `networks.d/<16 hex>.conf` and rewrites the file in place whenever the
+//! controller sends a different one, after it applied the new one.
 
 fn first_octet(network: u64) -> u64 {
     let octet = (network & 0xfe) | 0x02;
@@ -39,6 +43,28 @@ pub fn node(mac_address: [u8; 6], network: u64) -> Option<u64> {
     (node >> 32 != 0xff && node != 0 && mac(node, network) == mac_address).then_some(node)
 }
 
+/// The network a `networks.d` entry configures; not `<id>.local.conf`.
+pub fn config_network(name: &str) -> Option<u64> {
+    let id = name.strip_suffix(".conf")?;
+    (id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| u64::from_str_radix(id, 16).ok())?
+}
+
+/// Whether a saved configuration says PRIVATE (`t=0`) or PUBLIC (`t=1`).
+/// The file is a ZeroTier dictionary: one `key=value` per line, with line
+/// breaks inside values escaped, and integers in hex. `None` when the type
+/// is missing, as in the placeholder written on join.
+pub fn config_private(bytes: &[u8]) -> Option<bool> {
+    let line = bytes
+        .split(|b| *b == b'\n')
+        .find_map(|l| l.strip_prefix(b"t="))?;
+    match u64::from_str_radix(std::str::from_utf8(line).ok()?.trim_end_matches('\r'), 16).ok()? {
+        0 => Some(true),
+        1 => Some(false),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,5 +83,26 @@ mod tests {
         // KVM's prefix is skipped.
         assert_eq!(mac(node_id, 0x52)[0], 0x32);
         assert_eq!(super::node([0x02, 0, 0, 0, 0, 0], 0), None);
+    }
+
+    #[test]
+    fn saved_configurations_name_their_network_and_type() {
+        assert_eq!(
+            config_network("8056c2e21c000001.conf"),
+            Some(0x8056_c2e2_1c00_0001)
+        );
+        for other in [
+            "8056c2e21c000001.local.conf",
+            "8056c2e21c00001.conf",
+            "x.conf",
+            "lock",
+        ] {
+            assert_eq!(config_network(other), None, "{other}");
+        }
+        let private = b"v=6\nnwid=8056c2e21c000001\nts=18f2a1b3c4d\nt=0\nn=home\nC=\\0\\n\x01t=1\n";
+        assert_eq!(config_private(private), Some(true));
+        assert_eq!(config_private(b"ts=1\nt=0000000000000001\n"), Some(false));
+        assert_eq!(config_private(b"\n"), None);
+        assert_eq!(config_private(b"t=7\n"), None);
     }
 }
