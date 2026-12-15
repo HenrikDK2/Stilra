@@ -14,6 +14,7 @@ pub struct DialogHeading<'a> {
     subtitle: &'a str,
     titles: Vec<String>,
     lines: Vec<String>,
+    error: bool,
 }
 
 impl<'a> DialogHeading<'a> {
@@ -27,7 +28,14 @@ impl<'a> DialogHeading<'a> {
             subtitle,
             titles: Vec::new(),
             lines: Vec::new(),
+            error: false,
         }
+    }
+
+    /// Draw an error in the subtitle slot without moving the title or content.
+    pub fn error(mut self, error: bool) -> Self {
+        self.error = error;
+        self
     }
 
     pub fn wrap(mut self, brush: &mut Brush, width: i32) -> Self {
@@ -71,7 +79,16 @@ impl<'a> DialogHeading<'a> {
         line.y += Self::GAP;
         line.height = Modal::DETAIL_LINE;
         for subtitle in Self::lines(&self.lines, self.subtitle) {
-            brush.label_left(subtitle, Modal::BODY, line, theme.text2);
+            brush.label_left(
+                subtitle,
+                Modal::BODY,
+                line,
+                if self.error {
+                    theme.danger
+                } else {
+                    theme.text2
+                },
+            );
             line.y += line.height;
         }
     }

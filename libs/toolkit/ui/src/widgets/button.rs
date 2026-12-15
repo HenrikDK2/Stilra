@@ -279,9 +279,13 @@ impl<'a> Button<'a> {
             Face::Glyph { icon, slot, size } => {
                 self.hover(brush, state);
                 self.focus(brush, state);
-                brush
-                    .painter
-                    .glyph(slot, icon, self.rect, size, brush.theme.text2);
+                brush.painter.glyph(
+                    slot,
+                    icon,
+                    self.rect,
+                    size,
+                    self.ink.unwrap_or(brush.theme.text2),
+                );
             }
             Face::Disclosure(slot) => {
                 self.hover(brush, state);

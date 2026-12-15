@@ -26,6 +26,8 @@ Files and Seek share executable artwork, mount checks and desktop metadata.
 
 Files and Image Viewer share cursor feedback.
 
+Widgets support error subtitles, file symbols and icon colors.
+
 ## 2026-12-15 — CI performance
 
 Busy-host medians (default three ABBA blocks) cannot establish CI gains.

@@ -49,6 +49,7 @@ pub enum Leading<'a> {
 struct Choice<'a> {
     slot: usize,
     leading: Option<IconKind>,
+    file_symbol: bool,
     insets: Option<(i32, i32)>,
     trailing: Option<IconKind>,
     note: &'a str,
@@ -126,6 +127,7 @@ impl<'a> Row<'a> {
             choice: Some(Choice {
                 slot,
                 leading: None,
+                file_symbol: false,
                 trailing: None,
                 note: "",
                 trailing_space: 0,
@@ -140,8 +142,18 @@ impl<'a> Row<'a> {
     pub fn leading_icon(mut self, icon: Option<IconKind>) -> Self {
         if let Some(choice) = &mut self.choice {
             choice.leading = icon;
+            choice.file_symbol = false;
         }
 
+        self
+    }
+
+    /// Use the same themed 18px artwork and built-in fallback as sidebar links.
+    pub fn leading_file_symbol(mut self, icon: IconKind) -> Self {
+        if let Some(choice) = &mut self.choice {
+            choice.leading = Some(icon);
+            choice.file_symbol = true;
+        }
         self
     }
 
