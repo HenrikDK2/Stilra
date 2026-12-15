@@ -202,6 +202,9 @@ in pkgs.testers.nixosTest {
             cache = "/var/lib/stilra-greeter/cache"
             machine.succeed(f"grep -qzFx 'XDG_CACHE_HOME={cache}' /proc/{pid}/environ")
             machine.succeed(f"runuser -u greeter -- test -w {cache}")
+            # The greeter enables the display keeper and its console exclusion by default.
+            machine.wait_for_unit("stilra-display-keeper.service")
+            machine.succeed("grep -qw 'fbcon=vc:2-63' /proc/cmdline")
             if not accelerated:
                 # Software-emulated CPU (TCG): booting takes ~90 s and the compositor's 10 s
                 # first-present watchdog cannot be met, so the proof ends at the boot proof.

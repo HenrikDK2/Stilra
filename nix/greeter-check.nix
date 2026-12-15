@@ -14,11 +14,26 @@ let
   }).config;
   enabled = evaluate true { services.stilra.greeter.users = [ "alice" "bob" ]; };
   bridge = evaluate true {
-    services.stilra.greeter.displayKeeper = {
-      enable = true;
-      renderNode = "/dev/dri/renderD129";
-    };
+    services.stilra.greeter.displayKeeper.renderNode = "/dev/dri/renderD129";
   };
+  optOut = evaluate true { services.stilra.greeter.displayKeeper.enable = false; };
+  luks = { boot.initrd.luks.devices.root.device = "/dev/disk/by-uuid/0"; };
+  locked = evaluate true luks;
+  lockedOptIn = evaluate true (luks // { services.stilra.greeter.displayKeeper.enable = true; });
+  zfs = evaluate true { boot.supportedFilesystems.zfs = true; networking.hostId = "00000000"; };
+  zfsKeysOff = evaluate true {
+    boot.supportedFilesystems.zfs = true;
+    networking.hostId = "00000000";
+    boot.zfs.requestEncryptionCredentials = false;
+  };
+  bcachefs = evaluate true { boot.initrd.supportedFilesystems.bcachefs = true; };
+  fbcon = "fbcon=vc:2-63";
+  keeps = system: system.services.stilra.greeter.displayKeeper.enable;
+  # The keeper adds exactly one kernel parameter and nothing else.
+  consoleOnly = system: builtins.filter (p: p == fbcon) system.boot.kernelParams == [ fbcon ]
+    && builtins.filter (p: p != fbcon) system.boot.kernelParams == optOut.boot.kernelParams;
+  untouched = system: !(keeps system) && !(builtins.elem fbcon system.boot.kernelParams)
+    && !(system.systemd.services ? stilra-display-keeper);
   keeper = bridge.systemd.services.stilra-display-keeper;
   service = keeper.serviceConfig;
   sddm = evaluate false {
@@ -36,16 +51,20 @@ let
   command = builtins.unsafeDiscardStringContext enabled.services.greetd.settings.default_session.command;
   contains = needle: pkgs.lib.hasInfix (builtins.unsafeDiscardStringContext needle) command;
 in
-assert !enabled.services.stilra.greeter.displayKeeper.enable;
-assert !(contains "STILRA_GREETER_HANDOFF");
-assert pkgs.lib.hasInfix "STILRA_GREETER_HANDOFF=1" bridge.services.greetd.settings.default_session.command;
-assert !(enabled.systemd.services ? stilra-display-keeper);
-assert !(enabled.users.users ? stilra-display-keeper);
+assert keeps enabled && consoleOnly enabled && contains "STILRA_GREETER_HANDOFF=1";
+assert enabled.systemd.services ? stilra-display-keeper;
+assert untouched optOut && !(optOut.users.users ? stilra-display-keeper);
+assert !pkgs.lib.hasInfix "STILRA_GREETER_HANDOFF"
+  (builtins.unsafeDiscardStringContext optOut.services.greetd.settings.default_session.command);
+assert untouched locked && untouched zfs && untouched bcachefs;
+assert keeps lockedOptIn && consoleOnly lockedOptIn;
+assert keeps zfsKeysOff && builtins.elem fbcon zfsKeysOff.boot.kernelParams;
+assert untouched sddm && untouched gdm && untouched withoutStilra;
 assert enabled.services.stilra.greeter.displayKeeper.renderNode == "/dev/dri/renderD128";
 assert bridge.users.users.stilra-display-keeper.isSystemUser;
 assert bridge.users.users.greeter.isSystemUser && bridge.users.users.greeter.group == service.Group;
 assert bridge.services.greetd.settings.default_session.user == "greeter";
-assert bridge.boot.kernelParams == enabled.boot.kernelParams;
+assert consoleOnly bridge;
 assert builtins.elem "greetd.service" keeper.before;
 assert builtins.elem "greetd.service" keeper.wantedBy;
 assert service.ExecStart == "${packages.compositor}/bin/wm --display-keeper";

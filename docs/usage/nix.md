@@ -51,8 +51,8 @@ using `testparm` and `net usershare info`. See [network folders](files.md#networ
 
 Optional settings:
 
-- `services.stilra.greeter.enable = true;` enables greetd.
-  See [display handoff](display-handoff.md).
+- `services.stilra.greeter.enable = true;` enables greetd and the
+  [display keeper](display-handoff.md).
 - `programs.stilra.installDefaults = true;` supplies system-wide defaults;
   personal settings take precedence.
 

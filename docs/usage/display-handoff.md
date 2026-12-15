@@ -1,62 +1,60 @@
 # Greeter display handoff
 
-The NixOS display keeper is off by default. Without it, the greeter’s
-exit restores console SDR, so HDR sign-ins switch the display twice. With it, the greeter displays a fresh black frame on tty1.
-Holding the render node open for five seconds delays DRM’s last-close
-restore. The desktop acquires control independently through logind.
+With the [NixOS greeter](nix.md#nixos), the display keeper is on by default.
+The greeter ends on a fresh black frame on tty1 instead of restoring console
+SDR, so HDR sign-ins keep the display link. Holding the render node open for
+five seconds delays DRM’s last-close restore. The desktop acquires control
+independently through logind.
 
 Desktop starts, VT returns and HDR changes keep a link at the planned
 mode, changing only differing properties.
 
+## Hidden console on tty1
+
+Restoring tty1 to text mode can trigger a framebuffer console (fbcon)
+modeset, so the keeper adds the [`fbcon=vc:2-63`](https://docs.kernel.org/fb/fbcon.html)
+kernel parameter. **Boot messages, passphrase prompts and rescue or
+emergency shells on tty1 become invisible.** Use tty2 (Ctrl+Alt+F2) for a
+text console. If boot stops on a blank screen, select the previous NixOS
+generation in the boot menu.
+
+The keeper stays off by default when boot may prompt for a passphrase: any
+`boot.initrd.luks.devices` (including TPM or FIDO2 fallbacks), ZFS with
+`boot.zfs.requestEncryptionCredentials` enabled, or bcachefs. Stage-2
+`/etc/crypttab` prompts are not detected. Opt out there and wherever a tty1
+console matters. Plymouth does not change this default.
+
+## Opt out
+
+```nix
+services.stilra.greeter.displayKeeper.enable = false;
+```
+
+This removes both the keeper and the kernel parameter. Setting it to `true`
+overrides the passphrase default.
+
 ## Check the display
 
+The keeper opens `/dev/dri/renderD128` unless
+`services.stilra.greeter.displayKeeper.renderNode` names another node. It
+must match the connected card’s device path; otherwise the greeter restores
+the console normally.
+
 ```sh
-cat /sys/class/tty/tty0/active
 grep -H '^connected$' /sys/class/drm/card*-*/status
 for node in /sys/class/drm/{card*,renderD*}/device; do
     printf "%s %s\n" "$node" "$(readlink -f "$node")"
 done
-grep -H . /sys/class/vtconsole/vtcon*/{name,bind}
-journalctl -b -k -g 'Console:|fbcon:'
+journalctl -b -k -g 'Console:'
 ```
 
-Enable the [NixOS module](nix.md#nixos) option only with a render node
-matching the connected card’s device path.
-
-```nix
-services.stilra.greeter = {
-  enable = true;
-  displayKeeper = {
-    enable = true;
-    renderNode = "/dev/dri/renderD128";
-  };
-};
-```
-
-Rebuild and reboot. Compare sign-ins at identical display settings.
-Watch for signal loss or an input banner. Black frames are expected.
-Inspect `journalctl -b -g 'display keeper|neutral scanout|display rollback|first display commit'`.
+The kernel log should report `Console: switching consoles 2-63`.
+Compare sign-ins at identical display settings. Watch for signal loss or an
+input banner. Black frames are expected. Inspect
+`journalctl -b -g 'display keeper|neutral scanout|display rollback|first display commit'`.
 `retained=true`: the neutral frame survived. `modeset=false`: the desktop
 kept the link.
 
-## Console limits and recovery
-
-Restoring tty1 to text mode can trigger a framebuffer console (fbcon)
-modeset. The sysfs bind flag covers all terminals collectively.
-
-In simulated QEMU logins (Linux 6.12.117, virtio-gpu), retaining the neutral frame across
-text mode required both holding the render node and excluding tty1 from
-fbcon. Removing either lost it. A diagnostic commit without a modeset
-succeeded even after that loss.
-Physical signal continuity remains unverified.
-
-Only consider [`fbcon=vc:2-63`](https://docs.kernel.org/fb/fbcon.html)
-on machines with a verified dummy console on tty1 and a separate working
-recovery console. This boot parameter limits fbcon to tty2 through tty63,
-leaving tty1 on its original driver. **It can hide boot or disk unlock
-prompts and garble legacy VGA text.** Stilra leaves kernel parameters unchanged.
-
-Test a separate boot entry. Verify the journal reports
-`Console: switching consoles 2-63`, test a text login on tty2 and return
-to the desktop on tty1. To recover, boot the previous NixOS generation,
-remove any experimental console parameter, disable the keeper and rebuild.
+Simulated QEMU logins (virtio-gpu) retained the neutral frame only with both
+the render node hold and the fbcon exclusion. Physical signal continuity
+remains unverified.

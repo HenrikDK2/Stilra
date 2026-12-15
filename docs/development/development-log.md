@@ -18,7 +18,7 @@ Approved login/unlock fades last 300/260 ms from presentation. Account switches 
 
 Approved disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
 
-Opt-in [greeter handoff](../usage/display-handoff.md) uses a group socket. First commits keep matching links.
+[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases. First commits keep matching links.
 
 ## Maintenance
 
