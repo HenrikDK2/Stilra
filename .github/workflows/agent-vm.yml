@@ -283,9 +283,8 @@ jobs:
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             ruff check nix/tests/stress.py nix/tests/stress_memory.py nix/tests/stress_timing.py
             ruff format --check nix/tests/stress.py nix/tests/stress_memory.py nix/tests/stress_timing.py
-            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench proc::
-            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench stress::memory::
-            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench idle_profile::control::
+            cargo test --locked --profile flow -p stilra-bench --bin stilra-bench -- \
+              proc:: stress::memory:: idle_profile::control::
             cargo test --locked --profile flow -p stilra-bench --bin stilra-bench collector::
             cargo test --locked --profile flow -p stilra-profile -- --test-threads=1
             cargo test --locked --profile flow -p wm-session report::export::tests
@@ -300,15 +299,16 @@ jobs:
             cargo test --locked -p stilra-dev -p stilra-tool-common -p stilra-login
             cargo fmt -p stilra-dev -p stilra-tool-common -- --check
             cargo clippy --locked -p stilra-dev -p stilra-tool-common --all-targets -- -D warnings
-            cargo build --locked -p stilra-dev
-            scripts/dev/stilra-dev check-lines
-            scripts/dev/stilra-dev check-guards
-            scripts/dev/stilra-dev check-vclock
-            scripts/dev/stilra-dev check-deps
-            scripts/dev/stilra-dev check-advisories
-            scripts/dev/stilra-dev check-crates
-            scripts/dev/stilra-dev check-quality
-            scripts/dev/stilra-dev check-docs
+            # This job starts with a fresh target and never restores Cargo artifacts.
+            cargo build --locked --target-dir .target -p stilra-dev --bin stilra-dev
+            .target/debug/stilra-dev check-lines
+            .target/debug/stilra-dev check-guards
+            .target/debug/stilra-dev check-vclock
+            .target/debug/stilra-dev check-deps
+            .target/debug/stilra-dev check-advisories
+            .target/debug/stilra-dev check-crates
+            .target/debug/stilra-dev check-quality
+            .target/debug/stilra-dev check-docs
           '
       - name: Build locked package and module checks
         if: matrix.suite == 'packages'

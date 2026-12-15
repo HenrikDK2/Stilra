@@ -2,26 +2,20 @@
 
 Record purpose, area and verification. Follow [documentation maintenance](documentation.md); Git retains history.
 
-## 2026-12-14 — Merge verification
-
-[Launcher fixtures](../../tools/launch/tests) cover rustup selectors and standalone compilers, asserting revalidation and cache publication for both.
-
-Borderless squares avoid rounded-edge coverage arithmetic; native blit comparisons remain exact and report bounded pixel differences. Shaders use the locked compiler.
-
-Capture fixtures use udmabuf LINEAR export and verify unmapped asynchronous GPU readback. Lease restoration preserves pending client damage while publishing recovered pixels. Tiled hardware coverage remains available. Cases install explicit environment values before private reexecution. CI requires device access, retains guest stress evidence, and seeds Nix's separately resolved interactive-shell outputs.
-
-## 2026-12-14 — WM work suppression
-
-Blur propagation coalesces derived full-tile events and stops after every filtered tile has full dirty and stale-cache coverage. Counts stay lazy. History tracks stack prefixes, alpha, blur regions and visible outlines. Hidden content changes survive to composition; destruction and resets retire pending IDs. Regressions compare metadata and cached/fresh Vulkan pixels, including uncomposed hide/change/reveal.
-
-Callback queries use sorted membership and count waiters once. Occlusion keys track geometry, opacity and paint order. Submission, clocks and capture preserve display-owned prefixes and later hidden requests.
-
-CPU fixtures measure overlap, unique damage and callbacks; they establish neither display latency nor physical GPU gains. Native checks and original capture review remain separate requirements.
-
 ## 2026-12-15 — Compositor correctness
 
 [WM pixel checks](wm-pixels.md) compare retained and fresh frames, including held workspace shifts, scaled content and translucent outlines. Tests encode evidence with the existing image library. Direct presentation preserves pending client damage and normalizes RGBA copies to BGRA. Fullscreen changes retain texture-only alpha data.
 
-## 2026-12-14 — Shared implementation owners
+## 2026-12-15 — CI performance
 
-Shared parsing retains caller diagnostics. Profiling preserves observation windows and evidence identity. D-Bus helpers retain reply ownership, malformed-input rejection and last-key precedence. Vulkan copies share descriptors and color ranges. Focused regressions and developer-tool tests passed, including incremental SHA-256 vectors and concurrent-fork EOF checks.
+Local medians on a busy host do not establish hosted CI savings. Timings use three ABBA blocks unless stated.
+
+Agent policy fetches the PR merge and both parents for explicit base comparisons. Policy and Agent VM execute one locked tool build directly. Grouping benchmark filters preserved all names and left timeout-sensitive collector tests isolated. Pinned debug harness times fell from 603 to 463 ms (59 tests) and 358 to 251 ms (15 tests), excluding Cargo.
+
+For 29 Nix fixture clones, sharing a 195 ms directory scan reduced cloning from 659 to 335 ms. Fixtures replace edited hardlinks and require fresh crate directories. Copying private writable graphs in one pass took 1.95 instead of 3.58 seconds.
+
+WM pixel checks use the CI shell. Direct inputs fell from 51 to 39. Sixteen excluded outputs total 294,983,761 compressed bytes according to cache metadata. Actual transfers depend on existing store contents.
+
+DE journeys reuse a locked launcher outside writable sandbox outputs. Warm sandbox usage checks took 0.043 instead of 1.491 seconds. Task Manager saves eleven matched frames directly, avoiding 45,056,000 readback bytes at 1280×800.
+
+Frame comparisons skip identical rows and bound damage from row endpoints. Fixtures check RGB tolerance, alpha exclusion and clipping. For synthetic 1280×800 frames with 320×160 corner changes, median CPU time fell from 4.87 to 1.26 ms for maximum difference and 3.34 to 0.93 ms for damage bounds (Rust 1.100.1, flow settings, five ABBA blocks).
