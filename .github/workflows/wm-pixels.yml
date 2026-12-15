@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/wm-pixels.yml'
       - 'scripts/checks/wm-pixels.py'
+      - 'scripts/dev/run'
+      - 'scripts/checks/ci-summary.py'
       - 'packages/wm/**'
       - 'libs/**'
       - '.cargo/**'
@@ -35,11 +37,11 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Compare exact WM frames in two processes
-        shell: bash
+        shell: python3 scripts/dev/run --tee ci-compare-wm-pixels -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/wm-pixels"
-          nix develop --no-write-lock-file -c bash -euo pipefail -c '
+          nix develop .#ci --profile "$RUNNER_TEMP/wm-pixels-env" --no-write-lock-file -c bash -euo pipefail -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
             test "${#icds[@]}" = 1
             test -r "${icds[0]}"
@@ -60,9 +62,25 @@ jobs:
           path: ${{ runner.temp }}/wm-pixels/
           if-no-files-found: error
       - name: Verify the compositor and comparison helper on a native kernel
+        shell: python3 scripts/dev/run --tee ci-verify-wm-library -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          nix develop --no-write-lock-file -c bash -euo pipefail -c '
+          nix develop "$RUNNER_TEMP/wm-pixels-env" --no-write-lock-file -c bash -euo pipefail -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
             export VK_DRIVER_FILES="${icds[0]}"
             cargo test --locked --profile flow -p wm --lib -- --test-threads=2
           '
+      - name: Summarize command costs
+        if: always()
+        shell: bash
+        run: python3 scripts/checks/ci-summary.py
+      - name: Preserve command measurements
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: command-costs-wm-pixels
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: |
+            .target/logs/command-metrics.jsonl
+            .target/logs/timings.tsv
+            .target/logs/ci-*.log
