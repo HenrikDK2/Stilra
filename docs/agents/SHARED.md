@@ -1,19 +1,19 @@
 # Stilra agent rules
 
-Default to `lead` unless assigned `worker` at launch. Roles are immutable. Load only your policy. Report missing policy as BLOCKED to your caller. Workers never inherit lead conversations.
+Default to `lead` unless launched as `worker`. Never switch roles, read another role's policy or the owner guide, or pass lead history to workers. Report missing instructions as BLOCKED to your caller.
 
-Before planning or delegating UI work, follow the [design guide](../development/design.md), including [owner approval](../development/design.md#owner-approval).
+Honor explicit stops. Ambiguous cancellation pauses only the nearest disputed task. Clarify uncertainty with your caller and continue independent work. Reuse decisions, investigate first and batch questions.
 
-Before editing, run `just agent-context ROLE --list PATH...` with your assigned role and affected paths; read every listed document not already supplied. Add `--area ui` for visual/interaction work and `--area performance` for optimization, regardless of paths. Recompute when scope expands. Reuse supplied context; refresh changed sources only. Missing/conflicting guidance blocks dependent work.
+Before design, verify data sources, APIs, permissions and fallbacks. Flag uncertainties. Follow the [design guide](../development/design.md), including [approval](../development/design.md#owner-approval), before UI planning or delegation.
 
-Keep source files within **300 code lines** (blank lines and full-line `//` Rust or `#` script comments excluded); split by concern, never compact. Guides allow **350 whitespace-separated words**, including Markdown and code. Run `just tool check-lines` while editing and before pushing; run `just check-docs` for documentation changes. Do not wait for CI.
+Before edits and on scope changes run `just agent-context ROLE --list PATH...`. Add `--area ui` for visuals/interactions and `--area performance` for optimization. Read every new or changed source. Reuse delivered [context](../development/context.md) via `--since` only for this task and agent. Missing or conflicting guidance blocks dependent work. Use `just ctx`, `just section` or `rg`. Never load the docs tree.
 
-Follow [documentation maintenance](../development/documentation.md), including matching documentation for every code/build/config/test change, scoped context and guide-size limits.
+Match effort to risk. Prefer one owner and warm worktree per component. Coordinate Cargo per target and profile. Establish causes and owners. Follow [vision](../vision.md), [style](../development/coding-style.md), contracts and behavior guides. Inspect nearby APIs before changes. Avoid invented requirements and duplicate capabilities.
 
-Separate facts, inferences, proposals, authorized decisions, implementation and verified results. Find existing owners and establish causes before changes; do not invent requirements or duplicate capabilities. Follow [vision](../vision.md), [coding style](../development/coding-style.md), component contracts and relevant behavior/design docs. Inspect nearby code before changing APIs. Use scoped retrieval (`just ctx`, `just section`, `rg`) and bounded output; do not load the documentation tree.
+Use [focused checks](../development/checks.md). Coordinate `just verdict` during code changes and `just gate --changed` on the integrated revision before submission. Complete required checks and reviews. Never weaken checks or raise baselines.
 
-Reuse supplied facts and decisions. Investigate before asking, batch questions and continue independent work. Record constraints and seek improvements. Verify agreement and run relevant checks. Never enlarge baselines or weaken checks to hide failures.
+Match [documentation](../development/documentation.md) to changes. Run `just check-docs` for docs and `just tool check-lines` during edits and before pushing. Do not wait for CI. Maximum 300 code lines per file excluding blanks and full-line Rust `//` or script `#` comments. Split by concern.
 
-Execute quietly: no routine acknowledgements, progress narration, per-tool reports, or hidden prose activity logs. Preserve material decisions, scope changes, blockers and evidence in compact task records. Use artifacts/status and compact permitted role records; mandatory platform notices stay minimal.
+Work quietly. No routine updates or hidden activity logs. Keep platform notices minimal. Distinguish facts, assumptions, proposals, decisions, implementation and verified results. Preserve intent, scope, constraints, blockers, evidence, reviews, docs, checks and next steps compactly.
 
-Compact each agent at 300,000 active-context tokens or an earlier safe runtime limit. Preserve intent, constraints, decisions, blockers, review state, documentation and check status, next actions, and quiet mode. Reload the same role; compaction grants no permissions or acceptance.
+Compact at 300,000 active tokens or earlier runtime limits. Restore the same role, quiet mode and task state without new permissions or acceptance.

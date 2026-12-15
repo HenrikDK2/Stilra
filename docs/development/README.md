@@ -1,6 +1,6 @@
 # Development
 
-Use x86_64 Linux with Nix and the `nix-command` and `flakes` features enabled. The [flake](../../flake.nix) supplies Rust, Just and build/runtime dependencies.
+On x86_64 Linux, enable Nix features `nix-command` and `flakes`. The [flake](../../flake.nix) supplies dependencies.
 
 ## Get started
 
@@ -12,14 +12,14 @@ just doctor
 just build-dev
 ```
 
-Run commands from the repository root. Interactive `nix develop` terminals show common commands. `just doctor` checks dependencies; `just build-dev` builds the development compositor.
+Work from the repository root. Check dependencies before building the compositor.
 
-For repeated branch measurements, use `just stress main`; see [stress profiling](profiling.md#stress-a-branch) for options and saved results.
+Measure branches with [`just stress main`](profiling.md#stress-a-branch).
 
 ## Everyday workflow
 
 1. Read [coding style](coding-style.md), [architecture](architecture.md) and relevant [usage guides](../README.md).
-2. Make a focused change and follow [documentation maintenance](documentation.md).
+2. Make a focused change. Follow [documentation maintenance](documentation.md). Confirm targeted filters run the intended tests.
 3. Run `just verdict` while iterating and `just gate --changed` before submitting code. Markdown-only changes require `just check-docs`.
 
 Use [checks](checks.md), [context retrieval](context.md) and `just --list` for guidance. Optimization follows [performance methodology](performance.md). Outside the shell, use `scripts/dev/dev just verdict`.
@@ -43,7 +43,9 @@ stress tools. See [CI costs](ci-performance.md) for measurements and scope.
 
 [Portal settings](../../.github/workflows/portal-settings.yml) verifies GTK font responses and private D-Bus. Rendering needs visual inspection.
 
-[DE reliability](../../.github/workflows/de-reliability.yml) checks desktop packages, services, file recovery, archive retry, screenshot cancellation and priority reporting. Private Vulkan journeys use Ubuntu's Bubblewrap and `apparmor-profiles`; every selected case runs, retaining logs and captures. Physical devices and real PAM/session integration need separate validation.
+[DE reliability](../../.github/workflows/de-reliability.yml) checks desktop packages, services and recovery. Private Vulkan journeys use Ubuntu Bubblewrap and `apparmor-profiles`, retaining logs and captures for every case.
+
+On `de-review-*`, guide-only pushes skip DE. Mixed changes and machine-readable references still run. New runs supersede older ones on the same branch or PR. Manual dispatches stay independent. Cancellation never verifies a revision.
 
 [WM reliability](../../.github/workflows/wm-reliability.yml) runs Clippy and compositor, input, KMS, Vulkan, geometry and listener tests on native Linux/Mesa, including operations restricted locally. Logs record capabilities and skips; physical scanout remains unverified.
 
