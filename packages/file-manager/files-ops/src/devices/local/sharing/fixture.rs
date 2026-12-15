@@ -70,8 +70,8 @@ pub(super) fn perform(path: &Path, home: &Path, action: &Action) -> Result<Statu
     }
     let mut issued = None;
     match action {
-        Action::Apply { before, after } if before == export => {
-            let mut after = after.clone();
+        Action::Apply { before, after } if before.as_deref() == export.as_ref() => {
+            let mut after = after.as_deref().cloned();
             if let Some(share) = &mut after {
                 pending::place(share, people);
             }

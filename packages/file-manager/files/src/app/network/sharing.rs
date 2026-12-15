@@ -264,8 +264,8 @@ impl Sharing {
 
     fn update(&self, after: Option<Export>) -> Action {
         Action::Apply {
-            before: self.export().cloned(),
-            after,
+            before: self.export().cloned().map(Box::new),
+            after: after.map(Box::new),
         }
     }
 

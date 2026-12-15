@@ -21,7 +21,7 @@ impl Sharing {
         let after = self.draft_export(&self.draft, self.available.clone())?;
         Some(Action::Apply {
             before: None,
-            after: Some(after),
+            after: Some(Box::new(after)),
         })
     }
 

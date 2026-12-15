@@ -81,8 +81,8 @@ pub(super) fn status(
             return Err(Error::Managed);
         }
         recheck()?;
-        bridge::apply(before.as_ref(), after.as_ref()).map_err(Error::Admin)?;
-        after.clone().map(Share::Managed)
+        bridge::apply(before.as_deref(), after.as_deref()).map_err(Error::Admin)?;
+        after.as_deref().cloned().map(Share::Managed)
     } else {
         let found = usershare(
             path.to_str().ok_or(Error::InvalidFolder)?,

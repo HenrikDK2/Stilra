@@ -16,8 +16,8 @@ use stilra_samba_admin::{
 pub enum Action {
     Inspect,
     Apply {
-        before: Option<Export>,
-        after: Option<Export>,
+        before: Option<Box<Export>>,
+        after: Option<Box<Export>>,
     },
     Create(String, Access),
     Edit {

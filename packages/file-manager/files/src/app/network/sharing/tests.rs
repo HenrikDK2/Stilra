@@ -216,7 +216,7 @@ fn adding_a_person_shows_their_password_and_puts_them_on_the_share() {
     assert_eq!(row.readers, ["cleo-abcd"]);
     sharing.pending = Some(follow.clone());
     reply.issued = None;
-    reply.current = Some(Share::Managed(row));
+    reply.current = Some(Share::Managed(*row));
     assert!(sharing.receive(&follow, Ok(reply)).is_none());
     assert!(sharing.name.is_none());
     assert!(
