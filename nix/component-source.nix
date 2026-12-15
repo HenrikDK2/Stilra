@@ -129,8 +129,8 @@ in {
   # Keep the original manifests/lock and all discovered target names. An omitted
   # crate must fail if Cargo unexpectedly compiles it, never become an empty binary.
   postPatch = lib.optionalString (filtered && stubs != []) ''
+    mkdir -p -- ${lib.escapeShellArgs (lib.unique (map builtins.dirOf stubs))}
     for target in ${lib.escapeShellArgs stubs}; do
-      mkdir -p "$(dirname "$target")"
       printf '%s\n' 'compile_error!("Nix component source omitted a compiled target");' > "$target"
     done
   '';
