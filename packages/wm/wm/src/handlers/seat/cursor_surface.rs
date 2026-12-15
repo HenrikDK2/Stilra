@@ -37,6 +37,14 @@ pub(crate) struct CursorPixels {
 }
 
 impl CursorPixels {
+    #[cfg(test)]
+    pub(crate) fn test(image: Image) -> Self {
+        Self {
+            image: Rc::new(image),
+            buffer_scale: 1,
+        }
+    }
+
     /// The sprite for output `scale`: buffer pixels resampled by
     /// `scale / buffer_scale`, hotspot converted from logical units.
     fn sprite(&self, hotspot: (i32, i32), scale: Scale) -> Image {
@@ -200,6 +208,17 @@ impl State {
         let Some(source) = self.cursor.source.clone() else {
             return;
         };
+
+        // Only the client under the pointer draws it.
+        if let Some(object) = &source.surface
+            && !self
+                .hover
+                .over
+                .as_ref()
+                .is_some_and(|over| over.id().same_client_as(&object.id()))
+        {
+            return;
+        }
 
         let image = match &source.surface {
             None => transparent(),

@@ -218,6 +218,8 @@ impl State {
             self.refresh_virtual_input(crate::handlers::VirtualRefresh::Lock);
         }
         self.session_lock.locked = true;
+        // Drop any client cursor: only the lock client may draw one now.
+        self.set_cursor_shape(crate::handlers::cursor_shape::DEFAULT);
         self.session_lock.owner = Some(object.clone());
         self.trace.push(Event::Number("lock-client", 1));
 

@@ -131,16 +131,24 @@ impl Cursor {
         self.generation
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_client(&self) -> bool {
+        self.client
+    }
+
     /// Show `shape` from the theme, falling back to the built-in arrow.
     /// Returns whether the shape changed.
     pub fn set(&mut self, shape: u32) -> bool {
+        // A requested client cursor never outlives a shape request, even when
+        // it has not committed pixels yet.
+        self.source = None;
+
         if shape == self.shape && !self.client {
             return false;
         }
 
         self.shape = shape;
         self.client = false;
-        self.source = None;
 
         let image = self.themed(shape).unwrap_or_else(|| self.arrow.clone());
 

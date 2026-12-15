@@ -1,6 +1,7 @@
 //! Source ownership and IME forwarding over private Wayland connections.
 use super::*;
 
+mod cursor;
 mod drag;
 mod fixture;
 mod ime;
