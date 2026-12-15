@@ -10,7 +10,6 @@ pub enum Via {
     NetBios,
     Mdns,
     Llmnr,
-    Dns,
 }
 
 /// Declared worst to best, so a higher source always wins.
@@ -31,7 +30,6 @@ impl Source {
             Self::Announced(Via::NetBios) => "NetBIOS",
             Self::Announced(Via::Service | Via::Mdns) => "Bonjour",
             Self::Announced(Via::Llmnr) => "LLMNR",
-            Self::Announced(Via::Dns) => "DNS",
             Self::Directory => "Directory",
             Self::Nickname => "Nickname",
         }
@@ -211,7 +209,7 @@ mod tests {
     #[test]
     fn source_order_is_the_documented_priority() {
         assert!(Source::Nickname > Source::Directory);
-        assert!(Source::Directory > Source::Announced(Via::Dns));
+        assert!(Source::Directory > Source::Announced(Via::Llmnr));
         assert!(Source::Announced(Via::Service) > Source::Id);
     }
 }

@@ -130,9 +130,9 @@ fn at_most_a_few_devices_are_asked_per_refresh() {
 fn rows_are_ordered_by_name_then_id_not_by_address() {
     let mut fake = standard();
     fake.names
-        .insert("10.1.0.4".parse().unwrap(), ("Alpha".into(), Via::Dns));
+        .insert("10.1.0.4".parse().unwrap(), ("Alpha".into(), Via::Llmnr));
     fake.names
-        .insert("10.1.0.2".parse().unwrap(), ("zulu".into(), Via::Dns));
+        .insert("10.1.0.2".parse().unwrap(), ("zulu".into(), Via::Llmnr));
     let peers = allowed()
         .peers(
             &mut fake,

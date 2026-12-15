@@ -72,10 +72,9 @@ fn silent_port() -> u16 {
         .port()
 }
 
-fn lookup(ports: Ports, resolvers: Vec<SocketAddr>) -> Lookup {
+fn lookup(ports: Ports) -> Lookup {
     Lookup {
         ports,
-        resolvers,
         timeout: Duration::from_millis(400),
     }
 }
@@ -105,7 +104,7 @@ fn the_machines_own_label_beats_netbios_and_reverse_names() {
         llmnr: silent_port(),
     };
     assert_eq!(
-        lookup(ports, vec![]).name(LOCAL),
+        lookup(ports).name(LOCAL),
         Some(("Ann's MacBook Pro".into(), Via::Service))
     );
 }
@@ -119,7 +118,7 @@ fn each_method_alone_yields_its_own_source() {
         llmnr: silent_port(),
     };
     assert_eq!(
-        lookup(ports, vec![]).name(LOCAL),
+        lookup(ports).name(LOCAL),
         Some(("WINBOX".into(), Via::NetBios))
     );
 
@@ -132,7 +131,7 @@ fn each_method_alone_yields_its_own_source() {
         llmnr: silent_port(),
     };
     assert_eq!(
-        lookup(ports, vec![]).name(LOCAL),
+        lookup(ports).name(LOCAL),
         Some(("macbook".into(), Via::Mdns))
     );
 
@@ -143,43 +142,30 @@ fn each_method_alone_yields_its_own_source() {
         llmnr,
     };
     assert_eq!(
-        lookup(ports, vec![]).name(LOCAL),
+        lookup(ports).name(LOCAL),
         Some(("desktop".into(), Via::Llmnr))
-    );
-
-    let (dns, _, _) = responder(|request| Some(dns_reply(request, &["nas", "zt", "example"])));
-    let ports = Ports {
-        netbios: silent_port(),
-        mdns: silent_port(),
-        llmnr: silent_port(),
-    };
-    let resolver = SocketAddr::new(LOCAL, dns);
-    assert_eq!(
-        lookup(ports, vec![resolver]).name(LOCAL),
-        Some(("nas".into(), Via::Dns))
     );
 }
 
 #[test]
-fn recursion_is_requested_only_from_resolvers() {
+fn the_device_is_never_asked_to_recurse() {
     let wrong = Arc::new(AtomicUsize::new(0));
-    let (resolver_wrong, multicast_wrong) = (wrong.clone(), wrong.clone());
-    let (dns, _, _) = responder(move |request| {
-        resolver_wrong.fetch_add(usize::from(request[2] & 1 != 1), Ordering::SeqCst);
-        Some(dns_reply(request, &["nas"]))
+    let (mdns_wrong, llmnr_wrong) = (wrong.clone(), wrong.clone());
+    let (mdns, mdns_seen, _) = responder(move |request| {
+        mdns_wrong.fetch_add(usize::from(request[2] & 1 != 0), Ordering::SeqCst);
+        None
     });
-    let (mdns, seen, _) = responder(move |request| {
-        multicast_wrong.fetch_add(usize::from(request[2] & 1 != 0), Ordering::SeqCst);
+    let (llmnr, llmnr_seen, _) = responder(move |request| {
+        llmnr_wrong.fetch_add(usize::from(request[2] & 1 != 0), Ordering::SeqCst);
         None
     });
     let ports = Ports {
         netbios: silent_port(),
         mdns,
-        llmnr: silent_port(),
+        llmnr,
     };
-    let found = lookup(ports, vec![SocketAddr::new(LOCAL, dns)]).name(LOCAL);
-    assert_eq!(found, Some(("nas".into(), Via::Dns)));
-    assert!(seen.load(Ordering::SeqCst) > 0);
+    assert_eq!(lookup(ports).name(LOCAL), None);
+    assert!(mdns_seen.load(Ordering::SeqCst) > 0 && llmnr_seen.load(Ordering::SeqCst) > 0);
     assert_eq!(wrong.load(Ordering::SeqCst), 0);
 }
 
@@ -198,7 +184,7 @@ fn silence_wrong_transactions_and_junk_answer_nothing() {
         llmnr,
     };
     let started = Moment::now();
-    assert_eq!(lookup(ports, vec![]).name(LOCAL), None);
+    assert_eq!(lookup(ports).name(LOCAL), None);
     assert!(
         started.elapsed() < Duration::from_secs(2),
         "bounded by the timeout"
@@ -214,7 +200,7 @@ fn hostile_names_are_dropped_not_shown() {
         mdns: silent_port(),
         llmnr,
     };
-    assert_eq!(lookup(ports, vec![]).name(LOCAL), None);
+    assert_eq!(lookup(ports).name(LOCAL), None);
 }
 
 #[test]
@@ -228,27 +214,6 @@ fn service_names_that_are_not_instances_and_underscore_hosts_are_ignored() {
 }
 
 #[test]
-fn only_loopback_resolvers_are_trusted_with_private_addresses() {
-    let dir = std::env::temp_dir().join(format!("stilra-resolv-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("resolv.conf");
-    std::fs::write(
-        &file,
-        "# generated\nnameserver 127.0.0.53\nnameserver 8.8.8.8\nnameserver 10.0.0.1\nnameserver ::1\nnameserver 127.0.0.2\nnameserver 127.0.0.3\nnameserver junk\noptions edns0\n",
-    )
-    .unwrap();
-    let found = loopback_resolvers(&file);
-    assert_eq!(found.len(), 3, "{found:?}");
-    assert!(
-        found
-            .iter()
-            .all(|resolver| resolver.ip().is_loopback() && resolver.port() == 53)
-    );
-    assert!(loopback_resolvers(&dir.join("absent")).is_empty());
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
 fn no_method_is_asked_twice_per_lookup() {
     let (netbios, seen, _) = responder(|request| Some(nbns_reply(request, "WINBOX")));
     let ports = Ports {
@@ -256,6 +221,12 @@ fn no_method_is_asked_twice_per_lookup() {
         mdns: silent_port(),
         llmnr: silent_port(),
     };
-    lookup(ports, vec![]).name(LOCAL);
+    lookup(ports).name(LOCAL);
     assert_eq!(seen.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn every_question_goes_to_the_device_and_none_to_a_resolver() {
+    // A resolver may forward a private address's reverse lookup off this machine.
+    assert_eq!(METHODS, [Via::Service, Via::NetBios, Via::Mdns, Via::Llmnr]);
 }

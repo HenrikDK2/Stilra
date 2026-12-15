@@ -1,10 +1,11 @@
 //! Ask one device for the name it announces: DNS-SD instance names, NetBIOS
-//! node status, mDNS and LLMNR reverse lookups sent straight to the device,
-//! and reverse DNS through this machine's own loopback resolver.
+//! node status, and mDNS and LLMNR reverse lookups, all sent straight to it.
 //!
 //! Everything is a unicast UDP question to one ZeroTier address. Nothing
-//! multicasts, and no private address is sent to an outside resolver.
-//! Answers are unauthenticated, so the caller treats them as display hints.
+//! multicasts, and no resolver is asked: even a loopback one such as
+//! systemd-resolved or dnsmasq may forward a private address's reverse lookup
+//! off this machine. Answers are unauthenticated, so the caller treats them as
+//! display hints.
 mod dns;
 mod nbns;
 #[cfg(test)]
@@ -15,7 +16,6 @@ use std::{
     hash::{BuildHasher, Hasher},
     io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket},
-    path::Path,
     thread,
     time::Duration,
 };
@@ -26,6 +26,8 @@ use super::{
 };
 
 const SERVICES: [&str; 2] = ["_device-info._tcp.local", "_smb._tcp.local"];
+/// Every way a name is asked for, best first. Each asks only the device.
+pub(super) const METHODS: [Via; 4] = [Via::Service, Via::NetBios, Via::Mdns, Via::Llmnr];
 
 #[derive(Clone, Copy)]
 pub(super) struct Ports {
@@ -46,7 +48,6 @@ impl Default for Ports {
 
 pub(super) struct Lookup {
     pub ports: Ports,
-    pub resolvers: Vec<SocketAddr>,
     pub timeout: Duration,
 }
 
@@ -54,16 +55,15 @@ impl Lookup {
     pub(super) fn system() -> Self {
         Self {
             ports: Ports::default(),
-            resolvers: loopback_resolvers(Path::new("/etc/resolv.conf")),
             timeout: Duration::from_millis(700),
         }
     }
 
     /// The best name any method returns, preferring the machine's own label
-    /// (`Service`) over NetBIOS, then mDNS, LLMNR and reverse DNS names.
+    /// (`Service`) over NetBIOS, then mDNS and LLMNR names.
     pub(super) fn name(&self, ip: IpAddr) -> Option<(String, Via)> {
         let mut found: Vec<(Via, String)> = thread::scope(|scope| {
-            let jobs: Vec<_> = [Via::Service, Via::NetBios, Via::Mdns, Via::Llmnr, Via::Dns]
+            let jobs: Vec<_> = METHODS
                 .into_iter()
                 .map(|via| scope.spawn(move || self.ask(via, ip).map(|name| (via, name))))
                 .collect();
@@ -78,7 +78,7 @@ impl Lookup {
     fn ask(&self, via: Via, ip: IpAddr) -> Option<String> {
         let name = match via {
             Via::Service => SERVICES.iter().find_map(|service| {
-                let targets = self.reverse(ip, self.ports.mdns, service, false)?;
+                let targets = self.reverse(ip, self.ports.mdns, service)?;
                 targets
                     .into_iter()
                     .find_map(|labels| match labels.as_slice() {
@@ -95,39 +95,19 @@ impl Lookup {
                     |bytes| nbns::computer_name(bytes, id),
                 )?
             }
-            Via::Mdns => host(self.reverse(ip, self.ports.mdns, &dns::reverse_name(ip), false)?)?,
-            Via::Llmnr => {
-                host(self.reverse(ip, self.ports.llmnr, &dns::reverse_name(ip), false)?)?
-            }
-            Via::Dns => self.resolvers.iter().find_map(|resolver| {
-                let id = random_id();
-                let query = dns::Query {
-                    id,
-                    name: dns::reverse_name(ip),
-                    recursion: true,
-                };
-                let bytes = dns::question(&query)?;
-                let targets = exchange(*resolver, &bytes, self.timeout, |reply| {
-                    Some(dns::ptr_targets(reply, id)).filter(|t| !t.is_empty())
-                })?;
-                host(targets)
-            })?,
+            Via::Mdns => host(self.reverse(ip, self.ports.mdns, &dns::reverse_name(ip))?)?,
+            Via::Llmnr => host(self.reverse(ip, self.ports.llmnr, &dns::reverse_name(ip))?)?,
         };
         clean(&name)
     }
 
-    fn reverse(
-        &self,
-        ip: IpAddr,
-        port: u16,
-        name: &str,
-        recursion: bool,
-    ) -> Option<Vec<Vec<String>>> {
+    /// A PTR question to the device itself, which answers for its own names.
+    fn reverse(&self, ip: IpAddr, port: u16, name: &str) -> Option<Vec<Vec<String>>> {
         let id = random_id();
         let bytes = dns::question(&dns::Query {
             id,
             name: name.into(),
-            recursion,
+            recursion: false,
         })?;
         exchange(SocketAddr::new(ip, port), &bytes, self.timeout, |reply| {
             Some(dns::ptr_targets(reply, id)).filter(|targets| !targets.is_empty())
@@ -187,19 +167,4 @@ fn exchange<T>(
             Err(_) => return None,
         }
     }
-}
-
-/// Loopback `nameserver` lines only, at most three. Anything else could carry a
-/// private ZeroTier address to a resolver outside this machine.
-pub(super) fn loopback_resolvers(file: &Path) -> Vec<SocketAddr> {
-    let Ok(text) = std::fs::read_to_string(file) else {
-        return vec![];
-    };
-    text.lines()
-        .filter_map(|line| line.trim().strip_prefix("nameserver"))
-        .filter_map(|rest| rest.trim().parse::<IpAddr>().ok())
-        .filter(|ip| ip.is_loopback())
-        .map(|ip| SocketAddr::new(ip, 53))
-        .take(3)
-        .collect()
 }

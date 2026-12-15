@@ -157,7 +157,7 @@ mod tests {
     fn a_new_name_replaces_the_old_and_unrelated_devices_are_independent() {
         let mut cache = Cache::default();
         let now = Moment::now();
-        cache.found(NODE, "old".into(), Via::Dns, now);
+        cache.found(NODE, "old".into(), Via::Llmnr, now);
         cache.found(NODE, "new".into(), Via::Mdns, now);
         assert_eq!(cache.name(NODE), Some(("new", Via::Mdns)));
         cache.missed(8, now);
@@ -169,12 +169,12 @@ mod tests {
     fn the_cache_is_bounded_and_prefers_dropping_failures_over_names() {
         let mut cache = Cache::default();
         let now = Moment::now();
-        cache.found(1, "keep".into(), Via::Dns, now);
+        cache.found(1, "keep".into(), Via::Llmnr, now);
         for node in 2..(CAPACITY as u64 + 50) {
             cache.missed(node, now);
         }
         assert!(cache.entries.len() <= CAPACITY);
-        assert_eq!(cache.name(1), Some(("keep", Via::Dns)));
+        assert_eq!(cache.name(1), Some(("keep", Via::Llmnr)));
     }
 
     #[test]
