@@ -251,6 +251,25 @@ fn pinch_scales_from_the_gesture_start() {
 }
 
 #[test]
+fn a_cancelled_pinch_restores_the_zoom_it_started_from() {
+    let (mut view, mut source) = open(false);
+    let layout = layout();
+    key(&mut view, &mut source, 0x31, false);
+    let before = view.zoom.place(view.geometry(&layout).unwrap(), 0);
+    view.input(&layout, &mut source, ImageInput::PinchBegin(460.0, 360.0));
+    view.input(&layout, &mut source, ImageInput::Pinch(3.0));
+    assert!(scale(&view, 0) > 2.0);
+    view.input(&layout, &mut source, ImageInput::PinchCancel);
+    assert_eq!(view.zoom.place(view.geometry(&layout).unwrap(), 0), before);
+
+    key(&mut view, &mut source, 0x30, false);
+    view.input(&layout, &mut source, ImageInput::PinchBegin(460.0, 360.0));
+    view.input(&layout, &mut source, ImageInput::Pinch(3.0));
+    view.input(&layout, &mut source, ImageInput::PinchCancel);
+    assert!(!view.zoom.zoomed(), "a pinch from fit returns to fit");
+}
+
+#[test]
 fn the_indicator_toggles_and_a_new_picture_starts_at_fit() {
     let (mut view, mut source) = open(false);
     let layout = layout();

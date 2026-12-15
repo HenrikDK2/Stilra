@@ -125,7 +125,10 @@ impl ImageView {
 
                 control
             }
-            ImageInput::PinchBegin(..) | ImageInput::Pinch(_) | ImageInput::PinchEnd => {
+            ImageInput::PinchBegin(..)
+            | ImageInput::Pinch(_)
+            | ImageInput::PinchEnd
+            | ImageInput::PinchCancel => {
                 self.pinch(layout, source, event);
                 None
             }

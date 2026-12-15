@@ -73,6 +73,7 @@ pub fn view_input(input: Input) -> Option<ImageInput> {
             PinchPhase::Begin => ImageInput::PinchBegin(x, y),
             PinchPhase::Update => ImageInput::Pinch(scale),
             PinchPhase::End => ImageInput::PinchEnd,
+            PinchPhase::Cancel => ImageInput::PinchCancel,
         },
         Input::Pointer(PointerEvent::Button {
             pressed,

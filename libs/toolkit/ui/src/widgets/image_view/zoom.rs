@@ -131,6 +131,11 @@ impl Zoom {
         }
     }
 
+    /// The placement zoom is heading to; `None` is fit.
+    pub fn target(&self) -> Option<Place> {
+        self.target
+    }
+
     pub fn zoomed(&self) -> bool {
         self.target.is_some()
     }

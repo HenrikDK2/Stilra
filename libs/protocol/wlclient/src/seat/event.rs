@@ -81,6 +81,8 @@ pub enum PinchPhase {
     Begin,
     Update,
     End,
+    /// The gesture was cancelled; undo what it did.
+    Cancel,
 }
 
 /// Origin of a scroll frame (`wl_pointer.axis_source`).

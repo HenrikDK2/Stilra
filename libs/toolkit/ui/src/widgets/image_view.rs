@@ -74,6 +74,8 @@ pub enum ImageInput {
     /// The spread since `PinchBegin`: 1 is unchanged, above 1 zooms in.
     Pinch(f64),
     PinchEnd,
+    /// The pinch was cancelled: the zoom returns to where it started.
+    PinchCancel,
 }
 
 /// A control routed back to the host window.
@@ -122,7 +124,8 @@ pub struct ImageView {
     closing: Option<u64>,
     zoom: Zoom,
     pan: Pan,
-    pinch: Option<f64>,
+    /// The scale a pinch started from, and the zoom to restore if it is cancelled.
+    pinch: Option<(f64, Option<zoom::Place>)>,
     last_press: Option<(u64, (f64, f64))>,
     /// The output scale of the last paint, in 1/120 units. Zoom works in buffer
     /// pixels, so input converts logical pointer offsets with it.

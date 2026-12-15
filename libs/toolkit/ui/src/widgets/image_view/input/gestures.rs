@@ -104,14 +104,20 @@ impl ImageView {
         match event {
             ImageInput::PinchBegin(..) => {
                 self.halt_pan();
-                self.pinch = Some(self.zoom.place(geometry, now).scale);
+                let start = self.zoom.place(geometry, now).scale;
+                self.pinch = Some((start, self.zoom.target()));
             }
             ImageInput::Pinch(spread) => {
-                if let Some(base) = self.pinch {
+                if let Some((base, _)) = self.pinch {
                     let anchor = self.pointer.map_or((0.0, 0.0), |(x, y)| {
                         self.stage_offset(layout, f64::from(x), f64::from(y))
                     });
                     self.zoom.to(geometry, now, base * spread, anchor);
+                }
+            }
+            ImageInput::PinchCancel => {
+                if let Some((_, before)) = self.pinch.take() {
+                    self.zoom.go(geometry, now, before, true);
                 }
             }
             _ => self.pinch = None,

@@ -13,7 +13,8 @@ fn phase(event: &pinch::Event, last: f64) -> Option<(PinchPhase, f64)> {
     match event {
         pinch::Event::Begin { .. } => Some((PinchPhase::Begin, 1.0)),
         pinch::Event::Update { scale, .. } => Some((PinchPhase::Update, *scale)),
-        pinch::Event::End { .. } => Some((PinchPhase::End, last)),
+        pinch::Event::End { cancelled: 0, .. } => Some((PinchPhase::End, last)),
+        pinch::Event::End { .. } => Some((PinchPhase::Cancel, last)),
         _ => None,
     }
 }
@@ -104,4 +105,15 @@ fn pinch_events_carry_a_cumulative_scale() {
         ),
         Some((PinchPhase::End, 1.5))
     );
+}
+
+#[test]
+fn a_cancelled_pinch_is_reported_as_cancelled() {
+    let cancelled = pinch::Event::End {
+        serial: 1,
+        time: 8,
+        cancelled: 1,
+    };
+
+    assert_eq!(phase(&cancelled, 1.5), Some((PinchPhase::Cancel, 1.5)));
 }
