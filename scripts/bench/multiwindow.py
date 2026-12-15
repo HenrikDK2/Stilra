@@ -280,7 +280,7 @@ time.sleep(3)
 if os.getenv("POINTER_FOCUS"):
     import pointer_focus
 
-    pointer_focus.run(frame, scene, wait, phase, emit)
+    pointer_focus.run(frame, scene, wait, phase, emit, expected["firefox"])
 else:
     phase("idle", lambda: time.sleep(10))
     phase("titles", titles)

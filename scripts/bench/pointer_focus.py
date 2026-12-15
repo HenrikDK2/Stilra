@@ -7,7 +7,7 @@ import sys
 import time
 
 
-def targets(frame, snapshot):
+def targets(frame, snapshot, firefox_ids):
     rectangles = {}
     for raw in frame.read_text().splitlines():
         row = raw.split()
@@ -15,11 +15,13 @@ def targets(frame, snapshot):
             rectangles[int(row[1])] = list(map(int, row[3:7]))
     chosen = {}
     for ident, app in snapshot["visible"].items():
-        if app in ("firefox-esr", "foot") and app not in chosen:
+        if app in firefox_ids:
+            app = "firefox"
+        if app in ("firefox", "foot") and app not in chosen:
             x, y, w, h = rectangles[ident]
             # The image viewer can cover the centre of a tile.
             chosen[app] = (ident, x + 4 * w // 5, y + h // 2)
-    return chosen["firefox-esr"], chosen["foot"]
+    return chosen["firefox"], chosen["foot"]
 
 
 def move(pointer, target, offset=0):
@@ -46,14 +48,14 @@ def motion(pointer, first, second, emit):
     )
 
 
-def run(frame, scene, wait, phase, emit):
+def run(frame, scene, wait, phase, emit, firefox_ids):
     os.environ["WM_BENCH_SIZE"] = "1920x1080"
     with sp.Popen(
         ["wm-bench", "pointer"], stdin=sp.PIPE, stdout=sp.PIPE, text=True, bufsize=1
     ) as pointer:
         if pointer.stdout.readline().strip() != "ready":
             raise RuntimeError("virtual pointer unavailable")
-        first, second = targets(frame, scene())
+        first, second = targets(frame, scene(), firefox_ids)
         emit(firefox=first, foot=second)
 
         def prime(target):
