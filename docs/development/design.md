@@ -1,39 +1,31 @@
 # Design language
 
-Use configured tokens, frosted surfaces, restrained color (default orange accent), regular Inter, shared icons and symmetric 4/8 px spacing. Leave ≥24 px between labels and shortcuts.
+Use configured tokens, frosted surfaces, restrained color with default orange accent, regular Inter, shared icons, symmetric 4/8 px spacing and ≥24 px label–shortcut gaps.
 
 ## Owner approval
 
-For designs, redesigns and features requiring new visuals, build standalone, runnable native mockups using Stilra’s toolkit, [widgets](architecture.md#app-api), tokens, layout and rendering code. Use fixture data. Isolate reusable code from production. No HTML or substitutes.
+Prototype new and revised visuals in standalone runnable native code using Stilra [widgets](architecture.md#app-api), tokens, layout, rendering and fixtures. Isolate reusable code from production. No HTML or substitutes.
 
-Share each immediately after [visual verification](#visual-verification). Never batch reviews.
-
-Require explicit owner approval before implementing, wiring or assigning production changes. Requests and silence grant none. Record approved scope, inform workers and reconfirm material changes.
+Leads withhold unreviewed work and share each verified mockup immediately. Require explicit owner approval before assigning, implementing or wiring production changes. Requests and silence grant none. Record scope, brief workers and reconfirm material changes.
 
 ## Desktop consistency
 
-Before sketching, inspect contracts, current renders, `just ui-catalog` and consumers. Map controls to shared widgets and tokens. Match the closest native peer’s hierarchy, placement and interactions. Use Wi-Fi’s header toggle pattern for equivalent binary actions. Preserve behavior and justify departures.
+Before sketching, inspect contracts, renders, consumers and `just ui-catalog`. Map controls to shared widgets and tokens. Reuse or extend widgets and interactions unless justified beforehand. Apps own state, content and actions.
 
-Reuse or extend shared widgets and interaction helpers. Explain why neither fits before adding components. Apps own state, content and actions.
+Simplify primary tasks by grouping actions with actionable status and contextual guidance. Lead sidebars with navigation. Group entry points with destinations above footer metadata and capacity. Keep diagnostics and IDs in details.
 
-## Principles
+Space headings by level and rows consistently. Align edges, headers, icons, labels, values and chevrons. Keep controls near labels, secondary text and long names readable. Prevent loading and hover shifts.
 
-Prioritize user tasks. Group related actions with actionable status. Minimize navigation. Give contextual guidance. Keep IDs and diagnostics in details.
+Emphasize selection over meters and accents. Support keyboard access. Distinguish active, offline, unknown, error, selection, progress and proportionate focus beyond color.
 
-Align edges, headers and icon, label, value and chevron columns. Keep controls near labels and long names readable. Reserve loading space. Prevent hover shifts.
+Respond immediately with brief smooth transitions respecting reduced motion. Stop idle drawing. Share wheel, touchpad, fling and keyboard scrolling. Keep focus visible and text clear of edges and pinned controls.
 
-Ensure keyboard access and proportionate visible focus. Distinguish active, offline, unknown, error, focus, selection and progress beyond color.
-
-Respond immediately with short, smooth transitions. Respect reduced motion. Stop drawing when idle.
-
-Anchor popovers to openers. Use familiar labels, preserve input and offer recovery beside errors. Prefer undo. Flag irreversible actions.
-
-Share wheel, touchpad, fling and keyboard scrolling. Keep focus visible and text clear of edges and pinned controls.
+Anchor popovers to triggers. Use familiar labels, preserve input, offer recovery beside errors, prefer undo and flag irreversible actions.
 
 ## Visual verification
 
-Compare mockup and implementation renders alongside current Stilra peers. Inspect hierarchy, task steps, surfaces, layout, typography, icons, focus, shortcuts, hover, motion and scrolling. Code and click tests alone cannot verify appearance.
+Before sharing, critique your rendered mockups and implementations beside the closest native peer. Preserve behavior and justify departures. Match hierarchy, steps, layout, surfaces, typography, icons, control placement and interactions including switches, focus, shortcuts, hover, motion and scrolling.
 
-Check cancellation, disabled, error and loading states, reduced motion, narrow and wide layouts at 1×, 1.15× and 2×. Store captures under `<target>/journey-shots/`, outside Git.
+Check cancellation, disabled, error and loading states, reduced motion and narrow/wide layouts at 1×, 1.15× and 2×. Tests alone cannot verify appearance. Store captures in `<target>/journey-shots/`, outside Git.
 
-Provide comparison evidence with approval requests. Report missing evidence immediately and mark review incomplete.
+Record specific problems, fix them, rerender and recheck. Submit comparisons and fixes. Immediately flag missing evidence and mark reviews incomplete.
