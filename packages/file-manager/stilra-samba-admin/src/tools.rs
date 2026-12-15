@@ -5,7 +5,7 @@ use std::{
     io::{self, Read},
     path::Path,
     process::{Command, ExitStatus, Stdio},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use stilra_os::permissions::verified_tool;
 use stilra_samba_admin::Error;
@@ -54,7 +54,7 @@ fn outcome(status: ExitStatus) -> String {
 /// Run a prepared command and return its stdout. Stdin is as prepared.
 pub(super) fn run(step: &str, command: Command) -> Result<Vec<u8>, Error> {
     let shown = line(&command);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = stilra_sys::time::instant() + Duration::from_secs(10);
     let result = read_until(command, deadline, |out| {
         let mut bytes = Vec::new();
         out.take(LIMIT as u64 + 1).read_to_end(&mut bytes)?;
