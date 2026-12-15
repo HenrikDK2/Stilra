@@ -13,11 +13,16 @@ mod switch_tests;
 mod tests;
 mod zoom;
 #[cfg(test)]
+mod zoom_scale_tests;
+#[cfg(test)]
 mod zoom_tests;
 
 use std::{
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 
 use motion::{Heading, Motion};
@@ -28,7 +33,7 @@ use zoom::Zoom;
 pub use layout::Layout;
 pub use motion::{ImageMotion, TransitionStyle};
 
-use crate::scroll::AxisFrame;
+use crate::{Scale, scroll::AxisFrame};
 
 /// A decoded image: straight-alpha 0xAARRGGBB pixels, row-major.
 pub struct Picture {
@@ -119,7 +124,11 @@ pub struct ImageView {
     pan: Pan,
     pinch: Option<f64>,
     last_press: Option<(u64, (f64, f64))>,
+    /// The output scale of the last paint, in 1/120 units. Zoom works in buffer
+    /// pixels, so input converts logical pointer offsets with it.
+    output: AtomicU32,
 }
+
 
 impl ImageView {
     pub fn new(paths: Vec<PathBuf>, selected: usize, source: &mut impl ImageSource) -> Self {
@@ -147,6 +156,7 @@ impl ImageView {
             pan: Pan::default(),
             pinch: None,
             last_press: None,
+            output: AtomicU32::new(Scale::ONE.units()),
         }
     }
 
@@ -160,6 +170,16 @@ impl ImageView {
             ..ImageMotion::new(TransitionStyle::None, 0)
         };
         view
+    }
+
+    /// The output scale the view was last drawn at.
+    fn output(&self) -> Scale {
+        Scale::from_units(self.output.load(Ordering::Relaxed))
+    }
+
+    /// Buffer pixels per logical pixel at the last painted scale, exact for 1/120 steps.
+    fn factor(&self) -> f64 {
+        f64::from(self.output().units()) / f64::from(stilra_scale::UNITS_PER_ONE)
     }
 
     fn displayed_index(&self) -> usize {

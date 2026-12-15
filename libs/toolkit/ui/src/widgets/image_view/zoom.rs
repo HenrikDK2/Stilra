@@ -1,7 +1,8 @@
 //! What part of the picture the stage shows, and how that changes.
 //!
-//! Scales are logical stage pixels per picture pixel, so 1.0 is 100%. Fit never
-//! enlarges and is the minimum. A placement names the picture point at the stage centre.
+//! Scales are buffer pixels per picture pixel, so 1.0 is 100% at every output
+//! scale. Fit never enlarges and is the minimum. A placement names the picture
+//! point at the stage centre; stage sizes and offsets are buffer pixels too.
 
 /// Largest zoom, 800%.
 pub(super) const MAX: f64 = 8.0;
@@ -51,6 +52,12 @@ impl Geometry {
         } else {
             1.0
         }
+    }
+
+    /// Whether `place` shows the picture larger than the stage on either axis.
+    pub fn overflows(self, place: Place) -> bool {
+        self.picture.0 * place.scale > self.stage.0 + 0.5
+            || self.picture.1 * place.scale > self.stage.1 + 0.5
     }
 
     /// Keep the stage inside the picture, and centre an axis the picture does not fill.

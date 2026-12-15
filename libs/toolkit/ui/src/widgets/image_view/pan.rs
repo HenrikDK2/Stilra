@@ -6,13 +6,14 @@ use super::{
 };
 use crate::scroll::{AxisFrame, Feed, Scroller, Tuning};
 
-/// Two scroll axes over the zoomed picture, in stage pixels from its top-left.
+/// Two scroll axes over the zoomed picture, in logical stage pixels from its
+/// top-left, so wheel and touchpad distances match the rest of the desktop.
 #[derive(Default)]
 pub(super) struct Pan {
     x: Scroller,
     y: Scroller,
     feed: (Feed, Feed),
-    /// The geometry and scale the scrollers' offsets are measured in.
+    /// The logical geometry and scale the scrollers' offsets are measured in.
     basis: Option<(Geometry, f64)>,
     /// The last pointer position of a drag.
     pub drag: Option<(f64, f64)>,
@@ -41,8 +42,14 @@ impl Pan {
     }
 
     /// Measure the scrollers against what `zoom` shows now; a glide in progress keeps going.
-    fn adopt(&mut self, zoom: &Zoom, geometry: Geometry) {
-        let place = zoom.settled(geometry);
+    /// `geometry` is in buffer pixels, `factor` buffer pixels per logical pixel.
+    fn adopt(&mut self, zoom: &Zoom, geometry: Geometry, factor: f64) {
+        let mut place = zoom.settled(geometry);
+        place.scale /= factor;
+        let geometry = Geometry {
+            stage: (geometry.stage.0 / factor, geometry.stage.1 / factor),
+            ..geometry
+        };
         let range = |picture: f64, stage: f64| (picture * place.scale - stage).max(0.0);
         let offset = |centre: f64, stage: f64| centre * place.scale - stage / 2.0;
 
@@ -74,12 +81,12 @@ impl Pan {
     pub fn scroll(
         &mut self,
         zoom: &mut Zoom,
-        geometry: Geometry,
+        (geometry, factor): (Geometry, f64),
         (x, y): (AxisFrame, AxisFrame),
         now: u64,
     ) {
         zoom.settle();
-        self.adopt(zoom, geometry);
+        self.adopt(zoom, geometry, factor);
         self.feed.0.apply(&mut self.x, x, now);
         self.feed.1.apply(&mut self.y, y, now);
         self.publish(zoom);
@@ -104,6 +111,8 @@ impl ImageView {
     ) {
         self.pan.set_tuning(self.settings.zoom != 0);
         let now = source.now();
-        self.pan.scroll(&mut self.zoom, geometry, axes, now);
+        let factor = self.factor();
+        self.pan
+            .scroll(&mut self.zoom, (geometry, factor), axes, now);
     }
 }

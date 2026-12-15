@@ -12,6 +12,10 @@ use super::{Control, ImageView, Layout};
 impl ImageView {
     /// Draw at monotonic time `now`, which times any running transition or zoom.
     pub fn paint(&self, brush: &mut Brush, layout: &Layout, now: u64) {
+        let units = brush.painter.scale().units();
+        self.output
+            .store(units, std::sync::atomic::Ordering::Relaxed);
+
         if !layout.standalone {
             Modal::paint_scrim(brush, layout.outer);
         }

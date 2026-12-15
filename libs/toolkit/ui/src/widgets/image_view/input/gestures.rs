@@ -17,14 +17,23 @@ impl ImageView {
         self.geometry(layout)
     }
 
-    /// A pointer position as an offset from the stage centre.
-    fn from_centre(layout: &Layout, x: f64, y: f64) -> (f64, f64) {
+    /// A logical pointer position as a buffer-pixel offset from the stage centre.
+    fn stage_offset(&self, layout: &Layout, x: f64, y: f64) -> (f64, f64) {
         let stage = layout.stage;
+        let factor = self.factor();
 
         (
-            x - f64::from(stage.x) - f64::from(stage.width) / 2.0,
-            y - f64::from(stage.y) - f64::from(stage.height) / 2.0,
+            (x - f64::from(stage.x) - f64::from(stage.width) / 2.0) * factor,
+            (y - f64::from(stage.y) - f64::from(stage.height) / 2.0) * factor,
         )
+    }
+
+    /// Whether the picture is zoomed past the stage, so a drag can move it.
+    fn movable(&self, layout: &Layout) -> bool {
+        self.zoom.zoomed()
+            && self
+                .zoom_geometry(layout)
+                .is_some_and(|geometry| geometry.overflows(self.zoom.settled(geometry)))
     }
 
     fn halt_pan(&mut self) {
@@ -72,7 +81,7 @@ impl ImageView {
         if ctrl {
             let detents = Feed::detents(axes.1);
             let anchor = self.pointer.map_or((0.0, 0.0), |(x, y)| {
-                Self::from_centre(layout, f64::from(x), f64::from(y))
+                self.stage_offset(layout, f64::from(x), f64::from(y))
             });
             self.halt_pan();
             self.zoom
@@ -100,7 +109,7 @@ impl ImageView {
             ImageInput::Pinch(spread) => {
                 if let Some(base) = self.pinch {
                     let anchor = self.pointer.map_or((0.0, 0.0), |(x, y)| {
-                        Self::from_centre(layout, f64::from(x), f64::from(y))
+                        self.stage_offset(layout, f64::from(x), f64::from(y))
                     });
                     self.zoom.to(geometry, now, base * spread, anchor);
                 }
@@ -135,12 +144,12 @@ impl ImageView {
 
         if twice {
             self.halt_pan();
-            let anchor = Self::from_centre(layout, x, y);
+            let anchor = self.stage_offset(layout, x, y);
             self.zoom.toggle(geometry, now, anchor);
         } else {
             self.last_press = Some((now, (x, y)));
 
-            if self.zoom.zoomed() {
+            if self.movable(layout) {
                 self.pan.halt();
                 self.pan.drag = Some((x, y));
                 self.zoom.settle();
@@ -156,7 +165,9 @@ impl ImageView {
         };
 
         if let Some(geometry) = self.zoom_geometry(layout) {
-            self.zoom.drag(geometry, (x - last_x, y - last_y));
+            let factor = self.factor();
+            let delta = ((x - last_x) * factor, (y - last_y) * factor);
+            self.zoom.drag(geometry, delta);
         }
 
         self.pan.drag = Some((x, y));
@@ -166,7 +177,7 @@ impl ImageView {
     pub(super) fn stage_hit(&self, layout: &Layout, x: f64, y: f64) -> PointerHit<usize> {
         if self.pan.drag.is_some() {
             PointerHit::Grabbing
-        } else if self.zoom.zoomed() && layout.stage.contains(x as i32, y as i32) {
+        } else if self.movable(layout) && layout.stage.contains(x as i32, y as i32) {
             PointerHit::Drag
         } else {
             PointerHit::None

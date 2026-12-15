@@ -14,7 +14,7 @@ use super::super::{
 };
 
 /// Where the picture lands in the stage, in buffer pixels, and which part of it.
-/// `scale` is physical pixels per picture pixel and `centre` the picture point
+/// `scale` is buffer pixels per picture pixel and `centre` the picture point
 /// at the stage centre. A picture smaller than the stage is centred whole.
 fn project(stage: Rect, size: (usize, usize), scale: f64, centre: (f64, f64)) -> (Rect, Region) {
     let axis = |start: i32, length: i32, picture: usize, centre: f64| {
@@ -45,6 +45,7 @@ fn project(stage: Rect, size: (usize, usize), scale: f64, centre: (f64, f64)) ->
     )
 }
 
+/// Zoom geometry of a stage already in buffer pixels.
 fn geometry(stage: Rect, frame: &Frame) -> Geometry {
     Geometry {
         stage: (f64::from(stage.width), f64::from(stage.height)),
@@ -53,10 +54,10 @@ fn geometry(stage: Rect, frame: &Frame) -> Geometry {
 }
 
 impl ImageView {
+    /// The settled picture's zoom geometry, in buffer pixels at the last painted scale.
     pub(in super::super) fn geometry(&self, layout: &Layout) -> Option<Geometry> {
-        self.base
-            .as_ref()
-            .map(|frame| geometry(layout.stage, frame))
+        let stage = layout.stage.scaled(self.output());
+        self.base.as_ref().map(|frame| geometry(stage, frame))
     }
 
     pub(super) fn paint_stage(&self, brush: &mut Brush, layout: &Layout, now: u64) {
@@ -94,8 +95,9 @@ impl ImageView {
 
     /// Draw the settled picture and any incoming one inside `stage`.
     fn paint_images(&self, brush: &mut Brush, stage: Rect, now: u64) {
+        let physical = stage.scaled(brush.painter.scale());
         let settled = |frame: &Frame| {
-            let geometry = geometry(stage, frame);
+            let geometry = geometry(physical, frame);
             self.zoom.place(geometry, now)
         };
         let Some(motion) = &self.motion else {
@@ -105,7 +107,7 @@ impl ImageView {
 
             return;
         };
-        let incoming = motion.frame.fitted(stage);
+        let incoming = motion.frame.fitted(physical);
 
         if self.settings.style != TransitionStyle::Slide {
             if let Some(frame) = &self.base {
@@ -135,6 +137,7 @@ impl ImageView {
 }
 
 impl Frame {
+    /// Fit in a stage given in buffer pixels.
     fn fitted(&self, stage: Rect) -> Place {
         geometry(stage, self).fitted()
     }
@@ -142,14 +145,8 @@ impl Frame {
 
 fn paint_frame(brush: &mut Brush, stage: Rect, frame: &Frame, place: Place, alpha: u8) {
     let physical = stage.scaled(brush.painter.scale());
-    // A 100% picture maps one picture pixel to one buffer pixel, even at fractional scale.
-    let scale = if (place.scale - 1.0).abs() < 1e-9 {
-        1.0
-    } else {
-        place.scale * f64::from(brush.painter.scale().factor())
-    };
     let size = (frame.image.width, frame.image.height);
-    let (area, region) = project(physical, size, scale, (place.cx, place.cy));
+    let (area, region) = project(physical, size, place.scale, (place.cx, place.cy));
     let mut pyramid = frame.levels.lock().unwrap();
 
     brush.painter.image_region(
