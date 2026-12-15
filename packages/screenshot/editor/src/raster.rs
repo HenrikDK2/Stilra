@@ -44,7 +44,21 @@ pub(super) fn blit(
     }
 }
 
-pub(super) fn copy_shaded(pixels: &mut [u32], source: &[u32], size: Size, visible: Rect) {
+pub(super) fn copy_shaded(
+    pixels: &mut [u32],
+    source: &[u32],
+    size: Size,
+    visible: Rect,
+    render: Option<impl FnOnce(&mut [u32])>,
+) {
+    // At 1:1, render on the complete source so effects can sample beyond the
+    // crop. Restore the shaded margins from the original, hiding outside marks.
+    let marked = render.is_some();
+    if let Some(render) = render {
+        pixels.copy_from_slice(source);
+        render(pixels);
+    }
+
     let stride = size.width as usize;
 
     for (y, (row, source_row)) in pixels
@@ -56,7 +70,9 @@ pub(super) fn copy_shaded(pixels: &mut [u32], source: &[u32], size: Size, visibl
             let left = visible.x as usize;
             let right = visible.right() as usize;
             dim_copy(&mut row[..left], &source_row[..left]);
-            row[left..right].copy_from_slice(&source_row[left..right]);
+            if !marked {
+                row[left..right].copy_from_slice(&source_row[left..right]);
+            }
             dim_copy(&mut row[right..], &source_row[right..]);
         } else {
             dim_copy(row, source_row);
@@ -91,4 +107,36 @@ fn dim(pixels: &mut [u32]) {
 
 fn dimmed(pixel: u32) -> u32 {
     0xff00_0000 | (pixel >> 1 & 0x007f_7f7f)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_reads_the_full_frame_but_only_shows_marks_inside_the_crop() {
+        let size = Size::new(4, 3);
+        let source = [0xff12_3456; 12];
+        let mut pixels = [0; 12];
+        let crop = Rect::new(1, 1, 2, 1);
+
+        copy_shaded(
+            &mut pixels,
+            &source,
+            size,
+            crop,
+            Some(|input: &mut [u32]| {
+                assert_eq!(input, source);
+                input.fill(0xff00_1111);
+            }),
+        );
+
+        let mut expected = [dimmed(source[0]); 12];
+        expected[5..7].fill(0xff00_1111);
+        assert_eq!(pixels, expected);
+
+        copy_shaded(&mut pixels, &source, size, crop, None::<fn(&mut [u32])>);
+        expected[5..7].copy_from_slice(&source[5..7]);
+        assert_eq!(pixels, expected);
+    }
 }

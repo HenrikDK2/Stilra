@@ -126,8 +126,23 @@ impl Model<'_> {
                 .scaled(scale)
                 .intersection(extent(size));
 
+            let direct = selection.filter(|selection| {
+                crop.is_some()
+                    && selection.window.is_none()
+                    && !selection.marks.is_empty()
+                    && frame.size == size
+                    && bounds.scaled(scale) == extent(size)
+            });
             if frame.size == size {
-                copy_shaded(pixels, &frame.pixels, size, visible);
+                copy_shaded(
+                    pixels,
+                    &frame.pixels,
+                    size,
+                    visible,
+                    direct.map(|selection| {
+                        |pixels: &mut [u32]| selection.marks.render(pixels, extent(size), text)
+                    }),
+                );
             } else {
                 blit(
                     pixels,
@@ -140,7 +155,9 @@ impl Model<'_> {
                 shade(pixels, size, visible);
             }
 
-            if let (Some(selection), Some(crop)) = (selection, crop) {
+            if direct.is_none()
+                && let (Some(selection), Some(crop)) = (selection, crop)
+            {
                 let (area, source) = selection.source(bounds, frame);
 
                 let marked = !selection.marks.is_empty();

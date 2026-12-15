@@ -324,12 +324,21 @@ impl Editor {
             return Ok(export::png(&still.pixels, still.size.width as usize, crop)?);
         }
 
-        let mut pixels = still.pixels.clone();
+        // The last presentation is in previous. The next draw overwrites
+        // pixels completely, including after a failed export.
+        let mut fallback = Vec::new();
+        let pixels = self
+            .displays
+            .get_mut(selection.output)
+            .map(|display| &mut display.pixels)
+            .filter(|pixels| pixels.capacity() >= still.pixels.len())
+            .unwrap_or(&mut fallback);
+        pixels.clone_from(&still.pixels);
         selection
             .marks
-            .render(&mut pixels, extent(still.size), &mut self.text);
+            .render(pixels, extent(still.size), &mut self.text);
 
-        Ok(export::png(&pixels, still.size.width as usize, crop)?)
+        Ok(export::png(pixels, still.size.width as usize, crop)?)
     }
 }
 
