@@ -5,7 +5,11 @@
 mod accounts;
 pub mod client_password;
 mod config;
+pub mod devices;
+pub mod network;
+pub mod people;
 mod request;
+pub mod trust;
 
 use std::{
     fs, io,
@@ -16,7 +20,8 @@ use std::{
 use stilra_os::permissions::{pkexec, verified_tool};
 
 pub use accounts::{account, accounts, eligible, eligible_path, owner, target};
-pub use config::{Export, decode, encode, valid_name};
+pub use config::{CHECK, Export, VETO, decode, encode, valid_name};
+pub use network::{Availability, Network};
 pub use request::Change;
 
 pub const DIRECTORY: &str = "/var/lib/stilra-samba";
@@ -84,12 +89,25 @@ pub fn enabled() -> bool {
 }
 
 pub fn exports() -> io::Result<Vec<Export>> {
-    let path = verified_tool(Path::new(FILE))?;
-    if path != Path::new(FILE) || fs::symlink_metadata(&path)?.is_symlink() {
+    let bytes = root_file(FILE, config::LIMIT)?;
+    decode(&bytes).ok_or_else(|| io::ErrorKind::InvalidData.into())
+}
+
+fn root_file(path: &str, limit: u64) -> io::Result<Vec<u8>> {
+    let trusted = verified_tool(Path::new(path))?;
+    if trusted != Path::new(path) || fs::symlink_metadata(&trusted)?.is_symlink() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    let bytes = stilra_sys::fs::read_regular_limited(&path, config::LIMIT)?;
-    decode(&bytes).ok_or_else(|| io::ErrorKind::InvalidData.into())
+    stilra_sys::fs::read_regular_limited(&trusted, limit)
+}
+
+/// Everyone invited by any owner. A missing file means nobody yet.
+pub fn people() -> io::Result<Vec<people::Person>> {
+    match root_file(people::PEOPLE, 1024 * 1024) {
+        Ok(bytes) => people::decode(&bytes).ok_or_else(|| io::ErrorKind::InvalidData.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
 }
 
 fn command() -> Result<Command, Error> {

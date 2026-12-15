@@ -135,6 +135,7 @@ mod tests {
             owner: "alice".into(),
             readers: vec!["alice".into()],
             writers: vec![],
+            available: Default::default(),
         };
         let configured = Ok(Some(Share::Configured("Pictures".into())));
         assert_eq!(classify(path, "alice", found.clone(), vec![]), configured);

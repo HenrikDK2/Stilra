@@ -7,9 +7,7 @@ use std::{
     path::Path,
 };
 use stilra_os::AtomicWrite;
-use stilra_samba_admin::{
-    Change, DIRECTORY, Error, Export, FILE, accounts, encode, exports, target,
-};
+use stilra_samba_admin::{Change, DIRECTORY, Error, Export, FILE, encode, exports, target};
 
 pub(super) fn lock() -> Result<File, Error> {
     let directory = Path::new(DIRECTORY);
@@ -101,11 +99,13 @@ fn commit(
 pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
     let inspect = || exports().map_err(|_| Error::Unavailable);
     let current = inspect()?;
-    let next = proposed(
-        current.clone(),
-        change,
-        &accounts().map_err(|_| Error::Invalid)?,
-    )?;
+    let people: Vec<_> = stilra_samba_admin::people()
+        .map_err(|_| Error::Unavailable)?
+        .into_iter()
+        .filter(|person| person.owner == uid)
+        .map(|person| person.account)
+        .collect();
+    let next = proposed(current.clone(), change, &people)?;
     let old = encode(&current).ok_or(Error::Changed)?;
     let new = encode(&next).ok_or(Error::Invalid)?;
     policy::validate(&current, &next)?;
@@ -142,7 +142,8 @@ mod tests {
     use stilra_os::file_tree::Stage;
 
     fn request(old: &str, new: &str) -> Change {
-        let owner = |name: &str| if name.is_empty() { "" } else { "alex" };
+        let person = |name: &str| if name.is_empty() { "" } else { "anna-k7f3" };
+        let available = |name: &str| if name.is_empty() { "" } else { "private" };
         Change::parse(
             "alex",
             &[
@@ -150,11 +151,13 @@ mod tests {
                 "1",
                 "2",
                 old,
-                owner(old),
+                person(old),
                 "",
+                available(old),
                 new,
-                owner(new),
+                person(new),
                 "",
+                available(new),
             ]
             .map(str::to_owned),
         )
@@ -163,13 +166,14 @@ mod tests {
 
     #[test]
     fn owner_changes_preserve_unrelated_exports_and_reject_stale_state() {
-        let users = ["alex".into()];
+        let users = ["anna-k7f3".into()];
         let extra = Export {
             owner: "bob".into(),
             path: "/home/bob/Media".into(),
             name: "Other".into(),
             readers: vec![],
-            writers: vec!["bob".into()],
+            writers: vec!["carl-2222".into()],
+            available: stilra_samba_admin::Availability::All,
         };
         let original = vec![extra];
         let created = proposed(original.clone(), &request("", "First"), &users).unwrap();

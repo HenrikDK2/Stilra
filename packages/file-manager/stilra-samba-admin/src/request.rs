@@ -2,7 +2,7 @@
 //! caller identity comes from polkit. No paths to configuration files cross it.
 use std::path::{Path, PathBuf};
 
-use super::{Error, Export, owner, target};
+use super::{Availability, Error, Export, owner, target};
 
 pub struct Change {
     pub before: Option<Export>,
@@ -58,9 +58,10 @@ impl Change {
                     row.name.clone(),
                     row.readers.join(","),
                     row.writers.join(","),
+                    row.available.to_string(),
                 ]);
             } else {
-                list.extend([String::new(), String::new(), String::new()]);
+                list.extend([String::new(), String::new(), String::new(), String::new()]);
             }
         }
         Ok(list)
@@ -74,9 +75,11 @@ impl Change {
             prior,
             prior_read,
             prior_write,
+            prior_available,
             new_name,
             readers,
             writers,
+            available,
         ] = args
         else {
             return Err(Error::Invalid);
@@ -86,19 +89,23 @@ impl Change {
             inode.parse().map_err(|_| Error::Invalid)?,
         );
         let group = |names: &str| names.split_terminator(',').map(str::to_owned).collect();
-        let item = |name: &str, readers: &str, writers: &str| {
-            (!name.is_empty() || !readers.is_empty() || !writers.is_empty()).then(|| Export {
+        let item = |name: &str, readers: &str, writers: &str, available: &str| {
+            if name.is_empty() && readers.is_empty() && writers.is_empty() && available.is_empty() {
+                return Ok(None);
+            }
+            Ok(Some(Export {
                 owner: login.into(),
                 name: name.into(),
                 path: PathBuf::from(path),
                 readers: group(readers),
                 writers: group(writers),
-            })
+                available: Availability::parse(available).ok_or(Error::Invalid)?,
+            }))
         };
         let row = Self::checked(
             login,
-            item(prior, prior_read, prior_write),
-            item(new_name, readers, writers),
+            item(prior, prior_read, prior_write, prior_available)?,
+            item(new_name, readers, writers, available)?,
         )?;
         let change = Self { identity, ..row };
         if change.arguments()?[1..] != *args {
@@ -120,9 +127,11 @@ mod tests {
             "",
             "",
             "",
+            "",
             "Project",
-            "alex",
-            "bob",
+            "anna-k7f3",
+            "bob-x2q9",
+            "private",
         ]
         .map(str::to_owned);
         assert!(Change::parse("alex", &arguments).is_err());
@@ -130,13 +139,14 @@ mod tests {
         valid[0] = "/home/alex/work".into();
         let change = Change::parse("alex", &valid).unwrap();
         assert_eq!(change.identity, (13, 31));
-        assert!(Change::parse("carol", &valid).is_err());
-        assert!(Change::parse("alex", &valid[..8]).is_err());
+        assert!(Change::parse("alex", &valid[..10]).is_err());
         for (index, text) in [
-            (6, "draft\ninclude = /tmp/new"),
-            (7, "alex,"),
-            (8, "+group"),
-            (8, "alex"),
+            (7, "draft\ninclude = /tmp/new"),
+            (8, "anna-k7f3,"),
+            (9, "+group"),
+            (9, "alex"),
+            (10, "everywhere"),
+            (10, ""),
             (0, "/home/alex/../public"),
         ] {
             let mut bad = valid.clone();

@@ -1,0 +1,202 @@
+//! Devices that sign in: pinned per person and banned per source. Keys are
+//! the most stable identity the host can verify. A ZeroTier node ID is bound
+//! to the peer's key, so a new virtual IP cannot escape a ban. A LAN device
+//! is its hardware address; its IP is shown but never trusted alone.
+use std::{collections::BTreeMap, fmt, net::IpAddr};
+use stilra_json::{Dict, Style, Value, dumps, parse};
+
+use super::network::{format_mac, parse_mac};
+
+pub const PINS: &str = "/var/lib/stilra-samba/pins.json";
+pub const BANS: &str = "/var/lib/stilra-samba/bans.json";
+pub const MAX_DEVICES: usize = 4096;
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum Device {
+    /// 40-bit ZeroTier node ID.
+    ZeroTier(u64),
+    Mac([u8; 6]),
+    /// A source without a hardware address. Bans only; never pinned.
+    Ip(IpAddr),
+}
+
+impl Device {
+    pub fn parse(text: &str) -> Option<Self> {
+        let (kind, value) = text.split_once(':')?;
+        let device = match kind {
+            "zt" if value.len() == 10 => Self::ZeroTier(u64::from_str_radix(value, 16).ok()?),
+            "mac" => Self::Mac(parse_mac(value).filter(|m| m[0] & 1 == 0 && *m != [0; 6])?),
+            "ip" => Self::Ip(value.parse().ok()?),
+            _ => return None,
+        };
+        (device.to_string() == text).then_some(device)
+    }
+
+    pub fn pinnable(self) -> bool {
+        !matches!(self, Self::Ip(_))
+    }
+}
+
+impl fmt::Display for Device {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ZeroTier(node) => write!(f, "zt:{node:010x}"),
+            Self::Mac(mac) => write!(f, "mac:{}", format_mac(mac)),
+            Self::Ip(ip) => write!(f, "ip:{ip}"),
+        }
+    }
+}
+
+pub type Pins = BTreeMap<String, Vec<Device>>;
+
+pub fn encode_pins(pins: &Pins) -> Option<String> {
+    let mut root = Dict::new();
+    let mut total = 0;
+    for (account, devices) in pins {
+        total += devices.len();
+        let unique: std::collections::BTreeSet<_> = devices.iter().collect();
+        if !crate::people::generated_account(account)
+            || devices.is_empty()
+            || unique.len() != devices.len()
+            || !devices.iter().all(|d| d.pinnable())
+        {
+            return None;
+        }
+        let list = devices.iter().map(|d| Value::Str(d.to_string())).collect();
+        root.insert(account.as_str(), Value::List(list));
+    }
+    (total <= MAX_DEVICES).then(|| dumps(&Value::Dict(root), Style::Indent) + "\n")
+}
+
+pub fn decode_pins(bytes: &[u8]) -> Option<Pins> {
+    if bytes.is_empty() {
+        return Some(Pins::new());
+    }
+    let Ok(Value::Dict(root)) = parse(bytes) else {
+        return None;
+    };
+    let mut pins = Pins::new();
+    for (account, list) in root.iter() {
+        let Value::List(items) = list else {
+            return None;
+        };
+        let devices = items
+            .iter()
+            .map(|v| Device::parse(v.as_str()?))
+            .collect::<Option<Vec<_>>>()?;
+        pins.insert(account.as_str().into(), devices);
+    }
+    encode_pins(&pins)?;
+    Some(pins)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Reason {
+    /// An account it tried was locked out twice within a day.
+    Lockout,
+    /// Too many failed sign-ins from this source, twice within a day.
+    Source,
+    /// The owner chose Block.
+    Owner,
+}
+
+impl Reason {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Lockout => "lockout",
+            Self::Source => "source",
+            Self::Owner => "owner",
+        }
+    }
+}
+
+/// A permanent ban, or a record of a temporary block or lockout that counts
+/// as a strike toward one.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Entry {
+    /// `zt:…`, `mac:…`, `ip:…` or, for strikes only, `account:NAME`.
+    pub key: String,
+    pub reason: Reason,
+    /// Unix seconds.
+    pub at: u64,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Bans {
+    pub banned: Vec<Entry>,
+    pub strikes: Vec<Entry>,
+}
+
+fn key(text: &str) -> bool {
+    Device::parse(text).is_some()
+        || text
+            .strip_prefix("account:")
+            .is_some_and(crate::people::generated_account)
+}
+
+fn rows(list: &[Entry]) -> Value {
+    Value::List(
+        list.iter()
+            .map(|e| {
+                let mut row = Dict::new();
+                row.insert("key", Value::Str(e.key.clone()));
+                row.insert("reason", Value::Str(e.reason.text().into()));
+                row.insert("at", Value::Int(e.at as i64));
+                Value::Dict(row)
+            })
+            .collect(),
+    )
+}
+
+fn entries(value: &Value) -> Option<Vec<Entry>> {
+    let Value::List(items) = value else {
+        return None;
+    };
+    items
+        .iter()
+        .map(|row| {
+            let reason = [Reason::Lockout, Reason::Source, Reason::Owner]
+                .into_iter()
+                .find(|r| Some(r.text()) == row.get("reason").as_str())?;
+            Some(Entry {
+                key: row.get("key").as_str().filter(|k| key(k))?.into(),
+                reason,
+                at: u64::try_from(row.get("at").as_i64()?).ok()?,
+            })
+        })
+        .collect()
+}
+
+impl Bans {
+    pub fn is_banned(&self, device: &Device) -> bool {
+        let text = device.to_string();
+        self.banned.iter().any(|e| e.key == text)
+    }
+
+    pub fn encode(&self) -> Option<String> {
+        let banned_devices = self.banned.iter().all(|e| Device::parse(&e.key).is_some());
+        if !banned_devices || self.banned.len() + self.strikes.len() > MAX_DEVICES {
+            return None;
+        }
+        let mut root = Dict::new();
+        root.insert("banned", rows(&self.banned));
+        root.insert("strikes", rows(&self.strikes));
+        Some(dumps(&Value::Dict(root), Style::Indent) + "\n")
+    }
+
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        if bytes.is_empty() {
+            return Some(Self::default());
+        }
+        let root = parse(bytes).ok()?;
+        let bans = Self {
+            banned: entries(root.get("banned"))?,
+            strikes: entries(root.get("strikes"))?,
+        };
+        bans.encode()?;
+        Some(bans)
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -86,6 +86,7 @@ impl Sharing {
             path: self.path.clone(),
             readers: vec![],
             writers: vec![],
+            available: Default::default(),
         };
         for (person, level) in &self.people {
             let level = if self.page == Page::Ready {

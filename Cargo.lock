@@ -1141,6 +1141,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-share-guard"
+version = "0.1.0"
+dependencies = [
+ "stilra-json",
+ "stilra-os",
+ "stilra-samba-admin",
+ "stilra-sys",
+]
+
+[[package]]
 name = "stilra-share-protocol"
 version = "0.1.0"
 dependencies = [

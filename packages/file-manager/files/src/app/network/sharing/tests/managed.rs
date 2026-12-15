@@ -18,6 +18,7 @@ fn export() -> Export {
         path: "/home/henrik/Shared".into(),
         readers: vec!["henrik".into()],
         writers: vec![],
+        available: Default::default(),
     }
 }
 fn managed() -> Sharing {

@@ -27,7 +27,7 @@ fn run() -> Result<(), Error> {
     let (login, _) = account(uid).map_err(|_| Error::Denied)?;
     let args: Vec<_> = env::args_os()
         .skip(1)
-        .take(11)
+        .take(13)
         .map(|s| s.into_string().map_err(|_| Error::Invalid))
         .collect::<Result<_, _>>()?;
     let (operation, rest) = args.split_first().ok_or(Error::Invalid)?;
