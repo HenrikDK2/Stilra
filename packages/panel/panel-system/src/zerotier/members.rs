@@ -1,0 +1,105 @@
+//! An administrator publishes one sanitized directory per network, by atomic rename.
+use std::{
+    collections::HashSet,
+    io::Read,
+    net::IpAddr,
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use super::{Device, Snapshot, local::Client, parse::valid_device_id, valid_id};
+use stilra_json::{Value, parse};
+
+#[cfg(test)]
+mod tests;
+
+pub(super) fn read(root: &Path, network_id: &str) -> Option<Vec<u8>> {
+    const LIMIT: usize = 1 << 20;
+    if !valid_id(network_id) {
+        return None;
+    }
+    let file = stilra_sys::fs::open_regular(&root.join(format!("{network_id}.json"))).ok()?;
+    let mut bytes = Vec::new();
+    let size = file.take(LIMIT as u64 + 1).read_to_end(&mut bytes).ok()?;
+    (size <= LIMIT).then_some(bytes)
+}
+
+pub(super) fn attach(client: &mut impl Client, snapshot: &mut Snapshot) {
+    let Some(local) = snapshot.device_id.as_deref() else {
+        return;
+    };
+    for network in snapshot.networks.iter_mut().filter(|n| n.connected) {
+        let id = network.id.to_ascii_lowercase();
+        let Some(bytes) = client.directory(&id) else {
+            continue;
+        };
+        let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) else {
+            continue;
+        };
+        if let Some((updated, devices)) = directory(&bytes, &id, local, now.as_secs()) {
+            network.members_updated_at = Some(updated);
+            network.devices = Some(devices);
+        }
+    }
+}
+
+fn directory(bytes: &[u8], network: &str, local: &str, now: u64) -> Option<(u64, Vec<Device>)> {
+    let root = parse(bytes).ok()?;
+    if root.get("networkId").as_str()? != network {
+        return None;
+    }
+    let Value::Int(updated) = *root.get("updatedAt") else {
+        return None;
+    };
+    let updated = u64::try_from(updated).ok()?;
+    if updated == 0 || updated > now {
+        return None;
+    }
+    let Value::List(members) = root.get("members") else {
+        return None;
+    };
+
+    let mut seen = HashSet::new();
+    let mut devices = Vec::new();
+    let mut included = false;
+    for member in members {
+        let id = member.get("deviceId").as_str()?;
+        if !valid_device_id(id) || !seen.insert(id.to_ascii_lowercase()) {
+            return None;
+        }
+        if member.has("networkId") && member.get("networkId").as_str()? != network {
+            return None;
+        }
+        if !member.get("authorized").as_bool()? {
+            continue;
+        }
+        if id.eq_ignore_ascii_case(local) {
+            included = true;
+        } else {
+            devices.push(device(id, member)?);
+        }
+    }
+    included.then_some((updated, devices))
+}
+
+fn device(id: &str, member: &Value) -> Option<Device> {
+    let name = member.get("name").s().trim();
+    let name = if name.is_empty() || name.contains(char::is_control) {
+        id
+    } else {
+        name
+    };
+    let Value::List(values) = member.get("addresses") else {
+        return None;
+    };
+    let addresses = values
+        .iter()
+        .map(|value| Some(value.as_str()?.parse::<IpAddr>().ok()?.to_string()))
+        .collect::<Option<Vec<_>>>()?;
+    Some(Device {
+        id: id.to_ascii_lowercase(),
+        name: name.into(),
+        addresses,
+        ..Device::default()
+    })
+}

@@ -35,7 +35,7 @@ impl Sidebar {
         let (top, places) = self.sections.layout(
             bounds,
             INSET,
-            (PLACES, Row::Section(PLACES, "PLACES")),
+            (PLACES, Row::Section(PLACES, "Places")),
             (
                 self.places.len() as i32 * ROW_HEIGHT,
                 self.places.iter().map(Row::Place),
@@ -45,14 +45,14 @@ impl Sidebar {
         let (top, network) = self.sections.layout(
             bounds,
             top + INSET,
-            (NETWORK, Row::Section(NETWORK, "NETWORK")),
+            (NETWORK, Row::Section(NETWORK, "Network")),
             (shares.clone().map(|row| height(&row)).sum(), shares),
             height,
         );
         let (top, bookmarks) = self.sections.layout(
             bounds,
             top + INSET,
-            (BOOKMARKS, Row::Section(BOOKMARKS, "BOOKMARKS")),
+            (BOOKMARKS, Row::Section(BOOKMARKS, "Bookmarks")),
             (
                 self.bookmarks.len() as i32 * ROW_HEIGHT,
                 self.bookmarks.iter().map(Row::Bookmark),
@@ -62,7 +62,7 @@ impl Sidebar {
         let (bottom, devices) = self.sections.layout(
             bounds,
             top + INSET,
-            (DEVICES, Row::Section(DEVICES, "DEVICES")),
+            (DEVICES, Row::Section(DEVICES, "Devices")),
             (drives.clone().map(|row| height(&row)).sum(), drives),
             height,
         );

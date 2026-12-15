@@ -18,16 +18,14 @@ impl App {
         };
         link.on_event(|app, event| match event {
             ServiceEvent::Message(Some(event)) => app.network_event(event),
-            ServiceEvent::Disconnected if app.network_pending() => {
+            ServiceEvent::Disconnected(reason) if app.network.accepts_mount(app.network.token) => {
                 stilra_log::warn!(
                     "network",
                     request = app.network.token,
-                    "session bus disconnected"
+                    error_kind = reason,
+                    "session bus disconnected during GVfs request"
                 );
-                app.network_failed(
-                    app.network.token,
-                    "The network service disconnected. Retry the connection.".into(),
-                );
+                app.network_failed(app.network.token, disconnect_message(reason).into());
             }
             ServiceEvent::Reconnected => {
                 stilra_log::info!("network", "session bus reconnected");
@@ -60,17 +58,6 @@ impl App {
                 self.network_failed(request, unavailable().into());
             }
         }
-    }
-
-    fn network_pending(&self) -> bool {
-        self.network.dialog.as_ref().is_some_and(|dialog| {
-            dialog.phase != Phase::Ready
-                || dialog.discovery.is_some()
-                || dialog
-                    .authentication
-                    .as_ref()
-                    .is_some_and(|auth| auth.challenge.is_some())
-        })
     }
 
     pub(super) fn network_event(&mut self, event: Event) {
@@ -222,5 +209,38 @@ fn unavailable() -> &'static str {
             "The desktop session bus is unavailable. Sign out and back in, then retry."
         }
         _ => "Could not reach the desktop network service. Check that GVfs is running, then retry.",
+    }
+}
+
+fn disconnect_message(reason: std::io::ErrorKind) -> &'static str {
+    use std::io::ErrorKind;
+    match reason {
+        ErrorKind::InvalidData => "Invalid local D-Bus reply. Check for Files and GVfs updates.",
+        ErrorKind::PermissionDenied => "D-Bus denied access. Check desktop session permissions.",
+        _ => "Local D-Bus connection lost. Retry or restart Files.",
+    }
+}
+
+#[test]
+fn local_bus_failures_fit_the_single_line_sign_in_notice() {
+    use std::io::ErrorKind;
+    use stilra_app::ui::{Text, widgets::Modal};
+    let font = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../libs/toolkit/font/tests/fixtures/NotoSans.ttf"
+    );
+    let mut text = Text::new(font, font).without_fallback_discovery();
+    for reason in [
+        ErrorKind::InvalidData,
+        ErrorKind::PermissionDenied,
+        ErrorKind::UnexpectedEof,
+    ] {
+        let detail = disconnect_message(reason);
+        assert!(detail.contains("D-Bus"));
+        let width = text.measure(detail, Modal::BODY);
+        assert!(
+            width > 0 && width <= Modal::wrap_width(Modal::inner(480)),
+            "{detail}: {width}"
+        );
     }
 }

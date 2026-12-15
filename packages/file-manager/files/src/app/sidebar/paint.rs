@@ -1,7 +1,42 @@
 use super::{Rect, Row, Sections, Sidebar, devices, layout, network, places};
 use crate::app::Input;
 use std::path::Path;
-use stilra_app::ui::{Brush, IconKind, interact::State, text::Style, widgets::TreeRow};
+use stilra_app::ui::{
+    Brush, IconKind, Rgba, Theme, interact::State, text::Style, widgets::TreeRow,
+};
+
+// Scope the quieter defaults to navigation. Keep custom text palettes intact.
+fn sidebar_theme(theme: &Theme) -> Theme {
+    let defaults = Theme::default();
+    let mut sidebar = theme.clone();
+    if (theme.text1, theme.text2, theme.text3) == (defaults.text1, defaults.text2, defaults.text3) {
+        sidebar.text1 = Rgba::opaque(0xd2, 0xd7, 0xe0);
+        sidebar.text3 = Rgba::opaque(0x9c, 0xa3, 0xb1);
+    }
+    sidebar
+}
+
+fn paint_heading(
+    brush: &mut Brush,
+    area: Rect,
+    frame: Rect,
+    title: &str,
+    open: f32,
+    strength: f32,
+) {
+    Sections::paint_highlight(brush, frame, false, strength);
+    let heading = TreeRow::new(Rect::new(area.x, frame.y, area.width, frame.height));
+    heading.disclosure(brush, open);
+
+    let content = heading.content();
+    let style = Style::new(14, 600);
+    brush.label_left(title, style, content, brush.theme.text1);
+    let left = content.x + brush.text.measure(title, style) + 12;
+    let width = frame.right() - left;
+    if width >= 12 {
+        brush.separator(Rect::new(left, frame.center().1, width, 1));
+    }
+}
 
 impl Sidebar {
     pub(in crate::app) fn paint(
@@ -16,6 +51,8 @@ impl Sidebar {
         if !area.intersects(clip) {
             return;
         }
+        let theme = sidebar_theme(brush.theme);
+        let brush = &mut brush.painter.widgets(brush.text, &theme);
         let viewport = area.intersection(clip);
         let mut index = 0;
         let mut bookmark = 0;
@@ -51,22 +88,20 @@ impl Sidebar {
             });
             let strength = if full { tint(bounds) } else { 0. };
             let rect = if matches!(row, Row::Section(..)) {
-                bounds
+                // Keep the focus tick and hover edge clear of the disclosure.
+                Rect::from_edges(area.x + 4, bounds.y, bounds.right(), bounds.bottom())
             } else {
                 layout::child(bounds)
             };
             match row {
-                Row::Section(section, title) => {
-                    Sections::paint_highlight(brush, rect, false, strength);
-                    let heading = TreeRow::new(Rect::new(area.x, rect.y, area.width, rect.height));
-                    heading.disclosure(brush, self.sections.open_amount(section));
-                    brush.label_left(
-                        title,
-                        Style::new(12, 400),
-                        heading.content(),
-                        brush.theme.text2,
-                    );
-                }
+                Row::Section(section, title) => paint_heading(
+                    brush,
+                    area,
+                    rect,
+                    title,
+                    self.sections.open_amount(section),
+                    strength,
+                ),
                 Row::Place(place) => places::paint(
                     brush,
                     rect,
@@ -162,4 +197,30 @@ fn paint_browse(brush: &mut Brush, rect: Rect, selected: bool, tint: f32) {
         },
         (0, tint),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sidebar_preserves_configured_text_and_non_text_tokens() {
+        let defaults = Theme::default();
+        let sidebar = sidebar_theme(&defaults);
+        assert_ne!(sidebar.text1, defaults.text1);
+        assert_ne!(sidebar.text3, defaults.text3);
+        assert_eq!(
+            Theme {
+                text1: defaults.text1,
+                text3: defaults.text3,
+                ..sidebar
+            },
+            defaults
+        );
+        let custom = Theme {
+            text1: Rgba::opaque(10, 20, 30),
+            ..defaults
+        };
+        assert_eq!(sidebar_theme(&custom), custom);
+    }
 }

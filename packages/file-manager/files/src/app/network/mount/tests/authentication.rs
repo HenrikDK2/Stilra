@@ -5,7 +5,7 @@ fn authentication_requires_a_verified_backend_at_the_exact_callback() {
     let Some(private) = TestBus::start() else {
         return;
     };
-    let mut fixture = Fixture::mounting(&private, "smb://nas/shared");
+    let mut fixture = Fixture::mounting(&private, "smb://192.0.2.1/");
     let mut wrong = fixture.password_call();
     wrong.path = Some("/org/stilra/Files/Network/unknown".into());
     fixture.daemon.bus.send(wrong).unwrap();
@@ -175,4 +175,24 @@ fn cancellation_aborts_pending_and_late_authentication() {
             .is_none()
     );
     assert_eq!(fixture.daemon.reply(serial).body[1], Value::Bool(true));
+}
+
+#[test]
+fn browse_server_after_verified_guest_sign_in_requests_share_listing() {
+    let Some(private) = TestBus::start() else {
+        return;
+    };
+    let mut fixture = Fixture::mounting(&private, "smb://192.0.2.1/");
+    let serial = pending(&mut fixture);
+    fixture
+        .service
+        .answer(&mut fixture.client.bus, 9, 13, Answer::Anonymous)
+        .unwrap();
+    let reply = fixture.daemon.reply(serial);
+    assert_eq!(reply.body[5], Value::Bool(true));
+    let server = Location::parse("smb://192.0.2.1/").unwrap();
+    assert!(matches!(
+        fixture.mounted(record(&server, "")),
+        Some(Event::Ready { request: 9, location, path: None }) if location == server
+    ));
 }

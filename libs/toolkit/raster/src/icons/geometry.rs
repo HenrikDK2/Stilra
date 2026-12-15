@@ -9,6 +9,7 @@ mod editing;
 mod interface;
 mod menus;
 mod vpn;
+mod zerotier;
 
 /// Diagonal slash drawn over an icon to mark its "off" state.
 const SLASH: [(f32, f32); 2] = [(3., 3.), (21., 21.)];
@@ -46,6 +47,7 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
             polyline(outline, &SLASH);
         }
         Vpn | VpnOff | VpnConnecting => vpn::build(kind, outline, dim),
+        ZeroTier => zerotier::build(solid),
         Bluetooth => bluetooth(outline),
         VolumeMute => {
             speaker_cone(outline);

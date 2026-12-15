@@ -78,6 +78,12 @@ impl TestBus {
         &self.sandbox
     }
 
+    /// Use the runtime session transport against this private daemon.
+    pub fn session_peer(&self) -> ScriptedPeer {
+        let mut endpoint = crate::BusEndpoint::session_services(self.address.clone());
+        ScriptedPeer::hello(endpoint.connect().unwrap())
+    }
+
     /// Connects a new scripted peer.
     pub fn peer(&self) -> ScriptedPeer {
         ScriptedPeer::connect(&self.address)
@@ -98,8 +104,12 @@ pub struct ScriptedPeer {
 impl ScriptedPeer {
     /// Connects to `address` and completes the `Hello` handshake.
     pub fn connect(address: &str) -> Self {
+        Self::hello(Connection::connect(address).unwrap())
+    }
+
+    fn hello(bus: Connection) -> Self {
         let mut peer = Self {
-            bus: Connection::connect(address).unwrap(),
+            bus,
             pending: Vec::new(),
         };
 

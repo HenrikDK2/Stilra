@@ -34,16 +34,19 @@ Hover or focus Ethernet details to reveal **Copy**. Press **Enter**, **Space** o
 
 ## ZeroTier
 
-When ZeroTier One is enabled or running, select its panel icon. The switch
-starts or stops the system service without changing boot settings. Authorization may be
-required. Reading networks and joining require access to `zerotier-cli`.
+Select the ZeroTier mark when enabled or running. The switch controls the
+service without changing boot settings. Authorization may be required.
+**Running** means status is unavailable. Check CLI or [NixOS status access](nix.md#nixos).
 
-Choose **Join network**, enter the 16-digit hexadecimal network ID and submit.
-The network administrator may need to approve membership.
+With CLI access, **Join network** accepts a 16-digit hexadecimal network ID.
+Membership may require approval.
 
-Select a connected network for its ID, membership, address and local device ID.
-The local client cannot list members. An absent device list does not mean
-the network has no members. Firewall status remains **Unknown**. Hover or focus a property to reveal **Copy**.
+Select a connected network for **My details**. **Other members** shows
+[authorized devices](zerotier-directory.md) excluding yours, including offline devices.
+Check the snapshot age. An unavailable directory cannot confirm membership.
+
+Select a device for its ID and virtual addresses. Hover or focus values to reveal
+**Copy**. Escape goes back.
 
 ## Tray
 

@@ -138,7 +138,7 @@ impl View {
                 if hit == Hit::Cancel {
                     self.field = TextEdit::default();
                 }
-                self.navigate(Page::List);
+                self.back(data);
             }
             Hit::Submit => return self.submit(),
             Hit::Copy(_, ref value) => {

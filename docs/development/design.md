@@ -16,9 +16,11 @@ Reuse or extend the highest suitable shared component including layout, paint an
 
 Group primary actions, actionable status and contextual guidance. Pair sidebar entries and destinations above footer metadata and capacity. Keep diagnostics and IDs in details.
 
-Indent tree levels. Space group headings distinctly. Align siblings, edges, headers, icons, labels, values and chevrons. Keep rows consistent, controls near labels, secondary text and long names readable.
+Distinguish group headings from selectable rows through consistent typography and spacing.
 
-Details inherit parent hierarchy and rhythm. Differentiate headers from rows. Align compact back/title groups with content without stacked padding or smaller targets.
+Indent tree levels. Align siblings, edges, headers, icons, labels, values and chevrons. Keep rows consistent, controls near labels, secondary text and long names readable.
+
+Details inherit parent hierarchy and rhythm. Align compact back/title groups with content. Avoid stacked padding or smaller targets.
 
 Read-only property rows share hover/focus Copy. Exclude secrets.
 
@@ -30,8 +32,8 @@ Anchor popovers to triggers. Use familiar labels, preserve input, offer recovery
 
 ## Visual verification
 
-Before sharing, critique your renders against nearest native peers and integrated renders against approvals. Match behavior, hierarchy, steps, layout, surfaces, typography, icons, placement, switches, focus, shortcuts, hover, motion and scrolling.
+Before sharing, critique renders against native peers and integrated results against approvals. Match behavior, hierarchy, steps, layout, surfaces, typography, icons, placement, switches, focus, shortcuts, hover, motion and scrolling.
 
-Check cancellation, disabled, error and loading states, reduced motion and narrow/wide layouts at 1×, 1.15× and 2×. Render in `<target>/journey-shots/`, outside Git.
+Check expanded/collapsed hierarchy, cancellation, disabled/error/loading states, reduced motion and narrow/wide layouts at 1×, 1.15× and 2×. Render in `<target>/journey-shots/`, outside Git.
 
-Document issues, fix, rerender and recheck. Immediately flag missing evidence and incomplete reviews.
+Document issues, fix, rerender and recheck. Immediately flag evidence or review gaps.

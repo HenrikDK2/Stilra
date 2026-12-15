@@ -2,6 +2,10 @@
 
 Record purpose, area and verification. Follow [documentation maintenance](documentation.md); Git retains history.
 
+## Files sign-in
+
+Shared session connections negotiate descriptor passing for D-Bus ProcessFD replies. Private buses exercise credential checks and descriptor delivery. Files identifies local bus failures during mounts.
+
 ## 2026-12-14 — Merge verification
 
 [Launcher fixtures](../../tools/launch/tests) cover rustup selectors and standalone compilers, asserting revalidation and cache publication for both.

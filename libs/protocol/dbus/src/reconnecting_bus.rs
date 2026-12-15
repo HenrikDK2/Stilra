@@ -10,7 +10,7 @@ use stilra_sys::event::Poll;
 /// ```
 pub enum BusReady {
     Messages(Vec<Message>),
-    Disconnected,
+    Disconnected(io::ErrorKind),
     Reconnected,
     Idle,
 }
@@ -46,7 +46,12 @@ impl ReconnectingBus {
         Ok(Self {
             source: None,
             started: false,
-            endpoint: BusEndpoint::new(bus)?,
+            endpoint: match bus {
+                ServiceBus::System => BusEndpoint::new(bus)?,
+                ServiceBus::Session => {
+                    BusEndpoint::session_services(crate::connection::session_address()?)
+                }
+            },
             poll,
             token,
         })
@@ -83,9 +88,9 @@ impl ReconnectingBus {
         if let Some(source) = &mut self.source {
             return match source.read() {
                 Ok(messages) => Ok(BusReady::Messages(messages)),
-                Err(_) => {
+                Err(error) => {
                     self.source = None;
-                    Ok(BusReady::Disconnected)
+                    Ok(BusReady::Disconnected(error.kind()))
                 }
             };
         }
