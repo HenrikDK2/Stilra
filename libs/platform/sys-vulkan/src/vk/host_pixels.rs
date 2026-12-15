@@ -256,11 +256,19 @@ impl Uploads<'_> {
             // pages. Use staging if this recording still needs the old view.
             if let Some(old) = canvas.pixels.get(&id)
                 && old.pin.same_mapping(pin)
+                && !old.recorded(canvas.recording)
             {
-                if old.recorded(canvas.recording) {
-                    return Ok(false);
-                }
                 canvas.pixels.remove(&id);
+            }
+            // Only a cache miss reaches this check. A previous binding can
+            // still be live under a different id or retired by this frame.
+            if canvas
+                .pixels
+                .values()
+                .chain(&canvas.retired_pixels)
+                .any(|old| old.pin.same_mapping(pin))
+            {
+                return Ok(false);
             }
             match HostPixels::import(&canvas.target.graphics, pin, BUFFER_USAGE_TRANSFER_SRC) {
                 Ok(pixels) => {
