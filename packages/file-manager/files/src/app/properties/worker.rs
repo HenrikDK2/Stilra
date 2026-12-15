@@ -16,7 +16,12 @@ impl App {
             event.overflow()
                 || (event.watch == self.navigation.watch
                     && dialog.state.paths.iter().any(|path| {
-                        path.parent() == Some(self.current()) && path.file_name() == event.name
+                        path.parent() == Some(self.current())
+                            && (path.file_name() == event.name
+                                || event
+                                    .name
+                                    .and_then(crate::app::grid::companion_program)
+                                    .is_some_and(|name| path.file_name() == Some(name)))
                     }))
         })
     }

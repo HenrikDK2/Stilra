@@ -167,8 +167,10 @@ fn dialog_ease() {
         settled(journey);
         journey.shot("menu");
 
-        for _ in 0..10 {
-            journey.key("Down");
+        // The folder ends with Compress, Share, Properties, Move to Trash.
+        journey.key("End");
+        for _ in 0..3 {
+            journey.key("Up");
         }
 
         journey.key("Return");

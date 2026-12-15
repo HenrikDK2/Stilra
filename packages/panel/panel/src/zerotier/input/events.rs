@@ -132,6 +132,11 @@ impl View {
                 }));
             }
             Hit::Open(page) if page.available(data) => self.navigate(page),
+            Hit::Ids => {
+                self.show_ids = !self.show_ids;
+                self.targets.clear();
+                self.feedback = Default::default();
+            }
             Hit::Retry => return Some(Effect::Command(Command::Refresh)),
             Hit::Back if self.page == Page::List => return Some(Effect::Close),
             Hit::Back | Hit::Cancel => {

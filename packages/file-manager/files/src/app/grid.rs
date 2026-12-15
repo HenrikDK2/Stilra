@@ -2,7 +2,7 @@ mod expand;
 mod paint;
 mod thumbnails;
 
-pub(super) use thumbnails::Thumbnails;
+pub(super) use thumbnails::{Thumbnails, companion_program};
 
 use files_ops::thumb::{Limits, Scope};
 use stilra_app::ui::{

@@ -8,6 +8,7 @@ use super::{Row, Sidebar, devices, places};
 pub(in crate::app) enum Action {
     Open(PathBuf),
     Network,
+    Connect,
     Saved(String),
 }
 
@@ -54,6 +55,7 @@ impl Sidebar {
                 place.available.then(|| Action::Open(place.path.clone()))
             }
             Row::Network => Some(Action::Network),
+            Row::Connect => Some(Action::Connect),
             Row::Local(share) => Some(Action::Open(share.path.clone())),
             Row::Saved(saved) => Some(Action::Saved(saved.entry.location.uri().to_owned())),
             Row::Drive(drive) => {

@@ -40,7 +40,8 @@ service without changing boot settings. Authorization may be required.
 With CLI access, **Join network** accepts a 16-digit hexadecimal network ID.
 Membership may require approval.
 
-Select a connected network for **My details**. **Other members** lists
+Select a connected network to check authorization and copy **My virtual IP**.
+Expand **Network and device IDs** for both identifiers. **Other members** lists
 [authorized devices](zerotier-directory.md) except yours, including offline devices.
 Check the snapshot age. Select a device for its ID and addresses.
 

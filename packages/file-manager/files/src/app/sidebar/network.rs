@@ -15,6 +15,10 @@ pub(super) struct Saved {
 }
 
 impl Sidebar {
+    pub(in crate::app) fn shared_folder(&self, path: &Path) -> bool {
+        self.local_shares.iter().any(|share| share.path == path)
+    }
+
     pub(in crate::app) fn mounted_shares(&self) -> Vec<files_ops::network::Location> {
         self.drives
             .iter()

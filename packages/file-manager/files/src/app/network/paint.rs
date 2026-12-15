@@ -9,9 +9,9 @@ use crate::app::ops_ui::Layer;
 
 impl Network {
     pub(in crate::app) fn paint(&self, brush: &mut Brush, area: Rect, layer: Layer) {
-        let Some(dialog) = &self.dialog else {
+        if !self.open() {
             return;
-        };
+        }
 
         if layer.scrim() {
             Modal::paint_scrim(brush, area);
@@ -21,6 +21,11 @@ impl Network {
             return;
         }
 
+        if let Some(sharing) = &self.sharing {
+            sharing.paint(brush, area);
+            return;
+        }
+        let dialog = self.dialog.as_ref().expect("network dialog");
         let geometry = Geometry::for_dialog(area, dialog);
         if dialog.authentication.is_some() {
             auth::paint(brush, &geometry, dialog);

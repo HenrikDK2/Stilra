@@ -4,16 +4,18 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use stilra_ui::widgets::Row;
 use stilra_wlclient::monotonic_ns;
 
-// My details, four properties, then the member heading.
-const FIRST: i32 = 6;
+// Status, virtual IP, disclosure, optional IDs and the section heading.
+fn first(show_ids: bool) -> i32 {
+    if show_ids { 6 } else { 4 }
+}
 const NOTE: Style = Style::new(12, 400);
 
-pub(super) fn rows(network: &Network) -> i32 {
+pub(super) fn rows(network: &Network, show_ids: bool) -> i32 {
     let count = match &network.devices {
         Some(members) => members.len(),
         None => network.neighbors.as_ref().map_or(0, Vec::len),
     };
-    FIRST + count.max(1) as i32
+    first(show_ids) + count.max(1) as i32
 }
 
 pub(super) fn name(device: &Device) -> &str {
@@ -42,7 +44,8 @@ impl View {
             && let Some(members) = &network.devices
             && let Some(index) = members.iter().position(|d| d.id == *id)
         {
-            self.offset = ((FIRST + index as i32 + 1) * ROW - self.viewport.height).max(0);
+            self.offset =
+                ((first(self.show_ids) + index as i32 + 1) * ROW - self.viewport.height).max(0);
         }
     }
 
@@ -63,6 +66,7 @@ impl View {
     }
 
     pub(super) fn members(&mut self, brush: &mut Brush, network: &Network) {
+        let start = first(self.show_ids);
         self.age_deadline = None;
         let Some(members) = network.devices.as_ref() else {
             let addresses = network.neighbors.as_deref();
@@ -71,11 +75,11 @@ impl View {
             } else {
                 ""
             };
-            self.group(brush, FIRST - 1, "Observed addresses", note);
+            self.group(brush, start - 1, "Observed addresses", note);
             match addresses {
-                None => self.caption(brush, FIRST, "Local network data unavailable."),
-                Some([]) => self.caption(brush, FIRST, "No other addresses seen yet."),
-                Some(ips) => self.virtual_ips(brush, FIRST as usize, ips),
+                None => self.caption(brush, start, "Local network data unavailable."),
+                Some([]) => self.caption(brush, start, "No other addresses seen yet."),
+                Some(ips) => self.virtual_ips(brush, start as usize, ips),
             }
             return;
         };
@@ -96,15 +100,15 @@ impl View {
         let heading = format!("Other members ({})", members.len());
         self.group(
             brush,
-            FIRST - 1,
+            start - 1,
             &heading,
             updated.as_deref().unwrap_or("Age unknown"),
         );
         if members.is_empty() {
-            self.caption(brush, FIRST, "No other members listed.");
+            self.caption(brush, start, "No other members listed.");
         }
         for (index, member) in members.iter().enumerate() {
-            let rect = self.row(FIRST + index as i32);
+            let rect = self.row(start + index as i32);
             let page = Page::Details(network.id.clone(), Some(member.id.clone()));
             let state = self.target(rect, Hit::Open(page));
             if !rect.intersects(brush.painter.clip()) {

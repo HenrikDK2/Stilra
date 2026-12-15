@@ -29,7 +29,11 @@ pub(super) use paint::{edit_buttons, pick_buttons};
 pub(in crate::app) enum ArchiveIntent {
     Open,
     Folder,
-    Menu((i32, i32), u32),
+    Menu {
+        at: (i32, i32),
+        serial: u32,
+        shift: bool,
+    },
 }
 
 #[derive(Default)]
@@ -148,7 +152,7 @@ impl App {
             (ArchiveIntent::Folder, FileAction::ArchiveOnly(Some(stamp))) => {
                 self.begin_extract(path, ExtractAction::ChooseFolder(stamp));
             }
-            (ArchiveIntent::Menu(at, serial), action) => {
+            (ArchiveIntent::Menu { at, serial, shift }, action) => {
                 let enabled = self.archiver_available();
 
                 let kind = if let FileAction::Extract(stamp) = action {
@@ -161,9 +165,11 @@ impl App {
                         ));
                     }
 
-                    MenuKind::archive(serial, enabled.then_some(stamp))
+                    MenuKind::archive(serial, enabled.then_some(stamp), shift)
+                } else if let FileAction::Run { terminal } = action {
+                    MenuKind::context(serial, true, terminal, shift)
                 } else {
-                    MenuKind::context(serial, matches!(action, FileAction::Run))
+                    MenuKind::context(serial, false, None, shift)
                 };
                 self.show_menu(kind, at, Some(path));
             }

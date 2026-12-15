@@ -132,7 +132,7 @@ impl App {
     pub(super) fn open_with_default(&mut self, path: PathBuf, action: FileAction) {
         let intent = match action {
             FileAction::Launcher(entry) => return self.open_launcher(entry),
-            FileAction::Run => return self.run_file(&path),
+            FileAction::Run { .. } => return self.run_file(&path),
             FileAction::Extract(stamp) => ApplicationIntent::OpenArchive(stamp),
             FileAction::OpenWith => ApplicationIntent::Open,
             FileAction::ArchiveOnly(_) => return,

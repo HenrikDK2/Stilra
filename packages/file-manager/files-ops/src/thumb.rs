@@ -18,6 +18,9 @@ pub use stilra_image::thumbnail::{Tile, TileCache};
 
 mod decoder;
 mod md5;
+mod native;
+pub(crate) use native::Artwork as NativeArtwork;
+pub use native::native_candidate;
 mod pe_icon;
 mod shared;
 mod video;
@@ -73,6 +76,8 @@ impl Request {
 pub enum Result {
     Cancelled,
     Excluded,
+    /// Recognized executable without usable application artwork.
+    Program,
     Finished(Option<Ready>),
 }
 
@@ -94,6 +99,7 @@ struct Policy {
 pub(crate) struct Loader {
     policy: Option<Policy>,
     icons: Option<stilra_icons::IconLookup>,
+    native: NativeArtwork,
     disk: Option<Option<DiskCache>>,
 }
 
@@ -111,9 +117,19 @@ impl Loader {
 
         // A theme or icon can change independently of its launcher. Cache
         // only in the listing, never under the desktop file's disk key.
+        let mut program = false;
         let tile = if crate::launcher::is_launcher(&request.path) {
             crate::launcher::icon(&mut self.icons, &request.path, request.size, request.limits)
                 .map(|tile| (tile, false))
+        } else if native_candidate(&request.path) {
+            self.native
+                .program(&request.path, request.size, request.limits, false, || {
+                    request.cancelled()
+                })
+                .and_then(|found| {
+                    program = true;
+                    found.tile.map(|tile| (tile, false))
+                })
         } else {
             read(
                 &request.path,
@@ -131,6 +147,8 @@ impl Loader {
 
         if request.cancelled() {
             Result::Cancelled
+        } else if program && tile.is_none() {
+            Result::Program
         } else {
             Result::Finished(tile)
         }

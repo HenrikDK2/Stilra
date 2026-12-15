@@ -41,11 +41,14 @@ impl Dialog {
 
     pub(super) fn chosen(&self) -> Option<Location> {
         if self.manual {
-            let address = self.address.value().trim();
-            if let Ok(ip) = address.parse::<std::net::Ipv4Addr>() {
-                return Location::parse(&format!("smb://{ip}/")).ok();
-            }
-            Location::parse(address).ok()
+            let value = self.address.value();
+            Location::from_address(value).ok().or_else(|| {
+                // The original browse form also accepts explicit discovery roots.
+                if self.phase == super::Phase::Direct {
+                    return None;
+                }
+                Location::parse(value).ok().filter(Location::lists_servers)
+            })
         } else {
             self.selected
                 .and_then(|index| self.entries.get(index))
@@ -95,7 +98,9 @@ impl Dialog {
         self.manual = false;
         self.pointer = Default::default();
         self.address.stop_caret();
-        if self.address.value().contains('@') && Location::parse(self.address.value()).is_err() {
+        if self.address.value().contains('@')
+            && Location::from_address(self.address.value()).is_err()
+        {
             self.set_address("");
         }
         self.focus_browser(now);

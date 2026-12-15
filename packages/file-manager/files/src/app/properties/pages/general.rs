@@ -43,6 +43,8 @@ impl State {
         } else {
             let kind = if self.paths.len() > 1 || entry.is_some_and(|entry| entry.directory) {
                 IconKind::Folder
+            } else if data.is_some_and(|data| data.program) {
+                IconKind::Executable
             } else {
                 // Same classifier as the list; the header has no resolved type map.
                 let name = self.paths.first().and_then(|path| path.file_name());

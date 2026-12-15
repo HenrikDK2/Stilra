@@ -1,4 +1,3 @@
-use files_core::Kind;
 use stilra_app::ui::{
     Brush,
     widgets::{GridItem, GridView},
@@ -29,9 +28,8 @@ impl Grid {
             )
             .paint(brush, |index| {
                 let id = entries.visible()[index];
-                let kind = entries.kind(id).unwrap_or(Kind::Other);
                 let name = entries.name(id);
-                let mut item = GridItem::new(list.preview(kind, name, thumbs.tiles.get(id)));
+                let mut item = GridItem::new(list.preview(id, Some(thumbs)));
 
                 if let Some(name) = name
                     && renaming != Some(index)

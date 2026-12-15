@@ -14,17 +14,29 @@ pub(in crate::app) enum ExtractAction {
 }
 
 impl MenuKind {
-    pub fn archive(press_serial: u32, source: Option<files_ops::fileops::Stamp>) -> Self {
+    pub fn archive(
+        press_serial: u32,
+        source: Option<files_ops::fileops::Stamp>,
+        shift: bool,
+    ) -> Self {
         Self::Archive {
             source,
+            shift,
             press_serial,
         }
     }
 
-    pub fn context(press_serial: u32, runnable: bool) -> Self {
+    pub fn context(
+        press_serial: u32,
+        runnable: bool,
+        terminal: Option<files_ops::fileops::Stamp>,
+        shift: bool,
+    ) -> Self {
         Self::Context {
             press_serial,
             runnable,
+            terminal,
+            shift,
         }
     }
 }
@@ -40,12 +52,14 @@ pub(in crate::app) enum Choice<'a> {
     Edit,
     Custom(usize),
     Run,
+    RunInTerminal,
     Cut,
     Copy,
     Rename,
     Trash,
     Delete,
     Compress,
+    Share,
     ExtractHere,
     ExtractTrash,
     Flash,
@@ -94,15 +108,27 @@ impl MenuData {
                 _ => Command::Editors(path()?),
             },
             Choice::Custom(index) => {
-                let folder = matches!(self.kind, MenuKind::Folder);
+                let folder = matches!(self.kind, MenuKind::Folder { .. });
                 Command::Custom(self.actions.get(index)?.clone(), path(), folder)
             }
             Choice::Run => Command::Run(path()?),
+            Choice::RunInTerminal => {
+                let MenuKind::Context {
+                    runnable: true,
+                    terminal: Some(stamp),
+                    ..
+                } = self.kind
+                else {
+                    return None;
+                };
+                Command::RunInTerminal(path()?, stamp)
+            }
             Choice::Cut => Command::Operation(Action::Cut),
             Choice::Copy => Command::Operation(Action::Copy),
             Choice::Rename => Command::Operation(Action::Rename),
             Choice::Trash => Command::Operation(Action::Trash),
             Choice::Delete => Command::Operation(Action::Delete),
+            Choice::Share => Command::Share(path()?),
             Choice::Compress => Command::Compress(path()?),
             choice @ (Choice::ExtractHere | Choice::ExtractTrash) => {
                 let MenuKind::Archive {
@@ -172,8 +198,9 @@ impl Choice<'_> {
             Self::Edit => "Open in editor",
             Self::SortMenu => "Sort by",
             Self::Hidden => "Show hidden files",
-            Self::Compress => "Compress…",
+            Self::Compress => "Compress",
             Self::Run => "Run",
+            Self::RunInTerminal => "Run in terminal",
             _ => unreachable!("row label is supplied by its source"),
         }
     }
@@ -240,6 +267,7 @@ impl Choice<'_> {
             Self::OpenWith => (IconKind::GridLauncher, ""),
             Self::Edit => (IconKind::Edit, ""),
             Self::Run => (IconKind::Run, "Enter"),
+            Self::RunInTerminal => (IconKind::Terminal, ""),
             Self::Cut => (IconKind::Cut, "Ctrl+X"),
             Self::Copy => (IconKind::Copy, "Ctrl+C"),
             Self::Paste | Self::PasteInto => (IconKind::Clipboard, "Ctrl+V"),
@@ -247,6 +275,7 @@ impl Choice<'_> {
             Self::Trash => (IconKind::Trash, "Delete"),
             Self::EmptyTrash | Self::ExtractTrash => (IconKind::Trash, ""),
             Self::Delete | Self::RemoveBookmark => (IconKind::Close, shortcut),
+            Self::Share => (IconKind::Ethernet, ""),
             Self::Compress | Self::ExtractHere => (IconKind::Archive, ""),
             Self::Properties | Self::DeviceProperties => (IconKind::Properties, "Alt+Enter"),
             Self::NewFolder => (IconKind::NewFolder, "Ctrl+Shift+N"),

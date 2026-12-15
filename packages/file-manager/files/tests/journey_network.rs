@@ -205,7 +205,7 @@ const SIDEBAR_NETWORK: Meta = Meta {
 #[test]
 fn sidebar_network() {
     let options = Options {
-        size: (720, 420),
+        size: (720, 452),
         ..Options::default()
     };
     stilra_journey::run(&SIDEBAR_NETWORK, options, |journey| {
@@ -227,19 +227,19 @@ fn sidebar_network() {
         park(journey, content);
 
         // Only Home and Trash precede Network. The bookmark moves up exactly
-        // one row when Browse disappears, keeping its painted label intact.
-        let label = [x + 56, y + 256, 84, 24];
-        let shifted = [label[0], label[1] - 32, label[2], label[3]];
+        // two rows when Browse and Connect disappear, keeping its painted label intact.
+        let label = [x + 56, y + 288, 84, 24];
+        let shifted = [label[0], label[1] - 64, label[2], label[3]];
         let expanded = journey.until_frame("minimum width and visible bookmark", |f| {
             f.count([x + 159, y + 100, 1, 200], frame::rgb(0x715a8b), 0) > 160
                 && f.count(label, frame::rgb(0xeceef2), 32) > 20
-                && f.count([x + 56, y + 322, 84, 24], frame::rgb(0xeceef2), 32) > 20
+                && f.count([x + 56, y + 354, 84, 24], frame::rgb(0xeceef2), 40) > 30
         });
         assert!(!files_a::same(&expanded, label, &expanded, shifted));
         // The narrow label fits before the right margin with no trailing word.
         let ink = frame::rgb(0xeceef2);
-        assert!(expanded.count([x + 56, y + 188, 54, 24], ink, 32) > 20);
-        assert_eq!(expanded.count([x + 111, y + 188, 30, 24], ink, 32), 0);
+        assert!(expanded.count([x + 56, y + 188, 54, 24], ink, 40) > 30);
+        assert_eq!(expanded.count([x + 111, y + 188, 30, 24], ink, 40), 0);
         journey.shot("narrow-sidebar");
         files_a::click(journey, x + 70, y + 172);
         journey.until_frame("Network folds independently of Bookmarks", |f| {
@@ -256,6 +256,25 @@ fn sidebar_network() {
             f.count([x + 12, y + 184, 136, 32], frame::rgb(0x19e7f2), 0) > 12
         });
 
+        journey.key("Down");
+        journey.key("Return");
+        let [left, top, ..] = centered(content, 232);
+        let input = [left + 24, top + 92, 432, 36];
+        let open = [left + 332, top + 176, 124, 32];
+        journey.until_frame("Connect opens directly with a focused address", |f| {
+            f.count(input, frame::rgb(0x19e7f2), 0) > 400
+                && f.count(open, frame::rgb(0x1266aa), 0) == 0
+        });
+        journey.text("studio/share");
+        journey.until_frame("A share path enables Connect", |f| {
+            f.count(open, frame::rgb(0x1266aa), 0) > 1500
+        });
+        journey.shot("direct-smb");
+        journey.key("Escape");
+        journey.until_frame("Cancelling returns to the bookmark list", |f| {
+            files_a::same(&expanded, label, f, label)
+        });
+
         // The last device does not fit until the sidebar scrolls.
         journey.key("End");
         journey.until_frame("the last drive scrolls fully into view", |f| {
@@ -264,7 +283,7 @@ fn sidebar_network() {
         journey.shot("sidebar-end");
         journey.key("Home");
         journey.until_frame("Home scrolls back to Places", |f| {
-            f.count([x + 12, y + 52, 2, 32], frame::rgb(0x19e7f2), 0) > 10
+            f.count([x + 4, y + 52, 2, 32], frame::rgb(0x19e7f2), 0) > 10
         });
 
         // Press inside the child indent, left of the icon. The whole row is active.
@@ -280,7 +299,7 @@ fn sidebar_network() {
                 [x + 164, y + 84, 180, 42],
             ],
         );
-        files_a::click(journey, x + 76, y + 268);
+        files_a::click(journey, x + 76, y + 300);
         files_a::listed(journey, app, &pinned, 0);
     });
 }

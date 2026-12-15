@@ -140,6 +140,7 @@ impl App {
 
     pub(in crate::app) fn network_deadline(&mut self, now: u64) -> Option<u64> {
         self.poll_network_discovery(now);
+        let sharing = self.sharing_deadline(now);
         let due = self
             .network
             .service
@@ -175,6 +176,7 @@ impl App {
             .flatten()
             .into_iter()
             .chain(self.network_discovery_deadline())
+            .chain(sharing)
             .min()
     }
 }

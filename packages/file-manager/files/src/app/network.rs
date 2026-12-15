@@ -13,6 +13,7 @@ mod pointer;
 mod refresh;
 mod scroll;
 mod service;
+mod sharing;
 mod status;
 
 #[cfg(test)]
@@ -44,6 +45,7 @@ use navigation::Navigation;
 #[derive(Default)]
 pub(super) struct Network {
     dialog: Option<Dialog>,
+    sharing: Option<sharing::Sharing>,
     service: Option<SystemHandle<'static, App, mount::MountService>>,
     token: u64,
     stop: Option<Arc<AtomicBool>>,
@@ -84,6 +86,7 @@ struct Dialog {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
+    Direct,
     Connecting,
     Listing,
     Discovering,
@@ -135,7 +138,7 @@ enum Target {
 
 impl Network {
     pub fn open(&self) -> bool {
-        self.dialog.is_some()
+        self.dialog.is_some() || self.sharing.is_some()
     }
 
     fn accepts(&self, token: u64) -> bool {
@@ -210,6 +213,10 @@ impl Network {
     }
 
     pub(super) fn advance(&mut self, now: u64, animate: bool) -> bool {
+        if let Some(sharing) = &mut self.sharing {
+            return sharing.advance(now, animate);
+        }
+
         let Some(dialog) = &mut self.dialog else {
             return false;
         };
@@ -283,7 +290,8 @@ impl Dialog {
 
         if self.manual {
             return match focus {
-                Focus::Location | Focus::Address => true,
+                Focus::Location => self.phase != Phase::Direct,
+                Focus::Address => true,
                 Focus::Open => self.chosen().is_some(),
                 _ => false,
             };
@@ -315,14 +323,6 @@ impl Dialog {
         });
         self.scroll = ScrollWindow::new(layout::PITCH, rows, self.entries.len());
         self.scroll.jump_to_row(first);
-    }
-}
-
-fn display_address(location: &Location) -> &str {
-    if *location == Location::root() {
-        ""
-    } else {
-        location.uri()
     }
 }
 

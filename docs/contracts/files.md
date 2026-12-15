@@ -7,9 +7,9 @@
 - Ctrl-click toggles selection; Shift extends it. Dragging empty space selects items.
 - Dragging within a volume moves; across volumes it copies. Ctrl forces copying; Shift forces moving.
 - Permanent deletion requires confirmation. Permission errors may offer administrator authentication.
-- AppImage and Windows artwork previews must not execute programs. Unsupported previews retain type icons.
+- Previews never execute programs. Type icons cover missing artwork. Automatic ELF searches require visible local files.
 
-Check implementation and tests before changing modifier precedence, cancellation, recovery or selection persistence.
+Check tests before changing modifier precedence, cancellation, recovery or selection persistence.
 
 ## Sidebar
 
@@ -19,7 +19,7 @@ mounts by host. Deepest mount determines selection and capacity.
 
 ## Network browsing
 
-Programmatic address changes replace all text, including rejected addresses.
+Programmatic changes replace even rejected addresses completely.
 Discovered targets normalize escaped IPv6 hosts. Shares inherit nondefault ports
 only from the same selected server when their target omits a port; explicit ports
 and other servers retain their destinations.
@@ -28,12 +28,10 @@ Keep the current folder until GVfs supplies a usable share path.
 Keep input responsive. Cancellation or newer requests invalidate listings,
 authentication and replies. Report local D-Bus loss only during mounts or sign-in.
 
-Browse Network rejects drops. Its modal captures input before
-background operations and picker confirmation. Credentials use
+Network actions reject drops. Modals capture input before background operations and picker confirmation. Credentials use
 protected input and D-Bus messages, never addresses, process arguments or logs.
 
-Browsing uses named breadcrumbs. Address entry replaces results. Back restores selection.
-Enter uses the visible destination. Distinguish browsing, connecting, sign-in and retry.
+Browse uses breadcrumbs. Back restores selection after address entry. Direct SMB entry skips discovery and Back. Enter activates the visible destination.
 
 Only advertisement roots refresh automatically, one snapshot at a time for a
 bounded window. Updates retain address edits, selected URI, focus and scroll;

@@ -14,6 +14,11 @@ impl App {
             return true;
         }
 
+        if self.network.sharing.is_some() {
+            self.sharing_key(event);
+            return true;
+        }
+
         let dialog = self.network.dialog.as_mut().expect("network dialog");
         let now = monotonic_ns();
         dialog.focus.key(now);
@@ -116,6 +121,7 @@ impl App {
                     self.cancel_network_request();
                 }
             }
+            Target::Parent if dialog.phase == super::Phase::Direct => {}
             Target::Parent if dialog.manual => {
                 dialog.leave_manual(monotonic_ns());
                 if dialog.phase == super::Phase::Connecting {

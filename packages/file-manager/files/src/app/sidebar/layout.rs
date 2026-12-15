@@ -28,7 +28,8 @@ impl Sidebar {
             Row::Drive(drive) => self.devices.height(drive),
             _ => ROW_HEIGHT,
         };
-        let shares = std::iter::once(Row::Network)
+        let shares = [Row::Network, Row::Connect]
+            .into_iter()
             .chain(self.local_shares.iter().map(Row::Local))
             .chain(self.visible_saved.iter().map(Row::Saved))
             .chain(self.drives.iter().filter(remote).map(Row::Drive));

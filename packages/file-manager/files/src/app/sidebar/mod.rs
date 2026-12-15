@@ -94,6 +94,7 @@ enum Row<'a> {
     Section(usize, &'static str),
     Place(&'a Place),
     Network,
+    Connect,
     Local(&'a files_ops::devices::LocalShare),
     Saved(&'a network::Saved),
     Bookmark(&'a Place),
@@ -160,7 +161,7 @@ impl Sidebar {
             .find(|(rect, _)| rect.contains(at.0, at.1))
             .and_then(|(rect, row)| match row {
                 Row::Section(..) => Some(rect),
-                Row::Network | Row::Local(_) | Row::Saved(_) => Some(rect),
+                Row::Network | Row::Connect | Row::Local(_) | Row::Saved(_) => Some(rect),
                 Row::Place(place)
                     if place.trash_count.is_some_and(|count| count > 0)
                         && places::empty_button(rect).contains(at.0, at.1) =>

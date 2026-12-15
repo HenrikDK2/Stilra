@@ -28,6 +28,7 @@ pub(super) fn listing(token: u64, location: &str) -> Network {
     Network {
         dialog: Some(dialog),
         service: None,
+        sharing: None,
         token,
         stop: None,
     }
@@ -110,6 +111,7 @@ fn password_never_enters_the_ordinary_clipboard_edit_route() {
     let mut network = Network {
         dialog: Some(Dialog::new()),
         service: None,
+        sharing: None,
         token: 0,
         stop: None,
     };

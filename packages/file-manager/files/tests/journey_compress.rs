@@ -50,9 +50,9 @@ fn click(journey: &mut Journey, y: f64, button: u32) {
     });
 }
 
-/// Opens the context menu on the row and activates its last entry, Compress, then Create.
+/// Opens the context menu on the row and activates Compress, then Create.
 fn compress_row(journey: &mut Journey, row: usize) {
-    open_dialog(journey, ROW_Y[row]);
+    open_dialog(journey, row);
     journey.key("Return");
 }
 
@@ -63,10 +63,12 @@ fn redraw(journey: &mut Journey, what: &str, before: &Frame) -> Frame {
     })
 }
 
-/// Right-clicks at `y`, waits for the menu, takes its last entry (Compress) and waits for
-/// the dialog.
-fn open_dialog(journey: &mut Journey, y: f64) {
-    journey.input(Input::PointerTo { x: ROW_X, y });
+/// The first row is a local folder, the second is a regular file.
+fn open_dialog(journey: &mut Journey, row: usize) {
+    journey.input(Input::PointerTo {
+        x: ROW_X,
+        y: ROW_Y[row],
+    });
     let plain = journey.frame();
     journey.input(Input::Button {
         code: BUTTON_RIGHT,
@@ -80,8 +82,12 @@ fn open_dialog(journey: &mut Journey, y: f64) {
     settled(journey);
     let menu = journey.frame();
 
-    for _ in 0..10 {
-        journey.key("Down");
+    // From Trash, move past Properties and the folder-only sharing action.
+    journey.key("End");
+    journey.key("Up");
+    journey.key("Up");
+    if row == 0 {
+        journey.key("Up");
     }
 
     journey.key("Return");
@@ -182,7 +188,7 @@ fn compress_menu() {
             // free: the next real archive of the folder gets "d (2)", not "d (3)", and the
             // taken "d.zip" is left untouched.
             let before = std::fs::read(folder.join("d.zip")).expect("d.zip");
-            open_dialog(journey, ROW_Y[0]);
+            open_dialog(journey, 0);
             journey.key("Escape");
             settled(journey);
             compress_row(journey, 0);
@@ -191,7 +197,7 @@ fn compress_menu() {
             assert_eq!(std::fs::read(folder.join("d.zip")).expect("d.zip"), before);
 
             // Another suffix from the dropdown: Tab to it, open, step to tar.gz, accept.
-            open_dialog(journey, ROW_Y[1]);
+            open_dialog(journey, 1);
             journey.key("Tab");
             journey.key("Down");
             journey.key("Down");
@@ -260,7 +266,7 @@ fn compress_encrypted() {
                 .any(|w| w.app_id.as_deref() == Some("files"))
         });
         settled(journey);
-        open_dialog(journey, ROW_Y[0]);
+        open_dialog(journey, 0);
         journey.key("Tab");
         journey.key("Tab");
         journey.key("space");

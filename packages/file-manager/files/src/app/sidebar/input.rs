@@ -64,6 +64,7 @@ impl App {
         match action {
             Action::Open(path) => self.navigate(path, Direction::Visit),
             Action::Network => self.open_network(None),
+            Action::Connect => self.connect_smb(),
             Action::Saved(uri) => self.open_network(Some(&uri)),
         }
     }

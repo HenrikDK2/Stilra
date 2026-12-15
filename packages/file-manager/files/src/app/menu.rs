@@ -308,7 +308,7 @@ impl MenuData {
         );
 
         Size::new(
-            width as u32,
+            self.kind.popup_width(width, app.view_size.width),
             height.min(app.view_size.height.max(160) as i32) as u32,
         )
     }
@@ -339,7 +339,7 @@ fn compress_row(app: &App, kind: MenuKind, targeted: bool) -> Option<bool> {
         && !archive_alone
         && matches!(
             kind,
-            MenuKind::Context { .. } | MenuKind::Folder | MenuKind::Archive { .. }
+            MenuKind::Context { .. } | MenuKind::Folder { .. } | MenuKind::Archive { .. }
         ))
     .then(|| app.archiver_available())
 }

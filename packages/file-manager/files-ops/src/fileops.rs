@@ -6,6 +6,7 @@ pub(super) use engine::Engine;
 #[path = "extract.rs"]
 pub mod extract;
 mod progress;
+pub mod terminal;
 mod transfer;
 pub(crate) mod trash;
 mod undo;

@@ -54,6 +54,7 @@ impl Page {
 pub(super) enum Hit {
     Switch(bool),
     Open(Page),
+    Ids,
     Retry,
     Back,
     Field,
@@ -67,6 +68,7 @@ pub(crate) struct View {
     pub(super) page: Page,
     pub(super) field: TextEdit,
     pub(super) invalid: bool,
+    pub(super) show_ids: bool,
     pub(super) offset: i32,
     pub(super) restore: bool,
     pub(super) age_deadline: Option<u64>,
@@ -143,6 +145,9 @@ impl View {
 
     pub(super) fn navigate(&mut self, page: Page) {
         self.focus = (page == Page::Join).then_some(Hit::Field);
+        if page == Page::List {
+            self.show_ids = false;
+        }
         self.page = page;
         self.restore = false;
         self.age_deadline = None;

@@ -44,7 +44,7 @@ impl Sidebar {
         brush: &mut Brush,
         area: Rect,
         current: &Path,
-        (input, browsing): (&Input, bool),
+        (input, network): (&Input, &crate::app::network::Network),
         tint: &impl Fn(Rect) -> f32,
     ) {
         let clip = brush.painter.clip();
@@ -54,6 +54,7 @@ impl Sidebar {
         let theme = sidebar_theme(brush.theme);
         let brush = &mut brush.painter.widgets(brush.text, &theme);
         let viewport = area.intersection(clip);
+        let browsing = network.open();
         let focused_index = (!browsing && input.keyboard_navigation() && input.sidebar_focused)
             .then_some(input.sidebar_cursor);
         let mut index = 0;
@@ -112,7 +113,16 @@ impl Sidebar {
                     },
                     (strength, tint(places::empty_button(rect))),
                 ),
-                Row::Network => paint_browse(brush, rect, browsing, strength),
+                Row::Network | Row::Connect => {
+                    let direct = matches!(row, Row::Connect);
+                    paint_network_action(
+                        brush,
+                        rect,
+                        direct,
+                        network.active_action(direct),
+                        strength,
+                    );
+                }
                 Row::Bookmark(place) => {
                     self.edits
                         .paint_row(brush, rect, place, selection(&place.path), strength)
@@ -182,18 +192,22 @@ impl Sidebar {
     }
 }
 
-fn paint_browse(brush: &mut Brush, rect: Rect, selected: bool, tint: f32) {
-    let label = "Browse Network";
+fn paint_network_action(brush: &mut Brush, rect: Rect, direct: bool, selected: bool, tint: f32) {
+    let (label, compact, icon) = if direct {
+        ("Connect to SMB…", "Connect…", IconKind::Plus)
+    } else {
+        ("Browse Network", "Browse", IconKind::Ethernet)
+    };
     let name = if brush.text.measure(label, Style::new(13, 400)) > Sections::label_area(rect).width
     {
-        "Browse"
+        compact
     } else {
         label
     };
     Sections::paint_icon_link(
         brush,
         rect,
-        IconKind::Ethernet,
+        icon,
         name,
         State {
             selected,

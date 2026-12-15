@@ -10,7 +10,7 @@ use files_ops::{
 };
 use stilra_sys::time::monotonic_ns;
 
-use super::{App, Dialog, Focus, Phase, discovery::Discovery, display_address, status};
+use super::{App, Dialog, Focus, Phase, discovery::Discovery, status};
 use crate::app::{menu::PopupMenu, navigation::Direction, sidebar::Sidebar};
 
 pub(super) fn omit_known_servers(location: &Location, entries: &mut Vec<Entry>, sidebar: &Sidebar) {
@@ -26,10 +26,26 @@ pub(super) fn omit_known_servers(location: &Location, entries: &mut Vec<Entry>, 
     });
 }
 
+fn display_address(location: &Location) -> &str {
+    if *location == Location::root() {
+        ""
+    } else {
+        location.uri()
+    }
+}
+
+impl super::Network {
+    pub(in crate::app) fn active_action(&self, direct: bool) -> bool {
+        self.dialog
+            .as_ref()
+            .is_some_and(|dialog| (dialog.phase == Phase::Direct) == direct)
+    }
+}
+
 impl App {
-    pub(in crate::app) fn open_network(&mut self, address: Option<&str>) {
+    pub(super) fn prepare_network(&mut self) -> bool {
         if self.ops.overlays_list() || self.flash.open() || self.viewer_open() {
-            return;
+            return false;
         }
 
         self.close_network();
@@ -39,6 +55,19 @@ impl App {
         self.file_drag_pointer(stilra_app::wl::PointerEvent::Leave);
         self.grab_scroll();
         self.pathbar.edit = None;
+        true
+    }
+
+    pub(in crate::app) fn connect_smb(&mut self) {
+        if self.prepare_network() {
+            self.show_network(Dialog::connect(monotonic_ns()), None);
+        }
+    }
+
+    pub(in crate::app) fn open_network(&mut self, address: Option<&str>) {
+        if !self.prepare_network() {
+            return;
+        }
         let mut dialog = Dialog::new();
         let location = address.map_or_else(|| Ok(Location::root()), Location::parse);
         if let Some(address) = address
@@ -52,10 +81,14 @@ impl App {
             dialog.enter_manual(monotonic_ns());
         }
 
+        self.show_network(dialog, location.ok());
+    }
+
+    fn show_network(&mut self, dialog: Dialog, location: Option<Location>) {
         self.network.dialog = Some(dialog);
         self.layout_network();
         self.drop_layout_changed();
-        if let Ok(location) = location {
+        if let Some(location) = location {
             self.visit_network(location, false);
         }
 
@@ -70,7 +103,7 @@ impl App {
 
         self.cancel_network_request();
 
-        if self.network.dialog.take().is_some() {
+        if self.network.dialog.take().is_some() || self.network.sharing.take().is_some() {
             self.invalidate();
             self.refresh_main_feedback();
         }

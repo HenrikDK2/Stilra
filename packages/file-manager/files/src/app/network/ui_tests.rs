@@ -282,3 +282,27 @@ fn unchanged_discovery_does_not_snap_a_partly_visible_row_during_drag() {
     assert!(dialog.scrollbar_drag.is_some());
     assert_eq!(dialog.scroll.offset(), 9);
 }
+
+#[test]
+fn direct_form_focuses_the_address_without_discovery_or_back() {
+    let mut dialog = Dialog::connect(0);
+    assert!(dialog.focus() == Focus::Address);
+    assert!(dialog.manual && dialog.phase == super::Phase::Direct && !dialog.busy());
+    assert!(dialog.discovery.is_none() && dialog.enabled(Focus::Cancel));
+    assert!(!dialog.enabled(Focus::Open) && !dialog.enabled(Focus::Location));
+    let area = Rect::new(0, 0, 400, 312);
+    let g = layout::Geometry::for_dialog(area, &dialog);
+    let (x, y) = g.back.center();
+    assert!(dialog.target(&g, x, y).is_none());
+    dialog.set_address("studio.local");
+    assert_eq!(dialog.primary_label(), "Browse");
+    assert!(dialog.activation() == Some(Target::Open));
+    dialog.set_address(r"\\studio\Projects");
+    assert_eq!(dialog.primary_label(), "Connect");
+    assert_eq!(
+        dialog.primary_destination().unwrap().uri(),
+        "smb://studio/Projects"
+    );
+    dialog.set_address("smb://user:secret@studio/Projects");
+    assert!(!dialog.enabled(Focus::Open));
+}

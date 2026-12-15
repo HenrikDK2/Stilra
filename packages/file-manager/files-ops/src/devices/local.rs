@@ -13,6 +13,8 @@ use stilra_sys::{process_output::run_timeout, time::monotonic_ns};
 
 use super::visible_point;
 
+pub mod sharing;
+
 const CONFIG: &str = "/etc/samba/smb.conf";
 const OUTPUT_LIMIT: usize = 1024 * 1024;
 const REFRESH_NS: u64 = 5_000_000_000;
@@ -23,10 +25,11 @@ pub struct LocalShare {
     pub path: PathBuf,
 }
 
+static EXPORTS: Mutex<Option<(u64, Vec<LocalShare>)>> = Mutex::new(None);
+
 /// Called on the device worker. Coalesce bursts of mount notifications but
 /// recheck visibility and local permissions against every new mount snapshot.
 pub fn local_shares(mounts: &[Mount], hidden: &[String]) -> Vec<LocalShare> {
-    static EXPORTS: Mutex<Option<(u64, Vec<LocalShare>)>> = Mutex::new(None);
     if !Path::new(CONFIG).is_file() {
         return Vec::new();
     }
@@ -38,10 +41,13 @@ pub fn local_shares(mounts: &[Mount], hidden: &[String]) -> Vec<LocalShare> {
         .as_ref()
         .is_none_or(|(time, _)| monotonic_ns().saturating_sub(*time) >= REFRESH_NS)
     {
-        let shares = configured(&output("testparm", &["-s", CONFIG]), || {
-            // Without -l, Samba lists only usershares owned by this user.
-            output("net", &["-s", CONFIG, "usershare", "info"])
-        });
+        let shares = configured(
+            &output("testparm", &["-s", CONFIG]).unwrap_or_default(),
+            || {
+                // Without -l, Samba lists only usershares owned by this user.
+                output("net", &["-s", CONFIG, "usershare", "info"]).unwrap_or_default()
+            },
+        );
         *cache = Some((monotonic_ns(), shares));
     }
     let shares = cache
@@ -52,14 +58,14 @@ pub fn local_shares(mounts: &[Mount], hidden: &[String]) -> Vec<LocalShare> {
     accessible(shares, mounts, hidden)
 }
 
-fn output(program: &str, args: &[&str]) -> String {
+fn output(program: &str, args: &[&str]) -> Option<String> {
     let mut command = Command::new(program);
     command.args(args).env("LC_ALL", "C.UTF-8");
     match run_timeout(command, Duration::from_secs(1), || false, OUTPUT_LIMIT + 1) {
         Ok((status, bytes)) if status.success() && bytes.len() <= OUTPUT_LIMIT => {
-            String::from_utf8(bytes).unwrap_or_default()
+            String::from_utf8(bytes).ok()
         }
-        _ => String::new(),
+        _ => None,
     }
 }
 
@@ -86,6 +92,8 @@ struct Section<'a> {
     name: &'a str,
     path: &'a str,
     options: Options,
+    acl: &'a str,
+    guest: &'a str,
 }
 
 impl Section<'_> {
@@ -118,19 +126,24 @@ impl Section<'_> {
 fn sections<'a>(text: &'a str, defaults: &Options) -> Vec<Section<'a>> {
     let mut defaults = defaults.clone();
     let mut rows = Vec::new();
-    let mut lines = text.lines().map(str::trim).peekable();
+    let mut lines = text.lines().map(str::trim_start).peekable();
     while let Some(header) = lines.next() {
-        let Some(name) = header.strip_prefix('[').and_then(|s| s.strip_suffix(']')) else {
+        let Some(name) = header
+            .trim_end()
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+        else {
             continue;
         };
         let mut options = defaults.clone();
-        let mut path = "";
+        let (mut path, mut acl, mut guest) = ("", "", "");
         while let Some(line) = lines.next_if(|line| !line.starts_with('[')) {
             if let Some((key, value)) = line.split_once('=') {
-                if key.trim() == "path" {
-                    path = value.trim();
-                } else {
-                    options.set(key.trim(), value.trim());
+                match key.trim() {
+                    "path" => path = value.trim_start(),
+                    "usershare_acl" => acl = value.trim(),
+                    "guest_ok" => guest = value.trim(),
+                    key => options.set(key, value.trim()),
                 }
             }
         }
@@ -140,6 +153,8 @@ fn sections<'a>(text: &'a str, defaults: &Options) -> Vec<Section<'a>> {
         rows.push(Section {
             name,
             path,
+            acl,
+            guest,
             options,
         });
     }
@@ -148,39 +163,42 @@ fn sections<'a>(text: &'a str, defaults: &Options) -> Vec<Section<'a>> {
 
 fn configured(config: &str, usershares: impl FnOnce() -> String) -> Vec<LocalShare> {
     let rows = sections(config, &Options::default());
-    let Some(global) = rows
+    if !rows
         .iter()
-        .find(|row| row.name.eq_ignore_ascii_case("global"))
-    else {
+        .any(|row| row.name.eq_ignore_ascii_case("global"))
+    {
         return Vec::new();
-    };
-    let mut shares: Vec<_> = rows.iter().filter_map(Section::share).collect();
-    // net reports only the usershare path, comment and ACL. Visibility
-    // comes from the configured template, or from the global defaults.
-    let mut template = global;
-    for (key, value) in config.lines().filter_map(|line| line.split_once('=')) {
-        match key.trim() {
-            "usershare max shares" if value.trim() == "0" => return shares,
-            "usershare template share" if !value.trim().is_empty() => {
-                let Some(row) = rows
-                    .iter()
-                    .find(|row| row.name.eq_ignore_ascii_case(value.trim()))
-                else {
-                    return shares;
-                };
-                template = row;
-            }
-            _ => {}
-        }
     }
-    if !template.options.hidden && !template.options.unavailable && !template.options.printer {
+    let mut shares: Vec<_> = rows.iter().filter_map(Section::share).collect();
+    if let Some(defaults) = usershare_defaults(config, &rows) {
         shares.extend(
-            sections(&usershares(), &template.options)
+            sections(&usershares(), defaults)
                 .iter()
                 .filter_map(Section::share),
         );
     }
     shares
+}
+
+// net reports path and access only. Visibility comes from the configured
+// template or the effective defaults, just as when smbd loads the share.
+fn usershare_defaults<'a>(config: &str, rows: &'a [Section<'_>]) -> Option<&'a Options> {
+    let mut template = rows
+        .iter()
+        .find(|row| row.name.eq_ignore_ascii_case("global"))?;
+    for (key, value) in config.lines().filter_map(|line| line.split_once('=')) {
+        match key.trim() {
+            "usershare max shares" if value.trim() == "0" => return None,
+            "usershare template share" if !value.trim().is_empty() => {
+                template = rows
+                    .iter()
+                    .find(|row| row.name.eq_ignore_ascii_case(value.trim()))?;
+            }
+            _ => {}
+        }
+    }
+    let options = &template.options;
+    (!options.hidden && !options.unavailable && !options.printer).then_some(options)
 }
 
 fn accessible(shares: Vec<LocalShare>, mounts: &[Mount], hidden: &[String]) -> Vec<LocalShare> {

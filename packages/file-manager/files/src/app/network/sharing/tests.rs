@@ -1,0 +1,179 @@
+use super::{input::Effect, *};
+use crate::app::bindings;
+use stilra_app::{
+    ui::{Rect, Scale, Shapes, Text, Theme, Widgets},
+    wl::{BUTTON_LEFT, KeyEvent, PointerEvent},
+};
+
+fn fixture(owned: Option<bool>) -> Sharing {
+    let mut dialog = Sharing::new("/home/alex/Projects".into());
+    dialog.receive(Ok(Status {
+        host: "studio".into(),
+        current: owned.map(|owned| Share {
+            name: "Team".into(),
+            owned,
+            authenticated_read_only: owned,
+        }),
+    }));
+    dialog
+}
+
+fn key(dialog: &mut Sharing, sym: u32) -> Option<Effect> {
+    dialog.key(KeyEvent {
+        key: 0,
+        sym,
+        text: None,
+        mods: Default::default(),
+        repeated: false,
+    })
+}
+
+#[test]
+fn setup_only_retries_inspection_and_conflicts_preserve_the_edit() {
+    let mut dialog = fixture(None);
+    assert_eq!(dialog.address().as_deref(), Some("smb://studio/Projects"));
+    assert!(
+        matches!(key(&mut dialog,bindings::ENTER),Some(Effect::Submit(Action::Create(name))) if name=="Projects")
+    );
+    dialog.receive(Err(Error::Conflict));
+    assert_eq!(dialog.edit().unwrap().value(), "Projects");
+    assert!(key(&mut dialog, bindings::ENTER).is_none());
+    dialog.name.select_all();
+    dialog.name.replace("Team");
+    assert!(dialog.enabled(Primary));
+    dialog.receive(Err(Error::Setup));
+    assert!(dialog.edit().is_none());
+    assert!(matches!(
+        key(&mut dialog, bindings::ENTER),
+        Some(Effect::Submit(Action::Inspect))
+    ));
+    assert_eq!(dialog.name.value(), "Team");
+}
+
+#[test]
+fn stop_requires_a_separate_confirmation_for_the_owned_name() {
+    let mut dialog = fixture(Some(true));
+    assert!(
+        matches!(dialog.activate(Content), Some(Effect::Copy(value)) if value=="smb://studio/Team")
+    );
+    assert!(dialog.activate(Secondary).is_none());
+    assert!(dialog.confirming);
+    assert!(key(&mut dialog, bindings::ENTER).is_none());
+    assert!(!dialog.confirming);
+    dialog.activate(Secondary);
+    key(&mut dialog, bindings::RIGHT);
+    assert!(
+        matches!(key(&mut dialog,bindings::ENTER), Some(Effect::Submit(Action::Stop(name))) if name=="Team")
+    );
+    dialog.pending = Some(Action::Stop("Team".into()));
+    assert!(key(&mut dialog, bindings::ENTER).is_none());
+    assert!(key(&mut dialog, bindings::ESC).is_none());
+    dialog.receive(Err(Error::Changed));
+    assert!(dialog.share().is_none());
+    assert!(!dialog.confirming);
+}
+
+#[test]
+fn admin_managed_shares_are_copyable_but_immutable() {
+    let mut dialog = fixture(Some(false));
+    assert!(!dialog.enabled(Secondary));
+    assert!(dialog.edit().is_none());
+    assert!(dialog.activate(Secondary).is_none());
+    assert!(matches!(
+        key(&mut dialog, bindings::ENTER),
+        Some(Effect::Close)
+    ));
+    key(&mut dialog, bindings::TAB);
+    assert!(matches!(
+        key(&mut dialog, bindings::ENTER),
+        Some(Effect::Copy(_))
+    ));
+    assert!(matches!(
+        key(&mut dialog, bindings::ESC),
+        Some(Effect::Close)
+    ));
+}
+
+#[test]
+fn sharing_controls_use_painted_geometry_across_scales() {
+    let mut text = Text::new("Inter", "monospace");
+    for units in [120, 138, 240] {
+        let scale = Scale::from_units(units);
+        for bounds in [Rect::new(0, 0, 640, 420), Rect::new(0, 0, 1024, 664)] {
+            let raster = bounds.scaled(scale).raster();
+            let mut px = vec![0xff20242c; (raster.width * raster.height) as usize];
+            for mut dialog in [fixture(None), fixture(Some(true)), fixture(Some(false))] {
+                Widgets::new(&mut text, &Theme::default(), &mut Shapes::default()).draw(
+                    &mut px,
+                    bounds,
+                    scale,
+                    |b| dialog.paint(b, bounds),
+                );
+                let layout = dialog.layout(&mut text, bounds);
+                assert!(layout.modal.bounds().bottom() <= bounds.bottom());
+                let content = if dialog.creating() {
+                    layout.field().input()
+                } else {
+                    layout
+                        .property(&dialog.address().unwrap())
+                        .target(&mut text)
+                };
+                assert!(layout.hit(&dialog, &mut text, content.center()) == Some(Content));
+                let click = |rect: Rect, pressed| {
+                    let (x, y) = rect.center();
+                    PointerEvent::Button {
+                        button: BUTTON_LEFT,
+                        pressed,
+                        x: f64::from(x),
+                        y: f64::from(y),
+                    }
+                };
+                let [secondary, primary] = layout.buttons;
+                assert!(
+                    dialog
+                        .pointer(&mut text, bounds, click(primary, true))
+                        .2
+                        .is_none()
+                );
+                assert!(
+                    dialog
+                        .pointer(&mut text, bounds, click(secondary, false))
+                        .2
+                        .is_none()
+                );
+                assert!(
+                    dialog
+                        .pointer(&mut text, bounds, click(primary, true))
+                        .2
+                        .is_none()
+                );
+                assert!(
+                    dialog.pointer(&mut text, bounds, click(primary, false)).2 == Some(Primary)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn replies_are_bound_to_the_folder_generation_and_specific_request() {
+    let path = PathBuf::from("/home/alex/Projects");
+    let mut network = Network::default();
+    let mut dialog = fixture(None);
+    let request = Action::Create("Projects".into());
+    dialog.pending = Some(request.clone());
+    network.token = 16;
+    network.sharing = Some(dialog);
+    assert!(network.pending_share(15, &path, &request).is_none());
+    assert!(
+        network
+            .pending_share(16, &path.join("nested"), &request)
+            .is_none()
+    );
+    assert!(network.pending_share(16, &path, &Action::Inspect).is_none());
+    assert!(network.pending_share(16, &path, &request).is_some());
+    assert!(network.text_edit().is_none());
+    network.sharing = None;
+    assert!(network.pending_share(16, &path, &request).is_none());
+    assert!(!network.open());
+}

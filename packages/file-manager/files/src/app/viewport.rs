@@ -40,7 +40,7 @@ impl View<'_> {
         if grid.active && !list.entries.visible().is_empty() {
             grid.paint(brush, layout, list, thumbs, (now, renaming, cursor));
         } else {
-            let tiles = (&thumbs.tiles, now, cursor);
+            let tiles = (thumbs, now, cursor);
             list.paint_rows(brush, layout, labels, self.dates, tiles);
         }
 

@@ -238,3 +238,56 @@ fn discovery_keeps_remote_ads_when_primary_fails_and_honors_cancellation() {
     let error = listing::list_with(&fixture(), &root).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
 }
+
+#[test]
+fn editor_accepts_literal_paths_and_preserves_smb_uri_escaping() {
+    for (input, uri) in [
+        ("studio.local", "smb://studio.local/"),
+        ("192.0.2.45", "smb://192.0.2.45/"),
+        (
+            "NAS:1445/Team Docs/Plans",
+            "smb://nas:1445/Team%20Docs/Plans",
+        ),
+        ("//NAS:445/100%/#one", "smb://nas/100%25/%23one"),
+        (
+            r"\\NAS\Team Docs\file%20name",
+            "smb://nas/Team%20Docs/file%2520name",
+        ),
+        ("[2001:db8::1]:1445/share", "smb://[2001:db8::1]:1445/share"),
+        ("SMB://Studio/docs%20here", "smb://studio/docs%20here"),
+    ] {
+        let target = Location::from_address(input).unwrap();
+        assert_eq!(target.uri(), uri);
+        assert_eq!(Location::parse(uri).unwrap(), target);
+    }
+    assert!(Location::parse("nas/share").is_err());
+}
+
+#[test]
+fn editor_rejects_missing_hosts_credentials_and_unsafe_components() {
+    for value in [
+        "",
+        "network:///",
+        "smb:///",
+        "smb:///folder",
+        "smb://192.0.2.999",
+        "192.0.2.999/share",
+        "/share",
+        "///share",
+        "nas:0/docs",
+        "nas:65536",
+        "nas/../secret",
+        "nas/./docs",
+        "smb://nas/%2e%2e",
+        r"\\nas\..\docs",
+        "user:secret@nas/docs",
+        r"\\user:secret@nas\docs",
+        "smb://user@nas/docs",
+        "user%40nas/docs",
+        "nas/docs\n",
+        "https://nas/share",
+        r"C:\docs",
+    ] {
+        assert!(Location::from_address(value).is_err(), "{value}");
+    }
+}
