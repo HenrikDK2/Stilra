@@ -1,5 +1,7 @@
 #[path = "desktop/actions.rs"]
 mod actions;
+#[path = "desktop/cycle.rs"]
+mod cycle;
 #[path = "desktop/launch.rs"]
 mod launch;
 #[path = "desktop/panel_events.rs"]

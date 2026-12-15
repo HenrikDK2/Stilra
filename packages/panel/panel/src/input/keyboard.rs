@@ -246,6 +246,7 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
         activate_rail(
             screen,
             screen.rail.as_ref().and_then(|rail| rail.focus.current()),
+            None,
         );
         return;
     }

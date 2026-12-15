@@ -7,6 +7,7 @@ impl State {
         output: u32,
         event: PointerEvent,
         rail_action: Option<usize>,
+        origin: Option<u64>,
     ) -> bool {
         let Some(drop) = &mut self.dock_drop else {
             return false;
@@ -59,7 +60,7 @@ impl State {
                     && let Some(rail) = &screen.rail
                     && let Some(index) = rail_action
                     && rail.app_at(index).is_some_and(|app| app.key == press.key)
-                    && let Some(action) = crate::rail_actions::primary(rail, index)
+                    && let Some(action) = crate::rail_actions::primary(rail, index, origin)
                 {
                     screen.rail_actions.push(action);
                 }
@@ -73,6 +74,9 @@ impl State {
                 }) =>
             {
                 let press = drop.press.take().unwrap();
+                if let Some(rail) = &mut screen.rail {
+                    rail.cancel_dock_press();
+                }
                 let Some(surface) = &screen.surface else {
                     return false;
                 };

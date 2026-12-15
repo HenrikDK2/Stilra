@@ -84,35 +84,6 @@ impl Desktop {
         result
     }
 
-    /// Focuses the app's first window, or the next one when one of them already has focus
-    /// (wrapping). `false` when the app has no window.
-    pub fn activate_app(&self, ids: &[String]) -> bool {
-        self.cycle_app(ids, true)
-    }
-
-    /// Focuses the app's first window, or the one after (`forward`) or before the focused
-    /// one, wrapping. `false` when the app has no window.
-    pub fn cycle_app(&self, ids: &[String], forward: bool) -> bool {
-        let windows = self.ordered_matches(ids);
-        let count = windows.len();
-
-        let target = match windows.iter().position(|window| window.active) {
-            Some(active) if forward => windows.get((active + 1) % count),
-            Some(active) => windows.get((active + count - 1) % count),
-            None => windows.first(),
-        };
-
-        let (Some(window), Some(seat)) = (target, &self.seat) else {
-            return false;
-        };
-
-        if let Some(handle) = &window.handle {
-            handle.activate(seat);
-        }
-
-        true
-    }
-
     /// Windows of an app with their titles, in opening order.
     pub fn app_windows(&self, ids: &[String]) -> Vec<WindowInfo> {
         self.ordered_matches(ids)
@@ -190,7 +161,7 @@ impl Desktop {
         true
     }
 
-    fn matching_windows(&self, ids: &[String]) -> impl Iterator<Item = &Toplevel> {
+    pub(super) fn matching_windows(&self, ids: &[String]) -> impl Iterator<Item = &Toplevel> {
         self.windows
             .values()
             .filter(move |window| ids.contains(&window.app))

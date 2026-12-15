@@ -13,7 +13,7 @@ pub enum RailAction {
     /// Start the installed app with this desktop file ID.
     Launch(String),
     /// Focus an app's window (the next one when it already has focus).
-    Activate(Vec<String>),
+    Activate(Vec<String>, Option<u64>),
     /// Focus the next (`true`) or previous window of an app, wrapping.
     Cycle(Vec<String>, bool),
     /// Go to the next (`true`) or previous shown workspace.
@@ -34,14 +34,18 @@ pub enum RailAction {
 
 /// The action of a primary click (or Enter) on rail widget `index`; `None` for controls
 /// without one.
-pub fn primary(rail: &crate::widgets::Rail, index: usize) -> Option<RailAction> {
+pub fn primary(
+    rail: &crate::widgets::Rail,
+    index: usize,
+    origin: Option<u64>,
+) -> Option<RailAction> {
     match rail.widgets[index].kind {
         Kind::Cell(_) => rail.workspace_at(index).map(RailAction::Workspace),
         Kind::Dock(windows) => {
             let app = rail.app_at(index)?;
 
             if windows.count > 0 {
-                Some(RailAction::Activate(app.ids.clone()))
+                Some(RailAction::Activate(app.ids.clone(), origin))
             } else {
                 app.installed.then(|| RailAction::Launch(app.key.clone()))
             }
@@ -83,11 +87,11 @@ impl State {
                 RailAction::Launch(key) => {
                     self.launch_dock(&content.dock, &key, signals);
                 }
-                RailAction::Activate(ids) => {
-                    self.desktop.activate_app(&ids);
+                RailAction::Activate(ids, origin) => {
+                    self.desktop.cycle_app(&ids, true, origin);
                 }
                 RailAction::Cycle(ids, forward) => {
-                    self.desktop.cycle_app(&ids, forward);
+                    self.desktop.cycle_app(&ids, forward, None);
                 }
                 RailAction::StepWorkspace(forward) => self.desktop.step_workspace(forward),
                 RailAction::NextLayout => {
