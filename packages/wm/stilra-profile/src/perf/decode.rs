@@ -1,5 +1,7 @@
 //! Offline `perf script` callchain decoding against a private symbol tree (perf.py `decode`).
 
+mod build_ids;
+
 use super::{
     CPU_EVENT, checked_debug, command, data_file, debug_roots, elf_id, parse, splitlines, which,
 };
@@ -123,14 +125,10 @@ fn symbol_tree(
     progress: &Scope<'_>,
 ) -> (Vec<String>, HashSet<String>, HashMap<String, PathBuf>) {
     let _tree = diagnostics::stage(DiagnosticStage::SymbolTree);
-    let argv = [
-        executable.as_os_str(),
-        OsStr::new("buildid-list"),
-        OsStr::new("-i"),
-        data.as_os_str(),
-    ];
     let result = progress.run(Stage::BuildIds, || {
-        diagnostics::during(DiagnosticStage::BuildIdList, || command(&argv, None))
+        diagnostics::during(DiagnosticStage::BuildIdList, || {
+            build_ids::list(executable, data, tree)
+        })
     });
     let roots = debug_roots(&[]);
     let mut problems = Vec::new();

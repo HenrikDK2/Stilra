@@ -24,7 +24,7 @@ Bare names fetch `origin`; `HEAD`, `refs/...` and known commits use local object
 
 `just stress HEAD --runs 1 --workloads FILE` accepts JSON argument arrays, e.g. `[["--rounds","0"],["--hidden-workspace"]]`. `--runs` repeats each workload. Cargo revalidates the pinned worktree; workloads get fresh runtime/evidence. Batch schema 2; ordinary schema 1. Forwarded `--` arguments conflict.
 
-Timings beside ZIPs and supported logs measure pipeline costs, not desktop performance. Nested durations overlap.
+Nested timings overlap. They measure pipeline costs independently of desktop performance.
 
 `STILRA_PROFILE_DIAGNOSTICS=1` logs finalization stages, monotonic time and process CPU to stderr. Bounded hidden runs enable it and snapshot owned processes before timeout cleanup; deadlines remain unchanged.
 
@@ -34,7 +34,7 @@ See [hidden-workspace retention](hidden-workspaces.md). `scripts/checks/wm-resou
 
 Captures: `$XDG_STATE_HOME/stilra/profiles/`, default `~/.local/state/stilra/profiles/`. Review names, titles and paths before sharing. Read `report.md` and coverage; `trace.json` opens in [Perfetto](https://ui.perfetto.dev). Rebuild: `stilra-profile report DIR_OR_ZIP`.
 
-Profile exports retain `report-stage.json` with stage and analysis timing. An unfinished stage does not establish the delay's cause.
+Exports include `report-stage.json`. Unfinished stages cannot establish causes. [Bounded stress](hidden-workspaces.md) tries `perf inject --buildid-all` before listing IDs, falling back to the original recording.
 
 ## Interpretation
 

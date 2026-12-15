@@ -61,6 +61,8 @@ pub(super) fn start(
     let mut command = collector.run(&["_worker", if perf { "--perf" } else { "--no-perf" }]);
     command
         .env("STILRA_PROFILE_DIAGNOSTICS", "1")
+        // The session owner also removes profiler scratch files after a forced stop.
+        .env("TMPDIR", session)
         .stdin(Stdio::null())
         .stdout(stdout)
         .stderr(Stdio::inherit());

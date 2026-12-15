@@ -3,6 +3,7 @@ set -eu
 
 case "$1" in
     _worker)
+        test "$TMPDIR" = "$HOME"
         printf '%s' "${STILRA_PROFILE_DIAGNOSTICS:-}" > "$HOME/diagnostics"
         echo "$$" > "$HOME/worker.pid"
         printf '%s\n' "$*" > "$HOME/arguments"
