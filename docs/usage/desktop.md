@@ -51,3 +51,5 @@ on demand by default. Clipboard support is shared; clipboard managers need
 [application permission](configuration.md#application-rules).
 Text restored by an authorized clipboard manager is available to focused X11 apps,
 subject to the same lock and clipboard permissions as other native text.
+
+The greeter compositor is non-dumpable.

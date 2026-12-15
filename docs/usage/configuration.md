@@ -3,7 +3,7 @@
 ## Sources and precedence
 
 Edit `~/.config/stilra/config`, or `$XDG_CONFIG_HOME/stilra/config` when set.
-Stilra creates defaults if the file is missing.
+Stilra creates defaults if the file is missing. A non-regular file, such as a pipe, is rejected without blocking.
 
 With Home Manager, settings apply in order: `config.managed`, user choices in
 `config`, then `config.local`. Edit managed settings through [Nix](nix.md#home-manager).
