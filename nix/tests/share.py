@@ -66,10 +66,18 @@ with subtest("the first share starts Samba and the guard"):
     server.wait_for_unit("stilra-share-guard.service")
     server.wait_for_unit("samba-smbd.service")
 
-anna, anna_password = helper("add", "Anna").split()
+anna, anna_password = helper("add", "Anna", FOLDER).split()
+
+with subtest("a person invited before sharing cannot sign in"):
+    server.succeed(f"pdbedit -L -v -u {anna} | grep 'Account Flags' | grep -q D")
+    server.succeed(f"runuser -u alice -- jq -e '.people[0].pending == \"{FOLDER}\"' "
+                   "/var/lib/stilra-samba/owners/1000.json")
+
 uuid = server.succeed("nmcli -g connection.uuid connection show lan").strip()
 mac = server.succeed("ip -j neigh show 192.168.1.1 | jq -r '.[0].lladdr'").strip()
 change(["Photos", "", "", "private"], ["Photos", anna, "", "private"])
+server.succeed(f"pdbedit -L -v -u {anna} | grep 'Account Flags' | grep -vq D")
+server.succeed("runuser -u alice -- jq -e '.people[0].pending == null' /var/lib/stilra-samba/owners/1000.json")
 
 with subtest("a LAN not marked private is closed"):
     lan.fail(smb(lan, anna, anna_password) + " --timeout=5")
@@ -88,6 +96,10 @@ with subtest("each owner reads only their own people and devices"):
                  "/var/lib/stilra-samba/networks/1000.json"]:
         server.fail(f"runuser -u bob -- cat {path}")
     server.fail("getent passwd | grep -q Anna")
+    server.wait_until_succeeds(
+        f"runuser -u alice -- jq -e '.networks[] | select(.addresses | index(\"192.168.1.2\"))"
+        f" | select(.name == \"lan\") | .shares | index(\"Photos\")' {view}")
+    server.succeed(f"runuser -u alice -- jq -e '.devices[\"mac:{mac}\"].seen > 0' {view}")
 
 with subtest("hardening: guests, anonymous, old protocols and NTLMv1 are refused"):
     lan.fail("smbclient -N -L //192.168.1.2")

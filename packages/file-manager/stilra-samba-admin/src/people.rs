@@ -22,6 +22,14 @@ pub struct Person {
     pub owner: u32,
     pub uid: u32,
     pub disabled: bool,
+    /// Invited for this folder before it was shared. Samba refuses the
+    /// account until a share lists the person.
+    pub pending: Option<String>,
+}
+
+/// An absolute folder path that fits one line of state.
+pub fn folder_path(path: &str) -> bool {
+    path.starts_with('/') && path.len() <= 4096 && !path.chars().any(char::is_control)
 }
 
 pub fn display_name(name: &str) -> bool {
@@ -81,6 +89,7 @@ impl Person {
             && display_name(&self.name)
             && UIDS.contains(&self.uid)
             && (1000..60000).contains(&self.owner)
+            && self.pending.as_deref().is_none_or(folder_path)
     }
 
     fn value(&self) -> Value {
@@ -90,6 +99,9 @@ impl Person {
         row.insert("owner", Value::Int(self.owner.into()));
         row.insert("uid", Value::Int(self.uid.into()));
         row.insert("disabled", Value::Bool(self.disabled));
+        if let Some(folder) = &self.pending {
+            row.insert("pending", Value::Str(folder.clone()));
+        }
         Value::Dict(row)
     }
 
@@ -102,8 +114,13 @@ impl Person {
             owner: number("owner")?,
             uid: number("uid")?,
             disabled: matches!(row.get("disabled"), Value::Bool(true)),
+            pending: match row.get("pending") {
+                Value::Null => None,
+                folder => Some(folder.as_str()?.into()),
+            },
         };
-        (dict.len() == 5 && matches!(row.get("disabled"), Value::Bool(_)) && person.valid())
+        let fields = 5 + usize::from(person.pending.is_some());
+        (dict.len() == fields && matches!(row.get("disabled"), Value::Bool(_)) && person.valid())
             .then_some(person)
     }
 
@@ -171,6 +188,7 @@ mod tests {
             owner: 1000,
             uid: 60706,
             disabled: false,
+            pending: None,
         }
     }
 
@@ -231,6 +249,13 @@ mod tests {
             assert!(encode(&[bad]).is_none());
         }
         assert!(decode(text.replace("false", "0").as_bytes()).is_none());
+        let waiting = Person {
+            pending: Some("/home/alex/Photos".into()),
+            ..anna()
+        };
+        let text = encode(std::slice::from_ref(&waiting)).unwrap();
+        assert_eq!(decode(text.as_bytes()), Some(vec![waiting.clone()]));
+        assert!(decode(text.replace("/home", "home").as_bytes()).is_none());
         let record = anna().user_record(990, "/run/current-system/sw/bin/nologin");
         let parsed = parse(record.as_bytes()).unwrap();
         assert_eq!(parsed.get("locked"), &Value::Bool(true));

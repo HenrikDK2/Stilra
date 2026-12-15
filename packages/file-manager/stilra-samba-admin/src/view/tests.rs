@@ -1,7 +1,9 @@
 use super::*;
 use crate::{
     devices::{Device, Reason},
+    known::Known,
     network::Network,
+    reach::Kind,
 };
 
 fn person(account: &str, owner: u32, uid: u32) -> Person {
@@ -11,6 +13,7 @@ fn person(account: &str, owner: u32, uid: u32) -> Person {
         owner,
         uid,
         disabled: false,
+        pending: None,
     }
 }
 
@@ -51,6 +54,21 @@ fn state() -> State {
             strikes: vec![],
         },
         trusted: [(1000, vec![home])].into(),
+        known: [
+            (mac, Known { name: Some("ANNS-PC".into()), seen: 9 }),
+            (Device::Mac([2, 0, 0, 0, 0, 7]), Known::default()),
+        ]
+        .into(),
+        networks: Some(vec![Reachable {
+            kind: Kind::Ethernet,
+            network: None,
+            name: "Home".into(),
+            interface: "eth0".into(),
+            addresses: vec!["192.168.0.146".parse().unwrap()],
+            zerotier_private: None,
+            shares: vec!["Photos".into(), "Bobs".into()],
+        }]),
+        shares: [("Photos".into(), 1000), ("Bobs".into(), 1001)].into(),
     }
 }
 
@@ -65,11 +83,16 @@ fn an_owner_sees_only_their_people_devices_networks_and_bans() {
     let keys: Vec<_> = anna.banned.iter().map(|e| e.key.as_str()).collect();
     assert_eq!(keys, ["zt:89e92ceee5", "ip:192.0.2.7"]);
     assert_eq!(anna.private.len(), 1);
+    assert_eq!(anna.devices.len(), 1);
+    assert_eq!(anna.networks.as_ref().unwrap()[0].shares, ["Photos"]);
+    assert_eq!(anna.networks.as_ref().unwrap()[0].addresses.len(), 1);
 
     let bob = View::of(1001, &state);
     assert_eq!(bob.pins.keys().collect::<Vec<_>>(), ["bob-2222"]);
     assert_eq!(bob.waiting.keys().collect::<Vec<_>>(), ["bob-2222"]);
     assert!(bob.private.is_empty());
+    assert_eq!(bob.devices.len(), 1, "waiting devices are known too");
+    assert_eq!(bob.networks.as_ref().unwrap()[0].shares, ["Bobs"]);
     assert!(!bob.banned.iter().any(|e| e.key == "zt:89e92ceee5"));
 
     let stranger = View::of(1002, &state);

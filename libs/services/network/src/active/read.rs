@@ -71,6 +71,7 @@ fn connection(
     let mut connection = ActiveConnection {
         path: path.into(),
         uuid: props.string("Uuid")?.into(),
+        name: props.string("Id").unwrap_or_default().into(),
         kind,
         type_name: type_name.into(),
         tunnel,
@@ -79,6 +80,7 @@ fn connection(
         interface,
         wifi: None,
         prefixes: Vec::new(),
+        addresses: Vec::new(),
         gateways: Vec::new(),
     };
 
@@ -91,6 +93,7 @@ fn connection(
 
         if let Some(config) = config {
             connection.prefixes.extend(prefixes(config));
+            connection.addresses.extend(addresses(config));
             connection.gateways.extend(gateway(config));
         }
     }
@@ -141,6 +144,13 @@ fn gateway(config: &Properties) -> Option<Gateway> {
     let ip = config.string("Gateway")?.parse().ok()?;
 
     Some(Gateway { ip, mac: None })
+}
+
+fn addresses(config: &Properties) -> impl Iterator<Item = IpAddr> + '_ {
+    items(config.get("AddressData")).iter().filter_map(|item| match field(item, "address") {
+        Some(Value::String(address)) => address.parse().ok(),
+        _ => None,
+    })
 }
 
 /// Address networks plus on-link routes, without host routes and the default route.

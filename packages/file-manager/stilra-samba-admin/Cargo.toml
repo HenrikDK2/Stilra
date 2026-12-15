@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+stilra-announce.workspace = true
 stilra-json.workspace = true
 stilra-os.workspace = true
 stilra-sys.workspace = true

@@ -81,6 +81,7 @@ fn random_bytes<const N: usize>() -> Result<[u8; N], Error> {
     stilra_os::random::bytes().map_err(|_| Error::Failed)
 }
 
+/// `create` adds a disabled Samba account; a share's change enables it.
 fn set_password(account: &str, create: bool, out: &mut File) -> Result<(), Error> {
     let mut pool = Vec::new();
     let mut failed = false;
@@ -109,6 +110,9 @@ fn set_password(account: &str, create: bool, out: &mut File) -> Result<(), Error
         if !change.status().map_err(|_| Error::Failed)?.success() {
             return Err(Error::Failed);
         }
+        if create {
+            flags(account, "[DU]")?;
+        }
         out.write_all(&line).map_err(|_| Error::Failed)
     })();
     secret::erase(&mut line);
@@ -127,12 +131,17 @@ fn flags(account: &str, flags: &str) -> Result<(), Error> {
     .map(drop)
 }
 
-/// `add NAME`: prints the account name and its password on stdout.
+/// `add NAME FOLDER`: prints the account name and its password on stdout.
+/// The person waits for FOLDER: Samba refuses them until a share lists them.
 pub(super) fn add(owner: u32, args: &[String]) -> Result<(), Error> {
-    let [display] = args else {
+    let [display, folder] = args else {
         return Err(Error::Invalid);
     };
-    if !people::display_name(display) {
+    let (_, home) = stilra_samba_admin::account(owner).map_err(|_| Error::Denied)?;
+    if !people::display_name(display)
+        || !people::folder_path(folder)
+        || !Path::new(folder).starts_with(&home)
+    {
         return Err(Error::Invalid);
     }
     let mut out = stdout_pipe()?;
@@ -164,6 +173,7 @@ pub(super) fn add(owner: u32, args: &[String]) -> Result<(), Error> {
         owner,
         uid,
         disabled: false,
+        pending: Some(folder.clone()),
     };
     let shell = "/run/current-system/sw/bin/nologin";
     AtomicWrite::new(record(&person.account))
@@ -199,9 +209,30 @@ pub(super) fn enable(owner: u32, args: &[String]) -> Result<(), Error> {
     };
     let mut list = load()?;
     let index = owned(&list, owner, account)?;
+    if list[index].pending.is_some() {
+        return Err(Error::Invalid);
+    }
     flags(account, "[U]")?;
     list[index].disabled = false;
     save(&list)
+}
+
+/// After a change: people a share of `owner` now lists stop waiting.
+pub(super) fn activate(owner: u32, shares: &[stilra_samba_admin::Export]) -> Result<(), Error> {
+    let mut list = load()?;
+    let mut changed = false;
+    for person in list.iter_mut().filter(|p| p.owner == owner && p.pending.is_some()) {
+        if shares.iter().any(|s| s.people().contains(&person.account)) {
+            flags(&person.account, "[U]")?;
+            person.pending = None;
+            changed = true;
+        }
+    }
+    if changed {
+        save(&list)?;
+        stilra_samba_admin::view::publish().map_err(|_| Error::Failed)?;
+    }
+    Ok(())
 }
 
 /// `restrict remove ACCOUNT`: only once no share lists the person.

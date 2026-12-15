@@ -27,6 +27,11 @@ fn wpa_wifi_reports_ssid_encryption_prefixes_and_gateway_mac() {
 
     assert_eq!(connection.kind, Kind::Wifi);
     assert_eq!(connection.uuid, UUID_WIFI);
+    assert_eq!(connection.name, "Home");
+    assert_eq!(
+        connection.addresses.first().map(ToString::to_string).as_deref(),
+        Some("10.20.30.40")
+    );
     assert_eq!(connection.interface.as_deref(), Some("wlan0"));
     assert!(connection.activated && connection.default_route && !connection.tunnel);
     let wifi = connection.wifi.as_ref().unwrap();

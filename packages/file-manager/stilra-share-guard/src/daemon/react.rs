@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 use stilra_os::AtomicWrite;
-use stilra_samba_admin::{DIRECTORY, devices::Device, people, view};
+use stilra_samba_admin::{DIRECTORY, uid_of, devices::Device, people, view};
 use stilra_share_guard::{
     audit::{self, CheckKind, Event},
     check,
@@ -15,10 +15,7 @@ use stilra_share_guard::{
     notice::{self, Notice},
 };
 
-use super::{
-    names::Ask,
-    state::{Guard, Pending, uid_of},
-};
+use super::state::Guard;
 use crate::tools::{self, SAMBA_CONFIG};
 
 fn locked(account: &str) -> bool {
@@ -53,7 +50,7 @@ impl Guard {
         Source { device, ip }
     }
 
-    fn person(&self, account: &str) -> Option<&people::Person> {
+    pub(super) fn person(&self, account: &str) -> Option<&people::Person> {
         self.people.iter().find(|p| p.account == account)
     }
 
@@ -90,12 +87,10 @@ impl Guard {
             },
             _ => self.source(event.ip()),
         };
-        if let Event::Check {
-            kind: CheckKind::NewDevice,
-            ..
-        } = &event
+        if let Event::Check { kind, .. } = &event
+            && matches!(kind, CheckKind::NewDevice | CheckKind::Pinned)
         {
-            self.new_device(&account, source);
+            self.new_device(&account, source, *kind == CheckKind::NewDevice);
         }
         let mut actions = Vec::new();
         if event.failed() {
@@ -187,55 +182,8 @@ impl Guard {
         });
     }
 
-    fn new_device(&mut self, account: &str, source: Source) {
-        let Some(person) = self.person(account).cloned() else {
-            return;
-        };
-        let pending = Pending {
-            owner: person.owner,
-            person: person.name,
-            account: account.into(),
-            source,
-        };
-        if matches!(source.device, Device::Mac(_)) {
-            let ask = Ask {
-                ip: source.ip,
-                then: pending,
-            };
-            if let Err(failed) = self.names.ask(ask) {
-                tools::journal(
-                    "stilra-share-guard",
-                    &format!("no name lookup: {failed}"),
-                    &[],
-                );
-            }
-            return;
-        }
-        self.tell(pending, None);
-    }
-
-    /// Names that LAN lookups found, or did not.
-    pub fn names_ready(&mut self) -> io::Result<()> {
-        for (pending, name) in self.names.answers()? {
-            self.tell(pending, name.as_deref());
-        }
-        Ok(())
-    }
-
-    fn tell(&mut self, pending: Pending, announced: Option<&str>) {
-        let device = pending.source.device;
-        let text = Notice::new_device(
-            &pending.person,
-            &pending.account,
-            device,
-            &notice::device_name(device, announced),
-            &pending.source.ip.to_string(),
-        );
-        self.notify(pending.owner, &text);
-    }
-
     /// Leave a notice for the owner's session in a directory only they read.
-    fn notify(&mut self, uid: u32, notice: &Notice) {
+    pub(super) fn notify(&mut self, uid: u32, notice: &Notice) {
         let directory = Path::new(notice::DIRECTORY).join(uid.to_string());
         let result = (|| -> io::Result<()> {
             fs::create_dir_all(&directory)?;

@@ -38,10 +38,13 @@ fn capture(args: &[&str]) -> Result<Vec<String>, Error> {
     Ok(text.lines().map(str::to_owned).collect())
 }
 
-/// A new share-only account for `name`: its account name and password.
-/// Show the password once; Stilra keeps no copy.
-pub fn add_person(name: &str) -> Result<(String, String), Error> {
-    match capture(&["add", name])?.as_slice() {
+/// A new share-only account for `name`, invited for `folder`: its account
+/// name and password. Show the password once; Stilra keeps no copy. The
+/// person is `pending` and cannot sign in until a share of `folder` (or any
+/// other share) lists them.
+pub fn add_person(name: &str, folder: &std::path::Path) -> Result<(String, String), Error> {
+    let folder = folder.to_str().ok_or(Error::Invalid)?;
+    match capture(&["add", name, folder])?.as_slice() {
         [account, password] => Ok((account.clone(), password.clone())),
         _ => Err(Error::Failed),
     }

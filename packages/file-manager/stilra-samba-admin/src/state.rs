@@ -143,6 +143,7 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
             }
         },
     )?;
+    crate::person::activate(uid, &next)?;
     crate::units::sync(!next.is_empty())
 }
 

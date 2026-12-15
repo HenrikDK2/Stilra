@@ -44,6 +44,8 @@ pub struct ActiveConnection {
     pub path: String,
     /// UUID of the saved connection profile.
     pub uuid: String,
+    /// The profile's name, such as `Home` or `Wired connection 1`.
+    pub name: String,
     pub kind: Kind,
     /// NetworkManager's type name, such as `802-11-wireless`, `vpn` or `tun`.
     pub type_name: String,
@@ -60,6 +62,8 @@ pub struct ActiveConnection {
     pub wifi: Option<WifiAccess>,
     /// On-link prefixes of both families, IPv4 first. Includes link-local prefixes.
     pub prefixes: Vec<Prefix>,
+    /// This computer's own addresses on the connection, IPv4 first.
+    pub addresses: Vec<IpAddr>,
     /// IPv4 gateway first, then IPv6. Empty for tunnels, which have no link-layer gateway.
     pub gateways: Vec<Gateway>,
 }

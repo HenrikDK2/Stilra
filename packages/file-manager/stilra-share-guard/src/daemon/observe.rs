@@ -6,7 +6,10 @@ use std::{
 };
 use stilra_json::{Value, parse};
 use stilra_network::{ActiveNetworks, Kind};
-use stilra_samba_admin::Network;
+use stilra_samba_admin::{
+    Network,
+    reach::{Kind as Reach, Reachable},
+};
 use stilra_share_guard::pairs::{Link, Observed, Prefix};
 
 const ZEROTIER: &str = "127.0.0.1:9993";
@@ -15,6 +18,9 @@ const TOKEN: &str = "/var/lib/zerotier-one/authtoken.secret";
 /// A joined ZeroTier network with its interface and addresses.
 pub struct Joined {
     pub id: u64,
+    pub name: String,
+    /// This computer's addresses on the network.
+    pub addresses: Vec<IpAddr>,
     pub link: Link,
 }
 
@@ -34,8 +40,16 @@ fn joined(row: &Value) -> Option<Joined> {
         .iter()
         .filter_map(|a| prefix(a.as_str()?))
         .collect();
+    let addresses = row
+        .get("assignedAddresses")
+        .items()
+        .iter()
+        .filter_map(|a| a.as_str()?.split_once('/')?.0.parse().ok())
+        .collect();
     Some(Joined {
         id,
+        name: row.get("name").as_str().unwrap_or_default().into(),
+        addresses,
         link: Link {
             interface: row.get("portDeviceName").as_str()?.into(),
             network: Some(Network::ZeroTier(id)),
@@ -74,6 +88,50 @@ pub fn zerotier() -> Option<Vec<Joined>> {
     let status = std::str::from_utf8(&reply[..split]).ok()?;
     status.lines().next()?.contains(" 200 ").then_some(())?;
     parse_networks(&reply[split + 4..])
+}
+
+/// What owners see of the networks: names, addresses and reached shares.
+pub fn reach(
+    active: &ActiveNetworks,
+    joined: Option<&[Joined]>,
+    allowed: &stilra_share_guard::runtime::Allowed,
+) -> Vec<Reachable> {
+    let shares = |interface: &str| -> Vec<String> {
+        allowed
+            .shares
+            .iter()
+            .filter(|(_, pairs)| pairs.iter().any(|p| p.interface == interface))
+            .map(|(name, _)| name.clone())
+            .collect()
+    };
+    let mut list: Vec<Reachable> = active
+        .known()
+        .unwrap_or_default()
+        .iter()
+        .filter(|c| matches!(c.kind, Kind::Wifi | Kind::Ethernet) && !c.tunnel)
+        .filter_map(|c| {
+            let interface = c.interface.clone()?;
+            Some(Reachable {
+                kind: if c.kind == Kind::Wifi { Reach::Wifi } else { Reach::Ethernet },
+                network: c.identity().and_then(|i| Network::parse(&i.key())),
+                name: c.name.clone(),
+                shares: shares(&interface),
+                interface,
+                addresses: c.addresses.clone(),
+                zerotier_private: None,
+            })
+        })
+        .collect();
+    list.extend(joined.unwrap_or_default().iter().map(|j| Reachable {
+        kind: Reach::ZeroTier,
+        network: Some(Network::ZeroTier(j.id)),
+        name: j.name.clone(),
+        interface: j.link.interface.clone(),
+        addresses: j.addresses.clone(),
+        zerotier_private: Some(j.link.zerotier_private),
+        shares: shares(&j.link.interface),
+    }));
+    list
 }
 
 /// NetworkManager's Wi-Fi and Ethernet links, plus joined ZeroTier networks.
@@ -115,6 +173,7 @@ mod tests {
         let networks = parse_networks(body).unwrap();
         assert_eq!(networks.len(), 2);
         assert!(networks[0].link.zerotier_private);
+        assert_eq!(networks[0].addresses[0].to_string(), "10.147.17.5");
         assert_eq!(networks[0].link.prefixes.len(), 2);
         assert_eq!(
             networks[0].link.prefixes[0].address.to_string(),

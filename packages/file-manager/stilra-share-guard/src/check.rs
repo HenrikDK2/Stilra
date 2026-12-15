@@ -85,7 +85,7 @@ pub fn decide(
     let Some(device) = device else {
         return refused(None);
     };
-    if person.is_none_or(|p| p.disabled)
+    if person.is_none_or(|p| p.disabled || p.pending.is_some())
         || !state.members.contains(&account)
         || !on_network
         || state.bans.is_banned(&device)

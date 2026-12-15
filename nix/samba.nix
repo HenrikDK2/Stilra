@@ -105,7 +105,8 @@ in {
       # their own part from owners/UID.json, which only they can open.
       "${directory}/networks".d = { user = "root"; group = "root"; mode = "0700"; };
       "${directory}/pins".d = { user = "root"; group = "root"; mode = "0700"; };
-      "${directory}/owners".d = { user = "root"; group = "root"; mode = "0711"; };
+      # Readable so owners can watch their own view for changes.
+      "${directory}/owners".d = { user = "root"; group = "root"; mode = "0755"; };
       "${directory}/people.json".z = { user = "root"; group = "root"; mode = "0600"; };
       "${directory}/bans.json".z = { user = "root"; group = "root"; mode = "0600"; };
       "/etc/userdb".d = { user = "root"; group = "root"; mode = "0755"; };

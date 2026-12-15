@@ -160,6 +160,7 @@ impl Fixture {
 
         let mut props = vec![
             ("Uuid", string(spec.uuid)),
+            ("Id", string("Home")),
             ("Type", string(spec.type_name)),
             ("State", Value::U32(spec.state)),
             ("Vpn", Value::Bool(spec.vpn)),

@@ -5,6 +5,7 @@ use stilra_dbus::Connection;
 use stilra_network::Network as Manager;
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
+    uid_of,
     Export, Network,
     devices::{self, Bans, Device},
     people::Person,
@@ -29,6 +30,7 @@ pub struct Pending {
     pub person: String,
     pub account: String,
     pub source: stilra_share_guard::defense::Source,
+    pub notify: bool,
 }
 
 pub struct Guard {
@@ -48,6 +50,8 @@ pub struct Guard {
     probed: std::collections::BTreeSet<std::net::IpAddr>,
     /// Numbers notice files within one second.
     pub notices: u64,
+    /// The networks owners last saw.
+    reach: Option<Vec<stilra_samba_admin::reach::Reachable>>,
     /// New LAN devices waiting for their announced name.
     pub names: Names<Pending>,
     pub dirty: bool,
@@ -80,6 +84,7 @@ impl Guard {
             probed: Default::default(),
             notices: 0,
             names: Names::new()?,
+            reach: None,
             dirty: true,
         })
     }
@@ -195,6 +200,14 @@ impl Guard {
         AtomicWrite::new(ALLOWED)
             .mode(0o600)
             .write(self.allowed.encode().as_bytes())?;
+        let reach = observe::reach(&active, self.joined.as_deref(), &self.allowed);
+        if self.reach.as_ref() != Some(&reach) {
+            if let Some(text) = stilra_samba_admin::reach::encode(&reach) {
+                AtomicWrite::private(stilra_samba_admin::reach::REACH).write(text.as_bytes())?;
+                let _ = stilra_samba_admin::view::publish();
+            }
+            self.reach = Some(reach);
+        }
         self.apply_firewall()
     }
 
@@ -226,14 +239,6 @@ impl Guard {
     }
 }
 
-/// A Unix user's ID from the local account list.
-pub fn uid_of(login: &str) -> Option<u32> {
-    let text = std::fs::read_to_string("/etc/passwd").ok()?;
-    text.lines().find_map(|line| {
-        let mut fields = line.split(':');
-        (fields.next()? == login).then(|| fields.nth(1)?.parse().ok())?
-    })
-}
 
 /// One datagram makes the kernel resolve a gateway that has no neighbour
 /// entry yet; the resulting neighbour event triggers a refresh. Each gateway

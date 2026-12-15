@@ -7,8 +7,10 @@ pub mod client;
 pub mod client_password;
 mod config;
 pub mod devices;
+pub mod known;
 pub mod network;
 pub mod people;
+pub mod reach;
 mod request;
 pub mod safety;
 pub mod trust;
@@ -22,7 +24,7 @@ use std::{
 
 use stilra_os::permissions::{pkexec, verified_tool};
 
-pub use accounts::{account, accounts, eligible, eligible_path, owner, target};
+pub use accounts::{account, accounts, eligible, eligible_path, owner, target, uid_of};
 pub use config::{CHECK, Export, VETO, decode, encode, valid_name};
 pub use network::{Availability, Network};
 pub use request::Change;

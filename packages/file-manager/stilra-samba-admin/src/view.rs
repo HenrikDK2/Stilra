@@ -1,5 +1,7 @@
 //! What one owner may read: their people, those people's pinned and waiting
-//! devices, the bans they can see and their private networks. Root keeps the
+//! devices with what is known about them, the bans they can see, their
+//! private networks and, while something is shared, the networks this
+//! computer is on. Root keeps the
 //! whole state in root-only files and republishes every owner's view after a
 //! change, as a file in a root-owned directory that only that owner can open.
 use std::{
@@ -13,8 +15,11 @@ use stilra_json::{Dict, Style, Value, dumps, parse};
 use stilra_os::AtomicWrite;
 
 use super::{
+    Export,
     devices::{self, Bans, Entry, Pins},
+    known::{self, KnownDevices},
     people::{self, Person},
+    reach::{self, Reachable},
     trust::{self, Trusted},
 };
 
@@ -28,6 +33,11 @@ pub struct View {
     pub waiting: Pins,
     pub banned: Vec<Entry>,
     pub private: Vec<Trusted>,
+    /// Names and last sightings of the devices in `pins` and `waiting`.
+    pub devices: KnownDevices,
+    /// `None` while nothing is shared: the guard is not running. Each
+    /// network lists only this owner's shares.
+    pub networks: Option<Vec<Reachable>>,
 }
 
 /// Everything root knows. Only root reads and writes these files.
@@ -38,6 +48,10 @@ pub struct State {
     pub waiting: Pins,
     pub bans: Bans,
     pub trusted: BTreeMap<u32, Vec<Trusted>>,
+    pub known: KnownDevices,
+    pub networks: Option<Vec<Reachable>>,
+    /// Share name to owner UID.
+    pub shares: BTreeMap<String, u32>,
 }
 
 pub fn path(uid: u32) -> PathBuf {
@@ -58,9 +72,25 @@ impl View {
                 .map(|(account, list)| (account.clone(), list.clone()))
                 .collect()
         };
+        let (pins, waiting) = (theirs(&state.pins), theirs(&state.waiting));
+        let devices = pins
+            .values()
+            .chain(waiting.values())
+            .flatten()
+            .filter_map(|d| Some((*d, state.known.get(d)?.clone())))
+            .collect();
+        let networks = state.networks.as_ref().map(|list| {
+            let mut list = list.clone();
+            for network in &mut list {
+                network.shares.retain(|s| state.shares.get(s) == Some(&owner));
+            }
+            list
+        });
         Self {
-            pins: theirs(&state.pins),
-            waiting: theirs(&state.waiting),
+            pins,
+            waiting,
+            devices,
+            networks,
             banned: state
                 .bans
                 .banned
@@ -80,6 +110,10 @@ impl View {
         root.insert("waiting", devices::pins_value(&self.waiting)?);
         root.insert("banned", devices::rows(&self.banned));
         root.insert("private", trust::to_value(&self.private)?);
+        root.insert("devices", known::to_value(&self.devices)?);
+        if let Some(networks) = &self.networks {
+            root.insert("networks", reach::to_value(networks)?);
+        }
         Some(dumps(&Value::Dict(root), Style::Indent) + "\n")
     }
 
@@ -91,6 +125,11 @@ impl View {
             waiting: devices::pins_from(root.get("waiting"))?,
             banned: devices::entries(root.get("banned"))?,
             private: trust::from_value(root.get("private"))?,
+            devices: known::from_value(root.get("devices"))?,
+            networks: match root.get("networks") {
+                Value::Null => None,
+                list => Some(reach::from_value(list)?),
+            },
         })
     }
 }
@@ -134,6 +173,14 @@ pub fn load() -> io::Result<State> {
         waiting: devices::decode_pins(&root_read(Path::new(devices::WAITING))?).unwrap_or_default(),
         bans: Bans::decode(&root_read(Path::new(devices::BANS))?).ok_or_else(invalid)?,
         trusted,
+        known: known::decode(&root_read(Path::new(known::KNOWN))?).unwrap_or_default(),
+        networks: stilra_sys::fs::read_regular_limited(Path::new(reach::REACH), LIMIT)
+            .ok()
+            .and_then(|bytes| reach::decode(&bytes)),
+        shares: super::exports()?
+            .iter()
+            .filter_map(|e: &Export| Some((e.name.clone(), super::uid_of(&e.owner)?)))
+            .collect(),
     })
 }
 

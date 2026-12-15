@@ -79,6 +79,14 @@ pub fn account(uid: u32) -> io::Result<(String, PathBuf)> {
         .ok_or_else(|| io::ErrorKind::NotFound.into())
 }
 
+/// An allowed owner's UID by login name.
+pub fn uid_of(login: &str) -> Option<u32> {
+    database()
+        .ok()?
+        .into_iter()
+        .find_map(|(id, name, _)| (name == login).then_some(id))
+}
+
 pub fn owner() -> io::Result<String> {
     Ok(account(effective_uid())?.0)
 }

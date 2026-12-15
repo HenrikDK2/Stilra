@@ -11,6 +11,7 @@ fn person(account: &str) -> Person {
         owner: 1000,
         uid: 60706,
         disabled: false,
+        pending: None,
     }
 }
 

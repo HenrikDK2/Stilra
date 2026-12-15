@@ -4,6 +4,7 @@
 //! saved network configurations and signals. No timers: idle means no
 //! wakeups.
 mod names;
+mod naming;
 mod observe;
 mod react;
 mod state;
@@ -33,6 +34,9 @@ const SIGUSR1: u32 = 10;
 /// Empty every set; nothing shared means nothing allowed.
 pub fn close(backend: Backend) -> io::Result<()> {
     let _ = std::fs::remove_file(stilra_share_guard::runtime::ALLOWED);
+    // Owners stop seeing networks: nothing is reachable any more.
+    let _ = std::fs::remove_file(stilra_samba_admin::reach::REACH);
+    let _ = stilra_samba_admin::view::publish();
     apply(
         backend,
         &firewall::script(backend, &[], &[], &Default::default()),
