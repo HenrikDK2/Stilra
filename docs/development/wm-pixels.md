@@ -12,7 +12,7 @@ For new scenarios, supply an independent expected result where possible, prove a
 
 ## Reproduce
 
-CI uses `nix develop .#ci` and reopens the same Nix profile for the full WM library tests. The [command measurements](ci-performance.md) include shell setup. To reproduce the comparisons, enter that shell and use a fresh output directory.
+CI uses `nix develop .#ci` for both the comparisons and the full WM library tests. The [command measurements](ci-performance.md) include shell setup. To reproduce the comparisons, enter that shell and use a fresh output directory.
 
 ```bash
 icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
