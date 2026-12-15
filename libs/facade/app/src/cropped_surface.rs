@@ -88,6 +88,15 @@ impl CroppedSurface {
         })
     }
 
+    /// Select XRGB only before the first draw. A reused child keeps its
+    /// existing ring, including any buffers still owned by the compositor.
+    pub(crate) fn for_opaque_rows(mut self) -> Self {
+        if self.size.width == 0 {
+            self.buffers = SlotRing::new(Format::Xrgb8888);
+        }
+        self
+    }
+
     /// Replaces the retained pixels. A crop must be queued before the parent commits.
     pub fn draw<D>(
         &mut self,

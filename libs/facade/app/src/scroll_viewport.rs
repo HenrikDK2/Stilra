@@ -62,6 +62,12 @@ impl ScrollViewport {
         }
     }
 
+    /// Allow the compositor to skip covered content. Both children must
+    /// paint a fully opaque background, including empty and overscan rows.
+    pub fn new_opaque(rows: CroppedSurface, highlight: CroppedSurface) -> Self {
+        Self::new(rows.for_opaque_rows(), highlight.for_opaque_rows())
+    }
+
     pub fn invalidate(&mut self) {
         self.cache = None;
     }
