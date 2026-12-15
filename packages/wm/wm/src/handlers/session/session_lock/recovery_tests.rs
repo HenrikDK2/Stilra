@@ -104,6 +104,9 @@ fn changing_image_on_an_existing_socket_does_not_authorize_recovery() {
 fn supervised_unlock_needs_both_request_and_successful_exit() {
     for (request, succeeds) in [(true, false), (false, true), (true, true)] {
         let (display, mut state) = disconnected();
+        state.render.anim.configure(Default::default());
+        state.reveal_login();
+        assert!(!state.render.anim.scene_overlay());
         let handle = display.handle();
         let mut command = Command::new("/bin/sh");
         command.args(["-c", if succeeds { "exit 0" } else { "exit 1" }]);
@@ -122,6 +125,7 @@ fn supervised_unlock_needs_both_request_and_successful_exit() {
             state.unlock_from(&object);
         }
         assert!(state.session_lock.locked());
+        assert!(!state.render.anim.scene_overlay());
         state
             .session_lock
             .recovery

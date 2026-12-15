@@ -12,6 +12,8 @@ Approved Create archive R3 shows source, optional size and archive icon.
 
 Approved Files R4 manages shares and Samba passwords through administrator approval on a dedicated worker. Configured exports remain external. Network R5 B updates the SMB dialog, picker and sidebar.
 
+Approved login and authorized unlock fades start on presentation and last 300 and 260 ms respectively. Account switches retain 220 ms.
+
 ## Maintenance
 
 Files retries scans. Services retain failures. Lint preserves unusual paths.
