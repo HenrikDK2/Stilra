@@ -1,105 +1,22 @@
 //! Crates affected by this branch (port of scripts/checks/scope.py and `affected_crates`).
 
-use crate::common::cargo::Package;
-use crate::common::json::Json;
-use crate::common::{git, process, repo};
+use crate::checks::{scope, verified_references};
+use crate::common::cargo::{self, Package};
+use crate::common::repo;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-const GLOBAL_NAMES: [&str; 10] = [
-    "Cargo.toml",
-    "Cargo.lock",
-    ".clippy.toml",
-    "clippy.toml",
-    ".rustfmt.toml",
-    "rustfmt.toml",
-    "rust-toolchain",
-    "rust-toolchain.toml",
-    "flake.nix",
-    "flake.lock",
-];
-
-/// Paths changed since the merge base with main, plus the working tree. None: unknown or empty.
+/// String-only selectors fall back to the full gate on any non-UTF-8 path.
 pub fn branch_changes() -> Option<BTreeSet<String>> {
-    for reference in git::MAIN_REFS {
-        let Ok(base) = git::output(&["merge-base", reference, "HEAD"]) else {
-            continue;
-        };
-        let tracked = process::stdout(
-            "git",
-            &[
-                "diff",
-                "--no-ext-diff",
-                "--no-renames",
-                "--name-only",
-                "-z",
-                &base,
-            ],
-        )
-        .ok()?;
-        let untracked =
-            process::stdout("git", &["ls-files", "-z", "-o", "--exclude-standard"]).ok()?;
-        // This selector needs string keys. Unknown names require the full gate.
-        let paths: BTreeSet<String> = [
-            std::str::from_utf8(&tracked).ok()?,
-            std::str::from_utf8(&untracked).ok()?,
-        ]
-        .into_iter()
-        .flat_map(|names| names.split('\0'))
-        .filter(|name| !name.is_empty())
-        .map(str::to_owned)
-        .collect();
-
-        return if paths.is_empty() { None } else { Some(paths) };
-    }
-
-    None
+    text_paths(&scope::branch_changes()?)
 }
 
-fn owner<'a>(path: &Path, directories: &'a BTreeMap<PathBuf, &Package>) -> Option<&'a Package> {
-    path.ancestors()
-        .skip(1)
-        .find_map(|parent| directories.get(parent).copied())
+pub(super) fn text_paths(paths: &scope::Changes) -> Option<BTreeSet<String>> {
+    paths
+        .iter()
+        .map(|path| path.to_str().map(str::to_owned))
+        .collect()
 }
-
-/// `crate_references`: included file -> crates reading it, from `stilra-dev check-crates`.
-fn crate_references() -> Option<BTreeMap<String, Vec<String>>> {
-    let file = repo::root().join(format!(
-        ".target/tmp/references-{}.json",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(file.parent()?).ok()?;
-    let exe = std::env::current_exe().ok()?;
-    let status = std::process::Command::new(exe)
-        .args(["check-crates", "--references"])
-        .arg(&file)
-        .current_dir(repo::root())
-        .stdout(std::process::Stdio::null())
-        .status()
-        .ok()?;
-    let text = std::fs::read_to_string(&file).ok();
-    let _ = std::fs::remove_file(&file);
-
-    if !status.success() {
-        return None;
-    }
-
-    let json = Json::parse(&text?).ok()?;
-
-    Some(
-        json.fields()
-            .iter()
-            .map(|(path, readers)| {
-                let names = readers.items().iter().filter_map(Json::as_str);
-
-                (path.clone(), names.map(str::to_string).collect())
-            })
-            .collect(),
-    )
-}
-
-/// Top-level directories whose change can alter any crate's build or test: run everything.
-const GLOBAL_DIRECTORIES: [&str; 5] = [".cargo", "nix", "tools", "scripts", ".github"];
 
 /// File names that are not crate sources and cannot affect a test: documentation.
 fn is_prose(path: &Path) -> bool {
@@ -116,7 +33,11 @@ pub fn affected_by(changes: &BTreeSet<String>, packages: &[Package]) -> Option<B
         return None;
     }
 
-    let references = crate_references()?;
+    // Keep the independent, fresh graph verification used by check-crates.
+    let references = cargo::packages()
+        .and_then(|list| verified_references(&list, false))
+        .inspect_err(|error| eprintln!("{error}"))
+        .ok()?;
 
     select(changes, packages, &references, repo::root())
 }
@@ -124,11 +45,15 @@ pub fn affected_by(changes: &BTreeSet<String>, packages: &[Package]) -> Option<B
 /// Shared build, tooling or environment inputs require every test and session journey.
 pub(super) fn global_change(change: &str) -> bool {
     let path = Path::new(change);
-    let name = path.file_name().and_then(|name| name.to_str());
     let first = path.components().next().map(|part| part.as_os_str());
 
-    name.is_some_and(|name| GLOBAL_NAMES.contains(&name) || name == "build.rs")
-        || first.is_some_and(|first| GLOBAL_DIRECTORIES.iter().any(|dir| first == *dir))
+    scope::is_global(path)
+        || path.file_name().is_some_and(|name| name == "build.rs")
+        || first.is_some_and(|first| {
+            ["tools", "scripts", ".github"]
+                .iter()
+                .any(|dir| first == *dir)
+        })
         || path
             .parent()
             .is_some_and(|parent| parent.as_os_str().is_empty())
@@ -145,70 +70,54 @@ pub fn select(
     references: &BTreeMap<String, Vec<String>>,
     root: &Path,
 ) -> Option<BTreeSet<String>> {
-    let directories: BTreeMap<PathBuf, &Package> = packages
-        .iter()
-        .filter_map(|p| Some((p.directory().strip_prefix(root).ok()?.to_path_buf(), p)))
-        .collect();
+    explain(changes, packages, references, root, |_, _, _| {}).ok()
+}
+
+pub(super) fn explain(
+    changes: &BTreeSet<String>,
+    packages: &[Package],
+    references: &scope::References,
+    root: &Path,
+    mut reason: impl FnMut(&str, &str, &str),
+) -> Result<BTreeSet<String>, String> {
+    let directories = scope::directories_at(packages, root);
     let mut affected = BTreeSet::new();
-
     for change in changes {
-        let path = Path::new(change);
-
         if global_change(change) {
-            return None;
+            return Err(format!("shared build or tooling input {change:?}"));
         }
-
         let readers = references.get(change);
-
-        match owner(path, &directories) {
+        match scope::owner(Path::new(change), &directories) {
             Some(package) => {
-                affected.insert(package.name.clone());
+                if affected.insert(package.name.clone()) {
+                    reason(&package.name, "owns", change);
+                }
             }
-            None if is_prose(path) => {}
-            None if readers.is_none() => return None,
+            None if is_prose(Path::new(change)) => {}
+            None if readers.is_none() => return Err(format!("no owner or reader for {change:?}")),
             None => {}
         }
-
-        affected.extend(readers.into_iter().flatten().cloned());
-    }
-
-    let mut reverse: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-
-    for package in packages {
-        for dependency in &package.dependencies {
-            reverse
-                .entry(dependency.name.clone())
-                .or_default()
-                .insert(package.name.clone());
-        }
-    }
-
-    for (path, readers) in references {
-        if let Some(package) = owner(Path::new(path), &directories) {
-            reverse
-                .entry(package.name.clone())
-                .or_default()
-                .extend(readers.iter().cloned());
-        }
-    }
-
-    let mut pending: Vec<String> = affected.iter().cloned().collect();
-
-    while let Some(name) = pending.pop() {
-        for dependent in reverse.get(&name).into_iter().flatten() {
-            if affected.insert(dependent.clone()) {
-                pending.push(dependent.clone());
+        for reader in readers.into_iter().flatten() {
+            if affected.insert(reader.clone()) {
+                reason(reader, "reads", change);
             }
         }
     }
 
-    Some(affected)
+    Ok(scope::dependents(
+        affected,
+        packages,
+        &directories,
+        references,
+        reason,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::common::cargo::Dependency;
+    use std::path::PathBuf;
 
     fn package(name: &str, directory: &str, uses: &[(&str, &str)]) -> Package {
         Package {

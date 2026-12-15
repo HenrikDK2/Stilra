@@ -12,6 +12,7 @@ mod args;
 mod cache_files;
 mod check_cache;
 mod check_gate;
+mod check_plan;
 mod ctx;
 mod ctx_cache;
 mod ctx_cmds;
@@ -46,6 +47,11 @@ mod verdict_base;
 use crate::Command;
 
 pub const COMMANDS: &[Command] = &[
+    Command {
+        name: "check-plan",
+        help: "explain gate --changed, package checks and documentation without running them",
+        run: check_plan::run,
+    },
     Command {
         name: "agent-context",
         help: "role guidance: lead|worker [--area NAME] [PATH...] [--list | --explain] [--session ID --manifest OUT --since IN] [--max-bytes N]",

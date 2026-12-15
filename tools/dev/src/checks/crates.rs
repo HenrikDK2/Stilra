@@ -235,7 +235,13 @@ impl<'a> Graph<'a> {
         })
     }
 
-    fn edge_problems(&self, name: &str, problems: &mut Vec<String>, used: &mut BTreeSet<String>) {
+    fn edge_problems(
+        &self,
+        name: &str,
+        problems: &mut Vec<String>,
+        used: &mut BTreeSet<String>,
+        verbose: bool,
+    ) {
         let sys_edges = SYS_EDGES.iter().find(|(crate_name, _)| *crate_name == name);
 
         for dep in &self.packages[name].dependencies {
@@ -269,7 +275,9 @@ impl<'a> Graph<'a> {
             };
 
             if let Some((label, reason)) = exception {
-                println!("{label} exception: {key}: {reason}");
+                if verbose {
+                    println!("{label} exception: {key}: {reason}");
+                }
                 used.insert(key);
             } else {
                 problems.push(format!(
@@ -282,11 +290,11 @@ impl<'a> Graph<'a> {
         }
     }
 
-    pub fn dependency_problems(&self) -> Vec<String> {
+    fn dependency_problems(&self, verbose: bool) -> Vec<String> {
         let (mut problems, mut used) = (Vec::new(), BTreeSet::new());
 
         for name in self.packages.keys() {
-            self.edge_problems(name, &mut problems, &mut used);
+            self.edge_problems(name, &mut problems, &mut used, verbose);
         }
 
         let mut stale: Vec<String> = TEST_ONLY
@@ -345,8 +353,17 @@ pub fn references(list: &[Package]) -> Result<BTreeMap<String, Vec<String>>> {
 
 /// Check the graph and print the summary. Returns the include references.
 pub fn verify(list: &[Package]) -> Result<BTreeMap<String, Vec<String>>> {
+    let found = verified_references(list, true)?;
+    println!("crate graph ok ({} workspace crates)", list.len());
+    Ok(found)
+}
+
+pub(crate) fn verified_references(
+    list: &[Package],
+    verbose: bool,
+) -> Result<BTreeMap<String, Vec<String>>> {
     let graph = Graph::new(list)?;
-    let mut problems = graph.dependency_problems();
+    let mut problems = graph.dependency_problems(verbose);
     let found = crates_scan::scan(&graph, &mut problems);
 
     if !problems.is_empty() {
@@ -355,8 +372,6 @@ pub fn verify(list: &[Package]) -> Result<BTreeMap<String, Vec<String>>> {
             problems.join("\n  ")
         ));
     }
-
-    println!("crate graph ok ({} workspace crates)", graph.packages.len());
 
     Ok(found)
 }

@@ -295,8 +295,9 @@ read +args:
     @scripts/dev/read "$@"
 
 # Check the pinned toolchain and local caches without downloading dependencies.
-doctor:
-    @scripts/dev/doctor
+[positional-arguments]
+doctor *args:
+    @scripts/dev/doctor "$@"
 
 # Print architecture layout entries matching words, with parents and children.
 [no-exit-message]
