@@ -229,6 +229,15 @@ in pkgs.testers.nixosTest {
             greeter(after)
             assert machine.succeed("cat /proc/sys/kernel/random/boot_id") == boot
             assert machine.succeed("systemctl show -p InvocationID --value greetd.service") != invocation
+        guard.begin("greeter crash recovery", kms_rules)
+        with subtest("a crashed greeter returns to the login screen"):
+            invocation = machine.succeed("systemctl show -p InvocationID --value greetd.service")
+            after = after_now()
+            machine.succeed("pkill -SEGV -u greeter -x stilra-greeter")
+            # nixpkgs restarts greetd only on a clean exit; the module forces Restart=always.
+            greeter(after)
+            machine.wait_for_unit("greetd.service")
+            assert machine.succeed("systemctl show -p InvocationID --value greetd.service") != invocation
         with subtest("authenticate at the greeter"):
             event(r"^Started User Manager for UID 1000\.$", "UNIT=user@1000.service")
             baseline = manager_environment()
