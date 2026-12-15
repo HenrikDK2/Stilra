@@ -1,78 +1,9 @@
-use crate::{Font, emoji, text_units};
-
-/// Largest supported pixel size.
-const MAX_PX: f32 = 1024.;
+use crate::{Face, emoji, text_units};
 
 const ELLIPSIS: &str = "…";
 
 /// Shaping precision: positions come back in 1/`SUBUNITS` font design units.
 const SUBUNITS: f32 = 64.;
-
-/// Prepared weight and size. Reuse across lines in the same style.
-pub struct Face<'a> {
-    pub(crate) font: &'a Font,
-    /// Pixel size of one em; positive and at most `MAX_PX`.
-    pub(crate) px: f32,
-    pub(crate) weight: u16,
-    /// Normalized variation coordinates for `weight`, one per `fvar` axis.
-    pub(crate) coords: Vec<f32>,
-    /// The font at this weight, in the shaping library.
-    instance: harfrust::Font,
-    /// Features beyond the font's defaults: `tnum` on request; glyph-count changes off.
-    features: Vec<harfrust::Feature>,
-}
-
-impl<'a> Face<'a> {
-    pub fn new(font: &'a Font, px: f32, weight: u16, tabular: bool) -> Option<Self> {
-        if !(0.0..=MAX_PX).contains(&px) || px == 0. {
-            return None;
-        }
-
-        let coords = font.coords(weight)?;
-        let instance = font
-            .shaper
-            .instance_builder()
-            .normalized_coords(
-                coords
-                    .iter()
-                    .map(|&c| harfrust::font::NormalizedCoord::from_f32(c)),
-            )
-            .build();
-        let feature =
-            |tag: &[u8; 4], value| harfrust::Feature::new(harfrust::Tag::new(tag), value, ..);
-        // One glyph per character: no ligatures, composition or mark placement.
-        let mut features: Vec<_> = [
-            b"liga", b"clig", b"calt", b"ccmp", b"locl", b"rlig", b"rclt", b"mark", b"mkmk",
-        ]
-        .iter()
-        .map(|tag| feature(tag, 0))
-        .collect();
-
-        if tabular {
-            features.push(feature(b"tnum", 1));
-        }
-
-        Some(Self {
-            font,
-            px,
-            weight,
-            instance,
-            features,
-            coords,
-        })
-    }
-
-    /// Whether this face supplies embedded color glyphs.
-    pub fn is_color(&self) -> bool {
-        self.font.color.is_some()
-    }
-
-    /// Pixels per font design unit.
-    #[inline]
-    pub(crate) fn scale(&self) -> f32 {
-        self.px / self.font.units as f32
-    }
-}
 
 /// A positioned glyph in a laid-out line.
 #[derive(Clone, Copy, Debug)]
@@ -189,10 +120,10 @@ impl<'a> Layout<'a> {
         buffer.set_direction(harfrust::Direction::LeftToRight);
 
         let color = face.font.color.is_some();
-        let options = if color {
-            harfrust::ShapeOptions::new()
-        } else {
-            harfrust::ShapeOptions::new().features(&face.features)
+        let features = (!color).then(|| face.run_features(run));
+        let options = match &features {
+            Some(features) => harfrust::ShapeOptions::new().features(features),
+            None => harfrust::ShapeOptions::new(),
         };
         let ok = harfrust::shape(&shaper, &mut buffer, options).is_ok();
         let (infos, positions) = (buffer.glyph_infos(), buffer.glyph_positions());

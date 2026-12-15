@@ -3,6 +3,7 @@ mod bitmap;
 mod color;
 mod discovery;
 mod emoji;
+mod face;
 mod glyph_cache;
 mod gvar;
 mod layout;
@@ -13,8 +14,9 @@ mod variation;
 pub use bitmap::Bitmap;
 pub use discovery::FontIndex;
 pub use emoji::{emoji_candidate, text_units};
+pub use face::Face;
 pub use glyph_cache::GlyphCache;
-pub use layout::{Face, Glyph, Layout, Line};
+pub use layout::{Glyph, Layout, Line};
 pub use stilra_image::thumbnail::Tile as ColorTile;
 
 /// Body font family used when the config names none.
