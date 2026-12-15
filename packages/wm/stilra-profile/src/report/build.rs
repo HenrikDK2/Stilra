@@ -1,7 +1,8 @@
 //! The report.py data assembly over the merged trace and the collector manifest write.
 
 use super::{analyzers, atomic, jsonl, markdown, pretty};
-use crate::events::{Applied, Events};
+use crate::diagnostics::{self, Stage};
+use crate::events::{Analyzer, Applied, Events};
 use crate::json::{self, Dict, Style, Value};
 use crate::{
     analysis, attribution, commit_report, diag_stats, evidence, extras, frame_misses, glance,
@@ -28,6 +29,7 @@ pub(super) fn build(
     frames: &mut [Value],
     parts: Parts,
 ) -> io::Result<Value> {
+    let _build = diagnostics::stage(Stage::ReportBuild);
     let Parts {
         capture,
         session,
@@ -113,22 +115,39 @@ pub(super) fn build(
         seconds,
     };
 
-    sections(&inputs, frames, &mut data)?;
+    diagnostics::during(Stage::ReportSections, || {
+        sections(&inputs, frames, &mut data)
+    })?;
 
-    for (_, analyze) in analyzers() {
-        analyze(
-            directory,
-            &events.analyzer,
-            &capture,
-            &session_data,
-            &sources,
-            frames,
-        )?;
-    }
+    run_analyzers(
+        directory,
+        &events.analyzer,
+        &capture,
+        &session_data,
+        &sources,
+        frames,
+    )?;
 
     data.set("evidence", evidence::sidecars(directory, &capture));
-    finish(directory, &capture, &sources, &data)?;
+    diagnostics::during(Stage::ReportPublish, || {
+        finish(directory, &capture, &sources, &data)
+    })?;
     Ok(data)
+}
+
+fn run_analyzers(
+    directory: &Path,
+    events: &Analyzer,
+    capture: &Value,
+    session: &Value,
+    sources: &Value,
+    frames: &[Value],
+) -> io::Result<()> {
+    let _scope = diagnostics::stage(Stage::ReportAnalyzers);
+    for (_, analyze) in analyzers() {
+        analyze(directory, events, capture, session, sources, frames)?;
+    }
+    Ok(())
 }
 
 /// What the late report sections read besides the frames.

@@ -1,0 +1,254 @@
+use super::CaseDir;
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+const CHILD_ROOT: &str = "STILRA_CASE_DIR_TEST_ROOT";
+static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
+
+struct Repo(PathBuf);
+
+impl Repo {
+    fn new() -> Self {
+        loop {
+            let id = NEXT_DIRECTORY.fetch_add(1, Ordering::Relaxed);
+            let path =
+                std::env::temp_dir().join(format!("stilra-case-dir-{}-{id}", std::process::id()));
+            match fs::create_dir(&path) {
+                Ok(()) => return Self(path),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => panic!("create test repository: {error}"),
+            }
+        }
+    }
+}
+
+impl Drop for Repo {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn populate(dir: &CaseDir) {
+    for (path, contents) in [
+        (dir.root.join("report.json"), b"{\"owner\":1}".as_slice()),
+        (dir.home.join("config/stilra/config"), b"original config"),
+        (
+            dir.home.join("data/applications/owner.desktop"),
+            b"original entry",
+        ),
+        (dir.home.join("state/owner"), b"original state"),
+        (dir.home.join("cache/owner"), b"original cache"),
+        (dir.runtime.join("owner"), b"\x00\xffruntime bytes"),
+        (dir.logs.join("stderr.log"), b"original failure evidence\n"),
+    ] {
+        fs::write(path, contents).expect("write owner evidence");
+    }
+}
+
+fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut files = BTreeMap::new();
+    for entry in fs::read_dir(root).expect("read case tree") {
+        let path = entry.expect("case entry").path();
+        if path.is_dir() {
+            files.extend(snapshot(&path));
+        } else {
+            files.insert(path.clone(), fs::read(path).expect("read case contents"));
+        }
+    }
+    files
+}
+
+fn assert_busy(repo: &Path) {
+    let Err(error) = CaseDir::create(repo, "same-case") else {
+        panic!("a competing owner replaced the active case");
+    };
+    assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+    assert!(error.to_string().contains("same-case"));
+    assert!(error.to_string().contains(&repo.display().to_string()));
+}
+
+fn child(repo: &Path, test: &str) {
+    let mut child = Command::new(std::env::current_exe().expect("test executable"))
+        .args(["--exact", &format!("host::tests::{test}"), "--nocapture"])
+        .env(CHILD_ROOT, repo)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start contender");
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if start.elapsed() < Duration::from_secs(5) => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            result => {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("contender did not finish promptly: {result:?}");
+            }
+        }
+    }
+    let output = child.wait_with_output().expect("collect contender output");
+    assert!(
+        output.status.success(),
+        "contender failed: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+// Risk: a second owner in the same process deletes the first owner's live files.
+#[test]
+fn concurrent_owner_preserves_every_file() {
+    let repo = Repo::new();
+    let first = CaseDir::create(&repo.0, "same-case").expect("first owner");
+    populate(&first);
+    let before = snapshot(&first.root);
+    let inode = fs::metadata(&first.root).unwrap().ino();
+    assert_busy(&repo.0);
+    assert_eq!(snapshot(&first.root), before);
+    assert_eq!(fs::metadata(&first.root).unwrap().ino(), inode);
+    assert_eq!(
+        fs::metadata(&first.runtime).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+}
+
+// Risk: process-local exclusion misses an independent harness using the same evidence path.
+#[test]
+fn concurrent_process_preserves_every_file() {
+    if let Some(repo) = std::env::var_os(CHILD_ROOT) {
+        let repo = Path::new(&repo);
+        assert_busy(repo);
+        fs::write(repo.join("child-observed-contention"), b"busy").unwrap();
+        return;
+    }
+    let repo = Repo::new();
+    let first = CaseDir::create(&repo.0, "same-case").expect("first owner");
+    populate(&first);
+    let before = snapshot(&first.root);
+    child(&repo.0, "concurrent_process_preserves_every_file");
+    assert_eq!(
+        fs::read(repo.0.join("child-observed-contention")).unwrap(),
+        b"busy"
+    );
+    assert_eq!(snapshot(&first.root), before);
+}
+
+// Risk: a global lease unnecessarily prevents independent case fixtures from running.
+#[test]
+fn independent_names_have_independent_leases() {
+    let repo = Repo::new();
+    let first = CaseDir::create(&repo.0, "same-case").unwrap();
+    populate(&first);
+    let before = snapshot(&first.root);
+    let second = CaseDir::create(&repo.0, "other-case").unwrap();
+    assert_ne!(first.root, second.root);
+    assert_eq!(snapshot(&first.root), before);
+    assert_busy(&repo.0);
+}
+
+// Risk: inherited descriptors retain a finished lease, or sidecar replacement splits its inode.
+#[test]
+fn drop_releases_lease_and_retains_sidecar_inode() {
+    let repo = Repo::new();
+    let first = CaseDir::create(&repo.0, "same-case").unwrap();
+    populate(&first);
+    let root = first.root.clone();
+    let before = snapshot(&root);
+    let sidecar = repo.0.join(".target/journey-boot-locks/same-case.lock");
+    let inode = fs::metadata(&sidecar).unwrap().ino();
+    let inherited = first._lease.0.try_clone().unwrap();
+    drop(first);
+    assert_eq!(snapshot(&root), before);
+    let next = CaseDir::create(&repo.0, "same-case").unwrap();
+    assert_eq!(next.root, root);
+    assert!(snapshot(&next.root).is_empty());
+    assert_eq!(fs::metadata(sidecar).unwrap().ino(), inode);
+    drop(inherited);
+    assert_busy(&repo.0);
+}
+
+// Risk: a failure while preparing the tree retains a lease and prevents a repaired retry.
+#[test]
+fn constructor_failure_releases_lease() {
+    let repo = Repo::new();
+    let root = repo.0.join(".target/journey-boot/same-case");
+    fs::create_dir_all(root.parent().unwrap()).unwrap();
+    fs::write(&root, b"directory obstruction").unwrap();
+    assert!(CaseDir::create(&repo.0, "same-case").is_err());
+    fs::remove_file(&root).unwrap();
+    let repaired = CaseDir::create(&repo.0, "same-case").unwrap();
+    assert_eq!(repaired.root, root);
+}
+
+// Risk: a caller's failed preparation leaves a lease held after its CaseDir goes out of scope.
+#[test]
+fn caller_preparation_failure_releases_lease() {
+    fn prepare(repo: &Path, inherited: &mut Option<fs::File>) -> io::Result<()> {
+        let dir = CaseDir::create(repo, "same-case")?;
+        *inherited = Some(dir._lease.0.try_clone()?);
+        fs::read(dir.home.join("missing-input"))?;
+        Ok(())
+    }
+    let repo = Repo::new();
+    let mut inherited = None;
+    assert_eq!(
+        prepare(&repo.0, &mut inherited).unwrap_err().kind(),
+        io::ErrorKind::NotFound
+    );
+    let repaired = CaseDir::create(&repo.0, "same-case").unwrap();
+    assert!(repaired.logs.is_dir());
+    drop(inherited);
+    assert_busy(&repo.0);
+}
+
+// Risk: relying on Rust destructors or PID cleanup prevents recovery after abrupt process exit.
+#[test]
+fn process_exit_releases_lease() {
+    if let Some(repo) = std::env::var_os(CHILD_ROOT) {
+        let dir = CaseDir::create(Path::new(&repo), "same-case").unwrap();
+        fs::write(dir.logs.join("before-exit"), b"owned by child").unwrap();
+        std::process::exit(0);
+    }
+    let repo = Repo::new();
+    child(&repo.0, "process_exit_releases_lease");
+    let marker = repo
+        .0
+        .join(".target/journey-boot/same-case/logs/before-exit");
+    assert_eq!(fs::read(&marker).unwrap(), b"owned by child");
+    let next = CaseDir::create(&repo.0, "same-case").unwrap();
+    assert!(!marker.exists());
+    assert!(next.logs.is_dir());
+}
+
+// Risk: path-like names make otherwise distinct leases protect overlapping removable trees.
+#[test]
+fn case_names_are_single_components() {
+    let repo = Repo::new();
+    let first = CaseDir::create(&repo.0, "same-case").unwrap();
+    populate(&first);
+    let before = snapshot(&first.root);
+    for name in [
+        "",
+        ".",
+        "..",
+        "same-case/nested",
+        "../same-case",
+        "/absolute",
+        "same-case/",
+    ] {
+        let Err(error) = CaseDir::create(&repo.0, name) else {
+            panic!("accepted path-like case name {name:?}");
+        };
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{name:?}");
+    }
+    assert_eq!(snapshot(&first.root), before);
+}

@@ -1,6 +1,6 @@
 //! Host inputs of a case: dev-shell variables, binaries, and the per-case directory tree.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -162,17 +162,51 @@ impl Drop for BinarySnapshot {
     }
 }
 
+struct CaseLease(fs::File);
+
+impl Drop for CaseLease {
+    fn drop(&mut self) {
+        // End this owner's lease even while an unrelated child retains a descriptor
+        // inherited before exec. Closing our descriptor alone can leave it locked.
+        let _ = self.0.unlock();
+    }
+}
+
 /// Host directories of one case under `.target/journey-boot/NAME`.
 pub struct CaseDir {
     pub root: PathBuf,
     pub home: PathBuf,
     pub runtime: PathBuf,
     pub logs: PathBuf,
+    _lease: CaseLease,
 }
 
 impl CaseDir {
-    /// A fresh tree; a previous run's tree of the same name is removed first.
+    /// Lease a fresh tree; reject concurrent use before removing previous evidence.
     pub fn create(repo: &Path, name: &str) -> io::Result<Self> {
+        if Path::new(name).file_name() != Some(OsStr::new(name)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "case name must be one nonempty path component",
+            ));
+        }
+
+        // Keep the sidecar outside every removable case tree and never unlink it:
+        // replacing its inode would let another process acquire a different lease.
+        let locks = repo.join(".target/journey-boot-locks");
+        fs::create_dir_all(&locks)?;
+        let lease = fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(locks.join(format!("{name}.lock")))?;
+        lease.try_lock().map_err(|error| match error {
+            fs::TryLockError::WouldBlock => io::Error::new(
+                io::ErrorKind::WouldBlock,
+                format!("case {name:?} is already running in {}", repo.display()),
+            ),
+            fs::TryLockError::Error(error) => error,
+        })?;
+        let lease = CaseLease(lease);
         let root = repo.join(".target/journey-boot").join(name);
 
         if root.exists() {
@@ -184,6 +218,7 @@ impl CaseDir {
             runtime: root.join("run"),
             logs: root.join("logs"),
             root,
+            _lease: lease,
         };
 
         for path in [&dir.home, &dir.runtime, &dir.logs] {
@@ -218,3 +253,7 @@ pub fn secret() -> io::Result<String> {
 
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
+
+#[cfg(test)]
+#[path = "host/tests.rs"]
+mod tests;

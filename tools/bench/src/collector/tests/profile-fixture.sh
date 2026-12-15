@@ -3,6 +3,8 @@ set -eu
 
 case "$1" in
     _worker)
+        test "$TMPDIR" = "$HOME"
+        printf '%s' "${STILRA_PROFILE_DIAGNOSTICS:-}" > "$HOME/diagnostics"
         echo "$$" > "$HOME/worker.pid"
         printf '%s\n' "$*" > "$HOME/arguments"
         mkdir -p "$XDG_STATE_HOME/stilra/profiles/fixture"
@@ -28,6 +30,7 @@ case "$1" in
         esac
         ;;
     stop)
+        printf '%s' "${STILRA_PROFILE_DIAGNOSTICS:-}" > "$HOME/stop-diagnostics"
         echo "$$" > "$HOME/stop.pid"
         case "$COLLECTOR_TEST_STOP" in
             ready) touch "$HOME/stopped" ;;

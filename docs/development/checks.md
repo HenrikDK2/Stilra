@@ -7,47 +7,45 @@ Use the [development shell](README.md).
 | Command | Purpose |
 | --- | --- |
 | `just verdict` | Build/test affected code |
-| `just check-docs` | Links, headings, guide size, agent context |
-| `just tool check-agent-context` | Guidance and agent entrypoints |
-| `just tool check-docs-sync [--base REF]` | Matching documentation updates |
+| `just check-docs` | Check documentation and agent context |
+| `just tool check-agent-context` | Validate guidance and entrypoints |
+| `just tool check-docs-sync [--base REF]` | Check documentation coverage |
 | `just lint` | Format changed Rust; source checks/scoped Clippy |
 | `just gate --changed` | Lint, affected tests, relevant journeys |
 | `just gate` | Lint, all test crates, normal journeys |
 | `just check` | Formatting, lints, packages, tests, journeys, release builds |
 | `just full` | Uncached gate, extended journeys, NixOS VMs |
 
-Broad changes select all crates. Logs live in `.target/logs/`.
+Shared build inputs select all crates and journeys. Cache hits recheck clean HEAD,
+branch scope, environment and CPU settings before use and recording.
+Logs: `.target/logs/`; see [CI measurements](ci-performance.md) and [cache decisions](ci-cache.md).
 
-`just test-crates -p PACKAGE -- TEST_NAME` filters tests. [Testing](testing.md) covers journeys, hardware and `REDUCED` greeter boot.
+Focus with `just test-crates -p PACKAGE -- TEST_NAME`.
+[Testing](testing.md) covers journeys and hardware; `REDUCED` proves greeter boot.
 
 Agent VM tests Files addresses, discovery, mount/authentication and GVfs.
 The Network journey checks breadcrumbs, errors and cancellation, retaining screenshots
-without SMB servers. Discovery/opening requires session verification.
-DE reliability covers Polkit activation, panel history and 1×/2× notification actions
-on desktop PRs (including shared UI and portal picker) and `de-review-*` pushes.
-Regressions install `fonts-noto-core` and `fonts-noto-mono`.
-WM reliability tests bounded agent recovery. Session tests await graphical-session.target.
-Desktop tests log blur history and cached pixel comparisons against full lavapipe
-refiltering. Unavailable devices fail.
-Stress jobs retain failed and successful captures; export preserves workload errors.
-Missing artifacts fail verification. Packages run all profiler tests,
-including stage snapshots and control sockets.
-`agent-vm-files-` and `agent-vm-wm-` branches preserve scoped lint logs and
-formatting patches; formatting changes fail. Files-only Clippy reports package
-diagnostics after dependency lint failures; scoped lint remains required.
+without SMB servers. Discovery/opening requires session verification. DE reliability
+covers desktop PRs (journeys, UI, portal picker), `de-review-*` pushes,
+Polkit, panel history and 1×/2× notifications. Regressions install
+`fonts-noto-core` and `fonts-noto-mono`. WM reliability tests bounded agent recovery.
+Desktop compares cached blur pixels against full lavapipe refiltering,
+unavailable devices fail. Stress retains failed and successful captures without
+masking errors. Missing artifacts fail. Packages run all profiler tests, including stage snapshots and control sockets.
+`agent-vm-files-` and `agent-vm-wm-` branches retain scoped lint logs and patches;
+formatting changes fail. Files-only Clippy supplements dependency lint failures.
 
 ## Documentation and agent checks
 
-Lint checks [documentation](documentation.md#update-and-review) against branch base, including uncommitted changes.
-
-[Agent policy](../../.github/workflows/agent-policy.yml) checks pull requests; [context](context.md) selects guidance.
+Follow [documentation maintenance](documentation.md#update-and-review); checks include uncommitted changes.
+[Agent policy](../../.github/workflows/agent-policy.yml) uses checksum-verified,
+version-pinned `just` for recipe fixtures. [Context](context.md) selects guidance.
 
 ## Build profile
 
-`just build-dev` (development) and `just build` (release) write to `.target/`.
-Profiles include `flow` (tests), `bench-fast` (development/benchmarks), `release`
-(shipping) and `vmtest` (NixOS tests). VM tests exclude shipping builds.
+`just build-dev` builds development binaries; `just build` builds release binaries.
+Outputs: `.target/`. Profiles: `flow` for tests, `bench-fast` for development,
+`release` for shipping, `vmtest` for NixOS tests. VM tests do not validate shipping builds.
 
-See [developer launcher preparation](launchers.md) for Nix, native cache identity, worktree seeding and sandbox dependencies.
-
-`just --list`, `just tool`, [Justfile](../../.justfile) and [compositor benchmarks](profiling.md) (`just bench`).
+[Launcher preparation](launchers.md) covers Nix, artifact identity, worktrees and
+sandbox dependencies. See `just --list`, the [Justfile](../../.justfile) and [profiling](profiling.md).

@@ -14,7 +14,9 @@ just bench-stress --hidden-workspace --render-node /dev/dri/renderD128
 
 `bench-stress` measures the working tree; `stress HEAD` measures the committed revision in an isolated release build. Use matching build profiles and settings for comparisons. See [branch stress](profiling.md#stress-a-branch) for repeats and saved artifacts.
 
-The default is 20 static SHM fixture windows. This mode excludes mixed desktop/focus workloads. It verifies an empty baseline, creates windows on workspace 1, switches to empty workspace 2, waits at hidden idle, returns to the same windows, destroys their client processes and verifies an empty final scene. Completed phases persist before subsequent work begins; scene observations verify counts, placement and surface identities.
+This mode uses 20 static SHM windows by default, excluding mixed workloads. It verifies an empty baseline, creates windows on workspace 1, switches to empty workspace 2, waits at hidden idle, returns to the same windows, destroys their client processes and verifies an empty final scene. Completed phases persist before subsequent work begins; scene observations verify counts, placement and surface identities.
+
+The bounded collector indexes CPU build IDs in session scratch to avoid redundant stack unwinding. Decoding and export retain original samples.
 
 ## Read results
 

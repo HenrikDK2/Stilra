@@ -16,13 +16,16 @@ pub(super) struct Run {
     pub seconds: f64,
     pub harness: bool,
     pub captures: bool,
+    pub workload: Option<(usize, Vec<String>)>,
 }
 
 pub(super) struct Manifest {
     reference: String,
     pub revision: Option<String>,
     requested: usize,
-    args: Vec<String>,
+    workloads: Vec<Vec<String>>,
+    batch: bool,
+    repeats: usize,
     pub runs: Vec<Run>,
     pub error: Option<String>,
     pub state: &'static str,
@@ -47,6 +50,13 @@ fn strings(values: &[String]) -> Json {
     Json::Arr(values.iter().cloned().map(Json::Str).collect())
 }
 
+fn workload(args: &[String]) -> Json {
+    object([
+        ("recipe", Json::Str("bench-stress".into())),
+        ("args", strings(args)),
+    ])
+}
+
 impl Run {
     pub fn new(index: usize, command: Vec<String>) -> Self {
         Self {
@@ -57,20 +67,21 @@ impl Run {
             seconds: 0.0,
             harness: false,
             captures: false,
+            workload: None,
         }
     }
 
     fn json(&self) -> Json {
         let relative = |name| Json::Str(format!("run-{:03}/{name}", self.index));
         let number = |value: Option<i32>| value.map_or(Json::Null, |v| Json::Num(f64::from(v)));
-        object([
+        let mut fields = vec![
             ("index", Json::Num(self.index as f64)),
             ("command", strings(&self.command)),
             ("exit_code", number(self.status.and_then(|s| s.code()))),
             ("signal", number(self.status.and_then(|s| s.signal()))),
             (
                 "success",
-                Json::Bool(self.status.is_some_and(|s| s.success())),
+                Json::Bool(self.error.is_none() && self.status.is_some_and(|s| s.success())),
             ),
             ("error", text(&self.error)),
             ("seconds", Json::Num(self.seconds)),
@@ -91,7 +102,14 @@ impl Run {
                     Json::Null
                 },
             ),
-        ])
+        ];
+        if let Some((index, args)) = &self.workload {
+            fields.extend([
+                ("workload_index", Json::Num(*index as f64)),
+                ("workload", workload(args)),
+            ]);
+        }
+        object(fields)
     }
 }
 
@@ -100,8 +118,10 @@ impl Manifest {
         Self {
             reference: options.reference.clone(),
             revision: None,
-            requested: options.runs,
-            args: options.stress.clone(),
+            requested: options.runs * options.workloads.len(),
+            workloads: options.workloads.clone(),
+            batch: options.batch,
+            repeats: options.runs,
             runs: Vec::new(),
             error: None,
             state: "preparing",
@@ -109,8 +129,8 @@ impl Manifest {
     }
 
     pub fn write(&self, paths: &Paths) -> io::Result<()> {
-        let json = object([
-            ("schema_version", Json::Num(1.0)),
+        let mut fields = vec![
+            ("schema_version", Json::Num(if self.batch { 2.0 } else { 1.0 })),
             ("requested_ref", Json::Str(self.reference.clone())),
             ("resolved_revision", text(&self.revision)),
             ("profile", Json::Str("release".into())),
@@ -118,10 +138,7 @@ impl Manifest {
             ("runs_requested", Json::Num(self.requested as f64)),
             (
                 "workload",
-                object([
-                    ("recipe", Json::Str("bench-stress".into())),
-                    ("args", strings(&self.args)),
-                ]),
+                if self.batch { Json::Null } else { workload(&self.workloads[0]) },
             ),
             ("worktree", Json::Str(paths.worktree.display().to_string())),
             ("target_directory", Json::Str(".target".into())),
@@ -132,8 +149,17 @@ impl Manifest {
             ("state", Json::Str(self.state.into())),
             ("runs", Json::Arr(self.runs.iter().map(Run::json).collect())),
             ("error", text(&self.error)),
-        ]);
-        atomic_write(&paths.directory, &json.write())
+        ];
+        if self.batch {
+            fields.extend([
+                ("runs_per_workload", Json::Num(self.repeats as f64)),
+                (
+                    "workloads",
+                    Json::Arr(self.workloads.iter().map(|args| workload(args)).collect()),
+                ),
+            ]);
+        }
+        atomic_write(&paths.directory, &object(fields).write())
     }
 }
 

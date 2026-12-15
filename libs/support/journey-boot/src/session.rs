@@ -91,46 +91,47 @@ impl Desktop {
         extra.extend(options.env.iter().cloned());
         let env = sandbox::environment(host, &extra);
         let sandbox = Sandbox::start(host, &dir, &env)?;
-        let mut timings = Timings {
-            sandbox: sandbox.startup,
-            ..Timings::default()
+        let mut desktop = Self {
+            timings: Timings {
+                sandbox: sandbox.startup,
+                ..Timings::default()
+            },
+            dir,
+            host: host.clone(),
+            sandbox: Some(sandbox),
+            agent: None,
+            _pulse: None,
+            control: None,
+            sessions: 0,
         };
-
-        let mut agent = Agent::connect(&dir.runtime.join("agent.sock"))?;
+        desktop.agent = Some(Agent::connect(&desktop.dir.runtime.join("agent.sock"))?);
 
         let buses = Instant::now();
 
         for kind in ["session", "system"] {
             let config = format!("--config-file={runtime}/{kind}.conf");
             let name = format!("{kind}-bus");
-            agent.spawn(
+            desktop.agent().spawn(
                 &name,
                 &[],
                 &["dbus-daemon", &config, "--nofork", "--print-address"],
             )?;
             // The address is printed once the daemon listens.
-            agent.first_line(&name, Duration::from_secs(5))?;
+            desktop.agent().first_line(&name, Duration::from_secs(5))?;
         }
 
-        timings.buses = buses.elapsed();
+        desktop.timings.buses = buses.elapsed();
         // Fakes run in the harness and serve sockets inside the case's runtime directory.
-        let pulse = Pulse::start(
-            &dir.runtime.join("pulse"),
-            PulseConfig::from_env(false, false, false),
-            false,
-        )
-        .map_err(|error| io::Error::other(format!("pulse fake: {error}")))?;
+        desktop._pulse = Some(
+            Pulse::start(
+                &desktop.dir.runtime.join("pulse"),
+                PulseConfig::from_env(false, false, false),
+                false,
+            )
+            .map_err(|error| io::Error::other(format!("pulse fake: {error}")))?,
+        );
 
-        Ok(Self {
-            dir,
-            host: host.clone(),
-            sandbox: Some(sandbox),
-            agent: Some(agent),
-            _pulse: Some(pulse),
-            control: None,
-            sessions: 0,
-            timings,
-        })
+        Ok(desktop)
     }
 
     fn agent(&mut self) -> &mut Agent {
@@ -365,5 +366,7 @@ impl Drop for Desktop {
         if let Some(sandbox) = self.sandbox.take() {
             let _ = sandbox.teardown();
         }
+
+        self._pulse = None;
     }
 }

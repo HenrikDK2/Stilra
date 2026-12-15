@@ -110,6 +110,24 @@ pub(super) fn add(paths: &Paths, revision: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// A batch may reuse Cargo output only while its pinned source checkout remains intact.
+pub(super) fn check(paths: &Paths, revision: &str) -> io::Result<()> {
+    let log = paths.directory.join("setup.log");
+    if commit(&paths.worktree, "HEAD", &log)? != revision
+        || !command::git(
+            &paths.worktree,
+            &["status", "--porcelain", "--untracked-files=normal"],
+            &log,
+        )?
+        .is_empty()
+    {
+        return Err(io::Error::other(
+            "stress workload changed the pinned source checkout",
+        ));
+    }
+    Ok(())
+}
+
 /// No Drop cleanup: a failed copy or ZIP must leave the runner's only evidence intact.
 pub(super) fn remove(paths: &Paths) -> io::Result<()> {
     let output = Command::new("git")

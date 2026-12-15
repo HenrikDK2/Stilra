@@ -3,6 +3,10 @@ name: Agent policy
 on:
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -18,16 +22,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install pinned tooling compiler
-        shell: bash
+        shell: python3 scripts/dev/run --tee ci-install-pinned-tooling-compiler -- bash --noprofile --norc -euo pipefail {0}
         run: |
           version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
           test -n "$version"
           rustup toolchain install "$version" --profile minimal --component rustfmt --component clippy
           rustup default "$version"
+      - name: Install pinned recipe runner
+        shell: python3 scripts/dev/run --tee ci-install-pinned-recipe-runner -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/just.tar.gz" \
+            https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          printf '%s  %s\n' 409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e "$RUNNER_TEMP/just.tar.gz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/stilra-tools"
+          tar -xzf "$RUNNER_TEMP/just.tar.gz" -C "$RUNNER_TEMP/stilra-tools" just
+          printf '%s\n' "$RUNNER_TEMP/stilra-tools" >> "$GITHUB_PATH"
       - name: Verify tooling and agent contracts
+        shell: python3 scripts/dev/run --tee ci-verify-tooling-and-agent-contracts -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo test --locked -p stilra-tool-common
-          cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy
+          cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy --test run_metrics --test cargo_runs
           cargo test --locked -p stilra-bench --bin stilra-bench stress_ref::
           cargo test --locked -p stilra-bench --bin stilra-bench session::
           cargo test --locked -p stilra-bench --bin stilra-bench collector::
@@ -44,3 +58,18 @@ jobs:
           scripts/dev/stilra-dev check-docs-sync --base "$STILRA_BASE_SHA"
           scripts/dev/stilra-dev check-guards
           scripts/dev/stilra-dev check-lines
+      - name: Summarize command costs
+        if: always()
+        shell: bash
+        run: python3 scripts/checks/ci-summary.py
+      - name: Preserve command measurements
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: command-costs-agent-policy
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: |
+            .target/logs/command-metrics.jsonl
+            .target/logs/timings.tsv
+            .target/logs/ci-*.log

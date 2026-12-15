@@ -17,6 +17,7 @@ printf '%s\n' "$PWD" > "$call/cwd"
 umask > "$call/umask"
 revision=$(git rev-parse HEAD)
 printf '%s\n' "$revision" > "$call/revision"
+git worktree list --porcelain > "$call/worktrees"
 cat source.txt > "$call/source"
 git diff --exit-code
 git diff --cached --exit-code
@@ -32,6 +33,28 @@ printf 'run %s stderr\n' "$count" >&2
 if [[ $STRESS_REF_FAIL_BUILD == "$count" ]]; then
     printf 'build failed before producing captures\n' >&2
     exit 43
+fi
+if [[ -f .target/release/fixture-artifact ]]; then
+    cat .target/release/fixture-artifact > "$call/reused-artifact"
+fi
+mkdir -p .target/release
+printf '%s\n' "$revision" > .target/release/fixture-artifact
+if [[ -n ${STRESS_REF_CARGO_CASE:-} ]]; then
+    export STRESS_BUILD_VALUE=initial RUSTFLAGS=
+    flags=()
+    [[ -f .target/build-input ]] || printf initial > .target/build-input
+    if (( count > 1 )); then
+        case "$STRESS_REF_CARGO_CASE" in
+            environment) export STRESS_BUILD_VALUE=changed ;;
+            flags) export RUSTFLAGS='--cfg stress_fixture_flag' ;;
+            features) flags+=(--features extra) ;;
+            build-input) printf changed > .target/build-input ;;
+            missing) rm .target/release/stress-fixture ;;
+            corrupt) printf corrupted > .target/release/stress-fixture ;;
+        esac
+    fi
+    cargo build --quiet --locked --release --message-format=json "${flags[@]}" > "$call/cargo.jsonl"
+    .target/release/stress-fixture > "$call/cargo-output"
 fi
 last=${!#}
 before_last=$(($# - 1))
@@ -55,4 +78,10 @@ if [[ $STRESS_REF_FAIL_RUN == "$count" ]]; then
     printf 'failed run %s diagnostics\n' "$count" > "$out/failure.txt"
     printf 'stress workload failed in run %s\n' "$count" >&2
     exit 23
+fi
+if [[ $count == 1 ]]; then
+    case "$STRESS_REF_MUTATE" in
+        source) printf 'modified source\n' > source.txt ;;
+        revision) git reset --hard "$STRESS_REF_ADVANCE_TO" ;;
+    esac
 fi

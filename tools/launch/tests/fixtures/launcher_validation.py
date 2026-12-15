@@ -2,6 +2,10 @@
 
 import json
 import subprocess
+from contextlib import nullcontext
+
+phase = globals().get("fixture_phase", lambda _label: nullcontext())
+cargo_phase = globals().get("fixture_cargo", lambda _arguments: nullcontext())
 
 
 def swap(base, phase, destination, contents):
@@ -37,14 +41,15 @@ def check_patch(root, base, call, stamp, environment, real_cargo):
         + f'\n[patch.crates-io]\nregex-lite = {{ path = "{patch}" }}\n'
     )
     paths[2].write_text("pub const VALUE: &str = regex_lite::PATCHED;\n")
-    subprocess.run(
-        [real_cargo, "generate-lockfile", "--offline"],
-        cwd=root,
-        env=environment,
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-    )
+    with cargo_phase(["generate-lockfile"]):
+        subprocess.run(
+            [real_cargo, "generate-lockfile", "--offline"],
+            cwd=root,
+            env=environment,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
     assert call()[0]["common"] == "local-regex-patch"
     assert not stamp(root / ".target")["eligible"]
     assert call()[1].count("build") == 1
@@ -103,20 +108,21 @@ def check_toolchain(root, base, call, environment):
     try:
         # rustup proxies interpret this file; standalone Nix compilers do not.
         selector.write_text(contents)
-        probes = [
-            subprocess.run(
-                command,
-                cwd=root,
-                env=environment,
-                text=True,
-                capture_output=True,
-                check=False,
-            )
-            for command in (
-                [environment["LAUNCHER_TEST_CARGO"], "-V"],
-                ["rustc", "-Vv"],
-            )
-        ]
+        probes = []
+        for command in ([environment["LAUNCHER_TEST_CARGO"], "-V"], ["rustc", "-Vv"]):
+            span = cargo_phase(command[1:]) if command[1] == "-V" else nullcontext()
+            with span as measurement:
+                probe = subprocess.run(
+                    command,
+                    cwd=root,
+                    env=environment,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+                if measurement is not None:
+                    measurement.exit_code = probe.returncode
+                probes.append(probe)
         statuses = [probe.returncode for probe in probes]
         assert all(status in (0, 1) for status in statuses), [
             (probe.returncode, probe.stderr) for probe in probes
@@ -148,6 +154,31 @@ def check_toolchain(root, base, call, environment):
     call()
 
 
+def check_compiler_selection(root, base, call):
+    call()
+    owner = root / ".target/.stilra-launchers/owners.json"
+    state = next((root / ".target/.stilra-launchers").glob("*/dev.json"))
+    before = (owner.read_bytes(), state.read_bytes())
+    selector = root / ".cargo/config.toml"
+    original = selector.read_text()
+    missing = base / "missing compiler"
+    # Cargo honors this selector with both direct Nix compilers and Rustup proxies.
+    extra = swap(
+        base,
+        "build",
+        selector,
+        original.replace("[build]", f"[build]\nrustc={json.dumps(str(missing))}"),
+    )
+    try:
+        _, commands, result = call(extra=extra, status=101)
+        assert str(missing) in result.stderr
+        assert not result.stdout and commands.count("metadata") >= 2
+        assert before == (owner.read_bytes(), state.read_bytes())
+    finally:
+        selector.write_text(original)
+    call()
+
+
 def check_corrupt_stamps(root, call):
     state = next((root / ".target/.stilra-launchers").glob("*/dev.json"))
     original = state.read_text()
@@ -174,7 +205,12 @@ def check_corrupt_stamps(root, call):
 
 
 def check(root, base, call, stamp, environment, real_cargo):
-    check_patch(root, base, call, stamp, environment, real_cargo)
-    check_routes(root, base, call, stamp)
-    check_toolchain(root, base, call, environment)
-    check_corrupt_stamps(root, call)
+    with phase("validation-patch"):
+        check_patch(root, base, call, stamp, environment, real_cargo)
+    with phase("validation-routes"):
+        check_routes(root, base, call, stamp)
+    with phase("validation-compiler-selection"):
+        check_toolchain(root, base, call, environment)
+        check_compiler_selection(root, base, call)
+    with phase("validation-corrupt-stamps"):
+        check_corrupt_stamps(root, call)

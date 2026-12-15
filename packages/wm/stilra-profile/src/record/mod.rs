@@ -2,6 +2,7 @@
 
 mod perf;
 
+use crate::diagnostics::{self, Stage};
 use crate::gpu_state::{GpuState, INTERVAL_NS};
 use crate::host::{self, TICKS, value_error};
 use crate::json::{self, Dict, Style, Value};
@@ -231,13 +232,16 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
             }
             .run(options.ready)
         });
-    stacks.interrupt();
+    let _finalization = diagnostics::stage(Stage::Finalization);
+    diagnostics::during(Stage::PerfInterrupt, || stacks.interrupt());
     let endpoints = session.components();
 
-    let (_, dump_memory) = dump_memory(session, pid, &directory, "dump")?;
+    let (_, dump_memory) = diagnostics::during(Stage::CompositorDump, || {
+        dump_memory(session, pid, &directory, "dump")
+    })?;
 
     let (stop_client, mut metadata) = ran?;
-    stacks.close();
+    diagnostics::during(Stage::PerfClose, || stacks.close());
     drop(output);
     let identity = host::identity()?;
     metadata.extend(
@@ -260,13 +264,17 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
     );
     metadata.insert(
         "missing_component_dumps",
-        missing(session.finish_components(&endpoints, &directory)),
+        missing(diagnostics::during(Stage::ComponentDumps, || {
+            session.finish_components(&endpoints, &directory)
+        })),
     );
     fs::write(
         directory.join("capture.json"),
         crate::report::pretty(&Value::Dict(metadata)),
     )?;
-    crate::report::report(&directory, Some(&session.runtime))?;
+    diagnostics::during(Stage::Report, || {
+        crate::report::report(&directory, Some(&session.runtime))
+    })?;
     drop(signals);
 
     Ok((directory, stop_client))

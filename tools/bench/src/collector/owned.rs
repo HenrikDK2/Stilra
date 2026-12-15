@@ -2,7 +2,7 @@
 
 use crate::common::Result;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -43,6 +43,52 @@ impl Owned {
 
     pub(super) fn status(&mut self, index: usize) -> Result<Option<ExitStatus>> {
         self.children[index].try_wait().map_err(|e| e.to_string())
+    }
+
+    /// Failure-only observations before cleanup; no arguments or environment are emitted.
+    pub(super) fn diagnose(&self, timeout: Instant) {
+        let deadline = Instant::now() + Duration::from_millis(100);
+        let owners = processes(&self.marker, deadline);
+        let complete = owners.is_ok();
+        let candidates = owners.as_ref().map_or(0, Vec::len);
+        let mut rows = 0;
+        let mut stderr = io::stderr().lock();
+        if let Ok(owners) = owners {
+            for process in owners.into_iter().take(32) {
+                if Instant::now() >= deadline {
+                    break;
+                }
+                let Some(
+                    [
+                        state,
+                        parent,
+                        group,
+                        user,
+                        system,
+                        child_user,
+                        child_system,
+                        rss,
+                    ],
+                ) = observation(process)
+                else {
+                    continue;
+                };
+                let pid = process.pid;
+                let start_ticks = process.started;
+                let after_timeout_ns = Instant::now().saturating_duration_since(timeout).as_nanos();
+                let row = format!(
+                    "profile-owned {{\"schema_version\":1,\"event\":\"process\",\"pid\":{pid},\"start_ticks\":{start_ticks},\"state_code\":{state},\"parent_pid\":{parent},\"process_group\":{group},\"user_ticks\":{user},\"system_ticks\":{system},\"waited_child_user_ticks\":{child_user},\"waited_child_system_ticks\":{child_system},\"rss_pages\":{rss},\"after_timeout_ns\":{after_timeout_ns}}}\n"
+                );
+                let _ = stderr.write_all(row.as_bytes());
+                rows += 1;
+            }
+        }
+        let after_timeout_ns = Instant::now().saturating_duration_since(timeout).as_nanos();
+        let _ = writeln!(
+            stderr,
+            "profile-owned {{\"schema_version\":1,\"event\":\"inventory\",\"inventory_complete\":{complete},\"candidates\":{candidates},\"rows\":{rows},\"row_limit\":32,\"budget_ms\":100,\"after_timeout_ns\":{after_timeout_ns}}}"
+        );
+        let _ = stderr.flush();
     }
 
     pub(super) fn close(&mut self) -> Result<()> {
@@ -94,6 +140,28 @@ fn generation(pid: u32) -> Option<(char, u64)> {
     let state = fields.next()?.chars().next()?;
     let started = fields.nth(18)?.parse().ok()?;
     Some((state, started))
+}
+
+fn observation(process: Process) -> Option<[i128; 8]> {
+    let file = File::open(format!("/proc/{}/stat", process.pid)).ok()?;
+    let mut text = String::new();
+    file.take(4096).read_to_string(&mut text).ok()?;
+    let fields: Vec<_> = text.rsplit_once(") ")?.1.split_whitespace().collect();
+    if fields.get(19)?.parse::<u64>().ok()? != process.started
+        || generation(process.pid)?.1 != process.started
+    {
+        return None;
+    }
+    Some([
+        i128::from(*fields.first()?.as_bytes().first()?),
+        fields.get(1)?.parse().ok()?,
+        fields.get(2)?.parse().ok()?,
+        fields.get(11)?.parse().ok()?,
+        fields.get(12)?.parse().ok()?,
+        fields.get(13)?.parse().ok()?,
+        fields.get(14)?.parse().ok()?,
+        fields.get(21)?.parse().ok()?,
+    ])
 }
 
 fn processes(marker: &str, deadline: Instant) -> Result<Vec<Process>> {
@@ -162,5 +230,25 @@ fn signal(owners: &[Process], deadline: Instant) -> Result<()> {
             return Err("profile helper signal command timed out".into());
         }
         std::thread::sleep(POLL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diagnostic_observations_require_the_original_generation() {
+        let pid = std::process::id();
+        let (_, started) = generation(pid).unwrap();
+        let row = observation(Process { pid, started }).unwrap();
+        assert!(row[7] > 0);
+        assert!(
+            observation(Process {
+                pid,
+                started: started + 1
+            })
+            .is_none()
+        );
     }
 }

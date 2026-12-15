@@ -903,6 +903,7 @@ dependencies = [
  "stilra-dbus",
  "stilra-fakes",
  "stilra-sys",
+ "stilra-test",
  "wayland-backend",
  "wayland-client",
  "wayland-scanner",

@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+mod diagnostics;
 mod failures;
 
 struct Fixture {
@@ -32,6 +33,7 @@ impl Fixture {
 
     fn start(&self, timeout: Duration, perf: bool) -> Result<Collector, String> {
         let mut env = base_env(self.path());
+        env.push(("STILRA_PROFILE_DIAGNOSTICS".into(), None));
         env.push((
             "TEST_BINARY".into(),
             Some(std::env::current_exe().unwrap().display().to_string()),
@@ -98,7 +100,15 @@ fn ready_worker_keeps_stdout_open_and_finalizes_within_the_bound() {
         fs::read_to_string(fixture.path().join("arguments")).unwrap(),
         "_worker --perf\n"
     );
+    assert_eq!(
+        fs::read_to_string(fixture.path().join("diagnostics")).unwrap(),
+        "1"
+    );
     collector.stop().unwrap();
+    assert_eq!(
+        fs::read_to_string(fixture.path().join("stop-diagnostics")).unwrap(),
+        ""
+    );
     fixture.stopped("worker.pid");
     fixture.stopped("stop.pid");
     assert!(collector.folder.join("samples.jsonl").is_file());

@@ -1,0 +1,98 @@
+{ lib, root, normalize, inside, members }:
+let
+  matches = pattern: text: builtins.filter builtins.isList (builtins.split pattern text);
+  includeCandidate = ''(include_str|include_bytes|include)[[:space:]]*(!|/[/*])'';
+  includeCall = ''(include_str|include_bytes|include)[[:space:]]*![[:space:]]*\(([^)]*)\)'';
+  protocolToken = ''(generate_interfaces|generate_client_code|generate_server_code)'';
+  protocolCall = protocolToken + ''[[:space:]]*![[:space:]]*\(([^)]*)\)'';
+  pathCandidate = ''#[[:space:]]*(![[:space:]]*)?[[][[:space:]]*(r#)?path([[:space:]]|=|/)'';
+  # POSIX extended expressions reject escaped closing brackets/braces.
+  pathCall = ''#[[:space:]]*[[][[:space:]]*path[[:space:]]*=[[:space:]]*"([^"\\]+)"[[:space:]]*[]]'';
+  literal = argument: builtins.match ''[[:space:]]*"([^"\\]+)"[[:space:]]*,?[[:space:]]*'' argument;
+  simpleCfgAttr = ''cfg_attr[[:space:]]*[(][[:space:]]*test[[:space:]]*,[[:space:]]*derive[[:space:]]*[(][[:space:]]*Debug[[:space:]]*(,[[:space:]]*PartialEq[[:space:]]*)?[)][[:space:]]*[)]'';
+  # These two dynamic readers were audited: the log script uses the explicit Nix
+  # revision, and the private shader macro embeds only files in its own directory.
+  # Any edit removes the exemption and uses the complete source until re-audited.
+  audited = {
+    "libs/support/log/build.rs" = "e182d377a4a978848e55eb839de22ab8fafaa2a590b6e5ed3a3a777cbe69f010";
+    "libs/platform/sys-vulkan/shaders/mod.rs" = "7985ea03f788a0c8ff3b07f2bed28930644f7e901dafa2a191e53a14df5f587d";
+  };
+  isAudited = path: audited ? ${path}
+    && builtins.hashFile "sha256" (root + "/${path}") == audited.${path};
+  owners = path: builtins.filter (dir: inside dir path) (builtins.attrNames members);
+  inspect = member: path:
+    let
+      text = builtins.readFile (root + "/${path}");
+      calls = matches includeCall text;
+      protocols = matches protocolCall text;
+      attributes = matches pathCall text;
+      arguments = map (call: literal (builtins.elemAt call 1)) calls;
+      protocolArguments = map (call: literal (builtins.elemAt call 1)) protocols;
+      rustInputs = map (call: literal (builtins.elemAt call 1))
+        (builtins.filter (call: builtins.head call == "include") calls) ++ attributes;
+      unusualModule = lib.any (input: input != null && !(lib.hasSuffix ".rs" (builtins.head input))) rustInputs;
+      namedIncludes = builtins.filter (call: builtins.head call != "include") calls;
+      complete = builtins.length calls == builtins.length (matches includeCandidate text)
+        && builtins.length namedIncludes == builtins.length (matches ''(include_str|include_bytes)'' text)
+        && builtins.length protocols == builtins.length (matches protocolToken text)
+        && builtins.length attributes == builtins.length (matches pathCandidate text)
+        && lib.all (argument: argument != null) (arguments ++ protocolArguments);
+      paths = map (input: { base = builtins.dirOf path; value = builtins.head input; }) (arguments ++ attributes)
+        # wayland-scanner resolves its literal path from CARGO_MANIFEST_DIR.
+        ++ map (input: { base = member.dir; value = builtins.head input; }) protocolArguments;
+      resolved = map (input: builtins.tryEval
+        (if lib.hasPrefix "/" input.value then throw "absolute include" else
+          normalize "${input.base}/${input.value}")
+      ) paths;
+      known = lib.all (input: input.success
+        && builtins.pathExists (root + "/${input.value}")
+        # An external Rust module may load relative siblings. Retain its complete
+        # owning crate and dependencies, never just the single included file.
+        && (!(lib.hasSuffix ".rs" input.value) || owners input.value != [])
+      ) resolved;
+      # Comments may separate attribute tokens, and cfg_attr can synthesize path.
+      # Treat forms outside the literal parser as opaque, including false positives.
+      # Only the existing conditional test derives are transparent. Count tokens
+      # against that bounded form; whole-file wildcard alternation stalled here.
+      opaqueAttribute = matches ''#[[:space:]]*(![[:space:]]*)?([[][[:space:]]*)?/[/*]'' text != []
+        || builtins.length (matches "cfg_attr" text) != builtins.length (matches simpleCfgAttr text);
+      includeAlias = matches ''(::|[{]|,)[[:space:]]*(r#)?include[[:space:]]*(as|,|;|[}])'' text != []
+        || matches ''include[[:space:]]+as([[:space:]]|/)'' text != [];
+    in if isAudited path then { resources = []; opaque = []; required = []; }
+    else if !complete || !known || opaqueAttribute || includeAlias || unusualModule then {
+      resources = [];
+      opaque = [ "unresolved Rust input: ${path}" ];
+      required = [];
+    } else {
+      resources = map (input: input.value) resolved;
+      opaque = [];
+      required = lib.concatMap (input:
+        lib.optionals (lib.hasSuffix ".rs" input.value && !(inside member.dir input.value))
+          (owners input.value)
+      ) resolved;
+    };
+  memberInputs = lib.mapAttrs (_: member:
+    let
+      rustFiles = builtins.filter (path: lib.hasSuffix ".rs" path) member.files;
+      inspected = map (inspect member) rustFiles;
+      build = member.manifest.package.build or true;
+      script = if builtins.isString build then normalize "${member.dir}/${build}" else "${member.dir}/build.rs";
+      dynamicBuild = build != false && builtins.pathExists (root + "/${script}") && !(isAudited script);
+      procMacro = member.manifest.lib.proc-macro or false;
+      declared = lib.optional (member.manifest ? lib) member.manifest.lib
+        ++ lib.concatMap (kind: member.manifest.${kind} or []) [ "bin" "example" "test" "bench" ];
+      unusualTarget = lib.any (target: target ? path && !(lib.hasSuffix ".rs" target.path)) declared;
+    in {
+      resources = lib.concatMap (result: result.resources) inspected;
+      required = lib.concatMap (result: result.required) inspected;
+      opaque = lib.concatMap (result: result.opaque) inspected
+        ++ lib.optional dynamicBuild "unreviewed build script: ${script}"
+        ++ lib.optional procMacro "workspace procedural macro: ${member.dir}"
+        ++ lib.optional unusualTarget "nonstandard Rust target: ${member.dir}";
+    }
+  ) members;
+in selected: {
+  resources = lib.unique (lib.concatMap (dir: memberInputs.${dir}.resources) selected);
+  opaque = lib.unique (lib.concatMap (dir: memberInputs.${dir}.opaque) selected);
+  required = lib.unique (lib.concatMap (dir: memberInputs.${dir}.required) selected);
+}

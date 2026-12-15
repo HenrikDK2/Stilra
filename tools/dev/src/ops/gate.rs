@@ -1,16 +1,17 @@
 //! `gate`: lint, affected tests and journeys in parallel slots, one summary (port of gate.py).
 //!
 //! `--changed` limits tests to crates the branch affects and runs the tier-2 `journey-boot gate`
-//! only when session code changed. A clean tree that already passed a stage with the same inputs
-//! skips it (`gate_cache`); `--no-cache` forces every stage. Output is at most five lines;
-//! failure excerpts go to `.target/logs/gate-summary.log`, stage logs to `.target/logs/gate-*.log`.
+//! when session code or shared build inputs changed. A clean tree that already passed a stage
+//! with the same inputs skips it (`gate_cache`); `--no-cache` forces every stage. Output is at most
+//! five lines; failure excerpts go to `.target/logs/gate-summary.log`, stage logs to
+//! `.target/logs/gate-*.log`.
 
 use super::args::Args;
 use super::gate_cache::{GateCache, LINT_COMMAND};
 use super::gate_full;
 use super::gate_run::{Cpus, pinned, run_logged};
 use super::gate_summary::{Stage, render};
-use super::scope::branch_changes;
+use super::scope::{branch_changes, global_change};
 use super::util::{allowed_cpus, logs_dir, record_timing, target_dir};
 use crate::common::Result;
 use std::collections::BTreeSet;
@@ -34,12 +35,12 @@ const BOOT_PREFIXES: [&str; 11] = [
 
 type Plan = Vec<(&'static str, Vec<String>)>;
 
-/// True when the change touches tier-2 session code; None (no change list) means full.
+/// Session code or shared build/environment inputs; None (no change list) means full.
 fn journey_needed(changes: &Option<BTreeSet<String>>) -> bool {
     changes.as_ref().is_none_or(|paths| {
-        paths
-            .iter()
-            .any(|p| BOOT_PREFIXES.iter().any(|b| p.starts_with(b)))
+        paths.iter().any(|path| {
+            global_change(path) || BOOT_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
+        })
     })
 }
 
@@ -214,8 +215,9 @@ fn gate(args: &[String]) -> Result<i32> {
     }
 
     let start = Instant::now();
-    let plan = build_plan(narrow, &skip)?;
+    // A ref movement while planning must invalidate cache use and publication.
     let cache = GateCache::new(target_dir().join("gate-cache"), !parsed.flag("--no-cache"));
+    let plan = build_plan(narrow, &skip)?;
     let mut ordered = run_plan(&plan, &cache);
 
     if full && ordered.iter().all(|(_, stage)| stage.code == 0) {
@@ -271,10 +273,47 @@ mod tests {
     #[test]
     fn journey_selection() {
         assert!(journey_needed(&None));
-        let docs: BTreeSet<String> = ["notes/a.md".to_string()].into();
-        let wm: BTreeSet<String> = ["packages/wm/src/lib.rs".to_string()].into();
+        for path in [
+            "docs/development/testing.md",
+            "README.md",
+            "libs/support/json/src/lib.rs",
+        ] {
+            assert!(!journey_needed(&Some([path.to_owned()].into())), "{path}");
+        }
+        for path in [
+            "libs/support/journey-boot/src/main.rs",
+            "libs/platform/sys/src/lib.rs",
+            "packages/wm/wm/src/lib.rs",
+            "packages/greeter/src/main.rs",
+            "packages/lock-screen/src/main.rs",
+            "packages/notifications/src/main.rs",
+            "packages/panel/src/main.rs",
+            "packages/file-manager/src/main.rs",
+            "examples/panel-fixtures.rs",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+        ] {
+            assert!(journey_needed(&Some([path.to_owned()].into())), "{path}");
+        }
+    }
 
-        assert!(!journey_needed(&Some(docs)));
-        assert!(journey_needed(&Some(wm)));
+    #[test]
+    fn shared_build_inputs_cannot_skip_session_journeys() {
+        for path in [
+            ".justfile",
+            "Cargo.toml",
+            "flake.nix",
+            "flake.lock",
+            "rust-toolchain",
+            ".cargo/config.toml",
+            "nix/devshell.nix",
+            "scripts/dev/sandbox",
+            "tools/dev/src/main.rs",
+            ".github/workflows/agent-vm.yml",
+            "libs/support/json/Cargo.toml",
+            "libs/support/json/build.rs",
+        ] {
+            assert!(journey_needed(&Some([path.to_owned()].into())), "{path}");
+        }
     }
 }

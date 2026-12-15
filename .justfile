@@ -216,7 +216,7 @@ bench-idle *args:
 # Stress a branch or commit in isolation; keep repeated release captures, logs and a ZIP.
 [positional-arguments]
 stress reference *args:
-    @cargo build --quiet --locked -p stilra-bench
+    @scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench
     @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" bench-stress-ref "$@"
 
 # Desktop stress run: ~100 windows (Firefox, Files, foot, fillers) at 5120x1440 scale 1.15, cursor bursts, Dashboard, previews,
@@ -256,10 +256,10 @@ bench-stress *args:
         else
             [[ $files =~ ^[+]?0+$ ]] || bins+=(--bin files)
         fi
-        cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${packages[@]}" "${bins[@]}"
+        scripts/dev/run --tee stress-release-build -- cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${packages[@]}" "${bins[@]}"
     }
     build_stress "$@"
-    cargo build --quiet --locked -p stilra-bench
+    scripts/dev/run --tee stress-tool-build -- cargo build --quiet --locked -p stilra-bench
     target=${CARGO_TARGET_DIR:-.target}
     scripts/dev/run --tail 220 bench-stress -- scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
 

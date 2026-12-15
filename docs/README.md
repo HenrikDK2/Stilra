@@ -23,7 +23,8 @@
 | Implement code and interactions | [Coding style](development/coding-style.md), [Design](development/design.md) |
 | Choose and run checks | [Checks](development/checks.md) |
 | Test journeys and hardware | [Testing](development/testing.md) |
-| Optimize resource use | [Methodology](development/performance.md), [profiling](development/profiling.md) |
+| Package components | [Nix source and build contracts](development/nix-packaging.md) |
+| Optimize resource use | [Methodology](development/performance.md), [profiling](development/profiling.md), [CI costs](development/ci-performance.md), [CI cache](development/ci-cache.md) |
 | Load scoped context and find source | [Context commands](development/context.md) |
 | Maintain documentation | [Documentation rules](development/documentation.md) |
 | Record internal changes | [Development log](development/development-log.md) |
