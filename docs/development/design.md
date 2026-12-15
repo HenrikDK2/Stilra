@@ -4,11 +4,11 @@ Stilra uses frosted surfaces, restrained color and consistent spacing. The defau
 
 Use configured design tokens, regular Inter, shared icons and symmetric 4/8 px spacing; leave at least 24 px between a label and its shortcut.
 
-See the [app API](architecture.md#app-api) for widgets and [visual verification](#visual-verification) for review.
+See [widgets](architecture.md#app-api) and [visual verification](#visual-verification).
 
 ## Owner approval
 
-For every design, redesign or feature requiring new visuals, present a reviewable proposal before implementation. Investigation and standalone mockups may proceed. Wait for explicit project owner approval, record the approved scope and share it with workers. Reconfirm material changes. A request or silence alone grants no approval.
+For designs, redesigns and features requiring new visuals, share each standalone mockup immediately when ready. Never batch reviews or wait for unrelated work. Obtain explicit owner approval before implementing or delegating implementation. Record and share approved scope with workers. Reconfirm material changes. Requests and silence grant no approval.
 
 ## Desktop consistency
 
