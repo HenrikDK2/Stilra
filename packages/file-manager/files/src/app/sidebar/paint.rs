@@ -113,8 +113,8 @@ impl Sidebar {
                     },
                     (strength, tint(places::empty_button(rect))),
                 ),
-                Row::Network | Row::Connect => {
-                    let direct = matches!(row, Row::Connect);
+                Row::Network | Row::ShareFolder => {
+                    let direct = matches!(row, Row::ShareFolder);
                     paint_network_action(
                         brush,
                         rect,
@@ -160,6 +160,7 @@ impl Sidebar {
         (active, browsing): (&Path, bool),
         strength: f32,
     ) {
+        let connected;
         let (labels, points) = match row {
             Row::Local(share) => (
                 (share.name.as_str(), Some("This computer")),
@@ -169,8 +170,27 @@ impl Sidebar {
                 (saved.entry.name.as_str(), Some(saved.detail.as_str())),
                 [].as_slice(),
             ),
-            Row::Drive(drive) => (self.share(drive), drive.points.as_slice()),
+            Row::Drive(drive) => {
+                let (name, host) = network::share(drive);
+                connected = host.map_or_else(
+                    || "Connected".to_owned(),
+                    |host| format!("Connected · {host}"),
+                );
+                ((name, Some(connected.as_str())), drive.points.as_slice())
+            }
             _ => return,
+        };
+        let labels = if rect.width < 160 {
+            (
+                labels.0,
+                Some(match row {
+                    Row::Local(_) => "Local",
+                    Row::Saved(_) => "Saved",
+                    _ => "Connected",
+                }),
+            )
+        } else {
+            labels
         };
         let selected = !browsing && points.iter().any(|point| point == active);
         let amount = if browsing {
@@ -194,9 +214,9 @@ impl Sidebar {
 
 fn paint_network_action(brush: &mut Brush, rect: Rect, direct: bool, selected: bool, tint: f32) {
     let (label, compact, icon) = if direct {
-        ("Connect to SMB…", "Connect…", IconKind::Plus)
+        ("Share a folder…", "Share…", IconKind::Plus)
     } else {
-        ("Browse Network", "Browse", IconKind::Ethernet)
+        ("Connect to server…", "Connect…", IconKind::Ethernet)
     };
     let name = if brush.text.measure(label, Style::new(13, 400)) > Sections::label_area(rect).width
     {

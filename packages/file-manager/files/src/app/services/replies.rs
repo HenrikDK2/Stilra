@@ -81,6 +81,14 @@ impl App {
 
     pub(super) fn reply(&mut self, reply: Reply) {
         match reply {
+            Reply::Sharing(token, path, action, result) => {
+                self.lanes.sharing_finished();
+                self.sharing_reply(token, path, *action, *result);
+            }
+            Reply::SambaPassword(token, result) => {
+                self.lanes.sharing_finished();
+                self.samba_password_reply(token, result);
+            }
             Reply::Property(token, reply) => self.property_reply(token, reply),
             Reply::FolderSize(bytes) => self.folder_sized(bytes),
             Reply::Video(result) => self.video_reply(result),
@@ -109,9 +117,6 @@ impl App {
 
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
-            Loaded::Sharing(path, action, result) => {
-                self.sharing_reply(token, path, action, result);
-            }
             Loaded::NetworkList(location, result) => self.network_listed(token, location, result),
             Loaded::FileAction(path, action) => self.file_action_reply(token, path, action),
             Loaded::Archiver(command, found) => self.archiver_reply(command, found),

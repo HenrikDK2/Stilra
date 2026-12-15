@@ -35,7 +35,15 @@ const NETWORK: usize = 1;
 const BOOKMARKS: usize = 2;
 const DEVICES: usize = 3;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum NetworkActions {
+    All,
+    Connect,
+    LocalOnly,
+}
+
 pub(super) struct Sidebar {
+    pub network_actions: NetworkActions,
     pub edits: bookmarks::Editor,
     pub width: i32,
     pub places: Vec<Place>,
@@ -84,6 +92,7 @@ impl Default for Sidebar {
             driver: ScrollDriver::default(),
             active_mount: None,
             browsing: false,
+            network_actions: NetworkActions::All,
             selection: selection::Selection::default(),
         }
     }
@@ -94,7 +103,7 @@ enum Row<'a> {
     Section(usize, &'static str),
     Place(&'a Place),
     Network,
-    Connect,
+    ShareFolder,
     Local(&'a files_ops::devices::LocalShare),
     Saved(&'a network::Saved),
     Bookmark(&'a Place),
@@ -161,7 +170,7 @@ impl Sidebar {
             .find(|(rect, _)| rect.contains(at.0, at.1))
             .and_then(|(rect, row)| match row {
                 Row::Section(..) => Some(rect),
-                Row::Network | Row::Connect | Row::Local(_) | Row::Saved(_) => Some(rect),
+                Row::Network | Row::ShareFolder | Row::Local(_) | Row::Saved(_) => Some(rect),
                 Row::Place(place)
                     if place.trash_count.is_some_and(|count| count > 0)
                         && places::empty_button(rect).contains(at.0, at.1) =>

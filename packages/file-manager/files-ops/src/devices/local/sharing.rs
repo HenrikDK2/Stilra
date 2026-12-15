@@ -1,81 +1,19 @@
-//! Interactive usershare changes run on the Files worker, never as root.
+//! Interactive sharing requests run on the Files worker, never as root.
 use std::{fs, os::unix::fs::MetadataExt, path::Path, sync::Mutex};
 
 use stilra_os::mountinfo;
 use stilra_sys::peercred::effective_uid;
 
+mod admin;
+mod edit;
+mod model;
+
 use super::{CONFIG, EXPORTS, Options, Section, output, sections, usershare_defaults};
-use crate::network::Location;
+pub use model::{Access, Action, Error, Origin, Share, Status, Usershare, address, valid_name};
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Action {
-    Inspect,
-    Create(String),
-    Stop(String),
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Status {
-    pub host: String,
-    pub current: Option<Share>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Share {
-    pub name: String,
-    pub owned: bool,
-    pub authenticated_read_only: bool,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Error {
-    Setup,
-    InvalidFolder,
-    InvalidName,
-    Conflict,
-    Changed,
-    Failed,
-}
-
-impl Error {
-    pub fn message(self) -> &'static str {
-        match self {
-            Self::Setup => "Enable Samba usershares and check your sharing permissions.",
-            Self::InvalidFolder => "Choose a local folder you own.",
-            Self::InvalidName => "Choose another name for this share.",
-            Self::Conflict => "This share name is already in use.",
-            Self::Changed => "Sharing changed. Check this folder again.",
-            Self::Failed => "Samba couldn’t confirm the change. Check sharing again.",
-        }
-    }
-}
-
-pub fn valid_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 80
-        && name == name.trim()
-        && !name.starts_with(['-', '.'])
-        && !name.ends_with(['.', '$'])
-        && !matches!(
-            name.to_ascii_lowercase().as_str(),
-            "homes" | "global" | "printers" | "ipc" | "admin"
-        )
-        && name
-            .chars()
-            .all(|c| c.is_alphanumeric() || " ._-()".contains(c))
-}
-
-pub fn address(host: &str, name: &str) -> Option<String> {
-    if host.is_empty() || host.contains('/') || name.is_empty() || name.contains('/') {
-        return None;
-    }
-    let name = name
-        .replace('%', "%25")
-        .replace('#', "%23")
-        .replace('?', "%3F");
-    let location = Location::parse(&format!("smb://{host}/{name}")).ok()?;
-    Some(location.uri().to_owned())
-}
+pub use stilra_samba_admin::client_password::MAX_BYTES as PASSWORD_BYTES;
+pub use stilra_samba_admin::{Error as AdminError, Export, valid_name as valid_admin_name};
+pub use stilra_sys::secret::SecretInput;
 
 /// Cheap eligibility check for the menu. The worker verifies ownership and location again.
 pub fn local(path: &Path, mounts: &[mountinfo::Mount], hidden: &[String]) -> bool {
@@ -119,13 +57,20 @@ fn find<'a>(rows: &'a [Section<'_>], path: &str) -> Result<Option<&'a Section<'a
     Ok(row)
 }
 
-fn managed(row: &Section<'_>, owned: bool) -> Share {
-    Share {
+fn managed(row: &Section<'_>, origin: Origin) -> Usershare {
+    let acl = row.acl.strip_suffix(',').unwrap_or(row.acl);
+    let access = match (origin, row.guest, acl) {
+        (Origin::Owned, "n", "S-1-1-0:R" | "Everyone:R") => Some(Access::ReadOnly),
+        (Origin::Owned, "n", "S-1-1-0:F" | "Everyone:F") => Some(Access::ReadWrite),
+        _ => None,
+    };
+    Usershare {
         name: row.name.to_owned(),
-        owned: owned && valid_name(row.name),
-        authenticated_read_only: owned
-            && row.guest == "n"
-            && matches!(row.acl.trim_end_matches(','), "S-1-1-0:R" | "Everyone:R"),
+        origin,
+        access,
+        comment: row.comment.into(),
+        acl: acl.into(),
+        guest: row.guest.into(),
     }
 }
 
@@ -134,12 +79,23 @@ fn users(command: &impl Fn(&str, &[&str]) -> Option<String>, all: bool) -> Resul
     command("net", &options[..if all { 5 } else { 4 }]).ok_or(Error::Setup)
 }
 
+#[cfg(test)]
 fn change(
     path: &str,
     action: &Action,
     command: &impl Fn(&str, &[&str]) -> Option<String>,
-    recheck: impl FnOnce() -> Result<(), Error>,
-) -> Result<Option<Share>, Error> {
+    recheck: impl Fn() -> Result<(), Error>,
+) -> Result<Option<Usershare>, Error> {
+    usershare(path, action, command, recheck, false)
+}
+
+fn usershare(
+    path: &str,
+    action: &Action,
+    command: &impl Fn(&str, &[&str]) -> Option<String>,
+    recheck: impl Fn() -> Result<(), Error>,
+    administrative: bool,
+) -> Result<Option<Usershare>, Error> {
     let config = command("testparm", &["-s", CONFIG]).ok_or(Error::Setup)?;
     let defaults = Options::default();
     let static_rows = sections(&config, &defaults);
@@ -151,12 +107,22 @@ fn change(
     }
     let fixed = find(&static_rows, path)?;
     if fixed.is_some() && !matches!(action, Action::Inspect) {
-        return Err(Error::Changed);
+        return Err(Error::Managed);
+    }
+    if administrative
+        && matches!(action, Action::Inspect)
+        && command(
+            "testparm",
+            &["-s", "--parameter-name=usershare max shares", CONFIG],
+        )
+        .is_some_and(|max| max.trim() == "0")
+    {
+        return Ok(fixed.map(|row| managed(row, Origin::Configured)));
     }
     // The full listing detects collisions, including other accounts.
     let all = match users(command, true) {
         Ok(all) => all,
-        Err(_) if fixed.is_some() => return Ok(fixed.map(|row| managed(row, false))),
+        Err(_) if fixed.is_some() => return Ok(fixed.map(|row| managed(row, Origin::Configured))),
         Err(error) => return Err(error),
     };
     let shared = sections(&all, &defaults);
@@ -165,106 +131,97 @@ fn change(
         if current.is_some() {
             return Err(Error::Changed);
         }
-        return Ok(Some(managed(row, false)));
+        return Ok(Some(managed(row, Origin::Configured)));
     }
     // Only the non-long form is authoritative for the caller's ownership.
     let own = users(command, false)?;
     let owned = sections(&own, &defaults);
     let mine = find(&owned, path)?;
     if let Some(row) = mine
-        && (!current.is_some_and(|entry| {
-            entry.name == row.name && entry.acl == row.acl && entry.guest == row.guest
-        }) || static_rows
-            .iter()
-            .any(|entry| entry.name.to_lowercase() == row.name.to_lowercase()))
+        && (!current
+            .is_some_and(|entry| managed(entry, Origin::Owned) == managed(row, Origin::Owned))
+            || edit::collision(&static_rows, row.name)
+            || shared
+                .iter()
+                .filter(|entry| edit::same_name(entry.name, row.name))
+                .count()
+                != 1)
     {
         return Err(Error::Changed);
     }
-    if let Action::Stop(name) = action {
-        let row = mine.ok_or(Error::Changed)?;
-        if row.name != name || !managed(row, true).owned {
-            return Err(Error::Changed);
+    if let Some(row) = current {
+        let origin = if mine.is_some() {
+            Origin::Owned
+        } else {
+            Origin::OtherUser
+        };
+        let share = managed(row, origin);
+        match action {
+            Action::Inspect => return Ok(Some(share)),
+            _ if !share.can_stop() => return Err(Error::Managed),
+            Action::Stop(name) if share.name == *name => {
+                recheck()?;
+                edit::stop(path, name, command)?;
+                return Ok(None);
+            }
+            Action::Edit { original, .. } if original == &share => {}
+            _ => return Err(Error::Changed),
         }
-        recheck()?;
-        command("net", &["-s", CONFIG, "usershare", "delete", name]).ok_or(Error::Failed)?;
-        let after = users(command, true).map_err(|_| Error::Failed)?;
-        let remaining = sections(&after, &defaults);
-        if remaining.iter().any(|row| row.name == name) || find(&remaining, path)?.is_some() {
-            return Err(Error::Failed);
-        }
+    } else if matches!(action, Action::Stop(_) | Action::Edit { .. }) {
+        return Err(Error::Changed);
+    }
+    if administrative && matches!(action, Action::Inspect) {
         return Ok(None);
     }
-    if let Some(row) = current {
-        return match action {
-            Action::Inspect => Ok(Some(managed(row, mine.is_some()))),
-            _ => Err(Error::Changed),
-        };
+    let directory = publication_directory(path, &config, &static_rows, command)?;
+    let dir = Path::new(directory.trim());
+    let name = match action {
+        Action::Create(name, _) | Action::Edit { name, .. } => name,
+        _ => return Ok(None),
+    };
+    if !valid_name(name) {
+        return Err(Error::InvalidName);
     }
+    // Samba upserts names case-insensitively. Only an edit may replace its
+    // own verified usershare, including when changing just the spelling.
+    if !mine.is_some_and(|row| edit::same_name(row.name, name))
+        && (edit::collision(&static_rows, name)
+            || edit::collision(&owned, name)
+            || edit::collision(&shared, name)
+            || !dir
+                .join(name.to_lowercase())
+                .symlink_metadata()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound))
+    {
+        return Err(Error::Conflict);
+    }
+    edit::publish(path, dir, action, command, recheck).map(Some)
+}
+
+fn publication_directory(
+    path: &str,
+    config: &str,
+    static_rows: &[Section<'_>],
+    command: &impl Fn(&str, &[&str]) -> Option<String>,
+) -> Result<String, Error> {
     if !fs::metadata(path).is_ok_and(|meta| meta.uid() == effective_uid()) {
         return Err(Error::InvalidFolder);
     }
-    usershare_defaults(&config, &static_rows).ok_or(Error::Setup)?;
+    usershare_defaults(config, static_rows).ok_or(Error::Setup)?;
     let directory = command(
         "testparm",
         &["-s", "--parameter-name=usershare path", CONFIG],
     )
     .ok_or(Error::Setup)?;
-    if !Path::new(directory.trim()).is_absolute()
-        || !Path::new(directory.trim()).is_dir()
+    let dir = Path::new(directory.trim());
+    if !dir.is_absolute()
+        || !dir.is_dir()
         || command("test", &["-x", directory.trim()]).is_none()
         || command("test", &["-w", directory.trim()]).is_none()
     {
         return Err(Error::Setup);
     }
-
-    let Action::Create(name) = action else {
-        return Ok(None);
-    };
-    if !valid_name(name) {
-        return Err(Error::InvalidName);
-    }
-    // net usershare add is an upsert, including names with different casing.
-    let key = name.to_lowercase();
-    if static_rows
-        .iter()
-        .chain(&owned)
-        .chain(&shared)
-        .any(|row| row.name.to_lowercase() == key)
-    {
-        return Err(Error::Conflict);
-    }
-    recheck()?;
-    add(path, name, command).map(Some)
-}
-
-fn add(
-    path: &str,
-    name: &str,
-    command: &impl Fn(&str, &[&str]) -> Option<String>,
-) -> Result<Share, Error> {
-    command(
-        "net",
-        &[
-            "-s",
-            CONFIG,
-            "usershare",
-            "add",
-            name,
-            path,
-            "",
-            "S-1-1-0:R",
-            "guest_ok=n",
-        ],
-    )
-    .ok_or(Error::Failed)?;
-    let after = users(command, false).map_err(|_| Error::Failed)?;
-    let fresh = sections(&after, &Options::default());
-    let row = find(&fresh, path)?.ok_or(Error::Failed)?;
-    let share = managed(row, true);
-    if share.name != name || !share.authenticated_read_only {
-        return Err(Error::Failed);
-    }
-    Ok(share)
+    Ok(directory)
 }
 
 fn target(path: &Path, hidden: &[String]) -> Result<(u64, u64, u32), Error> {
@@ -285,32 +242,23 @@ pub(crate) fn perform(path: &Path, action: &Action, hidden: &[String]) -> Result
     if !Path::new(CONFIG).is_file() || effective_uid() == 0 {
         return Err(Error::Setup);
     }
-    let result = change(
-        path.to_str().ok_or(Error::InvalidFolder)?,
-        action,
-        &output,
-        || {
-            // Several Samba queries may have run since the initial path check.
-            if target(path, hidden)? != original {
-                return Err(Error::Changed);
-            }
-            Ok(())
-        },
-    );
+    let result = admin::status(path, action, || {
+        // Several Samba queries may have run since the initial path check.
+        if target(path, hidden)? != original {
+            return Err(Error::Changed);
+        }
+        Ok(())
+    });
     // Even a timeout can follow a completed update. Re-read on the next device refresh.
     if !matches!(action, Action::Inspect)
         && let Ok(mut cache) = EXPORTS.lock()
     {
         *cache = None;
     }
-    Ok(Status {
-        current: result?,
-        host: fs::read_to_string("/proc/sys/kernel/hostname")
-            .unwrap_or_default()
-            .trim()
-            .to_lowercase(),
-    })
+    result
 }
 
+#[cfg(test)]
+mod lifecycle;
 #[cfg(test)]
 mod tests;

@@ -194,6 +194,9 @@ impl App {
         ) {
             self.damage.add(self.overlay_damage());
         }
+        if self.network.open() && !self.damage.is_empty() {
+            self.refresh_network_cursor(now);
+        }
 
         if self.view_toggle.needs_frame() {
             self.damage.add(self.layout.view_toggle());
@@ -241,13 +244,13 @@ impl App {
     /// Main-surface damage for an eased modal frame. Cards on the glass layer repaint
     /// there, and the glass layer is a synchronized child: the main surface only has to
     /// commit to present it, so one pixel of unchanged scrim stands in for a full repaint.
-    /// The picker's footer and the extract folder buttons sit on the main surface.
+    /// The picker's footer and the folder chooser buttons sit on the main surface.
     fn overlay_damage(&self) -> Rect {
         let full = self.layout.full;
 
         if self.window.overlay_layer == Layer::Scrim
             && self.picker.is_none()
-            && !self.ops.picking_extract_folder()
+            && !self.ops.picking_folder()
         {
             Rect::new(full.x, full.y, 1, 1)
         } else {

@@ -27,6 +27,7 @@ pub(in crate::app) enum MenuKind {
     Place {
         empty_trash: bool,
     },
+    LocalShare,
     Device,
     Bookmark {
         available: bool,
@@ -79,6 +80,7 @@ pub(in crate::app) enum Command {
 impl super::App {
     pub(in crate::app) fn folder_menu(&self, path: &std::path::Path) -> MenuKind {
         let eligible = self.picker.is_none()
+            && !self.ops.picking_folder()
             && self.list.entries.selection().nth(1).is_none()
             && !files_ops::places::in_trash(path)
             && files_ops::devices::sharing::local(

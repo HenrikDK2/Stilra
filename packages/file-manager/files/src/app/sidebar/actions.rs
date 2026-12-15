@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use files_ops::devices::Drive;
+use crate::app::menu::MenuKind;
 use stilra_app::ui::Rect;
 
 use super::{Row, Sidebar, devices, places};
@@ -8,7 +8,7 @@ use super::{Row, Sidebar, devices, places};
 pub(in crate::app) enum Action {
     Open(PathBuf),
     Network,
-    Connect,
+    ShareFolder,
     Saved(String),
 }
 
@@ -25,12 +25,6 @@ impl Sidebar {
         self.places
             .iter()
             .any(|place| place.trash_count.is_some_and(|count| count > 0))
-    }
-
-    pub fn offers_empty_trash(&self, path: &Path) -> bool {
-        self.places
-            .iter()
-            .any(|place| place.path == path && place.trash_count.is_some_and(|count| count > 0))
     }
 
     pub fn click(&mut self, area: Rect, at: (i32, i32), now: Option<u64>) -> Option<Action> {
@@ -55,7 +49,7 @@ impl Sidebar {
                 place.available.then(|| Action::Open(place.path.clone()))
             }
             Row::Network => Some(Action::Network),
-            Row::Connect => Some(Action::Connect),
+            Row::ShareFolder => Some(Action::ShareFolder),
             Row::Local(share) => Some(Action::Open(share.path.clone())),
             Row::Saved(saved) => Some(Action::Saved(saved.entry.location.uri().to_owned())),
             Row::Drive(drive) => {
@@ -68,7 +62,7 @@ impl Sidebar {
         }
     }
 
-    pub fn target(&self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
+    pub fn context_target(&self, area: Rect, at: (i32, i32)) -> Option<(MenuKind, PathBuf)> {
         if !area.contains(at.0, at.1) {
             return None;
         }
@@ -76,10 +70,26 @@ impl Sidebar {
             .rows(area)
             .find(|(rect, _)| rect.contains(at.0, at.1))?;
 
+        // A shared folder can also be the root of a device. Preserve the row identity.
         match row {
-            Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
-            Row::Local(share) => Some(share.path.clone()),
-            Row::Drive(drive) => devices::root(drive, &self.spaces).cloned(),
+            Row::Place(place) | Row::Bookmark(place) if place.available => Some((
+                MenuKind::Place {
+                    empty_trash: place.trash_count.is_some_and(|count| count > 0),
+                },
+                place.path.clone(),
+            )),
+            Row::Local(share) => {
+                let kind = if self.network_actions == super::NetworkActions::All {
+                    MenuKind::LocalShare
+                } else {
+                    MenuKind::Place { empty_trash: false }
+                };
+                Some((kind, share.path.clone()))
+            }
+            Row::Drive(drive) => Some((
+                MenuKind::Device,
+                devices::root(drive, &self.spaces)?.clone(),
+            )),
             _ => None,
         }
     }
@@ -115,16 +125,6 @@ impl Sidebar {
             )),
             _ => None,
         }
-    }
-
-    pub fn drive_at(&self, area: Rect, at: (i32, i32)) -> Option<&Drive> {
-        if !area.contains(at.0, at.1) {
-            return None;
-        }
-        self.rows(area).find_map(|(rect, row)| match row {
-            Row::Drive(drive) if rect.contains(at.0, at.1) => Some(drive),
-            _ => None,
-        })
     }
 
     pub fn keyboard_index(&self, area: Rect, requested: usize) -> usize {

@@ -27,6 +27,9 @@ use std::{
 
 use stilra_os::file_usage::Usage;
 
+mod sharing;
+use crate::devices::sharing::{Action, AdminError, Error, Status};
+
 pub type Device = [u32; 2];
 
 #[derive(Clone, Copy)]
@@ -38,6 +41,8 @@ pub enum Priority {
 }
 
 pub enum Reply {
+    Sharing(u64, PathBuf, Box<Action>, Box<Result<Status, Error>>),
+    SambaPassword(u64, Result<(), AdminError>),
     Loaded {
         worker: usize,
         token: u64,
@@ -95,6 +100,7 @@ type LoaderLane = Lane<Job<LoaderTask, Device>>;
 type FolderSizeRequest = (PathBuf, Arc<AtomicBool>);
 
 pub struct Lanes {
+    sharing: sharing::Sharing,
     workers: WorkerPool<Reply>,
     watch: Arc<DirectoryWatch>,
     loaders: PriorityLanes<LoaderTask, Device>,
@@ -151,6 +157,7 @@ impl Lanes {
                 operations,
                 properties,
                 folder_sizes: None,
+                sharing: sharing::Sharing::default(),
                 loaders,
                 thumbnails,
                 video,

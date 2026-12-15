@@ -1,5 +1,8 @@
+mod managed;
+use super::requests::DialogUpdate;
 use super::{input::Effect, *};
 use crate::app::bindings;
+use files_ops::devices::sharing::{Origin, Usershare};
 use stilra_app::{
     ui::{Rect, Scale, Shapes, Text, Theme, Widgets},
     wl::{BUTTON_LEFT, KeyEvent, PointerEvent},
@@ -8,10 +11,17 @@ use stilra_app::{
 fn status(owned: Option<bool>) -> Status {
     Status {
         host: "studio".into(),
-        current: owned.map(|owned| Share {
-            name: "Team".into(),
-            owned,
-            authenticated_read_only: owned,
+        owner: String::new(),
+        accounts: vec![],
+        managed: false,
+        eligible: false,
+        blocked_at: None,
+        current: owned.map(|owned| {
+            let mut s = Usershare::owned("Team".into(), Access::ReadOnly);
+            if !owned {
+                s.origin = Origin::OtherUser;
+            }
+            Share::Usershare(s)
         }),
     }
 }
@@ -37,7 +47,7 @@ fn setup_only_retries_inspection_and_conflicts_preserve_the_edit() {
     let mut dialog = fixture(None);
     assert_eq!(dialog.address().as_deref(), Some("smb://studio/Projects"));
     assert!(
-        matches!(key(&mut dialog,bindings::ENTER),Some(Effect::Submit(Action::Create(name))) if name=="Projects")
+        matches!(key(&mut dialog,bindings::ENTER),Some(Effect::Submit(a)) if *a==Action::Create("Projects".into(),Access::ReadOnly))
     );
     dialog.receive(Err(Error::Conflict));
     assert_eq!(dialog.edit().unwrap().value(), "Projects");
@@ -49,7 +59,7 @@ fn setup_only_retries_inspection_and_conflicts_preserve_the_edit() {
     assert!(dialog.edit().is_none());
     assert!(matches!(
         key(&mut dialog, bindings::ENTER),
-        Some(Effect::Submit(Action::Inspect))
+        Some(Effect::Submit(a)) if *a==Action::Inspect
     ));
     assert_eq!(dialog.name.value(), "Team");
 }
@@ -58,31 +68,31 @@ fn setup_only_retries_inspection_and_conflicts_preserve_the_edit() {
 fn stop_requires_a_separate_confirmation_for_the_owned_name() {
     let mut dialog = fixture(Some(true));
     assert!(
-        matches!(dialog.activate(Content), Some(Effect::Copy(value)) if value=="smb://studio/Team")
+        matches!(dialog.activate(Address), Some(Effect::Copy(Address,value)) if value=="smb://studio/Team")
     );
-    assert!(dialog.activate(Secondary).is_none());
-    assert!(dialog.confirming);
+    assert!(dialog.activate(Extra).is_none());
+    assert!((dialog.page == Page::Stop));
     assert!(key(&mut dialog, bindings::ENTER).is_none());
-    assert!(!dialog.confirming);
-    dialog.activate(Secondary);
+    assert!(!(dialog.page == Page::Stop));
+    dialog.activate(Extra);
     key(&mut dialog, bindings::RIGHT);
     assert!(
-        matches!(key(&mut dialog,bindings::ENTER), Some(Effect::Submit(Action::Stop(name))) if name=="Team")
+        matches!(key(&mut dialog,bindings::ENTER), Some(Effect::Submit(a)) if *a==Action::Stop("Team".into()))
     );
     dialog.pending = Some(Action::Stop("Team".into()));
     assert!(key(&mut dialog, bindings::ENTER).is_none());
     assert!(key(&mut dialog, bindings::ESC).is_none());
     dialog.receive(Err(Error::Changed));
     assert!(dialog.share().is_none());
-    assert!(!dialog.confirming);
+    assert!(!(dialog.page == Page::Stop));
 }
 
 #[test]
-fn admin_managed_shares_are_copyable_but_immutable() {
+fn other_accounts_shares_are_copyable_but_immutable() {
     let mut dialog = fixture(Some(false));
     assert!(!dialog.enabled(Secondary));
     assert!(dialog.edit().is_none());
-    assert!(dialog.activate(Secondary).is_none());
+    assert!(dialog.activate(Extra).is_none());
     assert!(matches!(
         key(&mut dialog, bindings::ENTER),
         Some(Effect::Close)
@@ -90,7 +100,7 @@ fn admin_managed_shares_are_copyable_but_immutable() {
     key(&mut dialog, bindings::TAB);
     assert!(matches!(
         key(&mut dialog, bindings::ENTER),
-        Some(Effect::Copy(_))
+        Some(Effect::Copy(Address, _))
     ));
     assert!(matches!(
         key(&mut dialog, bindings::ESC),
@@ -116,13 +126,20 @@ fn sharing_controls_use_painted_geometry_across_scales() {
                 let layout = dialog.layout(&mut text, bounds);
                 assert!(layout.modal.bounds().bottom() <= bounds.bottom());
                 let content = if dialog.creating() {
-                    layout.field().input()
+                    layout.rect(&dialog, Name)
                 } else {
                     layout
-                        .property(&dialog.address().unwrap())
+                        .property(dialog.page, Address, &dialog.address().unwrap(), false)
                         .target(&mut text)
                 };
-                assert!(layout.hit(&dialog, &mut text, content.center()) == Some(Content));
+                assert!(
+                    layout.hit(&dialog, &mut text, content.center())
+                        == Some(Target::Button(if dialog.creating() {
+                            Name
+                        } else {
+                            Address
+                        }))
+                );
                 let click = |rect: Rect, pressed| {
                     let (x, y) = rect.center();
                     PointerEvent::Button {
@@ -132,7 +149,13 @@ fn sharing_controls_use_painted_geometry_across_scales() {
                         y: f64::from(y),
                     }
                 };
-                let [secondary, primary] = layout.buttons;
+                let [secondary, _] = layout.buttons;
+                let c = if dialog.enabled(Primary) {
+                    Primary
+                } else {
+                    Extra
+                };
+                let primary = layout.rect(&dialog, c);
                 assert!(
                     dialog
                         .pointer(&mut text, bounds, click(primary, true))
@@ -152,7 +175,8 @@ fn sharing_controls_use_painted_geometry_across_scales() {
                         .is_none()
                 );
                 assert!(
-                    dialog.pointer(&mut text, bounds, click(primary, false)).2 == Some(Primary)
+                    dialog.pointer(&mut text, bounds, click(primary, false)).2
+                        == Some(Target::Button(c))
                 );
             }
         }
@@ -164,7 +188,7 @@ fn replies_are_bound_to_the_folder_generation_and_specific_request() {
     let path = PathBuf::from("/home/alex/Projects");
     let mut network = Network::default();
     let mut dialog = fixture(None);
-    let request = Action::Create("Projects".into());
+    let request = Action::Create("Projects".into(), Access::ReadOnly);
     dialog.pending = Some(request.clone());
     network.token = 16;
     network.sharing = Some(dialog);
@@ -187,7 +211,7 @@ fn stale_mutations_refresh_exports_without_changing_the_new_dialog() {
     let mut network = Network::default();
     let mut dialog = fixture(None);
     let path = dialog.path.clone();
-    let create = Action::Create("Projects".into());
+    let create = Action::Create("Projects".into(), Access::ReadOnly);
     dialog.submitted(create.clone(), true);
     network.token = 16;
     network.sharing = Some(dialog);
@@ -240,11 +264,11 @@ fn only_a_confirmed_stop_closes_the_dialog_and_inspection_never_refreshes() {
 #[test]
 fn rejected_submission_leaves_no_pending_mutation_and_retries_with_inspection() {
     let mut dialog = fixture(None);
-    dialog.submitted(Action::Create("Projects".into()), false);
+    dialog.submitted(Action::Create("Projects".into(), Access::ReadOnly), false);
     assert!(dialog.pending.is_none());
     assert_eq!(dialog.failure, Some(Error::Failed));
     assert!(matches!(
         key(&mut dialog, bindings::ENTER),
-        Some(Effect::Submit(Action::Inspect))
+        Some(Effect::Submit(a)) if *a==Action::Inspect
     ));
 }

@@ -192,16 +192,9 @@ impl App {
         }
 
         let (kind, target) = if self.layout.sidebar.contains(x, y) {
-            let Some(path) = self.sidebar.target(self.layout.sidebar, (x, y)) else {
+            let Some((kind, path)) = self.sidebar.context_target(self.layout.sidebar, (x, y))
+            else {
                 return;
-            };
-
-            let kind = if self.sidebar.drive_at(self.layout.sidebar, (x, y)).is_some() {
-                MenuKind::Device
-            } else {
-                MenuKind::Place {
-                    empty_trash: self.sidebar.offers_empty_trash(&path),
-                }
             };
             (kind, Some(path))
         } else if self.layout.items.contains(x, y) {

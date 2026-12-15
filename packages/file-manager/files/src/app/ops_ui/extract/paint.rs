@@ -10,15 +10,8 @@ use crate::app::ops_ui::{Layer, Target};
 const LABELS: [&str; 3] = ["Cancel", "Browse", "Extract"];
 
 impl Operations {
-    pub(in crate::app) fn picking_extract_folder(&self) -> bool {
-        self.archive.edit.as_ref().is_some_and(|edit| edit.browsing)
-    }
-
     pub(in crate::app::ops_ui) fn extract_overlay(&self) -> bool {
-        self.archive
-            .edit
-            .as_ref()
-            .is_some_and(|edit| !edit.browsing)
+        self.archive.editing()
     }
 
     /// Whether Extract to folder or Compress is open over the view.
@@ -38,20 +31,20 @@ impl Operations {
         self.paint_compress(brush, layout, layer, tint);
     }
 
-    /// Cancel and Save here beside the toolbar while the view picks a folder.
-    pub(in crate::app::ops_ui) fn paint_extract_pick(
+    /// Cancel and accept beside the toolbar while the view picks a folder.
+    pub(in crate::app::ops_ui) fn paint_folder_pick(
         &self,
         brush: &mut Brush,
         layout: Layout,
         tint: &impl Fn(Target) -> f32,
     ) {
-        if !self.picking_extract_folder() {
+        let Some(pick) = &self.folder else {
             return;
-        }
+        };
 
         for (index, (area, label)) in pick_buttons(layout)
             .into_iter()
-            .zip(["Cancel", "Save here"])
+            .zip(["Cancel", pick.label()])
             .enumerate()
         {
             let kind = if index == 1 {
@@ -74,7 +67,7 @@ impl Operations {
         layer: Layer,
         tint: &impl Fn(Target) -> f32,
     ) {
-        let Some(edit) = self.archive.edit.as_ref().filter(|edit| !edit.browsing) else {
+        let Some(edit) = self.archive.edit.as_ref() else {
             return;
         };
 
@@ -113,7 +106,7 @@ pub(in crate::app::ops_ui) fn edit_buttons(layout: Layout) -> [Rect; 3] {
     dialog(layout).actions()
 }
 
-/// Cancel and Save here while the view picks a folder, left of the toolbar.
+/// Cancel and accept while the view picks a folder, left of the toolbar.
 pub(in crate::app::ops_ui) fn pick_buttons(layout: Layout) -> [Rect; 2] {
     std::array::from_fn(|index| {
         Rect::new(layout.header.width - 386 + index as i32 * 96, 10, 88, 32)

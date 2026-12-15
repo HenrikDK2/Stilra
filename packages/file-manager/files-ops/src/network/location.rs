@@ -30,6 +30,14 @@ impl Location {
         Self::parsed(value).map(|(location, _)| location)
     }
 
+    /// Build a URI from one literal share name, including any '%' and query markers.
+    pub(crate) fn smb_share(host: &str, name: &str) -> io::Result<Self> {
+        if host.is_empty() || host.contains('/') || name.is_empty() {
+            return Err(uri::invalid());
+        }
+        Self::parse(&format!("smb://{host}/{}", uri::encode(name)))
+    }
+
     /// The address editor also accepts plain hosts and literal SMB paths.
     /// Keep discovery, saved URIs and Ctrl+L on the strict URI parser.
     pub fn from_address(value: &str) -> io::Result<Self> {
@@ -181,6 +189,15 @@ impl Location {
             Scheme::Smb if self.host.is_empty() => "Windows Network".into(),
             Scheme::Smb => self.host.clone(),
         }
+    }
+
+    /// Normalized SMB host and optional non-default port for display.
+    pub fn smb_authority(&self) -> Option<&str> {
+        self.smb_host()?;
+        self.uri
+            .strip_prefix("smb://")?
+            .split_once('/')
+            .map(|(authority, _)| authority)
     }
 
     pub(super) fn smb_host(&self) -> Option<&str> {

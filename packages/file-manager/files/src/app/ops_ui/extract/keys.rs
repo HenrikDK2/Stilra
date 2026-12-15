@@ -7,11 +7,7 @@ use super::super::super::{App, bindings};
 
 impl App {
     pub(in crate::app) fn extract_key(&mut self, event: KeyEvent) -> bool {
-        let Some(edit) = self.ops.archive.edit.as_mut() else {
-            return false;
-        };
-
-        if edit.browsing {
+        if self.ops.picking_folder() && !self.ops.overlays_list() {
             return match event.sym {
                 bindings::ESC => self.finish_folder_pick(false),
                 bindings::ENTER if event.mods.ctrl() => self.finish_folder_pick(true),
@@ -19,6 +15,9 @@ impl App {
             };
         }
 
+        let Some(edit) = self.ops.archive.edit.as_mut() else {
+            return false;
+        };
         let now = monotonic_ns();
         let stop = edit.focus.stop();
 

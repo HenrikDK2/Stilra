@@ -16,9 +16,9 @@ Headings toggle groups. **Home**/**End** reach the first/last row. **Ctrl+D** bo
 
 ## Network shares
 
-Choose **Connect to SMB…** under **Network**. Enter a hostname or IP to browse, or connect directly with `\\server\share` or `smb://server/share`. **Ctrl+L** accepts SMB URLs. Sign in when prompted. **Cancel** preserves your folder.
+Under **Network**, choose **Connect to server…**. Pick a server or enter its name or IP. Choose a folder and **Connect**, or enter `\\server\share` or `smb://server/share`. **Ctrl+L** accepts SMB URLs. **F5** refreshes discovery. **Esc** returns or cancels.
 
-**Browse Network** discovers servers for 30 seconds. **Refresh** restarts discovery. **Saved** reconnects bookmarks. **This computer** opens local shares. Right-click a folder you own to [share it](samba.md).
+**Saved** reconnects bookmarks. **This computer** opens local shares. Use **Share a folder…** to [share locally](samba.md).
 
 Requires GVfs with SMB support. See [troubleshooting](troubleshooting.md#network-folders-and-sign-in).
 

@@ -36,15 +36,21 @@ fn display_address(location: &Location) -> &str {
 
 impl super::Network {
     pub(in crate::app) fn active_action(&self, direct: bool) -> bool {
-        self.dialog
-            .as_ref()
-            .is_some_and(|dialog| (dialog.phase == Phase::Direct) == direct)
+        if direct {
+            self.sharing.is_some()
+        } else {
+            self.dialog.is_some()
+        }
     }
 }
 
 impl App {
     pub(super) fn prepare_network(&mut self) -> bool {
-        if self.ops.overlays_list() || self.flash.open() || self.viewer_open() {
+        if self.ops.overlays_list()
+            || self.ops.picking_share_folder()
+            || self.flash.open()
+            || self.viewer_open()
+        {
             return false;
         }
 
@@ -56,12 +62,6 @@ impl App {
         self.grab_scroll();
         self.pathbar.edit = None;
         true
-    }
-
-    pub(in crate::app) fn connect_smb(&mut self) {
-        if self.prepare_network() {
-            self.show_network(Dialog::connect(monotonic_ns()), None);
-        }
     }
 
     pub(in crate::app) fn open_network(&mut self, address: Option<&str>) {
@@ -78,7 +78,7 @@ impl App {
             } else {
                 dialog.set_address(address);
             }
-            dialog.enter_manual(monotonic_ns());
+            dialog.focus_address(monotonic_ns());
         }
 
         self.show_network(dialog, location.ok());
@@ -136,18 +136,15 @@ impl App {
 
         if !retry {
             dialog.authentication = None;
-            dialog.focus.goto(Focus::Open as usize, monotonic_ns());
+            dialog.focus.goto(Focus::Address as usize, monotonic_ns());
         }
-        dialog.manual = false;
 
         dialog.location = location.clone();
         dialog.discovery = None;
         dialog.set_address(display_address(&location));
         dialog.phase = Phase::Connecting;
         dialog.error = None;
-        dialog.entries.clear();
-        dialog.selected = None;
-        dialog.scroll.set_count(0);
+
         dialog.pointer = Default::default();
         self.layout_network();
         self.mount_network(location);
@@ -214,13 +211,8 @@ impl App {
         match result {
             Ok(mut entries) => {
                 omit_known_servers(&location, &mut entries, &self.sidebar);
-                let relayout = !dialog.manual
-                    && (dialog.phase == Phase::Listing || dialog.entries.len() != entries.len());
                 self.network
                     .listed(token, &location, entries, monotonic_ns());
-                if relayout {
-                    self.layout_network();
-                }
             }
             Err(error) => self.network_failed(token, status::listing_error(error.kind()).into()),
         }
@@ -246,8 +238,10 @@ impl App {
                 auth.challenge = None;
                 dialog.focus.goto(Focus::Open as usize, monotonic_ns());
                 dialog.pointer = Default::default();
-            } else if !dialog.manual {
-                dialog.focus_browser(monotonic_ns());
+            } else {
+                if !dialog.enabled(dialog.focus()) {
+                    dialog.focus.goto(Focus::Address as usize, monotonic_ns());
+                }
                 self.layout_network();
             }
         }
@@ -261,7 +255,10 @@ impl App {
         };
 
         if !dialog.enabled(Focus::Open) {
-            if dialog.manual && dialog.address.value().contains('@') {
+            if dialog.authentication.is_none()
+                && dialog.address.value().contains('@')
+                && dialog.chosen().is_none()
+            {
                 dialog.set_address("");
                 dialog.rejected_credentials = true;
                 dialog.focus.goto(Focus::Address as usize, monotonic_ns());

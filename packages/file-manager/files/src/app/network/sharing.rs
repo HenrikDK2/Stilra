@@ -1,39 +1,76 @@
-//! Publish a local folder through Samba. Keep the requested folder and worker
-//! generation together so a late reply cannot act on a different selection.
+//! One local folder per dialog. Only the worker decides who owns an export.
+mod access;
+mod actions;
+mod extras;
 mod input;
+mod layout;
 mod paint;
+mod password;
+mod requests;
 #[cfg(test)]
 mod tests;
 
-use std::path::PathBuf;
-
-use files_ops::{
-    devices::sharing::{Action, Error, Share, Status, address, valid_name},
-    lanes::Priority,
-    loader::Task,
+use files_ops::devices::sharing::{
+    Access, Action, AdminError, Error, Export, Share, Status, address, valid_admin_name, valid_name,
 };
+use std::path::PathBuf;
 use stilra_app::ui::{
     TextEdit,
     interact::{FocusRing, PointerFeedback},
-    widgets::CopyFeedback,
+    widgets::ScrollWindow,
 };
 use stilra_sys::time::monotonic_ns;
 
 use super::{App, Network};
 use crate::app::menu::PopupMenu;
+use layout::Layout;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Control {
-    Content,
+    Name,
+    Address,
+    Password,
+    Add,
+    Account,
+    Read,
+    Write,
+    Person,
+    Enable,
+    Remove,
+    Extra,
     Secondary,
     Primary,
 }
+use Control::*;
+const CONTROLS: [Control; 13] = [
+    Name, Address, Password, Add, Account, Read, Write, Person, Enable, Remove, Extra, Secondary,
+    Primary,
+];
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Checking,
+    Failure,
+    Managed,
+    Legacy,
+    Restricted,
+    AddPerson,
+    Stop,
+    Revoke,
+    Transfer,
+    Setup,
+    Conflict,
+    NameConflict,
+    Ready,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Target {
+    Button(Control),
+    Person(usize),
+    Option(usize),
+    Outside,
+}
 
-use Control::{Content, Primary, Secondary};
-
-const CONTROLS: [Control; 3] = [Content, Secondary, Primary];
-const ACCESS: &str =
-    "Read-only for signed-in Samba users who can access this folder. Guests can’t connect.";
+const ENABLE: &str = "programs.stilra.sambaAdmin.enable = true;";
 
 pub(super) struct Sharing {
     path: PathBuf,
@@ -42,12 +79,23 @@ pub(super) struct Sharing {
     failure: Option<Error>,
     conflict: Option<String>,
     pending: Option<Action>,
-    confirming: bool,
-    focus: FocusRing<3>,
-    pointer: PointerFeedback<Control>,
+    page: Page,
+    transfer: Option<String>,
+    people: Vec<(String, Access)>,
+    accounts: Vec<String>,
+    account: usize,
+    access: Access,
+    person: usize,
+    scroll: ScrollWindow,
+    feed: stilra_app::ScrollFeed,
+    dropdown: stilra_app::ui::widgets::DropdownSearch,
+    choice: Option<usize>,
+    focus: FocusRing<{ CONTROLS.len() }>,
+    pointer: PointerFeedback<Target>,
     sample: u64,
-    copied: CopyFeedback,
-    copied_until: Option<u64>,
+    copied: stilra_app::text_field::CopyStatus<Control>,
+    password: Option<Box<password::Password>>,
+    password_notice_until: Option<u64>,
 }
 
 impl Sharing {
@@ -65,227 +113,182 @@ impl Sharing {
             failure: None,
             conflict: None,
             pending: None,
-            confirming: false,
+            page: Page::Checking,
+            transfer: None,
+            people: vec![],
+            accounts: vec![],
+            account: 0,
+            access: Access::ReadOnly,
+            person: 0,
+            scroll: ScrollWindow::new(44, 2, 0),
+            feed: Default::default(),
+            dropdown: stilra_app::ui::widgets::Dropdown::scrolling(false),
+            choice: None,
             focus: FocusRing::new(Secondary as usize),
             pointer: PointerFeedback::default(),
             sample: u64::MAX,
-            copied: CopyFeedback::Idle,
-            copied_until: None,
+            copied: Default::default(),
+            password: None,
+            password_notice_until: None,
         }
     }
 
     fn share(&self) -> Option<&Share> {
         self.status.as_ref()?.current.as_ref()
     }
-
     fn creating(&self) -> bool {
         self.status.is_some() && self.share().is_none()
     }
-
-    fn invalid(&self) -> Option<&'static str> {
-        let name = self.name.value();
-        if !valid_name(name) {
-            Some(Error::InvalidName.message())
-        } else if self.conflict.as_deref() == Some(name) {
-            Some("This name is already in use. Choose another.")
-        } else {
-            None
-        }
-    }
-
     fn address(&self) -> Option<String> {
-        let name = self
-            .share()
-            .map_or_else(|| self.name.value(), |s| s.name.as_str());
+        let name = self.share().map_or_else(|| self.name.value(), Share::name);
         address(&self.status.as_ref()?.host, name)
     }
-
-    fn enabled(&self, control: Control) -> bool {
-        if let Some(action) = &self.pending {
-            return matches!(action, Action::Inspect) && control == Secondary;
+    fn invalid(&self) -> Option<&'static str> {
+        let name = self.name.value();
+        if self.conflict.as_deref() == Some(name) {
+            return Some("That name is already in use. Choose another.");
         }
-        match control {
-            Content => !self.confirming && (self.creating() || self.address().is_some()),
-            Secondary => self.share().is_none_or(|s| s.owned),
-            Primary => !self.creating() || self.invalid().is_none(),
-        }
+        let valid = if self.page == Page::Legacy {
+            valid_name(name)
+        } else {
+            valid_admin_name(name)
+        };
+        (!valid).then_some("Choose a valid share name.")
     }
-
     fn reset_focus(&mut self, control: Control) {
         self.focus = FocusRing::new(control as usize);
         self.reset_pointer();
         self.name.stop_caret();
-        self.copied = CopyFeedback::Idle;
-        self.copied_until = None;
+        self.copied = Default::default();
+        self.password_notice_until = None;
     }
-
-    fn submitted(&mut self, action: Action, accepted: bool) {
-        if accepted {
-            self.pending = Some(action);
-            self.reset_focus(Secondary);
-        } else {
-            self.receive(Err(Error::Failed));
+    fn show(&mut self, page: Page, control: Control) {
+        self.page = page;
+        self.reset_focus(control);
+    }
+    fn inspected(&mut self, status: Status) {
+        self.conflict = None;
+        self.person = 0;
+        self.people.clear();
+        let mut page = match &status.current {
+            Some(Share::Configured(name)) => {
+                let retry = self.transfer.as_ref() == Some(name);
+                if !retry {
+                    self.access = Access::ReadOnly;
+                }
+                self.transfer = Some(name.clone());
+                if !status.eligible || !valid_admin_name(name) {
+                    Page::Restricted
+                } else if retry {
+                    Page::Conflict
+                } else {
+                    Page::Transfer
+                }
+            }
+            Some(Share::Usershare(s)) => {
+                self.access = s.access.unwrap_or(Access::ReadOnly);
+                if s.can_edit() {
+                    Page::Legacy
+                } else {
+                    Page::Restricted
+                }
+            }
+            Some(Share::Managed(export)) => {
+                self.people.extend(
+                    export
+                        .readers
+                        .iter()
+                        .cloned()
+                        .map(|name| (name, Access::ReadOnly)),
+                );
+                self.people.extend(
+                    export
+                        .writers
+                        .iter()
+                        .cloned()
+                        .map(|name| (name, Access::ReadWrite)),
+                );
+                self.people.sort_by_key(|(name, _)| name != &status.owner);
+                Page::Managed
+            }
+            None if status.managed => {
+                self.people.push((status.owner.clone(), Access::ReadOnly));
+                if self.transfer.is_some() {
+                    Page::Ready
+                } else {
+                    Page::Managed
+                }
+            }
+            None if self.transfer.is_some() => Page::Setup,
+            None => {
+                self.access = Access::ReadOnly;
+                Page::Legacy
+            }
+        };
+        if let Some(name) = status
+            .current
+            .as_ref()
+            .map(Share::name)
+            .or(self.transfer.as_deref())
+        {
+            self.name = TextEdit::new(name.to_owned(), name.len());
+            self.name.end();
         }
-    }
-
-    fn receive(&mut self, result: Result<Status, Error>) {
-        self.pending = None;
-        self.confirming = false;
-        self.failure = None;
-        match result {
-            Ok(status) => {
-                self.status = Some(status);
-                self.conflict = None;
-            }
-            Err(Error::Conflict | Error::InvalidName) if self.creating() => {
-                self.conflict = Some(self.name.value().to_owned());
-                self.name.end();
-            }
-            Err(error) => {
-                self.status = None;
-                self.failure = Some(error);
-            }
+        if matches!(page, Page::Managed | Page::Legacy | Page::Restricted) {
+            self.transfer = None;
         }
-        self.reset_focus(if self.creating() { Content } else { Primary });
+        if matches!(page, Page::Transfer | Page::Ready) && !valid_admin_name(self.name.value()) {
+            page = Page::Restricted;
+        }
+        self.status = Some(status);
+        self.sync_people();
+        let focus = match page {
+            Page::Managed | Page::Legacy => Name,
+            Page::Ready => Secondary,
+            _ => Primary,
+        };
+        self.show(page, focus);
     }
-
+    pub(super) fn password_caret(
+        &mut self,
+        now: u64,
+    ) -> Option<(Option<u64>, Option<stilra_app::ui::Rect>)> {
+        self.password.as_mut().map(|p| p.caret_deadline(now))
+    }
     pub(super) fn edit(&mut self) -> Option<&mut TextEdit> {
-        (self.creating() && self.pending.is_none() && self.focus.stop() == Content as usize)
+        (self.password.is_none() && self.enabled(Name) && self.focus.stop() == Name as usize)
             .then_some(&mut self.name)
     }
-
     pub(super) fn reset_pointer(&mut self) {
         self.pointer = PointerFeedback::default();
+        self.choice = None;
+        if let Some(prompt) = &mut self.password {
+            prompt.reset_pointer();
+        }
     }
-
     pub(super) fn blur(&mut self) {
         self.name.stop_caret();
         self.reset_pointer();
         self.focus.pointer(None, monotonic_ns());
+        if let Some(prompt) = &mut self.password {
+            prompt.blur();
+        }
     }
-
     pub(super) fn advance(&mut self, now: u64, animate: bool) -> bool {
+        if let Some(prompt) = &mut self.password {
+            return prompt.advance(now, animate);
+        }
         self.sample = if animate { now } else { u64::MAX };
-        animate && (self.focus.moving(now) || self.pointer.moving(now, |_| true))
-    }
-}
-
-enum DialogUpdate {
-    Ignore,
-    Close,
-    Redraw,
-}
-
-struct ShareReply {
-    refresh_mounts: bool,
-    dialog: DialogUpdate,
-}
-
-impl Network {
-    fn pending_share(
-        &mut self,
-        token: u64,
-        path: &std::path::Path,
-        action: &Action,
-    ) -> Option<&mut Sharing> {
-        if self.token != token {
-            return None;
-        }
-        self.sharing
-            .as_mut()
-            .filter(|dialog| dialog.path == path && dialog.pending.as_ref() == Some(action))
-    }
-
-    fn finish_share(
-        &mut self,
-        token: u64,
-        path: &std::path::Path,
-        action: &Action,
-        result: Result<Status, Error>,
-    ) -> ShareReply {
-        // Samba may have changed even if confirmation failed or this dialog is gone.
-        let refresh_mounts = !matches!(action, Action::Inspect);
-        let dialog = match self.pending_share(token, path, action) {
-            None => DialogUpdate::Ignore,
-            Some(_)
-                if matches!(action, Action::Stop(_))
-                    && matches!(&result, Ok(status) if status.current.is_none()) =>
-            {
-                DialogUpdate::Close
-            }
-            Some(dialog) => {
-                dialog.receive(result);
-                DialogUpdate::Redraw
-            }
+        self.scroll.set_animate(animate);
+        let (changed, moving) = if self.page == Page::AddPerson {
+            let window = self.dropdown.window_mut();
+            window.set_animate(animate);
+            window.tick(now)
+        } else {
+            self.scroll.tick(now)
         };
-        ShareReply {
-            refresh_mounts,
-            dialog,
-        }
-    }
-}
-
-impl App {
-    pub(in crate::app) fn open_sharing(&mut self, path: PathBuf) {
-        if !self.prepare_network() {
-            return;
-        }
-        self.network.sharing = Some(Sharing::new(path));
-        self.drop_layout_changed();
-        self.request_sharing(Action::Inspect);
-    }
-
-    fn request_sharing(&mut self, action: Action) {
-        let Some(dialog) = &mut self.network.sharing else {
-            return;
-        };
-        if dialog.pending.is_some() {
-            return;
-        }
-        self.network.token = PopupMenu::next_token();
-        let task = Task::Sharing(
-            dialog.path.clone(),
-            action.clone(),
-            self.settings.hidden_mounts.clone(),
-        );
-        let accepted = self
-            .lanes
-            .load(self.network.token, None, Priority::Visible, task);
-        dialog.submitted(action, accepted);
-        self.invalidate();
-        self.refresh_main_feedback();
-    }
-
-    pub(in crate::app) fn sharing_reply(
-        &mut self,
-        token: u64,
-        path: PathBuf,
-        action: Action,
-        result: Result<Status, Error>,
-    ) {
-        let reply = self.network.finish_share(token, &path, &action, result);
-        if reply.refresh_mounts {
-            self.schedule_mount_refresh();
-        }
-        match reply.dialog {
-            DialogUpdate::Ignore => {}
-            DialogUpdate::Close => self.close_network(),
-            DialogUpdate::Redraw => {
-                self.invalidate();
-                self.refresh_main_feedback();
-            }
-        }
-    }
-
-    pub(super) fn sharing_deadline(&mut self, now: u64) -> Option<u64> {
-        let dialog = self.network.sharing.as_mut()?;
-        let due = dialog.copied_until?;
-        if now < due {
-            return Some(due);
-        }
-        dialog.copied_until = None;
-        dialog.copied = CopyFeedback::Idle;
-        self.invalidate();
-        None
+        changed
+            || moving
+            || animate && (self.focus.moving(now) || self.pointer.moving(now, |_| true))
     }
 }

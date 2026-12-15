@@ -31,7 +31,7 @@ authentication and replies. Report local D-Bus loss only during mounts or sign-i
 Network actions reject drops. Modals capture input before background operations and picker confirmation. Credentials use
 protected input and D-Bus messages, never addresses, process arguments or logs.
 
-Browse uses breadcrumbs. Back restores selection after address entry. Direct SMB entry skips discovery and Back. Enter activates the visible destination.
+Discovery and address entry share one dialog. Refresh preserves drafts. Enter activates the focused destination. Local sharing uses the folder picker.
 
 Only advertisement roots refresh automatically, one snapshot at a time for a
 bounded window. Updates retain address edits, selected URI, focus and scroll;

@@ -9,6 +9,13 @@ pub(super) fn is_share(drive: &Drive) -> bool {
     drive.gvfs == Some(GvfsDeviceType::Smb) && !drive.points.is_empty()
 }
 
+pub(super) fn share(drive: &Drive) -> (&str, Option<&str>) {
+    match &drive.smb {
+        Some(label) => (&label.share, Some(&label.server)),
+        None => (&drive.name, None),
+    }
+}
+
 pub(super) struct Saved {
     pub entry: files_ops::network::Entry,
     pub detail: String,
@@ -54,34 +61,13 @@ impl Sidebar {
                 {
                     return None;
                 }
-                let host = location.uri().strip_prefix("smb://")?.split_once('/')?.0;
+                let host = location.smb_authority()?;
                 Some(Saved {
                     entry: entry.clone(),
                     detail: format!("Saved · {host}"),
                 })
             })
             .collect();
-    }
-
-    pub(super) fn share<'a>(&self, drive: &'a Drive) -> (&'a str, Option<&'a str>) {
-        let Some(label) = &drive.smb else {
-            return (&drive.name, None);
-        };
-        let duplicate = self.drives.iter().any(|other| {
-            is_share(other)
-                && other.points != drive.points
-                && other
-                    .smb
-                    .as_ref()
-                    .is_some_and(|smb| smb.share == label.share)
-        });
-        let duplicate = duplicate
-            || self.local_shares.iter().any(|s| s.name == label.share)
-            || self
-                .visible_saved
-                .iter()
-                .any(|s| s.entry.name == label.share);
-        (&label.share, duplicate.then_some(label.server.as_str()))
     }
 
     pub(super) fn active_share(&self, path: &Path) -> Option<&Path> {

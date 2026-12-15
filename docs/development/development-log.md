@@ -8,7 +8,9 @@ Approved Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs
 
 [Archive passwords](../contracts/files.md#archive-availability) have [guest ZIP coverage](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd with nix-ld.
 
-Approved Create archive R3 shows the source, size when known and archive icon.
+Approved Create archive R3 shows source, optional size and archive icon.
+
+Approved Files R4 manages shares and Samba passwords through administrator approval on a dedicated worker. Configured exports remain external. Network R5 B updates the SMB dialog, picker and sidebar.
 
 ## Maintenance
 
