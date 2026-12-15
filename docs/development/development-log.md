@@ -2,22 +2,21 @@
 
 ## Desktop
 
-[WM](multiwindow.md) hashes sealed corners, tracks per-surface focus, grows workspace lists lazily, skips hidden output scans, packs uploads, counts staging reuse, limits activation damage and culls occluded draws. VAES interleaves four rows.
+[WM](multiwindow.md) tracks per-surface focus, grows workspaces lazily and culls occluded draws.
 
-Panel moves strings, skips title-only layouts, limits damage and frees stopped previews. Dock marks focus. Cycling remembers initial focus.
+Panel skips title-only layouts and releases stopped previews.
 
-Approved [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs above members or cached neighbors.
+Approved [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R1](../usage/display.md#appearance) combines 10% wallpaper tint, smooth panel and dock blur, and denser menus.
 
-Approved [Frost R1](../usage/display.md#appearance) combines 10% wallpaper tint, smooth panel and dock blur, and denser menus.
-
-Approved Files R1 includes [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [Run in terminal](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares) and authenticated read-only [usershares](../usage/samba.md). Menu A R1 groups actions, restoring **Compress** and 272px minimum width.
+Approved Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares) and authenticated read-only [usershares](../usage/samba.md). Menu A R1 restores **Compress** and 272px minimum width.
 
 [NixOS](../usage/nix.md#nixos) supplies libglvnd with nix-ld.
 
-WM classifies requests. ProcessFD negotiates descriptors. Private buses test credentials.
-Files detects mount-time bus failures, separates SMB sources, shares Windows icon scaling and groups [archive passwords](../contracts/files.md#archive-availability).
+Tests cover [profiling](profiling.md), [optimization](performance.md), [archive passwords](../contracts/files.md#archive-availability) and [guest ZIP encryption](launchers.md#native-caches-and-worktrees).
 
-Tests cover transfers, caches, [profiling](profiling.md), [optimization](performance.md) and [guest ZIP encryption](launchers.md#native-caches-and-worktrees).
+## Maintenance
+
+Files separates share updates from dialog replies.
 
 ## 2026-12-15 — CI performance
 

@@ -12,10 +12,14 @@ impl App {
         Ok(())
     }
 
+    pub(in crate::app) fn schedule_mount_refresh(&mut self) {
+        self.services.pending_mounts = Some(self.mounts.snapshot());
+    }
+
     pub(super) fn queue_mounts(&mut self, now: u64) {
         if self.services.gvfs_due.is_some_and(|due| now >= due) {
             self.services.gvfs_due = None;
-            self.services.pending_mounts = Some(self.mounts.snapshot());
+            self.schedule_mount_refresh();
         }
 
         if let Some(mounts) = self.services.pending_mounts.take() {

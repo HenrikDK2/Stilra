@@ -5,16 +5,20 @@ use stilra_app::{
     wl::{BUTTON_LEFT, KeyEvent, PointerEvent},
 };
 
-fn fixture(owned: Option<bool>) -> Sharing {
-    let mut dialog = Sharing::new("/home/alex/Projects".into());
-    dialog.receive(Ok(Status {
+fn status(owned: Option<bool>) -> Status {
+    Status {
         host: "studio".into(),
         current: owned.map(|owned| Share {
             name: "Team".into(),
             owned,
             authenticated_read_only: owned,
         }),
-    }));
+    }
+}
+
+fn fixture(owned: Option<bool>) -> Sharing {
+    let mut dialog = Sharing::new("/home/alex/Projects".into());
+    dialog.receive(Ok(status(owned)));
     dialog
 }
 
@@ -176,4 +180,71 @@ fn replies_are_bound_to_the_folder_generation_and_specific_request() {
     network.sharing = None;
     assert!(network.pending_share(16, &path, &request).is_none());
     assert!(!network.open());
+}
+
+#[test]
+fn stale_mutations_refresh_exports_without_changing_the_new_dialog() {
+    let mut network = Network::default();
+    let mut dialog = fixture(None);
+    let path = dialog.path.clone();
+    let create = Action::Create("Projects".into());
+    dialog.submitted(create.clone(), true);
+    network.token = 16;
+    network.sharing = Some(dialog);
+
+    let failed = network.finish_share(15, &path, &create, Err(Error::Failed));
+    assert!(failed.refresh_mounts);
+    assert!(matches!(failed.dialog, DialogUpdate::Ignore));
+    let stale = network.finish_share(15, &path, &create, Ok(status(Some(true))));
+    assert!(stale.refresh_mounts);
+    assert!(matches!(stale.dialog, DialogUpdate::Ignore));
+    let dialog = network.pending_share(16, &path, &create).unwrap();
+    assert!(dialog.creating());
+    assert!(dialog.failure.is_none());
+
+    network.sharing = None;
+    let stop = Action::Stop("Team".into());
+    let closed = network.finish_share(16, &path, &stop, Ok(status(None)));
+    assert!(closed.refresh_mounts);
+    assert!(matches!(closed.dialog, DialogUpdate::Ignore));
+}
+
+#[test]
+fn only_a_confirmed_stop_closes_the_dialog_and_inspection_never_refreshes() {
+    let mut network = Network::default();
+    let mut dialog = fixture(Some(true));
+    let path = dialog.path.clone();
+    let stop = Action::Stop("Team".into());
+    dialog.submitted(stop.clone(), true);
+    network.token = 16;
+    network.sharing = Some(dialog);
+    let failure = network.finish_share(16, &path, &stop, Err(Error::Failed));
+    assert!(failure.refresh_mounts);
+    assert!(matches!(failure.dialog, DialogUpdate::Redraw));
+    let dialog = network.sharing.as_mut().unwrap();
+    assert_eq!(dialog.failure, Some(Error::Failed));
+    dialog.submitted(Action::Inspect, true);
+    let inspect = network.finish_share(16, &path, &Action::Inspect, Ok(status(Some(true))));
+    assert!(!inspect.refresh_mounts);
+    assert!(matches!(inspect.dialog, DialogUpdate::Redraw));
+    network
+        .sharing
+        .as_mut()
+        .unwrap()
+        .submitted(stop.clone(), true);
+    let success = network.finish_share(16, &path, &stop, Ok(status(None)));
+    assert!(success.refresh_mounts);
+    assert!(matches!(success.dialog, DialogUpdate::Close));
+}
+
+#[test]
+fn rejected_submission_leaves_no_pending_mutation_and_retries_with_inspection() {
+    let mut dialog = fixture(None);
+    dialog.submitted(Action::Create("Projects".into()), false);
+    assert!(dialog.pending.is_none());
+    assert_eq!(dialog.failure, Some(Error::Failed));
+    assert!(matches!(
+        key(&mut dialog, bindings::ENTER),
+        Some(Effect::Submit(Action::Inspect))
+    ));
 }

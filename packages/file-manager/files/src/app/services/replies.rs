@@ -105,9 +105,6 @@ impl App {
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
             Loaded::Sharing(path, action, result) => {
-                if !matches!(action, files_ops::devices::sharing::Action::Inspect) {
-                    self.services.pending_mounts = Some(self.mounts.snapshot());
-                }
                 self.sharing_reply(token, path, action, result);
             }
             Loaded::NetworkList(location, result) => self.network_listed(token, location, result),

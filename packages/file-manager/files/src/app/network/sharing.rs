@@ -119,6 +119,15 @@ impl Sharing {
         self.copied_until = None;
     }
 
+    fn submitted(&mut self, action: Action, accepted: bool) {
+        if accepted {
+            self.pending = Some(action);
+            self.reset_focus(Secondary);
+        } else {
+            self.receive(Err(Error::Failed));
+        }
+    }
+
     fn receive(&mut self, result: Result<Status, Error>) {
         self.pending = None;
         self.confirming = false;
@@ -161,6 +170,17 @@ impl Sharing {
     }
 }
 
+enum DialogUpdate {
+    Ignore,
+    Close,
+    Redraw,
+}
+
+struct ShareReply {
+    refresh_mounts: bool,
+    dialog: DialogUpdate,
+}
+
 impl Network {
     fn pending_share(
         &mut self,
@@ -174,6 +194,34 @@ impl Network {
         self.sharing
             .as_mut()
             .filter(|dialog| dialog.path == path && dialog.pending.as_ref() == Some(action))
+    }
+
+    fn finish_share(
+        &mut self,
+        token: u64,
+        path: &std::path::Path,
+        action: &Action,
+        result: Result<Status, Error>,
+    ) -> ShareReply {
+        // Samba may have changed even if confirmation failed or this dialog is gone.
+        let refresh_mounts = !matches!(action, Action::Inspect);
+        let dialog = match self.pending_share(token, path, action) {
+            None => DialogUpdate::Ignore,
+            Some(_)
+                if matches!(action, Action::Stop(_))
+                    && matches!(&result, Ok(status) if status.current.is_none()) =>
+            {
+                DialogUpdate::Close
+            }
+            Some(dialog) => {
+                dialog.receive(result);
+                DialogUpdate::Redraw
+            }
+        };
+        ShareReply {
+            refresh_mounts,
+            dialog,
+        }
     }
 }
 
@@ -200,14 +248,10 @@ impl App {
             action.clone(),
             self.settings.hidden_mounts.clone(),
         );
-        dialog.pending = Some(action);
-        dialog.reset_focus(Secondary);
-        if !self
+        let accepted = self
             .lanes
-            .load(self.network.token, None, Priority::Visible, task)
-        {
-            dialog.receive(Err(Error::Failed));
-        }
+            .load(self.network.token, None, Priority::Visible, task);
+        dialog.submitted(action, accepted);
         self.invalidate();
         self.refresh_main_feedback();
     }
@@ -219,18 +263,18 @@ impl App {
         action: Action,
         result: Result<Status, Error>,
     ) {
-        let Some(dialog) = self.network.pending_share(token, &path, &action) else {
-            return;
-        };
-        if matches!(action, Action::Stop(_))
-            && matches!(&result, Ok(status) if status.current.is_none())
-        {
-            self.close_network();
-            return;
+        let reply = self.network.finish_share(token, &path, &action, result);
+        if reply.refresh_mounts {
+            self.schedule_mount_refresh();
         }
-        dialog.receive(result);
-        self.invalidate();
-        self.refresh_main_feedback();
+        match reply.dialog {
+            DialogUpdate::Ignore => {}
+            DialogUpdate::Close => self.close_network(),
+            DialogUpdate::Redraw => {
+                self.invalidate();
+                self.refresh_main_feedback();
+            }
+        }
     }
 
     pub(super) fn sharing_deadline(&mut self, now: u64) -> Option<u64> {
