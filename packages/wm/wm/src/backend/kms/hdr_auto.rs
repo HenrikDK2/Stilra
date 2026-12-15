@@ -155,6 +155,15 @@ fn connector(
 fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
     state.per_output_hdr?;
 
+    if !state
+        .outputs
+        .iter()
+        .any(|output| state.hdr_mode(&output.name) == Some(HdrMode::Auto))
+    {
+        state.hdr_auto.clear();
+        return None;
+    }
+
     let mut due = None::<Instant>;
     let mut changed = false;
     // Keep hold deadlines by name across output reordering and discard stale modes.
