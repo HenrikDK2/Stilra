@@ -47,8 +47,13 @@ fn until_red(journey: &mut Journey, what: &str, expected: i32) {
 }
 
 /// Waits until the indicator is tinted and three frames in a row paint the same stage
-/// pixels, so a glide has ended.
-fn settled(journey: &mut Journey, (x, y, width): (i32, i32, i32), indicator: (i32, i32)) {
+/// pixels that differ from `unlike`, so the glide to a new zoom has ended. Returns them.
+fn settled(
+    journey: &mut Journey,
+    (x, y, width): (i32, i32, i32),
+    indicator: (i32, i32),
+    unlike: &[[u8; 3]],
+) -> Vec<[u8; 3]> {
     let mut last = Vec::new();
     let mut same = 0;
     journey.until_frame("the picture to settle", |frame: &Frame| {
@@ -56,11 +61,14 @@ fn settled(journey: &mut Journey, (x, y, width): (i32, i32, i32), indicator: (i3
             .map(|i| files_a::pixel(frame, x + width * i / 8, y + 300))
             .collect();
         same = if now == last { same + 1 } else { 0 };
+        let fresh = now != unlike;
         last = now;
         let tinted = files_a::pixel(frame, indicator.0 - 30, indicator.1)
             != files_a::pixel(frame, x - 8, indicator.1);
-        same >= 3 && tinted
+        same >= 3 && tinted && fresh
     });
+
+    last
 }
 
 #[test]
@@ -129,13 +137,14 @@ fn image_viewer_zoom() {
             files_a::span(frame, centre.1, BLUE).is_none()
                 && files_a::pixel(frame, centre.0, y + 56) != files_a::pixel(frame, x + 14, y + 56)
         });
+        let stage = (x + 12, y + 52, width - 24);
         journey.key("1");
+        let actual = settled(journey, stage, indicator, &[]);
         for _ in 0..4 {
             journey.key("=");
         }
         files_a::drag(journey, centre, (centre.0 - 200, centre.1 - 300));
-        journey.frames(30);
-        settled(journey, (x + 12, y + 52, width - 24), indicator);
+        settled(journey, stage, indicator, &actual);
         journey.shot("zoomed");
     });
 }
