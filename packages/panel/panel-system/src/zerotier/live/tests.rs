@@ -123,6 +123,13 @@ fn nicknames(entries: &[(&str, &str)]) -> Nicknames {
     nicknames
 }
 
+fn allowed() -> Live {
+    Live {
+        probing: true,
+        ..Live::default()
+    }
+}
+
 fn local() -> Option<&'static str> {
     Some("1111111111")
 }
@@ -157,7 +164,7 @@ fn members_are_decoded_from_neighbor_macs_and_roots_controllers_and_strangers_ar
         ..seen(0x6666666666, "192.168.1.5")
     });
     fake.neighbors = Some(entries);
-    let peers = Live::default()
+    let peers = allowed()
         .peers(
             &mut fake,
             &network(),
@@ -176,7 +183,7 @@ fn members_are_decoded_from_neighbor_macs_and_roots_controllers_and_strangers_ar
 
 #[test]
 fn presence_comes_from_path_counters_and_missing_metrics_never_mean_offline() {
-    let mut live = Live::default();
+    let mut live = allowed();
     let mut fake = standard();
     let peers = live
         .peers(
@@ -194,7 +201,7 @@ fn presence_comes_from_path_counters_and_missing_metrics_never_mean_offline() {
     assert!(peers.metrics);
 
     fake.metrics = None;
-    let peers = Live::default()
+    let peers = allowed()
         .peers(
             &mut fake,
             &network(),
@@ -214,7 +221,7 @@ fn presence_comes_from_path_counters_and_missing_metrics_never_mean_offline() {
 
 #[test]
 fn latency_follows_new_samples_survives_quiet_ticks_and_clears_when_unreachable() {
-    let mut live = Live::default();
+    let mut live = allowed();
     let mut fake = standard();
     let now = Moment::now();
     let first = live
@@ -288,7 +295,7 @@ fn every_member_is_probed_once_per_refresh_and_results_attach_to_the_right_devic
             rtt_ms: Some(12),
         },
     );
-    let peers = Live::default()
+    let peers = allowed()
         .peers(
             &mut fake,
             &network(),

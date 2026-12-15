@@ -46,17 +46,27 @@ fn set_get_reload_and_clear_round_trip_through_a_private_file() {
 }
 
 #[test]
-fn invalid_input_clears_instead_of_storing_garbage() {
+fn blank_clears_but_a_still_invalid_name_is_refused_and_the_old_one_stays() {
     let dir = dir("invalid");
     let mut nicknames = Nicknames::at(Some(dir.join("n")));
     nicknames.set(A, Some("Laptop")).unwrap();
-    for bad in ["", "   ", "a\u{202e}b", "line\nbreak", "tab\tname"] {
+    for blank in ["", "   "] {
         nicknames.set(A, Some("Laptop")).unwrap();
-        assert!(nicknames.set(A, Some(bad)).unwrap(), "{bad:?}");
+        assert!(nicknames.set(A, Some(blank)).unwrap(), "{blank:?}");
         assert_eq!(
             nicknames.get(A),
             None,
-            "{bad:?} must revert to the discovered name"
+            "{blank:?} restores the discovered name"
+        );
+    }
+    nicknames.set(A, Some("Laptop")).unwrap();
+    for bad in ["a\u{202e}b", "line\nbreak", "tab\tname", &"n".repeat(49)] {
+        let error = nicknames.set(A, Some(bad)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{bad:?}");
+        assert_eq!(
+            nicknames.get(A),
+            Some("Laptop"),
+            "{bad:?} must keep the previous name"
         );
     }
     assert!(nicknames.set("xyz", Some("Nope")).is_err());

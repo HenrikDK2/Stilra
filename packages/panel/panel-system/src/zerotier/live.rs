@@ -27,6 +27,10 @@ const LOOKUPS_PER_TICK: usize = 4;
 
 #[derive(Default)]
 pub(super) struct Live {
+    /// Whether this refresh may contact other members: the SMB connect and the
+    /// name queries. Off until the approved member-list UI enables it; passive
+    /// reads (metrics file, neighbor table) never depend on it.
+    pub probing: bool,
     cache: Cache,
     previous: Option<Metrics>,
     latency: HashMap<u64, u32>,
@@ -112,7 +116,11 @@ impl Live {
             .collect();
 
         let metrics = client.metrics().ok();
-        let probes = client.probe(&first);
+        let probes = if self.probing {
+            client.probe(&first)
+        } else {
+            Vec::new()
+        };
         let mut reached = probes.into_iter();
         let mut probe_of = HashMap::new();
         for node in &ids {
@@ -121,7 +129,9 @@ impl Live {
             }
         }
 
-        self.lookup_unnamed(client, network, nicknames, &members, now);
+        if self.probing {
+            self.lookup_unnamed(client, network, nicknames, &members, now);
+        }
 
         let mut list: Vec<Peer> = ids
             .iter()

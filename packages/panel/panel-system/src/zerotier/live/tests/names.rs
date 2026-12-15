@@ -8,7 +8,7 @@ fn names_follow_nickname_then_directory_then_announced_then_short_id() {
     fake.names
         .insert("10.1.0.3".parse().unwrap(), ("bob-mac".into(), Via::Mdns));
     let mut net = network();
-    let mut live = Live::default();
+    let mut live = allowed();
     let now = Moment::now();
     let nick = nicknames(&[("3333333333", "Bob (nick)")]);
     let peers = live.peers(&mut fake, &net, local(), &nick, now).unwrap();
@@ -52,7 +52,7 @@ fn lookups_back_off_and_are_not_repeated_every_refresh() {
     let mut fake = standard();
     fake.names
         .insert("10.1.0.2".parse().unwrap(), ("ann-pc".into(), Via::NetBios));
-    let mut live = Live::default();
+    let mut live = allowed();
     let start = Moment::now();
     for tick in 0..30u64 {
         let now = start + Duration::from_secs(tick * 2);
@@ -86,7 +86,7 @@ fn at_most_a_few_devices_are_asked_per_refresh() {
         .map(|n| seen(0x1000000000 + n, &format!("10.1.1.{}", n + 1)))
         .collect();
     fake.neighbors = Some(entries);
-    let mut live = Live::default();
+    let mut live = allowed();
     live.peers(
         &mut fake,
         &network(),
@@ -106,7 +106,7 @@ fn rows_are_ordered_by_name_then_id_not_by_address() {
         .insert("10.1.0.4".parse().unwrap(), ("Alpha".into(), Via::Dns));
     fake.names
         .insert("10.1.0.2".parse().unwrap(), ("zulu".into(), Via::Dns));
-    let peers = Live::default()
+    let peers = allowed()
         .peers(
             &mut fake,
             &network(),
@@ -121,7 +121,7 @@ fn rows_are_ordered_by_name_then_id_not_by_address() {
 
 #[test]
 fn nothing_is_reported_without_a_connected_interface_or_a_readable_cache() {
-    let mut live = Live::default();
+    let mut live = allowed();
     let now = Moment::now();
     let mut net = network();
     let mut fake = standard();
@@ -195,4 +195,25 @@ fn nicknames_rewrite_directory_rows_and_clearing_restores_the_directory_name() {
         (devices[0].name.as_str(), devices[0].name_source),
         ("Ann's laptop", Source::Directory)
     );
+}
+
+#[test]
+fn nothing_contacts_other_members_until_probing_is_enabled() {
+    let mut fake = standard();
+    fake.names
+        .insert("10.1.0.2".parse().unwrap(), ("ann-pc".into(), Via::NetBios));
+    let mut live = Live::default();
+    let start = Moment::now();
+    for tick in 0..20u64 {
+        let now = start + Duration::from_secs(tick * 2);
+        let peers = live
+            .peers(&mut fake, &network(), local(), &Nicknames::default(), now)
+            .unwrap();
+        assert!(peers.list.iter().all(|p| p.reach.is_none()));
+        assert!(peers.list.iter().all(|p| p.name.source == Source::Id));
+        // The passive reads still work.
+        assert_eq!(peers.list.len(), 3);
+        assert!(peers.metrics);
+    }
+    assert!(fake.probed.is_empty() && fake.asked.is_empty());
 }

@@ -82,15 +82,22 @@ impl Nicknames {
         self.names.get(&id.to_ascii_lowercase()).map(String::as_str)
     }
 
-    /// Set the nickname, or clear it with `None`, an empty name or an invalid
-    /// one, so the discovered name shows again. Merges with the file's current
+    /// Set the nickname, or clear it with `None` or a blank name, so the
+    /// discovered name shows again. A non-blank name that is still invalid is
+    /// refused and the previous nickname stays. Merges with the file's current
     /// content first so another session's edits are not lost. Returns whether
     /// anything changed.
     pub(super) fn set(&mut self, id: &str, name: Option<&str>) -> io::Result<bool> {
         let id = node(id).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         let previous = self.names.clone();
         self.reload();
-        match name.and_then(clean) {
+        let wanted = match name.filter(|text| !text.trim().is_empty()) {
+            Some(text) => {
+                Some(clean(text).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?)
+            }
+            None => None,
+        };
+        match wanted {
             Some(name) => {
                 if self.names.len() >= MAX_ENTRIES && !self.names.contains_key(&id) {
                     self.names = previous;

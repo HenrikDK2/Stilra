@@ -28,78 +28,80 @@ fn rows(out: &Path) {
 }
 
 fn rename(out: &Path) {
-    // 2. Rename flow: focus, editing, saved.
     let before = members(2, "ANNS-PC", "NetBIOS");
     let after = members(2, "Ann (office)", "Nickname");
-    let anns = TextEdit::new("ANNS-PC".into(), 0);
-    let mut selected = anns;
+    let mut selected = TextEdit::new("ANNS-PC".into(), 0);
     selected.select_all();
     let mut typed = TextEdit::new("Ann (office)".into(), 0);
     typed.end();
     render(
         out,
         "02-rename-flow",
-        "2  Rename inline: F2 or the row menu; Enter saves; the row keeps its place",
+        "2  Rename in place: Enter or clicking away saves, Esc reverts",
         &[
             Panel {
-                caption: "Keyboard focus on a row: F2 renames.\nNo dialog.",
+                caption: "F2 or the row menu: the name is selected\nin place. Nothing else changes.",
                 page: Page {
-                    focus: Some(2),
-                    footer: Footer::Hint("or right-click for Rename"),
+                    editing: Some((2, &selected, "ANNS-PC")),
                     ..page(&before)
                 },
                 menu: None,
             },
             Panel {
-                caption: "Editing: the current name is selected;\ntype to replace it.",
+                caption: "Typing replaces it. Hidden characters are\ndropped and the length stops at 48.",
                 page: Page {
-                    editing: Some((2, &selected, false)),
-                    footer: Footer::Editing("Empty restores ANNS-PC"),
+                    editing: Some((2, &typed, "ANNS-PC")),
                     ..page(&before)
                 },
                 menu: None,
             },
             Panel {
-                caption: "Saved: shown at once, kept on this\ncomputer only, never sent anywhere.",
+                caption: "Enter or clicking away: saved at once.\nEsc would have restored ANNS-PC.",
                 page: Page {
                     focus: Some(2),
-                    editing: None,
-                    footer: Footer::None,
                     ..page(&after)
                 },
                 menu: None,
             },
         ],
     );
-    let _ = &typed;
 }
 
 fn invalid(out: &Path) {
-    let after = members(2, "Ann (office)", "Nickname");
-    // 3. Empty and invalid names.
+    let before = members(2, "Ann (office)", "Nickname");
     let cleared = TextEdit::new(String::new(), 0);
-    let mut bad = TextEdit::new("Ann\u{2060}\u{2060}".into(), 0);
-    bad.end();
+    let capped: String = "Ann’s office laptop, second floor, back room, desk 4"
+        .chars()
+        .take(48)
+        .collect();
+    let mut full = TextEdit::new(capped, 0);
+    full.end();
     render(
         out,
-        "03-empty-and-invalid",
-        "3  Empty restores the discovered name; an invalid name stays open with the reason",
+        "03-clear-and-guards",
+        "3  Clearing restores the discovered name; typing guards leave nothing to report",
         &[
             Panel {
-                caption: "Empty, then Enter: clears the nickname;\nthe row returns to the device’s own name.",
+                caption: "Cleared: the discovered name shows dimmed\nin the field. Enter restores it and its source.",
                 page: Page {
-                    editing: Some((2, &cleared, false)),
-                    footer: Footer::Editing("Empty restores ANNS-PC"),
-                    ..page(&after)
+                    editing: Some((2, &cleared, "ANNS-PC")),
+                    ..page(&before)
                 },
                 menu: None,
             },
             Panel {
-                caption: "Invalid (hidden characters, over 48):\nnothing is saved; the field stays open.",
+                caption: "At 48 characters further typing is ignored,\nso a finished name is valid. No error text.",
                 page: Page {
-                    editing: Some((2, &bad, true)),
-                    footer: Footer::Error("Names can’t contain hidden characters or exceed 48."),
-                    ..page(&after)
+                    editing: Some((2, &full, "ANNS-PC")),
+                    ..page(&before)
+                },
+                menu: None,
+            },
+            Panel {
+                caption: "Esc, or a save that fails: the row keeps its\nprevious name; a failure is a desktop notification.",
+                page: Page {
+                    hover: Some(2),
+                    ..page(&before)
                 },
                 menu: None,
             },

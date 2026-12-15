@@ -256,7 +256,9 @@ impl Monitor {
         publish: &mut impl FnMut(Snapshot) -> bool,
     ) -> Option<Snapshot> {
         let error = match &command {
-            Command::Refresh | Command::Nickname(..) | Command::Watch(_) => None,
+            Command::Refresh | Command::Nickname(..) | Command::Watch(_) | Command::Probing(_) => {
+                None
+            }
             Command::Join(id) => {
                 if !valid_id(id) {
                     Some("Enter all 16 hexadecimal digits.")

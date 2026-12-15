@@ -145,11 +145,15 @@ impl<C: Client> Session<C> {
     ) -> Step {
         match command {
             Command::Watch(watch) => self.set_watch(watch, now, publish),
+            Command::Probing(allowed) => {
+                self.live.probing = allowed;
+                Step::Continue
+            }
             Command::Nickname(id, name) => {
                 let error = self.nicknames.set(&id, name.as_deref()).err();
                 let mut next = self.read();
                 if error.is_some() {
-                    next.error = Some("Couldn’t save the name.".into());
+                    next.name_failure = Some("Couldn’t save the device name".into());
                 }
                 next.reply = Some(Command::Nickname(id, name));
                 self.finish_action(next, publish)

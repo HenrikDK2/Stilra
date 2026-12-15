@@ -7,7 +7,7 @@ mod mac;
 mod members;
 mod metrics;
 mod names;
-pub use names::{Name, Source, Via};
+pub use names::{MAX_CHARS, Name, Source, Via, accepts, typed};
 pub use probe::{Reach, Smb};
 mod live;
 mod neighbors;
@@ -29,6 +29,9 @@ pub struct Snapshot {
     pub visible: bool,
     pub health: Health,
     pub error: Option<String>,
+    /// A nickname that could not be saved or accepted, for a desktop notification.
+    /// Set only on the reply to that command; the row keeps its previous name.
+    pub name_failure: Option<String>,
     pub device_id: Option<String>,
     pub networks: Vec<Network>,
     pub read_only: bool,
@@ -127,6 +130,9 @@ pub enum Command {
     Nickname(String, Option<String>),
     /// What the user is looking at. Sent on change; never answered.
     Watch(Watch),
+    /// Allow or forbid contacting other members (SMB connect, name queries).
+    /// Off at start; only the approved member-list UI turns it on. Never answered.
+    Probing(bool),
 }
 
 /// How much the worker may do, from nothing to live member data.

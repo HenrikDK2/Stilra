@@ -5,7 +5,7 @@ use stilra_ui::{
     Brush, IconKind as I, Rect, TextEdit,
     interact::State,
     text::Style,
-    widgets::{Button, Disclosure, KeyHint, PropertyRow, Row, TextField},
+    widgets::{Button, Disclosure, PropertyRow, Row, TextField},
 };
 
 pub const WIDTH: i32 = 388;
@@ -33,25 +33,16 @@ pub struct Member<'a> {
     pub presence: Presence,
 }
 
-pub enum Footer<'a> {
-    None,
-    /// Keys to rename; shown while a row has keyboard focus.
-    Hint(&'a str),
-    /// While editing: the keys and what an empty name does.
-    Editing(&'a str),
-    Error(&'a str),
-}
-
 pub struct Page<'a> {
     pub members: &'a [Member<'a>],
     pub hover: Option<usize>,
     pub focus: Option<usize>,
-    pub editing: Option<(usize, &'a TextEdit, bool)>,
-    pub footer: Footer<'a>,
+    /// Row being renamed, its edit state and the discovered name shown while empty.
+    pub editing: Option<(usize, &'a TextEdit, &'a str)>,
 }
 
 pub fn height(page: &Page) -> i32 {
-    SUBHEADER + ROW * (FIRST + page.members.len() as i32 + 1) + BOTTOM
+    SUBHEADER + ROW * (FIRST + page.members.len() as i32) + BOTTOM
 }
 
 pub fn row(area: Rect, index: i32) -> Rect {
@@ -124,11 +115,6 @@ pub fn paint(brush: &mut Brush, area: Rect, page: &Page) {
             ),
         }
     }
-    footer(
-        brush,
-        row(area, FIRST + page.members.len() as i32),
-        &page.footer,
-    );
     brush.painter.set_clip(clip);
 }
 
@@ -199,55 +185,14 @@ fn dot(brush: &mut Brush, rect: Rect, presence: Presence) {
 }
 
 /// Inline rename: the field takes the name's place, the icon stays.
-fn editor(brush: &mut Brush, rect: Rect, member: &Member, edit: &TextEdit, error: bool) {
+fn editor(brush: &mut Brush, rect: Rect, member: &Member, edit: &TextEdit, discovered: &str) {
     Row::choice(rect, "", 230)
         .leading_icon(Some(I::Monitor))
         .leading_insets(12, 28)
         .paint(brush, State::default());
     dot(brush, rect, member.presence);
     let field = Rect::from_edges(rect.x + 28, rect.y + 2, rect.right() - 4, rect.bottom() - 2);
-    TextField::new(field).error(error).paint(brush, edit, true);
-}
-
-fn footer(brush: &mut Brush, rect: Rect, footer: &Footer) {
-    let t = brush.theme;
-    let area = rect.inset(6);
-    match footer {
-        Footer::None => {}
-        Footer::Hint(text) => {
-            let key = Rect::new(
-                area.x,
-                area.y + 6,
-                KeyHint::width(brush, "F2", "Rename"),
-                KeyHint::HEIGHT,
-            );
-            KeyHint::new(key, "F2", "Rename").paint(brush);
-            brush.label_left(
-                text,
-                NOTE,
-                Rect::from_edges(key.right() + 10, area.y, area.right(), area.bottom()),
-                t.text2,
-            );
-        }
-        Footer::Editing(text) => {
-            let mut x = area.x;
-            for (key, verb) in [("↵", "Save"), ("Esc", "Cancel")] {
-                let rect = Rect::new(
-                    x,
-                    area.y + 6,
-                    KeyHint::width(brush, key, verb),
-                    KeyHint::HEIGHT,
-                );
-                KeyHint::new(rect, key, verb).paint(brush);
-                x = rect.right() + 6;
-            }
-            brush.label_left(
-                text,
-                NOTE,
-                Rect::from_edges(x + 4, area.y, area.right(), area.bottom()),
-                t.text2,
-            );
-        }
-        Footer::Error(text) => brush.label_left(text, Style::new(13, 400), area, t.error_text()),
-    }
+    TextField::new(field)
+        .placeholder(discovered)
+        .paint(brush, edit, true);
 }

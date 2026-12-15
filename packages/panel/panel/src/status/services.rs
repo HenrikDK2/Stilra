@@ -214,6 +214,11 @@ impl Services {
         })
     }
 
+    /// Through the normal daemon, so Do Not Disturb and history apply.
+    pub(crate) fn notify_zerotier(&mut self, summary: &str) {
+        let _ = self.media.notify(summary, "dialog-error");
+    }
+
     pub(crate) fn notify_network(&mut self, now: u64) {
         use panel_system::NetworkAlert;
         while let Some(alert) = self.system.take_network_alert(now) {

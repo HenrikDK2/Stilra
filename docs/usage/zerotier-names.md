@@ -6,13 +6,13 @@ The panel reads ZeroTier when you open it and when the service or a ZeroTier int
 
 A device shows the first available of your nickname, the [directory](zerotier-directory.md) name, then its ID. Nicknames stay on this computer and apply to every network.
 
-Edit `~/.config/stilra/zerotier-nicknames` (`$XDG_CONFIG_HOME/stilra/`): one line per device, a 10-digit ID, a Tab, then the name. Names have at most 48 characters and no control characters; an empty or invalid name clears the nickname. Saves replace the file atomically with mode 0600 and never leave this computer.
+Edit `~/.config/stilra/zerotier-nicknames` (`$XDG_CONFIG_HOME/stilra/`): one line per device, a 10-digit ID, a Tab, then the name. Names have at most 48 characters and no control characters; an empty name clears the nickname, and a still-invalid one is refused with a desktop notification while the old name stays. Saves replace the file atomically with mode 0600 and never leave this computer.
 
 ## Member list refresh
 
-Each refresh reads ZeroTier’s path counters, tries one TCP connection to each member’s file-sharing port (445), and asks unnamed members for the name they announce (NetBIOS, mDNS, LLMNR or reverse DNS from this computer’s loopback resolver). Failed name lookups back off from 2 seconds to 5 minutes.
+Each refresh reads ZeroTier’s path counters and the kernel neighbor table. It sends nothing to other members: file-sharing connection checks and name queries (NetBIOS, mDNS, LLMNR, reverse DNS) stay off until the member list shows their results.
 
-A refused connection means the device is up but not sharing. Silence proves nothing, because Windows and macOS firewalls drop connections. Announced names are unauthenticated hints, not identity.
+When enabled, a refused connection will mean the device is up but not sharing; silence proves nothing, because Windows and macOS firewalls drop connections. Announced names are unauthenticated hints, not identity.
 
 ## NixOS metrics
 

@@ -52,6 +52,21 @@ fn invisible(ch: char) -> bool {
         )
 }
 
+/// What an edit field keeps while the user types or pastes: hidden and control
+/// characters are dropped and the length is capped, so a finished entry is
+/// almost always valid. Leading space is kept so typing a space never jumps.
+pub fn typed(raw: &str) -> String {
+    raw.chars()
+        .filter(|ch| !invisible(*ch))
+        .take(MAX_CHARS)
+        .collect()
+}
+
+/// Whether one more typed character fits the field.
+pub fn accepts(ch: char, length: usize) -> bool {
+    length < MAX_CHARS && !invisible(ch)
+}
+
 /// Text safe to show and store: trimmed, no control, bidi or zero-width
 /// characters, at most [`MAX_CHARS`]. `None` for empty or hostile input, so a
 /// bad name falls through to the next source instead of showing garbage.
@@ -162,6 +177,20 @@ mod tests {
         ] {
             assert_eq!(clean(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn typing_drops_hidden_characters_and_stops_at_the_cap() {
+        assert_eq!(typed("Mum\u{200b}'s\tPC\n"), "Mum'sPC");
+        assert_eq!(
+            typed(&"é".repeat(MAX_CHARS + 20)).chars().count(),
+            MAX_CHARS
+        );
+        assert_eq!(typed("  keep  "), "  keep  ");
+        assert!(accepts('a', MAX_CHARS - 1) && !accepts('a', MAX_CHARS));
+        assert!(!accepts('\u{202e}', 0) && !accepts('\n', 0));
+        // Whatever is typed is accepted by the store unless it is blank.
+        assert!(clean(&typed("x\u{7}y\u{2066}z")).is_some());
     }
 
     #[test]

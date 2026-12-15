@@ -8,7 +8,7 @@ mod png;
 mod popover;
 mod scenes;
 
-use popover::{Footer, Member, Page, Presence};
+use popover::{Member, Page, Presence};
 use std::path::{Path, PathBuf};
 use stilra_ui::{
     Brush, Painter, Rect, Rgba, Scale, Shapes, Text, TextEdit, Theme,
@@ -158,7 +158,7 @@ fn render(out: &Path, name: &str, title: &str, panels: &[Panel<'_>]) {
             let visible = area.inset(popover::SHADOW);
             let anchor = popover::member_row(visible, at.row);
             let size = Menu::popup_size(&mut text, scale, RENAME.len(), item(at.reset));
-            let place = Rect::new(anchor.x + 150, anchor.y + 22, size.0, size.1);
+            let place = Rect::new(anchor.x + 150, anchor.y - 74, size.0, size.1);
             frost::blur(
                 &mut pixels,
                 physical.0,
@@ -195,7 +195,6 @@ fn page<'a>(members: &'a [Member<'a>]) -> Page<'a> {
         hover: None,
         focus: None,
         editing: None,
-        footer: Footer::None,
     }
 }
 

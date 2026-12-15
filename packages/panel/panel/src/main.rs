@@ -120,6 +120,9 @@ fn run() -> Result<()> {
         &mut state,
         |state| {
             state.update_panel_status(&mut content.borrow_mut().services);
+            if let Some(text) = state.take_zerotier_notice() {
+                content.borrow_mut().services.notify_zerotier(&text);
+            }
             let submenu = state.menu_submenu_deadline(stilra_wlclient::monotonic_ns());
 
             if state

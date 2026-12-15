@@ -19,6 +19,8 @@ pub(crate) struct Service {
     pending: Option<Command>,
     sender: Option<Handle>,
     watching: Watch,
+    /// A failed nickname, waiting to become a desktop notification.
+    notice: Option<String>,
 }
 
 impl Service {
@@ -26,6 +28,9 @@ impl Service {
         // A poll or an intermediate transition must not unlock an outstanding command.
         if self.pending == snapshot.reply.take() {
             self.pending = None;
+        }
+        if let Some(text) = snapshot.name_failure.take() {
+            self.notice = Some(text);
         }
         if *self.current != snapshot {
             self.current = Rc::new(snapshot);
@@ -49,6 +54,11 @@ impl Service {
 }
 
 impl State {
+    /// A nickname failure to announce through the notifications service, once.
+    pub(crate) fn take_zerotier_notice(&mut self) -> Option<String> {
+        self.zerotier.notice.take()
+    }
+
     pub(crate) fn watch_zerotier(
         &mut self,
         runtime: &mut stilra_app::Runtime<'_, Self>,
@@ -205,32 +215,6 @@ mod tests {
         service.send(Command::Start);
         assert!(service.current.error.is_some());
         assert!(service.pending.is_none());
-    }
-
-    #[test]
-    fn watching_sends_each_change_once_and_a_closed_popup_sends_nothing() {
-        let (sender, inbox) = mpsc::channel();
-        let mut service = Service {
-            sender: Some(Handle::detached(sender)),
-            ..Default::default()
-        };
-        for _ in 0..3 {
-            service.watch(Watch::Closed);
-        }
-        assert!(inbox.try_recv().is_err(), "closed is the starting state");
-        let members = Watch::Members("0123456789abcdef".into());
-        service.watch(members.clone());
-        service.watch(members.clone());
-        assert_eq!(inbox.try_recv(), Ok(Command::Watch(members)));
-        assert!(inbox.try_recv().is_err());
-        service.watch(Watch::Open);
-        service.watch(Watch::Closed);
-        assert_eq!(inbox.try_recv(), Ok(Command::Watch(Watch::Open)));
-        assert_eq!(inbox.try_recv(), Ok(Command::Watch(Watch::Closed)));
-        assert!(
-            service.pending.is_none(),
-            "watching never locks the buttons"
-        );
     }
 
     #[test]

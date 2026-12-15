@@ -136,6 +136,10 @@ impl Run {
         &self.session.client.counts
     }
 
+    fn probing(&mut self) -> &mut Self {
+        self.command(Command::Probing(true))
+    }
+
     fn members(&mut self) -> &mut Self {
         self.command(Command::Watch(Watch::Members(NWID.into())))
     }
@@ -204,6 +208,7 @@ fn open_off_the_member_list_reads_once_and_then_only_reacts_to_events() {
 #[test]
 fn the_member_list_refreshes_every_two_seconds_without_spawning() {
     let mut run = Run::new();
+    run.probing();
     run.members();
     let spawns = run.counts().spawns;
     assert_eq!(run.session.deadline(), Some(run.now + TICK));
@@ -231,6 +236,7 @@ fn the_member_list_refreshes_every_two_seconds_without_spawning() {
 #[test]
 fn a_member_list_rereads_service_state_only_every_half_minute() {
     let mut run = Run::new();
+    run.probing();
     run.members();
     let spawns = run.counts().spawns;
     for _ in 0..14 {
@@ -250,6 +256,7 @@ fn a_member_list_rereads_service_state_only_every_half_minute() {
 fn leaving_the_member_list_stops_everything_and_drops_the_data() {
     for leave in [Watch::Open, Watch::Closed] {
         let mut run = Run::new();
+        run.probing();
         run.members();
         assert!(run.peers().is_some());
         run.command(Command::Watch(leave.clone()));
@@ -278,6 +285,7 @@ fn leaving_the_member_list_stops_everything_and_drops_the_data() {
 #[test]
 fn moving_between_networks_refreshes_without_a_process_and_reentry_restarts_the_clock() {
     let mut run = Run::new();
+    run.probing();
     run.command(Command::Watch(Watch::Open));
     let spawns = run.counts().spawns;
     run.members();
@@ -299,4 +307,5 @@ fn moving_between_networks_refreshes_without_a_process_and_reentry_restarts_the_
 }
 
 mod nicknames;
+mod probing;
 mod units;
