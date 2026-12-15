@@ -1,0 +1,41 @@
+//! Display power on the fake clock: the steps of `backend/kms/power.rs` without a card.
+//! While off no flip or callback vblank is armed; a wake composes a full frame.
+
+use super::Clock;
+
+#[cfg(test)]
+#[path = "power_tests.rs"]
+mod tests;
+use crate::{backend::kms::power::Step, state::State, trace::Event};
+
+impl Clock {
+    /// Applies the power step before a draw; returns whether the draw stops here.
+    pub(super) fn power_gate(&mut self, state: &mut State) -> bool {
+        let dark = state.output_may_sleep(state.outputs[0].id);
+        let settled = self.wake.is_none() && self.callback_at.is_none();
+        let now = stilra_sys::time::monotonic_ns();
+
+        match self.power.step(dark, settled, now) {
+            Step::Run => false,
+            Step::Hold => true,
+            Step::Off => {
+                self.power.powered_off(true);
+                state.trace.push(Event::Number("kms-power", 0));
+                true
+            }
+            Step::Wake => {
+                self.power.woke();
+                // The modeset frame is a full one, cursor included.
+                self.cursor = None;
+                state.dirty.add(state.bounds());
+                state.trace.push(Event::Number("kms-power", 1));
+                false
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn powered_off(&self) -> bool {
+        self.power.off()
+    }
+}

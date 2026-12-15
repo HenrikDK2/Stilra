@@ -1,6 +1,6 @@
-//! Blanked outputs show black: once that frame is presented, damage under them is dropped
-//! so client commits do not compose and flip a screen nobody sees. No DPMS: the output
-//! keeps scanning out its black buffer.
+//! Blanked outputs show black: once that frame is composed, damage under them is dropped
+//! so client commits do not compose and flip a screen nobody sees. The KMS backend then
+//! powers the display down (`backend/kms/power.rs`); a capture keeps it composing black.
 
 use crate::state::State;
 use wm_core::layout::Rect;
@@ -9,6 +9,11 @@ impl State {
     /// Forgets that `id` shows black: it was unblanked or blanked again.
     pub(super) fn blank_unshown(&mut self, id: u32) {
         self.idle.blank_shown.retain(|shown| *shown != id);
+    }
+
+    /// `id` composed its black frame and nothing needs it composed: its display may sleep.
+    pub(crate) fn output_may_sleep(&self, id: u32) -> bool {
+        self.idle.blank_shown.contains(&id)
     }
 
     /// Drops damage inside outputs that already presented their black frame. Called before

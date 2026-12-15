@@ -1,0 +1,155 @@
+//! Display power steps, and the commits they make on a fake KMS device.
+
+use super::{Power, Step, set_active};
+use crate::backend::kms::draw::reuse::{
+    Device, Route,
+    fake::{self, CONNECTOR, CRTC, Driver, Fake, PLANE},
+    keep,
+};
+use stilra_sys_display::drm;
+
+const PQ: [u8; 4] = [0, 0, 2, 0];
+const BT2020: (u64, u64) = (9, 10);
+
+#[test]
+fn power_goes_off_only_after_the_black_frame_settles_and_holds_until_wake() {
+    let mut power = Power::default();
+    // Still presenting: a lit output, or black with a flip in flight.
+    assert_eq!(power.step(false, true, 0), Step::Run);
+    assert_eq!(power.step(true, false, 0), Step::Run);
+    assert_eq!(power.step(true, true, 0), Step::Off);
+    power.powered_off(true);
+
+    // Off: no draw at all, whatever damage or callbacks arrive.
+    for _ in 0..3 {
+        assert_eq!(power.step(true, true, 0), Step::Hold);
+    }
+
+    assert_eq!(power.step(false, true, 0), Step::Wake);
+    assert!(power.woke());
+    assert!(!power.off());
+    assert_eq!(power.step(false, true, 0), Step::Run);
+}
+
+#[test]
+fn a_refused_power_off_keeps_black_until_the_next_blank() {
+    let mut power = Power::default();
+    assert_eq!(power.step(true, true, 0), Step::Off);
+    power.powered_off(false);
+    assert_eq!(power.step(true, true, 0), Step::Run, "no retry every draw");
+    assert_eq!(power.step(false, true, 0), Step::Run);
+    assert_eq!(power.step(true, true, 0), Step::Off);
+}
+
+#[test]
+fn a_wake_without_its_connector_retries_later_or_on_a_uevent() {
+    let mut power = Power::default();
+    power.powered_off(true);
+    assert_eq!(power.step(false, true, 10), Step::Wake);
+    power.wake_refused(10);
+    assert!(!power.woke(), "the CRTC stays off");
+    assert_eq!(power.step(false, true, 11), Step::Hold);
+    assert_eq!(power.step(false, true, 10 + super::RETRY_NS), Step::Wake);
+    power.wake_refused(20);
+    power.retry_at = None; // a DRM uevent
+    assert_eq!(power.step(false, true, 21), Step::Wake);
+    assert!(power.woke());
+}
+
+/// The full modeset request of the running session: the mode, VRR, color signalling,
+/// HDR metadata and the frame (as `Prepared` builds it).
+fn session(device: &Fake, vrr: bool) -> (Route, fake::Request) {
+    let route = Route {
+        crtc: CRTC,
+        connector: CONNECTOR,
+        mode: device.create(fake::mode(120)),
+        hdr: device.create(PQ.to_vec()),
+    };
+    let request = [
+        (CRTC, "ACTIVE", 1),
+        (CRTC, "MODE_ID", route.mode.into()),
+        (CRTC, drm::VRR_ENABLED, vrr.into()),
+        (CONNECTOR, "CRTC_ID", CRTC.into()),
+        (CONNECTOR, drm::COLORSPACE, BT2020.0),
+        (CONNECTOR, drm::MAX_BPC, BT2020.1),
+        (CONNECTOR, drm::HDR_OUTPUT_METADATA, route.hdr.into()),
+        (PLANE, "FB_ID", 8),
+    ]
+    .into_iter()
+    .map(|(object, key, value)| ((object, fake::id(key)), value))
+    .collect();
+    (route, request)
+}
+
+fn lit(vrr: bool) -> (Fake, Route, fake::Request) {
+    let device = Fake::new(Driver::Amdgpu, fake::mode(120), Some(PQ.to_vec()), BT2020);
+    let (route, request) = session(&device, vrr);
+    device
+        .commit(&request, drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET, 1)
+        .unwrap();
+    device.log.take();
+    (device, route, request)
+}
+
+/// The wake path of `draw`: the kept link is refused, the full modeset commits.
+fn wake(device: &Fake, route: Route, request: &fake::Request) {
+    assert!(!keep(device, route, request, 2, |_, commit| commit()));
+    device
+        .commit(request, drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET, 2)
+        .unwrap();
+}
+
+#[test]
+fn screen_off_commits_active_zero_and_keeps_the_programmed_mode() {
+    let (device, ..) = lit(true);
+    let mode = device.value("MODE_ID");
+    set_active(&device, CRTC, fake::id("ACTIVE"), false).unwrap();
+    let log = device.log.take();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].flags, drm::ALLOW_MODESET, "blocking, no flip event");
+    assert_eq!(log[0].changed, ["ACTIVE"]);
+    assert_eq!(device.value("ACTIVE"), 0);
+    assert_eq!(device.value("MODE_ID"), mode);
+    assert_eq!(device.value("FB_ID"), 8, "the black frame stays attached");
+}
+
+#[test]
+fn wake_modesets_active_with_vrr_hdr_and_a_new_frame() {
+    let (device, route, mut request) = lit(true);
+    set_active(&device, CRTC, fake::id("ACTIVE"), false).unwrap();
+    // The modeset frame is a newly composed buffer.
+    request.insert((PLANE, fake::id("FB_ID")), 9);
+    device.log.take();
+    wake(&device, route, &request);
+    let applied: Vec<_> = device
+        .log
+        .take()
+        .into_iter()
+        .filter(|commit| commit.accepted && commit.flags & drm::TEST_ONLY == 0)
+        .collect();
+    assert_eq!(applied.len(), 1);
+    assert!(applied[0].modeset);
+    assert_eq!(device.value("ACTIVE"), 1);
+    assert_eq!(device.value(drm::VRR_ENABLED), 1);
+    assert_eq!(device.value(drm::HDR_OUTPUT_METADATA), u64::from(route.hdr));
+    assert_eq!(device.value(drm::COLORSPACE), BT2020.0);
+    assert_eq!(device.value("FB_ID"), 9);
+}
+
+#[test]
+fn wake_after_a_standby_hotplug_retrains_a_bad_link() {
+    let (device, route, mut request) = lit(false);
+    set_active(&device, CRTC, fake::id("ACTIVE"), false).unwrap();
+    // The sink dropped and returned in standby: the kernel marked the link bad.
+    let bad = [((CONNECTOR, fake::id("link-status")), 1)].into();
+    device.commit(&bad, drm::ALLOW_MODESET, 0).unwrap();
+    request.insert((CONNECTOR, fake::id("link-status")), 0);
+    wake(&device, route, &request);
+    assert_eq!(device.value("link-status"), 0);
+    assert_eq!(device.value("ACTIVE"), 1);
+    assert_eq!(
+        device.value("CRTC_ID"),
+        u64::from(CRTC),
+        "same connector route"
+    );
+}

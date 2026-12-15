@@ -144,6 +144,10 @@ impl Fake {
 impl Device for Fake {
     type Request = Request;
 
+    fn request(&self) -> Request {
+        Request::new()
+    }
+
     fn properties(&self, object: u32, _kind: u32) -> io::Result<Properties> {
         let values = self.values.borrow();
         Ok(LAYOUT

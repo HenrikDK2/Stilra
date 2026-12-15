@@ -1,6 +1,6 @@
 mod cursor;
 mod dumb;
-mod reuse;
+pub(super) mod reuse;
 
 use dumb::paint_dumb;
 
@@ -66,6 +66,10 @@ impl Session<'_> {
         input: Option<&mut wayland_server::Display<State>>,
     ) -> Result<()> {
         s.discard_blanked_damage();
+
+        if self.power_gate(s)? {
+            return Ok(());
+        }
 
         if !self.retry_flip.ready(self.phase, self.due) || self.pending.is_some() || s.exit {
             return Ok(());
@@ -166,6 +170,7 @@ impl Session<'_> {
 
         let req = if self.modeset {
             initial = super::prepared::initial_request(&self.plan, &self.initial)?;
+            super::power::retrain(&self.power, &self.plan, &mut initial)?;
             Self::reattached_cursor_plane(&mut self.cursor_plane);
 
             &mut initial
@@ -205,6 +210,12 @@ impl Session<'_> {
             && s.render.output_color.is_some()
             && let Err(e) = req.commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0)
         {
+            let wake = (&mut self.power, &mut self.uevents);
+
+            if super::power::wake_refused(wake, self.poll, &self.plan, s, &e) {
+                return Ok(());
+            }
+
             return self.fall_back_to_sdr(s, &format!("TEST_ONLY check rejected ({e})"));
         }
 
@@ -266,6 +277,12 @@ impl Session<'_> {
         );
 
         if let Err(e) = result {
+            let wake = (&mut self.power, &mut self.uevents);
+
+            if self.modeset && super::power::wake_refused(wake, self.poll, &self.plan, s, &e) {
+                return Ok(());
+            }
+
             if !self.modeset {
                 return Err(super::flip::rejected(s, e));
             }
@@ -302,6 +319,7 @@ impl Session<'_> {
 
         if self.modeset {
             self.modeset = false;
+            self.power_woke(s);
             self.reconcile_inputs(s)?;
         }
 

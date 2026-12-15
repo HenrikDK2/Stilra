@@ -37,3 +37,31 @@ fn damage_under_a_presented_black_frame_is_dropped_until_unblank() {
         "a re-blank shows black again first"
     );
 }
+
+#[test]
+fn an_output_plugged_back_during_screen_off_stays_dark_and_a_removed_one_is_forgotten() {
+    let (harness, _client) = PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    state.add_outputs(1);
+    let (first, second) = (state.outputs[0].id, state.outputs[1].id);
+    let name = state.outputs[1].name.clone();
+    state.idle.config.screen_off = Some(std::time::Duration::ZERO);
+    state.idle_evaluate(stilra_sys::time::monotonic_ns());
+    assert_eq!(state.idle.outputs_off, [first, second]);
+
+    let mut named = wm_core::config::NamedOutput::new(&name);
+    named.enabled = false;
+    assert!(state.apply_output_states(std::slice::from_ref(&named)));
+    assert_eq!(
+        state.idle.outputs_off,
+        [first],
+        "a removed output is forgotten"
+    );
+
+    named.enabled = true;
+    assert!(state.apply_output_states(&[named]));
+    assert!(
+        state.idle.outputs_off.contains(&second),
+        "it follows screen-off"
+    );
+}

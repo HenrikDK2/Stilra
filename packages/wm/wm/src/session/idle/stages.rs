@@ -98,6 +98,13 @@ impl State {
         }
     }
 
+    /// An output plugged while the screen-off stage holds stays dark like the others.
+    pub(crate) fn follow_screen_off(&mut self, id: u32) {
+        if self.idle.fired[Stage::ScreenOff.index()] {
+            self.set_output_power(id, false);
+        }
+    }
+
     /// Updates the selected output and its protocol objects.
     pub(crate) fn set_output_power(&mut self, id: u32, on: bool) {
         let Some(output) = self.output_by_id(id) else {

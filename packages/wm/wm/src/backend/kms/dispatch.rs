@@ -118,6 +118,10 @@ impl Session<'_> {
             return self.input_nodes_changed(s);
         }
 
+        if token == super::power::TOKEN {
+            return Ok(self.power_uevent()?);
+        }
+
         let Some(slot) = token
             .checked_sub(super::INPUT_TOKEN_BASE)
             .map(|slot| slot as usize)

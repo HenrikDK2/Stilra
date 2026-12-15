@@ -78,9 +78,10 @@ impl State {
 
         while let Some(index) = self.unplugged.iter().position(|o| !disabled(&o.name)) {
             let output = self.unplugged.remove(index);
-            let text = format!("output-added {}", output.name);
+            let (id, text) = (output.id, format!("output-added {}", output.name));
             self.trace.push(crate::trace::Event::Text(text.into()));
             self.outputs.push(output);
+            self.follow_screen_off(id);
             changed = true;
         }
 

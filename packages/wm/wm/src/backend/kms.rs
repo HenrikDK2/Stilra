@@ -17,6 +17,7 @@ mod hotplug;
 mod key_state;
 mod pacing;
 mod pause;
+mod power;
 mod prepared;
 mod restore;
 use wm_kms::phase;
@@ -114,6 +115,9 @@ pub struct Session<'a> {
     /// The flip in flight moves only the cursor plane; its scanout queue is untouched.
     cursor_flip: Option<u64>,
     cursor_generation: u64,
+    power: power::Power,
+    /// DRM uevents while a wake waits for a connector that dropped in standby.
+    uevents: Option<stilra_sys_display::device::DrmMonitor>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -180,6 +184,8 @@ impl<'a> Session<'a> {
             shown_gpu: false,
             cursor_flip: None,
             cursor_generation: 0,
+            power: power::Power::default(),
+            uevents: None,
             plan,
             cursor: Rect::new(0, 0, 12, 20),
         })

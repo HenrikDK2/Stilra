@@ -8,13 +8,14 @@ use std::io;
 use stilra_sys_display::drm::{self, AtomicRequest, Properties};
 
 #[cfg(test)]
-mod fake;
+pub(in crate::backend::kms) mod fake;
 #[cfg(test)]
 mod tests;
 
 /// The KMS calls the first commit needs, so a recording device can stand in for a card.
-pub(super) trait Device {
+pub(in crate::backend::kms) trait Device {
     type Request: Clone;
+    fn request(&self) -> Self::Request;
     fn properties(&self, object: u32, kind: u32) -> io::Result<Properties>;
     fn blob(&self, id: u32) -> io::Result<Vec<u8>>;
     fn set(&self, request: &mut Self::Request, object: u32, id: u32, value: u64) -> io::Result<()>;
@@ -23,6 +24,10 @@ pub(super) trait Device {
 
 impl Device for drm::Card {
     type Request = AtomicRequest;
+
+    fn request(&self) -> AtomicRequest {
+        self.atomic_request()
+    }
 
     fn properties(&self, object: u32, kind: u32) -> io::Result<Properties> {
         drm::Card::properties(self, object, kind)
@@ -43,7 +48,7 @@ impl Device for drm::Card {
 
 /// The planned route and the blobs this session created for it.
 #[derive(Clone, Copy)]
-pub(super) struct Route {
+pub(in crate::backend::kms) struct Route {
     pub crtc: u32,
     pub connector: u32,
     pub mode: u32,
@@ -65,7 +70,7 @@ pub(super) fn present(plan: &Plan, blobs: &Blobs, request: &AtomicRequest, seque
 }
 
 /// Commits `request` on the live link without a modeset, or reports that it needs one.
-pub(super) fn keep<D: Device>(
+pub(in crate::backend::kms) fn keep<D: Device>(
     device: &D,
     route: Route,
     request: &D::Request,

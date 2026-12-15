@@ -3,6 +3,7 @@
 mod compose;
 mod controls;
 mod pause;
+mod power;
 mod profile_test;
 mod refresh;
 mod seat;
@@ -48,6 +49,8 @@ pub(crate) struct Clock {
     /// Simulated render time of every full frame (`WM_TEST_GPU_LATENCY_MS`): the fence
     /// signals this long after submit, so lead, demand and cursor-only frames are exercisable.
     gpu_latency: Option<Duration>,
+    /// CRTC power as a real session would commit it; `kms-power` traces each change.
+    power: super::power::Power,
 }
 
 /// The fake-clock session of `--kms-fake clock`, or `None` without it.
@@ -80,6 +83,7 @@ pub(super) fn clock(options: &Options, refresh: u32) -> Option<Clock> {
             .map(Duration::from_millis),
         profile_test: profile_test::Delay::from_env(),
         gpu_latency: profile_test::gpu_latency_from_env(),
+        power: super::power::Power::default(),
     })
 }
 
@@ -154,7 +158,7 @@ impl Clock {
             return self.commit_flip(state.seq, timer, true);
         }
 
-        if self.phase != Phase::Active || self.wake.is_some() {
+        if self.phase != Phase::Active || self.power_gate(state) || self.wake.is_some() {
             return Ok(());
         }
 
