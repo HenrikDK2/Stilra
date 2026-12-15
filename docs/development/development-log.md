@@ -16,7 +16,7 @@ Tests cover [profiling](profiling.md), [optimization](performance.md), [archive 
 
 ## Maintenance
 
-Files separates share updates from dialog replies.
+Files separates share updates from dialog replies. Default menus have roots. Sizing skips unused anchors.
 
 ## 2026-12-15 — CI performance
 
