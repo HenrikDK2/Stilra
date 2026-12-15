@@ -182,6 +182,7 @@ impl Text {
         let style = style.into().at(height, scale);
         let shaper = &mut self.shaper;
 
+        let text = shaper::visible_window(text);
         self.labels
             .get_or_insert_with(style, text, || shaper.shape(text, style))
             .as_ref()
@@ -388,6 +389,7 @@ impl Text {
         let lines = wraps.get_or_insert_with((style, area.width, max_lines), text, Vec::new);
 
         for (row, line) in lines.iter().enumerate() {
+            let line = shaper::visible_window(line);
             let label = labels.get_or_insert_with(style, line, || shaper.shape(line, style));
 
             if let Some(label) = label {

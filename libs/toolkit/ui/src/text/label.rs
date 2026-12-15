@@ -49,12 +49,13 @@ impl Label {
         }
     }
 
-    pub(super) fn add_glyph(&mut self, bitmap: &stilra_font::Bitmap, x: i32) {
+    /// Return the exclusive bottom of the rows that can contain mask coverage.
+    pub(super) fn add_glyph(&mut self, bitmap: &stilra_font::Bitmap, x: i32) -> usize {
         let left = 1 + x + bitmap.left;
         let top = self.px + bitmap.top;
         let Some(tile) = &bitmap.color else {
             blend_glyph(&mut self.mask, &bitmap.mask, left, top);
-            return;
+            return bitmap.mask.height.saturating_add_signed(top as isize);
         };
 
         let (width, height) = tile.size;
@@ -68,6 +69,16 @@ impl Label {
                 left,
                 top,
             });
+        }
+        0
+    }
+
+    /// Keep the original baseline and color positions. Only monochrome glyphs
+    /// need coverage storage after the line has been shaped.
+    pub(super) fn trim(&mut self, rows: usize) {
+        if rows < self.mask.height {
+            self.mask.resize(self.mask.width, rows);
+            self.mask.pixels.shrink_to_fit();
         }
     }
 
@@ -88,7 +99,7 @@ impl Label {
     pub fn ink_bounds(&self) -> Rect {
         let mut left = self.width();
         let mut right = 0;
-        let mut top = self.mask.height as i32;
+        let mut top = self.px * 2;
         let mut bottom = 0;
 
         for (y, row) in self.mask.pixels.chunks(self.mask.width).enumerate() {
@@ -193,5 +204,36 @@ fn blend_glyph(mask: &mut Mask, glyph: &Mask, left: i32, top: i32) {
                 *target = target.saturating_add(source);
             }
         }
+    }
+}
+
+#[test]
+fn trimming_keeps_clipped_pixels_and_logical_bounds() {
+    let draw = |label: &Label| {
+        let mut pixels = [0; 20 * 32];
+        let mut canvas = Canvas::new(&mut pixels, 20, 32, 20);
+        label.draw_at_mask(&mut canvas, (-1, 2), Rgba::opaque(255, 255, 255));
+        (pixels, label.ink_bounds(), label.width(), label.advance())
+    };
+
+    for offset in [-20, -14, -3, 10] {
+        let mut label = Label::new(12., 12);
+        let mut mask = Mask::new(6, 6);
+        mask.pixels.fill(255);
+        let glyph = stilra_font::Bitmap {
+            mask,
+            color: None,
+            top: offset,
+            left: 0,
+        };
+        let rows = label.add_glyph(&glyph, 0);
+        let before = draw(&label);
+        label.trim(rows);
+
+        assert_eq!(draw(&label), before);
+        assert_eq!(
+            label.mask.pixels.capacity(),
+            14 * (offset + 18).clamp(0, 24) as usize
+        );
     }
 }
