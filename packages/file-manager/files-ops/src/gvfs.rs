@@ -13,9 +13,17 @@ use std::{
 pub struct GvfsDevice {
     pub name: String,
     pub uri: String,
+    pub smb: Option<SmbLabel>,
     pub mount_point: Option<PathBuf>,
     pub mounted: bool,
     pub device_type: GvfsDeviceType,
+}
+
+/// Display fields from a mounted SMB share, independent of user info and URI encoding.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SmbLabel {
+    pub share: String,
+    pub server: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,16 +82,21 @@ fn merge_gvfs_dir(devices: &mut Vec<GvfsDevice>, dir: &Path) {
             continue;
         };
 
-        let (uri, label, dtype) = if name.starts_with("smb-share:") {
+        let (uri, label, dtype, smb) = if name.starts_with("smb-share:") {
             let Some(mount) = smb::from_dirname(name) else {
                 continue;
             };
 
-            (mount.uri, mount.name, GvfsDeviceType::Smb)
+            (
+                mount.uri,
+                mount.name,
+                GvfsDeviceType::Smb,
+                Some(mount.label),
+            )
         } else {
             let (uri, dtype) = uri_from_dirname(name);
 
-            (uri, human_name(name, dtype), dtype)
+            (uri, human_name(name, dtype), dtype, None)
         };
         let key = uri.trim_end_matches('/');
         let existing = devices
@@ -98,6 +111,7 @@ fn merge_gvfs_dir(devices: &mut Vec<GvfsDevice>, dir: &Path) {
         if let Some(index) = existing {
             let dev = &mut devices[index];
             dev.mount_point = Some(path);
+            dev.smb = smb;
 
             if dtype == GvfsDeviceType::Smb && dev.device_type == GvfsDeviceType::Other {
                 dev.name = label;
@@ -109,6 +123,7 @@ fn merge_gvfs_dir(devices: &mut Vec<GvfsDevice>, dir: &Path) {
         } else {
             devices.push(GvfsDevice {
                 name: label,
+                smb,
                 uri,
                 mount_point: Some(path),
                 mounted: true,

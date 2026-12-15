@@ -119,7 +119,10 @@ fn network_dialog() {
                 [x + 240, y + 80, width - 256, height - 112],
             ];
             park(journey, content);
-            let before = journey.frame();
+            // The first presented frame can still lack the asynchronous size and date.
+            let before = journey.until_frame("file metadata painted before comparison", |f| {
+                f.count([x + 640, y + 90, 200, 30], frame::rgb(0xb6bcc8), 32) > 24
+            });
             journey.shot("local-folder");
 
             // The harness points D-Bus at a private nonexistent socket. This address
@@ -145,4 +148,105 @@ fn network_dialog() {
     );
 }
 
-stilra_journey::catalog!(NETWORK_DIALOG);
+const SIDEBAR_NETWORK: Meta = Meta {
+    name: "sidebar_network",
+    risk: "Folding Network hides unrelated bookmarks, Browse is unreachable at minimum sidebar \
+           width, or its indented hit area opens a folder instead of network discovery",
+    paths: &[
+        "packages/file-manager/files/src/app/sidebar",
+        "libs/toolkit/ui/src/widgets/section_list.rs",
+    ],
+    ..NETWORK_DIALOG
+};
+
+#[test]
+fn sidebar_network() {
+    let options = Options {
+        size: (720, 420),
+        ..Options::default()
+    };
+    stilra_journey::run(&SIDEBAR_NETWORK, options, |journey| {
+        let folder = files_a::folder(journey, "Local", &["stay.txt".into()]);
+        let pinned = files_a::folder(journey, "Receipts", &[]);
+        let gtk = stilra_journey::panel::xdg("XDG_CONFIG_HOME").join("gtk-3.0");
+        std::fs::create_dir_all(&gtk).expect("bookmark directory");
+        std::fs::write(gtk.join("bookmarks"), stilra_os::file_uri::encode(&pinned))
+            .expect("bookmark");
+        let app = files_a::launch(
+            journey,
+            env!("CARGO_BIN_EXE_files"),
+            &folder,
+            "files {\n sidebar-width = 160\n}\n",
+        );
+        files_a::listed(journey, app, &folder, 1);
+        let content = journey.window("files").content.expect("laid out");
+        let [x, y, width, height] = content;
+        park(journey, content);
+
+        // Only Home and Trash precede Network. The bookmark moves up exactly
+        // one row when Browse disappears, keeping its painted label intact.
+        let label = [x + 56, y + 256, 84, 24];
+        let shifted = [label[0], label[1] - 32, label[2], label[3]];
+        let expanded = journey.until_frame("minimum width and visible bookmark", |f| {
+            f.count([x + 159, y + 100, 1, 200], frame::rgb(0x715a8b), 0) > 160
+                && f.count(label, frame::rgb(0xeceef2), 32) > 20
+                && f.count([x + 56, y + 322, 84, 24], frame::rgb(0xeceef2), 32) > 20
+        });
+        assert!(!files_a::same(&expanded, label, &expanded, shifted));
+        // The narrow label fits before the right margin with no trailing word.
+        let ink = frame::rgb(0xeceef2);
+        assert!(expanded.count([x + 56, y + 188, 54, 24], ink, 32) > 20);
+        assert_eq!(expanded.count([x + 111, y + 188, 30, 24], ink, 32), 0);
+        journey.shot("narrow-sidebar");
+        files_a::click(journey, x + 70, y + 172);
+        journey.until_frame("Network folds independently of Bookmarks", |f| {
+            files_a::same(&expanded, label, f, shifted)
+        });
+        journey.shot("network-folded");
+
+        journey.key("Return");
+        journey.until_frame("keyboard reopens Network", |f| {
+            files_a::same(&expanded, label, f, label)
+        });
+        journey.key("Down");
+        journey.until_frame("keyboard focus moves to Browse", |f| {
+            f.count([x + 12, y + 184, 136, 32], frame::rgb(0x19e7f2), 0) > 12
+        });
+
+        // The last device does not fit until the sidebar scrolls.
+        journey.key("End");
+        journey.until_frame("the last drive scrolls fully into view", |f| {
+            f.count([x + 24, y + height - 94, 2, 60], frame::rgb(0x19e7f2), 0) > 40
+        });
+        journey.shot("sidebar-end");
+        journey.key("Home");
+        journey.until_frame("Home scrolls back to Places", |f| {
+            f.count([x + 12, y + 52, 2, 32], frame::rgb(0x19e7f2), 0) > 10
+        });
+
+        // Press inside the child indent, left of the icon. The whole row is active.
+        files_a::click(journey, x + 16, y + 200);
+        let left = x + (width - 480) / 2;
+        let modal = [left, y + 16, 480, height - 32];
+        journey.until_frame("Browse opens Network", |f| {
+            f.count(modal, frame::rgb(0x493366), 0) > 20_000
+                && f.count([left + 24, y + 40, 100, 24], ink, 24) > 80
+                && f.count([left + 24, y + 88, 432, 36], frame::rgb(0x19e7f2), 0) > 400
+        });
+        journey.shot("narrow-network");
+        journey.key("Escape");
+        restored(
+            journey,
+            &expanded,
+            content,
+            [
+                [x + 130, y + 10, width - 354, 32],
+                [x + 164, y + 84, 180, 42],
+            ],
+        );
+        files_a::click(journey, x + 76, y + 268);
+        files_a::listed(journey, app, &pinned, 0);
+    });
+}
+
+stilra_journey::catalog!(NETWORK_DIALOG, SIDEBAR_NETWORK);

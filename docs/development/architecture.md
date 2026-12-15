@@ -35,6 +35,8 @@ Store durable preferences in [configuration](../usage/configuration.md) or Home 
 | Services | [D-Bus helpers](../../libs/facade/app/src/system_bus.rs) |
 
 [`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own state/actions; follow [design](design.md).
+`SectionList::open_amount` synchronizes `TreeRow` disclosures with layout.
+Pair `paint_checked_link` with `checked_link_height` for two-line destinations.
 Use `ScrollWindow::with_height` for uniform rows in pixel viewports, including
 partially visible rows. Use `ScrollDriver` for variable layouts. Share
 `scroll::thumb` geometry between painting and dragging.

@@ -1,3 +1,4 @@
+use crate::app::sidebar::Sections;
 mod drag;
 mod gap;
 mod input;
@@ -13,11 +14,7 @@ use files_ops::{
     places::Place,
 };
 
-use stilra_app::ui::{
-    Brush, IconKind, Rect, TextEdit,
-    text::Style,
-    widgets::{SectionList, TextField},
-};
+use stilra_app::ui::{Brush, IconKind, Rect, TextEdit, text::Style, widgets::TextField};
 
 use super::{super::App, Row, Sidebar};
 
@@ -59,11 +56,11 @@ impl Editor {
         if let Some((path, edit)) = &self.rename
             && *path == place.path
         {
-            TextField::new(SectionList::<3>::label_area(area).inset(2))
+            TextField::new(Sections::label_area(area).inset(2))
                 .style(Style::new(13, 400))
                 .paint(brush, edit, true);
         } else {
-            SectionList::<3>::paint_icon_link_eased(
+            Sections::paint_icon_link_eased(
                 brush,
                 area,
                 if place.available {
@@ -104,7 +101,7 @@ impl Sidebar {
 
         for (rect, row) in self.rows(area) {
             match row {
-                Row::Section(1, _) if rect.contains(x, y) => return Some(0),
+                Row::Section(super::BOOKMARKS, _) if rect.contains(x, y) => return Some(0),
                 Row::Bookmark(_) => {
                     let hidden = self.edits.gap.hidden(index);
                     index += 1;
@@ -123,7 +120,7 @@ impl Sidebar {
                     slot += 1;
                 }
                 // The Devices heading right below the list appends, like the dock's end.
-                Row::Section(2, _) if rect.contains(x, y) => return Some(slot),
+                Row::Section(super::DEVICES, _) if rect.contains(x, y) => return Some(slot),
                 _ => {}
             }
         }
@@ -153,16 +150,11 @@ impl Sidebar {
 
 impl App {
     pub(in crate::app) fn replace_places(&mut self, places: Vec<Place>, bookmarks: Vec<Place>) {
-        let area = self.layout.sidebar;
-        let path = self
-            .sidebar
-            .bookmark_at(area, self.input.sidebar_cursor)
-            .filter(|_| self.input.sidebar_focused)
-            .map(|place| place.path.clone());
+        let destination = self.sidebar_destination();
         self.sidebar.places = places;
         self.sidebar.bookmarks = bookmarks;
         self.bookmarks_replaced();
-        self.drop_layout_changed();
+        self.restore_sidebar_destination(destination);
 
         if let Some(trash) = self
             .sidebar
@@ -183,15 +175,6 @@ impl App {
             })
         {
             self.hide_menu();
-        }
-
-        if let Some(path) = path {
-            let index = self
-                .sidebar
-                .rows(area)
-                .position(|(_, row)| matches!(row, Row::Bookmark(place) if place.path == path));
-            self.input.sidebar_cursor = index
-                .unwrap_or_else(|| self.sidebar.keyboard_index(area, self.input.sidebar_cursor));
         }
 
         self.trace.emit(format_args!(

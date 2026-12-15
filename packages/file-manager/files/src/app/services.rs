@@ -263,6 +263,7 @@ impl App {
             self.operation_deadline(now),
             caret_due,
             self.drag_deadline(now),
+            self.sidebar.scroll_deadline(now),
             self.menu_deadline(now),
             network_due,
         ];

@@ -90,7 +90,10 @@ fn removable_drive() {
         });
         settled(journey);
         // The drive row: a click mounts it through UDisks and opens its mount point.
-        point(journey, 100.0, 295.0);
+        let [x, y, _, _] = journey.window("files").content.expect("laid out");
+        // Home and Trash, Browse Network, empty Bookmarks, then System and USB.
+        let usb = y + 364;
+        point(journey, f64::from(x + 100), f64::from(usb));
         click(journey);
         journey.until("UDisks to mount the drive", |_| fake.mounted());
         let listed = "files-listed n=1 ns=";
@@ -107,7 +110,7 @@ fn removable_drive() {
             j.app(files).log().matches("files-listed n=1 ").count() >= 3
         });
         settled(journey);
-        unmount(journey, files, &fake);
+        unmount(journey, files, &fake, x + 184, usb);
         context_menu(journey, files);
         journey.key("End");
         journey.key("Return");
@@ -155,23 +158,17 @@ fn context_menu(journey: &mut Journey, files: usize) {
     settled(journey);
 }
 
-/// The mounted drive row's unmount control, left of eject.
-const UNMOUNT: (f64, f64) = (185.0, 286.0);
-const UNMOUNT_SLOT: Rect = [179, 281, 13, 11];
-
-/// Whether the unmount control's glyph shows: its slot is not one flat fill.
-fn unmount_shown(frame: &Frame) -> bool {
-    let [x, y, _, _] = UNMOUNT_SLOT;
-    let fill = frame.pixels([x, y, 1, 1]).next().expect("pixel").2;
-
-    !frame.uniform(UNMOUNT_SLOT, fill, 8)
-}
-
 /// The sidebar unmount click unmounts the drive through UDisks and the control goes away;
 /// the row stays, now not mounted.
-fn unmount(journey: &mut Journey, files: usize, fake: &Udisks) {
+fn unmount(journey: &mut Journey, files: usize, fake: &Udisks, x: i32, y: i32) {
+    // Look for the minus glyph immediately left of eject, independent of hover tint.
+    let unmount_shown = |frame: &Frame| {
+        let slot: Rect = [x - 6, y - 5, 13, 11];
+        let fill = frame.pixels(slot).next().expect("pixel").2;
+        !frame.uniform(slot, fill, 8)
+    };
     journey.until_frame("the mounted drive's unmount control", unmount_shown);
-    point(journey, UNMOUNT.0, UNMOUNT.1);
+    point(journey, f64::from(x), f64::from(y));
     click(journey);
     fake.expect_call("Unmount");
     journey.until("UDisks to unmount the drive", |_| !fake.mounted());

@@ -45,6 +45,9 @@ impl App {
             return;
         }
 
+        if matches!(event, PointerEvent::Button { pressed: true, .. }) {
+            self.sidebar.stop_scroll();
+        }
         if self.text_pointer(event) || self.begin_marquee(event) {
             return;
         }
@@ -129,6 +132,10 @@ impl App {
 
         let (x, y) = self.input.at;
 
+        if self.layout.sidebar.contains(x, y) && self.menu.is_none() {
+            self.scroll_sidebar(event);
+            return;
+        }
         if !self.layout.items.contains(x, y) || self.menu.is_some() {
             return;
         }

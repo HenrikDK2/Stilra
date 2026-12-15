@@ -58,6 +58,7 @@ impl App {
     }
 
     pub(in crate::app) fn refresh_devices(&mut self) {
+        let destination = self.sidebar_destination();
         let devices = &self.sidebar.devices;
         let merge = |disks: Option<&std::collections::BTreeMap<String, stilra_udisks::Disk>>| {
             rows::merge(
@@ -73,6 +74,7 @@ impl App {
             .as_ref()
             .and_then(|link| link.state(|client| merge(Some(client.disks()))))
             .unwrap_or_else(|| merge(None));
+        self.restore_sidebar_destination(destination);
         self.sidebar.spaces.retain(|point, _| {
             self.sidebar
                 .drives

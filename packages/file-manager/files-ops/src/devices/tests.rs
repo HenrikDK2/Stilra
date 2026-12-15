@@ -64,6 +64,33 @@ fn empty_gvfs_bridge_is_not_a_device() {
 }
 
 #[test]
+fn mounted_share_keeps_decoded_labels_separate_from_private_mount_path() {
+    let stage = Stage::with_prefix(Path::new("/tmp"), ".gvfs-").unwrap();
+    let runtime = stage.path();
+    let bridge = runtime.join("gvfs");
+    let point = bridge.join("smb-share:server=NAS%20on%20LAN,share=Work%20on%20site,user=alice");
+    fs::create_dir_all(&point).unwrap();
+    let info = format!(
+        "88 21 0:55 / {} rw - fuse.gvfsd-fuse gvfsd-fuse rw\n",
+        bridge.display()
+    );
+    let drives = group_in(
+        stilra_os::mountinfo::parse(info.as_bytes()).collect(),
+        &[],
+        Some(runtime),
+    );
+
+    assert_eq!(drives.len(), 1);
+    let drive = &drives[0];
+    assert_eq!(drive.gvfs, Some(GvfsDeviceType::Smb));
+    assert_eq!(drive.points, [point]);
+    assert_eq!(drive.name, "Work on site on NAS on LAN");
+    let label = drive.smb.as_ref().unwrap();
+    assert_eq!(label.share, "Work on site");
+    assert_eq!(label.server, "NAS on LAN");
+}
+
+#[test]
 fn is_virtual_fs_detects_fuse_and_gvfs_paths() {
     let runtime = Path::new("/run/user/1000");
     let mountinfo = b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\

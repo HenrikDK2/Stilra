@@ -10,15 +10,17 @@ Launch with **Mod+E**, the dock or `files [path]`. Pickers share browsing; Save 
 
 ## Navigation and devices
 
-Use breadcrumbs or **Ctrl+L** for paths; **Alt+Up** opens the parent. The sidebar lists places, bookmarks and devices; **Ctrl+D** bookmarks the current folder.
+Navigate with breadcrumbs, **Ctrl+L** (path) or **Alt+Up** (parent). Sidebar headings expand or collapse **Places**, **Network**, **Bookmarks** and **Devices**. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks this folder.
 
 ## Network shares
 
-Select sidebar **Network** for SMB servers on LAN or ZeroTier. Click a server, then a share, to connect. The trail opens named destinations. Tab focuses it; arrows choose a destination and Enter opens it.
+Under **Network**, choose **Browse Network** (**Browse** in narrow sidebars). Select an SMB server and share. Or enter `smb://server/share` there or via **Ctrl+L**. Sign in if prompted. **Cancel** preserves your folder.
 
-Discovery refreshes for 30 seconds, preserving your address, selection and scrolling. **Refresh** starts again. Enter `smb://server/share` in Network or **Ctrl+L** when a server is absent. Use the sign-in form for credentials. **Cancel** preserves the previous folder.
+Tab to the trail, choose a destination with arrows and press Enter. Discovery refreshes for 30 seconds, preserving address, selection and scroll. **Refresh** restarts discovery. Errors trigger notifications and inline **Retry** guidance.
 
-Errors show a notification and inline guidance with **Retry**. Mounted shares appear under **Devices**. GVfs and its SMB backend are required. Discovery needs WSD or mDNS advertisements and permitted multicast; ZeroTier membership alone does not publish shares. The server controls access.
+Mounted shares appear below Browse. Hostnames distinguish duplicate names. A check marks the current share. Its footer shows capacity when available.
+
+Requires GVfs with SMB support. Discovery needs WSD or mDNS advertisements and permitted multicast. ZeroTier membership alone cannot publish shares. Servers control access.
 
 ## Moving and deleting
 
