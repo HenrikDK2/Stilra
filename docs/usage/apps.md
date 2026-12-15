@@ -27,7 +27,7 @@ Browse PNG, JPEG and WebP images with arrow keys.
 the image and filename visible until the next image loads, then switches
 instantly. Press **Esc** or click outside the preview to close.
 
-`image-viewer` settings control standalone transitions. Selecting an image or
+Standalone windows resize; `image-viewer` settings control transitions. Selecting an image or
 cancelling the picker resumes an idle viewer.
 
 ## Task Manager

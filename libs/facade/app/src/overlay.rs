@@ -129,14 +129,27 @@ impl ScaleHandler for Overlay {
 impl XdgHandler for Overlay {
     type Key = ();
 
-    fn xdg_configure(&mut self, _: (), _: Configure) {
+    fn xdg_configure(&mut self, _: (), configure: Configure) {
         if let (Some(view), Some(dialog)) = (&mut self.view, self.dialog) {
-            view.configure(dialog.size);
+            view.configure(dialog.configured(configure.size, view.size()));
         }
     }
 
     fn xdg_close(&mut self, _: ()) {
         self.closed = true;
+    }
+}
+
+impl Overlay {
+    /// Whether `(x, y)` lies in the dialog's window drag region.
+    pub(crate) fn in_drag(&self, x: f64, y: f64) -> bool {
+        let size = self
+            .view
+            .as_ref()
+            .map_or_else(Size::default, NamedView::size);
+
+        self.dialog
+            .is_some_and(|dialog| dialog.drag_at(size).contains(x as i32, y as i32))
     }
 }
 
@@ -296,13 +309,12 @@ impl Overlay {
             } => {
                 let shell: XdgWmBase = globals.bind(&queue, 1)?;
                 app.dialog = Some(dialog);
-                ViewRole::from(
-                    Window::builder()
-                        .app_id(name)
-                        .title(title)
-                        .fixed_size(dialog.size)
-                        .build(&compositor, &shell, &queue, ()),
-                )
+                let builder = Window::builder().app_id(name).title(title);
+                let builder = match dialog.min {
+                    Some(min) => builder.min_size(min),
+                    None => builder.fixed_size(dialog.size),
+                };
+                ViewRole::from(builder.build(&compositor, &shell, &queue, ()))
             }
         };
 

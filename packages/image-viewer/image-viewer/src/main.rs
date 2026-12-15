@@ -23,6 +23,7 @@ use stilra_desktop::file_picker::{FileType, PendingPicker, PickerOutcome, Picker
 use stilra_sys::{event::Poll, eventfd::EventFd, time::monotonic_ns};
 
 const SIZE: Size = Size::new(920, 688);
+const MIN: Size = Size::new(480, 360);
 
 fn main() {
     let _logs = stilra_log::init("image-viewer");
@@ -49,6 +50,7 @@ fn run() -> std::io::Result<()> {
     let wake = app.loader.readiness();
     Overlay::dialog("image-viewer", SIZE)
         .movable("Image Viewer", Rect::new(48, 0, 824, 48))
+        .resizable(MIN)
         .wake_on(wake.as_fd())
         .run(
             &mut app,
