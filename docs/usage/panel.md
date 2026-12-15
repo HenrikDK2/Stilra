@@ -35,8 +35,8 @@ Hover or focus Ethernet details to reveal **Copy**. Press **Enter**, **Space** o
 
 ## ZeroTier
 
-Select the ZeroTier mark when enabled or running. The switch controls the
-service without changing boot settings. Authorization may be required.
+The ZeroTier mark shows when installed, even if stopped or disabled.
+The switch never changes boot settings. Authorization may be required.
 **Running** means status is unavailable. Check CLI or [NixOS status access](nix.md#nixos).
 
 With CLI access, **Join network** accepts a 16-digit hexadecimal network ID.

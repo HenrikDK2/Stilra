@@ -254,7 +254,6 @@ impl Monitor {
                         .run("systemctl", &["--system", "--no-pager", action, unit])
                         .is_some()
                     {
-                        self.stopped = (!start).then_some(unit);
                         None
                     } else if start {
                         Some("Couldn’t start. Check permissions.")
