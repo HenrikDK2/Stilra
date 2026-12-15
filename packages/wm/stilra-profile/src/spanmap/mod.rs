@@ -73,14 +73,14 @@ pub fn input_token(token: i128) -> bool {
 }
 
 /// Label of a `*.wakeups.json` source: its registered name, or the wm token map.
-pub fn source_label(component: &str, name: &str, token: i128) -> String {
+pub fn source_label(component: &str, name: &str, token: Option<i128>) -> String {
     if !name.is_empty() {
         return name.to_string();
     }
 
-    if token == 0 {
-        return "idle-timeout".to_string();
-    }
+    let Some(token) = token else {
+        return "unidentified wake source".into();
+    };
 
     if component == "wm" {
         token_name(token)

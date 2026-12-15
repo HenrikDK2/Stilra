@@ -84,7 +84,7 @@ fn rates(document: &Value, seconds: &HashSet<i64>, usage: Value) -> Value {
         );
 
         if count.truthy() {
-            let label = spanmap::source_label("wm", source["name"].s(), token(&source["token"]));
+            let label = spanmap::source_label("wm", source["name"].s(), source["token"].as_i128());
             let per_s = num::div(&count, &Value::Int(seconds.len() as i64));
             rows.push(obj! { "source" => label, "per_s" => per_s });
         }

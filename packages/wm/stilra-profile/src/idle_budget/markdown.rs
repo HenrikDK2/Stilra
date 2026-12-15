@@ -149,7 +149,7 @@ pub fn markdown(budget: &Value) -> Vec<String> {
     for wake in budget["wakeups"].items() {
         for timer in wake["unattached_timers"].items() {
             lines.push(format!(
-                "- timer armed at {}:{} ×{} (not tied to a polled token, min {:.3} ms)",
+                "- timer armed at {}:{} ×{} (poll token unknown, min {:.3} ms)",
                 str_of(&timer["file"]),
                 str_of(&timer["line"]),
                 str_of(&timer["arms"]),

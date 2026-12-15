@@ -72,7 +72,7 @@ fn wakeups(directory: &Path) -> Vec<Value> {
                 "source" => spanmap::source_label(
                     component.s(),
                     source["name"].s(),
-                    token(&source["token"]),
+                    source["token"].as_i128(),
                 ),
                 "token" => &source["token"],
                 "total" => &source["total"],

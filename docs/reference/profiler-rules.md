@@ -16,6 +16,12 @@ Rebuild with `stilra-profile report DIR_OR_ZIP`. Read **WM main-thread hotspots*
 
 After each optimization, ask investigators which costs were hard to locate and which labels or missing measurements misled them. Recheck revised reports against their original evidence and ask them to verify the attribution.
 
+## Wake source identity
+
+Check `idle_budget.wakeups` for component, PID, raw token and registered name. Wakeup files explicitly label idle timeouts. Numeric token zero can identify a real source. In CPU samples zero also encodes missing dispatch, and timer sites use zero for unwatched timers. Neither can establish attribution to slot zero.
+
+CPU samples borrow names from a unique wakeup file matching component and PID. Multiple runtimes in one process can reuse a slot. The first registered name wins. An unnamed service token alone cannot identify a window or service, even when its high bits match another token.
+
 ## Time attribution
 
 Current [span accounting](../../packages/wm/stilra-profile/src/diag_stats/stats.rs) computes self-time as elapsed duration minus nested same-thread spans, floored at zero. Windows select span starts; durations remain untrimmed. `cpu` classifies main-thread work; blocking/descheduling remains included. `wait` spans (`fence`, `syncobj-wait`, `repaint-wait`) are excluded from CPU rules. **Scheduler CPU attribution remains unresolved** ([recorded limitation](../development/profiling.md#interpretation)). Existing field names and thresholds describe the implementation, not measured scheduler CPU:

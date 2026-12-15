@@ -145,11 +145,14 @@ pub fn summarize_cpu(
         let label = if token.truthy() {
             names.get(&key_of(token)).cloned().unwrap_or_default()
         } else {
-            format!("thread {} (no dispatch)", thread_name(threads, tid))
+            format!(
+                "thread {} (no dispatch or token 0)",
+                thread_name(threads, tid)
+            )
         };
 
         let label = if label.is_empty() {
-            spanmap::source_label(component, "", token.as_i128().unwrap_or(0))
+            spanmap::source_label(component, "", token.as_i128())
         } else {
             label
         };
