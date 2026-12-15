@@ -9,3 +9,12 @@ When launching agents, workers included, choose the model automatically from the
 - `opus`: only clearly hard work: large or cross-component redesigns, architecture and design, full audits, and bugs a `sonnet` attempt failed to fix.
 
 Pick the lowest level that can do the task. When unsure, use `sonnet`.
+
+## Session defaults
+
+- Start every session from fresh `origin/dev`. Act as lead unless launched as a worker.
+- The owner authorizes direct integration into `dev`: one integrator agent rebases each checked increment onto the latest `origin/dev`, runs the required checks and fast-forward pushes it to `dev`. Never force-push `dev`. Pull requests remain `dev` to `main` only.
+- Workers commit on their own worktree branch and push with `git push origin HEAD:<target>`. Never check out, reset or move the lead's branch from a worktree.
+- Cloud containers may lack `just` or Nix. Install `just` with `cargo install just --locked`. If Nix is missing, report which required checks could not run instead of skipping them silently.
+- Measure GPU work with the project's Mesa software renderer (lavapipe) through `just stress`. Report results as GPU work under lavapipe, never as physical GPU gains.
+- Desktop (DE) scope for performance work is defined in [performance](docs/development/performance.md#desktop-scope).

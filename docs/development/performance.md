@@ -2,6 +2,10 @@
 
 Select `--area performance`. Follow [profiling](profiling.md) for collection and evidence limits. Challenge conventional implementations and architecture with evidence. Preserve correctness and responsiveness.
 
+## Desktop scope
+
+Desktop (DE) optimization covers `wm`, `panel`, `launcher`, `notifications`, `on-screen-display`, `lock-screen`, `greeter`, `polkit-auth`, `screenshot` and the libraries they use. Tools (`file-manager`, `image-viewer`, `task-manager`) are excluded unless requested.
+
 ## Resource priorities
 
 Reduce CPU computation and wakeups, GPU rendering, VRAM residency, RAM duplication and retention, idle power, copies and synchronization where unnecessary. Justify caches with measured benefits. Check tradeoffs together, including workspace-switch latency.
