@@ -144,3 +144,32 @@ fn the_entry_cap_refuses_new_nicknames_but_allows_edits() {
     assert_eq!(nicknames.get("0000000000"), Some("edited"));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_file_that_cannot_be_read_is_never_overwritten() {
+    let dir = dir("unreadable");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("n");
+    let hand_edited = format!("{B}\tB\u{fc}ro\n").into_bytes();
+    let mut latin1 = hand_edited.clone();
+    latin1.retain(|byte| *byte != 0xc3);
+    fs::write(&file, &latin1).unwrap();
+    let mut nicknames = Nicknames::at(Some(file.clone()));
+    assert!(nicknames.set(A, Some("Mum")).is_err());
+    assert_eq!(fs::read(&file).unwrap(), latin1, "the other names survive");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_full_file_of_the_longest_names_reads_back() {
+    let dir = dir("full");
+    let file = dir.join("n");
+    let mut nicknames = Nicknames::at(Some(file.clone()));
+    let longest = "\u{10348}".repeat(crate::zerotier::MAX_CHARS);
+    for n in 0..MAX_ENTRIES {
+        nicknames.names.insert(format!("{n:010x}"), longest.clone());
+    }
+    nicknames.save().unwrap();
+    assert_eq!(Nicknames::at(Some(file)).names.len(), MAX_ENTRIES);
+    fs::remove_dir_all(dir).unwrap();
+}

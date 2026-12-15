@@ -3,12 +3,18 @@
 //! A node ID is the same device on every network, so one name applies
 //! everywhere. The file stays on this machine and is never sent anywhere.
 //! Format: one `<10 hex digits><TAB><name>` per line; `#` starts a comment.
-use std::{collections::BTreeMap, fs, io, io::Read, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    io::Read,
+    path::{Path, PathBuf},
+};
 use stilra_os::{AtomicWrite, xdg};
 
 use super::names::clean;
 
-const LIMIT: u64 = 256 * 1024;
+/// Room for [`MAX_ENTRIES`] of the longest names, so a saved file always reads back.
+const LIMIT: u64 = 1024 * 1024;
 const MAX_ENTRIES: usize = 4096;
 const HEADER: &str =
     "# Stilra device nicknames for ZeroTier. One \"<node id>\\t<name>\" per line.\n";
@@ -47,6 +53,21 @@ fn parse(text: &str) -> BTreeMap<String, String> {
     names
 }
 
+/// The file's nicknames, none when it is missing. An error means it exists but
+/// cannot be read whole, so it must not be replaced.
+fn read(file: &Path) -> io::Result<BTreeMap<String, String>> {
+    let opened = match fs::File::open(file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        opened => opened?,
+    };
+    let mut text = String::new();
+    opened.take(LIMIT + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > LIMIT {
+        return Err(io::Error::other("nickname file too large"));
+    }
+    Ok(parse(&text))
+}
+
 impl Nicknames {
     pub(super) fn load() -> Self {
         Self::at(path())
@@ -66,15 +87,7 @@ impl Nicknames {
         self.names = self
             .file
             .as_deref()
-            .and_then(|file| {
-                let mut text = String::new();
-                fs::File::open(file)
-                    .ok()?
-                    .take(LIMIT + 1)
-                    .read_to_string(&mut text)
-                    .ok()?;
-                (text.len() as u64 <= LIMIT).then(|| parse(&text))
-            })
+            .and_then(|file| read(file).ok())
             .unwrap_or_default();
     }
 
@@ -85,12 +98,14 @@ impl Nicknames {
     /// Set the nickname, or clear it with `None` or a blank name, so the
     /// discovered name shows again. A non-blank name that is still invalid is
     /// refused and the previous nickname stays. Merges with the file's current
-    /// content first so another session's edits are not lost. Returns whether
-    /// anything changed.
+    /// content first so another session's edits are not lost, and refuses to
+    /// replace a file it cannot read. Returns whether anything changed.
     pub(super) fn set(&mut self, id: &str, name: Option<&str>) -> io::Result<bool> {
         let id = node(id).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         let previous = self.names.clone();
-        self.reload();
+        if let Some(file) = self.file.as_deref() {
+            self.names = read(file)?;
+        }
         let wanted = match name.filter(|text| !text.trim().is_empty()) {
             Some(text) => {
                 Some(clean(text).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?)
