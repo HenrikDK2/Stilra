@@ -50,6 +50,8 @@ packages/<component>/<crate>/
     files/           bins files (manager/native selection), files-portal (activatable FileChooser)
     files-core/      compact listings, views/selection, history/undo/bookmarks, operation names
     files-ops/       loader/operation lanes
+    stilra-samba-admin/  polkit helper: Samba shares, share-only people, devices, bans, trusted networks
+    stilra-share-guard/  root service: firewall sets, Samba connection check, owner Allow/Block notices
 libs/
   platform/
     display/         EDID/CTA/DisplayID, luminance overrides, DRM HDR metadata
