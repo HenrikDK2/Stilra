@@ -32,7 +32,7 @@ Cross-filesystem moves claim and verify originals in private recovery storage be
 
 Enter opens selections. For local executables, **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer).
 In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy**.
-[Wallpaper tint](display.md#appearance) updates open Properties windows live.
+[Window tint](display.md#appearance) updates open Properties windows live.
 
 ## Archives
 

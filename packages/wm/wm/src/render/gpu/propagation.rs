@@ -166,12 +166,7 @@ impl Propagation {
             // and the filtered surface: backdrops show that surface, not what lies below.
             let mut open = vec![area];
 
-            let mut stack = scene.ordered();
-            let Some(origin) = stack.find(|s| s.id == source) else {
-                continue;
-            };
-            let wallpaper = origin.wallpaper_source();
-            for above in stack {
+            for above in scene.ordered().skip_while(|s| s.id != source).skip(1) {
                 let Some(tile) = above.rect.filter(|_| filtered(enabled, above)) else {
                     if let Some(cover) =
                         crate::render::visibility::occluder(state, above, area, enabled)
@@ -182,14 +177,14 @@ impl Propagation {
                             .collect();
                     }
 
-                    if open.is_empty() && !wallpaper {
+                    if open.is_empty() {
                         break;
                     }
 
                     continue;
                 };
 
-                let Some(area) = above.backdrop.source_damage(wallpaper, area, &open) else {
+                let Some(area) = open.iter().copied().reduce(Rect::union) else {
                     continue;
                 };
 

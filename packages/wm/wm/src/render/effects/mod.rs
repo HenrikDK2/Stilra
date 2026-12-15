@@ -37,26 +37,16 @@ pub(crate) enum Backdrop {
     #[default]
     Scene,
     Smooth,
-    Wallpaper,
+    Window,
 }
 
 impl Backdrop {
     pub(crate) fn smooth(self) -> bool {
-        matches!(self, Self::Smooth | Self::Wallpaper)
+        matches!(self, Self::Smooth | Self::Window)
     }
 
-    pub(crate) fn wallpaper_only(self) -> bool {
-        self == Self::Wallpaper
-    }
-
-    /// A desktop-tinted root ignores intervening windows and sees even
-    /// occluded wallpaper damage. Live backdrops see only exposed changes.
-    pub(crate) fn source_damage(self, wallpaper: bool, area: Rect, open: &[Rect]) -> Option<Rect> {
-        if self.wallpaper_only() {
-            wallpaper.then_some(area)
-        } else {
-            open.iter().copied().reduce(Rect::union)
-        }
+    pub(crate) fn full_window(self) -> bool {
+        self == Self::Window
     }
 }
 
@@ -95,7 +85,7 @@ impl Surface {
 
         let buffer = self.buffer_rect();
         if self.blur_pieces(buffer).any(|piece| piece == buffer) {
-            Backdrop::Wallpaper
+            Backdrop::Window
         } else {
             Backdrop::Scene
         }
@@ -231,7 +221,7 @@ impl State {
 }
 
 #[test]
-fn only_complete_application_windows_sample_the_wallpaper() {
+fn complete_application_windows_fade_the_live_backdrop_as_a_group() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[0];
     surface.image_w = 100;
@@ -243,7 +233,7 @@ fn only_complete_application_windows_sample_the_wallpaper() {
     for id in ["files", "stilra-task-manager"] {
         assert_eq!(
             surface.region_backdrop(Some(id), None, false),
-            Backdrop::Wallpaper
+            Backdrop::Window
         );
         assert_eq!(
             surface.region_backdrop(Some(id), None, true),
@@ -271,24 +261,9 @@ fn only_complete_application_windows_sample_the_wallpaper() {
 }
 
 #[test]
-fn source_selection_and_invalidation_agree_for_each_backdrop() {
-    let changed = Rect::new(0, 0, 24, 16);
-    let exposed = Rect::new(3, 5, 6, 8);
-    for mode in [Backdrop::Scene, Backdrop::Smooth, Backdrop::Wallpaper] {
+fn smooth_surfaces_share_the_live_scene_but_only_windows_fade_as_a_group() {
+    for mode in [Backdrop::Scene, Backdrop::Smooth, Backdrop::Window] {
         assert_eq!(mode.smooth(), mode != Backdrop::Scene);
-        let wallpaper = mode == Backdrop::Wallpaper;
-        assert_eq!(mode.wallpaper_only(), wallpaper);
-        assert_eq!(
-            mode.source_damage(true, changed, &[]),
-            wallpaper.then_some(changed)
-        );
-        assert_eq!(
-            mode.source_damage(false, changed, &[exposed]),
-            (!wallpaper).then_some(exposed)
-        );
-        assert_eq!(
-            mode.source_damage(true, changed, &[exposed]),
-            Some(if wallpaper { changed } else { exposed })
-        );
+        assert_eq!(mode.full_window(), mode == Backdrop::Window);
     }
 }

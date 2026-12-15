@@ -267,10 +267,9 @@ impl Frame<'_, '_, '_> {
             }
 
             let source = expand(rect, grid.halo()).clip(clamp);
-            if !surface.backdrop.wallpaper_only() {
-                self.under(source, Some(surface))?;
-            } else if spec.scale == 4
-                && let Some((id, image)) = scene::opaque_wallpaper(self.state, source)
+            if surface.backdrop.full_window()
+                && spec.scale == 4
+                && let Some((id, image)) = scene::opaque_wallpaper(self.state, surface.id, source)
                 && self.uploads.blur_opaque_into(
                     surface.id,
                     (id, area(image)),
@@ -283,6 +282,7 @@ impl Frame<'_, '_, '_> {
                 continue;
             }
 
+            self.under(source, Some(surface))?;
             let mut layer = self.uploads.layer(area(source))?;
             scene::paint_below(self.state, &mut layer, surface, source, &self.backdrops)?;
             let image = layer.finish();

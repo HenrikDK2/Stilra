@@ -1,5 +1,5 @@
 //! An opaque app obscures the wallpaper. Its changing white capsule must
-//! affect live blur but never the window that samples only the wallpaper.
+//! update the blur while damage behind the opaque app stays hidden.
 use super::*;
 use wm_output::scale::Scale;
 
@@ -73,7 +73,7 @@ impl Content {
         assert_eq!(
             paint.can_frost(&backdrops[&window.id], window.id),
             window.backdrop != crate::effects::Backdrop::Scene,
-            "only live smooth and wallpaper backdrops use the fused shader"
+            "only smooth backdrops use the fused shader"
         );
         scene::paint(state, &mut paint, &backdrops).unwrap();
         drop(paint.submit().unwrap());
@@ -89,7 +89,7 @@ fn configure(state: &mut State) {
     middle.alpha = false;
     middle.effects.blur = 0;
     let window = &mut state.surfaces[2];
-    window.backdrop = crate::effects::Backdrop::Wallpaper;
+    window.backdrop = crate::effects::Backdrop::Window;
     window.rect = Some(WINDOW);
     window.image_w = WINDOW.w;
     window.image_h = WINDOW.h;
@@ -125,27 +125,21 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
         update(state, &mut propagation, 1, Rect::new(12, 34, 72, 28));
         propagation.apply(state, &mut caches);
         let (capsule, refilters) = content.render(state, &mut canvas, &mut caches);
-        evidence::assert_pixels("window-capsule", 96, 96, &content.expected(2), &capsule);
-        assert!(capsule == initial);
-        assert_eq!(
-            refilters, 0,
-            "an unrelated app must not invalidate wallpaper"
-        );
-
+        let mut fresh = Canvas::new(graphics.clone(), 96, 96).unwrap();
+        state.dirty.add(bounds);
+        let (reference, _) = content.render(state, &mut fresh, &mut BlurCaches::default());
+        evidence::assert_pixels("window-capsule", 96, 96, &reference, &capsule);
+        assert!(capsule != initial && refilters > 0);
+        assert!(capsule[(48 * 96 + 40) * 4] > capsule[(8 * 96 + 40) * 4]);
         content.white = true;
         update(state, &mut propagation, 0, bounds);
         propagation.apply(state, &mut caches);
         let (bright, refilters) = content.render(state, &mut canvas, &mut caches);
-        evidence::assert_pixels("window-wallpaper", 96, 96, &content.expected(2), &bright);
-        assert!(bright != capsule);
-        assert!(
-            refilters > 0,
-            "hidden wallpaper damage must reach the window"
-        );
+        evidence::assert_pixels("window-wallpaper", 96, 96, &capsule, &bright);
+        assert_eq!(refilters, 0, "wallpaper is hidden by the opaque app");
 
-        // The fading wallpaper and foreground form one image over a live
-        // black and white scene. Both halves must converge on the same tint.
-        for (opacity, modifier) in [(0, 100), (50, 100), (100, 100), (99, 50), (100, 50)] {
+        let mut settled = bright;
+        for (opacity, modifier) in [(0, 100), (50, 100), (100, 100), (100, 50), (99, 50)] {
             state.surfaces[2].effects.opacity = modifier;
             state.surfaces[2].visual = Some(crate::animation::Visual {
                 tile: WINDOW,
@@ -158,14 +152,14 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
             state.dirty.add(bounds);
             propagation.apply(state, &mut caches);
             let (frame, _) = content.render(state, &mut canvas, &mut caches);
+            if opacity == 100 && modifier == 50 {
+                settled = frame;
+                continue;
+            }
             for (y, below) in [(8, 0), (48, 255)] {
                 let at = (96 * y + 40) * 4;
-                let color = if modifier == 100 {
-                    [44, 38, 37]
-                } else {
-                    [150, 147, 146]
-                };
-                for (i, tint) in color.into_iter().enumerate() {
+                for i in 0..3 {
+                    let tint = i32::from(settled[at + i]);
                     let expected =
                         (below * (100 - i32::from(opacity)) + tint * i32::from(opacity)) / 100;
                     assert!((i32::from(frame[at + i]) - expected).abs() <= 1);
@@ -181,15 +175,16 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
         state.dirty.add(moved);
         propagation.apply(state, &mut caches);
         let (clipped, _) = content.render(state, &mut canvas, &mut caches);
-        evidence::assert_pixels("window-clipped", 96, 96, &content.expected(-24), &clipped);
+        state.dirty.add(bounds);
+        let (reference, _) = content.render(state, &mut fresh, &mut BlurCaches::default());
+        evidence::assert_pixels("window-clipped", 96, 96, &reference, &clipped);
 
-        // Keep the same cache, geometry and blur radius. Only the source policy changes.
+        // Keep the same cache, geometry and blur radius. Only the smoothing policy changes.
         state.surfaces[2].backdrop = crate::effects::Backdrop::Scene;
         state.dirty.clear();
         state.dirty.add(bounds);
         propagation.apply(state, &mut caches);
         let (live, _) = content.render(state, &mut canvas, &mut caches);
-        let mut fresh = Canvas::new(graphics.clone(), 96, 96).unwrap();
         let (reference, _) = content.render(state, &mut fresh, &mut BlurCaches::default());
         evidence::assert_pixels("window-live", 96, 96, &reference, &live);
         assert!(live[(48 * 96 + 40) * 4] > live[(8 * 96 + 40) * 4]);
@@ -251,24 +246,27 @@ fn direct_wallpaper_requires_one_unobstructed_source() {
     with_scene(2, |state| {
         configure(state);
         let id = state.surfaces[0].id;
+        let target = state.surfaces[2].id;
+        assert!(scene::opaque_wallpaper(state, target, WINDOW).is_none());
+        state.surfaces[1].rect = Some(Rect::new(94, 0, 96, 96));
         assert_eq!(
-            scene::opaque_wallpaper(state, WINDOW),
+            scene::opaque_wallpaper(state, target, WINDOW),
             Some((id, state.bounds()))
         );
         state.surfaces[0].effects.opacity = 99;
-        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+        assert!(scene::opaque_wallpaper(state, target, WINDOW).is_none());
         state.surfaces[0].effects.opacity = 100;
         state.surfaces[0].alpha = true;
-        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+        assert!(scene::opaque_wallpaper(state, target, WINDOW).is_none());
         state.surfaces[0].alpha = false;
         let other = &mut state.surfaces[1];
         other.stack = -2;
         other.layer_namespace = "wallpaper".into();
         other.rect = Some(Rect::new(93, 0, 96, 96));
-        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+        assert!(scene::opaque_wallpaper(state, target, WINDOW).is_none());
         state.surfaces[1].rect = Some(Rect::new(94, 0, 96, 96));
-        assert!(scene::opaque_wallpaper(state, WINDOW).is_some());
+        assert!(scene::opaque_wallpaper(state, target, WINDOW).is_some());
         state.surfaces[0].image_w = 93;
-        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+        assert!(scene::opaque_wallpaper(state, target, WINDOW).is_none());
     });
 }

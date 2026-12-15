@@ -2,7 +2,7 @@
 
 ## Desktop
 
-[WM](multiwindow.md) culls occluded draws. Panel skips title-only layouts. Approved [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% wallpaper tint and keeps live panel and dock blur.
+[WM](multiwindow.md) culls occluded draws. Panel skips title-only layouts. Approved [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility and keeps live panel and dock blur.
 
 Approved Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares) and authenticated [usershares](../usage/samba.md). Menu A R1 restores **Compress** and 272px minimum width.
 
@@ -40,9 +40,9 @@ Apps share clipboard readiness, seat setup, key symbols, menu sizing and configu
 
 SSH prompt construction stays separate.
 
-DE smoke cases use compiled catalogs. Nix checks component selection against Cargo metadata.
+Smoke tests use compiled catalogs. Stress checks installed launchers. Nix validates components against Cargo metadata.
 
-Check plans explain selection. Doctor probes task prerequisites.
+Check plans explain selection. Doctor probes prerequisites.
 
 Launchers serve guidance. Review previews preserve manual logs.
 
@@ -50,7 +50,7 @@ WM row history tracks generations and retries. Delayed comparisons require full 
 
 WM checks callback state and shares retention policy and frosted client bindings. Eligible wallpaper blurs skip an intermediate layer.
 
-Properties retains wallpaper tint during fades.
+Window frost samples visible content throughout fades.
 
 Upload profiles preserve mixed routes.
 

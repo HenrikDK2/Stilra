@@ -112,9 +112,9 @@ fn backdrop(
     backdrops: &Backdrops,
     opacity: f32,
 ) -> Result<bool> {
-    // The full-window wallpaper is part of the opening image. A separate
+    // The full-window live backdrop is part of the opening image. A separate
     // opaque reconstruction would erase the scene below the fading client.
-    if surface.backdrop.wallpaper_only() && place.opacity < 1.0 {
+    if surface.backdrop.full_window() && place.opacity < 1.0 {
         let shown = place.image.clip(place.content).clip(clip);
         if visible(shown)
             && place.opacity > 0.0

@@ -141,7 +141,7 @@ fn cover(
 
     if effects::filtered(enabled, surface)
         && backdrops.contains_key(&surface.id)
-        && (!surface.backdrop.wallpaper_only() || place.opacity == 1.0)
+        && (!surface.backdrop.full_window() || place.opacity == 1.0)
     {
         return effects::pieces(surface, clip).max_by_key(|part| pixels(*part));
     }

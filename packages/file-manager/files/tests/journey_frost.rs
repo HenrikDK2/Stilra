@@ -4,7 +4,7 @@ use stilra_journey::{Clock, Control, Meta, Options, Pixels, files_a, frame};
 
 const FILES_FROST: Meta = Meta {
     name: "files_frost",
-    risk: "A window shows through Files or open Properties ignores an appearance change",
+    risk: "Glass samples hidden wallpaper or Properties ignores an appearance change",
     doc: "docs/usage/files.md#opening-files",
     paths: &[
         "packages/file-manager/files/src/app",
@@ -29,8 +29,8 @@ fn files_frost() {
 
     stilra_journey::run(&FILES_FROST, options, |j| {
         let lower = j.add_client();
-        j.client(lower).create_window("opaque", 0x000000);
-        j.until("the black window to cover the desktop", |j| {
+        j.client(lower).create_window("opaque", 0xff0000);
+        j.until("the red window to cover the desktop", |j| {
             j.windows().len() == 1
         });
 
@@ -46,11 +46,11 @@ fn files_frost() {
         files_a::until_logged(j, app, "files-properties-frame tab=Storage");
 
         // Empty areas below the single list entry and the Storage details.
-        // Each window samples the white desktop independently.
+        // Files sees the red window. Properties sees Files, never the white desktop.
         let list = [1020, 650, 16, 16];
         let storage = [640, 650, 16, 16];
         j.until_frame("default glass on Files and Properties", |f| {
-            f.uniform(list, frame::rgb(0x25262c), 2) && f.uniform(storage, frame::rgb(0x25262c), 2)
+            f.uniform(list, frame::rgb(0x25141a), 2) && f.uniform(storage, frame::rgb(0x15161c), 2)
         });
 
         let opaque = "animations = off\nfiles {\n translucent = no\n}\n";
