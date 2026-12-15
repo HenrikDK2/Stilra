@@ -133,7 +133,7 @@ fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
     assert!(state.begin_scaled_import(1));
     state.finish_scaled_import(1);
     let surface = &mut state.surfaces[1];
-    for (y, row) in surface.pixels.chunks_exact(32).enumerate() {
+    for (y, row) in surface.pixels.as_chunks::<32>().0.iter().enumerate() {
         let start = (y + 4) * 64 + 8;
         assert_eq!(row, &original[start..start + 32]);
     }
