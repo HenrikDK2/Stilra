@@ -23,7 +23,7 @@ struct CacheKey {
 }
 
 struct Entry {
-    font: Arc<[u8]>,
+    font: Arc<crate::Bytes>,
     key: CacheKey,
     bitmap: Bitmap,
     /// `GlyphCache::clock` at the last hit; the smallest is evicted first.
@@ -111,7 +111,7 @@ impl GlyphCache {
         };
 
         let entry = &mut self.entries[slot];
-        debug_assert!(Arc::ptr_eq(&entry.font, &face.font.data));
+        debug_assert_eq!(entry.font.as_ptr(), face.font.data.as_ptr());
         entry.used = self.clock;
 
         Some(&entry.bitmap)

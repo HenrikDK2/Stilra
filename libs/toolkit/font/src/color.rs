@@ -51,7 +51,7 @@ impl Font {
             }
         }
 
-        let mut font = Self::parse(bytes)?;
+        let mut font = Self::parse_owned(bytes)?;
         font.color = Some(Source::File(Arc::new(file), images));
         Some(font)
     }

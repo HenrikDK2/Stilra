@@ -56,7 +56,7 @@ impl Family {
         // only when a label needs a glyph that file lacks.
         let fonts = std::path::Path::new(name)
             .is_file()
-            .then(|| std::fs::read(name).ok().and_then(Font::parse))
+            .then(|| std::fs::read(name).ok().and_then(Font::parse_owned))
             .flatten()
             .into_iter()
             .collect();
