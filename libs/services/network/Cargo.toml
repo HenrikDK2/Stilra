@@ -12,5 +12,9 @@ stilra-sys = { workspace = true, optional = true }
 [features]
 secret-agent = ["dep:stilra-desktop", "dep:stilra-sys", "dep:stilra-keyfile"]
 
+[dev-dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-sys = { workspace = true }
+
 [lints]
 workspace = true

@@ -88,7 +88,7 @@ libs/
     tray/            StatusNotifier watcher/host, item snapshots/actions
     notifications/   protocol/bounded history/hints, panel snapshots
     dbusmenu/        remote menu pages/actions/signals
-    network/         NetworkManager mirror, borrowed Wi-Fi/Ethernet/VPN, async commands, optional Secret Service agent
+    network/         NetworkManager mirror, borrowed Wi-Fi/Ethernet/VPN, async commands, active-network identity (profile + SSID or gateway MAC) with change flag, optional Secret Service agent
     bluetooth/       BlueZ mirror, borrowed adapters/devices, outgoing pairing agent
     upower/          battery aggregation/snapshot ownership
     udisks/          filtered UDisks2 mirror, async mount, sequential unmount/power-off

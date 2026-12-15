@@ -23,6 +23,8 @@ Test harnesses reuse `stilra-test` for child ownership and `stilra-sys` for stab
 
 Reuse existing implementations. See [architectural decisions](../decisions/README.md) for durable rationale. Record reasons, verdicts and relevant comparisons in the [dependency register](../../scripts/checks/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates require that own code is not and cannot be faster.
 
+`stilra-network` identity: profile plus SSID/gateway MAC.
+
 Store durable preferences in [configuration](../usage/configuration.md) or Home Manager; credentials and temporary state stay with their service.
 
 ## App API

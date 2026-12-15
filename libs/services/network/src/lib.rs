@@ -7,12 +7,20 @@ use stilra_dbus::{
     object_manager::{MirrorBuilder, ObjectMirror, Objects},
 };
 
+mod active;
 mod commands;
 mod ethernet;
 mod events;
+mod identity;
 mod links;
+pub use active::{ActiveConnection, ActiveNetworks, Gateway, Kind, WifiAccess};
+pub use identity::{Identity, Mac, Ssid};
 pub use links::{Connectivity, Link, LinkEvent};
 mod model;
+mod neighbors;
+pub use neighbors::{Neighbor, NeighborTable};
+mod prefix;
+pub use prefix::Prefix;
 #[cfg(feature = "secret-agent")]
 pub mod secret_agent;
 mod watch;
@@ -28,6 +36,8 @@ const DEVICE: &str = "org.freedesktop.NetworkManager.Device";
 const WIRED: &str = "org.freedesktop.NetworkManager.Device.Wired";
 const AP: &str = "org.freedesktop.NetworkManager.AccessPoint";
 const ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
+const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
+const IP6: &str = "org.freedesktop.NetworkManager.IP6Config";
 const PROFILE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
 
 enum Pending {
@@ -52,18 +62,12 @@ pub struct Network {
     last_error: Option<String>,
     watched: watch::Watched,
     links: Vec<LinkEvent>,
+    identity_changed: bool,
 }
 
 /// Interfaces whose property changes the snapshot reads. `AccessPoint` is followed by
 /// [`Network::watch_access_points`] and the connected point instead.
-const WATCHED: [&str; 6] = [
-    NM,
-    WIFI,
-    WIRED,
-    ACTIVE,
-    DEVICE,
-    "org.freedesktop.NetworkManager.IP4Config",
-];
+const WATCHED: [&str; 7] = [NM, WIFI, WIRED, ACTIVE, DEVICE, IP4, IP6];
 
 impl Network {
     pub fn attach(bus: &mut Connection) -> io::Result<Self> {
@@ -82,6 +86,7 @@ impl Network {
             last_error: None,
             watched: watch::Watched::default(),
             links: Vec::new(),
+            identity_changed: false,
         })
     }
 

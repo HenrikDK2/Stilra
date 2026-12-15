@@ -1,10 +1,8 @@
 //! Wired link details NetworkManager reports: interface, speed, MAC and IPv4 setup.
 
-use super::{DEVICE, Link, NM, Network, Pending, ROOT, Snapshot, WIRED, unavailable};
+use super::{DEVICE, IP4, Link, NM, Network, Pending, ROOT, Snapshot, WIRED, unavailable};
 use std::io;
 use stilra_dbus::{Connection, Value, object_manager::Properties};
-
-const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
 
 /// Details of the wired device selected by the Ethernet control.
 ///
@@ -85,7 +83,7 @@ impl Network {
 }
 
 /// Value of key `name` in one `a{sv}` item, without its variant wrapper.
-fn field<'v>(item: &'v Value, name: &str) -> Option<&'v Value> {
+pub(super) fn field<'v>(item: &'v Value, name: &str) -> Option<&'v Value> {
     let Value::Array(_, entries) = item else {
         return None;
     };
