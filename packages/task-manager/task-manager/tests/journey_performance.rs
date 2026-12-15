@@ -52,7 +52,7 @@ fn inspect_cpu(journey: &mut Journey, [x, y, w, h]: Rect) {
         frame::max_difference(&paused, f, caption) > 80
     });
     assert!(
-        frame::max_difference(&paused, &inspected, [x + 24, y + 342, w - 120, 180]) > 60,
+        frame::differs(&paused, &inspected, [x + 24, y + 342, w - 120, 180], 60),
         "an inspection line appears on the timeline"
     );
     journey.shot_frame("inspection", &inspected);

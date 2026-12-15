@@ -95,7 +95,7 @@ fn panel_notice_card() {
         });
         click(journey, (36, 688), BUTTON_LEFT);
         journey.until_frame("the history card", |f| {
-            stilra_journey::frame::max_difference(f, &before, AREA) > 20
+            stilra_journey::frame::differs(f, &before, AREA, 20)
         });
         journey.frames(30);
         let card = journey.frame();
