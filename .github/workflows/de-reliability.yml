@@ -198,6 +198,10 @@ jobs:
           test "$(readlink -f "$(command -v bwrap)")" = /usr/bin/bwrap
           cargo fetch --locked
           cargo dev-build --locked -p stilra-launch
+          # One checkout per job. Keep its launcher outside the sandbox-writable target
+          # so subsequent cases can safely reuse it without repeating Cargo validation.
+          export STILRA_LAUNCH_BIN="$host_tools/stilra-launch"
+          install -m 0555 .target/debug/stilra-launch "$STILRA_LAUNCH_BIN"
           for tool in bwrap dbus-daemon mold-linker; do
             command -v "$tool" >/dev/null
           done
