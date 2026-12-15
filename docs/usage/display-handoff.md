@@ -1,9 +1,12 @@
 # Greeter display handoff
 
-The NixOS display keeper is off by default. For Stilra sign-ins on tty1,
-the greeter displays a fresh black frame. Holding the GPU render node
-open for five seconds delays DRM’s last-close restore. The desktop
-acquires control independently through logind.
+The NixOS display keeper is off by default. Without it, the greeter’s
+exit restores console SDR, so HDR sign-ins switch the display twice. With it, the greeter displays a fresh black frame on tty1.
+Holding the render node open for five seconds delays DRM’s last-close
+restore. The desktop acquires control independently through logind.
+
+Desktop starts, VT returns and HDR changes keep a link at the planned
+mode, changing only differing properties.
 
 ## Check the display
 
@@ -32,19 +35,19 @@ services.stilra.greeter = {
 
 Rebuild and reboot. Compare sign-ins at identical display settings.
 Watch for signal loss or an input banner. Black frames are expected.
-Inspect `journalctl -b -g 'display keeper|neutral scanout|display rollback'`.
-`inherited display rollback settings` with `retained=true` indicates matching framebuffer
-and mode IDs. With `retained=false`, the desktop skips reuse.
+Inspect `journalctl -b -g 'display keeper|neutral scanout|display rollback|first display commit'`.
+`retained=true`: the neutral frame survived. `modeset=false`: the desktop
+kept the link.
 
 ## Console limits and recovery
 
 Restoring tty1 to text mode can trigger a framebuffer console (fbcon)
 modeset. The sysfs bind flag covers all terminals collectively.
 
-In QEMU (Linux 6.12.117, virtio-gpu), retaining the neutral frame across
+In simulated QEMU logins (Linux 6.12.117, virtio-gpu), retaining the neutral frame across
 text mode required both holding the render node and excluding tty1 from
 fbcon. Removing either lost it. A diagnostic commit without a modeset
-succeeded even after that loss. These KMS tests simulated login transitions.
+succeeded even after that loss.
 Physical signal continuity remains unverified.
 
 Only consider [`fbcon=vc:2-63`](https://docs.kernel.org/fb/fbcon.html)

@@ -152,18 +152,23 @@ fn acknowledge(mut socket: UnixStream, active: Scanout) -> io::Result<()> {
     expect(&mut socket, b'A')
 }
 
-/// A changed framebuffer or mode forces a normal first commit. This does
-/// not release the matching connector's independent rollback obligation.
-pub(crate) fn inherit(plan: &mut Plan) -> Option<bool> {
-    let (original, neutral) = lookup().ok()?;
-    original.apply(plan).ok()?;
+/// Takes over the greeter's rollback obligation for the matching connector.
+/// `retained` reports whether the neutral frame survived; the first commit
+/// keeps the live link either way when the kernel needs no modeset.
+pub(crate) fn inherit(plan: &mut Plan) -> bool {
+    let Ok((original, neutral)) = lookup() else {
+        return false;
+    };
+    if original.apply(plan).is_err() {
+        return false;
+    }
     let retained = Scanout::active(&plan.card, plan.crtc, plan.plane).ok() == Some(neutral);
     stilra_log::info!(
         "kms",
         retained = retained,
         "inherited display rollback settings"
     );
-    Some(retained)
+    true
 }
 
 fn lookup() -> io::Result<(Original, Scanout)> {

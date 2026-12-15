@@ -5,7 +5,6 @@ use crate::json::Value;
 use crate::obj;
 use std::fs;
 use std::io::{self, Read};
-use std::os::fd::AsFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
@@ -196,16 +195,7 @@ pub fn remove_tree(path: &Path) {
 
 /// Python `time.sleep(seconds)` on a stilra-sys timer, so a virtual clock can skip it.
 pub fn pause(duration: Duration) {
-    let Ok(timer) = stilra_sys::event::Timer::new() else {
-        return;
-    };
-
-    if timer
-        .set(u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX))
-        .is_ok()
-    {
-        let _ = stilra_sys::event::wait_readable(timer.as_fd(), duration);
-    }
+    let _ = stilra_sys::event::Timer::sleep(duration);
 }
 
 /// Monotonic nanoseconds `after` from now.
