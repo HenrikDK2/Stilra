@@ -322,6 +322,11 @@ impl App {
         self.apply_filter();
         self.queue_places();
         self.relayout();
+
+        if let Some(dialog) = &self.properties {
+            self.damage_properties(dialog.id);
+        }
+
         self.trace.emit(format_args!("files-config-reloaded"));
     }
 

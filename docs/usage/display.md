@@ -36,16 +36,18 @@ disables them. Reduced-motion settings are respected.
 
 ## Appearance
 
-Set opacity, blur and frost globally or per app. Positive and error text adapt to `theme` colors.
-The `wallpaper` block accepts a path or slideshow folder and fill, fit, center
-or tile placement. PNG, JPEG and WebP are shared with the viewer and thumbnails;
-unreadable images fall back to a placeholder or solid background.
-Panel settings choose fonts; complex text shaping remains limited.
-See [default settings](configuration.md#defaults).
+Opacity, blur and frost support per-app overrides. Positive and error text follow `theme`.
 
-The session portal gives GTK apps grayscale font smoothing and slight hinting,
-including at fractional display scales. Restart GTK apps after updating the portal
-to reload their font settings.
+Files, Properties and Task Manager use one 90% opaque popover tint
+(default `#14161ce6`) over 28 px blur. In `theme`, `glass` overrides it.
+Opaque tints, `frost = off` or unsupported blur produce solid backgrounds.
+In `files`, `translucent = no` disables glass for Files and Properties.
+
+`wallpaper` supports images, slideshows, fill, fit, center and tile.
+Unreadable PNG, JPEG or WebP images use placeholders or solid colors.
+Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
+
+Restart GTK apps after portal updates for grayscale smoothing and slight hinting at fractional scales.
 
 ## Renderer selection and recovery
 

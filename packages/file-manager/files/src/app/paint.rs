@@ -263,8 +263,14 @@ impl App {
     }
 
     fn retained_rows_available(&self) -> bool {
+        let theme = &self.settings.look.theme;
+        let glass = self.settings.translucent
+            && theme.frost
+            && theme.window_glass().alpha < 255
+            && self.window.frost.supported();
+
         !self.settings.grid.active
-            && !(self.settings.translucent && self.settings.look.theme.frost)
+            && !glass
             && !self.thumbnails.has_previews()
             && self.navigation.metadata.is_none()
             && !self.navigation.inflight_metadata

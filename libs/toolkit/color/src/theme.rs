@@ -22,6 +22,8 @@ macro_rules! palette {
         pub struct Theme {
             /// Whether shell glass uses backdrop blur.
             pub frost: bool,
+            /// An explicit glass setting also controls application windows.
+            pub glass_configured: bool,
             $($(#[$doc])* pub $field: Rgba,)*
         }
 
@@ -29,6 +31,7 @@ macro_rules! palette {
             fn default() -> Self {
                 Self {
                     frost: true,
+                    glass_configured: false,
                     $($field: Rgba::from_u32($default),)*
                 }
             }
@@ -43,6 +46,10 @@ macro_rules! palette {
                 match key {
                     $($key => self.$field = rgba,)*
                     _ => return false,
+                }
+
+                if key == "glass" {
+                    self.glass_configured = true;
                 }
 
                 true
@@ -120,6 +127,19 @@ impl Theme {
         self.danger.lerp(self.text1, 0.35)
     }
 
+    /// Use the palette's surface color with 10% backdrop transmission unless
+    /// the user supplied a glass color, including one equal to the panel default.
+    pub fn window_glass(&self) -> Rgba {
+        if self.glass_configured {
+            self.glass
+        } else {
+            Rgba {
+                alpha: 230,
+                ..self.popover
+            }
+        }
+    }
+
     /// Whether the main panel surface is darker than middle gray.
     pub fn prefers_dark(&self) -> bool {
         let Rgba {
@@ -189,4 +209,33 @@ impl Theme {
             self.outline_active = color;
         }
     }
+}
+
+#[test]
+fn window_tint_follows_explicit_glass_even_when_it_matches_the_panel_default() {
+    for value in ["@default", "#14161cc7", "#22446680", "#123456ff"] {
+        let mut theme = Theme::default();
+        theme.apply([("glass", value)], |_, _| panic!("invalid glass {value}"));
+        if value == "@default" {
+            assert_eq!(theme.window_glass(), Rgba::from_u32(0x14161ce6));
+            assert_eq!(theme.glass, Rgba::from_u32(0x14161cc7));
+        } else {
+            assert_eq!(theme.window_glass(), Rgba::parse_hex_full(value).unwrap());
+            assert_eq!(theme.window_glass(), theme.glass);
+        }
+        assert_eq!(theme.tile_preview, theme.glass);
+        assert_eq!(theme.popover, Rgba::from_u32(0x14161ceb));
+    }
+}
+
+#[test]
+fn window_tint_tracks_light_surfaces_until_glass_is_configured() {
+    let mut theme = Theme::default();
+    let invalid = |_: &str, _: &str| panic!("invalid theme setting");
+    theme.apply([("popover", "#f0eeeaff")], invalid);
+    assert_eq!(theme.window_glass(), Rgba::from_u32(0xf0eeeae6));
+    theme.apply([("glass", "#14161cc7"), ("popover", "#ccddeeff")], invalid);
+    assert_eq!(theme.window_glass(), Rgba::from_u32(0x14161cc7));
+    theme.apply([("popover", "#ffffffff")], invalid);
+    assert_eq!(theme.window_glass(), Rgba::from_u32(0x14161cc7));
 }

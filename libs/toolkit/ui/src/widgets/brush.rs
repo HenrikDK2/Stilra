@@ -35,7 +35,7 @@ impl<'a> Widgets<'a> {
     pub fn window_color(&mut self, area: Rect, translucent: bool) -> Rgba {
         if translucent {
             self.shapes
-                .glass_color(area, 0, self.theme.glass, self.theme.frost, false)
+                .glass_color(area, 0, self.theme.window_glass(), self.theme.frost, false)
         } else {
             Brush::solid_window_color(self.theme, false)
         }
@@ -221,7 +221,7 @@ impl<'a, 'p> Brush<'a, 'p> {
     /// Paint the window background, optionally using the glass theme color.
     pub fn window_background(&mut self, area: Rect, translucent: bool) {
         if translucent {
-            self.panel_glass(area, false);
+            self.glass_surface(area, 0, self.theme.window_glass(), false, false);
         } else {
             self.painter
                 .fill(area, 0, Self::solid_window_color(self.theme, false));
@@ -233,7 +233,7 @@ impl<'a, 'p> Brush<'a, 'p> {
         Rgba {
             alpha: 255,
             ..if translucent {
-                theme.glass
+                theme.window_glass()
             } else {
                 theme.popover
             }

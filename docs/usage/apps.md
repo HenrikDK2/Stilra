@@ -32,9 +32,9 @@ cancelling the picker resumes an idle viewer.
 
 ## Task Manager
 
-Open Task Manager with **Ctrl+Alt+Delete**, Seek or `stilra-task-manager`. Browse
+Open with **Ctrl+Alt+Delete**, Seek or `stilra-task-manager`. Browse
 app groups or all processes, search with **Ctrl+F**, and select a resource card
-for performance graphs. You can select partially visible rows while scrolling.
+for performance graphs. [Glass](display.md#appearance) defaults on. You can select partially visible rows while scrolling.
 As graphs move under the pointer, the reading follows the graph beneath it.
 Scrolling preserves the sample you selected with the keyboard.
 

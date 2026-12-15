@@ -8,13 +8,15 @@ Panel moves strings, skips title-only layouts, limits damage and frees stopped p
 
 Approved [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs above members or cached neighbors.
 
-Approved Files R1 includes [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [Run in terminal](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares) and authenticated read-only [usershares](../usage/samba.md). Menu A R1 groups actions for folders, files and archives, restoring **Compress** and 272 px minimum width.
+Approved [10% window background](../usage/display.md#appearance).
+
+Approved Files R1 includes [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [Run in terminal](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares) and authenticated read-only [usershares](../usage/samba.md). Menu A R1 groups folder, file and archive actions, restoring **Compress** and 272px minimum width.
 
 [NixOS](../usage/nix.md#nixos) supplies libglvnd with nix-ld.
 
 ProcessFD negotiates descriptors. Private buses test credential delivery. Files identifies mount-time bus failures.
 
-WM classifies requests. Files separates SMB sources and shares Windows icon scaling. [Archive creation](../contracts/files.md#archive-availability) groups passwords.
+WM classifies requests. Files separates SMB sources, shares Windows icon scaling and groups [archive passwords](../contracts/files.md#archive-availability).
 
 Tests cover transfers, caches, [profiling](profiling.md), [optimization](performance.md) and [guest ZIP encryption](launchers.md#native-caches-and-worktrees).
 

@@ -88,7 +88,7 @@ impl Settings {
             double_click_ms: super::click::desktop_interval().unwrap_or(super::click::DEFAULT_MS),
             hidden: false,
             single_click: false,
-            translucent: false,
+            translucent: true,
             terminal: vec![stilra_desktop::default_terminal().into()],
             archiver: vec!["bsdtar".into()],
             extract_here: HereMode::Smart,
