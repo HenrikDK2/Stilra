@@ -268,3 +268,24 @@ fn a_painted_editor_and_selection_drag_win_over_default_actions() {
         assert!(matches!(reply.hit(&stack, 14., 75.), PointerHit::None));
     }
 }
+
+#[test]
+fn unlabeled_card_actions_have_a_pointer_but_card_gaps_do_not() {
+    use crate::toast::Target;
+    use stilra_wlclient::cursor_shapes::wp_cursor_shape_device_v1::Shape;
+
+    let reply = Reply::default();
+    let mut stack = Stack::default();
+    let cursor = |stack: &Stack, y| stilra_app::pointer::shape(reply.hit(stack, 30., y));
+    assert!(cursor(&stack, 10.) == Shape::Default);
+    for command in [Command::Invoke(7, "default".into()), Command::More] {
+        stack.targets = vec![Target {
+            card: 7,
+            area: Rect::new(0, 0, 320, 32),
+            command,
+            label: None,
+        }];
+        assert!(cursor(&stack, 10.) == Shape::Pointer);
+        assert!(cursor(&stack, 32.) == Shape::Default);
+    }
+}

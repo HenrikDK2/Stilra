@@ -79,17 +79,18 @@ impl<'a> DialogHeading<'a> {
         line.y += Self::GAP;
         line.height = Modal::DETAIL_LINE;
         for subtitle in Self::lines(&self.lines, self.subtitle) {
-            brush.label_left(
-                subtitle,
-                Modal::BODY,
-                line,
-                if self.error {
-                    theme.danger
-                } else {
-                    theme.text2
-                },
-            );
+            brush.label_left(subtitle, Modal::BODY, line, self.subtitle_ink(theme));
             line.y += line.height;
+        }
+    }
+
+    fn subtitle_ink(&self, theme: &crate::Theme) -> crate::Rgba {
+        if !self.error {
+            theme.text2
+        } else if theme.prefers_dark() {
+            theme.danger
+        } else {
+            theme.error_text()
         }
     }
 
@@ -286,4 +287,18 @@ fn narrow_credential_heading_grows_for_a_wrapped_title() {
             assert!(narrow.height() <= DialogHeading::MAX_HEIGHT);
         },
     );
+}
+
+#[test]
+fn heading_error_uses_contrasting_ink_only_on_light_surfaces() {
+    use crate::{Rgba, Theme};
+    let dark = Theme::default();
+    let mut light = dark.clone();
+    light.popover = Rgba::from_u32(0xf0eeeaff);
+    light.text1 = Rgba::from_u32(0x14161cff);
+    let heading = DialogHeading::new(IconKind::Ethernet, "Connect", "Check the address");
+    assert!(heading.subtitle_ink(&light) == light.text2);
+    let error = heading.error(true);
+    assert!(error.subtitle_ink(&dark) == dark.danger);
+    assert!(error.subtitle_ink(&light) == light.error_text());
 }

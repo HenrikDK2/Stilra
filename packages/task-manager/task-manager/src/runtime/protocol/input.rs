@@ -103,6 +103,7 @@ impl SeatHandler for Client {
         {
             self.app.open_search();
             self.app.rebuild(true);
+            self.update_cursor();
             self.dirty = true;
             return;
         }
@@ -126,16 +127,45 @@ impl SeatHandler for Client {
 
 impl Client {
     fn update_cursor(&mut self) {
-        let hit = match self.app.hover {
-            Hit::Divider(_) => PointerHit::Resize(ResizeCursor::Horizontal),
-            Hit::Search => PointerHit::Text,
-            hit if self.app.enabled(hit) => PointerHit::Action(hit),
-            _ => PointerHit::None,
-        };
         self.seat.set_pointer_cursor(
             self.cursor.as_ref(),
             &self.shell.queue,
-            stilra_app::pointer::shape(hit),
+            stilra_app::pointer::shape(self.app.cursor_hit()),
         );
     }
+}
+
+impl crate::App {
+    fn cursor_hit(&self) -> PointerHit<Hit> {
+        if matches!(self.pressed, Hit::Divider(_)) {
+            return PointerHit::Resize(ResizeCursor::Horizontal);
+        }
+        if self.query.pointer_dragging() {
+            return PointerHit::Text;
+        }
+        match self.hover {
+            Hit::Divider(_) => PointerHit::Resize(ResizeCursor::Horizontal),
+            Hit::Search => PointerHit::Text,
+            hit if self.enabled(hit) => PointerHit::Action(hit),
+            _ => PointerHit::None,
+        }
+    }
+}
+
+#[test]
+fn query_edits_retarget_clear_without_pointer_motion() {
+    let mut app = crate::tests::fixture();
+    app.pointer = Some(app.layout.clear.center());
+    app.track_pointer();
+    assert!(app.cursor_hit() == PointerHit::Text);
+    app.query.insert('x');
+    app.rebuild(true);
+    assert!(app.cursor_hit() == PointerHit::Action(Hit::Clear));
+    app.query.clear();
+    app.rebuild(true);
+    assert!(app.cursor_hit() == PointerHit::Text);
+    app.hover = Hit::End;
+    assert!(app.cursor_hit() == PointerHit::None);
+    app.pressed = Hit::Divider(1);
+    assert!(app.cursor_hit() == PointerHit::Resize(ResizeCursor::Horizontal));
 }
