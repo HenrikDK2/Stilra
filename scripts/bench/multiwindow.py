@@ -8,6 +8,8 @@ import time
 from collections import Counter
 from pathlib import Path
 
+import multiwindow_stats
+
 if not Path("/etc/stilra/headless-fixtures").is_file() or Path.home() != Path(
     "/tmp/test"
 ):
@@ -67,6 +69,18 @@ def start():
     sp.run(["convert", "-size", "320x200", "xc:#fa8b23", "sample.png"], check=True)
     if os.getenv("POINTER_FOCUS") == "wire":
         os.environ["WAYLAND_DEBUG"] = "server"
+    timing = os.getenv("MULTIWINDOW_CLOCK", "headless")
+    kms = [
+        "--planes",
+        "tiled",
+        "--kms-fake",
+        "clock",
+        "--vrr",
+        "off",
+        "--refresh",
+        "60",
+    ]
+    emit(timing=timing)
     wm = launch(
         "wm",
         "--backend",
@@ -77,6 +91,7 @@ def start():
         "1920x1080",
         "--dump",
         frame,
+        *(kms if timing == "kms60" else []),
     )
     deadline = clock() + 30
     while not (home / "wm-test").exists() and wm.poll() is None and clock() < deadline:
@@ -179,57 +194,8 @@ def add(workspace, role, count):
     return snap["focus"]
 
 
-def stats(pid):
-    root = Path(f"/proc/{pid}")
-    user, system = map(
-        int, (root / "stat").read_text().rsplit(")", 1)[1].split()[11:13]
-    )
-    rate = os.sysconf("SC_CLK_TCK")
-    workers = 0
-    for task in (root / "task").iterdir():
-        try:
-            if (task / "comm").read_text().startswith("llvmpipe-"):
-                workers += sum(
-                    map(
-                        int,
-                        (task / "stat").read_text().rsplit(")", 1)[1].split()[11:13],
-                    )
-                )
-        except FileNotFoundError:
-            continue
-    values = {
-        k: int(v.split()[0])
-        for raw in (root / "smaps_rollup").read_text().splitlines()[1:]
-        for k, v in [raw.split(":", 1)]
-        if k in ("Pss", "Rss")
-    }
-    return dict(
-        cpu=(user + system) / rate,
-        user=user / rate,
-        system=system / rate,
-        workers=workers / rate,
-        **values,
-    )
-
-
 def phase(label, action):
-    before = [stats(pid) for pid in pids]
-    start_time = clock()
-    action()
-    elapsed = clock() - start_time
-    end = [stats(pid) for pid in pids]
-    for first, last, name in zip(before, end, ("wm", "panel")):
-        emit(
-            phase=label,
-            process=name,
-            seconds=elapsed,
-            cpu_s=last["cpu"] - first["cpu"],
-            user_s=last["user"] - first["user"],
-            system_s=last["system"] - first["system"],
-            llvmpipe_s=last["workers"] - first["workers"],
-            pss_kib=last["Pss"],
-            rss_kib=last["Rss"],
-        )
+    multiwindow_stats.measure(label, action, pids, scene, frame, emit)
 
 
 def populate():
