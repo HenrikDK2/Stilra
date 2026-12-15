@@ -6,6 +6,17 @@ use wayland_server::protocol::wl_buffer::WlBuffer;
 const WIDTH: i32 = 512;
 const HEIGHT: i32 = 512;
 
+fn inline(
+    rows: &mut diff::RowHistory,
+    buffer: &Buffer,
+    map: &Mapping,
+    bounds: Rect,
+) -> Result<Option<Vec<Rect>>, ()> {
+    rows.bands(diff::PendingRows::Inline, &[bounds], bounds, buffer, || {
+        Some(map)
+    })
+}
+
 fn pool(state: &State) -> Buffer {
     let client = state.surfaces[1].obj.client().unwrap();
     let mut buffer = Buffer::test_shm(&client, WIDTH + 1, HEIGHT);
@@ -139,19 +150,11 @@ fn newly_faulted_diff_and_copy_view_fails_until_the_next_attempt() {
     assert!(matches!(view, Cow::Borrowed(_)));
     assert_eq!(Arc::strong_count(&buffer.map), 1);
     let surface = &mut state.surfaces[1];
-    assert!(
-        surface
-            .diff_rows_inline(&buffer, &view, &[bounds], bounds)
-            .is_ok()
-    );
+    assert!(inline(&mut surface.rows, &buffer, &view, bounds).is_ok());
 
     poison(&buffer);
     restore(&buffer);
-    assert!(
-        surface
-            .diff_rows_inline(&buffer, &view, &[bounds], bounds)
-            .is_err()
-    );
+    assert!(inline(&mut surface.rows, &buffer, &view, bounds).is_err());
     let mut pixels = vec![19; WIDTH as usize * HEIGHT as usize * 4];
     assert!(!packed::copy_mapping(
         &view,
@@ -168,9 +171,7 @@ fn newly_faulted_diff_and_copy_view_fails_until_the_next_attempt() {
     assert!(matches!(next, Cow::Owned(_)));
     assert!(!Arc::ptr_eq(&next, &buffer.map));
     assert_eq!(
-        surface
-            .diff_rows_inline(&buffer, &next, &[bounds], bounds)
-            .unwrap(),
+        inline(&mut surface.rows, &buffer, &next, bounds).unwrap(),
         Some(Vec::new()),
     );
     assert!(packed::copy_mapping(
@@ -226,18 +227,16 @@ fn later_diff_commit_recovers_after_regrowth() {
     surface.lazy = true;
     surface.damage.clear();
     surface.damage.add(bounds);
-    surface
-        .diff_rows_inline(&buffer, &buffer.map, &[bounds], bounds)
-        .unwrap();
-    let epoch = surface.row_epoch;
-    let hashes = surface.row_hashes.clone();
+    inline(&mut surface.rows, &buffer, &buffer.map, bounds).unwrap();
+    let epoch = surface.rows.epoch();
+    let hashes = surface.rows.hashes().to_vec();
 
     poison(&buffer);
     restore(&buffer);
     assert!(state.commit_lazily(1, &buffer, bounds));
     assert!(state.surfaces[1].damage.is_empty());
-    assert_eq!(state.surfaces[1].row_epoch, epoch.wrapping_add(1));
-    assert_eq!(state.surfaces[1].row_hashes, hashes);
+    assert_eq!(state.surfaces[1].rows.epoch(), epoch.wrapping_add(1));
+    assert_eq!(state.surfaces[1].rows.hashes(), hashes);
     assert_eq!(
         state.render.gpu.as_ref().unwrap().commit_extent(id),
         (0, None)
@@ -261,7 +260,7 @@ fn later_diff_commit_recovers_after_regrowth() {
         .unwrap();
     state.surfaces[1].damage.add(bounds);
     assert!(state.commit_lazily(1, &buffer, bounds));
-    assert_eq!(state.surfaces[1].row_epoch, epoch.wrapping_add(2));
+    assert_eq!(state.surfaces[1].rows.epoch(), epoch.wrapping_add(2));
     assert_eq!(
         state.surfaces[1].damage.iter().collect::<Vec<_>>(),
         [Rect::new(0, row as i32, WIDTH, 1)]

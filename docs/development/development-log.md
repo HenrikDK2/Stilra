@@ -18,25 +18,9 @@ Approved disclosures reverse over 100 ms by default. Dashboard and Task Manager 
 
 ## Maintenance
 
-Files retries scans. Services retain failures. Lint preserves unusual paths.
+WM row history owns baselines, generations and retries. Delayed comparisons require a fresh full copy. Negative popup coordinates retain output rounding.
 
-Nix checks shader dependencies and package inventory.
-
-Installed helpers share trusted pkexec discovery.
-
-Apps share SquashFS, DwarFS and ISO AppImage readers, executable artwork, mount checks, URI encoding and desktop metadata.
-
-Viewers share cursor feedback. Animation settings retain precision.
-
-Network parameters have descriptive names.
-
-AppImage readers share a process-group watchdog and retain prefix limits.
-
-Enabled controls use pointer cursors. Light error subtitles use contrasting ink.
-
-Task Manager refreshes cursors after asynchronous paste.
-
-Eligible opaque wallpaper blurs skip an intermediate layer.
+Files retries scans. Services retain failures. Helpers verify pkexec. Apps share executable artwork, AppImage readers, mount checks and pointer feedback. Eligible wallpaper blurs skip an intermediate layer.
 
 ## 2026-12-15 — CI performance
 

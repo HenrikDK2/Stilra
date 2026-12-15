@@ -18,14 +18,11 @@ pub(super) enum Source {
 
 impl Surface {
     pub(super) fn note_shm_source(&mut self, buffer: &WlBuffer) {
-        self.shm_source = Some(
-            if self.lazy && !self.row_hashes.is_empty() && !self.row_hashes.contains(&diff::UNKNOWN)
-            {
-                Source::Hashed(buffer.clone())
-            } else {
-                Source::Live(buffer.downgrade())
-            },
-        );
+        self.shm_source = Some(if self.lazy && self.rows.complete() {
+            Source::Hashed(buffer.clone())
+        } else {
+            Source::Live(buffer.downgrade())
+        });
     }
 
     /// Once the hashes are gone we cannot verify a destroyed buffer.
@@ -75,7 +72,7 @@ impl State {
             stride,
             stride,
             rows,
-        ) || (verify && !matches_commit(&pixels, stride, &surface.row_hashes))
+        ) || (verify && !matches_commit(&pixels, stride, surface.rows.hashes()))
         {
             return false;
         }
@@ -130,9 +127,11 @@ mod tests {
             let bounds = Rect::new(0, 0, buffer.w, buffer.h);
             surface.set_shm_image(bounds, &buffer);
             surface.lazy = true;
-            surface.row_hashes = diff::diff(&buffer.map, 0, buffer.stride, bounds, &[], 0)
-                .unwrap()
-                .hashes;
+            surface.rows.seed(
+                diff::diff(&buffer.map, 0, buffer.stride, bounds, &[], 0)
+                    .unwrap()
+                    .hashes,
+            );
             let resource = client
                 .create_resource::<WlBuffer, _, State>(&handle, 1, buffer)
                 .unwrap();
@@ -184,11 +183,11 @@ mod tests {
             )
             .unwrap();
         surface.lazy = true;
-        surface.row_hashes = vec![diff::UNKNOWN];
+        surface.rows.seed(vec![diff::UNKNOWN]);
         surface.note_shm_source(&resource);
         assert!(matches!(surface.shm_source, Some(Source::Live(_))));
 
-        surface.row_hashes[0] = diff::hash(&[0; 8]);
+        surface.rows.seed(vec![diff::hash(&[0; 8])]);
         surface.note_shm_source(&resource);
         assert!(matches!(surface.shm_source, Some(Source::Hashed(_))));
         surface.pending = crate::handlers::staged::Update::Clear;

@@ -168,7 +168,7 @@ impl Wire {
         let surface = &mut self.state.surfaces[0];
         surface.lazy = true;
         surface.pixels = PixelStorage::default();
-        surface.row_hashes = vec![19; HEIGHT as usize];
+        surface.rows.seed(vec![19; HEIGHT as usize]);
         // No recovery buffer remains: the real lost-pixel owner must ask the role to repaint.
         assert!(!surface.pixels_lost);
     }

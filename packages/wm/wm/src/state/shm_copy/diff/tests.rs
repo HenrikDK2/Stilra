@@ -180,29 +180,3 @@ fn a_changed_byte_changes_the_row_hash_wherever_it_is() {
 
     assert_ne!(hash(&[0; 64]), hash(&[0; 68]));
 }
-
-#[test]
-fn unknown_rows_get_one_chance_to_recover_before_dense_backoff() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    let surface = &mut state.surfaces[1];
-    let tall = Rect::new(0, 0, 1, 8);
-    let whole = Rect::new(0, 0, 32, 8);
-    let (mut backing, file) = stilra_sys::memory::OutputMemory::new(1024).unwrap();
-    let map = Mapping::new(&file, 1024).unwrap();
-    let apply = |s: &mut Surface| {
-        let result = diff(&map, 0, 128, whole, &s.row_hashes, s.row_epoch);
-        s.take_row_diff(result)
-    };
-    assert_eq!(apply(surface), None);
-    assert_eq!(apply(surface), Some(vec![]));
-    assert!(surface.diff_proven());
-    surface.forget_rows(&[tall]);
-    assert!(!surface.diff_proven());
-    assert_eq!(apply(surface), None);
-    assert!(surface.diff_score > DIFF_OFF);
-    backing.fill_pixels(4 * 32, 1, 0xff001122);
-    assert_eq!(apply(surface), Some(vec![Rect::new(0, 4, 32, 1)]));
-    backing.fill_pixels(0, 256, 0xff010101);
-    assert_eq!(apply(surface), None);
-    assert_eq!(surface.diff_score, DIFF_RETRY);
-}

@@ -20,7 +20,7 @@ fn failed_completion_skips_texture_readback_and_recovers_after_dma_preparation()
         // DMA preparation still precedes the existing lost-pixel transition.
         assert!(state.surfaces[0].lazy);
         assert!(!state.surfaces[0].pixels_lost);
-        assert!(!state.surfaces[0].row_hashes.is_empty());
+        assert!(!state.surfaces[0].rows.hashes().is_empty());
         preparations += 1;
     });
 
@@ -30,7 +30,7 @@ fn failed_completion_skips_texture_readback_and_recovers_after_dma_preparation()
     assert!(surface.pixels_lost);
     assert_eq!(surface.pixels.len(), BYTES);
     assert!(surface.pixels.iter().all(|&pixel| pixel == 0));
-    assert!(surface.row_hashes.is_empty());
+    assert!(surface.rows.hashes().is_empty());
     assert_eq!(wire.configures().len(), 1);
 }
 

@@ -116,11 +116,11 @@ mod tests {
         surface.mapped = true;
         surface.lazy = true;
         surface.has_committed_buffer = true;
-        surface.row_hashes = vec![47, 42];
+        surface.rows.seed(vec![47, 42]);
         surface.pending = Update::Clear;
         state.apply_commit(1);
         let surface = &state.surfaces[1];
         assert!(!surface.mapped);
-        assert!(surface.row_hashes.is_empty());
+        assert!(surface.rows.hashes().is_empty());
     }
 }
