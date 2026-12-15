@@ -2,6 +2,9 @@
 //!
 //! Background jobs may read the pixels through a [`PixelLease`]; any mutable
 //! access or drop first asks outstanding leases to finish and waits for them.
+mod pin;
+pub use pin::PixelPin;
+
 use super::{MAP_FAILED, Mapping, mmap};
 use std::alloc::{Layout, handle_alloc_error};
 use std::ffi::c_void;
@@ -31,6 +34,11 @@ unsafe extern "C" {
     fn mremap(address: *mut c_void, old_len: usize, new_len: usize, flags: i32, ...)
     -> *mut c_void;
     fn getpagesize() -> i32;
+}
+
+fn page_size() -> usize {
+    // SAFETY: Linux getpagesize has no preconditions and returns a positive size.
+    unsafe { getpagesize() as usize }
 }
 
 #[derive(Default)]
@@ -184,9 +192,7 @@ impl PixelMemory {
         map.len = len;
 
         if old_len < len {
-            // SAFETY: Linux getpagesize has no preconditions and returns a positive size.
-            let page_size = unsafe { getpagesize() } as usize;
-            let old_page_end = old_len.next_multiple_of(page_size).min(len);
+            let old_page_end = old_len.next_multiple_of(page_size()).min(len);
             // New pages are empty. Clear the part that may share the old trailing page.
             self[old_len..old_page_end].fill(0);
         }
@@ -209,13 +215,6 @@ impl PixelMemory {
             len: range.len(),
             leases,
         }
-    }
-
-    /// Keeps the pages mapped for a device that reads them after this storage is
-    /// resized, replaced or dropped. Writes stay allowed and never wait for the pin.
-    /// A pinned storage cannot be resized in place.
-    pub fn pin(&self) -> Option<PixelPin> {
-        self.map.clone().map(|map| PixelPin { map })
     }
 
     /// Ask live leases to finish and block until all have dropped.
@@ -305,66 +304,6 @@ impl Drop for PixelLease {
             let _guard = self.leases.lock.lock().unwrap();
             self.leases.released.notify_all();
         }
-    }
-}
-
-/// Pages that stay mapped while this pin lives, whatever happens to their owner.
-///
-/// ```text
-/// use stilra_sys::memory::PixelMemory;
-/// let pixels = PixelMemory::new(8192);
-/// let pin = pixels.pin().unwrap();
-/// assert!(!pin.is_orphaned());
-/// drop(pixels);
-/// assert!(pin.is_orphaned());
-/// assert_eq!(pin.len(), 8192);
-/// ```
-///
-/// A pinned storage keeps its pages for the device: writes still land, but a resize
-/// is refused instead of moving them, and the pages outlive a replaced owner.
-///
-/// ```text
-/// use stilra_sys::memory::PixelMemory;
-/// let mut pixels = PixelMemory::new(4096);
-/// let pin = pixels.pin().unwrap();
-/// let address = pin.address();
-/// pixels[0] = 7;
-/// assert!(pixels.resize(8192).is_err());
-/// assert_eq!(pixels.len(), 4096);
-/// pixels = PixelMemory::new(4096);
-/// assert_ne!(pixels.pin().unwrap().address(), address);
-/// // SAFETY: the pin keeps the replaced owner's page mapped and initialized.
-/// assert_eq!(unsafe { *(address as *const u8) }, 7);
-/// ```
-#[derive(Clone)]
-pub struct PixelPin {
-    map: Arc<Mapping>,
-}
-
-impl PixelPin {
-    /// Page-aligned start address of the pinned pages.
-    pub fn address(&self) -> usize {
-        self.map.base
-    }
-
-    /// Mapped length in bytes. Whole pages up to the next page boundary are mapped.
-    pub fn len(&self) -> usize {
-        self.map.len
-    }
-
-    /// True for a zero-length mapping.
-    pub fn is_empty(&self) -> bool {
-        self.map.len == 0
-    }
-
-    /// Both pins keep the same pages mapped.
-    pub fn same_pages(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.map, &other.map)
-    }
-
-    /// The owner released the pages and no other pin remains but this one.
-    pub fn is_orphaned(&self) -> bool {
-        Arc::strong_count(&self.map) == 1
     }
 }
 
