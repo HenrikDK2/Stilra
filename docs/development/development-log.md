@@ -18,7 +18,7 @@ Approved login/unlock fades last 300/260 ms from presentation. Account switches 
 
 Approved disclosures reverse over 100 ms by default. Dashboard and Task Manager retain existing timing.
 
-Opt-in [greeter handoff](../usage/display-handoff.md) tests matching links before modesetting. Logind retains seat control.
+Opt-in [greeter handoff](../usage/display-handoff.md) tests link reuse via group socket. Logind retains seat control.
 
 ## Maintenance
 

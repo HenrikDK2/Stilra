@@ -6,7 +6,7 @@ use std::{
     io::{self, Read, Write},
     os::unix::{
         fs::{FileTypeExt, MetadataExt, PermissionsExt},
-        net::{UnixListener, UnixStream},
+        net::UnixStream,
     },
     time::Duration,
 };
@@ -90,8 +90,7 @@ pub(super) fn run() -> io::Result<()> {
             return Err(e);
         }
     }
-    let listener = UnixListener::bind(SOCKET)?;
-    fs::set_permissions(SOCKET, fs::Permissions::from_mode(0o660))?;
+    let listener = stilra_os::private_socket::bind_group_stream(SOCKET.as_ref())?;
     for stream in listener.incoming() {
         if let Err(e) = handle(stream?, greeter) {
             eprintln!("display keeper refused handoff: {e}")
