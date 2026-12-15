@@ -164,7 +164,12 @@ impl App {
             } else if contains(&dialog.confirm) {
                 Hit::Confirm
             } else {
-                Hit::None
+                dialog
+                    .targets
+                    .iter()
+                    .position(contains)
+                    .filter(|&index| dialog.property(index).is_some())
+                    .map_or(Hit::None, Hit::Property)
             };
         }
         if let Some(menu) = &self.menu {

@@ -29,7 +29,7 @@ enum Action {
     Containing(PathBuf),
     Edit(Edit),
     Calculate(usize),
-    Copy(usize),
+    Copy(super::copy::Field),
 }
 
 impl App {
@@ -129,6 +129,7 @@ impl App {
         };
 
         dialog.state.account_picker = None;
+        dialog.state.copy = Default::default();
         dialog.state.pointer = Default::default();
         let action = dialog.state.commit_name();
         dialog.invalidate();
@@ -184,6 +185,7 @@ impl App {
                 state.work.editing = self.lanes.property(state.token, PropertyTask::Edit(edit));
 
                 if state.work.editing {
+                    state.copy = Default::default();
                     state.restart_work(own_stop);
                 } else {
                     state.checksum_pending = None;
@@ -196,9 +198,17 @@ impl App {
                 if let Some(value) = self
                     .properties
                     .as_ref()
-                    .and_then(|dialog| dialog.state.checksums[index].clone())
+                    .and_then(|dialog| dialog.state.copy.value(index))
                 {
-                    self.copy_clipboard_text(&value);
+                    let success = self.copy_clipboard_text(&value);
+                    if let Some(dialog) = &mut self.properties {
+                        dialog.state.copy.status.set(
+                            index,
+                            success,
+                            stilra_sys::time::monotonic_ns(),
+                        );
+                        dialog.invalidate();
+                    }
                 }
             }
             Some(Action::Calculate(_)) => {}
@@ -220,6 +230,7 @@ impl State {
     }
 
     fn focus_name(&mut self) {
+        self.copy.focus = None;
         if !self.editing_name {
             let value = filename(&self.paths[0]);
 

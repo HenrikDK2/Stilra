@@ -20,6 +20,7 @@ mod status;
 #[path = "drawer/tiles.rs"]
 mod tiles;
 
+pub(crate) use card::ServiceCard;
 pub use card::{
     Card, CardHit, History, Overflow, entry_buttons, level_mute, level_track, row_tops, trust,
 };

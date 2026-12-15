@@ -109,13 +109,19 @@ fn dismiss_outside(screen: &mut crate::Screen, x: i32, y: i32) {
 
     match screen.detail {
         Some(Detail::Calendar) if !matches!(kind, Some(Kind::Clock)) => screen.detail = None,
+        Some(Detail::ZeroTier) if !matches!(kind, Some(Kind::ZeroTier { .. })) => {
+            screen.detail = None
+        }
         Some(Detail::Live) if !matches!(kind, Some(Kind::Live(_))) => screen.detail = None,
         _ => {}
     }
 
     if screen.drawer.is_some()
         && !screen.drawer_layout().glass.contains(x, y)
-        && !matches!(kind, Some(Kind::Status(_) | Kind::Clock))
+        && !matches!(
+            kind,
+            Some(Kind::Status(_) | Kind::Clock | Kind::ZeroTier { .. })
+        )
     {
         screen.close_drawer();
     }
@@ -192,6 +198,10 @@ pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>) {
     let view = match rail.widgets[index].kind {
         Kind::Clock => {
             screen.toggle_calendar();
+            return;
+        }
+        Kind::ZeroTier { .. } => {
+            screen.toggle_zerotier();
             return;
         }
         Kind::Live(_) => {

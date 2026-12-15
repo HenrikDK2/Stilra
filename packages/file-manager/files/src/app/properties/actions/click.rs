@@ -11,12 +11,14 @@ use stilra_app::ui::{interact::PointerHit, widgets::DialogFrame};
 impl State {
     pub(super) fn click(&mut self, frame: DialogFrame, x: i32, y: i32) -> Option<Action> {
         let hit = self.hit(frame, x, y);
+        self.copy.focus = None;
 
         if let PointerHit::Action(Target::Close) = hit {
             return Some(Action::Close);
         }
 
         if let PointerHit::Action(Target::Tab(tab)) = hit {
+            self.copy = Default::default();
             self.tab = tab;
             self.picker = None;
             self.account_picker = None;
@@ -70,9 +72,10 @@ impl State {
                 }
             }
             Some(Target::Permission(class, right)) => self.toggle(permission_bit(class, right)),
-            Some(Target::Checksum(index, true)) => return Some(Action::Copy(index)),
-            Some(Target::Checksum(index, false)) => return Some(Action::Calculate(index)),
+            Some(Target::Copy(index)) => return Some(Action::Copy(index)),
+            Some(Target::Calculate(index)) => return Some(Action::Calculate(index)),
             Some(Target::Storage) => {
+                self.copy = Default::default();
                 self.storage_index = (self.storage_index + 1) % self.data.as_ref()?.storage.len();
             }
             None if let Some(picker) = &self.account_picker

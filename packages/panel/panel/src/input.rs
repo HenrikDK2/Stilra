@@ -43,13 +43,14 @@ impl SeatHandler for State {
 
     fn pointer_event(&mut self, key: SurfaceKey, event: PointerEvent) {
         self.dispatch_pointer(key, event);
+        self.copy_property(key.output);
         if !matches!(event, PointerEvent::Leave) {
             self.update_pointer_cursor(key);
         }
     }
 
     fn key_event(&mut self, key: SurfaceKey, event: KeyEvent) {
-        if self.field_clipboard_key(key, event) {
+        if self.zerotier_key(key, event) || self.field_clipboard_key(key, event) {
             return;
         }
 
@@ -68,6 +69,7 @@ impl SeatHandler for State {
             && !screen.preview_key(event.key, &self.desktop)
         {
             keyboard::press(screen, event, self.seat.serial());
+            self.copy_property(key.output);
         }
     }
 
@@ -107,6 +109,9 @@ impl State {
     }
 
     fn dispatch_pointer(&mut self, key: SurfaceKey, event: PointerEvent) {
+        if self.zerotier_pointer(key, event) {
+            return;
+        }
         if matches!(event, PointerEvent::Leave) {
             self.clear_pointer(key);
         }
@@ -307,7 +312,10 @@ impl State {
 
             if screen.drawer.is_some()
                 || screen.app_menu.is_some()
-                || matches!(screen.detail, Some(Detail::Calendar | Detail::Live))
+                || matches!(
+                    screen.detail,
+                    Some(Detail::Calendar | Detail::Live | Detail::ZeroTier)
+                )
             {
                 return;
             }

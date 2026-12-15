@@ -65,12 +65,14 @@ enum Hit {
     Reset,
     Item(usize),
     Level(usize),
+    Property(usize),
     Cancel,
     Confirm,
 }
 
 enum Request {
     Copy(String),
+    CopyProperty(usize, String),
     Minimize,
     Close,
     Change(Action, Vec<Key>, usize),

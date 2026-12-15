@@ -1,11 +1,12 @@
 //! List geometry and the visible window of a detail card.
 
-use super::{Card, ENTRY, ROW, notices, trust};
+use super::{Card, ENTRY, ServiceCard, notices, trust};
 use crate::details::notices::{ACTIONS, GAP, HEAD, INSET, LINE, TEXT, TEXT_END};
 use crate::details::{Kind, Options};
 use crate::popup::Control;
 use stilra_ui::Rect;
 
+const ROW: i32 = ServiceCard::ROW;
 const SECTION: i32 = 20;
 const LEVEL: i32 = 40;
 const INPUT_SECTION: i32 = 24;
@@ -73,7 +74,7 @@ pub(super) fn row_height(options: &Options, index: usize) -> i32 {
     }
 
     match row.kind {
-        Kind::Item | Kind::Text => ROW,
+        Kind::Item | Kind::Text | Kind::Property => ROW,
         Kind::Section => SECTION,
         Kind::Level(..) => LEVEL,
         Kind::Notice { .. } => HEAD,
@@ -140,7 +141,8 @@ impl Card {
     /// Visible rows and their rectangles, top to bottom.
     pub fn rows<'a>(&self, options: &'a Options) -> impl Iterator<Item = (usize, Rect)> + 'a {
         let card = *self;
-        let mut y = self.rect.y + self.heading_height() + self.shift;
+        let list = self.list_viewport();
+        let mut y = list.y + self.shift;
         let mut has_art = false;
         // A body can be taller than the viewport. Keep its clipped card surface
         // behind the remaining lines, without replaying its offscreen controls.
@@ -187,8 +189,7 @@ impl Card {
             {
                 rect = notice;
             } else {
-                rect.x += 6;
-                rect.width -= 12;
+                rect = ServiceCard::row(list, y, height);
 
                 if card.control != Some(Control::Wifi) {
                     rect.height = (rect.height - 4).max(0);

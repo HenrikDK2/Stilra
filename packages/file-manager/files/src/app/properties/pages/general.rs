@@ -4,7 +4,10 @@ use stilra_app::ui::{
 };
 
 use super::{CAPTION, NAME, Page};
-use crate::app::{list::bytes, properties::State};
+use crate::app::{
+    list::bytes,
+    properties::{State, copy::Field},
+};
 use files_ops::properties::Entry;
 
 impl State {
@@ -117,19 +120,24 @@ impl State {
             || entry.is_some_and(|entry| entry.link.is_some());
         let group = page.group(0, 1 + usize::from(extra));
         group.paint(brush, "Location");
-        group
-            .pointer_tint(self.tint(super::Target::Containing))
-            .path(
+        let group = group.pointer_tint(self.tint(super::Target::Containing));
+        let open = same_location && self.paths[0].parent().is_some();
+        let label = "Containing folder";
+        if let Some(value) = location.to_str().filter(|_| same_location) {
+            let row = group.property(0, label, value, 0).path();
+            self.property(
                 brush,
-                0,
-                "Containing folder",
-                &if same_location {
-                    location.to_string_lossy()
-                } else {
-                    "Multiple folders".into()
-                },
-                (same_location && self.paths[0].parent().is_some()).then_some("Open"),
+                Field::Folder,
+                if open { row.button("Open") } else { row },
             );
+        } else {
+            let value = if same_location {
+                location.to_string_lossy()
+            } else {
+                "Multiple folders".into()
+            };
+            group.path(brush, 0, label, &value, open.then_some("Open"));
+        }
 
         if let Some(choices) = data.and_then(|data| data.choices.as_ref()) {
             let app = choices
@@ -140,7 +148,15 @@ impl State {
                 .pointer_tint(self.tint(super::Target::DefaultApp))
                 .value(brush, 1, "Opens with", app, Some("Change…"));
         } else if let Some(target) = entry.and_then(|entry| entry.link.as_ref()) {
-            group.value(brush, 1, "Link target", &target.to_string_lossy(), None);
+            if let Some(value) = target.to_str() {
+                self.property(
+                    brush,
+                    Field::Link,
+                    group.property(1, "Link target", value, 1).path(),
+                );
+            } else {
+                group.value(brush, 1, "Link target", &target.to_string_lossy(), None);
+            }
         }
     }
 
@@ -161,32 +177,41 @@ impl State {
         } else {
             ""
         };
-        group.value(
-            brush,
-            0,
-            "Size",
-            &format!("{}{status}", bytes(usage.bytes)),
-            None,
-        );
-        group.value(
-            brush,
-            1,
-            "Size on disk",
-            &format!("{}{status}", bytes(usage.allocated)),
-            None,
-        );
+        for (index, (label, size)) in [("Size", usage.bytes), ("Size on disk", usage.allocated)]
+            .into_iter()
+            .enumerate()
+        {
+            let value = format!("{}{status}", bytes(size));
+            if self.work.scanning || self.data.is_none() {
+                group.value(brush, index, label, &value, None);
+            } else {
+                self.property(
+                    brush,
+                    Field::Size(index),
+                    group.property(index, label, &value, 2 + index),
+                );
+            }
+        }
 
         if show_count {
             let contains = format!("{} files and {} folders", usage.files, usage.folders);
-            group
-                .pointer_tint(self.tint(super::Target::StopScan))
-                .value(
+            if self.work.scanning || self.data.is_none() {
+                group
+                    .pointer_tint(self.tint(super::Target::StopScan))
+                    .value(
+                        brush,
+                        2,
+                        "Contains",
+                        &contains,
+                        self.work.scanning.then_some("Stop scan"),
+                    );
+            } else {
+                self.property(
                     brush,
-                    2,
-                    "Contains",
-                    &contains,
-                    self.work.scanning.then_some("Stop scan"),
+                    Field::Size(2),
+                    group.property(2, "Contains", &contains, 4),
                 );
+            }
         }
     }
 
@@ -225,7 +250,11 @@ impl State {
                     "{:04}-{:02}-{:02} {:02}:{:02}",
                     local.date.year, local.date.month, local.date.day, local.hour, local.minute
                 );
-                group.value(brush, index, label, &text, None);
+                self.property(
+                    brush,
+                    Field::Date(index),
+                    group.property(index, label, &text, 5 + index),
+                );
             }
         }
     }

@@ -2,21 +2,21 @@
 
 ## Launch and picker
 
-Launch with **Mod+E**, the dock or `files [path]`. Pickers share browsing; Save filenames support clipboard editing. Accepting or closing finalizes the result. Failed navigation preserves metadata refresh.
+Launch via **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports clipboard editing. Accepting or closing finalizes the result. Failed navigation preserves metadata refresh.
 
 ## Selection and views
 
-**Ctrl+1** selects Details; **Ctrl+2** Grid. Ctrl-click toggles selection; Shift extends it; drag empty space to select. **Ctrl+H** shows hidden files; **Ctrl+scroll** zooms.
+**Ctrl+1** selects Details and **Ctrl+2** Grid. Ctrl-click toggles selection. Shift extends it. Drag empty space to select. **Ctrl+H** shows hidden files. **Ctrl+scroll** zooms.
 
 ## Navigation and devices
 
-Navigate with breadcrumbs, **Ctrl+L** (path) or **Alt+Up** (parent). Sidebar headings expand or collapse **Places**, **Network**, **Bookmarks** and **Devices**. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks this folder.
+Navigate with breadcrumbs, **Ctrl+L** (path) or **Alt+Up** (parent). Toggle sidebar groups **Places**, **Network**, **Bookmarks** and **Devices**. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks the current folder.
 
 ## Network shares
 
-Under **Network**, choose **Browse Network** (**Browse** in narrow sidebars). Select an SMB server and share. Or enter `smb://server/share` there or via **Ctrl+L**. Sign in if prompted. **Cancel** preserves your folder.
+Under **Network**, choose **Browse Network** (**Browse** in narrow sidebars). Select an SMB server and share or enter `smb://server/share` there or via **Ctrl+L**. Sign in if prompted. **Cancel** preserves your folder.
 
-Tab to the trail, choose a destination with arrows and press Enter. Discovery refreshes for 30 seconds, preserving address, selection and scroll. **Refresh** restarts discovery. Errors trigger notifications and inline **Retry** guidance.
+Tab to the trail, then use arrows and Enter. Discovery refreshes for 30 seconds, preserving address, selection and scroll. **Refresh** restarts discovery. Errors notify and offer **Retry**.
 
 Mounted shares appear below Browse. Hostnames distinguish duplicate names. A check marks the current share. Its footer shows capacity when available.
 
@@ -30,11 +30,12 @@ Cross-filesystem moves claim and verify originals in private recovery storage be
 
 ## Opening files
 
-Enter opens selections; **Open With** chooses apps or changes defaults. Supported images can open in the built-in viewer.
+Enter opens selections. **Open With** chooses apps or defaults. Images can open in the built-in viewer.
+In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy**.
 
 ## Archives
 
-Menus compress and extract archives. Encrypted ZIP protects contents while leaving names and metadata visible; readers must support AES. Space-limit aborts stop extraction; resolve the problem before retrying. Cancellation stays final.
+Menus compress and extract archives. AES ZIP encrypts contents only. Names and metadata remain visible. Space-limit aborts stop extraction; resolve the problem before retrying. Cancellation stays final.
 
 ## Previews
 

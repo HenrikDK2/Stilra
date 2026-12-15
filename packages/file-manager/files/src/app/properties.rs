@@ -1,4 +1,5 @@
 mod actions;
+mod copy;
 mod dialog;
 mod eases;
 mod pages;
@@ -57,6 +58,7 @@ struct State {
     name_hover: bool,
     pointer: stilra_app::ui::interact::PointerFeedback<actions::Target>,
     pointer_sample: u64,
+    copy: copy::Copies,
     eases: eases::Eases,
     changed_mask: u32,
     mode: u32,
@@ -114,6 +116,7 @@ impl State {
             name_hover: false,
             pointer: Default::default(),
             pointer_sample: 0,
+            copy: Default::default(),
             eases: Default::default(),
             changed_mask: 0,
             mode: 0,

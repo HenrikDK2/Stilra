@@ -4,6 +4,9 @@ use crate::details::{Action, Kind, LevelTarget, Options, Prompt, Row, notices};
 use crate::popup::Control;
 use stilra_ui::{Rect, widgets::DialogActions};
 
+#[path = "card/service.rs"]
+mod service;
+pub(crate) use service::ServiceCard;
 #[path = "card/rows.rs"]
 mod rows;
 use rows::row_height;
@@ -15,16 +18,12 @@ mod window;
 pub use history::History;
 use window::window;
 
-/// Card header: round icon, title and the optional switch.
-const HEADER: i32 = 56;
-const ROW: i32 = 36;
 /// Password or reply field under the selected row.
 const ENTRY: i32 = 40;
-const BOTTOM: i32 = 8;
 const FOOTER: i32 = 40;
 /// Line shown when the list is empty.
 const EMPTY: i32 = 36;
-const ICON: i32 = 32;
+const AUDIO_HEADER: i32 = 52;
 
 /// Cards with an on/off switch in their header.
 pub fn has_switch(control: Control) -> bool {
@@ -111,7 +110,7 @@ impl Card {
             let footer = if clear_all { FOOTER } else { 0 };
             options
                 .history
-                .window(rect.height - HEADER - BOTTOM - footer)
+                .window(rect.height - ServiceCard::height(footer))
         } else {
             let (first, end) = window(options, rows::list_limit(options));
             (first, end, 0)
@@ -134,7 +133,9 @@ impl Card {
         let card = Self::new(Rect::default(), options, false);
         if options.control == Some(Control::Notifications) && !options.rows.is_empty() {
             let visible = rows::list_limit(options) + if card.entry { ENTRY } else { 0 };
-            return HEADER + (options.history.total() + card.footer_height()).min(visible) + BOTTOM;
+            return ServiceCard::height(
+                (options.history.total() + card.footer_height()).min(visible),
+            );
         }
 
         // An overflowing list keeps one height while it scrolls.
@@ -149,7 +150,11 @@ impl Card {
         let entry = if card.entry { ENTRY } else { 0 };
         let list = if options.rows.is_empty() { EMPTY } else { list };
 
-        card.heading_height() + list + entry + BOTTOM
+        if options.control == Some(Control::Volume) {
+            AUDIO_HEADER + list + entry + ServiceCard::BOTTOM
+        } else {
+            ServiceCard::height(list + entry)
+        }
     }
 
     fn footer_height(&self) -> i32 {
@@ -157,41 +162,26 @@ impl Card {
     }
 
     pub fn list_viewport(&self) -> Rect {
-        let top = self.rect.y + self.heading_height();
-        let bottom = self.rect.bottom() - BOTTOM - self.footer_height();
-        Rect::new(self.rect.x, top, self.rect.width, (bottom - top).max(0))
+        let mut area = self.rect;
+        area.height -= self.footer_height();
+        if self.control == Some(Control::Volume) {
+            area.y += AUDIO_HEADER;
+            area.height = (area.height - AUDIO_HEADER - ServiceCard::BOTTOM).max(0);
+            area
+        } else {
+            ServiceCard(area).viewport()
+        }
     }
 
     pub fn clear_all(&self) -> Option<Rect> {
         const WIDTH: i32 = 88;
-        let y = self.rect.bottom() - BOTTOM - 32;
-        (self.clear_all && y >= self.rect.y + HEADER)
+        let y = self.rect.bottom() - ServiceCard::BOTTOM - 32;
+        (self.clear_all && y >= self.rect.y + ServiceCard::HEADER)
             .then(|| Rect::new(self.rect.right() - notices::INSET - WIDTH, y, WIDTH, 32))
     }
 
-    /// The round icon of the header.
-    pub fn icon(&self) -> Rect {
-        Rect::new(self.rect.x + 16, self.rect.y + 12, ICON, ICON)
-    }
-
-    /// The header title line.
-    pub fn title(&self) -> Rect {
-        Rect::new(
-            self.rect.x + 60,
-            self.rect.y + 12,
-            self.rect.width - 130,
-            ICON,
-        )
-    }
-
-    /// The header switch; toggles the service.
     pub fn switch(&self) -> Rect {
-        Rect::new(
-            self.rect.x + self.rect.width - 60,
-            self.rect.y + 12,
-            44,
-            ICON,
-        )
+        ServiceCard(self.rect).switch()
     }
 
     pub fn has_switch(&self) -> bool {
@@ -217,7 +207,7 @@ impl Card {
 
     /// The line under the header that says the list is empty.
     pub fn empty(&self) -> Rect {
-        self.inset(self.rect.y + self.heading_height(), EMPTY)
+        self.inset(self.list_viewport().y, EMPTY)
     }
 
     /// The text entry under the selected row while a prompt is open.
@@ -297,6 +287,11 @@ impl Card {
             .rows(options)
             .find(|(index, rect)| options.rows[*index].selectable() && rect.contains(x, y))?;
 
+        if options.rows[index].kind == Kind::Property
+            && !options.properties.contains(index, rect, x, y)
+        {
+            return None;
+        }
         let track = level_track(rect);
 
         match options.rows[index].kind {
@@ -318,14 +313,6 @@ impl Card {
 
     fn inset(&self, y: i32, height: i32) -> Rect {
         Rect::new(self.rect.x + 6, y, self.rect.width - 12, height)
-    }
-
-    fn heading_height(&self) -> i32 {
-        if self.control == Some(Control::Volume) {
-            52
-        } else {
-            HEADER
-        }
     }
 }
 

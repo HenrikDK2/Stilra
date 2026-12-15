@@ -502,6 +502,7 @@ dependencies = [
  "stilra-backlight",
  "stilra-bluetooth",
  "stilra-dbus",
+ "stilra-json",
  "stilra-login",
  "stilra-network",
  "stilra-os",

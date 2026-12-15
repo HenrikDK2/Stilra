@@ -35,6 +35,10 @@ for performance graphs. You can select partially visible rows while scrolling.
 As graphs move under the pointer, the reading follows the graph beneath it.
 Scrolling preserves the sample you selected with the keyboard.
 
+In **Details**, hover or focus a property to reveal **Copy**. Press **Enter**
+to copy the focused value. Command lines are excluded because they can
+contain secrets.
+
 Suspend, resume, end or change priorities of your own processes. Restricted
 priority changes may request [administrator authentication](session.md#polkit-agent).
 Task Manager rechecks the selected process before reporting a priority change and

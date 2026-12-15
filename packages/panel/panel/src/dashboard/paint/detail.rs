@@ -70,7 +70,8 @@ pub fn detail(
                 &desktop.sketch[number - 1],
             );
         }
-        Detail::Live
+        Detail::ZeroTier
+        | Detail::Live
         | Detail::Calendar
         | Detail::AppTip(_)
         | Detail::AppMenu(_)

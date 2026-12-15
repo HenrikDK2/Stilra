@@ -33,6 +33,7 @@ pub struct DetailData<'a> {
     pub tip: Option<&'a crate::app_tip::Tip>,
     pub previews: Option<&'a crate::previews::Previews>,
     pub calendar: &'a crate::calendar::Calendar,
+    pub zerotier: &'a mut crate::zerotier::Panel,
     pub live: &'a mut crate::live::Capture,
 }
 
@@ -62,6 +63,8 @@ pub enum Kind {
     Section,
     /// Plain information line.
     Text,
+    /// A read-only property with a copyable value.
+    Property,
     /// Volume of one application: Pulse stream index, level in percent and mute state.
     Level(LevelTarget, u8, bool),
     /// Top of a notification entry: image, application and summary. `height` covers the
@@ -102,7 +105,7 @@ pub struct Row {
 
 impl Row {
     pub fn selectable(&self) -> bool {
-        self.action.is_some() || matches!(self.kind, Kind::Level(..))
+        self.action.is_some() || matches!(self.kind, Kind::Level(..) | Kind::Property)
     }
 }
 
@@ -124,6 +127,7 @@ pub enum CardFocus {
 
 #[derive(Default)]
 pub struct Options {
+    pub(crate) properties: crate::property::Properties,
     pub control: Option<Control>,
     pub refresh_rows: bool,
     pub refresh_art: bool,
@@ -279,6 +283,7 @@ impl Screen {
 
         self.options.control = control;
         self.options.rows = rows;
+        self.options.properties = Default::default();
         self.options.slide = match old_tops {
             Some(old) => slide::Slide::between(&old, &self.options.keyed_tops(), Instant::now()),
             None => Default::default(),
@@ -315,6 +320,11 @@ impl Screen {
         let Some(row) = self.options.rows.get(self.options.selected) else {
             return;
         };
+
+        if row.kind == Kind::Property {
+            self.options.properties.pending = Some(self.options.selected);
+            return;
+        }
 
         if let Kind::Level(target, _, muted) = row.kind {
             self.commands

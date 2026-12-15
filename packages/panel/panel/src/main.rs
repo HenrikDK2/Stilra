@@ -32,6 +32,7 @@ mod pin;
 mod popup;
 #[path = "rail/previews.rs"]
 mod previews;
+mod property;
 #[path = "session/protocol.rs"]
 mod protocol;
 #[path = "status/providers.rs"]
@@ -54,6 +55,7 @@ mod text;
 mod tray;
 #[path = "rail/widgets.rs"]
 mod widgets;
+mod zerotier;
 
 use content::Content;
 use protocol::State;
@@ -80,6 +82,7 @@ fn run() -> Result<()> {
     let dock_launches = State::watch_dock_launches(&mut runtime)?;
     let resource_view = resources::Resources::watch(&mut runtime)?;
     let mut state = State::new(&globals, &handle, dock_launches)?;
+    state.watch_zerotier(&mut runtime)?;
     runtime.on_fonts_ready(|state: &mut State| {
         for (_, screen) in state.screens.iter_mut() {
             screen.fonts_changed();
@@ -92,14 +95,7 @@ fn run() -> Result<()> {
     let events = runtime.attach(
         services::ServiceEvents(&content),
         |state: &mut State, ()| {
-            let content = content.borrow();
-            state.update_status(&content.services);
-            state.sync_tray(&content);
-
-            for (_, screen) in state.screens.iter_mut() {
-                screen.refresh_tip(&content);
-            }
-
+            state.sync_service_events(&content.borrow());
             Ok(())
         },
     )?;
@@ -148,6 +144,7 @@ fn run() -> Result<()> {
             let drop = state.advance_dock_drop(&mut content, path.as_deref(), monotonic_now_ns);
             state.sync_desktop(&mut content, &icon_worker);
             let media = state.media_deadline(&content.services, monotonic_now_ns);
+            let properties = state.property_deadline(monotonic_now_ns);
             let caret = state.reply_caret_deadline(monotonic_now_ns);
             state.refresh_resources(&resource_view)?;
             state.sync_screens(&mut content, &handle)?;
@@ -162,6 +159,7 @@ fn run() -> Result<()> {
                 .chain(drop)
                 .chain(media)
                 .chain(caret)
+                .chain(properties)
                 .chain(network)
                 .min();
             Ok((monotonic_deadline_ns, content.icons.has_pending()))

@@ -37,6 +37,7 @@ impl State {
             };
 
             let action = match popup.detail {
+                Detail::ZeroTier => screen.zerotier.view.hovering(),
                 Detail::Live => self.live.pointer_over_action(),
                 Detail::Calendar => screen
                     .calendar

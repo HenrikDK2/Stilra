@@ -9,7 +9,7 @@ use stilra_app::{
     text_field::{Clipboard, ClipboardClient, Paste},
     ui::Widgets,
     wl::{
-        self, Configure, KeyMods, Scale, ScaleHandler, XdgHandler,
+        self, Configure, Scale, ScaleHandler, XdgHandler,
         cursor_shapes::{
             wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
             wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -24,22 +24,23 @@ pub(super) struct Titlebar {
 }
 
 impl Client {
-    pub(super) fn copy(&mut self, value: String) {
-        let Some(clipboard) = &mut self.clipboard else {
+    pub(super) fn copy(&mut self, value: String, property: Option<usize>) {
+        let submitted = self
+            .clipboard
+            .as_mut()
+            .is_some_and(|clipboard| clipboard.copy(&self.shell.queue, self.seat.serial(), &value));
+        if let Some(index) = property {
+            if let Some(dialog) = &mut self.app.dialog {
+                dialog
+                    .copy
+                    .set(index, submitted, stilra_sys::time::monotonic_ns());
+            }
+        } else if submitted {
+            self.app
+                .notify(format!("Copied details · {}", self.app.count()));
+        } else {
             self.app.notify("Clipboard unavailable".into());
-            return;
-        };
-        let mut edit = stilra_ui::TextEdit::new(value, 0);
-        edit.select_all();
-        clipboard.key_parts(
-            &self.shell.queue,
-            self.seat.serial(),
-            &mut edit,
-            (u32::from(b'c'), KeyMods::CTRL),
-            true,
-        );
-        self.app
-            .notify(format!("Copied details · {}", self.app.count()));
+        }
     }
 
     pub(super) fn draw(&mut self, now: u64) -> io::Result<()> {

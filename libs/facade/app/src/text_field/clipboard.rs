@@ -1,3 +1,6 @@
+mod export;
+pub use export::{CopyStatus, offer_text};
+
 use std::{
     io,
     os::fd::AsFd,
@@ -152,16 +155,8 @@ impl Clipboard {
             ClipboardCommand::Copy | ClipboardCommand::Cut => {
                 let selected = edit.selected_text();
 
-                if export && !selected.is_empty() {
-                    let source = self
-                        .manager
-                        .create_data_source(queue, Arc::from(selected.as_bytes()));
-
-                    for mime in TextMime::ALL {
-                        source.offer(mime.name().into());
-                    }
-
-                    self.device.set_selection(Some(&source), serial);
+                if export {
+                    self.copy(queue, serial, selected);
                 }
 
                 if command == ClipboardCommand::Cut && !edit.selection().is_empty() {

@@ -30,6 +30,21 @@ Brightness scrolling advances even on hardware with only a few brightness levels
 the slider still selects an absolute percentage. Media controls preserve newer
 track and position updates while a full player refresh is pending.
 
+Hover or focus Ethernet details to reveal **Copy**. Press **Enter**, **Space** or **Ctrl+C** on a focused value.
+
+## ZeroTier
+
+When ZeroTier One is enabled or running, select its panel icon. The switch
+starts or stops the system service without changing boot settings. Authorization may be
+required. Reading networks and joining require access to `zerotier-cli`.
+
+Choose **Join network**, enter the 16-digit hexadecimal network ID and submit.
+The network administrator may need to approve membership.
+
+Select a connected network for its ID, membership, address and local device ID.
+The local client cannot list members. An absent device list does not mean
+the network has no members. Firewall status remains **Unknown**. Hover or focus a property to reveal **Copy**.
+
 ## Tray
 
 Compatible application indicators appear in the tray. Drag to reorder them; manage

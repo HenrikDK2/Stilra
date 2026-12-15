@@ -1,8 +1,8 @@
 //! What Files puts on the Wayland clipboard: a copied or cut file reaches other programs
 //! as a `text/uri-list` of its own path, read here by the real `wl-paste`.
 
-use stilra_journey::files_b::settled;
-use stilra_journey::{Clock, Control, Journey, Meta, Options};
+use stilra_journey::{Clock, Control, Journey, Meta, Options, Pixels};
+use stilra_journey::{files_a, files_b::settled};
 
 const CLIPBOARD_EXPORT: Meta = Meta {
     name: "clipboard_export",
@@ -19,10 +19,14 @@ const CLIPBOARD_EXPORT: Meta = Meta {
                text/uri-list reads after Ctrl+c and Ctrl+x",
 };
 
-/// Runs `wl-paste` for the uri list and returns its stdout once it exits.
-fn paste(journey: &mut Journey) -> String {
-    let app = journey.launch("wl-paste", &["--type", "text/uri-list"]);
-    assert!(journey.until_exit(app), "wl-paste did not finish");
+/// Runs `wl-paste` for a given MIME type and returns its stdout once it exits.
+fn paste(journey: &mut Journey, mime: &str) -> String {
+    let app = journey.launch("wl-paste", &["--type", mime]);
+    assert!(
+        journey.until_exit(app),
+        "wl-paste failed: {}",
+        journey.app(app).log()
+    );
 
     journey.app(app).log().trim().to_owned()
 }
@@ -66,13 +70,55 @@ fn clipboard_export() {
                     .expect("utf-8")
                     .replace('%', "%25")
                     .replace(' ', "%20");
-            assert_eq!(paste(journey), expected, "Ctrl+c exports the file");
+            assert_eq!(
+                paste(journey, "text/uri-list"),
+                expected,
+                "Ctrl+c exports the file"
+            );
 
             journey.key("Ctrl+x");
             settled(journey);
-            assert_eq!(paste(journey), expected, "Ctrl+x exports the file");
+            assert_eq!(
+                paste(journey, "text/uri-list"),
+                expected,
+                "Ctrl+x exports the file"
+            );
         },
     );
 }
 
-stilra_journey::catalog!(CLIPBOARD_EXPORT);
+const PROPERTY_COPY: Meta = Meta {
+    name: "property_copy",
+    risk: "Copying the containing folder from Properties leaves a file offer or copies an ellipsis",
+    doc: "docs/usage/files.md#opening-files",
+    replaces: "",
+    ..CLIPBOARD_EXPORT
+};
+
+#[test]
+fn property_copy() {
+    stilra_journey::run(&PROPERTY_COPY, Options::default(), |j| {
+        let folder = files_a::folder(
+            j,
+            "Long parent directory ".repeat(5).trim_end(),
+            &["item".into()],
+        );
+        let app = files_a::launch(j, env!("CARGO_BIN_EXE_files"), &folder, "");
+        files_a::listed(j, app, &folder, 1);
+        j.key("Home");
+        j.key("Ctrl+c");
+        files_a::until_logged(j, app, "files-clipboard set");
+        assert!(paste(j, "text/uri-list").ends_with("/item"));
+        j.key("Alt+Return");
+        files_a::until_logged(j, app, "files-properties-frame tab=");
+        j.key("Tab");
+        j.key("Return");
+        j.until_frame("copy status in Properties", |f| {
+            f.pixels([800, 88, 58, 26]).any(|(_, _, [r, _, _])| r > 150)
+        });
+        j.shot("containing-folder");
+        assert_eq!(paste(j, "text/plain"), folder.to_str().unwrap());
+    });
+}
+
+stilra_journey::catalog!(CLIPBOARD_EXPORT, PROPERTY_COPY);

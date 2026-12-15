@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 mod clipboard;
-pub use clipboard::{Clipboard, ClipboardClient, Paste};
+pub use clipboard::{Clipboard, ClipboardClient, CopyStatus, Paste, offer_text};
 
 use stilra_sys::secret::SecretInput;
 

@@ -8,6 +8,7 @@ pub mod brightness;
 mod events;
 pub mod network;
 mod vpn;
+pub mod zerotier;
 
 use std::{
     io,

@@ -27,6 +27,7 @@ impl Screen {
             self.reflow =
                 super::reflow::repaint(self.logical.0 as i32, self.logical.1 as i32, self.scale);
             self.apply_live();
+            self.apply_zerotier();
             self.pixels.resize(len, 0);
         }
     }

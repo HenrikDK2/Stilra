@@ -49,6 +49,7 @@ pub enum Leading<'a> {
 struct Choice<'a> {
     slot: usize,
     leading: Option<IconKind>,
+    insets: Option<(i32, i32)>,
     trailing: Option<IconKind>,
     note: &'a str,
     trailing_space: i32,
@@ -107,7 +108,7 @@ impl<'a> Row<'a> {
         self
     }
 
-    /// Keep a caller-painted trailing element (a key hint) clear of the text.
+    /// Leave room after the label without moving a choice’s trailing icon.
     pub fn reserve_right(mut self, pixels: i32) -> Self {
         self.reserve = pixels;
         self
@@ -128,6 +129,7 @@ impl<'a> Row<'a> {
                 trailing: None,
                 note: "",
                 trailing_space: 0,
+                insets: None,
                 highlight: false,
                 leading_badge: false,
             }),
@@ -140,6 +142,15 @@ impl<'a> Row<'a> {
             choice.leading = icon;
         }
 
+        self
+    }
+
+    /// Align choice columns to a tree without moving the row's focus or hover surface.
+    /// Both positions are measured from the left edge of the row.
+    pub fn leading_insets(mut self, icon_center: i32, label_start: i32) -> Self {
+        if let Some(choice) = &mut self.choice {
+            choice.insets = Some((icon_center, label_start));
+        }
         self
     }
 
@@ -286,3 +297,6 @@ impl<'a> Row<'a> {
         brush.label_left(self.detail, self.detail_style, low, ink);
     }
 }
+
+#[cfg(test)]
+mod tests;

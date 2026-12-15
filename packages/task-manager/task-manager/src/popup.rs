@@ -17,6 +17,8 @@ pub(crate) struct Dialog {
     pub list: Option<DetailList>,
     pub pending_command: Option<command::Ticket>,
     pub body: Rect,
+    pub copy: stilra_app::text_field::CopyStatus<usize>,
+    pub targets: Vec<Rect>,
     pub header: i32,
     pub footer: i32,
 }
@@ -39,9 +41,24 @@ impl Dialog {
             list: None,
             pending_command: None,
             body: Rect::default(),
+            copy: Default::default(),
+            targets: Vec::new(),
             header: 58,
             footer: 70,
         }
+    }
+
+    // The final wrapped command is display-only, even after its asynchronous replacement.
+    pub fn properties(&self) -> &[(String, String)] {
+        if self.list.is_none() {
+            return &[];
+        }
+        self.lines.split_last().map_or(&[], |(_, public)| public)
+    }
+
+    pub fn property(&self, index: usize) -> Option<&str> {
+        let (_, value) = self.properties().get(index)?;
+        (!value.is_empty() && value != paint::UNAVAILABLE).then_some(value)
     }
 
     pub fn place(&mut self, window: Rect) {
@@ -69,6 +86,11 @@ impl Dialog {
         list.scroll.set_animate(animate);
         let area = window.place(width, chrome + height, 0.5, 0.5);
         self.body = Rect::new(area.x + 24, area.y + self.header + 8, room.width, height);
+        self.targets.clear();
+        self.targets.extend(
+            (0..self.lines.len().saturating_sub(1))
+                .map(|index| list.property_target(brush.text, self.body, &self.lines, index)),
+        );
         self.buttons(area);
     }
 
@@ -170,7 +192,9 @@ impl App {
             let page = (dialog.page + if reverse { n - 1 } else { 1 }) % n;
             let focus = self.focus;
             self.show_details(page);
-            self.focus = focus;
+            if !matches!(focus, Hit::Property(_)) {
+                self.focus = focus;
+            }
         }
     }
 
@@ -241,6 +265,12 @@ impl App {
     }
 
     pub fn popup_action(&mut self, hit: Hit) {
+        if let Hit::Property(index) = hit {
+            if let Some(value) = self.dialog.as_ref().and_then(|d| d.property(index)) {
+                self.request = Some(Request::CopyProperty(index, value.to_owned()));
+            }
+            return;
+        }
         if hit == Hit::Item(2) {
             self.levels(true);
             return;

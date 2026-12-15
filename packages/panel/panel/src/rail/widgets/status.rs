@@ -18,8 +18,8 @@ pub const fn separator_rise(compact: bool) -> i32 {
     if compact { 2 } else { 7 }
 }
 
-/// Ten icon slots (including the chevron), the keyboard layout label and the muted microphone.
-pub const SLOTS: usize = 12;
+/// Ten icon slots (including the chevron), the keyboard layout label, muted microphone and ZeroTier.
+pub const SLOTS: usize = 13;
 
 /// Up to three characters of a configured keyboard layout name.
 #[derive(Clone, Copy, PartialEq, Eq)]

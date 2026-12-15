@@ -41,6 +41,10 @@ pub enum Kind {
     /// LIVE chip with its session count; 0 hides it.
     Live(u16),
     Status(Indicator),
+    ZeroTier {
+        running: bool,
+        open: bool,
+    },
     Layout(status::LayoutLabel),
     Tray(stilra_tray::ItemId),
     Hidden,
@@ -173,7 +177,8 @@ impl Rail {
         mut dirty: impl FnMut(usize),
     ) -> Option<Rect> {
         let end = self.widgets.len() - 1;
-        let start = end - status::SLOTS;
+        // The first status cell is reserved for the ZeroTier service.
+        let start = end - status::SLOTS + 1;
         let (chevron, icons) = values.split_last().expect("status includes a chevron");
         self.mic_source = muted_source;
         let mic = muted_source.map(|_| {
@@ -292,7 +297,9 @@ impl Widget {
     pub fn paint_bounds(&self) -> Rect {
         match self.kind {
             Kind::Hidden => return Rect::default(),
-            Kind::Status(_) | Kind::Layout(_) | Kind::Tray(_) if self.rect.is_empty() => {
+            Kind::Status(_) | Kind::Layout(_) | Kind::Tray(_) | Kind::ZeroTier { .. }
+                if self.rect.is_empty() =>
+            {
                 return Rect::default();
             }
             _ => {}

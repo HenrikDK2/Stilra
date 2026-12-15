@@ -10,6 +10,14 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 };
 
 impl State {
+    pub(crate) fn sync_service_events(&mut self, content: &Content) {
+        self.update_status(&content.services);
+        self.sync_tray(content);
+        for (_, screen) in self.screens.iter_mut() {
+            screen.refresh_tip(content);
+        }
+    }
+
     /// Updates rails and dashboards after system or media service events.
     pub fn update_status(&mut self, services: &Services) {
         let indicators = services.indicators();
@@ -128,6 +136,7 @@ impl State {
                 screen.refresh_details(content);
                 screen.check_app_menu();
                 screen.sync_live(&self.live);
+                screen.sync_zerotier(&self.zerotier);
                 screen.paint(frame, queue, content, (&self.desktop, &self.frost))?;
                 if pointer.is_some_and(|key| key.output == output.id()) {
                     cursor_changed = previous != screen.card_hit;
