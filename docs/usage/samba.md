@@ -35,14 +35,13 @@ is refused and you are asked to **Allow** or **Block** it. Five wrong
 passwords pause the account for 30 minutes; a second pause within 24 hours
 blocks the person and every device that tried. Ten failures from one device
 within an hour block it for an hour; a second block within 24 hours is
-permanent. Unblock people and devices in the folder's sharing settings.
-**Block** bans the device on every share here. LAN devices show the name
-they announce, else their hardware address.
+permanent. Unblock them in the folder's sharing settings.
+**Block** bans the device on every share here. Devices on a ZeroTier
+network with an active bridge are refused: a bridge can pose as any member.
 
 ## Privacy
 
-Each owner alone reads their people, devices, bans and networks, from
-`/var/lib/stilra-samba/owners/UID.json`. Generated account names stay
+Each owner alone reads their people, devices, bans and networks. Generated account names stay
 visible to local users; display names do not. The guard watches ZeroTier's
 saved settings, so a network turning private or public applies at once.
 
