@@ -118,7 +118,11 @@ fn removable_drive() {
                 && log.contains("files-flash-targets count=1")
         });
         settled(journey);
-        let center = (f64::from(x + width / 2), f64::from(y + height / 2));
+        let (cx, cy) = (x + width / 2, y + height / 2);
+        // Keep the new position through selection, confirmation and eject.
+        stilra_journey::files_a::drag(journey, (cx, cy - 130), (cx + 64, cy - 190));
+        settled(journey);
+        let center = (f64::from(cx + 64), f64::from(cy - 60));
         let primary = begin_write(journey, files, &fake, center);
         journey.until("the flash to finish", |j| {
             j.app(files).log().contains("files-flash-result Done")

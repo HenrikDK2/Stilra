@@ -1,7 +1,9 @@
 //! The one modal style every prompt shares: a frosted, content-sized card with
 //! 24 px insets, a regular-weight leading heading, stacked content and a
 //! trailing Cancel/primary action row.
+mod drag;
 mod heading;
+pub use drag::ModalDrag;
 
 use super::{Brush, dialog_controls::trailing_actions};
 use crate::{Rect, Text, text::Style};

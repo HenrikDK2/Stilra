@@ -15,6 +15,23 @@ pub(super) struct Layout {
 }
 
 impl Sharing {
+    pub(in crate::app::network) fn drag_area(&self, text: &mut Text, bounds: Rect) -> (Rect, Rect) {
+        if self.password.is_some() {
+            let card = password::modal(bounds).bounds();
+            return (card, Modal::drag_heading(card));
+        }
+        let layout = self.layout(text, bounds);
+        let card = layout.modal.bounds();
+        if self.choice.is_some() {
+            return (card, Rect::default());
+        }
+        let mut heading = Modal::drag_heading(card);
+        if self.page == Page::Managed {
+            heading.width = (layout.rect(self, Password).x - heading.x).max(0);
+        }
+        (card, heading)
+    }
+
     pub(super) fn confirmation(&self) -> Option<(String, &'static str, &'static str)> {
         match self.page {
             Page::Stop => Some((

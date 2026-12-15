@@ -63,6 +63,8 @@ impl App {
 #[derive(Clone, Copy)]
 pub(super) struct Layout {
     pub full: Rect,
+    /// Translated centering bounds for cards only. Scrims use the full window.
+    pub dialog: Rect,
     pub header: Rect,
     pub path: Rect,
     pub sidebar: Rect,
@@ -109,6 +111,7 @@ impl Layout {
 
         Self {
             full: Rect::new(0, 0, width, height),
+            dialog: Rect::new(0, 0, width, height),
             header: Rect::new(0, 0, width, HEADER),
             path: Rect::new(130, 10, (width - 354).max(1), 32),
             sidebar: Rect::from_edges(0, HEADER, sidebar, footer),

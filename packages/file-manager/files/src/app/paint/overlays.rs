@@ -29,10 +29,10 @@ pub(super) fn paint_modals<O, D, C>(
     flash.paint(brush, layout, layer, drive);
 
     if let Some(picker) = picker {
-        picker.paint_modal(brush, layout.full, layer, chooser);
+        picker.paint_modal(brush, layout.full, layout.dialog, layer, chooser);
     }
 
-    network.paint(brush, layout.full, layer);
+    network.paint(brush, layout.full, layout.dialog, layer);
 }
 
 /// Paint the operation sheet, else the open modals' cards, on the glass layer.

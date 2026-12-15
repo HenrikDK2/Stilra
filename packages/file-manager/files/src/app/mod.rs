@@ -212,6 +212,7 @@ impl App {
             self.picker.as_ref().map(picker::Picker::mode),
         );
 
+        self.place_dialog();
         self.ops.reserve_folder_controls(&mut self.layout);
         if self.layout.columns != previous.columns || self.layout.details != previous.details {
             self.cancel_details_gesture();

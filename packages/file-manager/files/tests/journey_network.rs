@@ -155,8 +155,13 @@ fn network_dialog() {
             }
 
             open(journey, card);
-            let [left, top, ..] = card;
-            files_a::click(journey, left + 436, top + 46);
+            let [left, top, w, h] = card;
+            files_a::drag(journey, (left + 240, top + 36), (left + 120, top + 116));
+            let moved = [left - 120, top + 80, w, h];
+            journey.until_frame("Network and its error follow the heading", |frame| {
+                service_error(frame, moved) && !service_error(frame, card)
+            });
+            files_a::click(journey, moved[0] + 436, moved[1] + 46);
             {
                 let matched = restored(journey, &before, content, areas);
                 journey.shot_frame("network-pointer-cancelled", &matched);

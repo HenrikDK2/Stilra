@@ -7,6 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use stilra_journey::appsmisc::rows::{ROW_Y, click, compress_dialog};
+use stilra_journey::files_a;
 use stilra_journey::files_b::settled;
 use stilra_journey::frame::Pixels;
 use stilra_journey::{BUTTON_LEFT, Clock, Control, Frame, Journey, Meta, Options, frame};
@@ -108,7 +109,14 @@ fn compress_menu() {
             settled(journey);
 
             // A folder: its row is archived, named after it.
-            compress_row(journey, 0);
+            open_dialog(journey, 0);
+            files_a::drag(journey, (640, 300), (800, 210));
+            journey.until_frame("Compress follows the dragged heading", |frame| {
+                let accent = frame::rgb(0xf5a524);
+                frame.uniform([898, 401, 8, 8], accent, 8)
+                    && !frame.uniform([738, 491, 8, 8], accent, 8)
+            });
+            files_a::click(journey, 902, 405);
             let zip = created(journey, &folder, "d.zip");
             assert_eq!(members(&zip), ["./d"], "folder archive members");
             assert!(

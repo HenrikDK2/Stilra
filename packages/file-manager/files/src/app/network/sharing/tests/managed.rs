@@ -262,3 +262,27 @@ fn transfer_collision_allows_rename_without_replacing_the_other_share() {
         matches!(dialog.activate(Primary),Some(Effect::Submit(a)) if *a==Action::Apply{before:None,after:Some(expected)})
     );
 }
+
+#[test]
+fn moved_sharing_heading_reserves_password_and_dropdown_hits() {
+    let mut text = Text::new("Inter", "monospace");
+    let mut dialog = managed();
+    let bounds = Rect::new(0, 0, 980, 768).offset(125, -36);
+    let layout = dialog.layout(&mut text, bounds);
+    let (card, heading) = dialog.drag_area(&mut text, bounds);
+    assert_eq!(card, layout.modal.bounds());
+    assert!(heading.contains(card.x + 40, card.y + 42));
+    let point = layout.rect(&dialog, Password).center();
+    assert!(!heading.contains(point.0, point.1));
+    assert!(matches!(
+        layout.hit(&dialog, &mut text, point),
+        Some(Target::Button(Password))
+    ));
+    dialog.choice = Some(0);
+    assert_eq!(dialog.drag_area(&mut text, bounds), (card, Rect::default()));
+    dialog.choice = None;
+    dialog.activate(Password);
+    let (prompt, heading) = dialog.drag_area(&mut text, bounds);
+    assert_eq!(prompt, password::modal(bounds).bounds());
+    assert!(heading.contains(prompt.x + 40, prompt.y + 42));
+}

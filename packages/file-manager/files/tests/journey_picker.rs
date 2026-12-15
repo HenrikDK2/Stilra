@@ -259,7 +259,14 @@ fn picker_replace() {
         // Aim inside the trailing actions on the centered one-line confirmation.
         let (accept, cancel) = ((cx + 150, cy + 34), (cx + 40, cy + 34));
 
-        files_a::click(journey, cancel.0, cancel.1);
+        // The old destructive action is inert after a move. Cancel at the
+        // new location and reopen to check that the offset was cleared.
+        files_a::drag(journey, (cx, cy - 30), (cx + 64, cy - 102));
+        files_a::settle(journey);
+        files_a::click(journey, accept.0, accept.1);
+        files_a::settle(journey);
+        assert!(journey.app(app).exited().is_none());
+        files_a::click(journey, cancel.0 + 64, cancel.1 - 72);
         journey.until_frame("the confirmation to close", |f| {
             frame::max_difference(&before, f, area) <= 2
         });

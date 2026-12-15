@@ -140,7 +140,7 @@ pub use form::{FormNotice, LabeledInput, OperationProgress};
 pub use loupe::{CELLS, Loupe};
 
 /// Modal surface geometry and shared dialog text styles.
-pub use modal::Modal;
+pub use modal::{Modal, ModalDrag};
 
 /// Feedback card with icon, title and detail.
 pub use feedback::FeedbackCard;

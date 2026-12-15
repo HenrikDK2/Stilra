@@ -8,12 +8,12 @@ use stilra_app::ui::{
 };
 
 impl Network {
-    pub(in crate::app) fn paint(&self, brush: &mut Brush, area: Rect, layer: Layer) {
+    pub(in crate::app) fn paint(&self, brush: &mut Brush, full: Rect, area: Rect, layer: Layer) {
         if !self.open() {
             return;
         }
         if layer.scrim() {
-            Modal::paint_scrim(brush, area);
+            Modal::paint_scrim(brush, full);
         }
         if !layer.card() {
             return;

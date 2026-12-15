@@ -42,7 +42,7 @@ impl Sheet {
 }
 
 pub(super) fn card(layout: Layout) -> Sheet {
-    Sheet(Modal::headed(layout.full, 480, 44, CONTENT))
+    Sheet(Modal::headed(layout.dialog, 480, 44, CONTENT))
 }
 
 pub(super) fn target_row(card: Sheet, index: usize) -> Rect {

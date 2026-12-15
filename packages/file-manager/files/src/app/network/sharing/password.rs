@@ -41,7 +41,7 @@ pub(super) struct Password {
     failure: Option<&'static str>,
 }
 
-fn modal(bounds: Rect) -> Modal {
+pub(super) fn modal(bounds: Rect) -> Modal {
     Modal::at(Modal::centered(bounds, 548, 396), 1)
 }
 

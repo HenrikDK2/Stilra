@@ -9,7 +9,7 @@
 - Permanent deletion requires confirmation, defaulting to Cancel. Permission errors may offer administrator authentication.
 - Previews never execute programs. Type icons cover missing artwork. Automatic ELF searches require visible local files.
 
-Center modals over the dimmed window. Block background input, including scrolling and secondary clicks.
+Open modals centered. Drag headings within the dimmed window. Block background input, including scrolling and secondary clicks.
 
 Check tests before changing modifier precedence, cancellation, recovery or selection persistence.
 

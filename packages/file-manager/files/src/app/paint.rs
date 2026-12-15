@@ -194,6 +194,9 @@ impl App {
         ) {
             self.damage.add(self.overlay_damage());
         }
+        if !self.damage.is_empty() {
+            self.place_dialog();
+        }
         if self.network.open() && !self.damage.is_empty() {
             self.refresh_network_cursor(now);
         }

@@ -2,7 +2,7 @@
 
 ## Launch and picker
 
-Launch with **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports clipboard editing.
+Use **Mod+E**, dock or `files [path]`. Drag dialogs by their headings. Pickers share browsing. Save supports paste.
 
 ## Selection and views
 
@@ -10,9 +10,9 @@ Launch with **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supp
 
 ## Navigation and devices
 
-Breadcrumbs start at Home inside your home folder, otherwise at the drive. Root shows only the drive. Use **Ctrl+L** (path) or **Alt+Up** (parent).
+Breadcrumbs start at Home within your home folder, otherwise at the drive. Root shows only the drive. Use **Ctrl+L** (path) or **Alt+Up** (parent).
 
-Headings toggle groups. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks this folder.
+Headings toggle groups. **Home**/**End** reach first/last rows. **Ctrl+D** bookmarks this folder.
 
 ## Network shares
 

@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     cell::Cell,
     ffi::{OsStr, OsString},
     path::{Path, PathBuf},
@@ -7,7 +8,7 @@ use std::{
 use stilra_app::{
     text_field,
     ui::{
-        Brush, IconKind, Rect, TextEdit,
+        Brush, IconKind, Rect, Text, TextEdit,
         widgets::{ConfirmDialog, Decision, Modal, TextField},
     },
     wl::KeyEvent,
@@ -51,27 +52,42 @@ impl Save {
             .paint(brush, &self.name, focused);
     }
 
+    const TITLE: &str = "Replace existing file?";
+
+    pub fn replacement(&self, text: &mut Text, bounds: Rect) -> Option<(Rect, Cow<'_, str>)> {
+        let name = self
+            .replace
+            .as_ref()?
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy();
+        Some((self.dialog.card(text, bounds, Self::TITLE, &name), name))
+    }
+
     /// Replace prompt on the shared modal: Cancel keeps default focus, the
     /// trailing Replace is destructive.
-    pub fn paint_replace(&self, brush: &mut Brush, bounds: Rect, tint: [f32; 2], layer: Layer) {
-        let Some(path) = self.replace.as_ref() else {
+    pub fn paint_replace(
+        &self,
+        brush: &mut Brush,
+        (bounds, dialog): (Rect, Rect),
+        tint: [f32; 2],
+        layer: Layer,
+    ) {
+        if !self.replacing() {
             return;
-        };
+        }
 
         if layer.scrim() {
             Modal::paint_scrim(brush, bounds);
         }
 
-        if !layer.card() {
-            return;
+        if layer.card()
+            && let Some((card, name)) = self.replacement(brush.text, dialog)
+        {
+            self.dialog
+                .paint_card_feedback(brush, card, (Self::TITLE, &name), "Replace", tint);
+            self.footer.set(self.dialog.footer(card));
         }
-
-        let title = "Replace existing file?";
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let card = self.dialog.card(brush.text, bounds, title, &name);
-        self.dialog
-            .paint_card_feedback(brush, card, (title, &name), "Replace", tint);
-        self.footer.set(self.dialog.footer(card));
     }
 
     pub fn edit(&mut self, event: KeyEvent) -> bool {
@@ -112,12 +128,16 @@ impl Save {
             Ok(existing) if existing.is_file() || existing.is_symlink() && path.is_file() => {
                 self.replace = Some(path);
                 self.dialog.focus_on(Decision::Cancel);
-                self.footer.set(Rect::new(0, 0, 0, 0));
+                self.reset_footer();
                 None
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(path),
             _ => None,
         }
+    }
+
+    pub fn reset_footer(&self) {
+        self.footer.set(Rect::default());
     }
 
     pub fn replacing(&self) -> bool {

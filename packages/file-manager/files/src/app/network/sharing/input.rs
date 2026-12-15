@@ -210,12 +210,8 @@ impl App {
             return;
         };
         let (x, y) = self.seat.position();
-        let hit = dialog.retarget(&mut self.text, self.layout.full, x, y);
-        self.seat.set_pointer_cursor(
-            self.window.cursor_shapes.as_ref(),
-            &self.window.shell.queue,
-            stilra_app::pointer::shape(hit),
-        );
+        let hit = dialog.retarget(&mut self.text, self.layout.dialog, x, y);
+        self.set_network_cursor(hit);
     }
 
     pub(in crate::app::network) fn sharing_key(&mut self, event: KeyEvent) {
@@ -237,29 +233,22 @@ impl App {
             return;
         };
         if let Some(prompt) = &mut dialog.password {
-            let (hit, changed, decision) = prompt.pointer(&mut self.text, self.layout.full, event);
+            let (hit, changed, decision) =
+                prompt.pointer(&mut self.text, self.layout.dialog, event);
             if event.position().is_some() {
-                self.seat.set_pointer_cursor(
-                    self.window.cursor_shapes.as_ref(),
-                    &self.window.shell.queue,
-                    stilra_app::pointer::shape(hit),
-                );
+                self.set_network_cursor(hit);
             }
             if changed || decision.is_some() {
                 self.password_decision(decision);
             }
             return;
         }
-        let (hit, changed, activated) = dialog.pointer(&mut self.text, self.layout.full, event);
+        let (hit, changed, activated) = dialog.pointer(&mut self.text, self.layout.dialog, event);
+        let effect = activated.and_then(|target| dialog.clicked(target));
         if event.position().is_some() {
-            self.seat.set_pointer_cursor(
-                self.window.cursor_shapes.as_ref(),
-                &self.window.shell.queue,
-                stilra_app::pointer::shape(cursor(hit)),
-            );
+            self.set_network_cursor(cursor(hit));
         }
         if changed || activated.is_some() {
-            let effect = activated.and_then(|target| dialog.clicked(target));
             self.sharing_effect(effect);
             if activated.is_some() || matches!(event, PointerEvent::Scroll { .. }) {
                 self.refresh_sharing_cursor();

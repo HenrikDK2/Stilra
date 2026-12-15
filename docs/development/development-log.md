@@ -10,13 +10,13 @@ Approved Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs
 
 Approved Create archive R3 shows source, optional size and archive icon.
 
-Approved Files R1 layout 2 centers confirmations and headings over full-window dimming.
+Approved Files R1 layout 2 centers confirmations over full-window dimming. Approved R1 dialogs move by heading.
 
 Approved Files R4 manages shares and Samba passwords through administrator approval on a dedicated worker. Configured exports remain external. Network R5 B updates the SMB dialog, picker and sidebar.
 
 Approved login/unlock fades last 300/260 ms from presentation. Account switches retain 220 ms.
 
-Approved disclosures reverse over 100 ms by default. Dashboard and Task Manager retain existing timing.
+Approved disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
 
 Opt-in [greeter handoff](../usage/display-handoff.md) tests link reuse via group socket. Logind retains seat control.
 
@@ -28,9 +28,9 @@ Files fixtures configure palette, motion and viewer independently.
 
 Files resolves effective shortcuts, separates network operations and rejects stale metadata.
 
-Properties reuses installed application data.
+Properties reuses application data.
 
-Seek refreshes cached artwork when sources change.
+Seek refreshes changed artwork.
 
 Panel covers Bluetooth ownership changes.
 

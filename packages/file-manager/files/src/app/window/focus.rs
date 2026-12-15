@@ -19,6 +19,7 @@ impl App {
         }
 
         if role == Role::Main {
+            self.stop_dialog_move();
             self.cancel_marquee();
             self.network.blur();
             self.input.keyboard_active = false;
