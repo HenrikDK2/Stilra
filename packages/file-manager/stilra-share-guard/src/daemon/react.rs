@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 use stilra_os::AtomicWrite;
-use stilra_samba_admin::{DIRECTORY, devices::Device, people};
+use stilra_samba_admin::{DIRECTORY, devices::Device, people, view};
 use stilra_share_guard::{
     audit::{self, CheckKind, Event},
     check,
@@ -103,7 +103,8 @@ impl Guard {
             && known
             && (status == "NT_STATUS_ACCOUNT_LOCKED_OUT" || (event.failed() && locked(&account)))
         {
-            actions.extend(self.defense.lockout(now, &account));
+            let owner = self.person(&account).map(|p| p.owner);
+            actions.extend(self.defense.lockout(now, &account, owner));
         }
         for action in actions {
             self.act(action, &account, source, share.as_deref(), now);
@@ -158,9 +159,9 @@ impl Guard {
             Action::Save => {
                 let text = self.defense.bans.encode();
                 let _ = with_lock(|| match text {
-                    Some(text) => AtomicWrite::new(stilra_samba_admin::devices::BANS)
-                        .mode(0o644)
-                        .write(text.as_bytes()),
+                    Some(text) => AtomicWrite::private(stilra_samba_admin::devices::BANS)
+                        .write(text.as_bytes())
+                        .and_then(|()| view::publish()),
                     None => Ok(()),
                 });
             }
@@ -178,9 +179,8 @@ impl Guard {
                 person.disabled = true;
             }
             let text = people::encode(&list).ok_or(io::ErrorKind::InvalidData)?;
-            AtomicWrite::new(people::PEOPLE)
-                .mode(0o644)
-                .write(text.as_bytes())
+            AtomicWrite::private(people::PEOPLE).write(text.as_bytes())?;
+            view::publish()
         });
     }
 

@@ -61,6 +61,10 @@ pub fn now() -> u64 {
 }
 
 pub fn encode_pins(pins: &Pins) -> Option<String> {
+    Some(dumps(&pins_value(pins)?, Style::Indent) + "\n")
+}
+
+pub fn pins_value(pins: &Pins) -> Option<Value> {
     let mut root = Dict::new();
     let mut total = 0;
     for (account, devices) in pins {
@@ -76,14 +80,18 @@ pub fn encode_pins(pins: &Pins) -> Option<String> {
         let list = devices.iter().map(|d| Value::Str(d.to_string())).collect();
         root.insert(account.as_str(), Value::List(list));
     }
-    (total <= MAX_DEVICES).then(|| dumps(&Value::Dict(root), Style::Indent) + "\n")
+    (total <= MAX_DEVICES).then_some(Value::Dict(root))
 }
 
 pub fn decode_pins(bytes: &[u8]) -> Option<Pins> {
     if bytes.is_empty() {
         return Some(Pins::new());
     }
-    let Ok(Value::Dict(root)) = parse(bytes) else {
+    pins_from(&parse(bytes).ok()?)
+}
+
+pub fn pins_from(value: &Value) -> Option<Pins> {
+    let Value::Dict(root) = value else {
         return None;
     };
     let mut pins = Pins::new();
@@ -97,7 +105,7 @@ pub fn decode_pins(bytes: &[u8]) -> Option<Pins> {
             .collect::<Option<Vec<_>>>()?;
         pins.insert(account.as_str().into(), devices);
     }
-    encode_pins(&pins)?;
+    pins_value(&pins)?;
     Some(pins)
 }
 
@@ -130,6 +138,15 @@ pub struct Entry {
     pub reason: Reason,
     /// Unix seconds.
     pub at: u64,
+    /// The owner whose Block or whose person's lockout caused it. `None`
+    /// for attacks on no particular owner; every owner sees those.
+    pub owner: Option<u32>,
+}
+
+impl Entry {
+    pub fn visible_to(&self, uid: u32) -> bool {
+        self.owner.is_none_or(|owner| owner == uid)
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -145,7 +162,7 @@ fn key(text: &str) -> bool {
             .is_some_and(crate::people::generated_account)
 }
 
-fn rows(list: &[Entry]) -> Value {
+pub(crate) fn rows(list: &[Entry]) -> Value {
     Value::List(
         list.iter()
             .map(|e| {
@@ -153,13 +170,16 @@ fn rows(list: &[Entry]) -> Value {
                 row.insert("key", Value::Str(e.key.clone()));
                 row.insert("reason", Value::Str(e.reason.text().into()));
                 row.insert("at", Value::Int(e.at as i64));
+                if let Some(owner) = e.owner {
+                    row.insert("owner", Value::Int(owner.into()));
+                }
                 Value::Dict(row)
             })
             .collect(),
     )
 }
 
-fn entries(value: &Value) -> Option<Vec<Entry>> {
+pub(crate) fn entries(value: &Value) -> Option<Vec<Entry>> {
     let Value::List(items) = value else {
         return None;
     };
@@ -173,6 +193,10 @@ fn entries(value: &Value) -> Option<Vec<Entry>> {
                 key: row.get("key").as_str().filter(|k| key(k))?.into(),
                 reason,
                 at: u64::try_from(row.get("at").as_i64()?).ok()?,
+                owner: match row.get("owner") {
+                    Value::Null => None,
+                    owner => Some(u32::try_from(owner.as_i64()?).ok()?),
+                },
             })
         })
         .collect()

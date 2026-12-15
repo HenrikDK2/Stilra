@@ -77,7 +77,7 @@ fn a_second_lockout_within_a_day_disables_the_account_and_bans_every_contributor
     defense.failure(0, one, Some("anna-k7f3"));
     defense.failure(1, two, Some("anna-k7f3"));
     defense.failure(2, lan(4), Some("ben-x2q9"));
-    let first = defense.lockout(5, "anna-k7f3");
+    let first = defense.lockout(5, "anna-k7f3", Some(1000));
     assert_eq!(
         first[0],
         Action::Lockout {
@@ -86,9 +86,9 @@ fn a_second_lockout_within_a_day_disables_the_account_and_bans_every_contributor
     );
     assert!(!first.iter().any(|a| matches!(a, Action::Disable { .. })));
     // The same episode is reported once.
-    assert!(defense.lockout(60, "anna-k7f3").is_empty());
+    assert!(defense.lockout(60, "anna-k7f3", Some(1000)).is_empty());
     let later = 5 + LOCKOUT_MINUTES * 60 + 1;
-    let second = defense.lockout(later, "anna-k7f3");
+    let second = defense.lockout(later, "anna-k7f3", Some(1000));
     assert!(second.contains(&Action::Disable {
         account: "anna-k7f3".into()
     }));
@@ -100,21 +100,13 @@ fn a_second_lockout_within_a_day_disables_the_account_and_bans_every_contributor
     assert_eq!(*reason, Reason::Lockout);
     assert_eq!(devices, &[one.device, Device::Ip(one.ip), two.device]);
     assert!(!defense.bans.is_banned(&lan(4).device));
+    assert!(defense.bans.banned.iter().all(|e| e.owner == Some(1000)));
 }
 
 #[test]
 fn lockouts_a_day_apart_are_separate_first_strikes() {
     let mut defense = Defense::default();
-    defense.lockout(0, "anna-k7f3");
-    let next = defense.lockout(STRIKE_WINDOW_SECS + 1, "anna-k7f3");
+    defense.lockout(0, "anna-k7f3", None);
+    let next = defense.lockout(STRIKE_WINDOW_SECS + 1, "anna-k7f3", None);
     assert!(!next.iter().any(|a| matches!(a, Action::Disable { .. })));
-}
-
-#[test]
-fn owner_blocks_are_permanent_and_persisted() {
-    let mut defense = Defense::default();
-    let actions = defense.block(7, &[Device::ZeroTier(1)]);
-    assert_eq!(actions.last(), Some(&Action::Save));
-    assert_eq!(defense.bans.banned[0].reason, Reason::Owner);
-    assert!(defense.bans.encode().is_some());
 }

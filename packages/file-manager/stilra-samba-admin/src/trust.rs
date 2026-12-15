@@ -28,6 +28,12 @@ fn valid(list: &[Trusted]) -> bool {
 }
 
 pub fn encode(list: &[Trusted]) -> Option<String> {
+    let mut root = Dict::new();
+    root.insert("private", to_value(list)?);
+    Some(dumps(&Value::Dict(root), Style::Indent) + "\n")
+}
+
+pub fn to_value(list: &[Trusted]) -> Option<Value> {
     if !valid(list) {
         return None;
     }
@@ -40,9 +46,7 @@ pub fn encode(list: &[Trusted]) -> Option<String> {
             Value::Dict(dict)
         })
         .collect();
-    let mut root = Dict::new();
-    root.insert("private", Value::List(rows));
-    Some(dumps(&Value::Dict(root), Style::Indent) + "\n")
+    Some(Value::List(rows))
 }
 
 /// Unreadable or malformed trust is no trust: callers treat `None` as empty.
@@ -51,12 +55,16 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Trusted>> {
     let Value::Dict(dict) = &root else {
         return None;
     };
-    let Value::List(rows) = root.get("private") else {
-        return None;
-    };
     if dict.len() != 1 {
         return None;
     }
+    from_value(root.get("private"))
+}
+
+pub fn from_value(value: &Value) -> Option<Vec<Trusted>> {
+    let Value::List(rows) = value else {
+        return None;
+    };
     let list = rows
         .iter()
         .map(|row| {

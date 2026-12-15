@@ -101,8 +101,13 @@ in {
     systemd.tmpfiles.settings."50-stilra-samba" = {
       "${directory}".d = { user = "root"; group = "root"; mode = "0755"; };
       "${directory}/shares.conf".f = { user = "root"; group = "root"; mode = "0644"; };
-      "${directory}/networks".d = { user = "root"; group = "root"; mode = "0755"; };
-      "${directory}/pins".d = { user = "root"; group = "root"; mode = "0755"; };
+      # People, devices, bans and networks are root-only. Each owner reads
+      # their own part from owners/UID.json, which only they can open.
+      "${directory}/networks".d = { user = "root"; group = "root"; mode = "0700"; };
+      "${directory}/pins".d = { user = "root"; group = "root"; mode = "0700"; };
+      "${directory}/owners".d = { user = "root"; group = "root"; mode = "0711"; };
+      "${directory}/people.json".z = { user = "root"; group = "root"; mode = "0600"; };
+      "${directory}/bans.json".z = { user = "root"; group = "root"; mode = "0600"; };
       "/etc/userdb".d = { user = "root"; group = "root"; mode = "0755"; };
     };
   };

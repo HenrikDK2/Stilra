@@ -58,7 +58,8 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Option<check::Decision> {
     lock.lock().ok()?;
     let mut pins = devices::decode_pins(&read(devices::PINS)?)?;
     let decision = check::decide(&request, &state, neighbour.as_ref(), &mut pins);
-    if decision.kind == CheckKind::Pinned {
+    let mut changed = decision.kind == CheckKind::Pinned;
+    if changed {
         save(devices::PINS, &pins)?;
     }
     if let (CheckKind::NewDevice, Some(device)) = (decision.kind, decision.device) {
@@ -71,17 +72,19 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Option<check::Decision> {
                 list.remove(0);
             }
             save(devices::WAITING, &waiting)?;
+            changed = true;
         }
+    }
+    // The owner's view is a convenience; the decision stands either way.
+    if changed {
+        let _ = stilra_samba_admin::view::publish();
     }
     Some(decision)
 }
 
 fn save(path: &str, pins: &devices::Pins) -> Option<()> {
     let text = devices::encode_pins(pins)?;
-    AtomicWrite::new(path)
-        .mode(0o644)
-        .write(text.as_bytes())
-        .ok()
+    AtomicWrite::private(path).write(text.as_bytes()).ok()
 }
 
 pub fn check(user: &str, ip: &str, share: &str) -> bool {

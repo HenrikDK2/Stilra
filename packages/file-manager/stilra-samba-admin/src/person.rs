@@ -27,8 +27,7 @@ fn load() -> Result<Vec<Person>, Error> {
 
 fn save(list: &[Person]) -> Result<(), Error> {
     let text = people::encode(list).ok_or(Error::Invalid)?;
-    AtomicWrite::new(people::PEOPLE)
-        .mode(0o644)
+    AtomicWrite::private(people::PEOPLE)
         .write(text.as_bytes())
         .map_err(|_| Error::Failed)
 }
@@ -177,6 +176,7 @@ pub(super) fn add(owner: u32, args: &[String]) -> Result<(), Error> {
         .map_err(|_| Error::Failed)?;
     list.push(person.clone());
     save(&list)?;
+    stilra_samba_admin::view::publish().map_err(|_| Error::Failed)?;
     writeln!(out, "{}", person.account).map_err(|_| Error::Failed)?;
     set_password(&person.account, true, &mut out)
 }

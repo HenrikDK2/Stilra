@@ -80,6 +80,15 @@ with subtest("marking it private opens it and the first device pins"):
     lan.succeed(smb(lan, anna, anna_password, "get hello.txt /tmp/hello.txt"))
     server.succeed(f"grep -q {anna} /var/lib/stilra-samba/pins/pins.json")
 
+with subtest("each owner reads only their own people and devices"):
+    view = "/var/lib/stilra-samba/owners/1000.json"
+    server.wait_until_succeeds(f"runuser -u alice -- jq -e '.pins[\"{anna}\"][0]' {view}")
+    server.succeed(f"runuser -u alice -- jq -e '.people[0].name == \"Anna\"' {view}")
+    for path in [view, "/var/lib/stilra-samba/people.json", "/var/lib/stilra-samba/pins/pins.json",
+                 "/var/lib/stilra-samba/networks/1000.json"]:
+        server.fail(f"runuser -u bob -- cat {path}")
+    server.fail("getent passwd | grep -q Anna")
+
 with subtest("hardening: guests, anonymous, old protocols and NTLMv1 are refused"):
     lan.fail("smbclient -N -L //192.168.1.2")
     lan.fail(smb(lan, "guest", ""))
@@ -95,7 +104,8 @@ with subtest("a symlink out of the share is refused"):
 with subtest("a second device is refused, noticed, allowed, then blocked"):
     lan2.fail(smb(lan2, anna, anna_password))
     server.wait_until_succeeds("ls /run/stilra-share-guard/notify/1000/*.json")
-    waiting = server.succeed("jq -r '.[][0]' /var/lib/stilra-samba/pins/waiting.json").strip()
+    waiting = server.succeed(
+        "runuser -u alice -- jq -r '.waiting[][0]' /var/lib/stilra-samba/owners/1000.json").strip()
     helper("pin", anna, waiting)
     lan2.succeed(smb(lan2, anna, anna_password))
     helper("restrict", "ban", waiting)

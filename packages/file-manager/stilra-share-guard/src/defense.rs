@@ -84,17 +84,19 @@ impl Defense {
             key,
             reason,
             at: now,
+            owner: None,
         });
         repeat
     }
 
-    fn ban(&mut self, devices: &[Device], reason: Reason, now: u64) -> Action {
+    fn ban(&mut self, devices: &[Device], reason: Reason, now: u64, owner: Option<u32>) -> Action {
         for device in devices {
             if !self.bans.is_banned(device) {
                 self.bans.banned.push(Entry {
                     key: device.to_string(),
                     reason,
                     at: now,
+                    owner,
                 });
             }
         }
@@ -135,7 +137,7 @@ impl Defense {
         self.failures.remove(&source.device);
         let devices = source.devices();
         let action = if self.strike(source.device.to_string(), Reason::Source, now) {
-            self.ban(&devices, Reason::Source, now)
+            self.ban(&devices, Reason::Source, now, None)
         } else {
             Action::Block {
                 devices,
@@ -145,8 +147,9 @@ impl Defense {
         vec![action, Action::Save]
     }
 
-    /// Samba reports `account` locked. One episode is reported once.
-    pub fn lockout(&mut self, now: u64, account: &str) -> Vec<Action> {
+    /// Samba reports `account`, invited by `owner`, locked. One episode is
+    /// reported once. Bans it causes are the owner's to see and lift.
+    pub fn lockout(&mut self, now: u64, account: &str, owner: Option<u32>) -> Vec<Action> {
         self.prune(now);
         let key = format!("account:{account}");
         let episode = LOCKOUT_MINUTES * 60;
@@ -168,16 +171,11 @@ impl Defense {
             let sources = self.contributors.remove(account).unwrap_or_default();
             let devices: Vec<_> = sources.into_iter().flat_map(|(s, _)| s.devices()).collect();
             if !devices.is_empty() {
-                actions.push(self.ban(&devices, Reason::Lockout, now));
+                actions.push(self.ban(&devices, Reason::Lockout, now, owner));
             }
         }
         actions.push(Action::Save);
         actions
-    }
-
-    /// The owner chose Block for a device.
-    pub fn block(&mut self, now: u64, devices: &[Device]) -> Vec<Action> {
-        vec![self.ban(devices, Reason::Owner, now), Action::Save]
     }
 }
 

@@ -1,0 +1,205 @@
+//! What one owner may read: their people, those people's pinned and waiting
+//! devices, the bans they can see and their private networks. Root keeps the
+//! whole state in root-only files and republishes every owner's view after a
+//! change, as a file in a root-owned directory that only that owner can open.
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    io::Write,
+    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
+};
+use stilra_json::{Dict, Style, Value, dumps, parse};
+use stilra_os::AtomicWrite;
+
+use super::{
+    devices::{self, Bans, Entry, Pins},
+    people::{self, Person},
+    trust::{self, Trusted},
+};
+
+pub const OWNERS: &str = "/var/lib/stilra-samba/owners";
+const LIMIT: u64 = 1 << 20;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct View {
+    pub people: Vec<Person>,
+    pub pins: Pins,
+    pub waiting: Pins,
+    pub banned: Vec<Entry>,
+    pub private: Vec<Trusted>,
+}
+
+/// Everything root knows. Only root reads and writes these files.
+#[derive(Clone, Debug, Default)]
+pub struct State {
+    pub people: Vec<Person>,
+    pub pins: Pins,
+    pub waiting: Pins,
+    pub bans: Bans,
+    pub trusted: BTreeMap<u32, Vec<Trusted>>,
+}
+
+pub fn path(uid: u32) -> PathBuf {
+    Path::new(OWNERS).join(format!("{uid}.json"))
+}
+
+impl View {
+    pub fn of(owner: u32, state: &State) -> Self {
+        let people: Vec<Person> = state
+            .people
+            .iter()
+            .filter(|p| p.owner == owner)
+            .cloned()
+            .collect();
+        let theirs = |pins: &Pins| -> Pins {
+            pins.iter()
+                .filter(|(account, _)| people.iter().any(|p| &&p.account == account))
+                .map(|(account, list)| (account.clone(), list.clone()))
+                .collect()
+        };
+        Self {
+            pins: theirs(&state.pins),
+            waiting: theirs(&state.waiting),
+            banned: state
+                .bans
+                .banned
+                .iter()
+                .filter(|e| e.visible_to(owner))
+                .cloned()
+                .collect(),
+            private: state.trusted.get(&owner).cloned().unwrap_or_default(),
+            people,
+        }
+    }
+
+    pub fn encode(&self) -> Option<String> {
+        let mut root = Dict::new();
+        root.insert("people", people::to_value(&self.people)?);
+        root.insert("pins", devices::pins_value(&self.pins)?);
+        root.insert("waiting", devices::pins_value(&self.waiting)?);
+        root.insert("banned", devices::rows(&self.banned));
+        root.insert("private", trust::to_value(&self.private)?);
+        Some(dumps(&Value::Dict(root), Style::Indent) + "\n")
+    }
+
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        let root = parse(bytes).ok()?;
+        Some(Self {
+            people: people::from_value(root.get("people"))?,
+            pins: devices::pins_from(root.get("pins"))?,
+            waiting: devices::pins_from(root.get("waiting"))?,
+            banned: devices::entries(root.get("banned"))?,
+            private: trust::from_value(root.get("private"))?,
+        })
+    }
+}
+
+fn root_read(path: &Path) -> io::Result<Vec<u8>> {
+    match stilra_sys::fs::read_regular_limited(path, LIMIT) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        other => other,
+    }
+}
+
+fn invalid() -> io::Error {
+    io::ErrorKind::InvalidData.into()
+}
+
+fn uids(directory: &str) -> impl Iterator<Item = u32> {
+    fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            entry
+                .file_name()
+                .to_str()?
+                .strip_suffix(".json")?
+                .parse()
+                .ok()
+        })
+}
+
+/// Root only: the full state from its files.
+pub fn load() -> io::Result<State> {
+    let mut trusted = BTreeMap::new();
+    for uid in uids(trust::NETWORKS) {
+        let list = trust::decode(&root_read(&trust::path(uid))?).unwrap_or_default();
+        trusted.insert(uid, list);
+    }
+    Ok(State {
+        people: super::people()?,
+        pins: devices::decode_pins(&root_read(Path::new(devices::PINS))?).ok_or_else(invalid)?,
+        waiting: devices::decode_pins(&root_read(Path::new(devices::WAITING))?).unwrap_or_default(),
+        bans: Bans::decode(&root_read(Path::new(devices::BANS))?).ok_or_else(invalid)?,
+        trusted,
+    })
+}
+
+/// Root only: rewrite every owner's view that changed. Owners are everyone
+/// with people, private networks or Blocks, and everyone with a view already.
+/// Publishers take turns, so the last one always writes the newest state.
+pub fn publish() -> io::Result<()> {
+    fs::create_dir_all(OWNERS)?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(Path::new(OWNERS).join("lock"))?;
+    lock.lock()?;
+    let state = load()?;
+    let mut owners: BTreeSet<u32> = uids(OWNERS).collect();
+    owners.extend(state.people.iter().map(|p| p.owner));
+    owners.extend(state.trusted.keys());
+    owners.extend(state.bans.banned.iter().filter_map(|e| e.owner));
+    for owner in owners {
+        let text = View::of(owner, &state).encode().ok_or_else(invalid)?;
+        install(owner, &text)?;
+    }
+    Ok(())
+}
+
+/// Owned by the owner so only they can open it, in a directory only root
+/// writes. Root never reads it back.
+fn install(owner: u32, text: &str) -> io::Result<()> {
+    let target = path(owner);
+    if let Ok(meta) = fs::symlink_metadata(&target)
+        && meta.is_file()
+        && meta.uid() == owner
+        && meta.mode() & 0o7777 == 0o400
+        && fs::read(&target).is_ok_and(|old| old == text.as_bytes())
+    {
+        return Ok(());
+    }
+    AtomicWrite::new(&target).mode(0o400).write_with(|file| {
+        std::os::unix::fs::fchown(&*file, Some(owner), None)?;
+        file.set_permissions(fs::Permissions::from_mode(0o400))?;
+        file.write_all(text.as_bytes())
+    })
+}
+
+/// The caller's own view. Nothing published yet means nobody yet.
+pub fn read(uid: u32) -> io::Result<View> {
+    for directory in Path::new(OWNERS).ancestors() {
+        let meta = fs::symlink_metadata(directory)?;
+        if !meta.is_dir() || meta.uid() != 0 || meta.mode() & 0o022 != 0 {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+    }
+    let file = match stilra_sys::fs::open_regular(&path(uid)) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(View::default()),
+        Err(e) => return Err(e),
+    };
+    let meta = file.metadata()?;
+    if meta.uid() != uid || meta.nlink() != 1 || meta.len() > LIMIT {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let mut bytes = Vec::new();
+    io::Read::read_to_end(&mut io::Read::take(file, LIMIT), &mut bytes)?;
+    View::decode(&bytes).ok_or_else(invalid)
+}
+
+#[cfg(test)]
+mod tests;

@@ -116,7 +116,7 @@ in {
         # connection to its owner's permissions.
         ProtectHome = false;
         ReadWritePaths = [ "/home" "/var/lib/samba" "-/var/cache/samba" "-/var/log/samba"
-          "-/var/lock/samba" "${directory}/pins" ];
+          "-/var/lock/samba" "${directory}/pins" "${directory}/owners" ];
         RuntimeDirectory = "samba";
         CapabilityBoundingSet = [ "CAP_SETUID" "CAP_SETGID" "CAP_CHOWN" "CAP_FOWNER"
           "CAP_DAC_OVERRIDE" "CAP_DAC_READ_SEARCH" "CAP_NET_BIND_SERVICE"

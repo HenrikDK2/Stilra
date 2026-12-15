@@ -178,6 +178,7 @@ fn unknown_state_wrong_network_bans_and_strangers_are_refused_without_pinning() 
         key: "mac:02:00:00:00:00:66".into(),
         reason: Reason::Owner,
         at: 0,
+        owner: Some(1000),
     });
     let state = State {
         people: &people,

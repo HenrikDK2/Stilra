@@ -12,6 +12,7 @@ pub mod people;
 mod request;
 pub mod safety;
 pub mod trust;
+pub mod view;
 
 use std::{
     fs, io,
@@ -108,7 +109,8 @@ fn root_file(path: &str, limit: u64) -> io::Result<Vec<u8>> {
     stilra_sys::fs::read_regular_limited(&trusted, limit)
 }
 
-/// Everyone invited by any owner. A missing file means nobody yet.
+/// Root only: everyone invited by any owner. A missing file means nobody
+/// yet. Owners read their own people through [`client::people`].
 pub fn people() -> io::Result<Vec<people::Person>> {
     match root_file(people::PEOPLE, 1024 * 1024) {
         Ok(bytes) => people::decode(&bytes).ok_or_else(|| io::ErrorKind::InvalidData.into()),

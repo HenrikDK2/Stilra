@@ -107,13 +107,13 @@ impl Person {
             .then_some(person)
     }
 
-    /// systemd JSON user record. `locked` refuses every PAM login.
+    /// systemd JSON user record. `locked` refuses every PAM login. The display
+    /// name stays out: user records are world-readable.
     pub fn user_record(&self, gid: u32, shell: &str) -> String {
         let mut row = Dict::new();
         row.insert("userName", Value::Str(self.account.clone()));
         row.insert("uid", Value::Int(self.uid.into()));
         row.insert("gid", Value::Int(gid.into()));
-        row.insert("realName", Value::Str(self.name.clone()));
         row.insert("homeDirectory", Value::Str("/var/empty".into()));
         row.insert("shell", Value::Str(shell.into()));
         row.insert("locked", Value::Bool(true));
@@ -125,6 +125,10 @@ impl Person {
 }
 
 pub fn encode(people: &[Person]) -> Option<String> {
+    Some(dumps(&to_value(people)?, Style::Indent) + "\n")
+}
+
+pub fn to_value(people: &[Person]) -> Option<Value> {
     let mut accounts = std::collections::BTreeSet::new();
     let mut uids = std::collections::BTreeSet::new();
     if people.len() > MAX_PEOPLE
@@ -134,22 +138,25 @@ pub fn encode(people: &[Person]) -> Option<String> {
     {
         return None;
     }
-    let rows = people.iter().map(Person::value).collect();
-    Some(dumps(&Value::List(rows), Style::Indent) + "\n")
+    Some(Value::List(people.iter().map(Person::value).collect()))
 }
 
 pub fn decode(bytes: &[u8]) -> Option<Vec<Person>> {
     if bytes.is_empty() {
         return Some(Vec::new());
     }
-    let Ok(Value::List(rows)) = parse(bytes) else {
+    from_value(&parse(bytes).ok()?)
+}
+
+pub fn from_value(value: &Value) -> Option<Vec<Person>> {
+    let Value::List(rows) = value else {
         return None;
     };
     let people = rows
         .iter()
         .map(Person::from_value)
         .collect::<Option<Vec<_>>>()?;
-    encode(&people)?;
+    to_value(&people)?;
     Some(people)
 }
 
@@ -228,5 +235,6 @@ mod tests {
         let parsed = parse(record.as_bytes()).unwrap();
         assert_eq!(parsed.get("locked"), &Value::Bool(true));
         assert_eq!(parsed.get("homeDirectory").as_str(), Some("/var/empty"));
+        assert!(!record.contains("Anna"));
     }
 }

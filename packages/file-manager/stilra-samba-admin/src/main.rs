@@ -39,12 +39,18 @@ fn run() -> Result<(), Error> {
     match operation.as_str() {
         "password" => password::run(uid, rest),
         "change" => state::apply(uid, &Change::parse(&login, rest)?),
+        // Publishes before the password leaves on stdout.
         "add" => person::add(uid, rest),
         "renew" => person::renew(uid, rest),
-        "enable" => person::enable(uid, rest),
-        "restrict" => access::restrict(uid, rest),
-        other => access::grant(uid, other, rest),
+        "enable" => person::enable(uid, rest).and_then(|()| publish()),
+        "restrict" => access::restrict(uid, rest).and_then(|()| publish()),
+        other => access::grant(uid, other, rest).and_then(|()| publish()),
     }
+}
+
+/// Every owner's readable view follows the root-only state.
+fn publish() -> Result<(), Error> {
+    stilra_samba_admin::view::publish().map_err(|_| Error::Failed)
 }
 
 fn check_installation() -> Result<(), Error> {

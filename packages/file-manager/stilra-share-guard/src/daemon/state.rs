@@ -48,6 +48,8 @@ fn read_bans() -> Bans {
 
 impl Guard {
     pub fn start(backend: Backend) -> io::Result<Self> {
+        // Owners' views catch up with anything written while the guard was away.
+        let _ = stilra_samba_admin::view::publish();
         let mut bus = Connection::system()?;
         let manager = Manager::attach(&mut bus)?;
         Ok(Self {

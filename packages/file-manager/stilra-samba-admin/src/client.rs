@@ -1,14 +1,17 @@
-//! Files' side of people, devices and networks. Reads are direct; changes go
-//! through the polkit helper. Restricting changes need no administrator.
-use std::{io::Read, path::Path, process::Stdio};
+//! Files' side of people, devices and networks. Reads come from the caller's
+//! own view without a prompt; changes go through the polkit helper.
+//! Restricting changes need no administrator.
+use std::{io::Read, process::Stdio};
 
 use super::{
     Error, Network, command,
-    devices::{self, Bans, Device, Pins},
+    devices::{Device, Entry, Pins},
+    people::Person,
     result,
-    trust::{self, Trusted},
+    trust::Trusted,
+    view::{self, View},
 };
-use stilra_sys::inherit;
+use stilra_sys::{inherit, peercred::effective_uid};
 
 fn run(args: &[&str]) -> Result<(), Error> {
     let mut command = command()?;
@@ -87,27 +90,30 @@ pub fn unban_device(device: Device) -> Result<(), Error> {
     run(&["unban", &device.to_string()])
 }
 
-fn read(path: &Path) -> Result<Vec<u8>, Error> {
-    match stilra_sys::fs::read_regular_limited(path, 1024 * 1024) {
-        Ok(bytes) => Ok(bytes),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(_) => Err(Error::Unavailable),
-    }
+/// Everything the calling user may read in one go.
+pub fn view() -> Result<View, Error> {
+    view::read(effective_uid()).map_err(|_| Error::Unavailable)
 }
 
-pub fn bans() -> Result<Bans, Error> {
-    Bans::decode(&read(Path::new(devices::BANS))?).ok_or(Error::Unavailable)
+/// The people the calling user invited.
+pub fn people() -> Result<Vec<Person>, Error> {
+    Ok(view()?.people)
+}
+
+/// Bans of the caller's devices and bans that protect every owner.
+pub fn bans() -> Result<Vec<Entry>, Error> {
+    Ok(view()?.banned)
 }
 
 pub fn pins() -> Result<Pins, Error> {
-    devices::decode_pins(&read(Path::new(devices::PINS))?).ok_or(Error::Unavailable)
+    Ok(view()?.pins)
 }
 
 /// Devices refused as new, per person, until Allow or Block.
 pub fn waiting() -> Result<Pins, Error> {
-    devices::decode_pins(&read(Path::new(devices::WAITING))?).ok_or(Error::Unavailable)
+    Ok(view()?.waiting)
 }
 
-pub fn trusted_networks(owner: u32) -> Result<Vec<Trusted>, Error> {
-    Ok(trust::decode(&read(&trust::path(owner))?).unwrap_or_default())
+pub fn trusted_networks() -> Result<Vec<Trusted>, Error> {
+    Ok(view()?.private)
 }

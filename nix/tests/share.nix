@@ -32,6 +32,7 @@ in pkgs.testers.runNixOSTest {
       programs.stilra.sambaAdmin.enable = true;
       services.samba = { enable = true; nmbd.enable = false; winbindd.enable = false; };
       users.users.alice = { isNormalUser = true; uid = 1000; password = "test"; };
+      users.users.bob = { isNormalUser = true; uid = 1001; password = "test"; };
       environment.systemPackages = [ pkgs.samba pkgs.jq ];
     };
     # The LAN gateway is also the first device; lan2 is a second device.

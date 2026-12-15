@@ -53,16 +53,21 @@ fn bans_round_trip_and_only_devices_are_banned() {
             key: "zt:89e92ceee5".into(),
             reason: Reason::Lockout,
             at: 10,
+            owner: Some(1000),
         }],
         strikes: vec![Entry {
             key: "account:anna-k7f3".into(),
             reason: Reason::Lockout,
             at: 5,
+            owner: None,
         }],
     };
     let text = bans.encode().unwrap();
     assert_eq!(Bans::decode(text.as_bytes()), Some(bans.clone()));
     assert!(bans.is_banned(&Device::ZeroTier(0x89e92ceee5)));
+    assert!(bans.banned[0].visible_to(1000) && !bans.banned[0].visible_to(1001));
+    assert!(bans.strikes[0].visible_to(1001));
+    assert!(Bans::decode(text.replace("1000", "-1").as_bytes()).is_none());
     let mut bad = bans.clone();
     bad.banned[0].key = "account:anna-k7f3".into();
     assert!(bad.encode().is_none());

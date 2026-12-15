@@ -16,9 +16,9 @@ fn read(path: &Path) -> Result<Vec<u8>, Error> {
     }
 }
 
+/// Root-only; owners read their part through their view.
 fn write(path: &Path, text: Option<String>) -> Result<(), Error> {
-    AtomicWrite::new(path)
-        .mode(0o644)
+    AtomicWrite::private(path)
         .write(text.ok_or(Error::Invalid)?.as_bytes())
         .map_err(|_| Error::Failed)
 }
@@ -118,7 +118,7 @@ pub(super) fn grant(owner: u32, operation: &str, args: &[String]) -> Result<(), 
         }
         ("unban", [text]) => {
             let key = device(text)?.to_string();
-            with_bans(|bans| bans.banned.retain(|e| e.key != key))
+            with_bans(|bans| bans.banned.retain(|e| e.key != key || !e.visible_to(owner)))
         }
         _ => Err(Error::Invalid),
     }
@@ -150,11 +150,16 @@ pub(super) fn restrict(owner: u32, args: &[String]) -> Result<(), Error> {
             }
             let key = found.to_string();
             with_bans(|bans| {
-                if !bans.banned.iter().any(|e| e.key == key) {
+                if !bans
+                    .banned
+                    .iter()
+                    .any(|e| e.key == key && e.owner == Some(owner))
+                {
                     bans.banned.push(devices::Entry {
                         key,
                         reason: devices::Reason::Owner,
                         at: now,
+                        owner: Some(owner),
                     });
                 }
             })
