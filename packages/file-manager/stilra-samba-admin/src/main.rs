@@ -37,7 +37,6 @@ fn run() -> Result<(), Error> {
     check_installation()?;
     let _lock = state::lock()?;
     match operation.as_str() {
-        "password" => password::run(uid, rest),
         "change" => state::apply(uid, &Change::parse(&login, rest)?),
         // Publishes before the password leaves on stdout.
         "add" => person::add(uid, rest),

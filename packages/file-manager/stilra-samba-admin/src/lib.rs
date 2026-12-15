@@ -4,7 +4,6 @@
 
 mod accounts;
 pub mod client;
-pub mod client_password;
 mod config;
 pub mod devices;
 pub mod known;
