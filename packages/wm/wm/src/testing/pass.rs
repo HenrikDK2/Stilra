@@ -12,6 +12,8 @@ mod activation;
 mod input;
 #[cfg(test)]
 mod pointer;
+#[cfg(test)]
+pub(crate) mod subsurface;
 
 pub struct PassHarness {
     display: Display<State>,

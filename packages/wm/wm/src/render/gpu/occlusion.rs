@@ -123,7 +123,10 @@ fn cover(
         return opaque_content(&place, place.content, clip);
     }
     let opaque = surface.solid_pixel.map_or_else(
-        || !surface.alpha && !lazy::without_texture(surface),
+        || {
+            (!surface.alpha || declared_opaque_child(surface, &place))
+                && !lazy::without_texture(surface)
+        },
         |pixel| pixel[3] == 255,
     );
     // The rounded outline leaves the image untouched and can only add to it.
@@ -150,6 +153,30 @@ fn cover(
         return visibility::occluder(state, surface, clip, enabled);
     }
     None
+}
+
+/// Only trust a static child whose whole logical surface is opaque. An
+/// identity import can still use a logical viewport at fractional scale,
+/// so compare the declaration with its destination, never the pixel size.
+fn declared_opaque_child(surface: &Surface, place: &Placement) -> bool {
+    let size = (surface.image_w, surface.image_h);
+    let geometry = &surface.scaling.current;
+    let logical = geometry.destination.unwrap_or(size);
+    surface.sub.is_some()
+        && !surface.opaque.is_empty()
+        && surface.mapped
+        && surface.visual.is_none()
+        && surface.full_opacity()
+        && surface.effects.blur == 0
+        && surface.effects.frost == 0
+        && !surface.scaling.resample
+        && surface.scaling.placement.is_none()
+        && geometry.buffer_scale == 1
+        && geometry.transform.is_normal()
+        && geometry.source.is_none()
+        && surface.scale.size_to_physical(logical) == size
+        && (place.image.w, place.image.h) == size
+        && surface.opaque.covers(Rect::new(0, 0, logical.0, logical.1))
 }
 
 fn opaque_content(place: &Placement, content: Rect, clip: Rect) -> Option<Rect> {
