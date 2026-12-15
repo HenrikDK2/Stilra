@@ -1,28 +1,25 @@
 # Development log
 
-Record purpose, area and verification. Follow [documentation maintenance](documentation.md); Git retains history.
+Record purpose, area and verification. Follow [documentation maintenance](documentation.md). Git retains history.
 
 ## 2026-12-15 — Resource use
 
-The compositor checks tearing intent before looking up fullscreen windows, defers battery reads until needed and borrows HDR output names between switches. Tests cover idle inhibition and output changes.
-Quiet hidden surfaces skip empty feedback drains and unchanged configure writes. Protocol tests distinguish captured, pending and discardable feedback.
+The compositor checks tearing intent before fullscreen lookup, defers battery reads and borrows HDR output names. Quiet hidden surfaces skip empty feedback drains and unchanged configure writes. Tests cover inhibition, output changes and feedback.
 
-Supervised commands wait for exit while the watchdog retains the process group. Files rejects ASCII search candidates by their final byte. Tests cover cancellation and Unicode folding.
-Files shares on-demand watches and reports attachment failures. Tests cover reopening, stale readiness and nested edits.
+Wayland arms the pointer timer only for motion held at batch end. Tests cover missing frames, errors and existing timers. Full-width unrotated 1:1 viewport rows reuse source storage. Packed SHM compares rows in place. Vulkan imports only covered pages and stages overlapping rebinds. Tests check pitch, fallback and rebinding.
 
-Files submits up to eight separate damage regions per frame. Protocol tests check physical coordinates, older surfaces’ logical fallback and callback pacing. GPU transfers combine matching bands without copying gaps. Software rendering cannot establish hardware savings.
-When no visible surface needs a filter, the renderer skips ordered traversal. Tests check that disabling filters retires cached backdrops.
+Supervised commands wait for exit while the watchdog retains the process group. Files rejects ASCII search candidates by their final byte and shares on-demand watches. Tests cover cancellation, Unicode folding and nested edits.
 
-Screenshot blur uses one scratch line. Pixelation samples before filling each block. Marked previews and export reuse canvas storage. Tests cover overlap, alpha, cropping and repaint.
+Files borrows listing names, reuses strictly ordered indexes and skips refiltering unchanged intermediate sizes. Task Manager resolves uniform backdrop colors once per repaint. MIME rules store one pattern and match Unicode scalars directly. Tests cover metadata, blending and pattern precedence.
 
-Files and Image Viewer keep only the latest decode reply. The worker releases superseded pixels before decoding. Tests cover deferred replies, readiness and dismissal.
-Hidden Files overlays release large scratch buffers. Tests check retention at 1× and 2×.
+Files submits up to eight separate damage regions per frame. Full-width bands use a single write. Tests check coordinates, callback pacing, scaling and padding. GPU transfers combine matching bands without copying gaps. Inactive filters skip ordered traversal and retire cached backdrops.
 
-Labels release unused trailing mask rows and share cache entries for identical shaped prefixes. Tests compare clipped pixels and retained storage.
-Icon painting and readiness share one lookup. Tests cover hits, misses and queued loads.
+Screenshot blur uses one scratch line. Pixelation samples before filling each block. Marked previews and export reuse canvas storage. Tests cover overlap, alpha and cropping.
 
-## 2026-12-15 — Profile reports
+Files and Image Viewer keep only the latest decode reply. Hidden overlays release scratch buffers. Labels release unused mask rows and share identical prefixes. Font shaping and rasterization share file reads. Icon painting and readiness share one lookup. Tests check dismissal, retained storage and pixels.
 
-[Hotspots](../reference/profiler-rules.md#finding-expensive-paths) rank main-thread work, waits and surface costs by elapsed self time. Memory reports group surface storage by measurement basis and state. Tests cover nested spans, phase boundaries and incomplete evidence.
+## 2026-12-15 — Profiling and investigation
 
-Wake reports distinguish token zero from explicit timeouts. Tests verify process-specific labels and ambiguous samples.
+[Hotspots](../reference/profiler-rules.md#finding-expensive-paths) rank elapsed work and waits. Reports distinguish dispatch activity, wake tokens and independent surface storage peaks. Recording appends session segments directly to snapshots. Tests cover nested spans, ambiguous evidence and disk backlog.
+
+The [performance guide](performance.md) defines continuous assignments, independent audits and handoffs.
