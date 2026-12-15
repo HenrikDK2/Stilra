@@ -144,8 +144,14 @@ fn lossy_stays_close_to_source() {
 
 #[test]
 fn exif_orientation_rotates_decoded_pixels() {
+    for alpha in [false, true] {
+        check_orientation(alpha);
+    }
+}
+
+fn check_orientation(alpha: bool) {
     let size = (6, 4);
-    let (rgba, argb) = synthetic(size.0, size.1, false);
+    let (rgba, argb) = synthetic(size.0, size.1, alpha);
     let tiff = |orientation: u16| {
         let mut exif = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
         exif.extend(orientation.to_le_bytes());
@@ -154,7 +160,7 @@ fn exif_orientation_rotates_decoded_pixels() {
     };
 
     for orientation in 1..=8u16 {
-        let bytes = encode(&rgba, size, false, None, &tiff(orientation));
+        let bytes = encode(&rgba, size, alpha, None, &tiff(orientation));
         let image = decode(&bytes).unwrap();
         let swapped = orientation >= 5;
         assert_eq!(
@@ -185,7 +191,18 @@ fn exif_orientation_rotates_decoded_pixels() {
         // A square search preview should preserve the rotated aspect ratio.
         let tile = stilra_image::thumbnail::Tile::decode_fit(&bytes, (6, 6), 24).unwrap();
         assert_eq!(tile.size, (image.width, image.height));
-        assert_eq!(&*tile.pixels, &image.pixels);
+        let premultiplied = image.pixels.iter().map(|pixel| {
+            let [alpha, red, green, blue] = pixel.to_be_bytes();
+            let premultiply =
+                |channel: u8| ((u16::from(channel) * u16::from(alpha) + 127) / 255) as u8;
+            u32::from_be_bytes([
+                alpha,
+                premultiply(red),
+                premultiply(green),
+                premultiply(blue),
+            ])
+        });
+        assert!(tile.pixels.iter().copied().eq(premultiplied));
     }
 }
 

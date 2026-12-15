@@ -51,46 +51,14 @@ impl<'a> Frame<'a> {
     }
 
     pub(crate) fn decode(mut self) -> Result<Image, Error> {
-        let (width, height) = self.size;
         let alpha = self.decoder.has_alpha();
         let mut raw = vec![0; self.decoder.output_buffer_size().ok_or(INVALID)?];
         self.decoder.read_image(&mut raw).map_err(|_| INVALID)?;
 
-        let channels = if alpha { 4 } else { 3 };
-        let pack = |p: &[u8]| {
-            let a = if alpha { u32::from(p[3]) } else { 0xff };
-            a << 24 | u32::from(p[0]) << 16 | u32::from(p[1]) << 8 | u32::from(p[2])
-        };
-
-        let pixels: Vec<u32> = raw.chunks_exact(channels).map(pack).collect();
-        drop(raw);
-
-        if self.orientation == 1 {
-            return Ok(Image {
-                width,
-                height,
-                pixels,
-            });
-        }
-
-        let (out_width, out_height) = self.display_size();
-        let mut output = vec![0; pixels.len()];
-
-        for (index, pixel) in pixels.into_iter().enumerate() {
-            let dest = crate::orientation::index(
-                self.orientation,
-                self.size,
-                index % width,
-                index / width,
-                out_width,
-            );
-            output[dest] = pixel;
-        }
-
-        Ok(Image {
-            width: out_width,
-            height: out_height,
-            pixels: output,
+        Ok(if alpha {
+            crate::orientation::pack::<4>(&raw, self.size, self.orientation)
+        } else {
+            crate::orientation::pack::<3>(&raw, self.size, self.orientation)
         })
     }
 }
