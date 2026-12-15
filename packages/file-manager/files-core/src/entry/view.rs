@@ -10,7 +10,8 @@ impl Entries {
         let names = &self.names;
         let entries = &self.entries;
 
-        if !self.names_indexed {
+        let first_view = !self.names_indexed;
+        if first_view {
             self.by_name
                 .extend(entries.iter().enumerate().filter_map(|(index, entry)| {
                     (entry.length > 0).then_some(RecordIndex(index as u32))
@@ -28,14 +29,23 @@ impl Entries {
                 left.entry(entries)
                     .compare(right.entry(entries), names, sort)
             };
-            // Byte order already matches many numbered series. Verify natural
-            // order first, preserving the original sort for ties or mismatches.
-            if sort.column == Column::Name
+            // On first load or name sorts the byte index can already be in
+            // the requested order. Require strict order so ties still use the
+            // original sort. Never rescan on metadata updates.
+            let expected = if sort.descending {
+                Ordering::Greater
+            } else {
+                Ordering::Less
+            };
+            if (sort.column == Column::Name || first_view)
                 && self
                     .by_name
-                    .is_sorted_by(|left, right| compare(left, right).is_lt())
+                    .is_sorted_by(|left, right| compare(left, right) == expected)
             {
                 self.ordered.clone_from(&self.by_name);
+                if sort.descending {
+                    self.ordered.reverse();
+                }
             } else {
                 self.ordered.clear();
                 self.ordered
@@ -108,6 +118,60 @@ impl Entry {
             order.reverse()
         } else {
             order
+        }
+    }
+}
+
+#[test]
+fn indexed_order_matches_full_sort_across_metadata_and_filters() {
+    fn check(sort: Sort, extra: &[u8]) {
+        let mut listing = Entries::default();
+        for (name, kind) in [
+            (b"item2".as_slice(), Kind::File),
+            (b".item0", Kind::File),
+            (b"item4", Kind::Directory),
+            (b"item1", Kind::File),
+            (b"item\xff", Kind::Link),
+            (extra, Kind::File),
+        ] {
+            let id = listing.push(OsStr::from_bytes(name), kind).unwrap();
+            if kind == Kind::File {
+                listing.set_metadata(id, 17, Some(99));
+            }
+        }
+        for (hidden, query) in [(true, ""), (false, "ITEM"), (true, "")] {
+            listing.view(sort, hidden, query);
+            let mut full: Vec<_> = listing.all().collect();
+            full.sort_unstable_by(|a, b| {
+                listing
+                    .get(*a)
+                    .unwrap()
+                    .compare(listing.get(*b).unwrap(), &listing.names, sort)
+            });
+            if !hidden {
+                full.retain(|id| listing.name(*id).unwrap() != ".item0");
+            }
+            assert_eq!(listing.visible(), full);
+            if !hidden {
+                let item = listing.find("item2".as_ref()).unwrap();
+                listing.set_metadata(item, 3, None);
+            }
+        }
+    }
+
+    // Exercise strict byte order, duplicate names and natural-order mismatches.
+    for extra in [b"item3".as_slice(), b"item1", b"item10"] {
+        for column in [Column::Name, Column::Size, Column::Modified, Column::Type] {
+            for descending in [false, true] {
+                for folders_first in [false, true] {
+                    let sort = Sort {
+                        column,
+                        descending,
+                        folders_first,
+                    };
+                    check(sort, extra);
+                }
+            }
         }
     }
 }
