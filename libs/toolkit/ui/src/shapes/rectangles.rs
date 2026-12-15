@@ -143,7 +143,7 @@ fn ring_edges_respect_the_logical_area_of_a_padded_buffer() {
         Rgba::opaque(1, 2, 3),
     );
     assert_ne!(pixels[20], 0);
-    for (y, row) in pixels.chunks_exact(128).enumerate() {
+    for (y, row) in pixels.as_chunks::<128>().0.iter().enumerate() {
         let start = if y < 40 { 100 } else { 0 };
         assert!(row[start..].iter().all(|&pixel| pixel == 0));
     }
