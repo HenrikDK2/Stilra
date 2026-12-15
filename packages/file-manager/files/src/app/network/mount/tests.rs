@@ -6,6 +6,8 @@ use stilra_dbus::{
 use super::*;
 
 mod authentication;
+mod failures;
+mod interoperability;
 
 struct Fixture {
     service: MountService,
@@ -15,6 +17,10 @@ struct Fixture {
 }
 
 impl Fixture {
+    fn dispatch(&mut self, message: &Message) -> Option<Event> {
+        self.service.message(&mut self.client.bus, message).unwrap()
+    }
+
     fn mounting(private: &TestBus, uri: &str) -> Self {
         let mut daemon = private.peer();
         let serial = daemon.bus.request_name(DAEMON, 0).unwrap();
@@ -82,6 +88,11 @@ impl Fixture {
 }
 
 fn record(location: &Location, fuse: &str) -> Value {
+    let Value::Struct(mut spec) = protocol::spec(location) else {
+        panic!("mount spec")
+    };
+    // The returned SMB mount covers the whole share, even for a subdirectory request.
+    spec[0] = Value::Bytes(b"/\0".to_vec());
     let mut fields = vec![
         Value::String(":1.99".into()),
         Value::Path("/org/gtk/vfs/mount/1".into()),
@@ -90,7 +101,7 @@ fn record(location: &Location, fuse: &str) -> Value {
     fields.extend([
         Value::Bool(true),
         Value::Bytes(format!("{fuse}\0").into_bytes()),
-        protocol::spec(location),
+        Value::Struct(spec),
         Value::Bytes(b"/\0".to_vec()),
     ]);
     let result = Value::Struct(fields);

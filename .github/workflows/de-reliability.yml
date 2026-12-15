@@ -108,6 +108,7 @@ jobs:
         run: |
           set -euo pipefail
           command -v dbus-daemon
+          cargo test --locked -p stilra-polkit-agent --lib registration:: -- --nocapture
           cargo test --locked -p stilra-network --features secret-agent --lib secret_agent::
           cargo test --locked -p stilra-greeter --bin stilra-greeter auth::
           cargo test --locked -p stilra-polkit --bin stilra-polkit keyring::service::tests:: \

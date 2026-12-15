@@ -24,8 +24,9 @@ Focus with `just test-crates -p PACKAGE -- TEST_NAME`.
 [Testing](testing.md) covers journeys and hardware; `REDUCED` proves greeter boot.
 
 Agent VM tests Files addresses, discovery, mount/authentication and GVfs.
-The Network dialog checks rendering/cancellation without a session bus or SMB
-server and retains screenshots. SMB discovery/opening requires session verification.
+The Network journey checks breadcrumbs, errors and cancellation, retaining screenshots
+without SMB servers. Discovery/opening requires session verification. DE reliability
+tests Polkit activation and WM reliability tests bounded agent recovery.
 Desktop also compares cached blur pixels with complete refiltering on lavapipe;
 unavailable devices fail. Stress retains failed and successful captures without
 masking workload errors; missing artifacts fail. Package checks run all profiler

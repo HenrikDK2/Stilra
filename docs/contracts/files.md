@@ -1,6 +1,6 @@
 # File operations and selection
 
-Applies to Files and its shared browsing interface in pickers; [user controls](../usage/files.md) remain in the usage guide.
+Applies to Files and pickers; [user controls](../usage/files.md).
 
 ## Existing behavior
 
@@ -9,25 +9,32 @@ Applies to Files and its shared browsing interface in pickers; [user controls](.
 - Permanent deletion requires confirmation. Permission errors may offer administrator authentication.
 - AppImage and Windows artwork previews must not execute programs. Unsupported previews retain type icons.
 
-Preserve these observable behaviors across view changes and refactors. For changes to modifier precedence, cancellation, failure recovery or selection persistence, inspect existing implementation and tests before refining explicit acceptance criteria; this contract does not invent those details.
+Preserve these behaviors across refactors. Inspect existing implementation and tests
+before changing modifier precedence, cancellation, recovery or selection persistence.
 
 ## Network browsing
 
-Programmatic address changes replace the full text, including when clearing a
-rejected address; they never insert into the previous address at its cursor.
-Discovered targets normalize escaped IPv6 hosts. A share inherits its selected
-server's nondefault port only when the target names the same host and omits a
-port; explicit ports and other servers retain their own destinations.
+Programmatic address changes replace all text, including rejected addresses.
+Discovered targets normalize escaped IPv6 hosts. Shares inherit nondefault ports
+only from the same selected server when their target omits a port; explicit ports
+and other servers retain their destinations.
 
-Network browsing preserves the current filesystem folder until a share has a
-usable GVfs mount path. Discovery and connection work must not block input.
-Cancellation or a newer request invalidates earlier listings, authentication
-prompts and connection replies. A stale completion cannot navigate the window.
+Browsing preserves the filesystem folder until a share has a usable GVfs path.
+Work cannot block input. Cancellation or newer requests invalidate older listings,
+authentication and replies; stale completions cannot navigate.
 
-The Network row is an action, not a filesystem or drop destination. Its modal
-captures input before background file operations or picker confirmation.
-Credentials use protected input and D-Bus messages; they never enter addresses,
-process arguments or logs.
+Network is an action, not a filesystem or drop destination. Its modal captures
+input before background operations and picker confirmation. Credentials use
+protected input and D-Bus messages, never addresses, process arguments or logs.
+
+Named breadcrumb destinations replace Back. Rows activate their own targets;
+Enter consistently uses an edited address or selected target. Actions distinguish
+browsing, connecting, sign-in and retry.
+
+Only advertisement roots refresh automatically, with one request at a time for a
+bounded window. Updates retain address edits, selected URI, focus and scroll;
+changed rows cancel pending presses. Errors notify once per accepted failure and
+remain inline. Cancelled or stale work cannot notify.
 
 ## Archive availability
 

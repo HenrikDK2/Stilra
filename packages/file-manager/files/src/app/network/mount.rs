@@ -2,6 +2,7 @@
 //! service only advances nonblocking D-Bus requests and authentication.
 
 mod auth;
+mod errors;
 mod events;
 mod protocol;
 
@@ -104,6 +105,27 @@ enum Phase {
     Resolve(u32),
 }
 
+impl Phase {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::FindOwner(_) | Self::Owner(_) => "owner",
+            Self::Activate(_) => "activate",
+            Self::Mount(_) => "mount",
+            Self::Delay(_) | Self::Resolve(_) => "lookup",
+        }
+    }
+}
+
+fn trace(request: u64, phase: &'static str, status: &'static str) {
+    stilra_log::debug!(
+        "network",
+        request = request,
+        phase = phase,
+        status = status,
+        "GVfs request"
+    );
+}
+
 struct Authentication {
     call: Message,
     prompt: Option<Prompt>,
@@ -120,6 +142,7 @@ struct Active {
     sender: Option<String>,
     phase: Phase,
     deadline: u64,
+    fuse_pending: bool,
     authentication: Option<Authentication>,
 }
 
@@ -177,8 +200,10 @@ impl MountService {
             sender: None,
             phase: Phase::FindOwner(serial),
             deadline: monotonic_ns().saturating_add(CONNECT_NS),
+            fuse_pending: false,
             authentication: None,
         });
+        trace(request, "owner", "requested");
         Ok(())
     }
 
@@ -189,6 +214,7 @@ impl MountService {
             .is_some_and(|active| active.request == request)
         {
             let active = self.active.take().unwrap();
+            trace(request, active.phase.label(), "cancelled");
             self.retire(bus, active)?;
         }
         Ok(())
@@ -202,6 +228,7 @@ impl MountService {
         }
         self.retired.push_back(active.callback);
         if let Some(authentication) = active.authentication {
+            trace(active.request, "authentication", "cancelled");
             auth::abort(bus, &authentication.call)?;
         }
         Ok(())
@@ -219,13 +246,15 @@ impl MountService {
             return Ok(None);
         };
         if now >= active.deadline {
-            return self.fail(
-                bus,
+            let error = if active.fuse_pending {
+                errors::fuse_unavailable()
+            } else {
                 io::Error::new(
                     io::ErrorKind::TimedOut,
-                    "The network did not respond in time",
-                ),
-            );
+                    "The connection timed out. Check the server and network connection",
+                )
+            };
+            return self.fail(bus, error);
         }
         if matches!(active.phase, Phase::Delay(due) if now >= due) {
             let owner = active.owner.as_deref().ok_or_else(protocol::unavailable)?;
@@ -235,6 +264,7 @@ impl MountService {
                 vec![protocol::spec(&active.location)],
             ))?;
             active.phase = Phase::Resolve(serial);
+            trace(active.request, "lookup", "requested");
         }
         Ok(None)
     }
@@ -244,6 +274,15 @@ impl MountService {
             return Ok(None);
         };
         let request = active.request;
+        stilra_log::warn!(
+            "network",
+            request = request,
+            phase = active.phase.label(),
+            error_kind = error.kind(),
+            reason = errors::reason(&error),
+            gio_code = errors::gio_code(&error),
+            "GVfs connection failed"
+        );
         self.retire(bus, active)?;
         Ok(Some(Event::Failed { request, error }))
     }

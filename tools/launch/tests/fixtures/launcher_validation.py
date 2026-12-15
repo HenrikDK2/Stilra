@@ -101,6 +101,58 @@ def check_routes(root, base, call, stamp):
     call()
 
 
+def check_toolchain(root, base, call, environment):
+    selected = environment.pop("RUSTUP_TOOLCHAIN", None)
+    selector = root / "rust-toolchain.toml"
+    contents = '[toolchain]\npath="/missing/launcher-toolchain"\n'
+    try:
+        # rustup proxies interpret this file; standalone Nix compilers do not.
+        selector.write_text(contents)
+        probes = [
+            subprocess.run(
+                command,
+                cwd=root,
+                env=environment,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            for command in (
+                [environment["LAUNCHER_TEST_CARGO"], "-V"],
+                ["rustc", "-Vv"],
+            )
+        ]
+        statuses = [probe.returncode for probe in probes]
+        assert all(status in (0, 1) for status in statuses), [
+            (probe.returncode, probe.stderr) for probe in probes
+        ]
+        rejected = any(statuses)
+        selector.unlink()
+        baseline, _, _ = call()
+        owner = root / ".target/.stilra-launchers/owners.json"
+        state = next((root / ".target/.stilra-launchers").glob("*/dev.json"))
+        before = owner.read_bytes(), state.read_bytes()
+        extra = swap(base, "build", selector, contents)
+        data, commands, result = call(extra=extra, status=int(rejected))
+        assert commands.count("metadata") >= (2 if rejected else 3), commands
+        assert commands.count("build") == (1 if rejected else 2), commands
+        if rejected:
+            assert not result.stdout
+            assert before == (owner.read_bytes(), state.read_bytes())
+        else:
+            assert data == baseline
+            assert state.read_bytes() != before[1]
+            published = json.loads(state.read_text())
+            assert str(selector) in published["files"]
+            warm, commands, _ = call(extra=extra)
+            assert warm == baseline and not commands
+    finally:
+        selector.unlink(missing_ok=True)
+        if selected is not None:
+            environment["RUSTUP_TOOLCHAIN"] = selected
+    call()
+
+
 def check_compiler_selection(root, base, call):
     call()
     owner = root / ".target/.stilra-launchers/owners.json"
@@ -157,6 +209,7 @@ def check(root, base, call, stamp, environment, real_cargo):
     with phase("validation-routes"):
         check_routes(root, base, call, stamp)
     with phase("validation-compiler-selection"):
+        check_toolchain(root, base, call, environment)
         check_compiler_selection(root, base, call)
     with phase("validation-corrupt-stamps"):
         check_corrupt_stamps(root, call)

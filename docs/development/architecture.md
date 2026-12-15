@@ -37,3 +37,5 @@ Store durable preferences in [configuration](../usage/configuration.md) or Home 
 | Services | [D-Bus helpers](../../libs/facade/app/src/system_bus.rs) |
 
 [`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own state/actions; follow [design](design.md).
+Breadcrumbs expose their measured visible regions so app keyboard navigation
+shares the same destinations and hit areas as pointer input, including truncation.

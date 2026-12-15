@@ -2,11 +2,11 @@
 
 ## Launch and picker
 
-Launch with **Mod+E**, the dock or `files [path]`. Pickers share browsing; Save filenames support selection and clipboard editing. Accepting or closing finalizes the result. Failed navigation keeps the displayed folder's metadata refresh active.
+Launch with **Mod+E**, the dock or `files [path]`. Pickers share browsing; Save filenames support clipboard editing. Accepting or closing finalizes the result. Failed navigation preserves metadata refresh.
 
 ## Selection and views
 
-**Ctrl+1** selects Details; **Ctrl+2** Grid. Ctrl-click toggles selection; Shift extends it; dragging empty space selects items. **Ctrl+H** shows hidden files; **Ctrl+scroll** zooms.
+**Ctrl+1** selects Details; **Ctrl+2** Grid. Ctrl-click toggles selection; Shift extends it; drag empty space to select. **Ctrl+H** shows hidden files; **Ctrl+scroll** zooms.
 
 ## Navigation and devices
 
@@ -14,21 +14,21 @@ Use breadcrumbs or **Ctrl+L** for paths; **Alt+Up** opens the parent. The sideba
 
 ## Network shares
 
-Select sidebar **Network** to discover SMB servers, including on LAN or ZeroTier. Choose a server and share, then sign in. Mounted shares support usual operations and appear under **Devices**.
+Select sidebar **Network** for SMB servers on LAN or ZeroTier. Click a server, then a share, to connect. The trail opens named destinations. Tab focuses it; arrows choose a destination and Enter opens it.
 
-**Refresh** finds new servers. Enter `smb://server/share` in Network's address field or **Ctrl+L** when discovery fails. Credentials belong in the sign-in form, never addresses. **Cancel** returns to the previous folder and ignores late replies.
+Discovery refreshes for 30 seconds, preserving your address, selection and scrolling. **Refresh** starts again. Enter `smb://server/share` in Network or **Ctrl+L** when a server is absent. Use the sign-in form for credentials. **Cancel** preserves the previous folder.
 
-Install GVfs and its SMB backend. Discovery requires WSD or mDNS advertisements and permitted multicast. Network membership alone does not publish shares; the server must enable sharing and controls access.
+Errors show a notification and inline guidance with **Retry**. Mounted shares appear under **Devices**. GVfs and its SMB backend are required. Discovery needs WSD or mDNS advertisements and permitted multicast; ZeroTier membership alone does not publish shares. The server controls access.
 
 ## Moving and deleting
 
-Menus and shortcuts copy, move, rename and trash files. Dragging within a volume moves; across volumes copies. Ctrl forces copying; Shift moving. Permanent deletion requires confirmation; permission errors may offer administrator authentication.
+Menus and shortcuts copy, move, rename and trash. Dragging within a volume moves; across volumes copies. Ctrl forces copying; Shift moving. Permanent deletion requires confirmation; permission errors may offer Polkit administrator authentication.
 
 Cross-filesystem moves claim and verify originals in private recovery storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. If claiming fails, both copies remain and failure is reported. Closing cancels operations.
 
 ## Opening files
 
-Enter opens selections in associated apps; **Open With** chooses apps or changes defaults. Supported images can open in the built-in viewer.
+Enter opens selections; **Open With** chooses apps or changes defaults. Supported images can open in the built-in viewer.
 
 ## Archives
 
@@ -36,6 +36,6 @@ Menus compress and extract archives. Encrypted ZIP protects contents while leavi
 
 ## Previews
 
-Supported images and videos get thumbnails. AppImage and Windows artwork previews never execute programs; unsupported files retain type icons.
+Images and videos get thumbnails. AppImage and Windows artwork previews never execute programs; unsupported files retain type icons.
 
-See [behavior contracts](../contracts/files.md). The `files` [configuration](configuration.md#defaults) controls views, sorting, thumbnails, archives, devices and custom actions.
+See [behavior contracts](../contracts/files.md) and Files [configuration](configuration.md#defaults).

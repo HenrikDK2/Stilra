@@ -246,6 +246,7 @@ in pkgs.testers.nixosTest {
         guard.begin("inspect session environment", kms_rules)
         machine.succeed(run + "${pkgs.glib.bin}/bin/gdbus wait --session org.freedesktop.impl.portal.desktop.wm",
                         timeout=timedelta(minutes=2))
+        event(r"^Reached target Current graphical user session\.$", "_UID=1000")
         machine.succeed(manager + " is-active --quiet graphical-session.target")
         with subtest("store a VPN password in the PAM login keyring"):
             vpn_keyring("store")

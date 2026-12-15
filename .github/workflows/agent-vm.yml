@@ -138,6 +138,25 @@ jobs:
           git diff --binary > "$RUNNER_TEMP/wm-lint.patch"
           if ! git diff --quiet; then status=1; fi
           exit "$status"
+      - name: Prepare the native DMA-BUF capture device
+        if: ${{ !cancelled() && matrix.suite == 'desktop' }}
+        run: |
+          if [[ ! -c /dev/udmabuf ]] && ! sudo modprobe udmabuf; then
+            echo "Native capture needs /dev/udmabuf; its kernel module could not be loaded." >&2
+            exit 1
+          fi
+          if [[ ! -c /dev/udmabuf ]]; then
+            echo "The udmabuf module did not create /dev/udmabuf." >&2
+            exit 1
+          fi
+          sudo chown "$(id -u):$(id -g)" /dev/udmabuf
+          sudo chmod 0600 /dev/udmabuf
+          python3 - <<'PY'
+          import os
+          descriptor = os.open("/dev/udmabuf", os.O_RDWR | os.O_CLOEXEC)
+          os.close(descriptor)
+          print("Native capture can open /dev/udmabuf for reading and writing")
+          PY
       - name: Verify live and retired Vulkan memory accounting
         if: matrix.suite == 'desktop'
         shell: python3 scripts/dev/run --tee ci-verify-live-and-retired-vulkan-memory-accounting -- bash --noprofile --norc -euo pipefail {0}

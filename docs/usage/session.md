@@ -2,23 +2,22 @@
 
 ## Session environment
 
-Follow [installation](install.md) to start the compositor and enabled components.
-Logout stops them.
+Start components through [installation](install.md); logout stops them.
 Use **Mod+Shift+E** to log out; **Ctrl+Alt+Backspace** exits an unlocked session.
 
 ## Scheduling
 
 The compositor normally uses `SCHED_OTHER` and requests nice `-5` through RTKit
 or the kernel, keeping its priority if unsuccessful.
-Set `STILRA_REALTIME=1` in the session launch environment to opt into
-minimum-priority `SCHED_RR`. Realtime risks a kernel CPU-time-limit kill;
-leave it disabled unless testing latency.
+`STILRA_REALTIME=1` in the session launch environment enables
+minimum-priority `SCHED_RR`. Realtime risks a CPU-time-limit kill;
+leave disabled unless testing latency.
 SIGXCPU demotion failures are reported if the event loop survives.
 
 ## State across restarts
 
 Settings, dock pins, input preferences and display configuration persist.
-Open windows, active workspace and temporary UI state do not restore.
+Windows, active workspace and temporary UI state do not restore.
 
 ## Idle and power
 
@@ -45,22 +44,26 @@ idle notifications track user input during inhibition.
 NixOS. Standalone and Home Manager installs must configure
 `/etc/pam.d/stilra-lock` and verify it with `pamtester` before locking.
 
-Nix packages provide the recovery lock binary. Standalone installs need a trusted
+Nix provides the recovery lock binary. Standalone installs need a trusted
 binary at `/usr/libexec/stilra/lock` or the absolute build-time
 `STILRA_LOCK_RECOVERY` path. A failed lock process keeps the desktop hidden.
 
 ## Greeter
 
-Enable the optional greetd greeter through [NixOS](nix.md#nixos) to select users
+Enable the greetd greeter through [NixOS](nix.md#nixos) to select users
 and sessions.
 Failed sign-in retains its error and allows retry in the same greeter.
-Failed cancellation requires a fresh connection. Journeys verify that retry.
+Failed cancellation requires a fresh connection.
 
 ## Polkit agent
 
-`stilra-polkit` handles administrator prompts. Standalone installs require host
-Polkit and its authentication helper; Task Manager also requires host `pkexec`.
-NixOS supplies this integration.
+`stilra-polkit` activates an installed authority for administrator prompts.
+Standalone installs require
+Polkit and its authentication helper; Task Manager requires `pkexec`.
+NixOS supplies these.
+
+Polkit and NetworkManager agents restart once after unexpected failure.
+Clean exits stay stopped; logs record role, status and retry.
 
 ## NetworkManager secret agent
 
@@ -68,6 +71,6 @@ Network credentials can use Secret Service storage; password login should unlock
 the keyring through PAM. Without protected storage, credentials work for the
 current connection without saving.
 
-Stored usernames accompany saved credentials. Automatic identity restoration
-completes before the form appears. Identical pending requests share one prompt;
+Stored usernames accompany saved credentials. Identities restore
+before prompting. Identical pending requests share one prompt;
 different identities or credential policies remain separate.

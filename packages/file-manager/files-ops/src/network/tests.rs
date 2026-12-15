@@ -12,6 +12,26 @@ use std::{
 use super::{Location, Request, listing};
 
 #[test]
+fn automatic_discovery_excludes_direct_smb_locations() {
+    for uri in [
+        "network:///",
+        "wsdd:///",
+        "dns-sd://local/",
+        "dns-sd://example.org/",
+    ] {
+        assert!(Location::parse(uri).unwrap().is_discovery(), "{uri}");
+    }
+    for uri in [
+        "smb:///",
+        "smb://nas/",
+        "smb://nas/shared",
+        "smb://nas/shared/child",
+    ] {
+        assert!(!Location::parse(uri).unwrap().is_discovery(), "{uri}");
+    }
+}
+
+#[test]
 fn canonical_addresses_preserve_share_paths_and_ipv6_scope() {
     for alias in ["smb:", "SMB://", "smb:///"] {
         assert_eq!(Location::parse(alias).unwrap().uri(), "smb:///");

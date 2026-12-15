@@ -139,6 +139,22 @@ impl Location {
         self.scheme == Scheme::Smb && !self.host.is_empty() && !self.parts.is_empty()
     }
 
+    /// Discovery roots can receive advertised services after their first listing.
+    pub fn is_discovery(&self) -> bool {
+        matches!(self.scheme, Scheme::Network | Scheme::Wsdd | Scheme::DnsSd)
+    }
+
+    pub(super) fn kind(&self) -> &'static str {
+        match self.scheme {
+            Scheme::Network => "network",
+            Scheme::Wsdd => "wsdd",
+            Scheme::DnsSd => "dns-sd",
+            Scheme::Smb if self.host.is_empty() => "smb-network",
+            Scheme::Smb if self.parts.is_empty() => "smb-server",
+            Scheme::Smb => "smb-share",
+        }
+    }
+
     pub fn parent(&self) -> Option<Self> {
         if self.scheme == Scheme::Network {
             return None;
@@ -153,15 +169,7 @@ impl Location {
 
     /// GVfs mount-spec fields, without credentials or a dependency on D-Bus.
     pub fn mount_fields(&self) -> Vec<(&'static str, String)> {
-        let kind = match self.scheme {
-            Scheme::Network => "network",
-            Scheme::Wsdd => "wsdd",
-            Scheme::DnsSd => "dns-sd",
-            Scheme::Smb if self.host.is_empty() => "smb-network",
-            Scheme::Smb if self.parts.is_empty() => "smb-server",
-            Scheme::Smb => "smb-share",
-        };
-        let mut fields = vec![("type", kind.into())];
+        let mut fields = vec![("type", self.kind().into())];
         if !self.host.is_empty() {
             let key = if self.scheme == Scheme::DnsSd {
                 "host"

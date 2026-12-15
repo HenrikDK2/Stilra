@@ -3,37 +3,45 @@ use std::fs;
 use files_ops::network::Location;
 use stilra_dbus::{Kind, Message, Value};
 
-pub(super) fn trusted(message: &Message, location: &Location) -> bool {
+pub(super) fn verify(message: &Message, location: &Location) -> Result<(), &'static str> {
     if message.kind != Kind::Return {
-        return false;
+        return Err("credentials_unavailable");
     }
     let [credentials] = message.body.as_slice() else {
-        return false;
+        return Err("credentials_invalid");
     };
     let (Some(pid), Some(uid)) = (
         integer(credentials, "ProcessID"),
         integer(credentials, "UnixUserID"),
     ) else {
-        return false;
+        return Err("credentials_incomplete");
     };
-    if pid == 0 || stilra_sys::peercred::effective_uid() != uid {
-        return false;
+    if pid == 0 {
+        return Err("process_invalid");
     }
-    let Ok(executable) = fs::read_link(format!("/proc/{pid}/exe")) else {
-        return false;
-    };
+    if stilra_sys::peercred::effective_uid() != uid {
+        return Err("user_mismatch");
+    }
+    let executable =
+        fs::read_link(format!("/proc/{pid}/exe")).map_err(|_| "executable_unavailable")?;
     let name = if location.is_share() {
         "gvfsd-smb"
     } else {
         "gvfsd-smb-browse"
     };
     let Some(actual) = executable.file_name().and_then(|name| name.to_str()) else {
-        return false;
+        return Err("executable_invalid");
     };
-    if actual != name && actual != format!(".{name}-wrapped") {
-        return false;
+    if !backend_matches(actual, name) {
+        return Err("backend_mismatch");
     }
-    stilra_os::permissions::verified_tool(&executable).is_ok()
+    stilra_os::permissions::verified_tool(&executable)
+        .map(|_| ())
+        .map_err(|_| "executable_untrusted")
+}
+
+fn backend_matches(actual: &str, expected: &str) -> bool {
+    actual == expected || actual == format!(".{expected}-wrapped")
 }
 
 fn integer(value: &Value, name: &str) -> Option<u32> {
@@ -52,4 +60,20 @@ fn integer(value: &Value, name: &str) -> Option<u32> {
             _ => None,
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_expected_backend_and_standard_nix_wrapper_match() {
+        for expected in ["gvfsd-smb", "gvfsd-smb-browse"] {
+            assert!(backend_matches(expected, expected));
+            assert!(backend_matches(&format!(".{expected}-wrapped"), expected));
+            assert!(!backend_matches(&format!("{expected}-helper"), expected));
+        }
+        assert!(!backend_matches("gvfsd-smb-browse", "gvfsd-smb"));
+        assert!(!backend_matches(".gvfsd-smb-wrapped", "gvfsd-smb-browse"));
+    }
 }

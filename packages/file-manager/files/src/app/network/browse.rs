@@ -8,8 +8,9 @@ use files_ops::{
     loader::Task,
     network::{Entry, Location, Request},
 };
+use stilra_sys::time::monotonic_ns;
 
-use super::{App, Dialog, Focus, Phase, display_address};
+use super::{App, Dialog, Phase, discovery::Discovery, display_address, status};
 use crate::app::{menu::PopupMenu, navigation::Direction};
 
 impl App {
@@ -26,13 +27,12 @@ impl App {
         self.grab_scroll();
         self.pathbar.edit = None;
         let mut dialog = Dialog::new();
-        dialog.resize(self.layout.full);
-
         if let Some(address) = address.filter(|address| !address.contains('@')) {
             dialog.set_address(address);
         }
 
         self.network.dialog = Some(dialog);
+        self.layout_network();
         self.drop_layout_changed();
         let location = address.map_or_else(|| Ok(Location::root()), Location::parse);
 
@@ -77,6 +77,7 @@ impl App {
     }
 
     pub(super) fn visit_network(&mut self, location: Location, retry: bool) {
+        self.status.clear();
         self.cancel_network_request();
         let Some(dialog) = &mut self.network.dialog else {
             return;
@@ -87,6 +88,7 @@ impl App {
         }
 
         dialog.location = location.clone();
+        dialog.discovery = None;
         dialog.set_address(display_address(&location));
         dialog.phase = Phase::Connecting;
         dialog.error = None;
@@ -94,6 +96,7 @@ impl App {
         dialog.selected = None;
         dialog.scroll.set_count(0);
         dialog.pointer = Default::default();
+        self.layout_network();
         self.mount_network(location);
         self.invalidate();
     }
@@ -115,7 +118,15 @@ impl App {
             .load(token, None, Priority::Visible, Task::NetworkList(request))
         {
             if let Some(dialog) = &mut self.network.dialog {
-                dialog.phase = Phase::Listing;
+                let refreshing = dialog.phase == Phase::Ready && dialog.discovery.is_some();
+                if !refreshing {
+                    dialog.discovery = Discovery::start(&dialog.location, monotonic_ns());
+                }
+                dialog.phase = if refreshing {
+                    Phase::Discovering
+                } else {
+                    Phase::Listing
+                };
                 dialog.authentication = None;
             }
         } else {
@@ -138,20 +149,19 @@ impl App {
             return;
         }
 
-        if !self
-            .network
-            .dialog
-            .as_ref()
-            .is_some_and(|dialog| dialog.phase == Phase::Listing && dialog.location == location)
-        {
+        if !self.network.dialog.as_ref().is_some_and(|dialog| {
+            matches!(dialog.phase, Phase::Listing | Phase::Discovering)
+                && dialog.location == location
+        }) {
             return;
         }
 
         match result {
             Ok(entries) => {
-                self.network.listed(token, &location, entries);
+                self.network
+                    .listed(token, &location, entries, monotonic_ns());
             }
-            Err(error) => self.network_failed(token, error.to_string()),
+            Err(error) => self.network_failed(token, status::listing_error(error.kind()).into()),
         }
 
         self.invalidate();
@@ -162,10 +172,13 @@ impl App {
             return;
         }
 
+        self.notify_network_error(&message);
+        self.report(message.clone());
         self.cancel_network_request();
 
         if let Some(dialog) = &mut self.network.dialog {
             dialog.phase = Phase::Ready;
+            dialog.discovery = None;
             dialog.error = Some(message);
 
             if let Some(auth) = &mut dialog.authentication {
@@ -193,18 +206,16 @@ impl App {
             return;
         }
 
-        if dialog.focus() == Focus::Address {
-            match Location::parse(dialog.address.value()) {
-                Ok(location) => self.visit_network(location, false),
-                Err(error) => {
-                    if dialog.address.value().contains('@') {
-                        dialog.set_address("");
-                    }
-                    self.network_failed(self.network.token, error.to_string());
-                }
-            }
-        } else if let Some(location) = dialog.chosen() {
+        if let Some(location) = dialog.primary_destination() {
             self.visit_network(location, false);
+        } else if !dialog.address.value().trim().is_empty() {
+            if dialog.address.value().contains('@') {
+                dialog.set_address("");
+            }
+            self.network_failed(
+                self.network.token,
+                "Enter an SMB server or share address without a user name or password.".into(),
+            );
         }
     }
 

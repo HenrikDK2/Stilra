@@ -54,7 +54,19 @@ const CASE_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 /// and other resources inside `case`: entering the environment re-execs the test, so
 /// anything made before `run` is orphaned without its `Drop`.
 pub fn run(meta: &'static Meta, options: Options, case: impl FnOnce(&mut Journey)) {
-    let root = env::ensure(meta.name);
+    run_with_env(meta, options, &[], case);
+}
+
+/// Runs a case with explicit environment values in its private re-executed process.
+/// Values reach the compositor before boot and its app children. Harness-owned
+/// settings take precedence. Does not change the caller's environment.
+pub fn run_with_env(
+    meta: &'static Meta,
+    options: Options,
+    environment: &[(&str, &str)],
+    case: impl FnOnce(&mut Journey),
+) {
+    let root = env::ensure(meta.name, environment);
     let _watchdog = stilra_test::Watchdog::start(meta.name, CASE_LIMIT);
     let mut journey = Journey::boot(meta, root, options);
     case(&mut journey);
