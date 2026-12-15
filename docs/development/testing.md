@@ -9,15 +9,15 @@ Follow [setup](README.md) and [checks](checks.md).
 
 ## Harness
 
-Journeys need Linux user namespaces, Bubblewrap and initial downloads. They isolate homes, sockets, services and networks; outputs: `.target/`.
+Journeys need user namespaces and Bubblewrap. They isolate homes, sockets, services and networks; outputs: `.target/`.
 
-Leases prevent concurrent reuse; [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify sandbox/fake teardown before directory release. Harness dependencies trigger DE CI.
+Leases prevent reuse; [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify sandbox/fake teardown before directory release. Harness dependencies trigger DE CI.
 
 [Launcher tests](../../tools/launch/tests) cover preparation/session publication without graphics.
 
-Use `tests/journey_*.rs` ([launcher](../../packages/launcher/stilra-seek/tests/journey_placement.rs), [Files](../../packages/file-manager/files/tests/journey_grid_names.rs)) or [session fixtures](../../libs/support/journey-boot/src/gate.rs). Assert visible results, bound waits, reuse fixtures.
+Use `tests/journey_*.rs` ([launcher](../../packages/launcher/stilra-seek/tests/journey_placement.rs), [Files](../../packages/file-manager/files/tests/journey_grid_names.rs)) or [session fixtures](../../libs/support/journey-boot/src/gate.rs). Assert visible results, bound waits; reuse fixtures.
 
-Advance virtual time before painting strictly increasing timestamps.
+Advance virtual time before painting strictly increasing timestamps. Bus [fakes](../../libs/support/fakes/src/polkit.rs) re-own names.
 
 Pointer fixtures click content. Session peers test descriptors. Disconnect fixtures shut down transport despite duplicates and assert EOF and protocol invalidation.
 
