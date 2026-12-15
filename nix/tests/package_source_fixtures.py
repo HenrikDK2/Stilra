@@ -1,6 +1,7 @@
 """Isolated file mutations for the Nix component source identity check."""
 
 import os
+import shutil
 
 
 def replace(path, contents):
@@ -15,7 +16,7 @@ def append(root, relative, text):
     replace(path, path.read_bytes() + text.encode())
 
 
-def baseline_entries(base, parent=""):
+def source_entries(base, parent=""):
     # The snapshot is immutable. Visit parents before children and propagate scan errors.
     with os.scandir(base) as entries:
         for entry in entries:
@@ -24,30 +25,38 @@ def baseline_entries(base, parent=""):
                 yield relative, None, os.readlink(entry.path)
             elif entry.is_dir():
                 yield relative, None, None
-                yield from baseline_entries(entry.path, relative)
+                yield from source_entries(entry.path, relative)
             else:
                 yield relative, entry.path, None
 
 
-def clone_fixture(entries, target):
+def clone_tree(entries, target, *, writable):
     target.mkdir()
+    if writable:
+        target.chmod(0o755)
     for relative, source, link in entries:
         path = os.path.join(target, relative)
         if link is not None:
             os.symlink(link, path)
         elif source is None:
             os.mkdir(path)
+            if writable:
+                os.chmod(path, 0o755)
+        elif writable:
+            # Cargo graph checks patch private copies. Never chmod through a shared inode.
+            shutil.copyfile(source, path)
+            os.chmod(path, os.stat(source).st_mode | 0o600)
         else:
             os.link(source, path)
 
 
 def create_cases(base, temporary):
-    entries = list(baseline_entries(base))
+    entries = list(source_entries(base))
     cases = {"baseline": (base, {"details": True})}
 
     def fixture(name, edit):
         target = temporary / name
-        clone_fixture(entries, target)
+        clone_tree(entries, target, writable=False)
         edit(target)
         cases[name] = (target, {})
 

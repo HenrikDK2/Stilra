@@ -8,7 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from package_source_fixtures import baseline_entries, clone_fixture, replace
+from package_source_assertions import materialize
+from package_source_fixtures import clone_tree, replace, source_entries
 import package_source_timing as timing
 
 
@@ -38,10 +39,10 @@ class FixtureTests(unittest.TestCase):
             source.chmod(0o755)
             (base / "alias").symlink_to("nested")
             (base / "dangling").symlink_to("missing")
-            entries = list(baseline_entries(base))
+            entries = list(source_entries(base))
             first, second = base.parent / "first", base.parent / "second"
-            clone_fixture(entries, first)
-            clone_fixture(entries, second)
+            clone_tree(entries, first, writable=False)
+            clone_tree(entries, second, writable=False)
             self.assertTrue((first / "nested/script").samefile(source))
             replace(first / "nested/script", b"edited")
             self.assertEqual((first / "nested/script").read_bytes(), b"edited")
@@ -51,6 +52,25 @@ class FixtureTests(unittest.TestCase):
                 self.assertEqual(script.stat().st_mode & 0o777, 0o755)
                 self.assertEqual((root / "alias").readlink(), Path("nested"))
                 self.assertEqual((root / "dangling").readlink(), Path("missing"))
+
+    def test_graph_copy_is_writable_and_independent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base"
+            (base / "nested").mkdir(parents=True)
+            source = base / "nested/script"
+            source.write_bytes(b"original")
+            source.chmod(0o555)
+            (base / "link").symlink_to("nested/script")
+            target = base.parent / "graph"
+            materialize(base, target)
+            script = target / "nested/script"
+            self.assertFalse(script.samefile(source))
+            self.assertEqual(script.stat().st_mode & 0o777, 0o755)
+            self.assertEqual((target / "nested").stat().st_mode & 0o777, 0o755)
+            self.assertEqual((target / "link").readlink(), Path("nested/script"))
+            script.write_bytes(b"patched")
+            self.assertEqual(source.read_bytes(), b"original")
+            self.assertEqual(source.stat().st_mode & 0o777, 0o555)
 
 
 class TimingTests(unittest.TestCase):
