@@ -43,18 +43,24 @@ impl ReconnectingBus {
     }
 
     pub fn prepare(bus: ServiceBus, poll: Arc<Poll>, token: u64) -> io::Result<Self> {
-        Ok(Self {
+        let endpoint = match bus {
+            ServiceBus::System => BusEndpoint::new(bus)?,
+            ServiceBus::Session => {
+                BusEndpoint::session_services(crate::connection::session_address()?)
+            }
+        };
+
+        Ok(Self::at(endpoint, poll, token))
+    }
+
+    fn at(endpoint: BusEndpoint, poll: Arc<Poll>, token: u64) -> Self {
+        Self {
             source: None,
             started: false,
-            endpoint: match bus {
-                ServiceBus::System => BusEndpoint::new(bus)?,
-                ServiceBus::Session => {
-                    BusEndpoint::session_services(crate::connection::session_address()?)
-                }
-            },
+            endpoint,
             poll,
             token,
-        })
+        }
     }
 
     pub fn command<R>(
@@ -123,5 +129,17 @@ impl ReconnectingBus {
     fn install(&mut self, connection: Connection) -> io::Result<()> {
         self.source = Some(BusSource::new(connection, self.poll.clone(), self.token)?);
         Ok(())
+    }
+}
+
+#[cfg(feature = "test-support")]
+impl crate::testing::TestBus {
+    /// Prepare a session transport against this private daemon without changing the environment.
+    pub fn reconnecting_session(&self, poll: Arc<Poll>, token: u64) -> ReconnectingBus {
+        ReconnectingBus::at(
+            BusEndpoint::session_services(self.address().into()),
+            poll,
+            token,
+        )
     }
 }

@@ -9,6 +9,9 @@ use stilra_dbus::{BusReady, ConnectService, Message, ReconnectingBus, Service, S
 
 use crate::Runtime;
 
+#[cfg(test)]
+mod tests;
+
 #[cfg(feature = "system-services")]
 pub use stilra_bluetooth::Bluetooth;
 #[cfg(feature = "system-services")]
@@ -35,11 +38,34 @@ pub enum ServiceEvent<E> {
 type Observer<'a, M, S> = Box<dyn FnMut(&mut M, ServiceEvent<<S as Service>::Event>) + 'a>;
 type MessageObserver<'a, M> = Box<dyn FnMut(&mut M, &Message) + 'a>;
 
+#[derive(Clone, Copy)]
+enum Activation {
+    Dormant,
+    Active,
+    Failed(io::ErrorKind),
+}
+
 struct Subscription<'a, M, S: Service> {
-    started: Cell<bool>,
+    activation: Cell<Activation>,
     model: RefCell<Option<S>>,
     observer: RefCell<Option<Observer<'a, M, S>>>,
     messages: RefCell<Option<MessageObserver<'a, M>>>,
+}
+
+impl<M, S: Service> Subscription<'_, M, S> {
+    fn attach(&self, bus: &mut ReconnectingBus) -> io::Result<()> {
+        match bus.command(S::attach_bus) {
+            Ok(model) => {
+                self.model.replace(Some(model));
+                self.activation.set(Activation::Active);
+                Ok(())
+            }
+            Err(error) => {
+                self.activation.set(Activation::Failed(error.kind()));
+                Err(error)
+            }
+        }
+    }
 }
 
 /// State and command access to one service on the runtime’s shared bus.
@@ -61,21 +87,25 @@ pub struct SystemHandle<'a, M, S: Service> {
 
 impl<'a, M, S: Service> SystemHandle<'a, M, S> {
     /// Activate a prepared service at the caller's startup boundary.
+    ///
+    /// Success includes waiting for a connection. Check [Self::state] for a model.
+    /// A failed attachment may have queued registrations. Subsequent starts return
+    /// its error kind without replaying them. A fresh connection retries attachment.
     pub fn start(&self) -> io::Result<()> {
-        if self.subscription.started.get() {
-            return Ok(());
+        match self.subscription.activation.get() {
+            Activation::Active => return Ok(()),
+            Activation::Failed(kind) => return Err(kind.into()),
+            Activation::Dormant => {}
         }
 
         let bus = self.bus.upgrade().ok_or(io::ErrorKind::NotConnected)?;
         let mut bus = bus.borrow_mut();
-        self.subscription.started.set(true);
 
         if bus.start()? {
-            self.subscription
-                .model
-                .replace(Some(bus.command(S::attach_bus)?));
+            return self.subscription.attach(&mut bus);
         }
 
+        self.subscription.activation.set(Activation::Active);
         Ok(())
     }
 
@@ -150,18 +180,19 @@ impl<M> SystemBus<'_, M> {
     }
 
     fn reconnected(&mut self, model: &mut M) -> io::Result<()> {
-        self.publish(model, Update::Attach)?;
-        self.publish(model, Update::Reconnected)
+        // Finish attaching all listeners before notifying the successful ones.
+        let attached = self.publish(model, Update::Attach);
+        attached.and(self.publish(model, Update::Reconnected))
     }
 
     fn publish(&mut self, model: &mut M, update: Update<'_>) -> io::Result<()> {
         let mut update = update;
-        let mut result = Ok(());
+        let mut first_error = None;
         let mut remaining = self.listeners.len();
         self.listeners.retain_mut(|listener| {
             remaining -= 1;
 
-            if result.is_err() {
+            if first_error.is_some() && !matches!(update, Update::Attach) {
                 return true;
             }
 
@@ -184,13 +215,13 @@ impl<M> SystemBus<'_, M> {
             match listener(model, update, &self.bus) {
                 Ok(live) => live,
                 Err(error) => {
-                    result = Err(error);
+                    first_error.get_or_insert(error);
                     true
                 }
             }
         });
 
-        result
+        first_error.map_or(Ok(()), Err)
     }
 }
 
@@ -226,21 +257,26 @@ impl<'a, M: 'static> Runtime<'a, M> {
             });
         }
 
-        let shared = slot.as_mut().unwrap();
+        Ok(slot.as_mut().unwrap().subscribe())
+    }
+}
+
+impl<'a, M: 'static> SystemBus<'a, M> {
+    fn subscribe<S: Service + 'a>(&mut self) -> SystemHandle<'a, M, S> {
         let subscription = Rc::new(Subscription::<M, S> {
-            started: Cell::new(false),
+            activation: Cell::new(Activation::Dormant),
             model: RefCell::default(),
             observer: RefCell::default(),
             messages: RefCell::default(),
         });
 
         let weak = Rc::downgrade(&subscription);
-        shared.listeners.push(Box::new(move |app, update, bus| {
+        self.listeners.push(Box::new(move |app, update, bus| {
             let Some(subscription) = weak.upgrade() else {
                 return Ok(false);
             };
 
-            if !subscription.started.get() {
+            if matches!(subscription.activation.get(), Activation::Dormant) {
                 return Ok(true);
             }
 
@@ -266,12 +302,11 @@ impl<'a, M: 'static> Runtime<'a, M> {
                     return Ok(true);
                 }
                 Update::Attach => {
-                    subscription
-                        .model
-                        .replace(Some(bus.borrow_mut().command(S::attach_bus)?));
+                    subscription.attach(&mut bus.borrow_mut())?;
                     return Ok(true);
                 }
                 Update::Disconnected(reason) => ServiceEvent::Disconnected(reason),
+                Update::Reconnected if subscription.model.borrow().is_none() => return Ok(true),
                 Update::Reconnected => ServiceEvent::Reconnected,
             };
 
@@ -282,9 +317,9 @@ impl<'a, M: 'static> Runtime<'a, M> {
             Ok(true)
         }));
 
-        Ok(SystemHandle {
-            bus: Rc::downgrade(&shared.bus),
+        SystemHandle {
+            bus: Rc::downgrade(&self.bus),
             subscription,
-        })
+        }
     }
 }
