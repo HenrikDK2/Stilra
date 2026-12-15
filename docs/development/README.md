@@ -1,54 +1,42 @@
 # Development
 
-On x86_64 Linux, enable Nix features `nix-command` and `flakes`. The [flake](../../flake.nix) supplies dependencies.
+On x86_64 Linux enable Nix features `nix-command` and `flakes`. The [flake](../../flake.nix) supplies dependencies.
 
 ## Get started
 
 ```sh
 git clone https://github.com/HenrikDK2/Stilra.git
 cd Stilra
+git switch dev
 nix develop
 just doctor
 just build-dev
 ```
 
-Work from the repository root. Check dependencies before building the compositor.
-
-Measure branches with [`just stress main`](profiling.md#stress-a-branch).
-
 ## Everyday workflow
 
-1. Read [coding style](coding-style.md), [architecture](architecture.md) and relevant [usage guides](../README.md).
-2. Make a focused change. Follow [documentation maintenance](documentation.md). Confirm targeted filters run the intended tests.
-3. Run `just verdict` while iterating and `just gate --changed` before submitting code. Markdown-only changes require `just check-docs`.
+Read [style](coding-style.md), [architecture](architecture.md), [usage](../README.md) and [documentation rules](documentation.md). Use [checks](checks.md), [context](context.md), [performance methodology](performance.md), [`just stress main`](profiling.md#stress-a-branch) and `just --list`.
 
-Use [checks](checks.md), [context retrieval](context.md) and `just --list` for guidance. Optimization follows [performance methodology](performance.md). Outside the shell, use `scripts/dev/dev just verdict`.
+Start isolated worktrees from fresh `origin/dev`. Confirm focused tests run. Use `just verdict` during code changes or `scripts/dev/dev just verdict` outside Nix. One authorized integrator pushes checked increments to `dev`. If rejected, fetch, reconcile and retest. Never force-push.
 
-For an isolated headless compositor:
+Before review, align local `main` with fresh `origin/main`. Run `just gate --changed` on integrated code or `just check-docs` for Markdown alone. Open PRs only from `dev` to `main` once remote `dev` matches the tested commit. Coordinate fixes. Keep parallel work local until merge. Each push retriggers applicable PR checks, including on drafts.
 
-```sh
-just session start
-just session dump
-just session stop
-```
+Require passing checks and approvals on the latest revision. Merge by merge commit. Refresh refs. Recreate deleted `dev` at `origin/main` or fast-forward it. If `dev` advanced, merge `origin/main` and retest.
 
-`dump` prints the captured frame's path. Sessions require [sandbox prerequisites](testing.md#harness).
+[Sandbox sessions](testing.md#harness) use `just session start`, `just session dump` (frame path) and `just session stop`.
 
 ## CI verification
 
-Native workflows use `nix develop .#ci`; the default shell retains interactive and
-stress tools. See [CI costs](ci-performance.md) for measurements and scope.
+Verify workflows exclude `dev` pushes. [Native CI](ci-performance.md) uses `nix develop .#ci`.
 
-[Agent policy](../../.github/workflows/agent-policy.yml) checks tooling, agent context, documentation, profiling contracts, stress fixtures, branch isolation and startup diagnostics.
+[Agent policy](../../.github/workflows/agent-policy.yml) checks tooling, context, documentation, profiling, stress, branch isolation and startup diagnostics.
 
-[Portal settings](../../.github/workflows/portal-settings.yml) verifies GTK font responses and private D-Bus. Rendering needs visual inspection.
+[Portal settings](../../.github/workflows/portal-settings.yml) checks GTK fonts and private D-Bus. Inspect rendering separately.
 
-[DE reliability](../../.github/workflows/de-reliability.yml) checks desktop packages, services and recovery. Private Vulkan journeys use Ubuntu Bubblewrap and `apparmor-profiles`, retaining logs and captures for every case.
+[DE reliability](../../.github/workflows/de-reliability.yml) tests packages, services and recovery. Vulkan journeys use Bubblewrap and `apparmor-profiles`, retaining logs and captures. On `de-review-*`, guide-only pushes skip DE. Mixed changes and machine-readable references still run. New runs supersede earlier runs per branch or PR. Dispatches remain independent. Cancelled runs never verify a revision.
 
-On `de-review-*`, guide-only pushes skip DE. Mixed changes and machine-readable references still run. New runs supersede older ones on the same branch or PR. Manual dispatches stay independent. Cancellation never verifies a revision.
+[WM reliability](../../.github/workflows/wm-reliability.yml) checks Clippy, compositor, input, KMS, Vulkan, geometry and listeners, recording capabilities and skips. [WM pixels](wm-pixels.md) compares frames. Verify scanout on [hardware](testing.md#hardware).
 
-[WM reliability](../../.github/workflows/wm-reliability.yml) runs Clippy and compositor, input, KMS, Vulkan, geometry and listener tests on native Linux/Mesa, including operations restricted locally. Logs record capabilities and skips; physical scanout remains unverified.
+[Agent VM](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It verifies desktop behavior, packages, Vulkan accounting and NixOS sessions. Four-core KVM guests check branch stress, [hidden windows](hidden-workspaces.md) and memory with seeded sources, realized shell closures and serial Cargo builds.
 
-[Agent VM](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It checks desktop behavior, packages, Vulkan accounting and NixOS sessions. Four-core guests verify branch stress, [hidden-window lifecycle](hidden-workspaces.md) and memory evidence using seeded sources, realized shell closures and serial Cargo builds. KVM is required; physical graphics need [hardware testing](testing.md#hardware).
-
-Track subprocess test scripts as executables. Generating them during parallel tests risks inherited writers and `ETXTBSY`.
+Track executable subprocess tests to avoid parallel `ETXTBSY` failures.
