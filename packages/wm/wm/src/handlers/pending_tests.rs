@@ -143,18 +143,35 @@ fn handlers() -> Vec<Handler> {
     found
 }
 
+#[test]
+fn scan_counts_tracked_requests_once_at_the_call_site() {
+    let source = "
+        requests!($($tokens)*, on_destroy = note_resource_loss);
+        manager_requests!(Manager, Ext);
+        tracked_requests!(xdg_toplevel::XdgToplevel, Toplevel, |s, obj, req, data, init| {});
+    ";
+    let mut found = Vec::new();
+    scan("fixture.rs", source, &mut found);
+
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].interface, "xdg_toplevel::XdgToplevel");
+    assert_eq!(found[0].data, "Toplevel");
+}
+
 fn scan(file: &str, text: &str, found: &mut Vec<Handler>) {
     for (at, _) in text.match_indices("requests!(") {
         // `manager_requests!` and similar wrap a hand-written `Dispatch`, scanned below.
-        if text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+        let prefix = &text[..at];
+        let before_macro = prefix.strip_suffix("tracked_").unwrap_or(prefix);
+        if before_macro.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
             continue;
         }
 
         let args = &text[at + "requests!(".len()..];
         let (interface, rest) = split_top(args);
 
-        // The wrapper's own definition and `surface_extension!` pass `$data` through.
-        if interface.starts_with('$') && interface.contains("interface") {
+        // Skip the shorthand and tracked wrappers forwarding their arguments.
+        if interface == "$interface" || interface.starts_with("$(") {
             continue;
         }
 

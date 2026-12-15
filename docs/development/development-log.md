@@ -6,9 +6,9 @@ Shared session connections negotiate descriptor passing for D-Bus ProcessFD repl
 
 ## 2026-12-15 — CI performance
 
-Local medians on a busy host do not establish hosted CI or shipping gains. Timings use three ABBA blocks unless stated.
+Busy-host medians cannot establish CI or shipping gains. Unless specified, timings use three ABBA blocks.
 
-Policy fetches merge parents. Agent VM keeps history for stress and scoped desktop checks. A local shallow checkout reduced packed bytes from 56,584,263 to 7,761,457.
+Policy fetches merge parents. Agent VM keeps history for stress and scoped desktop checks. Shallow checkout cut local packed bytes from 56,584,263 to 7,761,457.
 
 Both reuse freshly built tools. Grouped filters preserve tests and isolate collector checks. Batching Git setup reduced stress fixture CPU from 296 to 187 ms with identical refs.
 
@@ -22,6 +22,10 @@ DE grouped ten Cargo runs into four. Archive fixtures batch identical rows. Diag
 
 Journeys reuse 23 frames. Eleven Task Manager frames avoid 45,056,000 readback bytes at 1280×800. Comparisons skip identical rows. Threshold checks stop at the first RGB mismatch beyond tolerance. For synthetic 1280×800 frames with 320×160 corner changes, CPU time fell from 4.87 to 1.26 ms for maximum difference and 3.34 to 0.93 ms for damage bounds (Rust 1.100.1, flow settings, five ABBA blocks).
 
+## WM
+
+Pending-state checks classify tracked requests at call sites.
+
 ## Resource use
 
-Focused tests cover compositor transfers, client caches, [profiling](profiling.md) and [optimization](performance.md).
+Tests cover compositor transfers, client caches, [profiling](profiling.md) and [optimization](performance.md).
