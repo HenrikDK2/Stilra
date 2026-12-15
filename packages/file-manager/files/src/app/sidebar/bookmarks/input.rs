@@ -51,6 +51,9 @@ impl App {
     }
 
     pub(in crate::app) fn bookmark_context(&mut self, at: (i32, i32)) -> bool {
+        if !self.layout.sidebar.contains(at.0, at.1) {
+            return false;
+        }
         let Some((index, (path, available))) = self
             .sidebar
             .rows(self.layout.sidebar)

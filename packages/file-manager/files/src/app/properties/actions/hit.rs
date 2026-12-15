@@ -23,7 +23,8 @@ pub(in crate::app::properties) enum Target {
     Containing,
     DefaultApp,
     StopScan,
-    Checksum(usize, bool),
+    Calculate(usize),
+    Copy(super::super::copy::Field),
     Storage,
 }
 
@@ -76,6 +77,10 @@ impl State {
 
         if let Some(picker) = &self.account_picker {
             return picker.hit(page, x, y).map(Target::Account);
+        }
+
+        if let Some(key) = self.copy.hit(x, y) {
+            return Some(Target::Copy(key));
         }
 
         let inside = |area: stilra_app::ui::Rect| area.contains(x, y);
@@ -137,9 +142,11 @@ impl State {
                 let group = self.checksum_group(page)?;
                 (0..ALGORITHMS.len())
                     .find(|&index| {
-                        self.checksum_pending != Some(index) && inside(group.button(index))
+                        self.checksum_pending != Some(index)
+                            && self.checksums[index].is_none()
+                            && inside(group.button(index))
                     })
-                    .map(|index| Target::Checksum(index, self.checksums[index].is_some()))
+                    .map(Target::Calculate)
             }
             _ => (self.data.as_ref()?.storage.len() > 1 && inside(page.form(0, 40).action()))
                 .then_some(Target::Storage),

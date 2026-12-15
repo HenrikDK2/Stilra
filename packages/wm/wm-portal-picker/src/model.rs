@@ -120,7 +120,7 @@ pub struct Model {
     pub scrolling: stilra_app::ScrollDriver,
     /// The session allows scroll animation.
     pub glide: super::settings::Glide,
-    pub scrollbar_drag: bool,
+    pub scrollbar_drag: Option<stilra_ui::scroll::thumb::Drag>,
     pub options_open: bool,
     pub option_focus: usize,
     pub dropdown: Option<usize>,
@@ -146,7 +146,7 @@ impl Model {
             scroll: 0,
             scrolling: stilra_app::ScrollDriver::default(),
             glide: super::settings::Glide::session(),
-            scrollbar_drag: false,
+            scrollbar_drag: None,
             options_open: false,
             option_focus: 0,
             dropdown: None,

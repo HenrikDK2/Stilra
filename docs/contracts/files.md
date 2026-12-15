@@ -1,6 +1,6 @@
 # File operations and selection
 
-Applies to Files and pickers; [user controls](../usage/files.md).
+[Files and pickers](../usage/files.md)
 
 ## Existing behavior
 
@@ -9,8 +9,13 @@ Applies to Files and pickers; [user controls](../usage/files.md).
 - Permanent deletion requires confirmation. Permission errors may offer administrator authentication.
 - AppImage and Windows artwork previews must not execute programs. Unsupported previews retain type icons.
 
-Preserve these behaviors across refactors. Inspect existing implementation and tests
-before changing modifier precedence, cancellation, recovery or selection persistence.
+Check implementation and tests before changing modifier precedence, cancellation, recovery or selection persistence.
+
+## Sidebar
+
+Fold groups independently. Preserve full targets and reveal keyboard focus.
+Below Browse Network, distinguish duplicate shares by host. The deepest mount
+determines selection and available footer readings.
 
 ## Network browsing
 
@@ -23,12 +28,12 @@ Browsing preserves the filesystem folder until a share has a usable GVfs path.
 Work cannot block input. Cancellation or newer requests invalidate older listings,
 authentication and replies; stale completions cannot navigate.
 
-Network is an action, not a filesystem or drop destination. Its modal captures
-input before background operations and picker confirmation. Credentials use
+Browse Network rejects drops. Its modal captures input before
+background operations and picker confirmation. Credentials use
 protected input and D-Bus messages, never addresses, process arguments or logs.
 
-Named breadcrumb destinations replace Back. Rows activate their own targets;
-Enter consistently uses an edited address or selected target. Actions distinguish
+Named breadcrumbs replace Back. Rows activate their own targets.
+Enter uses an edited address or selected target. Actions distinguish
 browsing, connecting, sign-in and retry.
 
 Only advertisement roots refresh automatically, with one request at a time for a

@@ -1,10 +1,7 @@
 //! The animated gap a dragged folder opens in Bookmarks, like an app over the dock.
+use crate::app::sidebar::Sections;
 
-use stilra_app::ui::{
-    Brush, IconKind, Rect,
-    interact::State,
-    widgets::{InsertGap, SectionList},
-};
+use stilra_app::ui::{Brush, IconKind, Rect, interact::State, widgets::InsertGap};
 
 use stilra_sys::time::monotonic_ns;
 
@@ -67,8 +64,12 @@ impl Sidebar {
 
         for (rect, row) in self.rows(area) {
             match row {
-                Row::Place(_) => span = span.or(Some((rect.x, rect.width))),
-                Row::Section(1, _) if slot == 0 => top = Some(rect.bottom()),
+                Row::Section(super::super::BOOKMARKS, _) => {
+                    span = Some((rect.x, rect.width));
+                    if slot == 0 {
+                        top = Some(rect.bottom());
+                    }
+                }
                 Row::Bookmark(_) => {
                     let hidden = self.edits.gap.hidden(index);
                     index += 1;
@@ -115,8 +116,11 @@ impl Sidebar {
         };
 
         let clip = brush.painter.clip();
-        brush.painter.set_clip(rect.intersection(clip));
-        SectionList::<3>::paint_icon_link_eased(
+        brush
+            .painter
+            .set_clip(rect.intersection(clip).intersection(area));
+        let rect = super::super::layout::child(rect);
+        Sections::paint_icon_link_eased(
             brush,
             Rect::new(
                 rect.x,

@@ -280,7 +280,10 @@ impl Screen {
         if self.app_menu.is_none() {
             self.set_drawer(None);
 
-            if matches!(self.detail, Some(Detail::Calendar | Detail::Live)) {
+            if matches!(
+                self.detail,
+                Some(Detail::Calendar | Detail::Live | Detail::ZeroTier)
+            ) {
                 self.detail = None;
             }
         }

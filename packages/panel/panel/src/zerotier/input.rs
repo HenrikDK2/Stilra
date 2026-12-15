@@ -1,0 +1,180 @@
+//! Keep focus and presses on their original network or device across service refreshes.
+mod events;
+#[cfg(test)]
+mod tests;
+
+use panel_system::zerotier::{Command, Device, Health, Network, Snapshot};
+use stilra_app::{ScrollDriver, ScrollFeed};
+use stilra_ui::{Rect, TextEdit, interact::State, widgets::CopyFeedback};
+use stilra_wlclient::monotonic_ns;
+
+pub(crate) enum Effect {
+    Command(Command),
+    Copy(String),
+    Close,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(super) enum Page {
+    #[default]
+    List,
+    Join,
+    Details(String, Option<String>),
+}
+
+impl Page {
+    pub(super) fn details<'a>(
+        &self,
+        snapshot: &'a Snapshot,
+    ) -> Option<(&'a Network, Option<&'a Device>)> {
+        let Self::Details(id, device) = self else {
+            return None;
+        };
+        let network = snapshot
+            .networks
+            .iter()
+            .find(|n| n.id == *id && n.connected)?;
+        let device = match device {
+            Some(id) => Some(network.devices.as_ref()?.iter().find(|d| d.id == *id)?),
+            None => None,
+        };
+        Some((network, device))
+    }
+
+    pub(super) fn available(&self, snapshot: &Snapshot) -> bool {
+        match self {
+            Self::List => true,
+            Self::Join => snapshot.health == Health::Online,
+            Self::Details(..) => self.details(snapshot).is_some(),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum Hit {
+    Switch(bool),
+    Open(Page),
+    Retry,
+    Back,
+    Field,
+    Cancel,
+    Submit,
+    Copy(usize, String),
+}
+
+#[derive(Default)]
+pub(crate) struct View {
+    pub(super) page: Page,
+    pub(super) field: TextEdit,
+    pub(super) invalid: bool,
+    pub(super) offset: i32,
+    pub(super) max: i32,
+    pub(super) viewport: Rect,
+    pub(super) targets: Vec<(Rect, Hit)>,
+    pub(super) focus: Option<Hit>,
+    pointer: Option<(i32, i32)>,
+    pressed: Option<Hit>,
+    driver: ScrollDriver,
+    animate: Option<bool>,
+    pub(super) feedback: stilra_app::text_field::CopyStatus<usize>,
+}
+
+impl View {
+    /// Rebuild the hit map on the next frame before accepting another activation.
+    pub(crate) fn refresh(&mut self, data: &Snapshot) {
+        self.pressed = None;
+        self.targets.clear();
+        if !self.page.available(data) {
+            self.navigate(Page::List);
+        } else if matches!(self.focus, Some(Hit::Copy(..))) {
+            self.focus = None;
+            self.feedback = Default::default();
+        }
+    }
+
+    pub(crate) fn edit(&mut self) -> Option<&mut TextEdit> {
+        (self.page == Page::Join && self.focus == Some(Hit::Field)).then_some(&mut self.field)
+    }
+
+    pub(crate) fn hovering(&self) -> bool {
+        self.hovered().is_some()
+    }
+
+    fn hovered(&self) -> Option<&Hit> {
+        let (x, y) = self.pointer?;
+        self.targets
+            .iter()
+            .find(|(r, h)| {
+                r.contains(x, y)
+                    && (matches!(h, Hit::Switch(_) | Hit::Back) || self.viewport.contains(x, y))
+            })
+            .map(|(_, h)| h)
+    }
+
+    pub(super) fn target(&mut self, rect: Rect, hit: Hit) -> State {
+        let state = State {
+            focus: self.focus.as_ref() == Some(&hit),
+            hover: self.pointer.is_some_and(|(x, y)| {
+                rect.contains(x, y)
+                    && (matches!(hit, Hit::Switch(_) | Hit::Back) || self.viewport.contains(x, y))
+            }),
+            pressed: self.pressed.as_ref() == Some(&hit),
+            ..Default::default()
+        };
+        self.targets.push((rect, hit));
+        state
+    }
+
+    pub(super) fn navigate(&mut self, page: Page) {
+        self.focus = (page == Page::Join).then_some(Hit::Field);
+        self.page = page;
+        self.invalid = false;
+        self.feedback = Default::default();
+        self.pressed = None;
+        self.targets.clear();
+        self.offset = 0;
+        self.max = 0;
+        self.driver = ScrollDriver::default();
+    }
+
+    pub(crate) fn copied(&mut self, success: bool) {
+        if let Some(Hit::Copy(index, _)) = &self.focus {
+            self.feedback.set(*index, success, monotonic_ns());
+        }
+    }
+
+    pub(super) fn notice(&self) -> CopyFeedback {
+        self.feedback.feedback()
+    }
+
+    pub(super) fn reconcile(&mut self) {
+        let absent = |hit: &Hit| !self.targets.iter().any(|(_, h)| h == hit);
+        if self.focus.as_ref().is_some_and(absent) {
+            self.focus = None;
+            self.feedback = Default::default();
+        }
+        if self.pressed.as_ref().is_some_and(absent) {
+            self.pressed = None;
+        }
+    }
+
+    pub(crate) fn deadline(&self) -> Option<u64> {
+        let frame = self
+            .driver
+            .animating()
+            .then(|| monotonic_ns() + stilra_app::SCROLL_FRAME_NS);
+        frame.into_iter().chain(self.feedback.deadline()).min()
+    }
+
+    fn animate(&mut self) -> bool {
+        *self
+            .animate
+            .get_or_insert_with(ScrollFeed::session_animates)
+    }
+
+    pub(crate) fn advance(&mut self, now: u64) -> bool {
+        let expired = self.feedback.expire(now);
+        let animate = self.animate();
+        self.driver.tick(&mut self.offset, self.max, animate, now).0 || expired
+    }
+}

@@ -76,7 +76,7 @@ impl Host {
         self.with_picker(|model, catalog, layout, _| {
             let hit = hit_test(layout, model, catalog, x, y);
             let target = if !model.options_open
-                && !model.scrollbar_drag
+                && model.scrollbar_drag.is_none()
                 && model.filter.pointer_dragging()
             {
                 PointerHit::Text

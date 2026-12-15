@@ -65,6 +65,7 @@ mod scroll_window;
 /// Scroll offset window over a fixed-height row list.
 pub use scroll_window::{DetailList, ScrollWindow};
 mod preview_tile;
+mod property;
 mod pulse_glow;
 mod readings;
 mod row;
@@ -172,6 +173,8 @@ pub use image_view::{
 pub use picker::PickerList;
 /// Selectable thumbnail tile with one caption.
 pub use preview_tile::PreviewTile;
+/// Read-only property and feedback for copying its value.
+pub use property::{CopyFeedback, PropertyRow};
 /// Pulsing glow behind an attention target.
 pub use pulse_glow::PulseGlow;
 /// Compact icon and percentage readings.

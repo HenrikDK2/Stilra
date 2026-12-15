@@ -9,7 +9,10 @@ use super::{
     ui::input::Pointer,
 };
 
-use stilra_ui::interact::{PointerFeedback, PointerHit};
+use stilra_ui::{
+    interact::{PointerFeedback, PointerHit},
+    scroll::thumb::Drag,
+};
 
 use crate::source::UltrawidePart::{self, Center, Left, Right};
 
@@ -35,13 +38,12 @@ pub fn pointer(
     event: Pointer,
 ) -> Reply {
     if let Pointer::Move(_, y) = event
-        && model.scrollbar_drag
+        && let Some(drag) = model.scrollbar_drag
     {
-        return scroll_to(model, layout, y);
+        return scroll_to(model, layout, drag, y);
     }
 
-    let finished_drag =
-        matches!(event, Pointer::Up(..)) && std::mem::take(&mut model.scrollbar_drag);
+    let finished_drag = matches!(event, Pointer::Up(..)) && model.scrollbar_drag.take().is_some();
     let raw = match event {
         Pointer::Move(x, y) | Pointer::Down(x, y) | Pointer::Up(x, y) => {
             hit_test(layout, model, catalog, x, y)
@@ -69,35 +71,11 @@ pub fn pointer(
     match event {
         Pointer::Move(..) => redraw_if(changed | (pointer.hover != raw), pointer, raw),
         Pointer::Leave => {
-            model.scrollbar_drag = false;
+            model.scrollbar_drag = None;
 
             redraw_if(changed | pointer.hover.is_some(), pointer, None)
         }
-        Pointer::Scroll(frame) => {
-            if model.options_open
-                || !matches!(
-                    pointer.hover,
-                    Some(Hit::Card(_) | Hit::Grid | Hit::Scrollbar)
-                )
-            {
-                return Reply::None;
-            }
-
-            let mut offset = layout.scroll;
-            let moved =
-                model
-                    .scrolling
-                    .input(&mut offset, layout.max_scroll, model.glide.smooth(), frame);
-            model.scroll = offset;
-            let reply = if moved { Reply::Redraw } else { Reply::None };
-
-            if reply == Reply::Redraw && pointer.hover != Some(Hit::Scrollbar) {
-                pointer.cancel();
-                pointer.hover = Some(Hit::Grid);
-            }
-
-            reply
-        }
+        Pointer::Scroll(frame) => scroll_frame(model, layout, pointer, frame),
         Pointer::Down(_, y) => {
             let hit = raw;
 
@@ -120,8 +98,12 @@ pub fn pointer(
             pointer.hover = Some(hit);
 
             if hit == Hit::Scrollbar {
-                model.scrollbar_drag = true;
-                scroll_to(model, layout, y);
+                model.scrolling.grab(stilra_wlclient::monotonic_ns());
+                model.scrollbar_drag =
+                    Drag::begin(layout.scrollbar, layout.scroll, layout.max_scroll, y);
+                if let Some(drag) = model.scrollbar_drag {
+                    scroll_to(model, layout, drag, y);
+                }
                 return Reply::Redraw;
             }
 
@@ -152,10 +134,39 @@ fn redraw_if(changed: bool, pointer: &mut PickerPointer, hover: Option<Hit>) -> 
     if changed { Reply::Redraw } else { Reply::None }
 }
 
-fn scroll_to(model: &mut Model, layout: &Layout, y: i32) -> Reply {
-    let fraction = (y - layout.scrollbar.y) as f32 / layout.scrollbar.height.max(1) as f32;
-    let next = (fraction * layout.max_scroll as f32).round() as i32;
-    let next = next.clamp(0, layout.max_scroll);
+fn scroll_frame(
+    model: &mut Model,
+    layout: &Layout,
+    pointer: &mut PickerPointer,
+    frame: stilra_wlclient::PointerEvent,
+) -> Reply {
+    if model.options_open
+        || model.scrollbar_drag.is_some()
+        || !matches!(
+            pointer.hover,
+            Some(Hit::Card(_) | Hit::Grid | Hit::Scrollbar)
+        )
+    {
+        return Reply::None;
+    }
+
+    let mut offset = layout.scroll;
+    let moved = model
+        .scrolling
+        .input(&mut offset, layout.max_scroll, model.glide.smooth(), frame);
+    model.scroll = offset;
+    let reply = if moved { Reply::Redraw } else { Reply::None };
+
+    if reply == Reply::Redraw && pointer.hover != Some(Hit::Scrollbar) {
+        pointer.cancel();
+        pointer.hover = Some(Hit::Grid);
+    }
+
+    reply
+}
+
+fn scroll_to(model: &mut Model, layout: &Layout, drag: Drag, y: i32) -> Reply {
+    let next = drag.offset(layout.scrollbar, layout.max_scroll, y);
 
     if model.scroll == next {
         return Reply::None;
@@ -220,3 +231,6 @@ fn click(model: &mut Model, catalog: &Catalog, hit: Hit) -> Reply {
 
     Reply::Redraw
 }
+
+#[cfg(test)]
+mod tests;

@@ -82,6 +82,7 @@ impl Screen {
                             | Kind::Tray(_)
                             | Kind::Status(_)
                             | Kind::Layout(_)
+                            | Kind::ZeroTier { .. }
                             | Kind::Clock
                     )
                 })
@@ -276,6 +277,7 @@ fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
             ));
         }
         Kind::Clock => ("Calendar", content.clock.full_date.as_str()),
+        Kind::ZeroTier { running, .. } => ("ZeroTier", if running { "Running" } else { "Off" }),
         Kind::Layout(layout) => {
             return Some(("Keyboard layout".into(), layout.as_str().into()));
         }

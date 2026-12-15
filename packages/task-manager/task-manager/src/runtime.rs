@@ -199,7 +199,8 @@ impl Client {
         match self.app.request.take() {
             Some(Request::Close) => self.closed = true,
             Some(Request::Minimize) => self.window.toplevel().set_minimized(),
-            Some(Request::Copy(value)) => self.copy(value),
+            Some(Request::Copy(value)) => self.copy(value, None),
+            Some(Request::CopyProperty(index, value)) => self.copy(value, Some(index)),
             Some(Request::Change(action, keys, skipped)) => {
                 if self.changes.submit((action, keys, skipped)).is_err() {
                     self.app.pending = None;
@@ -221,6 +222,9 @@ impl Client {
         if self.can_refresh() && self.next_sample.is_some_and(|due| due <= now) {
             submit(&self.sample)?;
             self.next_sample = None;
+        }
+        if let Some(dialog) = &mut self.app.dialog {
+            self.dirty |= dialog.copy.expire(now);
         }
         if self.app.notice_until.is_some_and(|due| due <= now) {
             self.app.notice = None;
@@ -247,6 +251,7 @@ impl Client {
             self.next_sample.filter(|_| self.can_refresh()),
             self.seat.next_repeat(),
             self.app.notice_until,
+            self.app.dialog.as_ref().and_then(|d| d.copy.deadline()),
             caret,
             self.app.motion.scroll_until.filter(|&due| due > now),
             moving.then_some(now + SCROLL_FRAME_NS),

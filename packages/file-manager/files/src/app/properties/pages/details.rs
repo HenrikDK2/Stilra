@@ -2,7 +2,7 @@ use files_ops::properties::Checksum;
 use stilra_app::ui::widgets::{Brush, SettingsGroup};
 
 use super::Page;
-use crate::app::properties::State;
+use crate::app::properties::{State, copy::Field};
 
 pub(in super::super) const ALGORITHMS: [(&str, Checksum); 2] =
     [("SHA-256", Checksum::Sha256), ("MD5", Checksum::Md5)];
@@ -58,7 +58,11 @@ impl State {
         media.paint(brush, "Media");
 
         for (index, (label, value)) in self.media_rows().enumerate() {
-            media.value(brush, index, label, value, None);
+            self.property(
+                brush,
+                Field::Media(index),
+                media.property(index, label, value, index),
+            );
         }
 
         if let Some(group) = self.checksum_group(page) {
@@ -68,12 +72,14 @@ impl State {
                 if self.checksum_pending == Some(index) {
                     group.value(brush, index, name, "Calculating…", None);
                 } else if let Some(value) = &self.checksums[index] {
-                    group
-                        .pointer_tint(self.tint(super::Target::Checksum(index, true)))
-                        .value(brush, index, name, value, Some("Copy"));
+                    self.property(
+                        brush,
+                        Field::Checksum(index),
+                        group.property(index, name, value, 6 + index),
+                    );
                 } else {
                     group
-                        .pointer_tint(self.tint(super::Target::Checksum(index, false)))
+                        .pointer_tint(self.tint(super::Target::Calculate(index)))
                         .value(brush, index, name, "", Some("Calculate"));
                 }
             }

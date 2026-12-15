@@ -1,4 +1,7 @@
-use crate::{toast::Command, view::State};
+use crate::{
+    toast::{Command, Stack},
+    view::State,
+};
 use stilra_keymap::keysyms;
 use stilra_wlclient::{
     BUTTON_LEFT, KeyEvent, PointerEvent, Seat, SeatHandler,
@@ -12,6 +15,7 @@ impl State {
         match command {
             Command::Invoke(id, ref key) if key == "inline-reply" => {
                 if self.reply.id() != Some(id) {
+                    self.focus.set(None);
                     self.reply.open(id);
                     self.changed = true;
                 }
@@ -29,26 +33,42 @@ impl State {
             command => self.command = Some(command),
         }
     }
+}
 
-    fn step_focus(&mut self, backwards: bool) {
-        let count = self.stack.targets.len();
-        let current = self.focus.current();
-        let start = current.unwrap_or(if backwards {
-            0
+impl Stack {
+    /// An open editor is a tab stop between the last and first buttons.
+    fn next_button(
+        &self,
+        current: Option<usize>,
+        backwards: bool,
+        replying: bool,
+    ) -> Option<usize> {
+        let count = self.targets.len();
+        let stops = count + usize::from(replying);
+        let start = current.unwrap_or(if replying || backwards {
+            count
         } else {
             count.saturating_sub(1)
         });
-        self.focus.set(
-            (1..=count)
-                .map(|step| {
-                    if backwards {
-                        (start + count - step) % count
-                    } else {
-                        (start + step) % count
-                    }
-                })
-                .find(|&index| self.stack.targets[index].label.is_some()),
-        );
+        for step in 1..=stops {
+            let index = if backwards {
+                (start + stops - step) % stops
+            } else {
+                (start + step) % stops
+            };
+            let target = self.targets.get(index)?;
+            if target.label.is_some() {
+                return Some(index);
+            }
+        }
+        None
+    }
+
+    fn key_command(&self, button: Option<usize>, recipient: Option<u32>) -> Option<Command> {
+        if let Some(index) = button {
+            return self.targets.get(index).map(|target| target.command.clone());
+        }
+        recipient.map(|id| Command::Reply(id, String::new()))
     }
 }
 
@@ -66,12 +86,17 @@ impl SeatHandler for State {
     fn pointer_event(&mut self, _: u32, event: PointerEvent) {
         if let Some((x, y)) = event.position() {
             self.pointer_inside = true;
-            let target = self.stack.hit(x, y);
-            self.update_cursor(target);
+            let hit = self.reply.hit(&self.stack, x, y);
+            self.update_cursor(hit);
+            let target = hit.action();
 
             if self.pointer.hover(target).is_some() {
                 self.repaint();
             }
+        }
+
+        if self.reply.pointer(&mut self.text, event) {
+            self.repaint();
         }
 
         match event {
@@ -107,6 +132,8 @@ impl SeatHandler for State {
     }
 
     fn key_event(&mut self, _: u32, key: KeyEvent) {
+        let button = self.focus.current();
+        let recipient = self.reply.id();
         match key.sym {
             keysyms::ESCAPE if self.reply.id().is_some() => {
                 self.reply.close();
@@ -119,21 +146,21 @@ impl SeatHandler for State {
                     self.activate(command);
                 }
             }
-            keysyms::RETURN if self.reply.id().is_some() => {
-                self.activate(Command::Reply(self.reply.id().unwrap(), String::new()))
+            keysyms::TAB | keysyms::ISO_LEFT_TAB => {
+                self.focus.set(self.stack.next_button(
+                    button,
+                    key.mods.shift(),
+                    recipient.is_some(),
+                ));
             }
-            keysyms::TAB | 0xfe20 => self.step_focus(key.mods.shift()),
-            keysyms::RETURN | 0x20 if self.reply.id().is_none() => {
-                if let Some(target) = self
-                    .focus
-                    .current()
-                    .and_then(|index| self.stack.targets.get(index))
-                {
-                    self.activate(target.command.clone());
+            keysyms::SPACE if button.is_none() => self.reply.key(key),
+            keysyms::RETURN | keysyms::KP_ENTER | keysyms::SPACE => {
+                if let Some(command) = self.stack.key_command(button, recipient) {
+                    self.activate(command);
                 }
             }
-            keysyms::BACKSPACE => self.reply.backspace(),
-            _ => self.reply.type_text(key.text),
+            _ if button.is_none() => self.reply.key(key),
+            _ => {}
         }
 
         self.repaint();
@@ -143,4 +170,42 @@ impl SeatHandler for State {
         self.focus.set(None);
         self.repaint();
     }
+}
+
+#[test]
+fn tab_visits_the_editor_and_enter_activates_the_focused_button() {
+    use crate::toast::Target;
+    let target = |command, label: Option<&str>| Target {
+        card: 7,
+        area: Default::default(),
+        command,
+        label: label.map(str::to_owned),
+    };
+    let stack = Stack {
+        targets: vec![
+            target(Command::Reply(7, String::new()), Some("Send")),
+            target(Command::Dismiss(7), Some("Dismiss")),
+            target(Command::Invoke(7, "default".into()), None),
+        ],
+        ..Default::default()
+    };
+    let send = stack.next_button(None, false, true);
+    assert_eq!(send, Some(0));
+    let dismiss = stack.next_button(send, false, true);
+    assert_eq!(dismiss, Some(1));
+    assert_eq!(stack.next_button(None, true, true), dismiss);
+    assert!(matches!(
+        stack.key_command(dismiss, Some(7)),
+        Some(Command::Dismiss(7))
+    ));
+    assert_eq!(stack.next_button(dismiss, false, true), None);
+    assert_eq!(stack.next_button(send, true, true), None);
+    assert!(matches!(
+        stack.key_command(None, Some(7)),
+        Some(Command::Reply(7, _))
+    ));
+    assert_eq!(stack.next_button(dismiss, false, false), send);
+    assert_eq!(stack.next_button(None, true, false), dismiss);
+    assert_eq!(stack.next_button(None, false, false), send);
+    assert_eq!(Stack::default().next_button(None, false, false), None);
 }

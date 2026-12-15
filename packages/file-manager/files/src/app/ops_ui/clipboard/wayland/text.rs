@@ -1,35 +1,41 @@
 use stilra_app::{
     keymap::Binding,
-    text_field::{ClipboardCommand, Paste, TextMime},
+    text_field::{ClipboardCommand, Paste, offer_text},
     wl::KeyEvent,
 };
 
 use super::*;
 
-impl App {
-    pub(in crate::app) fn copy_clipboard_text(&mut self, value: &str) {
-        let Some(clipboard) = &mut self.wayland_clipboard else {
-            return;
+impl WaylandClipboard {
+    fn copy_text(&mut self, queue: &QueueHandle<App>, serial: u32, value: &str) -> bool {
+        let Some(source) = offer_text(
+            &self.manager,
+            &self.device,
+            queue,
+            serial,
+            value,
+            Payload::Text,
+        ) else {
+            return false;
         };
+        self.owner = Some(source);
+        self.publishing = true;
+        true
+    }
+}
 
-        let source = clipboard.manager.create_data_source(
-            &self.window.shell.queue,
-            Payload::Text(Arc::from(value.as_bytes())),
-        );
-
-        for mime in TextMime::ALL {
-            source.offer(mime.name().into());
+impl App {
+    pub(in crate::app) fn copy_clipboard_text(&mut self, value: &str) -> bool {
+        let Some(clipboard) = &mut self.wayland_clipboard else {
+            return false;
+        };
+        if !clipboard.copy_text(&self.window.shell.queue, self.seat.serial(), value) {
+            return false;
         }
-
-        clipboard
-            .device
-            .set_selection(Some(&source), self.seat.serial());
-        clipboard.owner = Some(source);
-        clipboard.publishing = true;
-
         if std::mem::take(&mut clipboard.cut) {
             self.clipboard_request(Request::CancelCut);
         }
+        true
     }
 
     pub(in crate::app) fn text_clipboard_key(&mut self, event: KeyEvent) -> bool {
@@ -56,17 +62,7 @@ impl App {
             ClipboardCommand::Copy | ClipboardCommand::Cut => {
                 let selected = edit.selected_text();
 
-                if !selected.is_empty() {
-                    let data = Payload::Text(Arc::from(selected.as_bytes()));
-                    let source = clipboard.manager.create_data_source(&queue, data);
-
-                    for mime in TextMime::ALL {
-                        source.offer(mime.name().into());
-                    }
-
-                    clipboard.device.set_selection(Some(&source), serial);
-                    clipboard.owner = Some(source);
-                    clipboard.publishing = true;
+                if clipboard.copy_text(&queue, serial, selected) {
                     cancel_file_cut = std::mem::take(&mut clipboard.cut);
 
                     if command == ClipboardCommand::Cut {

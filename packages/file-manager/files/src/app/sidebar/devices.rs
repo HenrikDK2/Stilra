@@ -1,3 +1,4 @@
+use crate::app::sidebar::Sections;
 mod events;
 mod rows;
 
@@ -8,7 +9,7 @@ use stilra_app::ui::{
     Brush, IconKind, Rect, Rgba,
     interact::State,
     text::Style,
-    widgets::{Button, SectionList, capacity_bar, capacity_outline},
+    widgets::{Button, capacity_bar, capacity_outline},
 };
 
 use stilra_sys::fs::Space;
@@ -150,7 +151,7 @@ fn controls(area: Rect, drive: &Drive) -> impl Iterator<Item = (Rect, Action, Ic
 }
 
 fn terminal_rect(area: Rect) -> Rect {
-    let label = SectionList::<3>::label_area(area);
+    let label = Sections::label_area(area);
     Rect::new(label.x, area.y + DRIVE_HEIGHT + 22, label.width, 21)
 }
 
@@ -206,9 +207,9 @@ pub(super) fn paint(
     (selection, tint): (f32, &impl Fn(Rect) -> f32),
 ) {
     let body = drive_row(area);
-    SectionList::<3>::paint_highlight_eased(brush, body, selection, tint(body));
+    Sections::paint_highlight_eased(brush, body, selection, tint(body));
 
-    SectionList::<3>::paint_icon_link(
+    Sections::paint_icon_link(
         brush,
         Rect::new(area.x, area.y, area.width, 32),
         icon(drive.kind()),
@@ -227,7 +228,7 @@ pub(super) fn paint(
         return;
     }
 
-    let label_area = SectionList::<3>::label_area(area);
+    let label_area = Sections::label_area(area);
     let bar = Rect::new(label_area.x, area.y + 32, label_area.width, 4);
     let value = Rect::new(bar.x, area.y + 37, bar.width, 18);
     let space = sum(drive, spaces);

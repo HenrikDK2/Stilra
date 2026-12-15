@@ -165,7 +165,7 @@ impl Host {
                 if let Some(active) = &mut self.active
                     && active.model.tab == Tab::Windows
                     && !active.model.options_open
-                    && !active.model.scrollbar_drag
+                    && active.model.scrollbar_drag.is_none()
                     && self
                         .link
                         .as_ref()

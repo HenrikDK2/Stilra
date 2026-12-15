@@ -46,6 +46,8 @@ pub(crate) struct Performance {
     pub offset: i32,
     pub dashboard: Option<Dashboard>,
     pub inspected: Option<Duration>,
+    // A keyboard-selected sample stays fixed until the pointer moves.
+    follow_pointer: bool,
     gpu_id: Option<String>,
     driver: ScrollDriver,
 }
@@ -159,6 +161,7 @@ impl App {
             view.offset = 0;
         }
         view.inspected = None;
+        view.follow_pointer = false;
         view.refresh(detail);
         // Both directions return focus to a visible, stable resource button.
         self.focus = match hit {
@@ -181,12 +184,20 @@ impl App {
             key::PAGE_UP => -charts.viewport.height,
             key::PAGE_DOWN => charts.viewport.height,
             key::LEFT | key::RIGHT => {
+                view.follow_pointer = false;
                 view.step_sample(&self.snapshot.detail, sym == key::LEFT);
                 return;
             }
-            key::ESC if view.inspected.take().is_none() => return self.switch(Hit::Processes),
+            key::ESC => {
+                view.follow_pointer = false;
+                if view.inspected.take().is_none() {
+                    self.switch(Hit::Processes);
+                }
+                return;
+            }
             _ => return,
         };
+        let before = view.offset;
         view.driver.step(
             &mut view.offset,
             max,
@@ -194,6 +205,9 @@ impl App {
             monotonic_ns(),
             f64::from(delta),
         );
+        if before != view.offset && view.follow_pointer {
+            self.inspect_graph();
+        }
     }
 
     pub fn inspect_graph(&mut self) {
@@ -203,6 +217,7 @@ impl App {
         let charts = self.charts();
         let detail = &self.snapshot.detail;
         let view = &mut self.performance;
+        view.follow_pointer = self.pointer.is_some();
         self.performance.inspected = self.pointer.and_then(|(x, y)| {
             let (index, fraction) = charts.locate(x, y)?;
             let data = view.dashboard.as_ref()?;
@@ -227,7 +242,9 @@ impl App {
         let view = &mut self.performance;
         view.driver
             .input(&mut view.offset, max, self.motion.enabled(), event);
-        self.inspect_graph();
+        if view.follow_pointer || view.inspected.is_none() {
+            self.inspect_graph();
+        }
     }
 
     pub fn tick_scroll(&mut self, now: u64) -> (bool, bool) {
@@ -239,7 +256,12 @@ impl App {
         }
         let max = self.charts().max_scroll;
         let view = &mut self.performance;
-        view.driver
-            .tick(&mut view.offset, max, self.motion.enabled(), now)
+        let (moved, more) = view
+            .driver
+            .tick(&mut view.offset, max, self.motion.enabled(), now);
+        if moved && view.follow_pointer {
+            self.inspect_graph();
+        }
+        (moved, more)
     }
 }

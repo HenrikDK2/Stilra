@@ -7,6 +7,10 @@ history. Do Not Disturb hides new cards and silences sounds while retaining hist
 The `notifications` block in [configuration](configuration.md#defaults) controls
 placement, sounds and timeouts.
 
+In an inline reply, drag to select text. **Tab** moves between the editor
+and actions while keeping your draft visible. **Enter** activates the focused
+button or sends the reply when the editor has focus.
+
 ## On-screen controls
 
 Volume, microphone and brightness keys show brief indicators. **Super+M** toggles
@@ -27,7 +31,13 @@ Choosing another image or cancelling the picker resumes an idle viewer.
 
 Open Task Manager with **Ctrl+Alt+Delete**, Seek or `stilra-task-manager`. Browse
 app groups or all processes, search with **Ctrl+F**, and select a resource card
-for performance graphs.
+for performance graphs. You can select partially visible rows while scrolling.
+As graphs move under the pointer, the reading follows the graph beneath it.
+Scrolling preserves the sample you selected with the keyboard.
+
+In **Details**, hover or focus a property to reveal **Copy**. Press **Enter**
+to copy the focused value. Command lines are excluded because they can
+contain secrets.
 
 Suspend, resume, end or change priorities of your own processes. Restricted
 priority changes may request [administrator authentication](session.md#polkit-agent).

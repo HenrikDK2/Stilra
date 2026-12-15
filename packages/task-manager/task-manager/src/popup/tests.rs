@@ -193,3 +193,53 @@ fn command_scroll_reaches_both_edges_after_wrap_resize_and_page_changes() {
         assert_eq!(app.focus, Hit::Row(1));
     }
 }
+
+#[test]
+fn property_copy_uses_the_full_display_value_and_never_the_wrapped_command() {
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
+        let mut app = fixture();
+        app.select(0, key::NONE);
+        app.popup_action(Hit::Details);
+        let name = "Long 名 · ".repeat(30);
+        let dialog = app.dialog.as_mut().unwrap();
+        dialog.lines[1].1.clone_from(&name);
+        dialog.lines[5].1 = paint::UNAVAILABLE.into();
+        let command = dialog.lines.len() - 1;
+        dialog.lines[command].1 = "private argument".into();
+        render(&mut app, &mut text, scale);
+        let dialog = app.dialog.as_ref().unwrap();
+        assert_eq!(dialog.targets.len(), command);
+        let (x, y) = dialog.targets[1].center();
+        assert_eq!(app.hit(x, y), Hit::Property(1));
+        app.popup_action(Hit::Property(5));
+        assert!(app.request.is_none());
+        app.popup_action(Hit::Property(command));
+        assert!(app.request.is_none());
+        press(&mut app, key::TAB);
+        press(&mut app, key::TAB);
+        assert_eq!(app.focus, Hit::Property(1));
+        assert!(app.request.is_none());
+        press(&mut app, 99);
+        assert!(
+            matches!(app.request.take(), Some(Request::CopyProperty(1,value)) if value == name)
+        );
+        let button = |pressed| PointerEvent::Button {
+            button: stilra_app::wl::BUTTON_LEFT,
+            pressed,
+            x: x.into(),
+            y: y.into(),
+        };
+        app.pointer_event(button(true), &mut text);
+        assert!(app.request.is_none());
+        app.pointer_event(button(false), &mut text);
+        assert!(
+            matches!(app.request.take(), Some(Request::CopyProperty(1,value)) if value == name)
+        );
+        assert!(app.dialog.is_some());
+        app.dismiss();
+        app.popup_action(Hit::End);
+        app.popup_action(Hit::Property(0));
+        assert!(app.request.is_none());
+    }
+}

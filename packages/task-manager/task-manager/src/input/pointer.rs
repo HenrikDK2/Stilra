@@ -81,6 +81,9 @@ impl App {
                     if let Some(list) = &mut dialog.list
                         && list.scroll.max() > 0
                     {
+                        if matches!(self.focus, Hit::Property(_)) {
+                            self.focus = Hit::Cancel;
+                        }
                         list.scroll.feed(|s| {
                             self.feed.apply(s, event);
                         });

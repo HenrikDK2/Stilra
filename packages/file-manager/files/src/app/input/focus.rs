@@ -31,6 +31,9 @@ impl App {
                 .reveal(0, self.layout, stilra_sys::time::monotonic_ns());
         }
 
+        if self.input.sidebar_focused {
+            self.reveal_sidebar_focus();
+        }
         self.damage.add(self.layout.sidebar);
         self.damage.add(self.layout.path);
         self.list_changed();
@@ -62,7 +65,9 @@ impl App {
         let count = self.list.entries.visible().len();
         let grid = self.settings.grid.active && !self.input.sidebar_focused;
 
-        let page = if grid {
+        let page = if self.input.sidebar_focused {
+            (self.layout.sidebar.height / super::super::sidebar::ROW_HEIGHT).max(1) as isize
+        } else if grid {
             self.layout
                 .list
                 .visible(count, self.list.scroll)
@@ -85,11 +90,8 @@ impl App {
 
         if self.input.sidebar_focused {
             self.input.sidebar_action = false;
-            self.input.sidebar_cursor = self.sidebar.keyboard_index(
-                self.layout.sidebar,
-                self.input.sidebar_cursor.saturating_add_signed(shift),
-            );
-            self.damage.add(self.layout.sidebar);
+            self.input.sidebar_cursor = self.input.sidebar_cursor.saturating_add_signed(shift);
+            self.reveal_sidebar_focus();
         } else if count > 0 {
             let base = self.list.cursor.unwrap_or_else(|| match event.sym {
                 bindings::END => count - 1,

@@ -31,7 +31,7 @@ const THUMBNAIL: [u8; 3] = [235, 21, 161];
 const FIRST_ROW: [i32; 4] = [242, 86, 120, 44];
 const FIRST_TILE: [i32; 4] = [242, 86, 200, 200];
 /// The Places rows below their header (the header itself takes hover and focus marks).
-const SIDEBAR: [i32; 4] = [14, 94, 216, 92];
+const SIDEBAR: [i32; 4] = [24, 96, 216, 96];
 
 fn shows_thumbnail(frame: &Frame, rect: [i32; 4]) -> bool {
     frame.count(rect, THUMBNAIL, 4) >= 8

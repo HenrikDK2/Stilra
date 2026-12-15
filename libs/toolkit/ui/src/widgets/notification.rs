@@ -47,7 +47,7 @@ pub struct NotificationCard<'a> {
     inline_glyph: Option<(usize, IconKind)>,
     timer: Option<Rect>,
     progress: Option<(Rect, u8)>,
-    reply: Option<(Rect, &'a TextEdit)>,
+    reply: Option<(Rect, &'a TextEdit, bool)>,
     surface: bool,
 }
 
@@ -125,8 +125,13 @@ impl<'a> NotificationCard<'a> {
         self
     }
 
-    pub fn reply(mut self, area: Rect, edit: &'a TextEdit) -> Self {
-        self.reply = Some((area, edit));
+    pub fn reply(self, area: Rect, edit: &'a TextEdit) -> Self {
+        self.reply_with_focus(area, edit, true)
+    }
+
+    /// Keep a draft visible while keyboard focus moves to another control.
+    pub fn reply_with_focus(mut self, area: Rect, edit: &'a TextEdit, focused: bool) -> Self {
+        self.reply = Some((area, edit, focused));
         self
     }
 
@@ -206,10 +211,10 @@ impl<'a> NotificationCard<'a> {
             brush.label_right(&format!("{percent}%"), APP, label, brush.theme.text2);
         }
 
-        if let Some((area, edit)) = self.reply {
+        if let Some((area, edit, focused)) = self.reply {
             TextField::new(area)
                 .placeholder("Reply")
-                .paint(brush, edit, true);
+                .paint(brush, edit, focused);
         }
     }
 }

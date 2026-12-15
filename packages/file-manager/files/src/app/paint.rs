@@ -40,6 +40,14 @@ impl App {
         }
 
         let start = monotonic_ns();
+        let result = self.paint_ready(start)?;
+        if result.is_some() {
+            self.painted(start, self.list.entries.visible().len());
+        }
+        Ok(result)
+    }
+
+    fn paint_ready(&mut self, start: u64) -> Result<Option<usize>, Error> {
         let header = self.header_paint_state(start);
         let view_tints = self.view_pointer_tints(start);
 
@@ -51,7 +59,6 @@ impl App {
         let theme = &self.settings.look.theme;
         let current = self.navigation.history.path();
         let (layout, grid) = (self.layout, self.settings.grid);
-        let count = self.list.entries.visible().len();
         let query = self.filter.query.as_ref();
 
         let background = Brush::solid_window_color(theme, self.settings.translucent);
@@ -112,7 +119,13 @@ impl App {
                     pathbar.paint(brush, path, (pointer_sample, drop_highlight));
                 }
 
-                sidebar.paint(brush, layout.sidebar, current, &self.input, &sidebar_tint);
+                sidebar.paint(
+                    brush,
+                    layout.sidebar,
+                    current,
+                    (&self.input, network.open()),
+                    &sidebar_tint,
+                );
 
                 if !grid.active {
                     list.paint_columns(brush, layout, (self.settings.sort, &self.input));
@@ -146,11 +159,7 @@ impl App {
             },
         )?;
 
-        Ok(result.map(|slots| {
-            self.painted(start, count);
-
-            if viewport { slots.max(2) } else { slots }
-        }))
+        Ok(result.map(|slots| if viewport { slots.max(2) } else { slots }))
     }
 
     fn list_focus(&self) -> Option<usize> {

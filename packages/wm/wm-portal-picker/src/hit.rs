@@ -108,7 +108,7 @@ pub fn hit_test(layout: &Layout, model: &Model, catalog: &Catalog, x: i32, y: i3
 
 /// Resolve enabled actions and dedicated gestures from the same geometry.
 pub fn pointer_hit(model: &Model, catalog: &Catalog, hit: Option<Hit>) -> PointerHit<Hit> {
-    if model.scrollbar_drag {
+    if model.scrollbar_drag.is_some() {
         return PointerHit::Resize(ResizeCursor::Vertical);
     }
 

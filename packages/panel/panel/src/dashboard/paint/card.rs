@@ -13,7 +13,7 @@ mod overflow;
 use crate::{
     Content,
     details::{Kind, Options, Row},
-    drawer::{Card, CardHit},
+    drawer::{Card, CardHit, ServiceCard},
     popup::Control,
 };
 
@@ -21,7 +21,7 @@ use stilra_raster::IconKind;
 use stilra_ui::text::Style as TextStyle;
 use stilra_ui::{
     interact::{PointerFeedback, State},
-    widgets::{Button, IconDisc, Row as ChoiceRow, Toggle},
+    widgets::{Button, Row as ChoiceRow, Toggle},
 };
 
 /// What the card shows: its geometry and the control it belongs to.
@@ -108,44 +108,33 @@ fn card_heading(painter: &mut Painter, content: &mut Content, view: CardView, op
     }
 
     let theme = &content.config.theme;
-    let icon = card.icon();
-
-    let (fill, ink) = if card.has_switch() && on {
-        (theme.accent, theme.ink)
-    } else {
-        (theme.off, theme.text2)
-    };
-
     if view.control == Control::Volume {
         audio::audio_tabs(painter, &mut content.text, theme, view, options);
-    } else {
-        let mut brush = painter.widgets(&mut content.text, theme);
-        IconDisc::new(icon, glyph, 190)
-            .fill(fill)
-            .ink(ink)
-            .paint(&mut brush);
-        brush.label_left(title, TextStyle::new(15, 400), card.title(), theme.text1);
+        return;
     }
-
-    if card.has_switch() {
-        if view.control == Control::Notifications {
-            // Same row as the title, ending one gap before the switch track.
-            let track = Toggle::new(card.switch(), on).track();
-            painter.widgets(&mut content.text, theme).label_right(
-                "Do not disturb",
-                Style::Caption.into(),
-                Rect::new(track.x - 108, card.title().y, 100, card.title().height),
-                theme.text2,
-            );
-        }
-
-        Toggle::new(card.switch(), on).compact().paint_feedback(
-            &mut painter.widgets(&mut content.text, theme),
-            State {
-                focus: options.focus == crate::details::CardFocus::Switch,
-                ..State::default()
-            },
-            view.tint(CardHit::Switch),
+    let service = ServiceCard(card.rect);
+    let switch = card.has_switch().then(|| {
+        let state = State {
+            focus: options.focus == crate::details::CardFocus::Switch,
+            ..State::default()
+        };
+        (on, state, view.tint(CardHit::Switch))
+    });
+    let mut brush = painter.widgets(&mut content.text, theme);
+    service.paint_header(&mut brush, title, glyph, switch);
+    options
+        .properties
+        .status
+        .feedback()
+        .paint(&mut brush, service.title());
+    if view.control == Control::Notifications {
+        let track = Toggle::new(service.switch(), on).track();
+        let title = service.title();
+        brush.label_right(
+            "Do not disturb",
+            Style::Caption.into(),
+            Rect::new(track.x - 108, title.y, 100, title.height),
+            theme.text2,
         );
     }
 }
@@ -185,7 +174,10 @@ fn card_rows(painter: &mut Painter, content: &mut Content, view: CardView, optio
         let tint = view
             .tint(CardHit::Row(index))
             .max(if selected { 1. } else { 0. });
-        if let Kind::Level(target, percent, muted) = row.kind {
+        if row.kind == Kind::Property {
+            let mut brush = painter.widgets(&mut content.text, &content.config.theme);
+            options.paint_property(&mut brush, index, rect, view.hit);
+        } else if let Kind::Level(target, percent, muted) = row.kind {
             let mute = view.tint(CardHit::Mute {
                 row: index,
                 target,
@@ -287,27 +279,15 @@ fn card_row(
             return;
         }
         Kind::Text => {
-            let mut brush = painter.widgets(&mut content.text, theme);
-
-            if row.note.is_empty() {
-                brush.label_left(&row.label, TextStyle::new(14, 400), text(6, 6), theme.text2);
-            } else {
-                brush.label_left(
-                    &row.label,
-                    TextStyle::new(14, 400),
-                    text(6, rect.width / 2),
-                    theme.text1,
-                );
-                brush.label_right(
-                    &row.note,
-                    TextStyle::new(12, 400),
-                    text(rect.width / 2, 6),
-                    theme.text2,
-                );
-            }
-
+            painter.widgets(&mut content.text, theme).label_left(
+                &row.label,
+                TextStyle::new(14, 400),
+                text(6, 6),
+                theme.text2,
+            );
             return;
         }
+        Kind::Property => return,
         // Painted by their own row painters.
         Kind::Level(..)
         | Kind::Notice { .. }

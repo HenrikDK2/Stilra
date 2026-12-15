@@ -22,6 +22,7 @@ pub enum Detail {
     Calendar,
     /// The Sharing popover of the LIVE chip.
     Live,
+    ZeroTier,
     /// Text tooltip of the rail widget at this index.
     AppTip(usize),
     /// Window previews of the app tile at this rail widget index.
@@ -32,7 +33,10 @@ pub enum Detail {
 
 impl Detail {
     fn reveals(self) -> bool {
-        matches!(self, Self::Calendar | Self::Live | Self::AppTip(_))
+        matches!(
+            self,
+            Self::Calendar | Self::Live | Self::ZeroTier | Self::AppTip(_)
+        )
     }
 }
 
@@ -126,7 +130,7 @@ impl Screen {
                 | xdg_positioner::ConstraintAdjustment::ResizeX,
         );
 
-        if (detail == Detail::Live
+        if (matches!(detail, Detail::Live | Detail::ZeroTier)
             || self
                 .app_menu
                 .as_ref()
@@ -138,7 +142,8 @@ impl Screen {
         {
             popup.role.reposition(&position, 0);
             popup.requested = (width, height);
-            popup.configured = detail != Detail::Live && popup.configured;
+            popup.configured =
+                !matches!(detail, Detail::Live | Detail::ZeroTier) && popup.configured;
             position.destroy();
             return;
         }
@@ -194,7 +199,13 @@ impl Detail {
         (visible, body): (Rect, Rect),
         sample: u64,
     ) {
-        if self == Detail::Live {
+        if self == Detail::ZeroTier {
+            data.zerotier.paint(
+                &mut painter.widgets(&mut content.text, &content.config.theme),
+                body,
+                visible,
+            );
+        } else if self == Detail::Live {
             crate::paint::live_popover(painter, content, (visible, body), data.live, sample);
         } else if let (Detail::AppMenu(_), Some(menu)) = (self, data.menu.as_deref_mut()) {
             crate::paint::app_menu(painter, body, menu, content, sample);
@@ -266,8 +277,12 @@ impl Popup {
         self.surface.damage(0, 0, width, height);
         // The last Calendar frame requests one callback so teardown and clock tint
         // advance even when the compositor still owns the final buffer.
-        let schedule =
-            moving || self.closing && matches!(self.detail, Detail::Calendar | Detail::AppTip(_));
+        let schedule = moving
+            || self.closing
+                && matches!(
+                    self.detail,
+                    Detail::Calendar | Detail::ZeroTier | Detail::AppTip(_)
+                );
         slot.present_with(SurfaceDamage::None, schedule, |surface| {
             match self.detail {
                 Detail::Live => {

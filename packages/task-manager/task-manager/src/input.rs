@@ -118,6 +118,9 @@ impl App {
                 _ => 0,
             };
             if step != 0 {
+                if matches!(self.focus, Hit::Property(_)) {
+                    self.focus = Hit::Cancel;
+                }
                 list.scroll
                     .feed(|s| s.scroll_by(monotonic_ns(), f64::from(step)));
                 return;
@@ -138,10 +141,16 @@ impl App {
             key::DELETE if self.menu.is_some() => {
                 self.activate(if mods.shift() { Hit::Item(6) } else { Hit::End })
             }
+            99 if mods == key::CTRL && matches!(self.focus, Hit::Property(_)) => {
+                self.activate(self.focus)
+            }
             99 if mods.ctrl() && self.menu.is_some() => self.activate(Hit::Item(1)),
             key::TAB | key::UP | key::DOWN | key::HOME | key::END => {
-                let mut items: Vec<Hit> = if self.dialog.is_some() {
-                    vec![Hit::Cancel, Hit::Confirm]
+                let mut items: Vec<Hit> = if let Some(dialog) = &self.dialog {
+                    [Hit::Cancel, Hit::Confirm]
+                        .into_iter()
+                        .chain((0..dialog.properties().len()).map(Hit::Property))
+                        .collect()
                 } else if matches!(self.focus, Hit::Level(_)) {
                     (0..5).rev().map(Hit::Level).collect()
                 } else {
@@ -153,6 +162,11 @@ impl App {
                     key::END => items[items.len() - 1],
                     _ => cycle(self.focus, &items, sym == key::UP || mods.shift()),
                 };
+                if let Hit::Property(index) = self.focus
+                    && let Some(list) = self.dialog.as_mut().and_then(|dialog| dialog.list.as_mut())
+                {
+                    list.scroll.reveal(index, monotonic_ns());
+                }
                 if matches!(self.focus, Hit::Item(_))
                     && let Some(menu) = &mut self.menu
                 {

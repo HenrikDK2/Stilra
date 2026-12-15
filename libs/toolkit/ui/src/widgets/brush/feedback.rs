@@ -31,17 +31,14 @@ impl Brush<'_, '_> {
         tint: f32,
         opacity: f32,
     ) {
-        if max_scroll == 0 || track.is_empty() || opacity <= 0. {
+        let Some(thumb) = crate::scroll::thumb::bounds(track, scroll, max_scroll) else {
+            return;
+        };
+        if opacity <= 0. {
             return;
         }
-
-        let height = (track.height * track.height / (track.height + max_scroll))
-            .clamp(track.height.min(16), track.height);
-        // Long, wrapped documents can scroll by millions of pixels.
-        let travel = i64::from(track.height - height);
-        let y = track.y + (travel * i64::from(scroll) / i64::from(max_scroll)) as i32;
         self.tint(
-            Rect::new(track.x, y, track.width, height),
+            thumb,
             track.width / 2,
             self.theme.border.lerp(self.theme.text2, tint),
             opacity,

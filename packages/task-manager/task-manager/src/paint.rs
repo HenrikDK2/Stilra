@@ -22,7 +22,7 @@ pub(crate) use readings::{memory, percent, rate};
 
 const BODY: Style = Style::new(13, 400);
 const SMALL: Style = Style::new(12, 400);
-const UNAVAILABLE: &str = "—";
+pub(crate) const UNAVAILABLE: &str = "—";
 
 fn alpha(color: Rgba, alpha: u8) -> Rgba {
     Rgba { alpha, ..color }

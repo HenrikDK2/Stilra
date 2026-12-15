@@ -21,17 +21,23 @@ pub struct ScrollWindow {
     scroller: Scroller,
     offset: i32,
     pitch: i32,
-    rows: usize,
+    height: i32,
     count: usize,
 }
 
 impl ScrollWindow {
     pub fn new(pitch: i32, rows: usize, count: usize) -> Self {
+        let pitch = pitch.max(1);
+        Self::with_height(pitch, rows.max(1) as i32 * pitch, count)
+    }
+
+    /// Use the full viewport when its edges can cut through two different rows.
+    pub fn with_height(pitch: i32, height: i32, count: usize) -> Self {
         let mut window = Self {
             scroller: Scroller::default(),
             offset: 0,
             pitch: pitch.max(1),
-            rows: rows.max(1),
+            height: height.max(1),
             count,
         };
 
@@ -42,7 +48,7 @@ impl ScrollWindow {
 
     /// Largest offset, in pixels.
     pub fn max(&self) -> i32 {
-        self.count.saturating_sub(self.rows) as i32 * self.pitch
+        (self.count as i32 * self.pitch - self.height).max(0)
     }
 
     pub fn set_count(&mut self, count: usize) {
@@ -80,9 +86,8 @@ impl ScrollWindow {
 
     /// Rows that show at least partly; paint them clipped to the window.
     pub fn visible(&self) -> Range<usize> {
-        let first = self.first();
-
-        first..(first + self.rows + 1).min(self.count)
+        let end = (self.offset + self.height - 1) / self.pitch + 1;
+        self.first()..(end as usize).min(self.count)
     }
 
     /// Top of `index` relative to the window top.
@@ -92,7 +97,7 @@ impl ScrollWindow {
 
     /// Row under `y`, measured from the window top, when it lies inside the window.
     pub fn row_at(&self, y: i32) -> Option<usize> {
-        if y < 0 || y >= self.rows as i32 * self.pitch {
+        if y < 0 || y >= self.height {
             return None;
         }
 
@@ -113,7 +118,7 @@ impl ScrollWindow {
     pub fn reveal(&mut self, index: usize, now: u64) {
         let goal = self.scroller.goal().round() as i32;
         let top = index as i32 * self.pitch;
-        let window = self.rows as i32 * self.pitch;
+        let window = self.height;
 
         let target = if top < goal {
             top

@@ -25,6 +25,7 @@ pub enum DeviceKind {
 pub struct Drive {
     pub name: String,
     pub gvfs: Option<GvfsDeviceType>,
+    pub smb: Option<gvfs::SmbLabel>,
     pub points: Vec<PathBuf>,
     pub devices: BTreeSet<[u32; 2]>,
     pub labels: BTreeMap<PathBuf, String>,
@@ -79,6 +80,7 @@ fn group_in(mut mounts: Vec<Mount>, hidden: &[String], runtime_dir: Option<&Path
                         Drive {
                             name: device.name,
                             gvfs: Some(device.device_type),
+                            smb: device.smb,
                             points: vec![point],
                             devices: BTreeSet::from([mount.device]),
                             ..Drive::default()
