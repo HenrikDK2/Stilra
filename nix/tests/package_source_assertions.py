@@ -7,7 +7,7 @@ import shutil
 import subprocess
 
 from package_source_fixtures import clone_tree, source_entries
-from package_source_timing import phase
+from package_source_timing import PACKAGES, phase
 
 
 EXPECTED_FAILURES = {
@@ -34,6 +34,7 @@ def check_identities(results):
         )
     baseline = results["baseline"]["value"]["packages"]
     all_names = set(baseline)
+    assert all_names == PACKAGES, ("component inventory changed", all_names ^ PACKAGES)
     assert all(package["scope"]["filtered"] for package in baseline.values()), baseline
     users = lambda member: {
         name for name, package in baseline.items() if member in package["scope"]["selected"]

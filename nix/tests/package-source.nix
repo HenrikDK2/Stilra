@@ -6,11 +6,8 @@ let
     componentSourceTestCompiler = "different-compiler-identity";
   }) else baseRust;
   packaged = import (root + "/nix/packages.nix") { inherit pkgs rust revision buildType; };
-  names = [
-    "compositor" "wallpaper" "portal" "panel" "notifications" "lock" "osd"
-    "files" "greeter" "polkit" "screenshot" "image-viewer" "stilra-task-manager"
-    "stilra-profile" "stilra-seek" "stilra-samba-admin"
-  ];
+  # Compare discovered Rust packages with the independent test inventory in Python.
+  names = builtins.attrNames (pkgs.lib.filterAttrs (_: pkg: pkg ? sourceScope) packaged.packages);
   components = pkgs.lib.genAttrs names (name:
     let package = packaged.packages.${name};
     in if flagsVariant then package.overrideAttrs (old: {
