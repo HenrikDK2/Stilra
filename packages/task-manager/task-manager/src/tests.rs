@@ -3,6 +3,7 @@ use stilra_app::{keymap as key, wl::KeyEvent};
 
 fn process(pid: u32, cpu: f64) -> Process {
     Process {
+        kernel: false,
         parent_pid: 1,
         key: Key {
             pid,
@@ -88,6 +89,7 @@ fn priority_sort_tracks_changes_and_missing_rates_stay_last() {
 #[test]
 fn range_context_and_confirmation_only_target_eligible_selection() {
     let mut app = fixture();
+    app.snapshot.processes[2].kernel = true;
     app.snapshot.processes[2].scope = Scope::System;
     app.select(1, key::NONE);
     app.select(3, key::SHIFT);
@@ -110,7 +112,7 @@ fn range_context_and_confirmation_only_target_eligible_selection() {
         panic!("missing end request")
     };
     assert_eq!(
-        keys.iter().map(|k| k.pid).collect::<Vec<_>>(),
+        keys.iter().map(|(k, _)| k.pid).collect::<Vec<_>>(),
         [2_000_003, 2_000_005]
     );
 }

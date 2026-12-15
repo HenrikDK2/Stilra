@@ -31,6 +31,8 @@ pub(crate) struct Coalesce {
     sent_ns: u64,
     timer: Option<Timer>,
     armed: bool,
+    /// During client dispatch, the first pending absolute deadline, or zero if flushed.
+    deferred: Option<u64>,
 }
 
 struct Held {
@@ -140,9 +142,34 @@ impl State {
         self.flush_motion();
     }
 
+    /// A virtual pointer frame often flushes motion in the same dispatch.
+    /// Keep delivery synchronous but only arm a timer for a surviving hold.
+    pub(crate) fn batch_motion<R>(&mut self, dispatch: impl FnOnce(&mut Self) -> R) -> R {
+        self.motion_out.deferred = Some(0);
+        let result = dispatch(self);
+
+        if let Some(deadline) = self.motion_out.deferred.take()
+            && deadline != 0
+        {
+            self.arm_motion(deadline);
+        }
+
+        result
+    }
+
     /// Arms the timer at `deadline`, or disarms it for 0; touches it only on change.
     fn arm_motion(&mut self, deadline: u64) {
         let out = &mut self.motion_out;
+
+        // An existing timer still needs immediate cancellation on flush.
+        if !out.armed
+            && let Some(pending) = &mut out.deferred
+        {
+            if *pending == 0 || deadline == 0 {
+                *pending = deadline;
+            }
+            return;
+        }
 
         if (deadline != 0) == out.armed {
             return;
@@ -222,6 +249,46 @@ mod tests {
         state.deliver_motion(next, 2, (6.0, 7.0), 0);
         assert!(state.motion_out.held.is_none());
         assert_ne!(state.motion_out.sent_ns, 0);
+    }
+
+    #[test]
+    fn client_batch_only_arms_a_surviving_motion_deadline() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let surface = state.surfaces[0].obj.clone();
+        state.hover.over = Some(surface.clone());
+        let motion = |state: &mut State, time| {
+            state.motion_out.sent_ns = monotonic_ns() + 1_000_000_000;
+            state.deliver_motion(surface.clone(), time, (4., 5.), 0);
+        };
+
+        state.batch_motion(|state| {
+            motion(state, 1);
+            state.flush_motion();
+        });
+        assert!(state.motion_out.timer.is_none());
+        assert!(state.motion_out.held.is_none());
+
+        // A missing frame still needs the original timer, even on a dispatch error.
+        let result = state.batch_motion(|state| {
+            motion(state, 2);
+            let deadline = state.motion_out.deferred;
+            motion(state, 3);
+            assert_eq!(state.motion_out.deferred, deadline);
+            Err::<(), _>(std::io::ErrorKind::Interrupted)
+        });
+        assert!(result.is_err());
+        assert!(state.motion_out.deferred.is_none());
+        assert!(state.motion_out.armed);
+        assert_eq!(state.motion_out.held.as_ref().unwrap().time, 3);
+
+        state.batch_motion(|state| {
+            motion(state, 4);
+            assert_eq!(state.motion_out.deferred, Some(0));
+            state.flush_motion();
+        });
+        assert!(!state.motion_out.armed);
+        motion(&mut state, 5);
+        assert!(state.motion_out.armed);
     }
 
     #[test]

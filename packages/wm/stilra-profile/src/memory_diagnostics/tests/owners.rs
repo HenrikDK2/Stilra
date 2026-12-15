@@ -175,3 +175,25 @@ fn top_owner_output_is_bounded_and_reports_omitted_rows() {
     assert_eq!(result["largest_current_surfaces"].items().len(), input::TOP);
     assert_eq!(result["current_surface_rows_omitted"], Value::Int(12));
 }
+
+#[test]
+fn groups_include_small_rows_and_keep_states_and_bases_separate() {
+    let mut rows: Vec<_> = (0..20)
+        .map(|id| {
+            let mut row = gauge(10);
+            row.set("owner_id", id);
+            row.set("lazy", true);
+            row
+        })
+        .collect();
+    let mut other = gauge(101);
+    other.set("basis", "capacity");
+    rows.push(other);
+    let result = compared(vec![], rows, true);
+    let groups = &result["current_surface_groups"];
+    assert_eq!(groups["visibility"].s(), "unknown");
+    assert_eq!(groups["rows"][0]["bytes"].i(), 200);
+    assert_eq!(groups["rows"][0]["surfaces"].i(), 20);
+    assert_eq!(groups["rows"][1]["state"].s(), "unknown");
+    assert_eq!(groups["rows"][1]["bytes"].i(), 101);
+}

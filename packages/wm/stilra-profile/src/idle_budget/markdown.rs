@@ -47,7 +47,7 @@ fn cpu_lines(lines: &mut Vec<String>, cpu: &Value, duration: f64) {
 
     if !cpu["samples"].truthy() {
         lines.push(format!(
-            "  - 0 samples in {duration:.1} s: no thread burned CPU."
+            "  - 0 samples in {duration:.1} s: sampled CPU attribution unavailable."
         ));
         return;
     }
@@ -70,6 +70,20 @@ fn cpu_lines(lines: &mut Vec<String>, cpu: &Value, duration: f64) {
             place(row),
             from(row),
         ));
+    }
+
+    if !cpu["inclusive"].items().is_empty() {
+        lines.push("  - Inclusive stack counts overlap. Each frame counts once per sample.".into());
+        for row in cpu["inclusive"].items() {
+            lines.push(format!(
+                "    - {}/{} stacks · {} self · {} · {}",
+                str_of(&row["total_samples"]),
+                str_of(&cpu["samples"]),
+                str_of(&row["self_samples"]),
+                str_of(&row["function"]),
+                place(row)
+            ));
+        }
     }
 
     for source in cpu["by_source"].items() {
@@ -119,11 +133,16 @@ fn wake_lines(lines: &mut Vec<String>, wake: &Value) {
         } else {
             format!(" · armed at {sites}")
         };
+        let measured = source["dispatch"]["dispatches"].truthy() || source["busy_ms"].truthy();
+        let elapsed = if measured {
+            format!("{} ms", str_of(&source["busy_ms"]))
+        } else {
+            "unavailable".into()
+        };
         lines.push(format!(
-            "  - {} · {}/s · handlers {} ms{armed}",
+            "  - {} · {}/s · handlers {elapsed}{armed}",
             str_of(&source["name"]),
             str_of(&source["per_s"]),
-            str_of(&source["busy_ms"])
         ));
         lines.extend(idle_dispatch::markdown(&source["dispatch"]));
     }
@@ -138,6 +157,9 @@ pub fn markdown(budget: &Value) -> Vec<String> {
     let mut lines = vec![String::new(), "## Idle budget".to_owned()];
     let duration = budget["duration_s"].f();
 
+    if !budget["cpu"].items().is_empty() {
+        lines.push("Check that mapped binaries match the recording. A reused path can resolve to unrelated functions.".into());
+    }
     for cpu in budget["cpu"].items() {
         cpu_lines(&mut lines, cpu, duration);
     }
@@ -147,13 +169,16 @@ pub fn markdown(budget: &Value) -> Vec<String> {
     }
 
     for wake in budget["wakeups"].items() {
-        for timer in wake["unattached_timers"].items() {
+        for timer in wake["timer_sites"].items().iter().take(5) {
+            let token = if timer["token"].truthy() {
+                str_of(&timer["token"])
+            } else {
+                "unknown".into()
+            };
             lines.push(format!(
-                "- timer armed at {}:{} ×{} (not tied to a polled token, min {:.3} ms)",
-                str_of(&timer["file"]),
-                str_of(&timer["line"]),
-                str_of(&timer["arms"]),
-                timer["min_delay_ns"].f() / 1e6
+                "- {} ({}) · {}:{} · {} timer programming attempts including disarms · token {token} · wake count separate",
+                str_of(&wake["component"]), str_of(&wake["pid"]),
+                str_of(&timer["file"]),str_of(&timer["line"]),str_of(&timer["arms"])
             ));
         }
     }
@@ -193,13 +218,17 @@ fn session_lines(session: &Value) -> Vec<String> {
     } else {
         "uncompressed: libzstd missing"
     };
+    let queued = session["queued_bytes"]
+        .as_i128()
+        .filter(|v| *v >= 0)
+        .map_or_else(|| "unknown".into(), |bytes| format!("{bytes} B"));
     let mut lines = vec![format!(
         "- session recording: {} segments, {:.1} of {:.0} MiB on disk ({compressed}), \
-         RAM buffer {:.0} MiB, files in session-segments/ of this capture",
+         flush threshold {:.1} MiB, queued at status read {queued} (includes in-flight blocks), files in session-segments/ of this capture",
         str_of(&session["segments"]),
         session["disk_bytes"].f() / MIB,
         session["cap_bytes"].f() / MIB,
-        session["ram_flush_bytes"].f() * 4.0 / MIB,
+        session["ram_flush_bytes"].f() / MIB,
     )];
 
     if session["pruned_segments"].truthy() {

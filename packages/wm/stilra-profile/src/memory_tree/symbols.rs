@@ -11,8 +11,9 @@ pub type Names = HashMap<String, Vec<(String, String)>>;
 /// Frames that belong to the allocator machinery rather than to the code that allocated
 /// (memory_tree.py `ALLOCATOR_FRAMES`).
 fn allocator_frame(function: &str) -> bool {
-    const BRACKETED: [&str; 4] = [
+    const BRACKETED: [&str; 5] = [
         "stilra_sys::heap_profile",
+        "stilra_sys_profiling::heap_profile",
         "alloc::",
         "core::",
         "hashbrown::",
@@ -54,7 +55,6 @@ pub(super) fn primary(frames: &[(String, String)]) -> (String, String) {
     frames
         .iter()
         .find(|(function, location)| !allocator_frame(function) && !runtime_path(location))
-        .or(frames.first())
         .cloned()
         .unwrap_or_else(|| ("?".into(), "?".into()))
 }
@@ -247,4 +247,15 @@ pub fn symbolize(addresses: &[String], modules: &Value) -> Names {
     }
 
     names
+}
+
+#[test]
+fn sampled_allocator_frames_do_not_hide_the_client_owner() {
+    let frames = [
+        ("stilra_sys_profiling::heap_profile::sample".into(), "?".into()),
+        ("<stilra_sys_profiling::heap_profile::SamplingAllocator as core::alloc::global::GlobalAlloc>::realloc".into(), "?".into()),
+        ("<files_core::entry::Entries>::push".into(), "?".into()),
+    ];
+    assert_eq!(primary(&frames), frames[2]);
+    assert_eq!(primary(&frames[..2]).0, "?");
 }

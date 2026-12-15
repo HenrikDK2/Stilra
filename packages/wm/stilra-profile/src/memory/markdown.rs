@@ -23,7 +23,7 @@ fn line(row: &Value) -> String {
     };
 
     format!(
-        "{}{pools} · {:.2} MiB peak · {:+.2} MiB",
+        "{}{pools} · {:.2} MiB observed peak · {:+.2} MiB",
         description.join(" · "),
         row["peak"].f() / MIB,
         row["growth"].f() / MIB

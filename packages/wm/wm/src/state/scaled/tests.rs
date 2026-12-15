@@ -65,3 +65,80 @@ fn only_unchanged_scaled_targets_preserve_damage() {
     assert_eq!(image.pixels.len(), 256 * 96 * 4);
     assert_ne!(image.pixels.as_ptr() as usize, pin.address());
 }
+
+#[test]
+fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let surface = &mut state.surfaces[1];
+    surface.drag_icon = true;
+    surface.scale = crate::scale::Scale::ONE;
+    surface.image_w = 16;
+    surface.image_h = 32;
+    surface.pixels = PixelStorage::new(64 * 32);
+    for (i, byte) in surface.pixels.iter_mut().enumerate() {
+        *byte = (i ^ (i >> 8)) as u8;
+    }
+    let mut original = surface.pixels.to_vec();
+    let base = surface.pixels.as_ptr();
+    surface.scaling.current.source = Some([0., 4., 16., 16.]);
+    surface.scaling.pending = surface.scaling.current;
+    state.show_buffer_image(1);
+    let surface = &mut state.surfaces[1];
+    assert_eq!(surface.pixels.as_ptr(), base.wrapping_add(256));
+    assert_eq!(surface.pixels.pin().unwrap().1, 256);
+    assert_eq!(surface.pixels.lend().bytes(), &original[256..1280]);
+    assert!(surface.scaling.other.as_ref().unwrap().pixels.is_empty());
+
+    // Simulate a partial buffer update with unchanged placement.
+    surface.restore_row_crop();
+    let mut parked = surface.scaling.other.take().unwrap();
+    parked.swap_image(surface);
+    surface.scaling.other = Some(parked);
+    surface.pixels[640] = 77;
+    original[640] = 77;
+    surface.damage.add(Rect::new(0, 10, 1, 1));
+    surface.scaling.resample = true;
+    state.finish_scaled_import(1);
+    let surface = &mut state.surfaces[1];
+    assert_eq!(&surface.pixels[..], &original[256..1280]);
+    assert_eq!(
+        surface.damage.iter().collect::<Vec<_>>(),
+        [Rect::new(0, 5, 3, 4)]
+    );
+
+    for (top, height) in [(16, 16), (0, 24)] {
+        let surface = &mut state.surfaces[1];
+        surface.scaling.pending.source = Some([0., top as f64, 16., height as f64]);
+        surface.damage.clear();
+        assert!(state.begin_scaled_import(1));
+        state.finish_scaled_import(1);
+        let surface = &state.surfaces[1];
+        assert_eq!(
+            &surface.pixels[..],
+            &original[top * 64..(top + height) * 64]
+        );
+        assert_eq!(surface.pixels.as_ptr(), base.wrapping_add(top * 64));
+        assert_eq!(
+            surface.damage.iter().collect::<Vec<_>>(),
+            [Rect::new(0, 0, 16, height as i32)]
+        );
+    }
+
+    // A color conversion needs an independent physical image.
+    let surface = &mut state.surfaces[1];
+    surface.materialize_scaled_pixels();
+    assert_eq!(&surface.pixels[..], &original[..24 * 64]);
+    surface.pixels.fill(0);
+    surface.scaling.pending.source = Some([2., 4., 8., 8.]);
+    assert!(state.begin_scaled_import(1));
+    state.finish_scaled_import(1);
+    let surface = &mut state.surfaces[1];
+    for (y, row) in surface.pixels.as_chunks::<32>().0.iter().enumerate() {
+        let start = (y + 4) * 64 + 8;
+        assert_eq!(row, &original[start..start + 32]);
+    }
+    surface.scaling.pending.source = None;
+    assert!(state.begin_scaled_import(1));
+    state.finish_scaled_import(1);
+    assert_eq!(&state.surfaces[1].pixels[..], &original);
+}

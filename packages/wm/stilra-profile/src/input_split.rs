@@ -84,7 +84,7 @@ fn rates(document: &Value, seconds: &HashSet<i64>, usage: Value) -> Value {
         );
 
         if count.truthy() {
-            let label = spanmap::source_label("wm", source["name"].s(), token(&source["token"]));
+            let label = spanmap::source_label("wm", source["name"].s(), source["token"].as_i128());
             let per_s = num::div(&count, &Value::Int(seconds.len() as i64));
             rows.push(obj! { "source" => label, "per_s" => per_s });
         }
@@ -196,15 +196,16 @@ pub fn markdown(split: &Value) -> Vec<String> {
         return Vec::new();
     }
 
-    let mut lines = vec![String::new(), "## Input and no-input seconds".to_owned()];
+    let mut lines = vec![String::new(), "## Input-device wake counters".to_owned()];
+    lines.push("Only evdev and fake-input tokens count. Wayland input can still be active without these wakes.".into());
     let samples = split["samples"].truthy();
     let status = split["status"].s();
 
     if status != "mixed" {
         let (what, side) = if status == "input" {
-            ("input in every", &split["input"])
+            ("device wake in every", &split["input"])
         } else {
-            ("no input in any", &split["no_input"])
+            ("no device wake in any", &split["no_input"])
         };
         lines.push(format!(
             "- {what} one of {} full seconds · {}",
@@ -216,19 +217,17 @@ pub fn markdown(split: &Value) -> Vec<String> {
 
     lines.extend([
         format!(
-            "- Capture mixes input and idle: input-device wakes in {} of {} full seconds. \
-             Episode, process and wakeup totals include both; judge idle cost from the no-input \
-             row.",
+            "- Input-device wakes in {} of {} full seconds.",
             str_of(&split["input_s"]),
             str_of(&split["seconds"])
         ),
         format!(
-            "- No input ({} s): {}",
+            "- Without device wakes ({} s): {}",
             str_of(&split["no_input_s"]),
             side_text(&split["no_input"], samples)
         ),
         format!(
-            "- Input ({} s): {}",
+            "- With device wakes ({} s): {}",
             str_of(&split["input_s"]),
             side_text(&split["input"], samples)
         ),

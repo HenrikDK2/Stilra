@@ -30,6 +30,7 @@ pub struct Process {
     pub parent_pid: u32,
     pub key: Key,
     pub uid: u32,
+    pub kernel: bool,
     /// Sanitized kernel comm, retained for protection checks and search.
     pub name: String,
     pub identity: Option<Arc<identity::Identity>>,

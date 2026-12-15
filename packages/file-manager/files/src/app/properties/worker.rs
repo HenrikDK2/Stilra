@@ -21,23 +21,6 @@ impl App {
         })
     }
 
-    pub(in super::super) fn watch_properties(
-        &self,
-        runtime: &mut stilra_app::Runtime<'_, Self>,
-    ) -> std::io::Result<()> {
-        if let Some(properties) = self.property_watch.clone() {
-            runtime.on_readable(properties, |app, watch| {
-                if watch.changed()? {
-                    app.refresh_properties();
-                }
-
-                Ok(true)
-            })?;
-        }
-
-        Ok(())
-    }
-
     pub(in super::super) fn refresh_properties(&mut self) {
         let Some(dialog) = self.properties.as_mut() else {
             return;
@@ -84,13 +67,13 @@ impl App {
             PropertyReply::Read(Ok(data)) => {
                 state.data = Some(data);
                 state.normalize_tab();
+                let watch = self.property_watch.command(super::Watch::open);
+                if let Err(error) = &watch {
+                    stilra_log::warn!("app", "files: Could not attach properties watch: {error}");
+                }
                 state.work.scanning = self.lanes.property(
                     token,
-                    PropertyTask::Scan(
-                        state.paths.clone(),
-                        state.stop.clone(),
-                        self.property_watch.clone(),
-                    ),
+                    PropertyTask::Scan(state.paths.clone(), state.stop.clone(), watch.ok()),
                 );
 
                 if !state.work.scanning {

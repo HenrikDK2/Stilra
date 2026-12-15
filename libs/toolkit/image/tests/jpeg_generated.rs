@@ -85,9 +85,23 @@ fn tiff_orientation(orientation: u16) -> Vec<u8> {
 
 #[test]
 fn exif_orientation_rotates_decoded_pixels() {
-    let size = (24, 16);
+    for scale in [
+        JpegScale::Full,
+        JpegScale::Half,
+        JpegScale::Quarter,
+        JpegScale::Eighth,
+    ] {
+        check_orientation(scale);
+    }
+}
+
+fn check_orientation(scale: JpegScale) {
+    // Partial edge blocks and more than one transpose strip.
+    let size = (67, 45);
     let rgb = smooth(size.0, size.1);
-    let upright = decode(&encode(&rgb, size, false, (1, 1), None)).unwrap();
+    let file = encode(&rgb, size, false, (1, 1), None);
+    let upright = decode_jpeg(&file, scale, 1).unwrap();
+    let (w, h) = (upright.width, upright.height);
 
     for orientation in 1..=8u16 {
         let file = encode(
@@ -97,13 +111,11 @@ fn exif_orientation_rotates_decoded_pixels() {
             (1, 1),
             Some(&tiff_orientation(orientation)),
         );
-        let image = decode(&file).unwrap();
-        let swapped = orientation >= 5;
+        let image = decode_jpeg(&file, scale, 1).unwrap();
         assert_eq!(
             (image.width, image.height),
-            if swapped { (16, 24) } else { (24, 16) }
+            if orientation >= 5 { (h, w) } else { (w, h) }
         );
-        let (w, h) = size;
 
         for (index, &pixel) in upright.pixels.iter().enumerate() {
             let (x, y) = (index % w, index / w);

@@ -1,6 +1,6 @@
 # Investigating RAM and GPU memory
 
-[Branch stress](profiling.md#stress-a-branch) automatically saves `memory-diagnostics.md` and structured evidence. Recordings report memory around saving.
+[Branch stress](profiling.md#stress-a-branch) automatically saves `memory-diagnostics.md` and structured evidence. Sampled live heap callers exclude freed transients. Unresolved offsets can group callers.
 
 ## Read the evidence
 
@@ -21,10 +21,12 @@ Boundary observations run outside timed actions and expose their collection inte
 
 PSS measures proportional residency. Buffer capacity, logical image size, resident-page estimates and Vulkan allocations are different, overlapping measurements. Do not add them together or subtract them from PSS to infer an unexplained leak.
 
-Periodic peaks are observed samples, not continuous maxima. Short phases may contain none. Missing readings, process-identity changes, incomplete checkpoints and reset counters remain unavailable. A missing owner proves release only when both owner sets are complete.
+Sampling misses brief peaks. Zero heap samples leave retention unknown. Missing readings, changed identities and resets invalidate deltas. Release requires complete inventories.
 
-Rolling GPU samples aggregate process regions; explicit recordings preserve DRM-client identity. Read coverage before attributing physical ownership. Shared references overlap; requested storage does not prove residency.
+`owners.current_surface_groups` groups observed endpoint bytes by category, basis and lazy state before ranking. Check coverage. Visibility remains unknown.
+
+Rolling GPU samples aggregate process regions; explicit recordings preserve DRM-client identity. Shared references overlap; requested storage does not prove residency.
 
 Host pressure does not prove WM-caused swapping. Post-dump change measures retained memory across saving, not peak temporary allocation or isolated profiler overhead.
 
-Rebuild both captures with the same reporter: GPU memory peaks require residency counters; total-only captures retain unknown residency.
+Use one reporter. GPU residency peaks require residency counters.

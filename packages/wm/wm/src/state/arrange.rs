@@ -239,14 +239,19 @@ impl State {
         for s in &mut self.surfaces {
             s.hide_feedback(&mut self.trace);
 
-            if s.configured.is_none() {
+            if s.suspended && s.configured.is_none() {
                 s.suspended = false;
             }
 
             let suspended = s.should_suspend(overview)
                 && !(any_capture && self.capture.captures_toplevel(s))
                 && !self.render.anim.shows(s.id);
-            let toggled = std::mem::take(&mut s.resend_configure) || suspended != s.suspended;
+            let toggled = s.resend_configure || suspended != s.suspended;
+            if !toggled && s.next_configure.is_none() {
+                continue;
+            }
+
+            s.resend_configure = false;
 
             let Some(cfg) = s
                 .take_toplevel_configure(&self.model)

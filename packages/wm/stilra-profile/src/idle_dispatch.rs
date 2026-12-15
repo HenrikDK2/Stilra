@@ -50,7 +50,7 @@ pub fn markdown(cost: &Value) -> Vec<String> {
 
     vec![format!(
         "    - CPU per dispatch: {} ms over {} (mean {} µs, p50 {}, p90 {}, p99 {}, p99.9 {}, \
-         max {} µs); {} with no work",
+         max {} µs); {} without recorded damage or work marker",
         field("cpu_ms"),
         field("dispatches"),
         field("mean_us"),

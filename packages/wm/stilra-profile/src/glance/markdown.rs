@@ -24,7 +24,7 @@ fn line(finding: &Value) -> String {
 fn episode_line(row: &Value) -> String {
     let who = match row["top_surfaces"].items().first() {
         Some(top) => format!(
-            " · top {} {}% core",
+            " · top {} {}% commit elapsed",
             str_of(&top["label"]),
             str_of(&top["cpu_percent"])
         ),
@@ -67,10 +67,12 @@ pub fn markdown(diagnosis: &Value) -> Vec<String> {
         );
     }
 
+    lines.extend(super::hotspots::markdown(&diagnosis["hotspots"]));
+
     lines.extend([
         String::new(),
-        "## Episodes (main-thread CPU % · frames/s · commits/s · CPU ms | wait ms)".into(),
-        "CPU ms is main-thread self time; wait ms (fence, syncobj-wait, repaint-wait) is not CPU."
+        "## Episodes (handler elapsed % · frames/s · commits/s · work ms | wait ms)".into(),
+        "Work and waits use main-thread elapsed self time, including descheduling. Process percentages use sampled CPU."
             .into(),
     ]);
     lines.extend(

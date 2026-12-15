@@ -208,14 +208,14 @@ fn cancel(journey: &mut Journey, asks: &Sender<Ask>, events: &Receiver<Event>, i
         y: point(CANCEL).1,
     });
     let hovered = journey.until_frame("Cancel hover feedback", |frame| {
-        frame::max_difference(frame, &shown, CANCEL) > 3
+        frame::differs(frame, &shown, CANCEL, 3)
     });
     journey.input(Input::Button {
         code: BUTTON_LEFT,
         down: true,
     });
     journey.until_frame("Cancel press feedback", |frame| {
-        frame::max_difference(frame, &hovered, CANCEL) > 2
+        frame::differs(frame, &hovered, CANCEL, 2)
     });
     journey.input(Input::Button {
         code: BUTTON_LEFT,
@@ -228,7 +228,7 @@ fn cancel(journey: &mut Journey, asks: &Sender<Ask>, events: &Receiver<Event>, i
         "Cancel answers Cancelled"
     );
     journey.until_frame("the cancelled dialog to close", |frame| {
-        frame::max_difference(frame, idle, [0, 0, 1280, 800]) <= 2
+        !frame::differs(frame, idle, [0, 0, 1280, 800], 2)
     });
 }
 
@@ -279,7 +279,7 @@ fn authenticate(
         granted.error_name
     );
     journey.until_frame("the dialog to close", |frame| {
-        frame::max_difference(frame, idle, [0, 0, 1280, 800]) <= 2
+        !frame::differs(frame, idle, [0, 0, 1280, 800], 2)
     });
 }
 

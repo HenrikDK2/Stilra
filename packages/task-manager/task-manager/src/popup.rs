@@ -254,7 +254,7 @@ impl App {
                 Action::Resume => p.suspended(),
                 _ => true,
             })
-            .map(|p| p.key)
+            .map(|p| (p.key, p.uid))
             .collect();
         if keys.is_empty() {
             return;

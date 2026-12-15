@@ -95,3 +95,17 @@ impl<P: Copy + Eq + Hash, V> Lru<P, V> {
         }
     }
 }
+
+#[test]
+fn plain_labels_share_only_the_shaped_utf8_prefix() {
+    use super::{Style, Text};
+    let mut text = Text::new("", "");
+    let prefix = "a".repeat(4095);
+    // Zero height exercises the cache without requiring system fonts.
+    for suffix in ["😀", "é", ""] {
+        text.label(&format!("{prefix}{suffix}"), Style::mono(12), 0, 1);
+    }
+    assert_eq!(text.labels.len, 1);
+    text.label(&format!("{prefix}b"), Style::mono(12), 0, 1);
+    assert_eq!(text.labels.len, 2);
+}

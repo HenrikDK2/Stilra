@@ -170,3 +170,34 @@ fn exhausted_insertion_ids_never_wrap_or_alias_an_existing_entry() {
     assert_eq!(entries.name(last).unwrap(), "last");
     assert_eq!(entries.len(), 1);
 }
+
+#[test]
+fn shrinking_filtered_list_releases_indexes_and_preserves_duplicate_names() {
+    let mut entries = Entries::default();
+    let first = entries.push("duplicate".as_ref(), Kind::Directory).unwrap();
+    let mut removed = Vec::new();
+    for index in 0..8192 {
+        let name = format!("temporary-{index:04}");
+        removed.push(entries.push(name.as_ref(), Kind::File).unwrap());
+    }
+    let last = entries.push("duplicate".as_ref(), Kind::File).unwrap();
+    entries.view(Sort::default(), true, "");
+    entries.view(Sort::default(), true, "duplicate");
+    for id in removed.into_iter().rev() {
+        entries.remove(id);
+    }
+
+    assert!(entries.by_name.capacity() <= 2048);
+    assert!(entries.ordered.capacity() <= 2048);
+    assert!(entries.visible.capacity() <= 2048);
+    assert_eq!(entries.visible(), [first, last]);
+
+    entries.remove(first);
+    assert_eq!(entries.find("duplicate".as_ref()), Some(last));
+    assert_eq!(entries.name(last).unwrap(), "duplicate");
+    let renamed = entries.push("renamed".as_ref(), Kind::File).unwrap();
+    entries.remove(last);
+    entries.view(Sort::default(), true, "");
+    assert_eq!(entries.visible(), [renamed]);
+    assert!(entries.find("duplicate".as_ref()).is_none());
+}

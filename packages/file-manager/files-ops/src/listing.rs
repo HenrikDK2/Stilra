@@ -1,5 +1,5 @@
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs, io,
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
@@ -36,20 +36,25 @@ pub fn metadata(path: PathBuf, names: Vec<OsString>) -> Vec<(OsString, Option<Me
     names
         .into_iter()
         .map(|name| {
-            file.push(&name);
-            let result = fs::symlink_metadata(&file).ok().map(|data| Metadata {
-                size: data.len(),
-                modified: data.modified().ok().and_then(|time| {
-                    time.duration_since(UNIX_EPOCH)
-                        .ok()
-                        .and_then(|duration| i64::try_from(duration.as_secs()).ok())
-                }),
-                kind: kind(data.file_type()),
-            });
-            file.pop();
+            let result = read_metadata(&mut file, &name);
             (name, result)
         })
         .collect()
+}
+
+fn read_metadata(file: &mut PathBuf, name: &OsStr) -> Option<Metadata> {
+    file.push(name);
+    let result = fs::symlink_metadata(&file).ok().map(|data| Metadata {
+        size: data.len(),
+        modified: data.modified().ok().and_then(|time| {
+            time.duration_since(UNIX_EPOCH)
+                .ok()
+                .and_then(|duration| i64::try_from(duration.as_secs()).ok())
+        }),
+        kind: kind(data.file_type()),
+    });
+    file.pop();
+    result
 }
 
 fn kind(file_type: fs::FileType) -> Kind {

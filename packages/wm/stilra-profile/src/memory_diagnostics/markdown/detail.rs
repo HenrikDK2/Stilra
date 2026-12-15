@@ -44,6 +44,21 @@ pub(super) fn owners(rows: &[Value], lines: &mut Vec<String>) {
                 number(&row["delta_bytes"], 1_048_576.0, true)
             ));
         }
+        let groups = &data["current_surface_groups"];
+        if groups["status"].s() == "complete" && groups["rows"].items().is_empty() {
+            lines.push("  - No surface gauges observed at the endpoint.".into());
+        }
+        for row in groups["rows"].items().iter().take(3) {
+            lines.push(format!(
+                "  - Current surface group · {} · {} · {} · {} surfaces ({}) · {} MiB observed.",
+                label(&row["name"]),
+                label(&row["basis"]),
+                label(&row["state"]),
+                integer(&row["surfaces"]),
+                label(&groups["status"]),
+                number(&row["bytes"], 1_048_576.0, false)
+            ));
+        }
         for row in data["largest_current_surfaces"].items().iter().take(3) {
             lines.push(format!(
                 "  - Current surface observation: {} · {} MiB.",
@@ -58,7 +73,7 @@ pub(super) fn owners(rows: &[Value], lines: &mut Vec<String>) {
                 retained(&data["scalars"]["profiler"]["resource_sampler_occupied_bytes"], 1_048_576.0)));
         }
     }
-    lines.push("JSON retains up to eight largest positive changes and eight largest current surface rows per phase, with omitted counts. Absence becomes zero only for complete matching checkpoints and supported bases.".into());
+    lines.push("Surface groups count observed gauges by category, basis and lazy state. Counts overlap across gauges. Lazy means texture-only storage. Visibility and physical VRAM remain unknown. JSON keeps up to eight groups, increases and surface rows each per phase with omitted counts. Absence becomes zero only for complete matching checkpoints and supported bases.".into());
 }
 
 pub(super) fn snapshot(data: &Value, lines: &mut Vec<String>) {

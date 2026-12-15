@@ -10,6 +10,13 @@ fn shell(script: &str) -> Command {
 }
 
 #[test]
+fn watchdog_wait_leaves_the_exited_leader_for_the_owner_to_reap() {
+    let mut child = shell("exit 37").spawn().unwrap();
+    wait_exited(child.id(), None).unwrap();
+    assert_eq!(child.try_wait().unwrap().unwrap().code(), Some(37));
+}
+
+#[test]
 fn captures_output_and_status() {
     let (status, out) =
         run_timeout(shell("printf hello"), Duration::from_secs(5), || false, 3).unwrap();

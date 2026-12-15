@@ -273,12 +273,17 @@ impl Entries {
             return;
         };
         let record = RecordIndex(index as u32);
-        self.by_name.retain(|&indexed| indexed != record);
+        // A record occurs at most once in each index, even for duplicate names.
+        if let Some(slot) = self.by_name.iter().position(|&item| item == record) {
+            self.by_name.remove(slot);
+        }
         let entry = &mut self.entries[index];
         self.dead_bytes += std::mem::take(&mut entry.length) as usize;
         self.live -= 1;
         self.selected.remove(&id);
-        self.ordered.retain(|&ordered| ordered != record);
+        if let Some(slot) = self.ordered.iter().position(|&item| item == record) {
+            self.ordered.remove(slot);
+        }
 
         if let Some(index) = self.visible.iter().position(|&visible| visible == id) {
             self.visible.remove(index);
@@ -293,15 +298,21 @@ impl Entries {
     }
 
     fn compact(&mut self) {
-        let mut names = Vec::with_capacity(self.names.len() - self.dead_bytes);
-
+        // Entries and names are both in insertion order, even after record
+        // reclamation. Earlier destinations never overwrite unread names.
+        let mut next = 0;
         for entry in self.entries.iter_mut().filter(|entry| entry.length > 0) {
-            let start = names.len() as u32;
-            names.extend_from_slice(entry.name(&self.names).as_bytes());
-            entry.start = start;
+            let start = entry.start as usize;
+            let length = entry.length as usize;
+            if start != next {
+                self.names.copy_within(start..start + length, next);
+                entry.start = next as u32;
+            }
+            next += length;
         }
 
-        self.names = names;
+        self.names.truncate(next);
+        self.names.shrink_to_fit();
         self.dead_bytes = 0;
     }
 }

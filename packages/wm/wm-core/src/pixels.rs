@@ -41,6 +41,18 @@ impl PixelStorage {
         }
     }
 
+    /// Size of the entire mapping, including rows outside a surface viewport.
+    pub fn backing_len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    /// Select contiguous rows without moving the underlying pages. Pinning
+    /// and background readers use this same offset.
+    pub fn select_region(&mut self, region: Range<usize>) -> Range<usize> {
+        assert!(region.start <= region.end && region.end <= self.bytes.len());
+        std::mem::replace(&mut self.region, region)
+    }
+
     /// Reclaims readers and retains only the pages needed for a full surface copy.
     pub fn resize_for_full_overwrite(&mut self, len: usize) {
         if self.bytes.resize(len).is_err() {
@@ -53,7 +65,7 @@ impl PixelStorage {
     /// Pins the pages for a device that reads the storage after it is freed or
     /// replaced, with the byte offset of the visible region inside them.
     pub fn pin(&self) -> Option<(stilra_sys::memory::PixelPin, usize)> {
-        self.bytes.pin().map(|pin| (pin, self.region.start))
+        self.bytes.pin_region(self.region.clone())
     }
 
     /// Let a background copy read the pixels; the next mutable access waits for it.

@@ -7,19 +7,30 @@ impl Desktop {
     }
 
     pub fn fullscreen(&self, id: u32) -> bool {
-        if self.fullscreen_count == 0 {
-            return false;
+        self.has_fullscreen()
+            && self
+                .windows_with_minimized()
+                .any(|w| w.id == id && w.fullscreen)
+    }
+
+    /// The only fullscreen window across all workspaces, including minimized windows.
+    pub fn sole_fullscreen(&self) -> Option<u32> {
+        if self.fullscreen_count != 1 {
+            return None;
         }
 
-        self.spaces
-            .iter()
-            .flat_map(|space| {
-                space
-                    .windows
-                    .iter()
-                    .chain(space.minimized.iter().map(|(_, window)| window))
-            })
-            .any(|w| w.id == id && w.fullscreen)
+        self.windows_with_minimized()
+            .find(|w| w.fullscreen)
+            .map(|w| w.id)
+    }
+
+    fn windows_with_minimized(&self) -> impl Iterator<Item = &super::Window> {
+        self.spaces.iter().flat_map(|space| {
+            space
+                .windows
+                .iter()
+                .chain(space.minimized.iter().map(|(_, window)| window))
+        })
     }
 
     pub fn set_fullscreen(&mut self, id: u32, on: bool) {
@@ -69,6 +80,22 @@ mod tests {
     fn desktop() -> Desktop {
         let config = Config::parse("", Mods::SUPER).unwrap();
         Desktop::new(config.layouts, 1920, 1080)
+    }
+
+    #[test]
+    fn sole_fullscreen_counts_minimized_and_multiple_windows() {
+        let mut model = desktop();
+        model.insert_with_geometry(1, None, None);
+        model.insert_with_geometry(2, None, None);
+        assert_eq!(model.sole_fullscreen(), None);
+
+        model.set_fullscreen(1, true);
+        assert_eq!(model.sole_fullscreen(), Some(1));
+        model.set_fullscreen(2, true);
+        assert_eq!(model.sole_fullscreen(), None);
+        model.set_fullscreen(2, false);
+        assert!(model.set_minimized(1, true));
+        assert_eq!(model.sole_fullscreen(), Some(1));
     }
 
     #[test]

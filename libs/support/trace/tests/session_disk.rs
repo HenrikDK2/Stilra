@@ -38,40 +38,50 @@ fn session_segments_grow_prune_and_merge_into_the_dump() {
     // The writer is event driven: wait until it has drained what was queued.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
 
-    let segments = loop {
-        let directory = first
-            .split("\"dir\":\"")
-            .nth(1)
-            .and_then(|rest| rest.split('"').next())
-            .unwrap();
-        let count = std::fs::read_dir(directory)
-            .unwrap()
-            .flatten()
-            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "seg"))
-            .count();
-
-        if count > 0 || std::time::Instant::now() > deadline {
-            break count;
-        }
-
+    let directory = first
+        .split("\"dir\":\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap();
+    while status().contains("\"segments\":0,") {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no segment written: {first}"
+        );
         std::thread::sleep(std::time::Duration::from_millis(20));
-    };
-
-    assert!(segments > 0, "no segment written: {first}");
-
-    let snapshot = profile::snapshot();
-    let mut seen = vec![false; EVENTS as usize];
-
-    for sample in snapshot
-        .samples()
-        .iter()
-        .filter(|s| s.name == "session-event")
-    {
-        seen[sample.args[0] as usize] = true;
     }
 
-    let missing = seen.iter().filter(|&&hit| !hit).count();
-    assert_eq!(missing, 0, "events missing from the merged dump: {first}");
+    let events = |snapshot: &profile::Snapshot| {
+        snapshot
+            .samples()
+            .iter()
+            .filter(|s| s.name == "session-event")
+            .map(|s| (s.timestamp_ns, s.args[0]))
+            .collect::<Vec<_>>()
+    };
+    let full = events(&profile::snapshot());
+    assert!(full.iter().map(|(_, id)| *id).eq(0..EVENTS));
+
+    // A cutoff inside the first segment must preserve every later event in order.
+    let cutoff = full[100].0;
+    let suffix = &full[full.partition_point(|(time, _)| *time < cutoff)..];
+    assert_eq!(events(&profile::snapshot_since(cutoff)), suffix);
+
+    // A file can disappear after the writer's metadata was copied. The dump
+    // should still contain the intact tail without placeholder records.
+    let oldest = std::fs::read_dir(directory)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "seg"))
+        .min()
+        .unwrap();
+    let hidden = root.join("hidden.seg");
+    std::fs::rename(&oldest, &hidden).unwrap();
+    let tail = events(&profile::snapshot());
+    std::fs::rename(hidden, oldest).unwrap();
+    assert!(!tail.is_empty() && tail.len() < full.len());
+    assert!(full.ends_with(&tail));
 
     let target = root.join("dump");
     std::fs::create_dir_all(&target).unwrap();
@@ -80,10 +90,6 @@ fn session_segments_grow_prune_and_merge_into_the_dump() {
 
     // Past the cap the oldest segments go and a marker says so.
     profile::set_session_max_bytes(1 << 20);
-
-    for index in 0..1_500_000 {
-        stilra_trace::instant!("session-more", [index, 0, 0, 0]);
-    }
 
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
 
@@ -94,6 +100,11 @@ fn session_segments_grow_prune_and_merge_into_the_dump() {
             break text;
         }
 
+        // Pace bursts until the disk cap is hit. A single large burst
+        // can overflow the writer queue before enough bytes reach disk.
+        for index in 0..32_000 {
+            stilra_trace::instant!("session-more", [index, 0, 0, 0]);
+        }
         std::thread::sleep(std::time::Duration::from_millis(20));
     };
 

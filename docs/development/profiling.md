@@ -1,6 +1,6 @@
 # Profiling
 
-Profile frames, CPU and memory: `stilra-profile`; diagnostics: [`stilra report`](../usage/troubleshooting.md).
+`stilra-profile` for performance, [`stilra report`](../usage/troubleshooting.md) for diagnostics.
 
 ## Record
 
@@ -32,14 +32,14 @@ See [hidden-workspace retention](hidden-workspaces.md). `scripts/checks/wm-resou
 
 ## Results
 
-Captures: `$XDG_STATE_HOME/stilra/profiles/`, default `~/.local/state/stilra/profiles/`. Review names, titles and paths before sharing. Read `report.md` and coverage; `trace.json` opens in [Perfetto](https://ui.perfetto.dev). Rebuild: `stilra-profile report DIR_OR_ZIP`.
+Captures: `$XDG_STATE_HOME/stilra/profiles/`, default `~/.local/state/stilra/profiles/`. Check names, titles and paths before sharing. Check `report.md` [stacks](../reference/profiler-rules.md#reading-incomplete-evidence), [copies](../reference/profiler-rules.md#copy-evidence), [hotspots](../reference/profiler-rules.md#finding-expensive-paths), [wake sources](../reference/profiler-rules.md#wake-source-identity) and coverage. `trace.json` opens in [Perfetto](https://ui.perfetto.dev). Rebuild with matching binaries: `stilra-profile report DIR_OR_ZIP`.
 
-Exports include `report-stage.json`. Unfinished stages cannot establish causes. [Bounded stress](hidden-workspaces.md) tries `perf inject --buildid-all` before listing IDs, falling back to the original recording.
+Unfinished `report-stage.json` stages are inconclusive. [Bounded stress](hidden-workspaces.md) tries `perf inject --buildid-all` before listing IDs, falling back to the original recording.
 
 ## Interpretation
 
-CPU uses one core as 100%; elapsed spans include waits. Missing samples, sources, clocks and feedback remain unknown. Follow [memory limits](memory-profiling.md); overlapping energy/GPU counters are not additive. Headless runs cannot establish physical latency; software rendering cannot establish hardware GPU behavior.
+100% CPU means one core. Spans include waits. Missing samples, sources, clocks and feedback remain unknown. Follow [memory limits](memory-profiling.md); overlapping energy/GPU counters are not additive. Headless runs cannot establish physical latency; software rendering cannot establish hardware GPU behavior.
 
-Joins require matching identities/clocks. Input timing needs a source timestamp, matching surface update and presentation feedback. PipeWire delivery does not prove consumption. Work counts and overlapping pixels do not measure removable GPU time; planned markers do not prove readiness.
+Joins require matching identities/clocks. Input timing needs source time, matching surface update and presentation feedback. PipeWire delivery does not prove consumption. Work counts and overlapping pixels do not measure removable GPU time; planned markers do not prove readiness.
 
 Details: [rules](../reference/profiler-rules.md), [trace](../reference/trace.md), [weights](../reference/benchmark-weights.md). Legacy `wm --trace FILE` records monotonic events on exit, not physical latency.

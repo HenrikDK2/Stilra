@@ -305,9 +305,9 @@ fn try_run(
                 last.extend_from_slice(bytes);
             }
 
-            encrypted |= bytes
-                .windows(10)
-                .any(|word| word.eq_ignore_ascii_case(b"passphrase"));
+            encrypted |= bytes.windows(10).any(|word| {
+                matches!(word[0], b'p' | b'P') && word.eq_ignore_ascii_case(b"passphrase")
+            });
             line(bytes)
         },
         check,

@@ -145,6 +145,7 @@ pub struct State {
     /// Outputs turned off or unplugged, kept to come back with their id.
     pub(crate) unplugged: Vec<Output>,
     pub wl_outputs: Vec<WlOutput>,
+    pub(crate) resource_destroyed: bool,
     pub(crate) xdg_outputs: Vec<crate::handlers::output::XdgOutput>,
     /// Output scale; layout and clients use `w`, `h` divided by it.
     pub scale: crate::scale::Scale,

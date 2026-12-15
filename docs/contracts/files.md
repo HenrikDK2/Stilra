@@ -24,9 +24,9 @@ Discovered targets normalize escaped IPv6 hosts. Shares inherit nondefault ports
 only from the same selected server when their target omits a port; explicit ports
 and other servers retain their destinations.
 
-Browsing preserves the filesystem folder until a share has a usable GVfs path.
-Work cannot block input. Cancellation or newer requests invalidate older listings,
-authentication and replies; stale completions cannot navigate.
+Keep the current folder until GVfs supplies a usable share path.
+Keep input responsive. Cancellation or newer requests invalidate listings,
+authentication and replies. Report local D-Bus loss only during mounts or sign-in.
 
 Browse Network rejects drops. Its modal captures input before
 background operations and picker confirmation. Credentials use

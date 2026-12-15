@@ -68,31 +68,52 @@ pub fn markdown(rows: &Value) -> Vec<String> {
     let mut lines = vec![
         String::new(),
         "## Component heap by call site (sampled)".to_owned(),
+        "Only sampled live allocations remain. Freed transients are absent. An unresolved frame can group unrelated allocations until matching binaries are available. Untagged bytes can still have resolved callers.".into(),
     ];
 
     for heap in rows.items() {
         let name = format!("{} ({})", str_of(&heap["component"]), str_of(&heap["pid"]));
 
-        if !heap["enabled"].truthy() && !heap["live_samples"].truthy() {
-            lines.push(format!("- {name} · sampler off"));
+        if let Some(reason) = crate::memory_tree::missing_samples(heap) {
+            lines.push(format!("- {name} · {reason}"));
             continue;
         }
 
         lines.push(format!(
             "- {name} · {} sampled live · {} samples · mean {} KiB · {} s",
-            mib(&kib(&heap["estimated_live_bytes"])),
+            if heap["estimated_live_bytes"].is_number() {
+                mib(&kib(&heap["estimated_live_bytes"]))
+            } else {
+                "unknown".into()
+            },
             str_of(&heap["live_samples"]),
             str_of(&kib(&heap["mean_bytes"])),
             str_of(&heap["running_s"])
         ));
-        lines.extend(heap["top"].items().iter().take(TOP_SITES).map(|site| {
-            format!(
-                "  - {} · {} · {}",
+        if let Some(bytes) = heap["by_subsystem"]["untagged"].as_i128() {
+            lines.push(format!(
+                "  - Untagged estimate {:.2} MiB",
+                bytes as f64 / 1_048_576.
+            ));
+        }
+        for site in heap["top"].items().iter().take(TOP_SITES) {
+            let status = if site["unresolved"].truthy() {
+                "unresolved · "
+            } else {
+                ""
+            };
+            lines.push(format!(
+                "  - {} · {status}{} · {}",
                 mib(&kib(&site["live_bytes"])),
                 str_of(&site["function"]),
                 str_of(&site["location"])
-            )
-        }));
+            ));
+            let chain = site["chains"][0].items();
+            if chain.len() > 1 && !site["unresolved"].truthy() {
+                let callers = chain[1..].iter().map(str_of).collect::<Vec<_>>();
+                lines.push(format!("    - Example callers · {}", callers.join(" ← ")));
+            }
+        }
     }
 
     lines

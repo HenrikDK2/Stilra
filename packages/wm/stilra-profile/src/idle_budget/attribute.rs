@@ -73,6 +73,14 @@ fn describe(cpu: &Value) -> Option<(String, String, String)> {
         top["self_cpu_s"].f()
     );
 
+    if top.has("line") && !top["line"].truthy() {
+        let caller = top["called_from"].as_str().filter(|name| !name.is_empty());
+        return Some((
+            format!("{cause}. Symbol lacks line evidence and may be approximate"),
+            caller.unwrap_or("unresolved").to_owned(),
+            "Verify matching symbols and inspect the caller before attributing cost to the sampled name.".into(),
+        ));
+    }
     let fix = if share >= DOMINANT_SHARE {
         format!(
             "Cut the work of {} or the path that calls it on {thread}; sampled CPU below the \

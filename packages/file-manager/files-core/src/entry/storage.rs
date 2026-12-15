@@ -62,6 +62,13 @@ impl Entries {
         }
         self.entries.retain(|entry| entry.length > 0);
         self.entries.shrink_to_fit();
+
+        // Trim index high-water marks alongside the records, leaving room
+        // for arrivals and for a filtered view to show all live names again.
+        let room = self.live.saturating_mul(2);
+        self.by_name.shrink_to(room);
+        self.ordered.shrink_to(room);
+        self.visible.shrink_to(room);
         true
     }
 }

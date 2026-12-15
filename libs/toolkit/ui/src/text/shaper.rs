@@ -56,7 +56,7 @@ impl Family {
         // only when a label needs a glyph that file lacks.
         let fonts = std::path::Path::new(name)
             .is_file()
-            .then(|| std::fs::read(name).ok().and_then(Font::parse))
+            .then(|| std::fs::read(name).ok().and_then(Font::parse_owned))
             .flatten()
             .into_iter()
             .collect();
@@ -327,6 +327,7 @@ impl Shaper {
         let line = layout.line(text);
         let mut label = Label::new(line.width, style.px);
 
+        let mut rows = 0;
         for glyph in line.glyphs {
             let face = layout.face(glyph.face)?;
             let quarter = (glyph.x * 4.).round() as i32;
@@ -344,9 +345,10 @@ impl Shaper {
                 None if face.is_color() => self.glyphs.get(layout.face(0)?, 0, phase, false)?,
                 None => return None,
             };
-            label.add_glyph(bitmap, quarter.div_euclid(4));
+            rows = rows.max(label.add_glyph(bitmap, quarter.div_euclid(4)));
         }
 
+        label.trim(rows);
         Some(label)
     }
 }
@@ -355,7 +357,7 @@ impl Shaper {
 const MAX_SHAPED_BYTES: usize = 4096;
 
 /// The head of `text` that can show in a label.
-fn visible_window(text: &str) -> &str {
+pub(super) fn visible_window(text: &str) -> &str {
     let mut end = text.len().min(MAX_SHAPED_BYTES);
 
     while !text.is_char_boundary(end) {

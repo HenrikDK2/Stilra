@@ -1,27 +1,29 @@
 # Development log
 
-Record purpose, area and verification. Follow [documentation maintenance](documentation.md); Git retains history.
+## Files sign-in
 
-## 2026-12-14 — Merge verification
+Shared session connections negotiate descriptor passing for D-Bus ProcessFD replies. Private buses exercise credential checks and descriptor delivery. Files identifies local bus failures during mounts.
 
-[Launcher fixtures](../../tools/launch/tests) cover rustup selectors and standalone compilers, asserting revalidation and cache publication for both.
+## 2026-12-15 — CI performance
 
-Borderless squares avoid rounded-edge coverage arithmetic; native blit comparisons remain exact and report bounded pixel differences. Shaders use the locked compiler.
+Busy-host medians cannot establish CI or shipping gains. Unless specified, timings use three ABBA blocks.
 
-Capture fixtures use udmabuf LINEAR export and verify unmapped asynchronous GPU readback. Lease restoration preserves pending client damage while publishing recovered pixels. Tiled hardware coverage remains available. Cases install explicit environment values before private reexecution. CI requires device access, retains guest stress evidence, and seeds Nix's separately resolved interactive-shell outputs.
+Policy fetches merge parents. Agent VM keeps history for stress and scoped desktop checks. Shallow checkout cut local packed bytes from 56,584,263 to 7,761,457.
 
-## 2026-12-14 — WM work suppression
+Both reuse freshly built tools. Grouped filters preserve tests and isolate collector checks. Batching Git setup reduced stress fixture CPU from 296 to 187 ms with identical refs.
 
-Blur propagation coalesces derived full-tile events and stops after every filtered tile has full dirty and stale-cache coverage. Counts stay lazy. History tracks stack prefixes, alpha, blur regions and visible outlines. Hidden content changes survive to composition; destruction and resets retire pending IDs. Regressions compare metadata and cached/fresh Vulkan pixels, including uncomposed hide/change/reveal.
+Reauditing Cargo.lock restored filtering. At fixed revision a Files edit invalidated one derivation instead of fifteen. Guarding input scans across 87 members reduced CPU time from 17.0 to 6.4 seconds but increased peak RSS from 159 to 250 MiB (Nix 2.31.2, one noisy ABBA block). Batching directory creation across fifteen postPatch scripts reduced external commands from 6,822 to 15 and elapsed time from 60.05 to 0.55 seconds (one ABBA block, tmpfs). All 5,938 entries matched.
 
-Callback queries use sorted membership and count waiters once. Occlusion keys track geometry, opacity and paint order. Submission, clocks and capture preserve display-owned prefixes and later hidden requests.
+Fixture cloning across 4,503 entries fell from 210 to 98.5 ms (ten ABBA blocks). All 29 clones share a 38.4 ms scan. Edits replace hardlinks.
 
-CPU fixtures measure overlap, unique damage and callbacks; they establish neither display latency nor physical GPU gains. Native checks and original capture review remain separate requirements.
+WM pixel checks use the CI shell. Direct inputs fell from 51 to 39. Sixteen excluded outputs total 294,983,761 compressed bytes in cache metadata.
 
-## 2026-12-15 — Compositor correctness
+DE grouped ten Cargo runs into four. Archive fixtures batch identical rows. Diagnostics match passphrase markers only at initial P or p. Reusing a locked launcher outside writable sandbox outputs reduced warm usage checks from 1.491 to 0.043 seconds.
 
-[WM pixel checks](wm-pixels.md) compare retained and fresh frames, including held workspace shifts, scaled content and translucent outlines. Tests encode evidence with the existing image library. Direct presentation preserves pending client damage and normalizes RGBA copies to BGRA. Fullscreen changes retain texture-only alpha data.
+Journeys reuse 23 frames. Eleven Task Manager frames avoid 45,056,000 readback bytes at 1280×800. Comparisons skip identical rows. Threshold checks stop at the first RGB mismatch beyond tolerance. For synthetic 1280×800 frames with 320×160 corner changes, CPU time fell from 4.87 to 1.26 ms for maximum difference and 3.34 to 0.93 ms for damage bounds (Rust 1.100.1, flow settings, five ABBA blocks).
 
-## 2026-12-14 — Shared implementation owners
+## Internals
 
-Shared parsing retains caller diagnostics. Profiling preserves observation windows and evidence identity. D-Bus helpers retain reply ownership, malformed-input rejection and last-key precedence. Vulkan copies share descriptors and color ranges. Focused regressions and developer-tool tests passed, including incremental SHA-256 vectors and concurrent-fork EOF checks.
+WM checks classify tracked request invocations. ZeroTier painters use descriptive brush parameters.
+
+Tests cover transfers, caches, [profiling](profiling.md) and [optimization](performance.md).

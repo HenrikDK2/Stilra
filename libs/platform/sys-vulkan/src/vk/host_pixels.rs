@@ -251,6 +251,25 @@ impl Uploads<'_> {
             .is_some_and(|pixels| pixels.pin.same_pages(pin));
 
         if !current {
+            // A moved viewport can select a different span of the same
+            // mapping. Release the old import before importing overlapping
+            // pages. Use staging if this recording still needs the old view.
+            if let Some(old) = canvas.pixels.get(&id)
+                && old.pin.same_mapping(pin)
+                && !old.recorded(canvas.recording)
+            {
+                canvas.pixels.remove(&id);
+            }
+            // Only a cache miss reaches this check. A previous binding can
+            // still be live under a different id or retired by this frame.
+            if canvas
+                .pixels
+                .values()
+                .chain(&canvas.retired_pixels)
+                .any(|old| old.pin.same_mapping(pin))
+            {
+                return Ok(false);
+            }
             match HostPixels::import(&canvas.target.graphics, pin, BUFFER_USAGE_TRANSFER_SRC) {
                 Ok(pixels) => {
                     canvas.retired_pixels.extend(

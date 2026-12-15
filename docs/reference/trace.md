@@ -177,4 +177,4 @@ Optional events; absence leaves their evidence unavailable:
 
 - `focus-change`: arg0 previous surface, arg1 new surface, arg2 cause (0 keyboard, 1 pointer, 2 other)
 - `window-grab`: span: arg0 window id, arg1 mode (0 move, 1 resize), arg2 surface; covers drag
-- `commit-copy`: span: arg0 surface, arg1 bytes written to retained copy/staging after row-diff/commit merging (still read each declared row once), arg2 declared damage px, arg3 path (0 shm, 1 dmabuf, 2 off-loop row copy, 3 shm held for frame GPU copy from client pages: arg1 0)
+- `commit-copy`: span: arg0 surface, arg1 bytes written to retained copy/staging after row-diff/commit merging (packed comparisons read changed rows again to copy them), arg2 declared damage px, arg3 path (0 shm, 1 dmabuf, 2 off-loop row copy, 3 shm held for frame GPU copy from client pages: arg1 0)

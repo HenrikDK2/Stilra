@@ -54,8 +54,8 @@ pub(crate) const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "no-change-frames",
-        "frames composed with no visible change",
-        "Do not schedule a repaint when no surface, animation or cursor changed.",
+        "repeated frame commit metadata",
+        "Check presentation evidence, animations, cursor and damage before treating redraws as redundant.",
     ),
     (
         "idle-wakeups",
@@ -74,8 +74,8 @@ pub(crate) const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "duplicate-copy",
-        "duplicate CPU and GPU copies of one surface",
-        "Drop the CPU pixel copy once the Vulkan texture owns the pixels.",
+        "surface CPU storage and Vulkan texture peaks",
+        "Check simultaneous retention, scaling, CPU readers and fallback needs. A parked source may be needed to regenerate output.",
     ),
     (
         "memory-growth",
@@ -90,13 +90,12 @@ pub(crate) const RULES: &[(&str, &str, &str)] = &[
     (
         "profiler-overhead",
         "profiler overhead or evidence loss",
-        "Raise STILRA_PROFILE_RING_MIB or shorten the capture; treat overhead as measurement \
-         error.",
+        "Compare collector overhead separately. Consider a larger ring only for overwrites.",
     ),
     (
         "compose-cost",
-        "compose CPU cost",
-        "Reduce the dominant compose stage listed under numbers.",
+        "compose elapsed time",
+        "Check sampled CPU and blocking in the dominant stage before optimizing.",
     ),
     (
         "deadline",

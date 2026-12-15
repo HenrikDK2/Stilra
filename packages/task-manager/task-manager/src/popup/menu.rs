@@ -80,10 +80,15 @@ fn place(window: Rect, x: i32, y: i32, width: i32, rows: &[PopupItem<'_>]) -> Re
 
 impl App {
     pub fn open_menu(&mut self, index: usize, x: i32, y: i32) {
-        if self.visible[index].group() {
-            return;
-        }
-        if !self.selected(index) {
+        if let crate::table::Kind::Group(summary) = &self.visible[index].kind {
+            let count = summary.count;
+            // Expose the actual targets, including the main process, before selection.
+            if !self.expanded.contains(&self.row(index).key) {
+                self.toggle_group(index);
+            }
+            self.select(index + 1, KeyMods::NONE);
+            self.select(index + count, KeyMods::SHIFT);
+        } else if !self.selected(index) {
             self.select(index, KeyMods::NONE);
         }
         let p = self.row(index);
@@ -92,12 +97,12 @@ impl App {
             .map(|p| level(p.nice))
             .next()
             .filter(|&value| self.eligible().all(|p| level(p.nice) == value));
-        let skipped = self.count() - self.eligible().count();
-        let title = match (self.count(), skipped) {
+        let protected = self.targets().filter(|p| p.protected()).count();
+        let title = match (self.count(), protected) {
             (1, 0) => p.display_name().to_owned(),
             (1, _) => format!("{} · Protected", p.display_name()),
             (n, 0) => format!("{n} selected"),
-            (n, _) => format!("{n} selected · {skipped} protected"),
+            (n, _) => format!("{n} selected · {protected} protected"),
         };
         let bounds = self.layout.bounds;
         let x = x.clamp(MARGIN, (bounds.width - MENU_WIDTH - MARGIN).max(MARGIN));

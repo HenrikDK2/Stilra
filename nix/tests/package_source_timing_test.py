@@ -3,9 +3,13 @@
 import contextlib
 import io
 import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
+from package_source_assertions import materialize
+from package_source_fixtures import clone_tree, replace, source_entries, unlisted_dependency
 import package_source_timing as timing
 
 
@@ -23,6 +27,62 @@ class Output(io.StringIO):
             json.loads(line.removeprefix("package-source-timing: "))
             for line in self.getvalue().splitlines()
         ]
+
+
+class FixtureTests(unittest.TestCase):
+    def test_clones_keep_links_and_isolate_replacements(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base"
+            (base / "nested").mkdir(parents=True)
+            source = base / "nested/script"
+            source.write_bytes(b"original")
+            source.chmod(0o755)
+            (base / "alias").symlink_to("nested")
+            (base / "dangling").symlink_to("missing")
+            entries = list(source_entries(base))
+            first, second = base.parent / "first", base.parent / "second"
+            clone_tree(entries, first, writable=False)
+            clone_tree(entries, second, writable=False)
+            self.assertTrue((first / "nested/script").samefile(source))
+            replace(first / "nested/script", b"edited")
+            self.assertEqual((first / "nested/script").read_bytes(), b"edited")
+            for root in [base, second]:
+                script = root / "nested/script"
+                self.assertEqual(script.read_bytes(), b"original")
+                self.assertEqual(script.stat().st_mode & 0o777, 0o755)
+                self.assertEqual((root / "alias").readlink(), Path("nested"))
+                self.assertEqual((root / "dangling").readlink(), Path("missing"))
+
+    def test_unlisted_dependency_rejects_an_existing_crate_before_writing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base"
+            manifest = base / "nix/unlisted-crate/Cargo.toml"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_bytes(b"existing")
+            target = base.parent / "case"
+            clone_tree(source_entries(base), target, writable=False)
+            with self.assertRaises(FileExistsError):
+                unlisted_dependency(target)
+            self.assertEqual(manifest.read_bytes(), b"existing")
+
+    def test_graph_copy_is_writable_and_independent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base"
+            (base / "nested").mkdir(parents=True)
+            source = base / "nested/script"
+            source.write_bytes(b"original")
+            source.chmod(0o555)
+            (base / "link").symlink_to("nested/script")
+            target = base.parent / "graph"
+            materialize(base, target)
+            script = target / "nested/script"
+            self.assertFalse(script.samefile(source))
+            self.assertEqual(script.stat().st_mode & 0o777, 0o755)
+            self.assertEqual((target / "nested").stat().st_mode & 0o777, 0o755)
+            self.assertEqual((target / "link").readlink(), Path("nested/script"))
+            script.write_bytes(b"patched")
+            self.assertEqual(source.read_bytes(), b"original")
+            self.assertEqual(source.stat().st_mode & 0o777, 0o555)
 
 
 class TimingTests(unittest.TestCase):

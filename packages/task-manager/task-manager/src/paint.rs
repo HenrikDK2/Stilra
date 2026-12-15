@@ -11,13 +11,17 @@ use crate::{App, Hit, Layout};
 
 mod cards;
 mod footer;
+mod frame;
 mod overlay;
 mod performance;
 mod readings;
 mod table;
 #[cfg(test)]
 mod tests;
-pub(crate) use performance::{graph_frame, graph_regions};
+#[cfg(test)]
+use frame::draw;
+pub(crate) use frame::frame;
+pub(crate) use performance::graph_regions;
 pub(crate) use readings::{memory, percent, rate};
 
 const BODY: Style = Style::new(13, 400);
@@ -98,11 +102,6 @@ fn tab(brush: &mut Brush, app: &App, target: Hit, area: Rect, label: &str, style
                 ..state(app, target)
             },
         );
-}
-
-pub(crate) fn draw(brush: &mut Brush, app: &mut App, layout: &Layout) -> Rect {
-    performance::backdrop(brush, layout.bounds);
-    contents(brush, app, layout)
 }
 
 fn contents(brush: &mut Brush, app: &mut App, layout: &Layout) -> Rect {

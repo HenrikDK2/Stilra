@@ -23,19 +23,28 @@ let
   inspect = member: path:
     let
       text = builtins.readFile (root + "/${path}");
-      calls = matches includeCall text;
-      protocols = matches protocolCall text;
-      attributes = matches pathCall text;
+      # Every guarded expression requires its literal token anywhere in the file.
+      # Keep the complete text for matches, including whitespace and comments.
+      scan = token:
+        let present = builtins.replaceStrings [ token ] [ "" ] text != text;
+        in pattern: if present then matches pattern text else [];
+      includes = scan "include";
+      protocolsIn = scan "generate_";
+      attributesIn = scan "path";
+      cfg = scan "cfg_attr";
+      calls = includes includeCall;
+      protocols = protocolsIn protocolCall;
+      attributes = attributesIn pathCall;
       arguments = map (call: literal (builtins.elemAt call 1)) calls;
       protocolArguments = map (call: literal (builtins.elemAt call 1)) protocols;
       rustInputs = map (call: literal (builtins.elemAt call 1))
         (builtins.filter (call: builtins.head call == "include") calls) ++ attributes;
       unusualModule = lib.any (input: input != null && !(lib.hasSuffix ".rs" (builtins.head input))) rustInputs;
       namedIncludes = builtins.filter (call: builtins.head call != "include") calls;
-      complete = builtins.length calls == builtins.length (matches includeCandidate text)
-        && builtins.length namedIncludes == builtins.length (matches ''(include_str|include_bytes)'' text)
-        && builtins.length protocols == builtins.length (matches protocolToken text)
-        && builtins.length attributes == builtins.length (matches pathCandidate text)
+      complete = builtins.length calls == builtins.length (includes includeCandidate)
+        && builtins.length namedIncludes == builtins.length (includes ''(include_str|include_bytes)'')
+        && builtins.length protocols == builtins.length (protocolsIn protocolToken)
+        && builtins.length attributes == builtins.length (attributesIn pathCandidate)
         && lib.all (argument: argument != null) (arguments ++ protocolArguments);
       paths = map (input: { base = builtins.dirOf path; value = builtins.head input; }) (arguments ++ attributes)
         # wayland-scanner resolves its literal path from CARGO_MANIFEST_DIR.
@@ -55,9 +64,9 @@ let
       # Only the existing conditional test derives are transparent. Count tokens
       # against that bounded form; whole-file wildcard alternation stalled here.
       opaqueAttribute = matches ''#[[:space:]]*(![[:space:]]*)?([[][[:space:]]*)?/[/*]'' text != []
-        || builtins.length (matches "cfg_attr" text) != builtins.length (matches simpleCfgAttr text);
-      includeAlias = matches ''(::|[{]|,)[[:space:]]*(r#)?include[[:space:]]*(as|,|;|[}])'' text != []
-        || matches ''include[[:space:]]+as([[:space:]]|/)'' text != [];
+        || builtins.length (cfg "cfg_attr") != builtins.length (cfg simpleCfgAttr);
+      includeAlias = includes ''(::|[{]|,)[[:space:]]*(r#)?include[[:space:]]*(as|,|;|[}])'' != []
+        || includes ''include[[:space:]]+as([[:space:]]|/)'' != [];
     in if isAudited path then { resources = []; opaque = []; required = []; }
     else if !complete || !known || opaqueAttribute || includeAlias || unusualModule then {
       resources = [];

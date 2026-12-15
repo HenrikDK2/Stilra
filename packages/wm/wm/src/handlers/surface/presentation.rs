@@ -110,14 +110,22 @@ impl Surface {
         }
     }
 
+    /// Runs every wake. Leave quiet hidden surfaces untouched.
+    #[inline]
     pub fn hide_feedback(&mut self, trace: &mut Trace) {
-        if self.rect.is_none() {
+        if self.rect.is_some() {
+            return;
+        }
+
+        if self.timing.ready || self.timing.submitted {
             self.timing.ready = false;
             self.timing.submitted = false;
         }
 
-        if self.rect.is_none() && !self.captured {
+        if !self.captured && self.ready_feedback() {
             discard(&mut self.presentation.ready, self.id, trace);
+        }
+        if !self.captured && self.submitted_feedback() {
             discard(&mut self.presentation.submitted, self.id, trace);
         }
     }

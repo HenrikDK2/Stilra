@@ -30,6 +30,17 @@ impl<'a> Widgets<'a> {
         self.shapes.begin_frost(supported);
     }
 
+    /// Resolve the uniform first layer of a window on transparent pixels.
+    /// Call after `begin_frost` to register the same silhouette as `Brush::window_background`.
+    pub fn window_color(&mut self, area: Rect, translucent: bool) -> Rgba {
+        if translucent {
+            self.shapes
+                .glass_color(area, 0, self.theme.glass, self.theme.frost, false)
+        } else {
+            Brush::solid_window_color(self.theme, false)
+        }
+    }
+
     /// Logical rounded glass shapes collected while painting.
     pub fn frost_shapes(&self) -> &[(Rect, i32)] {
         self.shapes.frost_shapes()

@@ -139,6 +139,11 @@ impl Owners<'_> {
 
         if let Some(row) = self.series.get_mut(&slot) {
             row.set("detail", detail);
+            if source.starts_with("Surface ") && args["value"] == row["peak"] {
+                row.set("peak_width", args["width"].clone());
+                row.set("peak_height", args["height"].clone());
+                row.set("peak_sample_ns", stamp);
+            }
         }
     }
 }

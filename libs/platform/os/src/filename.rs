@@ -23,18 +23,20 @@ pub fn natural_cmp(left: &OsStr, right: &OsStr) -> Ordering {
 fn compare_bytes(mut left: &[u8], mut right: &[u8]) -> Ordering {
     while let (Some(a), Some(b)) = (left.first(), right.first()) {
         let order = if a.is_ascii_digit() && b.is_ascii_digit() {
-            let (left_digits, tail) = left.split_at(digit_count(left));
+            let (left_digits, tail) = number(left);
             left = tail;
-            let (right_digits, tail) = right.split_at(digit_count(right));
+            let (right_digits, tail) = number(right);
             right = tail;
-            let left_digits = number(left_digits);
-            let right_digits = number(right_digits);
             left_digits
                 .len()
                 .cmp(&right_digits.len())
                 .then_with(|| left_digits.cmp(right_digits))
         } else {
-            let order = a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase());
+            let order = if a == b {
+                Ordering::Equal
+            } else {
+                a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase())
+            };
             left = &left[1..];
             right = &right[1..];
             order
@@ -48,18 +50,16 @@ fn compare_bytes(mut left: &[u8], mut right: &[u8]) -> Ordering {
     left.len().cmp(&right.len())
 }
 
-fn digit_count(bytes: &[u8]) -> usize {
-    bytes
+// Skip padding before scanning the significant digits so each zero is visited once.
+fn number(mut input: &[u8]) -> (&[u8], &[u8]) {
+    while let [b'0', rest @ ..] = input {
+        input = rest;
+    }
+    let digits = input
         .iter()
         .position(|byte| !byte.is_ascii_digit())
-        .unwrap_or(bytes.len())
-}
-
-fn number(digits: &[u8]) -> &[u8] {
-    &digits[digits
-        .iter()
-        .position(|&byte| byte != b'0')
-        .unwrap_or(digits.len())..]
+        .unwrap_or(input.len());
+    input.split_at(digits)
 }
 
 /// Compiled case- and accent-insensitive substring query.
@@ -81,10 +81,13 @@ impl Filter {
         }
 
         if name.as_bytes().is_ascii() {
-            return name
-                .as_bytes()
-                .windows(self.0.len())
-                .any(|window| window.eq_ignore_ascii_case(self.0.as_bytes()));
+            let query = self.0.as_bytes();
+            // Reject most windows with one byte, even when names share a long prefix.
+            let last = query.len() - 1;
+            return name.as_bytes().windows(query.len()).any(|window| {
+                window[last].eq_ignore_ascii_case(&query[last])
+                    && window[..last].eq_ignore_ascii_case(&query[..last])
+            });
         }
 
         fold(&name.to_string_lossy()).contains(&self.0)
@@ -137,6 +140,52 @@ fn replacement(ch: char) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn natural_order_handles_padding_runs_and_native_bytes() {
+        let cases: &[(&[u8], &[u8])] = &[
+            (b"a000", b"a0b"),
+            (b"a0002", b"a2"),
+            (b"a000b2", b"a0b10"),
+            (b"file0009", b"File10"),
+            (b"File9", b"file9"),
+            (b"file9a", b"file9b"),
+            (b"file9", b"file90"),
+            (b"\xff9", b"\xff010"),
+            (b"99999999999999999999", b"100000000000000000000"),
+        ];
+        for &(left, right) in cases {
+            let (left, right) = (OsStr::from_bytes(left), OsStr::from_bytes(right));
+            assert!(natural_cmp(left, right).is_lt());
+            assert!(natural_cmp(right, left).is_gt());
+            assert!(natural_cmp(left, left).is_eq());
+        }
+    }
+
+    #[test]
+    fn filtering_matches_folded_substrings() {
+        for name in ["", "AAaAaAaB.JPG", "Café", "CAFE", "Straße", "A[b]"] {
+            for query in [
+                "",
+                "a",
+                "B",
+                "aaaab",
+                "aaaaax",
+                "aaaabaaab",
+                "JpG",
+                "CAFÉ",
+                "ss",
+                "a{",
+                "λ",
+            ] {
+                assert_eq!(
+                    Filter::new(query).matches(OsStr::new(name)),
+                    fold(name).contains(&fold(query)),
+                    "{name:?} {query:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn single_component_is_lexical_and_preserves_native_bytes() {

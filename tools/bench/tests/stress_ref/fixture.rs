@@ -44,18 +44,30 @@ impl Fixture {
         fixture.write("README.md", "caller base\n");
         fixture.write("source.txt", "caller source\n");
         fixture.write("tools/fixture.txt", "nested invocation directory\n");
-        fixture.commit("caller");
-        fixture.local_revision = fixture.git(&["rev-parse", "HEAD"]);
+        fixture.git(&["add", "-A"]);
+        fixture.git(&["commit", "-q", "-m", "caller"]);
         fixture.git(&["remote", "add", "origin", path_text(&fixture.origin)]);
         fixture.git(&["checkout", "-q", "--detach"]);
         fixture.write("source.txt", "remote source\n");
-        fixture.commit("selected remote revision");
-        fixture.remote_revision = fixture.git(&["rev-parse", "HEAD"]);
-        fixture.git(&["push", "-q", "origin", "HEAD:refs/heads/topic/stress"]);
+        fixture.git(&["commit", "-qam", "selected remote revision"]);
         fixture.write("source.txt", "advanced remote source\n");
-        fixture.commit("later remote revision");
-        fixture.advanced_revision = fixture.git(&["rev-parse", "HEAD"]);
-        fixture.git(&["push", "-q", "origin", "HEAD:refs/heads/future"]);
+        fixture.git(&["commit", "-qam", "later remote revision"]);
+
+        // Publish both tips together. Only the simulated workload advances topic/stress.
+        fixture.git(&[
+            "push",
+            "-q",
+            "origin",
+            "HEAD~1:refs/heads/topic/stress",
+            "HEAD:refs/heads/future",
+        ]);
+        let revisions = fixture.git(&["rev-list", "--reverse", "HEAD"]);
+        let [local, remote, advanced] = revisions.lines().collect::<Vec<_>>()[..] else {
+            panic!("expected three fixture revisions")
+        };
+        fixture.local_revision = local.to_owned();
+        fixture.remote_revision = remote.to_owned();
+        fixture.advanced_revision = advanced.to_owned();
         fixture.git(&["checkout", "-q", "caller"]);
         fixture.git(&["branch", "topic/stress", &fixture.local_revision]);
         fixture.git(&[
@@ -84,11 +96,6 @@ impl Fixture {
 
     pub fn write(&self, name: &str, body: &str) {
         write(&self.repo.join(name), body);
-    }
-
-    fn commit(&self, message: &str) {
-        self.git(&["add", "-A"]);
-        self.git(&["commit", "-q", "-m", message]);
     }
 
     /// Avoid executable writers that concurrent child processes could inherit.

@@ -198,6 +198,11 @@ pub fn until_logged(journey: &mut Journey, app: usize, line: &str) {
 /// Waits until the shown frame stops changing for three consecutive vsyncs (the app
 /// finished reacting to earlier input).
 pub fn settle(journey: &mut Journey) {
+    settled_frame(journey);
+}
+
+/// Returns the last frame observed by the same wait as [`settle`].
+pub fn settled_frame(journey: &mut Journey) -> Frame {
     let mut last: Option<Frame> = None;
     let mut still = 0;
     journey.until("the window to stop changing", |j| {
@@ -209,6 +214,7 @@ pub fn settle(journey: &mut Journey) {
         last = Some(frame);
         still >= 3
     });
+    last.expect("the settled frame")
 }
 
 /// Waits for the picker to exit and checks what it wrote to stdout: the NUL-terminated
@@ -261,6 +267,10 @@ pub fn scrolls(log: &str) -> Vec<i64> {
 
 /// Whether `rect` of `before` and `shifted` of `after` hold identical pixels.
 pub fn same(before: &Frame, rect: Rect, after: &Frame, shifted: Rect) -> bool {
+    if rect == shifted && before.width == after.width && before.height == after.height {
+        return !frame::differs(before, after, rect, 0);
+    }
+
     before
         .pixels(rect)
         .map(|(_, _, p)| p)

@@ -10,6 +10,8 @@ mod attribute;
 mod cpu;
 mod markdown;
 pub mod shm_routes;
+#[cfg(test)]
+mod tests;
 
 pub use attribute::attribute_findings;
 pub use markdown::markdown;
@@ -32,11 +34,7 @@ fn load(path: &Path) -> Value {
 }
 
 fn label(component: &str, source: &Value) -> String {
-    spanmap::source_label(
-        component,
-        source["name"].s(),
-        source["token"].as_i128().unwrap_or(0),
-    )
+    spanmap::source_label(component, source["name"].s(), source["token"].as_i128())
 }
 
 fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
@@ -62,6 +60,7 @@ fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
         .map(|source| {
             let armed: Vec<Value> = timers
                 .get(&source["token"])
+                .filter(|_| source["token"].truthy())
                 .map_or(&[][..], Vec::as_slice)
                 .iter()
                 .take(4)
@@ -76,6 +75,7 @@ fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
                 .collect();
             obj! {
                 "name" => label(component, source),
+                "token" => &source["token"],
                 "per_s" => per_second(&source["total"]),
                 "total" => &source["total"],
                 "busy_ms" => round(source["busy_ns"].f() / 1e6, 2),
@@ -84,6 +84,9 @@ fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
             }
         })
         .collect();
+    let mut sites = data["timers"].items().to_vec();
+    sites.sort_by_key(|timer| std::cmp::Reverse(timer["arms"].as_i128()));
+    sites.truncate(TOP);
     let unattached: Vec<Value> = timers
         .iter()
         .filter(|(token, _)| !token.truthy())
@@ -96,8 +99,17 @@ fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
         "pid" => &data["pid"],
         "sources" => sources,
         "unattached_timers" => unattached,
+        "timer_sites" => sites,
         "profiler" => &data["profiler"],
     }
+}
+
+fn process(data: &Value) -> Option<(&str, i64)> {
+    let component = data["component"].as_str().filter(|name| !name.is_empty())?;
+    let Value::Int(pid) = data["pid"] else {
+        return None;
+    };
+    (pid > 0).then_some((component, pid))
 }
 
 fn source_names(data: &Value) -> HashMap<String, String> {
@@ -163,6 +175,23 @@ fn glob(directory: &Path, suffix: &str) -> Vec<PathBuf> {
     paths
 }
 
+type Names<'a> = HashMap<(&'a str, i64), Option<HashMap<String, String>>>;
+
+fn wake_names(wakes: &[Value]) -> Names<'_> {
+    let mut names = HashMap::new();
+
+    for data in wakes {
+        if let Some(key) = process(data) {
+            names
+                .entry(key)
+                .and_modify(|entry| *entry = None)
+                .or_insert_with(|| Some(source_names(data)));
+        }
+    }
+
+    names
+}
+
 /// The Idle budget data, or `None` without CPU or wakeup evidence.
 pub fn summarize(directory: &Path, seconds: f64) -> Value {
     let mut problems = Vec::new();
@@ -174,12 +203,7 @@ pub fn summarize(directory: &Path, seconds: f64) -> Value {
     }
 
     let wakes: Vec<Value> = wake_files.iter().map(|path| load(path)).collect();
-    let mut names: HashMap<String, HashMap<String, String>> = HashMap::new();
-
-    for data in &wakes {
-        names.insert(data["component"].s().to_owned(), source_names(data));
-    }
-
+    let names = wake_names(&wakes);
     let raw: Vec<Value> = cpu_files.iter().map(|path| load(path)).collect();
     let empty = HashMap::new();
     let cpu: Vec<Value> = raw
@@ -187,7 +211,10 @@ pub fn summarize(directory: &Path, seconds: f64) -> Value {
         .map(|data| {
             summarize_cpu(
                 data,
-                names.get(data["component"].s()).unwrap_or(&empty),
+                process(data)
+                    .and_then(|key| names.get(&key))
+                    .and_then(Option::as_ref)
+                    .unwrap_or(&empty),
                 seconds,
                 &mut problems,
             )

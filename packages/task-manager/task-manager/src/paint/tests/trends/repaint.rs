@@ -40,7 +40,7 @@ fn graph_repaint_matches_full_frame_after_resize_and_popup_input() {
         for damage in regions.into_iter().filter(|r| !r.is_empty()) {
             let physical = damage.scaled(scale);
             let mut partial = vec![0; (physical.width * physical.height) as usize];
-            graph_frame(&mut widgets, &mut partial, damage, scale, &mut app);
+            frame(&mut widgets, &mut partial, damage, scale, &mut app);
             let stride = layout.bounds.scaled(scale).width as usize;
             assert_eq!(physical.width as usize, stride);
             let start = stride * physical.y as usize;
@@ -109,5 +109,47 @@ fn hover_and_last_graph_tick_repair_nonadjacent_rows() {
             }
         }
         assert!(displayed == current, "stale pixels at {tick}");
+    }
+}
+
+#[test]
+fn uniform_backdrop_preserves_glass_tooltip_and_partial_pixels() {
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let mut theme = Theme::default();
+    theme.popover.alpha = 146;
+    let mut app = crate::tests::fixture();
+    app.filter = 1;
+    app.snapshot.processes[0].name = "Long application name ".repeat(9);
+    app.rebuild(true);
+    app.resize(Size::new(481, 401));
+    app.hover = Hit::Row(0);
+    let layout = app.layout;
+    for units in [120, 138, 240] {
+        let scale = Scale::from_units(units);
+        for frost in [false, true] {
+            for area in [layout.bounds, layout.list] {
+                let physical = area.scaled(scale);
+                let mut expected = vec![0; (physical.width * physical.height) as usize];
+                shapes.begin_frost(frost);
+                let tip = Widgets::new(&mut text, &theme, &mut shapes).draw(
+                    &mut expected,
+                    area,
+                    scale,
+                    |brush| draw(brush, &mut app, &layout),
+                );
+                if area == layout.bounds {
+                    assert!(!tip.is_empty());
+                }
+                let glass = shapes.frost_shapes().to_vec();
+                assert_eq!(glass.contains(&(layout.bounds, 0)), frost);
+                let mut actual = vec![u32::MAX; expected.len()];
+                shapes.begin_frost(frost);
+                let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+                assert_eq!(frame(&mut widgets, &mut actual, area, scale, &mut app), tip);
+                assert_eq!(shapes.frost_shapes(), glass);
+                assert!(actual == expected, "{units} {frost} {area:?}");
+            }
+        }
     }
 }

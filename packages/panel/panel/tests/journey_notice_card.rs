@@ -95,11 +95,11 @@ fn panel_notice_card() {
         });
         click(journey, (36, 688), BUTTON_LEFT);
         journey.until_frame("the history card", |f| {
-            stilra_journey::frame::max_difference(f, &before, AREA) > 20
+            stilra_journey::frame::differs(f, &before, AREA, 20)
         });
         journey.frames(30);
         let card = journey.frame();
-        journey.shot("card");
+        journey.shot_frame("card", &card);
 
         // The image fills its 40 px slot, every body line is painted, and the action
         // button has its own fill.
@@ -150,7 +150,7 @@ fn overflowing_history(journey: &mut Journey, desk: &mut Desk, image: Value) {
     let full = journey.until_frame("the newest card at the top of a full history", |f| {
         magenta(f, image_slot) > 1200
     });
-    journey.shot("full");
+    journey.shot_frame("full", &full);
     assert!(bright(&full, footer, 150) > 10, "Clear all is hidden");
 
     journey.input(Input::PointerTo { x: 220., y: 460. });
@@ -162,7 +162,7 @@ fn overflowing_history(journey: &mut Journey, desk: &mut Desk, image: Value) {
         bright(&scrolled, footer, 150) > 10,
         "Clear all scrolled away"
     );
-    journey.shot("scrolled");
+    journey.shot_frame("scrolled", &scrolled);
 
     click(journey, (408, 774), BUTTON_LEFT);
     journey.until("Clear all to remove even the offscreen entries", |j| {

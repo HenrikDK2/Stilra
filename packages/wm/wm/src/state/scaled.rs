@@ -1,5 +1,6 @@
 //! Commit-time placement of buffers that do not match physical size.
 
+mod crop;
 mod error;
 use error::post_placement_error;
 mod gpu;
@@ -129,6 +130,7 @@ impl State {
         }
 
         // Importers update the buffer-size image; park the physical one.
+        surface.restore_row_crop();
         let native = surface.scaling.gpu_pixels.take().is_some();
 
         if let Some(mut parked) = surface.scaling.other.take() {
@@ -143,7 +145,7 @@ impl State {
                 None,
             );
 
-            if resample && native && parked.pixels.is_empty() {
+            if resample && native && !placement_changed && parked.pixels.is_empty() {
                 // Reuse the record, never the contents of a native reader cache.
                 surface.scaling.other = Some(parked);
             } else if resample && !native {
@@ -246,6 +248,10 @@ impl State {
             1,
             (surface.image_w, surface.image_h),
         );
+        if surface.show_row_crop(placement) {
+            return;
+        }
+
         let (width, height) = placement.physical;
         let (mut target, full) = Swapped::target(surface.scaling.other.take(), width, height);
 

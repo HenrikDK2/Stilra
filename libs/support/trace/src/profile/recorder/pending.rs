@@ -109,9 +109,7 @@ impl Pending {
                     append_window(&mut samples, &lane.samples, &window);
                 }
 
-                let archived = super::session::collect(started_ns, ended_ns);
-                samples.reserve_exact(archived.len());
-                samples.extend(archived);
+                super::session::append_to(&mut samples, &window);
                 sort_events(&mut samples);
                 // A block sealed while the lanes were copied appears in both places.
                 samples.dedup_by(|b, a| {
@@ -172,7 +170,11 @@ fn take_private(lanes: &mut [Lane], window: std::ops::Range<u64>) -> Vec<Sample>
     samples
 }
 
-fn append_window(samples: &mut Vec<Sample>, source: &[Sample], window: &std::ops::Range<u64>) {
+pub(super) fn append_window(
+    samples: &mut Vec<Sample>,
+    source: &[Sample],
+    window: &std::ops::Range<u64>,
+) {
     let retained = source
         .iter()
         .filter(|sample| window.contains(&sample.timestamp_ns))

@@ -61,7 +61,7 @@ pub fn run_timeout(
             let _ = io::copy(&mut stdout, &mut io::sink());
         }
 
-        let exited = wait_exited(pid, || false);
+        let exited = wait_exited(pid, None);
         drop(done);
         let killed = watchdog.join().ok().flatten();
         exited.map(|()| killed)

@@ -41,7 +41,7 @@ fn inspect_cpu(journey: &mut Journey, [x, y, w, h]: Rect) {
     let live_cpu = journey.until_frame("CPU history and live status", |f| {
         ink(f, caption) && live(f, status) && ink(f, heading) && ink(f, history_age)
     });
-    journey.shot("cpu");
+    journey.shot_frame("cpu", &live_cpu);
 
     click(journey, (x + w - 148, y + 26), BUTTON_LEFT);
     let paused = journey.until_frame("paused monitoring", |f| {
@@ -52,10 +52,10 @@ fn inspect_cpu(journey: &mut Journey, [x, y, w, h]: Rect) {
         frame::max_difference(&paused, f, caption) > 80
     });
     assert!(
-        frame::max_difference(&paused, &inspected, [x + 24, y + 342, w - 120, 180]) > 60,
+        frame::differs(&paused, &inspected, [x + 24, y + 342, w - 120, 180], 60),
         "an inspection line appears on the timeline"
     );
-    journey.shot("inspection");
+    journey.shot_frame("inspection", &inspected);
     journey.key("Escape");
     journey.until_frame("clear inspection without leaving Performance", |f| {
         frame::max_difference(&paused, f, caption) < 5
@@ -78,7 +78,7 @@ fn inspect_cpu(journey: &mut Journey, [x, y, w, h]: Rect) {
         !ink(&lower, [x + 24, y + 264, 180, 6]) && ink(&lower, [x + 24, y + 270, 180, 84]),
         "processor labels start below the scroll viewport edge"
     );
-    journey.shot("cpu-lower");
+    journey.shot_frame("cpu-lower", &lower);
     journey.key("Home");
     journey.until_frame("return to the aggregate CPU chart", |f| {
         frame::max_difference(&top, f, load) < 5
@@ -98,7 +98,7 @@ fn resources(journey: &mut Journey, [x, y, w, _]: Rect) -> Frame {
             frame::max_difference(&previous, f, title) > 80
                 && frame::max_difference(&previous, f, graph) > 80
         });
-        journey.shot(resource);
+        journey.shot_frame(resource, &previous);
         if resource == "memory" {
             // Short history spans the chart even on initial load.
             for left in [x + 36, x + w - 136] {
@@ -143,7 +143,7 @@ fn task_manager_performance() {
         let first = journey.until_frame("first CPU percentage", |f| {
             ink(f, [x + 68, y + 112, 52, 34])
         });
-        journey.shot("first-reading");
+        journey.shot_frame("first-reading", &first);
         for offset in [40, 168] {
             assert!(
                 ink(&first, [x + offset, y + 151, 28, 48]),

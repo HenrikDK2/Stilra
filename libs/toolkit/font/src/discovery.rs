@@ -178,12 +178,12 @@ fn shared_font(path: &Path) -> Option<Arc<Font>> {
     let bytes = fs::read(path).ok()?;
     LIVE.with_borrow_mut(|faces| {
         if let Some(font) = faces.get(path).and_then(Weak::upgrade)
-            && font.data.as_ref() == bytes
+            && font.data[..] == bytes
         {
             return Some(font);
         }
 
-        let font = Arc::new(Font::parse(bytes)?);
+        let font = Arc::new(Font::parse_owned(bytes)?);
         faces.retain(|_, face| face.strong_count() > 0);
         faces.insert(path.to_owned(), Arc::downgrade(&font));
         Some(font)
@@ -388,7 +388,7 @@ fn live_faces_require_matching_bytes_and_expire_with_their_owners() {
     fs::write(&path, &bytes).unwrap();
     let changed = shared_font(&path).unwrap();
     assert!(!Arc::ptr_eq(&old, &changed));
-    assert_eq!(changed.data.as_ref(), bytes);
+    assert_eq!(changed.data[..], bytes);
     fs::remove_file(&path).unwrap();
     assert!(shared_font(&path).is_none());
 }

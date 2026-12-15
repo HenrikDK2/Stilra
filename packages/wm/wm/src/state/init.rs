@@ -69,17 +69,7 @@ impl State {
             programs,
             notice: crate::notice::Notice::new()?,
             idle: crate::session::idle::Idle::new()?,
-            render: super::Renderer {
-                gpu: None,
-                gpu_recovery: None,
-                copier: Default::default(),
-                sdr_output: None,
-                output_color: None,
-                color_control: Default::default(),
-                anim: Default::default(),
-                effects_enabled: false,
-                night: crate::render::night_light::Night::new()?,
-            },
+            render: renderer()?,
             bell_flash: Default::default(),
             banner: None,
             consumed_buttons: 0,
@@ -92,6 +82,7 @@ impl State {
             outputs: vec![Output::new(1, w, h)],
             unplugged: Vec::new(),
             wl_outputs: vec![],
+            resource_destroyed: true,
             xdg_outputs: vec![],
             scale: crate::scale::Scale::ONE,
             scaling: Default::default(),
@@ -112,4 +103,18 @@ impl State {
             presentation_seq: 0,
         })
     }
+}
+
+fn renderer() -> io::Result<super::Renderer> {
+    Ok(super::Renderer {
+        gpu: None,
+        gpu_recovery: None,
+        copier: Default::default(),
+        sdr_output: None,
+        output_color: None,
+        color_control: Default::default(),
+        anim: Default::default(),
+        effects_enabled: false,
+        night: crate::render::night_light::Night::new()?,
+    })
 }

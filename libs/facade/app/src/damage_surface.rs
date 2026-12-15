@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use stilra_ui::{Damage, Rect, damage::pixel_rows};
+use stilra_ui::{Damage, Rect};
 use stilra_wlclient::{
     BufferData, BufferedFrame, BufferedSurface, FrameTicket, Size, SurfaceDamage, SurfaceScale,
     wayland_client::{
@@ -256,11 +256,9 @@ impl DamageSurface {
                 self.pixels.resize(count, 0);
                 draw(&mut self.pixels, band);
 
-                for (range, row) in
-                    pixel_rows(band, scale, width).zip(self.pixels.chunks_exact(band_width))
-                {
-                    memory.copy_pixels(range.start, row);
-                }
+                write_band(physical, width, &self.pixels, |offset, pixels| {
+                    memory.copy_pixels(offset, pixels);
+                });
             }
         }
 
@@ -274,20 +272,27 @@ impl DamageSurface {
             changes.add(scroll.area);
         }
 
-        let bounds = changes.bounds().scaled(scale);
-        let damage_buffer = SurfaceDamage::Buffer {
-            x: bounds.x,
-            y: bounds.y,
-            width: bounds.width,
-            height: bounds.height,
-        };
-
-        frame.present_with(damage_buffer, true, |_| {});
+        // A reused slot may need older repairs. Only current changes belong
+        // to the compositor, including the translated scroll region.
+        frame.present_regions(regions(&changes, full, scale));
         self.size = size;
         self.presented_scroll = self.scroll;
         damage.clear();
 
         Ok(Some(slots))
+    }
+}
+
+fn write_band(area: Rect, stride: usize, pixels: &[u32], mut write: impl FnMut(usize, &[u32])) {
+    let width = area.width as usize;
+    let first = area.y as usize * stride + area.x as usize;
+    if area.x == 0 && width == stride {
+        write(first, pixels);
+        return;
+    }
+
+    for (index, row) in pixels.chunks_exact(width).enumerate() {
+        write(first + index * stride, row);
     }
 }
 
@@ -339,3 +344,19 @@ fn scroll_slot<D: Dispatch<WlCallback, FrameTicket> + 'static>(
         );
     }
 }
+
+fn regions(
+    changes: &Damage,
+    full: Rect,
+    scale: stilra_wlclient::Scale,
+) -> impl Iterator<Item = SurfaceDamage> {
+    changes
+        .rects()
+        .iter()
+        .map(move |rect| rect.intersection(full))
+        .filter(|rect| !rect.is_empty())
+        .map(move |rect| crate::buffer_damage(rect, scale))
+}
+
+#[cfg(test)]
+mod tests;

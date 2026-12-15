@@ -3,6 +3,9 @@
 use std::{fs, io, os::fd::AsRawFd};
 use stilra_sys::peercred::effective_uid;
 
+pub mod actions;
+pub type Selection = (Key, u32);
+
 pub const NICE: [i32; 5] = [10, 5, 0, -5, -10];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
@@ -39,7 +42,11 @@ fn reserved(pid: u32) -> bool {
 
 /// Shared by the UI and the last check against live procfs data.
 pub fn protected(key: Key, uid: u32, name: &str) -> bool {
-    uid != effective_uid() || reserved(key.pid) || protected_name(name)
+    uid != effective_uid() || restricted(key, name)
+}
+
+pub fn restricted(key: Key, name: &str) -> bool {
+    reserved(key.pid) || protected_name(name)
 }
 
 fn protected_name(name: &str) -> bool {
@@ -91,18 +98,18 @@ fn owned_by(status: &str, uid: u32) -> bool {
 // Keep argv comfortably below the Linux exec limit, including pointer overhead.
 pub const MAX_TARGETS: usize = 1024;
 
-pub fn validate_request(nice: i32, keys: &[Key]) -> io::Result<()> {
+pub fn validate_request(action: actions::Action, keys: &[Selection]) -> io::Result<()> {
     if keys.len() > MAX_TARGETS {
         return Err(io::Error::other(format!(
             "Select at most {MAX_TARGETS} processes"
         )));
     }
     let mut pids = std::collections::BTreeSet::new();
-    if !NICE.contains(&nice)
+    if matches!(action, actions::Action::Priority(nice) if !NICE.contains(&nice))
         || keys.is_empty()
         || keys
             .iter()
-            .any(|key| reserved(key.pid) || key.pid > i32::MAX as u32 || !pids.insert(key.pid))
+            .any(|(key, _)| reserved(key.pid) || key.pid > i32::MAX as u32 || !pids.insert(key.pid))
     {
         return Err(io::ErrorKind::InvalidInput.into());
     }
@@ -166,17 +173,24 @@ mod tests {
             pid: u32::from(u16::MAX) + std::process::id(),
             start_ticks: 99,
         };
-        let error = validate_request(-10, &vec![key; MAX_TARGETS + 1]).unwrap_err();
+        let error = validate_request(
+            actions::Action::Priority(-10),
+            &vec![(key, 42); MAX_TARGETS + 1],
+        )
+        .unwrap_err();
         assert!(error.to_string().contains("Select at most"));
         assert!(
             validate_request(
-                0,
+                actions::Action::Priority(0),
                 &[
-                    key,
-                    Key {
-                        start_ticks: 100,
-                        ..key
-                    }
+                    (key, 42),
+                    (
+                        Key {
+                            start_ticks: 100,
+                            ..key
+                        },
+                        42
+                    )
                 ]
             )
             .is_err()

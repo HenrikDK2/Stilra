@@ -2,9 +2,16 @@ use super::{Health, Network, valid_id};
 use stilra_json::{Value, parse};
 
 pub(super) fn info(bytes: &[u8]) -> Option<(Health, String)> {
-    let value = parse(bytes).ok()?;
+    device(&parse(bytes).ok()?)
+}
+
+pub(super) fn valid_device_id(id: &str) -> bool {
+    id.len() == 10 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn device(value: &Value) -> Option<(Health, String)> {
     let id = value.get("address").as_str()?;
-    if id.len() != 10 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !valid_device_id(id) {
         return None;
     }
     let health = if value.get("online").as_bool()? {
@@ -16,7 +23,17 @@ pub(super) fn info(bytes: &[u8]) -> Option<(Health, String)> {
 }
 
 pub(super) fn networks(bytes: &[u8], health: Health) -> Option<Vec<Network>> {
-    let Value::List(items) = parse(bytes).ok()? else {
+    memberships(&parse(bytes).ok()?, health)
+}
+
+pub(super) fn status(bytes: &[u8]) -> Option<(Health, String, Vec<Network>)> {
+    let value = parse(bytes).ok()?;
+    let (health, id) = device(value.get("info"))?;
+    Some((health, id, memberships(value.get("networks"), health)?))
+}
+
+fn memberships(value: &Value, health: Health) -> Option<Vec<Network>> {
+    let Value::List(items) = value else {
         return None;
     };
     items.iter().map(|value| network(value, health)).collect()
@@ -63,5 +80,6 @@ fn network(value: &Value, health: Health) -> Option<Network> {
         connected: health == Health::Online && raw == "OK",
         addresses,
         devices: None,
+        members_updated_at: None,
     })
 }

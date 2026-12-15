@@ -160,5 +160,18 @@ fn pruned_backdrop_updates_keep_pixels_and_sampling_borders() {
         assert_eq!(actual.0, expected.0, "radius={radius}, limited={limited}");
         assert_ne!(actual.0, initial.0, "the changed backdrop must be visible");
         assert_eq!(new.entries[&id].stale.capacity(), capacity);
+
+        // Both disabling effects and removing the last filter must retire
+        // live caches, even when preparation can skip the ordered scene.
+        state.render.effects_enabled = limited;
+        if limited {
+            state.surfaces[1].effects.blur = 0;
+            state.surfaces[1].effects.frost = 0;
+        }
+        let plain = render(&state, &mut optimized, &mut new, true);
+        assert_eq!(plain.1, 0);
+        assert!(new.entries.is_empty());
+        assert_eq!(optimized.effect_bytes(), 0);
+        state.render.effects_enabled = true;
     }
 }

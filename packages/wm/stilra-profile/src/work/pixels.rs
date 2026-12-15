@@ -25,6 +25,7 @@ impl Costs {
         } else {
             "recent"
         };
+        self.transfers.rows(event, backend, width, stride, rows);
         let pitch = if width == stride { "packed" } else { "pitched" };
         let path = format!("{backend} {pitch} {width}/{stride} B {recent}");
         self.add(event, "SHM", &path, "rows", rows);

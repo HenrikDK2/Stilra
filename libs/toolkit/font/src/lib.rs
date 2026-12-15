@@ -59,7 +59,7 @@ const MAXP_NUM_GLYPHS: usize = 4;
 /// A parsed TrueType outline or OpenType color bitmap font sharing its file bytes.
 #[derive(Clone)]
 pub struct Font {
-    data: Arc<[u8]>,
+    data: Arc<Bytes>,
     /// Byte offset of the chosen `cmap` subtable (format 4 or 12) in `data`.
     cmap: usize,
     /// Design units per em; never zero.
@@ -72,11 +72,25 @@ pub struct Font {
 }
 
 /// Font file bytes shared with the shaping library.
-struct Bytes(Arc<[u8]>);
+enum Bytes {
+    Shared(Arc<[u8]>),
+    Owned(Box<[u8]>),
+}
+
+impl std::ops::Deref for Bytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            Self::Shared(data) => data,
+            Self::Owned(data) => data,
+        }
+    }
+}
 
 impl AsRef<[u8]> for Bytes {
     fn as_ref(&self) -> &[u8] {
-        &self.0
+        self
     }
 }
 
@@ -92,7 +106,16 @@ impl Font {
     }
 
     pub fn parse(data: impl Into<Arc<[u8]>>) -> Option<Self> {
-        let data = data.into();
+        Self::from_bytes(Arc::new(Bytes::Shared(data.into())))
+    }
+
+    /// Keep a file read's allocation for shaping and rasterization. Discard
+    /// any unused capacity before sharing the immutable bytes.
+    pub fn parse_owned(data: Vec<u8>) -> Option<Self> {
+        Self::from_bytes(Arc::new(Bytes::Owned(data.into_boxed_slice())))
+    }
+
+    fn from_bytes(data: Arc<Bytes>) -> Option<Self> {
         let cmap = best_cmap_subtable(&data)?;
 
         let units = table(&data, b"head")?.u16(HEAD_UNITS_PER_EM)?;
@@ -110,7 +133,7 @@ impl Font {
 
         let valid = units > 0 && metrics > 0 && metrics <= count;
 
-        let bytes: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(Bytes(data.clone()));
+        let bytes: Arc<dyn AsRef<[u8]> + Send + Sync> = data.clone();
         let shaper = harfrust::Font::new(bytes, 0)?;
 
         valid.then_some(Self {
@@ -253,5 +276,29 @@ impl BinaryFirst for std::ops::Range<usize> {
         }
 
         low
+    }
+}
+
+#[test]
+fn owned_file_storage_and_shared_input_keep_their_allocation_identity() {
+    let source = include_bytes!("../tests/fixtures/NotoSans.ttf");
+    let bytes = source.to_vec();
+    let address = bytes.as_ptr();
+    let owned = Font::parse_owned(bytes).unwrap();
+    assert_eq!(owned.data.as_ptr(), address);
+    assert_eq!(Font::retained_bytes([&owned, &owned.clone()]), source.len());
+
+    // Distinct parse calls over one Arc still refer to the same glyph cache key.
+    let bytes = Arc::<[u8]>::from(source.as_slice());
+    let first = Font::parse(bytes.clone()).unwrap();
+    let second = Font::parse(bytes).unwrap();
+    assert_eq!(Font::retained_bytes([&first, &second]), source.len());
+    assert_eq!(Font::retained_bytes([&owned, &first]), 2 * source.len());
+    let mut cache = GlyphCache::new(8);
+    let id = owned.glyph('A').unwrap();
+    for font in [&first, &second, &owned] {
+        assert_eq!(font.glyph('A'), Some(id));
+        let face = Face::new(font, 14., 400, false).unwrap();
+        assert!(cache.get(&face, id, 0, false).is_some());
     }
 }

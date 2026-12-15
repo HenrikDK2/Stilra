@@ -2,7 +2,7 @@
 let
   # Registry procedural macros can read arbitrary caller resources. Pin the
   # reviewed dependency implementations, broadening until any change is audited.
-  auditedLockHash = "0dd5d57f92d1e2fee27e019fe8d0b46acdbcdafc12c555a9e70803cb2d7440ee";
+  auditedLockHash = "4b1e2c0d77bf660c69cb1f65e19272df5f5fddd219a3c8af1c0c42d0bbb37b7e";
   unreviewedLock = builtins.hashFile "sha256" (root + "/Cargo.lock") != auditedLockHash;
   workspace = (builtins.fromTOML (builtins.readFile (root + "/Cargo.toml"))).workspace;
   join = parent: child: if parent == "" then child else "${parent}/${child}";
@@ -129,8 +129,8 @@ in {
   # Keep the original manifests/lock and all discovered target names. An omitted
   # crate must fail if Cargo unexpectedly compiles it, never become an empty binary.
   postPatch = lib.optionalString (filtered && stubs != []) ''
+    mkdir -p -- ${lib.escapeShellArgs (lib.unique (map builtins.dirOf stubs))}
     for target in ${lib.escapeShellArgs stubs}; do
-      mkdir -p "$(dirname "$target")"
       printf '%s\n' 'compile_error!("Nix component source omitted a compiled target");' > "$target"
     done
   '';

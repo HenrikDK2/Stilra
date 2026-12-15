@@ -16,7 +16,7 @@ use stilra_sys::fs::Space;
 use stilra_udisks::Action;
 
 const DRIVE_HEIGHT: i32 = 60;
-const CAPACITY_TEXT: Style = Style::new(11, 400);
+const CAPACITY_TEXT: Style = Style::new(12, 400);
 const ERROR_HEIGHT: i32 = 44;
 const CONTROL_WIDTH: i32 = 24;
 
@@ -244,26 +244,25 @@ pub(super) fn paint(
         );
     }
 
-    let label = space.map_or_else(
-        || {
-            if unmounted {
-                format!("Not mounted · {}", super::super::list::bytes(drive.size))
-            } else {
-                "Measuring space…".into()
-            }
-        },
-        |space| {
-            let free = super::super::list::bytes(space.available);
-            let full = format!("{free} free of {}", super::super::list::bytes(space.total));
-
-            // A narrow sidebar drops the total instead of ending in an ellipsis.
-            if brush.text.measure(&full, CAPACITY_TEXT) <= value.width {
-                full
-            } else {
-                format!("{free} free")
-            }
-        },
-    );
+    // Omit the size first so narrow sidebars preserve the status or free space.
+    let label = if let Some(space) = space {
+        let free = super::super::list::bytes(space.available);
+        let full = format!("{free} free of {}", super::super::list::bytes(space.total));
+        if brush.text.measure(&full, CAPACITY_TEXT) <= value.width {
+            full
+        } else {
+            format!("{free} free")
+        }
+    } else if unmounted {
+        let full = format!("Not mounted · {}", super::super::list::bytes(drive.size));
+        if brush.text.measure(&full, CAPACITY_TEXT) <= value.width {
+            full
+        } else {
+            "Not mounted".into()
+        }
+    } else {
+        "Measuring space…".into()
+    };
     brush.label_left(&label, CAPACITY_TEXT, value, brush.theme.text2);
 
     if let Some(error) = devices.error_for(drive) {

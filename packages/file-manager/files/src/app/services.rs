@@ -128,7 +128,10 @@ pub(super) fn window(
         menu_icons: Default::default(),
         properties: None,
         flash: Default::default(),
-        property_watch: files_ops::properties::PropertyWatch::new().ok(),
+        property_watch: runtime.attach(super::properties::Watch::default(), |app, ()| {
+            app.refresh_properties();
+            Ok(())
+        })?,
         ops: Default::default(),
         clipboard,
         wayland_clipboard,

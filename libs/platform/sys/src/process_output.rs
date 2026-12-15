@@ -195,7 +195,7 @@ impl ProcessOutput {
             terminate(pid as i32);
         }
 
-        let exited = wait_exited(pid, || result.is_err() || stopping());
+        let exited = wait_exited(pid, Some(&mut || result.is_err() || stopping()));
         *self.group.lock().unwrap() = None;
         let status = child.wait();
         exited?;
@@ -290,7 +290,9 @@ fn terminate(group: i32) {
 
 /// Wait for the child to exit, keeping its PID reserved. Once `terminating` reports
 /// true the group has had SIGTERM; it gets SIGKILL after [`KILL_GRACE`].
-fn wait_exited(pid: u32, mut terminating: impl FnMut() -> bool) -> io::Result<()> {
+/// With a separate watchdog, block until exit instead of polling for cancellation.
+fn wait_exited(pid: u32, mut terminating: Option<&mut dyn FnMut() -> bool>) -> io::Result<()> {
+    let mode = if terminating.is_some() { WNOHANG } else { 0 };
     let mut since = None;
 
     loop {
@@ -303,7 +305,7 @@ fn wait_exited(pid: u32, mut terminating: impl FnMut() -> bool) -> io::Result<()
                 P_PID,
                 pid,
                 info.as_mut_ptr().cast(),
-                WEXITED | WNOWAIT | WNOHANG,
+                WEXITED | WNOWAIT | mode,
             )
         };
 
@@ -317,7 +319,10 @@ fn wait_exited(pid: u32, mut terminating: impl FnMut() -> bool) -> io::Result<()
             if error.kind() != io::ErrorKind::Interrupted {
                 return Err(error);
             }
-        } else if terminating() {
+            continue;
+        }
+
+        if terminating.as_mut().is_some_and(|check| check()) {
             let started = *since.get_or_insert_with(Instant::now);
 
             if started.elapsed() >= KILL_GRACE {

@@ -110,7 +110,7 @@ fn decoration(
             .minimized(windows.minimized)
             .focused(windows.focused)
             .paint(painter, colors.icon, colors.detail),
-        Kind::ZeroTier { .. } => Reading::new(IconKind::Vpn, index, None).paint_icon(
+        Kind::ZeroTier { .. } => Reading::new(IconKind::ZeroTier, index, None).paint_icon(
             painter,
             rect,
             crate::widgets::status::GLYPH,

@@ -128,21 +128,20 @@ fn heap_lines(data: &Value, lines: &mut Vec<String>) {
         "Heap by subsystem and call site (sampled)".into(),
     ]);
 
-    if !heap["enabled"].truthy() && !heap["live_samples"].truthy() {
-        lines.push(
-            "- Heap sampler was off for this capture; set STILRA_PROFILE=1 at startup.".into(),
-        );
+    if let Some(reason) = super::missing_samples(heap) {
+        lines.push(format!("- {reason}"));
         return;
     }
-
+    let ratio = &data["heap_sampled_fraction"];
+    let estimate = if ratio.is_null() {
+        "unknown".into()
+    } else {
+        format!("{:.0}%", 100. * ratio.f())
+    };
     lines.push(format!(
-        "- Sampler ran {} s at mean {} KiB · {} live samples · sees {:.0}% of live heap \
-         (allocations before it started are invisible) · {} dropped",
-        str_of(&heap["running_s"]),
-        str_of(&kib(&heap["mean_bytes"])),
-        str_of(&heap["live_samples"]),
-        100.0 * data["heap_sampled_fraction"].f(),
-        str_of(&heap["dropped"])
+        "- Sampler ran {} s at mean {} KiB · {} live samples · estimated bytes / allocator live bytes {estimate} · {} dropped. Earlier allocations can be absent.",
+        str_of(&heap["running_s"]), str_of(&kib(&heap["mean_bytes"])),
+        str_of(&heap["live_samples"]), str_of(&heap["dropped"])
     ));
     let mut subsystems: Vec<(&crate::json::Key, &Value)> = heap["by_subsystem"].entries().collect();
     subsystems.sort_by(|left, right| {
@@ -158,8 +157,13 @@ fn heap_lines(data: &Value, lines: &mut Vec<String>) {
     lines.extend([String::new(), "Top call sites by live bytes".into()]);
 
     for row in heap["top"].items() {
+        let status = if row["unresolved"].truthy() {
+            "unresolved · "
+        } else {
+            ""
+        };
         lines.push(format!(
-            "- {} live · {} in last 60 s · {} · {} · {}",
+            "- {status}{} live · {} in last 60 s · {} · {} · {}",
             mib(&kib(&row["live_bytes"])),
             mib(&kib(&row["recent_bytes"])),
             str_of(&row["function"]),

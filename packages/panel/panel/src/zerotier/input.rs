@@ -44,7 +44,7 @@ impl Page {
     pub(super) fn available(&self, snapshot: &Snapshot) -> bool {
         match self {
             Self::List => true,
-            Self::Join => snapshot.health == Health::Online,
+            Self::Join => snapshot.health == Health::Online && !snapshot.read_only,
             Self::Details(..) => self.details(snapshot).is_some(),
         }
     }
@@ -68,6 +68,8 @@ pub(crate) struct View {
     pub(super) field: TextEdit,
     pub(super) invalid: bool,
     pub(super) offset: i32,
+    pub(super) restore: bool,
+    pub(super) age_deadline: Option<u64>,
     pub(super) max: i32,
     pub(super) viewport: Rect,
     pub(super) targets: Vec<(Rect, Hit)>,
@@ -85,7 +87,7 @@ impl View {
         self.pressed = None;
         self.targets.clear();
         if !self.page.available(data) {
-            self.navigate(Page::List);
+            self.back(data);
         } else if matches!(self.focus, Some(Hit::Copy(..))) {
             self.focus = None;
             self.feedback = Default::default();
@@ -125,9 +127,25 @@ impl View {
         state
     }
 
+    pub(super) fn back(&mut self, data: &Snapshot) {
+        if let Page::Details(network, Some(_)) = &self.page {
+            let parent = Page::Details(network.clone(), None);
+            if parent.available(data) {
+                let member = Hit::Open(self.page.clone());
+                self.navigate(parent);
+                self.focus = Some(member);
+                self.restore = true;
+                return;
+            }
+        }
+        self.navigate(Page::List);
+    }
+
     pub(super) fn navigate(&mut self, page: Page) {
         self.focus = (page == Page::Join).then_some(Hit::Field);
         self.page = page;
+        self.restore = false;
+        self.age_deadline = None;
         self.invalid = false;
         self.feedback = Default::default();
         self.pressed = None;
@@ -163,7 +181,11 @@ impl View {
             .driver
             .animating()
             .then(|| monotonic_ns() + stilra_app::SCROLL_FRAME_NS);
-        frame.into_iter().chain(self.feedback.deadline()).min()
+        frame
+            .into_iter()
+            .chain(self.feedback.deadline())
+            .chain(self.age_deadline)
+            .min()
     }
 
     fn animate(&mut self) -> bool {
@@ -173,7 +195,11 @@ impl View {
     }
 
     pub(crate) fn advance(&mut self, now: u64) -> bool {
-        let expired = self.feedback.expire(now);
+        let age_changed = self.age_deadline.is_some_and(|at| now >= at);
+        if age_changed {
+            self.age_deadline = None;
+        }
+        let expired = self.feedback.expire(now) || age_changed;
         let animate = self.animate();
         self.driver.tick(&mut self.offset, self.max, animate, now).0 || expired
     }

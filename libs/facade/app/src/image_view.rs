@@ -6,7 +6,7 @@ use std::{
     fs, io,
     os::fd::AsFd,
     path::{Path, PathBuf},
-    sync::{Arc, mpsc},
+    sync::{Arc, Mutex, mpsc},
     thread,
 };
 
@@ -90,6 +90,8 @@ pub fn view_input(input: Input) -> Option<ImageInput> {
     })
 }
 
+type Reply = (u64, Option<Picture>);
+
 /// The decoded image readiness channel, reusable across view lifetimes.
 ///
 /// ```
@@ -99,7 +101,7 @@ pub fn view_input(input: Input) -> Option<ImageInput> {
 /// ```
 pub struct ImageLoader {
     commands: mpsc::Sender<(u64, PathBuf)>,
-    replies: mpsc::Receiver<(u64, Option<Picture>)>,
+    reply: Arc<Mutex<Option<Reply>>>,
     ready: Arc<EventFd>,
     generation: u64,
     settings: ImageMotion,
@@ -130,7 +132,8 @@ impl ImageLoader {
     /// A loader whose views use `motion`, for hosts that parsed their own config.
     pub fn with_motion(motion: ImageMotion) -> io::Result<Self> {
         let (commands, requests) = mpsc::channel::<(u64, PathBuf)>();
-        let (results, replies) = mpsc::channel();
+        let reply = Arc::new(Mutex::new(None));
+        let output = Arc::downgrade(&reply);
         let ready = Arc::new(EventFd::new(0, false)?);
         let signal = ready.clone();
         thread::Builder::new()
@@ -141,13 +144,22 @@ impl ImageLoader {
                         request = latest;
                     }
 
+                    let Some(slot) = output.upgrade() else {
+                        break;
+                    };
+                    // Each view waits only for its most recent generation. Drop
+                    // superseded pixels before decoding another image.
+                    let stale = slot.lock().unwrap().take();
+                    drop(stale);
+
                     let picture = read::image(&request.1).map(|image| Picture {
                         width: image.width,
                         height: image.height,
                         pixels: image.pixels,
                     });
 
-                    if results.send((request.0, picture)).is_err() || signal.signal(1).is_err() {
+                    *slot.lock().unwrap() = Some((request.0, picture));
+                    if signal.signal(1).is_err() {
                         break;
                     }
                 }
@@ -155,7 +167,7 @@ impl ImageLoader {
 
         Ok(Self {
             commands,
-            replies,
+            reply,
             ready,
             generation: 0,
             settings: motion,
@@ -177,18 +189,10 @@ impl ImageLoader {
 
     pub fn receive(&mut self, view: Option<&mut ImageView>) -> io::Result<bool> {
         self.ready.read()?;
-        let Some(view) = view else {
-            self.replies.try_iter().for_each(drop);
-            return Ok(false);
-        };
-
-        let mut changed = false;
-
-        for (generation, image) in self.replies.try_iter() {
-            changed |= view.receive(generation, image, monotonic_ns());
-        }
-
-        Ok(changed)
+        let reply = self.reply.lock().unwrap().take();
+        Ok(view.zip(reply).is_some_and(|(view, (generation, image))| {
+            view.receive(generation, image, monotonic_ns())
+        }))
     }
 }
 
@@ -208,8 +212,9 @@ fn shared_loader_rejects_fifo_and_oversize_then_opens_a_linked_image() {
     let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
     let mut read = |path: &Path| {
         let expected = loader.load(path);
-        let reply = loader.replies.recv_timeout(Duration::from_secs(3));
-        if reply.is_err() && path == pipe {
+        let ready =
+            stilra_sys::event::wait_readable(loader.ready.as_fd(), Duration::from_secs(3)).unwrap();
+        if !ready && path == pipe {
             // Release a stuck reader before reporting the regression.
             drop(
                 fs::OpenOptions::new()
@@ -219,7 +224,9 @@ fn shared_loader_rejects_fifo_and_oversize_then_opens_a_linked_image() {
                     .unwrap(),
             );
         }
-        let (generation, picture) = reply.unwrap();
+        assert!(ready);
+        loader.ready.read().unwrap();
+        let (generation, picture) = loader.reply.lock().unwrap().take().unwrap();
         assert_eq!(generation, expected);
         picture
     };
@@ -240,4 +247,31 @@ fn shared_loader_rejects_fifo_and_oversize_then_opens_a_linked_image() {
     symlink(valid, &link).unwrap();
     let picture = read(&link).unwrap();
     assert_eq!((picture.width, picture.height), (1, 1));
+}
+
+#[test]
+fn pending_decode_replies_keep_only_the_latest_generation() {
+    use std::{env, time::Duration};
+
+    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
+    let valid = dir.path().join("valid.ppm");
+    fs::write(&valid, b"P3 1 1 255 255 0 0\n").unwrap();
+    let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
+    for _ in 0..3 {
+        loader.load(&valid);
+        assert!(
+            stilra_sys::event::wait_readable(loader.ready.as_fd(), Duration::from_secs(3)).unwrap()
+        );
+        loader.ready.read().unwrap();
+    }
+    let mut view = ImageView::new(vec![valid.clone()], 0, &mut loader);
+    let ready = loader.readiness();
+    assert!(stilra_sys::event::wait_readable(ready.as_fd(), Duration::from_secs(3)).unwrap());
+    assert!(loader.receive(Some(&mut view)).unwrap());
+    assert!(!loader.receive(Some(&mut view)).unwrap());
+
+    loader.load(&valid);
+    assert!(stilra_sys::event::wait_readable(ready.as_fd(), Duration::from_secs(3)).unwrap());
+    assert!(!loader.receive(None).unwrap());
+    assert!(loader.reply.lock().unwrap().is_none());
 }

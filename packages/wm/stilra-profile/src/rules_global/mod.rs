@@ -2,6 +2,9 @@
 
 mod process;
 
+#[cfg(test)]
+mod tests;
+
 use crate::diag_stats::{Context, Ordered, argi};
 use crate::episodes::Episode;
 use crate::json::{Dict, Value};
@@ -191,8 +194,8 @@ fn no_change_frames(
 
         if count as f64 >= NO_CHANGE_MIN_FRAMES && share >= NO_CHANGE_FRAME_SHARE {
             let symptom = format!(
-                "{}: {unchanged}/{count} frames presented the same surface commits as the \
-                 frame before",
+                "{}: {unchanged}/{count} frame records listed the same surface commits as the \
+                 prior record",
                 str_of(&output)
             );
             let numbers =
@@ -209,7 +212,7 @@ fn no_change_frames(
     found
 }
 
-// Per-surface CPU pixel gauges (`profile/memory.rs`); any of them beside a texture duplicates it.
+// Per-surface CPU pixel gauges (`profile/memory.rs`); peaks can occur at different times.
 const CPU_COPIES: &[&str] = &[
     "Surface pixel copy",
     "Surface DMA-BUF fallback image",
@@ -217,8 +220,24 @@ const CPU_COPIES: &[&str] = &[
     "Surface CPU reader copy",
 ];
 
-/// `(pid, detail, bytes by side)`.
-type Owner = (Value, Value, Vec<(&'static str, Value)>);
+/// Independent peaks for one process generation and surface.
+#[derive(Default)]
+struct Owner {
+    sources: Vec<(&'static str, Value)>,
+    peaks: Vec<Value>,
+}
+
+fn peak_text(row: &Value) -> String {
+    let size = match (row["width"].as_i128(), row["height"].as_i128()) {
+        (Some(w), Some(h)) if w > 0 && h > 0 => format!("{w}×{h}"),
+        _ => "size unknown".into(),
+    };
+    format!(
+        "{} {size} ({:.1} MiB)",
+        row["source"].s().trim_start_matches("Surface "),
+        row["bytes"].f() / MIB
+    )
+}
 
 fn duplicate_copy(
     _context: &Context,
@@ -238,21 +257,33 @@ fn duplicate_copy(
         };
 
         if CPU_COPIES.contains(&source) || side == "gpu" {
-            let key = format!("{}\0{}", repr(&row["pid"]), repr(&row["detail"]));
-            let entry = rows.entry(key, || {
-                (row["pid"].clone(), row["detail"].clone(), Vec::new())
+            let key = format!(
+                "{}\0{}\0{}",
+                repr(&row["pid"]),
+                repr(&row["process_start_ticks"]),
+                repr(&row["detail"])
+            );
+            let entry = rows.entry(key, Owner::default);
+            entry.peaks.push(obj! {
+                "pid" => &row["pid"], "detail" => &row["detail"], "source" => source,
+                "width" => &row["peak_width"], "height" => &row["peak_height"],
+                "bytes" => &row["peak"], "sample_ns" => &row["peak_sample_ns"],
             });
 
-            match entry.2.iter_mut().find(|item| item.0 == side) {
+            match entry.sources.iter_mut().find(|item| item.0 == side) {
                 Some(item) => item.1 = num::add(&item.1, &row["peak"]),
-                None => entry.2.push((side, num::add(&Value::Int(0), &row["peak"]))),
+                None => entry
+                    .sources
+                    .push((side, num::add(&Value::Int(0), &row["peak"]))),
             }
         }
     }
 
     let mut found = Vec::new();
 
-    for (pid, detail, sources) in rows.values() {
+    for Owner { sources, peaks } in rows.values() {
+        let pid = &peaks[0]["pid"];
+        let detail = &peaks[0]["detail"];
         let get = |side: &str| {
             sources
                 .iter()
@@ -268,19 +299,15 @@ fn duplicate_copy(
 
         if sources.len() == 2 && smallest >= DUPLICATE_MIN_MIB * MIB {
             let (cpu, gpu) = (get("cpu"), get("gpu"));
-            let symptom = format!(
-                "{}: {:.0} MiB CPU pixel copy and {:.0} MiB Vulkan texture both retained",
-                str_of(detail),
-                cpu.f() / MIB,
-                gpu.f() / MIB,
-            );
+            let descriptions = peaks.iter().map(peak_text).collect::<Vec<_>>().join(", ");
+            let symptom = format!("{} independent peaks · {descriptions}", str_of(detail));
             found.push(
                 Finding::new(
                     "duplicate-copy",
                     1,
                     0,
                     symptom,
-                    obj! { "cpu_copy_bytes" => cpu, "gpu_texture_bytes" => gpu },
+                    obj! { "cpu_copy_bytes" => cpu, "gpu_texture_bytes" => gpu, "peaks" => peaks.clone() },
                 )
                 .culprit(obj! { "surface" => detail, "pid" => pid })
                 .entries(spanmap::entries(&["surface-full-upload"]))

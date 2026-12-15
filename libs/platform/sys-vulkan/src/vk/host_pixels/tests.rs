@@ -64,3 +64,66 @@ fn orphaned_imports_retire_before_completion_and_release_after() {
     canvas.read_texture(1, &mut result).unwrap();
     assert_eq!(result, [0x55; 4096]);
 }
+
+#[test]
+fn moving_row_crop_rebinds_pages_and_keeps_inflight_uploads() {
+    let Ok(device) = Device::open(0) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let mut canvas = Canvas::new(
+        Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()),
+        32,
+        32,
+    )
+    .unwrap();
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: 32,
+        height: 32,
+    };
+    let mut pixels = PixelMemory::new(256 * 1024);
+    let mut uploads = canvas.uploads().unwrap();
+    uploads.texture(1, 32, 32, true).unwrap();
+    for (index, start) in [128, 128 * 1024 + 128].into_iter().enumerate() {
+        pixels[start..start + 4096].fill(0x33 + index as u8);
+    }
+    let (a, offset_a) = pixels.pin_region(128..128 + 4096).unwrap();
+    let start = 128 * 1024 + 128;
+    let (b, offset_b) = pixels.pin_region(start..start + 4096).unwrap();
+    if !uploads.write_pinned(1, area, &a, offset_a, 128).unwrap() {
+        eprintln!("skipped: no Vulkan host pointer import");
+        return;
+    }
+    assert!(!uploads.write_pinned(1, area, &b, offset_b, 128).unwrap());
+    uploads.texture(2, 32, 32, true).unwrap();
+    assert!(!uploads.write_pinned(2, area, &b, offset_b, 128).unwrap());
+    drop(uploads.paint().submit().unwrap());
+    let mut result = [0; 4096];
+    canvas.read_texture(1, &mut result).unwrap();
+    assert_eq!(result, [0x33; 4096]);
+    let mut uploads = canvas.uploads().unwrap();
+    assert!(uploads.write_pinned(1, area, &b, offset_b, 128).unwrap());
+    drop(uploads.paint().submit().unwrap());
+    canvas.read_texture(1, &mut result).unwrap();
+    assert_eq!(result, [0x34; 4096]);
+
+    let other = PixelMemory::new(4096);
+    let mut uploads = canvas.uploads().unwrap();
+    assert!(uploads.write_pinned(1, area, &b, offset_b, 128).unwrap());
+    uploads.order_upload_writes();
+    assert!(
+        uploads
+            .write_pinned(1, area, &other.pin().unwrap(), 0, 128)
+            .unwrap()
+    );
+    // The original mapping is now retired, still in use by the first copy.
+    assert!(!uploads.write_pinned(1, area, &a, offset_a, 128).unwrap());
+    drop(uploads.paint().submit().unwrap());
+    drop(a);
+    drop(b);
+    drop(pixels);
+    canvas.read_texture(1, &mut result).unwrap();
+    assert_eq!(result, [0; 4096]);
+}

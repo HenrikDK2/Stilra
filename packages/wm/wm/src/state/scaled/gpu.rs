@@ -168,6 +168,14 @@ impl Surface {
     }
 
     pub(crate) fn materialize_scaled_pixels(&mut self) {
+        // A color conversion or a closing animation can replace the shown
+        // pixels independently of the original retained for viewport changes.
+        if let Some(region) = self.restore_row_crop() {
+            self.pixels = PixelStorage::new(region.len());
+            self.pixels
+                .copy_from_slice(&self.scaling.other.as_ref().unwrap().pixels[region]);
+        }
+
         if self.scaling.gpu_pixels.is_some() && self.pixels.is_empty() {
             self.physical_pixels();
 

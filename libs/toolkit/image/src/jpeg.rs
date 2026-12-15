@@ -162,29 +162,37 @@ pub(super) fn decode_oriented(
         return Err("invalid JPEG data");
     }
 
-    // Packing and orientation allocate images; release each earlier representation
-    // as soon as the next stage no longer needs it.
     drop(decoder);
+    if scale == JpegScale::Full {
+        return Ok(crate::orientation::pack::<3>(
+            &rgb,
+            (width, height),
+            orientation,
+        ));
+    }
+
     let (width, height, pixels) = reduce(&rgb, width, height, scale.divisor());
     drop(rgb);
-
-    Ok(orient(width, height, pixels, orientation))
+    if (2..=8).contains(&orientation) {
+        Ok(crate::orientation::transform(
+            &pixels,
+            (width, height),
+            orientation,
+            |&pixel| pixel,
+        ))
+    } else {
+        Ok(Image {
+            width,
+            height,
+            pixels,
+        })
+    }
 }
 
 /// Packs RGB bytes, averaging `divisor` x `divisor` blocks; edge blocks average the pixels
 /// they have. Reduced output never holds a full-size packed copy.
 fn reduce(rgb: &[u8], width: usize, height: usize, divisor: usize) -> (usize, usize, Vec<u32>) {
     let pack = |r: u32, g: u32, b: u32| u32::from_be_bytes([255, r as u8, g as u8, b as u8]);
-
-    if divisor == 1 {
-        let pixels = rgb
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|p| pack(p[0].into(), p[1].into(), p[2].into()))
-            .collect();
-        return (width, height, pixels);
-    }
 
     let (out_width, out_height) = (width.div_ceil(divisor), height.div_ceil(divisor));
     let mut sums = vec![[0u32; 3]; out_width];
@@ -217,38 +225,4 @@ fn reduce(rgb: &[u8], width: usize, height: usize, divisor: usize) -> (usize, us
     }
 
     (out_width, out_height, out)
-}
-
-fn orient(width: usize, height: usize, pixels: Vec<u32>, orientation: u8) -> Image {
-    if orientation <= 1 || orientation > 8 {
-        return Image {
-            width,
-            height,
-            pixels,
-        };
-    }
-
-    let (out_width, out_height) = if orientation >= 5 {
-        (height, width)
-    } else {
-        (width, height)
-    };
-    let mut output = vec![0; pixels.len()];
-
-    for (index, pixel) in pixels.into_iter().enumerate() {
-        let dest = crate::orientation::index(
-            orientation,
-            (width, height),
-            index % width,
-            index / width,
-            out_width,
-        );
-        output[dest] = pixel;
-    }
-
-    Image {
-        width: out_width,
-        height: out_height,
-        pixels: output,
-    }
 }

@@ -300,10 +300,10 @@ fn prune(state: &mut State, cap: u64) {
     }
 }
 
-/// What a dump merges from the session: queued blocks and the newest segments, within the window.
-pub(super) fn collect(from_ns: u64, to_ns: u64) -> Vec<Sample> {
+/// Merge queued blocks and recent segments directly into the dump's sample storage.
+pub(super) fn append_to(samples: &mut Vec<Sample>, window: &std::ops::Range<u64>) {
     let Some(shared) = SHARED.get().filter(|_| active()) else {
-        return Vec::new();
+        return;
     };
 
     let (blocks, segments) = {
@@ -311,15 +311,34 @@ pub(super) fn collect(from_ns: u64, to_ns: u64) -> Vec<Sample> {
         (state.blocks.clone(), state.segments.clone())
     };
 
-    let window = from_ns..to_ns;
-    let mut samples: Vec<Sample> = blocks
+    let queued = blocks
         .iter()
         .flat_map(|block| block.iter().copied())
-        .filter(|sample| window.contains(&sample.timestamp_ns))
-        .collect();
-    let mut decoded = 0;
+        .filter(|sample| window.contains(&sample.timestamp_ns));
+    let recent = segments
+        .iter()
+        .rev()
+        .filter(|info| info.last_ns >= window.start);
 
-    for info in segments.iter().rev().filter(|info| info.last_ns >= from_ns) {
+    // Reserve whole segments together using the writer's in-memory counts. Partial
+    // windows and files pruned during the dump can change the final size, so each
+    // append still checks capacity and only successful reads charge the budget.
+    let mut expected = 0;
+    let mut reserve = queued.clone().count();
+    for info in recent.clone() {
+        if expected >= DECODE_BUDGET {
+            break;
+        }
+        expected += info.samples;
+        if info.first_ns >= window.start && info.last_ns < window.end {
+            reserve += info.samples;
+        }
+    }
+    samples.reserve_exact(reserve);
+    samples.extend(queued);
+
+    let mut decoded = 0;
+    for info in recent {
         if decoded >= DECODE_BUDGET {
             break;
         }
@@ -331,12 +350,6 @@ pub(super) fn collect(from_ns: u64, to_ns: u64) -> Vec<Sample> {
             continue;
         };
         decoded += block.len();
-        samples.extend(
-            block
-                .into_iter()
-                .filter(|sample| window.contains(&sample.timestamp_ns)),
-        );
+        super::pending::append_window(samples, &block, window);
     }
-
-    samples
 }

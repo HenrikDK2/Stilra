@@ -1,32 +1,6 @@
 mod plots;
 use super::*;
 use crate::performance::{Charts, Metric, series::Dashboard};
-use stilra_ui::Widgets;
-
-pub(super) fn backdrop(brush: &mut Brush, area: Rect) {
-    // Keep dense table readings legible over a frosted window.
-    brush.popover(area, 0, false);
-    brush.frame(area, 0, alpha(brush.theme.popover, 128), None);
-}
-
-/// The window backdrop is uniform. Resolve it once with the current frost
-/// setting instead of blending two full layers for every moving pixel.
-pub(crate) fn graph_frame(
-    widgets: &mut Widgets,
-    pixels: &mut [u32],
-    region: Rect,
-    scale: Scale,
-    app: &mut App,
-) {
-    let point = Rect::new(0, 0, 1, 1);
-    let mut color = [0];
-    widgets.draw(&mut color, point, Scale::ONE, |brush| {
-        backdrop(brush, point)
-    });
-    pixels.fill(color[0]);
-    let layout = app.layout;
-    widgets.draw(pixels, region, scale, |brush| contents(brush, app, &layout));
-}
 
 // Full-width bands allow packed copies, skipping the static toolbar and footer.
 pub(crate) fn graph_regions(app: &App) -> [Rect; 2] {

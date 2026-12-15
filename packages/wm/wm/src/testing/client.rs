@@ -5,6 +5,8 @@
 //! each configure is acked and answered with a buffer of the configured size.
 
 #[cfg(test)]
+mod cleanup;
+#[cfg(test)]
 mod icon;
 mod seat;
 #[cfg(test)]

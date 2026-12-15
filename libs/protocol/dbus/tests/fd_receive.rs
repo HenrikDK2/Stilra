@@ -57,7 +57,8 @@ fn method_return_hands_the_caller_a_descriptor() {
     };
 
     let (mut service, service_name) = Peer::connect(daemon.address());
-    let (mut client, _) = Peer::connect(daemon.address());
+    // Exercise the shared session transport even on daemons that omit ProcessFD.
+    let mut client = daemon.session_peer();
 
     // Several rounds on one connection: rights must stay with their own message.
     for round in 0..4u8 {

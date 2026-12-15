@@ -173,8 +173,8 @@ pub fn compose_cost(_context: &Context, window: &Window, episode: Option<&Value>
         return Vec::new();
     };
     let symptom = format!(
-        "{}: compose uses {core:.0}% of a core, mostly {top} ({:.0} ms); \
-         fence wait {:.0} ms is not CPU",
+        "{}: compose elapsed self time {core:.0}% of interval, mostly {top} ({:.0} ms), \
+         separate waits {:.0} ms. Elapsed time can include blocking",
         place(episode),
         top_ns as f64 / 1e6,
         stage.wait as f64 / 1e6,

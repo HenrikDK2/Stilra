@@ -18,7 +18,6 @@ impl App {
         self.lookup_archiver();
         self.lanes
             .load(TIME_ZONE_TOKEN, None, Priority::Visible, Task::TimeZone);
-        self.watch_properties(runtime)?;
         self.register_flash(runtime)?;
         self.register_network(runtime);
         self.register_devices(runtime);

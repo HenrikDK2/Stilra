@@ -68,6 +68,7 @@ macro_rules! requests {
     };
     ($interface:ty, $data:ty,
         |$state:ident, $object:ident, $request:ident, $user_data:ident, $init:ident| $body:block
+        $(, on_destroy = $destroy:ident)?
     ) => {
         impl ::wayland_server::Dispatch<$interface, $data> for crate::state::State {
             fn request(
@@ -82,7 +83,26 @@ macro_rules! requests {
                 crate::handlers::pending::note($state, $object, $request.opcode());
                 $body
             }
+
+            $(
+                fn destroyed(
+                    state: &mut Self,
+                    _: ::wayland_server::backend::ClientId,
+                    _: &$interface,
+                    _: &$data,
+                ) {
+                    state.$destroy();
+                }
+            )?
         }
+    };
+}
+
+/// These resources signal both explicit destruction and client disconnects,
+/// allowing cleanup to skip liveness probes on ordinary dispatch passes.
+macro_rules! tracked_requests {
+    ($($tokens:tt)*) => {
+        requests!($($tokens)*, on_destroy = note_resource_loss);
     };
 }
 

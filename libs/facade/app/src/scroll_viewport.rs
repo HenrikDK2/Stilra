@@ -62,6 +62,12 @@ impl ScrollViewport {
         }
     }
 
+    /// Allow the compositor to skip covered content. Both children must
+    /// paint a fully opaque background, including empty and overscan rows.
+    pub fn new_opaque(rows: CroppedSurface, highlight: CroppedSurface) -> Self {
+        Self::new(rows.for_opaque_rows(), highlight.for_opaque_rows())
+    }
+
     pub fn invalidate(&mut self) {
         self.cache = None;
     }
@@ -129,9 +135,12 @@ impl ScrollViewport {
 
             let wide = ViewportGrid::in_rect(source).row_height(row_height);
 
-            if !self.rows.draw(backing, source, |pixels, clip| {
-                draw(pixels, clip, wide, (top, None));
-            })? {
+            if !self
+                .rows
+                .draw_rows(backing, source, (row_height, top), |pixels, clip| {
+                    draw(pixels, clip, wide, (top, None));
+                })?
+            {
                 self.hide(dirty, shown);
                 return Ok(false);
             }

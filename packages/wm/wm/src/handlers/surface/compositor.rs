@@ -66,7 +66,7 @@ requests!(
     }
 );
 requests!(wl_callback::WlCallback);
-requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
+tracked_requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
     use wl_surface::Request::*;
     let bounds = s.bounds();
     let Some(surf) = s.surface_mut(obj) else {

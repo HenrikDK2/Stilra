@@ -246,3 +246,26 @@ fn independent_wake(policy: Policy, direct: bool) {
     assert_eq!(pair.events(&normal), [Idled, Resumed, Idled, Resumed]);
     assert_eq!(pair.events(&input_only), [Idled]);
 }
+
+#[test]
+fn fullscreen_inhibition_follows_placement_across_multiple_windows() {
+    let mut pair = Pair::new();
+    let first = pair.surface(0, false);
+    Policy::Fullscreen.set(&mut pair, true);
+    let second = pair.surface(1, true);
+    assert!(!pair.state.idle.was_inhibited);
+
+    Policy::Fullscreen.set(&mut pair, true);
+    pair.pump();
+    assert!(pair.state.idle.was_inhibited);
+    pair.visible(&second, false);
+    assert!(!pair.state.idle.was_inhibited);
+    pair.visible(&first, true);
+    assert!(pair.state.idle.was_inhibited);
+
+    Policy::Fullscreen.set(&mut pair, false);
+    pair.pump();
+    assert!(pair.state.idle.was_inhibited);
+    pair.visible(&first, false);
+    assert!(!pair.state.idle.was_inhibited);
+}

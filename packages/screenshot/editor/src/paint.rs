@@ -104,21 +104,7 @@ impl Model<'_> {
             .pointer
             .filter(|(output, _)| *output == id)
             .map(|(_, p)| p);
-        let candidate = crop.or_else(|| {
-            if self.selection.is_some() {
-                return None;
-            }
-
-            match self.mode {
-                Mode::Region => None,
-                Mode::Output => pointer.map(|_| bounds),
-                Mode::Window => self
-                    .target
-                    .filter(|(output, _)| *output == id)
-                    .map(|(_, point)| point)
-                    .and_then(|point| self.topology.window(name, point).map(|window| window.area)),
-            }
-        });
+        let candidate = crop.or_else(|| self.hover_candidate(id, name, bounds, pointer));
 
         if let Some(frame) = self.frames.get(name) {
             let visible = candidate
@@ -126,8 +112,23 @@ impl Model<'_> {
                 .scaled(scale)
                 .intersection(extent(size));
 
+            let direct = selection.filter(|selection| {
+                crop.is_some()
+                    && selection.window.is_none()
+                    && !selection.marks.is_empty()
+                    && frame.size == size
+                    && bounds.scaled(scale) == extent(size)
+            });
             if frame.size == size {
-                copy_shaded(pixels, &frame.pixels, size, visible);
+                copy_shaded(
+                    pixels,
+                    &frame.pixels,
+                    size,
+                    visible,
+                    direct.map(|selection| {
+                        |pixels: &mut [u32]| selection.marks.render(pixels, extent(size), text)
+                    }),
+                );
             } else {
                 blit(
                     pixels,
@@ -140,7 +141,9 @@ impl Model<'_> {
                 shade(pixels, size, visible);
             }
 
-            if let (Some(selection), Some(crop)) = (selection, crop) {
+            if direct.is_none()
+                && let (Some(selection), Some(crop)) = (selection, crop)
+            {
                 let (area, source) = selection.source(bounds, frame);
 
                 let marked = !selection.marks.is_empty();
@@ -201,6 +204,28 @@ impl Model<'_> {
         );
 
         self.draw_dialogs(&mut brush, bounds, id, selection.is_some());
+    }
+
+    fn hover_candidate(
+        &self,
+        id: u32,
+        name: &str,
+        bounds: Rect,
+        pointer: Option<Point>,
+    ) -> Option<Rect> {
+        if self.selection.is_some() {
+            return None;
+        }
+
+        match self.mode {
+            Mode::Region => None,
+            Mode::Output => pointer.map(|_| bounds),
+            Mode::Window => self
+                .target
+                .filter(|(output, _)| *output == id)
+                .map(|(_, point)| point)
+                .and_then(|point| self.topology.window(name, point).map(|window| window.area)),
+        }
     }
 
     fn paint_crop(

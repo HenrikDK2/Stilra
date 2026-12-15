@@ -28,8 +28,8 @@ requests!(wl_seat::WlSeat, (), |s, _obj, req, _ud, init| {
         _ => {}
     }
 });
-requests!(wl_keyboard::WlKeyboard);
-requests!(wl_pointer::WlPointer, (), |s, obj, req, _ud, _init| {
+tracked_requests!(wl_keyboard::WlKeyboard, (), |_s, _obj, _req, _ud, _init| {});
+tracked_requests!(wl_pointer::WlPointer, (), |s, obj, req, _ud, _init| {
     if let wl_pointer::Request::SetCursor {
         surface,
         hotspot_x,

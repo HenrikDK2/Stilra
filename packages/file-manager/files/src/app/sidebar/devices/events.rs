@@ -117,7 +117,7 @@ impl App {
 
                 self.sidebar.devices.outcomes = outcomes;
             }
-            ServiceEvent::Disconnected => self.device_disconnected(),
+            ServiceEvent::Disconnected(_) => self.device_disconnected(),
             ServiceEvent::Reconnected => {}
         }
     }

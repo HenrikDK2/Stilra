@@ -104,7 +104,8 @@ impl App {
             .filter(|p| self.selection.contains(&p.key))
     }
     pub fn eligible(&self) -> impl Iterator<Item = &Process> {
-        self.targets().filter(|p| !p.protected())
+        self.targets()
+            .filter(|p| !p.kernel && !stilra_task_manager::restricted(p.key, &p.name))
     }
     pub fn current(&self) -> Option<usize> {
         let key = self.cursor?;

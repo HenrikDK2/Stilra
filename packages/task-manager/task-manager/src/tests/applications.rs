@@ -55,7 +55,11 @@ fn control_arrows_move_focus_without_retargeting_an_action_after_reordering() {
     assert_eq!(app.targets().map(|p| p.key.pid).collect::<Vec<_>>(), [5020]);
     app.open_menu(0, 120, 350);
     press(&mut app, key::DELETE, key::NONE);
-    assert!(app.menu.is_none() && app.dialog.is_none());
+    assert!(app.menu.is_none() && app.dialog.is_some());
+    assert_eq!(
+        app.targets().map(|p| p.key.pid).collect::<Vec<_>>(),
+        [5010, 5011, 5012, 5013]
+    );
     assert!(app.request.is_none());
 }
 
@@ -158,4 +162,59 @@ fn disclosure_reverses_without_idle_frames_or_reduced_motion_delay() {
     app.toggle_group(0);
     assert!(!app.animate(3 * EASE_NS));
     assert_eq!(app.motion.disclosure(root, true), 1.);
+}
+
+#[test]
+fn parent_context_menu_selects_only_its_members_open_or_closed() {
+    use stilra_app::{
+        ui::Text,
+        wl::{BUTTON_RIGHT, PointerEvent},
+    };
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut app = nested();
+    app.select(1, key::NONE);
+    let (x, y) = app.layout.row(0).center();
+    for pressed in [true, false] {
+        app.pointer_event(
+            PointerEvent::Button {
+                button: BUTTON_RIGHT,
+                pressed,
+                x: x.into(),
+                y: y.into(),
+            },
+            &mut text,
+        );
+    }
+    assert_eq!(app.menu.as_ref().unwrap().title, "4 selected");
+    assert_eq!(app.visible.len(), 6);
+    app.dismiss();
+    press(&mut app, 0xffc7, key::SHIFT);
+    assert_eq!(app.menu.as_ref().unwrap().title, "4 selected");
+    app.popup_action(Hit::Item(3));
+    let Some(Request::Change(Action::Suspend, keys, 0)) = app.request else {
+        panic!("missing suspend request")
+    };
+    assert_eq!(
+        keys.iter().map(|(key, _)| key.pid).collect::<Vec<_>>(),
+        [5010, 5011, 5012, 5013]
+    );
+}
+
+#[test]
+fn foreign_process_retains_its_owner_for_authorization() {
+    let mut app = fixture();
+    let p = &mut app.snapshot.processes[0];
+    p.scope = Scope::System;
+    p.uid = p.uid.wrapping_add(1);
+    let expected = (p.key, p.uid);
+    app.open_menu(0, 120, 350);
+    assert!(app.menu.as_ref().unwrap().title.contains("Protected"));
+    for item in [2, 3, 5, 6] {
+        assert!(app.enabled(Hit::Item(item)));
+    }
+    assert!(!app.enabled(Hit::Item(4)));
+    app.popup_action(Hit::Item(3));
+    assert!(
+        matches!(app.request,Some(Request::Change(Action::Suspend,keys,0)) if keys==[expected])
+    );
 }

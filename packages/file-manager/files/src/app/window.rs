@@ -76,7 +76,8 @@ impl Window {
             .as_ref()
             .is_none_or(|mode| mode == "viewport")
             .then(|| {
-                Some(ScrollViewport::new(
+                // paint_list_viewport fills both children with solid_window_color.
+                Some(ScrollViewport::new_opaque(
                     CroppedSurface::new(globals, &shell.compositor, role.surface(), &shell.queue)?,
                     CroppedSurface::new(globals, &shell.compositor, role.surface(), &shell.queue)?,
                 ))
