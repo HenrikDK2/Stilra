@@ -24,6 +24,9 @@ const TOKEN_STATUS: u64 = 3;
 
 mod status;
 
+/// Exit status of `lock` when another client already holds the session lock.
+pub const ALREADY_LOCKED: i32 = 2;
+
 /// How the watcher is configured (`lock { sleep = on|off }`).
 ///
 /// ```no_run
@@ -90,6 +93,15 @@ impl Screen {
 
     fn release_delay(&self, sleeping: bool) -> bool {
         sleeping && self.drawn
+    }
+
+    /// The child was refused because another client already holds the lock:
+    /// the session is locked, so nothing is retried and suspend may proceed.
+    fn refused(&mut self) {
+        self.running = false;
+        self.wanted = false;
+        self.failures = 0;
+        self.drawn = self.supervision != Supervision::Managed;
     }
 
     fn ended(&mut self, clean: bool) -> Retry {
@@ -163,11 +175,16 @@ impl Watcher {
                 }
             }
 
-            let clean = child.wait().is_ok_and(|status| status.success());
+            let status = child.wait().ok();
+            let clean = status.is_some_and(|status| status.success());
+            let refused = status.and_then(|status| status.code()) == Some(ALREADY_LOCKED);
             let mut retry = Retry::Stop;
 
             set(&screen, |state| {
-                if state.generation == generation {
+                if state.generation != generation {
+                } else if refused {
+                    state.refused();
+                } else {
                     retry = state.ended(clean);
                 }
             });

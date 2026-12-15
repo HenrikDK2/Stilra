@@ -81,27 +81,34 @@ fn retry_and_suspend_follow_the_replacement_until_unlock() {
 }
 
 #[test]
-fn refused_child_during_sleep_keeps_retry_and_delay_until_own_frame() {
-    use super::Retry;
-    let (_wm, mut watcher) = UnixStream::pair().unwrap();
-    watcher.set_nonblocking(true).unwrap();
+fn refused_child_means_already_locked_and_releases_delay() {
     let screen = Mutex::new(Screen {
         supervision: Supervision::Watching,
         wanted: true,
         running: true,
+        failures: 3,
         ..Screen::default()
     });
     // The compositor sends no status while a public client holds the lock.
-    receive(&mut watcher, &screen).unwrap();
     let mut state = screen.lock().unwrap();
-    assert!(matches!(state.ended(false), Retry::After(_)));
-    assert!(state.wanted);
-    assert!(!state.release_delay(true));
-    assert!(!state.release_delay(false));
-    state.running = true;
-    state.child_drawn(0);
+    state.refused();
+    assert!(!state.wanted && !state.running);
+    assert_eq!(state.failures, 0);
     assert!(state.release_delay(true));
     assert!(!state.release_delay(false));
+}
+
+#[test]
+fn no_second_lock_after_refusal_and_unlock() {
+    let mut screen = Screen {
+        supervision: Supervision::Watching,
+        wanted: true,
+        running: true,
+        ..Screen::default()
+    };
+    screen.refused();
+    // The other client unlocks: nothing is wanted, so the watcher stays idle.
+    assert!(!(screen.wanted && !screen.running));
 }
 
 #[test]
