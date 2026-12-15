@@ -56,6 +56,7 @@ struct App {
     sessions: Vec<choices::Session>,
     user: usize,
     session: usize,
+    starting_session: Option<usize>,
     session_labels: Vec<String>,
     menu: Option<usize>,
     suspend: bool,
@@ -143,6 +144,7 @@ impl App {
         match result.outcome {
             auth::Outcome::Ready => {
                 let session = &self.sessions[self.session];
+                self.starting_session = Some(self.session);
                 stilra_log::info!(
                     "session",
                     session = session.id,
@@ -213,6 +215,7 @@ fn run() -> Result<i32> {
 }
 
 fn run_greeter() -> Result<i32> {
+    let handoff = stilra_login::greeter::Notification::inherited();
     let (sessions, session_labels): (Vec<_>, Vec<_>) = choices::sessions().into_iter().unzip();
 
     if sessions.is_empty() {
@@ -276,6 +279,7 @@ fn run_greeter() -> Result<i32> {
         queue,
         clipboard,
         stage: Stage::Locking,
+        starting_session: None,
         focus: Control::Answer,
         painting: Painting::for_greeter(),
         field_output: None,
@@ -311,10 +315,8 @@ fn run_greeter() -> Result<i32> {
 
     let status = runtime.run_lock(&mut app, App::frame, |_, _| Ok(()))?;
 
-    if status == 0
-        && let Some(user) = app.other.as_ref().or_else(|| app.users.get(app.user))
-    {
-        app.remember.save(&user.name, &app.sessions[app.session].id);
+    if status == 0 {
+        app.accepted_session(handoff);
     }
 
     Ok(status)

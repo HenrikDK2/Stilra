@@ -17,6 +17,11 @@ pub(super) struct OwnedFramebuffer {
 }
 
 impl OwnedFramebuffer {
+    pub(super) fn close(mut self) -> std::io::Result<u32> {
+        self.card.close_fb(self.id)?;
+        Ok(std::mem::take(&mut self.id))
+    }
+
     pub fn new(card: &drm::Card, description: drm::Framebuffer) -> std::io::Result<Self> {
         Ok(Self {
             card: card.clone(),
@@ -27,7 +32,9 @@ impl OwnedFramebuffer {
 
 impl Drop for OwnedFramebuffer {
     fn drop(&mut self) {
-        let _ = self.card.remove_fb(self.id);
+        if self.id != 0 {
+            let _ = self.card.remove_fb(self.id);
+        }
     }
 }
 
@@ -84,6 +91,21 @@ pub(super) struct Buffer {
 }
 
 impl Buffer {
+    /// Never reuse a greeter allocation. Clear padding and any page tail too.
+    pub(super) fn black(plan: &Plan) -> Result<OwnedFramebuffer> {
+        let format = plan
+            .color
+            .hdr
+            .as_ref()
+            .map_or(super::plan::FORMAT, |hdr| hdr.format);
+        let mut buffer = Self::new(plan, format)?;
+        let Pixels::Scanout { map, .. } = &mut buffer.target else {
+            unreachable!()
+        };
+        map.bytes_mut().fill(0);
+        Ok(buffer.fb)
+    }
+
     pub(super) fn new(plan: &Plan, format: u32) -> Result<Self> {
         let (w, h) = (u32::from(plan.mode.hdisplay), u32::from(plan.mode.vdisplay));
         let dumb = plan.card.create_dumb(w, h, 32)?;

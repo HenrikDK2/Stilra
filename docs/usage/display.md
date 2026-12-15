@@ -2,7 +2,8 @@
 
 ## Outputs
 
-Hardware supports one connected display. Use `output` globally or `output DP-1` per display.
+Stilra supports one display. Configure `output` globally or per display (`output DP-1`).
+See [greeter handoff](display-handoff.md).
 
 ## Scale
 

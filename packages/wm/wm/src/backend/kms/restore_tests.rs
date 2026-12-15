@@ -138,3 +138,19 @@ fn metadata_written_before_a_modeset_preserves_the_restore_obligation() {
         );
     }
 }
+
+#[test]
+fn an_inherited_link_is_restored_even_if_the_first_commit_fails() {
+    let mut restore = ColorRestore::inherited();
+    restore.committed(&color(Request::Off, 8), &Err(io::Error::other("refused")));
+    let mut calls = 0;
+    for _ in 0..2 {
+        restore
+            .restore(|| {
+                calls += 1;
+                Ok(())
+            })
+            .unwrap();
+    }
+    assert_eq!(calls, 1);
+}

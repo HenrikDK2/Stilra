@@ -4,7 +4,7 @@ let
   greeter = config.services.stilra.greeter;
   greeterKeyring = cfg.enable && cfg.components.polkit && config.services.gnome.gnome-keyring.enable;
 in {
-  imports = [ ./options.nix ./zerotier.nix ./samba.nix ];
+  imports = [ ./options.nix ./zerotier.nix ./samba.nix ./display-keeper.nix ];
 
   options.programs.stilra.installDefaults = lib.mkEnableOption "system-wide Stilra configuration defaults";
 
@@ -101,7 +101,8 @@ in {
         "XDG_CACHE_HOME=/var/lib/stilra-greeter/cache"
         "STILRA_LOG_DIR=/var/lib/stilra-greeter/logs"
         "XDG_DATA_DIRS=${config.services.displayManager.sessionData.desktops}/share:/run/current-system/sw/share:/usr/share"
-      ] ++ lib.optional (greeter.users != []) "STILRA_GREETER_USERS=${lib.concatStringsSep " " greeter.users}" ++ [
+      ] ++ lib.optional greeter.displayKeeper.enable "STILRA_GREETER_HANDOFF=1"
+        ++ lib.optional (greeter.users != []) "STILRA_GREETER_USERS=${lib.concatStringsSep " " greeter.users}" ++ [
         "${stilraPackages.compositor}/bin/wm"
         "--backend" "kms"
         "--greeter" "${stilraPackages.greeter}/bin/stilra-greeter"

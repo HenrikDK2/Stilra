@@ -82,3 +82,43 @@ pub fn nonblocking(fd: impl AsFd) -> io::Result<()> {
 
     Ok(())
 }
+
+/// Obtain a nonblocking writer to an anonymous pipe inherited across exec.
+/// Ignore standard streams and descriptors opened by this process. Mark the
+/// original close-on-exec before starting threads or launching helpers.
+pub fn pipe_writer(number: i32) -> Option<std::fs::File> {
+    use std::{fs, os::unix::fs::OpenOptionsExt};
+
+    const F_GETFD: i32 = 1;
+    const O_ACCMODE: i32 = 3;
+    const O_WRONLY: i32 = 1;
+    const FD_CLOEXEC: i32 = 1;
+
+    if number < 3 {
+        return None;
+    }
+    let path = format!("/proc/self/fd/{number}");
+    if !fs::read_link(&path)
+        .ok()?
+        .as_os_str()
+        .as_encoded_bytes()
+        .starts_with(b"pipe:[")
+    {
+        return None;
+    }
+    // SAFETY: fcntl validates the integer descriptor. These commands use no
+    // pointer, and no ownership of an environment-supplied number is assumed.
+    unsafe {
+        if fcntl(number, F_GETFD) != 0
+            || fcntl(number, F_GETFL) & O_ACCMODE != O_WRONLY
+            || fcntl(number, F_SETFD, FD_CLOEXEC) != 0
+        {
+            return None;
+        }
+    }
+    fs::File::options()
+        .write(true)
+        .custom_flags(O_NONBLOCK)
+        .open(path)
+        .ok()
+}

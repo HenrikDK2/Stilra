@@ -161,6 +161,9 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     let watchdog = args::stall_watchdog(&backend, scale)?;
     let mut kms = backend::kms::devices::start(plan, devices.as_ref(), &poll, watchdog.as_ref())?;
 
+    if !restricted && let Some(session) = kms.as_mut() {
+        session.inherit_link();
+    }
     backend::initial_frame(&mut s, kms.as_mut(), &mut headless, &poll)?;
     stilra_trace::profile::instant!("wm-startup", [4, 0, 0, 0]);
     // Captures that waited for the initial frame were answered with it.
@@ -303,6 +306,14 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         headless.finish_dump(&mut s)?;
         s.flush_client_events(&mut d)?;
         s.settle_shm();
+    }
+
+    if greeter
+        .as_ref()
+        .is_some_and(session::greeter::Greeter::started_stilra)
+        && let Some(session) = kms.as_mut()
+    {
+        session.handoff();
     }
 
     drop(greeter);

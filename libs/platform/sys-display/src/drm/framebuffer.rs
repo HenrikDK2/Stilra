@@ -9,6 +9,23 @@ const DRM_IOCTL_MODE_MAP_DUMB_NR: usize = 0xb3;
 const DRM_IOCTL_MODE_DESTROY_DUMB_NR: usize = 0xb4;
 const DRM_IOCTL_MODE_ADDFB2_NR: usize = 0xb8;
 
+// drm/drm.h DRM_IOWR(0xd0, struct drm_mode_closefb).
+const DRM_IOCTL_MODE_CLOSEFB_NR: usize = 0xd0;
+
+#[repr(C)]
+struct CloseFb {
+    fb_id: u32,
+    pad: u32,
+}
+
+const _: () = assert!(
+    super::io_read_write(
+        super::DRM_IOCTL_BASE,
+        DRM_IOCTL_MODE_CLOSEFB_NR,
+        size_of::<CloseFb>()
+    ) == 0xc008_64d0
+);
+
 /// drm/drm_mode.h, struct drm_mode_create_dumb.
 #[repr(C)]
 #[derive(Default, Debug, Clone, Copy)]
@@ -70,6 +87,15 @@ impl Card {
     pub fn add_fb2(&self, mut fb: Framebuffer) -> io::Result<u32> {
         self.rw(DRM_IOCTL_MODE_ADDFB2_NR, &mut fb)?;
         Ok(fb.fb_id)
+    }
+
+    /// Relinquish this file's framebuffer reference without disabling active
+    /// planes. A subsequent DRM master can read the remaining scanout.
+    pub fn close_fb(&self, id: u32) -> io::Result<()> {
+        self.rw(
+            DRM_IOCTL_MODE_CLOSEFB_NR,
+            &mut CloseFb { fb_id: id, pad: 0 },
+        )
     }
 
     pub fn remove_fb(&self, mut id: u32) -> io::Result<()> {

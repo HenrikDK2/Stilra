@@ -170,3 +170,26 @@ fn explicit_cancellation_rejection_discards_client() {
     assert_failed(&result, "Cancellation refused");
     assert!(result.client.is_none());
 }
+
+#[test]
+fn start_acceptance_keeps_the_private_signal_out_of_greetd() {
+    if isolated("start_acceptance_keeps_the_private_signal_out_of_greetd") {
+        return;
+    }
+    let (_server, client, mut peer) = connection();
+    let worker = run(
+        Request::Start {
+            command: vec!["stilra-session".into()],
+            desktop: "wm".into(),
+        },
+        Some(client),
+    );
+    let request = peer.exchange("start_session", &PeerReply::Success).unwrap();
+    assert_eq!(request.cmd, ["'stilra-session'"]);
+    assert_eq!(
+        request.env,
+        ["XDG_SESSION_TYPE=wayland", "XDG_CURRENT_DESKTOP=wm"]
+    );
+    let result = worker.recv_timeout(TIMEOUT).unwrap();
+    assert!(matches!(result.outcome, Outcome::Started));
+}

@@ -1,0 +1,102 @@
+//! Only a render-node open is kept alive to avoid DRM lastclose.
+//! VT restoration and device control remain entirely with logind.
+use super::{HOLD, LIMIT, ORIGINAL, Original, SOCKET, Scanout, invalid, owner, uid};
+use std::{
+    fs::{self, File},
+    io::{self, Read, Write},
+    os::unix::{
+        fs::{FileTypeExt, MetadataExt, PermissionsExt},
+        net::{UnixListener, UnixStream},
+    },
+    time::Duration,
+};
+use stilra_sys::{peercred, time::monotonic_ns};
+
+fn render(card: u8) -> io::Result<File> {
+    let device = fs::canonicalize(format!("/sys/class/drm/card{card}/device"))?;
+    for entry in fs::read_dir(device.join("drm"))? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(number) = name
+            .to_str()
+            .and_then(|s| s.strip_prefix("renderD"))
+            .and_then(|n| n.parse::<u8>().ok())
+        else {
+            continue;
+        };
+        if !(128..192).contains(&number) {
+            continue;
+        }
+        let node = File::open(format!("/dev/dri/renderD{number}"))?;
+        let stat = node.metadata()?;
+        if stat.file_type().is_char_device()
+            && stat.rdev() == (226 << 8) + u64::from(number)
+            && fs::canonicalize(format!("/sys/class/drm/renderD{number}/device"))? == device
+        {
+            return Ok(node);
+        }
+    }
+    Err(invalid())
+}
+
+fn publish((original, active): (Original, Scanout)) -> io::Result<()> {
+    let mut file = File::create_new(ORIGINAL)?;
+    file.write_all(&monotonic_ns().to_le_bytes())?;
+    file.write_all(&original.bytes())?;
+    file.write_all(&active.bytes())?;
+    file.set_permissions(fs::Permissions::from_mode(0o644))
+}
+
+pub(super) fn exchange<T>(
+    mut stream: UnixStream,
+    greeter: u32,
+    open: impl FnOnce(u8) -> io::Result<T>,
+    save: impl FnOnce((Original, Scanout)) -> io::Result<()>,
+) -> io::Result<T> {
+    if peercred::peer_credentials(&stream)?.uid != greeter {
+        return Err(invalid());
+    }
+    stream.set_read_timeout(Some(LIMIT))?;
+    stream.set_write_timeout(Some(LIMIT))?;
+    let mut bytes = [0; Original::SIZE];
+    stream.read_exact(&mut bytes)?;
+    let original = Original::parse(bytes)?;
+    let node = open(original.card)?;
+    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    stream.write_all(b"R")?;
+    let mut ids = [0; 8];
+    stream.read_exact(&mut ids)?;
+    save((original, Scanout::parse(ids)?))?;
+    stream.write_all(b"A")?;
+    Ok(node)
+}
+
+fn handle(stream: UnixStream, greeter: u32) -> io::Result<()> {
+    let _node = exchange(stream, greeter, render, publish)?;
+    eprintln!("display keeper holding render node");
+    std::thread::sleep(HOLD);
+    Ok(())
+}
+
+pub(super) fn run() -> io::Result<()> {
+    if peercred::effective_uid() != owner()? {
+        return Err(invalid());
+    }
+    let greeter = uid("greeter")?;
+    for path in [ORIGINAL, SOCKET] {
+        if let Err(e) = fs::remove_file(path)
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            return Err(e);
+        }
+    }
+    let listener = UnixListener::bind(SOCKET)?;
+    fs::set_permissions(SOCKET, fs::Permissions::from_mode(0o660))?;
+    for stream in listener.incoming() {
+        if let Err(e) = handle(stream?, greeter) {
+            eprintln!("display keeper refused handoff: {e}")
+        }
+        let _ = fs::remove_file(ORIGINAL);
+    }
+    Ok(())
+}

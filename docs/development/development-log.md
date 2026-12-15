@@ -14,19 +14,21 @@ Approved Files R1 layout 2 centers confirmations and headings over full-window d
 
 Approved Files R4 manages shares and Samba passwords through administrator approval on a dedicated worker. Configured exports remain external. Network R5 B updates the SMB dialog, picker and sidebar.
 
-Approved login and authorized unlock fades last 300 and 260 ms from presentation. Account switches retain 220 ms.
+Approved login/unlock fades last 300/260 ms from presentation. Account switches retain 220 ms.
 
 Approved disclosures reverse over 100 ms by default. Dashboard and Task Manager retain existing timing.
 
+Opt-in [greeter handoff](../usage/display-handoff.md) tests matching links before modesetting. Logind retains seat control.
+
 ## Maintenance
 
-Executable lookup checks file type and permissions across consumers.
+Executable lookup checks type and permissions.
 
 Files fixtures configure palette, motion and viewer independently.
 
 Files resolves effective shortcuts, separates network operations and rejects stale metadata.
 
-Properties reuse installed application data.
+Properties reuses installed application data.
 
 Seek refreshes cached artwork when sources change.
 
@@ -42,9 +44,9 @@ DE smoke cases use compiled catalogs. Nix checks component selection against Car
 
 Check plans explain selection. Doctor probes task prerequisites.
 
-Validated launchers serve guidance. Review previews leave log updates manual.
+Launchers serve guidance. Review previews preserve manual logs.
 
-WM row history owns baselines, generations and retries. Delayed comparisons require a fresh full copy. Negative popup coordinates retain output rounding.
+WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
 WM checks callback state and shares retention policy and frosted client bindings. Eligible wallpaper blurs skip an intermediate layer.
 

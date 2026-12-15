@@ -82,3 +82,54 @@ pub fn sessions() -> Vec<(Session, String)> {
         })
         .collect()
 }
+
+impl Session {
+    /// Match the exact session submitted to greetd, including the built-in
+    /// fallback. A desktop label, wrapper or extra argument alone is insufficient.
+    pub fn is_stilra(&self) -> bool {
+        self.id == "stilra" && self.desktop == "wm" && self.command == ["stilra-session"]
+    }
+}
+
+impl super::App {
+    pub(super) fn accepted_session(&self, handoff: Option<stilra_login::greeter::Notification>) {
+        if let Some(user) = self.other.as_ref().or_else(|| self.users.get(self.user)) {
+            self.remember
+                .save(&user.name, &self.sessions[self.session].id);
+        }
+
+        // Match the request greetd accepted, not a later selection change.
+        if let Some(notification) = handoff
+            && let Some(index) = self.starting_session
+            && self.sessions[index].is_stilra()
+        {
+            notification.started_stilra();
+        }
+    }
+}
+
+#[test]
+fn only_the_stock_stilra_session_requests_handoff() {
+    let entry = DesktopEntry::parse(
+        "stilra",
+        include_str!("../../../wm/stilra.desktop"),
+        &Locale::default(),
+    )
+    .unwrap();
+    let mut session = Session {
+        command: entry.command(&[]).unwrap(),
+        id: entry.id,
+        desktop: entry.desktop_names.join(":"),
+    };
+    assert!(session.is_stilra());
+    session.id = "different".into();
+    assert!(!session.is_stilra());
+    session.id = "stilra".into();
+    session.desktop = "another".into();
+    assert!(!session.is_stilra());
+    session.desktop = "wm".into();
+    session.command.push("--other".into());
+    assert!(!session.is_stilra());
+    session.command = vec!["different-session".into()];
+    assert!(!session.is_stilra());
+}
