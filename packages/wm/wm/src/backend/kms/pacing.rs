@@ -83,10 +83,11 @@ impl Session<'_> {
 pub(super) fn may_tear(state: &State) -> bool {
     state.async_flip
         || (state.allow_tearing
+            && state.model.has_fullscreen()
             && state.surfaces.iter().any(|surface| {
                 surface.rect.is_some()
-                    && state.model.fullscreen(surface.id)
                     && (surface.tearing.current || surface.content_type.current() == Kind::Game)
+                    && state.model.fullscreen(surface.id)
             }))
 }
 

@@ -107,10 +107,19 @@ impl State {
                 .any(|i| !i.waiting_for_wake && i.object.is_alive() && visible(&i.surface))
             || self.idle.config.inhibit_fullscreen
                 && self.model.has_fullscreen()
-                && self
-                    .surfaces
-                    .iter()
-                    .any(|s| s.rect.is_some() && self.model.fullscreen(s.id))
+                && self.fullscreen_visible()
+    }
+
+    fn fullscreen_visible(&self) -> bool {
+        // A hidden fullscreen window would otherwise trigger a complete workspace
+        // search per placed surface on every event, including pointer motion.
+        if let Some(id) = self.model.sole_fullscreen() {
+            return self.surfaces.iter().any(|s| s.id == id && s.rect.is_some());
+        }
+
+        self.surfaces
+            .iter()
+            .any(|s| s.rect.is_some() && self.model.fullscreen(s.id))
     }
 
     /// Ends idle states: stages undo, notifications resume. Input resumes every notification;
@@ -200,12 +209,15 @@ impl State {
             return;
         }
 
-        // Reading sysfs only matters when the multiplier changes something.
-        let factor = if self.idle.config.on_battery < 1.0 && battery::on_battery() {
-            f64::from(self.idle.config.on_battery)
-        } else {
-            1.0
-        };
+        // Read sysfs at most once, only for a stage that still needs a deadline.
+        let multiplier = self.idle.config.on_battery;
+        let factor = std::cell::LazyCell::new(|| {
+            if multiplier < 1.0 && battery::on_battery() {
+                f64::from(multiplier)
+            } else {
+                1.0
+            }
+        });
 
         for stage in Stage::ALL {
             let Some(timeout) = stage.timeout(&self.idle.config) else {
@@ -217,7 +229,7 @@ impl State {
             }
 
             let timeout_ns =
-                (timeout.as_nanos() as f64 * factor) as u64 / u64::from(self.idle.scale);
+                (timeout.as_nanos() as f64 * *factor) as u64 / u64::from(self.idle.scale);
             let due = held.saturating_add(timeout_ns);
 
             if now >= due {
