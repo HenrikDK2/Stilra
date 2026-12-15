@@ -40,6 +40,8 @@ Run these from the repository root:
 
 See [development](docs/development/README.md) for setup and [checks](docs/development/checks.md) for coverage.
 
+Agent worktrees under `.claude/worktrees/` are git-ignored.
+
 ## Profile and stress-test
 
 Inside the development shell:
