@@ -20,6 +20,7 @@ pub(super) fn person(account: &str, name: &str, disabled: bool) -> Person {
         uid: 60706,
         disabled,
         pending: None,
+        permission: Default::default(),
     }
 }
 

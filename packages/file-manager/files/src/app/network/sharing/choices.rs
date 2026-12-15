@@ -157,6 +157,9 @@ impl Sharing {
                 }
                 self.make_available(available)
             }
+            Choice::Access(level) if !self.shared() && self.invited(&account) => {
+                people(Change::Permit(account, super::permission(level)))
+            }
             Choice::Access(level) => {
                 let mut members = self.members();
                 members
@@ -184,6 +187,13 @@ impl Sharing {
             }
             _ => None,
         }
+    }
+
+    /// Invited for this folder before it was shared.
+    fn invited(&self, account: &str) -> bool {
+        let folder = self.path.to_str();
+        self.person(account)
+            .is_some_and(|p| folder.is_some() && p.pending.as_deref() == folder)
     }
 
     fn here_trusted(&self) -> bool {

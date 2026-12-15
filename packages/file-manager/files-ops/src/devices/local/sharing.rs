@@ -18,8 +18,9 @@ pub use model::{
 
 pub use stilra_samba_admin::{
     Availability, Error as AdminError, Export, Network,
-    devices::Device,
+    devices::{Device, Entry, Reason},
     known::{Known, label as device_label},
+    pending::Permission,
     people::Person,
     people::display_name as valid_person,
     reach::{Kind as Reach, Reachable},

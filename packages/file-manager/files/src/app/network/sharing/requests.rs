@@ -240,12 +240,15 @@ impl Sharing {
         let folder = self.path.to_str();
         let people = self.people();
         draft.retain(|(account, _)| people.iter().any(|p| &p.account == account));
-        for person in people {
-            if person.pending.as_deref() == folder
-                && folder.is_some()
-                && !draft.iter().any(|(a, _)| *a == person.account)
-            {
-                draft.push((person.account.clone(), Access::ReadOnly));
+        // The helper keeps each invited person's permission.
+        let invited = people
+            .iter()
+            .filter(|p| folder.is_some() && p.pending.as_deref() == folder);
+        for person in invited {
+            let access = super::access(person.permission);
+            match draft.iter_mut().find(|(a, _)| *a == person.account) {
+                Some((_, current)) => *current = access,
+                None => draft.push((person.account.clone(), access)),
             }
         }
         self.draft = draft;

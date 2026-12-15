@@ -1,7 +1,7 @@
 //! People, devices and networks around a share. Reads come from the
 //! owner's own view file; every change goes through the helper.
 use std::path::{Path, PathBuf};
-use stilra_samba_admin::{self as bridge, client, safety, view};
+use stilra_samba_admin::{self as bridge, client, pending::Permission, safety, view};
 use stilra_sys::peercred::effective_uid;
 
 use super::{Change, Error, Issued, People};
@@ -43,7 +43,8 @@ pub(super) fn apply(change: &Change, folder: &Path) -> Result<Option<Issued>, Er
     let admin = |result: Result<(), bridge::Error>| result.map(|()| None).map_err(Error::Admin);
     match change {
         Change::Add(name) => {
-            let (account, password) = client::add_person(name, folder).map_err(Error::Admin)?;
+            let (account, password) =
+                client::add_person(name, folder, Permission::View).map_err(Error::Admin)?;
             Ok(Some(Issued { account, password }))
         }
         Change::Renew(account) => {
@@ -52,6 +53,9 @@ pub(super) fn apply(change: &Change, folder: &Path) -> Result<Option<Issued>, Er
                 account: account.clone(),
                 password,
             }))
+        }
+        Change::Permit(account, permission) => {
+            admin(client::set_pending_permission(account, *permission))
         }
         Change::Enable(account) => admin(client::enable_person(account)),
         Change::Forget(account) => admin(client::remove_person(account)),

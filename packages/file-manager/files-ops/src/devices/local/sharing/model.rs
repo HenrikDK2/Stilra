@@ -5,6 +5,7 @@ use stilra_samba_admin::{
     Network,
     devices::{Device, Entry, Pins},
     known::KnownDevices,
+    pending::Permission,
     people::Person,
     reach::Reachable,
     safety::Unsafe,
@@ -32,8 +33,11 @@ pub enum Action {
 /// One change to people, devices or networks. The helper checks ownership.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Change {
-    /// A new person by display name. The reply carries their password once.
+    /// A new person by display name, who views until told otherwise. The
+    /// reply carries their password once.
     Add(String),
+    /// What a person invited before sharing may do once it is shared.
+    Permit(String, Permission),
     Renew(String),
     Enable(String),
     /// Forget an account no share lists any more.

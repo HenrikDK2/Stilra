@@ -16,8 +16,8 @@ mod tests;
 mod watch;
 
 use files_ops::devices::sharing::{
-    Access, Action, Availability, Change, Error, Export, Issued, Network as Lan, Person, Share,
-    Status, valid_admin_name,
+    Access, Action, Availability, Change, Error, Export, Issued, Network as Lan, Permission,
+    Person, Share, Status, valid_admin_name,
 };
 use std::path::PathBuf;
 use stilra_app::ui::{
@@ -30,6 +30,20 @@ use super::{App, Network};
 use lines::Line;
 pub(super) use place::Here;
 pub(super) use watch::Owners;
+
+fn access(permission: Permission) -> Access {
+    match permission {
+        Permission::View => Access::ReadOnly,
+        Permission::Edit => Access::ReadWrite,
+    }
+}
+
+fn permission(access: Access) -> Permission {
+    match access {
+        Access::ReadOnly => Permission::View,
+        Access::ReadWrite => Permission::Edit,
+    }
+}
 
 /// A question answered from the footer: Cancel (0) or the action (1).
 #[derive(Clone, Debug, PartialEq, Eq)]

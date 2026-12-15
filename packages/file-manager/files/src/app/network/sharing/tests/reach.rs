@@ -1,5 +1,5 @@
 use super::*;
-use files_ops::devices::sharing::{Known, Reach, Reachable};
+use files_ops::devices::sharing::{Entry, Known, Permission, Reach, Reachable, Reason};
 
 const HOME: &str = "ethernet:0b8e4a3c-5a4f-4d1e-9a51-6f1e2d3c4b5a:02:00:00:00:00:09";
 
@@ -150,6 +150,7 @@ fn device_rows_show_announced_names_and_when_they_were_last_seen() {
     let known = Known {
         name: Some("ANNA-LAPTOP".into()),
         seen: now,
+        address: Some("10.147.17.23".parse().unwrap()),
     };
     status.people.devices.insert(laptop, known);
     reply(&mut sharing, status);
@@ -165,12 +166,36 @@ fn device_rows_show_announced_names_and_when_they_were_last_seen() {
     assert_eq!(
         rows,
         [
-            ("ANNA-LAPTOP".into(), "Now".into()),
+            ("ANNA-LAPTOP".into(), "10.147.17.23 · Now".into()),
             ("89e92ceee5".into(), String::new())
         ]
     );
     render(&sharing);
     let utc = stilra_time::TimeZone::utc();
+    // A blocked device that was never pinned: its uppercase MAC, then where
+    // and when it last tried.
+    let stranger = Device::Mac([2, 0, 0, 0, 0, 0xa]);
+    let mut status = super::status(Some(export(&["anna-k7f3"], &[])));
+    status.people.banned.push(Entry {
+        key: stranger.to_string(),
+        reason: Reason::Owner,
+        at: now,
+        owner: Some(1000),
+    });
+    let seen = Known {
+        name: None,
+        seen: now,
+        address: Some("192.168.0.77".parse().unwrap()),
+    };
+    status.people.devices.insert(stranger, seen);
+    reply(&mut sharing, status);
+    sharing.page = None;
+    sharing.details = true;
+    assert!(sharing.lines().contains(&Line::Banned(
+        stranger,
+        "02:00:00:00:00:0A".into(),
+        "192.168.0.77 · Now".into()
+    )));
     // 2026-12-15 is a Tuesday.
     let noon = 1_797_336_000;
     assert_eq!(menus::seen_at(&utc, noon - 3600, noon), "Today");
@@ -185,12 +210,22 @@ fn device_rows_show_announced_names_and_when_they_were_last_seen() {
 fn people_invited_before_sharing_stay_listed_for_their_folder() {
     let mut status = status(None);
     status.people.people[0].pending = Some("/home/alex/Pictures/Photos".into());
+    status.people.people[0].permission = Permission::Edit;
     status.people.people[1].pending = Some("/home/alex/Pictures/Other".into());
     let mut sharing = opened(None);
     reply(&mut sharing, status.clone());
     assert_eq!(
         sharing.members(),
-        [("anna-k7f3".to_string(), Access::ReadOnly)]
+        [("anna-k7f3".to_string(), Access::ReadWrite)]
+    );
+    // Their permission is the helper's to keep until the folder is shared.
+    let effect = sharing.choose(
+        Opened::Person("anna-k7f3".into()),
+        menus::Choice::Access(Access::ReadOnly),
+    );
+    assert_eq!(
+        submitted(effect),
+        Action::People(Change::Permit("anna-k7f3".into(), Permission::View))
     );
     // Sharing lists them on the share; a forgotten person leaves the draft.
     let Some(Action::Apply {
@@ -199,7 +234,7 @@ fn people_invited_before_sharing_stay_listed_for_their_folder() {
     else {
         panic!()
     };
-    assert_eq!(row.readers, ["anna-k7f3"]);
+    assert_eq!(row.writers, ["anna-k7f3"]);
     status.people.people.remove(0);
     reply(&mut sharing, status);
     assert!(sharing.members().is_empty());

@@ -26,7 +26,7 @@ pub(super) enum Line {
     Add,
     Field,
     Disclosure(bool),
-    /// A blocked device, its name and when it was blocked.
+    /// A blocked device, its name, and where and when it last tried.
     Banned(Device, String, String),
     Back(String),
     Device {
@@ -34,7 +34,7 @@ pub(super) enum Line {
         device: Device,
         waiting: bool,
         name: String,
-        /// When it last tried to connect.
+        /// Where and when it last tried to connect.
         seen: String,
     },
     Note(String),
@@ -217,11 +217,11 @@ fn details(sharing: &Sharing, lines: &mut Vec<Line>) {
     }
     for entry in banned {
         if let Some(device) = Device::parse(&entry.key) {
-            lines.push(Line::Banned(
-                device,
-                sharing.device_label(device),
-                super::menus::when(&sharing.zone, entry.at),
-            ));
+            // Where and when it last tried, else when it was blocked.
+            let detail = Some(sharing.device_detail(device))
+                .filter(|d| !d.is_empty())
+                .unwrap_or_else(|| super::menus::when(&sharing.zone, entry.at));
+            lines.push(Line::Banned(device, sharing.device_label(device), detail));
         }
     }
 }
@@ -241,7 +241,7 @@ fn devices(sharing: &Sharing, account: &str) -> Vec<Line> {
             device,
             waiting,
             name: sharing.device_label(device),
-            seen: sharing.device_seen(device),
+            seen: sharing.device_detail(device),
         });
     }
     lines.push(Line::Caption(if lines.len() == 1 {
@@ -287,13 +287,23 @@ impl Sharing {
         device_label(device, known)
     }
 
-    /// When a device last tried to connect: Now, Today, a weekday or a date.
-    pub(super) fn device_seen(&self, device: Device) -> String {
-        let seen = self
+    /// Its last address unless that is already its label, and when it last
+    /// tried to connect: `10.147.17.23 · Today`.
+    pub(super) fn device_detail(&self, device: Device) -> String {
+        let known = self
             .status
             .as_ref()
-            .and_then(|s| s.people.devices.get(&device))
-            .map_or(0, |k| k.seen);
-        super::menus::seen(&self.zone, seen)
+            .and_then(|s| s.people.devices.get(&device));
+        let label = self.device_label(device);
+        let address = known
+            .and_then(|k| k.address)
+            .map(|ip| ip.to_string())
+            .filter(|ip| *ip != label);
+        let seen = super::menus::seen(&self.zone, known.map_or(0, |k| k.seen));
+        [address.unwrap_or_default(), seen]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ")
     }
 }

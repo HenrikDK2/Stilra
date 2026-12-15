@@ -3,6 +3,7 @@
 use std::{path::Path, sync::Mutex};
 use stilra_samba_admin::{
     Export, Network,
+    pending::{self, Permission},
     people::Person,
     reach::{Kind, Reachable},
     safety::{PRIVATE, Unsafe},
@@ -70,14 +71,21 @@ pub(super) fn perform(path: &Path, home: &Path, action: &Action) -> Result<Statu
     let mut issued = None;
     match action {
         Action::Apply { before, after } if before == export => {
-            export.clone_from(after);
-            let listed = |p: &Person| {
-                after
-                    .iter()
-                    .any(|e| e.readers.contains(&p.account) || e.writers.contains(&p.account))
-            };
+            let mut after = after.clone();
+            if let Some(share) = &mut after {
+                pending::place(share, people);
+            }
+            let listed = |p: &Person| after.iter().any(|e| e.people().contains(&p.account));
             for person in people.iter_mut().filter(|p| listed(p)) {
                 person.pending = None;
+            }
+            *export = after;
+        }
+        Action::People(Change::Permit(account, permission)) => {
+            let person = people.iter_mut().find(|p| p.account == *account);
+            match person {
+                Some(p) if p.pending.is_some() => p.permission = *permission,
+                _ => return Err(Error::Changed),
             }
         }
         Action::Apply { .. } => return Err(Error::Changed),
@@ -90,6 +98,7 @@ pub(super) fn perform(path: &Path, home: &Path, action: &Action) -> Result<Statu
                 uid: 60706 + people.len() as u32,
                 disabled: false,
                 pending: path.to_str().map(Into::into),
+                permission: Permission::View,
             });
             issued = Some(Issued {
                 account,
