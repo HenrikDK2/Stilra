@@ -97,6 +97,11 @@ impl<K: Copy + Eq> PointerFeedback<K> {
         self.current.map(|tint| tint.key)
     }
 
+    /// Original press while the pointer remains over the enabled action.
+    pub fn pressed(&self) -> Option<K> {
+        self.pressed
+    }
+
     /// Resolve a primary button event against the same enabled hit used for paint.
     /// Activation occurs on release only while the original press is still live.
     pub fn button(

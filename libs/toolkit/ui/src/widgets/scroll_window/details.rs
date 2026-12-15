@@ -1,4 +1,5 @@
 use super::ScrollWindow;
+use crate::widgets::PropertyRow;
 use crate::{Brush, Rect, Scale, Text, text::Style};
 
 const REFLOW_LIMIT: usize = 8192;
@@ -102,6 +103,73 @@ impl DetailList {
 
     /// The last label is followed by the wrapped value on its own lines.
     pub fn paint(&self, brush: &mut Brush, area: Rect, fields: &[(String, String)]) {
+        self.paint_with(brush, area, fields, |brush, index, right| {
+            brush.label_right(&fields[index].1, BODY, right, brush.theme.text1);
+        });
+    }
+
+    fn row(&self, area: Rect, index: usize) -> Rect {
+        let top = if self.scroll.animating() {
+            self.scroll.row_top(index)
+        } else {
+            (index as i32 - self.scroll.first() as i32) * self.pitch
+        };
+        Rect::new(area.x, area.y + top, area.width, self.pitch)
+    }
+
+    fn columns(row: Rect, text: &mut Text, name: &str) -> (Rect, Rect) {
+        let width = text.measure(name, BODY) + 8;
+        let right = Rect::new(row.x + width + 8, row.y, row.width - width - 8, row.height);
+        (Rect { width, ..row }, right)
+    }
+
+    /// The wrapped last field can contain private text and never becomes a copy target.
+    pub fn property_target(
+        &self,
+        text: &mut Text,
+        area: Rect,
+        fields: &[(String, String)],
+        index: usize,
+    ) -> Rect {
+        let Some((name, value)) = fields
+            .split_last()
+            .and_then(|(_, public)| public.get(index))
+        else {
+            return Rect::default();
+        };
+        let row = self.row(area, index);
+        let (_, right) = Self::columns(row, text, name);
+        PropertyRow::value(right, value, index)
+            .value_style(BODY)
+            .target(text)
+            .intersection(area)
+    }
+
+    /// Add property interactions to the short rows only.
+    pub fn paint_properties(
+        &self,
+        brush: &mut Brush,
+        area: Rect,
+        fields: &[(String, String)],
+        feedback: impl Fn(usize) -> (crate::interact::State, crate::widgets::CopyFeedback),
+    ) {
+        self.paint_with(brush, area, fields, |brush, index, right| {
+            let (state, result) = feedback(index);
+            PropertyRow::value(right, &fields[index].1, index)
+                .value_style(BODY)
+                .ink(brush.theme.text1)
+                .feedback(result)
+                .paint(brush, state);
+        });
+    }
+
+    fn paint_with(
+        &self,
+        brush: &mut Brush,
+        area: Rect,
+        fields: &[(String, String)],
+        paint_value: impl Fn(&mut Brush, usize, Rect),
+    ) {
         let Some(((heading, value), properties)) = fields.split_last() else {
             return;
         };
@@ -109,20 +177,14 @@ impl DetailList {
         let clip = brush.painter.clip();
         brush.painter.set_clip(area.intersection(clip));
         for index in self.scroll.visible() {
-            let top = if self.scroll.animating() {
-                self.scroll.row_top(index)
-            } else {
-                (index - self.scroll.first()) as i32 * self.pitch
-            };
-            let row = Rect::new(area.x, area.y + top, area.width, self.pitch);
+            let row = self.row(area, index);
             if !row.intersects(area) {
                 continue;
             }
-            if let Some((name, reading)) = properties.get(index) {
-                let width = brush.text.measure(name, BODY) + 8;
-                let right = Rect::new(row.x + width + 8, row.y, row.width - width - 8, self.pitch);
-                brush.label_left(name, BODY, Rect { width, ..row }, brush.theme.text2);
-                brush.label_right(reading, BODY, right, brush.theme.text1);
+            if let Some((name, _)) = properties.get(index) {
+                let (left, right) = Self::columns(row, brush.text, name);
+                brush.label_left(name, BODY, left, brush.theme.text2);
+                paint_value(brush, index, right);
             } else if index == properties.len() {
                 brush.label_left(heading, BODY, row, brush.theme.text2);
             } else {

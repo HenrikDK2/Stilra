@@ -2,8 +2,7 @@
 
 ## Outputs
 
-Live hardware supports one connected display; physical multi-monitor support is
-not ready. Use `output` for all displays or `output DP-1` for one.
+Hardware supports one connected display. Use `output` for all displays or `output DP-1` for one.
 
 ## Scale
 
@@ -37,7 +36,7 @@ disables them. Reduced-motion settings are respected.
 
 ## Appearance
 
-Configure opacity, blur and frost globally or per app; `theme` controls colors.
+Set opacity, blur and frost globally or per app. Positive and error text adapt to `theme` colors.
 The `wallpaper` block accepts a path or slideshow folder and fill, fit, center
 or tile placement. PNG, JPEG and WebP are shared with the viewer and thumbnails;
 unreadable images fall back to a placeholder or solid background.

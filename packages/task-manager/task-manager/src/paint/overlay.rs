@@ -9,9 +9,8 @@ use crate::{App, Dialog, Hit, Layout, Menu};
 
 pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) {
     if let Some(dialog) = &mut app.dialog {
-        let previous = dialog.bounds;
         dialog.layout_details(brush, layout.bounds, app.motion.enabled());
-        if previous != dialog.bounds {
+        if app.hover != Hit::None {
             app.track_pointer();
         }
     }
@@ -155,16 +154,24 @@ fn panel(brush: &mut Brush, app: &App, dialog: &Dialog, opacity: f32) {
         (IconKind::Properties, theme.accent_text)
     };
     symbol(brush, heading, title.place(22, 22, 0., 0.5), 22, ink);
+    let reserve = if dialog.list.is_some() {
+        dialog.copy.feedback().paint(brush, title);
+        stilra_ui::widgets::CopyFeedback::reserve(brush.text)
+    } else {
+        0
+    };
     brush.label_left(
         &dialog.title,
         Style::new(19, 400),
-        inset(title, 34, 0),
+        inset(title, 34, reserve),
         theme.text1,
     );
     let separator = Rect::new(content.x, title.bottom(), content.width, 1);
     brush.separator(separator);
     if let Some(list) = &dialog.list {
-        list.paint(brush, dialog.body, &dialog.lines);
+        list.paint_properties(brush, dialog.body, &dialog.lines, |index| {
+            (state(app, Hit::Property(index)), dialog.copy.for_row(index))
+        });
     } else {
         for (index, (label, value)) in dialog.lines.iter().enumerate() {
             let row = Rect::new(

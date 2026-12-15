@@ -110,6 +110,12 @@ fn decoration(
             .minimized(windows.minimized)
             .focused(windows.focused)
             .paint(painter, colors.icon, colors.detail),
+        Kind::ZeroTier { .. } => Reading::new(IconKind::Vpn, index, None).paint_icon(
+            painter,
+            rect,
+            crate::widgets::status::GLYPH,
+            [colors.icon, colors.detail],
+        ),
         Kind::Status(indicator) => {
             let glyph = match indicator.icon {
                 IconKind::ChevronRight if drawer_open => IconKind::ChevronLeft,
@@ -219,7 +225,7 @@ pub fn rail(
 
         let indicator = matches!(
             widget.kind,
-            Kind::Status(_) | Kind::Layout(_) | Kind::Tray(_) | Kind::Clock
+            Kind::Status(_) | Kind::Layout(_) | Kind::Tray(_) | Kind::Clock | Kind::ZeroTier { .. }
         );
 
         let tile = rail_tile(rect, colors.fill, (radius, indicator), painter.scale());

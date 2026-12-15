@@ -17,7 +17,7 @@ SIGXCPU demotion failures are reported if the event loop survives.
 ## State across restarts
 
 Settings, dock pins, input preferences and display configuration persist.
-Windows, active workspace and temporary UI state do not restore.
+Windows, workspace selection and temporary UI state reset.
 
 ## Idle and power
 
@@ -40,8 +40,8 @@ idle notifications track user input during inhibition.
 
 ## Session lock
 
-**Mod+L** locks. Unlocking requires the `stilra-lock` PAM service, configured by
-NixOS. Standalone and Home Manager installs must configure
+**Mod+L** locks. The clock updates each minute, including at midnight.
+NixOS configures the required `stilra-lock` PAM service. Standalone and Home Manager installs must configure
 `/etc/pam.d/stilra-lock` and verify it with `pamtester` before locking.
 
 Nix provides the recovery lock binary. Standalone installs need a trusted
@@ -50,8 +50,7 @@ binary at `/usr/libexec/stilra/lock` or the absolute build-time
 
 ## Greeter
 
-Enable the greetd greeter through [NixOS](nix.md#nixos) to select users
-and sessions.
+Enable greetd through [NixOS](nix.md#nixos) for user and session selection.
 Failed sign-in retains its error and allows retry in the same greeter.
 Failed cancellation requires a fresh connection.
 

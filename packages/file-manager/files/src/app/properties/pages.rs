@@ -6,10 +6,12 @@ use stilra_app::ui::{
     Rect,
     interact::State as Interaction,
     text::Style,
-    widgets::{Brush, Button, DialogFrame, FormRow, SettingsGroup, Tabs, capacity_bar},
+    widgets::{
+        Brush, Button, DialogFrame, FormRow, PropertyRow, SettingsGroup, Tabs, capacity_bar,
+    },
 };
 
-use super::{State, actions::Target, picker};
+use super::{State, actions::Target, copy::Field, picker};
 use crate::app::list::bytes;
 
 pub(super) const BODY: Style = Style::new(14, 400);
@@ -85,7 +87,16 @@ impl State {
         zone: &stilra_time::TimeZone,
         focused: bool,
     ) {
+        self.copy.begin();
         frame.paint(brush, "Properties", self.tint(Target::Close));
+        let title = frame.title_bar();
+        self.copy.status.feedback().paint(
+            brush,
+            Rect {
+                width: frame.close().x - 12 - title.x,
+                ..title
+            },
+        );
         let page = Page(frame.content());
         self.identity(brush, page, self.entry(), focused);
         let (labels, order) = self.visible_tabs();
@@ -161,34 +172,62 @@ impl State {
             storage.space.map(|space| (space.available, space.total)),
         );
 
+        let mut property = |index: usize, label: &str, value: &str, copyable: bool| {
+            let offset = 64 + index as i32 * 32 + if index >= 3 { 24 } else { 0 };
+            let area = page.row(offset, 32);
+            page.form(offset, 32).paint(brush, label, "", None);
+            let column = area.place(area.width * 2 / 3, area.height, 1., 0.);
+            if copyable {
+                let row = PropertyRow::value(column, value, index)
+                    .value_style(BODY)
+                    .ink(brush.theme.text1);
+                self.property(
+                    brush,
+                    Field::Storage(index),
+                    if matches!(index, 4 | 5) {
+                        row.path()
+                    } else {
+                        row
+                    },
+                );
+            } else {
+                brush.label_right(value, BODY, column.inset(6), brush.theme.text1);
+            }
+        };
         if let Some(space) = storage.space {
-            page.form(64, 32).paint(
-                brush,
+            property(
+                0,
                 "Used",
                 &bytes(space.total.saturating_sub(space.available)),
-                None,
+                true,
             );
-            page.form(96, 32)
-                .paint(brush, "Available", &bytes(space.available), None);
-            page.form(128, 32)
-                .paint(brush, "Total", &bytes(space.total), None);
+            property(1, "Available", &bytes(space.available), true);
+            property(2, "Total", &bytes(space.total), true);
         }
-
-        page.form(184, 32)
-            .paint(brush, "Filesystem", &storage.filesystem, None);
-        page.form(216, 32)
-            .paint(brush, "Mount point", &storage.mount.to_string_lossy(), None);
-        page.form(248, 32)
-            .paint(brush, "Device", &storage.device.to_string_lossy(), None);
-        page.form(280, 32).paint(
-            brush,
+        property(3, "Filesystem", &storage.filesystem, true);
+        property(
+            4,
+            "Mount point",
+            &storage.mount.to_string_lossy(),
+            storage.mount.to_str().is_some(),
+        );
+        // Remote mount sources can include credentials. Only export local device paths.
+        property(
+            5,
+            "Device",
+            &storage.device.to_string_lossy(),
+            storage.device.to_str().is_some() && storage.device.starts_with("/dev"),
+        );
+        property(
+            6,
             "Drive",
             storage.drive.as_deref().unwrap_or("Unavailable"),
-            None,
+            storage.drive.is_some(),
         );
     }
 
     pub(super) fn open_picker(&mut self) {
+        self.copy = Default::default();
         if let Some(data) = &self.data {
             self.picker = Some(picker::Picker::new(data));
         }

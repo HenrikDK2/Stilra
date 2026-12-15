@@ -8,7 +8,7 @@ impl Detail {
     pub(super) fn vertical_offset(self, height: i32, anchor: Rect) -> i32 {
         match self {
             Detail::Workspace(_) => (24 + height / 2 - anchor.y - anchor.height / 2).max(0),
-            Detail::Live => height / 2 - POPOVER_SHADOW - HEADER_CENTER,
+            Detail::Live | Detail::ZeroTier => height / 2 - POPOVER_SHADOW - HEADER_CENTER,
             _ => 0,
         }
     }
@@ -30,7 +30,7 @@ impl Screen {
             && self
                 .popup
                 .as_ref()
-                .is_some_and(|popup| popup.detail == Detail::Calendar)
+                .is_some_and(|popup| matches!(popup.detail, Detail::Calendar | Detail::ZeroTier))
         {
             self.return_popup_keyboard_focus();
         }
@@ -87,6 +87,7 @@ impl Screen {
             Detail::AppTip(index) | Detail::AppMenu(index) | Detail::Previews(index) => {
                 rail.widgets.get(index)
             }
+            Detail::ZeroTier => rail.widgets.get(rail.zerotier_index()),
             Detail::Live => rail.widgets.get(rail.live_index()),
         }?;
 
@@ -159,6 +160,10 @@ impl Screen {
                 .previews
                 .as_ref()
                 .map_or((0, 0), crate::previews::Previews::size),
+            Some(Detail::ZeroTier) => (
+                crate::drawer::CONTENT_WIDTH + POPOVER_GAP + POPOVER_SHADOW,
+                (self.zerotier.height() + 2 * POPOVER_SHADOW).min(self.logical.1 as i32),
+            ),
             Some(Detail::Live) => (
                 crate::live::popover::WIDTH + POPOVER_GAP + POPOVER_SHADOW,
                 (live.popover().height + 2 * POPOVER_SHADOW).min(self.logical.1 as i32),
@@ -265,6 +270,7 @@ impl Screen {
             previews: self.previews.as_ref(),
             calendar: &self.calendar,
             live,
+            zerotier: &mut self.zerotier,
         };
 
         popup.paint(shm, queue, content, data, (&mut self.popup_shapes, frost))

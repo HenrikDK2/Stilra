@@ -33,6 +33,7 @@ pub struct Screen {
     /// Rail clicks waiting for the main loop (workspace switch, app launch or focus).
     pub rail_actions: Vec<crate::rail_actions::RailAction>,
     pub control_values: [crate::drawer::Value; crate::drawer::CONTROLS.len()],
+    pub(crate) zerotier: crate::zerotier::Panel,
     pub calendar: crate::calendar::Calendar,
     /// Popup waiting for the drawer's closing frame.
     pub(crate) after_drawer: Option<crate::popup::Detail>,
@@ -110,6 +111,7 @@ impl Default for Screen {
             commands: Vec::new(),
             rail_actions: Vec::new(),
             control_values: Default::default(),
+            zerotier: Default::default(),
             calendar: crate::calendar::Calendar::new(panel_system::Date {
                 year: 1970,
                 month: 1,

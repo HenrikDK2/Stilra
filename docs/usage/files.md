@@ -2,23 +2,25 @@
 
 ## Launch and picker
 
-Launch with **Mod+E**, the dock or `files [path]`. Pickers share browsing; Save filenames support clipboard editing. Accepting or closing finalizes the result. Failed navigation preserves metadata refresh.
+Launch via **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports clipboard editing. Accepting or closing finalizes the result. Failed navigation preserves metadata refresh.
 
 ## Selection and views
 
-**Ctrl+1** selects Details; **Ctrl+2** Grid. Ctrl-click toggles selection; Shift extends it; drag empty space to select. **Ctrl+H** shows hidden files; **Ctrl+scroll** zooms.
+**Ctrl+1** selects Details and **Ctrl+2** Grid. Ctrl-click toggles selection. Shift extends it. Drag empty space to select. **Ctrl+H** shows hidden files. **Ctrl+scroll** zooms.
 
 ## Navigation and devices
 
-Use breadcrumbs or **Ctrl+L** for paths; **Alt+Up** opens the parent. The sidebar lists places, bookmarks and devices; **Ctrl+D** bookmarks the current folder.
+Navigate with breadcrumbs, **Ctrl+L** (path) or **Alt+Up** (parent). Toggle sidebar groups **Places**, **Network**, **Bookmarks** and **Devices**. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks the current folder.
 
 ## Network shares
 
-Select sidebar **Network** for SMB servers on LAN or ZeroTier. Click a server, then a share, to connect. The trail opens named destinations. Tab focuses it; arrows choose a destination and Enter opens it.
+Under **Network**, choose **Browse Network** (**Browse** in narrow sidebars). Select an SMB server and share or enter `smb://server/share` there or via **Ctrl+L**. Sign in if prompted. **Cancel** preserves your folder.
 
-Discovery refreshes for 30 seconds, preserving your address, selection and scrolling. **Refresh** starts again. Enter `smb://server/share` in Network or **Ctrl+L** when a server is absent. Use the sign-in form for credentials. **Cancel** preserves the previous folder.
+Tab to the trail, then use arrows and Enter. Discovery refreshes for 30 seconds, preserving address, selection and scroll. **Refresh** restarts discovery. Errors notify and offer **Retry**.
 
-Errors show a notification and inline guidance with **Retry**. Mounted shares appear under **Devices**. GVfs and its SMB backend are required. Discovery needs WSD or mDNS advertisements and permitted multicast; ZeroTier membership alone does not publish shares. The server controls access.
+Mounted shares appear below Browse. Hostnames distinguish duplicate names. A check marks the current share. Its footer shows capacity when available.
+
+Requires GVfs with SMB support. Discovery needs WSD or mDNS advertisements and permitted multicast. ZeroTier membership alone cannot publish shares. Servers control access.
 
 ## Moving and deleting
 
@@ -28,11 +30,12 @@ Cross-filesystem moves claim and verify originals in private recovery storage be
 
 ## Opening files
 
-Enter opens selections; **Open With** chooses apps or changes defaults. Supported images can open in the built-in viewer.
+Enter opens selections. **Open With** chooses apps or defaults. Images can open in the built-in viewer.
+In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy**.
 
 ## Archives
 
-Menus compress and extract archives. Encrypted ZIP protects contents while leaving names and metadata visible; readers must support AES. Space-limit aborts stop extraction; resolve the problem before retrying. Cancellation stays final.
+Menus compress and extract archives. AES ZIP encrypts contents only. Names and metadata remain visible. Space-limit aborts stop extraction; resolve the problem before retrying. Cancellation stays final.
 
 ## Previews
 

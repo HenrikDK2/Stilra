@@ -15,7 +15,13 @@ impl Dialog {
             self.damage.add(rect);
         }
 
+        if self.state.copy.status.expire(now) {
+            self.invalidate();
+        }
         deadline
+            .into_iter()
+            .chain(self.state.copy.status.deadline())
+            .min()
     }
 
     pub(super) fn bounds(&self) -> Rect {

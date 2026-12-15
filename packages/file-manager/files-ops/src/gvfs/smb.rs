@@ -5,6 +5,7 @@ const SUBDELIMS: &[u8] = b"!$&'()*+,;=";
 pub(super) struct Mount {
     pub uri: String,
     pub name: String,
+    pub label: super::SmbLabel,
 }
 
 pub(super) fn from_dirname(name: &str) -> Option<Mount> {
@@ -48,6 +49,10 @@ pub(super) fn from_dirname(name: &str) -> Option<Mount> {
     Some(Mount {
         uri,
         name: format!("{share} on {server}"),
+        label: super::SmbLabel {
+            share: fields.remove("share")?,
+            server: fields.remove("server")?,
+        },
     })
 }
 

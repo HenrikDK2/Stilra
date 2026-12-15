@@ -264,4 +264,40 @@ fn task_manager_priority() {
     });
 }
 
-stilra_journey::catalog!(TASK_MANAGER);
+const COPY_DETAIL: Meta = Meta {
+    name: "task_manager_copy_detail",
+    risk: "Details copies another property or the entire command line instead of the focused process name",
+    ..TASK_MANAGER
+};
+
+#[test]
+fn task_manager_copy_detail() {
+    stilra_journey::run(&COPY_DETAIL, Options::default(), |j| {
+        workers(j);
+        j.launch(env!("CARGO_BIN_EXE_stilra-task-manager"), &[]);
+        j.until("task manager", |j| {
+            j.windows()
+                .iter()
+                .any(|w| w.app_id.as_deref() == Some(APP_ID) && w.content.is_some())
+        });
+        let [x, y, _, _] = j.window(APP_ID).content.expect("content");
+        click(j, (x + 70, y + 232), BUTTON_LEFT);
+        j.key("Ctrl+f");
+        j.text("tmprobe-two");
+        j.until_frame("one matching worker", |f| {
+            label(f, [x + 60, y + 310, 170, 24]) && !label(f, [x + 60, y + 354, 170, 24])
+        });
+        j.key("Down");
+        j.key("Return");
+        j.key("Tab");
+        j.key("Tab");
+        j.key("Return");
+        j.until_frame("copy status in Details", |f| label(f, [850, 205, 50, 45]));
+        let paste = j.launch("wl-paste", &["--type", "text/plain"]);
+        assert!(j.until_exit(paste), "{}", j.app(paste).log());
+        assert_eq!(j.app(paste).log().trim(), "tmprobe-two");
+        j.shot("process-name");
+    });
+}
+
+stilra_journey::catalog!(TASK_MANAGER, COPY_DETAIL);

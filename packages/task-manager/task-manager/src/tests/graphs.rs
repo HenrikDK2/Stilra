@@ -1,3 +1,4 @@
+mod scroll;
 use super::*;
 #[test]
 fn performance_tab_excludes_process_shortcuts_and_preserves_selection() {

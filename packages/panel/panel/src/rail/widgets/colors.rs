@@ -61,6 +61,12 @@ impl Widget {
                     theme.text2
                 };
             }
+            Kind::ZeroTier { running, open } => {
+                colors.icon = if running { theme.text1 } else { theme.text3 };
+                if open {
+                    colors.fill = theme.occupied;
+                }
+            }
             Kind::Live(_) => {
                 colors.fill = theme.rec;
                 colors.icon = theme.on_rec;

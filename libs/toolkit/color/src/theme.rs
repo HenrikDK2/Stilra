@@ -106,6 +106,20 @@ impl Theme {
     /// Default logical side of an artwork icon in a tile grid.
     pub const GRID_ICON_SIZE: i32 = 64;
 
+    /// Muted text for confirmed positive status. Offline and unknown use neutral ink.
+    pub fn positive(&self) -> Rgba {
+        if self.prefers_dark() {
+            Rgba::from_u32(0x85cda3ff)
+        } else {
+            Rgba::from_u32(0x185d3dff)
+        }
+    }
+
+    /// Error labels on neutral surfaces use the danger hue with stronger text contrast.
+    pub fn error_text(&self) -> Rgba {
+        self.danger.lerp(self.text1, 0.35)
+    }
+
     /// Whether the main panel surface is darker than middle gray.
     pub fn prefers_dark(&self) -> bool {
         let Rgba {

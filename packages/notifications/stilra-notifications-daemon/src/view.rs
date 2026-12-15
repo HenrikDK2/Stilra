@@ -42,14 +42,14 @@ use stilra_app::{Frost, FrostRegion, NamedView, PixelCanvas};
 use stilra_panel_protocol::panel::wm_panel_v1::{self, WmPanelV1};
 use stilra_ui::{
     Rect, Scale, Shapes, Text,
-    interact::{Focus, Interact},
+    interact::{Focus, Interact, PointerHit},
     widgets::Widgets,
 };
 
 use stilra_wlclient::{
     Globals, LayerHandler, LayerSurface, OutputHandler, Outputs, ScaleHandler, Scaling, Seat, Size,
     cursor_shapes::{
-        wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
+        wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
         wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
     },
     layer::{Anchor, KeyboardInteractivity, Layer, ZwlrLayerShellV1, ZwlrLayerSurfaceV1},
@@ -96,7 +96,7 @@ pub struct State {
     scaling: Scaling,
     frost: Frost,
     frost_region: FrostRegion,
-    text: Text,
+    pub(crate) text: Text,
     shapes: Shapes,
     canvas: PixelCanvas,
     bars: Bars,
@@ -191,18 +191,18 @@ impl State {
         }
     }
 
-    /// Show the pointer cursor over toast buttons and the default cursor elsewhere.
-    pub fn update_cursor(&mut self, target: Option<usize>) {
-        let button = target
-            .and_then(|index| self.stack.targets.get(index))
-            .is_some_and(|target| target.label.is_some());
-        let shape = if button {
-            Shape::Pointer
-        } else {
-            Shape::Default
+    pub fn update_cursor(&mut self, hit: PointerHit<usize>) {
+        let hit = match hit {
+            PointerHit::Action(index) if self.stack.targets[index].label.is_none() => {
+                PointerHit::None
+            }
+            _ => hit,
         };
-        self.seat
-            .set_pointer_cursor(self.cursor_shapes.as_ref(), &self.queue, shape);
+        self.seat.set_pointer_cursor(
+            self.cursor_shapes.as_ref(),
+            &self.queue,
+            stilra_app::pointer::shape(hit),
+        );
     }
 
     /// Pick up reduced-motion and speed changes after a config reload.
@@ -302,10 +302,16 @@ impl State {
             });
         }
 
+        let editing = self.focus.current().is_none() && self.seat.keyboard_focus().is_some();
+        let (caret, changed) = self.reply.advance(editing, now);
+        if changed {
+            self.repaint();
+        }
+
         let theme = &service.config.theme;
         self.draw(history, theme, (queue, now, animating), fills)?;
 
-        Ok(self.wake(animating, ticking))
+        Ok(self.wake(animating, ticking).into_iter().chain(caret).min())
     }
 
     /// The stack grows downward from a bottom edge: cards mirror vertically.

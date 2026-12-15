@@ -87,6 +87,11 @@ impl<const N: usize> SectionList<N> {
         changed
     }
 
+    /// Current disclosure fraction for a custom heading. The index must be below N.
+    pub fn open_amount(&self, index: usize) -> f32 {
+        f32::from(255 - self.disclosure[index].amount) / 255.
+    }
+
     /// Return the next group's top and the rows with both paint and clip bounds.
     pub fn layout<T, R: Iterator<Item = T>, F: Fn(&T) -> i32>(
         &self,
@@ -209,7 +214,56 @@ impl<const N: usize> SectionList<N> {
     ) {
         Self::paint_highlight_eased(brush, area, selection, tint);
 
-        let ink = if state.disabled {
+        Self::paint_link_content(
+            brush,
+            area,
+            icon,
+            label,
+            state.disabled,
+            (selection, trailing),
+        );
+    }
+
+    /// Height for a checked link, including the optional second line.
+    pub fn checked_link_height(detail: Option<&str>) -> i32 {
+        if detail.is_some() { 44 } else { 32 }
+    }
+
+    /// Mark the current destination separately from keyboard focus. Reserve room for
+    /// the check even on unselected rows so labels stay still as selection changes.
+    pub fn paint_checked_link(
+        brush: &mut Brush,
+        area: Rect,
+        icon: IconKind,
+        (label, detail): (&str, Option<&str>),
+        selected: bool,
+        (selection, tint): (f32, f32),
+    ) {
+        Self::paint_highlight_eased(brush, area, selection, tint);
+        let row = Rect::new(area.x, area.y, area.width, Self::checked_link_height(None));
+        Self::paint_link_content(brush, row, icon, label, false, (selection, 18));
+        if let Some(detail) = detail {
+            let line = Self::label_area(row);
+            let area = Rect::new(line.x, row.y + 23, line.width, 18);
+            brush.label_left(detail, Style::new(13, 400), area, brush.theme.text2);
+        }
+        if selected {
+            let check = Rect::new(row.right() - 24, row.y, 16, row.height);
+            brush
+                .painter
+                .glyph(2, IconKind::Check, check, 14, brush.theme.accent_text);
+        }
+    }
+
+    fn paint_link_content(
+        brush: &mut Brush,
+        area: Rect,
+        icon: IconKind,
+        label: &str,
+        disabled: bool,
+        (selection, trailing): (f32, i32),
+    ) {
+        let ink = if disabled {
             brush.theme.text3
         } else {
             brush.theme.text1

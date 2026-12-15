@@ -12,10 +12,11 @@ pub(in crate::app) enum Action {
 
 impl Sidebar {
     pub fn empty_trash_at(&self, area: Rect, at: (i32, i32)) -> bool {
-        self.rows(area).any(|(rect, row)| {
-            matches!(row, Row::Place(place) if place.trash_count.is_some_and(|count| count > 0))
-                && places::empty_button(rect).contains(at.0, at.1)
-        })
+        area.contains(at.0, at.1)
+            && self.rows(area).any(|(rect, row)| {
+                matches!(row, Row::Place(place) if place.trash_count.is_some_and(|count| count > 0))
+                    && places::empty_button(rect).contains(at.0, at.1)
+            })
     }
 
     pub fn can_empty_trash(&self) -> bool {
@@ -31,9 +32,18 @@ impl Sidebar {
     }
 
     pub fn click(&mut self, area: Rect, at: (i32, i32), now: Option<u64>) -> Option<Action> {
-        let (rect, row) = self
-            .rows(area)
-            .find(|(rect, _)| rect.contains(at.0, at.1))?;
+        let index = self.cursor_at(area, at)?;
+        self.activate_row(area, index, Some(at), now)
+    }
+
+    fn activate_row(
+        &mut self,
+        area: Rect,
+        index: usize,
+        at: Option<(i32, i32)>,
+        now: Option<u64>,
+    ) -> Option<Action> {
+        let (rect, row) = self.rows(area).nth(index)?;
         match row {
             Row::Section(index, _) => {
                 self.sections.toggle(index, now);
@@ -44,6 +54,8 @@ impl Sidebar {
             }
             Row::Network => Some(Action::Network),
             Row::Drive(drive) => {
+                let rect = super::layout::child(rect);
+                let at = at.unwrap_or((rect.x, rect.y + 12));
                 let (path, request) = self.devices.click(drive, &self.spaces, rect, at);
                 self.devices.queue(request);
                 path.map(Action::Open)
@@ -52,6 +64,9 @@ impl Sidebar {
     }
 
     pub fn target(&self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
+        if !area.contains(at.0, at.1) {
+            return None;
+        }
         let (_, row) = self
             .rows(area)
             .find(|(rect, _)| rect.contains(at.0, at.1))?;
@@ -64,6 +79,9 @@ impl Sidebar {
     }
 
     pub fn drop_target(&self, area: Rect, at: (i32, i32)) -> Option<(Rect, &Path, bool)> {
+        if !area.contains(at.0, at.1) {
+            return None;
+        }
         let (rect, row) = self
             .rows(area)
             .find(|(rect, _)| rect.contains(at.0, at.1))?;
@@ -72,15 +90,26 @@ impl Sidebar {
             Row::Place(place) | Row::Bookmark(place)
                 if place.available && place.trash_count.is_none() =>
             {
-                Some((rect, &place.path, false))
+                Some((
+                    super::layout::child(rect).intersection(area),
+                    &place.path,
+                    false,
+                ))
             }
 
-            Row::Drive(drive) => Some((rect, devices::root(drive, &self.spaces)?, true)),
+            Row::Drive(drive) => Some((
+                super::layout::child(rect).intersection(area),
+                devices::root(drive, &self.spaces)?,
+                true,
+            )),
             _ => None,
         }
     }
 
     pub fn drive_at(&self, area: Rect, at: (i32, i32)) -> Option<&Drive> {
+        if !area.contains(at.0, at.1) {
+            return None;
+        }
         self.rows(area).find_map(|(rect, row)| match row {
             Row::Drive(drive) if rect.contains(at.0, at.1) => Some(drive),
             _ => None,
@@ -97,10 +126,7 @@ impl Sidebar {
         index: usize,
         now: Option<u64>,
     ) -> Option<Action> {
-        let rect = self.rows(area).nth(index)?.0;
-        let at = (rect.center().0, rect.y + 12);
-
-        self.click(area, at, now)
+        self.activate_row(area, index, None, now)
     }
 
     pub fn empty_keyboard_target(&self, area: Rect, index: usize) -> bool {

@@ -41,6 +41,7 @@ impl ParseState {
 
         devices.push(GvfsDevice {
             name,
+            smb: None,
             device_type: device_type_for_uri(&previous.uri),
             uri: previous.uri,
             mount_point: previous.path,

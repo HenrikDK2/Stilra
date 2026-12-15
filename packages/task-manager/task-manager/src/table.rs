@@ -128,6 +128,10 @@ impl App {
                         _ => true,
                     })
             }
+            Hit::Property(index) => self
+                .dialog
+                .as_ref()
+                .is_some_and(|d| d.property(index).is_some()),
             Hit::Confirm => self.dialog.as_ref().is_some_and(|d| d.action.is_some()),
             _ => true,
         }

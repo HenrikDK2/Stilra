@@ -48,6 +48,7 @@ impl State {
 
         match keymap::Binding::event(event).parts().1 {
             keymap::TAB if event.mods.ctrl() => {
+                self.copy = Default::default();
                 let (labels, order) = self.visible_tabs();
                 self.tab = order[(self.tab_position()
                     + if event.mods.shift() {
@@ -57,6 +58,18 @@ impl State {
                     })
                     % labels.len()];
                 return self.commit_name();
+            }
+            keymap::TAB if !self.editing_name && !event.mods.alt() => {
+                self.copy.cycle(event.mods.shift())
+            }
+            key if !self.editing_name
+                && self.copy.focus.is_some()
+                && !event.repeated
+                && !event.mods.alt()
+                && (matches!(key, keymap::ENTER | 32)
+                    || event.mods.ctrl() && key == b'c' as u32) =>
+            {
+                return self.copy.focus.map(Action::Copy);
             }
             keymap::F2 if self.can_edit_name() => self.focus_name(),
             keymap::ENTER if self.editing_name => return self.commit_name(),

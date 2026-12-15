@@ -1,8 +1,9 @@
+use crate::app::sidebar::Sections;
 use files_ops::places::Place;
 use stilra_app::ui::{
     Brush, IconKind, Rect,
     interact::State,
-    widgets::{Button, Kind, SectionList},
+    widgets::{Button, Kind},
 };
 
 pub(super) fn paint(
@@ -14,7 +15,7 @@ pub(super) fn paint(
     (tint, empty_tint): (f32, f32),
 ) {
     let empty = place.trash_count.is_some_and(|count| count > 0);
-    SectionList::<3>::paint_icon_link_eased(
+    Sections::paint_icon_link_eased(
         brush,
         area,
         match place.name.as_str() {

@@ -73,3 +73,35 @@ fn every_heading_starts_at_its_data_column_after_resizing() {
         }
     }
 }
+
+#[test]
+fn both_partial_rows_are_painted_and_clickable_between_scroll_stops() {
+    let mut app = crate::tests::fixture();
+    app.resize(crate::Size::new(1000, 800));
+    app.scroll.feed(|s| s.jump(33.));
+    app.layout.scroll_px = app.scroll.offset();
+    let layout = app.layout;
+    let list = layout.list;
+    assert_eq!(list.height, 464);
+    assert_eq!(layout.row(11).intersection(list).height, 13);
+    app.selection.insert(app.row(11).key);
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let theme = Theme::default();
+    let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+    for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
+        let area = list.scaled(scale);
+        let mut pixels = vec![0; (area.width * area.height) as usize];
+        widgets.draw(&mut pixels, list, scale, |brush| {
+            paint(brush, &mut app, &layout);
+        });
+        let bottom_pixel = (area.height - 1) * area.width;
+        assert_eq!(
+            pixels[bottom_pixel as usize],
+            theme.accent.premultiplied_argb()
+        );
+    }
+    assert_eq!(app.hit(10, list.y), Hit::Row(0));
+    assert_eq!(app.hit(10, list.bottom() - 1), Hit::Row(11));
+    assert_eq!(app.hit(10, list.bottom()), Hit::None);
+}

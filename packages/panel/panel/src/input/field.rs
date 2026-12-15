@@ -12,6 +12,17 @@ impl ClipboardClient for State {
     }
 
     fn text_paste(&mut self, paste: Paste) {
+        if let Some(key) = self.seat.keyboard_focus()
+            && let Some(screen) = self.screens.get_mut(key.output)
+            && screen.detail == Some(crate::popup::Detail::ZeroTier)
+        {
+            if let Some(edit) = screen.zerotier.view.edit()
+                && paste.apply(edit)
+            {
+                screen.repaint_zerotier();
+            }
+            return;
+        }
         if let Some(focus) = self.seat.keyboard_focus().filter(|key| !key.popup)
             && let Some(screen) = self.screens.get_mut(focus.output)
             && let Some((prompt, edit)) = &mut screen.options.reply

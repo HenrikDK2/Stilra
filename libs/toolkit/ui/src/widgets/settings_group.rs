@@ -104,6 +104,37 @@ impl SettingsGroup {
         brush.label_left(label, Style::new(14, 400), area, brush.theme.text1);
     }
 
+    pub(super) fn value_area(self, index: usize, has_button: bool) -> Rect {
+        let row = self.row(index);
+        let start = row.x + row.width / 3;
+        let end = if has_button {
+            self.button(index).x - 8
+        } else {
+            row.right()
+        };
+        Rect::from_edges(start, row.y, end, row.bottom())
+    }
+
+    pub(super) fn paint_button(self, brush: &mut Brush, index: usize, action: &str) {
+        Button::new(self.button(index), action)
+            .kind(super::Kind::Plain)
+            .fill(brush.theme.card)
+            .radius(8)
+            .pointer_tint(self.tint)
+            .paint(brush, Default::default());
+    }
+
+    /// A non-sensitive value with the group's label and value columns.
+    pub fn property<'a>(
+        self,
+        index: usize,
+        label: &'a str,
+        value: &'a str,
+        slot: usize,
+    ) -> super::PropertyRow<'a> {
+        super::PropertyRow::settings(self, index, label, value, slot)
+    }
+
     pub fn value(
         self,
         brush: &mut Brush,
@@ -136,16 +167,7 @@ impl SettingsGroup {
         action: Option<&str>,
     ) {
         self.label(brush, index, label);
-        let row = self.row(index);
-        let start = row.x + row.width / 3;
-        let action_area = self.button(index);
-
-        let end = if action.is_some() {
-            action_area.x - 8
-        } else {
-            row.right()
-        };
-        let area = Rect::new(start, row.y, (end - start).max(0), row.height);
+        let area = self.value_area(index, action.is_some());
         let style = Style::new(13, 400);
 
         match value {
@@ -156,12 +178,7 @@ impl SettingsGroup {
         }
 
         if let Some(action) = action {
-            Button::new(action_area, action)
-                .kind(super::Kind::Plain)
-                .fill(brush.theme.card)
-                .radius(8)
-                .pointer_tint(self.tint)
-                .paint(brush, Default::default());
+            self.paint_button(brush, index, action);
         }
     }
 }

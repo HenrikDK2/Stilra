@@ -2,8 +2,14 @@ mod actions;
 pub(super) mod bookmarks;
 mod devices;
 mod input;
+mod layout;
+mod network;
+mod paint;
 mod places;
+mod scroll;
 mod selection;
+#[cfg(test)]
+mod tests;
 
 pub(super) use actions::Action;
 
@@ -13,15 +19,21 @@ pub(super) const WIDTHS: std::ops::RangeInclusive<i32> = 160..=480;
 /// Pane width kept for the file list beside the sidebar.
 pub(super) const LIST_MIN: i32 = 240;
 
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, path::PathBuf};
 
 use files_ops::{devices::Drive, loader::PlaceWatch, places::Place};
-use stilra_app::ui::{Brush, Rect, interact::State, widgets::SectionList};
+use stilra_app::{
+    ScrollDriver,
+    ui::{Rect, widgets::SectionList},
+};
 
 use stilra_sys::fs::Space;
+
+type Sections = SectionList<4>;
+const PLACES: usize = 0;
+const NETWORK: usize = 1;
+const BOOKMARKS: usize = 2;
+const DEVICES: usize = 3;
 
 pub(super) struct Sidebar {
     pub edits: bookmarks::Editor,
@@ -32,7 +44,10 @@ pub(super) struct Sidebar {
     devices: devices::Devices,
     pub watched: Vec<PlaceWatch>,
     pub spaces: BTreeMap<PathBuf, Space>,
-    sections: SectionList<3>,
+    sections: Sections,
+    scroll: i32,
+    driver: ScrollDriver,
+    active_mount: Option<PathBuf>,
     /// Choosing a folder: drives show no capacity readings, and their row keeps its height.
     pub browsing: bool,
     selection: selection::Selection,
@@ -58,13 +73,17 @@ impl Default for Sidebar {
             devices: Default::default(),
             watched: Vec::new(),
             spaces: BTreeMap::new(),
-            sections: SectionList::default(),
+            sections: Sections::default(),
+            scroll: 0,
+            driver: ScrollDriver::default(),
+            active_mount: None,
             browsing: false,
             selection: selection::Selection::default(),
         }
     }
 }
 
+#[derive(Clone, Copy)]
 enum Row<'a> {
     Section(usize, &'static str),
     Place(&'a Place),
@@ -73,13 +92,15 @@ enum Row<'a> {
     Drive(&'a Drive),
 }
 
-const ROW_HEIGHT: i32 = 32;
+pub(super) const ROW_HEIGHT: i32 = 32;
 
 impl super::App {
     pub(super) fn advance_sidebar(&mut self, now: u64) {
         let animate = self.settings.animations == super::theme::Animations::On;
-        let current = self.navigation.history.path().to_path_buf();
+        let current = self.navigation.history.path();
         let sidebar = &mut self.sidebar;
+        let area = self.layout.sidebar;
+        let entered = sidebar.entered_share(area, current);
         let paths = sidebar
             .places
             .iter()
@@ -91,9 +112,18 @@ impl super::App {
                     .iter()
                     .filter_map(|drive| devices::root(drive, &sidebar.spaces).cloned()),
             );
-        let easing = sidebar.selection.advance(paths, &current, now, animate);
+        let selected = sidebar.active_mount.as_deref().unwrap_or(current);
+        let easing = sidebar.selection.advance(paths, selected, now, animate);
 
-        if sidebar.sections.advance(now) {
+        if let Some(index) = entered {
+            if self.input.sidebar_focused {
+                self.input.sidebar_cursor = index;
+                self.input.sidebar_action = false;
+            }
+            sidebar.reveal(area, index, animate.then_some(now));
+            self.damage.add(area);
+        }
+        if sidebar.sections.advance(now) | sidebar.advance_scroll(area, now, animate) {
             self.damage.add(self.layout.sidebar);
             self.refresh_main_feedback();
         }
@@ -106,11 +136,17 @@ impl super::App {
 
 impl Sidebar {
     pub fn cursor_at(&self, area: Rect, at: (i32, i32)) -> Option<usize> {
+        if !area.contains(at.0, at.1) {
+            return None;
+        }
         self.rows(area)
             .position(|(rect, _)| rect.contains(at.0, at.1))
     }
 
     pub fn pointer_target(&self, area: Rect, at: (i32, i32)) -> Option<Rect> {
+        if !area.contains(at.0, at.1) {
+            return None;
+        }
         self.rows(area)
             .find(|(rect, _)| rect.contains(at.0, at.1))
             .and_then(|(rect, row)| match row {
@@ -124,187 +160,11 @@ impl Sidebar {
                 }
 
                 Row::Place(place) | Row::Bookmark(place) => place.available.then_some(rect),
-                Row::Drive(drive) => self.devices.pointer_target(drive, &self.spaces, rect, at),
-            })
-    }
-
-    fn rows(&self, area: Rect) -> impl Iterator<Item = (Rect, Row<'_>)> {
-        self.paint_rows(area)
-            .filter(|(rect, clip, _)| rect == clip)
-            .map(|(rect, _, row)| (rect, row))
-    }
-
-    fn paint_rows(&self, area: Rect) -> impl Iterator<Item = (Rect, Rect, Row<'_>)> {
-        let (top, places) = self.sections.layout(
-            area,
-            area.y + SectionList::<3>::TOP_INSET,
-            (0, Row::Section(0, "Places")),
-            (
-                (self.places.len() as i32 + 1) * ROW_HEIGHT,
-                self.places
-                    .iter()
-                    .map(Row::Place)
-                    .chain(std::iter::once(Row::Network)),
-            ),
-            |_| ROW_HEIGHT,
-        );
-        let (top, bookmarks) = self.sections.layout(
-            area,
-            top,
-            (1, Row::Section(1, "Bookmarks")),
-            (
-                self.bookmarks.len() as i32 * ROW_HEIGHT,
-                self.bookmarks.iter().map(Row::Bookmark),
-            ),
-            |_| ROW_HEIGHT,
-        );
-        let (_, devices) = self.sections.layout(
-            area,
-            top,
-            (2, Row::Section(2, "Devices")),
-            (
-                self.drives
-                    .iter()
-                    .map(|drive| self.devices.height(drive))
-                    .sum(),
-                self.drives.iter().map(Row::Drive),
-            ),
-            |row| match row {
-                Row::Drive(drive) => self.devices.height(drive),
-                _ => unreachable!(),
-            },
-        );
-
-        // A dragged folder's gap pushes the rows after its slot down, easing open and closed.
-        let len = self.bookmarks.len();
-        let mut bookmark = 0;
-
-        places
-            .chain(bookmarks)
-            .chain(devices)
-            .map(move |(rect, clip, row)| {
-                let shift = match &row {
-                    Row::Bookmark(_) => {
-                        bookmark += 1;
-                        self.edits.gap.shift(bookmark - 1)
-                    }
-                    Row::Section(2, _) | Row::Drive(_) => self.edits.gap.shift(len),
-                    _ => 0,
-                };
-
-                let moved = |rect: Rect| Rect::new(rect.x, rect.y + shift, rect.width, rect.height);
-
-                (moved(rect), moved(clip), row)
-            })
-    }
-
-    pub fn paint(
-        &self,
-        brush: &mut Brush,
-        area: Rect,
-        current: &Path,
-        input: &super::Input,
-        tint: &impl Fn(Rect) -> f32,
-    ) {
-        if !area.intersects(brush.painter.clip()) {
-            return;
-        }
-
-        let clip = brush.painter.clip();
-        let mut index = 0;
-        let mut bookmark = 0;
-
-        for (rect, visible, row) in self.paint_rows(area) {
-            let full = rect == visible;
-            let focused = full
-                && input.keyboard_navigation()
-                && input.sidebar_focused
-                && input.sidebar_cursor == index;
-            index += usize::from(full);
-            // Counted before the clip test: skipped rows must not shift the numbering.
-            let hidden = matches!(row, Row::Bookmark(_)) && {
-                bookmark += 1;
-                self.edits.gap.hidden(bookmark - 1)
-            };
-
-            if !visible.intersects(clip) {
-                continue;
-            }
-
-            if !full {
-                brush.painter.set_clip(visible.intersection(clip));
-            }
-
-            let strength = if full { tint(rect) } else { 0.0 };
-
-            match row {
-                Row::Section(section, title) => {
-                    self.sections
-                        .paint_heading(brush, rect, section, title, strength);
+                Row::Drive(drive) if network::is_share(drive) => Some(rect),
+                Row::Drive(drive) => {
+                    self.devices
+                        .pointer_target(drive, &self.spaces, layout::child(rect), at)
                 }
-                Row::Place(place) => places::paint(
-                    brush,
-                    rect,
-                    place,
-                    self.selection.amount(&place.path, current),
-                    State {
-                        focus: focused && input.sidebar_action,
-                        ..State::default()
-                    },
-                    (strength, tint(places::empty_button(rect))),
-                ),
-                Row::Network => SectionList::<3>::paint_icon_link_eased(
-                    brush,
-                    rect,
-                    stilra_app::ui::IconKind::Ethernet,
-                    "Network",
-                    State::default(),
-                    (0.0, 0, strength),
-                ),
-                Row::Bookmark(place) => {
-                    if !hidden {
-                        let selection = self.selection.amount(&place.path, current);
-                        self.edits
-                            .paint_row(brush, rect, place, selection, strength);
-                    }
-                }
-                Row::Drive(drive) => devices::paint(
-                    &self.devices,
-                    brush,
-                    rect,
-                    drive,
-                    (&self.spaces, self.browsing),
-                    (
-                        devices::root(drive, &self.spaces)
-                            .map_or(0.0, |root| self.selection.amount(root, current)),
-                        tint,
-                    ),
-                ),
-            }
-
-            if focused && !hidden && !input.sidebar_action {
-                self.sections.paint_focus(brush, rect);
-            }
-
-            if !full {
-                brush.painter.set_clip(clip);
-            }
-        }
-
-        self.paint_ghost(brush, area);
-
-        // The outline runs from the heading row to the footer rule.
-        brush.separator(Rect::new(area.right() - 1, area.y, 1, area.height));
-    }
-
-    pub fn current_space(&self, path: &Path) -> Option<(&str, Space)> {
-        let drive = self
-            .drives
-            .iter()
-            .find(|drive| drive.points.iter().any(|point| path.starts_with(point)))?;
-        Some((
-            devices::name(drive, &self.spaces),
-            devices::sum(drive, &self.spaces)?,
-        ))
+            })
     }
 }

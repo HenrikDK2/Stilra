@@ -33,10 +33,15 @@ impl Rows {
         self.add(label, None, false).kind = Kind::Text;
     }
 
-    fn reading(&mut self, label: &str, value: impl Into<std::borrow::Cow<'static, str>>) {
+    fn reading(
+        &mut self,
+        label: &str,
+        value: impl Into<std::borrow::Cow<'static, str>>,
+    ) -> &mut Row {
         let row = self.add(label, None, false);
-        row.kind = Kind::Text;
+        row.kind = Kind::Property;
         row.note = value.into();
+        row
     }
 }
 
@@ -185,7 +190,7 @@ fn ethernet(rows: &mut Rows, services: &Services) {
     };
 
     rows.reading("Interface", link.interface.to_owned());
-    rows.reading("State", state);
+    rows.reading("State", state).active = link.connected;
 
     if !link.connected {
         return;

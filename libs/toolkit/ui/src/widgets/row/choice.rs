@@ -21,8 +21,14 @@ impl Row<'_> {
         }
 
         let left = if let Some(icon) = choice.leading {
-            let x = if choice.highlight { 0 } else { 8 };
-            let cell = Rect::new(rect.x + x, rect.y, 24, rect.height);
+            let center = if choice.highlight { 12 } else { 20 };
+            let label = if choice.highlight && !choice.leading_badge {
+                28
+            } else {
+                40
+            };
+            let (center, label) = choice.insets.unwrap_or((center, label));
+            let cell = Rect::new(rect.x + center - 12, rect.y, 24, rect.height);
 
             if choice.leading_badge {
                 brush
@@ -33,11 +39,7 @@ impl Row<'_> {
             brush
                 .painter
                 .glyph(choice.slot, icon, cell, 16, theme.text2);
-            if choice.highlight {
-                if choice.leading_badge { 40 } else { 28 }
-            } else {
-                40
-            }
+            label
         } else {
             12
         };
@@ -81,7 +83,7 @@ impl Row<'_> {
         let area = Rect::new(
             rect.x + left,
             rect.y,
-            rect.width - left - right,
+            (rect.width - left - right - self.reserve).max(0),
             rect.height,
         );
         brush.label_left(self.text, self.style, area, ink);

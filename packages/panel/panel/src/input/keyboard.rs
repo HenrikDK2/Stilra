@@ -1,6 +1,7 @@
 use super::activate_rail;
 use crate::details::{CardFocus, Prompt};
 use crate::drawer::SliderKey;
+use stilra_app::text_field::ClipboardCommand;
 use stilra_wlclient::KeyEvent;
 
 // wl_keyboard.key uses Linux evdev keycodes.
@@ -48,6 +49,17 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         return;
     }
 
+    if screen.options.control == Some(crate::popup::Control::Ethernet)
+        && screen.options.focus == CardFocus::Row
+        && !event.repeated
+        && matches!(
+            ClipboardCommand::for_key(event.sym, event.mods),
+            Some(ClipboardCommand::Copy)
+        )
+    {
+        screen.choose();
+        return;
+    }
     if switch_key(screen, event) {
         return;
     }
@@ -91,6 +103,11 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
                 screen.options.selected = screen.options.step(screen.options.selected, true)
             }
             KEY_ENTER | KEY_SPACE => {
+                if screen.options.control == Some(crate::popup::Control::Ethernet)
+                    && (screen.options.focus != CardFocus::Row || event.repeated)
+                {
+                    return;
+                }
                 screen.choose();
                 return;
             }
@@ -99,6 +116,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
 
         if matches!(key, KEY_UP | KEY_DOWN | KEY_TAB) {
             screen.options.scroll = None;
+            screen.reveal_history();
             screen.options.focus = CardFocus::Row;
             screen.damage_detail();
             return;
@@ -136,6 +154,7 @@ fn switch_key(screen: &mut crate::Screen, event: KeyEvent) -> bool {
         _ => return false,
     }
 
+    screen.reveal_history();
     screen.damage_detail();
 
     true
@@ -312,6 +331,7 @@ impl crate::Screen {
             });
         }
 
+        self.options.index_history();
         self.damage_detail();
     }
 }
