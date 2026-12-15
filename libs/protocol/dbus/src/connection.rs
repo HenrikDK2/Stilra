@@ -66,6 +66,8 @@ pub struct Connection {
     sensitive: bool,
     negotiate_fds: bool,
     fd_enabled: bool,
+    /// Messages dropped for failing to decode; logged at powers of two.
+    undecodable: u32,
     input_fds: Vec<OwnedFd>,
     /// Bytes of `output.front()` already written.
     offset: usize,
@@ -151,6 +153,7 @@ impl Connection {
             sensitive: false,
             negotiate_fds,
             fd_enabled: false,
+            undecodable: 0,
             input_fds: Vec::new(),
             offset: 0,
             next_serial: FIRST_SERIAL,
@@ -177,11 +180,26 @@ impl Connection {
                 break;
             }
 
-            messages.push(Message::decode_with_fds(
+            // Framing held, so the stream stays in sync: drop a message that
+            // fails to decode (its descriptors close with it) and keep going.
+            match Message::decode_with_fds(
                 &bytes[..message_size],
                 std::mem::take(&mut self.input_fds),
                 packed_bytes,
-            )?);
+            ) {
+                Ok(message) => messages.push(message),
+                Err(error) => {
+                    self.undecodable += 1;
+
+                    if self.undecodable.is_power_of_two() {
+                        stilra_log::warn!(
+                            "dbus",
+                            "dropped undecodable {message_size}-byte message ({error}); {} so far",
+                            self.undecodable
+                        );
+                    }
+                }
+            }
             consumed += message_size
         }
 

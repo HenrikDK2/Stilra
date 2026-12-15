@@ -765,6 +765,7 @@ name = "stilra-dbus"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-log",
  "stilra-sys",
  "stilra-test",
 ]

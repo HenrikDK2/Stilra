@@ -9,6 +9,7 @@ object-manager = []
 test-support = ["dep:stilra-test"]
 
 [dependencies]
+stilra-log.workspace = true
 stilra-sys.workspace = true
 stilra-test = { workspace = true, optional = true }
 
