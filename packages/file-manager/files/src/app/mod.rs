@@ -70,7 +70,7 @@ struct App {
     menu_icons: stilra_app::ui::icon::Icons,
     properties: Option<properties::Dialog>,
     flash: flash::Flash,
-    property_watch: Option<Arc<files_ops::properties::PropertyWatch>>,
+    property_watch: stilra_app::ServiceHandle<properties::Watch>,
     ops: ops_ui::Operations,
     clipboard: files_ops::fileops::clipboard::Clipboard,
     wayland_clipboard: Option<ops_ui::WaylandClipboard>,

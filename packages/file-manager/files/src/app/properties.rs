@@ -5,7 +5,10 @@ mod eases;
 mod pages;
 mod picker;
 mod tabs;
+mod watch;
 mod worker;
+
+pub(super) use watch::Watch;
 
 use std::{
     path::{Path, PathBuf},
@@ -262,6 +265,9 @@ impl App {
             .is_some_and(|dialog| dialog.id == id)
         {
             self.properties = None;
+            if let Err(error) = self.property_watch.command(Watch::close) {
+                stilra_log::warn!("app", "files: Could not detach properties watch: {error}");
+            }
         }
     }
 
