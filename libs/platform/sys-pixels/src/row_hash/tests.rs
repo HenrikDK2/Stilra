@@ -185,3 +185,29 @@ impl Drop for GuardPage {
         assert_eq!(unsafe { munmap(self.base, self.page * 2) }, 0);
     }
 }
+
+#[test]
+fn interleaved_rows_match_independent_aes_across_a_partial_group() {
+    if !is_x86_feature_detected!("aes")
+        || !is_x86_feature_detected!("vaes")
+        || !is_x86_feature_detected!("avx2")
+    {
+        return;
+    }
+    let width = 17_520;
+    let stride = width + 7;
+    let height = 963;
+    let mut storage = vec![0u8; 1 + (height - 1) * stride + width];
+    let image = &mut storage[1..];
+    for (index, row) in image.chunks_mut(stride).enumerate() {
+        row[..width].fill(index as u8);
+        row[width - 1] = (index >> 8) as u8;
+        row[width..].fill(0xff);
+    }
+    let mut expected = vec![17];
+    // SAFETY: AES was checked above. Each row has at least width readable bytes.
+    unsafe { append_aes(image, stride, width, &mut expected) };
+    let mut actual = vec![17];
+    assert!(append(image, stride, width, &mut actual));
+    assert_eq!(actual, expected);
+}

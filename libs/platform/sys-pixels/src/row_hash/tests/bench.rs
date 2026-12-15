@@ -100,6 +100,6 @@ fn previous(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) {
                 second = _mm256_aesenc_epi128(second, _mm256_loadu_si256(right.as_ptr().cast()));
             }
         }
-        hashes.push(finish(width, split_wide(first, second), tail));
+        hashes.push(finish_wide(width, first, second, tail));
     }
 }

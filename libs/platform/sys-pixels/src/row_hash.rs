@@ -26,22 +26,42 @@ pub fn append(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) 
 
 #[target_feature(enable = "aes,vaes,avx2")]
 fn append_wide(image: &[u8], stride: usize, width: usize, hashes: &mut Vec<u64>) {
+    let mut rows = image.chunks(stride);
+    // Interleave four independent rows for large working sets. Smaller
+    // images can stay cache-resident and do better with one stream.
+    if rows.len() * width >= 16 * 1024 * 1024 {
+        while rows.len() >= 4 {
+            let group: [_; 4] = std::array::from_fn(|_| rows.next().unwrap());
+            hash_rows(group, width, hashes);
+        }
+    }
+    for row in rows {
+        hash_rows([row], width, hashes);
+    }
+}
+
+#[inline]
+#[target_feature(enable = "aes,vaes,avx2")]
+fn hash_rows<const N: usize>(rows: [&[u8]; N], width: usize, hashes: &mut Vec<u64>) {
     // VAES processes two independent 128-bit chains per register. Keep the
     // same seed and byte order as append_aes, with lane 1 in the low half.
-    let first_seed = _mm256_set_epi64x(width as i64, 2, width as i64, 1);
-    let second_seed = _mm256_set_epi64x(width as i64, 4, width as i64, 3);
-    for row in image.chunks(stride) {
-        let (blocks, tail) = row[..width].as_chunks::<64>();
-        let (mut first, mut second) = (first_seed, second_seed);
-        for block in blocks {
-            let (left, right) = block.split_at(32);
+    let mut first = [_mm256_set_epi64x(width as i64, 2, width as i64, 1); N];
+    let mut second = [_mm256_set_epi64x(width as i64, 4, width as i64, 3); N];
+    let parts = rows.map(|row| row[..width].as_chunks::<64>());
+    let mut blocks = parts.map(|(row, _)| row.iter());
+    for _ in 0..width / 64 {
+        for i in 0..N {
+            let (left, right) = blocks[i].next().unwrap().split_at(32);
             // SAFETY: both halves contain exactly 32 readable bytes.
             unsafe {
-                first = _mm256_aesenc_epi128(first, _mm256_loadu_si256(left.as_ptr().cast()));
-                second = _mm256_aesenc_epi128(second, _mm256_loadu_si256(right.as_ptr().cast()));
+                first[i] = _mm256_aesenc_epi128(first[i], _mm256_loadu_si256(left.as_ptr().cast()));
+                second[i] =
+                    _mm256_aesenc_epi128(second[i], _mm256_loadu_si256(right.as_ptr().cast()));
             }
         }
-        hashes.push(finish_wide(width, first, second, tail));
+    }
+    for i in 0..N {
+        hashes.push(finish_wide(width, first[i], second[i], parts[i].1));
     }
 }
 
