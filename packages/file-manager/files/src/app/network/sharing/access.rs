@@ -156,12 +156,12 @@ impl Sharing {
                 && !matches!(self.share(),Some(Share::Usershare(s)) if s.access.is_none())
     }
 
-    pub(super) fn enabled(&self, c: Control) -> bool {
+    pub(super) fn enabled(&self, control: Control) -> bool {
         if let Some(action) = &self.pending {
-            return matches!(action, Action::Inspect) && c == Secondary;
+            return matches!(action, Action::Inspect) && control == Secondary;
         }
         let edit = matches!(self.page, Page::Managed | Page::Legacy);
-        match c {
+        match control {
             Name => edit,
             Address => {
                 (!edit || self.invalid().is_none())

@@ -27,8 +27,8 @@ impl Sharing {
         None
     }
 
-    pub(super) fn copy_value(&self, c: Control) -> Option<String> {
-        match c {
+    pub(super) fn copy_value(&self, control: Control) -> Option<String> {
+        match control {
             Address => self.address(),
             Enable => Some(ENABLE.into()),
             Remove => Some(format!(
@@ -39,13 +39,15 @@ impl Sharing {
         }
     }
 
-    pub(super) fn activate(&mut self, c: Control) -> Option<Effect> {
-        if !self.enabled(c) {
+    pub(super) fn activate(&mut self, control: Control) -> Option<Effect> {
+        if !self.enabled(control) {
             return None;
         }
-        match c {
+        match control {
             Name => {}
-            Address | Enable | Remove => return Some(Effect::Copy(c, self.copy_value(c)?)),
+            Address | Enable | Remove => {
+                return Some(Effect::Copy(control, self.copy_value(control)?));
+            }
             Password => {
                 let status = self.status.as_ref()?;
                 self.password = Some(Box::new(password::Password::new(

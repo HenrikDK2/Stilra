@@ -67,8 +67,8 @@ impl Dialog {
         }
     }
 
-    fn paint_browser(&self, b: &mut Brush, g: &Geometry) {
-        let top = g.modal.title();
+    fn paint_browser(&self, brush: &mut Brush, geometry: &Geometry) {
+        let top = geometry.modal.title();
         let error = self.address_error();
         let subtitle = if self.lists_servers() {
             "Enter an address or pick a server."
@@ -82,26 +82,26 @@ impl Dialog {
             error.unwrap_or(subtitle),
         )
         .error(error.is_some())
-        .paint(b, heading);
+        .paint(brush, heading);
         self.glyph(
-            b,
-            g.actions[0],
+            brush,
+            geometry.actions[0],
             Target::Cancel,
             Focus::Cancel,
             IconKind::Close,
         );
-        TextField::new(g.address)
+        TextField::new(geometry.address)
             .rounded(6, 12)
             .style(Style::new(14, 400))
             .placeholder("smb://server/share")
             .error(error.is_some())
             .paint(
-                b,
+                brush,
                 &self.address,
                 self.focus() == Focus::Address && self.enabled(Focus::Address),
             );
         Button::new(
-            g.actions[1],
+            geometry.actions[1],
             if self.connecting() {
                 "Opening…"
             } else {
@@ -114,63 +114,73 @@ impl Dialog {
         .focus_amount(self.ring(Focus::Open))
         .pointer_tint(self.tint(Target::Open))
         .paint(
-            b,
+            brush,
             State {
                 disabled: !self.enabled(Focus::Open),
                 ..State::default()
             },
         );
-        self.paint_location(b, g);
+        self.paint_location(brush, geometry);
         if self.entries.is_empty() || self.busy() {
-            b.label(self.browser_message(), Modal::BODY, g.list, b.theme.text2);
+            brush.label(
+                self.browser_message(),
+                Modal::BODY,
+                geometry.list,
+                brush.theme.text2,
+            );
         } else {
-            self.paint_entries(b, g);
+            self.paint_entries(brush, geometry);
         }
     }
 
-    fn glyph(&self, b: &mut Brush, area: Rect, target: Target, focus: Focus, icon: IconKind) {
+    fn glyph(&self, brush: &mut Brush, area: Rect, target: Target, focus: Focus, icon: IconKind) {
         Button::glyph(area, icon, focus as usize, 18)
             .focus_amount(self.ring(focus))
             .pointer_tint(self.tint(target))
-            .paint(b, State::default());
+            .paint(brush, State::default());
     }
 
-    fn paint_location(&self, b: &mut Brush, g: &Geometry) {
+    fn paint_location(&self, brush: &mut Brush, geometry: &Geometry) {
         if self.enabled(Focus::Location) {
             self.glyph(
-                b,
-                g.back,
+                brush,
+                geometry.back,
                 Target::Parent,
                 Focus::Location,
                 IconKind::ChevronLeft,
             );
         }
-        let mut title = g.location;
+        let mut title = geometry.location;
         if self.enabled(Focus::Refresh) {
             self.glyph(
-                b,
-                g.refresh,
+                brush,
+                geometry.refresh,
                 Target::Refresh,
                 Focus::Refresh,
                 IconKind::Restart,
             );
             if self.pointer.hovered() == Some(Target::Refresh) || self.ring(Focus::Refresh) > 0. {
-                let key = b.text.measure("F5", Modal::BODY);
-                b.label_right("F5", Modal::BODY, title, b.theme.text2);
+                let key = brush.text.measure("F5", Modal::BODY);
+                brush.label_right("F5", Modal::BODY, title, brush.theme.text2);
                 title.width -= key + 24;
-                b.label_right("Refresh", Modal::BODY, title, b.theme.text2);
-                title.width -= b.text.measure("Refresh", Modal::BODY) + 12;
+                brush.label_right("Refresh", Modal::BODY, title, brush.theme.text2);
+                title.width -= brush.text.measure("Refresh", Modal::BODY) + 12;
             }
         } else {
-            Button::glyph(g.refresh, IconKind::Restart, Focus::Refresh as usize, 18)
-                .ink_color(b.theme.text3)
-                .paint(
-                    b,
-                    State {
-                        disabled: true,
-                        ..State::default()
-                    },
-                );
+            Button::glyph(
+                geometry.refresh,
+                IconKind::Restart,
+                Focus::Refresh as usize,
+                18,
+            )
+            .ink_color(brush.theme.text3)
+            .paint(
+                brush,
+                State {
+                    disabled: true,
+                    ..State::default()
+                },
+            );
         }
         let heading;
         let label = if let Some(host) = self.listing.smb_authority() {
@@ -179,23 +189,23 @@ impl Dialog {
         } else {
             "Nearby servers"
         };
-        b.label_left(label, Style::new(14, 500), title, b.theme.text1);
+        brush.label_left(label, Style::new(14, 500), title, brush.theme.text1);
     }
 
-    fn paint_entries(&self, b: &mut Brush, g: &Geometry) {
-        let clip = b.painter.clip();
-        b.painter.set_clip(clip.intersection(g.list));
+    fn paint_entries(&self, brush: &mut Brush, geometry: &Geometry) {
+        let clip = brush.painter.clip();
+        brush.painter.set_clip(clip.intersection(geometry.list));
         for index in self.scroll.visible() {
             let Some(entry) = self.entries.get(index) else {
                 continue;
             };
-            let row = g.row(self.scroll.row_top(index));
+            let row = geometry.row(self.scroll.row_top(index));
             let folder = entry.location.is_share();
             let selected = self.selected == Some(index)
                 && (self.focus() == Focus::Entries
                     || folder && self.address.value() == entry.location.uri());
             if selected {
-                b.tint(row, 10, b.theme.accent, 0.12);
+                brush.tint(row, 10, brush.theme.accent, 0.12);
             }
             let icon = if folder {
                 IconKind::Folder
@@ -207,15 +217,15 @@ impl Dialog {
                 .pointer_tint(self.tint(Target::Entry(index)))
                 .trailing_icon((!folder).then_some(IconKind::ChevronRight))
                 .active(selected && folder)
-                .paint(b, State::default());
+                .paint(brush, State::default());
             if selected {
                 Button::flat_tile(row)
                     .radius(10)
                     .focus_amount(self.ring(Focus::Entries))
-                    .focus(b, State::default());
+                    .focus(brush, State::default());
             }
         }
-        b.painter.set_clip(clip);
-        b.scroll_thumb(g.track(), self.scroll.offset(), self.scroll.max());
+        brush.painter.set_clip(clip);
+        brush.scroll_thumb(geometry.track(), self.scroll.offset(), self.scroll.max());
     }
 }

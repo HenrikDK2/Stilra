@@ -4,8 +4,8 @@ use stilra_app::ui::{
     widgets::{ConfirmDialog, Dropdown, Modal, PropertyRow, segments},
 };
 
-pub(super) fn right(r: Rect, width: i32) -> Rect {
-    Rect::new(r.right() - width, r.y, width, r.height)
+pub(super) fn right(rect: Rect, width: i32) -> Rect {
+    Rect::new(rect.right() - width, rect.y, width, rect.height)
 }
 
 pub(super) struct Layout {
@@ -68,31 +68,34 @@ impl Sharing {
 
 impl Layout {
     pub fn row(&self, y: i32, height: i32) -> Rect {
-        let r = self.modal.title();
-        Rect::new(r.x, r.y + y, r.width, height)
+        let rect = self.modal.title();
+        Rect::new(rect.x, rect.y + y, rect.width, height)
     }
     pub fn column(&self, y: i32, width: i32) -> Rect {
-        let r = self.row(y, 36);
-        right(r, r.width - width)
+        let rect = self.row(y, 36);
+        right(rect, rect.width - width)
     }
     pub fn list(&self) -> Rect {
         self.row(178 + self.offset, 88)
     }
-    pub fn person(&self, d: &Sharing, i: usize) -> Rect {
-        if d.page == Page::Managed {
-            self.row(184 + self.offset + d.scroll.row_top(i), 32)
+    pub fn person(&self, dialog: &Sharing, i: usize) -> Rect {
+        if dialog.page == Page::Managed {
+            self.row(184 + self.offset + dialog.scroll.row_top(i), 32)
         } else {
             self.row(148, 32)
         }
     }
-    pub fn permissions(&self, d: &Sharing, i: usize) -> Dropdown {
-        Dropdown::new(right(self.person(d, i), 152), if i == 0 { 2 } else { 3 })
-            .in_menu(self.modal.bounds().inset(40))
+    pub fn permissions(&self, dialog: &Sharing, i: usize) -> Dropdown {
+        Dropdown::new(
+            right(self.person(dialog, i), 152),
+            if i == 0 { 2 } else { 3 },
+        )
+        .in_menu(self.modal.bounds().inset(40))
     }
-    pub fn segment_row(&self, d: &Sharing) -> Rect {
+    pub fn segment_row(&self, dialog: &Sharing) -> Rect {
         self.column(
-            if d.page == Page::Legacy {
-                if d.renamed() { 164 } else { 148 }
+            if dialog.page == Page::Legacy {
+                if dialog.renamed() { 164 } else { 148 }
             } else {
                 112
             },
@@ -102,11 +105,11 @@ impl Layout {
     pub fn property<'a>(
         &self,
         page: Page,
-        c: Control,
+        control: Control,
         value: &'a str,
         renamed: bool,
     ) -> PropertyRow<'a> {
-        let (y, label) = match c {
+        let (y, label) = match control {
             Enable if page == Page::Failure => (64, "Add in NixOS"),
             Enable => (148, "Add"),
             Remove => (if page == Page::Conflict { 208 } else { 188 }, "Remove"),
@@ -121,62 +124,72 @@ impl Layout {
             _ if matches!(page, Page::Restricted | Page::NameConflict) => (64, "SMB address"),
             _ => (56, "SMB address"),
         };
-        let mut r = self.row(y, 32);
-        r.x -= 6;
-        r.width += 6;
-        PropertyRow::new(r, label, value, 0)
+        let mut rect = self.row(y, 32);
+        rect.x -= 6;
+        rect.width += 6;
+        PropertyRow::new(rect, label, value, 0)
             .path()
             .value_style(Modal::BODY)
     }
-    pub fn rect(&self, d: &Sharing, c: Control) -> Rect {
-        match c {
+    pub fn rect(&self, dialog: &Sharing, control: Control) -> Rect {
+        match control {
             Name => self.column(60, 108),
             Password => right(self.row(6, 32), 176),
             Add => right(self.row(144 + self.offset, 32), 112),
-            Person => right(self.person(d, d.person), 152),
+            Person => right(self.person(dialog, dialog.person), 152),
             Account => self.column(60, 124),
-            Read | Write => segments(self.segment_row(d), 2)[usize::from(c == Write)],
+            Read | Write => segments(self.segment_row(dialog), 2)[usize::from(control == Write)],
             Extra => Rect::new(self.modal.title().x, self.buttons[0].y, 126, 32),
             Secondary => self.buttons[0],
             Primary => self.buttons[1],
             _ => Rect::default(),
         }
     }
-    fn popup(&self, d: &Sharing, x: i32, y: i32) -> Option<usize> {
-        if d.page == Page::AddPerson {
-            let bounds = d.dropdown.bounds(self.rect(d, Account), d.accounts.len());
-            d.dropdown.hit(bounds, x, y)
+    fn popup(&self, dialog: &Sharing, x: i32, y: i32) -> Option<usize> {
+        if dialog.page == Page::AddPerson {
+            let bounds = dialog
+                .dropdown
+                .bounds(self.rect(dialog, Account), dialog.accounts.len());
+            dialog.dropdown.hit(bounds, x, y)
         } else {
-            self.permissions(d, d.person)
+            self.permissions(dialog, dialog.person)
                 .options(0)
-                .find(|(_, r)| r.contains(x, y))
+                .find(|(_, rect)| rect.contains(x, y))
                 .map(|(i, _)| i)
         }
     }
-    pub fn hit(&self, d: &Sharing, text: &mut Text, (x, y): (i32, i32)) -> Option<Target> {
-        if d.choice.is_some() {
-            return Some(self.popup(d, x, y).map_or(Target::Outside, Target::Option));
+    pub fn hit(&self, dialog: &Sharing, text: &mut Text, (x, y): (i32, i32)) -> Option<Target> {
+        if dialog.choice.is_some() {
+            return Some(
+                self.popup(dialog, x, y)
+                    .map_or(Target::Outside, Target::Option),
+            );
         }
-        if d.page == Page::Managed
-            && d.enabled(Person)
+        if dialog.page == Page::Managed
+            && dialog.enabled(Person)
             && self.list().contains(x, y)
-            && let Some(i) = d.scroll.row_at(y - self.list().y)
-            && self.person(d, i).contains(x, y)
+            && let Some(i) = dialog.scroll.row_at(y - self.list().y)
+            && self.person(dialog, i).contains(x, y)
         {
             return Some(Target::Person(i));
         }
         CONTROLS
             .into_iter()
-            .find(|&c| {
-                if !d.enabled(c) {
+            .find(|&control| {
+                if !dialog.enabled(control) {
                     return false;
                 }
-                let rect = match c {
+                let rect = match control {
                     Address | Remove | Enable => self
-                        .property(d.page, c, &d.copy_value(c).unwrap_or_default(), d.renamed())
+                        .property(
+                            dialog.page,
+                            control,
+                            &dialog.copy_value(control).unwrap_or_default(),
+                            dialog.renamed(),
+                        )
                         .target(text),
-                    Person if d.page == Page::Managed => return false,
-                    _ => self.rect(d, c),
+                    Person if dialog.page == Page::Managed => return false,
+                    _ => self.rect(dialog, control),
                 };
                 rect.contains(x, y)
             })
