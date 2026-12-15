@@ -144,7 +144,7 @@ impl App {
     fn apply_filter_preserving(&mut self, focus: filter::Focus) {
         self.cancel_marquee();
         self.sidebar.browsing = self.ops.picking_folder();
-        self.sync_network_actions();
+        self.sync_sharing_menu();
         self.thumbnails.replan();
         self.filter.apply(
             &mut self.list.entries,

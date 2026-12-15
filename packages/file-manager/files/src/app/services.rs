@@ -136,7 +136,7 @@ pub(super) fn window(
         scroll_paint: super::paint::ScrollPaint::from_env(),
     };
 
-    app.sync_network_actions();
+    app.sync_sharing_menu();
     app.start_browser(&mut runtime, path, &mut mounts)?;
     runtime.on_readable(app_watch, move |app, watch| {
         watch::watched(app, watch, watch_clipboard)

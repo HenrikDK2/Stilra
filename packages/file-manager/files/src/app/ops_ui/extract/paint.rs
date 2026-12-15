@@ -47,13 +47,13 @@ impl Operations {
         layout: Layout,
         tint: &impl Fn(Target) -> f32,
     ) {
-        let Some(pick) = &self.folder else {
+        if self.folder.is_none() {
             return;
-        };
+        }
 
         for (index, (area, label)) in pick_buttons(layout)
             .into_iter()
-            .zip(["Cancel", pick.label()])
+            .zip(["Cancel", "Save here"])
             .enumerate()
         {
             let kind = if index == 1 {

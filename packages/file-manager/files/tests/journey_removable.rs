@@ -91,8 +91,8 @@ fn removable_drive() {
         settled(journey);
         // The drive row: a click mounts it through UDisks and opens its mount point.
         let [x, y, width, height] = journey.window("files").content.expect("laid out");
-        // Home and Trash, Browse Network and Connect, empty Bookmarks, then System and USB.
-        let usb = y + 396;
+        // Home and Trash, Network with Connect, empty Bookmarks, then System and USB.
+        let usb = y + 364;
         point(journey, f64::from(x + 100), f64::from(usb));
         click(journey);
         journey.until("UDisks to mount the drive", |_| fake.mounted());

@@ -25,7 +25,6 @@ use super::{
     App, Operations,
 };
 
-pub(super) use folder::FolderPick;
 use paint::{edit_buttons, pick_buttons};
 
 pub(in crate::app) enum ArchiveIntent {
@@ -226,7 +225,7 @@ impl App {
             self.ops.archive.edit = None;
         } else if index == 1 {
             let edit = self.ops.archive.edit.take().expect("destination editor");
-            self.start_folder_pick(FolderPick::Extract(Box::new(edit)));
+            self.start_folder_pick(Box::new(edit));
         } else {
             let edit = self.ops.archive.edit.as_ref().expect("destination editor");
             let name = edit.name.value();

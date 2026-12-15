@@ -211,13 +211,13 @@ fn sidebar_network() {
         park(journey, content);
 
         // Only Home and Trash precede Network. The bookmark moves up exactly
-        // two rows when Connect and Share disappear, keeping its painted label intact.
-        let label = [x + 56, y + 288, 84, 24];
-        let shifted = [label[0], label[1] - 64, label[2], label[3]];
+        // one row when Connect disappears, keeping its painted label intact.
+        let label = [x + 56, y + 256, 84, 24];
+        let shifted = [label[0], label[1] - 32, label[2], label[3]];
         let expanded = journey.until_frame("minimum width and visible bookmark", |f| {
             f.count([x + 159, y + 100, 1, 200], frame::rgb(0x715a8b), 0) > 160
                 && f.count(label, frame::rgb(0xeceef2), 32) > 20
-                && f.count([x + 56, y + 354, 84, 24], frame::rgb(0xeceef2), 40) > 30
+                && f.count([x + 56, y + 322, 84, 24], frame::rgb(0xeceef2), 40) > 30
         });
         assert!(!files_a::same(&expanded, label, &expanded, shifted));
         // The narrow label fits before the right margin with no trailing word.
@@ -282,7 +282,7 @@ fn sidebar_network() {
                 [x + 164, y + 84, 180, 42],
             ],
         );
-        files_a::click(journey, x + 76, y + 300);
+        files_a::click(journey, x + 76, y + 268);
         files_a::listed(journey, app, &pinned, 0);
     });
 }
