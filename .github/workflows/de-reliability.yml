@@ -2,6 +2,8 @@ name: DE reliability
 
 on:
   workflow_dispatch:
+  push:
+    branches: ['de-review-*']
   pull_request:
     paths:
       - '.github/workflows/de-reliability.yml'
@@ -20,6 +22,7 @@ on:
       - 'packages/polkit-auth/**'
       - 'packages/screenshot/**'
       - 'packages/task-manager/**'
+      - 'packages/wm/wm-portal-picker/**'
       - 'libs/facade/app/**'
       - 'libs/platform/os/**'
       - 'libs/platform/sys/**'
@@ -27,6 +30,7 @@ on:
       - 'libs/services/**'
       - 'libs/toolkit/icons/**'
       - 'libs/toolkit/image/**'
+      - 'libs/toolkit/ui/**'
 
 permissions:
   contents: read
@@ -51,13 +55,13 @@ jobs:
           rustup toolchain install "$version" --profile minimal --component rustfmt --component clippy
           rustup default "$version"
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dbus
+          sudo apt-get install -y --no-install-recommends dbus fonts-dejavu-core
       - name: Check desktop packages
         run: |
           cargo fmt --all -- --check
           cargo check --locked -p files -p files-core -p files-ops -p stilra-greeter \
             -p image-viewer -p stilra-seek -p lock -p stilra-notifications-daemon \
-            -p osd -p panel -p panel-media -p panel-system -p stilra-polkit \
+            -p stilra-ui -p wm-portal-picker -p osd -p panel -p panel-media -p panel-system -p stilra-polkit \
             -p stilra-screenshot-editor -p screenshot -p stilra-task-manager
       - name: Verify process, transfer and asset owners
         run: |
@@ -80,6 +84,14 @@ jobs:
           cargo test --locked -p stilra-task-manager --bin stilra-task-manager actions::tests::
           cargo test --locked -p stilra-task-manager --bin stilra-task-manager runtime::control::tests::
           cargo test --locked -p stilra-task-manager --bin stilra-task-manager runtime::authorize::tests::
+      - name: Verify scrolling, reply focus and lock clock updates
+        run: |
+          cargo test --locked -p stilra-ui --lib -- scroll::thumb widgets::scroll_window widgets::notification
+          cargo test --locked -p wm-portal-picker --lib pointer::tests::
+          cargo test --locked -p lock --bin lock clock_damage_tracks_displayed_minutes
+          cargo test --locked -p panel --bin panel -- history::tests stationary_pointer
+          cargo test --locked -p stilra-task-manager --bin stilra-task-manager -- both_partial_rows tests::graphs::scroll
+          cargo test --locked -p stilra-notifications-daemon --bin stilra-notify -- reply:: tab_visits
       - name: Verify authentication and panel services
         shell: bash
         run: |
@@ -101,6 +113,7 @@ jobs:
             -p stilra-bluetooth -p files-ops -p files -p stilra-seek \
             -p stilra-polkit -p stilra-greeter -p image-viewer -p panel-system -p panel \
             -p stilra-screenshot-editor -p stilra-task-manager \
+            -p lock -p stilra-notifications-daemon -p wm-portal-picker -p stilra-ui \
             --features stilra-app/ui,stilra-app/audio --all-targets -- -D warnings
 
   journeys:
@@ -161,6 +174,9 @@ jobs:
 
           failed=0
           run_case osd journey_volume osd_volume || failed=1
+          run_case panel journey_notice_card panel_notice_card || failed=1
+          run_case stilra-notifications-daemon journey_actions notification_actions || failed=1
+          run_case stilra-notifications-daemon journey_actions notification_actions_scale_2 || failed=1
           run_case stilra-greeter journey_greeter greeter_choices || failed=1
           run_case stilra-polkit journey_polkit polkit_dialog || failed=1
           run_case stilra-polkit journey_keyring keyring_prompt || failed=1

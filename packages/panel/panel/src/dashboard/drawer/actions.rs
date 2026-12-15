@@ -9,6 +9,18 @@ impl crate::Screen {
     /// Tracks the card part under the pointer. True when the pointer is over the card,
     /// so the rows under it get no hover.
     pub fn hover_card(&mut self, position: Option<(f64, f64)>) -> bool {
+        if self.options.control == Some(Control::Notifications) {
+            self.options.history.pointer = position;
+        }
+        let over = self.track_card(position);
+        if self.card_hit.and_then(CardHit::row).is_some() && self.options.focus != CardFocus::None {
+            self.options.focus = CardFocus::None;
+            self.damage_detail();
+        }
+        over
+    }
+
+    pub fn track_card(&mut self, position: Option<(f64, f64)>) -> bool {
         let position = position.filter(|&(x, y)| {
             !self.section_closing
                 && self.drawer.is_some()
@@ -24,11 +36,6 @@ impl crate::Screen {
         let hit = hit.flatten();
 
         if hit.and_then(CardHit::row) != self.card_hit.and_then(CardHit::row) {
-            self.damage_detail();
-        }
-
-        if hit.is_some_and(|hit| hit.row().is_some()) && self.options.focus != CardFocus::None {
-            self.options.focus = CardFocus::None;
             self.damage_detail();
         }
 
@@ -145,6 +152,9 @@ impl crate::Screen {
 
     /// Routes a button edge through the current card or dashboard hit.
     pub fn drawer_button(&mut self, pressed: bool) {
+        if pressed && self.options.control == Some(Control::Notifications) {
+            self.options.history.stop();
+        }
         let now = stilra_wlclient::monotonic_ns();
         let hit = self.card_hit.map_or(PointerHit::None, CardHit::pointer_hit);
         let (changed, action) = self.card_pointer.button(hit, pressed, now);
@@ -235,7 +245,11 @@ impl crate::Screen {
     /// Wheel or touchpad over the card: scrolls its list, from any point inside the card
     /// (headings, gaps and sliders included). Sliders change only by drag, click or keys.
     /// Outside the card nothing scrolls here.
-    pub fn scroll_card(&mut self, position: (f64, f64), direction: i8) -> bool {
+    pub fn scroll_card(
+        &mut self,
+        position: (f64, f64),
+        event: stilra_wlclient::PointerEvent,
+    ) -> bool {
         let (x, y) = (position.0 as i32, position.1 as i32);
 
         let Some(card) = self.drawer_card().filter(|card| card.rect.contains(x, y)) else {
@@ -243,8 +257,18 @@ impl crate::Screen {
         };
 
         // The wheel moves the list from the first stroke; the selection stays put.
-        if self.options.reply.is_none() {
-            self.options.scroll = Some(card.scrolled(&self.options, direction < 0));
+        if self.options.reply.is_some() || self.section_closing {
+            return true;
+        }
+        if self.options.control == Some(Control::Notifications) {
+            self.options.focus = CardFocus::None;
+            self.options.history.input(card, event);
+            self.hover_card(Some(position));
+            self.damage_detail();
+        } else if let stilra_wlclient::PointerEvent::Scroll { vertical, .. } = event
+            && vertical != 0.0
+        {
+            self.options.scroll = Some(card.scrolled(&self.options, vertical > 0.));
             self.damage_detail();
         }
 

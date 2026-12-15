@@ -11,7 +11,7 @@ use stilra_app::{
     text_field::{self, Clipboard, ClipboardClient, Credential, Paste},
 };
 
-use stilra_lock_screen::{Identity, Painting, Screen, View, shake};
+use stilra_lock_screen::{Identity, Painting, Screen, View, shake, sign_in};
 
 use stilra_time::LocalTime;
 use stilra_ui::TextEdit;
@@ -50,6 +50,7 @@ pub struct App {
     verdicts: stilra_app::Mailbox<Verdict>,
     identity: Identity,
     painting: Painting,
+    displayed_minute: Option<LocalTime>,
     field_output: Option<OutputId>,
     caps: bool,
     note: Option<String>,
@@ -75,6 +76,12 @@ impl ClipboardClient for App {
             self.redraw();
         }
     }
+}
+
+// Compare the visible wall time so a resume or clock adjustment also updates the date.
+fn clock_changed(previous: &mut Option<LocalTime>, mut time: LocalTime) -> bool {
+    time.second = 0;
+    previous.replace(time) != Some(time)
 }
 
 impl App {
@@ -158,6 +165,10 @@ impl App {
     /// Draws every dirty screen and returns when the loop must wake next.
     fn update(&mut self, now: u64) -> Result<(u64, bool)> {
         let time = LocalTime::now();
+        if clock_changed(&mut self.displayed_minute, time) {
+            self.screens.invalidate_regions(sign_in::clock_region);
+        }
+
         let shake = self.shake(now);
         let animating = self.shake_started.is_some();
 
@@ -262,6 +273,7 @@ pub fn run() -> Result<i32> {
         verdicts: runtime.model_mailbox(App::verdict)?,
         identity,
         painting: Painting::new(),
+        displayed_minute: None,
         field_output: None,
         caps: false,
         note: None,
@@ -277,4 +289,24 @@ pub fn run() -> Result<i32> {
         },
         |_, _| Ok(()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clock_changed;
+    use stilra_time::TimeZone;
+
+    #[test]
+    fn clock_damage_tracks_displayed_minutes_including_date_changes() {
+        let zone = TimeZone::utc();
+        let mut previous = None;
+        let mut changed = |seconds| clock_changed(&mut previous, zone.local_time(seconds));
+
+        assert!(changed(0));
+        assert!(!changed(59));
+        assert!(changed(60));
+        assert!(!changed(61));
+        assert!(changed(86_400 + 60));
+        assert!(changed(86_400));
+    }
 }

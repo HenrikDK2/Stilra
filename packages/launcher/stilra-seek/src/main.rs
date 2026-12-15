@@ -6,8 +6,9 @@ use stilra_desktop::search::Search;
 mod model;
 mod motion;
 mod results;
-mod scrolling;
 mod view;
+
+const SIZE: Size = Size::new(560, 272);
 
 fn main() {
     stilra_app::command("stilra-seek", run);
@@ -18,7 +19,7 @@ fn run() -> stilra_app::overlay::Result<()> {
     let artwork = Worker::start(32)?;
     let mut seek = model::Seek::new(&search, &artwork);
 
-    let (_, token) = Overlay::dialog("stilra-seek", Size::new(560, 272))
+    let (_, token) = Overlay::dialog("stilra-seek", SIZE)
         .top_fraction(0.25)
         .animation_frames()
         .wake_on(search.as_fd())

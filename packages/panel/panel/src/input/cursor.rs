@@ -1,7 +1,6 @@
 use crate::{State, popup::Detail};
 use stilra_ui::interact::{PointerHit, ResizeCursor};
 use stilra_wlclient::{
-    PointerEvent,
     cursor_shapes::{
         wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
         wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -15,11 +14,7 @@ delegate_noop!(State: ignore WpCursorShapeManagerV1);
 delegate_noop!(State: ignore WpCursorShapeDeviceV1);
 
 impl State {
-    pub(super) fn update_pointer_cursor(&mut self, key: SurfaceKey, event: PointerEvent) {
-        if matches!(event, PointerEvent::Leave) {
-            return;
-        }
-
+    pub(crate) fn update_pointer_cursor(&mut self, key: SurfaceKey) {
         let shape = self.pointer_cursor(key);
         self.seat
             .set_pointer_cursor(self.cursor_shapes.as_ref(), &self.text_queue, shape);

@@ -39,11 +39,20 @@ impl State {
 
     /// Scroll: months in the calendar, the level of a slider row or of the volume and
     /// brightness icons. `vertical` is positive down.
-    pub(super) fn scroll(&mut self, key: SurfaceKey, vertical: f64) {
+    pub(super) fn scroll(&mut self, key: SurfaceKey, event: stilra_wlclient::PointerEvent) {
         let Some(screen) = self.screens.get_mut(key.output) else {
             return;
         };
 
+        if !key.popup && screen.scroll_card(self.seat.position(), event) {
+            return;
+        }
+        let stilra_wlclient::PointerEvent::Scroll { vertical, .. } = event else {
+            return;
+        };
+        if vertical == 0. {
+            return;
+        }
         let direction: i8 = if vertical > 0. { -1 } else { 1 };
 
         if key.popup {
@@ -58,10 +67,6 @@ impl State {
                 popup.dirty = true;
             }
 
-            return;
-        }
-
-        if screen.scroll_card(self.seat.position(), direction) {
             return;
         }
 

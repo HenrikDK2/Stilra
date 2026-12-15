@@ -8,8 +8,11 @@ use stilra_ui::{Rect, widgets::DialogActions};
 mod rows;
 use rows::row_height;
 pub use rows::{Overflow, row_tops};
+#[path = "card/history.rs"]
+mod history;
 #[path = "card/window.rs"]
 mod window;
+pub use history::History;
 use window::window;
 
 /// Card header: round icon, title and the optional switch.
@@ -90,6 +93,7 @@ impl CardHit {
 #[derive(Clone, Copy)]
 pub struct Card {
     pub rect: Rect,
+    shift: i32,
     first: usize,
     end: usize,
     clear_all: bool,
@@ -103,14 +107,19 @@ impl Card {
     pub fn new(rect: Rect, options: &Options, standalone: bool) -> Self {
         let entry = options.reply.is_some();
         let clear_all = notices::has_clear_all(options);
-        let mut limit = rows::list_limit(options);
-        if options.control == Some(Control::Notifications) && rect.height > 0 {
-            limit = limit.min((rect.height - HEADER - BOTTOM).max(0));
-        }
-        let (first, end) = window(options, (limit - if clear_all { FOOTER } else { 0 }).max(0));
+        let (first, end, shift) = if options.control == Some(Control::Notifications) {
+            let footer = if clear_all { FOOTER } else { 0 };
+            options
+                .history
+                .window(rect.height - HEADER - BOTTOM - footer)
+        } else {
+            let (first, end) = window(options, rows::list_limit(options));
+            (first, end, 0)
+        };
 
         Self {
             rect,
+            shift,
             first,
             end,
             clear_all,
@@ -123,6 +132,10 @@ impl Card {
     /// Full height of the card for `options`.
     pub fn height(options: &Options) -> i32 {
         let card = Self::new(Rect::default(), options, false);
+        if options.control == Some(Control::Notifications) && !options.rows.is_empty() {
+            let visible = rows::list_limit(options) + if card.entry { ENTRY } else { 0 };
+            return HEADER + (options.history.total() + card.footer_height()).min(visible) + BOTTOM;
+        }
 
         // An overflowing list keeps one height while it scrolls.
         let list: i32 = if card.end - card.first < rows::list_len(options) {

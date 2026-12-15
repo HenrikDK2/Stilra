@@ -7,6 +7,10 @@ Ctrl+Enter opens its containing folder. Seek also evaluates simple arithmetic
 and copies the result. Enter and Ctrl+Enter keep their requested action while
 waiting for search results, even after the modifier is released.
 
+Use the arrow keys to bring the selected result into view. Reduced motion
+makes scrolling immediate. When results change order, Seek keeps the same
+file selected if it still matches.
+
 ## Screenshots
 
 **Print** opens the editor. Select a window, region or display, then annotate,
@@ -18,6 +22,8 @@ including pending capture and export actions.
 
 Sharing requires session D-Bus, PipeWire, WirePlumber and xdg-desktop-portal using
 Stilra's backend. Choose a display, window or region when an app asks to share.
+In a scrolling list, grab the scrollbar thumb to stop motion and drag from
+its current position. Click the track to jump.
 
 The panel's **LIVE** indicator opens active shares. **Mod+Shift+P** toggles private
 mode; **Mod+Shift+X** stops every capture. Sharing controls also stop individual

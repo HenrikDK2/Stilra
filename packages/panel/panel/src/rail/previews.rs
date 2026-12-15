@@ -45,7 +45,7 @@ pub struct Previews {
     scrolling: ScrollDriver,
     animate: bool,
     /// Window handle the compositor should peek (hovered or keyboard-selected card).
-    peek: Option<u32>,
+    peek: peek::Peek,
     /// Monotonic expiry while the pointer is outside the tile corridor and popup.
     pub(crate) dismiss_at_monotonic_ns: Option<u64>,
 }
@@ -64,7 +64,7 @@ impl Previews {
             feedback: PointerFeedback::default(),
             scrolling: ScrollDriver::default(),
             animate: ScrollFeed::session_animates(),
-            peek: None,
+            peek: peek::Peek::default(),
             dismiss_at_monotonic_ns: None,
         }
     }
@@ -118,7 +118,9 @@ impl Previews {
         self.windows = windows;
         self.layout.set_count(self.windows.len());
 
-        if let Some(index) = self.selected {
+        if self.peek.keyboard
+            && let Some(index) = self.selected
+        {
             self.layout.reveal(index);
         }
 
@@ -170,7 +172,9 @@ impl Previews {
         self.layout.set_offset(offset);
 
         if moved {
-            self.feedback.track(self.target(), now);
+            let target = self.target();
+            self.feedback.track(target, now);
+            self.peek.scrolled(target);
         }
 
         (moved, more)
@@ -315,7 +319,10 @@ impl Screen {
                 .layout
                 .resize((logical(width) - crate::paint::RAIL_WIDTH, logical(height)));
 
-            if let Some(index) = previews.selected {
+            if previews.peek.keyboard
+                && !previews.scrolling_active()
+                && let Some(index) = previews.selected
+            {
                 previews.layout.reveal(index);
             }
         }

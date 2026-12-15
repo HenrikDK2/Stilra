@@ -43,7 +43,9 @@ impl SeatHandler for State {
 
     fn pointer_event(&mut self, key: SurfaceKey, event: PointerEvent) {
         self.dispatch_pointer(key, event);
-        self.update_pointer_cursor(key, event);
+        if !matches!(event, PointerEvent::Leave) {
+            self.update_pointer_cursor(key);
+        }
     }
 
     fn key_event(&mut self, key: SurfaceKey, event: KeyEvent) {
@@ -195,7 +197,7 @@ impl State {
                 pressed: true,
                 ..
             } => self.secondary_click(key),
-            PointerEvent::Scroll { vertical, .. } if vertical != 0.0 => self.scroll(key, vertical),
+            PointerEvent::Scroll { .. } => self.scroll(key, event),
             _ => {}
         }
     }

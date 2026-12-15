@@ -94,17 +94,20 @@ pub struct Overflow {
 
 impl Card {
     pub fn overflow(&self, options: &Options) -> Option<Overflow> {
-        if self.end - self.first >= list_len(options) {
-            return None;
-        }
-
-        let tops = row_tops(options);
-        let total = tops
-            .last()
-            .map_or(0, |top| top + row_height(options, tops.len() - 1));
-        let above = tops[self.first];
-        let end = tops.get(self.end).copied().unwrap_or(total);
         let viewport = self.list_viewport();
+        let (above, below) = if self.control == Some(Control::Notifications) {
+            options.history.overflow(viewport.height)?
+        } else {
+            if self.end - self.first >= list_len(options) {
+                return None;
+            }
+            let tops = row_tops(options);
+            let total = tops
+                .last()
+                .map_or(0, |top| top + row_height(options, tops.len() - 1));
+            let end = tops.get(self.end).copied().unwrap_or(total);
+            (tops[self.first], total - end)
+        };
         let top = viewport.y + 4;
 
         Some(Overflow {
@@ -115,7 +118,7 @@ impl Card {
                 (viewport.bottom() - 4 - top).max(0),
             ),
             above,
-            below: total - end,
+            below,
         })
     }
 }
@@ -137,7 +140,7 @@ impl Card {
     /// Visible rows and their rectangles, top to bottom.
     pub fn rows<'a>(&self, options: &'a Options) -> impl Iterator<Item = (usize, Rect)> + 'a {
         let card = *self;
-        let mut y = self.rect.y + self.heading_height();
+        let mut y = self.rect.y + self.heading_height() + self.shift;
         let mut has_art = false;
         // A body can be taller than the viewport. Keep its clipped card surface
         // behind the remaining lines, without replaying its offscreen controls.
@@ -293,6 +296,7 @@ mod tests {
                 first: true,
             }),
         ];
+        options.index_history();
         let rect = Rect::new(0, 0, 360, 400);
         let rects: Vec<Rect> = Card::new(rect, &options, false)
             .rows(&options)

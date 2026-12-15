@@ -99,6 +99,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
 
         if matches!(key, KEY_UP | KEY_DOWN | KEY_TAB) {
             screen.options.scroll = None;
+            screen.reveal_history();
             screen.options.focus = CardFocus::Row;
             screen.damage_detail();
             return;
@@ -136,6 +137,7 @@ fn switch_key(screen: &mut crate::Screen, event: KeyEvent) -> bool {
         _ => return false,
     }
 
+    screen.reveal_history();
     screen.damage_detail();
 
     true
@@ -312,6 +314,7 @@ impl crate::Screen {
             });
         }
 
+        self.options.index_history();
         self.damage_detail();
     }
 }

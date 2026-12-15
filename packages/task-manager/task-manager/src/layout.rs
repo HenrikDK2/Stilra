@@ -204,11 +204,7 @@ impl App {
             if self.visible.is_empty() && contains(&l.reset) && self.enabled(Hit::Reset) {
                 return Hit::Reset;
             }
-            return self
-                .scroll
-                .visible()
-                .find(|&index| contains(&l.row(index)))
-                .map_or(Hit::None, Hit::Row);
+            return self.scroll.row_at(y - l.list.y).map_or(Hit::None, Hit::Row);
         }
         l.controls()
             .find(|(_, r)| contains(r))

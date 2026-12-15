@@ -1,6 +1,7 @@
 use std::{ops::ControlFlow, path::PathBuf};
 
 use stilra_app::{
+    SCROLL_FRAME_NS, ScrollDriver,
     overlay::{Input, MenuExit},
     result_artwork::Worker,
     text_field,
@@ -8,13 +9,15 @@ use stilra_app::{
     wl::{BUTTON_LEFT, KeyMods, PointerEvent, monotonic_ns},
 };
 
-use stilra_desktop::{arithmetic::calculate, search::Search};
+use stilra_desktop::{
+    arithmetic::calculate,
+    search::{Matches, Search},
+};
 use stilra_keymap::keysyms::{DOWN, ESCAPE, KP_ENTER, RETURN, UP};
 
 use crate::{
     motion::Motion,
     results::{Action, ArtCache, Results},
-    scrolling::Scrolling,
     view::{self, Layout},
 };
 
@@ -41,7 +44,9 @@ pub struct Seek<'a> {
     last_query: String,
     generation: u64,
     hit_revision: usize,
-    scrolling: Scrolling,
+    scrolling: ScrollDriver,
+    // Updates receive fresh results without the input callback's layout.
+    layout: Layout,
     dirty: bool,
     intent: Intent,
     selected_by_user: bool,
@@ -68,7 +73,8 @@ impl<'a> Seek<'a> {
             last_query: String::new(),
             generation: 0,
             hit_revision: 0,
-            scrolling: Scrolling::default(),
+            scrolling: ScrollDriver::default(),
+            layout: Layout::new(crate::SIZE),
             dirty: true,
             intent: Intent::Editing,
             selected_by_user: false,
@@ -82,6 +88,7 @@ impl<'a> Seek<'a> {
         }
 
         let now = monotonic_ns();
+        self.layout = *layout;
         self.sync_query(now);
 
         match input {
@@ -92,9 +99,9 @@ impl<'a> Seek<'a> {
                 // new results, but navigation must not pin an obsolete file.
                 DOWN | UP if self.results.stale => {}
                 DOWN if self.selected + 1 < self.results.rows.len() => {
-                    self.select(self.selected + 1, layout, now);
+                    self.select(self.selected + 1, now);
                 }
-                UP if self.selected > 0 => self.select(self.selected - 1, layout, now),
+                UP if self.selected > 0 => self.select(self.selected - 1, now),
                 _ => {
                     if text_field::key(&mut self.query, key) {
                         self.dirty = true;
@@ -111,17 +118,17 @@ impl<'a> Seek<'a> {
             }) => {
                 if let Some(action) = view::hit(self, layout, x, y).action() {
                     if self.answer.is_none() {
-                        self.select(action % 32, layout, now);
+                        self.select(action % 32, now);
                     }
 
                     self.accept(false);
                 }
             }
             Input::Pointer(event @ PointerEvent::Scroll { .. }) => {
-                let max = layout
-                    .grid(view::content_height(self))
-                    .max_scroll(self.results.rows.len());
-                self.dirty |= self.scrolling.input(&mut self.scroll, max, event);
+                let max = self.scroll_limit();
+                self.dirty |=
+                    self.scrolling
+                        .input(&mut self.scroll, max, self.motion.animate_scroll, event);
                 self.selected_by_user = true;
             }
             Input::Pointer(_) => {}
@@ -143,7 +150,9 @@ impl<'a> Seek<'a> {
 
         if !self.closing() {
             self.sync_query(now);
-            self.receive_matches(now);
+            if let Some(matches) = self.search.take() {
+                self.receive_matches(matches, now);
+            }
             let held = mods.held();
             self.dirty |= (self.modifiers == KeyMods::CTRL) != (held == KeyMods::CTRL);
             self.modifiers = held;
@@ -160,8 +169,11 @@ impl<'a> Seek<'a> {
         }
 
         let deadline = self.motion.update(now);
-        let (scrolled, gliding) = self.scrolling.tick(&mut self.scroll, now);
-        let deadline = deadline.or(gliding.then_some(now + crate::scrolling::FRAME_NS));
+        let max = self.scroll_limit();
+        let (scrolled, gliding) =
+            self.scrolling
+                .tick(&mut self.scroll, max, self.motion.animate_scroll, now);
+        let deadline = deadline.or(gliding.then_some(now + SCROLL_FRAME_NS));
 
         ControlFlow::Continue((std::mem::take(&mut self.dirty) || scrolled, deadline))
     }
@@ -205,11 +217,7 @@ impl<'a> Seek<'a> {
         self.dirty = true;
     }
 
-    fn receive_matches(&mut self, now: u64) {
-        let Some(matches) = self.search.take() else {
-            return;
-        };
-
+    fn receive_matches(&mut self, matches: Matches, now: u64) {
         if matches.generation != self.generation {
             return;
         }
@@ -254,13 +262,24 @@ impl<'a> Seek<'a> {
         }
     }
 
-    fn select(&mut self, index: usize, layout: &Layout, now: u64) {
+    fn scroll_limit(&self) -> i32 {
+        self.layout
+            .grid(view::content_height(self))
+            .max_scroll(self.results.rows.len())
+    }
+
+    fn select(&mut self, index: usize, now: u64) {
         self.selected = index;
         self.selected_by_user = true;
-        let grid = layout.grid(view::content_height(self));
+        let grid = self.layout.grid(view::content_height(self));
         let max = grid.max_scroll(self.results.rows.len());
-        self.scrolling
-            .reveal(&mut self.scroll, max, now, |goal| grid.reveal(index, goal));
+        self.scrolling.reveal(
+            &mut self.scroll,
+            max,
+            self.motion.animate_scroll,
+            now,
+            |goal| grid.reveal(index, goal),
+        );
         self.motion.select(now);
         self.dirty = true;
     }

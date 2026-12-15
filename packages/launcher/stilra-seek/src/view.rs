@@ -19,6 +19,7 @@ const INSET: i32 = 12;
 const MAX_ROWS: usize = 3;
 const COPY: usize = 31;
 
+#[derive(Clone, Copy)]
 pub struct Layout {
     width: i32,
     height: i32,

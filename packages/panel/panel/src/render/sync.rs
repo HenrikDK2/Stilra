@@ -108,6 +108,8 @@ impl State {
         content: &mut Content,
         queue: &QueueHandle<State>,
     ) -> Result<()> {
+        let pointer = self.seat.pointer_focus().filter(|key| !key.popup);
+        let mut cursor_changed = false;
         let result = self.screens.update(
             queue,
             |_| {
@@ -122,10 +124,14 @@ impl State {
                 screen.set_scale(frame.scale());
                 screen.set_session_actions(self.session_actions);
                 screen.set_resource_usage(self.resources.usage);
+                let previous = screen.card_hit;
                 screen.refresh_details(content);
                 screen.check_app_menu();
                 screen.sync_live(&self.live);
                 screen.paint(frame, queue, content, (&self.desktop, &self.frost))?;
+                if pointer.is_some_and(|key| key.output == output.id()) {
+                    cursor_changed = previous != screen.card_hit;
+                }
                 screen.sync_previews(self.panel.as_ref(), output, queue);
                 screen.update_popup(
                     output,
@@ -143,6 +149,10 @@ impl State {
                 )
             },
         );
+        // The list can move under a stationary pointer without a seat event.
+        if let Some(key) = pointer.filter(|_| cursor_changed) {
+            self.update_pointer_cursor(key);
+        }
         // Strength of every network matters only while a Wi-Fi list is open.
         let listed = self
             .screens

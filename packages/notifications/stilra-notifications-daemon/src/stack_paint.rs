@@ -141,7 +141,7 @@ impl Stack {
             if let Some(area) = card.reply
                 && reply.id() == Some(card.id)
             {
-                view = view.reply(area, reply.field());
+                view = view.reply_with_focus(area, reply.field(), reply.focused());
             }
 
             view.paint(brush);

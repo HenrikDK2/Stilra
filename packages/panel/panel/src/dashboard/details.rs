@@ -144,6 +144,7 @@ pub struct Options {
     pub slide: slide::Slide,
     /// First row shown after wheel scrolling; `None` follows the selection.
     pub scroll: Option<usize>,
+    pub history: crate::drawer::History,
 }
 
 impl Options {
@@ -215,6 +216,7 @@ impl Screen {
         }
 
         if switched {
+            self.options.history = Default::default();
             self.options.reply = None;
             self.options.scroll = None;
             self.options.focus = CardFocus::None;
@@ -288,6 +290,12 @@ impl Screen {
             _ => self.options.first_selectable(),
         });
 
+        if control == Some(Control::Notifications) {
+            if kept.is_none() {
+                self.options.reply = None;
+            }
+            self.options.index_history();
+        }
         self.damage_detail();
     }
 
@@ -324,6 +332,7 @@ impl Screen {
                     Prompt::Reply(id),
                     stilra_app::text_field::Credential::field(4096),
                 ));
+                self.options.index_history();
             }
             Action::Secure(path) => {
                 self.options.reply = Some((

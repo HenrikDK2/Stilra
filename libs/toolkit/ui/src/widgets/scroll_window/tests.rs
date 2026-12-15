@@ -63,3 +63,24 @@ fn rows_follow_the_pixel_offset() {
     assert_eq!(window.row_at(6 * 30), None);
     assert!(window.visible().len() <= 7);
 }
+
+#[test]
+fn pixel_viewports_match_hit_rows_at_every_offset_and_reveal_the_last_row() {
+    for height in [17, 30, 31, 59, 60, 61] {
+        let mut window = ScrollWindow::with_height(30, height, 8);
+        window.set_animate(false);
+        for offset in 0..=window.max() {
+            window.feed(|s| s.jump(f64::from(offset)));
+            let first = window.row_at(0).unwrap();
+            let last = window.row_at(height - 1).unwrap();
+            assert_eq!(window.visible(), first..last + 1);
+            assert_eq!(window.row_at(height), None);
+        }
+        window.jump_to_row(0);
+        window.reveal(7, 0);
+        assert_eq!(window.offset(), 240 - height);
+        assert_eq!(window.row_top(7) + 30, height);
+        window.reveal(0, 0);
+        assert_eq!(window.offset(), 0);
+    }
+}

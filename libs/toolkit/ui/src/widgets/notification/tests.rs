@@ -124,3 +124,43 @@ fn notification_dismiss_space_keeps_long_senders_clear_of_the_close_button() {
         assert!(!region_has_ink(&pixels, stride, trailing));
     }
 }
+
+#[test]
+fn reply_focus_matches_the_shared_field_and_defaults_to_focused() {
+    let area = Rect::new(0, 0, 320, 100);
+    let field = Rect::new(12, 56, 296, 32);
+    let edit = TextEdit::new("draft".into(), 0);
+    let mut text = Text::new("Inter", "monospace");
+    let mut shapes = Shapes::default();
+    let theme = Theme::default();
+    let mut render = |focused: Option<bool>, standalone: bool| {
+        let mut pixels = vec![0; 320 * 100];
+        Widgets::new(&mut text, &theme, &mut shapes).draw(
+            &mut pixels,
+            area,
+            Scale::default(),
+            |brush| {
+                let card = NotificationCard::new(area, area);
+                if standalone {
+                    card.paint(brush);
+                    TextField::new(field).placeholder("Reply").paint(
+                        brush,
+                        &edit,
+                        focused.unwrap(),
+                    );
+                } else if let Some(focused) = focused {
+                    card.reply_with_focus(field, &edit, focused).paint(brush);
+                } else {
+                    card.reply(field, &edit).paint(brush);
+                }
+            },
+        );
+        pixels
+    };
+
+    let default = render(None, false);
+    let unfocused = render(Some(false), false);
+    assert!(default != unfocused);
+    assert!(default == render(Some(true), true));
+    assert!(unfocused == render(Some(false), true));
+}

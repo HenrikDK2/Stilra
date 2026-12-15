@@ -118,13 +118,16 @@ impl Screen {
                 std::time::Instant::now(),
                 content.config.dock_motion,
             );
-        let moving = card_moving || section_moving;
+
         let closed_drawer = self.section_closing && !section_moving;
 
+        let now = stilra_wlclient::monotonic_ns();
         let sample = content
             .config
             .dock_motion
-            .pointer_sample(&self.pointer_paint.motion, stilra_wlclient::monotonic_ns());
+            .pointer_sample(&self.pointer_paint.motion, now);
+        let scrolling = self.sync_history(now, sample != u64::MAX);
+        let moving = card_moving || section_moving || scrolling;
         let (rail_moving, drawer_moving) = self.sync_pointer_tints(content, sample);
 
         let glass = self

@@ -93,8 +93,9 @@ impl Screen {
             previews.pointer = None;
         }
 
-        changed |= previews.feedback.track(previews.target(), now);
-        previews.follow_peek();
+        let target = previews.target();
+        changed |= previews.feedback.track(target, now);
+        previews.peek.pointer(previews.pointer.is_some(), target);
 
         if changed {
             self.dirty_previews();
@@ -121,7 +122,8 @@ impl Screen {
                     KEY_UP => Step::Up,
                     _ => Step::Down,
                 });
-                previews.peek = previews
+                previews.peek.keyboard = true;
+                previews.peek.window = previews
                     .selected
                     .and_then(|index| previews.window_at(index))
                     .map(|handle| handle.id().protocol_id());

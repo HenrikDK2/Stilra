@@ -35,5 +35,10 @@ Store durable preferences in [configuration](../usage/configuration.md) or Home 
 | Services | [D-Bus helpers](../../libs/facade/app/src/system_bus.rs) |
 
 [`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own state/actions; follow [design](design.md).
+Use `ScrollWindow::with_height` for uniform rows in pixel viewports, including
+partially visible rows. Use `ScrollDriver` for variable layouts. Share
+`scroll::thumb` geometry between painting and dragging.
+`NotificationCard::reply_with_focus` keeps the draft visible when focus moves
+between the editor and actions.
 Breadcrumbs expose their measured visible regions so app keyboard navigation
 shares the same destinations and hit areas as pointer input, including truncation.

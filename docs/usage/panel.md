@@ -11,7 +11,9 @@ controls dock entries, clock format and appearance.
 ## Window previews
 
 Hover a running app for live previews. Select one to restore or focus its window,
-including windows on other workspaces. Launch indicators show apps starting.
+including windows on other workspaces. When you scroll, the preview under the
+pointer changes as cards move. Keyboard navigation keeps the selected card
+active while it scrolls into view. Launch indicators show apps starting.
 
 ## System controls
 
@@ -19,6 +21,10 @@ including windows on other workspaces. Launch indicators show apps starting.
 controls. Availability depends on host services and devices.
 **Mod+N** opens the calendar. Escape closes popovers; click the clock or status
 indicator to reopen them.
+
+Scroll notification history with a wheel or touchpad. **Clear all** stays
+in place while the list moves. Keyboard navigation brings the focused action
+or reply into view.
 
 Brightness scrolling advances even on hardware with only a few brightness levels;
 the slider still selects an absolute percentage. Media controls preserve newer

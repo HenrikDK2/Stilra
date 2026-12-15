@@ -1,9 +1,6 @@
 use super::*;
 use std::path::Path;
-use stilra_app::{
-    Size,
-    wl::{KeyEvent, KeyMods},
-};
+use stilra_app::wl::{KeyEvent, KeyMods};
 use stilra_desktop::{
     DesktopEntry,
     search::{Matches, PathMatch},
@@ -36,7 +33,7 @@ fn fixture(seek: &mut Seek) {
 }
 
 fn key(seek: &mut Seek, sym: u32, mods: KeyMods) {
-    let layout = Layout::new(Size::new(560, 272));
+    let layout = Layout::new(crate::SIZE);
     seek.input(
         Input::Key(KeyEvent {
             key: 0,
@@ -198,7 +195,7 @@ fn click_on_pending_results_does_not_queue_an_open() {
             x: 90.0,
             y: 145.0,
         }),
-        &Layout::new(Size::new(560, 272)),
+        &Layout::new(crate::SIZE),
     );
     assert!(seek.results.stale);
     assert!(seek.intent == Intent::Editing);
@@ -230,4 +227,58 @@ fn enter_copies_decimal_remainders_without_losing_nearby_values() {
     for query in ["3 % 0.0", "3 / 0.0"] {
         assert_eq!(calculate(query), None);
     }
+}
+
+fn paths(names: &[&str]) -> Matches {
+    Matches {
+        generation: 0,
+        scanning: false,
+        apps: Default::default(),
+        files: names
+            .iter()
+            .map(|name| PathMatch {
+                path: Path::new("/home/sam").join(name),
+                directory: true,
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn reduced_motion_reveals_fourth_row_through_the_next_tick() {
+    let search = Search::start(8).unwrap();
+    let worker = Worker::start(32).unwrap();
+    let mut seek = Seek::new(&search, &worker);
+    seek.motion.animate_scroll = false;
+    seek.receive_matches(paths(&["a", "b", "c", "d"]), monotonic_ns());
+    for _ in 0..3 {
+        key(&mut seek, DOWN, KeyMods::NONE);
+    }
+    let grid = seek.layout.grid(view::content_height(&seek));
+    assert_eq!(seek.selected, 3);
+    assert_eq!(grid.cell(3, seek.scroll).bottom(), grid.area().bottom());
+    assert!(!seek.scrolling.animating());
+    let _ = seek.update(KeyMods::NONE);
+    assert_eq!(grid.cell(3, seek.scroll).bottom(), grid.area().bottom());
+}
+
+#[test]
+fn reordered_matches_keep_the_selected_path_at_its_screen_position() {
+    let search = Search::start(8).unwrap();
+    let worker = Worker::start(32).unwrap();
+    let mut seek = Seek::new(&search, &worker);
+    seek.motion.animate_scroll = false;
+    seek.receive_matches(paths(&["a", "b", "c"]), monotonic_ns());
+    key(&mut seek, DOWN, KeyMods::NONE);
+    let grid = seek.layout.grid(view::content_height(&seek));
+    let before = grid.cell(seek.selected, seek.scroll);
+    seek.receive_matches(paths(&["a", "x", "y", "b", "c", "d"]), monotonic_ns());
+    let _ = seek.update(KeyMods::NONE);
+    assert_eq!(seek.selected, 3);
+    assert_eq!(grid.cell(seek.selected, seek.scroll), before);
+    seek.receive_matches(paths(&["b", "c"]), monotonic_ns());
+    let _ = seek.update(KeyMods::NONE);
+    assert_eq!((seek.selected, seek.scroll), (0, 0));
+    key(&mut seek, RETURN, KeyMods::NONE);
+    assert!(matches!(seek.action, Some(Action::File(path)) if path == Path::new("/home/sam/b")));
 }

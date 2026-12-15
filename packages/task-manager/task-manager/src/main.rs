@@ -159,7 +159,7 @@ impl App {
             error: None,
             paused: false,
             loading: true,
-            scroll: ScrollWindow::new(layout.row_h, layout.capacity(), 0),
+            scroll: ScrollWindow::with_height(layout.row_h, layout.list.height, 0),
             feed: ScrollFeed::default(),
             request: None,
             pending: None,
@@ -171,9 +171,9 @@ impl App {
         self.cancel_press();
         self.layout = Layout::new(size);
         self.restore_columns();
-        self.scroll = ScrollWindow::new(
+        self.scroll = ScrollWindow::with_height(
             self.layout.row_h,
-            self.layout.capacity(),
+            self.layout.list.height,
             self.visible.len(),
         );
         self.scroll.set_animate(self.motion.enabled());

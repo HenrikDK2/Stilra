@@ -2,6 +2,7 @@ use stilra_app::motion::{MotionPreference, Transition};
 
 pub struct Motion {
     preference: MotionPreference,
+    pub animate_scroll: bool,
     selection_at: Option<u64>,
     results_at: Option<u64>,
     previous_height: i32,
@@ -10,8 +11,10 @@ pub struct Motion {
 
 impl Motion {
     pub fn new(height: i32) -> Self {
+        let preference = MotionPreference::session();
         Self {
-            preference: MotionPreference::session(),
+            animate_scroll: preference.duration_ns(1000) != 0,
+            preference,
             selection_at: None,
             results_at: None,
             previous_height: height,
@@ -25,7 +28,7 @@ impl Motion {
             .into_iter()
             .any(|(start, duration)| self.transition(start, duration).active(now));
 
-        moving.then_some(now + crate::scrolling::FRAME_NS)
+        moving.then_some(now + stilra_app::SCROLL_FRAME_NS)
     }
 
     pub fn select(&mut self, now: u64) {
