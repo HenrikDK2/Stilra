@@ -263,3 +263,48 @@ fn replacement_visit_keeps_refresh_work_from_visits_and_reloads() {
         assert_eq!(navigation.history.path(), std::path::Path::new("shown"));
     }
 }
+
+#[test]
+fn only_identical_intermediate_size_refreshes_can_skip_redraw() {
+    let mut listing = entries(2);
+    let id = listing.all().next().unwrap();
+    listing.set_metadata(id, 12, Some(40));
+    let folder = listing.push("folder".as_ref(), Kind::Directory).unwrap();
+    listing.set_metadata(folder, 4096, Some(5));
+    listing.set_directory_size(folder, Some(500));
+    listing.view(Default::default(), true, "");
+    let row = |name: &str, kind, size, modified| {
+        (
+            OsString::from(name),
+            Some(Metadata {
+                size,
+                modified,
+                kind,
+            }),
+        )
+    };
+    let file = row("file-0", Kind::File, 12, Some(40));
+    let mut rows = vec![file, row("folder", Kind::Directory, 4096, Some(5))];
+    let mut nav = Navigation::new("shown".into());
+    nav.metadata = Some(2);
+    assert!(!nav.unchanged_refresh(&listing, &rows, false));
+    nav.size_settled = true;
+    assert!(nav.unchanged_refresh(&listing, &rows, false));
+    assert!(!nav.unchanged_refresh(&listing, &rows, true));
+    nav.metadata = None;
+    assert!(!nav.unchanged_refresh(&listing, &rows, false));
+
+    nav.metadata = Some(2);
+    for different in [
+        ("folder".into(), None),
+        row("new", Kind::File, 12, Some(40)),
+        row("file-1", Kind::File, 12, Some(40)),
+        row("file-0", Kind::Link, 12, Some(40)),
+        row("file-0", Kind::File, 11, Some(40)),
+        row("file-0", Kind::File, 12, None),
+        row("folder", Kind::Directory, 4096, Some(6)),
+    ] {
+        rows[1] = different;
+        assert!(!nav.unchanged_refresh(&listing, &rows, false));
+    }
+}

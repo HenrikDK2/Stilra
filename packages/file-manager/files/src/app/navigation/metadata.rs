@@ -43,6 +43,28 @@ impl Navigation {
         Some(dirty)
     }
 
+    // A size-sorted listing already read metadata. Keep the refresh for
+    // races and failed reads, but don't refilter and repaint an identical
+    // intermediate batch. Watch replies and final batches have other work.
+    fn unchanged_refresh(
+        &self,
+        entries: &Entries,
+        rows: &[(OsString, Option<Metadata>)],
+        change: bool,
+    ) -> bool {
+        self.size_settled
+            && !change
+            && self.metadata.is_some()
+            && rows.iter().all(|(name, data)| {
+                let (Some(data), Some(id)) = (data, entries.find(name)) else {
+                    return false;
+                };
+                entries.kind(id) == Some(data.kind)
+                    && entries.modified(id) == data.modified
+                    && (data.kind.is_directory() || entries.size(id) == Some(data.size))
+            })
+    }
+
     fn finish_metadata(&mut self) {
         self.inflight_metadata = false;
         self.inflight_changes.clear();
@@ -112,6 +134,14 @@ impl App {
 
         self.navigation.finish_metadata();
         let change = self.metadata_for_change;
+        if self.settings.sort.column == Column::Size
+            && self
+                .navigation
+                .unchanged_refresh(&self.list.entries, &rows, change)
+            && !self.cancel_marquee()
+        {
+            return;
+        }
         let fade_from = self.animation_time();
         // Removing a file can shift visible rows before the next filter pass.
         let focus = crate::app::filter::Focus::capture(&self.list);
