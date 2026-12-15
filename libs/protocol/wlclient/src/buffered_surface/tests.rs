@@ -178,7 +178,13 @@ fn separate_regions_share_one_paced_commit_on_modern_and_legacy_surfaces() {
             .unwrap()
             .unwrap();
         *frame.pixels().1 = 42;
-        frame.present_regions([4, 48].map(|x| SurfaceDamage::Buffer {
+        frame.damage(SurfaceDamage::Buffer {
+            x: 4,
+            y: 4,
+            width: 8,
+            height: 8,
+        });
+        frame.present_regions([48, 56].map(|x| SurfaceDamage::Buffer {
             x,
             y: 4,
             width: 8,
@@ -194,9 +200,15 @@ fn separate_regions_share_one_paced_commit_on_modern_and_legacy_surfaces() {
             }
         });
         if version == 4 {
-            assert_eq!(requests, [(9, [4, 4, 8, 8]), (9, [48, 4, 8, 8])]);
+            assert_eq!(
+                requests,
+                [(9, [4, 4, 8, 8]), (9, [48, 4, 8, 8]), (9, [56, 4, 8, 8])]
+            );
         } else {
-            assert_eq!(requests, [(2, [1, 1, 5, 5]), (2, [23, 1, 5, 5])]);
+            assert_eq!(
+                requests,
+                [(2, [1, 1, 5, 5]), (2, [23, 1, 5, 5]), (2, [27, 1, 5, 5])]
+            );
         }
         peer.event(buffer, None);
         assert!(!target.ready());

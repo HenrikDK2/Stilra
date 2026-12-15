@@ -24,6 +24,7 @@ impl State {
             log: Default::default(),
             dma: Default::default(),
             map_generation: 0,
+            picker_focus_serial: 0,
             color: None,
             sync: None,
             tearing: Default::default(),
@@ -171,7 +172,6 @@ impl State {
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.cleanup();
         self.foreign_links.forget_child(obj);
-        self.model.reserve(self.surfaces.len());
         let surface = self.surface_mut(obj)?;
         surface.limits = Default::default();
         surface.pending_limits = Default::default();

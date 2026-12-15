@@ -59,7 +59,10 @@ impl Sketch {
 
         for w in &self.windows {
             let [x, y, width, height] = w.rect;
-            obj.window(x, y, width, height, w.app_id.clone(), w.focused.into());
+            // The generated event writer converts this String to a NUL-terminated CString.
+            let mut app_id = String::with_capacity(w.app_id.len() + 1);
+            app_id.push_str(&w.app_id);
+            obj.window(x, y, width, height, app_id, w.focused.into());
 
             if w.urgent && obj.version() >= 3 {
                 obj.urgent();

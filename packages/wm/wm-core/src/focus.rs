@@ -7,6 +7,8 @@ mod monitors;
 mod navigation;
 mod reservations;
 mod stack;
+#[cfg(test)]
+mod storage;
 mod tile_drop;
 mod tiling;
 pub use tile_drop::TileDrop;
@@ -255,17 +257,6 @@ impl Desktop {
 
             Some((window.id, window.rect, window.floating))
         })
-    }
-
-    pub fn reserve(&mut self, total: usize) {
-        for space in &mut self.spaces {
-            space
-                .windows
-                .reserve(total.saturating_sub(space.windows.len()));
-            space
-                .minimized
-                .reserve(total.saturating_sub(space.minimized.len()));
-        }
     }
 
     /// Adds a window to the rule's workspace, else the active one.

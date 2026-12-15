@@ -8,7 +8,7 @@
 stilra-profile record 30s
 ```
 
-`stilra-profile start`, `status`, `stop`; `--perf` adds stacks. **Mod+Shift+F12** records 30 seconds; repeat to save early. `STILRA_PROFILE=1` saves the ongoing recording.
+`stilra-profile start`, `status`, `stop`; `--perf` adds stacks. **Mod+Shift+F12** records 30 seconds; repeat to save early. `STILRA_PROFILE=1` saves ongoing recordings.
 
 ## Stress a branch
 
@@ -20,15 +20,15 @@ just stress feature/window-work
 just stress HEAD --runs 1 -- --rounds 1
 ```
 
-Bare names fetch `origin`; `HEAD`, `refs/...` and known commits use local objects. Default: three release runs in the revision's Nix environment, private runtimes, umask `077` and lavapipe. Evidence/ZIP: `.target/stress/`. Failures stop repetition, retaining evidence.
+Bare names fetch `origin`; `HEAD`, `refs/...` and known commits use local objects. Default: three release runs in that revision’s Nix environment, private runtimes, umask `077` and lavapipe. Evidence/ZIP: `.target/stress/`. Failures stop repetition, retaining evidence.
 
-`just stress HEAD --runs 1 --workloads FILE` accepts JSON argument arrays, e.g. `[["--rounds","0"],["--hidden-workspace"]]`. `--runs` repeats each workload. Cargo revalidates the pinned worktree; workloads get fresh runtime/evidence. Batch schema 2; ordinary schema 1. Forwarded `--` arguments conflict.
+`just stress HEAD --runs 1 --workloads FILE` accepts JSON argument arrays, e.g. `[["--rounds","0"],["--hidden-workspace"]]`. `--runs` repeats each workload. Cargo revalidates the pinned worktree; workloads get fresh runtime/evidence. Batch schema 2, ordinary schema 1. Forwarded `--` arguments conflict.
 
 Nested timings overlap. They measure pipeline costs independently of desktop performance.
 
 `STILRA_PROFILE_DIAGNOSTICS=1` logs finalization stages, monotonic time and process CPU to stderr. Bounded hidden runs enable it and snapshot owned processes before timeout cleanup; deadlines remain unchanged.
 
-See [hidden-workspace retention](hidden-workspaces.md). `scripts/checks/wm-resource-bench BASE_REV OUTPUT_DIRECTORY` requires supported Vulkan: matching fixtures, three ABBA blocks, pixel checks. Its `bench-fast` results do not validate release desktops; Agent VM runs it on `agent-vm-wm-*`; native copy-route verification remains under review.
+See [multiwindow measurements](multiwindow.md) and [retention](hidden-workspaces.md). `scripts/checks/wm-resource-bench BASE_REV OUTPUT_DIRECTORY` requires supported Vulkan: matching fixtures, three ABBA blocks, pixel checks. Its `bench-fast` results do not validate release desktops; Agent VM runs it on `agent-vm-wm-*`; native copy-route verification remains under review.
 
 ## Results
 

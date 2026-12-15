@@ -113,32 +113,12 @@ impl Entry {
                 changed = true;
             }
 
-            self.outputs.retain(|output| {
-                if !output.is_alive() {
-                    return false;
-                }
-
-                // The window left this output (or is hidden).
-                if surface.entered & output_bit(output_id(output)) == 0 {
-                    handle.output_leave(output);
-                    changed = true;
-                    return false;
-                }
-
-                true
-            });
-
-            for output in &state.wl_outputs {
-                if output.is_alive()
-                    && surface.entered & output_bit(output_id(output)) != 0
-                    && output.id().same_client_as(&handle.id())
-                    && !self.outputs.contains(output)
-                {
-                    handle.output_enter(output);
-                    self.outputs.push(output.clone());
-                    changed = true;
-                }
-            }
+            changed |= sync_outputs(
+                handle,
+                &mut self.outputs,
+                surface.entered,
+                &state.wl_outputs,
+            );
 
             let parent_key = parent.as_ref().map(|(key, _)| *key);
 
@@ -158,4 +138,45 @@ impl Entry {
 
         self.initial = false;
     }
+}
+
+fn sync_outputs(
+    handle: &WlrHandle,
+    outputs: &mut Vec<WlOutput>,
+    entered: u32,
+    available: &[WlOutput],
+) -> bool {
+    let mut changed = false;
+    outputs.retain(|output| {
+        if !output.is_alive() {
+            return false;
+        }
+
+        // The window left this output (or is hidden).
+        if entered & output_bit(output_id(output)) == 0 {
+            handle.output_leave(output);
+            changed = true;
+            return false;
+        }
+
+        true
+    });
+
+    // Hidden windows still leave previous outputs, but cannot enter new ones.
+    if entered != 0 {
+        let client = handle.id();
+        for output in available {
+            if output.id().same_client_as(&client)
+                && output.is_alive()
+                && entered & output_bit(output_id(output)) != 0
+                && !outputs.contains(output)
+            {
+                handle.output_enter(output);
+                outputs.push(output.clone());
+                changed = true;
+            }
+        }
+    }
+
+    changed
 }

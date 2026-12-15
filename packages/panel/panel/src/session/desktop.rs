@@ -4,6 +4,8 @@ mod actions;
 mod launch;
 #[path = "desktop/panel_events.rs"]
 mod panel_events;
+#[path = "desktop/pending.rs"]
+mod pending;
 pub use actions::WindowInfo;
 pub(crate) use launch::Launches;
 
@@ -30,9 +32,9 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::{
 pub type WindowHandle = Window;
 
 #[derive(Default)]
-struct Toplevel {
-    app: String,
-    title: String,
+struct Toplevel<Text = String> {
+    app: Text,
+    title: Text,
     active: bool,
     minimized: bool,
     handle: Option<Window>,
@@ -57,7 +59,7 @@ pub struct Desktop {
     seat: Option<wayland_client::protocol::wl_seat::WlSeat>,
     next_seq: u64,
     committed: [Option<Workspace>; 10],
-    pending_windows: HashMap<ObjectId, Toplevel>,
+    pending_windows: HashMap<ObjectId, Toplevel<Option<String>>>,
     windows: HashMap<ObjectId, Toplevel>,
     pub(crate) window_icons: panel_events::WindowIcons,
     pending_modes: [bool; 10],
@@ -119,14 +121,19 @@ impl Desktop {
     /// Workspace numbers (1..=10) the switcher shows: every occupied or active one, plus
     /// the lowest empty one as the slot to go to a new workspace.
     pub fn visible_workspaces(&self) -> Vec<usize> {
-        let mut numbers: Vec<usize> = (0..10)
-            .filter(|&index| self.workspace(index) != Workspace::Empty)
-            .map(|index| index + 1)
-            .collect();
+        let mut numbers = Vec::new();
+        let mut empty_shown = false;
 
-        if let Some(empty) = (0..10).find(|&index| self.workspace(index) == Workspace::Empty) {
-            numbers.push(empty + 1);
-            numbers.sort_unstable();
+        for index in 0..self.committed.len() {
+            if self.workspace(index) == Workspace::Empty {
+                if empty_shown {
+                    continue;
+                }
+
+                empty_shown = true;
+            }
+
+            numbers.push(index + 1);
         }
 
         numbers
@@ -239,14 +246,14 @@ impl Dispatch<Window, ()> for State {
                     desktop.next_seq += 1;
                 }
 
-                pending.app = app_id
+                pending.app = Some(app_id)
             }
             window::Event::Title { title } => {
                 desktop
                     .pending_windows
                     .entry(handle.id())
                     .or_default()
-                    .title = title;
+                    .title = Some(title);
             }
             window::Event::State { state } => {
                 let pending = desktop.pending_windows.entry(handle.id()).or_default();
@@ -256,33 +263,15 @@ impl Dispatch<Window, ()> for State {
                     flags.contains(&(window::State::Minimized as u32).to_ne_bytes());
             }
             window::Event::Done => {
-                let pending = desktop.pending_windows.entry(handle.id()).or_default();
-
-                if !dock_eligible(&pending.app) {
-                    desktop.remove_window(&handle.id());
-                    return;
+                // Titles are read on demand except by open previews.
+                if desktop.commit_window(handle.id())
+                    && state
+                        .screens
+                        .iter()
+                        .any(|(_, screen)| screen.previews.is_some())
+                {
+                    desktop.changed = true;
                 }
-
-                let committed = desktop.windows.entry(handle.id()).or_default();
-                desktop.window_icons.changed |= committed.app != pending.app;
-
-                if committed.app.is_empty() {
-                    desktop.launches.mapped_app(&pending.app);
-                }
-
-                let previous_app = (committed.app != pending.app)
-                    .then(|| std::mem::replace(&mut committed.app, pending.app.clone()));
-                committed.title.clone_from(&pending.title);
-                committed.active = pending.active;
-                committed.minimized = pending.minimized;
-                committed.handle.clone_from(&pending.handle);
-                committed.seq = pending.seq;
-
-                if let Some(app) = previous_app.filter(|app| !app.is_empty()) {
-                    desktop.prune_running_image(&app);
-                }
-
-                desktop.changed = true;
             }
             window::Event::Closed => {
                 desktop.pending_windows.remove(&handle.id());

@@ -73,7 +73,7 @@ impl Desktop {
     pub fn windows_matching(&self, ids: &[String]) -> AppWindows {
         let mut result = AppWindows::default();
 
-        for window in self.matching(ids) {
+        for window in self.matching_windows(ids) {
             result.focused |= window.active;
             result.count += 1;
             result.minimized += usize::from(window.minimized);
@@ -93,7 +93,7 @@ impl Desktop {
     /// Focuses the app's first window, or the one after (`forward`) or before the focused
     /// one, wrapping. `false` when the app has no window.
     pub fn cycle_app(&self, ids: &[String], forward: bool) -> bool {
-        let windows = self.matching(ids);
+        let windows = self.ordered_matches(ids);
         let count = windows.len();
 
         let target = match windows.iter().position(|window| window.active) {
@@ -115,7 +115,7 @@ impl Desktop {
 
     /// Windows of an app with their titles, in opening order.
     pub fn app_windows(&self, ids: &[String]) -> Vec<WindowInfo> {
-        self.matching(ids)
+        self.ordered_matches(ids)
             .into_iter()
             .map(|window| WindowInfo {
                 handle: window.handle.clone(),
@@ -128,7 +128,7 @@ impl Desktop {
 
     /// Asks the compositor to close every window of the app.
     pub fn close_app(&self, ids: &[String]) {
-        for window in self.matching(ids) {
+        for window in self.ordered_matches(ids) {
             if let Some(handle) = &window.handle {
                 handle.close();
             }
@@ -137,7 +137,10 @@ impl Desktop {
 
     /// Asks the compositor to close the app's focused window.
     pub fn close_focused(&self, ids: &[String]) {
-        let focused = self.matching(ids).into_iter().find(|window| window.active);
+        let focused = self
+            .ordered_matches(ids)
+            .into_iter()
+            .find(|window| window.active);
 
         if let Some(handle) = focused.and_then(|window| window.handle.as_ref()) {
             handle.close();
@@ -187,15 +190,74 @@ impl Desktop {
         true
     }
 
-    /// Windows whose app ID is in `ids`, in opening order.
-    fn matching(&self, ids: &[String]) -> Vec<&Toplevel> {
-        let mut windows: Vec<&Toplevel> = self
-            .windows
+    fn matching_windows(&self, ids: &[String]) -> impl Iterator<Item = &Toplevel> {
+        self.windows
             .values()
-            .filter(|window| ids.contains(&window.app))
-            .collect();
+            .filter(move |window| ids.contains(&window.app))
+    }
+
+    /// Keep opening order for menus, previews and window actions.
+    fn ordered_matches(&self, ids: &[String]) -> Vec<&Toplevel> {
+        let mut windows: Vec<_> = self.matching_windows(ids).collect();
         windows.sort_by_key(|window| window.seq);
 
         windows
     }
+}
+
+#[test]
+fn dock_totals_include_aliases_and_previews_keep_opening_order() {
+    use std::os::unix::net::UnixStream;
+    use wayland_client::{Connection, Proxy, backend::ObjectId};
+
+    // Two distinct map keys without a running compositor.
+    let (client, _server) = UnixStream::pair().unwrap();
+    let connection = Connection::from_socket(client).unwrap();
+    let mut desktop = Desktop::default();
+    let ids = [String::from("foot"), String::from("footclient")];
+    desktop.urgent[3].push(ids[1].clone());
+
+    for (index, key) in [ObjectId::null(), connection.display().id()]
+        .into_iter()
+        .enumerate()
+    {
+        desktop.windows.insert(
+            key,
+            Toplevel {
+                app: ids[index].clone(),
+                active: index == 0,
+                minimized: index == 1,
+                seq: u64::from(index == 0),
+                ..Default::default()
+            },
+        );
+    }
+
+    let totals = desktop.windows_matching(&ids);
+    assert_eq!((totals.count, totals.minimized), (2, 1));
+    assert!(totals.focused && totals.urgent);
+    let single = desktop.windows_matching(&ids[..1]);
+    assert_eq!((single.count, single.minimized), (1, 0));
+    assert!(single.focused && !single.urgent);
+    let windows = desktop.app_windows(&ids);
+    assert!(windows[0].minimized && windows[1].active);
+}
+
+#[test]
+fn switcher_keeps_the_first_empty_workspace_in_number_order() {
+    let mut desktop = Desktop::default();
+    assert_eq!(desktop.visible_workspaces(), [1]);
+
+    desktop.committed[0] = Some(Workspace::Active);
+    desktop.committed[3] = Some(Workspace::Occupied);
+    desktop.urgent[3].push("foot".into());
+    desktop.committed[9] = Some(Workspace::Occupied);
+    assert!(desktop.workspace(3) == Workspace::Urgent);
+    assert_eq!(desktop.visible_workspaces(), [1, 2, 4, 10]);
+
+    desktop.committed.fill(Some(Workspace::Occupied));
+    assert_eq!(
+        desktop.visible_workspaces(),
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    );
 }

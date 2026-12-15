@@ -1,6 +1,6 @@
 //! Which shm commits are left to the frame's GPU copy (`render::gpu::shm_holds`).
 use super::lazy::DIFF_OFF;
-use super::{PixelStorage, Rect, State};
+use super::{Rect, State};
 use crate::render::direct::DirectPresent;
 use crate::render::gpu::shm_holds::Miss;
 use wayland_server::protocol::wl_buffer::WlBuffer;
@@ -120,18 +120,13 @@ impl State {
         let mut span = surface.commit_copy_span(bounds, 3);
         super::shm::set_copied(&mut span, 0);
 
-        if !surface.lazy {
-            surface.pixels = PixelStorage::default();
-            surface.lazy = true;
-            surface.forget_row_hashes();
-        }
+        surface.enter_lazy();
 
         // As on the copy path, a surface whose diff failed tries it again later.
         if surface.diff_score <= DIFF_OFF {
             surface.diff_score += 1;
         }
 
-        surface.solid_rows.iter_mut().for_each(|row| *row = None);
         // The rows reach the texture unread.
         surface.forget_rows(&damage);
         surface.row_epoch = surface.row_epoch.wrapping_add(1);

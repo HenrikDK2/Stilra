@@ -38,6 +38,8 @@ pub struct Surface {
     pub(crate) ime_popup: Option<crate::handlers::input_method::PopupRole>,
     pub obj: WlSurface,
     pub id: u32,
+    /// Last keyboard focus for share restoration. Zero until first focus.
+    pub(crate) picker_focus_serial: u32,
     pub xdg: Option<XdgSurface>,
     pub limits: wm_core::floating::Limits,
     pub pending_limits: wm_core::floating::Limits,

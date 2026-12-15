@@ -245,13 +245,7 @@ impl Screen {
             .map(|(index, _)| bounds(index));
         let full = self.dirty[0];
 
-        if !full {
-            for rect in changed.rects() {
-                surface.damage(rect.x, rect.y, rect.width, rect.height);
-            }
-        }
-
-        for rect in dirty_rects
+        for rect in damage::widget_clips(dirty_rects)
             .chain(self.reflow.clips())
             .chain(glow_damage.iter().copied())
         {
@@ -288,11 +282,16 @@ impl Screen {
                 .filter(|_| full && glow_damage.is_empty())
                 .unwrap_or(rect);
             changed.add(rect);
-            surface.damage(rect.x, rect.y, rect.width, rect.height);
 
             if full {
                 break;
             }
+        }
+
+        // Submit this frame's disjoint changes before accumulating slot history.
+        // Surface damage would join distant widgets under a viewport.
+        for &rect in changed.rects() {
+            slot.damage(stilra_app::buffer_damage(rect, self.scale));
         }
 
         let len = width * size.height as usize;

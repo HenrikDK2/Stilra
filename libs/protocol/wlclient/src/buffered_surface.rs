@@ -389,7 +389,10 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
         };
     }
 
-    fn damage(&self, damage: SurfaceDamage) {
+    /// Queue another damage region for this surface's next commit. Use inside a
+    /// drawing callback that will present the frame, as dropping the frame
+    /// cannot retract Wayland requests already sent.
+    pub fn damage(&self, damage: SurfaceDamage) {
         match damage {
             SurfaceDamage::Full => {
                 self.surface

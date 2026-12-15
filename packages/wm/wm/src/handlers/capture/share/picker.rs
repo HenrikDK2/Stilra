@@ -80,8 +80,6 @@ pub(crate) struct Pickers {
     /// Keyboard focus as last seen, and the wm-wide focus counter.
     focused: Option<wl_surface::WlSurface>,
     focus_counter: u32,
-    /// Focus serial per window id; restores pick the most recent match.
-    focus_serials: Vec<(u32, u32)>,
 }
 
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
@@ -192,22 +190,16 @@ impl State {
         let pickers = &mut self.share.picker;
         pickers.focused = self.focused.clone();
 
-        let Some(id) = self
+        let Some(surface) = self
             .focused
             .as_ref()
-            .and_then(|focused| self.surfaces.iter().find(|s| s.obj == *focused))
-            .map(|surface| surface.id)
+            .and_then(|focused| self.surfaces.iter_mut().find(|s| s.obj == *focused))
         else {
             return;
         };
 
         pickers.focus_counter += 1;
-        let serial = pickers.focus_counter;
-        let surfaces = &self.surfaces;
-        pickers
-            .focus_serials
-            .retain(|(held, _)| *held != id && surfaces.iter().any(|s| s.id == *held));
-        pickers.focus_serials.push((id, serial));
+        surface.picker_focus_serial = pickers.focus_counter;
     }
 
     fn view<'a>(&'a self, surface: &'a Surface) -> View<'a> {
@@ -235,17 +227,9 @@ impl State {
             },
         );
 
-        let focus_serial = self
-            .share
-            .picker
-            .focus_serials
-            .iter()
-            .find(|(id, _)| *id == surface.id)
-            .map_or(0, |(_, serial)| *serial);
-
         View {
             handle: surface.id,
-            focus_serial,
+            focus_serial: surface.picker_focus_serial,
             app_id: surface.app_id.as_deref().unwrap_or_default(),
             title: &surface.title,
             workspace: workspace.map_or(0, |w| w as u32 + 1),
@@ -340,3 +324,6 @@ impl Dispatch<WmSharePickerV1, ()> for State {
         state.close_picker(&client, object);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -33,14 +33,10 @@ pub(super) fn write(
     pixels: &PixelStorage,
     width: i32,
 ) -> Result<()> {
-    let rows = rect.y as usize..(rect.y + rect.h) as usize;
+    let solids = overrides(&surface.solid_rows, rect);
     let rect = super::scene::area(rect);
-    let solid = surface
-        .solid_rows
-        .get(rows)
-        .is_some_and(|rows| rows.iter().any(Option::is_some));
 
-    if !solid
+    if solids.is_empty()
         && pixels.len() >= MIN_PINNED_BYTES
         && let Some((pin, offset)) = pixels.pin()
         && uploads.write_pinned(surface.id, rect, &pin, offset, width as usize * 4)?
@@ -48,5 +44,37 @@ pub(super) fn write(
         return Ok(());
     }
 
-    uploads.write(surface.id, rect, pixels, &surface.solid_rows)
+    uploads.write(surface.id, rect, pixels, solids)
+}
+
+/// Keep absolute row indices when any override is needed. Otherwise the
+/// staging fallback can copy packed rows in one operation.
+fn overrides(rows: &[Option<[u8; 4]>], rect: Rect) -> &[Option<[u8; 4]>] {
+    if rows
+        .get(rect.y as usize..)
+        .unwrap_or_default()
+        .iter()
+        .take(rect.h as usize)
+        .any(Option::is_some)
+    {
+        rows
+    } else {
+        &[]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_overrides_inside_the_upload_block_a_packed_copy() {
+        let color = Some([7, 19, 31, 127]);
+        let rows = [color, None, None, color];
+        let band = Rect::new(0, 1, 72, 2);
+        assert!(overrides(&rows, band).is_empty());
+        assert!(overrides(&[], band).is_empty());
+        assert_eq!(overrides(&rows, Rect::new(1, 2, 4, 2)), rows);
+        assert_eq!(overrides(&rows[..1], Rect::new(0, 0, 72, 4)), &rows[..1]);
+    }
 }

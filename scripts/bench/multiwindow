@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Debian headless session, with only the test binaries and optional dependencies mounted.
+set -euo pipefail
+bin=$(realpath "${1:?pass the build directory}")
+script=$(realpath "$(dirname "$0")/multiwindow.py")
+args=()
+for f in /etc/{ld.so.cache,fonts,passwd,group,localtime,machine-id,alternatives,dbus-1,xdg,gtk-3.0} /var/cache/fontconfig; do
+    if [[ -e "$f" ]]; then args+=(--ro-bind "$f" "$f"); fi
+done
+for exe in wm wm-bench panel image-viewer files; do
+    args+=(--ro-bind "$bin/$exe" "/build/$exe")
+done
+path=/build:/usr/bin
+if [[ -n ${2:-} ]]; then
+    root=$(realpath "$2/usr")
+    args+=(--ro-bind "$root" /extra)
+    path=/extra/bin:/extra/lib/firefox-esr:$path
+    args+=(--setenv LD_LIBRARY_PATH /extra/lib/x86_64-linux-gnu)
+    args+=(--setenv VK_DRIVER_FILES /extra/share/vulkan/icd.d/lvp_icd.json)
+fi
+exec timeout 240 bwrap --unshare-all --die-with-parent --new-session --clearenv \
+    --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/bin /bin --symlink usr/lib64 /lib64 \
+    "${args[@]}" --ro-bind "$script" /trial.py --ro-bind "$script" /etc/stilra/headless-fixtures \
+    --proc /proc --dev /dev --tmpfs /tmp --tmpfs /dev/shm \
+    --setenv PATH "$path" --setenv LANG C.UTF-8 --setenv HOME /tmp/test --chdir /tmp \
+    -- dbus-run-session -- python3 /trial.py
