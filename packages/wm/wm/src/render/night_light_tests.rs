@@ -1,5 +1,6 @@
 //! Test local clock jumps without changing the system or session clock.
 
+use super::fade::Fade;
 use super::*;
 use wm_core::config::{Config, Moment};
 use wm_core::keymap::Mods;
@@ -65,4 +66,66 @@ fn solar_schedule_refreshes_once_at_midnight() {
     assert_eq!(phase_at(&night, start, &zone).next_change, Some(10 * 3600));
     night.schedule = None;
     assert_eq!(phase_at(&night, start, &zone).next_change, None);
+}
+
+const MINUTE_NS: u64 = 60_000_000_000;
+
+fn down() -> Fade {
+    // 6500 K to 3400 K over 30 minutes: 62 steps of 25 K.
+    Fade {
+        from: 6500.,
+        start_ns: 1_000,
+        duration_ns: 30 * MINUTE_NS,
+    }
+}
+
+#[test]
+fn fade_wakes_at_step_boundaries_not_every_frame() {
+    let (fade, target) = (down(), 3400.);
+    let mut now = fade.start_ns;
+    let mut wakes = 0;
+    let mut last = 6500.;
+
+    while now < fade.start_ns + fade.duration_ns {
+        let next = fade.next_ns(target, now);
+        assert!(next > now, "deadline must move forward");
+        now = next;
+        wakes += 1;
+        let shown = fade.shown(target, now);
+        assert!(shown <= last, "monotonic toward the target");
+        assert!(last - shown <= 25., "never skips a step");
+        last = shown;
+    }
+
+    // One wake per 25 K step (plus the end), not ~108000 vblanks at 60 Hz.
+    assert!((120..=130).contains(&wakes), "{wakes}");
+    assert_eq!(last, 3400.);
+}
+
+#[test]
+fn fade_deadline_changes_the_shown_step() {
+    let (fade, target) = (down(), 3400.);
+    let now = fade.start_ns + 5 * MINUTE_NS;
+    let before = fade.shown(target, now);
+    let next = fade.next_ns(target, now);
+
+    assert_ne!(fade.shown(target, next), before);
+    assert_eq!(fade.shown(target, next - 2_000_000), before);
+}
+
+#[test]
+fn night_fade_requests_no_frames() {
+    let (harness, _client) = crate::testing::pass::PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    state.render.night.target = 3400.;
+    state.render.night.fade = Some(down());
+
+    assert!(state.render.night.fading());
+    assert!(!state.pending_callbacks());
+    assert!(!state.any_animation_active());
+
+    let now = down().start_ns + 10 * MINUTE_NS;
+    state.advance_night(now);
+    assert_eq!(state.render.night.kelvin, down().shown(3400., now));
+    assert!(!state.dirty.is_empty(), "a step damages the screen");
 }

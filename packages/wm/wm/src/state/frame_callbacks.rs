@@ -57,7 +57,6 @@ impl State {
         if self.dma_release.pending()
             // Running animations advance on the frame clock.
             || self.render.anim.active()
-            || self.render.night.fading()
             || self.white_ease_active()
             || self.idle.veil.fading()
         {

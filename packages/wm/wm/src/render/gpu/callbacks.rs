@@ -141,7 +141,6 @@ impl State {
         if !busy
             && (self.dma_release.pending()
                 || self.render.anim.active()
-                || self.render.night.fading()
                 || self.white_ease_active()
                 || self.idle.veil.fading())
         {
