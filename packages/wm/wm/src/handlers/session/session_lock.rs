@@ -80,7 +80,11 @@ pub struct SessionLock {
     /// Lock object of the live lock client; `None` after a crash.
     owner: Option<lock::ExtSessionLockV1>,
     recovery: Option<recovery::Recovery>,
+    /// Replacements started since the last mapped one (or unlock).
     attempts: u8,
+    /// Mapped replacements in a row that died within seconds.
+    quick: u8,
+    started: Option<std::time::Instant>,
     #[cfg(feature = "testing")]
     pub(crate) fixture: Option<std::process::Command>,
 }
@@ -253,6 +257,7 @@ impl State {
 
     fn finish_unlock(&mut self) {
         self.session_lock.attempts = 0;
+        self.session_lock.quick = 0;
         self.session_lock.locked = false;
         self.reveal_desktop();
         self.panel_capture_changed();

@@ -8,6 +8,7 @@ use std::{
     path::Path,
     process::{Child, Command, Stdio},
     sync::Arc,
+    time::{Duration, Instant},
 };
 use stilra_sys::{event::Signals, inherit};
 use wayland_server::{Client, Resource, backend::ClientData};
@@ -15,10 +16,19 @@ use wayland_server::{Client, Resource, backend::ClientData};
 struct Peer;
 impl ClientData for Peer {}
 
+/// A replacement that maps and then dies sooner than this counts as a crash loop.
+const QUICK: Duration = Duration::from_secs(10);
+/// Quick crashes in a row after which the next replacement waits.
+const QUICK_LIMIT: u8 = 3;
+/// Minimum time between replacements during a crash loop.
+const BACKOFF: Duration = Duration::from_secs(30);
+
 pub(super) struct Recovery {
     pub(super) child: Child,
     pub(super) client: Client,
     pub(super) requested: bool,
+    /// When this replacement first had a mapped lock surface.
+    pub(super) mapped: Option<Instant>,
 }
 
 impl Recovery {
@@ -35,6 +45,7 @@ impl Recovery {
             child,
             client,
             requested: false,
+            mapped: None,
         })
     }
 
@@ -95,13 +106,27 @@ impl State {
         if !self.session_lock.locked || self.greeter {
             return;
         }
+        let mapped = self.lock_surface_id().is_some();
         if let Some(recovery) = &mut self.session_lock.recovery {
+            if mapped && recovery.mapped.is_none() {
+                recovery.mapped = Some(Instant::now());
+            }
             let status = match recovery.child.try_wait() {
                 Ok(None) => return,
                 Ok(Some(status)) => status.success(),
                 Err(_) => false,
             };
             let granted = recovery.requested && status;
+            if let Some(lived) = recovery.mapped.map(|at| at.elapsed()) {
+                // A replacement that drew a lock screen worked: a later crash
+                // gets fresh attempts, with a delay while it keeps dying fast.
+                self.session_lock.attempts = 0;
+                self.session_lock.quick = if lived < QUICK {
+                    self.session_lock.quick + 1
+                } else {
+                    0
+                };
+            }
             self.session_lock.recovery = None;
             self.session_lock.owner = None;
             if granted {
@@ -115,7 +140,16 @@ impl State {
         if self.session_lock.owner.is_some() || self.session_lock.attempts >= 2 {
             return;
         }
+        let looping = self.session_lock.quick >= QUICK_LIMIT
+            && self
+                .session_lock
+                .started
+                .is_some_and(|at| at.elapsed() < BACKOFF);
+        if looping {
+            return;
+        }
         self.session_lock.attempts += 1;
+        self.session_lock.started = Some(Instant::now());
         match self
             .recovery_command()
             .and_then(|command| Recovery::start(command, display, &self.programs.signals))
