@@ -137,6 +137,7 @@ in {
       path = [ samba.package ];
       serviceConfig = sandbox // {
         Type = "notify";
+        Restart = "on-failure";
         ExecStartPre = [
           "${samba.package}/bin/pdbedit -P \"bad lockout attempt\" -C 5"
           "${samba.package}/bin/pdbedit -P \"lockout duration\" -C 30"
