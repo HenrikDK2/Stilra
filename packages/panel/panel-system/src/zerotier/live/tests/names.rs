@@ -48,6 +48,33 @@ fn names_follow_nickname_then_directory_then_announced_then_short_id() {
 }
 
 #[test]
+fn the_discovered_name_ignores_the_nickname_even_after_the_directory_was_presented() {
+    let mut net = network();
+    net.devices = Some(vec![Device {
+        id: "2222222222".into(),
+        name: "Ann's laptop".into(),
+        addresses: vec!["10.1.0.2".into()],
+        ..Device::default()
+    }]);
+    let nick = nicknames(&[("2222222222", "Ann (office)")]);
+    for _ in 0..2 {
+        super::super::present(&mut net, &nick);
+    }
+    let peers = allowed()
+        .peers(&mut standard(), &net, local(), &nick, Moment::now())
+        .unwrap();
+    let peer = &peers.list[0];
+    assert_eq!(
+        (peer.name.text.as_str(), peer.name.source),
+        ("Ann (office)", Source::Nickname)
+    );
+    assert_eq!(
+        (peer.discovered.text.as_str(), peer.discovered.source),
+        ("Ann's laptop", Source::Directory)
+    );
+}
+
+#[test]
 fn lookups_back_off_and_are_not_repeated_every_refresh() {
     let mut fake = standard();
     fake.names

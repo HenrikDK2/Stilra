@@ -5,18 +5,19 @@ use stilra_ui::widgets::Row;
 use stilra_wlclient::monotonic_ns;
 
 // Status, virtual IP, disclosure, optional IDs and the section heading.
-const FIRST: i32 = 6;
-const NOTE: Style = Style::new(12, 400);
+pub(super) const FIRST: i32 = 6;
+pub(super) const NOTE: Style = Style::new(12, 400);
 
 pub(super) fn rows(network: &Network) -> i32 {
-    let count = match &network.devices {
-        Some(members) => members.len(),
-        None => network.neighbors.as_ref().map_or(0, Vec::len),
+    let count = match (&network.peers, &network.devices) {
+        (Some(peers), _) => peers.list.len(),
+        (None, Some(members)) => members.len(),
+        (None, None) => network.neighbors.as_ref().map_or(0, Vec::len),
     };
     FIRST + count.max(1) as i32
 }
 
-pub(super) fn name(device: &Device) -> &str {
+fn name(device: &Device) -> &str {
     if device.name.is_empty() {
         &device.id
     } else {
@@ -67,6 +68,9 @@ impl View {
     pub(super) fn members(&mut self, brush: &mut Brush, network: &Network) {
         let start = FIRST;
         self.age_deadline = None;
+        if let Some(peers) = &network.peers {
+            return self.peers(brush, network, peers);
+        }
         let Some(members) = network.devices.as_ref() else {
             let addresses = network.neighbors.as_deref();
             let note = if addresses.is_some() {

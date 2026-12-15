@@ -94,6 +94,8 @@ pub enum Presence {
 pub struct Peer {
     pub id: String,
     pub name: Name,
+    /// The name without a nickname, which clearing the nickname restores.
+    pub discovered: Name,
     pub addresses: Vec<String>,
     pub presence: Presence,
     /// Mean path latency of recent samples, kept until a newer one arrives.
@@ -114,6 +116,8 @@ pub struct Device {
     pub id: String,
     pub name: String,
     pub name_source: Source,
+    /// The directory's own name, kept when a nickname replaces `name`.
+    pub directory_name: Option<String>,
     pub phone: bool,
     pub online: Option<bool>,
     pub firewall: Option<bool>,

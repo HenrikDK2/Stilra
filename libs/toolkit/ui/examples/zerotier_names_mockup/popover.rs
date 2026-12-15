@@ -5,7 +5,7 @@ use stilra_ui::{
     Brush, IconKind as I, Rect, TextEdit,
     interact::State,
     text::Style,
-    widgets::{Button, Disclosure, PropertyRow, Row, TextField},
+    widgets::{Button, DeviceRow, Disclosure, Presence as Dot, PropertyRow},
 };
 
 pub const WIDTH: i32 = 388;
@@ -143,56 +143,23 @@ fn group(brush: &mut Brush, rect: Rect, title: &str, note: &str) {
     brush.separator(Rect::new(left, area.center().1, right - left, 1));
 }
 
-/// A member row: the panel's `Row::choice`, a presence dot on its icon, the
-/// source of the name after it, and the address on the right.
 fn member_line(brush: &mut Brush, rect: Rect, member: &Member, state: State, slot: usize) {
-    let (name, note) = (Style::new(14, 400), Style::new(13, 400));
-    let ip = brush.text.measure(member.ip, note).min(rect.width / 2 - 24) + 4;
-    let source = brush.text.measure(member.source, NOTE) + 8;
-    // The name gets what the address and the source leave; the source follows
-    // the name as drawn, so a truncated name still keeps it in view.
-    let room = rect.width - 28 - (ip + 18) - source;
-    Row::choice(rect, member.name, 200 + slot)
-        .style(name)
-        .leading_icon(Some(I::Monitor))
-        .leading_insets(12, 28)
-        .trailing_icon(Some(I::ChevronRight))
-        .reserve_right(ip + 18 + source)
-        .paint(brush, state);
-    let value = Rect::new(rect.right() - 32 - ip, rect.y, ip, rect.height);
-    brush.label_right(member.ip, note, value, brush.theme.text2);
-    let start = rect.x + 28 + brush.text.measure(member.name, name).min(room) + 8;
-    let space = Rect::from_edges(start, rect.y, value.x - 4, rect.bottom());
-    brush.label_left(member.source, NOTE, space, brush.theme.text2);
-    dot(brush, rect, member.presence);
+    DeviceRow::new(rect, member.name, 200 + slot)
+        .source(member.source)
+        .address(Some(member.ip))
+        .presence(match member.presence {
+            Presence::Online => Dot::Online,
+            Presence::Unreachable => Dot::Unreachable,
+            Presence::Unknown => Dot::Unknown,
+        })
+        .paint(brush, state, State::default());
 }
 
-fn dot(brush: &mut Brush, rect: Rect, presence: Presence) {
-    let t = brush.theme;
-    let (fill, ring) = match presence {
-        Presence::Online => (t.positive(), true),
-        Presence::Unreachable => (t.error_text(), true),
-        Presence::Unknown => (t.text2, false),
-    };
-    let center = (rect.x + 12 + 7, rect.y + 25);
-    let disc = Rect::new(center.0 - 4, center.1 - 4, 8, 8);
-    brush.painter.fill(disc.inset(-2), 6, t.panel_detail());
-    if ring {
-        brush.painter.fill(disc, 4, fill);
-    } else {
-        brush.painter.ring(disc, 4, 1, fill);
-    }
-}
-
-/// Inline rename: the field takes the name's place, the icon stays.
 fn editor(brush: &mut Brush, rect: Rect, member: &Member, edit: &TextEdit, discovered: &str) {
-    Row::choice(rect, "", 230)
-        .leading_icon(Some(I::Monitor))
-        .leading_insets(12, 28)
-        .paint(brush, State::default());
-    dot(brush, rect, member.presence);
-    let field = Rect::from_edges(rect.x + 28, rect.y + 2, rect.right() - 4, rect.bottom() - 2);
-    TextField::new(field)
-        .placeholder(discovered)
-        .paint(brush, edit, true);
+    let presence = match member.presence {
+        Presence::Online => Dot::Online,
+        Presence::Unreachable => Dot::Unreachable,
+        Presence::Unknown => Dot::Unknown,
+    };
+    DeviceRow::edit(brush, rect, 230, presence, edit, discovered);
 }

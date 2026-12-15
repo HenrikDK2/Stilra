@@ -19,6 +19,10 @@ pub(crate) struct Service {
     pending: Option<Command>,
     sender: Option<Handle>,
     watching: Watch,
+    /// Whether other members may be contacted, true only on a member list.
+    probing: bool,
+    /// Renames that arrived while another command was unanswered.
+    queued: Vec<Command>,
     /// A failed nickname, waiting to become a desktop notification.
     notice: Option<String>,
 }
@@ -29,16 +33,24 @@ impl Service {
         if self.pending == snapshot.reply.take() {
             self.pending = None;
         }
+        self.keep_members(&mut snapshot);
         if let Some(text) = snapshot.name_failure.take() {
             self.notice = Some(text);
         }
         if *self.current != snapshot {
             self.current = Rc::new(snapshot);
         }
+        if self.pending.is_none() && !self.queued.is_empty() {
+            let next = self.queued.remove(0);
+            self.send(next);
+        }
     }
 
-    fn send(&mut self, command: Command) {
+    pub(crate) fn send(&mut self, command: Command) {
         if self.pending.is_some() {
+            if matches!(command, Command::Nickname(..)) {
+                self.queued.push(command);
+            }
             return;
         }
         if self

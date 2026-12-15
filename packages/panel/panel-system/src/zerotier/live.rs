@@ -11,7 +11,7 @@ use std::{
 };
 
 use super::{
-    Device, Name, Network, Peer, Peers, Presence,
+    Device, Network, Peer, Peers, Presence,
     cache::Cache,
     clock::Moment,
     local::Client,
@@ -152,8 +152,11 @@ impl Live {
                         self.latency.remove(node);
                     }
                 }
+                let directory = directory_name(network, &id);
+                let announced = self.cache.name(*node);
                 Peer {
-                    name: self.name(network, nicknames, &id, *node),
+                    name: names::resolve(&id, nicknames.get(&id), directory, announced),
+                    discovered: names::resolve(&id, None, directory, announced),
                     addresses: members[node].iter().map(IpAddr::to_string).collect(),
                     presence: state,
                     latency_ms: self.latency.get(node).copied(),
@@ -172,11 +175,6 @@ impl Live {
             list,
             metrics: available,
         })
-    }
-
-    fn name(&self, network: &Network, nicknames: &Nicknames, id: &str, node: u64) -> Name {
-        let directory = directory_name(network, id);
-        names::resolve(id, nicknames.get(id), directory, self.cache.name(node))
     }
 
     /// Ask a few unnamed, due devices what they call themselves.
@@ -216,7 +214,16 @@ impl Live {
 /// The administrator's name for a device, unless the directory only had its ID.
 pub(super) fn directory_name<'a>(network: &'a Network, id: &str) -> Option<&'a str> {
     let device = network.devices.as_ref()?.iter().find(|d| d.id == id)?;
-    named(device)
+    raw_name(device)
+}
+
+/// The directory's own name, even after a nickname replaced `Device::name`.
+fn raw_name(device: &Device) -> Option<&str> {
+    match &device.directory_name {
+        Some(raw) => Some(raw),
+        None if device.name_source == Source::Nickname => None,
+        None => named(device),
+    }
 }
 
 fn named(device: &Device) -> Option<&str> {
@@ -229,7 +236,8 @@ pub(super) fn present(network: &mut Network, nicknames: &Nicknames) {
         return;
     };
     for device in devices {
-        let raw = named(device).map(str::to_owned);
+        let raw = raw_name(device).map(str::to_owned);
+        device.directory_name = raw.clone();
         let name = names::resolve(&device.id, nicknames.get(&device.id), raw.as_deref(), None);
         // A device with neither keeps its full ID, as the directory already shows.
         if name.source != Source::Id {

@@ -23,6 +23,21 @@ pub enum Source {
     Nickname,
 }
 
+impl Source {
+    /// The quiet label shown after a name.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Id => "ID",
+            Self::Announced(Via::NetBios) => "NetBIOS",
+            Self::Announced(Via::Service | Via::Mdns) => "Bonjour",
+            Self::Announced(Via::Llmnr) => "LLMNR",
+            Self::Announced(Via::Dns) => "DNS",
+            Self::Directory => "Directory",
+            Self::Nickname => "Nickname",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Name {
     pub text: String,

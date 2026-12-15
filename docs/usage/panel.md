@@ -45,9 +45,9 @@ Membership may require approval.
 Select a connected network to check authorization and copy **My virtual IP**.
 Expand **Network and device IDs** for both identifiers. **Other members** lists
 [authorized devices](zerotier-directory.md) except yours, including offline devices.
-Check the snapshot age. Select a device for its ID and addresses.
+[Rows](zerotier-names.md) show name, presence and address. Select a device for its ID.
 
-Without a directory, **Observed addresses** shows cached IPs, possibly stale.
+Otherwise **Observed addresses** shows cached IPs, possibly stale.
 Hover or focus **Virtual IP** to reveal **Copy**. Escape goes back.
 
 ## Tray

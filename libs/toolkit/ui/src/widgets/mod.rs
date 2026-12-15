@@ -34,6 +34,7 @@ mod confirm;
 mod credential;
 mod crop_frame;
 mod destination_dialog;
+mod device_row;
 mod dialog;
 mod dialog_controls;
 mod dialog_form;
@@ -169,6 +170,8 @@ pub use image_view::{
     Layout as ImageLayout, Picture, TransitionStyle,
 };
 
+/// A device with its name source, presence dot, copyable address and chevron.
+pub use device_row::{DeviceRow, Presence};
 /// Searchable result list for pickers.
 pub use picker::PickerList;
 /// Selectable thumbnail tile with one caption.

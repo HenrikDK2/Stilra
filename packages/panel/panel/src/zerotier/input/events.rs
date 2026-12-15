@@ -1,8 +1,7 @@
-use super::{Command, Effect, Hit, Page, Snapshot, View, monotonic_ns};
+use super::{Command, Effect, Field, Hit, Page, Snapshot, View, monotonic_ns};
 use panel_system::zerotier::valid_id;
 use stilra_app::text_field::ClipboardCommand;
-use stilra_ui::TextEdit;
-use stilra_wlclient::{BUTTON_LEFT, KeyEvent, PointerEvent};
+use stilra_wlclient::{BUTTON_LEFT, BUTTON_RIGHT, KeyEvent, PointerEvent};
 
 impl View {
     pub(crate) fn pointer(
@@ -11,8 +10,37 @@ impl View {
         event: PointerEvent,
         data: &Snapshot,
     ) -> Option<Effect> {
-        self.pointer = Some((at.0.floor() as i32, at.1.floor() as i32));
+        let spot = (at.0.floor() as i32, at.1.floor() as i32);
+        self.pointer = Some(spot);
+        if self.menu.is_some() {
+            match event {
+                PointerEvent::Move { .. } => return self.menu_pointer(spot, None, data),
+                PointerEvent::Button {
+                    button: BUTTON_LEFT,
+                    pressed,
+                    ..
+                } => return self.menu_pointer(spot, Some(pressed), data),
+                PointerEvent::Button {
+                    button: BUTTON_RIGHT,
+                    pressed: true,
+                    ..
+                } => self.menu = None,
+                _ => return None,
+            }
+        }
         match event {
+            PointerEvent::Button {
+                button: BUTTON_RIGHT,
+                pressed: true,
+                ..
+            } => {
+                let away = self.hovered() != Some(&Hit::Field);
+                let command = away.then(|| self.leave_field(true)).flatten();
+                if let Some(id) = self.member_at(spot.0, spot.1) {
+                    self.open_menu(id, spot, data);
+                }
+                return command;
+            }
             PointerEvent::Leave => {
                 self.pointer = None;
                 self.pressed = None;
@@ -24,6 +52,13 @@ impl View {
             } => {
                 let hit = self.hovered().cloned();
                 if pressed {
+                    let saved = (hit != Some(Hit::Field))
+                        .then(|| self.leave_field(true))
+                        .flatten();
+                    if saved.is_some() {
+                        self.pressed = hit;
+                        return saved;
+                    }
                     self.driver.grab(monotonic_ns());
                     self.pressed = hit.clone();
                     self.focus = hit.filter(|h| *h == Hit::Field);
@@ -46,8 +81,18 @@ impl View {
     }
 
     pub(crate) fn key(&mut self, event: KeyEvent, data: &Snapshot) -> Option<Effect> {
+        let hovered = self.hovered().cloned();
         self.pointer = None;
         self.pressed = None;
+        if self.menu.is_some() {
+            return self.menu_key(event.key, data);
+        }
+        if self.rename.is_some() {
+            return self.rename_key(event);
+        }
+        if !event.repeated && self.row_key(event.key, event.mods.shift(), hovered, data) {
+            return None;
+        }
         if !event.repeated
             && ClipboardCommand::for_key(event.sym, event.mods) == Some(ClipboardCommand::Copy)
             && let Some(hit @ Hit::Copy(..)) = self.focus.clone()
@@ -74,6 +119,18 @@ impl View {
             _ => {}
         }
         None
+    }
+
+    fn rename_key(&mut self, event: KeyEvent) -> Option<Effect> {
+        match event.key {
+            1 if !event.repeated => self.leave_field(false),
+            15 | 28 | 96 if !event.repeated => self.leave_field(true),
+            15 | 28 | 96 | 103 | 108 => None,
+            _ => {
+                stilra_app::text_field::key(&mut self.field, event);
+                None
+            }
+        }
     }
 
     fn step(&mut self, reverse: bool, data: &Snapshot) {
@@ -138,7 +195,7 @@ impl View {
             return None;
         }
         let command = Command::Join(id.to_owned());
-        self.field = TextEdit::default();
+        self.field = Field::default();
         self.navigate(Page::List);
         Some(Effect::Command(command))
     }
@@ -175,7 +232,7 @@ impl View {
             Hit::Back if self.page == Page::List => return Some(Effect::Close),
             Hit::Back | Hit::Cancel => {
                 if hit == Hit::Cancel {
-                    self.field = TextEdit::default();
+                    self.field = Field::default();
                 }
                 self.back(data);
             }

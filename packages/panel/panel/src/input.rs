@@ -74,6 +74,12 @@ impl SeatHandler for State {
     }
 
     fn keyboard_leave(&mut self, key: SurfaceKey) {
+        if key.popup
+            && let Some(screen) = self.screens.get_mut(key.output)
+            && let Some(command) = screen.zerotier.view.finish_rename(true)
+        {
+            self.zerotier.send(command);
+        }
         if let Some(screen) = self.screens.get_mut(key.output) {
             if let Some((_, edit)) = &mut screen.options.reply {
                 edit.stop_caret();
