@@ -20,9 +20,8 @@ generation in the boot menu.
 
 The keeper stays off by default when boot may prompt for a passphrase: any
 `boot.initrd.luks.devices` (including TPM or FIDO2 fallbacks), ZFS with
-`boot.zfs.requestEncryptionCredentials` enabled, or bcachefs. Stage-2
-`/etc/crypttab` prompts are not detected. Opt out there and wherever a tty1
-console matters. Plymouth does not change this default.
+`boot.zfs.requestEncryptionCredentials` enabled, or bcachefs. Disks unlocked after early boot (stage-2 `/etc/crypttab`) are
+not detected: [opt out](#opt-out) for them and wherever a tty1 console matters. Plymouth does not change this default.
 
 ## Opt out
 
