@@ -4,7 +4,23 @@ use std::{
     fs, io,
     os::unix::fs::MetadataExt,
     path::{Component, Path, PathBuf},
+    process::Command,
 };
+
+/// Prepare pkexec for an installed helper using the system authentication agent.
+/// The caller verifies the helper path and supplies its arguments and streams.
+pub fn pkexec() -> Option<Command> {
+    pkexec_with(verified_tool)
+}
+
+fn pkexec_with(mut verify: impl FnMut(&Path) -> io::Result<PathBuf>) -> Option<Command> {
+    let path = ["/run/wrappers/bin/pkexec", "/usr/bin/pkexec"]
+        .into_iter()
+        .find_map(|path| verify(Path::new(path)).ok())?;
+    let mut command = Command::new(path);
+    command.arg("--disable-internal-agent");
+    Some(command)
+}
 
 pub(super) fn find_tool(name: &str) -> io::Result<PathBuf> {
     std::env::var_os("PATH")
@@ -147,6 +163,30 @@ pub fn verified_tool(tool: &Path) -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pkexec_uses_only_verified_system_candidates_and_an_external_agent() {
+        let mut seen = Vec::new();
+        let command = pkexec_with(|path| {
+            seen.push(path.to_owned());
+            if path == Path::new("/usr/bin/pkexec") {
+                Ok("/resolved/pkexec".into())
+            } else {
+                Err(io::ErrorKind::PermissionDenied.into())
+            }
+        })
+        .unwrap();
+        assert_eq!(
+            seen,
+            [
+                Path::new("/run/wrappers/bin/pkexec"),
+                Path::new("/usr/bin/pkexec")
+            ]
+        );
+        assert_eq!(command.get_program(), "/resolved/pkexec");
+        assert!(command.get_args().eq(["--disable-internal-agent"]));
+        assert!(pkexec_with(|_| Err(io::ErrorKind::PermissionDenied.into())).is_none());
+    }
 
     #[test]
     fn only_root_owned_sticky_nix_store_with_build_group_is_trusted() {

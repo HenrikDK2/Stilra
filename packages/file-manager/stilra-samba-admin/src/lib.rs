@@ -13,7 +13,7 @@ use std::{
     process::{Command, ExitStatus, Stdio},
 };
 
-use stilra_os::permissions::verified_tool;
+use stilra_os::permissions::{pkexec, verified_tool};
 
 pub use accounts::{account, accounts, eligible, eligible_path, owner, target};
 pub use config::{Export, decode, encode, valid_name};
@@ -93,13 +93,8 @@ pub fn exports() -> io::Result<Vec<Export>> {
 }
 
 fn command() -> Result<Command, Error> {
-    let pkexec = ["/run/wrappers/bin/pkexec", "/usr/bin/pkexec"]
-        .into_iter()
-        .find_map(|name| verified_tool(Path::new(name)).ok())
-        .ok_or(Error::Unavailable)?;
-    let mut command = Command::new(pkexec);
+    let mut command = pkexec().ok_or(Error::Unavailable)?;
     command
-        .arg("--disable-internal-agent")
         .arg(installed().map_err(|_| Error::Unavailable)?)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

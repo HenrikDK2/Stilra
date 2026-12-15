@@ -13,7 +13,7 @@ use std::{
 };
 
 mod trusted;
-pub use trusted::verified_tool;
+pub use trusted::{pkexec, verified_tool};
 use trusted::{find_tool, trusted_dir};
 
 const O_NOFOLLOW: i32 = 0o400000;

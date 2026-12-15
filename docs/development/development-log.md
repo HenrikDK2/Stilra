@@ -20,6 +20,8 @@ Desktop CI checks the opt-in Samba helper.
 
 Package identity checks compare discovered components against reviewed timing labels.
 
+Task Manager and Files share trusted pkexec discovery.
+
 ## 2026-12-15 — CI performance
 
 Busy-host medians (default three ABBA blocks) cannot establish CI gains.

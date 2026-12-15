@@ -3,9 +3,9 @@ use crate::Action;
 use std::{
     io,
     path::Path,
-    process::{Command, Output, Stdio},
+    process::{Output, Stdio},
 };
-use stilra_os::permissions::verified_tool;
+use stilra_os::permissions::{pkexec, verified_tool};
 use stilra_task_manager::Selection;
 
 const UNAVAILABLE: &str = "Process helper unavailable · Check installation";
@@ -16,12 +16,8 @@ pub(super) fn authorize(action: Action, keys: &[Selection]) -> io::Result<Vec<io
     let path =
         option_env!("STILRA_PRIORITY_HELPER").ok_or_else(|| io::Error::other(UNAVAILABLE))?;
     let helper = installed_helper(Path::new(path)).map_err(|_| io::Error::other(UNAVAILABLE))?;
-    let pkexec = ["/run/wrappers/bin/pkexec", "/usr/bin/pkexec"]
-        .into_iter()
-        .find_map(|path| verified_tool(Path::new(path)).ok())
-        .ok_or_else(|| io::Error::other("Polkit unavailable · Check pkexec"))?;
-    let output = Command::new(pkexec)
-        .arg("--disable-internal-agent")
+    let output = pkexec()
+        .ok_or_else(|| io::Error::other("Polkit unavailable · Check pkexec"))?
         .arg(helper)
         .arg(match action {
             Action::Priority(nice) => nice.to_string(),
