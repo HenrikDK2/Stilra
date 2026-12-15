@@ -19,7 +19,7 @@ pub const QUERY_HEIGHT: i32 = 66;
 pub const ROW_HEIGHT: i32 = 54;
 const INSET: i32 = 12;
 
-pub const MAX_ROWS: usize = 3;
+const MAX_ROWS: usize = 3;
 
 #[derive(Clone, Copy)]
 pub struct Layout {

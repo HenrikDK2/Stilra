@@ -197,14 +197,7 @@ pub struct ArtCache {
 }
 
 impl ArtCache {
-    /// Handles finished artwork and requests the next missing one, `first` before the rows.
-    pub fn update(
-        &mut self,
-        worker: &Worker,
-        rows: &Results,
-        selected: usize,
-        first: &[Source],
-    ) -> bool {
+    pub fn update(&mut self, worker: &Worker, rows: &Results, selected: usize) -> bool {
         let mut completed = false;
         worker.drain_changes(|path| {
             let matches = |source: &Source| matches!(source, Source::File(p) if p == path);
@@ -230,16 +223,13 @@ impl ArtCache {
             .expect("artwork completion and wake are paired");
 
         if self.loading.is_none() && !rows.stale {
-            let next = first
-                .iter()
-                .chain(
-                    rows.rows
-                        .get(selected)
-                        .into_iter()
-                        .chain(&rows.rows)
-                        .filter_map(|row| row.artwork.as_ref()),
-                )
-                .find(|artwork| !self.has(artwork));
+            let next = rows
+                .rows
+                .get(selected)
+                .into_iter()
+                .chain(&rows.rows)
+                .filter_map(|row| row.artwork.as_ref())
+                .find(|artwork| !self.entries.iter().any(|(source, _)| source == *artwork));
             if let Some(artwork) = next
                 && worker.request(artwork.clone(), 2)
             {
@@ -248,11 +238,6 @@ impl ArtCache {
         }
 
         completed
-    }
-
-    /// Whether `source` finished loading, even when it has no artwork.
-    pub fn has(&self, source: &Source) -> bool {
-        self.entries.iter().any(|(key, _)| key == source)
     }
 
     pub fn get(&self, source: &Source) -> Option<&Artwork> {
@@ -293,19 +278,19 @@ fn replacing_a_visible_file_invalidates_both_cached_and_in_flight_art() {
     let mut cache = ArtCache::default();
     let drain = |cache: &mut ArtCache| {
         assert!(wait_readable(worker.as_fd(), Duration::from_secs(10)).unwrap());
-        assert!(cache.update(&worker, &rows, 0, &[]));
+        assert!(cache.update(&worker, &rows, 0));
     };
 
     replace("#!/bin/false\n");
-    assert!(!cache.update(&worker, &rows, 0, &[]));
+    assert!(!cache.update(&worker, &rows, 0));
     drain(&mut cache);
     assert!(matches!(cache.get(&source), Some(Artwork::Program(_))));
-    assert!(!cache.update(&worker, &rows, 0, &[]));
+    assert!(!cache.update(&worker, &rows, 0));
     assert!(cache.loading.is_none());
 
     replace("plain");
     assert!(wait_readable(worker.changes_fd().unwrap(), Duration::from_secs(2)).unwrap());
-    assert!(cache.update(&worker, &rows, 0, &[]));
+    assert!(cache.update(&worker, &rows, 0));
     assert!(cache.get(&source).is_none());
     // Complete the plain-file lookup but change its source before accepting it.
     assert!(wait_readable(worker.as_fd(), Duration::from_secs(10)).unwrap());
