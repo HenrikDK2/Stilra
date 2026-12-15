@@ -13,7 +13,7 @@ pub const SEEN_STEP: u64 = 60;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Known {
-    /// Announced over NetBIOS, Bonjour, LLMNR or reverse DNS; a hint only.
+    /// Announced over NetBIOS, Bonjour or LLMNR; a hint only.
     pub name: Option<String>,
     /// Unix seconds of the last connection attempt.
     pub seen: u64,

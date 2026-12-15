@@ -1,7 +1,7 @@
 //! A new LAN device in a notice is named by the name it announces (Bonjour,
-//! NetBIOS, LLMNR or reverse DNS), with its hardware address as fallback.
+//! NetBIOS or LLMNR, asked of the device only), with its hardware address as fallback.
 //! Each new device is asked once, on its own short-lived thread bounded by
-//! the resolver's timeout; the answer wakes the guard's loop through an
+//! the lookup timeout; the answer wakes the guard's loop through an
 //! eventfd. The loop itself never waits on the network.
 use std::{
     io,
