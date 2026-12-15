@@ -225,6 +225,7 @@ let
       STILRA_SMBPASSWD = "${bin}/smbpasswd";
       STILRA_PDBEDIT = "${bin}/pdbedit";
       STILRA_SYSTEMCTL = "${pkgs.systemd}/bin/systemctl";
+      STILRA_GETENT = "${pkgs.getent}/bin/getent";
     })
   ) {};
 
