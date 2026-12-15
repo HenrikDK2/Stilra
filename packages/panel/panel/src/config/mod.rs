@@ -4,9 +4,9 @@ use std::{
 };
 
 use stilra_config::{
-    block_header, default_path,
+    default_path,
     look::{DEFAULT_FONT, DEFAULT_MONO},
-    uncomment,
+    visit_entries,
 };
 
 use stilra_ui::{Text, Theme};
@@ -163,58 +163,27 @@ fn parse(source: &str) -> Config {
         iso: true,
     };
 
-    let mut blocks = Vec::new();
-
-    let lines = DEFAULT
-        .lines()
-        .enumerate()
-        .chain(source.lines().enumerate());
-
-    for (i, line) in lines {
-        let text = uncomment(line).trim();
-
-        if let Some(header) = block_header(text) {
-            if !text.ends_with('}') {
-                blocks.push(header.trim());
-            }
-
-            continue;
-        }
-
-        if text == "}" {
-            blocks.pop();
-            continue;
-        }
-
-        if blocks != ["panel"] || text.is_empty() {
-            continue;
-        }
-
-        if text
-            .split_once('=')
-            .is_some_and(|(key, _)| key.trim() == "do-not-disturb")
-        {
-            continue;
+    let mut apply = |blocks: &[&str], entry: stilra_config::Word<'_>| {
+        if blocks != ["panel"] {
+            return;
         }
 
         let warn = || {
             stilra_log::warn!(
                 "config",
                 "panel: line {}: invalid setting: {}",
-                i + 1,
-                line.trim()
+                entry.line.number,
+                entry.line.source.trim()
             )
         };
 
-        let Some((key, value)) = text.split_once('=') else {
+        let Some((key, v)) = entry.setting() else {
             warn();
-            continue;
+            return;
         };
 
-        let key = key.trim();
-        let v = value.trim();
-
         match (key, v) {
+            ("do-not-disturb", _) => {}
             ("font", v) if !v.is_empty() => config.font = v.into(),
             ("mono", v) if !v.is_empty() => config.mono = v.into(),
             ("clock", "12h" | "24h") => config.clock12 = v == "12h",
@@ -237,7 +206,9 @@ fn parse(source: &str) -> Config {
             ("dock", v) => config.dock = Some(v.split_whitespace().map(str::to_owned).collect()),
             _ => warn(),
         }
-    }
+    };
+    visit_entries(DEFAULT, &mut apply);
+    visit_entries(source, apply);
 
     config
 }
@@ -248,4 +219,12 @@ fn tray_ids(value: &str) -> Vec<String> {
         .split_whitespace()
         .map(str::to_owned)
         .collect()
+}
+
+#[test]
+fn panel_overrides_ignore_nested_entries_and_keep_source_order() {
+    let source = "panel {\n tray = no\n clock = 12h\n other {\n clock = 24h\n }\n}\npanel {\n tray = yes\n font = Inter # chosen\n}";
+    let parsed = parse(source);
+    assert!(parsed.tray && parsed.clock12);
+    assert_eq!(parsed.font, "Inter");
 }

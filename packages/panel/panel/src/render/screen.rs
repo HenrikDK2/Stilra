@@ -311,6 +311,9 @@ impl Screen {
 
     /// Fallback fonts arrived: repaint all text.
     pub fn fonts_changed(&mut self) {
+        if let Some(menu) = &mut self.app_menu {
+            menu.stack.invalidate_layout();
+        }
         if let Some(popup) = &mut self.popup {
             popup.dirty = true;
         }
@@ -321,10 +324,11 @@ impl Screen {
     }
 
     pub fn reload(&mut self, next: &Config, old: &Config) {
+        if next.font != old.font || next.mono != old.mono {
+            self.fonts_changed();
+        }
         if let Some(popup) = &mut self.popup {
             popup.dirty |= next.theme != old.theme
-                || next.font != old.font
-                || next.mono != old.mono
                 || next.dock_motion != old.dock_motion
                 || popup.detail == crate::popup::Detail::Calendar && next.iso != old.iso;
         }

@@ -44,7 +44,7 @@ impl MenuItem<'static> {
 
         [
             move_to_trash("Move to Trash"),
-            Self::Row("Delete permanently    Shift+Delete"),
+            Self::Row("Delete permanently"),
         ]
     }
 }

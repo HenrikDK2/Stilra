@@ -1,5 +1,7 @@
+#[cfg(feature = "ui")]
+use crate::wl::wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
 use crate::wl::{
-    Error, Globals, Popup, ScaleHandler, Scaling, Size, SurfaceScale, Window, XdgData, XdgHandler,
+    Error, Globals, Popup, ScaleHandler, Scaling, Seat, SeatHandler, Size, SurfaceScale, Window, XdgData, XdgHandler,
     scale::ScaleData,
     wayland_client::{
         Dispatch, QueueHandle,
@@ -37,6 +39,29 @@ pub struct DesktopShell<D> {
 }
 
 impl<D: 'static> DesktopShell<D> {
+    /// Bind the standard interactive seat before installing clipboard listeners.
+    /// Requires seat v3 and caps negotiation at v8. Use [Seat::builder] for
+    /// keyboard-only clients or different repeat and protocol requirements.
+    pub fn bind_seat(globals: &Globals, queue: &QueueHandle<D>) -> Result<Seat<D::Key>, Error>
+    where
+        D: SeatHandler + Dispatch<WlSeat, ()>,
+    {
+        Seat::<D::Key>::builder()
+            .pointer()
+            .repeat()
+            .bind_with_versions(globals, queue, 3..=8)
+    }
+
+    /// Bind optional background effects once on this shell's compositor and queue.
+    /// The caller still owns each surface's regions and opaque fallback.
+    #[cfg(feature = "ui")]
+    pub fn frost(&self, globals: &Globals) -> crate::Frost
+    where
+        D: Dispatch<ExtBackgroundEffectManagerV1, std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    {
+        crate::Frost::bind(globals, &self.compositor, &self.queue)
+    }
+
     pub fn bind(globals: &Globals, queue: QueueHandle<D>) -> Result<Self, Error>
     where
         D: Dispatch<WlCompositor, ()>

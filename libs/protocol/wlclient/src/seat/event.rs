@@ -167,6 +167,12 @@ impl KeyMods {
         self.0 & Self::SHIFT.0 != 0
     }
 
+    /// Backward focus traversal for either XKB spelling of Shift+Tab.
+    pub const fn reverse_tab(self, sym: u32) -> bool {
+        use stilra_keymap::keysyms::{ISO_LEFT_TAB, TAB};
+        sym == ISO_LEFT_TAB || (sym == TAB && self.shift())
+    }
+
     pub const fn ctrl(self) -> bool {
         self.0 & Self::CTRL.0 != 0
     }
@@ -182,4 +188,15 @@ impl KeyMods {
     pub const fn caps(self) -> bool {
         self.0 & Self::CAPS.0 != 0
     }
+}
+
+#[test]
+fn reverse_tab_respects_both_keymap_forms() {
+    use stilra_keymap::keysyms::{DOWN, ISO_LEFT_TAB, TAB};
+
+    assert!(!KeyMods::NONE.reverse_tab(TAB));
+    assert!(KeyMods::SHIFT.reverse_tab(TAB));
+    assert!(KeyMods::NONE.reverse_tab(ISO_LEFT_TAB));
+    assert!(KeyMods::SHIFT.with(KeyMods::CTRL).reverse_tab(ISO_LEFT_TAB));
+    assert!(!KeyMods::SHIFT.reverse_tab(DOWN));
 }

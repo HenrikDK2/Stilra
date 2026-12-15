@@ -24,6 +24,8 @@ Files fixtures configure palette, motion and viewer independently.
 
 Properties reuse installed application data.
 
+Apps share clipboard readiness, seat setup, key symbols, menu sizing and configuration traversal.
+
 DE smoke cases use compiled catalogs. Nix checks component selection against Cargo metadata.
 
 Check plans explain selection. Doctor probes task prerequisites.

@@ -1,7 +1,7 @@
 use std::{cell::Cell, fs::File, io::Write, ops::ControlFlow, os::fd::AsFd, process::ExitCode};
 use stilra_app::{
     Size,
-    overlay::{Input, Overlay},
+    overlay::{ActiveField, Input, Overlay},
     text_field::{self, Credential},
 };
 
@@ -168,7 +168,10 @@ fn run() -> Option<()> {
                             .paint(brush, row(height - 56, Modal::ACTIONS));
                     dialog.controls.set([input, cancel, submit]);
                 },
-                |dialog, _| (!confirm).then_some((&mut dialog.field, dialog.focus == 0, false)),
+                |dialog, _| {
+                    (!confirm)
+                        .then_some(ActiveField::new(&mut dialog.field).editing(dialog.focus == 0))
+                },
             ),
         )
         .ok()?;

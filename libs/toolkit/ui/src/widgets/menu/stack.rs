@@ -41,9 +41,10 @@ pub struct MenuStack {
     pages: Vec<MenuPage>,
     /// Parent page under the pointer; `None` when it is over the top page.
     over: Option<usize>,
+    position: Option<(i32, i32)>,
     /// Row whose page was asked for and has not arrived.
     pub opening: Option<usize>,
-    measured: Option<(i32, i32)>,
+    measured: Option<(u64, (i32, i32))>,
 }
 
 impl Default for MenuStack {
@@ -60,6 +61,7 @@ impl MenuStack {
                 ..MenuPage::default()
             }],
             over: None,
+            position: None,
             opening: None,
             measured: None,
         }
@@ -159,38 +161,10 @@ impl MenuStack {
         Some(index)
     }
 
-    /// Lay the pages out left to right, each starting at its anchor row; returns the size.
-    pub fn size(&mut self, text: &mut Text, scale: Scale, rows: &impl MenuRows) -> (i32, i32) {
-        if let Some(size) = self.measured {
-            return size;
-        }
-
-        let (mut x, mut y, mut bottom) = (0, 0, 0);
-        let parents = self.parents();
-
-        for (index, page) in self.pages.iter_mut().enumerate() {
-            let (width, height) =
-                Menu::popup_size(text, scale, rows.count(index), |row| rows.item(index, row));
-            page.bounds = Rect::new(x, y, width, height);
-            bottom = bottom.max(page.bounds.bottom());
-            x = page.bounds.right();
-            if index < parents {
-                let anchor = page
-                    .view
-                    .popup_row(page.bounds, page.anchor, |row| rows.item(index, row));
-                y = anchor.y - Menu::POPUP_ROW_INSET;
-            }
-        }
-
-        let size = (x, bottom);
-        self.measured = Some(size);
-
-        size
-    }
-
     /// Hover the pages under `position` and tint the rows; returns whether anything changed.
     pub fn hover(&mut self, position: Option<(i32, i32)>, rows: &impl MenuRows, now: u64) -> bool {
         let parents = self.parents();
+        self.position = position;
         self.over = position.and_then(|(x, y)| {
             self.pages[..parents]
                 .iter()
@@ -226,6 +200,7 @@ impl MenuStack {
     /// The keyboard takes over: the pointer tint goes and the top page has the focus.
     pub fn keyboard(&mut self) {
         self.over = None;
+        self.position = None;
 
         for page in &mut self.pages {
             page.feedback = PointerFeedback::default();
@@ -333,6 +308,8 @@ impl Menu {
         self.driver = Driver::Keys;
     }
 }
+
+mod measure;
 
 #[cfg(test)]
 mod tests;

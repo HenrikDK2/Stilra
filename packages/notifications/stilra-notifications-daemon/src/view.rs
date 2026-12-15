@@ -269,6 +269,9 @@ impl State {
 
         if compose {
             self.compose(now);
+            if self.pointer_inside {
+                self.track_pointer(self.seat.position());
+            }
         }
 
         let key = self.pointer.hovered().and_then(|index| {

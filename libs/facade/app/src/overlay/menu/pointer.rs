@@ -6,7 +6,7 @@ use super::super::Overlay;
 pub(super) fn dragging<B: stilra_ui::TextStorage>(
     field: Option<super::ActiveField<'_, B>>,
 ) -> bool {
-    field.is_some_and(|(edit, editing, _)| editing && edit.pointer_dragging())
+    field.is_some_and(|field| field.editing && field.edit.pointer_dragging())
 }
 
 pub(super) fn hit(

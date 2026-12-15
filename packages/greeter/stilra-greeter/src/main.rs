@@ -226,11 +226,7 @@ fn run_greeter() -> Result<i32> {
         .keyboard()
         .pointer()
         .bind(&globals, &queue)?;
-    let clipboard = Clipboard::for_seat(&globals, &queue, &seat)?;
-
-    if let Some(clipboard) = &clipboard {
-        clipboard.watch(&mut runtime)?;
-    }
+    let clipboard = Clipboard::watched(&globals, &seat, &mut runtime)?;
 
     let suspend = runtime.model_mailbox(|app, available| {
         app.suspend = available;

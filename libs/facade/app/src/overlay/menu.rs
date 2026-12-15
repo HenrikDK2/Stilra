@@ -11,7 +11,8 @@ mod entrypoints;
 mod input;
 mod pointer;
 
-type ActiveField<'a, B = Credential> = (&'a mut TextEdit<B>, bool, bool);
+mod field;
+pub use field::ActiveField;
 type Frame = ControlFlow<MenuExit, (bool, Option<u64>)>;
 
 /// How to close a timed menu.
@@ -241,7 +242,7 @@ impl<'a> Menu<'a> {
             let focused = window.seat.keyboard_focus().is_some();
 
             if let Some(field) = &mut field
-                && let Some((edit, editing, _)) = field(model, None)
+                && let Some(ActiveField { edit, editing, .. }) = field(model, None)
             {
                 if !focused || !editing {
                     edit.stop_caret();
@@ -271,12 +272,12 @@ impl<'a> Menu<'a> {
                     hit(model, &layout, x, y)
                 });
 
-            let (deadline, damage) = field
-                .as_mut()
-                .and_then(|field| field(model, None))
-                .map_or((None, None), |(edit, editing, _)| {
+            let (deadline, damage) = field.as_mut().and_then(|field| field(model, None)).map_or(
+                (None, None),
+                |ActiveField { edit, editing, .. }| {
                     crate::text_field::advance(edit, focused && editing, now)
-                });
+                },
+            );
 
             // Only editable menus receive keyboard focus in their paint callback.
             // A plain menu can gain focus just after submitting its first frame.

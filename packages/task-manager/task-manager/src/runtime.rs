@@ -78,14 +78,8 @@ pub fn run() -> io::Result<()> {
     let (mut runtime, globals) = Runtime::<Client>::connect()?;
     runtime.on_fonts_ready(|client| client.dirty = true)?;
     let queue = runtime.queue();
-    let seat = Seat::<()>::builder()
-        .pointer()
-        .repeat()
-        .bind_with_versions(&globals, &queue, 3..=8)?;
-    let clipboard = Clipboard::for_seat(&globals, &queue, &seat)?;
-    if let Some(clipboard) = &clipboard {
-        clipboard.watch(&mut runtime)?;
-    }
+    let seat = DesktopShell::bind_seat(&globals, &queue)?;
+    let clipboard = Clipboard::watched(&globals, &seat, &mut runtime)?;
     let cursor = globals.try_bind(&queue, 1);
     let shell = DesktopShell::bind(&globals, queue)?;
     let builder = Window::builder()
@@ -93,7 +87,7 @@ pub fn run() -> io::Result<()> {
         .title("Task Manager")
         .min_size(Size::new(480, 380));
     let (window, scale) = shell.window(builder, ());
-    let frost = Frost::bind(&globals, &shell.compositor, &shell.queue);
+    let frost = shell.frost(&globals);
     let target = BufferedSurface::builder()
         .scale(scale)
         .format(Format::Argb8888)

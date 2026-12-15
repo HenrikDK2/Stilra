@@ -6,7 +6,7 @@ use super::{
 
 use stilra_ui::{
     Rect, ViewportGrid,
-    widgets::{Modal, PreviewTile, SettingsPopover},
+    widgets::{DialogActions, Modal, PreviewTile, SettingsPopover},
 };
 
 pub struct Layout {
@@ -79,15 +79,10 @@ impl Layout {
         let scroll = model.scroll.clamp(0, max_scroll);
         let scrollbar = Rect::new(area.right() + 8, area.y, 6, area.height);
         let action_y = inner.bottom() - 32;
-        let [cancel_width, primary_width] = Modal::BUTTONS;
-        let primary = Rect::new(inner.right() - primary_width, action_y, primary_width, 32);
-        let cancel = Rect::new(
-            primary.x - Modal::BUTTON_GAP - cancel_width,
-            action_y,
-            cancel_width,
-            32,
-        );
         let options = Rect::new(area.x, action_y, 96, 32);
+        let start = options.right() + Modal::BUTTON_GAP;
+        let actions = Rect::new(start, action_y, (inner.right() - start).max(0), 32);
+        let [cancel, primary] = DialogActions::buttons(actions, true);
         let popup = SettingsPopover::leading(
             options,
             bounds.inset(8),

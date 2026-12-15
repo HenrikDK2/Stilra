@@ -1,4 +1,5 @@
 mod export;
+mod runtime;
 pub use export::{CopyStatus, offer_text};
 
 use std::{
@@ -23,7 +24,6 @@ use stilra_wlclient::{
 };
 
 use crate::{
-    Runtime,
     ui::{TextEdit, TextStorage},
     wl::KeyEvent,
 };
@@ -107,24 +107,6 @@ impl Clipboard {
             .transfer
             .ready()?
             .and_then(|(token, data)| data.ok().map(|bytes| Paste::new(token, bytes))))
-    }
-
-    pub fn watch<D: ClipboardClient + 'static>(
-        &self,
-        runtime: &mut Runtime<'_, D>,
-    ) -> Result<(), std::io::Error> {
-        runtime.on_readable(self.readiness(), |model: &mut D, _| {
-            while let Some(clipboard) = model.text_clipboard() {
-                let Some(paste) = clipboard.receive()? else {
-                    break;
-                };
-
-                model.text_paste(paste);
-            }
-
-            Ok(true)
-        })?;
-        Ok(())
     }
 
     /// Handle clipboard shortcuts. Masked fields pass `false` for `export`.

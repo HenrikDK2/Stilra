@@ -44,7 +44,9 @@ pub use file::{
     read_to_string, read_user_config,
 };
 
-pub use lexer::{block_header, block_settings, first_word, uncomment, uncomment_color_value};
+pub use lexer::{
+    block_header, block_settings, first_word, uncomment, uncomment_color_value, visit_entries,
+};
 #[cfg(feature = "watch")]
 pub use watch::WatchedConfig;
 pub use word::{Line, Word};

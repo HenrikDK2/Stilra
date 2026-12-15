@@ -172,6 +172,20 @@ impl<'a, M: 'static> Runtime<'a, M> {
     }
 
     /// Deliver ordered worker replies through the runtime's existing poll loop.
+    ///
+    /// Register the receiver before submitting work. Keep the lane in the model
+    /// and handle rejected jobs without marking them in flight.
+    ///
+    /// ```no_run
+    /// use stilra_app::{Completions, Lane, Runtime};
+    /// fn start(runtime: &mut Runtime<'_, u32>) -> std::io::Result<Lane<u32>> {
+    ///     let replies = Completions::new(4)?;
+    ///     let lane = replies.lane("double", 2, |value: u32| value * 2)?;
+    ///     runtime.on_completions(replies, |state, reply| *state = reply)?;
+    ///     lane.submit(3).map_err(std::io::Error::other)?;
+    ///     Ok(lane)
+    /// }
+    /// ```
     pub fn on_completions<R: Send + 'static>(
         &mut self,
         completions: crate::Completions<R>,
