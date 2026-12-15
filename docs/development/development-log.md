@@ -24,6 +24,6 @@ Journeys reuse 23 frames. Eleven Task Manager frames avoid 45,056,000 readback b
 
 ## Internals
 
-WM classifies tracked requests. ZeroTier names brushes clearly and reads cached neighbors. Files distinguishes advertised, bookmarked and local SMB shares. Grid and Properties reuse bounded Windows icon scaling. [Archive creation](../contracts/files.md#archive-availability) groups passwords.
+WM classifies requests. ZeroTier reads cached neighbors. Files separates SMB sources, shares Windows icon scaling and implements approved [preview](../usage/apps.md#image-viewer) and [root breadcrumb](../usage/files.md#navigation-and-devices) R1 designs. [Archive creation](../contracts/files.md#archive-availability) groups passwords.
 
 Tests cover transfers, caches, [profiling](profiling.md), [optimization](performance.md) and [guest ZIP encryption](launchers.md#native-caches-and-worktrees).

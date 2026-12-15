@@ -2,7 +2,7 @@
 
 ## Launch and picker
 
-Launch with **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports clipboard editing. Accept or close to finish. Metadata refresh survives navigation failures.
+Launch with **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports clipboard editing.
 
 ## Selection and views
 
@@ -10,7 +10,9 @@ Launch with **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supp
 
 ## Navigation and devices
 
-Navigate with breadcrumbs, **Ctrl+L** (path) or **Alt+Up** (parent). Toggle **Places**, **Network**, **Bookmarks** and **Devices** by heading. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks the current folder.
+Breadcrumbs start at Home within your home folder and at the drive elsewhere. Root (`/`) shows only the drive. Use **Ctrl+L** (path) or **Alt+Up** (parent).
+
+Headings toggle groups. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks this folder.
 
 ## Network shares
 
@@ -30,7 +32,7 @@ Cross-filesystem moves claim and verify originals in private recovery storage be
 
 ## Opening files
 
-Enter opens selections. **Open With** chooses apps or defaults, including the image viewer.
+Enter opens selections. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer).
 In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy**.
 
 ## Archives

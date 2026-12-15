@@ -8,9 +8,8 @@ pub(super) fn layout(
     text: &mut Text,
     scale: Scale,
 ) {
-    // Under Home, replace the entire home prefix. Elsewhere keep the
-    // absolute path (including the drive) after the Home shortcut.
-    let home = home.filter(|path| path.is_absolute());
+    // Replace the Home prefix only when it belongs to this path.
+    let home = home.filter(|home| home.is_absolute() && path.starts_with(home));
     let paths = path
         .ancestors()
         .take_while(|ancestor| Some(*ancestor) != home)
@@ -20,10 +19,10 @@ pub(super) fn layout(
 }
 
 fn crumb_label<'a>(path: &'a Path, home: Option<&Path>) -> Crumb<'a> {
-    if Some(path) == home {
-        Crumb::Icon(IconKind::Home)
-    } else if path == Path::new("/") {
+    if path == Path::new("/") {
         Crumb::Icon(IconKind::Drive)
+    } else if Some(path) == home {
+        Crumb::Icon(IconKind::Home)
     } else {
         Crumb::Text(
             path.file_name()
@@ -38,6 +37,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn root_keeps_the_drive_icon_even_when_home_is_root() {
+        let root = Path::new("/");
+        assert!(matches!(
+            crumb_label(root, Some(root)),
+            Crumb::Icon(IconKind::Drive)
+        ));
+    }
+
+    #[test]
     fn home_and_root_clicks_match_drop_targets() {
         let home = Path::new("/users/me");
         let mut bar = PathBar::default();
@@ -46,8 +54,20 @@ mod tests {
         for (path, expected) in [
             ("/users/me", vec![home]),
             ("/users/me/docs", vec![home, Path::new("/users/me/docs")]),
-            ("/", vec![home, Path::new("/")]),
-            ("/users", vec![home, Path::new("/"), Path::new("/users")]),
+            ("/", vec![Path::new("/")]),
+            ("/users", vec![Path::new("/"), Path::new("/users")]),
+            (
+                "/users/me-too",
+                vec![
+                    Path::new("/"),
+                    Path::new("/users"),
+                    Path::new("/users/me-too"),
+                ],
+            ),
+            (
+                "/usr/share",
+                vec![Path::new("/"), Path::new("/usr"), Path::new("/usr/share")],
+            ),
         ] {
             layout(
                 &mut bar,

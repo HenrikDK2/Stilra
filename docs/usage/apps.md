@@ -22,10 +22,13 @@ A newer indicator keeps priority over an older deferred audio result.
 
 ## Image Viewer
 
-Open supported images in Files' viewer or the standalone viewer and move between
-neighboring images. PNG, JPEG and WebP are supported; `image-viewer` settings
-control transitions. See [Files](files.md#opening-files) for app associations.
-Choosing another image or cancelling the picker resumes an idle viewer.
+Browse PNG, JPEG and WebP images with arrow keys.
+[Files](files.md#opening-files) fits images without enlarging them. It keeps
+the image and filename visible until the next image loads, then switches
+instantly. Press **Esc** or click outside the preview to close.
+
+`image-viewer` settings control standalone transitions. Selecting an image or
+cancelling the picker resumes an idle viewer.
 
 ## Task Manager
 

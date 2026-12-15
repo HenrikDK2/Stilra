@@ -7,7 +7,9 @@ use stilra_app::{
     overlay::Input,
     ui::{
         Brush, Rect,
-        widgets::{ImageControl as Control, ImageLayout as Layout, ImageMotion, ImageView},
+        widgets::{
+            ImageControl as Control, ImageLayout as Layout, ImageMotion, ImageView, TransitionStyle,
+        },
     },
 };
 
@@ -27,15 +29,12 @@ pub(super) fn paint(viewer: Option<&Embedded>, brush: &mut Brush, bounds: Rect) 
 }
 
 impl Embedded {
-    pub fn attach(
-        runtime: &mut Runtime<'static, App>,
-        motion: ImageMotion,
-    ) -> std::io::Result<Option<Self>> {
+    pub fn attach(runtime: &mut Runtime<'static, App>) -> std::io::Result<Option<Self>> {
         if stilra_desktop::executable("image-viewer").is_none() {
             return Ok(None);
         }
 
-        let loader = ImageLoader::with_motion(motion)?;
+        let loader = ImageLoader::with_motion(ImageMotion::new(TransitionStyle::None, 0))?;
         runtime.on_readable(loader.readiness(), |app, _| {
             if let Some(viewer) = &mut app.viewer
                 && viewer.loader.receive(viewer.view.as_mut())?
@@ -77,17 +76,11 @@ impl App {
                 paths.len() - 1
             });
         let viewer = self.viewer.as_mut().expect("installed viewer");
-        viewer.view = Some(ImageView::new(paths, index, &mut viewer.loader));
+        viewer.view = Some(ImageView::embedded(paths, index, &mut viewer.loader));
         self.hide_menu();
         self.invalidate();
 
         true
-    }
-
-    pub(super) fn set_viewer_motion(&mut self, motion: ImageMotion) {
-        if let Some(viewer) = &mut self.viewer {
-            viewer.loader.set_motion(motion);
-        }
     }
 
     pub(super) fn viewer_open(&self) -> bool {
@@ -105,16 +98,6 @@ impl App {
             return false;
         };
 
-        if view.closing() {
-            if matches!(input, Input::Key(_)) {
-                viewer.view = None;
-                self.invalidate();
-                return false;
-            }
-
-            return true;
-        }
-
         if view_input(input).and_then(|event| {
             view.input(
                 &Layout::new(self.layout.full, false),
@@ -123,37 +106,12 @@ impl App {
             )
         }) == Some(Control::Close)
         {
-            let now = monotonic_ns();
-            view.begin_close(now);
-
-            if view.closed(now) {
-                viewer.view = None;
-            }
-
+            viewer.view = None;
             self.trace.emit(format_args!("files-viewer-closed"));
         }
 
         self.invalidate();
 
         true
-    }
-
-    pub(super) fn advance_viewer(&mut self, now: u64) {
-        if self.window.awaiting_frame {
-            return;
-        }
-
-        if let Some(viewer) = &mut self.viewer
-            && let Some(view) = &mut viewer.view
-            && view.animating()
-        {
-            if view.closed(now) {
-                viewer.view = None;
-            } else {
-                view.advance(now);
-            }
-
-            self.invalidate();
-        }
     }
 }

@@ -5,16 +5,17 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::Mutex,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use stilra_os::mountinfo::Mount;
-use stilra_sys::process_output::run_timeout;
+use stilra_sys::{process_output::run_timeout, time::monotonic_ns};
 
 use super::visible_point;
 
 const CONFIG: &str = "/etc/samba/smb.conf";
 const OUTPUT_LIMIT: usize = 1024 * 1024;
+const REFRESH_NS: u64 = 5_000_000_000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LocalShare {
@@ -25,7 +26,7 @@ pub struct LocalShare {
 /// Called on the device worker. Coalesce bursts of mount notifications but
 /// recheck visibility and local permissions against every new mount snapshot.
 pub fn local_shares(mounts: &[Mount], hidden: &[String]) -> Vec<LocalShare> {
-    static EXPORTS: Mutex<Option<(Instant, Vec<LocalShare>)>> = Mutex::new(None);
+    static EXPORTS: Mutex<Option<(u64, Vec<LocalShare>)>> = Mutex::new(None);
     if !Path::new(CONFIG).is_file() {
         return Vec::new();
     }
@@ -35,13 +36,13 @@ pub fn local_shares(mounts: &[Mount], hidden: &[String]) -> Vec<LocalShare> {
     };
     if cache
         .as_ref()
-        .is_none_or(|(time, _)| time.elapsed() >= Duration::from_secs(5))
+        .is_none_or(|(time, _)| monotonic_ns().saturating_sub(*time) >= REFRESH_NS)
     {
         let shares = configured(&output("testparm", &["-s", CONFIG]), || {
             // Without -l, Samba lists only usershares owned by this user.
             output("net", &["-s", CONFIG, "usershare", "info"])
         });
-        *cache = Some((Instant::now(), shares));
+        *cache = Some((monotonic_ns(), shares));
     }
     let shares = cache
         .as_ref()
