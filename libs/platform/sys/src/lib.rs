@@ -19,6 +19,7 @@ pub mod fs;
 pub mod inherit;
 pub mod inotify;
 pub mod memory;
+pub mod netlink;
 pub mod oom;
 pub mod passcred;
 pub mod peercred;

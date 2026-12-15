@@ -11,7 +11,19 @@ in {
     description = "Group allowed to read ZeroTier panel status. Set to null to disable the status socket.";
   };
 
+  options.programs.stilra.zerotierMetrics = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      Turn on ZeroTier's metrics file (`enableMetrics` in local.conf). The panel reads path
+      and latency counters from the world-readable `metrics.prom`, which ZeroTier 1.16.1 and
+      later no longer write by default. Setting any `services.zerotierone.localConf` makes
+      NixOS manage `local.conf` and back up a hand-written one to `local.conf.bak`.
+    '';
+  };
+
   config = lib.mkIf (cfg.enable && cfg.components.panel && zt.enable) {
+    services.zerotierone.localConf = lib.mkIf cfg.zerotierMetrics { settings.enableMetrics = lib.mkDefault true; };
     environment.systemPackages = [ pkgs.iproute2 ];
     systemd.sockets.stilra-zerotier = lib.mkIf (cfg.zerotierStatusGroup != null) {
       wantedBy = [ "sockets.target" ];

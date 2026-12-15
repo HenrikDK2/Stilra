@@ -1,7 +1,27 @@
-use std::{io::Read, os::unix::net::UnixStream, path::Path, process::Command, time::Duration};
+use std::{
+    io::Read,
+    net::{IpAddr, SocketAddr},
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
+    process::Command,
+    thread,
+    time::{Duration, SystemTime},
+};
 
-use super::{Health, Snapshot, members, neighbors, parse};
+use super::{
+    Health, Snapshot, Via,
+    announce::Lookup,
+    members,
+    metrics::{self, Metrics, Unavailable},
+    neighbors, parse,
+    probe::{self, Reach, Smb},
+    rtnl::{self, Seen},
+    units,
+};
 use stilra_sys::process_output::run_timeout;
+
+const METRICS: &str = "/var/lib/zerotier-one/metrics.prom";
+const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
 
 const UNITS: [&str; 2] = ["zerotierone.service", "zerotier-one.service"];
 const PROPERTIES: &str = "--property=LoadState,UnitFileState,ActiveState,WantedBy";
@@ -10,6 +30,35 @@ pub(super) trait Client {
     fn status(&mut self) -> Option<Vec<u8>>;
     fn directory(&mut self, network_id: &str) -> Option<Vec<u8>>;
     fn run(&mut self, program: &str, args: &[&str]) -> Option<Vec<u8>>;
+
+    /// Per-peer path counters; a missing or stale file is `Err`, never "offline".
+    fn metrics(&mut self) -> Result<Metrics, Unavailable> {
+        Err(Unavailable::Missing)
+    }
+
+    /// Neighbor-cache entries on the named interfaces, or None when unreadable.
+    fn neighbors(&mut self, _devices: &[&str]) -> Option<Vec<Seen>> {
+        None
+    }
+
+    fn probe(&mut self, targets: &[IpAddr]) -> Vec<Reach> {
+        targets
+            .iter()
+            .map(|_| Reach {
+                smb: Smb::Silent,
+                rtt_ms: None,
+            })
+            .collect()
+    }
+
+    fn lookup(&mut self, targets: &[IpAddr]) -> Vec<Option<(String, Via)>> {
+        targets.iter().map(|_| None).collect()
+    }
+}
+
+fn fixture_root() -> Option<PathBuf> {
+    let dir = stilra_sys::test_var!("WM_TEST_PANEL_ZEROTIER")?;
+    Some(PathBuf::from(dir)).filter(|path| path.is_absolute())
 }
 
 pub(super) struct Local;
@@ -31,6 +80,78 @@ impl Client for Local {
             return None;
         }
         read_status(UnixStream::connect("/run/stilra-zerotier.sock").ok()?)
+    }
+
+    fn metrics(&mut self) -> Result<Metrics, Unavailable> {
+        let path = if stilra_sys::test_switch::ENABLED {
+            fixture_root()
+                .ok_or(Unavailable::Missing)?
+                .join("metrics.prom")
+        } else {
+            PathBuf::from(METRICS)
+        };
+        metrics::read(&path, SystemTime::now())
+    }
+
+    fn neighbors(&mut self, devices: &[&str]) -> Option<Vec<Seen>> {
+        // Journeys never read host network state.
+        if stilra_sys::test_switch::ENABLED {
+            return None;
+        }
+        let table = stilra_sys::netlink::dump_neighbors().ok()?;
+        let indexes: Vec<(u32, &str)> = devices
+            .iter()
+            .filter_map(|dev| {
+                let text = std::fs::read_to_string(format!("/sys/class/net/{dev}/ifindex")).ok()?;
+                Some((text.trim().parse().ok()?, *dev))
+            })
+            .collect();
+        Some(
+            rtnl::neighbors(&table)
+                .into_iter()
+                .filter_map(|neighbor| {
+                    let (_, dev) = indexes.iter().find(|(index, _)| *index == neighbor.index)?;
+                    Some(Seen {
+                        dev: (*dev).to_owned(),
+                        neighbor,
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    fn probe(&mut self, targets: &[IpAddr]) -> Vec<Reach> {
+        if stilra_sys::test_switch::ENABLED {
+            return targets
+                .iter()
+                .map(|_| Reach {
+                    smb: Smb::Silent,
+                    rtt_ms: None,
+                })
+                .collect();
+        }
+        let addresses: Vec<_> = targets
+            .iter()
+            .map(|ip| SocketAddr::new(*ip, probe::SMB_PORT))
+            .collect();
+        probe::probe(&addresses, PROBE_TIMEOUT)
+    }
+
+    fn lookup(&mut self, targets: &[IpAddr]) -> Vec<Option<(String, Via)>> {
+        if stilra_sys::test_switch::ENABLED {
+            return targets.iter().map(|_| None).collect();
+        }
+        let lookup = Lookup::system();
+        let lookup = &lookup;
+        thread::scope(|scope| {
+            let jobs: Vec<_> = targets
+                .iter()
+                .map(|ip| scope.spawn(move || lookup.name(*ip)))
+                .collect();
+            jobs.into_iter()
+                .map(|job| job.join().ok().flatten())
+                .collect()
+        })
     }
 
     fn run(&mut self, program: &str, args: &[&str]) -> Option<Vec<u8>> {
@@ -104,6 +225,32 @@ impl Monitor {
             return snapshot;
         }
         Snapshot::default()
+    }
+}
+
+impl Monitor {
+    /// Fold a unit's properties, delivered by a bus event, into the snapshot
+    /// without reading anything. Networks survive a unit that stays active; a
+    /// unit that stops or starts drops them, and the next full read refills them.
+    pub(super) fn fold(&mut self, state: &units::State, current: &Snapshot) -> Option<Snapshot> {
+        if self.unit.is_some_and(|unit| unit != state.unit) {
+            return None;
+        }
+        let Some(health) = service(&state.properties, self.stopped == Some(state.unit)) else {
+            self.unit = None;
+            return Some(Snapshot::default());
+        };
+        self.unit = UNITS.iter().copied().find(|unit| *unit == state.unit);
+        let keep = health == Health::Unknown && current.visible && current.health.running();
+        Some(if keep {
+            current.clone()
+        } else {
+            Snapshot {
+                visible: true,
+                health,
+                ..Snapshot::default()
+            }
+        })
     }
 }
 

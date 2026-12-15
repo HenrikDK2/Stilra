@@ -87,5 +87,6 @@ fn network(value: &Value, health: Health) -> Option<Network> {
         neighbors: None,
         devices: None,
         members_updated_at: None,
+        peers: None,
     })
 }

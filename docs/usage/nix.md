@@ -61,8 +61,8 @@ With the panel and `services.zerotierone.enable` enabled, the module gives
 names, IDs, membership and addresses through a system socket. Set
 `programs.stilra.zerotierStatusGroup` to an existing group or `null` to
 disable the socket. Rebuild and log in again after changing groups.
-Joining still requires CLI access. For other devices, configure an optional
-[member directory](zerotier-directory.md).
+Joining still requires CLI access. Other devices: optional
+[member directory](zerotier-directory.md) and [metrics](zerotier-names.md#nixos-metrics).
 
 ## Home Manager
 

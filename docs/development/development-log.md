@@ -34,7 +34,7 @@ Seek refreshes changed artwork.
 
 Panel covers Bluetooth ownership changes.
 
-ZeroTier clips blur during disclosure.
+ZeroTier clips disclosure blur, sleeps closed.
 
 Apps share clipboard readiness, seat setup, key symbols, menu sizing and configuration traversal.
 

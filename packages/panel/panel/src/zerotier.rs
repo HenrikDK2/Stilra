@@ -2,21 +2,23 @@
 mod events;
 pub(crate) mod input;
 mod paint;
+mod watch;
 
 use crate::{
     Screen, State,
     popup::Detail,
     widgets::{Kind, Rail},
 };
-use panel_system::zerotier::{self, Command, Snapshot};
-use std::{rc::Rc, sync::mpsc::Sender};
+use panel_system::zerotier::{self, Command, Handle, Snapshot, Watch};
+use std::rc::Rc;
 use stilra_ui::{Brush, Rect};
 
 #[derive(Default)]
 pub(crate) struct Service {
     current: Rc<Snapshot>,
     pending: Option<Command>,
-    sender: Option<Sender<Command>>,
+    sender: Option<Handle>,
+    watching: Watch,
 }
 
 impl Service {
@@ -174,7 +176,7 @@ mod tests {
     fn intervening_poll_and_transition_do_not_unlock_a_second_command() {
         let (sender, inbox) = mpsc::channel();
         let mut service = Service {
-            sender: Some(sender),
+            sender: Some(Handle::detached(sender)),
             ..Default::default()
         };
         service.send(Command::Start);
@@ -203,6 +205,49 @@ mod tests {
         service.send(Command::Start);
         assert!(service.current.error.is_some());
         assert!(service.pending.is_none());
+    }
+
+    #[test]
+    fn watching_sends_each_change_once_and_a_closed_popup_sends_nothing() {
+        let (sender, inbox) = mpsc::channel();
+        let mut service = Service {
+            sender: Some(Handle::detached(sender)),
+            ..Default::default()
+        };
+        for _ in 0..3 {
+            service.watch(Watch::Closed);
+        }
+        assert!(inbox.try_recv().is_err(), "closed is the starting state");
+        let members = Watch::Members("0123456789abcdef".into());
+        service.watch(members.clone());
+        service.watch(members.clone());
+        assert_eq!(inbox.try_recv(), Ok(Command::Watch(members)));
+        assert!(inbox.try_recv().is_err());
+        service.watch(Watch::Open);
+        service.watch(Watch::Closed);
+        assert_eq!(inbox.try_recv(), Ok(Command::Watch(Watch::Open)));
+        assert_eq!(inbox.try_recv(), Ok(Command::Watch(Watch::Closed)));
+        assert!(
+            service.pending.is_none(),
+            "watching never locks the buttons"
+        );
+    }
+
+    #[test]
+    fn only_the_network_page_counts_as_a_member_list() {
+        use input::Page;
+        let mut view = input::View::default();
+        assert_eq!(view.listed_network(), None);
+        view.page = Page::Join;
+        assert_eq!(view.listed_network(), None);
+        view.page = Page::Details("0123456789abcdef".into(), None);
+        assert_eq!(view.listed_network(), Some("0123456789abcdef"));
+        view.page = Page::Details("0123456789abcdef".into(), Some("0123456789".into()));
+        assert_eq!(
+            view.listed_network(),
+            None,
+            "a member's own page is not the list"
+        );
     }
 
     struct Empty;

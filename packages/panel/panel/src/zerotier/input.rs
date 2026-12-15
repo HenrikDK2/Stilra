@@ -101,6 +101,14 @@ impl View {
         }
     }
 
+    /// The network whose member list is on screen, if any.
+    pub(crate) fn listed_network(&self) -> Option<&str> {
+        match &self.page {
+            Page::Details(network, None) => Some(network),
+            _ => None,
+        }
+    }
+
     pub(crate) fn edit(&mut self) -> Option<&mut TextEdit> {
         (self.page == Page::Join && self.focus == Some(Hit::Field)).then_some(&mut self.field)
     }
