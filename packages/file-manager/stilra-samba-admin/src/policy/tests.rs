@@ -45,7 +45,7 @@ fn samba_must_report_the_expected_effective_restrictions() {
          server role = auto\nsecurity = USER\nserver min protocol = SMB3_11\nserver smb encrypt = required\n\
          server signing = required\nntlm auth = ntlmv2-only\nlanman auth = No\nrestrict anonymous = 2\n\
          map to guest = Never\ndisable netbios = Yes\nload printers = No\n\
-         server multi channel support = No\nsmb ports = 445\nunix extensions = No\n\
+         server multi channel support = No\nserver smb transports = 445\nsmb1 unix extensions = No\nsmb3 unix extensions = No\n\
          root postexec =\npreexec =\npostexec =\ninherit permissions = No\ninherit acls = No\n\
          admin users =\nforce group =\nread list =\nguest ok = No\nguest only = No\nwide links = No\n\
          printable = No\nread only = Yes\nbrowseable = Yes\n\

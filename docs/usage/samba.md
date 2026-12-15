@@ -1,58 +1,47 @@
 # Share a folder from NixOS
 
-Only the host needs Samba. On a standalone [Stilra system](nix.md), merge
-this example with existing settings. Replace `ztabc12345` with the trusted
-interface from `ip -brief address`. For ZeroTier, match **My virtual IP** in
-the [panel](panel.md#zerotier).
+Only the host needs Samba. On a standalone [Stilra system](nix.md), add:
 
 ```nix
 {
   programs.stilra.sambaAdmin.enable = true;
-  services.samba = {
-    enable = true;
-    openFirewall = false;
-    nmbd.enable = false;
-    winbindd.enable = false;
-    settings.global = {
-      interfaces = "lo ztabc12345";
-      "bind interfaces only" = true;
-      "smb ports" = "445";
-      "map to guest" = "Never";
-      "usershare max shares" = 0;
-    };
-  };
-  networking.firewall.interfaces.ztabc12345.allowedTCPPorts = [ 445 ];
+  networking.networkmanager.enable = true;
+  services.samba = { enable = true; nmbd.enable = false; winbindd.enable = false; };
 }
 ```
 
-Bring up the interface, rebuild and check `systemctl is-active samba-smbd`.
-The opt-in module requires Files, Polkit and direct Samba settings without
-additional includes or registry shares. It preserves approved definitions
-in `/var/lib/stilra-samba/shares.conf` across rebuilds.
+The module hardens Samba (SMB3 only, encryption and signing required,
+NTLMv2 only, no guests, printers or NetBIOS), enables userdb and adds the
+firewall rules for the nftables or iptables backend. Nothing runs until
+the first share: `samba-smbd` and `stilra-share-guard` start with it and
+stop with the last one. Usershares are disabled.
 
-## Share and connect
+## Share and invite
 
-In [Files](files.md#network-shares), right-click a folder you own under your
-home directory and select **Share on network**. Review the name and local
-accounts. Each change needs administrator approval. Setting your Samba
-password affects all your SMB connections and leaves your Linux password
-unchanged.
+In [Files](files.md#network-shares), right-click a folder under your home
+folder and choose **Share on network**. Your home folder, hidden folders
+and folders holding keys such as `.ssh` cannot be shared. Each person gets
+a share-only account with a generated name and password: no login, shell
+or home. Files are read and written as you.
 
-Local permissions still apply, including traversal of parent directories.
-New files use mode 0600 and directories 0700. Guests and symlink following
-are disabled. Copy the SMB address into **Connect to server** on the other
-computer. Substitute the host’s virtual IP if necessary. **Manage sharing**
-lets you change access or stop sharing. Existing sessions may continue.
+**Available on** chooses where the folder answers: private networks
+(private ZeroTier networks and local networks you marked private), one
+network, or all networks. The firewall admits only those links' own
+subnets and Samba checks each folder again on every connection.
+
+## Devices and bans
+
+A person's first sign-in pins that device. A sign-in from another device
+is refused and you are asked to **Allow** or **Block** it. Five wrong
+passwords pause the account for 30 minutes; a second pause within 24 hours
+blocks the person and every device that tried. Ten failures from one device
+within an hour block it for an hour; a second block within 24 hours is
+permanent. Unblock people and devices in the folder's sharing settings.
+
+Check `systemctl status stilra-share-guard` and
+`journalctl -t stilra-share-check` for sign-ins.
 
 ## Existing shares
 
 Keep configured shares in Nix unless their restrictions match this policy.
-To transfer one, record its settings, remove only its original declaration,
-rebuild, then recreate it in Files with the same access. Expect an interruption.
-Stop the Files share before restoring the original declaration.
-
-For existing usershares, retain your usershare settings instead of setting
-the limit to zero. Set `"usershare allow guests" = false;` explicitly and
-check membership of the `samba` group after logging in again. Files can stop your own usershares and edit supported
-guest-free ones. Their standard read or write settings cover every
-authenticated Samba account with filesystem access.
+To transfer one, remove its declaration, rebuild and recreate it in Files.

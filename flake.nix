@@ -161,6 +161,14 @@
             _module.args.stilraPackages = testPackages;
           };
         };
+        share = import ./nix/tests/share.nix {
+          inherit pkgs;
+          packages = testPackages;
+          module = { ... }: {
+            imports = [ ./nix/nixos.nix ];
+            _module.args.stilraPackages = testPackages;
+          };
+        };
         files-archiver = pkgs.runCommand "files-archiver-check" { } ''
           # Check the installed wrapper inputs independently of the shell's PATH.
           for tool in bsdtar unsquashfs dwarfsextract; do

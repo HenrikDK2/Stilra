@@ -12,7 +12,7 @@ Approved Create archive R3 shows source, optional size and icon.
 
 Approved Files R1 layout 2 centers confirmations over full-window dimming. Approved R1 dialogs move by heading.
 
-Approved Files R4 manages shares and Samba passwords through administrator approval on a dedicated worker. Configured exports remain external. Network R5 B updates the SMB dialog, picker and sidebar.
+Approved Files R4 manages shares and share-only accounts through administrator approval on a dedicated worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates the SMB dialog, picker and sidebar.
 
 Approved login/unlock fades last 300/260 ms from presentation. Account switches retain 220 ms.
 

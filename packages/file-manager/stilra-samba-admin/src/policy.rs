@@ -199,8 +199,10 @@ fn hardened(setting: impl Fn(&str) -> Option<String>) -> bool {
         && one_of("disable netbios", &["Yes"])
         && one_of("load printers", &["No"])
         && one_of("server multi channel support", &["No"])
-        && one_of("smb ports", &["445"])
-        && one_of("unix extensions", &["No"])
+        // Samba 4.25 reports these under their newer names.
+        && (one_of("server smb transports", &["445"]) || one_of("smb ports", &["445"]))
+        && (one_of("smb1 unix extensions", &["No"]) || one_of("unix extensions", &["No"]))
+        && one_of("smb3 unix extensions", &["No"])
 }
 
 fn effective(rows: &Catalog, items: &[Export]) -> Result<(), Error> {
