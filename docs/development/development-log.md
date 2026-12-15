@@ -5,6 +5,7 @@ Record purpose, area and verification. Follow [documentation maintenance](docume
 ## 2026-12-15 — Resource use
 
 The compositor checks tearing intent before looking up fullscreen windows, defers battery reads until needed and borrows HDR output names between switches. Tests cover idle inhibition and output changes.
+Quiet hidden surfaces skip empty feedback drains and unchanged configure writes. Protocol tests distinguish captured, pending and discardable feedback.
 
 Supervised commands wait for exit while the watchdog retains the process group. Files rejects ASCII search candidates by their final byte. Tests cover cancellation and Unicode folding.
 
