@@ -169,14 +169,15 @@ fn stale_callback_cannot_restart_painting_after_reset() {
 fn separate_regions_share_one_paced_commit_on_modern_and_legacy_surfaces() {
     for version in [3, 4] {
         let mut peer = Peer::with_version(version);
-        let mut target = BufferedSurface::<()>::builder().build();
+        let mut target = BufferedSurface::<u32>::builder().build();
         target.set_integer_scale(2);
         let queue = peer.queue.handle();
         let size = Size::new(32, 32);
-        let frame = target
+        let mut frame = target
             .acquire(&peer.surface, size, &peer.shm, &queue)
             .unwrap()
             .unwrap();
+        *frame.pixels().1 = 42;
         frame.present_regions([4, 48].map(|x| SurfaceDamage::Buffer {
             x,
             y: 4,
@@ -201,5 +202,10 @@ fn separate_regions_share_one_paced_commit_on_modern_and_legacy_surfaces() {
         assert!(!target.ready());
         peer.event(callback.unwrap(), Some(1));
         assert!(target.ready());
+        let mut next = target
+            .acquire(&peer.surface, size, &peer.shm, &queue)
+            .unwrap()
+            .unwrap();
+        assert_eq!(*next.pixels().1, 42);
     }
 }
