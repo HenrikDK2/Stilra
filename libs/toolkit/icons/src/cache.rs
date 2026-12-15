@@ -132,4 +132,12 @@ fn layout_only_reserves_space_for_a_ready_raster() {
     );
     assert!(icons.ready("mail", 48, false));
     assert!(!icons.ready("mail", 32, false));
+
+    let mut pixels = [0; 48 * 48];
+    let mut canvas = stilra_raster::Canvas::new(&mut pixels, 48, 48, 48);
+    assert!(icons.paint(&mut canvas, "mail", 48, 1, (0, 0)));
+    assert!(!icons.paint(&mut canvas, "mail", 32, 1, (0, 0)));
+    assert!(!icons.has_pending());
+    assert!(!icons.paint(&mut canvas, "mail", 24, 1, (0, 0)));
+    assert_eq!(icons.requests.len(), 1);
 }

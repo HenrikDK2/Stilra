@@ -136,7 +136,7 @@ impl Icons {
             return true;
         }
 
-        let Some(raster) = self.get(app_id, size, scale) else {
+        let Some(raster) = self.get(app_id, size, scale, true) else {
             return false;
         };
 
@@ -170,7 +170,7 @@ impl Icons {
             return true;
         }
 
-        let Some(raster) = self.get(app_id, source_side, 1) else {
+        let Some(raster) = self.get(app_id, source_side, 1, true) else {
             return false;
         };
 
@@ -192,7 +192,7 @@ impl Icons {
         (x, y): (i32, i32),
         ink: stilra_raster::Color,
     ) -> bool {
-        let Some(raster) = self.get(name, size, 1) else {
+        let Some(raster) = self.get(name, size, 1, true) else {
             return false;
         };
 
@@ -217,35 +217,16 @@ impl Icons {
             return true;
         }
 
-        match self.cache.get(app_id, side, 1) {
-            Lookup::Hit(_) => true,
-            Lookup::Unknown if request => {
-                self.request(app_id, side, 1);
-                false
-            }
-            _ => false,
-        }
+        self.get(app_id, side, 1, request).is_some()
     }
 
-    fn get(&mut self, app_id: &str, size: u32, scale: u32) -> Option<&Raster> {
-        // Looked up twice so the miss path can borrow `self` mutably.
+    fn get(&mut self, app_id: &str, size: u32, scale: u32, request: bool) -> Option<&Raster> {
         match self.cache.get(app_id, size, scale) {
-            Lookup::Hit(_) => {}
-            Lookup::Missing => return None,
-            Lookup::Unknown => {
-                self.request(app_id, size, scale);
-
-                return None;
-            }
+            Lookup::Hit(raster) => return Some(raster),
+            Lookup::Unknown if request => {}
+            _ => return None,
         }
 
-        match self.cache.get(app_id, size, scale) {
-            Lookup::Hit(raster) => Some(raster),
-            _ => None,
-        }
-    }
-
-    fn request(&mut self, app_id: &str, size: u32, scale: u32) {
         let queued = self
             .requests
             .iter()
@@ -259,6 +240,8 @@ impl Icons {
                 scale,
             });
         }
+
+        None
     }
 
     pub fn has_pending(&self) -> bool {
