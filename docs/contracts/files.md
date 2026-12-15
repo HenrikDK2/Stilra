@@ -32,9 +32,8 @@ Browse Network rejects drops. Its modal captures input before
 background operations and picker confirmation. Credentials use
 protected input and D-Bus messages, never addresses, process arguments or logs.
 
-Named breadcrumbs replace Back. Rows activate their own targets.
-Enter uses an edited address or selected target. Actions distinguish
-browsing, connecting, sign-in and retry.
+Browsing uses named breadcrumbs. Address entry replaces results. Back restores selection.
+Enter uses the visible destination. Distinguish browsing, connecting, sign-in and retry.
 
 Only advertisement roots refresh automatically, with one request at a time for a
 bounded window. Updates retain address edits, selected URI, focus and scroll;

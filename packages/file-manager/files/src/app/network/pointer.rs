@@ -16,7 +16,11 @@ impl App {
             self.input.at = (x as i32, y as i32);
         }
 
-        let geometry = Geometry::new(self.layout.full);
+        let dialog = self.network.dialog.as_ref().expect("network dialog");
+        let geometry = Geometry::for_dialog(self.layout.full, dialog);
+        if self.network_scroll(event, &geometry) {
+            return true;
+        }
 
         if matches!(event, PointerEvent::Scroll { .. }) {
             let dialog = self.network.dialog.as_mut().expect("network dialog");
@@ -93,6 +97,7 @@ impl Target {
     fn focus(self) -> Focus {
         match self {
             Self::Parent | Self::Location(_) => Focus::Location,
+            Self::Manual => Focus::Manual,
             Self::Refresh => Focus::Refresh,
             Self::Entry(_) => Focus::Entries,
             Self::Guest => Focus::Guest,
@@ -103,8 +108,9 @@ impl Target {
 }
 
 impl Dialog {
-    fn target(&self, geometry: &Geometry, x: i32, y: i32) -> Option<Target> {
+    pub(super) fn target(&self, geometry: &Geometry, x: i32, y: i32) -> Option<Target> {
         let buttons = [
+            (geometry.manual, Target::Manual),
             (geometry.refresh, Target::Refresh),
             (geometry.actions[0], Target::Cancel),
             (geometry.actions[1], Target::Open),
@@ -122,7 +128,12 @@ impl Dialog {
                 .then_some(Target::Guest);
         }
 
-        if let Some(index) = self.navigation.hit(&self.location, x, y) {
+        if self.manual {
+            return geometry.back.contains(x, y).then_some(Target::Parent);
+        }
+        if self.enabled(Focus::Location)
+            && let Some(index) = self.navigation.hit(&self.location, x, y)
+        {
             return Some(Target::Location(index));
         }
 

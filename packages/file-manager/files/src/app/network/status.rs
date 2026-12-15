@@ -1,16 +1,16 @@
-use std::{borrow::Cow, io::ErrorKind};
+use std::io::ErrorKind;
 
 use files_ops::network::Location;
 
-use super::{Dialog, Phase, display_address};
+use super::{Dialog, Focus};
 
 impl Dialog {
-    fn lists_servers(&self) -> bool {
+    pub(super) fn lists_servers(&self) -> bool {
         self.location.is_discovery() || self.location.uri() == "smb:///"
     }
 
     fn retrying(&self) -> bool {
-        self.error.is_some() && self.address.value() == display_address(&self.location)
+        !self.manual && self.error.is_some()
     }
 
     pub(super) fn primary_destination(&self) -> Option<Location> {
@@ -39,43 +39,54 @@ impl Dialog {
         }
     }
 
-    pub(super) fn browser_message(&self) -> Cow<'_, str> {
-        if let Some(error) = &self.error {
-            return error.into();
-        }
-
-        match self.phase {
-            Phase::Connecting if self.location.is_discovery() => {
-                "Starting network discovery…".into()
-            }
-            Phase::Connecting => format!("Connecting to {}…", self.location.label()).into(),
-            Phase::Listing if !self.lists_servers() => {
-                format!("Loading shared folders from {}…", self.location.label()).into()
-            }
-            Phase::Listing => "Looking for servers… You can also enter an SMB address.".into(),
-            _ if self.discovery.is_some() => {
-                if self.entries.is_empty() {
-                    "Looking for servers… Enter an SMB address if your server is not listed.".into()
-                } else {
-                    "Choose a server. New servers will appear as they are found.".into()
-                }
-            }
-            _ if self.entries.is_empty() && self.lists_servers() => {
-                "No servers found. Enter an SMB address or select Refresh.".into()
-            }
-            _ if self.entries.is_empty() => {
-                "No shared folders found. Enter the full share address or select Refresh.".into()
-            }
-            _ if self.lists_servers() => "Choose a server to view its shared folders.".into(),
-            _ => "Choose a shared folder to connect.".into(),
+    pub(super) fn chosen(&self) -> Option<Location> {
+        if self.manual {
+            Location::parse(self.address.value()).ok()
+        } else {
+            self.selected
+                .and_then(|index| self.entries.get(index))
+                .map(|entry| entry.location.clone())
         }
     }
 
-    pub(super) fn authentication_title(&self) -> String {
-        let server = std::iter::successors(Some(self.location.clone()), Location::parent)
+    pub(super) fn focus_browser(&mut self, now: u64) {
+        let focus = if self.enabled(Focus::Entries) {
+            self.step(0, now);
+            Focus::Entries
+        } else if self.error.is_some() {
+            Focus::Open
+        } else {
+            Focus::Manual
+        };
+        self.focus.goto(focus as usize, now);
+    }
+
+    pub(super) fn enter_manual(&mut self, now: u64) {
+        self.manual = true;
+        self.pointer = Default::default();
+        self.scrollbar_drag = None;
+        self.focus.goto(Focus::Address as usize, now);
+        self.address.select_all();
+    }
+
+    pub(super) fn leave_manual(&mut self, now: u64) {
+        self.manual = false;
+        self.pointer = Default::default();
+        self.address.stop_caret();
+        if self.address.value().contains('@') && Location::parse(self.address.value()).is_err() {
+            self.set_address("");
+        }
+        self.focus_browser(now);
+    }
+
+    pub(super) fn server(&self) -> Location {
+        std::iter::successors(Some(self.location.clone()), Location::parent)
             .find(|location| !location.is_share())
-            .unwrap_or_else(|| self.location.clone());
-        format!("Sign in to {}", server.label())
+            .unwrap_or_else(|| self.location.clone())
+    }
+
+    pub(super) fn authentication_title(&self) -> String {
+        format!("Sign in to {}", self.server().label())
     }
 }
 
@@ -87,7 +98,7 @@ pub(super) fn listing_error(kind: ErrorKind) -> &'static str {
         ErrorKind::NotFound => {
             "Network browsing is unavailable. Check that gio and the GVfs SMB backend are installed."
         }
-        ErrorKind::TimedOut => "The server did not respond. Check your connection, then Retry.",
+        ErrorKind::TimedOut => "The server didn’t respond. Check your connection.",
         _ => "Could not load network locations. Check your connection, then Retry.",
     }
 }

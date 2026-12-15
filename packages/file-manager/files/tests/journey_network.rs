@@ -30,32 +30,41 @@ fn park(journey: &mut Journey, [x, y, width, height]: Rect) {
     files_a::settle(journey);
 }
 
-fn visible(frame: &Frame, [x, y, width, height]: Rect) -> bool {
-    let title = [x + 24, y + 24, width - 48, 24];
-    let address = [x + 28, y + 76, width - 56, 28];
-    let notice = [x + 24, y + 156, width - 48, 40];
+fn centered([x, y, width, height]: Rect, h: i32) -> Rect {
+    [x + (width - 480) / 2, y + (height - h) / 2, 480, h]
+}
+
+fn service_error(frame: &Frame, [x, y, width, height]: Rect) -> bool {
+    let title = [x + 72, y + 24, width - 196, 36];
+    let notice = [x + 24, y + height - 116, width - 48, 40];
     let open = [x + width - 144, y + height - 52, 116, 24];
 
     frame.count([x, y, width, height], frame::rgb(0x493366), 0) > 20_000
         && frame.count(title, frame::rgb(0xeceef2), 24) > 80
-        && frame.count(address, frame::rgb(0xeceef2), 24) > 80
-        && frame.count(notice, frame::rgb(0xb6bcc8), 24) > 100
-        // Retry is enabled after the unavailable-service error.
-        // During the initial connection the unchanged destination disables it.
+        && frame.count(notice, frame::rgb(0xff6b5e), 32) > 100
         && frame.count(open, frame::rgb(0x1266aa), 0) > 1_500
 }
 
-fn open(journey: &mut Journey, card: Rect) {
-    journey.key("Ctrl+l");
+fn address(journey: &mut Journey, path: &str) {
     journey.key("Ctrl+a");
     journey.text("smb");
     // US-layout Shift+semicolon types the colon missing from Journey::text's map.
     journey.chord(&[42], 39);
     journey.advance(std::time::Duration::ZERO);
-    journey.text("//192.0.2.1/share");
+    journey.text(path);
+}
+
+fn open(journey: &mut Journey, card: Rect) {
+    journey.key("Ctrl+l");
+    address(journey, "//192.0.2.1/share");
     journey.key("Return");
     journey.until_frame("Network to show its address and service error", |shown| {
-        visible(shown, card)
+        service_error(shown, card)
+            && shown.count(
+                [card[0] + 24, card[1] + 60, 432, 32],
+                frame::rgb(0xeceef2),
+                32,
+            ) > 40
     });
 }
 
@@ -68,32 +77,66 @@ fn restored(journey: &mut Journey, before: &Frame, content: Rect, areas: [Rect; 
     });
 }
 
-fn ancestors(journey: &mut Journey, [x, y, width, _]: Rect) {
-    let address = [x + 28, y + 76, width - 56, 28];
-    let location = [x + 24, y + 116, width - 144, 32];
+fn ancestors(journey: &mut Journey, card: Rect) {
+    let [x, y, _, _] = card;
+    let location = [x + 24, y + 60, 336, 32];
+    let title = [x + 72, y + 24, 284, 32];
     journey.key("Tab");
-    files_a::settle(journey);
-    let share = journey.frame();
+    let share = journey.until_frame("keyboard focus on the server breadcrumb", |f| {
+        f.count(location, frame::rgb(0x19e7f2), 0) > 20
+    });
     journey.key("Return");
-    journey.until_frame(
-        "the focused server breadcrumb to replace the share address",
+    let server = journey.until_frame(
+        "the focused server breadcrumb to replace the share",
         |shown| {
-            !files_a::same(&share, address, shown, address)
+            service_error(shown, card)
                 && !files_a::same(&share, location, shown, location)
+                && !files_a::same(&share, title, shown, title)
         },
     );
     journey.shot("network-server-location");
 
-    let server = journey.frame();
-    files_a::click(journey, x + 48, y + 132);
+    files_a::click(journey, x + 48, y + 76);
+    let discovery = centered(card, 196);
     journey.until_frame(
         "the Network breadcrumb to return to server discovery",
         |shown| {
-            !files_a::same(&server, address, shown, address)
+            service_error(shown, discovery)
+                && !files_a::same(&server, title, shown, title)
                 && !files_a::same(&server, location, shown, location)
         },
     );
     journey.shot("network-discovery-location");
+}
+
+fn enter_address(journey: &mut Journey, content: Rect) {
+    let discovery = centered(content, 196);
+    journey.until_frame("Browse opens Network", |f| service_error(f, discovery));
+    journey.shot("narrow-network");
+    let [x, y, _, h] = discovery;
+    files_a::click(journey, x + 86, y + h - 40);
+    let [left, top, ..] = centered(content, 232);
+    let input = [left + 24, top + 92, 432, 36];
+    let open = [left + 332, top + 176, 124, 32];
+    journey.until_frame("Enter address focuses an empty field", |f| {
+        f.count(input, frame::rgb(0x19e7f2), 0) > 400 && f.count(open, frame::rgb(0x1266aa), 0) == 0
+    });
+    address(journey, "///share");
+    let feedback = [left + 24, top + 136, 432, 20];
+    journey.until_frame("invalid address explains the missing server", |f| {
+        f.count(feedback, frame::rgb(0xff6b5e), 32) > 50
+            && f.count(open, frame::rgb(0x1266aa), 0) == 0
+    });
+    journey.shot("invalid-address");
+    address(journey, "//192.0.2.1/share");
+    journey.until_frame("a valid share restores Connect and clears the error", |f| {
+        f.count(feedback, frame::rgb(0xff6b5e), 32) == 0
+            && f.count(open, frame::rgb(0x1266aa), 0) > 1500
+    });
+    files_a::click(journey, left + 32, top + 40);
+    journey.until_frame("Back restores discovery and its error", |f| {
+        service_error(f, discovery)
+    });
 }
 
 #[test]
@@ -107,13 +150,7 @@ fn network_dialog() {
             files_a::listed(journey, app, &folder, 1);
             let content = journey.window("files").content.expect("laid out");
             let [x, y, width, height] = content;
-            let modal_height = (height - 32).clamp(1, 520);
-            let card = [
-                x + (width - 480) / 2,
-                y + (height - modal_height) / 2,
-                480,
-                modal_height,
-            ];
+            let card = centered(content, 212);
             let areas = [
                 [x + 130, y + 10, width - 354, 32],
                 [x + 240, y + 80, width - 256, height - 112],
@@ -226,14 +263,7 @@ fn sidebar_network() {
 
         // Press inside the child indent, left of the icon. The whole row is active.
         files_a::click(journey, x + 16, y + 200);
-        let left = x + (width - 480) / 2;
-        let modal = [left, y + 16, 480, height - 32];
-        journey.until_frame("Browse opens Network", |f| {
-            f.count(modal, frame::rgb(0x493366), 0) > 20_000
-                && f.count([left + 24, y + 40, 100, 24], ink, 24) > 80
-                && f.count([left + 24, y + 88, 432, 36], frame::rgb(0x19e7f2), 0) > 400
-        });
-        journey.shot("narrow-network");
+        enter_address(journey, content);
         journey.key("Escape");
         restored(
             journey,
