@@ -82,7 +82,9 @@ impl View {
         let networks = state.networks.as_ref().map(|list| {
             let mut list = list.clone();
             for network in &mut list {
-                network.shares.retain(|s| state.shares.get(s) == Some(&owner));
+                network
+                    .shares
+                    .retain(|s| state.shares.get(s) == Some(&owner));
             }
             list
         });

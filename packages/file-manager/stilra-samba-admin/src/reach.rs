@@ -64,7 +64,11 @@ impl Reachable {
 
     fn from_value(row: &Value) -> Option<Self> {
         let strings = |key| -> Option<Vec<String>> {
-            row.get(key).items().iter().map(|v| Some(v.as_str()?.to_owned())).collect()
+            row.get(key)
+                .items()
+                .iter()
+                .map(|v| Some(v.as_str()?.to_owned()))
+                .collect()
         };
         Some(Self {
             kind: [Kind::Wifi, Kind::Ethernet, Kind::ZeroTier]
@@ -74,7 +78,13 @@ impl Reachable {
                 Value::Null => None,
                 key => Some(Network::parse(key.as_str()?)?),
             },
-            name: row.get("name").as_str()?.chars().filter(|c| !c.is_control()).take(64).collect(),
+            name: row
+                .get("name")
+                .as_str()?
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(64)
+                .collect(),
             interface: row.get("interface").as_str()?.into(),
             addresses: strings("addresses")?
                 .iter()

@@ -39,8 +39,9 @@ fn with_pins<T>(change: impl FnOnce(&mut Pins) -> Result<T, Error>) -> Result<T,
     Ok(value)
 }
 
-/// Allow or Block answers a waiting device.
-fn settle(account: Option<&str>, device: Device) -> Result<(), Error> {
+/// Allow or Block answers a waiting device for `accounts` (`None`: all).
+/// With `own`, the device must be pinned or waiting for one of them.
+fn settle(accounts: Option<&[String]>, device: Device, own: bool) -> Result<(), Error> {
     let lock = OpenOptions::new()
         .create(true)
         .append(true)
@@ -48,15 +49,64 @@ fn settle(account: Option<&str>, device: Device) -> Result<(), Error> {
         .open(Path::new(devices::PINS).with_file_name("lock"))
         .map_err(|_| Error::Unavailable)?;
     lock.lock().map_err(|_| Error::Unavailable)?;
+    let pins = devices::decode_pins(&read(Path::new(devices::PINS))?).ok_or(Error::Unavailable)?;
     let path = Path::new(devices::WAITING);
     let mut waiting = devices::decode_pins(&read(path)?).unwrap_or_default();
+    answer(&pins, &mut waiting, accounts, device, own)?;
+    write(path, devices::encode_pins(&waiting))
+}
+
+fn answer(
+    pins: &Pins,
+    waiting: &mut Pins,
+    accounts: Option<&[String]>,
+    device: Device,
+    own: bool,
+) -> Result<(), Error> {
+    let chosen = |name: &String| accounts.is_none_or(|list| list.contains(name));
+    let known = pins
+        .iter()
+        .chain(waiting.iter())
+        .any(|(name, list)| chosen(name) && list.contains(&device));
+    if own && !known {
+        return Err(Error::Denied);
+    }
     for (name, list) in waiting.iter_mut() {
-        if account.is_none_or(|a| a == name) {
+        if chosen(name) {
             list.retain(|d| *d != device);
         }
     }
     waiting.retain(|_, list| !list.is_empty());
-    write(path, devices::encode_pins(&waiting))
+    Ok(())
+}
+
+/// The caller's own people.
+fn accounts(owner: u32) -> Result<Vec<String>, Error> {
+    let people = stilra_samba_admin::people().map_err(|_| Error::Unavailable)?;
+    Ok(people
+        .into_iter()
+        .filter(|p| p.owner == owner)
+        .map(|p| p.account)
+        .collect())
+}
+
+fn ban(owner: u32, found: Device) -> Result<(), Error> {
+    let key = found.to_string();
+    let now = devices::now();
+    with_bans(|bans| {
+        if !bans
+            .banned
+            .iter()
+            .any(|e| e.key == key && e.owner == Some(owner))
+        {
+            bans.banned.push(devices::Entry {
+                key,
+                reason: devices::Reason::Owner,
+                at: now,
+                owner: Some(owner),
+            });
+        }
+    })
 }
 
 fn with_bans(change: impl FnOnce(&mut Bans)) -> Result<(), Error> {
@@ -114,7 +164,15 @@ pub(super) fn grant(owner: u32, operation: &str, args: &[String]) -> Result<(), 
                 }
                 Ok(())
             })?;
-            settle(Some(account), found)
+            settle(Some(std::slice::from_ref(account)), found, false)
+        }
+        // Any device, such as one that never tried to sign in.
+        ("ban", [text]) => {
+            let found = device(text)?;
+            if found.pinnable() {
+                settle(None, found, false)?;
+            }
+            ban(owner, found)
         }
         ("unban", [text]) => {
             let key = device(text)?.to_string();
@@ -126,7 +184,6 @@ pub(super) fn grant(owner: u32, operation: &str, args: &[String]) -> Result<(), 
 
 /// `restrict OPERATION …`: allowed for the active session's own shares.
 pub(super) fn restrict(owner: u32, args: &[String]) -> Result<(), Error> {
-    let now = stilra_samba_admin::devices::now();
     match args {
         [op, network] if op == "untrust" => {
             let network = Network::parse(network).ok_or(Error::Invalid)?;
@@ -143,26 +200,12 @@ pub(super) fn restrict(owner: u32, args: &[String]) -> Result<(), Error> {
                 Ok(())
             })
         }
+        // Without a password: only a device that tried one of the caller's
+        // own people.
         [op, text] if op == "ban" => {
             let found = device(text)?;
-            if found.pinnable() {
-                settle(None, found)?;
-            }
-            let key = found.to_string();
-            with_bans(|bans| {
-                if !bans
-                    .banned
-                    .iter()
-                    .any(|e| e.key == key && e.owner == Some(owner))
-                {
-                    bans.banned.push(devices::Entry {
-                        key,
-                        reason: devices::Reason::Owner,
-                        at: now,
-                        owner: Some(owner),
-                    });
-                }
-            })
+            settle(Some(&accounts(owner)?), found, true)?;
+            ban(owner, found)
         }
         [op, account] if op == "remove" => crate::person::remove(owner, account),
         _ => Err(Error::Invalid),
@@ -175,4 +218,45 @@ pub(super) fn forget(account: &str) -> Result<(), Error> {
         pins.remove(account);
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_password_free_block_needs_a_device_that_tried_the_callers_people() {
+        let mine = Device::Mac([2, 0, 0, 0, 0, 1]);
+        let theirs = Device::Mac([2, 0, 0, 0, 0, 2]);
+        let pins: Pins = [("anna-k7f3".into(), vec![mine])].into();
+        let mut waiting: Pins = [
+            ("anna-k7f3".into(), vec![theirs]),
+            ("bob-2222".into(), vec![theirs, mine]),
+        ]
+        .into();
+        let own = ["anna-k7f3".to_string()];
+        let stranger = Device::ZeroTier(0x12_3456_789a);
+        assert_eq!(
+            answer(&pins, &mut waiting.clone(), Some(&own), stranger, true),
+            Err(Error::Denied)
+        );
+        let bobs = ["bob-2222".to_string()];
+        let only_bob: Pins = [("bob-2222".into(), vec![theirs])].into();
+        assert_eq!(
+            answer(
+                &Pins::new(),
+                &mut only_bob.clone(),
+                Some(&own),
+                theirs,
+                true
+            ),
+            Err(Error::Denied)
+        );
+        // Only the caller's waiting entries are answered.
+        answer(&pins, &mut waiting, Some(&own), theirs, true).unwrap();
+        assert!(!waiting.contains_key("anna-k7f3"));
+        assert_eq!(waiting["bob-2222"], [theirs, mine]);
+        answer(&pins, &mut waiting, Some(&bobs), mine, true).unwrap();
+        assert_eq!(waiting["bob-2222"], [theirs]);
+    }
 }

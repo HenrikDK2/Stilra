@@ -221,7 +221,10 @@ pub(super) fn enable(owner: u32, args: &[String]) -> Result<(), Error> {
 pub(super) fn activate(owner: u32, shares: &[stilra_samba_admin::Export]) -> Result<(), Error> {
     let mut list = load()?;
     let mut changed = false;
-    for person in list.iter_mut().filter(|p| p.owner == owner && p.pending.is_some()) {
+    for person in list
+        .iter_mut()
+        .filter(|p| p.owner == owner && p.pending.is_some())
+    {
         if shares.iter().any(|s| s.people().contains(&person.account)) {
             flags(&person.account, "[U]")?;
             person.pending = None;

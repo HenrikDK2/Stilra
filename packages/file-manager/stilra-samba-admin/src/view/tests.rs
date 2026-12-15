@@ -55,7 +55,13 @@ fn state() -> State {
         },
         trusted: [(1000, vec![home])].into(),
         known: [
-            (mac, Known { name: Some("ANNS-PC".into()), seen: 9 }),
+            (
+                mac,
+                Known {
+                    name: Some("ANNS-PC".into()),
+                    seen: 9,
+                },
+            ),
             (Device::Mac([2, 0, 0, 0, 0, 7]), Known::default()),
         ]
         .into(),

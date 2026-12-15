@@ -84,9 +84,15 @@ pub fn remove_device(account: &str, device: Device) -> Result<(), Error> {
     run(&["restrict", "unpin", account, &device.to_string()])
 }
 
-/// Block: ban a device on every share.
+/// Block: ban a device on every share. No password, but only for a device
+/// pinned or waiting for one of the caller's people (else `Denied`).
 pub fn ban_device(device: Device) -> Result<(), Error> {
     run(&["restrict", "ban", &device.to_string()])
+}
+
+/// Ban any device on every share, with administrator approval.
+pub fn ban_any_device(device: Device) -> Result<(), Error> {
+    run(&["ban", &device.to_string()])
 }
 
 pub fn unban_device(device: Device) -> Result<(), Error> {
