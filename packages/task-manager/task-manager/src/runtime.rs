@@ -5,7 +5,7 @@ mod protocol;
 #[cfg(test)]
 mod startup_tests;
 use crate::popup::command;
-use crate::{Action, App, DEFAULT_SIZE, Hit, Key, Request, Snapshot, metrics::Sampler};
+use crate::{Action, App, DEFAULT_SIZE, Hit, Request, Snapshot, metrics::Sampler};
 use std::{io, ops::ControlFlow};
 use stilra_app::{
     Completions, DesktopShell, Frost, FrostRegion, Lane, Runtime, SCROLL_FRAME_NS, Size,
@@ -63,7 +63,7 @@ struct Client {
     text: Text,
     theme: Theme,
     sample: Lane<()>,
-    changes: Lane<(Action, Vec<Key>, usize)>,
+    changes: Lane<(Action, Vec<stilra_task_manager::Selection>, usize)>,
     commands: command::Reader,
     next_sample: Option<u64>,
     title: protocol::Titlebar,

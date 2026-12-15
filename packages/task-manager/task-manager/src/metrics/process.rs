@@ -53,6 +53,7 @@ fn read_directory(
         bytes,
     };
     let row = Process {
+        kernel: stat.kernel,
         parent_pid: stat.parent_pid,
         key: stat.key,
         uid,
