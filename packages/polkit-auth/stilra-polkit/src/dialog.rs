@@ -7,8 +7,12 @@ use stilra_app::{
     ui::{TextEdit, interact::PointerHit, widgets::DisclosureMotion},
 };
 
-use stilra_polkit_agent::helper::{Event, Helper};
+use stilra_polkit_agent::{
+    helper::{Event, Helper},
+    identity::default_index,
+};
 use stilra_sys::event::{Poll, SignalWatch};
+use stilra_sys::peercred::effective_uid;
 
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent, monotonic_ns};
 
@@ -46,9 +50,11 @@ pub struct Dialog {
 
 impl Dialog {
     pub fn new(request: Request) -> Self {
+        let user = default_index(&request.challenge.users, effective_uid());
+
         Self {
             request,
-            user: 0,
+            user,
             picker: None,
             details: DisclosureMotion::default(),
             duration_ns: MotionPreference::session().duration_ns(DisclosureMotion::DURATION_MS),

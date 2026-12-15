@@ -17,6 +17,7 @@ fn prompt() -> Dialog {
             message: String::new(),
             cookie: String::new(),
             users: vec![Account {
+                uid: 1000,
                 login: "example".into(),
                 display: "Example".into(),
             }],

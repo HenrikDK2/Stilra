@@ -135,7 +135,9 @@ fn signal(sender: &str, member: &str, body: Vec<Value>) -> Message {
 }
 
 fn owner_change(old: &str, new: &str) -> Message {
-    let body = [SERVICE, old, new].map(|s| Value::String(s.into())).to_vec();
+    let body = [SERVICE, old, new]
+        .map(|s| Value::String(s.into()))
+        .to_vec();
     signal(BUS_NAME, "NameOwnerChanged", body)
 }
 

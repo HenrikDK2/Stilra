@@ -3,6 +3,7 @@ use stilra_dbus::Value;
 
 /// Account names passed to the helper and shown in the identity picker.
 pub struct Account {
+    pub uid: u32,
     pub login: String,
     pub display: String,
 }
@@ -60,7 +61,27 @@ pub fn resolve(identities: &[Value]) -> Option<Vec<Account>> {
     }
 
     let passwd = fs::read_to_string("/etc/passwd").ok()?;
-    let users: Vec<_> = passwd
+    let users = accounts(&passwd, &uids, &gids, &members);
+
+    (!users.is_empty()).then_some(users)
+}
+
+/// Index of the account to preselect: the agent's own user, else root, else the first.
+pub fn default_index(users: &[Account], uid: u32) -> usize {
+    [uid, 0]
+        .into_iter()
+        .find_map(|id| users.iter().position(|account| account.uid == id))
+        .unwrap_or(0)
+}
+
+/// Offered accounts in passwd order; display names shared by several accounts gain the login.
+fn accounts(
+    passwd: &str,
+    uids: &BTreeSet<u32>,
+    gids: &BTreeSet<u32>,
+    members: &BTreeSet<String>,
+) -> Vec<Account> {
+    let mut users: Vec<_> = passwd
         .lines()
         .filter_map(|line| {
             let mut fields = line.split(':');
@@ -72,11 +93,31 @@ pub fn resolve(identities: &[Value]) -> Option<Vec<Account>> {
             (!name.is_empty()
                 && (uids.contains(&uid) || gids.contains(&gid) || members.contains(name)))
             .then(|| Account {
+                uid,
                 login: name.to_owned(),
                 display: if display.is_empty() { name } else { display }.to_owned(),
             })
         })
         .collect();
+    let shown: Vec<_> = users
+        .iter()
+        .map(|account| account.display.clone())
+        .collect();
 
-    (!users.is_empty()).then_some(users)
+    for account in &mut users {
+        if shown
+            .iter()
+            .filter(|name| **name == account.display)
+            .count()
+            > 1
+            && account.display != account.login
+        {
+            account.display = format!("{} ({})", account.display, account.login);
+        }
+    }
+
+    users
 }
+
+#[cfg(test)]
+mod tests;
