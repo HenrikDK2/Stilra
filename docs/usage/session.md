@@ -50,13 +50,7 @@ binary at `/usr/libexec/stilra/lock` or the absolute build-time
 
 ## Greeter
 
-Enable greetd through [NixOS](nix.md#nixos) for user and session selection.
-Failed sign-in retains its error and allows retry in the same greeter.
-Failed cancellation requires a fresh connection.
-Accounts with the same display name also show their login name.
-Before sign-in the greeter reads an account's wallpaper with its own privileges, so it
-accepts only regular files owned by that account inside its home (links leading out are
-refused) and sources up to 16 megapixels; the lock screen, running as you, follows links.
+The NixOS greetd [login screen](greeter.md) selects the user and session.
 
 ## Polkit agent
 
