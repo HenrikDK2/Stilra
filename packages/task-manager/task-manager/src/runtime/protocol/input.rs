@@ -1,6 +1,7 @@
 use super::Client;
 use crate::{Hit, runtime::hover_rows};
 use stilra_app::{
+    text_field::Paste,
     ui::interact::{PointerHit, ResizeCursor},
     wl::{
         self, KeyEvent, KeyMods, PointerEvent, Seat, SeatHandler,
@@ -101,10 +102,7 @@ impl SeatHandler for Client {
                 true,
             )
         {
-            self.app.open_search();
-            self.app.rebuild(true);
-            self.update_cursor();
-            self.dirty = true;
+            self.refresh_clipboard_query(None);
             return;
         }
         self.app.key_event(event);
@@ -126,6 +124,14 @@ impl SeatHandler for Client {
 }
 
 impl Client {
+    // A clipboard key may edit immediately or start an asynchronous receive.
+    pub(super) fn refresh_clipboard_query(&mut self, received: Option<&Paste>) {
+        if self.app.refresh_clipboard_query(received) {
+            self.update_cursor();
+            self.dirty = true;
+        }
+    }
+
     fn update_cursor(&mut self) {
         self.seat.set_pointer_cursor(
             self.cursor.as_ref(),
@@ -136,6 +142,17 @@ impl Client {
 }
 
 impl crate::App {
+    fn refresh_clipboard_query(&mut self, received: Option<&Paste>) -> bool {
+        if self.focus != Hit::Search
+            || received.is_some_and(|paste| !paste.apply_if(&mut self.query, |_| true, 4096))
+        {
+            return false;
+        }
+        self.open_search();
+        self.rebuild(true);
+        true
+    }
+
     fn cursor_hit(&self) -> PointerHit<Hit> {
         if matches!(self.pressed, Hit::Divider(_)) {
             return PointerHit::Resize(ResizeCursor::Horizontal);
@@ -168,4 +185,23 @@ fn query_edits_retarget_clear_without_pointer_motion() {
     assert!(app.cursor_hit() == PointerHit::None);
     app.pressed = Hit::Divider(1);
     assert!(app.cursor_hit() == PointerHit::Resize(ResizeCursor::Horizontal));
+}
+
+#[test]
+fn async_paste_retargets_the_stationary_cursor_only_for_current_requests() {
+    let mut app = crate::tests::fixture();
+    app.open_search();
+    app.pointer = Some(app.layout.clear.center());
+    app.track_pointer();
+    let stale = Paste::new(app.query.begin_paste(), b"old".to_vec());
+    let latest = Paste::new(app.query.begin_paste(), b"Worker".to_vec());
+    assert!(!app.refresh_clipboard_query(Some(&stale)));
+    assert!(app.cursor_hit() == PointerHit::Text);
+    assert!(app.refresh_clipboard_query(Some(&latest)));
+    assert!(app.cursor_hit() == PointerHit::Action(Hit::Clear));
+    assert_eq!(app.query.value(), "Worker");
+    let late = Paste::new(app.query.begin_paste(), b"late".to_vec());
+    app.focus = Hit::Processes;
+    assert!(!app.refresh_clipboard_query(Some(&late)));
+    assert_eq!(app.query.value(), "Worker");
 }

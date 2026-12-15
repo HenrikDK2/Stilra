@@ -2,7 +2,7 @@ mod input;
 mod repair;
 
 use super::{Client, Repair};
-use crate::{Hit, paint};
+use crate::paint;
 use std::io;
 use stilra_app::{
     Size,
@@ -200,11 +200,7 @@ impl ClipboardClient for Client {
         self.clipboard.as_mut()
     }
     fn text_paste(&mut self, paste: Paste) {
-        if self.app.focus == Hit::Search && paste.apply_if(&mut self.app.query, |_| true, 4096) {
-            self.app.open_search();
-            self.app.rebuild(true);
-            self.dirty = true;
-        }
+        self.refresh_clipboard_query(Some(&paste));
     }
 }
 

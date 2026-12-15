@@ -32,6 +32,8 @@ AppImage readers share a process-group watchdog and retain prefix limits.
 
 Enabled controls use pointer cursors. Light error subtitles use contrasting ink.
 
+Task Manager refreshes cursors after asynchronous paste.
+
 ## 2026-12-15 — CI performance
 
 Busy-host medians (default three ABBA blocks) cannot establish CI gains.
