@@ -1,0 +1,136 @@
+//! Prefiltered half-size levels, so a large downscale averages its source pixels
+//! instead of skipping most of them.
+
+use crate::{Canvas, Rect, Region};
+
+struct Level {
+    size: (usize, usize),
+    pixels: Vec<u32>,
+}
+
+/// Lazily built 2×2 box-filtered levels of one premultiplied image.
+///
+/// ```
+/// use stilra_raster::Pyramid;
+/// let pyramid = Pyramid::default();
+/// assert_eq!(pyramid.levels(), 0);
+/// ```
+#[derive(Default)]
+pub struct Pyramid {
+    levels: Vec<Level>,
+}
+
+/// Mean of four premultiplied pixels, channel by channel, rounded.
+fn average([a, b, c, d]: [u32; 4]) -> u32 {
+    let channel = |shift: u32| {
+        let sum: u32 = [a, b, c, d]
+            .iter()
+            .map(|pixel| (pixel >> shift) & 255)
+            .sum();
+        ((sum + 2) / 4) << shift
+    };
+
+    channel(24) | channel(16) | channel(8) | channel(0)
+}
+
+fn halve((width, height): (usize, usize), pixels: &[u32]) -> Level {
+    let size = (width.div_ceil(2), height.div_ceil(2));
+    let mut half = Vec::with_capacity(size.0 * size.1);
+
+    for y in 0..size.1 {
+        let top = &pixels[2 * y * width..][..width];
+        let bottom = &pixels[(2 * y + 1).min(height - 1) * width..][..width];
+
+        for x in 0..size.0 {
+            let right = (2 * x + 1).min(width - 1);
+            half.push(average([
+                top[2 * x],
+                top[right],
+                bottom[2 * x],
+                bottom[right],
+            ]));
+        }
+    }
+
+    Level { size, pixels: half }
+}
+
+impl Pyramid {
+    /// Number of levels built so far, below the full-size image.
+    pub fn levels(&self) -> usize {
+        self.levels.len()
+    }
+
+    /// The level to sample when each destination pixel spans `step` source pixels:
+    /// 0 is the image itself and level `n` is built on demand.
+    fn level_for(&mut self, source: &[u32], size: (usize, usize), step: f64) -> usize {
+        let wanted = step.log2().floor().max(0.0) as usize;
+
+        while self.levels.len() < wanted {
+            let (size, pixels) = self
+                .levels
+                .last()
+                .map_or((size, source), |level| (level.size, &level.pixels));
+
+            if size.0 <= 1 && size.1 <= 1 {
+                break;
+            }
+
+            let level = halve(size, pixels);
+            self.levels.push(level);
+        }
+
+        wanted.min(self.levels.len())
+    }
+
+    /// Blit `region` of the premultiplied `source` over `destination`, averaging when
+    /// the image shrinks by more than half and interpolating when it grows.
+    pub fn blit(
+        &mut self,
+        canvas: &mut Canvas,
+        (source, size): (&[u32], (usize, usize)),
+        region: Region,
+        destination: Rect,
+        opacity: u8,
+    ) {
+        if destination.width == 0 || destination.height == 0 || size.0 == 0 || size.1 == 0 {
+            return;
+        }
+
+        let step = (region.width / f64::from(destination.width))
+            .min(region.height / f64::from(destination.height));
+        let level = self.level_for(source, size, step);
+
+        if level == 0 {
+            canvas.blit_premultiplied_region(source, size, region, destination, opacity);
+            return;
+        }
+
+        let Level { size, pixels } = &self.levels[level - 1];
+        let shrink = f64::from(1_u32 << level);
+        let region = Region {
+            x: region.x / shrink,
+            y: region.y / shrink,
+            width: region.width / shrink,
+            height: region.height / shrink,
+        };
+        canvas.blit_premultiplied_region(pixels, *size, region, destination, opacity);
+    }
+}
+
+#[test]
+fn halving_averages_each_block_and_keeps_odd_edges() {
+    let level = halve((3, 1), &[0xff00_0000, 0xffff_ffff, 0xff10_2030]);
+
+    assert_eq!(level.size, (2, 1));
+    assert_eq!(level.pixels[0], 0xff80_8080);
+    assert_eq!(level.pixels[1], 0xff10_2030);
+}
+
+#[test]
+fn deep_levels_stop_at_a_single_pixel() {
+    let mut pyramid = Pyramid::default();
+    let level = pyramid.level_for(&[0xff00_0000; 16], (4, 4), 64.0);
+
+    assert_eq!((level, pyramid.levels()), (2, 2));
+}
