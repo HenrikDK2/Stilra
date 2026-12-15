@@ -267,6 +267,10 @@ pub fn scrolls(log: &str) -> Vec<i64> {
 
 /// Whether `rect` of `before` and `shifted` of `after` hold identical pixels.
 pub fn same(before: &Frame, rect: Rect, after: &Frame, shifted: Rect) -> bool {
+    if rect == shifted && before.width == after.width && before.height == after.height {
+        return !frame::differs(before, after, rect, 0);
+    }
+
     before
         .pixels(rect)
         .map(|(_, _, p)| p)

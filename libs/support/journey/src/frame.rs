@@ -135,6 +135,32 @@ fn bgra_distance([b, g, r, _]: [u8; 4], [blue, green, red, _]: [u8; 4]) -> u8 {
     distance([r, g, b], [red, green, blue])
 }
 
+/// Equal-width frames clip to matching column ranges. A row with only alpha
+/// changes still needs the RGB check.
+fn differing_rows<'a>(
+    before: &'a Frame,
+    after: &'a Frame,
+    rect: Rect,
+) -> impl Iterator<Item = (i32, &'a [[u8; 4]], &'a [[u8; 4]])> {
+    debug_assert_eq!(before.width, after.width);
+    rows(before, rect)
+        .zip(rows(after, rect))
+        .filter_map(|((_, y, old), (_, _, new))| (old != new).then_some((y, old, new)))
+}
+
+/// Whether [`max_difference`] exceeds `tolerance`, stopping at the first such pixel.
+pub fn differs(before: &Frame, after: &Frame, rect: Rect, tolerance: u8) -> bool {
+    if before.width != after.width {
+        return max_difference(before, after, rect) > tolerance;
+    }
+
+    differing_rows(before, after, rect).any(|(_, old, new)| {
+        old.iter()
+            .zip(new)
+            .any(|(&a, &b)| bgra_distance(a, b) > tolerance)
+    })
+}
+
 /// Largest per-channel difference between `before` and `after` inside `rect`.
 pub fn max_difference(before: &Frame, after: &Frame, rect: Rect) -> u8 {
     // Different widths can clip rows differently. Preserve the flattened pairing.
@@ -148,11 +174,7 @@ pub fn max_difference(before: &Frame, after: &Frame, rect: Rect) -> u8 {
     }
 
     let mut largest = 0;
-    for ((_, _, old), (_, _, new)) in rows(before, rect).zip(rows(after, rect)) {
-        if old == new {
-            continue;
-        }
-
+    for (_, old, new) in differing_rows(before, after, rect) {
         for (&a, &b) in old.iter().zip(new) {
             largest = largest.max(bgra_distance(a, b));
         }
@@ -173,11 +195,7 @@ pub fn changed(before: &Frame, after: &Frame, tolerance: u8) -> Option<Rect> {
     let rect = [0, 0, before.width as i32, before.height as i32];
 
     // Only the first and last differing pixels in each row affect the bounds.
-    for ((_, y, old), (_, _, new)) in rows(before, rect).zip(rows(after, rect)) {
-        if old == new {
-            continue;
-        }
-
+    for (y, old, new) in differing_rows(before, after, rect) {
         let differs = |(&a, &b)| bgra_distance(a, b) > tolerance;
         let mut pairs = old.iter().zip(new);
         let Some(first) = pairs.clone().position(differs) else {
@@ -242,5 +260,36 @@ mod tests {
         assert_eq!(max_difference(&before, &after, [2, 1, 5, 5]), 7);
         assert_eq!(max_difference(&before, &after, [4, 3, 2, 2]), 5);
         assert_eq!(max_difference(&before, &after, [5, 0, 3, 4]), 0);
+    }
+
+    #[test]
+    fn threshold_matches_the_full_scan_even_with_different_clipping() {
+        let before = blank();
+
+        for (width, height) in [(5, 4), (4, 5), (5, 2)] {
+            let mut after = Frame {
+                width,
+                height,
+                bgra: vec![0; width * height * 4],
+            };
+            after.bgra[3] = 255;
+            after.bgra[12] = 6;
+            after.bgra[width * height * 4 - 3] = 17;
+            for rect in [[0, 0, 5, 4], [-2, -2, 4, 4], [3, 0, 2, 4], [5, 0, 2, 1]] {
+                let expected = before
+                    .pixels(rect)
+                    .zip(after.pixels(rect))
+                    .map(|((_, _, a), (_, _, b))| distance(a, b))
+                    .max()
+                    .unwrap_or(0);
+                assert_eq!(max_difference(&before, &after, rect), expected);
+                for tolerance in [0, 5, 6, 16, 17, 255] {
+                    assert_eq!(
+                        differs(&before, &after, rect, tolerance),
+                        expected > tolerance
+                    );
+                }
+            }
+        }
     }
 }

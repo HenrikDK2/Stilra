@@ -70,7 +70,7 @@ fn run(meta: &'static Meta, scale: i32) {
 
             at(journey, x, y);
             journey.until_frame("hover feedback", |frame| {
-                frame::max_difference(&rest, frame, bounds) > 10
+                frame::differs(&rest, frame, bounds, 10)
             });
             journey.input(Input::Button {
                 code: BUTTON_LEFT,
@@ -83,7 +83,7 @@ fn run(meta: &'static Meta, scale: i32) {
                 down: false,
             });
             journey.until_frame("the button to rest after a canceled drag", |frame| {
-                frame::max_difference(&rest, frame, bounds) <= 2
+                !frame::differs(&rest, frame, bounds, 2)
             });
             assert!(
                 !desk.has_signal("ActionInvoked", id),
@@ -92,7 +92,7 @@ fn run(meta: &'static Meta, scale: i32) {
 
             journey.key("Tab");
             journey.until_frame("keyboard focus on the action", |frame| {
-                frame::max_difference(&rest, frame, bounds) > 40
+                frame::differs(&rest, frame, bounds, 40)
             });
             journey.key("Return");
             let invoked = desk.signal(journey, "ActionInvoked", id);
@@ -100,7 +100,7 @@ fn run(meta: &'static Meta, scale: i32) {
             let closed = desk.signal(journey, "NotificationClosed", id);
             assert_eq!(closed[1], Value::U32(DISMISSED));
             journey.until_frame("the toast to leave", |frame| {
-                frame::max_difference(&idle, frame, [left, 0, px(332), px(200)]) <= 2
+                !frame::differs(&idle, frame, [left, 0, px(332), px(200)], 2)
             });
         },
     );
