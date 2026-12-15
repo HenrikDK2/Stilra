@@ -14,10 +14,12 @@ pub(crate) fn initial_frame(
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(kms) = kms {
         kms.open_inputs(state)?;
+        state.reveal_login();
         kms.draw(state, None)?;
     } else if state.fake_kms_clock
         && (state.render.gpu.is_some() || stilra_sys::test_var!("WM_TEST_KMS_SEAT").is_some())
     {
+        state.reveal_login();
         state.render.copier.prepare(state.render.gpu.as_ref());
         headless.draw(state, poll, false, None)?;
     } else {

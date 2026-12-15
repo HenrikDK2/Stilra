@@ -31,7 +31,7 @@ authentication and replies. Report local D-Bus loss only during mounts or sign-i
 Network actions reject drops. Modals capture input before background operations and picker confirmation. Credentials use
 protected input and D-Bus messages, never addresses, process arguments or logs.
 
-Browse uses breadcrumbs. Back restores selection after address entry. Direct SMB entry skips discovery and Back. Enter activates the visible destination.
+Discovery and address entry share one dialog. Refresh preserves drafts. Enter activates the focused destination. Local sharing uses the folder picker.
 
 Only advertisement roots refresh automatically, one snapshot at a time for a
 bounded window. Updates retain address edits, selected URI, focus and scroll;
@@ -42,6 +42,6 @@ remain inline. Cancelled or stale work cannot notify.
 
 Disable archive actions and report missing tools only after confirming absence. Pending or unqueued probes leave actions available. Reloads preserve results for unchanged programs. Program changes invalidate results and late replies. Extraction checks the executable at runtime.
 
-Owner-approved **Create archive** v2 opens **Format** upward, including in narrow windows. Show errors and collisions inline. ZIP encryption locks format and groups masked password fields. Preserve submission and cancellation.
+Owner-approved **Create archive** R3 shows source, size when known and archive icon. **Format** opens upward. Keep errors and collisions inline. Encryption locks ZIP. Preserve grouped masked passwords, submission and cancellation.
 
 See [Files journey examples](../../packages/file-manager/files/tests/journey_grid_names.rs) and [testing guidance](../development/testing.md).

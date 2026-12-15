@@ -1,191 +1,231 @@
+use super::{Dialog, Focus, Network, Target, auth, layout::Geometry};
+use crate::app::ops_ui::Layer;
 use stilra_app::ui::{
     Brush, IconKind, Rect,
     interact::State,
-    widgets::{Button, DialogActions, DialogHeading, FormNotice, Modal, Row},
+    text::Style,
+    widgets::{Button, DialogActions, DialogHeading, Modal, Row, TextField},
 };
-
-use super::{Dialog, Focus, Network, Target, auth, layout::Geometry, manual};
-use crate::app::ops_ui::Layer;
 
 impl Network {
     pub(in crate::app) fn paint(&self, brush: &mut Brush, area: Rect, layer: Layer) {
         if !self.open() {
             return;
         }
-
         if layer.scrim() {
             Modal::paint_scrim(brush, area);
         }
-
         if !layer.card() {
             return;
         }
-
         if let Some(sharing) = &self.sharing {
             sharing.paint(brush, area);
             return;
         }
         let dialog = self.dialog.as_ref().expect("network dialog");
         let geometry = Geometry::for_dialog(area, dialog);
-        if dialog.authentication.is_some() {
-            auth::paint(brush, &geometry, dialog);
-        } else {
+        if dialog.authentication.is_none() {
             geometry.modal.paint_card(brush);
-            if dialog.manual {
-                manual::paint(brush, &geometry, dialog);
-            } else {
-                paint_browser(brush, &geometry, dialog);
-            }
+            dialog.paint_browser(brush, &geometry);
+            return;
         }
-
+        auth::paint(brush, &geometry, dialog);
         let mut actions = DialogActions::new(dialog.primary_label())
             .enabled(dialog.enabled(Focus::Open))
-            .focus_rings(Some(
-                [Focus::Cancel, Focus::Open]
-                    .map(|f| dialog.focus.amount(f as usize, dialog.sample)),
-            ))
-            .pointer_tint(
-                [Target::Cancel, Target::Open].map(|t| dialog.pointer.amount(t, dialog.sample)),
-            );
-        if !dialog.manual && dialog.busy() && !dialog.enabled(Focus::Open) {
-            actions = actions.busy(if dialog.phase == super::Phase::Listing {
-                "Loading…"
-            } else {
-                "Connecting…"
-            });
+            .focus_rings(Some([Focus::Cancel, Focus::Open].map(|f| dialog.ring(f))))
+            .pointer_tint([Target::Cancel, Target::Open].map(|t| dialog.tint(t)));
+        if dialog.busy() {
+            actions = actions.busy("Connecting…");
         }
         actions.paint_in(brush, geometry.actions);
     }
 }
 
 impl Dialog {
-    pub(super) fn browser_message(&self) -> String {
-        if !self.lists_servers() {
-            return if self.busy() {
-                "Contacting the server…"
-            } else {
-                "No shared folders found."
-            }
-            .into();
-        }
-        match self.entries.len() {
-            _ if self.error.is_some() => "Network discovery failed.".into(),
-            0 if self.busy() || self.discovery.is_some() => "Looking for servers…".into(),
-            0 => "No servers found.".into(),
-            _ if self.discovery.is_some() => "Looking for more servers…".into(),
-            1 => "1 server found".into(),
-            count => format!("{count} servers found"),
-        }
+    fn ring(&self, focus: Focus) -> f32 {
+        self.focus.amount(focus as usize, self.sample)
     }
-}
+    fn tint(&self, target: Target) -> f32 {
+        self.pointer.amount(target, self.sample)
+    }
 
-fn paint_browser(brush: &mut Brush, geometry: &Geometry, dialog: &Dialog) {
-    let root = dialog.lists_servers();
-    let top = geometry.modal.title();
-    if root {
-        let message = dialog.browser_message();
-        DialogHeading::new(IconKind::Ethernet, "Nearby servers", &message)
-            .wrap(brush, top.width - 100)
-            .paint(brush, Rect::new(top.x, top.y, top.width - 100, 44));
-    } else {
-        let message = if dialog.location.is_share() {
-            "Connect to shared folder"
-        } else if dialog.error.is_some() {
-            "Couldn’t load shared folders"
+    pub(super) fn browser_message(&self) -> &'static str {
+        if self.busy() {
+            if self.location.lists_servers() {
+                "Looking for servers…"
+            } else {
+                "Contacting the server…"
+            }
+        } else if self.error.is_some() && self.location.lists_servers() {
+            "Network discovery failed."
+        } else if !self.lists_servers() {
+            "No shared folders found."
+        } else if self.discovery.is_some() {
+            "Looking for servers…"
         } else {
-            "Shared folders"
+            "No servers found"
+        }
+    }
+
+    fn paint_browser(&self, brush: &mut Brush, geometry: &Geometry) {
+        let top = geometry.modal.title();
+        let error = self.address_error();
+        let subtitle = if self.lists_servers() {
+            "Enter an address or pick a server."
+        } else {
+            "Choose a shared folder."
         };
-        DialogHeading::new(IconKind::Folder, message, "")
-            .paint(brush, Rect::new(top.x, top.y, top.width - 100, 36));
-        dialog.navigation.paint(brush, dialog);
-    }
-    if dialog.enabled(Focus::Refresh) {
-        Button::new(geometry.refresh, "Refresh")
-            .radius(8)
-            .focus_gap(0)
-            .focus_amount(dialog.focus.amount(Focus::Refresh as usize, dialog.sample))
-            .pointer_tint(dialog.pointer.amount(Target::Refresh, dialog.sample))
-            .paint(brush, State::default());
-    }
-    Button::new(geometry.manual, "Enter address…")
+        let heading = Rect::new(top.x, top.y, top.width - 36, 44);
+        DialogHeading::new(
+            IconKind::Ethernet,
+            "Connect to server",
+            error.unwrap_or(subtitle),
+        )
+        .error(error.is_some())
+        .paint(brush, heading);
+        self.glyph(
+            brush,
+            geometry.actions[0],
+            Target::Cancel,
+            Focus::Cancel,
+            IconKind::Close,
+        );
+        TextField::new(geometry.address)
+            .rounded(6, 12)
+            .style(Style::new(14, 400))
+            .placeholder("smb://server/share")
+            .error(error.is_some())
+            .paint(
+                brush,
+                &self.address,
+                self.focus() == Focus::Address && self.enabled(Focus::Address),
+            );
+        Button::new(
+            geometry.actions[1],
+            if self.connecting() {
+                "Opening…"
+            } else {
+                self.primary_label()
+            },
+        )
+        .primary()
         .radius(8)
         .focus_gap(0)
-        .focus_amount(dialog.focus.amount(Focus::Manual as usize, dialog.sample))
-        .pointer_tint(dialog.pointer.amount(Target::Manual, dialog.sample))
+        .focus_amount(self.ring(Focus::Open))
+        .pointer_tint(self.tint(Target::Open))
         .paint(
             brush,
             State {
-                disabled: !dialog.enabled(Focus::Manual),
+                disabled: !self.enabled(Focus::Open),
                 ..State::default()
             },
         );
-    let list = geometry.list;
-    if let Some(error) = dialog.error.as_deref() {
-        let lines = brush
-            .text
-            .wrap(error, Modal::BODY, Modal::wrap_width(list.width), 2)
-            .to_vec();
-        for (i, line) in lines.iter().enumerate() {
-            FormNotice::Error(line).paint(
+        self.paint_location(brush, geometry);
+        if self.entries.is_empty() || self.busy() {
+            brush.label(
+                self.browser_message(),
+                Modal::BODY,
+                geometry.list,
+                brush.theme.text2,
+            );
+        } else {
+            self.paint_entries(brush, geometry);
+        }
+    }
+
+    fn glyph(&self, brush: &mut Brush, area: Rect, target: Target, focus: Focus, icon: IconKind) {
+        Button::glyph(area, icon, focus as usize, 18)
+            .focus_amount(self.ring(focus))
+            .pointer_tint(self.tint(target))
+            .paint(brush, State::default());
+    }
+
+    fn paint_location(&self, brush: &mut Brush, geometry: &Geometry) {
+        if self.enabled(Focus::Location) {
+            self.glyph(
                 brush,
-                Rect::new(top.x, list.y + 20 * i as i32, top.width, 20),
+                geometry.back,
+                Target::Parent,
+                Focus::Location,
+                IconKind::ChevronLeft,
             );
         }
-        return;
-    }
-    if !root && dialog.entries.is_empty() {
-        FormNotice::Info(&dialog.browser_message()).paint(brush, list);
-    }
-    paint_entries(brush, geometry, dialog);
-}
-
-fn paint_entries(brush: &mut Brush, geometry: &Geometry, dialog: &Dialog) {
-    let list = geometry.list;
-    let clip = brush.painter.clip();
-    brush.painter.set_clip(clip.intersection(list));
-
-    for index in dialog.scroll.visible() {
-        let Some(entry) = dialog.entries.get(index) else {
-            continue;
-        };
-        let row = geometry.row(dialog.scroll.row_top(index));
-        let selected = dialog.selected == Some(index);
-        let icon = if entry.location.is_share() {
-            IconKind::Folder
+        let mut title = geometry.location;
+        if self.enabled(Focus::Refresh) {
+            self.glyph(
+                brush,
+                geometry.refresh,
+                Target::Refresh,
+                Focus::Refresh,
+                IconKind::Restart,
+            );
+            if self.pointer.hovered() == Some(Target::Refresh) || self.ring(Focus::Refresh) > 0. {
+                let key = brush.text.measure("F5", Modal::BODY);
+                brush.label_right("F5", Modal::BODY, title, brush.theme.text2);
+                title.width -= key + 24;
+                brush.label_right("Refresh", Modal::BODY, title, brush.theme.text2);
+                title.width -= brush.text.measure("Refresh", Modal::BODY) + 12;
+            }
         } else {
-            IconKind::Ethernet
+            Button::glyph(
+                geometry.refresh,
+                IconKind::Restart,
+                Focus::Refresh as usize,
+                18,
+            )
+            .ink_color(brush.theme.text3)
+            .paint(
+                brush,
+                State {
+                    disabled: true,
+                    ..State::default()
+                },
+            );
+        }
+        let heading;
+        let label = if let Some(host) = self.listing.smb_authority() {
+            heading = format!("Folders on {host}");
+            &heading
+        } else {
+            "Nearby servers"
         };
-
-        let share = entry.location.is_share();
-
-        let control = Row::choice(row, &entry.name, 0)
-            .leading_icon(Some(icon))
-            .trailing_space(if share { 0 } else { 24 })
-            .active(selected)
-            .pointer_tint(dialog.pointer.amount(Target::Entry(index), dialog.sample));
-        if selected {
-            brush.tint(row, 10, brush.theme.accent, 0.12);
-        }
-        control.paint(brush, State::default());
-        if !share {
-            // Keep the disclosure in its own column when the selection check appears.
-            let arrow = Rect::new(row.right() - 44, row.y, 44, row.height);
-            Row::choice(arrow, "", 0)
-                .trailing_icon(Some(IconKind::ChevronRight))
-                .paint(brush, State::default());
-        }
-        if selected {
-            Button::flat_tile(row)
-                .radius(10)
-                .focus_amount(dialog.focus.amount(Focus::Entries as usize, dialog.sample))
-                .focus(brush, State::default());
-        }
+        brush.label_left(label, Style::new(14, 500), title, brush.theme.text1);
     }
 
-    brush.painter.set_clip(clip);
-    brush.scroll_thumb(
-        geometry.track(),
-        dialog.scroll.offset(),
-        dialog.scroll.max(),
-    );
+    fn paint_entries(&self, brush: &mut Brush, geometry: &Geometry) {
+        let clip = brush.painter.clip();
+        brush.painter.set_clip(clip.intersection(geometry.list));
+        for index in self.scroll.visible() {
+            let Some(entry) = self.entries.get(index) else {
+                continue;
+            };
+            let row = geometry.row(self.scroll.row_top(index));
+            let folder = entry.location.is_share();
+            let selected = self.selected == Some(index)
+                && (self.focus() == Focus::Entries
+                    || folder && self.address.value() == entry.location.uri());
+            if selected {
+                brush.tint(row, 10, brush.theme.accent, 0.12);
+            }
+            let icon = if folder {
+                IconKind::Folder
+            } else {
+                IconKind::Ethernet
+            };
+            Row::choice(row, &entry.name, 0)
+                .leading_file_symbol(icon)
+                .pointer_tint(self.tint(Target::Entry(index)))
+                .trailing_icon((!folder).then_some(IconKind::ChevronRight))
+                .active(selected && folder)
+                .paint(brush, State::default());
+            if selected {
+                Button::flat_tile(row)
+                    .radius(10)
+                    .focus_amount(self.ring(Focus::Entries))
+                    .focus(brush, State::default());
+            }
+        }
+        brush.painter.set_clip(clip);
+        brush.scroll_thumb(geometry.track(), self.scroll.offset(), self.scroll.max());
+    }
 }

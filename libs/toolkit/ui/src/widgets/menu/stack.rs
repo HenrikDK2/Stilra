@@ -29,6 +29,7 @@ pub struct MenuPage {
 }
 
 /// Pages side by side, each opened from a row of the previous one.
+/// The default stack starts with one [popup](Menu::popup) as its root.
 ///
 /// ```
 /// use stilra_ui::widgets::{Menu, MenuStack};
@@ -36,7 +37,6 @@ pub struct MenuPage {
 /// stack.open(2, Menu::popup());
 /// assert_eq!(stack.parents(), 1);
 /// ```
-#[derive(Default)]
 pub struct MenuStack {
     pages: Vec<MenuPage>,
     /// Parent page under the pointer; `None` when it is over the top page.
@@ -46,6 +46,12 @@ pub struct MenuStack {
     measured: Option<(i32, i32)>,
 }
 
+impl Default for MenuStack {
+    fn default() -> Self {
+        Self::new(Menu::popup())
+    }
+}
+
 impl MenuStack {
     pub fn new(view: Menu) -> Self {
         Self {
@@ -53,7 +59,9 @@ impl MenuStack {
                 view,
                 ..MenuPage::default()
             }],
-            ..Self::default()
+            over: None,
+            opening: None,
+            measured: None,
         }
     }
 
@@ -158,6 +166,7 @@ impl MenuStack {
         }
 
         let (mut x, mut y, mut bottom) = (0, 0, 0);
+        let parents = self.parents();
 
         for (index, page) in self.pages.iter_mut().enumerate() {
             let (width, height) =
@@ -165,11 +174,12 @@ impl MenuStack {
             page.bounds = Rect::new(x, y, width, height);
             bottom = bottom.max(page.bounds.bottom());
             x = page.bounds.right();
-            y = page
-                .view
-                .popup_row(page.bounds, page.anchor, |row| rows.item(index, row))
-                .y
-                - Menu::POPUP_ROW_INSET;
+            if index < parents {
+                let anchor = page
+                    .view
+                    .popup_row(page.bounds, page.anchor, |row| rows.item(index, row));
+                y = anchor.y - Menu::POPUP_ROW_INSET;
+            }
         }
 
         let size = (x, bottom);
@@ -323,3 +333,6 @@ impl Menu {
         self.driver = Driver::Keys;
     }
 }
+
+#[cfg(test)]
+mod tests;

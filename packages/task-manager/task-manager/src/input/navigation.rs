@@ -163,7 +163,7 @@ impl App {
                     self.activate(Hit::Details);
                 }
                 if sym == key::DELETE {
-                    self.activate(if mods.shift() { Hit::Item(6) } else { Hit::End });
+                    self.end_key(mods);
                 }
                 return;
             }

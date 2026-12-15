@@ -291,3 +291,24 @@ fn editor_rejects_missing_hosts_credentials_and_unsafe_components() {
         assert!(Location::from_address(value).is_err(), "{value}");
     }
 }
+
+#[test]
+fn literal_share_names_keep_percent_marks_and_address_identity() {
+    let literal = "Ö %2F?#";
+    let share = Location::smb_share("[::1]:1445", literal).unwrap();
+    assert_eq!(share.uri(), "smb://[::1]:1445/%C3%96%20%252F%3F%23");
+    assert_eq!(share.label(), literal);
+    assert_eq!(share.smb_authority(), Some("[::1]:1445"));
+    assert_eq!(
+        Location::smb_share("NAS:445", "a").unwrap().smb_authority(),
+        Some("nas")
+    );
+    assert_eq!(Location::root().smb_authority(), None);
+    assert_eq!(Location::parse("smb:///").unwrap().smb_authority(), None);
+    for name in ["", ".", "..", "a/b", r"a\b", "a\n"] {
+        assert!(Location::smb_share("nas", name).is_err());
+    }
+    for host in ["", "nas/share", "user@nas"] {
+        assert!(Location::smb_share(host, "a").is_err());
+    }
+}

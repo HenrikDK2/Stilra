@@ -1,10 +1,14 @@
 //! Shared output catalog and thumbnail models for screen sharing.
 
+#[cfg(all(test, feature = "client"))]
+mod tests;
 #[cfg(feature = "thumbnails")]
 mod thumbnails;
 #[cfg(feature = "thumbnails")]
 pub use thumbnails::Thumbnails;
 
+#[cfg(feature = "client")]
+use crate::client::wm_share_picker_v1::Event;
 use std::ops::Deref;
 
 /// Geometry and display mode from `wm_share_picker_v1.output`.
@@ -75,6 +79,42 @@ impl Output {
 pub struct Outputs(Vec<Output>);
 
 impl Outputs {
+    /// Apply output updates and pass all other picker events back to the caller.
+    #[cfg(feature = "client")]
+    pub fn apply_output_event(&mut self, event: Event) -> Option<Event> {
+        match event {
+            Event::Output {
+                name,
+                x,
+                y,
+                width,
+                height,
+                scale,
+                refresh_mhz,
+                hdr,
+            } => self.set(Output::new(
+                name,
+                OutputMode {
+                    x,
+                    y,
+                    width,
+                    height,
+                    scale,
+                    refresh_mhz,
+                    hdr: hdr != 0,
+                },
+            )),
+            Event::OutputRemoved { name } => {
+                self.remove(&name);
+            }
+            Event::OutputTransform { name, transform } => {
+                self.set_transform(&name, transform);
+            }
+            other => return Some(other),
+        }
+        None
+    }
+
     pub fn named(&self, name: &str) -> Option<&Output> {
         self.iter().find(|output| output.name == name)
     }

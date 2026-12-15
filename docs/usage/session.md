@@ -56,9 +56,8 @@ Failed cancellation requires a fresh connection.
 
 ## Polkit agent
 
-`stilra-polkit` activates an installed authority for administrator prompts.
-Standalone installs require
-Polkit and its authentication helper; Task Manager requires `pkexec`.
+`stilra-polkit` activates the installed authority. **Details** reveals the request.
+Standalone installs need Polkit and its helper. Task Manager needs `pkexec`.
 NixOS supplies these.
 
 Polkit and NetworkManager agents restart once after unexpected failure.

@@ -12,6 +12,7 @@ edition = "2024"
 [workspace.dependencies]
 files-core = { path = "packages/file-manager/files-core" }
 files-ops = { path = "packages/file-manager/files-ops" }
+stilra-samba-admin = { path = "packages/file-manager/stilra-samba-admin" }
 stilra-app = { path = "libs/facade/app" }
 stilra-lock-screen = { path = "libs/facade/lock-screen" }
 stilra-screenshot-editor = { path = "packages/screenshot/editor" }

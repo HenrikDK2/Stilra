@@ -1,4 +1,5 @@
 mod availability;
+mod folder;
 mod keys;
 mod paint;
 
@@ -24,7 +25,8 @@ use super::{
     App, Operations,
 };
 
-pub(super) use paint::{edit_buttons, pick_buttons};
+pub(super) use folder::FolderPick;
+use paint::{edit_buttons, pick_buttons};
 
 pub(in crate::app) enum ArchiveIntent {
     Open,
@@ -43,12 +45,11 @@ pub(super) struct ArchiveUi {
     edit: Option<DestinationEdit>,
 }
 
-struct DestinationEdit {
+pub(super) struct DestinationEdit {
     source: PathBuf,
     stamp: Stamp,
     parent: PathBuf,
     name: TextEdit,
-    browsing: bool,
     /// Tab stops: name, Cancel, Browse, Extract.
     focus: FocusRing<4>,
 }
@@ -59,10 +60,7 @@ impl ArchiveUi {
     }
 
     pub(super) fn text_edit(&mut self) -> Option<&mut TextEdit> {
-        self.edit
-            .as_mut()
-            .filter(|edit| !edit.browsing)
-            .map(|edit| &mut edit.name)
+        self.edit.as_mut().map(|edit| &mut edit.name)
     }
 }
 
@@ -178,6 +176,9 @@ impl App {
     }
 
     pub(in crate::app) fn begin_extract(&mut self, source: PathBuf, to: ExtractAction) {
+        if self.ops.picking_folder() {
+            return;
+        }
         if !self.archiver_available() {
             self.report("Install libarchive (bsdtar)".into());
             return;
@@ -201,7 +202,6 @@ impl App {
                 stamp,
                 parent,
                 name: TextEdit::new(name, end),
-                browsing: false,
                 focus: FocusRing::new(0),
             });
             self.trace.emit(format_args!("files-extract-destination"));
@@ -224,14 +224,8 @@ impl App {
         if index == 0 {
             self.ops.archive.edit = None;
         } else if index == 1 {
-            self.ops
-                .archive
-                .edit
-                .as_mut()
-                .expect("destination editor")
-                .browsing = true;
-            self.apply_filter();
-            self.invalidate();
+            let edit = self.ops.archive.edit.take().expect("destination editor");
+            self.start_folder_pick(FolderPick::Extract(Box::new(edit)));
         } else {
             let edit = self.ops.archive.edit.as_ref().expect("destination editor");
             let name = edit.name.value();
@@ -252,33 +246,17 @@ impl App {
         self.operation_damage();
     }
 
-    fn finish_folder_pick(&mut self, accept: bool) -> bool {
-        let current = self.current().to_owned();
-        let edit = self.ops.archive.edit.as_mut().expect("folder picker");
-        edit.browsing = false;
-
-        if accept {
-            edit.parent = current;
-        }
-
-        self.apply_filter();
-        self.invalidate();
-
-        true
-    }
-
     pub(super) fn extract_click(&mut self, x: i32, y: i32) -> bool {
-        let Some(edit) = &self.ops.archive.edit else {
-            return false;
-        };
-
-        if edit.browsing {
+        if self.ops.picking_folder() && !self.ops.overlays_list() {
             return pick_buttons(self.layout)
                 .iter()
                 .position(|button| button.contains(x, y))
                 .is_some_and(|index| self.finish_folder_pick(index == 1));
         }
 
+        if !self.ops.archive.editing() {
+            return false;
+        }
         if let Some(index) = edit_buttons(self.layout)
             .iter()
             .position(|button| button.contains(x, y))
@@ -303,19 +281,19 @@ impl Operations {
     }
 
     pub(super) fn extract_target(&self, layout: Layout, x: i32, y: i32) -> Option<super::Target> {
-        let edit = self.archive.edit.as_ref()?;
-
-        let index = if edit.browsing {
+        let picking = self.picking_folder() && !self.overlays_list();
+        let index = if picking {
             pick_buttons(layout)
                 .iter()
                 .position(|button| button.contains(x, y))
         } else {
+            self.archive.edit.as_ref()?;
             edit_buttons(layout)
                 .iter()
                 .position(|button| button.contains(x, y))
         };
 
-        index.map(|index| super::Target::ExtractAction(edit.browsing, index))
+        index.map(|index| super::Target::ExtractAction(picking, index))
     }
 }
 

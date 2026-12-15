@@ -25,15 +25,15 @@ impl Content {
         [value, value, value, 255]
     }
 
-    // Premultiplied #14161ce6 over a flat black or white wallpaper. Each
-    // white channel contributes exactly 255 - 230, independent of the kernel.
+    // Premultiplied #14161ced over a flat black or white wallpaper. Each
+    // white channel contributes exactly 255 - 237, independent of the kernel.
     fn expected(self, left: i32) -> Vec<u8> {
-        let extra = if self.white { 25 } else { 0 };
+        let extra = if self.white { 18 } else { 0 };
         let mut pixels = Vec::new();
         for y in 0..96 {
             for x in 0..96 {
                 let color = if (left..left + 92).contains(&x) && (2..94).contains(&y) {
-                    [25 + extra, 20 + extra, 18 + extra, 255]
+                    [26 + extra, 20 + extra, 19 + extra, 255]
                 } else {
                     self.middle(x, y)
                 };
@@ -60,7 +60,7 @@ impl Content {
                     0 if self.white => [255; 4],
                     0 => [0, 0, 0, 255],
                     1 => self.middle(at % size.w, at / size.w),
-                    _ => [25, 20, 18, 230],
+                    _ => [26, 20, 19, 237],
                 })
                 .collect();
             uploads
@@ -69,6 +69,12 @@ impl Content {
         }
         let (backdrops, refilters) = effects::prepare(state, &mut uploads, caches).unwrap();
         let mut paint = uploads.paint();
+        let window = &state.surfaces[2];
+        assert_eq!(
+            paint.can_frost(&backdrops[&window.id], window.id),
+            window.backdrop != crate::effects::Backdrop::Scene,
+            "only live smooth and wallpaper backdrops use the fused shader"
+        );
         scene::paint(state, &mut paint, &backdrops).unwrap();
         drop(paint.submit().unwrap());
         canvas.completed().unwrap();
@@ -192,11 +198,11 @@ fn check_gap(state: &mut State, graphics: &Rc<QuadPipelines>) {
         for x in 42..54 {
             let at = ((96 * y + x) * 4) as usize;
             let extra = if content.middle(x, y)[0] == 255 {
-                25
+                18
             } else {
                 0
             };
-            expected[at..at + 4].copy_from_slice(&[25 + extra, 20 + extra, 18 + extra, 255]);
+            expected[at..at + 4].copy_from_slice(&[26 + extra, 20 + extra, 19 + extra, 255]);
         }
     }
     evidence::assert_pixels("window-gap", 96, 96, &expected, &split);
@@ -207,4 +213,31 @@ fn check_gap(state: &mut State, graphics: &Rc<QuadPipelines>) {
     let (cleared, passes) = black.render(state, &mut canvas, &mut caches);
     assert!(passes > 0, "live blur must refilter after a client commit");
     evidence::assert_pixels("window-live-update", 96, 96, &black.expected(2), &cleared);
+}
+
+#[test]
+fn direct_wallpaper_requires_one_unobstructed_source() {
+    with_scene(2, |state| {
+        configure(state);
+        let id = state.surfaces[0].id;
+        assert_eq!(
+            scene::opaque_wallpaper(state, WINDOW),
+            Some((id, state.bounds()))
+        );
+        state.surfaces[0].effects.opacity = 99;
+        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+        state.surfaces[0].effects.opacity = 100;
+        state.surfaces[0].alpha = true;
+        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+        state.surfaces[0].alpha = false;
+        let other = &mut state.surfaces[1];
+        other.stack = -2;
+        other.layer_namespace = "wallpaper".into();
+        other.rect = Some(Rect::new(93, 0, 96, 96));
+        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+        state.surfaces[1].rect = Some(Rect::new(94, 0, 96, 96));
+        assert!(scene::opaque_wallpaper(state, WINDOW).is_some());
+        state.surfaces[0].image_w = 93;
+        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+    });
 }

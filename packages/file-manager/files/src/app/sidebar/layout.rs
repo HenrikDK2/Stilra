@@ -1,5 +1,7 @@
 //! Layout all expanded rows, including those outside the scrolling viewport.
-use super::{BOOKMARKS, DEVICES, NETWORK, PLACES, ROW_HEIGHT, Rect, Row, Sidebar, network};
+use super::{
+    BOOKMARKS, DEVICES, NETWORK, NetworkActions, PLACES, ROW_HEIGHT, Rect, Row, Sidebar, network,
+};
 
 pub(super) const INSET: i32 = 8;
 const INDENT: i32 = 12;
@@ -23,16 +25,30 @@ impl Sidebar {
         let height = |row: &Row<'_>| match row {
             Row::Local(_) | Row::Saved(_) => super::Sections::checked_link_height(Some("")),
             Row::Drive(drive) if network::is_share(drive) => {
-                super::Sections::checked_link_height(self.share(drive).1)
+                super::Sections::checked_link_height(Some(""))
             }
             Row::Drive(drive) => self.devices.height(drive),
             _ => ROW_HEIGHT,
         };
-        let shares = [Row::Network, Row::Connect]
+        let connect = self.network_actions != NetworkActions::LocalOnly;
+        let share = self.network_actions == NetworkActions::All;
+        let shares = connect
+            .then_some(Row::Network)
             .into_iter()
+            .chain(share.then_some(Row::ShareFolder))
             .chain(self.local_shares.iter().map(Row::Local))
-            .chain(self.visible_saved.iter().map(Row::Saved))
-            .chain(self.drives.iter().filter(remote).map(Row::Drive));
+            .chain(
+                self.visible_saved
+                    .iter()
+                    .filter(move |_| connect)
+                    .map(Row::Saved),
+            )
+            .chain(
+                self.drives
+                    .iter()
+                    .filter(move |drive| connect && remote(drive))
+                    .map(Row::Drive),
+            );
         let drives = self.drives.iter().filter(local).map(Row::Drive);
         // SectionList clips animated bodies. Apply the viewport clip separately at paint time.
         let bounds = Rect::new(area.x, 0, area.width, i32::MAX);
@@ -46,13 +62,16 @@ impl Sidebar {
             ),
             height,
         );
-        let (top, network) = self.sections.layout(
+        let show_network = connect || !self.local_shares.is_empty();
+        let (network_bottom, network) = self.sections.layout(
             bounds,
             top + INSET,
             (NETWORK, Row::Section(NETWORK, "Network")),
             (shares.clone().map(|row| height(&row)).sum(), shares),
             height,
         );
+        let top = if show_network { network_bottom } else { top };
+        let network = network.filter(move |_| show_network);
         let (top, bookmarks) = self.sections.layout(
             bounds,
             top + INSET,

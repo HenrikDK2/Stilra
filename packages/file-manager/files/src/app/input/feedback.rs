@@ -159,7 +159,9 @@ impl App {
         if self.seat.pointer_focus() == Some(super::super::window::Role::Main) {
             let (x, y) = self.seat.position();
             let event = PointerEvent::Move { x, y };
-            if !self.network_pointer(event) {
+            if !self.viewer_input(stilra_app::overlay::Input::Pointer(event))
+                && !self.network_pointer(event)
+            {
                 self.update_main_feedback(event);
             }
         }

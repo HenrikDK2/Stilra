@@ -2,6 +2,22 @@ use super::super::{App, bindings, navigation::Direction};
 use super::Action;
 
 impl App {
+    pub(in crate::app) fn sync_network_actions(&mut self) {
+        use super::NetworkActions;
+        let actions = if self.ops.picking_share_folder() {
+            NetworkActions::LocalOnly
+        } else if self.picker.is_some() || self.ops.picking_folder() {
+            NetworkActions::Connect
+        } else {
+            NetworkActions::All
+        };
+        if self.sidebar.network_actions != actions {
+            let destination = self.sidebar_destination();
+            self.sidebar.network_actions = actions;
+            self.restore_sidebar_destination(destination);
+        }
+    }
+
     pub(in crate::app) fn activate_sidebar_focus(&mut self) {
         if self.input.sidebar_action
             && self
@@ -64,7 +80,7 @@ impl App {
         match action {
             Action::Open(path) => self.navigate(path, Direction::Visit),
             Action::Network => self.open_network(None),
-            Action::Connect => self.connect_smb(),
+            Action::ShareFolder => self.choose_shared_folder(),
             Action::Saved(uri) => self.open_network(Some(&uri)),
         }
     }

@@ -83,3 +83,26 @@ impl AccountMotion {
         (self.origin + (target - self.origin) * eased, true)
     }
 }
+
+#[test]
+fn account_retarget_starts_at_current_position_and_settles_once() {
+    let mut motion = AccountMotion {
+        duration: 220_000_000,
+        ..AccountMotion::new(0)
+    };
+    motion.select(2, 0, true);
+    let mid = motion.frame(110_000_000);
+    assert_eq!(mid.position, 1.);
+    assert!(mid.moving);
+    motion.select(0, 110_000_000, true);
+    assert_eq!(motion.frame(110_000_000).position, mid.position);
+    let end = motion.frame(330_000_000);
+    assert_eq!(end.position, 0.);
+    assert!(end.changed && !end.moving);
+    assert!(!motion.frame(340_000_000).changed);
+    motion.duration = 0;
+    motion.select(2, 340_000_000, true);
+    let immediate = motion.frame(340_000_000);
+    assert_eq!(immediate.position, 2.);
+    assert!(!immediate.moving);
+}

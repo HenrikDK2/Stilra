@@ -31,15 +31,6 @@ pub enum Detail {
     AppMenu(usize),
 }
 
-impl Detail {
-    fn reveals(self) -> bool {
-        matches!(
-            self,
-            Self::Calendar | Self::Live | Self::ZeroTier | Self::AppTip(_)
-        )
-    }
-}
-
 #[path = "popup/control.rs"]
 mod control;
 #[path = "popup/state.rs"]
@@ -65,6 +56,7 @@ pub struct Popup {
     pointer_motion: stilra_app::pointer::Motion,
     motion: crate::drawer::Expand,
     closing: bool,
+    clip: Option<state::PanelClip>,
 }
 
 impl Screen {
@@ -186,6 +178,7 @@ impl Screen {
             pointer_motion: Default::default(),
             motion: Default::default(),
             closing: false,
+            clip: (detail == Detail::ZeroTier).then(|| state::PanelClip::new(compositor, queue)),
         });
     }
 }
@@ -236,7 +229,7 @@ impl Popup {
         }
 
         let (width, height) = self.size;
-        let body = self.bounds();
+        let mut body = self.bounds();
         let origin = self.origin_y();
         let scale = self.target.scale();
         let logical = Size::new(width as u32, height as u32);
@@ -244,6 +237,9 @@ impl Popup {
             return Ok(());
         };
 
+        if let Some(clip) = &mut self.clip {
+            body.height = clip.apply(&self.surface, self.size, data.zerotier.height());
+        }
         let moving = self.detail.reveals()
             && self.motion.reveal_step(
                 !self.closing,

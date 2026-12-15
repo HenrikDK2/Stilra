@@ -192,12 +192,8 @@ impl State {
     }
 
     pub fn update_cursor(&mut self, hit: PointerHit<usize>) {
-        let hit = match hit {
-            PointerHit::Action(index) if self.stack.targets[index].label.is_none() => {
-                PointerHit::None
-            }
-            _ => hit,
-        };
+        // A body with a default command and the overflow row have no button
+        // label, but both are actionable. Reply::hit already excludes inert pixels.
         self.seat.set_pointer_cursor(
             self.cursor_shapes.as_ref(),
             &self.queue,

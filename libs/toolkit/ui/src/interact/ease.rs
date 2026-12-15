@@ -54,9 +54,13 @@ impl Ease {
     pub fn amount(&self, now_ns: u64) -> f32 {
         let linear =
             (now_ns.saturating_sub(self.start_ns).min(EASE_NS) as f32 / EASE_NS as f32).min(1.0);
-        let eased = linear * linear * 2.0f32.mul_add(-linear, 3.0);
+        let eased = Self::smoothstep(linear);
 
         eased.mul_add(self.to - self.from, self.from)
+    }
+
+    pub(crate) fn smoothstep(linear: f32) -> f32 {
+        linear * linear * 2.0f32.mul_add(-linear, 3.0)
     }
 
     /// Whether another frame is needed to finish the transition. It stays true for one frame

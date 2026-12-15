@@ -1,6 +1,56 @@
 //! Records in Linux /proc/self/mountinfo.
 
-use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
+use std::{ffi::OsString, fs, os::unix::ffi::OsStringExt, path::Path, path::PathBuf};
+
+/// Resolve a partition or mapped device to its underlying drive.
+pub fn disk(part: OsString) -> OsString {
+    let block = Path::new("/sys/class/block").join(&part);
+
+    if let Some(slave) = fs::read_dir(block.join("slaves"))
+        .ok()
+        .and_then(|mut items| items.next())
+        && let Ok(slave) = slave
+    {
+        return parent_disk(slave.file_name());
+    }
+
+    parent_disk(part)
+}
+
+/// Check the backing drive for a file metadata device identifier.
+pub fn removable(device: u64) -> bool {
+    let major = ((device >> 8) & 0xfff) | ((device >> 32) & 0xffff_f000);
+    let minor = (device & 0xff) | ((device >> 12) & 0xffff_ff00);
+
+    block_name([major as u32, minor as u32]).is_some_and(|name| disk_removable(&disk(name)))
+}
+
+/// Look up a kernel device by major and minor number.
+pub fn block_name([major, minor]: [u32; 2]) -> Option<OsString> {
+    fs::canonicalize(format!("/sys/dev/block/{major}:{minor}"))
+        .ok()
+        .and_then(|path| path.file_name().map(OsString::from))
+}
+
+/// Read the kernel removable flag for a drive.
+pub fn disk_removable(name: &OsString) -> bool {
+    fs::read_to_string(Path::new("/sys/class/block").join(name).join("removable"))
+        .ok()
+        .is_some_and(|value| value.trim() == "1")
+}
+
+fn parent_disk(part: OsString) -> OsString {
+    let block = Path::new("/sys/class/block").join(&part);
+
+    if block.join("partition").is_file()
+        && let Ok(path) = block.canonicalize()
+        && let Some(parent) = path.parent().and_then(Path::file_name)
+    {
+        return parent.to_owned();
+    }
+
+    part
+}
 
 /// One mounted filesystem, including its device identity and mount point.
 ///
@@ -15,6 +65,35 @@ pub struct Mount {
     pub point: PathBuf,
     pub filesystem: String,
     pub source: PathBuf,
+}
+
+/// How an ordinary file operation can reach a mount. This is a hint for
+/// automatic reads, never proof that a path is trusted or safe to export.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Filesystem {
+    Local,
+    Network,
+    Automount,
+    Fuse,
+    FuseBlock,
+    Other,
+}
+
+/// Classify the deepest matching mount from a snapshot without probing the path.
+pub fn filesystem(mounts: &[Mount], path: &Path) -> Option<Filesystem> {
+    let mount = mounts
+        .iter()
+        .filter(|mount| path.starts_with(&mount.point))
+        .max_by_key(|mount| mount.point.components().count())?;
+    Some(match mount.filesystem.as_str() {
+        "nfs" | "nfs4" | "cifs" | "smb3" | "smbfs" | "sshfs" | "9p" | "ceph" => Filesystem::Network,
+        "autofs" => Filesystem::Automount,
+        "fuseblk" => Filesystem::FuseBlock,
+        name if name.starts_with("fuse") => Filesystem::Fuse,
+        "ext2" | "ext3" | "ext4" | "btrfs" | "xfs" | "zfs" | "f2fs" | "vfat" | "exfat"
+        | "ntfs3" => Filesystem::Local,
+        _ => Filesystem::Other,
+    })
 }
 
 /// Reads mountinfo, skipping malformed lines and decoding octal-escaped path bytes.
@@ -71,6 +150,35 @@ fn octal(byte: u8) -> Option<u8> {
 mod tests {
     use super::parse;
     use std::path::Path;
+
+    #[test]
+    fn deepest_mount_controls_access_classification() {
+        use super::{Filesystem::*, filesystem};
+        let path = Path::new("/data/child");
+        assert_eq!(filesystem(&[], path), None);
+        for (fs, expected) in [
+            ("nfs", Network),
+            ("nfs4", Network),
+            ("cifs", Network),
+            ("smb3", Network),
+            ("sshfs", Network),
+            ("smbfs", Network),
+            ("9p", Network),
+            ("ceph", Network),
+            ("autofs", Automount),
+            ("fuse", Fuse),
+            ("fuse.sshfs", Fuse),
+            ("fuseblk", FuseBlock),
+            ("tmpfs", Other),
+            ("unknown", Other),
+            ("ext4", Local),
+        ] {
+            let source = format!("1 0 8:1 / / rw - ext4 root rw\n2 1 0:2 / /data rw - {fs} x rw\n");
+            let mounts: Vec<_> = parse(source.as_bytes()).collect();
+            assert_eq!(filesystem(&mounts, path), Some(expected), "{fs}");
+            assert_eq!(filesystem(&mounts, Path::new("/database")), Some(Local));
+        }
+    }
 
     #[test]
     fn empty_input_has_no_mounts() {

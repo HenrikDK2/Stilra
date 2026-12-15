@@ -200,6 +200,11 @@ impl<'a> Declaration<'a> {
                 Choice::Terminal.row(),
                 Choice::EmptyTrash.row(),
             ][..2 + usize::from(empty_trash)],
+            MenuKind::LocalShare => &[
+                Choice::Open.row(),
+                Choice::Terminal.row(),
+                (Choice::Share, MenuItem::Row("Manage sharing…")),
+            ],
             MenuKind::Device => &[
                 Choice::Open.row(),
                 Choice::Terminal.row(),

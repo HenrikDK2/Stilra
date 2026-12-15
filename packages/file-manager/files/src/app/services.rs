@@ -19,7 +19,6 @@ use stilra_app::{
 };
 
 use stilra_config::WatchedConfig;
-use stilra_os::mountinfo::Mount;
 use stilra_sys::{inotify::DirectoryWatch, time::monotonic_ns};
 
 use stilra_time::TimeZone;
@@ -46,7 +45,7 @@ type Result<T> = std::io::Result<T>;
 pub(super) struct Services {
     places_pending: bool,
     pub(super) text_pending: bool,
-    pending_mounts: Option<Vec<Mount>>,
+    mount_refresh: mounts::MountRefresh,
     gvfs: Option<stilra_app::system_bus::SystemHandle<'static, App, gvfs::MountTracker>>,
     gvfs_due: Option<u64>,
     space_due: Option<u64>,
@@ -144,6 +143,7 @@ pub(super) fn window(
         scroll_paint: super::paint::ScrollPaint::from_env(),
     };
 
+    app.sync_network_actions();
     app.start_browser(&mut runtime, path, &mut mounts)?;
     runtime.on_readable(app_watch, move |app, watch| {
         watch::watched(app, watch, watch_clipboard)

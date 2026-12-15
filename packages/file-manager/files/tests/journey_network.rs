@@ -7,7 +7,7 @@ use stilra_journey::{
 
 const NETWORK_DIALOG: Meta = Meta {
     name: "network_dialog",
-    risk: "An SMB address opens as a local path, destination breadcrumbs cannot be activated, \
+    risk: "An SMB address opens as a local path, the address cannot be edited, \
            errors are invisible, or dismissing the modal loses the local folder",
     doc: "docs/usage/files.md#network-shares",
     paths: &[
@@ -21,7 +21,7 @@ const NETWORK_DIALOG: Meta = Meta {
     replaces: "",
 };
 
-/// Park over empty footer space before each comparison, so hover cannot change it.
+/// Park over empty space before each comparison, so hover cannot change it.
 fn park(journey: &mut Journey, [x, y, width, height]: Rect) {
     journey.input(Input::PointerTo {
         x: f64::from(x + width - 8),
@@ -36,8 +36,8 @@ fn centered([x, y, width, height]: Rect, h: i32) -> Rect {
 
 fn service_error(frame: &Frame, [x, y, width, height]: Rect) -> bool {
     let title = [x + 72, y + 24, width - 196, 36];
-    let notice = [x + 24, y + height - 116, width - 48, 40];
-    let open = [x + width - 144, y + height - 52, 116, 24];
+    let notice = [x + 24, y + 50, width - 96, 22];
+    let open = [x + width - 120, y + 84, 96, 36];
 
     frame.count([x, y, width, height], frame::rgb(0x493366), 0) > 20_000
         && frame.count(title, frame::rgb(0xeceef2), 24) > 80
@@ -61,7 +61,7 @@ fn open(journey: &mut Journey, card: Rect) -> Frame {
     journey.until_frame("Network to show its address and service error", |shown| {
         service_error(shown, card)
             && shown.count(
-                [card[0] + 24, card[1] + 60, 432, 32],
+                [card[0] + 24, card[1] + 84, 328, 36],
                 frame::rgb(0xeceef2),
                 32,
             ) > 40
@@ -77,52 +77,30 @@ fn restored(journey: &mut Journey, before: &Frame, content: Rect, areas: [Rect; 
     })
 }
 
-fn ancestors(journey: &mut Journey, card: Rect) {
-    let [x, y, _, _] = card;
-    let location = [x + 24, y + 60, 336, 32];
-    let title = [x + 72, y + 24, 284, 32];
-    journey.key("Tab");
-    let share = journey.until_frame("keyboard focus on the server breadcrumb", |f| {
-        f.count(location, frame::rgb(0x19e7f2), 0) > 20
-    });
+fn retry(journey: &mut Journey, card: Rect, share: &Frame) {
+    let [x, y, ..] = card;
+    let location = [x + 24, y + 84, 328, 36];
+    let button = [x + 360, y + 84, 96, 36];
+    journey.key("Ctrl+l");
+    address(journey, "//192.0.2.1");
     journey.key("Return");
-    let server = journey.until_frame(
-        "the focused server breadcrumb to replace the share",
-        |shown| {
-            service_error(shown, card)
-                && !files_a::same(&share, location, shown, location)
-                && !files_a::same(&share, title, shown, title)
-        },
-    );
+    let server = journey.until_frame("a server retry shows Open and the edited address", |f| {
+        service_error(f, card)
+            && !files_a::same(share, location, f, location)
+            && !files_a::same(share, button, f, button)
+    });
     journey.shot_frame("network-server-location", &server);
-
-    files_a::click(journey, x + 48, y + 76);
-    let discovery = centered(card, 196);
-    let shown = journey.until_frame(
-        "the Network breadcrumb to return to server discovery",
-        |shown| {
-            service_error(shown, discovery)
-                && !files_a::same(&server, title, shown, title)
-                && !files_a::same(&server, location, shown, location)
-        },
-    );
-    journey.shot_frame("network-discovery-location", &shown);
 }
 
 fn enter_address(journey: &mut Journey, content: Rect) {
-    let discovery = centered(content, 196);
-    journey.until_frame("Browse opens Network", |f| service_error(f, discovery));
-    journey.shot("narrow-network");
-    let [x, y, _, h] = discovery;
-    files_a::click(journey, x + 86, y + h - 40);
-    let [left, top, ..] = centered(content, 232);
-    let input = [left + 24, top + 92, 432, 36];
-    let open = [left + 332, top + 176, 124, 32];
+    let [left, top, ..] = centered(content, 268);
+    let input = [left + 24, top + 84, 328, 36];
+    let open = [left + 360, top + 84, 96, 36];
     journey.until_frame("Enter address focuses an empty field", |f| {
         f.count(input, frame::rgb(0x19e7f2), 0) > 400 && f.count(open, frame::rgb(0x1266aa), 0) == 0
     });
     address(journey, "///share");
-    let feedback = [left + 24, top + 136, 432, 20];
+    let feedback = [left + 72, top + 50, 328, 22];
     journey.until_frame("invalid address explains the missing server", |f| {
         f.count(feedback, frame::rgb(0xff6b5e), 32) > 50
             && f.count(open, frame::rgb(0x1266aa), 0) == 0
@@ -133,9 +111,10 @@ fn enter_address(journey: &mut Journey, content: Rect) {
         f.count(feedback, frame::rgb(0xff6b5e), 32) == 0
             && f.count(open, frame::rgb(0x1266aa), 0) > 1500
     });
-    files_a::click(journey, left + 32, top + 40);
-    journey.until_frame("Back restores discovery and its error", |f| {
-        service_error(f, discovery)
+    journey.chord(&[], 63); // evdev KEY_F5
+    journey.until_frame("Refresh preserves the valid share", |f| {
+        f.count(input, frame::rgb(0xeceef2), 32) > 40
+            && f.count(open, frame::rgb(0x1266aa), 0) > 1500
     });
 }
 
@@ -150,7 +129,7 @@ fn network_dialog() {
             files_a::listed(journey, app, &folder, 1);
             let content = journey.window("files").content.expect("laid out");
             let [x, y, width, height] = content;
-            let card = centered(content, 212);
+            let card = centered(content, 268);
             let areas = [
                 [x + 130, y + 10, width - 354, 32],
                 [x + 240, y + 80, width - 256, height - 112],
@@ -167,8 +146,8 @@ fn network_dialog() {
             {
                 let matched = open(journey, card);
                 journey.shot_frame("network-service-error", &matched);
+                retry(journey, card, &matched);
             }
-            ancestors(journey, card);
             journey.key("Escape");
             {
                 let matched = restored(journey, &before, content, areas);
@@ -176,8 +155,8 @@ fn network_dialog() {
             }
 
             open(journey, card);
-            let [left, top, _, height] = card;
-            files_a::click(journey, left + 280, top + height - 40);
+            let [left, top, ..] = card;
+            files_a::click(journey, left + 436, top + 46);
             {
                 let matched = restored(journey, &before, content, areas);
                 journey.shot_frame("network-pointer-cancelled", &matched);
@@ -193,7 +172,7 @@ fn network_dialog() {
 
 const SIDEBAR_NETWORK: Meta = Meta {
     name: "sidebar_network",
-    risk: "Folding Network hides unrelated bookmarks, Browse is unreachable at minimum sidebar \
+    risk: "Folding Network hides unrelated bookmarks, Connect is unreachable at minimum sidebar \
            width, or its indented hit area opens a folder instead of network discovery",
     paths: &[
         "packages/file-manager/files/src/app/sidebar",
@@ -227,7 +206,7 @@ fn sidebar_network() {
         park(journey, content);
 
         // Only Home and Trash precede Network. The bookmark moves up exactly
-        // two rows when Browse and Connect disappear, keeping its painted label intact.
+        // two rows when Connect and Share disappear, keeping its painted label intact.
         let label = [x + 56, y + 288, 84, 24];
         let shifted = [label[0], label[1] - 64, label[2], label[3]];
         let expanded = journey.until_frame("minimum width and visible bookmark", |f| {
@@ -239,7 +218,7 @@ fn sidebar_network() {
         // The narrow label fits before the right margin with no trailing word.
         let ink = frame::rgb(0xeceef2);
         assert!(expanded.count([x + 56, y + 188, 54, 24], ink, 40) > 30);
-        assert_eq!(expanded.count([x + 111, y + 188, 30, 24], ink, 40), 0);
+        assert_eq!(expanded.count([x + 132, y + 188, 10, 24], ink, 40), 0);
         journey.shot("narrow-sidebar");
         files_a::click(journey, x + 70, y + 172);
         journey.until_frame("Network folds independently of Bookmarks", |f| {
@@ -252,15 +231,14 @@ fn sidebar_network() {
             files_a::same(&expanded, label, f, label)
         });
         journey.key("Down");
-        journey.until_frame("keyboard focus moves to Browse", |f| {
+        journey.until_frame("keyboard focus moves to Connect", |f| {
             f.count([x + 12, y + 184, 136, 32], frame::rgb(0x19e7f2), 0) > 12
         });
 
-        journey.key("Down");
         journey.key("Return");
-        let [left, top, ..] = centered(content, 232);
-        let input = [left + 24, top + 92, 432, 36];
-        let open = [left + 332, top + 176, 124, 32];
+        let [left, top, ..] = centered(content, 268);
+        let input = [left + 24, top + 84, 328, 36];
+        let open = [left + 360, top + 84, 96, 36];
         journey.until_frame("Connect opens directly with a focused address", |f| {
             f.count(input, frame::rgb(0x19e7f2), 0) > 400
                 && f.count(open, frame::rgb(0x1266aa), 0) == 0

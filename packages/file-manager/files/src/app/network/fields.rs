@@ -1,6 +1,6 @@
 use stilra_app::{
     text_field::{self, Credential},
-    ui::{Rect, Scale, Text, TextEdit, widgets::LabeledInput},
+    ui::{Rect, Text, TextEdit},
     wl::PointerEvent,
 };
 use stilra_sys::{secret::SecretInput, time::monotonic_ns};
@@ -123,7 +123,7 @@ impl Network {
                 (dialog.enabled(focus) && area.contains(x, y)).then_some(focus)
             })
         } else {
-            let area = LabeledInput::new(geometry.address, label(Focus::Address)).input();
+            let area = geometry.address;
             (dialog.enabled(Focus::Address) && area.contains(x, y)).then_some(Focus::Address)
         }
     }
@@ -138,6 +138,9 @@ impl Network {
     }
 
     pub(in crate::app) fn caret_deadline(&mut self, now: u64) -> (Option<u64>, Option<Rect>) {
+        if let Some(deadline) = self.sharing.as_mut().and_then(|s| s.password_caret(now)) {
+            return deadline;
+        }
         if let Some(field) = self.credential() {
             return text_field::advance(field, true, now);
         }
@@ -162,24 +165,13 @@ impl Network {
         }
     }
 
-    pub(in crate::app) fn relayout(&mut self, area: Rect, text: &mut Text, scale: Scale) {
+    pub(in crate::app) fn relayout(&mut self) {
         if let Some(sharing) = &mut self.sharing {
             sharing.reset_pointer();
         }
         if let Some(dialog) = &mut self.dialog {
             dialog.pointer = Default::default();
             dialog.scrollbar_drag = None;
-            if dialog.manual || dialog.authentication.is_some() {
-                return;
-            }
-            dialog.resize(area);
-            let area = Geometry::for_dialog(area, dialog).location;
-            dialog
-                .navigation
-                .layout(&dialog.location, area, text, scale);
-            if dialog.focus() == Focus::Location && !dialog.enabled(Focus::Location) {
-                dialog.focus_browser(monotonic_ns());
-            }
         }
     }
 }

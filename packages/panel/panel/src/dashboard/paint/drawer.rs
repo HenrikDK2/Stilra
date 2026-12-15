@@ -27,7 +27,7 @@ pub struct Marks {
     pub track: PointerFeedback<usize>,
     pub focus: Option<usize>,
     /// Slot whose detail card shows under it.
-    pub open: Option<usize>,
+    pub open: Option<(usize, f32)>,
     /// Battery level and charging state for the header pill.
     pub battery: Option<(u8, bool)>,
     pub usage: Option<stilra_os::usage::Usage>,
@@ -124,7 +124,10 @@ pub fn drawer(
             rect,
             indicator,
             state,
-            open: marks.open == Some(slot),
+            open: marks
+                .open
+                .filter(|(index, _)| *index == slot)
+                .map_or(0., |(_, amount)| amount),
             marks,
         };
 
@@ -266,7 +269,7 @@ struct Row {
     rect: Rect,
     indicator: Option<Indicator>,
     state: State,
-    open: bool,
+    open: f32,
     marks: Marks,
 }
 

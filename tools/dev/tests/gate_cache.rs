@@ -169,6 +169,9 @@ fn advancing_main_changes_scope_without_changing_the_candidate_tree() {
 #[test]
 fn local_main_and_origin_only_routing_cannot_share_a_pass() {
     let fixture = Fixture::new();
+    // Tags cannot mask either branch when computing the cache key.
+    fixture.repo.git(&["tag", "main"]);
+    fixture.repo.git(&["tag", "origin/main"]);
     fixture
         .repo
         .git(&["update-ref", "refs/remotes/origin/main", &fixture.base]);

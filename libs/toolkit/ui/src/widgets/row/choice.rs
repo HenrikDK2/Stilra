@@ -36,9 +36,13 @@ impl Row<'_> {
                     .fill(cell.place(24, 24, 0.5, 0.5), 12, theme.card);
             }
 
-            brush
-                .painter
-                .glyph(choice.slot, icon, cell, 16, theme.text2);
+            if choice.file_symbol {
+                brush.painter.file_symbol(icon, cell, 18, theme.text2);
+            } else {
+                brush
+                    .painter
+                    .glyph(choice.slot, icon, cell, 16, theme.text2);
+            }
             label
         } else {
             12

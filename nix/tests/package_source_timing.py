@@ -25,9 +25,7 @@ PHASES = {
     "poison-target",
     "component-cleanup",
 }
-COMPONENTS = {
-    "all",
-    "original",
+PACKAGES = {
     "compositor",
     "wallpaper",
     "portal",
@@ -43,7 +41,9 @@ COMPONENTS = {
     "stilra-task-manager",
     "stilra-profile",
     "stilra-seek",
+    "stilra-samba-admin",
 }
+COMPONENTS = PACKAGES | {"all", "original"}
 ACTIVE = []
 
 

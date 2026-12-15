@@ -202,6 +202,36 @@ fn paint_rects(
     Ok(())
 }
 
+/// A lone static wallpaper covering every sample replaces the desktop fill.
+/// Anything else (including an output seam) needs the normal scene paint.
+pub(super) fn opaque_wallpaper(state: &State, source: Rect) -> Option<(u32, Rect)> {
+    let mut walls = effects::scene(state)
+        .layer(-2)
+        .filter(|s| s.wallpaper_source() && !state.overlay_shows(s.id))
+        .filter_map(|s| Some((s, Placement::of(s)?)))
+        .filter(|(_, place)| visible(place.tile.clip(source)));
+    let (wall, place) = walls.next()?;
+    if walls.next().is_some()
+        || wall.visual.is_some()
+        || wall.alpha
+        || !wall.full_opacity()
+        || wall.solid_pixel.is_some()
+        || wall.force_opaque
+        || wall.dma.current.is_some()
+        || super::lazy::without_texture(wall)
+        || place.border.is_some()
+        || place
+            .tile
+            .clip(place.content)
+            .clip(place.image)
+            .clip(source)
+            != source
+    {
+        return None;
+    }
+    Some((wall.id, place.image))
+}
+
 /// Paints what lies below `target` inside `source` the way effects/sample.rs
 /// samples it: borders in the inactive color, filtered surfaces over their
 /// own backdrops.

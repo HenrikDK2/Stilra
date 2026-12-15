@@ -52,7 +52,7 @@ impl Artwork {
         let header = &mut bytes[..count];
         file.read_exact_at(header, 0).ok()?;
         let elf = elf::Elf::parse(header);
-        let app_image = elf.is_some() && header.get(8..11) == Some(b"AI\x02");
+        let app_image = elf.is_some() && matches!(header.get(8..11), Some(b"AI\x01" | b"AI\x02"));
         let description = if app_image {
             "AppImage"
         } else if elf.is_some() {
@@ -76,7 +76,7 @@ impl Artwork {
                 }
                 if app_image {
                     let bytes = stilra_desktop::read_app_image_icon(&file, limits.bytes)?;
-                    return Tile::decode(&bytes, size, limits.pixels).ok();
+                    return super::icon(&bytes, size, limits);
                 }
                 let reader = elf::Reader {
                     file: &file,

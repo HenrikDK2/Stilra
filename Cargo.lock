@@ -254,6 +254,7 @@ dependencies = [
  "stilra-image",
  "stilra-log",
  "stilra-os",
+ "stilra-samba-admin",
  "stilra-sys",
  "stilra-time",
 ]
@@ -1093,6 +1094,15 @@ name = "stilra-raster"
 version = "0.1.0"
 dependencies = [
  "stilra-color",
+]
+
+[[package]]
+name = "stilra-samba-admin"
+version = "0.1.0"
+dependencies = [
+ "stilra-json",
+ "stilra-os",
+ "stilra-sys",
 ]
 
 [[package]]

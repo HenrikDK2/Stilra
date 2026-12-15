@@ -48,7 +48,7 @@ fn old_discovery_cannot_replace_the_new_server_or_reopen_a_closed_dialog() {
         dialog.entries[0].location.uri(),
         "smb://current-server/share"
     );
-    assert_eq!(dialog.selected, Some(0));
+    assert_eq!(dialog.selected, None);
 
     network.dialog = None;
     assert!(!network.listed(42, &current, vec![entry("smb://current-server/other")], 0));
@@ -56,34 +56,17 @@ fn old_discovery_cannot_replace_the_new_server_or_reopen_a_closed_dialog() {
 }
 
 #[test]
-fn the_manual_address_is_only_used_while_the_editor_is_open() {
+fn typing_during_discovery_preserves_the_active_draft() {
     let mut network = listing(4, "network:///");
+    let dialog = network.dialog.as_mut().unwrap();
+    assert!(dialog.enabled(Focus::Address));
+    dialog.set_address("smb://other-server/share");
+    assert!(dialog.enabled(Focus::Open));
     assert!(network.listed(4, &Location::root(), vec![entry("smb://server")], 0));
     let dialog = network.dialog.as_mut().unwrap();
-
-    assert!(dialog.enabled(Focus::Open));
-    assert_eq!(dialog.chosen().unwrap().uri(), "smb://server/");
-    assert!(!dialog.enabled(Focus::Address));
-    dialog.enter_manual(0);
-    assert!(dialog.focus() == Focus::Address);
-    assert!(!dialog.enabled(Focus::Open));
-    assert!(!dialog.enabled(Focus::Entries));
-    dialog.address.select_all();
-    dialog.address.replace("smb://other-server/share");
-    assert_eq!(dialog.chosen().unwrap().uri(), "smb://other-server/share");
-    dialog.leave_manual(1);
     assert!(dialog.enabled(Focus::Entries));
-    assert_eq!(dialog.primary_destination().unwrap().uri(), "smb://server/");
-    dialog.enter_manual(2);
-    assert_eq!(dialog.address.value(), "smb://other-server/share");
-    dialog.phase = Phase::Listing;
-    assert!(dialog.enabled(Focus::Address));
-    assert!(dialog.enabled(Focus::Open));
-    dialog.address.select_all();
-    dialog
-        .address
-        .replace("smb://user:password@other-server/share");
-    assert!(!dialog.enabled(Focus::Open));
+    assert!(dialog.focus() == Focus::Address);
+    assert_eq!(dialog.chosen().unwrap().uri(), "smb://other-server/share");
 }
 
 #[test]
@@ -223,6 +206,7 @@ fn refresh_never_redirects_enter_when_the_selected_server_disappears() {
         network.dialog.as_mut().unwrap().phase = Phase::Discovering;
         assert!(network.listed(42, &root, vec![entry("smb://nas/")], 1));
         let dialog = network.dialog.as_mut().unwrap();
+        dialog.step(0, 1);
         assert_eq!(dialog.selected, Some(0));
         dialog.focus.goto(focus as usize, 2);
         let rows = || vec![entry("smb://a/"), entry("smb://b/")];
@@ -232,16 +216,13 @@ fn refresh_never_redirects_enter_when_the_selected_server_disappears() {
             let dialog = network.dialog.as_ref().unwrap();
             assert!(dialog.selected.is_none());
             assert!(!dialog.enabled(Focus::Open));
-            assert!(!matches!(
-                dialog.activation(),
-                Some(Target::Entry(_) | Target::Open)
-            ));
+            assert!(!matches!(dialog.activation(), Some(Target::Entry(_))));
         }
         let dialog = network.dialog.as_mut().unwrap();
         dialog.focus.goto(Focus::Entries as usize, 4);
         dialog.step(1, 5);
         assert!(dialog.activation() == Some(Target::Entry(0)));
         dialog.step(1, 6);
-        assert_eq!(dialog.primary_destination().unwrap().uri(), "smb://b/");
+        assert!(dialog.activation() == Some(Target::Entry(1)));
     }
 }

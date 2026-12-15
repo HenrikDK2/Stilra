@@ -12,6 +12,17 @@ struct Context<'a> {
 }
 
 impl DesktopEntry {
+    /// Executable basename for identity matching, using the same field-code
+    /// expansion as a launch without documents. Never searches PATH or runs it.
+    pub fn command_basename(&self) -> Option<String> {
+        Some(
+            Path::new(self.command(&[])?.first()?)
+                .file_name()?
+                .to_str()?
+                .to_owned(),
+        )
+    }
+
     /// Validate Exec and TryExec for direct activation and expand with no documents.
     pub fn launcher_command(&self) -> Option<Vec<OsString>> {
         if self.hidden || !self.available_for_file() {

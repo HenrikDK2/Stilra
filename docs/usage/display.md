@@ -35,13 +35,13 @@ Stilra respects reduced motion.
 
 ## Appearance
 
-Files, Properties and Task Manager sample only the wallpaper (28 px blur,
-10% visibility). Without wallpaper, they use the desktop color.
+Files, Properties and Task Manager sample only the wallpaper (28 px smooth blur,
+7% visibility). Without wallpaper, they use the desktop color.
 The [panel](panel.md) blurs live content. Separate Files and panel menus
-use a denser `popover` tint. Embedded menus stay opaque.
+use the `popover` tint. Embedded menus stay opaque.
 
-In `theme`, `glass` overrides the 90% opaque window tint
-(popover color, default `#14161ce6`).
+In `theme`, `glass` overrides the 93% opaque window tint
+(popover color, default `#14161ced`).
 Opaque tints, `frost = off` or unsupported blur give solid backgrounds.
 Positive and error text follow `theme`.
 Per-app rules override opacity, blur and frost. Whole-window blur

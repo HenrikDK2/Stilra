@@ -87,14 +87,22 @@ fn admin_and_other_users_shares_are_display_only() {
         let inspect = change("/srv/photos", &Action::Inspect, &run, || unreachable!())
             .unwrap()
             .unwrap();
-        assert!(!inspect.owned && !inspect.authenticated_read_only);
+        assert_eq!(
+            inspect.origin,
+            if admin {
+                Origin::Configured
+            } else {
+                Origin::OtherUser
+            }
+        );
+        assert!(!inspect.can_edit() && !inspect.can_stop() && inspect.access.is_none());
         for action in [
             Action::Stop("Photos".into()),
-            Action::Create("Other".into()),
+            Action::Create("Other".into(), Access::ReadOnly),
         ] {
             assert_eq!(
                 change("/srv/photos", &action, &run, || unreachable!()),
-                Err(Error::Changed)
+                Err(Error::Managed)
             );
         }
     }
@@ -110,9 +118,9 @@ fn do_not_assume_existing_usershares_have_the_files_access_policy() {
     ] {
         let text = format!("[Photos]\npath=/folder\nusershare_acl={acl}\nguest_ok={guest}\n");
         let rows = sections(&text, &Options::default());
-        let share = managed(&rows[0], true);
-        assert!(share.owned);
-        assert!(!share.authenticated_read_only);
+        let share = managed(&rows[0], Origin::Owned);
+        assert!(share.can_stop());
+        assert_ne!(share.access, Some(Access::ReadOnly));
     }
     let rows = sections("[Photos]\npath=/folder \n", &Options::default());
     assert!(find(&rows, "/folder").unwrap().is_none());
@@ -144,6 +152,7 @@ fn add_checks_all_names_rechecks_target_and_verifies_access_before_success() {
                     CONFIG,
                     "usershare",
                     "add",
+                    "--",
                     "Work files",
                     dir,
                     "",
@@ -164,17 +173,22 @@ fn add_checks_all_names_rechecks_target_and_verifies_access_before_success() {
     };
     for name in ["ADMINFolder", "taken"] {
         assert_eq!(
-            change(path, &Action::Create(name.into()), &run, || unreachable!()),
+            change(
+                path,
+                &Action::Create(name.into(), Access::ReadOnly),
+                &run,
+                || unreachable!()
+            ),
             Err(Error::Conflict)
         );
     }
-    let add = Action::Create("Work files".into());
+    let add = Action::Create("Work files".into(), Access::ReadOnly);
     assert_eq!(
         change(path, &add, &run, || Err(Error::Changed)),
         Err(Error::Changed)
     );
     let share = change(path, &add, &run, || Ok(())).unwrap().unwrap();
-    assert!(share.owned && share.authenticated_read_only);
+    assert!(share.can_edit() && share.access == Some(Access::ReadOnly));
     assert_eq!(
         change(path, &add, &run, || unreachable!()),
         Err(Error::Changed)

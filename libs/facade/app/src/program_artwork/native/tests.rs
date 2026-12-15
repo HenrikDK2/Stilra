@@ -200,3 +200,47 @@ fn big_endian_elf32_needs_a_complete_executable_header() {
     assert!(!native_candidate(Path::new("regular.AppImage")));
     assert!(!native_candidate(Path::new("other.desktop")));
 }
+
+#[test]
+fn shared_lookup_keeps_the_same_identity_across_search_listing_and_properties() {
+    use crate::program_artwork::{Access, Lookup};
+    let temp = stage();
+    let path = temp.path().join("sample-app");
+    fs::write(&path, executable(&[])).unwrap();
+    let mut lookup = Lookup::default();
+    let modes = || [Access::Local, Access::Listing(None), Access::Explicit];
+    for access in modes() {
+        let preview = lookup
+            .lookup(&path, (32, 32), Limits::default(), access, || false)
+            .unwrap();
+        assert!(preview.program);
+        assert!(preview.tile.is_none());
+    }
+    let bytes = Png::encode(&Image {
+        width: 512,
+        height: 128,
+        pixels: vec![0xffaabbcc; 512 * 128],
+    })
+    .unwrap();
+    fs::write(path.with_added_extension("png"), bytes).unwrap();
+    for access in modes() {
+        let preview = lookup
+            .lookup(&path, (32, 32), Limits::default(), access, || false)
+            .unwrap();
+        assert!(preview.program);
+        let tile = preview.tile.unwrap();
+        assert_eq!(tile.size, (32, 32));
+        assert_eq!(&tile.pixels[..32 * 12], &[0; 32 * 12]);
+        assert_eq!(&tile.pixels[32 * 12..32 * 20], &[0xffaabbcc; 32 * 8]);
+        assert_eq!(&tile.pixels[32 * 20..], &[0; 32 * 12]);
+    }
+    let trash = temp.path().join(".Trash");
+    fs::create_dir(&trash).unwrap();
+    let path = trash.join("sample-app");
+    fs::write(&path, executable(&[])).unwrap();
+    assert!(
+        lookup
+            .lookup(&path, (32, 32), Limits::default(), Access::Local, || false)
+            .is_none()
+    );
+}

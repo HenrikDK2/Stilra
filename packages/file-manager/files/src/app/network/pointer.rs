@@ -4,9 +4,56 @@ use stilra_app::{
 };
 use stilra_sys::time::monotonic_ns;
 
-use super::{App, Dialog, Focus, Target, layout::Geometry};
+use super::{App, Dialog, Focus, Network, Target, layout::Geometry};
+
+impl Network {
+    pub(super) fn hit(
+        &self,
+        geometry: &Geometry,
+        x: i32,
+        y: i32,
+    ) -> (Option<Focus>, PointerHit<Target>) {
+        let Some(dialog) = &self.dialog else {
+            return (None, PointerHit::None);
+        };
+        if dialog.scrollbar_drag.is_some() {
+            return (None, PointerHit::Grabbing);
+        }
+        if let Some(field) = self.field_at(geometry, x, y) {
+            return (Some(field), PointerHit::Text);
+        }
+        let target = dialog.target(geometry, x, y);
+        (
+            target.map(Target::focus),
+            target.map_or(PointerHit::None, PointerHit::Action),
+        )
+    }
+}
 
 impl App {
+    // Listing, clipboard and validation changes can replace a stationary hit.
+    // Re-evaluate without synthesizing input or moving keyboard focus.
+    pub(in crate::app) fn refresh_network_cursor(&mut self, now: u64) {
+        if self.seat.pointer_focus() != Some(crate::app::window::Role::Main) {
+            return;
+        }
+        let Some(dialog) = &self.network.dialog else {
+            self.refresh_sharing_cursor();
+            return;
+        };
+        let (x, y) = self.seat.position();
+        let geometry = Geometry::for_dialog(self.layout.full, dialog);
+        let (_, hit) = self.network.hit(&geometry, x as i32, y as i32);
+        if let Some(dialog) = &mut self.network.dialog {
+            dialog.pointer.track(hit.action(), now);
+        }
+        self.seat.set_pointer_cursor(
+            self.window.cursor_shapes.as_ref(),
+            &self.window.shell.queue,
+            stilra_app::pointer::shape(hit),
+        );
+    }
+
     pub(in crate::app) fn network_pointer(&mut self, event: PointerEvent) -> bool {
         if !self.network.open() {
             return false;
@@ -41,18 +88,10 @@ impl App {
             return true;
         }
 
-        let field = event
-            .position()
-            .and_then(|(x, y)| self.network.field_at(&geometry, x as i32, y as i32));
+        let (focus, hit) = event.position().map_or((None, PointerHit::None), |(x, y)| {
+            self.network.hit(&geometry, x as i32, y as i32)
+        });
         let dialog = self.network.dialog.as_mut().expect("network dialog");
-        let hit = if field.is_some() {
-            PointerHit::Text
-        } else {
-            event
-                .position()
-                .and_then(|(x, y)| dialog.target(&geometry, x as i32, y as i32))
-                .map_or(PointerHit::None, PointerHit::Action)
-        };
         let now = monotonic_ns();
         let (changed, activated) = match event {
             PointerEvent::Button {
@@ -61,11 +100,7 @@ impl App {
                 ..
             } => {
                 if pressed {
-                    let focus = field.or_else(|| hit.action().map(Target::focus));
                     dialog.focus.pointer(focus.map(|focus| focus as usize), now);
-                    if let Some(Target::Location(index)) = hit.action() {
-                        dialog.navigation.select(index);
-                    }
                 }
                 dialog.pointer.button(hit, pressed, now)
             }
@@ -83,7 +118,14 @@ impl App {
         let edited = self.network.field_pointer(&mut self.text, event);
 
         if let Some(target) = activated {
-            self.network_action(target);
+            let dialog = self.network.dialog.as_mut().expect("network dialog");
+            if let Target::Entry(index) = target
+                && dialog.entries[index].location.is_share()
+            {
+                dialog.select(index, now);
+            } else {
+                self.network_action(target);
+            }
         }
 
         if changed
@@ -101,8 +143,7 @@ impl App {
 impl Target {
     fn focus(self) -> Focus {
         match self {
-            Self::Parent | Self::Location(_) => Focus::Location,
-            Self::Manual => Focus::Manual,
+            Self::Parent => Focus::Location,
             Self::Refresh => Focus::Refresh,
             Self::Entry(_) => Focus::Entries,
             Self::Guest => Focus::Guest,
@@ -115,7 +156,7 @@ impl Target {
 impl Dialog {
     pub(super) fn target(&self, geometry: &Geometry, x: i32, y: i32) -> Option<Target> {
         let buttons = [
-            (geometry.manual, Target::Manual),
+            (geometry.back, Target::Parent),
             (geometry.refresh, Target::Refresh),
             (geometry.actions[0], Target::Cancel),
             (geometry.actions[1], Target::Open),
@@ -123,7 +164,7 @@ impl Dialog {
 
         if let Some((_, target)) = buttons
             .into_iter()
-            .find(|(area, target)| self.enabled(target.focus()) && area.contains(x, y))
+            .find(|(area, target)| area.contains(x, y) && self.enabled(target.focus()))
         {
             return Some(target);
         }
@@ -131,16 +172,6 @@ impl Dialog {
         if let Some(auth) = &self.authentication {
             return (self.enabled(Focus::Guest) && auth.guest_area(geometry).contains(x, y))
                 .then_some(Target::Guest);
-        }
-
-        if self.manual {
-            return (self.enabled(Focus::Location) && geometry.back.contains(x, y))
-                .then_some(Target::Parent);
-        }
-        if self.enabled(Focus::Location)
-            && let Some(index) = self.navigation.hit(&self.location, x, y)
-        {
-            return Some(Target::Location(index));
         }
 
         if !self.enabled(Focus::Entries) || !geometry.list.contains(x, y) {

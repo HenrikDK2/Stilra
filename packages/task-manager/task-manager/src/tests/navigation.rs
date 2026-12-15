@@ -70,10 +70,15 @@ fn disabled_submenu_neighbor_cannot_activate_a_hidden_priority() {
     let mut app = fixture();
     let mut text = Text::new("Inter", "Noto Sans Mono");
     app.open_menu(0, 100, 100);
-    press(&mut app, key::DOWN, key::NONE);
-    press(&mut app, key::DOWN, key::NONE);
+    focus_menu(&mut app, Item::Priority);
     press(&mut app, key::RIGHT, key::NONE);
-    let (x, y) = app.menu.as_ref().unwrap().items[4].center();
+    let (x, y) = app
+        .menu
+        .as_ref()
+        .unwrap()
+        .rect(Item::Resume)
+        .unwrap()
+        .center();
     app.pointer_event(
         PointerEvent::Move {
             x: x.into(),
@@ -133,4 +138,78 @@ fn expanding_name_past_a_narrow_pid_retains_width_after_resizing_and_resets_on_d
     }
     assert_eq!(app.layout.columns, original);
     assert_eq!(app.sort, 3);
+}
+
+pub(super) fn focus_menu(app: &mut App, target: Item) {
+    for _ in Item::ORDER {
+        if app.focus == Hit::Menu(target) {
+            return;
+        }
+        press(app, key::DOWN, key::NONE);
+    }
+    panic!("cannot reach {target:?}");
+}
+
+#[test]
+fn process_menu_order_labels_and_hits_agree() {
+    let mut app = fixture();
+    app.open_menu(0, 100, 100);
+    let menu = app.menu.as_ref().unwrap();
+    let rows = Menu::actions(&menu.title, true, false);
+    let expected = [
+        (Item::Details, "Details"),
+        (Item::Copy, "Copy details"),
+        (Item::Priority, "Set priority"),
+        (Item::Suspend, "Suspend"),
+        (Item::Resume, "Resume"),
+        (Item::End, "End process…"),
+        (Item::ForceEnd, "Force end…"),
+    ];
+    assert_eq!(rows.len(), expected.len() + 1);
+    assert_eq!(rows[0].label, menu.title);
+    for ((item, label), (rect, row)) in expected.into_iter().zip(menu.items.iter().zip(&rows[1..]))
+    {
+        let (x, y) = rect.center();
+        assert_eq!(app.hit(x, y), Hit::Menu(item));
+        assert_eq!(row.label, label);
+    }
+    for item in [
+        Item::Details,
+        Item::Copy,
+        Item::Priority,
+        Item::Suspend,
+        Item::End,
+        Item::ForceEnd,
+    ] {
+        assert_eq!(app.focus, Hit::Menu(item));
+        press(&mut app, key::DOWN, key::NONE);
+    }
+    assert_eq!(app.focus, Hit::Menu(Item::Details));
+}
+
+#[test]
+fn process_shortcuts_keep_copy_and_destructive_confirmation_distinct() {
+    let mut app = fixture();
+    app.select(0, key::NONE);
+    app.select(1, key::SHIFT);
+    app.open_menu(0, 100, 100);
+    focus_menu(&mut app, Item::ForceEnd);
+    press(&mut app, 99, key::CTRL);
+    let Some(Request::Copy(text)) = app.request.take() else {
+        panic!("missing copy request");
+    };
+    assert_eq!(text.lines().count(), 3);
+    for popup in [false, true] {
+        for (mods, label) in [(key::NONE, "End processes"), (key::SHIFT, "Force end")] {
+            if popup {
+                app.open_menu(0, 100, 100);
+            }
+            press(&mut app, key::DELETE, mods);
+            assert_eq!(app.dialog.as_ref().unwrap().action, Some(label));
+            assert_eq!(app.focus, Hit::Cancel);
+            press(&mut app, key::ENTER, key::NONE);
+            assert!(app.request.is_none());
+            assert_eq!(app.count(), 2);
+        }
+    }
 }

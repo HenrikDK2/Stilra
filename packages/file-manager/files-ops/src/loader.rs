@@ -21,7 +21,7 @@ use stilra_sys::{
 use stilra_time::TimeZone;
 
 use crate::{
-    devices::{self, Drive, sharing},
+    devices::{self, Drive},
     fileops::clipboard::{Clipboard, Request, Updated},
     gvfs::{self, GvfsAction, GvfsDevice},
     listing::{self, Metadata},
@@ -111,7 +111,6 @@ pub enum Task {
     Metadata(PathBuf, Vec<OsString>),
     Places(Option<PathBuf>),
     Devices(Vec<Mount>, Vec<String>),
-    Sharing(PathBuf, sharing::Action, Vec<String>),
     BusyDevice(Vec<PathBuf>),
     Space(PathBuf),
     GvfsDevices,
@@ -185,11 +184,6 @@ pub enum Loaded {
     Metadata(Vec<(OsString, Option<Metadata>)>),
     Places(Vec<Place>, Vec<Place>, Vec<network::Entry>, Vec<PlaceWatch>),
     Devices(Vec<Drive>, Vec<devices::LocalShare>),
-    Sharing(
-        PathBuf,
-        sharing::Action,
-        Result<sharing::Status, sharing::Error>,
-    ),
     BusyDevice(Option<String>),
     Space(PathBuf, Option<Space>),
     GvfsDevices(Vec<GvfsDevice>),
@@ -300,10 +294,6 @@ impl Task {
                     .collect();
                 let (places, bookmarks, saved) = places::places(bookmark_file);
                 Loaded::Places(places, bookmarks, saved, watched)
-            }
-            Self::Sharing(path, action, hidden) => {
-                let result = sharing::perform(&path, &action, &hidden);
-                Loaded::Sharing(path, action, result)
             }
             Self::Devices(mounts, hidden) => {
                 let local = devices::local_shares(&mounts, &hidden);

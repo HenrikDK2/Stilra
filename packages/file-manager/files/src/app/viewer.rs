@@ -11,6 +11,7 @@ use stilra_app::{
             ImageControl as Control, ImageLayout as Layout, ImageMotion, ImageView, TransitionStyle,
         },
     },
+    wl::PointerEvent,
 };
 
 use stilra_sys::time::monotonic_ns;
@@ -78,6 +79,7 @@ impl App {
         let viewer = self.viewer.as_mut().expect("installed viewer");
         viewer.view = Some(ImageView::embedded(paths, index, &mut viewer.loader));
         self.hide_menu();
+        self.refresh_main_feedback();
         self.invalidate();
 
         true
@@ -98,18 +100,23 @@ impl App {
             return false;
         };
 
-        if view_input(input).and_then(|event| {
-            view.input(
-                &Layout::new(self.layout.full, false),
-                &mut viewer.loader,
-                event,
-            )
-        }) == Some(Control::Close)
+        let layout = Layout::new(self.layout.full, false);
+        if view_input(input).and_then(|event| view.input(&layout, &mut viewer.loader, event))
+            == Some(Control::Close)
         {
             viewer.view = None;
             self.trace.emit(format_args!("files-viewer-closed"));
+            self.refresh_main_feedback();
+        } else if !matches!(input, Input::Pointer(PointerEvent::Leave))
+            && self.seat.pointer_focus() == Some(super::window::Role::Main)
+        {
+            let (x, y) = self.seat.position();
+            self.seat.set_pointer_cursor(
+                self.window.cursor_shapes.as_ref(),
+                &self.window.shell.queue,
+                stilra_app::pointer::shape(view.pointer_hit(&layout, x, y)),
+            );
         }
-
         self.invalidate();
 
         true

@@ -2,7 +2,7 @@
 
 use crate::common::cargo::Package;
 use crate::common::json::Json;
-use crate::common::{process, repo};
+use crate::common::{git, process, repo};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -19,21 +19,12 @@ const GLOBAL_NAMES: [&str; 10] = [
     "flake.lock",
 ];
 
-fn split_nul(bytes: &[u8]) -> impl Iterator<Item = String> + '_ {
-    bytes
-        .split(|b| *b == 0)
-        .filter(|p| !p.is_empty())
-        .map(|p| String::from_utf8_lossy(p).into_owned())
-}
-
 /// Paths changed since the merge base with main, plus the working tree. None: unknown or empty.
 pub fn branch_changes() -> Option<BTreeSet<String>> {
-    for reference in ["main", "origin/main"] {
-        let Ok(base) = process::stdout("git", &["merge-base", reference, "HEAD"]) else {
+    for reference in git::MAIN_REFS {
+        let Ok(base) = git::output(&["merge-base", reference, "HEAD"]) else {
             continue;
         };
-
-        let base = String::from_utf8_lossy(&base).trim().to_string();
         let tracked = process::stdout(
             "git",
             &[
@@ -48,7 +39,16 @@ pub fn branch_changes() -> Option<BTreeSet<String>> {
         .ok()?;
         let untracked =
             process::stdout("git", &["ls-files", "-z", "-o", "--exclude-standard"]).ok()?;
-        let paths: BTreeSet<String> = split_nul(&tracked).chain(split_nul(&untracked)).collect();
+        // This selector needs string keys. Unknown names require the full gate.
+        let paths: BTreeSet<String> = [
+            std::str::from_utf8(&tracked).ok()?,
+            std::str::from_utf8(&untracked).ok()?,
+        ]
+        .into_iter()
+        .flat_map(|names| names.split('\0'))
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect();
 
         return if paths.is_empty() { None } else { Some(paths) };
     }

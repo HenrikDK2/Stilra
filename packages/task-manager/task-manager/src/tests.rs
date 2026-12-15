@@ -99,7 +99,7 @@ fn range_context_and_confirmation_only_target_eligible_selection() {
     app.open_menu(3, 1100, 760);
     assert_eq!(app.count(), 3);
     assert!(app.menu.as_ref().unwrap().title.contains("1 protected"));
-    app.popup_action(Hit::Item(6));
+    app.popup_action(Hit::Menu(Item::ForceEnd));
     assert_eq!(app.focus, Hit::Cancel);
     assert!(app.request.is_none());
     press(&mut app, key::ENTER, key::NONE);
@@ -123,8 +123,7 @@ fn priority_keyboard_uses_checked_level_and_retains_selection() {
     app.select(0, key::NONE);
     press(&mut app, key::DOWN, key::SHIFT);
     press(&mut app, 0xffc7, key::SHIFT);
-    press(&mut app, key::DOWN, key::NONE);
-    press(&mut app, key::DOWN, key::NONE);
+    navigation::focus_menu(&mut app, Item::Priority);
     press(&mut app, key::RIGHT, key::NONE);
     assert_eq!(app.focus, Hit::Level(2));
     press(&mut app, key::DOWN, key::NONE);
@@ -233,7 +232,7 @@ fn both_sides_allow_pointer_travel_across_the_priority_gap() {
             menu.bounds.x
         };
         let direction = if right { 1 } else { -1 };
-        let y = menu.items[2].center().1;
+        let y = menu.rect(Item::Priority).unwrap().center().1;
         for offset in -10..20 {
             app.pointer_event(
                 PointerEvent::Move {
@@ -262,11 +261,11 @@ fn paused_changes_only_update_successful_identities_and_keep_sort_order() {
     assert_eq!(app.row(0).key, key);
     assert!(app.selected(0));
     app.record_changes(Action::Suspend, &applied);
-    assert!(!app.enabled(Hit::Item(3)));
-    assert!(app.enabled(Hit::Item(4)));
+    assert!(!app.enabled(Hit::Menu(Item::Suspend)));
+    assert!(app.enabled(Hit::Menu(Item::Resume)));
     app.record_changes(Action::Resume, &applied);
-    assert!(app.enabled(Hit::Item(3)));
-    assert!(!app.enabled(Hit::Item(4)));
+    assert!(app.enabled(Hit::Menu(Item::Suspend)));
+    assert!(!app.enabled(Hit::Menu(Item::Resume)));
     assert_eq!(app.row(1).nice, 0);
 }
 mod graphs;
@@ -284,7 +283,7 @@ fn process_actions_and_priorities_use_popup_rows() {
     for row in menu.items.iter().chain(&menu.choices) {
         assert_eq!(row.height, Popup::POPUP_ROW_HEIGHT);
     }
-    assert_eq!(menu.choices[4].y, menu.items[2].y);
+    assert_eq!(menu.choices[4].y, menu.rect(Item::Priority).unwrap().y);
     assert_eq!(menu.choices[4].bottom(), menu.choices[3].y);
 }
 mod applications;

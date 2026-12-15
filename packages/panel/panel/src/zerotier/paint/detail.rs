@@ -39,8 +39,18 @@ impl View {
         let row = self.row(2);
         let rect = Rect::new(row.x + 4, row.y, row.width - 8, row.height);
         let state = self.target(rect, Hit::Ids);
-        Disclosure::new(rect, "Network and device IDs", self.show_ids).paint(brush, state);
-        if self.show_ids {
+        Disclosure::new(rect, "Network and device IDs", self.ids.open())
+            .open_amount(self.ids.amount())
+            .paint(brush, state);
+        self.ids_bottom = self.row(5).y;
+        if self.ids.open() || self.ids.moving() {
+            let clip = brush.painter.clip();
+            brush.painter.set_clip(clip.intersection(Rect::from_edges(
+                row.x,
+                row.bottom(),
+                row.right(),
+                self.ids_bottom,
+            )));
             self.property(brush, 3, I::Ethernet, "Network ID", &network.id);
             self.property(
                 brush,
@@ -49,6 +59,7 @@ impl View {
                 "My device ID",
                 data.device_id.as_deref().unwrap_or("Unknown"),
             );
+            brush.painter.set_clip(clip);
         }
         self.members(brush, network);
     }
@@ -62,7 +73,11 @@ impl View {
     fn property(&mut self, brush: &mut Brush, index: usize, icon: I, label: &str, value: &str) {
         let rect = self.row(index as i32);
         let property = PropertyRow::new(rect, label, value, 200 + index % 24).icon(icon);
-        self.copy_value(brush, index, property);
+        if matches!(index, 3 | 4) && self.ids.moving() && !self.ids.open() {
+            property.paint(brush, Default::default());
+        } else {
+            self.copy_value(brush, index, property);
+        }
     }
 
     fn copy_value(&mut self, brush: &mut Brush, index: usize, property: PropertyRow<'_>) -> Rect {

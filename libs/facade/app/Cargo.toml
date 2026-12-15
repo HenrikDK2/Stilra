@@ -27,12 +27,15 @@ stilra-sys.workspace = true
 stilra-sys-profiling.workspace = true
 wayland-client = "0.31"
 
+[dev-dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
+
 [features]
 clock = ["dep:stilra-time"]
 lock-watch = ["dep:stilra-login", "dep:stilra-dbus"]
 ui = ["dep:stilra-ui", "dep:stilra-config"]
 image-view = ["ui", "dep:stilra-image"]
-result-artwork = ["dep:stilra-desktop", "dep:stilra-icons", "dep:stilra-image"]
+result-artwork = ["dep:stilra-desktop", "dep:stilra-icons", "stilra-image/thumbnail-cache", "stilra-image/svg"]
 audio = ["dep:stilra-pulse"]
 config = ["dep:stilra-config"]
 dbus = ["dep:stilra-dbus"]

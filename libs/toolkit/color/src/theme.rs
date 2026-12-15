@@ -127,14 +127,14 @@ impl Theme {
         self.danger.lerp(self.text1, 0.35)
     }
 
-    /// Use the palette's surface color with 10% backdrop transmission unless
+    /// Use the palette's surface color with 7% backdrop transmission unless
     /// the user supplied a glass color, including one equal to the panel default.
     pub fn window_glass(&self) -> Rgba {
         if self.glass_configured {
             self.glass
         } else {
             Rgba {
-                alpha: 230,
+                alpha: 237,
                 ..self.popover
             }
         }
@@ -230,11 +230,17 @@ impl Theme {
 
 #[test]
 fn window_tint_follows_explicit_glass_even_when_it_matches_the_panel_default() {
-    for value in ["@default", "#14161cc7", "#22446680", "#123456ff"] {
+    for value in [
+        "@default",
+        "#14161cc7",
+        "#14161ce6",
+        "#22446680",
+        "#123456ff",
+    ] {
         let mut theme = Theme::default();
         theme.apply([("glass", value)], |_, _| panic!("invalid glass {value}"));
         if value == "@default" {
-            assert_eq!(theme.window_glass(), Rgba::from_u32(0x14161ce6));
+            assert_eq!(theme.window_glass(), Rgba::from_u32(0x14161ced));
             assert_eq!(theme.glass, Rgba::from_u32(0x14161cc7));
         } else {
             assert_eq!(theme.window_glass(), Rgba::parse_hex_full(value).unwrap());
@@ -250,7 +256,7 @@ fn window_tint_tracks_light_surfaces_until_glass_is_configured() {
     let mut theme = Theme::default();
     let invalid = |_: &str, _: &str| panic!("invalid theme setting");
     theme.apply([("popover", "#f0eeeaff")], invalid);
-    assert_eq!(theme.window_glass(), Rgba::from_u32(0xf0eeeae6));
+    assert_eq!(theme.window_glass(), Rgba::from_u32(0xf0eeeaed));
     theme.apply([("glass", "#14161cc7"), ("popover", "#ccddeeff")], invalid);
     assert_eq!(theme.window_glass(), Rgba::from_u32(0x14161cc7));
     theme.apply([("popover", "#ffffffff")], invalid);
@@ -261,8 +267,8 @@ fn window_tint_tracks_light_surfaces_until_glass_is_configured() {
 fn panel_cards_use_popover_tint_without_changing_the_rail() {
     let mut theme = Theme::default();
     assert_eq!(theme.panel_popover(), theme.popover);
-    assert!(theme.panel_popover().alpha > theme.window_glass().alpha);
-    assert!(theme.window_glass().alpha > theme.glass.alpha);
+    assert!(theme.window_glass().alpha > theme.panel_popover().alpha);
+    assert!(theme.panel_popover().alpha > theme.glass.alpha);
     let rail = theme.glass;
     theme.set("popover", Rgba::from_u32(0x456789f8));
     assert_eq!(theme.panel_popover(), theme.popover);

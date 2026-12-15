@@ -161,7 +161,7 @@ fn task_window_uses_one_layer_of_the_application_tint() {
     let mut theme = Theme::default();
     let mut app = crate::tests::fixture();
     let corner = Rect::new(0, 0, 1, 1);
-    for (supported, frost, alpha) in [(true, true, 230), (false, true, 255), (true, false, 255)] {
+    for (supported, frost, alpha) in [(true, true, 237), (false, true, 255), (true, false, 255)] {
         theme.frost = frost;
         shapes.begin_frost(supported);
         let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);

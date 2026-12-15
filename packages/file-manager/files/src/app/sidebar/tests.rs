@@ -60,14 +60,14 @@ fn shared_geometry_keeps_headings_browse_and_destinations_aligned() {
     for (index, label, top) in [
         (0, "Places", 60),
         (9, "Network", 352),
-        (13, "Bookmarks", 484),
-        (16, "Devices", 584),
+        (13, "Bookmarks", 496),
+        (16, "Devices", 596),
     ] {
         assert!(matches!(rows[index].1, Row::Section(_, title) if title == label));
         assert_eq!(rows[index].0, Rect::new(12, top, 216, 24));
     }
     assert!(matches!(rows[10].1, Row::Network));
-    assert!(matches!(rows[11].1, Row::Connect));
+    assert!(matches!(rows[11].1, Row::ShareFolder));
     assert!(matches!(rows[12].1,Row::Drive(d) if network::is_share(d)));
     assert!(matches!(rows[17].1,Row::Drive(d) if !network::is_share(d)));
     assert_eq!(rows[11].0.height, 32);
@@ -85,7 +85,7 @@ fn browse_is_an_action_with_no_drop_destination_even_in_the_indent() {
     );
     assert_eq!(bar.cursor_at(AREA, at), Some(10));
     assert!(bar.drop_target(AREA, at).is_none());
-    assert!(bar.target(AREA, at).is_none());
+    assert!(bar.context_target(AREA, at).is_none());
     assert!(bar.insertion(AREA, at, false).is_none());
     assert!(matches!(bar.click(AREA, at, None), Some(Action::Network)));
     assert!(matches!(
@@ -191,4 +191,65 @@ fn asynchronous_mount_changes_keep_keyboard_destination() {
     bar.drives.pop();
     assert_eq!(studio.index(&bar, NARROW), None);
     assert_eq!(pinned.index(&bar, NARROW), Some(14));
+}
+
+#[test]
+fn folder_pickers_hide_actions_that_cannot_run() {
+    let mut bar = fixture();
+    bar.network_actions = NetworkActions::Connect;
+    assert!(
+        !bar.rows(AREA)
+            .any(|(_, row)| matches!(row, Row::ShareFolder))
+    );
+    let connect = bar
+        .rows(AREA)
+        .position(|(_, row)| matches!(row, Row::Network))
+        .unwrap();
+    assert!(matches!(
+        bar.keyboard_target(AREA, connect, None),
+        Some(Action::Network)
+    ));
+    bar.network_actions = NetworkActions::LocalOnly;
+    assert!(!bar.rows(AREA).any(|(_, row)| matches!(
+        row,
+        Row::Network | Row::ShareFolder | Row::Saved(_) | Row::Section(NETWORK, _)
+    )));
+    assert!(
+        !bar.rows(AREA)
+            .any(|(_, row)| matches!(row, Row::Drive(drive) if network::is_share(drive)))
+    );
+    assert!(
+        bar.rows(AREA)
+            .any(|(_, row)| matches!(row, Row::Bookmark(_)))
+    );
+}
+
+#[test]
+fn shared_device_root_has_distinct_local_and_device_menus() {
+    use crate::app::menu::MenuKind;
+    let path = Path::new("/mnt/disk");
+    let mut bar = Sidebar::default();
+    bar.drives.push(Drive {
+        name: "Disk".into(),
+        points: vec![path.to_owned()],
+        ..Default::default()
+    });
+    bar.local_shares.push(files_ops::devices::LocalShare {
+        name: "Files".into(),
+        path: path.to_owned(),
+    });
+    let local = bar
+        .rows(AREA)
+        .find(|(_, row)| matches!(row, Row::Local(_)))
+        .unwrap()
+        .0
+        .center();
+    let disk = bar
+        .rows(AREA)
+        .find(|(_, row)| matches!(row, Row::Drive(_)))
+        .unwrap()
+        .0
+        .center();
+    assert!(matches!(bar.context_target(AREA,local), Some((MenuKind::LocalShare, p)) if p == path));
+    assert!(matches!(bar.context_target(AREA,disk), Some((MenuKind::Device, p)) if p == path));
 }

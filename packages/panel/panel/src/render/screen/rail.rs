@@ -144,7 +144,12 @@ impl Screen {
             track: self.pointer_paint.drawer.track,
             sample,
             focus: self.drawer_focus.current(),
-            open: self.drawer.and(self.expand.slot),
+            open: self.drawer.and(self.expand.slot).map(|slot| {
+                (
+                    slot,
+                    self.expand.height as f32 / self.expand.full_height.max(1) as f32,
+                )
+            }),
             battery: self.drawer_battery(),
             usage: self.resource_usage(),
             actions: self.drawer_actions(),

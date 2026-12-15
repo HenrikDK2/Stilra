@@ -17,6 +17,9 @@ use crate::shaders;
 use std::io::{Error, Result};
 use std::ptr::{from_ref, null};
 
+mod input;
+use input::Input;
+
 impl Uploads<'_> {
     /// Blurs `layer` on the output-aligned grid of `spec` for output
     /// `target`. The layer must cover `target` plus the grid halo, clipped
@@ -28,7 +31,7 @@ impl Uploads<'_> {
 
         let (first, last) = spec.cells(target);
         let size = [last[0] - first[0] + 1, last[1] - first[1] + 1];
-        let horizontal = self.horizontal(layer, first, size, spec)?;
+        let horizontal = self.horizontal(Input::Layer(layer), first, size, spec)?;
 
         let canvas = &mut *self.canvas;
         let graphics = canvas.target.graphics.clone();
@@ -78,12 +81,10 @@ impl Uploads<'_> {
         self.canvas.effects.cache(&graphics, id, first, size)
     }
 
-    /// Blurs `layer` into the cells of cache `id` that reconstructing output
-    /// `target` reads; the layer covers `target` as for `blur`.
-    pub fn blur_into(
+    fn write_cache(
         &mut self,
         id: u32,
-        layer: LayerImage,
+        layer: Input<'_>,
         target: Area,
         spec: BlurSpec,
     ) -> Result<()> {
@@ -93,7 +94,7 @@ impl Uploads<'_> {
 
         let (first, last) = spec.cells(target);
         let size = [last[0] - first[0] + 1, last[1] - first[1] + 1];
-        let horizontal = self.horizontal(&layer, first, size, spec)?;
+        let horizontal = self.horizontal(layer, first, size, spec)?;
 
         let canvas = &mut *self.canvas;
         let source = canvas.effects.get(horizontal).set;
@@ -131,8 +132,6 @@ impl Uploads<'_> {
         record(canvas, &cache.image, area, source, &push, stage);
         canvas.slot.gpu_boundary("gpu-blur-vertical");
         canvas.effects.recycle(horizontal);
-        // Unlike blur(), blur_into() consumes its source layer.
-        canvas.effects.recycle(layer.image);
         canvas.effects.cached_mut(id).unwrap().written = true;
 
         Ok(())
@@ -159,7 +158,7 @@ impl Uploads<'_> {
     /// plus `reach` rows above and below, after the cell averages it reads.
     fn horizontal(
         &mut self,
-        layer: &LayerImage,
+        layer: Input<'_>,
         first: [i32; 2],
         size: [i32; 2],
         spec: BlurSpec,
@@ -190,7 +189,7 @@ impl Uploads<'_> {
         canvas.slot.gpu_boundary("gpu-blur-horizontal");
 
         // At scale one we borrowed the layer itself, not a private scratch image.
-        if source != layer.image {
+        if spec.scale != 1 {
             canvas.effects.recycle(source);
         }
 
@@ -203,18 +202,26 @@ impl Uploads<'_> {
     /// pixel, so pass 0 reads the layer itself.
     fn cells(
         &mut self,
-        layer: &LayerImage,
+        layer: Input<'_>,
         first: [i32; 2],
         size: [i32; 2],
         spec: BlurSpec,
     ) -> Result<(usize, [i32; 2], [i32; 2])> {
         let canvas = &mut *self.canvas;
-        let layer_origin = [layer.area.x, layer.area.y];
-        let layer_size = [layer.area.width as i32, layer.area.height as i32];
-
-        if spec.scale == 1 {
-            return Ok((layer.image, layer_origin, layer_size));
-        }
+        let (source, area, src_offset) = match layer {
+            Input::Layer(layer) => {
+                let area = layer.area;
+                if spec.scale == 1 {
+                    return Ok((
+                        layer.image,
+                        [area.x, area.y],
+                        [area.width as i32, area.height as i32],
+                    ));
+                }
+                (canvas.effects.get(layer.image).set, area, [0; 2])
+            }
+            Input::Texture { set, area, offset } => (set, area, offset),
+        };
 
         let origin = [first[0] - spec.reach, first[1] - spec.reach];
         let cells = [size[0] + 2 * spec.reach, size[1] + 2 * spec.reach];
@@ -225,8 +232,9 @@ impl Uploads<'_> {
                 .acquire(&graphics, Kind::Float, cells[0] as u32, cells[1] as u32)?;
         let push = shaders::Blur {
             dst_origin: origin,
-            src_origin: layer_origin,
-            src_size: layer_size,
+            src_origin: [area.x, area.y],
+            src_size: [area.width as i32, area.height as i32],
+            src_offset,
             ..push(
                 spec,
                 if spec.smooth && spec.scale == 4 { 4 } else { 3 },
@@ -238,7 +246,7 @@ impl Uploads<'_> {
             canvas,
             image_ref(canvas, image),
             origin_area(cells),
-            canvas.effects.get(layer.image).set,
+            source,
             &push,
             Stage::Discard,
         );

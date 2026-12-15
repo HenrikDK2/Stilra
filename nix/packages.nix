@@ -136,6 +136,7 @@ let
   };
 
   panelFonts = "${pkgs.inter}/share:${pkgs.noto-fonts-color-emoji}/share";
+  appImageReaders = [ pkgs.squashfs-tools pkgs.dwarfs pkgs.libarchive ];
 
   panel = component {
     pname = "panel";
@@ -144,7 +145,7 @@ let
     postInstall = ''
       wrapProgram $out/bin/panel \
         --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share:${panelFonts} \
-        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.squashfs-tools pkgs.dwarfs ]}
+        --prefix PATH : ${pkgs.lib.makeBinPath appImageReaders}
     '';
   };
 
@@ -171,9 +172,8 @@ let
 
   # Compress and Extract probe `archiver = bsdtar` on PATH, so the wrapper supplies it;
   # video thumbnails use ffmpegthumbnailer and network browsing reads local addresses with ip.
-  filesRuntime = [
-    pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.dwarfs
-    pkgs.libarchive pkgs.ffmpegthumbnailer pkgs.glib pkgs.iproute2
+  filesRuntime = [ pkgs.coreutils pkgs.glibc.getent ] ++ appImageReaders ++ [
+    pkgs.ffmpegthumbnailer pkgs.glib pkgs.iproute2
   ];
 
   files-runtime = pkgs.symlinkJoin { name = "files-runtime"; paths = filesRuntime; };
@@ -194,6 +194,31 @@ let
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share:${pkgs.inter}/share:${pkgs.noto-fonts}/share"'
     '';
   }).overrideAttrs (_: { STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar"; });
+
+  # Only the opt-in NixOS module installs the helper and its Polkit action.
+  stilra-samba-admin = pkgs.lib.makeOverridable ({ samba ? pkgs.samba }:
+    let bin = "${pkgs.lib.getBin samba}/bin";
+    in (component {
+      pname = "stilra-samba-admin";
+      crates = [ "stilra-samba-admin" ];
+      postInstall = ''
+        mkdir -p "$out/libexec"
+        mv "$out/bin/stilra-samba-admin" "$out/libexec/stilra-samba-admin"
+        policy="$out/share/polkit-1/actions/org.stilra.files.samba-admin.policy"
+        install -Dm644 packages/file-manager/stilra-samba-admin/data/org.stilra.files.samba-admin.policy "$policy"
+        substituteInPlace "$policy" --replace-fail @helper@ "$out/libexec/stilra-samba-admin"
+        for tool in testparm net smbcontrol smbpasswd pdbedit; do
+          test -x "${bin}/$tool"
+        done
+      '';
+    }).overrideAttrs (_: {
+      STILRA_TESTPARM = "${bin}/testparm";
+      STILRA_NET = "${bin}/net";
+      STILRA_SMBCONTROL = "${bin}/smbcontrol";
+      STILRA_SMBPASSWD = "${bin}/smbpasswd";
+      STILRA_PDBEDIT = "${bin}/pdbedit";
+    })
+  ) {};
 
   screenshot = component { pname = "screenshot"; crates = [ "screenshot" ]; };
 
@@ -230,6 +255,7 @@ let
     crates = [ "stilra-seek" ];
     postInstall = ''
       wrapProgram "$out/bin/stilra-seek" \
+        --prefix PATH : ${pkgs.lib.makeBinPath appImageReaders} \
         --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.glib pkgs.wl-clipboard ]} \
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.shared-mime-info}/share:${pkgs.papirus-icon-theme}/share"'
     '';
@@ -262,9 +288,9 @@ let
     meta = { inherit license; };
   }) {};
 in {
-  inherit rust libraries buildInputs;
+  inherit rust libraries buildInputs appImageReaders;
   packages = components // {
-    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime;
+    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime stilra-samba-admin;
     default = desktop;
   };
 }

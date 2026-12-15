@@ -55,6 +55,28 @@ impl Tile {
         })
     }
 
+    /// Center an icon in an exact-size transparent tile, without cropping or
+    /// distorting non-square images. Preserve the source size for cache limits.
+    pub fn decode_icon(bytes: &[u8], size: (usize, usize), limit: usize) -> Result<Self, Error> {
+        #[cfg(feature = "svg")]
+        if let Some(tile) = svg::decode(bytes, size) {
+            return tile;
+        }
+        let mut tile = Self::decode_fit(bytes, size, limit)?;
+        if tile.size != size {
+            let mut canvas = vec![0; crate::dimensions(size.0, size.1)?];
+            let left = (size.0 - tile.size.0) / 2;
+            let top = (size.1 - tile.size.1) / 2;
+            for (index, row) in tile.pixels.chunks_exact(tile.size.0).enumerate() {
+                let start = (index + top) * size.0 + left;
+                canvas[start..start + row.len()].copy_from_slice(row);
+            }
+            tile.pixels = canvas.into_boxed_slice();
+            tile.size = size;
+        }
+        Ok(tile)
+    }
+
     /// Decode a raster image without cropping, within the given bounds.
     ///
     /// ```text

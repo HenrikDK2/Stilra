@@ -226,16 +226,17 @@ fn row(
 ) {
     let area = rect.inset(4);
 
-    let leading = match artwork {
-        Some(artwork) => {
-            let (size, pixels) = artwork.pixels();
-
-            let radius = if matches!(artwork, Artwork::Preview(_)) {
+    let leading = match artwork.and_then(Artwork::pixels) {
+        Some((size, pixels)) => {
+            let radius = if matches!(artwork, Some(Artwork::Preview(_))) {
                 3
             } else {
                 0
             };
             Leading::Image(size, pixels, radius)
+        }
+        None if matches!(artwork, Some(Artwork::Program(None))) => {
+            Leading::Icon(IconKind::Executable)
         }
         None => Leading::Icon(match result.artwork {
             Some(Source::App { .. }) => IconKind::GridLauncher,

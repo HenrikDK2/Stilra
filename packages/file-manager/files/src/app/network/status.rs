@@ -2,23 +2,16 @@ use std::io::ErrorKind;
 
 use files_ops::network::Location;
 
-use super::{Dialog, Entry, Focus, Phase};
+use super::{Dialog, Entry, Focus};
 
 impl Dialog {
     pub(super) fn lists_servers(&self) -> bool {
-        self.location.lists_servers()
-    }
-
-    fn retrying(&self) -> bool {
-        !self.manual && self.error.is_some()
+        self.listing.lists_servers()
     }
 
     pub(super) fn primary_destination(&self) -> Option<Location> {
-        if self.retrying() {
-            Some(self.location.clone())
-        } else {
-            self.chosen()
-        }
+        self.chosen()
+            .filter(|target| target.is_share() || *target != self.listing || self.error.is_some())
     }
 
     pub(super) fn primary_label(&self) -> &'static str {
@@ -30,80 +23,69 @@ impl Dialog {
             } else {
                 "Sign in"
             }
-        } else if self.retrying() {
-            "Retry"
-        } else if self.chosen().is_some_and(|location| location.is_share()) {
-            "Connect"
+        } else if self
+            .primary_destination()
+            .is_some_and(|location| !location.is_share())
+        {
+            "Open"
         } else {
-            "Browse"
+            "Connect"
         }
     }
 
     pub(super) fn chosen(&self) -> Option<Location> {
-        if self.manual {
-            let value = self.address.value();
-            Location::from_address(value).ok().or_else(|| {
-                // The original browse form also accepts explicit discovery roots.
-                if self.phase == super::Phase::Direct {
-                    return None;
-                }
-                Location::parse(value).ok().filter(Location::lists_servers)
-            })
-        } else {
-            self.selected
-                .and_then(|index| self.entries.get(index))
-                .map(|entry| entry.location.clone())
-        }
+        let value = self.address.value();
+        Location::from_address(value)
+            .ok()
+            .or_else(|| Location::parse(value).ok().filter(Location::lists_servers))
     }
 
-    // Select the first result only once per listing. A refresh that drops the
-    // selected server must never redirect Enter to a different destination.
-    pub(super) fn update_selection(&mut self, entries: &[Entry]) {
-        if self.phase != Phase::Discovering {
-            self.had_results = false;
-        }
-        self.selected = if self.had_results {
-            self.selected
-                .and_then(|index| self.entries.get(index))
-                .and_then(|old| entries.iter().position(|row| row.location == old.location))
-        } else {
-            (!entries.is_empty()).then_some(0)
-        };
-        self.had_results |= !entries.is_empty();
-    }
-
-    pub(super) fn focus_browser(&mut self, now: u64) {
-        let focus = if self.enabled(Focus::Entries) {
-            if self.selected.is_some() {
-                self.step(0, now);
+    pub(super) fn address_error(&self) -> Option<&'static str> {
+        let value = self.address.value();
+        let chosen = self.chosen();
+        if chosen.is_none() {
+            if value.contains('@') || value.is_empty() && self.rejected_credentials {
+                return Some("Remove credentials from the address.");
             }
-            Focus::Entries
-        } else if self.error.is_some() {
-            Focus::Open
-        } else {
-            Focus::Manual
-        };
-        self.focus.goto(focus as usize, now);
+            if !value.is_empty() {
+                return Some("Enter a server name or SMB path.");
+            }
+        }
+        if self.error.is_some()
+            && !self.location.lists_servers()
+            && chosen.as_ref() == Some(&self.location)
+        {
+            return Some(if self.location.is_share() {
+                "Can’t open this share."
+            } else {
+                "Can’t reach this server."
+            });
+        }
+        None
     }
 
-    pub(super) fn enter_manual(&mut self, now: u64) {
-        self.manual = true;
+    // Follow the same URI through refreshes. Never redirect Enter onto a new row.
+    pub(super) fn update_selection(&mut self, entries: &[Entry]) {
+        self.selected = self
+            .selected
+            .and_then(|index| self.entries.get(index))
+            .and_then(|old| entries.iter().position(|row| row.location == old.location));
+    }
+
+    pub(super) fn focus_address(&mut self, now: u64) {
         self.pointer = Default::default();
         self.scrollbar_drag = None;
         self.focus.goto(Focus::Address as usize, now);
         self.address.select_all();
     }
 
-    pub(super) fn leave_manual(&mut self, now: u64) {
-        self.manual = false;
-        self.pointer = Default::default();
-        self.address.stop_caret();
-        if self.address.value().contains('@')
-            && Location::from_address(self.address.value()).is_err()
-        {
-            self.set_address("");
+    pub(super) fn select(&mut self, index: usize, now: u64) {
+        self.selected = Some(index);
+        self.scroll.reveal(index, now);
+        if self.entries[index].location.is_share() {
+            let uri = self.entries[index].location.uri().to_owned();
+            self.set_address(&uri);
         }
-        self.focus_browser(now);
     }
 
     pub(super) fn server(&self) -> Location {

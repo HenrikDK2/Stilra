@@ -47,6 +47,7 @@ pub(super) struct Operations {
     name: Option<NameEdit>,
     compress: Option<compress::CompressEdit>,
     archive: extract::ArchiveUi,
+    folder: Option<extract::FolderPick>,
     sheet: bool,
     /// Eased focus ring of the dialog's answer buttons.
     ring: stilra_app::ui::interact::FocusRing<8>,
@@ -310,7 +311,7 @@ impl Operations {
         separate_dialog: bool,
         tint: &impl Fn(Target) -> f32,
     ) {
-        self.paint_extract_pick(brush, layout, tint);
+        self.paint_folder_pick(brush, layout, tint);
 
         if let Some(name) = &self.name {
             name.paint(brush, layout, scroll);

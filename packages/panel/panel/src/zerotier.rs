@@ -66,6 +66,10 @@ pub(crate) struct Panel {
 }
 
 impl Panel {
+    pub(crate) fn reserved_height(&self) -> i32 {
+        self.view.reserved_height(&self.data)
+    }
+
     pub(crate) fn height(&self) -> i32 {
         self.view.height(&self.data)
     }

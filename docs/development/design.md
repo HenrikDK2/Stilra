@@ -1,39 +1,37 @@
 # Design language
 
-Use configured tokens, frosted surfaces, restrained color with default orange accent, regular Inter, shared icons, symmetric 4/8 px spacing and ≥24 px label–shortcut gaps.
+Use theme tokens, frost, restrained color, orange default accent, regular Inter, shared icons, symmetric 4/8 px spacing and ≥24 px label–shortcut gaps.
 
 ## Owner approval
 
-Before sketching inspect contracts, renders, consumers and `just ui-catalog`. Separate supported fallbacks from hypothetical states.
+Before sketching inspect contracts, renders, consumers and `just ui-catalog`. Distinguish supported and hypothetical fallbacks.
 
-Run isolated reusable standalone native mockups using Stilra [widgets](architecture.md#app-api), tokens, layout, rendering and fixtures. No HTML or substitutes.
+Run isolated reusable standalone native mockups with Stilra [widgets](architecture.md#app-api), tokens, layout, rendering and fixtures. No HTML or substitutes.
 
-Leads immediately present each reviewed, verified comparison inline. Require explicit owner approval before production assignments, implementation or wiring. Requests and silence never qualify. Record approved artifact revisions, scope, states, exclusions and changes. Brief workers. Reconfirm material changes.
+Leads immediately present reviewed, verified comparisons inline. Require explicit owner approval before production assignments, implementation or wiring. Requests and silence never qualify. Record approved revisions, scope, states, exclusions and changes. Brief workers. Reconfirm material changes.
 
 ## Desktop consistency
 
-Reuse or extend the highest suitable shared component including layout, paint and input. Justify exceptions beforehand. Apps own state, content and actions.
+Reuse or extend shared UI first. New elements start in `libs/`, even for one app. Apps own screen composition, state, data and actions.
 
-Group primary actions, actionable status and contextual guidance. Pair sidebar entries and destinations above footer metadata and capacity. Keep diagnostics and IDs in details.
+Group primary actions, actionable status and contextual guidance. Pair sidebar entries and destinations above footer metadata and capacity. Keep diagnostics/IDs in details.
 
-Distinguish group headings from selectable rows through consistent typography and spacing.
+Indent trees. Differentiate headings from selectable rows. Align siblings, edges, headers, icons, labels, values and chevrons. Use consistent rows, adjacent labels and readable secondary text and long names.
 
-Indent tree levels. Align siblings, edges, headers, icons, labels, values and chevrons. Keep rows consistent, controls near labels, secondary text and long names readable.
+Details inherit parent hierarchy and rhythm. Align compact back/title groups without stacked padding or shrinking targets. Read-only property rows share hover/focus Copy. Exclude secrets.
 
-Details inherit parent hierarchy and rhythm. Align compact back/title groups with content. Avoid stacked padding or smaller targets.
+Prioritize selection over meters and accents. Ensure keyboard access. Distinguish active, offline, unknown, errors, selection, progress and proportionate focus beyond color.
 
-Read-only property rows share hover/focus Copy. Exclude secrets.
+Share wheel, touchpad, fling and keyboard scrolling. Keep focus visible and text clear of edges and pinned controls.
 
-Prevent loading and hover shifts. Prioritize selection over meters and accents. Ensure keyboard access. Distinguish active, offline, unknown, errors, selection, progress and proportionate focus beyond color.
+Anchor popovers to triggers. Preserve input. Prefer familiar labels, inline recovery and undo. Flag irreversible actions.
 
-Respond immediately with brief smooth transitions respecting reduced motion. Stop idle drawing. Share wheel, touchpad, fling and keyboard scrolling. Keep focus visible and text clear of edges and pinned controls.
+## Motion
 
-Anchor popovers to triggers. Use familiar labels, preserve input, offer recovery beside errors, prefer undo and flag irreversible actions.
+Animate every interactive change desktop-wide with brief, smooth shared transitions. Include hover, press, focus, selection, toggles, loading, menus, disclosures/accordions, role switches and login/unlock into sessions. Never delay input, shift targets or reveal sensitive frames. Give immediate equivalents under reduced motion. Stop idle drawing.
+
+Match cursors to live hit tests. Use pointers for enabled clickable controls, default for disabled/inert content, I-beams for text and appropriate resize/drag cursors. Refresh on hover and state changes.
 
 ## Visual verification
 
-Before sharing, critique renders against native peers and integrated results against approvals. Match behavior, hierarchy, steps, layout, surfaces, typography, icons, placement, switches, focus, shortcuts, hover, motion and scrolling.
-
-Check expanded/collapsed hierarchy, cancellation, disabled/error/loading states, reduced motion and narrow/wide layouts at 1×, 1.15× and 2×. Render in `<target>/journey-shots/`, outside Git.
-
-Document issues, fix, rerender and recheck. Immediately flag evidence or review gaps.
+Before sharing, [verify](coding-style.md#design-and-interaction) mockups against native peers and integrated results against approvals. Document issues, fix, rerender and recheck. Immediately flag verification gaps.

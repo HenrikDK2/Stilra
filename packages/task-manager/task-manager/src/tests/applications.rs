@@ -190,7 +190,7 @@ fn parent_context_menu_selects_only_its_members_open_or_closed() {
     app.dismiss();
     press(&mut app, 0xffc7, key::SHIFT);
     assert_eq!(app.menu.as_ref().unwrap().title, "4 selected");
-    app.popup_action(Hit::Item(3));
+    app.popup_action(Hit::Menu(Item::Suspend));
     let Some(Request::Change(Action::Suspend, keys, 0)) = app.request else {
         panic!("missing suspend request")
     };
@@ -209,11 +209,11 @@ fn foreign_process_retains_its_owner_for_authorization() {
     let expected = (p.key, p.uid);
     app.open_menu(0, 120, 350);
     assert!(app.menu.as_ref().unwrap().title.contains("Protected"));
-    for item in [2, 3, 5, 6] {
-        assert!(app.enabled(Hit::Item(item)));
+    for item in [Item::Priority, Item::Suspend, Item::End, Item::ForceEnd] {
+        assert!(app.enabled(Hit::Menu(item)));
     }
-    assert!(!app.enabled(Hit::Item(4)));
-    app.popup_action(Hit::Item(3));
+    assert!(!app.enabled(Hit::Menu(Item::Resume)));
+    app.popup_action(Hit::Menu(Item::Suspend));
     assert!(
         matches!(app.request,Some(Request::Change(Action::Suspend,keys,0)) if keys==[expected])
     );

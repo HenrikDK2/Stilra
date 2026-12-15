@@ -1,5 +1,7 @@
+mod motion;
 use super::{Brush, Button};
 use crate::{IconKind, Rect, interact::State, text::Style};
+pub use motion::DisclosureMotion;
 
 /// A labeled control that expands or collapses the adjacent content.
 /// ```
@@ -11,7 +13,7 @@ use crate::{IconKind, Rect, interact::State, text::Style};
 pub struct Disclosure<'a> {
     row: Rect,
     label: &'a str,
-    expanded: bool,
+    amount: f32,
 }
 
 impl<'a> Disclosure<'a> {
@@ -19,18 +21,20 @@ impl<'a> Disclosure<'a> {
         Self {
             row,
             label,
-            expanded,
+            amount: f32::from(expanded),
         }
+    }
+
+    pub fn open_amount(mut self, amount: f32) -> Self {
+        self.amount = amount.clamp(0., 1.);
+        self
     }
 
     pub fn paint(&self, brush: &mut Brush, state: State) {
         let theme = brush.theme;
 
-        let icon = if self.expanded {
-            IconKind::ChevronUp
-        } else {
-            IconKind::ChevronDown
-        };
+        let icon = IconKind::disclosure_chevron(self.amount);
+        let ink = theme.text2.lerp(theme.accent_text, self.amount);
         let leading = Rect::new(self.row.x, self.row.y, 18, self.row.height);
         let text = Rect::new(
             self.row.x + 22,
@@ -40,8 +44,13 @@ impl<'a> Disclosure<'a> {
         );
         let tile = Button::tile(self.row, theme.card).radius(8).focus_gap(0);
         tile.hover(brush, state);
-        brush.painter.glyph(1, icon, leading, 13, theme.text2);
-        brush.label_left(self.label, Style::new(13, 500), text, theme.text2);
+        brush.painter.glyph(1, icon, leading, 13, ink);
+        brush.label_left(
+            self.label,
+            Style::new(13, 500),
+            text,
+            theme.text2.lerp(theme.text1, self.amount),
+        );
         tile.focus(brush, state);
     }
 }
@@ -64,19 +73,16 @@ impl TreeRow {
         Rect::from_edges(cell.x + 32, cell.y, cell.right(), cell.bottom())
     }
 
-    /// Cross-fade between the closed and open signs as the rows appear.
+    /// Turn one chevron as the rows appear.
     pub fn disclosure(self, brush: &mut Brush, amount: f32) {
         let area = self.cell.place(32, 32, 0., 0.5);
-        for (slot, icon, opacity) in [
-            (0, IconKind::ChevronRight, 1. - amount),
-            (1, IconKind::ChevronDown, amount),
-        ] {
-            if opacity > 0. {
-                let mut ink = brush.theme.text2;
-                ink.alpha = (f32::from(ink.alpha) * opacity) as u8;
-                brush.painter.glyph(slot, icon, area, 16, ink);
-            }
-        }
+        brush.painter.glyph(
+            0,
+            IconKind::tree_chevron(amount),
+            area,
+            16,
+            brush.theme.text2,
+        );
     }
 
     /// Draw an elbow and the guides for ancestors with more siblings.

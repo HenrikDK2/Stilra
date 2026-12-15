@@ -3,7 +3,7 @@ use stilra_app::ui::{Brush, Rect, widgets::DetailList};
 
 pub(crate) mod command;
 mod menu;
-pub(crate) use menu::{LEVEL_SPACE, Menu};
+pub(crate) use menu::{Item, LEVEL_SPACE, Menu};
 
 pub(crate) struct Dialog {
     pub bounds: Rect,
@@ -271,10 +271,6 @@ impl App {
             }
             return;
         }
-        if hit == Hit::Item(2) {
-            self.levels(true);
-            return;
-        }
         if hit == Hit::Confirm
             && let Some(dialog) = &self.dialog
         {
@@ -286,20 +282,29 @@ impl App {
             }
             return;
         }
-        if self.menu.is_some() || self.dialog.is_some() {
-            self.dismiss();
-        } else {
-            self.opener = self.focus;
+        // A submenu stays attached to its parent. All other actions close the popup.
+        if hit != Hit::Menu(Item::Priority) {
+            if self.menu.is_some() || self.dialog.is_some() {
+                self.dismiss();
+            } else {
+                self.opener = self.focus;
+            }
         }
-        match hit {
-            Hit::Details | Hit::Item(0) => self.show_details(0),
-            Hit::Item(1) => self.copy(),
-            Hit::Item(3) => self.change(Action::Suspend),
-            Hit::Item(4) => self.change(Action::Resume),
-            Hit::End | Hit::Item(5) => self.confirm(false),
-            Hit::Item(6) => self.confirm(true),
-            Hit::Level(i) => self.change(Action::Priority(NICE[i])),
-            _ => {}
+        let item = match hit {
+            Hit::Details => Item::Details,
+            Hit::End => Item::End,
+            Hit::Menu(item) => item,
+            Hit::Level(i) => return self.change(Action::Priority(NICE[i])),
+            _ => return,
+        };
+        match item {
+            Item::Details => self.show_details(0),
+            Item::Copy => self.copy(),
+            Item::Priority => self.levels(true),
+            Item::Suspend => self.change(Action::Suspend),
+            Item::Resume => self.change(Action::Resume),
+            Item::End => self.confirm(false),
+            Item::ForceEnd => self.confirm(true),
         }
     }
 }

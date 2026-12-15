@@ -154,7 +154,12 @@ impl FileNames {
                 continue;
             }
 
-            let Some(quality) = query.name(name.searchable()) else {
+            let quality = if name.is_directory {
+                query.name(name.searchable())
+            } else {
+                query.file(name.searchable())
+            };
+            let Some(quality) = quality else {
                 continue;
             };
 

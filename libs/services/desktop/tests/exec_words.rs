@@ -74,3 +74,19 @@ fn desktop_expansion_keeps_lenient_quoting_and_empty_arguments() {
         assert_eq!(entry.command(&[]).unwrap(), expected, "{source:?}");
     }
 }
+
+#[test]
+fn command_identity_uses_the_expanded_first_word_only() {
+    for (exec, expected) in [
+        (r#""/opt/Work files/tool" %f"#, Some("tool")),
+        ("env NAME=value tool", Some("env")),
+        ("tool --arg", Some("tool")),
+        ("%f", None),
+    ] {
+        let entry = DesktopEntry {
+            exec: Some(exec.into()),
+            ..DesktopEntry::default()
+        };
+        assert_eq!(entry.command_basename().as_deref(), expected);
+    }
+}

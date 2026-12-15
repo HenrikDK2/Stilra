@@ -5,7 +5,11 @@ mod tests;
 
 use panel_system::zerotier::{Command, Device, Health, Network, Snapshot};
 use stilra_app::{ScrollDriver, ScrollFeed};
-use stilra_ui::{Rect, TextEdit, interact::State, widgets::CopyFeedback};
+use stilra_ui::{
+    Rect, TextEdit,
+    interact::State,
+    widgets::{CopyFeedback, DisclosureMotion},
+};
 use stilra_wlclient::monotonic_ns;
 
 pub(crate) enum Effect {
@@ -68,7 +72,8 @@ pub(crate) struct View {
     pub(super) page: Page,
     pub(super) field: TextEdit,
     pub(super) invalid: bool,
-    pub(super) show_ids: bool,
+    pub(super) ids: DisclosureMotion,
+    pub(super) ids_bottom: i32,
     pub(super) offset: i32,
     pub(super) restore: bool,
     pub(super) age_deadline: Option<u64>,
@@ -104,24 +109,33 @@ impl View {
         self.hovered().is_some()
     }
 
+    // A clipped ID is in the keyboard order while opening, but only its
+    // revealed pixels can receive pointer input.
+    fn contains(&self, rect: Rect, hit: &Hit, x: i32, y: i32) -> bool {
+        if matches!(hit, Hit::Copy(3 | 4, _))
+            && matches!(self.page, Page::Details(_, None))
+            && y >= self.ids_bottom
+        {
+            return false;
+        }
+        rect.contains(x, y)
+            && (matches!(hit, Hit::Switch(_) | Hit::Back) || self.viewport.contains(x, y))
+    }
+
     fn hovered(&self) -> Option<&Hit> {
         let (x, y) = self.pointer?;
         self.targets
             .iter()
-            .find(|(r, h)| {
-                r.contains(x, y)
-                    && (matches!(h, Hit::Switch(_) | Hit::Back) || self.viewport.contains(x, y))
-            })
+            .find(|(r, h)| self.contains(*r, h, x, y))
             .map(|(_, h)| h)
     }
 
     pub(super) fn target(&mut self, rect: Rect, hit: Hit) -> State {
         let state = State {
             focus: self.focus.as_ref() == Some(&hit),
-            hover: self.pointer.is_some_and(|(x, y)| {
-                rect.contains(x, y)
-                    && (matches!(hit, Hit::Switch(_) | Hit::Back) || self.viewport.contains(x, y))
-            }),
+            hover: self
+                .pointer
+                .is_some_and(|(x, y)| self.contains(rect, &hit, x, y)),
             pressed: self.pressed.as_ref() == Some(&hit),
             ..Default::default()
         };
@@ -146,7 +160,9 @@ impl View {
     pub(super) fn navigate(&mut self, page: Page) {
         self.focus = (page == Page::Join).then_some(Hit::Field);
         if page == Page::List {
-            self.show_ids = false;
+            self.ids = DisclosureMotion::default();
+        } else {
+            self.ids.settle();
         }
         self.page = page;
         self.restore = false;
@@ -182,9 +198,7 @@ impl View {
     }
 
     pub(crate) fn deadline(&self) -> Option<u64> {
-        let frame = self
-            .driver
-            .animating()
+        let frame = (self.driver.animating() || self.ids.moving())
             .then(|| monotonic_ns() + stilra_app::SCROLL_FRAME_NS);
         frame
             .into_iter()
@@ -204,7 +218,8 @@ impl View {
         if age_changed {
             self.age_deadline = None;
         }
-        let expired = self.feedback.expire(now) || age_changed;
+        let sampled = self.ids.advance(now);
+        let expired = self.feedback.expire(now) || age_changed || sampled;
         let animate = self.animate();
         self.driver.tick(&mut self.offset, self.max, animate, now).0 || expired
     }

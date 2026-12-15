@@ -195,6 +195,7 @@ impl App {
 
         self.update_clock(now_ns);
         let frame = self.motion.frame(now_ns);
+        self.refresh_sign_in_cursor();
         let pointer_moving = self.advance_pointer_feedback(now_ns, frame.changed);
         let paced = frame.moving || pointer_moving;
 

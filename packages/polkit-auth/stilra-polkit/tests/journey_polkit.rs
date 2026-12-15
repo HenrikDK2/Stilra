@@ -247,8 +247,9 @@ fn authenticate(
     });
     let collapsed = card(&shown, idle);
     click(journey, DETAILS);
-    let expanded = journey.until_frame("the details to expand", |frame| {
-        frame::changed(frame, idle, 2).is_some_and(|card| card[3] > collapsed[3])
+    // Action and command are two 20 px rows at scale 1.15. Wait for both, not the first moving frame.
+    let expanded = journey.until_frame("both detail rows to appear", |frame| {
+        frame::changed(frame, idle, 2).is_some_and(|card| card[3] == collapsed[3] + 46)
     });
     let opened = card(&expanded, idle);
     // The card grows around its centre: the footer moves by half the growth.

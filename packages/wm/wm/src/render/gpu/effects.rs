@@ -234,7 +234,7 @@ impl Frame<'_, '_, '_> {
             sigma: grid.sigma(),
             reach: grid.reach(),
             frost: surface.effects.frost,
-            smooth: surface.backdrop == Backdrop::Smooth,
+            smooth: matches!(surface.backdrop, Backdrop::Smooth | Backdrop::Wallpaper),
         };
 
         if !visible(key.area) {
@@ -269,6 +269,18 @@ impl Frame<'_, '_, '_> {
             let source = expand(rect, grid.halo()).clip(clamp);
             if surface.backdrop != Backdrop::Wallpaper {
                 self.under(source, Some(surface))?;
+            } else if spec.scale == 4
+                && let Some((id, image)) = scene::opaque_wallpaper(self.state, source)
+                && self.uploads.blur_opaque_into(
+                    surface.id,
+                    (id, area(image)),
+                    area(source),
+                    area(rect),
+                    spec,
+                )?
+            {
+                self.refiltered += 1;
+                continue;
             }
 
             let mut layer = self.uploads.layer(area(source))?;

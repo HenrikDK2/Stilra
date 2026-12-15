@@ -81,22 +81,26 @@ impl App {
             }
         }
 
-        let hit = point.map_or(PointerHit::None, |(x, y)| self.sign_in_target(output, x, y));
+        self.retarget_sign_in(output, point);
+    }
 
+    pub(super) fn refresh_sign_in_cursor(&mut self) {
+        if let Some(output) = self.seat.pointer_focus() {
+            let (x, y) = self.seat.position();
+            self.retarget_sign_in(output, Some((x as i32, y as i32)));
+        }
+    }
+
+    fn retarget_sign_in(&mut self, output: OutputId, point: Option<(i32, i32)>) {
+        let hit = point.map_or(PointerHit::None, |(x, y)| self.sign_in_target(output, x, y));
         if self.pointer.update(hit.action()) {
             self.screens.invalidate();
         }
-
         if point.is_some() {
-            let hit = if hit.action() == Some((output, PointerTarget::Control(Control::Answer))) {
-                PointerHit::Text
-            } else {
-                hit
-            };
             self.seat.set_pointer_cursor(
                 self.pointer.shapes.as_ref(),
                 &self.queue,
-                stilra_app::pointer::shape(hit),
+                stilra_app::pointer::shape(cursor(hit)),
             );
         }
     }
@@ -176,4 +180,37 @@ impl App {
             }
         }
     }
+}
+
+fn cursor(hit: PointerHit<(OutputId, PointerTarget)>) -> PointerHit<(OutputId, PointerTarget)> {
+    match hit {
+        PointerHit::Action((_, PointerTarget::Control(Control::Answer))) => PointerHit::Text,
+        _ => hit,
+    }
+}
+
+#[test]
+fn visible_submit_replaces_the_text_cursor_only_when_enabled() {
+    let layout = sign_in::Layout::new(480, 480, false);
+    let (x, y) = (0..480)
+        .flat_map(|x| (0..480).map(move |y| (x, y)))
+        .find(|&(x, y)| {
+            layout.hit(x, y, true) == Some(Control::Submit)
+                && layout.hit(x, y, false) == Some(Control::Answer)
+        })
+        .unwrap();
+    let hit = |visible, enabled| {
+        cursor(
+            layout
+                .hit(x, y, visible)
+                .filter(|_| enabled)
+                .map_or(PointerHit::None, |control| {
+                    PointerHit::Action((1, PointerTarget::Control(control)))
+                }),
+        )
+    };
+    assert!(hit(false, true) == PointerHit::Text);
+    assert!(hit(true, true) == PointerHit::Action((1, PointerTarget::Control(Control::Submit))));
+    assert!(hit(true, false) == PointerHit::None);
+    assert!(cursor(PointerHit::Text) == PointerHit::Text);
 }

@@ -27,7 +27,7 @@ Store durable preferences in [configuration](../usage/configuration.md) or Home 
 
 ## App API
 
-[`stilra-app`](../../libs/facade/app/src/lib.rs) connects apps to Wayland, configuration and services:
+[`stilra-app`](../../libs/facade/app/src/lib.rs) · [Examples by task](app-recipes.md)
 
 | Need | API |
 | --- | --- |

@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::menu::MenuKind;
 use files_ops::gvfs::SmbLabel;
 
 fn share(path: &str, share: &str, server: &str) -> Drive {
@@ -15,7 +16,7 @@ fn share(path: &str, share: &str, server: &str) -> Drive {
 }
 
 #[test]
-fn duplicates_show_hosts_for_each_mounted_share_only() {
+fn connected_shares_always_identify_the_host() {
     let mut bar = Sidebar::default();
     let studio = share("/mnt/Projects", "Projects", "studio.local");
     let backup = share("/mnt/backup/Projects", "Projects", "backup.local");
@@ -29,12 +30,12 @@ fn duplicates_show_hosts_for_each_mounted_share_only() {
     unmounted.points.clear();
     assert!(!is_share(&unmounted));
     bar.drives.push(unmounted);
-    assert_eq!(bar.share(&studio), ("Projects", None));
+    assert_eq!(super::share(&studio), ("Projects", Some("studio.local")));
     bar.drives.push(backup.clone());
-    assert_eq!(bar.share(&studio), ("Projects", Some("studio.local")));
-    assert_eq!(bar.share(&backup), ("Projects", Some("backup.local")));
+    assert_eq!(super::share(&studio), ("Projects", Some("studio.local")));
+    assert_eq!(super::share(&backup), ("Projects", Some("backup.local")));
     bar.drives.pop();
-    assert_eq!(bar.share(&studio), ("Projects", None));
+    assert_eq!(super::share(&studio), ("Projects", Some("studio.local")));
 }
 
 #[test]
@@ -43,7 +44,7 @@ fn labels_use_mount_fields_even_when_both_contain_on() {
     let first = share("/mnt/a", "Work on site", "NAS on LAN");
     bar.drives.push(first.clone());
     bar.drives.push(share("/mnt/b", "Work on site", "nas"));
-    assert_eq!(bar.share(&first), ("Work on site", Some("NAS on LAN")));
+    assert_eq!(super::share(&first), ("Work on site", Some("NAS on LAN")));
 }
 
 #[test]
@@ -124,9 +125,8 @@ fn duplicate_host_lines_open_and_accept_drops_on_their_own_mount() {
         assert!(
             matches!(bar.keyboard_target(area, index, None), Some(Action::Open(p)) if p == path)
         );
-        assert_eq!(bar.target(area, at).as_ref(), Some(&path));
+        assert!(matches!(bar.context_target(area, at), Some((MenuKind::Device, p)) if p == path));
         assert_eq!(bar.drop_target(area, at).unwrap().1, path);
-        assert_eq!(bar.drive_at(area, at).unwrap().points, [path]);
     }
 }
 
@@ -136,6 +136,26 @@ fn saved(uri: &str) -> files_ops::network::Entry {
         name: location.label(),
         location,
     }
+}
+
+fn check_local_targets(
+    bar: &mut Sidebar,
+    area: crate::app::sidebar::Rect,
+    index: usize,
+    local: &Path,
+) {
+    use crate::app::sidebar::{Action, Row};
+    let (rect, Row::Local(_)) = bar.rows(area).nth(index).unwrap() else {
+        panic!()
+    };
+    let at = (rect.center().0, rect.bottom() - 4);
+    assert!(matches!(bar.click(area,at,None),Some(Action::Open(p)) if p==local));
+    assert!(matches!(bar.keyboard_target(area,index,None),Some(Action::Open(p)) if p==local));
+    assert_eq!(bar.drop_target(area, at).unwrap().1, local);
+    assert!(matches!(bar.context_target(area, at), Some((MenuKind::LocalShare, p)) if p == local));
+    assert_eq!(bar.active_share(&local.join("nested")), Some(local));
+    assert_eq!(bar.entered_share(area, local), Some(index));
+    assert_eq!(bar.entered_share(area, local), None);
 }
 
 #[test]
@@ -152,25 +172,15 @@ fn shortcuts_keep_network_order_targets_and_focus_across_refresh() {
     bar.saved_shares.push(saved(uri));
     bar.refresh_saved_shares();
     let mounted = share("/mnt/projects", "Projects", "nas.local");
-    assert_eq!(bar.share(&mounted), ("Projects", Some("nas.local")));
+    assert_eq!(super::share(&mounted), ("Projects", Some("nas.local")));
     bar.drives.push(mounted);
     let browse = bar
         .rows(area)
         .position(|(_, row)| matches!(row, Row::Network))
         .unwrap();
     let index = browse + 2;
-    let (rect, Row::Local(_)) = bar.rows(area).nth(index).unwrap() else {
-        panic!()
-    };
-    let at = (rect.center().0, rect.bottom() - 4);
     let local = Path::new("/srv/projects");
-    assert!(matches!(bar.click(area,at,None),Some(Action::Open(p)) if p==local));
-    assert!(matches!(bar.keyboard_target(area,index,None),Some(Action::Open(p)) if p==local));
-    assert_eq!(bar.drop_target(area, at).unwrap().1, local);
-    assert!(bar.drive_at(area, at).is_none());
-    assert_eq!(bar.active_share(&local.join("nested")), Some(local));
-    assert_eq!(bar.entered_share(area, local), Some(index));
-    assert_eq!(bar.entered_share(area, local), None);
+    check_local_targets(&mut bar, area, index, local);
 
     let (rect, row) = bar.rows(area).nth(index + 1).unwrap();
     let focus = Destination::from_row(row);
@@ -178,7 +188,7 @@ fn shortcuts_keep_network_order_targets_and_focus_across_refresh() {
     assert!(matches!(bar.click(area,at,None),Some(Action::Saved(u)) if u==uri));
     assert!(matches!(bar.keyboard_target(area,index+1,None),Some(Action::Saved(u)) if u==uri));
     assert_eq!(bar.drop_target(area, at), None);
-    assert!(bar.drive_at(area, at).is_none());
+    assert!(bar.context_target(area, at).is_none());
     assert!(matches!(
         bar.rows(area).nth(index + 2).unwrap().1,
         Row::Drive(_)
@@ -218,7 +228,10 @@ fn mounting_hides_only_matching_saved_root_until_disconnected() {
     assert_eq!(bar.visible_saved.len(), 2);
     assert_eq!(bar.visible_saved[0].entry.name, "Trip");
     assert_eq!(bar.visible_saved[1].detail, "Saved · studio.local:1445");
-    assert_eq!(bar.share(&bar.drives[0]), ("Photos", Some("studio.local")));
+    assert_eq!(
+        super::share(&bar.drives[0]),
+        ("Photos", Some("studio.local"))
+    );
     bar.drives.clear();
     bar.refresh_saved_shares();
     assert_eq!(bar.visible_saved.len(), 3);
@@ -226,7 +239,21 @@ fn mounting_hides_only_matching_saved_root_until_disconnected() {
 }
 
 #[test]
-fn connect_is_an_action_with_stable_focus_and_no_drop_target() {
+fn saved_labels_retain_bracketed_ipv6_and_only_nondefault_ports() {
+    let mut bar = Sidebar {
+        saved_shares: vec![
+            saved("smb://[2001:db8::1]:1445/Photos"),
+            saved("smb://[2001:db8::1]:445/Projects"),
+        ],
+        ..Default::default()
+    };
+    bar.refresh_saved_shares();
+    assert_eq!(bar.visible_saved[0].detail, "Saved · [2001:db8::1]:1445");
+    assert_eq!(bar.visible_saved[1].detail, "Saved · [2001:db8::1]");
+}
+
+#[test]
+fn share_folder_is_an_action_with_stable_focus_and_no_drop_target() {
     use crate::app::sidebar::{Action, Rect, Row, scroll::Destination};
 
     let mut bar = Sidebar::with_width(160);
@@ -239,13 +266,16 @@ fn connect_is_an_action_with_stable_focus_and_no_drop_target() {
     let (rect, row) = bar.rows(area).nth(connect).unwrap();
     let direct = Destination::from_row(row);
     let at = rect.center();
-    assert!(matches!(bar.click(area, at, None), Some(Action::Connect)));
+    assert!(matches!(
+        bar.click(area, at, None),
+        Some(Action::ShareFolder)
+    ));
     assert!(matches!(
         bar.keyboard_target(area, connect, None),
-        Some(Action::Connect)
+        Some(Action::ShareFolder)
     ));
     assert_eq!(bar.drop_target(area, at), None);
-    assert_eq!(bar.target(area, at), None);
+    assert!(bar.context_target(area, at).is_none());
 
     bar.saved_shares.push(saved("smb://server/Photos"));
     bar.refresh_saved_shares();

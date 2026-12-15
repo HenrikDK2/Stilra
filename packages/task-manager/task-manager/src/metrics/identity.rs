@@ -69,12 +69,9 @@ impl Catalog {
                 name: single_line(&entry.name),
                 desktop_id: Some(entry.id.clone()),
             });
-            let command = entry.command(&[]);
-            let executable = command
-                .as_ref()
-                .and_then(|words| Path::new(words.first()?).file_name()?.to_str());
+            let executable = entry.command_basename();
             for (alias, source) in [
-                (executable, Source::Executable),
+                (executable.as_deref(), Source::Executable),
                 (entry.startup_wm_class.as_deref(), Source::WindowClass),
                 (entry.id.rsplit('.').next(), Source::Suffix),
                 (Some(entry.id.as_str()), Source::DesktopId),

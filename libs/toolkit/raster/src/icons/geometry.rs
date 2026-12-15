@@ -5,6 +5,7 @@ use super::DESIGN_SIZE;
 use super::IconKind::{self, *};
 use crate::Path;
 
+mod chevron;
 mod editing;
 mod interface;
 mod menus;
@@ -85,6 +86,7 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         ChevronRight => polyline(outline, &[(9.5, 6.5), (15., 12.), (9.5, 17.5)]),
         ChevronDown => polyline(outline, &[(6.5, 9.5), (12., 15.), (17.5, 9.5)]),
         ChevronUp => polyline(outline, &[(6.5, 14.5), (12., 9.), (17.5, 14.5)]),
+        ChevronTurn(degrees) => chevron::draw(outline, degrees),
         Play => play_triangle(solid, 6., 17.),
         Previous => {
             play_triangle(solid, 18., 8.);

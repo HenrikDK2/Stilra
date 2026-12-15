@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use stilra_os::mountinfo::Mount;
+use stilra_os::mountinfo::{self, Filesystem, Mount};
 use stilra_sys::{process_output::run_timeout, time::monotonic_ns};
 
 use super::visible_point;
@@ -92,6 +92,7 @@ struct Section<'a> {
     name: &'a str,
     path: &'a str,
     options: Options,
+    comment: &'a str,
     acl: &'a str,
     guest: &'a str,
 }
@@ -136,11 +137,12 @@ fn sections<'a>(text: &'a str, defaults: &Options) -> Vec<Section<'a>> {
             continue;
         };
         let mut options = defaults.clone();
-        let (mut path, mut acl, mut guest) = ("", "", "");
+        let (mut path, mut comment, mut acl, mut guest) = ("", "", "", "");
         while let Some(line) = lines.next_if(|line| !line.starts_with('[')) {
             if let Some((key, value)) = line.split_once('=') {
                 match key.trim() {
                     "path" => path = value.trim_start(),
+                    "comment" => comment = value.trim(),
                     "usershare_acl" => acl = value.trim(),
                     "guest_ok" => guest = value.trim(),
                     key => options.set(key, value.trim()),
@@ -153,6 +155,7 @@ fn sections<'a>(text: &'a str, defaults: &Options) -> Vec<Section<'a>> {
         rows.push(Section {
             name,
             path,
+            comment,
             acl,
             guest,
             options,
@@ -227,16 +230,10 @@ fn accessible(shares: Vec<LocalShare>, mounts: &[Mount], hidden: &[String]) -> V
 
 fn local(path: &Path, mounts: &[Mount], hidden: &[String]) -> bool {
     visible_point(path, hidden)
-        && mounts
-            .iter()
-            .filter(|mount| path.starts_with(&mount.point))
-            .max_by_key(|mount| mount.point.components().count())
-            .is_some_and(|mount| {
-                !matches!(
-                    mount.filesystem.as_str(),
-                    "nfs" | "nfs4" | "cifs" | "smb3" | "autofs" | "9p" | "ceph"
-                ) && !mount.filesystem.starts_with("fuse")
-            })
+        && matches!(
+            mountinfo::filesystem(mounts, path),
+            Some(Filesystem::Local | Filesystem::Other)
+        )
 }
 
 #[cfg(test)]

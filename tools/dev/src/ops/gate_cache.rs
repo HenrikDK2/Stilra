@@ -7,6 +7,7 @@
 use super::cache_files::{add_external, suite_environment};
 use super::scope::branch_changes;
 use super::util::{allowed_cpus, now};
+use crate::common::git::MAIN_REFS;
 use crate::common::sha256::Sha256;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -91,8 +92,8 @@ impl Context {
         Some(Self {
             revision: clean_revision()?,
             environment: environment_key(&allowed_cpus())?,
-            // Lint uses main even without --changed; tests also accept origin/main.
-            bases: ["main", "origin/main"].map(|reference| git(&["merge-base", reference, "HEAD"])),
+            // Lint depends on the resolved base even without --changed.
+            bases: MAIN_REFS.map(|reference| git(&["merge-base", reference, "HEAD"])),
             changes: branch_changes(),
         })
     }

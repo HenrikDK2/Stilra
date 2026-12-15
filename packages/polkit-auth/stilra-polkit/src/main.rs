@@ -5,7 +5,7 @@ mod view;
 
 use dialog::{Dialog, Outcome};
 use std::{collections::VecDeque, io, ops::ControlFlow, os::fd::AsFd, rc::Rc};
-use stilra_app::overlay::Overlay;
+use stilra_app::overlay::{MenuExit, Overlay};
 use stilra_dbus::{Connection, Kind, Message, Value};
 use stilra_polkit_agent::{
     AGENT, CANCELLED, FAILED, PATH, authority::Challenge, registration::Registration,
@@ -134,7 +134,8 @@ impl Agent {
                 let hitboxes = std::cell::Cell::new(view::Layout::default());
                 let result = Overlay::dialog("stilra-polkit", size)
                     .wake_on(poll.as_fd())
-                    .run_edit(
+                    .animation_frames()
+                    .run_edit_timed(
                         self,
                         |size| size,
                         (
@@ -154,7 +155,7 @@ impl Agent {
                                 agent.active.as_ref().unwrap().hit(&hitboxes.get(), x, y)
                             },
                         ),
-                        Agent::update,
+                        |agent, _| agent.update(),
                         (
                             |agent, brush, size, focused, pointer| {
                                 let dialog = agent.active.as_ref().unwrap();
@@ -200,7 +201,7 @@ impl Agent {
         Ok(())
     }
 
-    fn update(&mut self) -> ControlFlow<(), bool> {
+    fn update(&mut self) -> ControlFlow<MenuExit, (bool, Option<u64>)> {
         loop {
             match self.poll.try_wait() {
                 Ok(Some(token)) if self.events(token).is_ok() && !self.stop => {}
@@ -215,9 +216,9 @@ impl Agent {
         let dialog = self.active.as_mut().unwrap();
 
         if self.stop || dialog.outcome != Outcome::Open {
-            ControlFlow::Break(())
+            ControlFlow::Break(MenuExit::Dismiss)
         } else {
-            ControlFlow::Continue(std::mem::take(&mut dialog.dirty))
+            ControlFlow::Continue(dialog.frame(stilra_wlclient::monotonic_ns()))
         }
     }
 }

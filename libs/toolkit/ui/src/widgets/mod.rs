@@ -124,7 +124,7 @@ pub use dialog_controls::{DialogActions, DialogHeading};
 /// Label plus control row inside a dialog form.
 pub use dialog_form::FormRow;
 /// Expand and collapse chevron header.
-pub use disclosure::{Disclosure, TreeRow};
+pub use disclosure::{Disclosure, DisclosureMotion, TreeRow};
 /// Dock running mark with minimized and focused states.
 pub use dock_mark::DockMark;
 #[cfg(feature = "icons")]

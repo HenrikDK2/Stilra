@@ -107,7 +107,7 @@ impl App {
     pub(super) fn account_action(&mut self, action: AccountAction) {
         match action {
             AccountAction::Back => self.picker = None,
-            AccountAction::Select(index) => self.select_account(index, None, false),
+            AccountAction::Select(index) => self.select_account(index, None),
             AccountAction::Other => self.picker = Some(Picker::Manual(TextEdit::default())),
             AccountAction::Continue => {
                 if let Some(Picker::Manual(name)) = &self.picker
@@ -116,7 +116,7 @@ impl App {
                     if let Some(index) =
                         self.users.iter().position(|user| user.name == name.value())
                     {
-                        self.select_account(index, None, false);
+                        self.select_account(index, None);
                     } else {
                         let user = User {
                             name: name.value().to_owned(),
@@ -124,7 +124,7 @@ impl App {
                             home: None,
                         };
 
-                        self.select_account(self.user, Some(user), false);
+                        self.select_account(self.user, Some(user));
                     }
                 }
             }
@@ -135,7 +135,7 @@ impl App {
 
     pub(super) fn move_account(&mut self, offset: isize) {
         if self.other.is_some() && self.users.get(self.user).is_some() {
-            self.select_account(self.user, None, false);
+            self.select_account(self.user, None);
         } else if let Some(index) = self.user.checked_add_signed(offset)
             && index < self.users.len()
         {
@@ -145,11 +145,11 @@ impl App {
 
     pub(super) fn switch_account(&mut self, index: usize) {
         if index != self.user {
-            self.select_account(index, None, true);
+            self.select_account(index, None);
         }
     }
 
-    fn select_account(&mut self, index: usize, other: Option<User>, animate: bool) {
+    fn select_account(&mut self, index: usize, other: Option<User>) {
         let name = other
             .as_ref()
             .unwrap_or_else(|| &self.users[index])
@@ -160,7 +160,8 @@ impl App {
             .session(name)
             .and_then(|id| self.sessions.iter().position(|session| session.id == id))
             .unwrap_or(0);
-        self.motion.select(index, monotonic_ns(), animate);
+        // Only a listed account has a destination in the carousel.
+        self.motion.select(index, monotonic_ns(), other.is_none());
         self.user = index;
         self.other = other;
         self.choose();

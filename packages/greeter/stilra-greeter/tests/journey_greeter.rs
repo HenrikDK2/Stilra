@@ -254,6 +254,10 @@ fn accounts(journey: &mut Journey, pointer: &mut Pointer) {
     Pointer::move_to(journey, (400, 380));
     pointer.cursor(journey, SHAPE_DEFAULT);
     transition(journey, (315, 246), |journey| journey.text("test"));
+    // Typing enables Continue under a stationary pointer. Leave before testing a new hover.
+    pointer.cursor(journey, SHAPE_POINTER);
+    Pointer::move_to(journey, REST);
+    pointer.cursor(journey, SHAPE_DEFAULT);
     pointer.feedback(journey, (400, 380));
     transition(journey, (400, 300), |journey| {
         Pointer::click(journey, (488, 218))

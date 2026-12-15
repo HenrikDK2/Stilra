@@ -32,7 +32,6 @@ impl Dialog {
             .as_ref()
             .is_some_and(|auth| auth.request == Some(request));
         self.discovery = None;
-        self.manual = false;
         self.pointer = Default::default();
         self.scrollbar_drag = None;
         self.phase = Phase::Ready;
@@ -206,9 +205,7 @@ mod tests {
     fn guest_retry_never_focuses_or_hits_hidden_fields() {
         let mut network = listing(42, "smb://studio.local/Projects");
         let dialog = network.dialog.as_mut().unwrap();
-        dialog.manual = true;
         assert!(dialog.authenticate(42, 1, prompt()).is_none());
-        assert!(!dialog.manual);
         assert!(dialog.focus() == Focus::Password);
         assert_eq!(height(dialog), 368);
         dialog.authentication.as_mut().unwrap().guest = true;

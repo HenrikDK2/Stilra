@@ -1,6 +1,7 @@
 //! Artwork supplied separately from the executable. Never cache under its inode.
 
 use super::{Limits, Tile};
+use crate::program_artwork::icon as decode;
 use std::{io::Read, path::Path};
 use stilra_desktop::{Applications, DesktopEntry, Locale, exec_words};
 use stilra_icons::{Desktop, IconLookup};
@@ -106,21 +107,6 @@ fn local_bytes(path: &Path, limit: u64) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     file.take(limit + 1).read_to_end(&mut bytes).ok()?;
     (bytes.len() as u64 <= limit).then_some(bytes)
-}
-
-fn decode(bytes: &[u8], size: (usize, usize), limits: Limits) -> Option<Tile> {
-    let tile = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        let png = stilra_image::Png::checked_prefix(bytes)?;
-        Tile::decode_icon_resource(png, size, limits.pixels)
-            .or_else(|_| Tile::decode(png, size, limits.pixels))
-            .ok()?
-    } else {
-        Tile::decode(bytes, size, limits.pixels).ok()?
-    };
-    tile.pixels
-        .iter()
-        .any(|pixel| *pixel >> 24 != 0)
-        .then_some(tile)
 }
 
 #[test]

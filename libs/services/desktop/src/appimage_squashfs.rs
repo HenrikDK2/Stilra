@@ -4,21 +4,31 @@ use std::{fs::File, process::Command};
 
 use crate::{
     appimage_icon::{Entry, Kind, Source},
-    appimage_run::{read_capped, run},
+    appimage_run::{Budget, read_capped, run},
 };
 
 /// Largest listing accepted from `unsquashfs`.
 const LIST_LIMIT: u64 = 4 << 20;
 
 pub(crate) struct Squashfs<'a> {
-    pub file: &'a File,
-    pub offset: u64,
+    file: &'a File,
+    offset: u64,
+    budget: Budget,
 }
 
-impl Squashfs<'_> {
+impl<'a> Squashfs<'a> {
+    pub fn new(file: &'a File, offset: u64) -> Self {
+        Self {
+            file,
+            offset,
+            budget: Budget::new(),
+        }
+    }
+
     fn command(&self, literal: bool, mode: &str) -> Command {
         let mut command = Command::new("unsquashfs");
-        command.args(["-processors", "1", "-mem", "16M"]);
+        // Equivalent 16 MiB queue budget on both squashfs-tools 4.6 and 4.7.
+        command.args(["-processors", "1", "-data-queue", "8", "-frag-queue", "8"]);
 
         if literal {
             command.arg("-no-wildcards");
@@ -36,8 +46,10 @@ impl Source for Squashfs<'_> {
     fn list(&mut self, patterns: &[&str], exact: bool) -> Result<Vec<Entry>, String> {
         let mut command = self.command(exact, "-lls");
         command.args(if exact { &patterns[..1] } else { patterns });
-        let listing = run(command, self.file, |out| read_capped(out, LIST_LIMIT))
-            .map_err(|reason| format!("listing: {reason}"))?;
+        let listing = run(&mut self.budget, command, self.file, |out| {
+            read_capped(out, LIST_LIMIT)
+        })
+        .map_err(|reason| format!("listing: {reason}"))?;
 
         Ok(String::from_utf8_lossy(&listing)
             .lines()
@@ -49,8 +61,10 @@ impl Source for Squashfs<'_> {
         let mut command = self.command(true, "-cat");
         command.arg(path);
 
-        run(command, self.file, |out| read_capped(out, max_bytes))
-            .map_err(|reason| format!("read: {reason}"))
+        run(&mut self.budget, command, self.file, |out| {
+            read_capped(out, max_bytes)
+        })
+        .map_err(|reason| format!("read: {reason}"))
     }
 }
 

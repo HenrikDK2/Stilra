@@ -4,7 +4,7 @@ let
   greeter = config.services.stilra.greeter;
   greeterKeyring = cfg.enable && cfg.components.polkit && config.services.gnome.gnome-keyring.enable;
 in {
-  imports = [ ./options.nix ./zerotier.nix ];
+  imports = [ ./options.nix ./zerotier.nix ./samba.nix ];
 
   options.programs.stilra.installDefaults = lib.mkEnableOption "system-wide Stilra configuration defaults";
 

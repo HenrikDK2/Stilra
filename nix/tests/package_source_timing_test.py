@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from package_source_assertions import materialize
+from package_source_assertions import check_identities, materialize
 from package_source_fixtures import clone_tree, replace, source_entries, unlisted_dependency
 import package_source_timing as timing
 
@@ -30,6 +30,12 @@ class Output(io.StringIO):
 
 
 class FixtureTests(unittest.TestCase):
+    def test_inventory_rejects_missing_and_unreviewed_packages(self):
+        for names in (timing.PACKAGES - {"files"}, timing.PACKAGES | {"unexpected"}):
+            result = {"success": True, "value": {"packages": dict.fromkeys(names)}}
+            with self.assertRaisesRegex(AssertionError, "component inventory changed"):
+                check_identities({"baseline": result})
+
     def test_clones_keep_links_and_isolate_replacements(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "base"

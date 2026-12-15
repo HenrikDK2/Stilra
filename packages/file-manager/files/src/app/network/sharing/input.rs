@@ -1,64 +1,45 @@
+use super::*;
+use crate::app::bindings;
 use stilra_app::{
     text_field,
     ui::{Rect, Text, interact::PointerHit},
     wl::{BUTTON_LEFT, KeyEvent, PointerEvent},
 };
 
-use super::*;
-use crate::app::bindings;
-
 pub(super) enum Effect {
     Close,
-    Copy(String),
-    Submit(Action),
+    Copy(Control, String),
+    Submit(Box<Action>),
 }
 
 impl Sharing {
-    fn cancel(&mut self) -> Option<Effect> {
-        if self
-            .pending
-            .as_ref()
-            .is_some_and(|action| !matches!(action, Action::Inspect))
-        {
-            return None;
-        }
-        if self.confirming {
-            self.confirming = false;
-            self.reset_focus(Primary);
-            return None;
-        }
-        Some(Effect::Close)
-    }
-
-    pub(super) fn activate(&mut self, control: Control) -> Option<Effect> {
-        if !self.enabled(control) {
-            return None;
-        }
-        match control {
-            Content if self.creating() => None,
-            Content => Some(Effect::Copy(self.address()?)),
-            Secondary if self.confirming || self.share().is_none() => self.cancel(),
-            Secondary => {
-                self.confirming = true;
-                self.reset_focus(Secondary);
-                self.focus.key(monotonic_ns());
-                None
+    fn choice_key(&mut self, event: KeyEvent, index: usize) {
+        match event.sym {
+            bindings::UP | bindings::DOWN => {
+                let count = self.choice_count();
+                let next = if event.sym == bindings::UP {
+                    (index + count - 1) % count
+                } else {
+                    (index + 1) % count
+                };
+                self.choice = Some(next);
+                if self.page == Page::AddPerson {
+                    self.dropdown.window_mut().reveal(next, monotonic_ns());
+                }
             }
-            Primary if self.confirming => {
-                let share = self.share().filter(|s| s.owned)?;
-                Some(Effect::Submit(Action::Stop(share.name.clone())))
-            }
-            Primary if self.creating() => {
-                Some(Effect::Submit(Action::Create(self.name.value().into())))
-            }
-            Primary if self.failure.is_some() => Some(Effect::Submit(Action::Inspect)),
-            Primary => Some(Effect::Close),
+            bindings::ENTER | 0x20 if !event.repeated => self.choose(index),
+            bindings::ESC | bindings::TAB | 0xfe20 => self.reset_pointer(),
+            _ => {}
         }
     }
 
     pub(super) fn key(&mut self, event: KeyEvent) -> Option<Effect> {
         let now = monotonic_ns();
         self.focus.key(now);
+        if let Some(index) = self.choice {
+            self.choice_key(event, index);
+            return None;
+        }
         let focused = CONTROLS[self.focus.stop()];
         match event.sym {
             bindings::ESC if !event.repeated => return self.cancel(),
@@ -66,25 +47,46 @@ impl Sharing {
                 let stops = CONTROLS.map(|c| self.enabled(c));
                 self.focus
                     .tab(event.mods.shift() || event.sym == 0xfe20, |i| stops[i], now);
+                if self.focus.stop() == Person as usize {
+                    self.scroll.reveal(self.person, now);
+                }
             }
-            bindings::LEFT | bindings::RIGHT if self.confirming && self.pending.is_none() => {
-                let target = if event.sym == bindings::LEFT {
+            bindings::UP | bindings::DOWN if focused == Person && self.page == Page::Managed => {
+                self.person = if event.sym == bindings::UP {
+                    self.person.saturating_sub(1)
+                } else {
+                    (self.person + 1).min(self.people.len() - 1)
+                };
+                self.scroll.reveal(self.person, now);
+            }
+            bindings::LEFT | bindings::RIGHT if matches!(focused, Read | Write) => {
+                let c = if event.sym == bindings::LEFT {
+                    Read
+                } else {
+                    Write
+                };
+                self.focus.goto(c as usize, now);
+                return self.activate(c);
+            }
+            bindings::LEFT | bindings::RIGHT if matches!(self.page, Page::Stop | Page::Revoke) => {
+                let c = if event.sym == bindings::LEFT {
                     Secondary
                 } else {
                     Primary
                 };
-                self.focus.goto(target as usize, now);
+                self.focus.goto(c as usize, now);
             }
             bindings::ENTER if !event.repeated => {
-                let control = if focused == Content && self.creating() {
-                    Primary
-                } else {
-                    focused
-                };
-                return self.activate(control);
+                return self.activate(if focused == Name { Primary } else { focused });
             }
             0x20 if !event.repeated && self.edit().is_none() => return self.activate(focused),
-            99 if event.mods.ctrl() && self.share().is_some() => return self.activate(Content),
+            99 if event.mods.ctrl() && self.edit().is_none() => {
+                return self.activate(if matches!(focused, Enable | Remove) {
+                    focused
+                } else {
+                    Address
+                });
+            }
             _ => {
                 if let Some(field) = self.edit() {
                     text_field::key(field, event);
@@ -94,25 +96,60 @@ impl Sharing {
         None
     }
 
+    fn scroll_by(&mut self, event: PointerEvent) -> bool {
+        if self.choice.is_some() {
+            if self.page == Page::AddPerson {
+                self.dropdown.window_mut().feed(|scroll| {
+                    self.feed.apply(scroll, event);
+                });
+            }
+        } else if self.page == Page::Managed && self.scroll.max() > 0 {
+            self.scroll.feed(|scroll| {
+                self.feed.apply(scroll, event);
+            });
+        } else {
+            return false;
+        }
+        self.pointer = PointerFeedback::default();
+        true
+    }
+
+    fn hit(&self, text: &mut Text, bounds: Rect, x: f64, y: f64) -> PointerHit<Target> {
+        self.layout(text, bounds)
+            .hit(self, text, (x as i32, y as i32))
+            .map_or(PointerHit::None, |target| match target {
+                Target::Button(Name) => PointerHit::Text,
+                _ => PointerHit::Action(target),
+            })
+    }
+
+    pub(super) fn retarget(
+        &mut self,
+        text: &mut Text,
+        bounds: Rect,
+        x: f64,
+        y: f64,
+    ) -> PointerHit<()> {
+        if let Some(prompt) = &mut self.password {
+            return prompt.retarget(bounds, x, y);
+        }
+        let hit = self.hit(text, bounds, x, y);
+        self.pointer.track(hit.action(), monotonic_ns());
+        cursor(hit)
+    }
+
     pub(super) fn pointer(
         &mut self,
         text: &mut Text,
         bounds: Rect,
         event: PointerEvent,
-    ) -> (PointerHit<Control>, bool, Option<Control>) {
+    ) -> (PointerHit<Target>, bool, Option<Target>) {
+        if matches!(event, PointerEvent::Scroll { .. }) {
+            return (PointerHit::None, self.scroll_by(event), None);
+        }
         let hit = event
             .position()
-            .and_then(|(x, y)| {
-                self.layout(text, bounds)
-                    .hit(self, text, (x as i32, y as i32))
-            })
-            .map_or(PointerHit::None, |control| {
-                if control == Content && self.creating() {
-                    PointerHit::Text
-                } else {
-                    PointerHit::Action(control)
-                }
-            });
+            .map_or(PointerHit::None, |(x, y)| self.hit(text, bounds, x, y));
         let now = monotonic_ns();
         let (changed, activated) = match event {
             PointerEvent::Button {
@@ -120,16 +157,16 @@ impl Sharing {
                 pressed,
                 ..
             } => {
-                if pressed {
-                    let control = if matches!(hit, PointerHit::Text) {
-                        Some(Content)
-                    } else {
-                        hit.action()
+                if pressed && self.choice.is_none() {
+                    let control = match hit {
+                        PointerHit::Text => Some(Name),
+                        PointerHit::Action(Target::Button(c)) => Some(c),
+                        PointerHit::Action(Target::Person(_)) => Some(Person),
+                        _ => None,
                     };
                     self.focus.pointer(control.map(|c| c as usize), now);
                 }
-                let (_, activated) = self.pointer.button(hit, pressed, now);
-                (true, activated)
+                (true, self.pointer.button(hit, pressed, now).1)
             }
             _ => (self.pointer.track(hit.action(), now), None),
         };
@@ -138,44 +175,105 @@ impl Sharing {
             .is_some_and(|field| text_field::pointer(field, text, event));
         (hit, changed || edited, activated)
     }
+
+    pub(super) fn clicked(&mut self, target: Target) -> Option<Effect> {
+        match target {
+            Target::Button(c) => return self.activate(c),
+            Target::Person(i) => {
+                self.person = i;
+                return self.activate(Person);
+            }
+            Target::Option(i) => self.choose(i),
+            Target::Outside => self.reset_pointer(),
+        }
+        None
+    }
+}
+
+fn cursor(hit: PointerHit<Target>) -> PointerHit<()> {
+    match hit {
+        PointerHit::Text => PointerHit::Text,
+        PointerHit::Action(Target::Outside) => PointerHit::None,
+        PointerHit::Action(_) => PointerHit::Action(()),
+        _ => PointerHit::None,
+    }
 }
 
 impl App {
+    // Re-hit newly enabled controls and replacement cards without dispatching
+    // input, moving keyboard focus or starting another action.
+    pub(in crate::app::network) fn refresh_sharing_cursor(&mut self) {
+        if self.seat.pointer_focus() != Some(crate::app::window::Role::Main) {
+            return;
+        }
+        let Some(dialog) = &mut self.network.sharing else {
+            return;
+        };
+        let (x, y) = self.seat.position();
+        let hit = dialog.retarget(&mut self.text, self.layout.full, x, y);
+        self.seat.set_pointer_cursor(
+            self.window.cursor_shapes.as_ref(),
+            &self.window.shell.queue,
+            stilra_app::pointer::shape(hit),
+        );
+    }
+
     pub(in crate::app::network) fn sharing_key(&mut self, event: KeyEvent) {
         let Some(dialog) = &mut self.network.sharing else {
             return;
         };
+        if let Some(prompt) = &mut dialog.password {
+            let decision = prompt.key(event);
+            self.password_decision(decision);
+            return;
+        }
         let effect = dialog.key(event);
         self.sharing_effect(effect);
+        self.refresh_sharing_cursor();
     }
 
     pub(in crate::app::network) fn sharing_pointer(&mut self, event: PointerEvent) {
         let Some(dialog) = &mut self.network.sharing else {
             return;
         };
+        if let Some(prompt) = &mut dialog.password {
+            let (hit, changed, decision) = prompt.pointer(&mut self.text, self.layout.full, event);
+            if event.position().is_some() {
+                self.seat.set_pointer_cursor(
+                    self.window.cursor_shapes.as_ref(),
+                    &self.window.shell.queue,
+                    stilra_app::pointer::shape(hit),
+                );
+            }
+            if changed || decision.is_some() {
+                self.password_decision(decision);
+            }
+            return;
+        }
         let (hit, changed, activated) = dialog.pointer(&mut self.text, self.layout.full, event);
         if event.position().is_some() {
             self.seat.set_pointer_cursor(
                 self.window.cursor_shapes.as_ref(),
                 &self.window.shell.queue,
-                stilra_app::pointer::shape(hit),
+                stilra_app::pointer::shape(cursor(hit)),
             );
         }
         if changed || activated.is_some() {
-            let effect = activated.and_then(|control| dialog.activate(control));
+            let effect = activated.and_then(|target| dialog.clicked(target));
             self.sharing_effect(effect);
+            if activated.is_some() || matches!(event, PointerEvent::Scroll { .. }) {
+                self.refresh_sharing_cursor();
+            }
         }
     }
-
     fn sharing_effect(&mut self, effect: Option<Effect>) {
         match effect {
             Some(Effect::Close) => self.close_network(),
-            Some(Effect::Submit(action)) => self.request_sharing(action),
-            Some(Effect::Copy(address)) => {
-                let copied = self.copy_clipboard_text(&address);
+            Some(Effect::Submit(action)) => self.request_sharing(*action),
+            Some(Effect::Copy(c, value)) => {
+                let copied = self.copy_clipboard_text(&value);
                 if let Some(dialog) = &mut self.network.sharing {
-                    dialog.copied = copied.into();
-                    dialog.copied_until = Some(monotonic_ns() + 1_500_000_000);
+                    dialog.copied.set(c, copied, monotonic_ns());
                 }
             }
             None => {}

@@ -4,9 +4,7 @@ mod discovery;
 mod fields;
 mod input;
 mod layout;
-mod manual;
 mod mount;
-mod navigation;
 mod notification;
 mod paint;
 mod pointer;
@@ -40,7 +38,6 @@ use stilra_app::{
 use super::App;
 use discovery::Discovery;
 use fields::Authentication;
-use navigation::Navigation;
 
 #[derive(Default)]
 pub(super) struct Network {
@@ -65,13 +62,11 @@ impl Drop for Network {
 
 struct Dialog {
     location: Location,
-    navigation: Navigation,
+    listing: Location,
     address: TextEdit,
-    manual: bool,
     rejected_credentials: bool,
     entries: Vec<Entry>,
     selected: Option<usize>,
-    had_results: bool,
     scroll: ScrollWindow,
     scroll_feed: ScrollFeed,
     scrollbar_drag: Option<stilra_app::ui::scroll::thumb::Drag>,
@@ -79,14 +74,13 @@ struct Dialog {
     discovery: Option<Discovery>,
     error: Option<String>,
     authentication: Option<Authentication>,
-    focus: FocusRing<11>,
+    focus: FocusRing<10>,
     pointer: PointerFeedback<Target>,
     sample: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
-    Direct,
     Connecting,
     Listing,
     Discovering,
@@ -99,7 +93,6 @@ enum Focus {
     Address,
     Refresh,
     Entries,
-    Manual,
     Username,
     Domain,
     Password,
@@ -109,12 +102,11 @@ enum Focus {
 }
 
 impl Focus {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 10] = [
         Self::Location,
         Self::Address,
         Self::Refresh,
         Self::Entries,
-        Self::Manual,
         Self::Username,
         Self::Domain,
         Self::Password,
@@ -126,9 +118,7 @@ impl Focus {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Target {
-    Manual,
     Parent,
-    Location(usize),
     Refresh,
     Entry(usize),
     Guest,
@@ -153,7 +143,7 @@ impl Network {
                     .authentication
                     .as_ref()
                     .is_some_and(|auth| auth.request == Some(token) && auth.challenge.is_some());
-                !dialog.manual && (dialog.phase == Phase::Connecting || challenge)
+                dialog.phase == Phase::Connecting || challenge
             })
     }
 
@@ -178,10 +168,16 @@ impl Network {
                 .selected
                 .is_some_and(|index| dialog.scroll.visible().contains(&index));
         dialog.update_selection(&entries);
-        if !dialog.manual && dialog.entries != entries {
-            dialog.pointer = Default::default();
+        if dialog.entries != entries {
+            if matches!(
+                dialog.pointer.hovered().or(dialog.pointer.pressed()),
+                Some(Target::Entry(_))
+            ) {
+                dialog.pointer = Default::default();
+            }
             dialog.scrollbar_drag = None;
         }
+        dialog.listing = location.clone();
         dialog.entries = entries;
         dialog.scroll.set_count(dialog.entries.len());
 
@@ -203,10 +199,8 @@ impl Network {
             dialog.discovery = None;
         }
 
-        if !dialog.manual
-            && ((!refreshing && dialog.focus() == Focus::Open) || !dialog.enabled(dialog.focus()))
-        {
-            dialog.focus_browser(now);
+        if !dialog.enabled(dialog.focus()) {
+            dialog.focus.goto(Focus::Address as usize, now);
         }
         self.stop = None;
         true
@@ -235,21 +229,19 @@ impl Dialog {
     fn new() -> Self {
         Self {
             location: Location::root(),
-            navigation: Navigation::default(),
+            listing: Location::root(),
             address: TextEdit::default(),
-            manual: false,
             rejected_credentials: false,
             entries: Vec::new(),
             selected: None,
-            had_results: false,
-            scroll: ScrollWindow::new(layout::PITCH, 1, 0),
+            scroll: ScrollWindow::new(layout::PITCH, layout::ROWS, 0),
             scroll_feed: ScrollFeed::default(),
             scrollbar_drag: None,
             phase: Phase::Ready,
             discovery: None,
             error: None,
             authentication: None,
-            focus: FocusRing::new(Focus::Open as usize),
+            focus: FocusRing::new(Focus::Address as usize),
             pointer: PointerFeedback::default(),
             sample: u64::MAX,
         }
@@ -288,41 +280,18 @@ impl Dialog {
                 };
         }
 
-        if self.manual {
-            return match focus {
-                Focus::Location => self.phase != Phase::Direct,
-                Focus::Address => true,
-                Focus::Open => self.chosen().is_some(),
-                _ => false,
-            };
-        }
-
         match focus {
-            Focus::Location => {
-                !self.lists_servers() && self.navigation.selected(&self.location).is_some()
-            }
-            Focus::Refresh => self.error.is_none() && !self.busy(),
-            Focus::Manual => true,
-            Focus::Entries => !self.busy() && self.error.is_none() && !self.entries.is_empty(),
-            Focus::Open => !self.busy() && self.primary_destination().is_some(),
+            Focus::Address => !self.connecting(),
+            Focus::Location => self.listing.parent().is_some(),
+            Focus::Refresh => self.phase == Phase::Ready,
+            Focus::Entries => !self.busy() && !self.entries.is_empty(),
+            Focus::Open => !self.connecting() && self.primary_destination().is_some(),
             _ => false,
         }
     }
 
-    fn resize(&mut self, area: stilra_app::ui::Rect) {
-        let rows = layout::Geometry::for_dialog(area, self).rows.max(1);
-        // Preserve the pixel offset and any live wheel gesture when discovery
-        // changes the rows without changing the viewport.
-        let max = self.entries.len().saturating_sub(rows) as i32 * layout::PITCH;
-        if self.scroll.max() == max && self.entries.len() > rows {
-            return;
-        }
-        let first = self.scroll.first();
-        let first = self.selected.map_or(first, |index| {
-            first.clamp(index.saturating_sub(rows - 1), index)
-        });
-        self.scroll = ScrollWindow::new(layout::PITCH, rows, self.entries.len());
-        self.scroll.jump_to_row(first);
+    fn connecting(&self) -> bool {
+        self.phase == Phase::Connecting && !self.location.lists_servers()
     }
 }
 

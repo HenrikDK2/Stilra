@@ -1,4 +1,5 @@
 use std::{io, net::Ipv6Addr};
+use stilra_os::file_uri::{decode_field, encode_field};
 
 pub(super) fn invalid() -> io::Error {
     io::Error::new(
@@ -7,30 +8,9 @@ pub(super) fn invalid() -> io::Error {
     )
 }
 
-fn decode(value: &str) -> io::Result<String> {
-    let bytes = value.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut cursor = 0;
-    while cursor < bytes.len() {
-        if bytes[cursor] == b'%' {
-            let hex = value.get(cursor + 1..cursor + 3).ok_or_else(invalid)?;
-            decoded.push(u8::from_str_radix(hex, 16).map_err(|_| invalid())?);
-            cursor += 3;
-        } else {
-            decoded.push(bytes[cursor]);
-            cursor += 1;
-        }
-    }
-    String::from_utf8(decoded).map_err(|_| invalid())
-}
-
 pub(super) fn component(value: &str) -> io::Result<String> {
-    let value = decode(value)?;
-    if value.is_empty()
-        || matches!(value.as_str(), "." | "..")
-        || value.contains(['/', '\\'])
-        || value.chars().any(char::is_control)
-    {
+    let value = decode_field(value).ok_or_else(invalid)?;
+    if value.is_empty() || matches!(value.as_str(), "." | "..") || value.contains(['/', '\\']) {
         return Err(invalid());
     }
     Ok(value)
@@ -56,7 +36,7 @@ pub(super) fn authority(value: &str) -> io::Result<(String, Option<u16>, bool)> 
         let (host, port) = value
             .split_once(':')
             .map_or((value, None), |(h, p)| (h, Some(p)));
-        let host = decode(host)?;
+        let host = decode_field(host).ok_or_else(invalid)?;
         (hostname(&host)?, port)
     };
     let port = port
@@ -117,13 +97,5 @@ fn ipv6(value: &str) -> io::Result<String> {
 }
 
 pub(super) fn encode(value: &str) -> String {
-    let mut encoded = String::new();
-    for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            encoded.push(char::from(byte));
-        } else {
-            encoded.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    encoded
+    encode_field(value, b"")
 }

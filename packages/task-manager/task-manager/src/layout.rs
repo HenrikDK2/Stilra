@@ -1,4 +1,4 @@
-use crate::{App, Hit};
+use crate::{App, Hit, Item};
 use stilra_app::{Size, ui::Rect};
 
 #[derive(Clone, Copy)]
@@ -184,7 +184,7 @@ impl App {
                 .items
                 .iter()
                 .position(contains)
-                .map_or(Hit::None, Hit::Item);
+                .map_or(Hit::None, |i| Hit::Menu(Item::ORDER[i]));
         }
         let l = &self.layout;
         if contains(&l.clear) && self.enabled(Hit::Clear) {

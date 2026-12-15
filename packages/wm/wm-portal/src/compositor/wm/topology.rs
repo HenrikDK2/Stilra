@@ -12,8 +12,6 @@ use crate::{
     },
 };
 
-use stilra_share_protocol::picker::{Output, OutputMode};
-
 use std::collections::HashMap;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, backend::ObjectId};
 
@@ -47,34 +45,10 @@ impl Dispatch<WmSharePickerV1, Key> for State {
             return;
         };
 
+        let Some(event) = topology.outputs.apply_output_event(event) else {
+            return;
+        };
         match event {
-            wm_share_picker_v1::Event::Output {
-                name,
-                x,
-                y,
-                width,
-                height,
-                scale,
-                refresh_mhz,
-                hdr,
-            } => topology.outputs.set(Output::new(
-                name,
-                OutputMode {
-                    x,
-                    y,
-                    width,
-                    height,
-                    scale,
-                    refresh_mhz,
-                    hdr: hdr != 0,
-                },
-            )),
-            wm_share_picker_v1::Event::OutputRemoved { name } => {
-                topology.outputs.remove(&name);
-            }
-            wm_share_picker_v1::Event::OutputTransform { name, transform } => {
-                topology.outputs.set_transform(&name, transform);
-            }
             wm_share_picker_v1::Event::Toplevel {
                 handle,
                 focus_serial,

@@ -65,7 +65,7 @@ fn run() -> std::io::Result<()> {
 
                     app.dirty = true;
                 },
-                |_: &Viewer, _: &Layout, _, _| stilra_app::ui::interact::PointerHit::None,
+                |app: &Viewer, layout: &Layout, x, y| app.view.pointer_hit(layout, x, y),
             ),
             Viewer::update,
             |app, brush, layout, _| app.view.paint(brush, layout, monotonic_ns()),

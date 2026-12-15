@@ -1,7 +1,7 @@
 use stilra_app::{text_field, wl::KeyEvent};
 use stilra_sys::time::monotonic_ns;
 
-use super::{App, Dialog, Focus, Target, layout::Geometry};
+use super::{App, Dialog, Focus, Target, layout};
 use crate::app::bindings;
 
 impl App {
@@ -26,6 +26,9 @@ impl App {
         let browsing = dialog.authentication.is_none();
 
         match event.sym {
+            bindings::ESC if browsing && dialog.enabled(Focus::Location) => {
+                self.network_action(Target::Parent)
+            }
             bindings::ESC => self.close_network(),
             bindings::TAB | 0xfe20 => {
                 let allowed = Focus::ALL.map(|focus| dialog.enabled(focus));
@@ -35,11 +38,18 @@ impl App {
                     now,
                 );
                 if dialog.focus() == Focus::Entries {
-                    dialog.step(0, now);
+                    dialog.focus_row(now);
                 }
             }
             108 if event.mods.ctrl() && browsing => {
-                self.network_action(Target::Manual);
+                if dialog.connecting() {
+                    dialog.phase = super::Phase::Ready;
+                    dialog.location = dialog.listing.clone();
+                    self.cancel_network_request();
+                }
+                if let Some(dialog) = self.network.dialog.as_mut() {
+                    dialog.focus_address(now);
+                }
             }
             stilra_app::keymap::F5 if browsing => self.network_action(Target::Refresh),
             114 if event.mods.ctrl() && browsing => self.network_action(Target::Refresh),
@@ -47,31 +57,20 @@ impl App {
                 self.network_action(Target::Parent);
             }
             bindings::BACKSPACE if focus == Focus::Entries => self.network_action(Target::Parent),
-            bindings::ENTER => self.network_activate_focus(),
+            bindings::DOWN if focus == Focus::Address && dialog.enabled(Focus::Entries) => {
+                dialog.focus.goto(Focus::Entries as usize, now);
+                dialog.step(0, now);
+            }
+            bindings::ENTER | 0xff8d => self.network_activate_focus(),
             0x20 if matches!(
                 focus,
-                Focus::Location
-                    | Focus::Refresh
-                    | Focus::Manual
-                    | Focus::Guest
-                    | Focus::Cancel
-                    | Focus::Open
+                Focus::Location | Focus::Refresh | Focus::Guest | Focus::Cancel | Focus::Open
             ) =>
             {
                 self.network_activate_focus();
             }
-            symbol if focus == Focus::Location && !dialog.manual => {
-                let delta = match symbol {
-                    bindings::LEFT => -1,
-                    bindings::RIGHT => 1,
-                    bindings::HOME => isize::MIN,
-                    bindings::END => isize::MAX,
-                    _ => 0,
-                };
-                dialog.navigation.step(&dialog.location, delta);
-            }
             symbol if focus == Focus::Entries => {
-                let page = Geometry::for_dialog(self.layout.full, dialog).rows as isize;
+                let page = layout::ROWS as isize;
                 let delta = match symbol {
                     bindings::UP => -1,
                     bindings::DOWN => 1,
@@ -113,41 +112,18 @@ impl App {
 
         match target {
             Target::Cancel => self.close_network(),
-            Target::Manual if dialog.authentication.is_none() => {
-                let interrupt = !dialog.manual && dialog.phase == super::Phase::Connecting;
-                dialog.enter_manual(monotonic_ns());
-                if interrupt {
-                    // A pending mount must never open over the address form.
-                    self.cancel_network_request();
-                }
-            }
-            Target::Parent if dialog.phase == super::Phase::Direct => {}
-            Target::Parent if dialog.manual => {
-                dialog.leave_manual(monotonic_ns());
-                if dialog.phase == super::Phase::Connecting {
-                    let location = dialog.server();
-                    self.visit_network(location, false);
-                } else {
-                    self.layout_network();
-                }
-            }
-            Target::Parent if dialog.authentication.is_none() => {
-                if let Some(location) = dialog.location.parent() {
-                    self.visit_network(location, false);
-                }
-            }
-            Target::Location(index) if dialog.enabled(Focus::Location) => {
-                if let Some(location) = dialog
-                    .navigation
-                    .destination(index, &dialog.location)
-                    .cloned()
-                {
+            Target::Parent if dialog.enabled(Focus::Location) => {
+                if let Some(location) = dialog.listing.parent() {
                     self.visit_network(location, false);
                 }
             }
             Target::Refresh if dialog.enabled(Focus::Refresh) => {
-                let location = dialog.location.clone();
+                let location = dialog.listing.clone();
+                let draft = std::mem::take(&mut dialog.address);
                 self.visit_network(location, false);
+                if let Some(dialog) = self.network.dialog.as_mut() {
+                    dialog.address = draft;
+                }
             }
             Target::Guest if dialog.enabled(Focus::Guest) => {
                 if let Some(auth) = &mut dialog.authentication {
@@ -173,17 +149,20 @@ impl App {
 impl Dialog {
     pub(super) fn activation(&self) -> Option<Target> {
         match self.focus() {
-            Focus::Manual => Some(Target::Manual),
-            Focus::Location if self.manual => Some(Target::Parent),
-            Focus::Location => self
-                .navigation
-                .selected(&self.location)
-                .map(Target::Location),
+            Focus::Location => Some(Target::Parent),
             Focus::Entries => self.selected.map(Target::Entry),
             Focus::Refresh => Some(Target::Refresh),
             Focus::Guest => Some(Target::Guest),
             Focus::Cancel => Some(Target::Cancel),
             _ => Some(Target::Open),
+        }
+    }
+
+    // Tabbing through the list must not replace a draft with the first folder.
+    pub(super) fn focus_row(&mut self, now: u64) {
+        if self.enabled(Focus::Entries) {
+            let index = *self.selected.get_or_insert(0);
+            self.scroll.reveal(index, now);
         }
     }
 
@@ -195,8 +174,7 @@ impl Dialog {
                 None if delta == isize::MAX => last,
                 None => 0,
             };
-            self.selected = Some(index);
-            self.scroll.reveal(index, now);
+            self.select(index, now);
         }
     }
 }

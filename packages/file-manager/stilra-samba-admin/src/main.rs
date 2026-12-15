@@ -1,0 +1,51 @@
+//! Per-operation polkit entry point. The caller cannot supply a configuration,
+//! program, identity or alternate state directory.
+#![forbid(unsafe_code)]
+mod password;
+mod policy;
+mod state;
+
+use std::{env, fs, process::ExitCode};
+use stilra_samba_admin::{Change, Error, account, installed};
+use stilra_sys::peercred::effective_uid;
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => ExitCode::from(error.code()),
+    }
+}
+
+fn run() -> Result<(), Error> {
+    if effective_uid() != 0 {
+        return Err(Error::Denied);
+    }
+    let uid = env::var("PKEXEC_UID")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .ok_or(Error::Denied)?;
+    let (login, _) = account(uid).map_err(|_| Error::Denied)?;
+    let args: Vec<_> = env::args_os()
+        .skip(1)
+        .take(11)
+        .map(|s| s.into_string().map_err(|_| Error::Invalid))
+        .collect::<Result<_, _>>()?;
+    let (operation, rest) = args.split_first().ok_or(Error::Invalid)?;
+    check_installation()?;
+    let _lock = state::lock()?;
+    match operation.as_str() {
+        "password" => password::run(uid, rest),
+        "change" => state::apply(uid, &Change::parse(&login, rest)?),
+        _ => Err(Error::Invalid),
+    }
+}
+
+fn check_installation() -> Result<(), Error> {
+    let running = env::current_exe()
+        .and_then(fs::canonicalize)
+        .map_err(|_| Error::Unavailable)?;
+    if running != installed().map_err(|_| Error::Unavailable)? {
+        return Err(Error::Unavailable);
+    }
+    policy::configured()
+}
