@@ -5,6 +5,24 @@ use super::*;
 #[cfg(test)]
 mod recovery_tests;
 
+// begin_scaled_import restores the original buffer before import_shm_image
+// decides whether to take fresh pixels. Compare against that same geometry,
+// even for CPU crops whose displayed image is smaller than the buffer.
+fn needs_full_copy(surface: &crate::state::Surface, buffer: &Buffer, size: (i32, i32)) -> bool {
+    let current = surface
+        .scaling
+        .other
+        .as_deref()
+        .map_or((surface.image_w, surface.image_h), |image| {
+            (image.width, image.height)
+        });
+    !surface.mapped
+        || size != current
+        || buffer.alpha != surface.alpha
+        || surface.ten_bit
+        || surface.pixels_lost
+}
+
 impl State {
     /// Starts the off-loop copy of surface `index`'s pending shm commit when it is
     /// large and will apply to the texture; `plain` when the commit has no timing
@@ -132,18 +150,7 @@ impl State {
             return None;
         }
 
-        let current = surface
-            .native_scaled_image()
-            .map_or((surface.image_w, surface.image_h), |image| {
-                (image.width, image.height)
-            });
-        let new_image = !surface.mapped
-            || (width, height) != current
-            || buffer.alpha != surface.alpha
-            || surface.ten_bit
-            || surface.pixels_lost;
-
-        if !new_image {
+        if !needs_full_copy(surface, buffer, (width, height)) {
             return None;
         }
 
