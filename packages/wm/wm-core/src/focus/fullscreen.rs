@@ -83,6 +83,22 @@ mod tests {
     }
 
     #[test]
+    fn sole_fullscreen_counts_minimized_and_multiple_windows() {
+        let mut model = desktop();
+        model.insert_with_geometry(1, None, None);
+        model.insert_with_geometry(2, None, None);
+        assert_eq!(model.sole_fullscreen(), None);
+
+        model.set_fullscreen(1, true);
+        assert_eq!(model.sole_fullscreen(), Some(1));
+        model.set_fullscreen(2, true);
+        assert_eq!(model.sole_fullscreen(), None);
+        model.set_fullscreen(2, false);
+        assert!(model.set_minimized(1, true));
+        assert_eq!(model.sole_fullscreen(), Some(1));
+    }
+
+    #[test]
     fn fullscreen_count_tracks_all_transitions() {
         let mut model = desktop();
         assert!(!model.has_fullscreen());
@@ -99,16 +115,10 @@ mod tests {
         assert!(model.fullscreen(1));
         assert!(!model.fullscreen(2));
 
-        assert_eq!(model.sole_fullscreen(), Some(1));
-        model.set_fullscreen(2, true);
-        assert_eq!(model.sole_fullscreen(), None);
-        model.set_fullscreen(2, false);
-
         // Minimize preserves fullscreen state; unminimize preserves it too.
         assert!(model.set_minimized(1, true));
         assert!(model.has_fullscreen());
         assert!(model.fullscreen(1));
-        assert_eq!(model.sole_fullscreen(), Some(1));
         assert!(model.set_minimized(1, false));
         assert!(model.has_fullscreen());
 
