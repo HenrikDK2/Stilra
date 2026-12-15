@@ -60,7 +60,7 @@ fn start(journey: &mut Journey, view: &str) -> Rect {
         journey,
         env!("CARGO_BIN_EXE_files"),
         &folder,
-        &format!("view = {view}\nsidebar-width = 240\n"),
+        &format!("files {{\n view = {view}\n sidebar-width = 240\n}}\n"),
     );
     files_a::listed(journey, app, &folder, names.len());
 
@@ -232,7 +232,7 @@ fn small_folder(journey: &mut Journey) -> Rect {
         journey,
         env!("CARGO_BIN_EXE_files"),
         &folder,
-        "view = list\nsidebar-width = 240\nlist-size = 42\n",
+        "files {\n view = list\n sidebar-width = 240\n list-size = 42\n}\n",
     );
     files_a::listed(journey, app, &folder, names.len());
     journey.window("files").content.expect("laid out")

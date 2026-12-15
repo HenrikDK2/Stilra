@@ -6,34 +6,6 @@ use stilra_sys::time::monotonic_ns;
 
 use super::App;
 
-/// The longest the first frame waits for artwork, from the latest request.
-const LIMIT_NS: u64 = 100_000_000;
-
-#[derive(Default)]
-pub(super) struct FirstIcons {
-    pending: u32,
-    due: u64,
-}
-
-impl FirstIcons {
-    fn request(&mut self, now: u64) {
-        self.pending += 1;
-        self.due = now + LIMIT_NS;
-    }
-
-    pub(super) fn arrived(&mut self) {
-        self.pending = self.pending.saturating_sub(1);
-    }
-
-    pub(super) fn ready(&self, now: u64) -> bool {
-        self.pending == 0 || now >= self.due
-    }
-
-    pub(super) fn due(&self, now: u64) -> Option<u64> {
-        (!self.ready(now)).then_some(self.due)
-    }
-}
-
 impl App {
     /// Starts the sidebar and folder symbols, plus tile artwork when Grid is showing.
     pub(super) fn load_first_icons(&mut self) {

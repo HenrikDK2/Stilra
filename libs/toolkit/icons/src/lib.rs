@@ -11,6 +11,7 @@ mod desktop;
 mod dirs;
 mod file_art;
 mod file_symbols;
+mod hold;
 mod index;
 mod load;
 mod lookup;
@@ -31,6 +32,7 @@ use stilra_raster::Canvas;
 pub use desktop::{AppIcons, Desktop};
 pub use file_art::{FileArt, FileArtCache};
 pub use file_symbols::FileSymbols;
+pub use hold::{FIRST_FRAME_LIMIT_NS, Hold};
 pub use load::Raster;
 pub use pixel_icon::PixelIcon;
 pub use resolver::IconLookup;
@@ -242,6 +244,33 @@ impl Icons {
         }
 
         None
+    }
+
+    /// Loads `wanted` icons (app ID and physical side) now, before an app's first frame,
+    /// until the queue drains or [`FIRST_FRAME_LIMIT_NS`] passes. Returns false on the
+    /// limit, leaving the rest queued for idle loading.
+    ///
+    /// ```
+    /// let mut icons = stilra_icons::Icons::default();
+    /// assert!(icons.preload([("", 32)]));
+    /// ```
+    pub fn preload<'a>(&mut self, wanted: impl IntoIterator<Item = (&'a str, u32)>) -> bool {
+        let start = stilra_sys::time::monotonic_ns();
+        let mut missing = false;
+
+        for (app_id, side) in wanted {
+            missing |= !app_id.is_empty() && !self.ready(app_id, side, true);
+        }
+
+        while missing && self.has_pending() {
+            if stilra_sys::time::monotonic_ns().saturating_sub(start) >= FIRST_FRAME_LIMIT_NS {
+                return false;
+            }
+
+            self.load_next();
+        }
+
+        true
     }
 
     pub fn has_pending(&self) -> bool {

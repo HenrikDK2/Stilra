@@ -3,7 +3,7 @@
 
 use crate::{Painter, Rect};
 
-pub use stilra_icons::{DEFAULT_THEME, Icons};
+pub use stilra_icons::{DEFAULT_THEME, Hold, Icons};
 
 impl Painter<'_> {
     /// Paint a themed symbolic icon in the theme foreground, or return false

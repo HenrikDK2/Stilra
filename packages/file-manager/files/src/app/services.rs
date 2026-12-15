@@ -46,7 +46,7 @@ pub(super) struct Services {
     space_due: Option<u64>,
     trim_due: Option<u64>,
     tile_symbols_requested: bool,
-    first_icons: icons::FirstIcons,
+    first_icons: stilra_app::ui::icon::Hold,
 }
 
 pub(super) fn window(
