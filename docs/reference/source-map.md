@@ -58,7 +58,7 @@ libs/
     sys/             syscalls, event loop/clocks, memory/shared mappings, dmabuf/udmabuf, thread scheduling
     sys-display/     DRM/KMS, device discovery/VT, evdev
     sys-pixels/      SIMD color rows (SDR/HDR/PQ/3D LUT), bilinear resampling, capture ARGB blend
-    sys-profiling/   perf CPU sampler, heap sampler/allocation probe
+    sys-profiling/   perf CPU sampler, heap sampler/allocation probe (largest allocation, live peak)
     sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
     os/              xdg::{expand_path, resolve_path}, AtomicWrite, random bytes/hex, time::scale, Linux CPU/RAM samples
     scale/           Scale (1/120), logical/physical rounding, orthogonal transforms, Rect/Region; UI/Wayland/capture edges
@@ -69,7 +69,7 @@ libs/
     x11/             nonblocking connection/packets, EWMH/ICCCM metadata
     panel-protocol/  wm_panel_v1, activation/launch metadata
     share-protocol/  wm_share_v1, opt-in damage-driven thumbnails
-    dbus/            wire client/object server, optional Unix FDs, RTKit
+    dbus/            wire client/object server, optional Unix FDs, RTKit; decode memory budget, undecodable messages dropped
     pipewire/        native codec/client-node state machine
     wlclient/        app-owned Wayland loops: Source, Deadline, ClientWait
   toolkit/
@@ -86,7 +86,7 @@ libs/
                      AppGroups (bookmarks/windows/detached launches); installed wayland_sessions
                      file_picker (Files requests/results/child lifecycle); Launch/Children (clean env, setsid/activation, capture/reap)
     mpris/           session-bus players, borrowed snapshots, on-demand position/transport
-    tray/            StatusNotifier watcher/host, item snapshots/actions
+    tray/            StatusNotifier watcher/host, item snapshots/actions, per-sender item cap
     notifications/   protocol/bounded history/hints, panel snapshots
     dbusmenu/        remote menu pages/actions/signals
     network/         NetworkManager mirror, borrowed Wi-Fi/Ethernet/VPN, async commands, active-network identity (profile + SSID or gateway MAC) with change flag, optional Secret Service agent

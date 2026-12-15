@@ -22,9 +22,9 @@ Approved disclosures reverse over 100 ms. Dashboard and Task Manager retain timi
 
 ## Maintenance
 
-Executable lookup checks type and permissions.
+Executable lookup and file openers check type; D-Bus decoding is bounded.
 
-Files fixtures configure palette, motion and viewer independently.
+Files fixtures configure palette, motion and viewer.
 
 Files resolves effective shortcuts, separates network operations and rejects stale metadata.
 
@@ -58,6 +58,6 @@ Upload profiles preserve mixed routes.
 
 ## CI performance
 
-Noisy Nix 2.31.2 ABBA measured CPU 17.0→6.4 seconds and peak RSS 159→250 MiB guarding 87 scans. Batching 5,938 entries reduced commands 6,822→15 and time 60.05→0.55 seconds (one ABBA, tmpfs).
+Nix 2.31.2 ABBA measured CPU 17.0→6.4 seconds and peak RSS 159→250 MiB guarding 87 scans. Batching 5,938 entries reduced commands 6,822→15 and time 60.05→0.55 seconds (one ABBA, tmpfs).
 
-Synthetic corner checks improved 4.87→1.26 ms (maximum difference, flow, five ABBA blocks).
+Synthetic corner checks improved 4.87→1.26 ms (five ABBA blocks).
