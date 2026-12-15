@@ -23,6 +23,9 @@ Exact source routes add owning guides without replacing directory guidance;
 `nix/component-source.nix` and `nix/tests/package-source.py` also select
 [Nix packaging](nix-packaging.md).
 
+Lock-screen, session-lock and lock-watch routes also select the
+[session-lock contract](../contracts/session-lock.md).
+
 ## Supply the first packet
 
 ```sh

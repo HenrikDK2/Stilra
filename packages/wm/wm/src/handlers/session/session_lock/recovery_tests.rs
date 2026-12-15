@@ -2,7 +2,6 @@
 //! fixture creates its resources and exercises the normal ownership transitions.
 use super::*;
 use crate::capture::policy::Origin;
-use std::time::{Duration, Instant};
 use std::{
     io::{Read, Write},
     os::{
@@ -15,6 +14,7 @@ use std::{
     process::Command,
     sync::Arc,
 };
+use stilra_sys::time::monotonic_ns;
 use stilra_test::{HANG_TIMEOUT, KillOnDrop, Sandbox, Watchdog};
 
 #[test]
@@ -161,7 +161,7 @@ fn public_lock_cannot_signal_sleep_readiness_or_suppress_retry() {
 fn crash_replacement(state: &mut State, mapped: Option<u64>) {
     let recovery = state.session_lock.recovery.as_mut().unwrap();
     recovery.child.wait().unwrap();
-    recovery.mapped = mapped.map(|secs| Instant::now() - Duration::from_secs(secs));
+    recovery.mapped = mapped.map(|secs| monotonic_ns().saturating_sub(secs * 1_000_000_000));
 }
 
 fn respawn(state: &mut State, handle: &DisplayHandle) {
@@ -202,7 +202,7 @@ fn quick_crash_loop_of_mapped_replacements_waits_before_the_next_one() {
         respawn(&mut state, &handle);
     }
     assert!(state.session_lock.recovery.is_none());
-    state.session_lock.started = Some(Instant::now() - Duration::from_secs(31));
+    state.session_lock.started = Some(monotonic_ns().saturating_sub(31_000_000_000));
     respawn(&mut state, &handle);
     assert!(state.session_lock.recovery.is_some());
 }

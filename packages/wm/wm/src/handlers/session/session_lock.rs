@@ -87,7 +87,7 @@ pub struct SessionLock {
     attempts: u8,
     /// Mapped replacements in a row that died within seconds.
     quick: u8,
-    started: Option<std::time::Instant>,
+    started: Option<u64>,
     presentation: presented::Presentation,
     #[cfg(feature = "testing")]
     pub(crate) fixture: Option<std::process::Command>,
