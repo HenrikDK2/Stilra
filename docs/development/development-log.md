@@ -46,6 +46,8 @@ WM row history owns baselines, generations and retries. Delayed comparisons requ
 
 WM checks callback state and shares retention policy and frosted client bindings. Eligible wallpaper blurs skip an intermediate layer.
 
+Properties retains wallpaper tint during fades.
+
 Upload profiles preserve mixed routes.
 
 ## CI performance

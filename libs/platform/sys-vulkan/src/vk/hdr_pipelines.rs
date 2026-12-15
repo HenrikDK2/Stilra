@@ -82,7 +82,7 @@ impl QuadPipelines {
 
         let hdr = &self.hdr;
         let (code, pass, layout, blend) = match kind {
-            Frosted => (shaders::FROSTED, self.pass, hdr.two_set_layout, false),
+            Frosted => (shaders::FROSTED, self.pass, hdr.two_set_layout, true),
             Color => (shaders::COLOR, self.float_pass, self.layout, true),
             Encode => (shaders::ENCODE, hdr.pass, self.layout, false),
             Sdr => (shaders::SDR, self.pass, hdr.two_set_layout, true),

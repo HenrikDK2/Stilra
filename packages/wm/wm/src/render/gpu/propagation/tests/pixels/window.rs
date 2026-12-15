@@ -143,6 +143,37 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
             "hidden wallpaper damage must reach the window"
         );
 
+        // The fading wallpaper and foreground form one image over a live
+        // black and white scene. Both halves must converge on the same tint.
+        for (opacity, modifier) in [(0, 100), (50, 100), (100, 100), (99, 50), (100, 50)] {
+            state.surfaces[2].effects.opacity = modifier;
+            state.surfaces[2].visual = Some(crate::animation::Visual {
+                tile: WINDOW,
+                base: WINDOW,
+                clip: None,
+                stretch: false,
+                opacity,
+            });
+            state.dirty.clear();
+            state.dirty.add(bounds);
+            propagation.apply(state, &mut caches);
+            let (frame, _) = content.render(state, &mut canvas, &mut caches);
+            for (y, below) in [(8, 0), (48, 255)] {
+                let at = (96 * y + 40) * 4;
+                let color = if modifier == 100 {
+                    [44, 38, 37]
+                } else {
+                    [150, 147, 146]
+                };
+                for (i, tint) in color.into_iter().enumerate() {
+                    let expected =
+                        (below * (100 - i32::from(opacity)) + tint * i32::from(opacity)) / 100;
+                    assert!((i32::from(frame[at + i]) - expected).abs() <= 1);
+                }
+            }
+        }
+        state.surfaces[2].effects.opacity = 100;
+        state.surfaces[2].visual = None;
         let moved = Rect::new(-24, 2, 92, 92);
         state.surfaces[2].rect = Some(moved);
         state.dirty.clear();

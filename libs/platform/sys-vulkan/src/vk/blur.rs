@@ -196,8 +196,8 @@ impl Paint<'_> {
         self.reconstruct(blurred, None)
     }
 
-    fn reconstruct(&mut self, blurred: &Blurred, client: Option<Handle>) -> Result<()> {
-        let push = shaders::Blur {
+    fn reconstruct(&mut self, blurred: &Blurred, client: Option<(Handle, f32, f32)>) -> Result<()> {
+        let mut push = shaders::Blur {
             dst_origin: [self.origin.0, self.origin.1],
             src_origin: blurred.cells,
             src_size: blurred.size,
@@ -220,7 +220,13 @@ impl Paint<'_> {
             }
         };
 
-        let sets = [set, client.unwrap_or_default()];
+        // Reconstruction has no kernel pass. Its unused weights carry opacity.
+        let (client_set, opacity, client_opacity) = client.unwrap_or_default();
+        if client.is_some() {
+            push.ratio = opacity;
+            push.norm = client_opacity;
+        }
+        let sets = [set, client_set];
         let (pipeline, layout, count) = if client.is_some() {
             (
                 graphics.output_pipeline(OutputPipeline::Frosted)?,

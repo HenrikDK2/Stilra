@@ -112,6 +112,26 @@ fn backdrop(
     backdrops: &Backdrops,
     opacity: f32,
 ) -> Result<bool> {
+    // The full-window wallpaper is part of the opening image. A separate
+    // opaque reconstruction would erase the scene below the fading client.
+    if surface.backdrop.wallpaper_only() && place.opacity < 1.0 {
+        let shown = place.image.clip(place.content).clip(clip);
+        if visible(shown)
+            && place.opacity > 0.0
+            && surface.solid_pixel.is_none()
+            && !lazy::without_texture(surface)
+            && let Some(blurred) = backdrops.get(&surface.id)
+            && let Some(mut draw) = frame.frosted_client(blurred, surface.id, area(place.image))
+        {
+            draw.blend_piece(
+                area(shown),
+                place.opacity,
+                (opacity / place.opacity).min(1.0),
+            )?;
+            return Ok(true);
+        }
+        return Ok(false);
+    }
     let mut pieces = effects::pieces(surface, clip).peekable();
     if pieces.peek().is_none() {
         return Ok(false);

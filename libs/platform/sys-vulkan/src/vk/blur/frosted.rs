@@ -19,8 +19,14 @@ impl FrostedClient<'_, '_> {
 
     /// Replace the scissor with the reconstructed backdrop and client.
     pub fn replace_piece(&mut self, clip: Area) -> Result<()> {
+        self.blend_piece(clip, 1.0, 1.0)
+    }
+
+    /// Fade the reconstructed backdrop and client together over the scene.
+    pub fn blend_piece(&mut self, clip: Area, opacity: f32, client_opacity: f32) -> Result<()> {
         self.paint.set_area(self.viewport, clip)?;
-        self.paint.reconstruct(&self.blurred, Some(self.client))
+        self.paint
+            .reconstruct(&self.blurred, Some((self.client, opacity, client_opacity)))
     }
 }
 
