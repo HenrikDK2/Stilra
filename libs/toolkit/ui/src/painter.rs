@@ -128,14 +128,13 @@ impl<'a> Painter<'a> {
         &mut self,
         rect: Rect,
         radius: i32,
-        mut color: Rgba,
+        color: Rgba,
         frost: bool,
         prefiltered: bool,
     ) {
-        if color.alpha < 255 && !(frost && (prefiltered || self.shapes.frost_shape(rect, radius))) {
-            color.alpha = 255;
-        }
-
+        let color = self
+            .shapes
+            .glass_color(rect, radius, color, frost, prefiltered);
         self.fill(rect, radius, color);
     }
 
@@ -400,5 +399,22 @@ pub fn wash_outside(pixels: &mut [u32], width: i32, hole: Option<Rect>, rgba: Rg
                 *pixel = color;
             }
         }
+    }
+}
+
+impl Shapes {
+    pub(crate) fn glass_color(
+        &mut self,
+        rect: Rect,
+        radius: i32,
+        mut color: Rgba,
+        frost: bool,
+        prefiltered: bool,
+    ) -> Rgba {
+        if color.alpha < 255 && !(frost && (prefiltered || self.frost_shape(rect, radius))) {
+            color.alpha = 255;
+        }
+
+        color
     }
 }

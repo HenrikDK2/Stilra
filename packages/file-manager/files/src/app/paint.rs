@@ -101,17 +101,17 @@ impl App {
         let glass = (layout, &mut *text, theme, &mut self.damage);
         let (separate_dialog, overlay_layer) = paint_glass(window, glass, modals, tints)?;
 
-        let result = window.target.paint_frosted_widgets(
+        let result = window.target.paint_window_widgets(
             (window.role.surface(), self.view_size),
             (&window.shell.shm, &window.shell.queue),
             (
                 &mut self.damage,
                 Widgets::new(text, theme, &mut window.shapes),
+                self.settings.translucent,
             ),
             (&window.frost, &mut window.frost_region),
             |brush| {
                 let clip = brush.painter.clip();
-                brush.window_background(layout.full, self.settings.translucent);
 
                 if layout.header.intersects(clip) {
                     paint_header(brush, layout, header, view_tints, view_toggle, start);

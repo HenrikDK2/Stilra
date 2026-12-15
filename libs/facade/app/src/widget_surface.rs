@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::{
     DamageSurface, Frost, FrostRegion, Size,
-    ui::{Brush, Damage, Widgets},
+    ui::{Brush, Damage, Rect, Widgets},
     wl::{
         BufferData, Error, FrameTicket,
         wayland_client::{
@@ -26,7 +26,58 @@ impl DamageSurface {
         &mut self,
         target: (&WlSurface, Size),
         backing: (&WlShm, &QueueHandle<D>),
-        (damage, mut widgets): (&mut Damage, Widgets<'_>),
+        (damage, widgets): (&mut Damage, Widgets<'_>),
+        (frost, region): (&Frost, &mut FrostRegion),
+        draw: impl FnMut(&mut Brush),
+    ) -> Result<Option<usize>, Error>
+    where
+        D: Dispatch<WlShmPool, ()>
+            + Dispatch<WlBuffer, Arc<BufferData>>
+            + Dispatch<WlCallback, FrameTicket>
+            + Dispatch<WlRegion, ()>
+            + Dispatch<ExtBackgroundEffectSurfaceV1, ()>
+            + 'static,
+    {
+        self.paint_layer(
+            target,
+            backing,
+            (damage, widgets, None),
+            (frost, region),
+            draw,
+        )
+    }
+
+    /// Paint a full window, including its uniform backdrop, into dirty bands.
+    pub fn paint_window_widgets<D>(
+        &mut self,
+        target: (&WlSurface, Size),
+        backing: (&WlShm, &QueueHandle<D>),
+        (damage, widgets, translucent): (&mut Damage, Widgets<'_>, bool),
+        (frost, region): (&Frost, &mut FrostRegion),
+        draw: impl FnMut(&mut Brush),
+    ) -> Result<Option<usize>, Error>
+    where
+        D: Dispatch<WlShmPool, ()>
+            + Dispatch<WlBuffer, Arc<BufferData>>
+            + Dispatch<WlCallback, FrameTicket>
+            + Dispatch<WlRegion, ()>
+            + Dispatch<ExtBackgroundEffectSurfaceV1, ()>
+            + 'static,
+    {
+        self.paint_layer(
+            target,
+            backing,
+            (damage, widgets, Some(translucent)),
+            (frost, region),
+            draw,
+        )
+    }
+
+    fn paint_layer<D>(
+        &mut self,
+        target: (&WlSurface, Size),
+        backing: (&WlShm, &QueueHandle<D>),
+        (damage, mut widgets, window): (&mut Damage, Widgets<'_>, Option<bool>),
         (frost, region): (&Frost, &mut FrostRegion),
         mut draw: impl FnMut(&mut Brush),
     ) -> Result<Option<usize>, Error>
@@ -41,8 +92,12 @@ impl DamageSurface {
         let scale = self.scale();
         let mut staged = false;
         widgets.begin_frost(frost.supported());
+        let color = window.map_or(0, |translucent| {
+            let full = Rect::new(0, 0, target.1.width as i32, target.1.height as i32);
+            widgets.window_color(full, translucent).premultiplied_argb()
+        });
         self.paint(target, backing, damage, |pixels, clip| {
-            pixels.fill(0);
+            pixels.fill(color);
             widgets.draw(pixels, clip, scale, &mut draw);
 
             if !staged {
@@ -73,5 +128,43 @@ impl DamageSurface {
             pixels.fill(0);
             widgets.draw(pixels, clip, scale, &mut draw);
         })
+    }
+}
+
+#[test]
+fn window_color_matches_window_paint_and_frost_silhouette() {
+    use crate::{
+        ui::{Shapes, Text, Theme},
+        wl::Scale,
+    };
+
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let mut theme = Theme::default();
+    let full = Rect::new(0, 0, 107, 69);
+    let clip = Rect::new(5, 64, 102, 5);
+    for alpha in [0, 1, 128, 254, 255] {
+        theme.glass.alpha = alpha;
+        for frost in [false, true] {
+            theme.frost = frost;
+            for supported in [false, true] {
+                for translucent in [false, true] {
+                    let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+                    for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
+                        let area = clip.scaled(scale);
+                        let mut pixels = vec![0; (area.width * area.height) as usize];
+                        widgets.begin_frost(supported);
+                        widgets.draw(&mut pixels, clip, scale, |brush| {
+                            brush.window_background(full, translucent);
+                        });
+                        let expected = widgets.frost_shapes().to_vec();
+                        widgets.begin_frost(supported);
+                        let color = widgets.window_color(full, translucent).premultiplied_argb();
+                        assert!(pixels.iter().all(|pixel| *pixel == color));
+                        assert_eq!(widgets.frost_shapes(), expected);
+                    }
+                }
+            }
+        }
     }
 }
