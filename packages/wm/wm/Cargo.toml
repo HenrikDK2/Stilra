@@ -54,6 +54,7 @@ wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
 
 [dev-dependencies]
+stilra-image = { workspace = true }
 wm = { path = ".", features = ["testing"] }
 stilra-test = { workspace = true }
 stilra-journey = { workspace = true }

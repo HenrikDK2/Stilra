@@ -18,12 +18,10 @@ Callback queries use sorted membership and count waiters once. Occlusion keys tr
 
 CPU fixtures measure overlap, unique damage and callbacks; they establish neither display latency nor physical GPU gains. Native checks and original capture review remain separate requirements.
 
+## 2026-12-15 — Compositor correctness
+
+[WM pixel checks](wm-pixels.md) compare retained and fresh frames, including held workspace shifts, scaled content and translucent outlines. Tests encode evidence with the existing image library. Direct presentation preserves pending client damage and normalizes RGBA copies to BGRA. Fullscreen changes retain texture-only alpha data.
+
 ## 2026-12-14 — Shared implementation owners
 
-Configuration, filename, executable, URI and Exec parsing reuse owners while retaining caller diagnostics and restrictions. Benchmark assets preserve bytes, ordering and failures; idle profiles share preparation with caller-owned cleanup.
-
-Heap formatting preserves observation windows and limits. Descriptor passing shares Linux layouts; WM fixtures share nonblocking dispatch. Incremental SHA-256 passed independent vectors and prior implementations with bounded buffering and measured allocation reductions.
-
-Profiler helpers preserve evidence identity, discovery and diagnostics. D-Bus helpers retain reply ownership, malformed-input rejection and last-key precedence. Tray/menu readers avoid temporary maps. Vulkan copies share descriptors and color ranges; imports retain region-only bounds, staging requires whole-texture backing, and callers retain lifetimes and capability policy.
-
-Focused regressions, compiler checks and developer-tool tests passed. OpenVPN fixtures explicitly signal EOF, with regression coverage for concurrent-fork retention.
+Shared parsing retains caller diagnostics. Profiling preserves observation windows and evidence identity. D-Bus helpers retain reply ownership, malformed-input rejection and last-key precedence. Vulkan copies share descriptors and color ranges. Focused regressions and developer-tool tests passed, including incremental SHA-256 vectors and concurrent-fork EOF checks.

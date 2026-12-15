@@ -11,7 +11,7 @@ use crate::{
     state::State,
 };
 
-use std::os::fd::{AsFd, BorrowedFd};
+use std::os::fd::AsFd;
 use stilra_sys::{
     dmabuf::{Access, sync_end, sync_start},
     memory::Mapping,
@@ -31,7 +31,7 @@ pub(crate) struct Source<'a> {
     pub(crate) height: i32,
     pub(crate) alpha: bool,
     /// Set for dma-bufs: CPU reads must sit between `DMA_BUF_IOCTL_SYNC` calls.
-    dmabuf: Option<BorrowedFd<'a>>,
+    dmabuf: Option<&'a Image>,
 }
 
 impl<'a> Source<'a> {
@@ -62,7 +62,7 @@ impl<'a> Source<'a> {
             width: image.width,
             height: image.height,
             alpha: image.format[0] == b'A',
-            dmabuf: Some(image.fd.as_fd()),
+            dmabuf: Some(image),
         })
     }
 
@@ -82,8 +82,8 @@ impl<'a> Source<'a> {
         };
         let map = recovery.as_ref().unwrap_or(self.map);
 
-        if let Some(fd) = self.dmabuf
-            && sync_start(fd, Access::Read).is_err()
+        if let Some(image) = self.dmabuf
+            && sync_start(image.fd.as_fd(), Access::Read).is_err()
         {
             return false;
         }
@@ -92,7 +92,14 @@ impl<'a> Source<'a> {
         let copied = map.copy_rows(offset, self.stride, dst, dst_stride, width, rows);
         let ended = self
             .dmabuf
-            .is_none_or(|fd| sync_end(fd, Access::Read).is_ok());
+            .is_none_or(|image| sync_end(image.fd.as_fd(), Access::Read).is_ok());
+
+        if copied
+            && ended
+            && let Some(image) = self.dmabuf
+        {
+            image.normalize_channels(dst, dst_stride, width, rows);
+        }
 
         copied && ended
     }

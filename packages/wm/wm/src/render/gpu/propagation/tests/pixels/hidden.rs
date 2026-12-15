@@ -80,10 +80,12 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
             );
             assert_ne!(initial, expected, "the hidden content change must show");
             if record_commit {
-                assert_eq!(
-                    updated, expected,
-                    "composed_hidden={composed_hidden}, sources={sources}"
-                );
+                let case = match (composed_hidden, sources) {
+                    (true, _) => "hidden-composed",
+                    (_, 1) => "hidden-reveal",
+                    _ => "hidden-multiple",
+                };
+                super::evidence::assert_pixels(case, 96, 96, &expected, &updated);
             } else {
                 // Re-uploading the source alone must not refresh the upper
                 // backdrop: this deliberately missing witness must be visible.

@@ -1,3 +1,5 @@
+mod fullscreen;
+
 use super::*;
 use crate::handlers::{Buffer, viewporter::Swapped};
 use crate::state::PixelStorage;

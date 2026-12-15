@@ -7,7 +7,10 @@ use super::{
 
 use crate::diagnostics::{Frames, VulkanStages};
 use crate::profile::surfaces;
-use crate::{state::State, trace::Event};
+use crate::{
+    state::{State, Surface},
+    trace::Event,
+};
 use std::{io::Result, os::fd::OwnedFd};
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_vulkan::vk::Uploads;
@@ -203,7 +206,7 @@ impl Renderer {
                 continue;
             }
 
-            let alpha = surf.alpha && !(state.render.effects_enabled && surf.force_opaque);
+            let alpha = texture_alpha(surf, state.render.effects_enabled);
             let damage = self.core.damage.get(&surf.id).map(|(_, damage)| damage);
             let repaint = self
                 .native
@@ -288,6 +291,14 @@ impl Renderer {
             refiltered,
         ))
     }
+}
+
+// Changing the view's alpha mode replaces the texture. A lazy surface
+// has no other copy. Keep its original alpha and let scene::draw's opaque
+// black matte supply fullscreen coverage.
+fn texture_alpha(surface: &Surface, effects: bool) -> bool {
+    let matte = effects && surface.force_opaque;
+    surface.alpha && (surface.lazy || !matte)
 }
 
 fn record_and_submit(

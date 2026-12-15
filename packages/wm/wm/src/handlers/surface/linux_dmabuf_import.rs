@@ -128,7 +128,6 @@ impl Image {
         }
 
         let mut ok = true;
-        let rgba = matches!(&self.format, b"AB24" | b"XB24");
 
         for rect in surface.damage.iter() {
             let rect = rect.clip(Rect::new(0, 0, w, h));
@@ -157,13 +156,11 @@ impl Image {
                 let start = self.offset + self.stride * rect.y as usize + rect.x as usize * 4;
                 let dest = &mut surface.pixels[rect.y as usize * stride + rect.x as usize * 4..];
                 let width = rect.w as usize * 4;
-
-                ok &= map.copy_rows(start, self.stride, dest, stride, width, rect.h as usize);
-
-                if rgba {
-                    for row in dest.chunks_mut(stride).take(rect.h as usize) {
-                        swap_red_blue(&mut row[..width]);
-                    }
+                let rows = rect.h as usize;
+                if map.copy_rows(start, self.stride, dest, stride, width, rows) {
+                    self.normalize_channels(dest, stride, width, rows);
+                } else {
+                    ok = false;
                 }
 
                 continue;
@@ -181,7 +178,10 @@ impl Image {
 
                 if let Some(map) = &self.map {
                     let start = self.offset + self.stride * source_y + rect.x as usize * 4;
-                    ok &= map.copy_rows(start, self.stride, dest, stride, dest.len(), 1);
+                    if !map.copy_rows(start, self.stride, dest, stride, dest.len(), 1) {
+                        ok = false;
+                        continue;
+                    }
                 } else if let Some((pixels, pitch)) = copied {
                     let start = source_y * pitch + rect.x as usize * 4;
                     dest.copy_from_slice(&pixels[start..start + dest.len()]);
@@ -193,9 +193,7 @@ impl Image {
                     });
                 }
 
-                if rgba {
-                    swap_red_blue(dest);
-                }
+                self.normalize_channels(dest, dest.len(), dest.len(), 1);
             }
         }
 
@@ -221,9 +219,25 @@ fn expand_solid_rows(
     }
 }
 
-fn swap_red_blue(row: &mut [u8]) {
-    for pixel in row.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
+impl Image {
+    /// Convert a copied RGB rectangle to the compositor's channel order.
+    /// Both Vulkan transfers and mapped reads preserve the client's bytes.
+    pub(crate) fn normalize_channels(
+        &self,
+        dst: &mut [u8],
+        stride: usize,
+        width: usize,
+        rows: usize,
+    ) {
+        if width == 0 || !matches!(&self.format, b"AB24" | b"XB24") {
+            return;
+        }
+
+        for row in dst.chunks_mut(stride).take(rows) {
+            for pixel in row[..width].as_chunks_mut::<4>().0 {
+                pixel.swap(0, 2);
+            }
+        }
     }
 }
 

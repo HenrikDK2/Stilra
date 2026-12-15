@@ -295,9 +295,6 @@ impl State {
             self.present_path = Some(path);
         }
 
-        // A composed frame needs the full image, including newly exposed pixels.
-        let bounds = self.bounds();
-
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];
             let leased = surface.held.is_some() && !self.overlay_shows(surface.id);
@@ -307,12 +304,20 @@ impl State {
                     trace_import(&mut self.trace, self.surfaces[index].id);
                 }
 
-                self.surfaces[index].damage.add(bounds);
+                // Restore the full current image without consuming damage already
+                // received for the next wl_surface.commit.
+                let surface = &mut self.surfaces[index];
+                let full = super::Damage::full(surface.image_w, surface.image_h);
+                let pending = std::mem::replace(&mut surface.damage, full);
                 super::hdr_surface::import(self, index);
-                self.surfaces[index].damage.clear();
+                self.surfaces[index].damage = pending;
             }
         }
 
         self.presented = direct_index.and_then(|index| self.surfaces[index].held.clone());
     }
 }
+
+#[cfg(test)]
+#[path = "direct_tests.rs"]
+mod tests;
