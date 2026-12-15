@@ -78,14 +78,12 @@ fn hdr_content(source: &ColorDescription) -> bool {
 pub(crate) fn content_on(s: &State, area: Rect) -> bool {
     !s.session_lock.locked()
         && s.surfaces.iter().any(|w| {
-            let overlap = image_rect(w).clip(area);
+            if w.rect.is_none() || !w.mapped || w.x.client.is_some() {
+                return false;
+            }
 
-            w.rect.is_some()
-                && w.mapped
-                && overlap.w > 0
-                && overlap.h > 0
-                && w.x.client.is_none()
-                && hdr_content(s.surface_color(w))
+            let overlap = image_rect(w).clip(area);
+            overlap.w > 0 && overlap.h > 0 && hdr_content(s.surface_color(w))
         })
 }
 
