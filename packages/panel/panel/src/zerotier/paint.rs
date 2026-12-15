@@ -52,7 +52,7 @@ impl View {
         let outer = clip.intersection(visible.inset(-crate::drawer::POPOVER_SHADOW));
         brush.painter.set_clip(outer);
         brush.shadowed_panel_glass(
-            area,
+            visible,
             crate::drawer::POPOVER_RADIUS,
             crate::drawer::POPOVER_SHADOW,
             brush.theme.panel_detail(),

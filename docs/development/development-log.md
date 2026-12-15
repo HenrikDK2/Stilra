@@ -30,6 +30,8 @@ Seek refreshes cached artwork when sources change.
 
 Panel covers Bluetooth ownership changes.
 
+ZeroTier clips blur during disclosure.
+
 Apps share clipboard readiness, seat setup, key symbols, menu sizing and configuration traversal.
 
 SSH prompt construction stays separate.
