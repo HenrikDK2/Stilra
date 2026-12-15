@@ -336,3 +336,13 @@ share-real *args:
     @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-portal -p wm-bench --bins --example flow-client
     @cargo build --quiet --locked -p stilra-bench
     scripts/dev/sandbox .target/debug/stilra-bench share-real "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
+
+# Explain the Nix source selection and declared runtime inputs of a Rust component.
+[positional-arguments]
+explain-package component:
+    @python3 nix/tests/package_scope.py "$1"
+
+# Run the catalog-checked CI desktop smoke cases in the Nix development shell.
+[positional-arguments]
+smoke-de *args:
+    @python3 scripts/checks/de_smoke.py "$@"

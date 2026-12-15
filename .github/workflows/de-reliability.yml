@@ -20,6 +20,9 @@ on:
       - 'scripts/dev/sandbox'
       - 'scripts/dev/mold-linker'
       - 'scripts/checks/ci-summary.py'
+      - 'scripts/checks/de_smoke*.py'
+      - '**/Cargo.toml'
+      - '**/build.rs'
       - '.cargo/config.toml'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -54,6 +57,11 @@ on:
       - 'libs/support/journey-boot/**'
       - 'libs/support/log/**'
       - 'libs/support/test/**'
+      - 'libs/platform/sys-vulkan/**'
+      - 'packages/wm/wm/**'
+      - 'libs/toolkit/color/**'
+      - 'libs/toolkit/font/**'
+      - 'libs/toolkit/raster/**'
       - 'libs/toolkit/icons/**'
       - 'libs/toolkit/image/**'
       - 'libs/toolkit/ui/**'
@@ -91,6 +99,8 @@ jobs:
         shell: python3 scripts/dev/run --tee ci-check-desktop-packages -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo fmt --all -- --check
+          python3 scripts/checks/de_smoke_test.py
+          python3 nix/tests/package_scope_test.py
           cargo check --locked -p files -p files-core -p files-ops -p stilra-samba-admin -p stilra-greeter \
             -p image-viewer -p stilra-seek -p lock -p stilra-notifications-daemon \
             -p stilra-ui -p wm-portal-picker -p osd -p panel -p panel-media -p panel-system -p stilra-polkit \
@@ -193,6 +203,7 @@ jobs:
           ln -s /usr/bin/bwrap "$host_tools/bwrap"
           export PATH="$host_tools:$PATH"
           test "$(readlink -f "$(command -v bwrap)")" = /usr/bin/bwrap
+          python3 nix/tests/package_scope.py
           cargo fetch --locked
           cargo dev-build --locked -p stilra-launch
           # One checkout per job. Keep its launcher outside the sandbox-writable target
@@ -214,41 +225,7 @@ jobs:
           .target/flow/examples/sandbox_lifecycle check "$logs/sandbox-lifecycle" \
             2>&1 | tee "$logs/sandbox-lifecycle.log"
 
-          JOURNEY_GPU=cpu scripts/dev/sandbox env \
-            "VK_DRIVER_FILES=${icds[0]}" CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 \
-            cargo flow-build --locked -p image-viewer -p files
-
-          run_case() {
-            local package="$1" target="$2" case_name="$3"
-            local log="$logs/$case_name.log"
-            JOURNEY_GPU=cpu scripts/dev/sandbox env \
-              "VK_DRIVER_FILES=${icds[0]}" CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 \
-              cargo flow-test --locked -p "$package" \
-                --test "$target" "$case_name" -- --exact --nocapture --test-threads=1 \
-              2>&1 | tee "$log" || return "$?"
-            if grep -Eiw 'skip|skipped|skipping' "$log"; then return 1; fi
-            test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$log")" = 1
-          }
-
-          failed=0
-          run_case osd journey_volume osd_volume || failed=1
-          run_case panel journey_notice_card panel_notice_card || failed=1
-          run_case stilra-notifications-daemon journey_actions notification_actions || failed=1
-          run_case stilra-notifications-daemon journey_actions notification_actions_scale_2 || failed=1
-          run_case stilra-greeter journey_greeter greeter_choices || failed=1
-          run_case stilra-polkit journey_polkit polkit_dialog || failed=1
-          run_case stilra-polkit journey_keyring keyring_prompt || failed=1
-          run_case stilra-polkit journey_secrets network_secrets || failed=1
-          run_case stilra-seek journey_launch_paths seek_launch_paths || failed=1
-          run_case files journey_picker picker_save_focus || failed=1
-          run_case files journey_picker picker_cancel || failed=1
-          run_case files journey_file_chooser file_chooser_save || failed=1
-          run_case files journey_ops file_ops || failed=1
-          run_case files journey_viewer viewer_slide || failed=1
-          run_case screenshot journey_capture_region capture_region || failed=1
-          run_case stilra-task-manager journey_task_manager task_manager_priority || failed=1
-          run_case stilra-task-manager journey_performance task_manager_performance || failed=1
-          exit "$failed"
+          python3 scripts/checks/de_smoke.py --logs "$logs"
           SH
       - name: Preserve desktop journey evidence
         if: always()

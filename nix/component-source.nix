@@ -134,5 +134,8 @@ in {
       printf '%s\n' 'compile_error!("Nix component source omitted a compiled target");' > "$target"
     done
   '';
-  scope = { inherit filtered fallback selected; };
+  scope = {
+    inherit filtered fallback selected;
+    resources = lib.unique (resources ++ inspected.resources);
+  };
 }
