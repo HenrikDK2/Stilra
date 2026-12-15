@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use stilra_ui::{Damage, Rect, damage::pixel_rows};
+use stilra_ui::{Damage, Rect};
 use stilra_wlclient::{
     BufferData, BufferedFrame, BufferedSurface, FrameTicket, Size, SurfaceDamage, SurfaceScale,
     wayland_client::{
@@ -256,11 +256,9 @@ impl DamageSurface {
                 self.pixels.resize(count, 0);
                 draw(&mut self.pixels, band);
 
-                for (range, row) in
-                    pixel_rows(band, scale, width).zip(self.pixels.chunks_exact(band_width))
-                {
-                    memory.copy_pixels(range.start, row);
-                }
+                write_band(physical, width, &self.pixels, |offset, pixels| {
+                    memory.copy_pixels(offset, pixels);
+                });
             }
         }
 
@@ -282,6 +280,19 @@ impl DamageSurface {
         damage.clear();
 
         Ok(Some(slots))
+    }
+}
+
+fn write_band(area: Rect, stride: usize, pixels: &[u32], mut write: impl FnMut(usize, &[u32])) {
+    let width = area.width as usize;
+    let first = area.y as usize * stride + area.x as usize;
+    if area.x == 0 && width == stride {
+        write(first, pixels);
+        return;
+    }
+
+    for (index, row) in pixels.chunks_exact(width).enumerate() {
+        write(first + index * stride, row);
     }
 }
 
