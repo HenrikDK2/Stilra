@@ -256,3 +256,32 @@ fn each_output_tick_releases_only_its_own_callbacks() {
     assert_eq!(wire.events(), [Event::Callback(1)]);
     assert_eq!(wire.state.pending_headless_outputs(), 0);
 }
+
+#[test]
+fn hiding_resets_timing_but_keeps_captured_and_uncommitted_feedback() {
+    let mut wire = Wire::new();
+    wire.feedback(0, 1);
+    wire.commit(0);
+    submit(&mut wire.state);
+    wire.feedback(0, 2);
+    wire.commit(0);
+    wire.feedback(0, 3);
+    wire.pump();
+
+    let surface = &mut wire.state.surfaces[0];
+    surface.rect = None;
+    surface.captured = true;
+    surface.timing.ready = true;
+    surface.timing.submitted = true;
+    wire.state.flush_configures();
+    let surface = &wire.state.surfaces[0];
+    assert!(!surface.timing.ready && !surface.timing.submitted);
+    assert!(surface.ready_feedback() && surface.submitted_feedback());
+    assert!(wire.events().is_empty());
+
+    wire.state.surfaces[0].captured = false;
+    wire.state.flush_configures();
+    wire.state.flush_configures();
+    assert_eq!(wire.events(), [Event::Discarded(2), Event::Discarded(1)]);
+    assert_eq!(wire.state.surfaces[0].presentation.pending.len(), 1);
+}
