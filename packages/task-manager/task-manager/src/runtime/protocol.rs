@@ -82,10 +82,8 @@ impl Client {
                     let physical = band.scaled(scale);
                     self.canvas
                         .resize(physical.width as usize * physical.height as usize, 0);
-                    self.canvas.fill(0);
-                    self.tooltip = widgets.draw(&mut self.canvas, band, scale, |brush| {
-                        paint::draw(brush, &mut self.app, &layout)
-                    });
+                    self.tooltip =
+                        paint::frame(&mut widgets, &mut self.canvas, band, scale, &mut self.app);
                     // A newly wrapped tooltip may extend beyond this slot's
                     // previous footprint. Repaint before submitting any pixels.
                     if band != layout.bounds
@@ -103,13 +101,7 @@ impl Client {
                         let physical = region.scaled(scale);
                         self.canvas
                             .resize(physical.width as usize * physical.height as usize, 0);
-                        paint::graph_frame(
-                            &mut widgets,
-                            &mut self.canvas,
-                            region,
-                            scale,
-                            &mut self.app,
-                        );
+                        paint::frame(&mut widgets, &mut self.canvas, region, scale, &mut self.app);
                         target.copy_pixels(
                             physical.y as usize * physical.width as usize,
                             &self.canvas,
