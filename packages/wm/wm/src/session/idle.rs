@@ -6,6 +6,7 @@
 //! fires at its old deadline, re-checks the last input time and re-arms.
 
 mod battery;
+mod blank;
 mod evaluate;
 mod logind;
 pub(crate) mod screensaver;
@@ -93,6 +94,8 @@ pub(crate) struct Idle {
     pub(crate) veil: Veil,
     /// Output IDs blanked by screen-off or a client request.
     pub(crate) outputs_off: Vec<u32>,
+    /// Blanked outputs whose black frame was composed; their damage is dropped.
+    pub(crate) blank_shown: Vec<u32>,
     pub(crate) power_objects: Vec<power::ZwlrOutputPowerV1>,
 }
 
@@ -115,6 +118,7 @@ impl Idle {
             watches: Vec::new(),
             veil: Veil::default(),
             outputs_off: Vec::new(),
+            blank_shown: Vec::new(),
             power_objects: Vec::new(),
         })
     }

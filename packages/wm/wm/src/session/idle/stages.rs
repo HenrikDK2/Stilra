@@ -91,6 +91,7 @@ impl State {
         };
 
         let canvas = output.canvas;
+        self.blank_unshown(id);
         let off = self.idle.outputs_off.iter().position(|held| *held == id);
 
         match (on, off) {

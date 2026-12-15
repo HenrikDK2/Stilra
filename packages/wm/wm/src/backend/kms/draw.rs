@@ -65,6 +65,8 @@ impl Session<'_> {
         s: &mut State,
         input: Option<&mut wayland_server::Display<State>>,
     ) -> Result<()> {
+        s.discard_blanked_damage();
+
         if !self.retry_flip.ready(self.phase, self.due) || self.pending.is_some() || s.exit {
             return Ok(());
         }

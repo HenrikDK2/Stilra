@@ -139,6 +139,8 @@ impl Clock {
         timer: &Timer,
         input: Option<&mut wayland_server::Display<State>>,
     ) -> io::Result<()> {
+        state.discard_blanked_damage();
+
         if matches!(self.wake, Some(Wake::Fence)) && !state.gpu_busy() {
             stilra_trace::profile::instant!("frame-gpu-fence", [state.seq, 0, 0, 0]);
 

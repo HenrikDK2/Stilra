@@ -107,6 +107,8 @@ impl Events {
         measure: bool,
         input: Option<&mut wayland_server::Display<crate::State>>,
     ) -> io::Result<()> {
+        state.discard_blanked_damage();
+
         if let Some(clock) = &mut self.clock {
             clock.draw(state, &self.timer, input)?;
         } else {
