@@ -53,6 +53,8 @@ impl State {
 
         match stage {
             Stage::Dim => self.dim_screen(now),
+            // A held lock stays: a second lock client would only fail to take it.
+            Stage::Lock if self.session_lock.locked() => {}
             Stage::Lock => self.run_idle_lock(),
             Stage::ScreenOff => self.set_all_output_power(false),
             Stage::Suspend => self.request_suspend(),
@@ -69,13 +71,25 @@ impl State {
     /// Starts the lock screen, preferring the binary beside the compositor. A failure is
     /// reported: the user must not believe an idle session is protected.
     fn run_idle_lock(&mut self) {
-        match self.programs.run_sibling("lock") {
+        match self.start_lock_program() {
             Ok(pid) => self.trace.push(Event::Number("idle-spawn", pid.into())),
             Err(error) => {
                 stilra_log::warn!("app", "idle lock: {error}");
                 self.companion_error("Lock", error);
             }
         }
+    }
+
+    #[cfg(not(test))]
+    fn start_lock_program(&mut self) -> std::io::Result<u32> {
+        self.programs.run_sibling("lock")
+    }
+
+    /// Tests count lock programs instead of spawning them.
+    #[cfg(test)]
+    fn start_lock_program(&mut self) -> std::io::Result<u32> {
+        self.idle.lock_starts += 1;
+        Ok(0)
     }
 
     pub(super) fn set_all_output_power(&mut self, on: bool) {

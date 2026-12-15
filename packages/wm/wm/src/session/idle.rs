@@ -18,6 +18,8 @@ mod inhibit_tests;
 #[cfg(test)]
 mod lifecycle_tests;
 #[cfg(test)]
+mod lock_stage_tests;
+#[cfg(test)]
 mod notification_tests;
 #[cfg(test)]
 mod test_client;
@@ -97,6 +99,9 @@ pub(crate) struct Idle {
     /// Blanked outputs whose black frame was composed; their damage is dropped.
     pub(crate) blank_shown: Vec<u32>,
     pub(crate) power_objects: Vec<power::ZwlrOutputPowerV1>,
+    /// Lock programs the idle Lock stage started; tests count instead of spawning.
+    #[cfg(test)]
+    pub(super) lock_starts: u32,
 }
 
 impl Idle {
@@ -120,6 +125,8 @@ impl Idle {
             outputs_off: Vec::new(),
             blank_shown: Vec::new(),
             power_objects: Vec::new(),
+            #[cfg(test)]
+            lock_starts: 0,
         })
     }
 
