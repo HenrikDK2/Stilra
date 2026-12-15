@@ -75,6 +75,9 @@ assert service.UMask == "0027" && service.NoNewPrivileges && service.CapabilityB
 assert service.RestrictAddressFamilies == [ "AF_UNIX" ];
 assert service.DevicePolicy == "closed" && service.DeviceAllow == [ "/dev/dri/renderD129 r" ];
 assert enabled.services.greetd.enable;
+# A crashed greeter must return: nixpkgs defaults to on-success and getty@tty1 is disabled.
+assert enabled.systemd.services.greetd.serviceConfig.Restart == "always";
+assert enabled.systemd.services.greetd.unitConfig.StartLimitIntervalSec == 0;
 assert enabled.services.greetd.settings.default_session.user == "greeter";
 # greetd already runs the command as `exec <command>` under sh; a second exec fails.
 assert !(pkgs.lib.hasPrefix "exec " command);

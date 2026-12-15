@@ -79,6 +79,13 @@ in {
     services.displayManager.defaultSession = lib.mkDefault "stilra";
     services.greetd.enable = true;
     services.greetd.settings.general.source_profile = lib.mkDefault true;
+    # nixpkgs restarts greetd only after a clean exit, and getty@tty1 is disabled, so a crashed
+    # greeter would leave the seat without a login screen. Always bring it back, without a start limit.
+    systemd.services.greetd.serviceConfig = {
+      Restart = lib.mkForce "always";
+      RestartSec = lib.mkDefault "2s";
+    };
+    systemd.services.greetd.unitConfig.StartLimitIntervalSec = lib.mkDefault 0;
     # greetd uses the login PAM stack, which GNOME Keyring configures.
     services.gnome.gnome-keyring.enable = lib.mkIf (cfg.enable && cfg.components.polkit) (lib.mkDefault true);
     # The systemd user-bus bridge also opens login sessions. Prevent it from
