@@ -115,6 +115,16 @@ Check the recorded binary before interpreting stack names. A replacement at the 
 
 Repeated surface commit metadata does not establish visible repetition, even on headless outputs. Check animation, cursor and presentation evidence.
 
+## Copy evidence
+
+`work_costs.commit_copies` groups `commit-copy` by surface ID and route. Compare declared damage pixels with recorded bytes written after merging and row comparison. Prepared SHM observations count uses at commit. A held GPU route with zero copied bytes says nothing about device traffic.
+
+`work_costs.shm_requests` groups `shm-rows` by backend, row width, stride and row count across recency flags. Requested bytes exclude padding. Changed rows include only measured comparisons. CPU and elapsed totals have independent observation counts. Markdown lists up to 32 groups per section. JSON keeps all groups and original recency breakdowns.
+
+Row events lack surface and job identifiers. Do not infer discarded jobs, direct versus scratch comparison, imported host page spans or rebindings from similar sizes.
+
+`sample_status` on heap reports distinguishes observed live samples, zero live samples, a disabled sampler and unknown coverage. Zero sampled bytes cannot establish zero allocations.
+
 ## Missing evidence
 
 Coverage includes resource samples (`samples.jsonl`), `exe`, `focus-change`, `window-grab`, `frame-paint-area`, `commit-copy`, optional stacks, ring loss and frame completeness. Stack capture uses `--perf`; ring capacity uses `STILRA_PROFILE_RING_MIB`.

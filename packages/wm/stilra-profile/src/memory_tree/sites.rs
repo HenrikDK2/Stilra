@@ -112,13 +112,20 @@ pub fn heap_sites(heap: &Value, modules: Option<&Value>) -> Option<Value> {
         }
     };
 
+    let status = match (&heap["live_samples"], &heap["enabled"]) {
+        (Value::Int(n), _) if *n > 0 => "sampled",
+        (_, Value::Bool(false)) => "disabled",
+        (Value::Int(0), Value::Bool(true)) => "no_live_samples",
+        _ => "unknown",
+    };
     Some(obj! {
+        "sample_status" => status,
         "mean_bytes" => &heap["mean_bytes"],
         "running_s" => &heap["running_s"],
         "live_samples" => &heap["live_samples"],
         "dropped" => &heap["dropped"],
         "enabled" => &heap["enabled"],
-        "estimated_live_bytes" => or("estimated_live_bytes", Value::Int(0)),
+        "estimated_live_bytes" => &heap["estimated_live_bytes"],
         "by_subsystem" => or("by_subsystem", Value::Dict(Dict::new())),
         "top" => merged,
     })
@@ -140,4 +147,29 @@ fn module_offsets_are_not_resolved_allocation_sites() {
     assert!(merged[0]["unresolved"].truthy());
     assert!(merged[1]["unresolved"].truthy());
     assert!(!merged[2]["unresolved"].truthy());
+}
+
+#[test]
+fn no_live_samples_do_not_establish_zero_retention() {
+    for (data, status) in [
+        (
+            obj! {"enabled"=>true,"live_samples"=>0,"estimated_live_bytes"=>0},
+            "no_live_samples",
+        ),
+        (obj! {"enabled"=>false,"live_samples"=>0}, "disabled"),
+        (obj! {"enabled"=>true}, "unknown"),
+        (
+            obj! {"enabled"=>true,"live_samples"=>29,"estimated_live_bytes"=>38000000},
+            "sampled",
+        ),
+    ] {
+        let row = heap_sites(&data, None).unwrap();
+        assert_eq!(row["sample_status"].s(), status);
+        assert_eq!(super::missing_samples(&row).is_none(), status == "sampled");
+        if status == "no_live_samples" {
+            let text = crate::memory_components::markdown(&Value::List(vec![row])).join(" ");
+            assert!(text.contains("retained bytes unknown"));
+            assert!(!text.contains("0.0 MiB"));
+        }
+    }
 }

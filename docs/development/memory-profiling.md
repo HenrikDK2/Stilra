@@ -21,7 +21,7 @@ Boundary observations run outside timed actions and expose their collection inte
 
 PSS measures proportional residency. Buffer capacity, logical image size, resident-page estimates and Vulkan allocations are different, overlapping measurements. Do not add them together or subtract them from PSS to infer an unexplained leak.
 
-Sampled peaks can miss short phases. Missing readings, identity changes and counter resets stay unknown. Release requires complete owner sets.
+Sampling misses brief peaks. Zero heap samples leave retention unknown. Missing readings, changed identities and resets invalidate deltas. Release requires complete inventories.
 
 `owners.current_surface_groups` groups observed endpoint bytes by category, basis and lazy state before ranking. Check coverage. Visibility remains unknown.
 
@@ -29,4 +29,4 @@ Rolling GPU samples aggregate process regions; explicit recordings preserve DRM-
 
 Host pressure does not prove WM-caused swapping. Post-dump change measures retained memory across saving, not peak temporary allocation or isolated profiler overhead.
 
-Rebuild with one reporter: GPU memory peaks require residency counters; total-only captures retain unknown residency.
+Use one reporter. GPU residency peaks require residency counters.

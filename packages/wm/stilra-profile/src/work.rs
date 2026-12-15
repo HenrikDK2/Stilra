@@ -1,6 +1,7 @@
 //! Aggregate retained observations as the merge streams them, without another event list.
 mod pixels;
 mod services;
+mod shm;
 mod storage;
 use crate::json::{Dict, Value};
 use crate::{obj, trace};
@@ -9,6 +10,7 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub struct Costs {
     groups: BTreeMap<&'static str, BTreeMap<(String, &'static str), Totals>>,
+    transfers: shm::Transfers,
     socket_ns: Option<i64>,
 }
 
@@ -57,6 +59,7 @@ impl Costs {
         match name {
             "wm-startup" if event["ts"].truthy() => self.startup(event, arg("arg0")),
             "shm-rows" => self.rows(event),
+            "commit-copy" => self.transfers.commit(args),
             "scale-path" => self.scaling(event),
             "surface-scene" if arg("arg3") > 0 => {
                 self.add(
@@ -100,6 +103,7 @@ impl Costs {
 
     pub fn summary(self) -> Value {
         let mut data = Dict::new();
+        self.transfers.export(&mut data);
         for (group, paths) in self.groups {
             let gauge = matches!(group, "storage" | "surface backing");
             let mut rows: Vec<_> = paths.into_iter().map(|((path,unit),totals)| {
@@ -171,9 +175,6 @@ pub fn markdown(data: &Value) -> Vec<String> {
         "visibility",
         "scene",
         "HDR",
-        "SHM",
-        "SHM CPU",
-        "changed",
         "scaling",
         "texture",
         "texture stages",
@@ -222,6 +223,7 @@ pub fn markdown(data: &Value) -> Vec<String> {
             ));
         }
     }
+    lines.extend(shm::markdown(data));
     lines
 }
 

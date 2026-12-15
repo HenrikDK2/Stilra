@@ -74,14 +74,18 @@ pub fn markdown(rows: &Value) -> Vec<String> {
     for heap in rows.items() {
         let name = format!("{} ({})", str_of(&heap["component"]), str_of(&heap["pid"]));
 
-        if !heap["enabled"].truthy() && !heap["live_samples"].truthy() {
-            lines.push(format!("- {name} · sampler off"));
+        if let Some(reason) = crate::memory_tree::missing_samples(heap) {
+            lines.push(format!("- {name} · {reason}"));
             continue;
         }
 
         lines.push(format!(
             "- {name} · {} sampled live · {} samples · mean {} KiB · {} s",
-            mib(&kib(&heap["estimated_live_bytes"])),
+            if heap["estimated_live_bytes"].is_number() {
+                mib(&kib(&heap["estimated_live_bytes"]))
+            } else {
+                "unknown".into()
+            },
             str_of(&heap["live_samples"]),
             str_of(&kib(&heap["mean_bytes"])),
             str_of(&heap["running_s"])

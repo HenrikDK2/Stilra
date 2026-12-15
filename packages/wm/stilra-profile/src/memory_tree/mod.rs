@@ -154,7 +154,9 @@ fn tree(snapshot: &Value) -> Value {
         return Value::Null;
     };
 
-    let sampled = kib(&sites["estimated_live_bytes"]);
+    let sampled = (sites["sample_status"].s() == "sampled"
+        && sites["estimated_live_bytes"].is_number())
+    .then(|| kib(&sites["estimated_live_bytes"]));
     let live = num::add(&in_use, &mapped);
     groups.sort_by(|left, right| by_descending(&left.1, &right.1, "pss_kib"));
     let retained = num::sub(&heap_pss, &in_use);
@@ -198,7 +200,7 @@ fn tree(snapshot: &Value) -> Value {
             Value::List(Vec::new())
         },
         "allocator" => allocator_row,
-        "heap_sampled_fraction" => fraction(&sampled, &live),
+        "heap_sampled_fraction" => sampled.map(|bytes|fraction(&bytes,&live)),
         "gauges" => gauges,
         "heap" => sites,
         "pixels" => pixels::reconcile(snapshot),
@@ -217,4 +219,15 @@ pub fn load(directory: &Path) -> Value {
 /// Python `mib(kib)`.
 pub fn mib(kib: &Value) -> String {
     format!("{:.1} MiB", kib.f() / 1024.0)
+}
+
+pub(crate) fn missing_samples(heap: &Value) -> Option<&'static str> {
+    match heap["sample_status"].s() {
+        "sampled" => None,
+        "disabled" => Some("Heap sampler off. Retained bytes unknown."),
+        "no_live_samples" => {
+            Some("Zero live samples. Allocator coverage and retained bytes unknown.")
+        }
+        _ => Some("Heap sample coverage unknown."),
+    }
 }
