@@ -214,3 +214,30 @@ fn check_gap(state: &mut State, graphics: &Rc<QuadPipelines>) {
     assert!(passes > 0, "live blur must refilter after a client commit");
     evidence::assert_pixels("window-live-update", 96, 96, &black.expected(2), &cleared);
 }
+
+#[test]
+fn direct_wallpaper_requires_one_unobstructed_source() {
+    with_scene(2, |state| {
+        configure(state);
+        let id = state.surfaces[0].id;
+        assert_eq!(
+            scene::opaque_wallpaper(state, WINDOW),
+            Some((id, state.bounds()))
+        );
+        state.surfaces[0].effects.opacity = 99;
+        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+        state.surfaces[0].effects.opacity = 100;
+        state.surfaces[0].alpha = true;
+        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+        state.surfaces[0].alpha = false;
+        let other = &mut state.surfaces[1];
+        other.stack = -2;
+        other.layer_namespace = "wallpaper".into();
+        other.rect = Some(Rect::new(93, 0, 96, 96));
+        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+        state.surfaces[1].rect = Some(Rect::new(94, 0, 96, 96));
+        assert!(scene::opaque_wallpaper(state, WINDOW).is_some());
+        state.surfaces[0].image_w = 93;
+        assert!(scene::opaque_wallpaper(state, WINDOW).is_none());
+    });
+}

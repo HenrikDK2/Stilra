@@ -9,6 +9,7 @@ layout(push_constant) uniform Blur {
     int pass;
     int frost;
     float norm;
+    ivec2 src_offset;
 } p;
 
 vec3 fetch(ivec2 pos) {

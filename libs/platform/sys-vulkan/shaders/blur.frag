@@ -20,8 +20,12 @@ vec3 cell(ivec2 pos) {
     if (p.pass == 4) {
         vec3 sum = vec3(0.0);
         for (int y = -2; y < 2; ++y)
-            for (int x = -2; x < 2; ++x)
-                sum += fetch(anchor + ivec2(x, y));
+            for (int x = -2; x < 2; ++x) {
+                // Clamp to the same clipped layer even when reading the wallpaper directly.
+                ivec2 pos = anchor + ivec2(x, y) - p.src_origin;
+                ivec2 index = clamp(pos, ivec2(0), p.src_size - 1);
+                sum += texelFetch(source, p.src_offset + index, 0).rgb;
+            }
         return sum / 16.0;
     }
     int hi = p.scale / 4;

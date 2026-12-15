@@ -118,6 +118,8 @@ pub struct Blur {
     pub frost: i32,
     /// Reciprocal of the summed kernel weights.
     pub norm: f32,
+    /// Pass 4: position of the clamped source inside a larger texture.
+    pub src_offset: [i32; 2],
 }
 
 /// Parameters from stilra-color Transform::new. Transfer codes: 0 sRGB, 1 PQ, 2 HLG,
@@ -144,6 +146,7 @@ const _: () = {
     use std::mem::{offset_of, size_of};
     assert!(size_of::<Blit>() == 24 && size_of::<Fill>() == 16);
     assert!(size_of::<Rounded>() == 36 && offset_of!(Rounded, opacity) == 32);
-    assert!(size_of::<Blur>() == 48 && offset_of!(Blur, norm) == 44);
+    assert!(size_of::<Blur>() == 56 && offset_of!(Blur, src_offset) == 48);
+    assert!(offset_of!(Blur, norm) == 44);
     assert!(size_of::<Color>() == 128 && offset_of!(Color, tone) == 112);
 };

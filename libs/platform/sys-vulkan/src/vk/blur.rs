@@ -300,6 +300,7 @@ pub(super) fn push(spec: BlurSpec, pass: i32, kernels: &mut Kernels) -> shaders:
         pass,
         frost: i32::from(spec.frost),
         norm,
+        src_offset: [0; 2],
     }
 }
 
