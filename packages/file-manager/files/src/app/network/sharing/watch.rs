@@ -7,7 +7,8 @@ use std::{
 use stilra_app::{EventService, Interest, Runtime, ServiceHandle};
 use stilra_sys::inotify::Watch;
 
-use super::{Action, App};
+use super::{Action, App, Sharing};
+use files_ops::devices::sharing::People;
 
 #[derive(Default)]
 pub(in crate::app::network) struct OwnerWatch {
@@ -74,16 +75,55 @@ impl App {
         }
     }
 
+    /// Take people, devices and networks straight from the view; Samba is
+    /// asked again only when the view can't be read. A request in flight may
+    /// answer with an older view, so read again after it.
     fn owner_view_changed(&mut self) {
         let Some(sharing) = self.network.active.sharing_mut() else {
             self.follow_owner_view(false);
             return;
         };
-        if sharing.pending.is_some() {
-            sharing.reread = true;
+        if sharing.pending.is_none()
+            && sharing.status.is_some()
+            && let Some(people) = files_ops::devices::sharing::people_now()
+        {
+            if sharing.refresh_people(people) {
+                self.invalidate();
+                self.refresh_sharing_cursor();
+            }
             return;
         }
         self.request_sharing(Action::Inspect);
+    }
+}
+
+impl Sharing {
+    /// `false` when nothing changed, such as after the popover's own change,
+    /// whose reply already carried the new view.
+    pub(super) fn refresh_people(&mut self, people: People) -> bool {
+        let before = self.lines();
+        let Some(status) = &mut self.status else {
+            return false;
+        };
+        if status.people == people {
+            return false;
+        }
+        status.people = people;
+        self.adopt_invited();
+        if let Some(account) = &self.page
+            && self.person(account).is_none()
+        {
+            self.page = None;
+        }
+        let after = self.lines();
+        if self
+            .popup
+            .as_ref()
+            .is_some_and(|p| before.get(p.line) != after.get(p.line))
+        {
+            self.popup = None;
+        }
+        true
     }
 }
 

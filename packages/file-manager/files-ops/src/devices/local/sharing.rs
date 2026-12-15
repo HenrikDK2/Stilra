@@ -33,6 +33,12 @@ pub fn watched() -> Option<std::path::PathBuf> {
     fixture::home().is_none().then(people::watched)
 }
 
+/// People, devices and networks as the owner's view holds them now, without
+/// asking Samba. A small local file; `None` when unreadable or under the test switch.
+pub fn people_now() -> Option<People> {
+    fixture::home().is_none().then(people::current).flatten()
+}
+
 /// The stand-in's export while a journey runs, instead of Samba's listing.
 pub(super) fn test_shares() -> Option<Vec<super::LocalShare>> {
     fixture::home().map(|_| fixture::shares())

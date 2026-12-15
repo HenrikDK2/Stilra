@@ -88,6 +88,12 @@ impl App {
         let Some(dialog) = self.network.active.sharing_mut() else {
             return;
         };
+        // A read waits for the request in flight, even an earlier popover's.
+        let read = matches!(action, Action::Inspect);
+        if read && (dialog.pending.is_some() || self.lanes.sharing_busy()) {
+            dialog.reread = true;
+            return;
+        }
         if dialog.pending.is_some() {
             return;
         }
@@ -127,7 +133,13 @@ impl App {
                 sharing.refusal().is_some()
             ));
         }
-        if let Some(follow) = reply.follow {
+        // A reply for an earlier popover frees the lane for a waiting read.
+        let follow = reply.follow.or_else(|| {
+            let sharing = self.network.active.sharing_mut()?;
+            let waiting = sharing.pending.is_none() && std::mem::take(&mut sharing.reread);
+            waiting.then_some(Action::Inspect)
+        });
+        if let Some(follow) = follow {
             self.request_sharing(follow);
         }
         if reply.redraw {
@@ -220,7 +232,7 @@ impl Sharing {
 impl Sharing {
     /// People invited for this folder before it is shared stay listed until
     /// it is, even across popovers; forgotten ones leave the draft.
-    fn adopt_invited(&mut self) {
+    pub(super) fn adopt_invited(&mut self) {
         if self.shared() {
             return;
         }

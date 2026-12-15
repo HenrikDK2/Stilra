@@ -50,6 +50,11 @@ impl Lanes {
         self.sharing.busy
     }
 
+    /// A request, perhaps from a closed popover, still holds the lane.
+    pub fn sharing_busy(&self) -> bool {
+        self.sharing.busy
+    }
+
     /// Release admission even if the dialog that submitted the request closed.
     pub fn sharing_finished(&mut self) {
         self.sharing.busy = false;

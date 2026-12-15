@@ -8,8 +8,13 @@ use super::{Change, Error, Issued, People};
 
 /// Nothing readable means nobody yet: the helper rechecks every change.
 pub(super) fn read() -> People {
-    let view = client::view().unwrap_or_default();
-    People {
+    current().unwrap_or_default()
+}
+
+/// The owner's view as it is now, if it can be read.
+pub(super) fn current() -> Option<People> {
+    let view = client::view().ok()?;
+    Some(People {
         people: view.people,
         pins: view.pins,
         waiting: view.waiting,
@@ -17,7 +22,7 @@ pub(super) fn read() -> People {
         trusted: view.private,
         devices: view.devices,
         networks: view.networks,
-    }
+    })
 }
 
 /// The owner's view file, rewritten whenever what they may read changes.

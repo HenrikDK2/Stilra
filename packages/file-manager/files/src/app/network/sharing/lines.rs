@@ -145,15 +145,14 @@ fn main(sharing: &Sharing) -> Vec<Line> {
     lines.push(Line::Available(
         sharing.available_label(&sharing.availability()),
     ));
-    if let Some(here) = &sharing.here
-        && sharing.shared()
-        && !sharing.trusted(&here.network)
-        && sharing.availability() == Availability::Private
-    {
-        lines.push(Line::Here(here.name.clone(), false, here.wifi));
-        lines.push(Line::Caption(
-            "Not shared here. Private networks still reach it.".into(),
-        ));
+    if let Some(here) = sharing.here.as_ref().filter(|_| sharing.not_here()) {
+        let private = sharing.trusted(&here.network);
+        lines.push(Line::Here(here.name.clone(), private, here.wifi));
+        if sharing.availability() == Availability::Private {
+            lines.push(Line::Caption(
+                "Not shared here. Private networks still reach it.".into(),
+            ));
+        }
     }
     lines.push(Line::Group("People"));
     for (account, access) in sharing.members() {

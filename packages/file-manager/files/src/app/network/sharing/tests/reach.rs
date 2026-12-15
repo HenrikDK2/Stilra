@@ -204,3 +204,52 @@ fn people_invited_before_sharing_stay_listed_for_their_folder() {
     reply(&mut sharing, status);
     assert!(sharing.members().is_empty());
 }
+
+#[test]
+fn not_shared_here_follows_the_guard_and_the_private_mark_only_without_it() {
+    let here_row = |s: &Sharing| {
+        s.lines()
+            .iter()
+            .any(|l| matches!(l, Line::Here(name, false, false) if name == "Home"))
+    };
+    let mut sharing = opened(Some(export(&[], &[])));
+    sharing.here = Some(here());
+    assert!(here_row(&sharing), "unmarked network, no guard report");
+    let mut status = status(Some(export(&[], &[])));
+    status.people.networks = Some(networks());
+    reply(&mut sharing, status.clone());
+    assert!(!here_row(&sharing), "the guard says it answers here");
+    status.people.networks.as_mut().unwrap()[0].shares.clear();
+    reply(&mut sharing, status);
+    assert!(here_row(&sharing));
+    assert!(sharing.lines().contains(&Line::Caption(
+        "Not shared here. Private networks still reach it.".into()
+    )));
+}
+
+#[test]
+fn view_changes_apply_without_samba_and_reads_wait_for_requests() {
+    let mut sharing = opened(Some(export(&["anna-k7f3"], &[])));
+    let mut people = status(None).people;
+    assert!(
+        !sharing.refresh_people(people.clone()),
+        "own change, same view"
+    );
+    people
+        .waiting
+        .insert("anna-k7f3".into(), vec![Device::ZeroTier(0x89e92ceee5)]);
+    assert!(sharing.refresh_people(people));
+    assert!(sharing.lines().iter().any(|l| matches!(
+        l,
+        Line::Person {
+            note: "1 new device",
+            ..
+        }
+    )));
+    // A read asked for while a request was out follows its reply.
+    sharing.reread = true;
+    sharing.pending = Some(Action::Inspect);
+    let follow = sharing.receive(&Action::Inspect, Ok(status(Some(export(&[], &[])))));
+    assert_eq!(follow, Some(Action::Inspect));
+    assert!(!sharing.reread);
+}

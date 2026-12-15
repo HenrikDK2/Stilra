@@ -1,6 +1,6 @@
 //! Where the folder answers and at which address: the share guard's networks
 //! while something is shared, else the local network from NetworkManager.
-use super::{Lan, Sharing};
+use super::{Availability, Lan, Sharing};
 use files_ops::devices::sharing::{Reach, Reachable};
 use std::net::IpAddr;
 
@@ -118,6 +118,25 @@ impl Sharing {
                 .as_ref()
                 .map(|s| s.host.clone())
                 .unwrap_or_default(),
+        }
+    }
+
+    /// Shared, but not answering on the current local network: as the guard
+    /// reports it, else by the private mark before it reports anything.
+    pub(super) fn not_here(&self) -> bool {
+        let Some(here) = self.here.as_ref().filter(|_| self.shared()) else {
+            return false;
+        };
+        match self
+            .status
+            .as_ref()
+            .and_then(|s| s.people.networks.as_ref())
+        {
+            Some(_) => self
+                .places()
+                .iter()
+                .any(|p| p.network.as_ref() == Some(&here.network) && !p.reaches),
+            None => !self.trusted(&here.network) && self.availability() == Availability::Private,
         }
     }
 
