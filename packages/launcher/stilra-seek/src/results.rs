@@ -1,6 +1,6 @@
 use std::{collections::VecDeque, path::Path};
 
-use stilra_app::result_artwork::{Artwork, Source, Worker};
+use stilra_app::result_artwork::{Artwork, CACHE_CAPACITY, Source, Worker};
 use stilra_desktop::{
     DesktopEntry, Launch,
     search::{Matches, Usage, remember},
@@ -80,7 +80,7 @@ impl Results {
                     .apps
                     .iter()
                     .zip(snapshot.apps.iter())
-                    .all(|(a, b)| a.id == b.id)
+                    .all(|(a, b)| a.id == b.id && a.name == b.name && a.icon == b.icon)
         });
 
         if !same_apps {
@@ -192,18 +192,29 @@ impl Results {
 #[derive(Default)]
 pub struct ArtCache {
     entries: VecDeque<(Source, Option<Artwork>)>,
-    loading: bool,
+    loading: Option<Source>,
+    invalidated: bool,
 }
 
 impl ArtCache {
     pub fn update(&mut self, worker: &Worker, rows: &Results, selected: usize) -> bool {
         let mut completed = false;
+        worker.drain_changes(|path| {
+            let matches = |source: &Source| matches!(source, Source::File(p) if p == path);
+            self.invalidated |= self.loading.as_ref().is_some_and(matches);
+            let before = self.entries.len();
+            self.entries.retain(|(source, _)| !matches(source));
+            completed |= self.entries.len() != before;
+        });
         worker
             .drain(|(source, _, artwork)| {
                 completed = true;
-                self.loading = false;
+                self.loading = None;
+                if std::mem::take(&mut self.invalidated) {
+                    return;
+                }
 
-                if self.entries.len() == 32 {
+                if self.entries.len() == CACHE_CAPACITY {
                     self.entries.pop_front();
                 }
 
@@ -211,7 +222,7 @@ impl ArtCache {
             })
             .expect("artwork completion and wake are paired");
 
-        if !self.loading {
+        if self.loading.is_none() && !rows.stale {
             let next = rows
                 .rows
                 .get(selected)
@@ -219,8 +230,10 @@ impl ArtCache {
                 .chain(&rows.rows)
                 .filter_map(|row| row.artwork.as_ref())
                 .find(|artwork| !self.entries.iter().any(|(source, _)| source == *artwork));
-            if let Some(artwork) = next {
-                self.loading = worker.request(artwork.clone(), 2);
+            if let Some(artwork) = next
+                && worker.request(artwork.clone(), 2)
+            {
+                self.loading = Some(artwork.clone());
             }
         }
 
@@ -234,4 +247,57 @@ impl ArtCache {
             .1
             .as_ref()
     }
+}
+
+#[test]
+fn replacing_a_visible_file_invalidates_both_cached_and_in_flight_art() {
+    use std::{
+        fs,
+        os::{fd::AsFd, unix::fs::PermissionsExt},
+        time::Duration,
+    };
+    use stilra_sys::event::wait_readable;
+
+    let dir = std::env::temp_dir().join(format!("seek-artwork-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("script");
+    let replace = |bytes: &str| {
+        let pending = dir.join("staging");
+        fs::write(&pending, bytes).unwrap();
+        fs::set_permissions(&pending, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::rename(pending, &path).unwrap();
+    };
+    let source = Source::File(path.clone());
+    let mut rows = Results::default();
+    rows.rows.push(Row {
+        title: "script".into(),
+        detail: String::new(),
+        artwork: Some(source.clone()),
+    });
+    let worker = Worker::start(32).unwrap();
+    let mut cache = ArtCache::default();
+    let drain = |cache: &mut ArtCache| {
+        assert!(wait_readable(worker.as_fd(), Duration::from_secs(10)).unwrap());
+        assert!(cache.update(&worker, &rows, 0));
+    };
+
+    replace("#!/bin/false\n");
+    assert!(!cache.update(&worker, &rows, 0));
+    drain(&mut cache);
+    assert!(matches!(cache.get(&source), Some(Artwork::Program(_))));
+    assert!(!cache.update(&worker, &rows, 0));
+    assert!(cache.loading.is_none());
+
+    replace("plain");
+    assert!(wait_readable(worker.changes_fd().unwrap(), Duration::from_secs(2)).unwrap());
+    assert!(cache.update(&worker, &rows, 0));
+    assert!(cache.get(&source).is_none());
+    // Complete the plain-file lookup but change its source before accepting it.
+    assert!(wait_readable(worker.as_fd(), Duration::from_secs(10)).unwrap());
+    replace("#!/bin/false\n");
+    drain(&mut cache);
+    assert!(cache.entries.is_empty() && cache.loading.is_some());
+    drain(&mut cache);
+    assert!(matches!(cache.get(&source), Some(Artwork::Program(_))));
+    fs::remove_dir_all(dir).unwrap();
 }

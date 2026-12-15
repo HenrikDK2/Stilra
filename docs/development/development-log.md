@@ -26,6 +26,8 @@ Files resolves effective shortcuts, separates network operations and rejects sta
 
 Properties reuse installed application data.
 
+Seek refreshes cached artwork when sources change.
+
 Panel covers Bluetooth ownership changes.
 
 Apps share clipboard readiness, seat setup, key symbols, menu sizing and configuration traversal.

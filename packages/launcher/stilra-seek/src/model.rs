@@ -21,6 +21,10 @@ use crate::{
     view::{self, Layout},
 };
 
+// One revision has one slot per possible row and a separate calculator action.
+pub const COPY: usize = 2 * crate::MATCH_LIMIT;
+const STRIDE: usize = (COPY + 1).next_power_of_two();
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Intent {
     Editing,
@@ -118,7 +122,7 @@ impl<'a> Seek<'a> {
             }) => {
                 if let Some(action) = view::hit(self, layout, x, y).action() {
                     if self.answer.is_none() {
-                        self.select(action % 32, now);
+                        self.select(action % STRIDE, now);
                     }
 
                     self.accept(false);
@@ -179,7 +183,8 @@ impl<'a> Seek<'a> {
     }
 
     pub fn pointer_id(&self, index: usize) -> usize {
-        self.hit_revision.wrapping_mul(32) + index
+        debug_assert!(index <= COPY);
+        self.hit_revision.wrapping_mul(STRIDE) + index
     }
 
     pub fn closing(&self) -> bool {
