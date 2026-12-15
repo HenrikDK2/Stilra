@@ -1,6 +1,6 @@
 mod navigation;
 mod pointer;
-use crate::{App, Hit, Request};
+use crate::{App, Hit, Item, Request};
 use stilra_app::{
     keymap::{self as key, Binding},
     text_field,
@@ -25,6 +25,14 @@ impl App {
         }
         self.focus = Hit::Search;
         self.query.restart_caret(monotonic_ns());
+    }
+
+    fn end_key(&mut self, mods: KeyMods) {
+        self.activate(if mods.shift() {
+            Hit::Menu(Item::ForceEnd)
+        } else {
+            Hit::End
+        });
     }
 
     fn activate(&mut self, hit: Hit) {
@@ -101,7 +109,7 @@ impl App {
             if let Some(menu) = &mut self.menu {
                 menu.levels = None;
             }
-            self.focus = Hit::Item(2);
+            self.focus = Hit::Menu(Item::Priority);
             return;
         }
         if let Some(dialog) = &mut self.dialog
@@ -137,14 +145,12 @@ impl App {
                 };
             }
             key::LEFT | key::RIGHT if self.dialog.is_some() => self.next_detail(sym == key::LEFT),
-            key::RIGHT if self.focus == Hit::Item(2) => self.levels(true),
-            key::DELETE if self.menu.is_some() => {
-                self.activate(if mods.shift() { Hit::Item(6) } else { Hit::End })
-            }
+            key::RIGHT if self.focus == Hit::Menu(Item::Priority) => self.levels(true),
+            key::DELETE if self.menu.is_some() => self.end_key(mods),
             99 if mods == key::CTRL && matches!(self.focus, Hit::Property(_)) => {
                 self.activate(self.focus)
             }
-            99 if mods.ctrl() && self.menu.is_some() => self.activate(Hit::Item(1)),
+            99 if mods.ctrl() && self.menu.is_some() => self.activate(Hit::Menu(Item::Copy)),
             key::TAB | key::UP | key::DOWN | key::HOME | key::END => {
                 let mut items: Vec<Hit> = if let Some(dialog) = &self.dialog {
                     [Hit::Cancel, Hit::Confirm]
@@ -154,7 +160,7 @@ impl App {
                 } else if matches!(self.focus, Hit::Level(_)) {
                     (0..5).rev().map(Hit::Level).collect()
                 } else {
-                    (0..7).map(Hit::Item).collect()
+                    Item::ORDER.iter().copied().map(Hit::Menu).collect()
                 };
                 items.retain(|&hit| self.enabled(hit));
                 self.focus = match sym {
@@ -167,7 +173,7 @@ impl App {
                 {
                     list.scroll.reveal(index, monotonic_ns());
                 }
-                if matches!(self.focus, Hit::Item(_))
+                if matches!(self.focus, Hit::Menu(_))
                     && let Some(menu) = &mut self.menu
                 {
                     menu.levels = None;

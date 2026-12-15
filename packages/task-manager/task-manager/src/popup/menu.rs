@@ -13,37 +13,51 @@ const GAP: i32 = 8;
 const MARGIN: i32 = 8;
 pub(crate) const LEVEL_SPACE: i32 = LEVEL_WIDTH + GAP + MARGIN;
 
-pub(crate) struct Menu {
-    pub bounds: Rect,
-    pub title: String,
-    pub items: [Rect; 7],
-    pub levels: Option<Rect>,
-    pub choices: [Rect; 5],
-    pub checked: Option<usize>,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Item {
+    Details,
+    Copy,
+    Priority,
+    Suspend,
+    Resume,
+    End,
+    ForceEnd,
 }
 
-impl Menu {
-    pub fn actions(title: &str, single: bool, left: bool) -> [PopupItem<'_>; 8] {
-        let priority = PopupItem::new("Set priority")
-            .symbol(IconKind::ChevronUp)
-            .section();
-        [
-            PopupItem::heading(title),
-            PopupItem::new("Details")
+impl Item {
+    /// Visible order, excluding the non-interactive title.
+    pub const ORDER: &'static [Self] = &[
+        Self::Details,
+        Self::Copy,
+        Self::Priority,
+        Self::Suspend,
+        Self::Resume,
+        Self::End,
+        Self::ForceEnd,
+    ];
+
+    fn row(self, single: bool, left: bool) -> PopupItem<'static> {
+        match self {
+            Self::Details => PopupItem::new("Details")
                 .symbol(IconKind::Properties)
                 .shortcut("Enter")
                 .section(),
-            PopupItem::new("Copy details")
+            Self::Copy => PopupItem::new("Copy details")
                 .symbol(IconKind::Copy)
                 .shortcut("Ctrl+C"),
-            if left {
-                priority.submenu_left()
-            } else {
-                priority.submenu()
-            },
-            PopupItem::new("Suspend").symbol(IconKind::Pause),
-            PopupItem::new("Resume").symbol(IconKind::Play),
-            PopupItem::new(if single {
+            Self::Priority => {
+                let item = PopupItem::new("Set priority")
+                    .symbol(IconKind::ChevronUp)
+                    .section();
+                if left {
+                    item.submenu_left()
+                } else {
+                    item.submenu()
+                }
+            }
+            Self::Suspend => PopupItem::new("Suspend").symbol(IconKind::Pause),
+            Self::Resume => PopupItem::new("Resume").symbol(IconKind::Play),
+            Self::End => PopupItem::new(if single {
                 "End process…"
             } else {
                 "End processes…"
@@ -52,10 +66,42 @@ impl Menu {
             .shortcut("Del")
             .destructive()
             .section(),
-            PopupItem::new("Force end…")
+            Self::ForceEnd => PopupItem::new("Force end…")
                 .symbol(IconKind::Close)
                 .destructive(),
-        ]
+        }
+    }
+}
+
+pub(crate) struct Menu {
+    pub bounds: Rect,
+    pub title: String,
+    pub items: [Rect; Item::ORDER.len()],
+    pub levels: Option<Rect>,
+    pub choices: [Rect; 5],
+    pub checked: Option<usize>,
+}
+
+impl Menu {
+    pub fn rect(&self, item: Item) -> Option<Rect> {
+        Item::ORDER
+            .iter()
+            .position(|&id| id == item)
+            .map(|i| self.items[i])
+    }
+
+    pub fn actions(
+        title: &str,
+        single: bool,
+        left: bool,
+    ) -> [PopupItem<'_>; Item::ORDER.len() + 1] {
+        std::array::from_fn(|i| {
+            if i == 0 {
+                PopupItem::heading(title)
+            } else {
+                Item::ORDER[i - 1].row(single, left)
+            }
+        })
     }
 
     pub fn priorities(&self) -> [PopupItem<'static>; 5] {
@@ -127,16 +173,19 @@ impl App {
             choices: Default::default(),
             checked,
         });
-        self.focus = Hit::Item(0);
+        self.focus = Hit::Menu(Item::Details);
         self.hover = Hit::None;
         self.pressed = Hit::None;
     }
 
     pub fn levels(&mut self, keyboard: bool) {
-        if !self.enabled(Hit::Item(2)) {
+        if !self.enabled(Hit::Menu(Item::Priority)) {
             return;
         }
         let Some(menu) = &mut self.menu else {
+            return;
+        };
+        let Some(anchor) = menu.rect(Item::Priority) else {
             return;
         };
         let window = self.layout.bounds;
@@ -146,7 +195,7 @@ impl App {
             (menu.bounds.x - LEVEL_WIDTH - GAP).max(MARGIN)
         };
         let rows = menu.priorities();
-        let y = menu.items[2].y - Popup::POPUP_ROW_INSET + Popup::POPUP_SHADOW;
+        let y = anchor.y - Popup::POPUP_ROW_INSET + Popup::POPUP_SHADOW;
         let bounds = place(window, x, y, LEVEL_WIDTH, &rows);
         menu.levels = Some(bounds);
         let view = Popup::popup();

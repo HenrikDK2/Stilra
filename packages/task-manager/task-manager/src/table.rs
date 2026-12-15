@@ -1,5 +1,5 @@
 mod tree;
-use crate::{App, Hit, LEVELS, Process, Request, Scope, Snapshot, actions, level, paint};
+use crate::{App, Hit, Item, LEVELS, Process, Request, Scope, Snapshot, actions, level, paint};
 use std::fmt::Write;
 use std::{cmp::Ordering, collections::BTreeSet};
 use stilra_app::wl::{KeyMods, monotonic_ns};
@@ -120,12 +120,12 @@ impl App {
             Hit::Clear => !self.query.is_empty(),
             Hit::Reset => self.filter != 0 || !self.query.is_empty() || self.error.is_some(),
             Hit::Row(index) => index < self.visible.len(),
-            Hit::Details | Hit::Item(0 | 1) => self.count() != 0,
-            Hit::End | Hit::Level(_) | Hit::Item(_) => {
+            Hit::Details | Hit::Menu(Item::Details | Item::Copy) => self.count() != 0,
+            Hit::End | Hit::Level(_) | Hit::Menu(_) => {
                 self.pending.is_none()
                     && self.eligible().any(|p| match hit {
-                        Hit::Item(3) => !p.suspended(),
-                        Hit::Item(4) => p.suspended(),
+                        Hit::Menu(Item::Suspend) => !p.suspended(),
+                        Hit::Menu(Item::Resume) => p.suspended(),
                         _ => true,
                     })
             }

@@ -17,7 +17,7 @@ mod tests;
 use actions::Action;
 use layout::Layout;
 use metrics::{Key, Process, Scope, Snapshot};
-use popup::{Dialog, Menu};
+use popup::{Dialog, Item, Menu};
 use std::collections::BTreeSet;
 use stilra_app::{
     ScrollFeed, Size,
@@ -63,7 +63,7 @@ enum Hit {
     Divider(usize),
     Row(usize),
     Reset,
-    Item(usize),
+    Menu(Item),
     Level(usize),
     Property(usize),
     Cancel,

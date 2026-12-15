@@ -5,7 +5,7 @@ use stilra_ui::{
 };
 
 use super::{BODY, inset, state, symbol};
-use crate::{App, Dialog, Hit, Layout, Menu};
+use crate::{App, Dialog, Hit, Item, Layout, Menu};
 
 pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) {
     if let Some(dialog) = &mut app.dialog {
@@ -90,11 +90,15 @@ fn backdrop(brush: &mut Brush, area: Rect, radius: i32, margin: i32, opacity: f3
 fn context(brush: &mut Brush, app: &App, menu: &Menu, opacity: f32) {
     let left = menu.bounds.right() + crate::popup::LEVEL_SPACE > app.layout.bounds.right();
     let mut rows = Menu::actions(&menu.title, app.eligible().count() == 1, left);
-    for (index, item) in rows[1..].iter_mut().enumerate() {
-        item.enabled = app.enabled(Hit::Item(index));
+    for (row, &item) in rows[1..].iter_mut().zip(Item::ORDER) {
+        row.enabled = app.enabled(Hit::Menu(item));
     }
     page(brush, app, menu.bounds, opacity, &rows, |i| {
-        if i == 0 { Hit::None } else { Hit::Item(i - 1) }
+        if i == 0 {
+            Hit::None
+        } else {
+            Hit::Menu(Item::ORDER[i - 1])
+        }
     });
     if let Some(levels) = menu.levels.or(app.motion.closing_levels) {
         let reveal = app.motion.submenu();
@@ -121,7 +125,8 @@ fn page(
         if target == Hit::None {
             0.
         } else if (target == app.focus && app.hover == Hit::None)
-            || (target == Hit::Item(2) && app.menu.as_ref().is_some_and(|m| m.levels.is_some()))
+            || (target == Hit::Menu(Item::Priority)
+                && app.menu.as_ref().is_some_and(|m| m.levels.is_some()))
         {
             1.
         } else {

@@ -73,7 +73,7 @@ fn closing_menu_is_paint_only_and_reopening_reverses_the_fade() {
     app.animate(EASE_NS);
     assert_eq!(app.motion.popup(false), at);
     assert!(app.motion.closing_menu.is_none());
-    app.popup_action(Hit::Item(0));
+    app.popup_action(Hit::Menu(Item::Details));
     app.animate(EASE_NS);
     assert!(!app.animate(EASE_NS * 2));
     assert!(app.motion.closing_menu.is_none());

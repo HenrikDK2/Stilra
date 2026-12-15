@@ -1,4 +1,4 @@
-use crate::{App, Hit};
+use crate::{App, Hit, Item};
 use stilra_app::{
     text_field,
     ui::Text,
@@ -12,20 +12,20 @@ impl App {
 
     fn highlight(&mut self) {
         match self.hover {
-            Hit::Item(2) => self.levels(false),
+            Hit::Menu(Item::Priority) => self.levels(false),
             // Only a sibling row collapses the submenu. Its padding and the
             // gap remain inert so crossing either side never clicks a row.
-            Hit::Item(_) => {
+            Hit::Menu(_) => {
                 if let Some(menu) = &mut self.menu {
                     menu.levels = None;
                     if matches!(self.focus, Hit::Level(_)) {
-                        self.focus = Hit::Item(2);
+                        self.focus = Hit::Menu(Item::Priority);
                     }
                 }
             }
             _ => {}
         }
-        if self.enabled(self.hover) && matches!(self.hover, Hit::Item(_) | Hit::Level(_)) {
+        if self.enabled(self.hover) && matches!(self.hover, Hit::Menu(_) | Hit::Level(_)) {
             self.focus = self.hover;
         }
     }
