@@ -25,6 +25,7 @@ The Network journey checks breadcrumbs, errors and cancellation, retaining scree
 without SMB servers. Discovery/opening requires session verification.
 DE reliability covers Polkit activation, panel history and 1×/2× notification actions
 on desktop PRs (including shared UI and portal picker) and `de-review-*` pushes.
+Regressions install `fonts-noto-core` and `fonts-noto-mono`.
 WM reliability tests bounded agent recovery. Session tests await graphical-session.target.
 Desktop tests log blur history and cached pixel comparisons against full lavapipe
 refiltering. Unavailable devices fail.

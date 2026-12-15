@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
-      - name: Install pinned compiler and private bus
+      - name: Install pinned compiler, private bus and text rendering fonts
         shell: bash
         run: |
           version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
@@ -55,7 +55,7 @@ jobs:
           rustup toolchain install "$version" --profile minimal --component rustfmt --component clippy
           rustup default "$version"
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dbus fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends dbus fonts-noto-core fonts-noto-mono
       - name: Check desktop packages
         run: |
           cargo fmt --all -- --check
