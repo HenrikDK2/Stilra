@@ -27,6 +27,8 @@ use crate::{
 use stilra_wlclient::wayland_protocols::ext::background_effect::v1::client::
     ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
 
+const BAND_ROWS: i32 = 64;
+
 /// A synchronized child that displays a movable crop from a retained image.
 ///
 /// ```no_run
@@ -103,8 +105,13 @@ impl CroppedSurface {
 
         let width = area.width as usize;
 
-        for top in (area.y..area.bottom()).step_by(64) {
-            let band = Rect::new(area.x, top, area.width, (area.bottom() - top).min(64));
+        for top in (area.y..area.bottom()).step_by(BAND_ROWS as usize) {
+            let band = Rect::new(
+                area.x,
+                top,
+                area.width,
+                (area.bottom() - top).min(BAND_ROWS),
+            );
             self.pixels.resize(width * band.height as usize, 0);
             paint(&mut self.pixels, band);
             slot.memory()
@@ -148,9 +155,13 @@ impl CroppedSurface {
             return Ok(false);
         };
 
-        self.pixels
-            .resize(size.width as usize * size.height as usize, 0);
-        self.pixels.fill(0);
+        let count = size.area();
+        if self.pixels.capacity() == 0 {
+            self.pixels = vec![0; count];
+        } else {
+            self.pixels.resize(count, 0);
+            self.pixels.fill(0);
+        }
         widgets.begin_frost(frost.supported());
         widgets.draw(&mut self.pixels, area, scale, draw);
         frost.stage(
@@ -219,7 +230,7 @@ impl CroppedSurface {
             self.child.attach(None, 0, 0);
             self.child.commit();
             self.buffers.free_memory();
-            self.pixels.clear();
+            hide_scratch(&mut self.pixels, self.size);
             true
         } else {
             false
@@ -238,4 +249,30 @@ impl Drop for CroppedSurface {
         self.role.destroy();
         self.child.destroy();
     }
+}
+
+/// Keep one scroll band for repeated hover changes. A hidden frosted overlay
+/// can have a whole window of scratch pixels that no crop reads again.
+fn hide_scratch(pixels: &mut Vec<u32>, size: Size) {
+    if pixels.capacity() > size.width as usize * BAND_ROWS as usize {
+        *pixels = Vec::new();
+    } else {
+        pixels.clear();
+    }
+}
+
+#[test]
+fn closing_glass_releases_window_storage_and_hover_reuses_a_band() {
+    for scale in [1, 2] {
+        let size = Size::new(1920 * scale, 1080 * scale);
+        let mut pixels = vec![0; size.area()];
+        hide_scratch(&mut pixels, size);
+        assert_eq!(pixels.capacity(), 0);
+    }
+
+    let size = Size::new(944, 32);
+    let mut pixels = vec![0; size.area()];
+    hide_scratch(&mut pixels, size);
+    assert!(pixels.is_empty());
+    assert_eq!(pixels.capacity(), size.area());
 }
