@@ -15,7 +15,7 @@ let
   # Any edit removes the exemption and uses the complete source until re-audited.
   audited = {
     "libs/support/log/build.rs" = "e182d377a4a978848e55eb839de22ab8fafaa2a590b6e5ed3a3a777cbe69f010";
-    "libs/platform/sys-vulkan/shaders/mod.rs" = "7985ea03f788a0c8ff3b07f2bed28930644f7e901dafa2a191e53a14df5f587d";
+    "libs/platform/sys-vulkan/shaders/mod.rs" = "e4d9cc6489382ea7f5008e8ceb6b997fceb64a02ddb35c2649b28c31622cf5b8";
   };
   isAudited = path: audited ? ${path}
     && builtins.hashFile "sha256" (root + "/${path}") == audited.${path};

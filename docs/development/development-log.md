@@ -14,6 +14,8 @@ Approved Create archive R3 shows the source, size when known and archive icon.
 
 Files separates share updates from replies and retries rejected scans on loader completions. Menus retain roots and skip unused anchors. Services retain attachment failures. Task Manager uses named actions. Portal clients share output decoding. Lint preserves branch changes and unusual paths.
 
+Nix tracks the reviewed frost shader.
+
 ## 2026-12-15 — CI performance
 
 Busy-host medians (default three ABBA blocks) cannot establish CI gains.
