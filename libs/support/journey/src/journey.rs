@@ -278,7 +278,12 @@ impl Journey {
     /// Writes the current frame to `<target>/journey-shots/<case>/<name>.png`.
     pub fn shot(&mut self, name: &str) -> PathBuf {
         let frame = self.fixture.frame();
-        let path = shot::write(self.meta.name, name, &frame);
+        self.shot_frame(name, &frame)
+    }
+
+    /// Saves an already observed frame without reading the compositor output again.
+    pub fn shot_frame(&self, name: &str, frame: &Frame) -> PathBuf {
+        let path = shot::write(self.meta.name, name, frame);
         eprintln!("journey shot: {}", path.display());
 
         path
