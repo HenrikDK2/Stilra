@@ -54,11 +54,12 @@ impl Geometry {
     }
 
     /// Keep the stage inside the picture, and centre an axis the picture does not fill.
+    /// An empty stage fits at scale 0, which places nothing off centre.
     pub fn clamp(self, place: Place) -> Place {
         let axis = |centre: f64, stage: f64, picture: f64| {
             let half = stage / 2.0 / place.scale;
 
-            if picture <= stage / place.scale {
+            if place.scale <= 0.0 || picture <= stage / place.scale {
                 picture / 2.0
             } else {
                 centre.clamp(half, picture - half)
@@ -81,10 +82,14 @@ impl Geometry {
             return None;
         }
 
-        let point = (
-            from.cx + anchor.0 / from.scale,
-            from.cy + anchor.1 / from.scale,
-        );
+        let point = if from.scale > 0.0 {
+            (
+                from.cx + anchor.0 / from.scale,
+                from.cy + anchor.1 / from.scale,
+            )
+        } else {
+            (self.picture.0 / 2.0, self.picture.1 / 2.0)
+        };
 
         Some(self.clamp(Place {
             scale,
@@ -153,8 +158,15 @@ impl Zoom {
         let from = geometry.clamp(glide.from);
         let e = self.progress(glide, now);
 
+        // Geometric between visible scales; an empty stage's fit is 0.
+        let scale = if from.scale > 0.0 && to.scale > 0.0 {
+            from.scale * (to.scale / from.scale).powf(e)
+        } else {
+            from.scale + (to.scale - from.scale) * e
+        };
+
         Place {
-            scale: from.scale * (to.scale / from.scale).powf(e),
+            scale,
             cx: from.cx + (to.cx - from.cx) * e,
             cy: from.cy + (to.cy - from.cy) * e,
         }
@@ -342,6 +354,20 @@ mod tests {
 
         assert!(!zoom.gliding());
         assert_eq!(zoom.place(GEOMETRY, 0).scale, 1.0);
+    }
+
+    #[test]
+    fn a_stage_with_no_width_never_panics() {
+        let empty = Geometry {
+            stage: (0.0, 300.0),
+            ..GEOMETRY
+        };
+        let mut zoom = Zoom::new(100);
+        zoom.by(empty, 0, STEP, (0.0, 0.0));
+        zoom.toggle(empty, 10, (0.0, 0.0));
+        let place = zoom.place(empty, 50);
+
+        assert!(place.cx.is_finite() && place.cy.is_finite());
     }
 
     #[test]
