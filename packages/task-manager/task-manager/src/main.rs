@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-mod actions;
+use stilra_task_manager::actions;
 mod columns;
 mod input;
 mod layout;
@@ -75,7 +75,7 @@ enum Request {
     CopyProperty(usize, String),
     Minimize,
     Close,
-    Change(Action, Vec<Key>, usize),
+    Change(Action, Vec<stilra_task_manager::Selection>, usize),
 }
 
 struct App {

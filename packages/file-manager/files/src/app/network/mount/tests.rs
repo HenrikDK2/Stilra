@@ -25,7 +25,7 @@ impl Fixture {
         let mut daemon = private.peer();
         let serial = daemon.bus.request_name(DAEMON, 0).unwrap();
         assert_eq!(daemon.reply(serial).body, vec![Value::U32(1)]);
-        let mut client = private.peer();
+        let mut client = private.session_peer();
         let mut service = MountService::attach_bus(&mut client.bus).unwrap();
         service
             .open(&mut client.bus, 9, Location::parse(uri).unwrap())

@@ -1,6 +1,7 @@
 //! Native ZeroTier popover. The header stays pinned when the list scrolls.
 mod detail;
 mod list;
+mod members;
 
 use super::input::{Hit, Page, View};
 use crate::drawer::ServiceCard;
@@ -16,8 +17,12 @@ const SUBHEADER: i32 = 44;
 
 impl View {
     pub(crate) fn height(&self, data: &Snapshot) -> i32 {
-        if self.page.details(data).is_some() {
-            SUBHEADER + ROW * 5 + 8 + ServiceCard::BOTTOM
+        if let Some((network, device)) = self.page.details(data) {
+            let rows = device.map_or_else(
+                || members::rows(network),
+                |d| 2 + d.addresses.len().max(1) as i32,
+            );
+            SUBHEADER + ROW * rows + ServiceCard::BOTTOM
         } else if self.page == Page::Join && self.page.available(data) {
             SUBHEADER + ROW * 4 + ServiceCard::BOTTOM
         } else {
@@ -47,7 +52,7 @@ impl View {
             card.viewport()
         } else {
             let title = details.map_or("Join network", |(n, d)| {
-                d.map_or(n.name.as_str(), |d| d.name.as_str())
+                d.map_or(n.name.as_str(), members::name)
             });
             self.subheader(b, area, title);
             Rect::from_edges(
@@ -58,6 +63,9 @@ impl View {
             )
         };
         self.max = (self.height(data) - area.height).max(0);
+        if let Some((network, None)) = details {
+            self.restore_member(network);
+        }
         self.offset = self.offset.clamp(0, self.max);
         b.painter
             .set_clip(self.viewport.intersection(visible).intersection(clip));
@@ -86,7 +94,7 @@ impl View {
             Health::Stopped => "Off",
             Health::Failed => "Start failed",
             Health::Offline => "Offline",
-            Health::Unknown => "Unknown",
+            Health::Unknown => "Running",
             Health::Online => "",
         };
         let ink = if data.health == Health::Failed {
@@ -101,7 +109,7 @@ impl View {
             self.target(card.switch(), Hit::Switch(on))
         };
         let tint = if state.hover { 1. } else { 0. };
-        card.paint_header(b, "ZeroTier", I::Vpn, Some((on, state, tint)));
+        card.paint_header(b, "ZeroTier", I::ZeroTier, Some((on, state, tint)));
     }
 
     fn subheader(&mut self, b: &mut Brush, area: Rect, title: &str) {

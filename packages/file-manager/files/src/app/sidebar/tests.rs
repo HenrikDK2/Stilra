@@ -58,10 +58,10 @@ fn shared_geometry_keeps_headings_browse_and_destinations_aligned() {
     let rows = bar.rows(AREA).collect::<Vec<_>>();
     assert_eq!(rows.len(), 17);
     for (index, label, top) in [
-        (0, "PLACES", 60),
-        (9, "NETWORK", 352),
-        (12, "BOOKMARKS", 452),
-        (15, "DEVICES", 552),
+        (0, "Places", 60),
+        (9, "Network", 352),
+        (12, "Bookmarks", 452),
+        (15, "Devices", 552),
     ] {
         assert!(matches!(rows[index].1, Row::Section(_, title) if title == label));
         assert_eq!(rows[index].0, Rect::new(12, top, 216, 24));

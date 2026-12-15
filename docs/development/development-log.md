@@ -1,6 +1,8 @@
 # Development log
 
-Record purpose, area and verification. Follow [documentation maintenance](documentation.md).
+## Files sign-in
+
+Shared session connections negotiate descriptor passing for D-Bus ProcessFD replies. Private buses exercise credential checks and descriptor delivery. Files identifies local bus failures during mounts.
 
 ## 2026-12-15 — CI performance
 
@@ -8,11 +10,11 @@ Local medians on a busy host do not establish hosted CI or shipping gains. Timin
 
 Policy fetches merge parents. Agent VM keeps history for stress and scoped desktop checks. A local shallow checkout reduced packed bytes from 56,584,263 to 7,761,457.
 
-Both reuse freshly built tools. Grouping benchmark filters preserved test names and isolated collector tests. Pinned debug harness times fell from 603 to 463 ms (59 tests) and 358 to 251 ms (15 tests), excluding Cargo. Batching Git setup reduced stress fixture CPU from 296 to 187 ms with identical refs.
+Both reuse freshly built tools. Grouped filters preserve tests and isolate collector checks. Batching Git setup reduced stress fixture CPU from 296 to 187 ms with identical refs.
 
 Reauditing Cargo.lock restored filtering. At fixed revision a Files edit invalidated one derivation instead of fifteen. Guarding input scans across 87 members reduced CPU time from 17.0 to 6.4 seconds but increased peak RSS from 159 to 250 MiB (Nix 2.31.2, one noisy ABBA block). Batching directory creation across fifteen postPatch scripts reduced external commands from 6,822 to 15 and elapsed time from 60.05 to 0.55 seconds (one ABBA block, tmpfs). All 5,938 entries matched.
 
-Fixture cloning across 4,503 entries fell from 210 to 98.5 ms (ten ABBA blocks). All 29 clones share a 38.4 ms scan. Edits replace hardlinks. Single-pass writable graph copies took 1.95 instead of 3.58 seconds.
+Fixture cloning across 4,503 entries fell from 210 to 98.5 ms (ten ABBA blocks). All 29 clones share a 38.4 ms scan. Edits replace hardlinks.
 
 WM pixel checks use the CI shell. Direct inputs fell from 51 to 39. Sixteen excluded outputs total 294,983,761 compressed bytes in cache metadata.
 

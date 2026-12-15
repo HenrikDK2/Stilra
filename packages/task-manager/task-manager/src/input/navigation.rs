@@ -120,7 +120,7 @@ impl App {
                 self.toggle_group(index);
                 return;
             }
-            key::DELETE | 0xff67 | 0xffc7 if group => return,
+            key::DELETE if group => return,
             key::LEFT => match kind {
                 Kind::Member(branch) => branch.parent,
                 _ => return,
