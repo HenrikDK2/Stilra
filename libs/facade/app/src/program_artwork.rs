@@ -73,6 +73,13 @@ pub struct Lookup {
 }
 
 impl Lookup {
+    /// Finish a one-shot lookup and reuse its application scan for a picker.
+    pub fn into_applications(self) -> stilra_desktop::Applications {
+        self.native
+            .installed
+            .unwrap_or_else(stilra_desktop::Applications::installed)
+    }
+
     /// Read bounded icon data from a regular file. Preserve the executable
     /// identity if artwork is missing, never infer an instruction to run it.
     pub fn lookup(

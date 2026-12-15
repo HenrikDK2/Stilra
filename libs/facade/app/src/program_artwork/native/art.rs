@@ -9,7 +9,7 @@ use stilra_sys::fs::{open_regular, read_regular_limited};
 
 #[derive(Default)]
 pub(crate) struct Artwork {
-    installed: Option<Applications>,
+    pub(in crate::program_artwork) installed: Option<Applications>,
     theme: Option<IconLookup>,
 }
 

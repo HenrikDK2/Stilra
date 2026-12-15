@@ -22,6 +22,8 @@ Executable lookup checks file type and permissions across consumers.
 
 Files fixtures configure palette, motion and viewer independently.
 
+Properties reuse installed application data.
+
 DE smoke cases use compiled catalogs. Nix checks component selection against Cargo metadata.
 
 Check plans explain selection. Doctor probes task prerequisites.
@@ -34,12 +36,6 @@ WM checks callback state and shares retention policy and frosted client bindings
 
 ## CI performance
 
-Busy-host medians cannot establish hosted gains. Measurements used three ABBA blocks unless noted.
-
-- Checkout shrank 56,584,263→7,761,457 bytes. Batched Git reduced CPU 296→187 ms.
-- Files rebuilds fell 15→1 derivations. Guarding 87 scans cut CPU 17.0→6.4 seconds but raised peak RSS 159→250 MiB (Nix 2.31.2, one noisy ABBA).
-- Batching 5,938 entries reduced commands 6,822→15 and time 60.05→0.55 seconds (one ABBA, tmpfs).
-- Cloning 4,503 entries fell 210→98.5 ms (ten ABBA). 29 clones share one 38.4 ms scan.
-- WM pixel inputs fell 51→39. DE grouped Cargo runs fell 10→4.
+Busy-host timings cannot establish hosted gains. Guarding 87 scans cut CPU 17.0→6.4 seconds but raised peak RSS 159→250 MiB (Nix 2.31.2, one noisy ABBA). Batching 5,938 entries reduced commands 6,822→15 and time 60.05→0.55 seconds (one ABBA, tmpfs).
 
 Synthetic corner checks improved 4.87→1.26 ms (maximum difference, flow, five ABBA blocks).

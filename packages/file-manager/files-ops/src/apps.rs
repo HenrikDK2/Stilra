@@ -17,13 +17,21 @@ impl Choices {
     }
 
     pub(crate) fn resolve(path: &Path, editor: Option<&str>, opening: bool) -> Self {
+        Self::with_catalog(path, editor, opening, Applications::installed())
+    }
+
+    pub(crate) fn with_catalog(
+        path: &Path,
+        editor: Option<&str>,
+        opening: bool,
+        applications: Applications,
+    ) -> Self {
         let globs = MimeGlobs::installed();
         let mime = path
             .file_name()
             .and_then(|name| name.to_str())
             .and_then(|name| globs.lookup(name))
             .unwrap_or("application/octet-stream");
-        let applications = Applications::installed();
         let (handlers, fallback) = if opening {
             MimeHandlers::for_file(&applications, mime)
         } else {
@@ -39,7 +47,7 @@ impl Choices {
                 .into_iter()
                 .cloned()
                 .collect(),
-            all: applications.visible_commands().cloned().collect(),
+            all: applications.into_visible_commands(),
         }
     }
 }
