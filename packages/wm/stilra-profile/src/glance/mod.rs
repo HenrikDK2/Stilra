@@ -1,5 +1,6 @@
 //! Ranked findings, episodes and missing evidence: the report's "At a glance" layer (glance.py).
 
+mod hotspots;
 mod markdown;
 mod missing;
 
@@ -250,6 +251,7 @@ pub fn diagnose(directory: &Path, context: Context<'_>, data: &Value) -> Value {
 
     obj! {
         "surfaces" => surfaces,
+        "hotspots" => hotspots::summarize(&context, data),
         "findings" => ranked,
         "episodes" => described,
         "missing_evidence" => missing::missing(&context, data, directory),

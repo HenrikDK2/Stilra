@@ -6,6 +6,16 @@
 - Rank: tier (3 deadline misses, 2 CPU, 1 waste/memory, 0 evidence quality), then main-thread elapsed ms. Episode replaces capture finding at ≥half its cost.
 - Surface app_id/pid/process: `surface-owner`, `client-commit` arg1, resource samples (`exe` field for executable). Unresolved: `? #id`.
 
+## Finding expensive paths
+
+Rebuild with `stilra-profile report DIR_OR_ZIP`. Read **WM main-thread hotspots** even when no rule fires. Follow a mapped entry and inspect the peak start in the trace. Check ring loss and resource samples before inferring CPU demand.
+
+`diagnosis.hotspots` ranks up to eight retained paths each for work, waits and surface commit/upload observations by elapsed self nanoseconds. Surface rows overlap work. Labels use the capture’s surface lookup. The event-handler thread ID with most handler observations identifies the main thread. Absent handlers leave attribution unavailable.
+
+`capture` and `phases` share counts and peak timestamps. Phase windows need observed stress boundaries, matching WM identity and monotonic clock, chronological order and capture containment. Spans belong to the window where they start, including any elapsed time beyond its end. Handler counts measure dispatches. Visibility, physical latency and per-thread scheduler CPU remain unknown.
+
+After each optimization, ask investigators which costs were hard to locate and which labels or missing measurements misled them. Recheck revised reports against their original evidence and ask them to verify the attribution.
+
 ## Time attribution
 
 Current [span accounting](../../packages/wm/stilra-profile/src/diag_stats/stats.rs) computes self-time as elapsed duration minus nested same-thread spans, floored at zero. Windows select span starts; durations remain untrimmed. `cpu` classifies main-thread work; blocking/descheduling remains included. `wait` spans (`fence`, `syncobj-wait`, `repaint-wait`) are excluded from CPU rules. **Scheduler CPU attribution remains unresolved** ([recorded limitation](../development/profiling.md#interpretation)). Existing field names and thresholds describe the implementation, not measured scheduler CPU:

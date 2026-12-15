@@ -67,6 +67,8 @@ pub fn markdown(diagnosis: &Value) -> Vec<String> {
         );
     }
 
+    lines.extend(super::hotspots::markdown(&diagnosis["hotspots"]));
+
     lines.extend([
         String::new(),
         "## Episodes (main-thread CPU % · frames/s · commits/s · CPU ms | wait ms)".into(),

@@ -5,7 +5,7 @@ use super::input::TOP;
 use super::owner_input::{self, ALLOCATOR, Key, Owner, PROFILER};
 use crate::json::{Dict, Value};
 use crate::obj;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 fn summary(owner: &Result<Owner, &'static str>) -> Value {
@@ -93,6 +93,40 @@ fn scalars(first: Option<&Owner>, last: Option<&Owner>, valid: bool) -> Value {
     Value::Dict(result)
 }
 
+// Within one checkpoint each (category, basis, surface) is unique by construction.
+fn surface_groups(owner: &Owner) -> Value {
+    let mut groups = BTreeMap::<_, (usize, i128)>::new();
+    for (key, row) in &owner.gauges {
+        if key.kind != "surface" {
+            continue;
+        }
+        let lazy = match row["lazy"] {
+            Value::Bool(true) => "lazy",
+            Value::Bool(false) => "non-lazy",
+            _ => "unknown",
+        };
+        let group = groups.entry((&key.name, &key.basis, lazy)).or_default();
+        group.0 += 1;
+        group.1 += i128::from(uint(&row["bytes"]).expect("validated owner bytes"));
+    }
+    let mut rows: Vec<_> = groups
+        .into_iter()
+        .map(|((name, basis, state), (count, bytes))| {
+            obj! {
+                "name" => name.as_str(), "basis" => basis.as_str(), "state" => state,
+                "surfaces" => count, "bytes" => bytes,
+            }
+        })
+        .collect();
+    rows.sort_by_key(|row| std::cmp::Reverse(row["bytes"].as_i128()));
+    let omitted = rows.len().saturating_sub(TOP);
+    rows.truncate(TOP);
+    obj! {
+        "status" => if owner.complete {"complete"} else {"partial"},
+        "rows" => rows, "groups_omitted" => omitted, "visibility" => "unknown",
+    }
+}
+
 pub(super) fn compare(directory: &Path, before: &Value, after: &Value, capture: &Value) -> Value {
     let first = owner_input::load(directory, before, capture);
     let last = owner_input::load(directory, after, capture);
@@ -126,6 +160,7 @@ pub(super) fn compare(directory: &Path, before: &Value, after: &Value, capture: 
         "before" => summary(&first), "after" => summary(&last),
         "compared_rows" => compared, "unavailable_deltas" => unavailable,
         "largest_positive_changes" => positive, "positive_changes_omitted" => omitted,
+        "current_surface_groups" => last.as_ref().ok().map(surface_groups),
         "largest_current_surfaces" => surfaces, "current_surface_rows_omitted" => surfaces_omitted,
         "scalars" => scalars(first.as_ref().ok(), last.as_ref().ok(), valid),
         "basis" => "Overlapping categories are not summed; allocation and driver bytes are not subtracted from RSS. Changed or unknown surface generations are not compared.",
