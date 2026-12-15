@@ -234,7 +234,7 @@ impl App {
         let row = if self.other.is_none() && !visible.is_empty() {
             for (index, entry) in visible.clone().zip(&mut entries) {
                 *entry = Account {
-                    name: &self.users[index].label,
+                    name: &self.users[index].shown,
                     picture: self
                         .background
                         .portraits
@@ -257,7 +257,7 @@ impl App {
         let mut view = View {
             time: &clock,
             date: &date,
-            user: user.map_or("Sign in", |user| &user.label),
+            user: user.map_or("Sign in", |user| &user.shown),
             session: &self.session_labels[self.session],
             sessions: &self.session_labels,
             menu: self.menu,

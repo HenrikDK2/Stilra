@@ -8,6 +8,8 @@ use stilra_login::Accounts;
 pub struct User {
     pub name: String,
     pub label: String,
+    /// Heading text: the label, plus the login name when another account shares the label.
+    pub shown: String,
     pub home: Option<PathBuf>,
     pub uid: Option<u32>,
 }
@@ -30,7 +32,7 @@ pub fn users() -> Vec<User> {
     names.sort_unstable();
     names.dedup();
 
-    names
+    let mut users: Vec<User> = names
         .into_iter()
         .map(|name| {
             let label = accounts
@@ -42,11 +44,64 @@ pub fn users() -> Vec<User> {
             User {
                 name: name.into(),
                 label: label.into(),
+                shown: label.into(),
                 home: home.map(PathBuf::from),
                 uid: accounts.as_ref().and_then(|accounts| accounts.uid(name)),
             }
         })
-        .collect()
+        .collect();
+
+    distinguish(&mut users);
+    users
+}
+
+/// Accounts whose labels read the same would look identical in the sign-in row and heading.
+fn distinguish(users: &mut [User]) {
+    let labels: Vec<_> = users.iter().map(|user| user.label.to_lowercase()).collect();
+
+    for (user, label) in users.iter_mut().zip(&labels) {
+        if user.label != user.name && labels.iter().filter(|other| *other == label).count() > 1 {
+            user.shown = format!("{} · {}", user.label, user.name);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn user(name: &str, label: &str) -> User {
+        User {
+            name: name.into(),
+            label: label.into(),
+            shown: label.into(),
+            home: None,
+            uid: None,
+        }
+    }
+
+    #[test]
+    fn equal_labels_show_the_login_name() {
+        let mut users = [
+            user("ann", "Ann Lee"),
+            user("ann2", "ann lee"),
+            user("bob", "Bob"),
+        ];
+        distinguish(&mut users);
+
+        assert_eq!(users[0].shown, "Ann Lee · ann");
+        assert_eq!(users[1].shown, "ann lee · ann2");
+        assert_eq!(users[2].shown, "Bob");
+    }
+
+    #[test]
+    fn label_equal_to_login_name_stays_plain() {
+        let mut users = [user("ann", "ann"), user("ann2", "Ann")];
+        distinguish(&mut users);
+
+        assert_eq!(users[0].shown, "ann");
+        assert_eq!(users[1].shown, "Ann · ann2");
+    }
 }
 
 pub fn sessions() -> Vec<(Session, String)> {

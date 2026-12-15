@@ -121,6 +121,7 @@ impl App {
                         let user = User {
                             name: name.value().to_owned(),
                             label: name.value().to_owned(),
+                            shown: name.value().to_owned(),
                             home: None,
                             uid: None,
                         };
