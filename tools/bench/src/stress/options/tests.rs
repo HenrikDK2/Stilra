@@ -86,3 +86,21 @@ fn established_mixed_desktop_and_focus_defaults_are_unchanged() {
     assert_eq!(options(&["--focus-only"]).unwrap().mode, Mode::Focus);
     assert!(options(&["--desktop-only", "--focus-only"]).is_err());
 }
+
+#[test]
+fn panel_services_belong_to_the_mixed_run_with_a_panel() {
+    assert!(!options(&[]).unwrap().panel_services);
+    assert!(options(&["--panel-services"]).unwrap().panel_services);
+    assert!(
+        options(&["--rounds", "3", "--panel-services"])
+            .unwrap()
+            .panel_services
+    );
+    for flag in ["--hidden-workspace", "--desktop-only", "--focus-only"] {
+        assert!(options(&[flag, "--panel-services"]).is_err());
+        assert!(options(&["--panel-services", flag]).is_err());
+    }
+    // The spawn-only run has no panel, whatever the flag order.
+    assert!(options(&["--panel-services", "--rounds", "0"]).is_err());
+    assert!(options(&["--rounds", "0", "--panel-services"]).is_err());
+}

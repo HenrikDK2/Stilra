@@ -15,8 +15,10 @@ mod firefox;
 mod hidden;
 mod memory;
 mod options;
+mod peers;
 mod phase;
 mod scene;
+mod services;
 mod shell;
 #[cfg(test)]
 mod tests;
@@ -44,6 +46,8 @@ struct Input {
     lags: Vec<f64>,
     sent: Vec<u64>,
     memory: Option<memory::Context>,
+    /// Processes besides the compositor whose use each phase reports.
+    peers: peers::Peers,
 }
 
 impl Input {
@@ -73,6 +77,7 @@ impl Input {
             lags: Vec::new(),
             sent: Vec::new(),
             memory: None,
+            peers: Vec::new(),
         })
     }
 
@@ -208,12 +213,13 @@ fn mixed(options: &Options) -> Result<Duration> {
         env.extend([("WM_PANEL_MEASURE", "stress"), ("WM_TEST_ANIMATIONS", "on")]);
     }
     let bin = &options.bin;
-    let mut session = Session::start(bin, &["--size", &options.size], &env, Some(&config))?;
+    let (mut session, mut services) = services::session(options, &env, &config)?;
     let mut panel = (options.rounds > 0)
         .then(|| shell::Panel::start(&mut session))
         .transpose()?;
     let pid = session.wm_pid;
     let mut input = Input::start(&mut session, bin, &options.size, scale)?;
+    input.peers = services::peers(pid, services.as_mut(), &mut session, bin)?;
     let mut launcher = Launcher::new(&session, bin)?;
     let plan = options.mix.plan();
     let fillers = plan.iter().filter(|k| matches!(k, Kind::Filler(_))).count();

@@ -170,7 +170,7 @@ pub const COMMANDS: &[Command] = &[
             "~100-window desktop at scale 1.15 with mouse focus, reorder, send and toggles; ",
             "lag, CPU and the profile report: BIN_DIR [--windows N] [--firefox N] [--files N] ",
             "[--terminals N] [--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] ",
-            "[--out DIR]"
+            "[--panel-services] [--out DIR]"
         ),
         run: stress::run,
     },

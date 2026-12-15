@@ -5,7 +5,7 @@
 //! in ms. Usage: bench-screenshot BIN_DIR [repeats] | BIN_DIR --suite SIZE RENDERER COUNT
 //! (JSON rows: the portal flow, then the local `screenshot --full` client).
 
-mod picker;
+pub(crate) mod picker;
 
 use crate::capture_run::summary::nearest_rank;
 use crate::client::{Pipes, Proc};

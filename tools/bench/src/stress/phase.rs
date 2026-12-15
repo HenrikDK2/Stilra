@@ -14,6 +14,7 @@ pub(super) struct Phase {
     pub name: &'static str,
     pub window: Range<i64>,
     pub cpu_ns: Option<u64>,
+    pub peers: Vec<super::peers::Use>,
     pub pss_kib: Option<i64>,
     pub lags: Vec<f64>,
     pub sent: Vec<u64>,
@@ -154,6 +155,7 @@ pub(super) fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> V
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|".into(),
     ];
     rows.extend(phases.iter().map(Phase::row));
+    rows.extend(super::peers::table(phases));
     let coverage = coverage(folder);
     if let Err(error) = &coverage {
         rows.push(format!(

@@ -28,7 +28,7 @@ Nested timings overlap. They measure pipeline costs independently of desktop per
 
 `STILRA_PROFILE_DIAGNOSTICS=1` logs finalization stages, monotonic time and process CPU to stderr. Bounded hidden runs enable it and snapshot owned processes before timeout cleanup; deadlines remain unchanged.
 
-See [multiwindow measurements](multiwindow.md) and [retention](hidden-workspaces.md). `scripts/checks/wm-resource-bench BASE_REV OUTPUT_DIRECTORY` requires supported Vulkan: matching fixtures, three ABBA blocks, pixel checks. Its `bench-fast` results do not validate release desktops; Agent VM runs it on `agent-vm-wm-*`; native copy-route verification remains under review.
+See [multiwindow measurements](multiwindow.md), [panel stress](panel-stress.md) and [retention](hidden-workspaces.md). `scripts/checks/wm-resource-bench BASE_REV OUTPUT_DIRECTORY` requires supported Vulkan: matching fixtures, three ABBA blocks, pixel checks. `bench-fast` does not validate release desktops; Agent VM runs it on `agent-vm-wm-*`; native copy-route verification remains under review.
 
 ## Results
 

@@ -43,10 +43,8 @@ fn field(text: &str, key: &str) -> Option<i64> {
         .and_then(|rest| rest.split_whitespace().next()?.parse().ok())
 }
 
-/// PSS from `smaps_rollup` and voluntary switches summed over all threads.
-pub fn sample(pid: u32) -> Result<Sample> {
-    let rollup =
-        fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).map_err(|e| e.to_string())?;
+/// Voluntary context switches summed over all live threads, a wakeup count.
+pub fn voluntary_switches(pid: u32) -> Result<i64> {
     let tasks = fs::read_dir(format!("/proc/{pid}/task")).map_err(|e| e.to_string())?;
     let mut voluntary = 0;
 
@@ -58,10 +56,18 @@ pub fn sample(pid: u32) -> Result<Sample> {
         voluntary += field(&status, "voluntary_ctxt_switches").unwrap_or(0);
     }
 
+    Ok(voluntary)
+}
+
+/// PSS from `smaps_rollup` and voluntary switches summed over all threads.
+pub fn sample(pid: u32) -> Result<Sample> {
+    let rollup =
+        fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).map_err(|e| e.to_string())?;
+
     Ok(Sample {
         pss_kib: field(&rollup, "Pss").ok_or("smaps_rollup has no Pss")?,
         rss_kib: field(&rollup, "Rss").ok_or("smaps_rollup has no Rss")?,
-        voluntary,
+        voluntary: voluntary_switches(pid)?,
     })
 }
 

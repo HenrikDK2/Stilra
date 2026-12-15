@@ -40,9 +40,9 @@ Apps share clipboard readiness, seat setup, key symbols, menu sizing and configu
 
 SSH prompt construction stays separate.
 
-Smoke tests use compiled catalogs. Stress checks installed launchers. Nix validates components against Cargo metadata.
+Smoke tests use compiled catalogs. Stress checks launchers, panel CPU. Nix validates components against Cargo metadata.
 
-Check plans explain selection. Doctor probes prerequisites.
+Plans explain selection. Doctor probes prerequisites.
 
 Launchers serve guidance. Review previews preserve manual logs.
 

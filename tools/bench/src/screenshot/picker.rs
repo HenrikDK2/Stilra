@@ -21,10 +21,16 @@ const FRONTEND_PIPES: Pipes = Pipes {
 };
 
 /// A private session bus daemon, killed on drop.
-struct Bus {
+pub(crate) struct Bus {
     daemon: Child,
     // Held open for the daemon's life; it prints its address only once.
     _stdout: BufReader<ChildStdout>,
+}
+
+impl Bus {
+    pub(crate) fn pid(&self) -> u32 {
+        self.daemon.id()
+    }
 }
 
 impl Drop for Bus {
@@ -41,7 +47,7 @@ fn escape(text: &str) -> String {
 }
 
 /// Start the daemon with the permissive policy; returns it with its address once it is ready.
-fn private_bus(directory: &Path) -> Result<(Bus, String)> {
+pub(crate) fn private_bus(directory: &Path) -> Result<(Bus, String)> {
     let address = format!("unix:path={}", directory.join("bus").display());
     let config = directory.join("bus.conf");
     let text = format!(

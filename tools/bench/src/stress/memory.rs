@@ -105,6 +105,7 @@ mod tests {
             lags: vec![],
             sent: vec![],
             memory: Some(Context::new(std::process::id(), root, root)),
+            peers: vec![],
         }
     }
 

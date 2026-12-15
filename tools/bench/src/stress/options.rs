@@ -5,7 +5,7 @@ mod tests;
 
 const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
-    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] ",
+    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] ",
     "[--desktop-only | --focus-only | --hidden-workspace [--render-node /dev/dri/renderD128]] [--out DIR]"
 );
 
@@ -27,6 +27,7 @@ pub(super) struct Options {
     pub(super) size: String,
     pub(super) scale: String,
     pub(super) perf: bool,
+    pub(super) panel_services: bool,
     pub(super) out: PathBuf,
 }
 
@@ -49,6 +50,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         size: "5120x1440".into(),
         scale: "1.15".into(),
         perf: true,
+        panel_services: false,
         out: PathBuf::from(".target/stress"),
     };
     let mut rest = args[1..].iter();
@@ -60,6 +62,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
             "--focus-only" => select(&mut options, Mode::Focus)?,
             "--hidden-workspace" => select(&mut options, Mode::Hidden)?,
             "--no-perf" => options.perf = false,
+            "--panel-services" => options.panel_services = true,
             _ => {
                 let value = rest
                     .next()
@@ -115,6 +118,14 @@ fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> R
             });
         if !valid {
             return Err("--render-node requires an absolute /dev/dri/renderD<number> path".into());
+        }
+    }
+    if options.panel_services {
+        if options.mode != Mode::Mixed {
+            return Err("--panel-services requires the mixed desktop run".into());
+        }
+        if options.rounds == 0 {
+            return Err("--panel-services requires --rounds greater than zero".into());
         }
     }
     if options.mode == Mode::Hidden {

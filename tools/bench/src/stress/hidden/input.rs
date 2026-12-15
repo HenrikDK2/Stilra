@@ -105,6 +105,7 @@ pub(super) fn start(
             lags: vec![],
             sent: vec![],
             memory: None,
+            peers: vec![],
         },
         replies,
     ))
