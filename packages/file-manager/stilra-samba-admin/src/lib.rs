@@ -8,6 +8,7 @@ mod config;
 pub mod devices;
 pub mod known;
 pub mod network;
+pub mod pending;
 pub mod people;
 pub mod reach;
 mod request;
@@ -131,7 +132,16 @@ fn command() -> Result<Command, Error> {
 }
 
 /// A missing prior export creates a share. A missing replacement stops it.
+/// Pending people `after` lists for their folder get their chosen
+/// permission, whichever list they are in.
 pub fn apply(before: Option<&Export>, after: Option<&Export>) -> Result<(), Error> {
+    let mut after = after.cloned();
+    if let Some(after) = &mut after {
+        let uid = stilra_sys::peercred::effective_uid();
+        let people = view::read(uid).map(|v| v.people).unwrap_or_default();
+        pending::place(after, &people);
+    }
+    let after = after.as_ref();
     let change = Change::new(before.cloned(), after.cloned())?;
     let status = command()?
         .args(change.arguments()?)

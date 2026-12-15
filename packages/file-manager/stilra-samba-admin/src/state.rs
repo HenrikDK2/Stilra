@@ -7,7 +7,9 @@ use std::{
     path::Path,
 };
 use stilra_os::AtomicWrite;
-use stilra_samba_admin::{Change, DIRECTORY, Error, Export, FILE, encode, exports, target};
+use stilra_samba_admin::{
+    Change, DIRECTORY, Error, Export, FILE, encode, exports, pending, target,
+};
 
 pub(super) fn lock() -> Result<File, Error> {
     let directory = Path::new(DIRECTORY);
@@ -99,12 +101,22 @@ fn commit(
 pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
     let inspect = || exports().map_err(|_| Error::Unavailable);
     let current = inspect()?;
-    let people: Vec<_> = stilra_samba_admin::people()
+    let invited: Vec<_> = stilra_samba_admin::people()
         .map_err(|_| Error::Unavailable)?
         .into_iter()
         .filter(|person| person.owner == uid)
-        .map(|person| person.account)
         .collect();
+    // Clients place pending people the same way before they compare.
+    let mut after = change.after.clone();
+    if let Some(after) = &mut after {
+        pending::place(after, &invited);
+    }
+    let change = &Change {
+        before: change.before.clone(),
+        after,
+        identity: change.identity,
+    };
+    let people: Vec<_> = invited.into_iter().map(|person| person.account).collect();
     let next = proposed(current.clone(), change, &people)?;
     let old = encode(&current).ok_or(Error::Changed)?;
     let new = encode(&next).ok_or(Error::Invalid)?;

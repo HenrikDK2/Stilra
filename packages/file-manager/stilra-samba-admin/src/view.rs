@@ -33,7 +33,8 @@ pub struct View {
     pub waiting: Pins,
     pub banned: Vec<Entry>,
     pub private: Vec<Trusted>,
-    /// Names and last sightings of the devices in `pins` and `waiting`.
+    /// Names and last sightings of the devices in `pins`, `waiting` and
+    /// `banned`.
     pub devices: KnownDevices,
     /// `None` while nothing is shared: the guard is not running. Each
     /// network lists only this owner's shares.
@@ -73,11 +74,20 @@ impl View {
                 .collect()
         };
         let (pins, waiting) = (theirs(&state.pins), theirs(&state.waiting));
+        let banned: Vec<Entry> = state
+            .bans
+            .banned
+            .iter()
+            .filter(|e| e.visible_to(owner))
+            .cloned()
+            .collect();
         let devices = pins
             .values()
             .chain(waiting.values())
             .flatten()
-            .filter_map(|d| Some((*d, state.known.get(d)?.clone())))
+            .copied()
+            .chain(banned.iter().filter_map(|e| devices::Device::parse(&e.key)))
+            .filter_map(|d| Some((d, state.known.get(&d)?.clone())))
             .collect();
         let networks = state.networks.as_ref().map(|list| {
             let mut list = list.clone();
@@ -93,13 +103,7 @@ impl View {
             waiting,
             devices,
             networks,
-            banned: state
-                .bans
-                .banned
-                .iter()
-                .filter(|e| e.visible_to(owner))
-                .cloned()
-                .collect(),
+            banned,
             private: state.trusted.get(&owner).cloned().unwrap_or_default(),
             people,
         }

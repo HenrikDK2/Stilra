@@ -44,6 +44,7 @@ fn run() -> Result<(), Error> {
         "add" => person::add(uid, rest),
         "renew" => person::renew(uid, rest),
         "enable" => person::enable(uid, rest).and_then(|()| publish()),
+        "permit" => person::permit(uid, rest).and_then(|()| publish()),
         "restrict" => access::restrict(uid, rest).and_then(|()| publish()),
         other => access::grant(uid, other, rest).and_then(|()| publish()),
     }

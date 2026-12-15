@@ -45,6 +45,25 @@ fn remember(device: Device, name: &str) -> io::Result<()> {
     view::publish()
 }
 
+/// A device that tried to sign in, for the owners' views.
+pub(super) fn sighted(source: Source) {
+    let Ok(lock) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(Path::new(devices::PINS).with_file_name("lock"))
+    else {
+        return;
+    };
+    if lock.lock().is_err() {
+        return;
+    }
+    let changed = crate::sighting::record(source.device, source.ip) == Some(true);
+    drop(lock);
+    if changed {
+        let _ = view::publish();
+    }
+}
+
 impl Guard {
     /// `notify` for a refused new device; a first pinned device is only named.
     pub fn new_device(&mut self, account: &str, source: Source, notify: bool) {

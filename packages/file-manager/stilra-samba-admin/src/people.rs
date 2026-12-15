@@ -3,6 +3,8 @@
 //! password, so neither is guessable from the person's display name.
 use stilra_json::{Dict, Style, Value, dumps, parse};
 
+pub use super::pending::Permission;
+
 pub const PEOPLE: &str = "/var/lib/stilra-samba/people.json";
 /// Between the dynamic greeter users and `DynamicUser=` ranges. systemd
 /// documents 60706–61183 as unassigned; the helper still checks NSS.
@@ -30,6 +32,9 @@ pub struct Person {
     /// Invited for this folder before it was shared. Samba refuses the
     /// account until a share lists the person.
     pub pending: Option<String>,
+    /// While pending: what a share of that folder gives them. Shares decide
+    /// for everyone else, so it is `View` once they are active.
+    pub permission: Permission,
 }
 
 /// An absolute folder path that fits one line of state.
@@ -95,6 +100,7 @@ impl Person {
             && UIDS.contains(&self.uid)
             && (1000..60000).contains(&self.owner)
             && self.pending.as_deref().is_none_or(folder_path)
+            && (self.pending.is_some() || self.permission == Permission::View)
     }
 
     fn value(&self) -> Value {
@@ -106,6 +112,7 @@ impl Person {
         row.insert("disabled", Value::Bool(self.disabled));
         if let Some(folder) = &self.pending {
             row.insert("pending", Value::Str(folder.clone()));
+            row.insert("permission", Value::Str(self.permission.text().into()));
         }
         Value::Dict(row)
     }
@@ -123,8 +130,14 @@ impl Person {
                 Value::Null => None,
                 folder => Some(folder.as_str()?.into()),
             },
+            // Invitations from before permissions were kept view.
+            permission: match row.get("permission") {
+                Value::Null => Permission::View,
+                text => Permission::parse(text.as_str()?)?,
+            },
         };
-        let fields = 5 + usize::from(person.pending.is_some());
+        let stored = !matches!(row.get("permission"), Value::Null);
+        let fields = 5 + usize::from(person.pending.is_some()) + usize::from(stored);
         (dict.len() == fields && matches!(row.get("disabled"), Value::Bool(_)) && person.valid())
             .then_some(person)
     }
@@ -194,6 +207,7 @@ mod tests {
             uid: 60706,
             disabled: false,
             pending: None,
+            permission: Permission::View,
         }
     }
 
@@ -266,5 +280,30 @@ mod tests {
         assert_eq!(parsed.get("locked"), &Value::Bool(true));
         assert_eq!(parsed.get("homeDirectory").as_str(), Some("/var/empty"));
         assert!(!record.contains("Anna"));
+    }
+
+    #[test]
+    fn a_pending_person_keeps_the_chosen_permission_and_older_records_view() {
+        let editor = Person {
+            pending: Some("/home/alex/Photos".into()),
+            permission: Permission::Edit,
+            ..anna()
+        };
+        let text = encode(std::slice::from_ref(&editor)).unwrap();
+        assert!(text.contains("\"edit\""));
+        assert_eq!(decode(text.as_bytes()), Some(vec![editor.clone()]));
+        let Ok(Value::List(mut rows)) = parse(text.as_bytes()) else {
+            panic!("not a list");
+        };
+        let Value::Dict(row) = &mut rows[0] else {
+            panic!("not a record");
+        };
+        row.remove("permission");
+        let older = from_value(&Value::List(rows)).unwrap();
+        assert_eq!(older[0].permission, Permission::View);
+        assert!(decode(text.replace("\"edit\"", "\"own\"").as_bytes()).is_none());
+        // Active people carry no permission of their own.
+        assert!(encode(&[Person { pending: None, ..editor }]).is_none());
+        assert!(!encode(&[anna()]).unwrap().contains("permission"));
     }
 }

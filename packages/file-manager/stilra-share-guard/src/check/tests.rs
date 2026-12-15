@@ -12,6 +12,7 @@ fn person(account: &str) -> Person {
         uid: 60706,
         disabled: false,
         pending: None,
+        permission: Default::default(),
     }
 }
 

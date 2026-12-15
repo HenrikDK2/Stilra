@@ -10,7 +10,7 @@ use std::{
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
     Error, exports,
-    people::{self, Person, UIDS},
+    people::{self, Permission, Person, UIDS},
 };
 use stilra_sys::secret;
 
@@ -111,11 +111,18 @@ fn set_password(account: &str, create: bool, out: &mut File) -> Result<(), Error
     result
 }
 
-/// `add NAME FOLDER`: prints the account name and its password on stdout.
-/// The person waits for FOLDER: Samba refuses them until a share lists them.
+/// `add NAME FOLDER [view|edit]`: prints the account name and its password
+/// on stdout. The person waits for FOLDER: Samba refuses them until a share
+/// lists them, and a share of FOLDER gives them the chosen permission.
 pub(super) fn add(owner: u32, args: &[String]) -> Result<(), Error> {
-    let [display, folder] = args else {
-        return Err(Error::Invalid);
+    let (display, folder, permission) = match args {
+        [display, folder] => (display, folder, Permission::View),
+        [display, folder, permission] => (
+            display,
+            folder,
+            Permission::parse(permission).ok_or(Error::Invalid)?,
+        ),
+        _ => return Err(Error::Invalid),
     };
     let (_, home) = stilra_samba_admin::account(owner).map_err(|_| Error::Denied)?;
     if !people::display_name(display)
@@ -154,6 +161,7 @@ pub(super) fn add(owner: u32, args: &[String]) -> Result<(), Error> {
         uid,
         disabled: false,
         pending: Some(folder.clone()),
+        permission,
     };
     let shell = "/run/current-system/sw/bin/nologin";
     AtomicWrite::new(record(&person.account))
@@ -197,6 +205,21 @@ pub(super) fn enable(owner: u32, args: &[String]) -> Result<(), Error> {
     save(&list)
 }
 
+/// `permit ACCOUNT view|edit`: what a pending person gets once shared.
+pub(super) fn permit(owner: u32, args: &[String]) -> Result<(), Error> {
+    let [account, permission] = args else {
+        return Err(Error::Invalid);
+    };
+    let permission = Permission::parse(permission).ok_or(Error::Invalid)?;
+    let mut list = load()?;
+    let index = owned(&list, owner, account)?;
+    if list[index].pending.is_none() {
+        return Err(Error::Invalid);
+    }
+    list[index].permission = permission;
+    save(&list)
+}
+
 /// After a change: people a share of `owner` now lists stop waiting.
 pub(super) fn activate(owner: u32, shares: &[stilra_samba_admin::Export]) -> Result<(), Error> {
     let mut list = load()?;
@@ -208,6 +231,7 @@ pub(super) fn activate(owner: u32, shares: &[stilra_samba_admin::Export]) -> Res
         if shares.iter().any(|s| s.people().contains(&person.account)) {
             samba::flags("enable the invited account", &person.account, people::ENABLE)?;
             person.pending = None;
+            person.permission = Permission::View;
             changed = true;
         }
     }

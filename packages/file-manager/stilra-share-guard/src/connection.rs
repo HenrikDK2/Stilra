@@ -1,10 +1,7 @@
 //! Samba's `root preexec` for every share connection. Any error refuses.
 use std::{fs::OpenOptions, net::IpAddr, os::unix::fs::OpenOptionsExt, path::Path};
 use stilra_os::AtomicWrite;
-use stilra_samba_admin::{
-    devices::{self, Bans},
-    known,
-};
+use stilra_samba_admin::devices::{self, Bans};
 use stilra_share_guard::{
     audit::{CHECK_IDENTIFIER, CheckKind},
     check::{self, Request, State},
@@ -92,25 +89,13 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Option<check::Decision> {
             changed = true;
         }
     }
-    if let Some(device) = decision.device.filter(|d| d.pinnable()) {
-        changed |= saw(device).is_some();
-    }
+    let device = decision.device.unwrap_or(devices::Device::Ip(ip));
+    changed |= super::sighting::record(device, ip) == Some(true);
     // The owner's view is a convenience; the decision stands either way.
     if changed {
         let _ = stilra_samba_admin::view::publish();
     }
     Some(decision)
-}
-
-/// Record when a device last tried; `None` when nothing changed or the
-/// record could not be kept, which never affects the decision.
-fn saw(device: devices::Device) -> Option<()> {
-    let mut seen = known::decode(&read(known::KNOWN)?).unwrap_or_default();
-    known::saw(&mut seen, device, devices::now()).then_some(())?;
-    let text = known::encode(&seen)?;
-    AtomicWrite::private(known::KNOWN)
-        .write(text.as_bytes())
-        .ok()
 }
 
 fn save(path: &str, pins: &devices::Pins) -> Option<()> {

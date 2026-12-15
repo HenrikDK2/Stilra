@@ -6,6 +6,7 @@
 mod connection;
 mod daemon;
 mod notify;
+mod sighting;
 mod tools;
 
 use std::process::ExitCode;

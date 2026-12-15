@@ -21,7 +21,7 @@ folder and choose **Share on network**. Home, hidden and key folders such
 as `.ssh` cannot be shared. Each person gets
 a share-only account with a generated name and password: no login, shell
 or home. Files are read and written as you. Someone you invite before the
-folder is shared cannot sign in until it is.
+folder is shared gets the chosen permission once it is.
 
 **Available on** chooses where the folder answers: private networks
 (private ZeroTier networks and local networks you marked private), one
@@ -35,18 +35,18 @@ is refused and you are asked to **Allow** or **Block** it. Five wrong
 passwords pause the account for 30 minutes; a second pause within 24 hours
 blocks the person and every device that tried. Ten failures from one device
 within an hour block it for an hour; a second block within 24 hours is
-permanent. Unblock them in the folder's sharing settings.
-**Block** bans the device on every share here. Devices on a ZeroTier
-network with an active bridge are refused: a bridge can pose as any member.
+permanent. Unblock them in sharing settings.
+**Block** bans the device on every share here. ZeroTier networks with an
+active bridge are refused: a bridge can pose as any member.
+Devices show their name or address and last attempt.
 
 ## Privacy
 
-Each owner alone reads their people, devices, bans and networks. Generated account names stay
+Only you read your people, devices, bans and networks. Generated account names stay
 visible to local users; display names do not. The guard watches ZeroTier's
 saved settings, so a network turning private or public applies at once.
 
-Check `systemctl status stilra-share-guard` and
-`journalctl -t stilra-share-check` for sign-ins.
+See sign-ins with `journalctl -t stilra-share-check`.
 
 ## Existing shares
 

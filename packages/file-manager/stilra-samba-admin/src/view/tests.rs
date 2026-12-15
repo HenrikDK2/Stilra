@@ -14,6 +14,7 @@ fn person(account: &str, owner: u32, uid: u32) -> Person {
         uid,
         disabled: false,
         pending: None,
+        permission: people::Permission::View,
     }
 }
 
@@ -60,9 +61,19 @@ fn state() -> State {
                 Known {
                     name: Some("ANNS-PC".into()),
                     seen: 9,
+                    address: Some("192.168.1.7".parse().unwrap()),
                 },
             ),
             (Device::Mac([2, 0, 0, 0, 0, 7]), Known::default()),
+            (Device::Mac([2, 0, 0, 0, 0, 2]), Known::default()),
+            (
+                Device::parse("ip:192.0.2.7").unwrap(),
+                Known {
+                    name: None,
+                    seen: 11,
+                    address: Some("192.0.2.7".parse().unwrap()),
+                },
+            ),
         ]
         .into(),
         networks: Some(vec![Reachable {
@@ -89,7 +100,7 @@ fn an_owner_sees_only_their_people_devices_networks_and_bans() {
     let keys: Vec<_> = anna.banned.iter().map(|e| e.key.as_str()).collect();
     assert_eq!(keys, ["zt:89e92ceee5", "ip:192.0.2.7"]);
     assert_eq!(anna.private.len(), 1);
-    assert_eq!(anna.devices.len(), 1);
+    assert_eq!(anna.devices.len(), 2, "pinned and visible banned devices");
     assert_eq!(anna.networks.as_ref().unwrap()[0].shares, ["Photos"]);
     assert_eq!(anna.networks.as_ref().unwrap()[0].addresses.len(), 1);
 
@@ -97,18 +108,23 @@ fn an_owner_sees_only_their_people_devices_networks_and_bans() {
     assert_eq!(bob.pins.keys().collect::<Vec<_>>(), ["bob-2222"]);
     assert_eq!(bob.waiting.keys().collect::<Vec<_>>(), ["bob-2222"]);
     assert!(bob.private.is_empty());
-    assert_eq!(bob.devices.len(), 1, "waiting devices are known too");
+    assert_eq!(bob.devices.len(), 3, "waiting and banned devices are known too");
     assert_eq!(bob.networks.as_ref().unwrap()[0].shares, ["Bobs"]);
     assert!(!bob.banned.iter().any(|e| e.key == "zt:89e92ceee5"));
 
     let stranger = View::of(1002, &state);
     assert!(stranger.people.is_empty() && stranger.pins.is_empty());
     assert_eq!(stranger.banned.len(), 1);
+    assert_eq!(stranger.devices.len(), 1, "a ban without a pin is named too");
 }
 
 #[test]
 fn views_round_trip_and_reject_damage() {
-    let view = View::of(1000, &state());
+    let mut state = state();
+    state.people[0].pending = Some("/home/alex/Photos".into());
+    state.people[0].permission = people::Permission::Edit;
+    let view = View::of(1000, &state);
+    assert_eq!(view.people[0].permission, people::Permission::Edit);
     let text = view.encode().unwrap();
     assert_eq!(View::decode(text.as_bytes()), Some(view));
     assert_eq!(

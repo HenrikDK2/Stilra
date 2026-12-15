@@ -6,7 +6,7 @@ use std::{io::Read, process::Stdio};
 use super::{
     Error, Network, command,
     devices::{Device, Entry, Pins},
-    people::Person,
+    people::{Permission, Person},
     result,
     trust::Trusted,
     view::{self, View},
@@ -41,10 +41,14 @@ fn capture(args: &[&str]) -> Result<Vec<String>, Error> {
 /// A new share-only account for `name`, invited for `folder`: its account
 /// name and password. Show the password once; Stilra keeps no copy. The
 /// person is `pending` and cannot sign in until a share of `folder` (or any
-/// other share) lists them.
-pub fn add_person(name: &str, folder: &std::path::Path) -> Result<(String, String), Error> {
+/// other share) lists them. A share of `folder` gives them `permission`.
+pub fn add_person(
+    name: &str,
+    folder: &std::path::Path,
+    permission: Permission,
+) -> Result<(String, String), Error> {
     let folder = folder.to_str().ok_or(Error::Invalid)?;
-    match capture(&["add", name, folder])?.as_slice() {
+    match capture(&["add", name, folder, permission.text()])?.as_slice() {
         [account, password] => Ok((account.clone(), password.clone())),
         _ => Err(Error::Failed),
     }
@@ -55,6 +59,12 @@ pub fn new_password(account: &str) -> Result<String, Error> {
         [password] => Ok(password.clone()),
         _ => Err(Error::Failed),
     }
+}
+
+/// Change what a pending person gets once their folder is shared. Active
+/// people's permission is their share's readers and writers.
+pub fn set_pending_permission(account: &str, permission: Permission) -> Result<(), Error> {
+    run(&["permit", account, permission.text()])
 }
 
 /// Lift a lockout or a disable after a ban.

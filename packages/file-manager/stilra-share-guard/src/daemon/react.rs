@@ -87,6 +87,10 @@ impl Guard {
             },
             _ => self.source(event.ip()),
         };
+        // The connection check records its own sightings.
+        if matches!(event, Event::SignIn { .. }) {
+            super::naming::sighted(source);
+        }
         if let Event::Check { kind, .. } = &event
             && matches!(kind, CheckKind::NewDevice | CheckKind::Pinned)
         {
