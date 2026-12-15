@@ -4,6 +4,16 @@ use wayland_server::Resource;
 
 pub(super) fn visit(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
     let size = (surface.image_w, surface.image_h);
+    // A row crop keeps the full buffer in the shown image's mapping.
+    let size = if surface.pixels.backing_len() > surface.pixels.len() {
+        surface
+            .scaling
+            .other
+            .as_ref()
+            .map_or(size, |p| (p.width, p.height))
+    } else {
+        size
+    };
     let owner = ("surface", surface.id);
     let name = if surface.dma.current.is_some() {
         "memory:Surface DMA-BUF fallback image"
@@ -22,7 +32,7 @@ pub(super) fn visit(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
             "memory:Surface pixel span",
             "logical_size",
             owner,
-            surface.pixels.len(),
+            surface.pixels.backing_len(),
             size,
         )
         .detail(),

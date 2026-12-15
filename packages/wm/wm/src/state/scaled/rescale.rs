@@ -32,6 +32,7 @@ impl State {
         }
 
         // Put the buffer-size image back as the shown one.
+        surface.restore_row_crop();
         surface.scaling.gpu_pixels = None;
 
         if let Some(parked) = surface.scaling.other.take() {

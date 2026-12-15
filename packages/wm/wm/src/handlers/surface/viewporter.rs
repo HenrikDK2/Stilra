@@ -27,6 +27,8 @@ pub struct SurfaceScale {
     pub placement: Option<Placement>,
     /// While resampled: the buffer-size image importers update. While
     /// importing: the physical image, swapped back in afterwards.
+    /// For a full-width 1:1 crop, only the buffer dimensions are parked.
+    /// Surface pixels still own all rows and expose the visible range.
     pub other: Option<Box<Swapped>>,
     /// With native Vulkan sampling, `other` holds the upload and CPU readers
     /// share a physical copy built on demand for the current commit.

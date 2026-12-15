@@ -48,7 +48,7 @@ pub(crate) fn visibility(surface: &Surface, visible: bool) {
 
 pub(crate) fn backing(surface: &Surface, change: Change) {
     profile::observe(false, || {
-        let main = surface.pixels.len() as u64;
+        let main = surface.pixels.backing_len() as u64;
         let parked = surface.scaling.other.as_ref().map_or(0, |p| p.pixels.len()) as u64;
         let reader = surface
             .scaling
