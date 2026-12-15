@@ -20,6 +20,6 @@ Labels release unused rows and share identical prefixes. Font shaping and raster
 
 ## 2026-12-15 — Profiling and investigation
 
-[Hotspots](../reference/profiler-rules.md#finding-expensive-paths) rank elapsed work and waits. Reports distinguish dispatch activity, pointer sends, wake tokens, inclusive samples, queued bytes and paired storage peaks. Recording appends session segments directly to snapshots. Tests cover nested spans, ambiguous evidence and disk backlog.
+[Hotspots](../reference/profiler-rules.md#finding-expensive-paths) rank elapsed work and waits. Reports distinguish dispatch activity, pointer sends, wake tokens, inclusive samples, queued bytes and paired storage peaks. Reports separate SHM requests from commit writes. Zero heap samples leave retention unknown. Recording appends segments directly to snapshots. Tests cover nested spans, ambiguous evidence and disk backlog.
 
 The [performance guide](performance.md) defines continuous assignments, independent audits and handoffs.
