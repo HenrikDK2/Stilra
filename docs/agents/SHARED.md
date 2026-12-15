@@ -10,12 +10,12 @@ Read [performance](../development/performance.md) before optimization assignment
 
 Before edits or scope changes run `just agent-context ROLE --list PATH...`. Add `--area ui` for visuals/interactions and `--area performance` for optimization. Read new and changed sources. Reuse [context](../development/context.md) via `--since` only for this task/agent. Missing or conflicting guidance blocks dependent work. Use `just ctx`, `just section` or `rg`. Never load all docs.
 
-Match effort to risk. Prefer one owner and isolated warm worktree per component, starting from fresh `origin/dev`. Coordinate Cargo per target and profile. Establish causes and owners. Follow [vision](../vision.md), [style](../development/coding-style.md), contracts and behavior guides. Avoid invented requirements. [Share common code](../development/coding-style.md#code-and-ownership) in `libs/`.
+Work proportionately. Prefer one owner and isolated warm worktree per component from fresh `origin/dev`. Coordinate Cargo per target and profile. Establish causes and owners. Follow [vision](../vision.md), [style](../development/coding-style.md), contracts and behavior guides. Avoid invented requirements. [Share common code](../development/coding-style.md#code-and-ownership) in `libs/`, including [new UI elements from first use](../development/design.md#desktop-consistency).
 
 Use [focused checks](../development/checks.md). One authorized integrator [pushes](../development/README.md#everyday-workflow) checked increments directly to `dev` by fast-forward. Coordinate `just verdict` during code changes and `just gate --changed` on integrated code before review. Open PRs only from `dev` to `main`. During review, keep unrelated changes local. Complete required checks and reviews before merging. Never weaken checks or raise baselines.
 
-Update [documentation](../development/documentation.md) with changes. Run `just check-docs` for docs and `just tool check-lines` during edits and before pushing. Never await CI between increments. Maximum 300 code lines per file excluding blanks and full-line Rust `//` or script `#` comments. Split by concern.
+Update [documentation](../development/documentation.md). Run `just check-docs` for docs and `just tool check-lines` during edits and before pushing. Never await CI between increments. Maximum 300 code lines per file excluding blanks and full-line Rust `//` or script `#` comments. Split by concern.
 
-Work quietly. No routine updates or hidden activity logs. Keep platform notices minimal. Distinguish facts, assumptions, proposals, decisions, implementation and verified results. Preserve intent, scope, constraints, blockers, evidence, reviews, docs, checks and next steps compactly.
+Work quietly. Minimize platform notices. No routine updates or hidden logs. Distinguish facts, assumptions, proposals, decisions, implementation and verified results. Preserve intent, scope, constraints, blockers, evidence, reviews, docs, checks and next steps compactly.
 
 Compact at 300,000 active tokens or earlier runtime limits. Restore the same role, quiet mode and task state without new permissions or acceptance.

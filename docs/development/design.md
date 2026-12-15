@@ -12,7 +12,7 @@ Leads immediately present reviewed, verified comparisons inline. Require explici
 
 ## Desktop consistency
 
-Reuse or extend the highest suitable shared component for layout/paint/input. Justify exceptions beforehand. Apps own state, content and actions.
+Reuse or extend shared UI first. New elements start in `libs/`, even for one app. Apps own screen composition, state, data and actions.
 
 Group primary actions, actionable status and contextual guidance. Pair sidebar entries and destinations above footer metadata and capacity. Keep diagnostics/IDs in details.
 
@@ -34,4 +34,4 @@ Match cursors to live hit tests. Use pointers for enabled clickable controls, de
 
 ## Visual verification
 
-Before sharing, [verify](coding-style.md#design-and-interaction) mockups against native peers and integrated results against approvals. Document issues, fix, rerender and recheck. Immediately flag evidence or review gaps.
+Before sharing, [verify](coding-style.md#design-and-interaction) mockups against native peers and integrated results against approvals. Document issues, fix, rerender and recheck. Immediately flag verification gaps.
