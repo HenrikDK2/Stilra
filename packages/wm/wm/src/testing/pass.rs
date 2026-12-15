@@ -64,7 +64,9 @@ impl PassHarness {
     }
 
     pub fn dispatch_and_flush(&mut self) {
-        self.display.dispatch_clients(&mut self.state).unwrap();
+        self.state
+            .batch_motion(|state| self.display.dispatch_clients(state))
+            .unwrap();
         self.state.flush_client_events(&mut self.display).unwrap();
     }
 

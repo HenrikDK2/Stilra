@@ -201,7 +201,7 @@ pub(crate) fn serve_early(
         socket::accept_clients(socket, state, handle)?;
     }
 
-    display.dispatch_clients(state)?;
+    state.batch_motion(|state| display.dispatch_clients(state))?;
     state.cleanup();
     state.flush_client_events(display)?;
     crate::diagnostics::phase("served-early");

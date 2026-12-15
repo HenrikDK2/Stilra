@@ -234,7 +234,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
             5 => headless.tick(&mut s, refresh)?,
             1 => socket::accept_clients(socket.as_ref().unwrap(), &s, &mut handle)?,
             2 => {
-                d.dispatch_clients(&mut s)?;
+                s.batch_motion(|state| d.dispatch_clients(state))?;
                 s.cleanup();
                 s.update_dnd(0);
             }
