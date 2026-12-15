@@ -954,6 +954,8 @@ dependencies = [
  "stilra-log",
  "stilra-login",
  "stilra-os",
+ "stilra-sys",
+ "stilra-test",
  "stilra-time",
  "stilra-ui",
  "stilra-wlclient",

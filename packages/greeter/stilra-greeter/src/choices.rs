@@ -9,6 +9,7 @@ pub struct User {
     pub name: String,
     pub label: String,
     pub home: Option<PathBuf>,
+    pub uid: Option<u32>,
 }
 
 pub struct Session {
@@ -42,6 +43,7 @@ pub fn users() -> Vec<User> {
                 name: name.into(),
                 label: label.into(),
                 home: home.map(PathBuf::from),
+                uid: accounts.as_ref().and_then(|accounts| accounts.uid(name)),
             }
         })
         .collect()

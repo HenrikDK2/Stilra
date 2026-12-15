@@ -178,9 +178,16 @@ fn managed_path(user: &Path) -> Option<PathBuf> {
 pub fn read_user_config(config_home: Option<&Path>, limit: u64) -> io::Result<String> {
     let mut remaining = limit;
     let mut read = |path: &Path| {
-        let metadata = path.metadata()?;
+        // Open first and check the descriptor: a path swapped for a pipe must not block.
+        let file = stilra_sys::fs::open_regular_follow_links(path).map_err(|error| {
+            if error.kind() == io::ErrorKind::InvalidInput {
+                io::Error::from(io::ErrorKind::InvalidData)
+            } else {
+                error
+            }
+        })?;
 
-        if !metadata.is_file() || metadata.len() > remaining {
+        if file.metadata()?.len() > remaining {
             return Err(io::Error::from(io::ErrorKind::InvalidData));
         }
 
@@ -189,7 +196,7 @@ pub fn read_user_config(config_home: Option<&Path>, limit: u64) -> io::Result<St
         }
 
         let mut bytes = Vec::new();
-        let result = fs::File::open(path)?
+        let result = file
             .take(remaining.saturating_add(1))
             .read_to_end(&mut bytes);
         let consumed = bytes.len() as u64;

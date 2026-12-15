@@ -95,6 +95,22 @@ pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
     }
 }
 
+/// Like [`decode`], but rejects sources whose header declares more than `max_pixels` before
+/// allocating. For files from accounts that are not yet trusted.
+pub fn decode_within(bytes: &[u8], max_pixels: usize) -> Result<Image, Error> {
+    let (width, height) = if webp::matches(bytes) {
+        webp::Frame::parse(bytes)?.display_size()
+    } else {
+        source_size(bytes)?
+    };
+
+    if dimensions(width, height)? > max_pixels {
+        return Err("image exceeds pixel limit");
+    }
+
+    decode(bytes)
+}
+
 fn source_size(bytes: &[u8]) -> Result<(usize, usize), Error> {
     if bytes.starts_with(JPEG_SOI) {
         jpeg::frame_size(bytes)

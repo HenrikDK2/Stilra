@@ -74,7 +74,9 @@ impl App {
             return;
         }
 
-        let home = self.selected_user().and_then(|user| user.home.as_ref());
+        let selected = self.selected_user();
+        let uid = selected.and_then(|user| user.uid);
+        let home = selected.and_then(|user| user.home.as_ref());
         let change_wallpaper = self
             .background
             .home
@@ -105,7 +107,10 @@ impl App {
             .spawn(move || {
                 let assets = Appearance {
                     wallpaper: change_wallpaper.then(|| {
-                        let wallpaper = Wallpaper::load(home.as_deref());
+                        let wallpaper = match (home.as_deref(), uid) {
+                            (Some(path), Some(uid)) => Wallpaper::load_for_account(Some(path), uid),
+                            _ => Wallpaper::load(None),
+                        };
                         (home, wallpaper)
                     }),
                     manual_picture: manual.as_deref().and_then(Identity::account_picture),

@@ -122,6 +122,7 @@ impl App {
                             name: name.value().to_owned(),
                             label: name.value().to_owned(),
                             home: None,
+                            uid: None,
                         };
 
                         self.select_account(self.user, Some(user));
