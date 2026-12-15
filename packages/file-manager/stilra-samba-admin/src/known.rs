@@ -141,7 +141,9 @@ mod tests {
         let lan: IpAddr = "192.168.1.7".parse().unwrap();
         let zt: IpAddr = "10.147.17.23".parse().unwrap();
         assert!(saw(&mut devices, mac, lan, 1000, |_| false));
-        assert!(!saw(&mut devices, mac, lan, 1000 + SEEN_STEP - 1, |_| false));
+        assert!(!saw(&mut devices, mac, lan, 1000 + SEEN_STEP - 1, |_| {
+            false
+        }));
         assert!(saw(&mut devices, mac, lan, 1000 + SEEN_STEP, |_| false));
         devices.get_mut(&mac).unwrap().name = Some("ANNS-PC".into());
         saw(&mut devices, node, zt, 5, |_| false);
@@ -150,7 +152,10 @@ mod tests {
         assert_eq!(label(mac, devices.get(&mac)), "ANNS-PC");
         assert_eq!(label(node, devices.get(&node)), "89e92ceee5");
         assert_eq!(label(mac, None), "02:00:00:00:00:01");
-        assert_eq!(label(Device::Mac([0xaa, 0, 0, 0, 0, 0xbc]), None), "AA:00:00:00:00:BC");
+        assert_eq!(
+            label(Device::Mac([0xaa, 0, 0, 0, 0, 0xbc]), None),
+            "AA:00:00:00:00:BC"
+        );
         assert_eq!(devices[&node].address, Some(zt));
         assert!(decode(text.replace("ANNS-PC", "A\u{202e}B").as_bytes()).is_none());
         assert_eq!(decode(b""), Some(KnownDevices::new()));
@@ -165,11 +170,20 @@ mod tests {
         let second: IpAddr = "192.168.1.8".parse().unwrap();
         assert!(saw(&mut devices, pinned, first, 1000, |_| false));
         assert!(saw(&mut devices, pinned, second, 1001, |_| false));
-        assert_eq!((devices[&pinned].seen, devices[&pinned].address), (1000, Some(second)));
+        assert_eq!(
+            (devices[&pinned].seen, devices[&pinned].address),
+            (1000, Some(second))
+        );
         let kept = |d: &Device| *d == pinned;
         for index in 0..=MAX_DEVICES as u32 {
             let ip = std::net::Ipv4Addr::from(0x0a00_0000 + index).into();
-            saw(&mut devices, Device::Ip(ip), ip, 2000 + u64::from(index), kept);
+            saw(
+                &mut devices,
+                Device::Ip(ip),
+                ip,
+                2000 + u64::from(index),
+                kept,
+            );
         }
         assert_eq!(devices.len(), MAX_DEVICES);
         assert!(devices.contains_key(&pinned));

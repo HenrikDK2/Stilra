@@ -147,10 +147,12 @@ fn gateway(config: &Properties) -> Option<Gateway> {
 }
 
 fn addresses(config: &Properties) -> impl Iterator<Item = IpAddr> + '_ {
-    items(config.get("AddressData")).iter().filter_map(|item| match field(item, "address") {
-        Some(Value::String(address)) => address.parse().ok(),
-        _ => None,
-    })
+    items(config.get("AddressData"))
+        .iter()
+        .filter_map(|item| match field(item, "address") {
+            Some(Value::String(address)) => address.parse().ok(),
+            _ => None,
+        })
 }
 
 /// Address networks plus on-link routes, without host routes and the default route.

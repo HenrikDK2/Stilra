@@ -37,7 +37,11 @@ pub(super) fn set_password(account: &str, create: bool, line: &[u8]) -> Result<(
 }
 
 pub(super) fn flags(step: &str, account: &str, flags: &str) -> Result<(), Error> {
-    tool(step, option_env!("STILRA_PDBEDIT"), &pdbedit_args(account, flags))?;
+    tool(
+        step,
+        option_env!("STILRA_PDBEDIT"),
+        &pdbedit_args(account, flags),
+    )?;
     tool(
         "reset the bad password count",
         option_env!("STILRA_PDBEDIT"),
@@ -64,7 +68,10 @@ mod tests {
     fn smbpasswd_reads_the_password_twice_from_stdin_and_never_from_argv() {
         let create = smbpasswd_args("anna-k3x", true);
         assert_eq!(create, ["-c", CONFIG, "-s", "-a", "anna-k3x"]);
-        assert_eq!(smbpasswd_args("anna-k3x", false), ["-c", CONFIG, "-s", "anna-k3x"]);
+        assert_eq!(
+            smbpasswd_args("anna-k3x", false),
+            ["-c", CONFIG, "-s", "anna-k3x"]
+        );
         let mut stdin = String::new();
         crate::password::replacement(&b"abcde-fghjk\n"[..])
             .unwrap()

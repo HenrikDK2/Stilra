@@ -229,7 +229,11 @@ pub(super) fn activate(owner: u32, shares: &[stilra_samba_admin::Export]) -> Res
         .filter(|p| p.owner == owner && p.pending.is_some())
     {
         if shares.iter().any(|s| s.people().contains(&person.account)) {
-            samba::flags("enable the invited account", &person.account, people::ENABLE)?;
+            samba::flags(
+                "enable the invited account",
+                &person.account,
+                people::ENABLE,
+            )?;
             person.pending = None;
             person.permission = Permission::View;
             changed = true;

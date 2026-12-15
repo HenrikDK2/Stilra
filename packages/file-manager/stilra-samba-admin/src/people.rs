@@ -303,7 +303,13 @@ mod tests {
         assert_eq!(older[0].permission, Permission::View);
         assert!(decode(text.replace("\"edit\"", "\"own\"").as_bytes()).is_none());
         // Active people carry no permission of their own.
-        assert!(encode(&[Person { pending: None, ..editor }]).is_none());
+        assert!(
+            encode(&[Person {
+                pending: None,
+                ..editor
+            }])
+            .is_none()
+        );
         assert!(!encode(&[anna()]).unwrap().contains("permission"));
     }
 }

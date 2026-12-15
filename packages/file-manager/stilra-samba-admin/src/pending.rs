@@ -82,7 +82,10 @@ mod tests {
         assert_eq!(share.readers, ["carl-2222", "bob-2222"]);
         assert_eq!(share.writers, ["anna-k7f3"]);
         assert_eq!(Permission::parse("edit"), Some(Permission::Edit));
-        assert_eq!(Permission::parse(Permission::View.text()), Some(Permission::View));
+        assert_eq!(
+            Permission::parse(Permission::View.text()),
+            Some(Permission::View)
+        );
         assert_eq!(Permission::parse("write"), None);
     }
 }

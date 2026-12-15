@@ -108,14 +108,22 @@ fn an_owner_sees_only_their_people_devices_networks_and_bans() {
     assert_eq!(bob.pins.keys().collect::<Vec<_>>(), ["bob-2222"]);
     assert_eq!(bob.waiting.keys().collect::<Vec<_>>(), ["bob-2222"]);
     assert!(bob.private.is_empty());
-    assert_eq!(bob.devices.len(), 3, "waiting and banned devices are known too");
+    assert_eq!(
+        bob.devices.len(),
+        3,
+        "waiting and banned devices are known too"
+    );
     assert_eq!(bob.networks.as_ref().unwrap()[0].shares, ["Bobs"]);
     assert!(!bob.banned.iter().any(|e| e.key == "zt:89e92ceee5"));
 
     let stranger = View::of(1002, &state);
     assert!(stranger.people.is_empty() && stranger.pins.is_empty());
     assert_eq!(stranger.banned.len(), 1);
-    assert_eq!(stranger.devices.len(), 1, "a ban without a pin is named too");
+    assert_eq!(
+        stranger.devices.len(),
+        1,
+        "a ban without a pin is named too"
+    );
 }
 
 #[test]
