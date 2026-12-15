@@ -25,6 +25,4 @@ Icon painting and readiness share one lookup. Tests cover hits, misses and queue
 
 [Hotspots](../reference/profiler-rules.md#finding-expensive-paths) rank main-thread work, waits and surface costs by elapsed self time. Memory reports group surface storage by measurement basis and state. Tests cover nested spans, phase boundaries and incomplete evidence.
 
-## 2026-12-15 — Compositor correctness
-
-[WM pixel checks](wm-pixels.md) compare retained and fresh frames, including held workspace shifts, scaled content and translucent outlines. Tests encode evidence with the existing image library. Direct presentation preserves pending client damage and normalizes RGBA copies to BGRA. Fullscreen changes retain texture-only alpha data.
+Wake reports distinguish token zero from explicit timeouts. Tests verify process-specific labels and ambiguous samples.
