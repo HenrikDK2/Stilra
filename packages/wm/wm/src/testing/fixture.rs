@@ -149,7 +149,7 @@ impl Fixture {
                 5 => self.headless.tick(s, self.refresh)?,
                 token if hdr::Hooks::owns(token) => self.hdr.fired()?,
                 2 => {
-                    self.display.dispatch_clients(s)?;
+                    s.batch_motion(|state| self.display.dispatch_clients(state))?;
                     s.cleanup();
                     s.update_dnd(0);
                 }
