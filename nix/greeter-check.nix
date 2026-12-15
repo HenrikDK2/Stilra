@@ -48,6 +48,8 @@ let
     services.displayManager.gdm.enable = true;
   };
   withoutStilra = evaluate false { programs.nix-ld.enable = true; };
+  evaluates = extra: (builtins.tryEval (builtins.deepSeq
+    (evaluate true extra).services.stilra.greeter.users true)).success;
   command = builtins.unsafeDiscardStringContext enabled.services.greetd.settings.default_session.command;
   contains = needle: pkgs.lib.hasInfix (builtins.unsafeDiscardStringContext needle) command;
 in
@@ -89,6 +91,11 @@ assert contains "${packages.compositor}/bin/wm";
 assert contains "--greeter";
 assert contains "${packages.greeter}/bin/stilra-greeter";
 assert contains "STILRA_GREETER_USERS=alice bob";
+# Names reach the greeter through a whitespace-separated environment variable.
+assert !(evaluates { services.stilra.greeter.users = [ "alice bob" ]; });
+assert evaluates { services.stilra.greeter.users = [ "a.b-c_1" ]; };
+assert !(evaluates { services.stilra.greeter.users = [ "a;b" ]; });
+assert !(evaluates { services.stilra.greeter.users = [ "" ]; });
 assert contains "XDG_STATE_HOME=/var/lib/stilra-greeter";
 assert contains "XDG_CACHE_HOME=/var/lib/stilra-greeter/cache";
 assert contains "STILRA_LOG_DIR=/var/lib/stilra-greeter/logs";

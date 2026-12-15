@@ -11,9 +11,10 @@ in {
   options.services.stilra.greeter = {
     enable = lib.mkEnableOption "the Stilra graphical login screen through greetd";
     users = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
+      type = lib.types.listOf (lib.types.strMatching "[a-zA-Z0-9_.][a-zA-Z0-9_.-]{0,31}");
+      example = [ "alice" ];
       default = [];
-      description = "Accounts offered by the greeter. An empty list selects local accounts within the login UID range.";
+      description = "Accounts offered by the greeter. Names use letters, digits, `_`, `.` and `-` (at most 32 characters); the list is passed to the greeter whitespace-separated. An empty list selects local accounts within the login UID range.";
     };
   };
 

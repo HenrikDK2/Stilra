@@ -53,7 +53,9 @@ using `testparm` and `net usershare info`. See [network folders](files.md#networ
 Optional settings:
 
 - `services.stilra.greeter.enable = true;` enables greetd and the
-  [display keeper](display-handoff.md).
+  [display keeper](display-handoff.md). greetd always restarts, so a crashed
+  greeter returns to the login screen. `services.stilra.greeter.users` takes
+  login names (letters, digits, `_`, `.`, `-`); anything else fails evaluation.
 - `programs.stilra.installDefaults = true;` supplies system-wide defaults;
   personal settings take precedence.
 
