@@ -12,14 +12,14 @@ pub(super) struct Report {
     failed: Vec<(Key, io::Error)>,
 }
 
-pub(super) fn perform(request: (Action, Vec<Key>, usize)) -> Report {
+pub(super) fn perform(request: (Action, Vec<stilra_task_manager::Selection>, usize)) -> Report {
     perform_with(request, actions::apply_local, authorize::authorize)
 }
 
 fn perform_with(
-    (action, keys, skipped): (Action, Vec<Key>, usize),
+    (action, keys, skipped): (Action, Vec<stilra_task_manager::Selection>, usize),
     apply: impl Fn(Key, Action) -> Result<(), actions::Failure>,
-    authorize: impl FnOnce(i32, &[Key]) -> io::Result<Vec<io::Result<()>>>,
+    authorize: impl FnOnce(Action, &[stilra_task_manager::Selection]) -> io::Result<Vec<io::Result<()>>>,
 ) -> Report {
     let mut report = Report {
         action,
@@ -28,25 +28,31 @@ fn perform_with(
         failed: Vec::new(),
     };
     let mut denied = Vec::new();
-    for key in keys {
+    for (key, uid) in keys {
+        if uid != stilra_sys::peercred::effective_uid() {
+            denied.push((key, uid));
+            continue;
+        }
         match apply(key, action) {
             Ok(()) => {
                 report.success.insert(key);
             }
             Err(actions::Failure::PriorityDenied(_)) if matches!(action, Action::Priority(_)) => {
-                denied.push(key)
+                denied.push((key, uid))
             }
+            Err(actions::Failure::Unconfirmed) => report.failed.push((
+                key,
+                io::Error::other("Priority unconfirmed · Refresh to check"),
+            )),
             Err(actions::Failure::PriorityDenied(error) | actions::Failure::Other(error)) => {
                 report.failed.push((key, error))
             }
         }
     }
-    if let Action::Priority(nice) = action
-        && !denied.is_empty()
-    {
-        match authorize(nice, &denied) {
+    if !denied.is_empty() {
+        match authorize(action, &denied) {
             Ok(results) => {
-                for (key, result) in denied.into_iter().zip(results) {
+                for ((key, _), result) in denied.into_iter().zip(results) {
                     match result {
                         Ok(()) => {
                             report.success.insert(key);
@@ -60,7 +66,7 @@ fn perform_with(
                     0..0,
                     denied
                         .into_iter()
-                        .map(|key| (key, io::Error::new(error.kind(), error.to_string()))),
+                        .map(|(key, _)| (key, io::Error::new(error.kind(), error.to_string()))),
                 );
             }
         }

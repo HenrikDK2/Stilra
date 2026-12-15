@@ -1,12 +1,12 @@
 //! Process controls. A selection identifies an incarnation of a PID, never a PID alone.
-use crate::metrics::Key;
+use crate::Key;
+use crate::Target;
+pub use crate::protected;
 use std::io;
 use stilra_sys::{
     peercred::{PeerProcess, effective_uid},
     scheduling::set_thread_nice,
 };
-use stilra_task_manager::Target;
-pub use stilra_task_manager::protected;
 
 #[cfg(test)]
 mod tests;
@@ -25,6 +25,7 @@ pub enum Action {
 pub enum Failure {
     PriorityDenied(io::Error),
     Other(io::Error),
+    Unconfirmed,
 }
 
 impl From<io::Error> for Failure {
@@ -36,22 +37,28 @@ impl From<io::Error> for Failure {
 #[cfg(test)]
 pub fn apply(key: Key, action: Action) -> io::Result<()> {
     apply_local(key, action).map_err(|error| match error {
+        Failure::Unconfirmed => io::Error::other("Priority unconfirmed · Refresh to check"),
         Failure::Other(error) | Failure::PriorityDenied(error) => error,
     })
 }
 
 pub fn apply_local(key: Key, action: Action) -> Result<(), Failure> {
-    apply_with(key, action, set_thread_nice)
+    apply_checked(key, effective_uid(), action)
+}
+
+pub fn apply_checked(key: Key, uid: u32, action: Action) -> Result<(), Failure> {
+    apply_with(key, uid, action, set_thread_nice)
 }
 
 fn apply_with(
     key: Key,
+    uid: u32,
     action: Action,
     set_nice: impl FnOnce(u32, i32) -> io::Result<()>,
 ) -> Result<(), Failure> {
     // Acquire the pidfd before checking identity. Never signal a numeric PID.
     let process = PeerProcess::from_pid(key.pid)?;
-    let target = Target::open(key, effective_uid())?;
+    let target = Target::open(key, uid)?;
     let state = target.check()?;
     match action {
         Action::Suspend => process.suspend()?,
@@ -72,9 +79,7 @@ fn apply_with(
                 return Err(error.into());
             }
             // The numeric setpriority interval remains; a failed postcheck is unconfirmed.
-            target.check().map_err(|_| {
-                Failure::Other(io::Error::other("Priority unconfirmed · Refresh to check"))
-            })?;
+            target.check().map_err(|_| Failure::Unconfirmed)?;
         }
     }
     Ok(())

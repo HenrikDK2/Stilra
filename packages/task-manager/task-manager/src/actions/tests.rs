@@ -1,5 +1,5 @@
 use super::*;
-use crate::metrics::stat_identity;
+use crate::stat_identity;
 use std::fs;
 use std::{os::unix::process::ExitStatusExt, process::Command};
 use stilra_sys::peercred::effective_uid;
@@ -89,7 +89,7 @@ fn nice_value_is_applied_and_kernel_denials_are_reported() {
 #[test]
 fn a_target_exiting_after_priority_changes_is_unconfirmed() {
     let (mut child, key) = child();
-    let error = apply_with(key, Action::Priority(19), |pid, nice| {
+    let error = apply_with(key, effective_uid(), Action::Priority(19), |pid, nice| {
         set_thread_nice(pid, nice)?;
         child.kill()?;
         child.wait()?;
@@ -97,10 +97,7 @@ fn a_target_exiting_after_priority_changes_is_unconfirmed() {
     })
     .unwrap_err();
 
-    let Failure::Other(error) = error else {
-        panic!("a failed confirmation must not request authorization");
-    };
-    assert_eq!(error.to_string(), "Priority unconfirmed · Refresh to check");
+    assert!(matches!(error, Failure::Unconfirmed));
 }
 
 #[test]

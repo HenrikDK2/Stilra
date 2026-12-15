@@ -1,17 +1,18 @@
-//! Run only the installed, root-owned priority helper through the system agent.
-use crate::Key;
+//! Run only the installed, root-owned process helper through the system agent.
+use crate::Action;
 use std::{
     io,
     path::Path,
     process::{Command, Output, Stdio},
 };
 use stilra_os::permissions::verified_tool;
+use stilra_task_manager::Selection;
 
-const UNAVAILABLE: &str = "Priority helper unavailable · Check installation";
+const UNAVAILABLE: &str = "Process helper unavailable · Check installation";
 const AUTH_FAILED: &str = "Authorization failed · Check Polkit";
 
-pub(super) fn authorize(nice: i32, keys: &[Key]) -> io::Result<Vec<io::Result<()>>> {
-    stilra_task_manager::validate_request(nice, keys)?;
+pub(super) fn authorize(action: Action, keys: &[Selection]) -> io::Result<Vec<io::Result<()>>> {
+    stilra_task_manager::validate_request(action, keys)?;
     let path =
         option_env!("STILRA_PRIORITY_HELPER").ok_or_else(|| io::Error::other(UNAVAILABLE))?;
     let helper = installed_helper(Path::new(path)).map_err(|_| io::Error::other(UNAVAILABLE))?;
@@ -22,8 +23,17 @@ pub(super) fn authorize(nice: i32, keys: &[Key]) -> io::Result<Vec<io::Result<()
     let output = Command::new(pkexec)
         .arg("--disable-internal-agent")
         .arg(helper)
-        .arg(nice.to_string())
-        .args(keys.iter().map(|k| format!("{}:{}", k.pid, k.start_ticks)))
+        .arg(match action {
+            Action::Priority(nice) => nice.to_string(),
+            Action::End => "end".into(),
+            Action::ForceEnd => "force-end".into(),
+            Action::Suspend => "suspend".into(),
+            Action::Resume => "resume".into(),
+        })
+        .args(
+            keys.iter()
+                .map(|(k, uid)| format!("{}:{}:{uid}", k.pid, k.start_ticks)),
+        )
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -49,9 +59,7 @@ fn results(output: Output, count: usize) -> io::Result<Vec<io::Result<()>>> {
         Some(127) => return Err(io::Error::other(AUTH_FAILED)),
         Some(0) if output.stdout.len() == count => (),
         _ => {
-            return Err(io::Error::other(
-                "Priority helper failed · Refresh to check",
-            ));
+            return Err(io::Error::other("Process helper failed · Refresh to check"));
         }
     }
     output
@@ -63,7 +71,7 @@ fn results(output: Output, count: usize) -> io::Result<Vec<io::Result<()>>> {
             b'?' => Ok(Err(io::Error::other(
                 "Priority unconfirmed · Refresh to check",
             ))),
-            b'!' => Ok(Err(io::Error::other("Priority change refused"))),
+            b'!' => Ok(Err(io::Error::other("Process change refused"))),
             _ => Err(io::ErrorKind::InvalidData.into()),
         })
         .collect()
