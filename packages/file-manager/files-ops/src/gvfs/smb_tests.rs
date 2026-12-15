@@ -214,3 +214,17 @@ fn password_bearing_smb_uris_are_neither_stored_nor_executed() {
         assert!(!error.to_string().contains("secret"));
     }
 }
+
+#[test]
+fn mount_and_browse_uris_agree_on_literals_but_keep_their_own_delimiters() {
+    use crate::network::Location;
+    let mount = smb::from_dirname("smb-share:server=nas,share=%C3%85%26B%252F").unwrap();
+    let browse = Location::parse(&mount.uri).unwrap();
+    assert_eq!(mount.uri, "smb://nas/%C3%85&B%252F/");
+    assert_eq!(browse.uri(), "smb://nas/%C3%85%26B%252F");
+    assert_eq!(browse.label(), mount.label.share);
+    for share in ["a%2fb", "a%5Cb", "%", "%ZZ", "%FF", "%00", "%0D"] {
+        assert!(smb::from_dirname(&format!("smb-share:server=nas,share={share}")).is_none());
+        assert!(Location::parse(&format!("smb://nas/{share}")).is_err());
+    }
+}

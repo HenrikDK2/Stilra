@@ -1,4 +1,5 @@
 use std::{collections::BTreeMap, net::Ipv6Addr, path::Path};
+use stilra_os::file_uri::{decode_field as decode, encode_field as encode};
 
 const SUBDELIMS: &[u8] = b"!$&'()*+,;=";
 
@@ -111,46 +112,6 @@ fn server_uri(server: &str) -> Option<String> {
     } else {
         Some(encode(server, SUBDELIMS))
     }
-}
-
-fn decode(value: &str) -> Option<String> {
-    let bytes = value.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            let digits = bytes.get(index + 1..index + 3)?;
-            let high = char::from(digits[0]).to_digit(16)?;
-            let low = char::from(digits[1]).to_digit(16)?;
-            decoded.push((high * 16 + low) as u8);
-            index += 3;
-        } else {
-            decoded.push(bytes[index]);
-            index += 1;
-        }
-    }
-
-    let decoded = String::from_utf8(decoded).ok()?;
-
-    (!decoded.chars().any(char::is_control)).then_some(decoded)
-}
-
-fn encode(value: &str, reserved: &[u8]) -> String {
-    const HEX: &[u8] = b"0123456789ABCDEF";
-    let mut encoded = String::new();
-
-    for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) || reserved.contains(&byte) {
-            encoded.push(char::from(byte));
-        } else {
-            encoded.push('%');
-            encoded.push(char::from(HEX[usize::from(byte >> 4)]));
-            encoded.push(char::from(HEX[usize::from(byte & 15)]));
-        }
-    }
-
-    encoded
 }
 
 pub(super) fn is_uri(uri: &str) -> bool {

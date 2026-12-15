@@ -15,11 +15,20 @@ pub fn encode(path: &Path) -> String {
 
 /// Encodes path bytes for URI and freedesktop Trash records.
 pub fn encode_path(path: &Path) -> String {
-    let bytes = path.as_os_str().as_bytes();
+    encode_bytes(path.as_os_str().as_bytes(), b"/")
+}
+
+/// Encode one UTF-8 field, retaining only the delimiters allowed at this position.
+/// Use an empty delimiter set when encoding a single SMB path component.
+pub fn encode_field(value: &str, delimiters: &[u8]) -> String {
+    encode_bytes(value.as_bytes(), delimiters)
+}
+
+fn encode_bytes(bytes: &[u8], delimiters: &[u8]) -> String {
     let mut escaped = String::with_capacity(bytes.len());
 
     for &byte in bytes {
-        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) || delimiters.contains(&byte) {
             escaped.push(char::from(byte));
         } else {
             escaped.push('%');
@@ -40,8 +49,19 @@ pub fn decode(uri: &str) -> Option<PathBuf> {
         return None;
     }
 
-    let mut decoded = Vec::with_capacity(path.len());
-    let mut bytes = path.bytes();
+    Some(OsString::from_vec(decode_bytes(path)?).into())
+}
+
+/// Decode a UTF-8 field exactly once, rejecting malformed escapes and controls.
+/// Separator and credential rules belong to the caller's protocol.
+pub fn decode_field(value: &str) -> Option<String> {
+    let decoded = String::from_utf8(decode_bytes(value)?).ok()?;
+    (!decoded.chars().any(char::is_control)).then_some(decoded)
+}
+
+fn decode_bytes(value: &str) -> Option<Vec<u8>> {
+    let mut decoded = Vec::with_capacity(value.len());
+    let mut bytes = value.bytes();
 
     while let Some(byte) = bytes.next() {
         let byte = if byte == b'%' {
@@ -59,7 +79,7 @@ pub fn decode(uri: &str) -> Option<PathBuf> {
         decoded.push(byte);
     }
 
-    Some(OsString::from_vec(decoded).into())
+    Some(decoded)
 }
 
 /// Formats local paths as a `text/uri-list` payload.
@@ -82,4 +102,26 @@ pub fn decode_list(bytes: &[u8]) -> Vec<PathBuf> {
         .filter_map(|line| decode(line.trim_end_matches('\r')))
         .filter(|path| path.file_name().is_some())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unix_paths_are_bytes_while_remote_fields_are_text() {
+        let path = PathBuf::from(OsString::from_vec(b"/tmp/x\xff\n".to_vec()));
+        assert_eq!(encode(&path), "file:///tmp/x%FF%0A");
+        assert_eq!(decode(&encode(&path)), Some(path));
+        assert_eq!(decode("file:///tmp/x%00"), None);
+        for field in ["%", "%0", "%+1", "%GG", "%00", "%FF", "%0A"] {
+            assert_eq!(decode_field(field), None);
+        }
+        let name = "Å/100%2F+";
+        assert_eq!(encode_field(name, b"+"), "%C3%85%2F100%252F+");
+        assert_eq!(
+            decode_field(&encode_field(name, b"")).as_deref(),
+            Some(name)
+        );
+    }
 }
