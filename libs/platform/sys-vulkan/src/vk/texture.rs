@@ -6,6 +6,8 @@ use std::io::{Error, Result};
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
+mod target;
+
 /// `VkImageType` from vulkan_core.h.
 pub(super) const VK_IMAGE_TYPE_2D: u32 = 1;
 
@@ -40,6 +42,7 @@ pub(super) const VK_QUEUE_FAMILY_IGNORED: u32 = u32::MAX;
 const VK_IMAGE_USAGE_TRANSFER_SRC_BIT: u32 = 0x1;
 const VK_IMAGE_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
 const VK_IMAGE_USAGE_SAMPLED_BIT: u32 = 0x4;
+const VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT: u32 = 0x10;
 
 // `VkComponentSwizzle` values from vulkan_core.h.
 const VK_COMPONENT_SWIZZLE_IDENTITY: u32 = 0;
@@ -57,6 +60,10 @@ pub(super) struct Texture {
     image: Handle,
     view: Handle,
     memory: Handle,
+    /// Framebuffer of a render target (`Texture::target`); null otherwise.
+    pub(super) framebuffer: Handle,
+    /// Created as a color attachment as well as a sampled image.
+    attachment: bool,
     pub(super) allocation_bytes: usize,
     /// Descriptor pool holding exactly `set`.
     pool: Handle,
@@ -82,15 +89,32 @@ impl Texture {
         format: Format,
         linear: bool,
     ) -> Result<Self> {
+        let mut texture = Self::unallocated(graphics, (width, height, alpha), format, linear)?;
+
+        texture.allocate()?;
+        texture.bind()?;
+
+        Ok(texture)
+    }
+
+    /// Fields of a texture with null handles, after checking its dimensions.
+    fn unallocated(
+        graphics: Rc<QuadPipelines>,
+        (width, height, alpha): (u32, u32, bool),
+        format: Format,
+        linear: bool,
+    ) -> Result<Self> {
         if width == 0 || height == 0 || width > MAX_TEXTURE_EDGE || height > MAX_TEXTURE_EDGE {
             return Err(Error::other("invalid surface texture dimensions"));
         }
 
-        let mut texture = Self {
+        Ok(Self {
             graphics,
             image: null_mut(),
             view: null_mut(),
             memory: null_mut(),
+            framebuffer: null_mut(),
+            attachment: false,
             allocation_bytes: 0,
             pool: null_mut(),
             set: null_mut(),
@@ -99,12 +123,7 @@ impl Texture {
             format: format.raw(),
             linear,
             pixel_bytes: format.planes()[0].bytes as usize,
-        };
-
-        texture.allocate()?;
-        texture.bind()?;
-
-        Ok(texture)
+        })
     }
 
     /// Creates the image, its memory and its view.
@@ -126,7 +145,12 @@ impl Texture {
             samples: VK_SAMPLE_COUNT_1_BIT,
             usage: VK_IMAGE_USAGE_TRANSFER_SRC_BIT
                 | VK_IMAGE_USAGE_TRANSFER_DST_BIT
-                | VK_IMAGE_USAGE_SAMPLED_BIT,
+                | VK_IMAGE_USAGE_SAMPLED_BIT
+                | if self.attachment {
+                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
+                } else {
+                    0
+                },
             ..Default::default()
         };
 
@@ -324,9 +348,10 @@ impl Drop for Texture {
 
         // SAFETY: canvas retains the texture until its last command completes,
         // or construction failed before use. Destroy calls accept null handles,
-        // and dependents (pool, view) go before the image and its memory.
+        // and dependents (pool, framebuffer, view) go before the image and its memory.
         unsafe {
             (functions.destroy_descriptors)(device, self.pool, null());
+            (functions.destroy_framebuffer)(device, self.framebuffer, null());
             (functions.destroy_view)(device, self.view, null());
             (functions.destroy_image)(device, self.image, null());
             (functions.free_memory)(device, self.memory, null());

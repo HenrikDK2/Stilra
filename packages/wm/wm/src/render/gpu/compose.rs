@@ -203,7 +203,11 @@ impl Renderer {
                 .upload(&mut uploads, surf, damage, &mut self.core.merged)?;
 
             // Client dma-bufs are sampled in place; nothing to upload.
-            if self.imports.bind(&mut uploads, surf, alpha)? {
+            let damaged = damage.is_some_and(|damage| !damage.is_empty());
+            if self
+                .imports
+                .bind(&mut uploads, surf, (alpha, damaged || repaint))?
+            {
                 self.core.damage.remove(&surf.id);
                 continue;
             }

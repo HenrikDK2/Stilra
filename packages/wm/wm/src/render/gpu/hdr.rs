@@ -125,7 +125,7 @@ pub(super) fn native_shown(state: &State, id: u32) -> bool {
         })
 }
 
-fn native_texture(id: u32) -> u32 {
+pub(super) fn native_texture(id: u32) -> u32 {
     id | NATIVE_TEXTURE
 }
 

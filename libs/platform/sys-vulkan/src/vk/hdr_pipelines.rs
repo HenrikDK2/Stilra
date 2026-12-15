@@ -21,6 +21,7 @@ pub(super) enum OutputPipeline {
     IccPq,
     Display,
     Frosted,
+    Shadow,
 }
 
 #[derive(Default)]
@@ -30,7 +31,7 @@ pub(super) struct HdrPipelines {
     /// Two sampled images for SDR transforms, ICC output or a client over blur.
     pub(super) two_set_layout: Handle,
     pub(super) display_layout: Handle,
-    pipelines: [Cell<Handle>; 7],
+    pipelines: [Cell<Handle>; 8],
 }
 
 impl HdrPipelines {
@@ -73,7 +74,7 @@ impl QuadPipelines {
     /// Build only the requested effect or correction. Keep each successful build
     /// on the shared device across canvas resizes, target swaps and mode changes.
     pub(super) fn output_pipeline(&self, kind: OutputPipeline) -> Result<Handle> {
-        use OutputPipeline::{Color, Display, Encode, Frosted, IccPq, IccSdr, Sdr};
+        use OutputPipeline::{Color, Display, Encode, Frosted, IccPq, IccSdr, Sdr, Shadow};
 
         let slot = &self.hdr.pipelines[kind as usize];
         if !slot.get().is_null() {
@@ -89,6 +90,7 @@ impl QuadPipelines {
             IccSdr => (shaders::ICC, self.pass, hdr.two_set_layout, true),
             IccPq => (shaders::ICC, hdr.pass, hdr.two_set_layout, true),
             Display => (shaders::DISPLAY, hdr.pass, hdr.display_layout, false),
+            Shadow => (shaders::SHADOW, self.layer_pass, self.layout, false),
         };
         let vertex = self.module(shaders::QUAD)?;
         let result = self.module(code).and_then(|fragment| {

@@ -2,7 +2,7 @@
 
 ## Desktop
 
-[WM](multiwindow.md) culls occluded draws. Panel skips title-only layouts. Approved [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility and keeps live panel and dock blur.
+[WM](multiwindow.md) culls occluded draws. Panel skips title-only layouts. Approved [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility, keeping live panel and dock blur.
 
 Approved Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares) and [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress** and 272px minimum width.
 
@@ -48,11 +48,11 @@ Launchers serve guidance. Review previews preserve manual logs.
 
 WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
-WM checks callback state and shares retention policy and frosted client bindings. Eligible wallpaper blurs skip an intermediate layer.
+WM checks callback state, shares retention policy and frosted client bindings. Eligible wallpaper blurs skip an intermediate layer.
 
 Window frost samples visible content throughout fades.
 
-Viewport-scaled HDR stays whole.
+Viewport-scaled HDR stays whole; HDR dma-bufs stay GPU-side.
 
 Upload profiles preserve mixed routes.
 

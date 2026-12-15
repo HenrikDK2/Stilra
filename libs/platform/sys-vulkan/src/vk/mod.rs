@@ -59,6 +59,7 @@ mod readback;
 pub use readback::CapturePlanes;
 mod scanout;
 mod sdr;
+mod shadow;
 pub use scanout::ScanoutImage;
 mod target;
 mod timestamps;

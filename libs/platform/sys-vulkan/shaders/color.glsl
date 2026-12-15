@@ -1,5 +1,5 @@
-// stilra-color Transform::pixel up to destination light, shared by COLOR and
-// DISPLAY: decode, HLG OOTF, matrix, BT.2390 roll-off and chroma compression.
+// stilra-color Transform::pixel up to destination light, shared by COLOR,
+// DISPLAY and SHADOW: decode, HLG OOTF, matrix, BT.2390 roll-off and chroma compression.
 // The includer declares nothing named here.
 layout(push_constant) uniform Color {
     vec4 rows[3];

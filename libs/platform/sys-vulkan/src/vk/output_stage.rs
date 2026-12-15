@@ -191,8 +191,9 @@ impl Light<'_> {
         self.draw(set, output, clip, transform)
     }
 
-    /// Draws texture `id` stretched over `viewport`, clipped to `clip`, converted
-    /// by `transform` and blended over the light by its coverage.
+    /// Draws texture `id`, or the dma-buf this frame samples as `id`
+    /// (`Uploads::dmabuf`), stretched over `viewport`, clipped to `clip`,
+    /// converted by `transform` and blended over the light by its coverage.
     pub fn texture(
         &mut self,
         id: u32,
@@ -200,10 +201,15 @@ impl Light<'_> {
         clip: Area,
         transform: &shaders::Color,
     ) -> Result<()> {
-        let texture = self.paint.canvas.textures.get(&id);
-        let set = texture
-            .map(|texture| texture.set(self.paint.canvas.recording))
-            .ok_or_else(|| Error::other("unknown texture"))?;
+        let canvas = &self.paint.canvas;
+        let set = match canvas.dmabufs.binding(id) {
+            Some(binding) => binding.set,
+            None => canvas
+                .textures
+                .get(&id)
+                .map(|texture| texture.set(canvas.recording))
+                .ok_or_else(|| Error::other("unknown texture"))?,
+        };
 
         self.draw(set, viewport, clip, transform)
     }

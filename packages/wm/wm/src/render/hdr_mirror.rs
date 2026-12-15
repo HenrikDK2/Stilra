@@ -17,9 +17,10 @@ pub(super) struct Shadow<'a> {
 }
 
 /// Convert the native image inside `area` to SDR pixels, splitting rows across
-/// `pool` workers when the area is large enough.
+/// `pool` workers when the area is large enough. A converted dma-buf has no
+/// native pixels: the renderer draws its shadow (`gpu::dmabuf::shadow`).
 pub(super) fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Option<&Pool>) {
-    if area.w == 0 || area.h == 0 {
+    if area.w == 0 || area.h == 0 || image.gpu {
         return;
     }
 

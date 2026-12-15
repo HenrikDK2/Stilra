@@ -3,13 +3,16 @@
 //! on the GPU (`Uploads::dmabuf`).
 mod color;
 mod retention;
+mod shadow;
+mod stale;
 
 use super::{Renderer, lost};
 use crate::handlers::linux_dmabuf::{Image, copier, yuv::conversion::Key};
 use crate::handlers::linux_drm_syncobj::ShownAcquire;
-use crate::state::{PixelStorage, State, Surface};
+use crate::state::{State, Surface};
 use crate::trace::{Event, Trace};
-use color::signal_gain;
+pub(crate) use color::Sampling;
+use color::sampling;
 pub(crate) use color::{refresh_color, restore_color_pixels};
 use std::collections::HashMap;
 use stilra_sys_vulkan::vk::{
@@ -33,8 +36,10 @@ pub(super) struct Imports {
     events: Vec<(&'static str, u32)>,
     /// A compose ran; before the first, commits keep the copier path.
     composed: bool,
-    /// Electrical RGB gain for each surface the renderer samples in place.
-    stale: HashMap<u32, f32>,
+    /// How the renderer draws each surface it samples in place.
+    stale: HashMap<u32, Sampling>,
+    /// What the SDR shadow of each `Sampling::Convert` surface was drawn from.
+    shadows: HashMap<u32, shadow::Drawn>,
     /// An import reported a lost device; the next compose falls back to lavapipe.
     pub(super) lost: bool,
 }
@@ -101,14 +106,15 @@ impl Imports {
     }
 
     /// Binds the import `surface` shows for this frame. Returns false when it
-    /// shows no imported buffer and needs an uploaded texture.
+    /// shows no imported buffer and needs an uploaded texture. A converted
+    /// surface redraws its SDR shadow when `refresh` (new damage or path) says so.
     pub(super) fn bind(
-        &self,
+        &mut self,
         uploads: &mut Uploads<'_>,
         surface: &Surface,
-        alpha: bool,
+        (alpha, refresh): (bool, bool),
     ) -> std::io::Result<bool> {
-        let Some(&signal_gain) = self.stale.get(&surface.id) else {
+        let Some(&mode) = self.stale.get(&surface.id) else {
             return Ok(false);
         };
 
@@ -137,8 +143,14 @@ impl Imports {
             [x, y, width, height]
         });
 
+        let (id, signal_gain, crop) = match mode {
+            Sampling::Gain(gain) => (surface.id, gain, crop),
+            // The shadow and the output-space image span the whole buffer.
+            Sampling::Convert => (super::hdr::native_texture(surface.id), 1., None),
+        };
+
         uploads.dmabuf(
-            surface.id,
+            id,
             texture,
             DmabufDraw {
                 alpha,
@@ -147,6 +159,10 @@ impl Imports {
                 crop,
             },
         )?;
+
+        if mode == Sampling::Convert {
+            shadow::draw(uploads, surface, refresh, &mut self.shadows)?;
+        }
 
         stilra_trace::profile::instant!("surface-zero-copy", [surface.id.into(), 0, 0, 0]);
         Ok(true)
@@ -205,9 +221,9 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
         return true;
     };
 
-    if signal_gain(image, &surface.next_color(), sdr).is_none() {
+    let Some(mode) = sampling(image, &surface.next_color(), sdr) else {
         return true;
-    }
+    };
 
     let size = (image.width, image.height);
 
@@ -219,7 +235,7 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
         return true;
     };
 
-    if !image.samples_placement(placement) {
+    if !shadow::places(mode, image, placement) {
         return true;
     }
 
@@ -248,7 +264,7 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
     };
 
     let adjust = state.render.output_color.is_none();
-    let Some(gain) = signal_gain(image, surface.current_color(), adjust) else {
+    let Some(mode) = sampling(image, surface.current_color(), adjust) else {
         return false;
     };
 
@@ -256,73 +272,31 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
     let (width, height) = gpu.core.canvas.size();
     let adopted = image.width as u32 <= width
         && image.height as u32 <= height
+        && surface
+            .scaling
+            .placement
+            .is_none_or(|placement| shadow::places(mode, image, placement))
         && gpu.import(buffer, image, surface.id, key);
 
     if adopted {
-        gpu.imports.stale_pixels(surface, gain);
+        gpu.imports.stale_pixels(surface, mode);
     }
 
     adopted
 }
 
 impl Renderer {
-    /// Imports `buffer` for sampling unless the renderer cannot draw it as is:
-    /// ten-bit and inverted buffers, and failed imports,
-    /// keep the copier path. Y'CbCr buffers sample through the conversion
+    /// Imports `buffer` for sampling unless the renderer cannot draw it:
+    /// inverted buffers and failed imports keep the copier path. Ten-bit RGB
+    /// samples only through `Sampling::Convert` (`color::sampling`). Y'CbCr buffers sample through the conversion
     /// `key` (`Image::next_key` at commit, `Image::current_key` once applied).
     fn import(&mut self, buffer: &WlBuffer, image: &Image, surface: u32, key: Option<Key>) -> bool {
-        let eligible = !image.inverted && image.format[2] != b'3';
+        let eligible = !image.inverted && (image.yuv.is_none() || image.format[2] != b'3');
 
         eligible
             && self
                 .imports
                 .sample(&self.core.canvas, (buffer, image), surface, key)
-    }
-}
-
-impl Imports {
-    /// A replacement renderer reads surface pixels, which in-place sampling never
-    /// filled: starts the asynchronous copier import of each shown surface with
-    /// stale pixels (`State::import_lease`). Until it lands the surface shows its
-    /// previous pixels, or black; later commits take the copier path.
-    /// `shown_only` leaves hidden surfaces stale; leaving Vulkan for good restores them all.
-    pub(super) fn restore_pixels(&mut self, state: &mut State, shown_only: bool) {
-        if self.stale.is_empty() {
-            return;
-        }
-
-        for index in 0..state.surfaces.len() {
-            let surface = &state.surfaces[index];
-            let shown = surface.rect.is_some() || surface.visual.is_some();
-
-            if shown_only && !shown || self.stale.remove(&surface.id).is_none() {
-                continue;
-            }
-
-            if let Some(buffer) = surface.dma.current.clone() {
-                state.import_lease(index, &buffer);
-            }
-        }
-    }
-
-    /// Drops state of destroyed surface `id`.
-    pub(super) fn forget(&mut self, id: u32) {
-        self.stale.remove(&id);
-    }
-
-    /// Marks `surface.pixels` as not holding the sampled buffer, sized for it.
-    fn stale_pixels(&mut self, surface: &mut Surface, gain: f32) {
-        if self.stale.insert(surface.id, gain).is_none() {
-            surface.solid_rows.clear();
-            // GPU frames resumed after a readback (capture, lease import, software
-            // frame): the pages it filled and the host buffer are dead weight until the
-            // next readback maps them again.
-            surface.pixels = PixelStorage::default();
-            surface.dma.drop_spare();
-        }
-
-        surface.hdr = None;
-        surface.resize_sampled((surface.image_w, surface.image_h));
     }
 }
 
@@ -340,19 +314,17 @@ pub(crate) fn sampled(
 
     let image = buffer.data::<Image>();
     let key = image.and_then(|image| image.current_key(surface));
-    let gain = image
-        .filter(|image| {
-            image.map.is_none()
-                && surface.dma.active_copy.is_none()
-                && surface
-                    .scaling
-                    .placement
-                    .is_none_or(|placement| image.samples_placement(placement))
-        })
-        .and_then(|image| signal_gain(image, surface.current_color(), true));
+    let mode = image
+        .filter(|image| image.map.is_none() && surface.dma.active_copy.is_none())
+        .and_then(|image| sampling(image, surface.current_color(), true))
+        .filter(|mode| {
+            let image = image.expect("sampled dma-buf data");
+            let placement = surface.scaling.placement;
+            placement.is_none_or(|placement| shadow::places(*mode, image, placement))
+        });
 
     // A Y'CbCr import made under an older representation imports again.
-    if let Some(gain) = gain
+    if let Some(mode) = mode
         && match (gpu.imports.buffers.get(buffer), image) {
             (Some((Some(_), held)), _) if *held == key => true,
             (Some((Some(_), _)), Some(image)) => gpu.import(buffer, image, surface.id, key),
@@ -365,12 +337,20 @@ pub(crate) fn sampled(
             .placement
             .map_or((image.width, image.height), |placement| placement.physical);
         surface.scaling.other = None;
-        gpu.imports.stale_pixels(surface, gain);
+        gpu.imports.stale_pixels(surface, mode);
         return true;
     }
 
     gpu.imports.forget(surface.id);
     false
+}
+
+/// Whether the renderer converts the buffer `surface` shows (`Sampling::Convert`).
+pub(crate) fn converts(gpu: &Option<Renderer>, surface: &Surface) -> bool {
+    surface.dma.current.is_some()
+        && gpu
+            .as_ref()
+            .is_some_and(|gpu| gpu.imports.stale.get(&surface.id) == Some(&Sampling::Convert))
 }
 
 pub(crate) fn samples_current(gpu: &Option<Renderer>, surface: &Surface) -> bool {

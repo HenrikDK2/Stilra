@@ -6,12 +6,49 @@ use wm_core::layout::Rect;
 
 use super::samples_current;
 
-pub(super) fn signal_gain(image: &Image, color: &ColorDescription, adjust: bool) -> Option<f32> {
+/// How the Vulkan renderer draws a dma-buf it samples in place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Sampling {
+    /// Draw the buffer as is, scaled by an electrical RGB gain.
+    Gain(f32),
+    /// Draw an SDR shadow the GPU converts from the buffer each commit
+    /// (`super::shadow`), and the buffer itself in output space on HDR outputs.
+    Convert,
+}
+
+/// `Gain` where `signal_gain` allows it; `Convert` for other packed RGB buffers:
+/// ten-bit buffers and those whose description needs a color transform.
+pub(super) fn sampling(image: &Image, color: &ColorDescription, adjust: bool) -> Option<Sampling> {
+    decide(&image.format, image.yuv.is_some(), color, adjust)
+}
+
+/// `sampling` for a buffer of DRM `format`, Y'CbCr or not.
+pub(super) fn decide(
+    format: &[u8; 4],
+    yuv: bool,
+    color: &ColorDescription,
+    adjust: bool,
+) -> Option<Sampling> {
+    let packed = !yuv
+        && matches!(
+            format,
+            b"AR24" | b"XR24" | b"AB24" | b"XB24" | b"AR30" | b"XR30"
+        );
+    let ten_bit = !yuv && format[2] == b'3';
+
+    match signal_gain(format, color, adjust) {
+        Some(gain) if !ten_bit => Some(Sampling::Gain(gain)),
+        _ if packed => Some(Sampling::Convert),
+        _ => None,
+    }
+}
+
+fn signal_gain(format: &[u8; 4], color: &ColorDescription, adjust: bool) -> Option<f32> {
     if *color == ColorDescription::default() {
         return Some(1.);
     }
 
-    match &image.format {
+    match format {
         b"AB24" | b"XB24" | b"AR24" | b"XR24" if adjust && color.is_sdr_passthrough() => Some(1.),
         _ => None,
     }
@@ -36,7 +73,7 @@ pub(crate) fn refresh_color(state: &mut State, index: usize) {
 
     let adjust = !surface.captured && state.render.output_color.is_none();
 
-    if let Some(gain) = signal_gain(image, surface.current_color(), adjust) {
+    if let Some(mode) = sampling(image, surface.current_color(), adjust) {
         state
             .render
             .gpu
@@ -44,7 +81,7 @@ pub(crate) fn refresh_color(state: &mut State, index: usize) {
             .expect("sampled dma-buf renderer")
             .imports
             .stale
-            .insert(surface.id, gain);
+            .insert(surface.id, mode);
     } else {
         let buffer = buffer.clone();
         state.import_lease(index, &buffer);

@@ -1,3 +1,5 @@
+#[path = "hdr_gpu.rs"]
+mod gpu;
 #[path = "hdr_mirror.rs"]
 mod mirror;
 #[path = "hdr_pixels.rs"]
@@ -22,6 +24,8 @@ pub(crate) struct Image {
     fallback: Option<pixels::Output>,
     output: RefCell<Option<pixels::Output>>,
     stale: bool,
+    /// The renderer converts the sampled buffer; `raw` stays empty (`gpu::converted`).
+    gpu: bool,
     pub(super) path: Cell<Option<&'static str>>,
 }
 
@@ -34,6 +38,7 @@ impl Image {
             fallback: None,
             output: Default::default(),
             stale: true,
+            gpu: false,
             path: Default::default(),
         }
     }
@@ -98,6 +103,7 @@ pub(crate) fn import(s: &mut State, index: usize) {
     let w = &s.surfaces[index];
 
     if crate::gpu::dmabuf::samples_current(&s.render.gpu, w) {
+        gpu::sampled(s, index);
         return;
     }
 
@@ -171,6 +177,8 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
         s.damage.add(full);
         Box::new(Image::new(src))
     });
+    // Pixels read back from a buffer the renderer converted until now.
+    image.gpu = false;
 
     if image.source != src {
         if !hdr_content(&src) {

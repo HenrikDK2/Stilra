@@ -1,0 +1,89 @@
+//! SDR shadows of converted dma-bufs (`Sampling::Convert`). Where the copier
+//! path reads the buffer back and tone-maps it on the CPU
+//! (`render/hdr_mirror.rs`), the renderer draws the shadow on the GPU from the
+//! buffer it samples: the same `Transform` to the default SDR description,
+//! evaluated by SHADOW into the surface texture the scene draws.
+use crate::handlers::linux_dmabuf::Image;
+use crate::scale::surface::Placement;
+use crate::state::Surface;
+use std::collections::HashMap;
+use std::io::Result;
+use stilra_color::{ColorDescription, Options, Transform};
+use stilra_sys_vulkan::{shaders, vk::Uploads};
+
+use super::Sampling;
+
+#[cfg(test)]
+mod tests;
+
+/// What a shadow texture holds, besides the buffer contents.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Drawn {
+    /// The source description it was converted from.
+    source: ColorDescription,
+    /// Transparent: a linear-light overlay paints over its SDR backdrop.
+    clear: bool,
+    alpha: bool,
+}
+
+/// Whether `mode` can draw `image` under `placement`: a shadow spans the whole
+/// buffer, so converted buffers need a 1:1 placement.
+pub(super) fn places(mode: Sampling, image: &Image, placement: Placement) -> bool {
+    match mode {
+        Sampling::Gain(_) => image.samples_placement(placement),
+        Sampling::Convert => placement.is_identity((image.width, image.height)),
+    }
+}
+
+/// The description `surface`'s buffer converts from, as `hdr_surface::import` reads it.
+fn source(surface: &Surface) -> ColorDescription {
+    surface
+        .hdr
+        .as_deref()
+        .map_or(*surface.current_color(), |image| *image.native().2)
+}
+
+/// Push constants converting `source` to the SDR shadow, as `hdr_mirror` does.
+pub(super) fn transform(source: &ColorDescription, alpha: bool, clear: bool) -> shaders::Color {
+    let dst = ColorDescription::default();
+    let transform = Transform::from_surface(source, &dst, Options::default());
+    let mut color = super::super::hdr::shader(&transform, !alpha);
+
+    if clear {
+        color.src_tf |= shaders::SHADOW_CLEAR;
+    }
+
+    color
+}
+
+/// Redraws the shadow of `surface`, whose buffer this frame samples as its
+/// native texture, when `refresh`, a new target or a changed source asks for it.
+pub(super) fn draw(
+    uploads: &mut Uploads<'_>,
+    surface: &Surface,
+    refresh: bool,
+    shadows: &mut HashMap<u32, Drawn>,
+) -> Result<()> {
+    let (width, height) = (surface.image_w as u32, surface.image_h as u32);
+    let fresh = uploads.shadow_target(surface.id, width, height)?;
+    let clear = surface
+        .hdr
+        .as_ref()
+        .is_some_and(|image| image.path.get() == Some("over"));
+    let drawn = Drawn {
+        source: source(surface),
+        clear,
+        alpha: surface.alpha,
+    };
+
+    if !fresh && !refresh && shadows.get(&surface.id) == Some(&drawn) {
+        return Ok(());
+    }
+
+    let color = transform(&drawn.source, drawn.alpha, drawn.clear);
+    let native = super::super::hdr::native_texture(surface.id);
+    uploads.convert(native, surface.id, &color)?;
+    shadows.insert(surface.id, drawn);
+
+    Ok(())
+}
