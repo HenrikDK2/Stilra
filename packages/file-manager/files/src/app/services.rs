@@ -1,4 +1,5 @@
 mod gvfs;
+mod icons;
 mod launch;
 mod mounts;
 mod replies;
@@ -9,7 +10,7 @@ use std::{fs::File, ops::ControlFlow, path::Path, sync::Arc};
 
 use files_ops::{
     lanes::{Lanes, Priority},
-    loader::Task,
+    loader::{IconTask, Task},
 };
 
 use stilra_app::{DesktopShell, Runtime, ui::Text, wl};
@@ -31,8 +32,6 @@ use super::{
 const PLACES_TOKEN: u64 = 0;
 const DEVICES_TOKEN: u64 = 1;
 const TIME_ZONE_TOKEN: u64 = u64::MAX;
-const FILE_SYMBOLS_TOKEN: u64 = u64::MAX - 14;
-const TILE_SYMBOLS_TOKEN: u64 = u64::MAX - 15;
 const QUIET_NS: u64 = 1_000_000_000;
 
 type Result<T> = std::io::Result<T>;
@@ -47,6 +46,7 @@ pub(super) struct Services {
     space_due: Option<u64>,
     trim_due: Option<u64>,
     tile_symbols_requested: bool,
+    first_icons: icons::FirstIcons,
 }
 
 pub(super) fn window(
@@ -191,12 +191,6 @@ impl App {
 
             if self.window.first_frame == window::FirstFrame::Submitted {
                 self.window.first_frame = window::FirstFrame::Presented;
-                self.lanes.load(
-                    FILE_SYMBOLS_TOKEN,
-                    None,
-                    Priority::Prefetch,
-                    Task::FileSymbols,
-                );
                 self.trace
                     .emit(format_args!("files-ready ns={}", now - self.trace.start));
             }
@@ -207,7 +201,9 @@ impl App {
         self.paint_properties()?;
 
         if (self.window.first_frame >= window::FirstFrame::Submitted
-            || (!self.services.places_pending && !self.services.text_pending))
+            || (!self.services.places_pending
+                && !self.services.text_pending
+                && self.icons_ready(now)))
             && let Some(slots) = self.paint()?
         {
             self.services.trim_due = (slots > 1).then_some(now + QUIET_NS);
@@ -221,12 +217,7 @@ impl App {
             self.queue_folder_size();
 
             if self.settings.grid.active && !self.services.tile_symbols_requested {
-                self.services.tile_symbols_requested = self.lanes.load(
-                    TILE_SYMBOLS_TOKEN,
-                    None,
-                    Priority::Visible,
-                    Task::TileSymbols,
-                );
+                self.services.tile_symbols_requested = self.lanes.icons(IconTask::Tiles);
             }
 
             self.queue_thumbnails(now);
@@ -255,6 +246,7 @@ impl App {
         let timers = [
             self.seat.next_repeat(),
             loader_due,
+            self.services.first_icons.due(now),
             listing_due,
             self.services.trim_due,
             self.services.space_due,

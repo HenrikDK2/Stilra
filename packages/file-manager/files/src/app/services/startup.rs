@@ -14,6 +14,7 @@ impl App {
         self.update_mounts(mounts)?;
         self.navigate(path, Direction::Visit);
         self.queue_places();
+        self.load_first_icons();
         self.prepare_text();
         self.lookup_archiver();
         self.lanes

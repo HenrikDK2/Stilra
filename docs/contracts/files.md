@@ -7,7 +7,7 @@
 - Ctrl-click toggles selection; Shift extends it. Dragging empty space selects items.
 - Dragging within a volume moves; across volumes it copies. Ctrl forces copying; Shift forces moving.
 - Permanent deletion requires confirmation, defaulting to Cancel. Permission errors may offer administrator authentication.
-- Previews never execute programs. Type icons cover missing artwork. Automatic ELF searches require visible local files.
+- Previews never execute programs. Type icons cover missing artwork. The first frame waits up to 100 ms for the icon theme's folder, sidebar and first-listing file-type artwork, so built-in glyphs never flash before the theme; later artwork loads lazily. Automatic ELF searches require visible local files.
 
 Open modals centered. Drag headings within the dimmed window. Block background input, including scrolling and secondary clicks.
 
