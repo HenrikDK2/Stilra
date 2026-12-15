@@ -6,23 +6,28 @@ use super::{
 };
 
 #[test]
-fn enter_at_the_unchanged_root_uses_the_selected_server() {
+fn browsing_and_manual_entry_activate_only_the_visible_destination() {
     let mut network = listing(7, "network:///");
     assert!(network.listed(7, &Location::root(), vec![entry("smb://server")], 0));
     let dialog = network.dialog.as_mut().unwrap();
-    dialog.focus.goto(Focus::Address as usize, 0);
+    dialog.focus.goto(Focus::Open as usize, 0);
 
     assert!(dialog.activation() == Some(Target::Open));
     assert_eq!(dialog.primary_destination().unwrap().uri(), "smb://server/");
     assert_eq!(dialog.primary_label(), "Browse");
 
+    dialog.enter_manual(0);
+    assert!(!dialog.enabled(Focus::Entries));
     dialog.set_address("smb://typed/share");
     assert_eq!(
         dialog.primary_destination().unwrap().uri(),
         "smb://typed/share"
     );
     assert_eq!(dialog.primary_label(), "Connect");
-    dialog.focus.goto(Focus::Entries as usize, 0);
+    dialog.focus.goto(Focus::Location as usize, 0);
+    assert!(dialog.activation() == Some(Target::Parent));
+    dialog.leave_manual(1);
+    assert_eq!(dialog.primary_destination().unwrap().uri(), "smb://server/");
     assert!(dialog.activation() == Some(Target::Entry(0)));
 }
 
@@ -34,9 +39,11 @@ fn retry_and_sign_in_actions_describe_the_operation_they_perform() {
     assert_eq!(dialog.primary_destination(), Some(Location::root()));
     assert_eq!(dialog.primary_label(), "Retry");
 
+    dialog.enter_manual(0);
     dialog.set_address("smb://server/share");
     assert_eq!(dialog.primary_label(), "Connect");
     dialog.location = Location::parse(dialog.address.value()).unwrap();
+    dialog.leave_manual(0);
     dialog.error = None;
     dialog.authentication = Some(Authentication::new(1, prompt()));
     assert_eq!(dialog.authentication_title(), "Sign in to server");
@@ -45,6 +52,13 @@ fn retry_and_sign_in_actions_describe_the_operation_they_perform() {
     assert_eq!(dialog.primary_label(), "Connect");
     dialog.authentication.as_mut().unwrap().challenge = None;
     assert_eq!(dialog.primary_label(), "Retry");
+    assert!(dialog.enabled(Focus::Open));
+    assert!(!dialog.enabled(Focus::Guest));
+    dialog.authentication.as_mut().unwrap().guest = false;
+    assert!(!dialog.enabled(Focus::Password));
+    dialog.authenticate(2, 2, prompt());
+    assert!(dialog.enabled(Focus::Password));
+    assert_eq!(dialog.primary_label(), "Sign in");
 }
 
 #[test]
@@ -58,10 +72,12 @@ fn discovery_updates_preserve_the_draft_selected_uri_focus_and_scroll() {
     dialog.resize(Rect::new(0, 0, 640, 420));
     dialog.selected = Some(10);
     dialog.scroll.jump_to_row(8);
+    dialog.enter_manual(0);
+    assert!(!dialog.enabled(Focus::Entries));
     dialog.set_address("smb://typed/share");
     dialog.focus.goto(Focus::Address as usize, 0);
     dialog.phase = Phase::Discovering;
-    assert!(dialog.enabled(Focus::Entries));
+    assert!(!dialog.enabled(Focus::Entries));
     assert!(dialog.enabled(Focus::Open));
 
     let updated = std::iter::once(entry("smb://new-server"))
@@ -89,9 +105,14 @@ fn a_discovery_update_cancels_a_press_before_a_row_changes_destination() {
     dialog.pointer.button(hit, true, 0);
     dialog.phase = Phase::Discovering;
 
-    assert!(network.listed(12, &root, vec![entry("smb://new-server")], 1));
+    assert!(network.listed(12, &root, vec![entry("smb://old-server")], 1));
     let dialog = network.dialog.as_mut().unwrap();
-    assert!(dialog.pointer.button(hit, false, 2).1.is_none());
+    assert!(dialog.pointer.button(hit, false, 2).1 == Some(Target::Entry(0)));
+    dialog.pointer.button(hit, true, 3);
+    dialog.phase = Phase::Discovering;
+    assert!(network.listed(12, &root, vec![entry("smb://new-server")], 4));
+    let dialog = network.dialog.as_mut().unwrap();
+    assert!(dialog.pointer.button(hit, false, 5).1.is_none());
 }
 
 #[test]
@@ -112,7 +133,7 @@ fn breadcrumb_pointer_and_keyboard_targets_match_visible_regions_at_each_scale()
             let area = Rect::new(0, 0, width, 420);
             network.relayout(area, &mut text, Scale::from_units(units));
             let dialog = network.dialog.as_mut().unwrap();
-            let bounds = layout::Geometry::new(area).location;
+            let bounds = layout::Geometry::for_dialog(area, dialog).location;
             let targets: Vec<_> = dialog
                 .navigation
                 .destinations(&dialog.location)
@@ -174,4 +195,82 @@ fn discovery_empty_server_empty_and_missing_helper_have_distinct_guidance() {
     assert!(
         status::listing_error(std::io::ErrorKind::PermissionDenied).contains("full share address")
     );
+}
+
+#[test]
+fn refresh_keeps_a_visible_keyboard_target_in_view_without_resetting_scrolled_content() {
+    let area = Rect::new(0, 0, 640, 420);
+    let root = Location::root();
+    let mut network = listing(8, root.uri());
+    let entries = || {
+        (0..20)
+            .map(|i| entry(&format!("smb://server-{i}")))
+            .collect::<Vec<_>>()
+    };
+    assert!(network.listed(8, &root, entries(), 0));
+    let dialog = network.dialog.as_mut().unwrap();
+    dialog.resize(area);
+    dialog.scroll.set_animate(false);
+    dialog.phase = Phase::Discovering;
+    let mut reordered = entries();
+    reordered.rotate_left(1);
+    assert!(network.listed(8, &root, reordered, 1));
+    let dialog = network.dialog.as_mut().unwrap();
+    dialog.resize(area);
+    assert_eq!(dialog.selected, Some(19));
+    assert!(dialog.scroll.visible().contains(&19));
+
+    dialog.scroll.feed(|s| s.jump(69.0));
+    dialog.phase = Phase::Discovering;
+    assert!(network.listed(8, &root, entries(), 2));
+    let dialog = network.dialog.as_mut().unwrap();
+    dialog.resize(area);
+    assert_eq!(dialog.scroll.offset(), 69);
+    dialog.enter_manual(3);
+    dialog.leave_manual(4);
+    assert!(dialog.focus() == Focus::Entries);
+    assert_eq!(dialog.selected, Some(0));
+    assert_eq!(dialog.scroll.offset(), 0);
+}
+
+#[test]
+fn manual_back_drops_rejected_credentials_but_keeps_valid_folder_names() {
+    let mut dialog = Dialog::new();
+    dialog.enter_manual(0);
+    dialog.set_address("smb://user:secret@studio/share");
+    assert!(!dialog.enabled(Focus::Open));
+    dialog.leave_manual(1);
+    assert!(dialog.address.is_empty());
+    dialog.enter_manual(2);
+    dialog.set_address("smb://studio/share/folder@work");
+    assert!(dialog.enabled(Focus::Open));
+    dialog.leave_manual(3);
+    dialog.enter_manual(4);
+    assert_eq!(
+        dialog.address.selected_text(),
+        "smb://studio/share/folder@work"
+    );
+}
+
+#[test]
+fn unchanged_discovery_does_not_snap_a_partly_visible_row_during_drag() {
+    let root = Location::root();
+    let mut network = listing(12, root.uri());
+    let entries = || {
+        (0..8)
+            .map(|i| entry(&format!("smb://server-{i}")))
+            .collect()
+    };
+    assert!(network.listed(12, &root, entries(), 0));
+    let dialog = network.dialog.as_mut().unwrap();
+    dialog.resize(Rect::new(0, 0, 640, 420));
+    dialog.focus.goto(Focus::Entries as usize, 0);
+    dialog.scroll.set_animate(false);
+    dialog.scroll.feed(|s| s.jump(9.));
+    dialog.scrollbar_drag = Some(stilra_ui::scroll::thumb::Drag::Thumb { y: 120, scroll: 9 });
+    dialog.phase = Phase::Discovering;
+    assert!(network.listed(12, &root, entries(), 1));
+    let dialog = network.dialog.as_ref().unwrap();
+    assert!(dialog.scrollbar_drag.is_some());
+    assert_eq!(dialog.scroll.offset(), 9);
 }

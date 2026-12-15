@@ -57,13 +57,6 @@ impl Authentication {
             })
     }
 
-    pub fn guest_area(&self, geometry: &Geometry) -> Rect {
-        Rect {
-            height: 32,
-            ..geometry.auth_row(self.fields().count())
-        }
-    }
-
     pub fn take_answer(&mut self) -> Answer {
         let mut password =
             std::mem::replace(&mut self.password, Credential::field(PASSWORD_CAPACITY));
@@ -123,7 +116,7 @@ impl Network {
 
         if let Some(auth) = &dialog.authentication {
             auth.fields().enumerate().find_map(|(index, focus)| {
-                let area = LabeledInput::new(geometry.auth_row(index), label(focus)).input();
+                let area = super::auth::field(geometry, index, focus).input();
                 (dialog.enabled(focus) && area.contains(x, y)).then_some(focus)
             })
         } else {
@@ -166,12 +159,17 @@ impl Network {
     pub(in crate::app) fn relayout(&mut self, area: Rect, text: &mut Text, scale: Scale) {
         if let Some(dialog) = &mut self.dialog {
             dialog.pointer = Default::default();
+            dialog.scrollbar_drag = None;
+            if dialog.manual || dialog.authentication.is_some() {
+                return;
+            }
             dialog.resize(area);
+            let area = Geometry::for_dialog(area, dialog).location;
             dialog
                 .navigation
-                .layout(&dialog.location, Geometry::new(area).location, text, scale);
+                .layout(&dialog.location, area, text, scale);
             if dialog.focus() == Focus::Location && !dialog.enabled(Focus::Location) {
-                dialog.focus.goto(Focus::Address as usize, monotonic_ns());
+                dialog.focus_browser(monotonic_ns());
             }
         }
     }

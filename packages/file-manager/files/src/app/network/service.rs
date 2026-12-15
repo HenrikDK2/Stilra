@@ -1,11 +1,9 @@
 use stilra_app::{Runtime, system_bus::ServiceEvent};
-use stilra_sys::time::monotonic_ns;
 
 use files_ops::network::Location;
 
 use super::{
-    App, Focus, Phase,
-    fields::Authentication,
+    App, Phase,
     mount::{Event, MountService},
 };
 
@@ -86,40 +84,12 @@ impl App {
                 request,
                 challenge,
                 prompt,
-            } if self.network.accepts(request) => {
+            } if self.network.accepts_mount(request) => {
                 stilra_log::info!("network", request = request, "showing network sign-in");
-                let retry = self
-                    .network
-                    .dialog
-                    .as_ref()
-                    .and_then(|dialog| dialog.authentication.as_ref())
-                    .is_some_and(|auth| auth.request == Some(request));
-                if let Some(dialog) = &mut self.network.dialog {
-                    dialog.discovery = None;
-                    if let Some(auth) = &mut dialog.authentication {
-                        auth.update(challenge, prompt);
-                    } else {
-                        dialog.authentication = Some(Authentication::new(challenge, prompt));
-                    }
-                    dialog.error = retry.then(|| {
-                        "Sign-in was not accepted. Check the account, domain and password.".into()
-                    });
-                    let auth = dialog.authentication.as_mut().expect("network sign-in");
-                    auth.request = Some(request);
-                    dialog.phase = Phase::Ready;
-                    let focus = if auth.prompt.username() && auth.username.is_empty() {
-                        Focus::Username
-                    } else if auth.prompt.password() {
-                        Focus::Password
-                    } else {
-                        Focus::Open
-                    };
-                    dialog.focus.goto(focus as usize, monotonic_ns());
-                }
-                if retry {
-                    self.notify_network_error(
-                        "Sign-in was not accepted. Check the account, domain and password.",
-                    );
+                if let Some(dialog) = &mut self.network.dialog
+                    && let Some(message) = dialog.authenticate(request, challenge, prompt)
+                {
+                    self.notify_network_error(message);
                 }
                 self.invalidate();
             }
@@ -127,14 +97,14 @@ impl App {
                 request,
                 location,
                 path,
-            } if self.network.accepts(request) => {
+            } if self.network.accepts_mount(request) => {
                 if let Some(path) = path {
                     self.network_ready(request, path);
                 } else {
                     self.list_network(request, location);
                 }
             }
-            Event::Failed { request, error } if self.network.accepts(request) => {
+            Event::Failed { request, error } if self.network.accepts_mount(request) => {
                 failed(request, "mount", &error);
                 self.network_failed(request, error.to_string());
             }

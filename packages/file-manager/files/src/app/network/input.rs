@@ -29,10 +29,12 @@ impl App {
                     |index| allowed[index],
                     now,
                 );
+                if dialog.focus() == Focus::Entries {
+                    dialog.step(0, now);
+                }
             }
             108 if event.mods.ctrl() && browsing => {
-                dialog.focus.goto(Focus::Address as usize, now);
-                dialog.address.select_all();
+                self.network_action(Target::Manual);
             }
             stilra_app::keymap::F5 if browsing => self.network_action(Target::Refresh),
             114 if event.mods.ctrl() && browsing => self.network_action(Target::Refresh),
@@ -43,12 +45,17 @@ impl App {
             bindings::ENTER => self.network_activate_focus(),
             0x20 if matches!(
                 focus,
-                Focus::Location | Focus::Refresh | Focus::Guest | Focus::Cancel | Focus::Open
+                Focus::Location
+                    | Focus::Refresh
+                    | Focus::Manual
+                    | Focus::Guest
+                    | Focus::Cancel
+                    | Focus::Open
             ) =>
             {
                 self.network_activate_focus();
             }
-            symbol if focus == Focus::Location => {
+            symbol if focus == Focus::Location && !dialog.manual => {
                 let delta = match symbol {
                     bindings::LEFT => -1,
                     bindings::RIGHT => 1,
@@ -59,7 +66,7 @@ impl App {
                 dialog.navigation.step(&dialog.location, delta);
             }
             symbol if focus == Focus::Entries => {
-                let page = Geometry::new(self.layout.full).rows as isize;
+                let page = Geometry::for_dialog(self.layout.full, dialog).rows as isize;
                 let delta = match symbol {
                     bindings::UP => -1,
                     bindings::DOWN => 1,
@@ -101,6 +108,23 @@ impl App {
 
         match target {
             Target::Cancel => self.close_network(),
+            Target::Manual if dialog.authentication.is_none() => {
+                let interrupt = !dialog.manual && dialog.phase == super::Phase::Connecting;
+                dialog.enter_manual(monotonic_ns());
+                if interrupt {
+                    // A pending mount must never open over the address form.
+                    self.cancel_network_request();
+                }
+            }
+            Target::Parent if dialog.manual => {
+                dialog.leave_manual(monotonic_ns());
+                if dialog.phase == super::Phase::Connecting {
+                    let location = dialog.server();
+                    self.visit_network(location, false);
+                } else {
+                    self.layout_network();
+                }
+            }
             Target::Parent if dialog.authentication.is_none() => {
                 if let Some(location) = dialog.location.parent() {
                     self.visit_network(location, false);
@@ -122,6 +146,10 @@ impl App {
             Target::Guest if dialog.enabled(Focus::Guest) => {
                 if let Some(auth) = &mut dialog.authentication {
                     auth.guest = !auth.guest;
+                    if auth.challenge.is_some() {
+                        dialog.error = None;
+                    }
+                    dialog.pointer = Default::default();
                 }
             }
             Target::Entry(index) if dialog.enabled(Focus::Entries) => {
@@ -139,6 +167,8 @@ impl App {
 impl Dialog {
     pub(super) fn activation(&self) -> Option<Target> {
         match self.focus() {
+            Focus::Manual => Some(Target::Manual),
+            Focus::Location if self.manual => Some(Target::Parent),
             Focus::Location => self
                 .navigation
                 .selected(&self.location)
@@ -151,7 +181,7 @@ impl Dialog {
         }
     }
 
-    fn step(&mut self, delta: isize, now: u64) {
+    pub(super) fn step(&mut self, delta: isize, now: u64) {
         if self.enabled(Focus::Entries) {
             let index = self
                 .selected

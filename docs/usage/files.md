@@ -14,11 +14,11 @@ Navigate with breadcrumbs, **Ctrl+L** (path) or **Alt+Up** (parent). Toggle side
 
 ## Network shares
 
-Under **Network**, choose **Browse Network** (**Browse** in narrow sidebars). Select an SMB server and share or enter `smb://server/share` there or via **Ctrl+L**. Sign in if prompted. **Cancel** preserves your folder.
+Choose **Browse Network** (**Browse** in narrow sidebars). Select a nearby server, then a shared folder. For direct access, choose **Enter address** or press **Ctrl+L** and enter `smb://server/share`. Sign in when prompted. **Cancel** preserves your folder.
 
-Tab to the trail, then use arrows and Enter. Discovery refreshes for 30 seconds, preserving address, selection and scroll. **Refresh** restarts discovery. Errors notify and offer **Retry**.
+Navigate the trail with Tab, arrows and Enter. Discovery refreshes for 30 seconds, preserving edits, selection and scroll. **Refresh** restarts discovery. Errors offer **Retry**.
 
-Mounted shares appear below Browse. Hostnames distinguish duplicate names. A check marks the current share. Its footer shows capacity when available.
+Mounted shares appear below Browse. Hosts distinguish duplicates. A check marks the current share. Available capacity appears in the footer.
 
 Requires GVfs with SMB support. Discovery needs WSD or mDNS advertisements and permitted multicast. ZeroTier membership alone cannot publish shares. Servers control access.
 
