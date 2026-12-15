@@ -47,6 +47,7 @@ pub(super) struct Services {
     places_pending: bool,
     pub(super) text_pending: bool,
     pending_mounts: Option<Vec<Mount>>,
+    retry_devices: bool,
     gvfs: Option<stilra_app::system_bus::SystemHandle<'static, App, gvfs::MountTracker>>,
     gvfs_due: Option<u64>,
     space_due: Option<u64>,

@@ -97,6 +97,11 @@ impl App {
                 result,
             } => {
                 self.lanes.finished(worker);
+                self.services.retry_devices(
+                    &mut self.lanes,
+                    &self.mounts,
+                    &self.settings.hidden_mounts,
+                );
                 self.loaded(token, result);
             }
         }
