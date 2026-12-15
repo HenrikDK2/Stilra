@@ -12,6 +12,8 @@ Files submits up to eight separate damage regions per frame. Protocol tests chec
 
 Screenshot blur uses one scratch line. Pixelation samples before filling each block. Marked previews and export reuse canvas storage. Tests cover overlap, alpha, cropping and repaint.
 
+Files and Image Viewer keep only the latest decode reply. The worker releases superseded pixels before decoding. Tests cover deferred replies, readiness and dismissal.
+
 Labels release unused trailing mask rows and share cache entries for identical shaped prefixes. Tests compare clipped pixels and retained storage.
 
 ## 2026-12-15 — Compositor correctness
