@@ -67,13 +67,13 @@ impl App {
             PropertyReply::Read(Ok(data)) => {
                 state.data = Some(data);
                 state.normalize_tab();
+                let watch = self.property_watch.command(super::Watch::open);
+                if let Err(error) = &watch {
+                    stilra_log::warn!("app", "files: Could not attach properties watch: {error}");
+                }
                 state.work.scanning = self.lanes.property(
                     token,
-                    PropertyTask::Scan(
-                        state.paths.clone(),
-                        state.stop.clone(),
-                        self.property_watch.command(super::Watch::open).ok(),
-                    ),
+                    PropertyTask::Scan(state.paths.clone(), state.stop.clone(), watch.ok()),
                 );
 
                 if !state.work.scanning {
