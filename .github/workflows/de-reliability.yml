@@ -38,6 +38,7 @@ on:
       - 'libs/protocol/wlclient/**'
       - 'libs/services/**'
       - 'libs/support/fakes/**'
+      - 'libs/support/journey/**'
       - 'libs/support/journey-boot/**'
       - 'libs/support/log/**'
       - 'libs/support/test/**'

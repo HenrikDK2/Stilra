@@ -40,13 +40,13 @@ fn git(args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// Tree hash of HEAD, or None while the working tree has any change.
-pub fn tree_hash() -> Option<String> {
+/// The log crate embeds HEAD, so an identical tree at a new commit is a new build.
+fn clean_revision() -> Option<String> {
     if !git(&["status", "--porcelain", "--untracked-files=normal"])?.is_empty() {
         return None;
     }
 
-    git(&["rev-parse", "HEAD^{tree}"])
+    git(&["rev-parse", "HEAD^{commit}"])
 }
 
 pub fn uname() -> String {
@@ -80,7 +80,7 @@ fn environment_key(cpus: &[usize]) -> Option<String> {
 
 #[derive(Debug, PartialEq)]
 struct Context {
-    tree: String,
+    revision: String,
     environment: String,
     bases: [Option<String>; 2],
     changes: Option<BTreeSet<String>>,
@@ -89,7 +89,7 @@ struct Context {
 impl Context {
     fn current() -> Option<Self> {
         Some(Self {
-            tree: tree_hash()?,
+            revision: clean_revision()?,
             environment: environment_key(&allowed_cpus())?,
             // Lint uses main even without --changed; tests also accept origin/main.
             bases: ["main", "origin/main"].map(|reference| git(&["merge-base", reference, "HEAD"])),

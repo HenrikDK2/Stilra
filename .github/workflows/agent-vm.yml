@@ -140,6 +140,7 @@ jobs:
           exit "$status"
       - name: Prepare the native DMA-BUF capture device
         if: ${{ !cancelled() && matrix.suite == 'desktop' }}
+        shell: python3 scripts/dev/run --tee ci-prepare-native-dmabuf -- bash --noprofile --norc -euo pipefail {0}
         run: |
           if [[ ! -c /dev/udmabuf ]] && ! sudo modprobe udmabuf; then
             echo "Native capture needs /dev/udmabuf; its kernel module could not be loaded." >&2

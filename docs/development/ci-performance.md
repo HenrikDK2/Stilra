@@ -2,20 +2,19 @@
 
 Follow [performance methodology](performance.md) and [coverage contracts](checks.md).
 Match workloads, compilers, CPUs, renderers and inputs;
-separate cold and warm runs.
+distinguish cold and warm runs.
 
 Native CI uses `nix develop .#ci` for build tools and private fixtures.
 The default shell adds browsers, terminals, nested compositors and profilers.
 Branch stress prepares each revision's default
 shell, including Nix's auxiliary interactive Bash outputs. The offline guest
 verifies their runtime closures and rejects ignored Bash realization failures.
-Selected CI steps use development's mold linker; profiles, features and filters
+Selected steps use development's mold linker; profiles, features and filters
 remain unchanged. Session tests await Polkit prompt readiness before typing.
 
 ## Command measurements
 
-CI measures phases with `scripts/dev/run --tee NAME -- COMMAND...`. Live output
-and the complete log are preserved; failures and signals propagate.
+CI measures phases including DMA-BUF setup with `scripts/dev/run --tee NAME -- COMMAND...`. Logs retain live output. Failures and signals propagate.
 It preserves `.target/logs/timings.tsv` and appends
 `command-metrics.jsonl` with wall time, child CPU time, largest child RSS, CPU
 availability and the Actions revision.

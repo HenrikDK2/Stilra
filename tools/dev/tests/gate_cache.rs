@@ -60,6 +60,16 @@ impl Fixture {
         repo.write("packages/wm/a.rs", "changed\n");
         repo.write("packages/wm/b.rs", "initial\n");
         repo.commit("candidate restores one input");
+        // The isolated environment has no rustup home or default toolchain.
+        repo.write(
+            ".target/bin/rustc",
+            "#!/bin/sh\ntest \"$1\" = -V && echo 'rustc fixture'\n",
+        );
+        fs::set_permissions(
+            repo.dir.join(".target/bin/rustc"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
         repo.write(".target/bin/just", JOURNEY);
         fs::set_permissions(
             repo.dir.join(".target/bin/just"),
@@ -280,4 +290,16 @@ fn main_movement_after_planning_invalidates_an_existing_cache_hit() {
     fixture.run(true, "0", &[]);
     assert_eq!(fixture.calls(), 3);
     assert!(fixture.run(true, "0", &[]).contains("cached"));
+}
+
+#[test]
+fn unchanged_tree_with_a_new_embedded_revision_must_run_again() {
+    let fixture = Fixture::new();
+    fixture.run(true, "0", &[]);
+    assert!(fixture.run(true, "0", &[]).contains("cached"));
+    let tree = fixture.repo.git(&["rev-parse", "HEAD^{tree}"]);
+    fixture.repo.commit("new revision with identical files");
+    assert_eq!(fixture.repo.git(&["rev-parse", "HEAD^{tree}"]), tree);
+    assert!(!fixture.run(true, "0", &[]).contains("cached"));
+    assert_eq!(fixture.calls(), 2);
 }

@@ -22,7 +22,11 @@ def cargo(root, environment, arguments):
             capture_output=True,
             check=False,
         )
-        assert child.returncode == 0, child.stderr
+        try:
+            child.check_returncode()
+        except subprocess.CalledProcessError as error:
+            error.add_note(child.stderr)
+            raise
         return [
             value
             for line in child.stdout.splitlines()

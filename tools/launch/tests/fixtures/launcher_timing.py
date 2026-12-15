@@ -120,13 +120,11 @@ class Span:
             if self.fields["kind"] == "launcher":
                 fields.update(self.commands(), exit_code=self.exit_code)
             elif self.fields["kind"] == "cargo":
-                fields["exit_code"] = (
-                    error.returncode
-                    if isinstance(error, subprocess.CalledProcessError)
-                    else None
-                    if error_type
-                    else 0
-                )
+                if isinstance(error, subprocess.CalledProcessError):
+                    self.exit_code = error.returncode
+                elif self.exit_code is None and not error_type:
+                    self.exit_code = 0
+                fields["exit_code"] = self.exit_code
             self.emit("end", finished, **fields)
         finally:
             self.timing.current.reset(self.token)

@@ -16,7 +16,7 @@ Use the [development shell](README.md) at repository root.
 | `just check` | Formatting, lints, packages, tests, journeys, release builds |
 | `just full` | Uncached gate, extended journeys, NixOS VMs |
 
-Shared build inputs select all crates and journeys. Cached passes recheck source,
+Shared build inputs select all crates and journeys. Cached passes recheck the clean HEAD revision,
 branch scope, environment and CPU settings before use and recording.
 Logs: `.target/logs/`; see [CI measurements](ci-performance.md) and [cache decisions](ci-cache.md).
 
@@ -26,7 +26,7 @@ Focus with `just test-crates -p PACKAGE -- TEST_NAME`.
 Agent VM tests Files addresses, discovery, mount/authentication and GVfs.
 The Network journey checks breadcrumbs, errors and cancellation, retaining screenshots
 without SMB servers. Discovery/opening requires session verification. DE reliability
-tests Polkit activation and WM reliability tests bounded agent recovery.
+runs for changes to either journey library and tests Polkit activation. WM reliability tests bounded agent recovery.
 Desktop also compares cached blur pixels with complete refiltering on lavapipe;
 unavailable devices fail. Stress retains failed and successful captures without
 masking workload errors; missing artifacts fail. Package checks run all profiler

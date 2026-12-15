@@ -108,20 +108,21 @@ def check_toolchain(root, base, call, environment):
     try:
         # rustup proxies interpret this file; standalone Nix compilers do not.
         selector.write_text(contents)
-        probes = [
-            subprocess.run(
-                command,
-                cwd=root,
-                env=environment,
-                text=True,
-                capture_output=True,
-                check=False,
-            )
-            for command in (
-                [environment["LAUNCHER_TEST_CARGO"], "-V"],
-                ["rustc", "-Vv"],
-            )
-        ]
+        probes = []
+        for command in ([environment["LAUNCHER_TEST_CARGO"], "-V"], ["rustc", "-Vv"]):
+            span = cargo_phase(command[1:]) if command[1] == "-V" else nullcontext()
+            with span as measurement:
+                probe = subprocess.run(
+                    command,
+                    cwd=root,
+                    env=environment,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+                if measurement is not None:
+                    measurement.exit_code = probe.returncode
+                probes.append(probe)
         statuses = [probe.returncode for probe in probes]
         assert all(status in (0, 1) for status in statuses), [
             (probe.returncode, probe.stderr) for probe in probes

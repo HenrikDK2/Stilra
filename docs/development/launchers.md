@@ -34,4 +34,4 @@ Private profile-directory creation retries collisions and reports other errors i
 
 Runtime directories require caller ownership and mode `0700` before control access. Stale-state removal errors prevent startup. Publication failures terminate the owned WM with bounded reaping and preserve diagnostics.
 
-[Launcher tests](../../tools/launch/tests) use Cargo compiler selectors with direct and Rustup toolchains. Fixtures do not establish [sandbox](testing.md#harness) or Nix integration.
+[Launcher tests](../../tools/launch/tests) record Cargo exits across direct and Rustup compiler selection. Verify [sandbox](testing.md#harness) and Nix integration separately.
