@@ -20,10 +20,10 @@ Hidden Files overlays release large scratch buffers. Tests check retention at 1�
 Labels release unused trailing mask rows and share cache entries for identical shaped prefixes. Tests compare clipped pixels and retained storage.
 Icon painting and readiness share one lookup. Tests cover hits, misses and queued loads.
 
+## 2026-12-15 — Profile reports
+
+[Hotspots](../reference/profiler-rules.md#finding-expensive-paths) rank main-thread work, waits and surface costs by elapsed self time. Memory reports group surface storage by measurement basis and state. Tests cover nested spans, phase boundaries and incomplete evidence.
+
 ## 2026-12-15 — Compositor correctness
 
 [WM pixel checks](wm-pixels.md) compare retained and fresh frames, including held workspace shifts, scaled content and translucent outlines. Tests encode evidence with the existing image library. Direct presentation preserves pending client damage and normalizes RGBA copies to BGRA. Fullscreen changes retain texture-only alpha data.
-
-## 2026-12-14 — Shared implementation owners
-
-Shared parsing retains caller diagnostics. Profiling preserves observation windows and evidence identity. D-Bus helpers retain reply ownership, malformed-input rejection and last-key precedence. Vulkan copies share descriptors and color ranges. Focused regressions and developer-tool tests passed, including incremental SHA-256 vectors and concurrent-fork EOF checks.
