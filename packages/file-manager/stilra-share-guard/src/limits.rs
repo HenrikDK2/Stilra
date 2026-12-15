@@ -16,6 +16,9 @@ pub const SOURCE_WINDOW_SECS: u64 = 60 * 60;
 /// [`STRIKE_WINDOW_SECS`] becomes permanent.
 pub const SOURCE_BLOCK_SECS: u64 = 60 * 60;
 
+/// A device waiting for Allow reaches its owner once per this long.
+pub const NOTICE_SECS: u64 = 10 * 60;
+
 /// New TCP connections per source before the firewall meter drops more.
 pub const CONNECTIONS_PER_MINUTE: u32 = 30;
 pub const CONNECTION_BURST: u32 = 30;

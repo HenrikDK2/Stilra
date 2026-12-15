@@ -125,7 +125,12 @@ impl Guard {
         let folder = self.folder(account, share);
         match action {
             Action::Block { devices, secs } => {
-                self.blocks.extend(devices.iter().map(|d| (*d, now + secs)));
+                let cause = |d: &Device| {
+                    let own = *d == source.device || *d == Device::Ip(source.ip);
+                    if own { source.device } else { *d }
+                };
+                self.blocks
+                    .extend(devices.iter().map(|d| (*d, now + secs, cause(d))));
                 // An unknown user name tells no owner apart: tell each owner.
                 let address = source.ip.to_string();
                 let targets: Vec<(u32, String)> = match &owner {
@@ -158,18 +163,20 @@ impl Guard {
                 }
                 tools::journal("stilra-share-guard", &format!("{account} locked out"), &[]);
             }
-            Action::Save => {
-                let defense = &mut self.defense;
-                let _ = with_lock(|| {
-                    let on_disk = super::state::read_bans().ok_or(io::ErrorKind::InvalidData)?;
-                    let text = defense.merge(on_disk).encode();
-                    let text = text.ok_or(io::ErrorKind::InvalidData)?;
-                    AtomicWrite::private(stilra_samba_admin::devices::BANS)
-                        .write(text.as_bytes())?;
-                    view::publish()
-                });
-            }
+            Action::Save => self.save_bans(),
         }
+    }
+
+    /// Write the bans and strikes, merged into the helper's latest file.
+    pub(super) fn save_bans(&mut self) {
+        let defense = &mut self.defense;
+        let _ = with_lock(|| {
+            let on_disk = super::state::read_bans().ok_or(io::ErrorKind::InvalidData)?;
+            let text = defense.merge(on_disk).encode();
+            let text = text.ok_or(io::ErrorKind::InvalidData)?;
+            AtomicWrite::private(stilra_samba_admin::devices::BANS).write(text.as_bytes())?;
+            view::publish()
+        });
     }
 
     fn disable(&mut self, account: &str) {

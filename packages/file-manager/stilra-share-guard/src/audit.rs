@@ -61,10 +61,13 @@ impl Event {
         }
     }
 
+    /// A wrong password or other failed authentication. A device waiting
+    /// for Allow or a share's own refusal is not one: the owner decides,
+    /// and honest devices retry.
     pub fn failed(&self) -> bool {
         match self {
             Self::SignIn { status, .. } => status != "NT_STATUS_OK",
-            Self::Check { kind, .. } => matches!(kind, CheckKind::NewDevice | CheckKind::Refused),
+            Self::Check { .. } => false,
         }
     }
 }
@@ -163,7 +166,7 @@ mod tests {
     fn connection_check_records_carry_the_device() {
         let line = br#"{"_SYSTEMD_UNIT":"samba-smbd.service","_UID":"0","SYSLOG_IDENTIFIER":"stilra-share-check","STILRA_EVENT":"new-device","STILRA_ACCOUNT":"anna-k7f3","STILRA_IP":"192.168.1.9","STILRA_SHARE":"photos","STILRA_DEVICE":"mac:02:00:00:00:00:09"}"#;
         let parsed = event(line).unwrap();
-        assert!(parsed.failed());
+        assert!(!parsed.failed());
         assert_eq!(
             parsed,
             Event::Check {

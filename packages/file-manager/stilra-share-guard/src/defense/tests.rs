@@ -154,3 +154,41 @@ fn saving_merges_new_bans_into_the_helpers_latest_file() {
     assert!(after.banned.is_empty());
     assert!(!after.strikes.is_empty());
 }
+
+#[test]
+fn waiting_devices_never_count_and_allowing_clears_strikes_and_failures() {
+    use crate::audit::{CheckKind, Event};
+    let source = lan(9);
+    let waiting = Event::Check {
+        kind: CheckKind::NewDevice,
+        account: "anna-k7f3".into(),
+        ip: source.ip,
+        share: "photos".into(),
+        device: Some(source.device),
+    };
+    let mut defense = Defense::default();
+    for i in 0..20 {
+        if waiting.failed() {
+            defense.failure(i, source, None);
+        }
+    }
+    assert!(defense.bans.banned.is_empty() && defense.bans.strikes.is_empty());
+    // Real failures leave a strike; Allow clears it and the failure count.
+    for i in 0..SOURCE_FAILURES as u64 {
+        defense.failure(i, source, None);
+    }
+    assert!(!defense.bans.strikes.is_empty());
+    for i in 0..3 {
+        defense.failure(100 + i, source, None);
+    }
+    assert!(defense.release(&source.device));
+    assert!(defense.bans.strikes.is_empty());
+    assert!(!defense.release(&source.device));
+    // The next block is a first one again, not a ban.
+    let mut last = Vec::new();
+    for i in 0..SOURCE_FAILURES as u64 {
+        last = defense.failure(200 + i, source, None);
+    }
+    assert!(matches!(last[0], Action::Block { .. }));
+    assert!(defense.bans.banned.is_empty());
+}

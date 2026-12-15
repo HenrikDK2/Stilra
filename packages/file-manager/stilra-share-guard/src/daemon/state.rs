@@ -37,8 +37,13 @@ pub struct Guard {
     pub bus: Connection,
     pub manager: Manager,
     pub defense: Defense,
-    /// Temporary blocks and when they end, in Unix seconds.
-    pub blocks: Vec<(Device, u64)>,
+    /// Temporary blocks, when they end in Unix seconds and the device whose
+    /// failures caused them (a LAN device is blocked by address and IP).
+    pub blocks: Vec<(Device, u64, Device)>,
+    /// Pinned devices as of the last reload: a new one was just allowed.
+    pub pinned: std::collections::BTreeSet<Device>,
+    /// When each new device last reached its owner, to tell once per while.
+    pub told: std::collections::BTreeMap<(String, Device), u64>,
     pub exports: Vec<Export>,
     pub people: Vec<Person>,
     pub allowed: Allowed,
@@ -67,6 +72,16 @@ pub fn read_bans() -> Option<Bans> {
     }
 }
 
+/// Every device pinned for any account.
+fn pinned() -> std::collections::BTreeSet<Device> {
+    let bytes = stilra_sys::fs::read_regular_limited(std::path::Path::new(devices::PINS), 1 << 20);
+    let pins = bytes.ok().and_then(|b| devices::decode_pins(&b));
+    pins.into_iter()
+        .flatten()
+        .flat_map(|(_, list)| list)
+        .collect()
+}
+
 impl Guard {
     pub fn start(backend: Backend) -> io::Result<Self> {
         // Owners' views catch up with anything written while the guard was away.
@@ -80,6 +95,8 @@ impl Guard {
             // Unreadable bans stop the guard, and with it every connection.
             defense: Defense::new(read_bans().ok_or(io::ErrorKind::InvalidData)?),
             blocks: Vec::new(),
+            pinned: pinned(),
+            told: Default::default(),
             exports: Vec::new(),
             people: Vec::new(),
             allowed: Allowed::default(),
@@ -104,8 +121,19 @@ impl Guard {
 
     /// The helper changed shares, trust or bans.
     pub fn reload(&mut self) {
+        let now = pinned();
+        let allowed: Vec<Device> = now.difference(&self.pinned).copied().collect();
+        self.pinned = now;
+        let mut strikes = false;
+        for device in &allowed {
+            self.blocks.retain(|(_, _, cause)| cause != device);
+            strikes |= self.defense.release(device);
+        }
         if let Some(bans) = read_bans() {
             self.defense.merge(bans);
+        }
+        if strikes {
+            self.save_bans();
         }
         self.dirty = true;
     }
@@ -222,7 +250,7 @@ impl Guard {
 
     pub fn apply_firewall(&mut self) -> io::Result<()> {
         let now = devices::now();
-        self.blocks.retain(|(_, until)| *until > now);
+        self.blocks.retain(|(_, until, _)| *until > now);
         let mut drops: Vec<Drop> = self
             .defense
             .bans
@@ -235,7 +263,7 @@ impl Guard {
                 })
             })
             .collect();
-        drops.extend(self.blocks.iter().map(|(device, until)| Drop {
+        drops.extend(self.blocks.iter().map(|(device, until, _)| Drop {
             device: *device,
             secs: Some(until - now),
         }));

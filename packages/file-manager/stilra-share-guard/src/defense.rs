@@ -189,6 +189,20 @@ impl Defense {
         vec![action, Action::Save]
     }
 
+    /// The owner allowed `device`: forget its failures and strikes. Its bans
+    /// are the helper's to lift on disk. `true` when strikes changed.
+    pub fn release(&mut self, device: &Device) -> bool {
+        let key = device.to_string();
+        self.failures.remove(device);
+        self.fresh.retain(|e| e.key != key);
+        for list in self.contributors.values_mut() {
+            list.retain(|(s, _)| s.device != *device);
+        }
+        let strikes = self.bans.strikes.len();
+        self.bans.strikes.retain(|e| e.key != key);
+        strikes != self.bans.strikes.len()
+    }
+
     /// Samba reports `account`, invited by `owner`, locked. One episode is
     /// reported once. Bans it causes are the owner's to see and lift.
     pub fn lockout(&mut self, now: u64, account: &str, owner: Option<u32>) -> Vec<Action> {

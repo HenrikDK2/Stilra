@@ -10,6 +10,7 @@ use stilra_samba_admin::{
 };
 use stilra_share_guard::{
     defense::Source,
+    limits,
     notice::{self, Notice},
 };
 
@@ -70,6 +71,17 @@ impl Guard {
         let Some(person) = self.person(account).cloned() else {
             return;
         };
+        // A waiting device retries: tell the owner once per while.
+        let now = devices::now();
+        self.told
+            .retain(|_, at| now.saturating_sub(*at) < limits::NOTICE_SECS);
+        if self.told.len() >= limits::TRACKED_SOURCES {
+            self.told.clear();
+        }
+        let key = (account.to_string(), source.device);
+        if notify && self.told.insert(key, now).is_some() {
+            return;
+        }
         let pending = Pending {
             owner: person.owner,
             person: person.name,

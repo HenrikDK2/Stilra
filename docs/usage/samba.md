@@ -33,24 +33,21 @@ connection.
 
 ## Devices and bans
 
-A person's first sign-in pins that device. Another device waits until you
-**Allow** or **Block** it. Five wrong passwords pause the account for 30
+A person's first sign-in pins that device. Another device waits for
+**Allow** or **Block**. Five wrong passwords pause the account for 30
 minutes; a second pause within 24 hours blocks the person and every device
-that tried. Ten failures from one device within an hour block it for an
-hour; a second block within 24 hours is permanent. Unblock them from their
-menus. **Block** bans the device on every share here. ZeroTier networks
+that tried. Ten wrong passwords from one device within an hour block it for an
+hour (waiting for Allow does not count); a second block within 24 hours is permanent. Allow or unblock from the menus. **Block** bans the device on every share here. ZeroTier networks
 with an active bridge are refused: a bridge can pose as any member.
-Devices show their name or address and last attempt.
+Devices show their name or address.
 
 ## Privacy
 
-Only you read your people, devices, bans and networks. Generated account names stay
-visible to local users; display names do not. Saved ZeroTier settings apply at once; the guard asks the service only if
-root owns its port.
+Only you read your people, devices, bans and networks. Generated account names are
+visible to local users; display names do not. Saved ZeroTier settings apply at once; the guard asks the service only if root owns its port.
 
-See sign-ins with `journalctl -t stilra-share-check`.
+Sign-ins: `journalctl -t stilra-share-check`.
 
 ## Existing shares
 
-Keep configured shares in Nix, or remove the declaration, rebuild and
-recreate the share in Files.
+Keep configured shares in Nix, or remove the declaration, rebuild and recreate it in Files.

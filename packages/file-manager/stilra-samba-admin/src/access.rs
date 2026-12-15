@@ -130,6 +130,12 @@ fn device(text: &str) -> Result<Device, Error> {
     Device::parse(text).ok_or(Error::Invalid)
 }
 
+/// Remove the bans on `device` that `owner` may see.
+fn lift(bans: &mut Bans, device: Device, owner: u32) {
+    let key = device.to_string();
+    bans.banned.retain(|e| e.key != key || !e.visible_to(owner));
+}
+
 fn with_trust(owner: u32, change: impl FnOnce(&mut Vec<Trusted>)) -> Result<(), Error> {
     let path = trust::path(owner);
     let mut list = trust::decode(&read(&path)?).unwrap_or_default();
@@ -164,7 +170,9 @@ pub(super) fn grant(owner: u32, operation: &str, args: &[String]) -> Result<(), 
                 }
                 Ok(())
             })?;
-            settle(Some(std::slice::from_ref(account)), found, false)
+            settle(Some(std::slice::from_ref(account)), found, false)?;
+            // Allow answers every earlier block; the guard clears the rest.
+            with_bans(|bans| lift(bans, found, owner))
         }
         // Any device, such as one that never tried to sign in.
         ("ban", [text]) => {
@@ -175,8 +183,8 @@ pub(super) fn grant(owner: u32, operation: &str, args: &[String]) -> Result<(), 
             ban(owner, found)
         }
         ("unban", [text]) => {
-            let key = device(text)?.to_string();
-            with_bans(|bans| bans.banned.retain(|e| e.key != key || !e.visible_to(owner)))
+            let found = device(text)?;
+            with_bans(|bans| lift(bans, found, owner))
         }
         _ => Err(Error::Invalid),
     }
@@ -223,6 +231,24 @@ pub(super) fn forget(account: &str) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lifting_a_ban_keeps_other_owners_bans() {
+        let device = Device::Mac([2, 0, 0, 0, 0, 1]);
+        let entry = |owner| devices::Entry {
+            key: device.to_string(),
+            reason: devices::Reason::Source,
+            at: 1,
+            owner,
+        };
+        let mut bans = Bans {
+            banned: vec![entry(None), entry(Some(1000)), entry(Some(1001))],
+            strikes: vec![],
+        };
+        lift(&mut bans, device, 1000);
+        assert_eq!(bans.banned.len(), 1);
+        assert_eq!(bans.banned[0].owner, Some(1001));
+    }
 
     #[test]
     fn a_password_free_block_needs_a_device_that_tried_the_callers_people() {
