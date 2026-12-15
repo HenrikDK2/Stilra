@@ -1,6 +1,6 @@
 //! The first Files frame already draws the installed icon theme, never the built-in glyphs.
 use stilra_journey::{
-    Clock, Control, Journey, Meta, Options, Pixels, files_a, files_b, frame, panel::xdg,
+    Clock, Control, Journey, Meta, Options, Pixels, files_a, frame, icon_theme::install_icon_theme,
 };
 
 const FIRST_FRAME: Meta = Meta {
@@ -20,26 +20,6 @@ const FIRST_FRAME: Meta = Meta {
 
 const FOLDER: u32 = 0xe0206a;
 const DOCUMENT: u32 = 0x20c0a0;
-const THEME: &str = "[Icon Theme]\nName=Papirus-Dark\nDirectories=24x24/places,24x24/mimetypes\n\n\
-                     [24x24/places]\nSize=24\nContext=Places\nType=Fixed\n\n\
-                     [24x24/mimetypes]\nSize=24\nContext=MimeTypes\nType=Fixed\n";
-
-fn install_theme() {
-    let root = xdg("XDG_DATA_HOME").join("icons/Papirus-Dark");
-    std::fs::create_dir_all(root.join("24x24/places")).unwrap();
-    std::fs::create_dir_all(root.join("24x24/mimetypes")).unwrap();
-    std::fs::write(root.join("index.theme"), THEME).unwrap();
-
-    for name in ["folder", "user-home"] {
-        let path = root.join(format!("24x24/places/{name}.png"));
-        std::fs::write(path, files_b::solid_png(FOLDER)).unwrap();
-    }
-
-    for name in ["text-x-generic", "text-plain"] {
-        let path = root.join(format!("24x24/mimetypes/{name}.png"));
-        std::fs::write(path, files_b::solid_png(DOCUMENT)).unwrap();
-    }
-}
 
 /// Which of the first-frame icon colours `frame` shows: (folders, documents).
 fn colors(frame: &stilra_journey::Frame) -> (bool, bool) {
@@ -56,7 +36,12 @@ fn colors(frame: &stilra_journey::Frame) -> (bool, bool) {
 /// Launches Files on a folder of one directory and one text file with `settings`, and
 /// checks that everything the first frame needs from the theme arrived before it.
 fn first_frame(journey: &mut Journey, settings: &str, ready: &[&str]) {
-    install_theme();
+    install_icon_theme(&[
+        ("places", "folder", FOLDER),
+        ("places", "user-home", FOLDER),
+        ("mimetypes", "text-x-generic", DOCUMENT),
+        ("mimetypes", "text-plain", DOCUMENT),
+    ]);
     let folder = journey.home().join("Projects");
     std::fs::create_dir_all(folder.join("docs")).unwrap();
     std::fs::write(folder.join("note.txt"), b"x").unwrap();

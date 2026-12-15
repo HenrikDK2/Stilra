@@ -11,6 +11,7 @@ use std::{
 };
 
 use stilra_desktop::MimeGlobs;
+pub use stilra_icons::Hold;
 use stilra_icons::{IconLookup, Raster};
 use stilra_image::thumbnail::Tile;
 use stilra_sys::fs::open_regular;

@@ -166,7 +166,10 @@ impl Client {
             return;
         }
         match reply {
-            Ok(snapshot) => self.app.received(snapshot),
+            Ok(snapshot) => {
+                self.app.received(snapshot);
+                self.app.preload_icons(self.target.scale());
+            }
             Err(error) => {
                 self.app.loading = false;
                 let message = format!("Refresh failed · {error}");

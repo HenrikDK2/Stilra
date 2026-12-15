@@ -1,5 +1,6 @@
 use super::*;
 use crate::Scope;
+use crate::table::icons::{SIDE as ICON_SIDE, themed_name};
 use stilra_ui::{icon::Icons, widgets::TreeRow};
 
 pub(super) fn paint<'a>(
@@ -54,16 +55,10 @@ fn application(
     let side = if tree { 20 } else { 22 };
     let icon = cell.place(side, side, 0., 0.5);
     let theme = brush.theme;
-    let id = process.display_name().to_ascii_lowercase();
-    let themed = match id.as_str() {
-        "visual studio code" => "code",
-        "files" | "stilra-files" => "system-file-manager",
-        "terminal" => "utilities-terminal",
-        _ => &id,
-    };
-    let app_id = process.desktop_id().unwrap_or(themed);
-    if !brush.painter.app_icon(icons, app_id, icon, 20) {
-        let (glyph, ink) = match themed {
+    let themed = themed_name(process);
+    let app_id = process.desktop_id().unwrap_or(&themed);
+    if !brush.painter.app_icon(icons, app_id, icon, ICON_SIDE) {
+        let (glyph, ink) = match themed.as_str() {
             "task manager" | "stilra-task-man" => (IconKind::Activity, theme.accent_text),
             "system-file-manager" => (IconKind::Folder, theme.accent_text),
             "utilities-terminal" | "bash" | "zsh" | "sh" | "fish" => {

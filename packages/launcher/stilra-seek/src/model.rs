@@ -41,6 +41,7 @@ pub struct Seek<'a> {
     pub motion: Motion,
     pub results: Results,
     pub art: ArtCache,
+    held: Option<hold::Held>,
     pub action: Option<Action>,
     search: &'a Search,
     artwork: &'a Worker,
@@ -68,6 +69,7 @@ impl<'a> Seek<'a> {
             motion: Motion::new(view::QUERY_HEIGHT),
             results: Results::default(),
             art: ArtCache::default(),
+            held: None,
             action: None,
             search,
             artwork,
@@ -154,13 +156,19 @@ impl<'a> Seek<'a> {
 
         if !self.closing() {
             self.sync_query(now);
-            if let Some(matches) = self.search.take() {
+            if let Some(matches) = self.search.take()
+                && let Some(matches) = self.hold_for_art(matches, now)
+            {
                 self.receive_matches(matches, now);
             }
             let held = mods.held();
             self.dirty |= (self.modifiers == KeyMods::CTRL) != (held == KeyMods::CTRL);
             self.modifiers = held;
-            self.dirty |= self.art.update(self.artwork, &self.results, self.selected);
+            let first = self.held_sources();
+            self.dirty |= self
+                .art
+                .update(self.artwork, &self.results, self.selected, &first);
+            self.release_held(now);
 
             if let Intent::WaitingToOpen { containing_folder } = self.intent {
                 self.accept(containing_folder);
@@ -177,7 +185,14 @@ impl<'a> Seek<'a> {
         let (scrolled, gliding) =
             self.scrolling
                 .tick(&mut self.scroll, max, self.motion.animate_scroll, now);
-        let deadline = deadline.or(gliding.then_some(now + SCROLL_FRAME_NS));
+        let deadline = [
+            deadline,
+            gliding.then_some(now + SCROLL_FRAME_NS),
+            self.held_due(now),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
 
         ControlFlow::Continue((std::mem::take(&mut self.dirty) || scrolled, deadline))
     }
@@ -306,6 +321,8 @@ impl<'a> Seek<'a> {
         };
     }
 }
+
+mod hold;
 
 #[cfg(test)]
 mod tests;
