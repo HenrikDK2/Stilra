@@ -1,6 +1,6 @@
 use std::{io::Read, os::unix::net::UnixStream, path::Path, process::Command, time::Duration};
 
-use super::{Health, Snapshot, members, parse};
+use super::{Health, Snapshot, members, neighbors, parse};
 use stilra_sys::process_output::run_timeout;
 
 const UNITS: [&str; 2] = ["zerotierone.service", "zerotier-one.service"];
@@ -99,6 +99,7 @@ impl Monitor {
             if health == Health::Unknown {
                 populate(client, &mut snapshot);
                 members::attach(client, &mut snapshot);
+                neighbors::attach(client, &mut snapshot);
             }
             return snapshot;
         }

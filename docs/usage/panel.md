@@ -10,10 +10,9 @@ controls dock entries, clock format and appearance.
 
 ## Window previews
 
-Hover a running app for live previews. Select one to restore or focus its window,
-including windows on other workspaces. When you scroll, the preview under the
-pointer changes as cards move. Keyboard navigation keeps the selected card
-active while it scrolls into view. Launch indicators show apps starting.
+Hover a running app for live previews. Select one to focus or restore its window
+on any workspace. Scrolling updates the hovered card. Keyboard navigation keeps
+the selection visible. Launch indicators show apps starting.
 
 ## System controls
 
@@ -41,12 +40,12 @@ service without changing boot settings. Authorization may be required.
 With CLI access, **Join network** accepts a 16-digit hexadecimal network ID.
 Membership may require approval.
 
-Select a connected network for **My details**. **Other members** shows
-[authorized devices](zerotier-directory.md) excluding yours, including offline devices.
-Check the snapshot age. An unavailable directory cannot confirm membership.
+Select a connected network for **My details**. **Other members** lists
+[authorized devices](zerotier-directory.md) except yours, including offline devices.
+Check the snapshot age. Select a device for its ID and addresses.
 
-Select a device for its ID and virtual addresses. Hover or focus values to reveal
-**Copy**. Escape goes back.
+Without a directory, **Observed addresses** shows cached IPs, possibly stale.
+Hover or focus **Virtual IP** to reveal **Copy**. Escape goes back.
 
 ## Tray
 

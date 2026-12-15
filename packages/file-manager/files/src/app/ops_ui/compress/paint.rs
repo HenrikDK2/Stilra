@@ -5,7 +5,7 @@ use stilra_app::ui::{
     Brush, IconKind, Rect,
     interact::State,
     text::Style,
-    widgets::{Checkbox, DialogActions, Dropdown, FormRow, Modal, TextField},
+    widgets::{Checkbox, DialogActions, FormRow, Modal, TextField},
 };
 
 use super::{
@@ -13,86 +13,8 @@ use super::{
     CompressEdit, Focus,
 };
 
-/// Width of the label column; controls start one 8 px gap after it.
-const LABEL: i32 = 64;
-/// The suffix trigger beside the name field; its list has exactly the same x and width.
-const SUFFIX: i32 = 96;
-const NOTE: Style = Style::new(12, 450);
-
-/// Summary line, gap, name row, gap and the reserved note line.
-const SUMMARY: i32 = 20;
-const FIELD_TOP: i32 = SUMMARY + 12;
-const FIELD: i32 = 32;
-const NOTE_TOP: i32 = FIELD_TOP + FIELD + 4;
-const CONTENT: i32 = NOTE_TOP + 16;
-
-/// Row positions shared by painting and hit testing.
-pub(super) struct Geometry {
-    modal: Modal,
-    pub name: Rect,
-    pub suffix: Rect,
-    pub encrypt: Rect,
-    pub password: Rect,
-    pub confirm: Rect,
-    note: Rect,
-    /// Cancel, then the trailing primary Compress.
-    pub actions: [Rect; 2],
-    list: Rect,
-}
-
-impl Geometry {
-    pub fn new(layout: Layout, edit: &CompressEdit) -> Self {
-        let list = layout.list.area();
-        let height = if edit.passwords.is_some() {
-            CONTENT + 92
-        } else {
-            CONTENT
-        };
-        let modal = Modal::new(list, Modal::WIDTH, 1, height);
-        let content = modal.content();
-        let control = |offset, height| {
-            Rect::new(
-                content.x + LABEL + 8,
-                content.y + offset,
-                content.width - LABEL - 8,
-                height,
-            )
-        };
-
-        let row = control(FIELD_TOP, FIELD);
-
-        Self {
-            modal,
-            name: Rect::new(row.x, row.y, row.width - SUFFIX - 4, row.height),
-            suffix: Rect::new(row.right() - SUFFIX, row.y, SUFFIX, row.height),
-            note: control(NOTE_TOP, 16),
-            encrypt: modal.title().place(120, 24, 1., 0.5),
-            password: control(CONTENT + 4, FIELD),
-            confirm: control(CONTENT + 4 + FIELD + 8, FIELD),
-            actions: modal.buttons(),
-            list,
-        }
-    }
-
-    /// One dropdown drives both trigger and list, so their edges cannot drift apart.
-    fn menu(&self) -> Dropdown {
-        Dropdown::new(self.suffix, ArchiveFormat::ALL.len()).in_menu(self.list)
-    }
-
-    /// The open list's rectangle.
-    pub fn menu_area(&self) -> Rect {
-        self.menu()
-            .menu_area()
-            .expect("in_menu dropdown has a list")
-    }
-
-    pub fn format_hit(&self, x: i32, y: i32) -> Option<usize> {
-        self.menu()
-            .options(0)
-            .find(|(_, area)| area.contains(x, y))
-            .map(|(index, _)| index)
-    }
-}
+use super::geometry::Geometry;
+const NOTE: Style = Modal::DETAIL;
 
 impl Operations {
     pub(in super::super) fn compress_target(
@@ -147,18 +69,18 @@ impl Operations {
             return;
         }
 
-        geometry.modal.paint(brush, "Compress");
-        let content = geometry.modal.content();
-        let detail = Rect::new(content.x, content.y, content.width, SUMMARY);
-        brush.label_left(&edit.summary, Modal::BODY, detail, theme.text2);
-
-        let label = |brush: &mut Brush, control: Rect, text: &str, ink| {
-            let area = Rect::new(control.x - LABEL - 8, control.y, LABEL, control.height);
-            brush.label_left(text, Modal::BODY, area, ink);
-        };
-
-        label(brush, geometry.name, "Name", theme.text2);
+        geometry.modal.paint(brush, "Create archive");
+        paint_summary(brush, &geometry, edit);
+        for (area, label) in [(geometry.name, "Archive name"), (geometry.suffix, "Format")] {
+            brush.label_left(
+                label,
+                Modal::BODY,
+                Rect::new(area.x, area.y - 24, area.width, 20),
+                theme.text1,
+            );
+        }
         TextField::new(geometry.name)
+            .error(!edit.name_valid())
             .style(Style::new(14, 400))
             .paint(brush, &edit.name, edit.focus == Focus::Name);
         paint_note(brush, geometry.note, edit);
@@ -166,7 +88,7 @@ impl Operations {
         paint_passwords(brush, &geometry, edit, tint(Target::CompressEncrypt));
         let keyboard = |focus| edit.keyboard && edit.focus == focus;
         geometry
-            .menu()
+            .trigger()
             .selected_amount(edit.open.amount(monotonic_ns()))
             .paint_feedback(
                 brush,
@@ -195,9 +117,37 @@ impl Operations {
     }
 }
 
+fn paint_summary(brush: &mut Brush, geometry: &Geometry, edit: &CompressEdit) {
+    let content = geometry.modal.content();
+    let width = if edit.menu {
+        geometry.name.width
+    } else {
+        content.width
+    };
+    let area = Rect::new(content.x, content.y, width, Modal::BODY_LINE);
+    let (source, size) = &edit.summary;
+    let Some(suffix) = size else {
+        brush.label_left(source, Modal::BODY, area, brush.theme.text2);
+        return;
+    };
+    let room = (width - brush.text.measure(suffix, Modal::BODY) - 4).max(0);
+    brush.label_left(
+        source,
+        Modal::BODY,
+        Rect {
+            width: room,
+            ..area
+        },
+        brush.theme.text2,
+    );
+    let offset = brush.text.measure(source, Modal::BODY).min(room);
+    let tail = Rect::new(area.x + offset, area.y, width - offset, area.height);
+    brush.label_left(suffix, Modal::BODY, tail, brush.theme.text2);
+}
+
 fn paint_passwords(brush: &mut Brush, geometry: &Geometry, edit: &CompressEdit, tint: f32) {
     Checkbox::new(geometry.encrypt, edit.passwords.is_some())
-        .label("Encrypt")
+        .label("Encrypt with a password")
         .check_amount(edit.checked.amount(monotonic_ns()))
         .pointer_tint(tint)
         .paint(
@@ -209,6 +159,20 @@ fn paint_passwords(brush: &mut Brush, geometry: &Geometry, edit: &CompressEdit, 
             },
         );
 
+    if edit.format != ArchiveFormat::Zip {
+        let c = geometry.modal.content();
+        brush.label_right(
+            "ZIP only",
+            NOTE,
+            Rect::new(
+                geometry.encrypt.right(),
+                geometry.encrypt.y,
+                c.width - geometry.encrypt.width,
+                geometry.encrypt.height,
+            ),
+            brush.theme.text2,
+        );
+    }
     let Some(fields) = &edit.passwords else {
         return;
     };
@@ -220,22 +184,39 @@ fn paint_passwords(brush: &mut Brush, geometry: &Geometry, edit: &CompressEdit, 
             &fields.password,
             Focus::Password,
         ),
-        ("Confirm", geometry.confirm, &fields.confirm, Focus::Confirm),
+        (
+            "Confirm password",
+            geometry.confirm,
+            &fields.confirm,
+            Focus::Confirm,
+        ),
     ] {
-        let label = Rect::new(geometry.modal.content().x, area.y, LABEL, area.height);
-        brush.label_left(name, Modal::BODY, label, brush.theme.text2);
+        let label = Rect::new(area.x, area.y - 24, area.width, 20);
+        brush.label_left(name, Modal::BODY, label, brush.theme.text1);
         TextField::new(area)
             .password(true)
-            .error(focus == Focus::Confirm && error.is_some())
+            .error(
+                field.value().len() > super::PASSWORD_BYTES
+                    || (focus == Focus::Confirm && error.is_some()),
+            )
             .paint(brush, field, edit.focus == focus);
     }
     let area = geometry.confirm;
-    let note = Rect::new(area.x, area.bottom() + 4, area.width, 16);
+    let note = Rect::new(
+        geometry.password.x,
+        area.bottom() + 8,
+        geometry.modal.content().width,
+        20,
+    );
     brush.label_left(
-        error.unwrap_or("AES-256 · File names stay visible"),
+        error.unwrap_or("AES-256 encrypts contents. File names stay visible."),
         NOTE,
         note,
-        brush.theme.text2,
+        if error.is_some() {
+            brush.theme.error_text()
+        } else {
+            brush.theme.text2
+        },
     );
 }
 
@@ -246,8 +227,8 @@ fn paint_note(brush: &mut Brush, row: Rect, edit: &CompressEdit) {
     let (icon, text, ink) = match (&edit.renamed, edit.name_valid()) {
         (_, false) => (
             IconKind::Close,
-            "Enter an archive name".to_owned(),
-            theme.text2,
+            "Enter a valid archive name".to_owned(),
+            theme.error_text(),
         ),
         (Some(free), true) => (
             IconKind::Plus,

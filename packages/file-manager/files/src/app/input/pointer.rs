@@ -41,7 +41,7 @@ impl App {
             self.refresh_main_feedback();
         }
 
-        if consumed {
+        if consumed || self.compress_pointer(event) {
             return;
         }
 

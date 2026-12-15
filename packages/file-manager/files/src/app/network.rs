@@ -69,6 +69,7 @@ struct Dialog {
     rejected_credentials: bool,
     entries: Vec<Entry>,
     selected: Option<usize>,
+    had_results: bool,
     scroll: ScrollWindow,
     scroll_feed: ScrollFeed,
     scrollbar_drag: Option<stilra_app::ui::scroll::thumb::Drag>,
@@ -173,18 +174,12 @@ impl Network {
             && dialog
                 .selected
                 .is_some_and(|index| dialog.scroll.visible().contains(&index));
-        let selected = dialog
-            .selected
-            .and_then(|index| dialog.entries.get(index))
-            .map(|entry| &entry.location);
-        let next = selected
-            .and_then(|selected| entries.iter().position(|entry| entry.location == *selected));
+        dialog.update_selection(&entries);
         if !dialog.manual && dialog.entries != entries {
             dialog.pointer = Default::default();
             dialog.scrollbar_drag = None;
         }
         dialog.entries = entries;
-        dialog.selected = next.or_else(|| (!dialog.entries.is_empty()).then_some(0));
         dialog.scroll.set_count(dialog.entries.len());
 
         if !refreshing {
@@ -239,6 +234,7 @@ impl Dialog {
             rejected_credentials: false,
             entries: Vec::new(),
             selected: None,
+            had_results: false,
             scroll: ScrollWindow::new(layout::PITCH, 1, 0),
             scroll_feed: ScrollFeed::default(),
             scrollbar_drag: None,

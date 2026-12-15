@@ -1,3 +1,5 @@
+mod saved;
+
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -6,6 +8,8 @@ use std::{
 use files_core::bookmarks;
 use stilra_os::xdg;
 
+use crate::network::Entry;
+
 pub struct Place {
     pub name: String,
     pub path: PathBuf,
@@ -13,7 +17,7 @@ pub struct Place {
     pub trash_count: Option<usize>,
 }
 
-pub fn places(bookmark_file: Option<PathBuf>) -> (Vec<Place>, Vec<Place>) {
+pub fn places(bookmark_file: Option<PathBuf>) -> (Vec<Place>, Vec<Place>, Vec<Entry>) {
     let mut places = Vec::new();
 
     if let Some(home) = xdg::home() {
@@ -52,24 +56,16 @@ pub fn places(bookmark_file: Option<PathBuf>) -> (Vec<Place>, Vec<Place>) {
         });
     }
 
-    let bookmarks = bookmark_file
+    let source = bookmark_file
         .and_then(|path| fs::read_to_string(path).ok())
-        .map(|source| bookmarks::parse(&source))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let saved = saved::saved_shares(&source);
+    let bookmarks = bookmarks::parse(&source)
         .into_iter()
-        .map(|item| {
-            let name = item.label.unwrap_or_else(|| {
-                item.target
-                    .file_name()
-                    .unwrap_or(item.target.as_os_str())
-                    .to_string_lossy()
-                    .into_owned()
-            });
-            place(name, item.target)
-        })
+        .map(saved::bookmark)
         .collect();
 
-    (places, bookmarks)
+    (places, bookmarks, saved)
 }
 
 pub fn trash_files() -> Option<PathBuf> {

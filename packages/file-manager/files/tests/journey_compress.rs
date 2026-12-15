@@ -271,13 +271,13 @@ fn compress_encrypted() {
         // Wait for the app to paint all ten masked dots in each field.
         // Match their solid centers, avoiding anti-aliased edges and the caret.
         let masked = |frame: &Frame| {
-            [429, 469].into_iter().all(|y| {
+            [558, 780].into_iter().all(|x| {
                 (0..10)
-                    .all(|slot| frame.uniform([654 + slot * 14, y, 4, 4], frame::rgb(0xeceef2), 8))
+                    .all(|slot| frame.uniform([x + slot * 14, 483, 4, 4], frame::rgb(0xeceef2), 8))
             })
         };
         journey.until_frame("two masked values and an invalid confirmation", |frame| {
-            masked(frame) && frame.count([656, 455, 268, 1], frame::rgb(0xff6b5e), 12) > 250
+            masked(frame) && frame.count([774, 469, 194, 1], frame::rgb(0xff6b5e), 12) == 194
         });
         journey.shot("mismatch");
         let archive = folder.join("d.zip");
@@ -285,7 +285,7 @@ fn compress_encrypted() {
         journey.key("BackSpace");
         journey.text("y");
         journey.until_frame("matching passwords enable Compress", |frame| {
-            masked(frame) && frame.mean([836, 532, 12, 12])[0] > 170.0
+            masked(frame) && frame.mean([860, 562, 12, 12])[0] > 170.0
         });
         journey.shot("confirmed");
         journey.key("Return");

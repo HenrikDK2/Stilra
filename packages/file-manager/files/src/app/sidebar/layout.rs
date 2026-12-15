@@ -21,14 +21,17 @@ impl Sidebar {
         let local = |d: &&super::Drive| !network::is_share(d);
         let remote = |d: &&super::Drive| network::is_share(d);
         let height = |row: &Row<'_>| match row {
+            Row::Local(_) | Row::Saved(_) => super::Sections::checked_link_height(Some("")),
             Row::Drive(drive) if network::is_share(drive) => {
                 super::Sections::checked_link_height(self.share(drive).1)
             }
             Row::Drive(drive) => self.devices.height(drive),
             _ => ROW_HEIGHT,
         };
-        let shares =
-            std::iter::once(Row::Network).chain(self.drives.iter().filter(remote).map(Row::Drive));
+        let shares = std::iter::once(Row::Network)
+            .chain(self.local_shares.iter().map(Row::Local))
+            .chain(self.visible_saved.iter().map(Row::Saved))
+            .chain(self.drives.iter().filter(remote).map(Row::Drive));
         let drives = self.drives.iter().filter(local).map(Row::Drive);
         // SectionList clips animated bodies. Apply the viewport clip separately at paint time.
         let bounds = Rect::new(area.x, 0, area.width, i32::MAX);

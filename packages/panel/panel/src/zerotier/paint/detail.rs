@@ -22,9 +22,7 @@ impl View {
             if d.addresses.is_empty() {
                 self.caption(brush, 2, "Virtual IP unknown");
             }
-            for (index, ip) in d.addresses.iter().enumerate() {
-                self.property(brush, index + 2, Reading(I::Plug, "Virtual IP", ip, false));
-            }
+            self.virtual_ips(brush, 2, &d.addresses);
             return;
         }
         self.group(brush, 0, "My details", "");
@@ -48,6 +46,16 @@ impl View {
             self.property(brush, index + 1, reading);
         }
         self.members(brush, network);
+    }
+
+    pub(super) fn virtual_ips(&mut self, brush: &mut Brush, start: usize, addresses: &[String]) {
+        for (index, ip) in addresses.iter().enumerate() {
+            self.property(
+                brush,
+                start + index,
+                Reading(I::Plug, "Virtual IP", ip, false),
+            );
+        }
     }
 
     fn property(

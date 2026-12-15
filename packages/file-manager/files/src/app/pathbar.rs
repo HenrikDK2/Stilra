@@ -264,6 +264,9 @@ impl super::App {
                     menu.damage.add(menu.area);
                 }
             }
+            EditTarget::Operation if self.ops.compress_overlay() => {
+                self.damage.add(self.layout.compress_area())
+            }
             EditTarget::Operation => self.damage.add(self.layout.list.area()),
             EditTarget::Bookmark => self.damage.add(self.layout.sidebar),
             EditTarget::Path => self.path_text_changed(true),

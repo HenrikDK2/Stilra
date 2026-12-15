@@ -18,6 +18,14 @@ fn browsing_and_manual_entry_activate_only_the_visible_destination() {
 
     dialog.enter_manual(0);
     assert!(!dialog.enabled(Focus::Entries));
+    dialog.set_address("192.0.2.45");
+    assert_eq!(
+        dialog.primary_destination().unwrap().uri(),
+        "smb://192.0.2.45/"
+    );
+    assert_eq!(dialog.primary_label(), "Browse");
+    dialog.set_address("192.0.2.999");
+    assert!(dialog.primary_destination().is_none());
     dialog.set_address("smb://typed/share");
     assert_eq!(
         dialog.primary_destination().unwrap().uri(),

@@ -48,9 +48,10 @@ impl Sidebar {
         let active = active.map(Path::to_owned);
         self.active_mount = active;
         let root = self.active_mount.as_ref()?;
-        self.rows(area).position(|(_, row)| {
-            matches!(row, Row::Drive(drive)
-            if network::is_share(drive) && drive.points.contains(root))
+        self.rows(area).position(|(_, row)| match row {
+            Row::Local(share) => share.path == *root,
+            Row::Drive(drive) => network::is_share(drive) && drive.points.contains(root),
+            _ => false,
         })
     }
 }
@@ -81,10 +82,12 @@ impl App {
 }
 
 /// Resolve keyboard focus by destination when replies replace or reorder sidebar rows.
-pub(super) enum Destination {
+pub(in crate::app) enum Destination {
     Section(usize),
     Place(std::path::PathBuf),
     Browse,
+    Local(std::path::PathBuf),
+    Saved(String),
     Bookmark(std::path::PathBuf),
     Device(Option<String>, Option<std::path::PathBuf>),
 }
@@ -95,6 +98,8 @@ impl Destination {
             Row::Section(index, _) => Self::Section(index),
             Row::Place(place) => Self::Place(place.path.clone()),
             Row::Network => Self::Browse,
+            Row::Local(share) => Self::Local(share.path.clone()),
+            Row::Saved(saved) => Self::Saved(saved.entry.location.uri().to_owned()),
             Row::Bookmark(place) => Self::Bookmark(place.path.clone()),
             Row::Drive(drive) => Self::Device(drive.service.clone(), drive.points.first().cloned()),
         }
@@ -106,6 +111,8 @@ impl Destination {
             (Self::Place(path), Row::Place(place))
             | (Self::Bookmark(path), Row::Bookmark(place)) => *path == place.path,
             (Self::Browse, Row::Network) => true,
+            (Self::Local(path), Row::Local(share)) => *path == share.path,
+            (Self::Saved(uri), Row::Saved(saved)) => uri == saved.entry.location.uri(),
             (Self::Device(Some(id), _), Row::Drive(drive)) => drive.service.as_ref() == Some(id),
             (Self::Device(None, Some(path)), Row::Drive(drive)) => drive.points.contains(path),
             _ => false,

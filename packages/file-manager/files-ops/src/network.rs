@@ -1,7 +1,9 @@
 //! Network locations and bounded GVfs discovery. File operations use the local
 //! path returned by the native mount service after a share is connected.
 
+mod discovery;
 mod listing;
+mod local;
 mod location;
 mod uri;
 

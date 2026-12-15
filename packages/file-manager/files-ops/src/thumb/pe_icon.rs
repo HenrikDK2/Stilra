@@ -5,15 +5,20 @@
 //! self-referencing directories cannot loop. Every offset is bounds-checked
 //! against the file and its section, entry counts are capped, and all reads go
 //! through one byte budget, so a huge or lying header cannot make the parse
-//! read, allocate or iterate without limit. The output is a one-entry ICO that
-//! the normal image decoder (PNG or DIB with AND mask) validates; the whole
-//! file is never loaded.
+//! read, allocate or iterate without limit. The ICO decoder validates each PNG or DIB
+//! frame directly, without loading the program.
 
 use std::{fs::File, os::unix::fs::FileExt, path::Path};
 
+mod selection;
+#[cfg(test)]
+mod tests;
+
+pub(super) use selection::read_icon;
+
 const BUDGET: u64 = 4 << 20;
 const MAX_SECTIONS: usize = 96;
-const MAX_DIR_ENTRIES: usize = 256;
+const MAX_DIR_ENTRIES: usize = 4096;
 const MAX_GROUP_ENTRIES: usize = 64;
 const MAX_ICON_BYTES: usize = 1 << 20;
 const MAX_RESOURCE_BYTES: u64 = 256 << 20;
@@ -35,21 +40,30 @@ struct Reader<'a> {
     file: &'a File,
     length: u64,
     budget: u64,
+    cancelled: &'a dyn Fn() -> bool,
 }
 
 impl Reader<'_> {
-    fn read(&mut self, offset: u64, count: usize) -> Option<Vec<u8>> {
-        let end = offset.checked_add(count as u64)?;
+    fn charge(&mut self, offset: u64, count: usize) -> Option<()> {
         let cost = count as u64;
-
-        if end > self.length || cost > self.budget {
+        if offset.checked_add(cost)? > self.length || cost > self.budget || (self.cancelled)() {
             return None;
         }
-
         self.budget -= cost;
+        Some(())
+    }
+
+    fn header<const N: usize>(&mut self, offset: u64) -> Option<[u8; N]> {
+        self.charge(offset, N)?;
+        let mut bytes = [0; N];
+        self.file.read_exact_at(&mut bytes, offset).ok()?;
+        Some(bytes)
+    }
+
+    fn read(&mut self, offset: u64, count: usize) -> Option<Vec<u8>> {
+        self.charge(offset, count)?;
         let mut bytes = vec![0; count];
         self.file.read_exact_at(&mut bytes, offset).ok()?;
-
         Some(bytes)
     }
 }
@@ -73,18 +87,19 @@ struct Resources {
     offset: u64,
     length: u64,
     sections: Vec<Section>,
+    prefix: Vec<u8>,
 }
 
 impl Resources {
     fn locate(reader: &mut Reader<'_>) -> Option<Self> {
-        let dos = reader.read(0, 64)?;
+        let dos = reader.header::<64>(0)?;
 
         if !dos.starts_with(b"MZ") {
             return None;
         }
 
         let pe = u64::from(u32_at(&dos, 60)?);
-        let header = reader.read(pe, 24)?;
+        let header = reader.header::<24>(pe)?;
 
         if !header.starts_with(b"PE\0\0") {
             return None;
@@ -97,7 +112,7 @@ impl Resources {
             return None;
         }
 
-        let optional = reader.read(pe + 24, optional_size)?;
+        let optional = reader.read(pe + 24, optional_size.min(136))?;
 
         let directories = match u16_at(&optional, 0)? {
             0x10b => 96,
@@ -125,7 +140,7 @@ impl Resources {
             .iter()
             .filter_map(|row| {
                 Some(Section {
-                    span: u32_at(row, 8)?.max(u32_at(row, 16)?),
+                    span: u32_at(row, 16)?,
                     virtual_address: u32_at(row, 12)?,
                     raw_pointer: u32_at(row, 20)?,
                 })
@@ -135,10 +150,24 @@ impl Resources {
             offset: 0,
             length: u64::from(size).min(MAX_RESOURCE_BYTES),
             sections,
+            prefix: Vec::new(),
         };
 
-        found.offset = found.file_offset(rva, 1)?;
+        let section = found.sections.iter().find(|section| {
+            rva.checked_sub(section.virtual_address)
+                .is_some_and(|delta| delta < section.span)
+        })?;
+        let delta = rva - section.virtual_address;
+        found.offset = u64::from(section.raw_pointer) + u64::from(delta);
+        found.length = found.length.min(u64::from(section.span - delta));
 
+        // The root and the first few name directories are adjacent in most
+        // programs. Keep one small, budgeted prefix for this lookup only.
+        let n = found
+            .length
+            .min(reader.length.checked_sub(found.offset)?)
+            .min(192);
+        found.prefix = reader.read(found.offset, n as usize)?;
         Some(found)
     }
 
@@ -155,60 +184,61 @@ impl Resources {
     }
 
     /// Entries of the directory at `at` (relative to the resource base) as
-    /// (id, offset); named entries are skipped.
+    /// (name or numeric ID, offset). Named groups need no string decoding.
     fn directory(&self, reader: &mut Reader<'_>, at: u32) -> Option<Vec<(u32, u32)>> {
         let start = u64::from(at);
 
-        if start + 16 > self.length {
+        // A nonempty directory starts with a 16-byte header and one row.
+        // Language and single-icon directories need just this one read.
+        if start + 24 > self.length {
             return None;
         }
-
-        let head = reader.read(self.offset.checked_add(start)?, 16)?;
-        let named = usize::from(u16_at(&head, 12)?);
-        let ids = usize::from(u16_at(&head, 14)?);
+        let offset = self.offset.checked_add(start)?;
+        let header;
+        let head = if let Some(bytes) = self.prefix.get(at as usize..at as usize + 24) {
+            bytes
+        } else {
+            header = reader.header::<24>(offset)?;
+            &header
+        };
+        let named = usize::from(u16_at(head, 12)?);
+        let ids = usize::from(u16_at(head, 14)?);
         let total = named + ids;
-
-        if total > MAX_DIR_ENTRIES || start + 16 + total as u64 * 8 > self.length {
+        if total == 0 || total > MAX_DIR_ENTRIES || start + 16 + total as u64 * 8 > self.length {
             return None;
         }
 
-        let rows = reader.read(self.offset + start + 16, total * 8)?;
-
-        Some(
-            rows.as_chunks::<8>()
-                .0
-                .iter()
-                .skip(named)
-                .filter_map(|row| Some((u32_at(row, 0)?, u32_at(row, 4)?)))
-                .collect(),
-        )
+        let mut rows = Vec::with_capacity(total);
+        rows.push((u32_at(head, 16)?, u32_at(head, 20)?));
+        if total > 1 {
+            let temp;
+            let pos = at as usize + 24;
+            let count = (total - 1) * 8;
+            let tail = if let Some(bytes) = self.prefix.get(pos..pos + count) {
+                bytes
+            } else {
+                temp = reader.read(offset + 24, count)?;
+                &temp
+            };
+            for row in tail.as_chunks::<8>().0 {
+                rows.push((u32_at(row, 0)?, u32_at(row, 4)?));
+            }
+        }
+        Some(rows)
     }
 
-    /// First leaf data of a resource: type id, then the lowest name id (or the
-    /// given one), then the first language.
-    fn leaf(
-        &self,
-        reader: &mut Reader<'_>,
-        kind: u32,
-        name: Option<u32>,
-    ) -> Option<(u32, Vec<u8>)> {
-        let sub = |offset: u32| (offset & 0x8000_0000 != 0).then_some(offset & 0x7fff_ffff);
-        let types = self.directory(reader, 0)?;
-        let by_type = sub(types.iter().find(|(id, _)| *id == kind)?.1)?;
-        let names = self.directory(reader, by_type)?;
-        let (id, by_name) = names
-            .iter()
-            .filter(|(id, _)| name.is_none_or(|wanted| wanted == *id))
-            .min_by_key(|(id, _)| *id)
-            .copied()?;
-        let languages = self.directory(reader, sub(by_name)?)?;
-        let data_at = u64::from(languages.first()?.1);
+    fn children(&self, reader: &mut Reader<'_>, offset: u32) -> Option<Vec<(u32, u32)>> {
+        (offset & 0x8000_0000 != 0).then_some(())?;
+        self.directory(reader, offset & 0x7fff_ffff)
+    }
 
+    fn leaf(&self, reader: &mut Reader<'_>, offset: u32, kind: u32, limit: u64) -> Option<Vec<u8>> {
+        let data_at = u64::from(offset);
         if data_at & 0x8000_0000 != 0 || data_at + 16 > self.length {
             return None;
         }
 
-        let entry = reader.read(self.offset + data_at, 16)?;
+        let entry = reader.header::<16>(self.offset + data_at)?;
         let size = u32_at(&entry, 4)?;
 
         if size == 0 || size as usize > MAX_ICON_BYTES {
@@ -217,74 +247,16 @@ impl Resources {
 
         let file_at = self.file_offset(u32_at(&entry, 0)?, size)?;
 
-        Some((id, reader.read(file_at, size as usize)?))
+        if file_at.checked_add(u64::from(size))? > reader.length {
+            return None;
+        }
+        let count = if kind == RT_GROUP_ICON {
+            (size as usize).min(6 + MAX_GROUP_ENTRIES * 14)
+        } else if u64::from(size) <= limit {
+            size as usize
+        } else {
+            return None;
+        };
+        reader.read(file_at, count)
     }
-}
-
-struct Candidate {
-    id: u16,
-    side: usize,
-    depth: u16,
-    head: [u8; 8],
-}
-
-/// Prefers the smallest side that is at least `wanted`, else the largest, then
-/// the deepest colour.
-fn best(group: &[u8], wanted: usize) -> Option<Candidate> {
-    if u16_at(group, 0)? != 0 || u16_at(group, 2)? != 1 {
-        return None;
-    }
-
-    let count = usize::from(u16_at(group, 4)?).min(MAX_GROUP_ENTRIES);
-
-    group
-        .get(6..)?
-        .as_chunks::<14>()
-        .0
-        .iter()
-        .take(count)
-        .filter_map(|row| {
-            let side = |byte: u8| if byte == 0 { 256 } else { usize::from(byte) };
-            Some(Candidate {
-                id: u16_at(row, 12)?,
-                side: side(row[0]).max(side(row[1])),
-                depth: u16_at(row, 6)?,
-                head: row[..8].try_into().ok()?,
-            })
-        })
-        .min_by_key(|candidate| {
-            (
-                candidate.side < wanted,
-                if candidate.side >= wanted {
-                    candidate.side
-                } else {
-                    usize::MAX - candidate.side
-                },
-                std::cmp::Reverse(candidate.depth),
-            )
-        })
-}
-
-/// A single-image ICO built from the file's best embedded icon for `wanted`
-/// pixels, or `None` when there is no usable one.
-pub fn read_icon(file: &File, wanted: usize) -> Option<Vec<u8>> {
-    let mut reader = Reader {
-        file,
-        length: file.metadata().ok()?.len(),
-        budget: BUDGET,
-    };
-
-    let resources = Resources::locate(&mut reader)?;
-    let (_, group) = resources.leaf(&mut reader, RT_GROUP_ICON, None)?;
-    let candidate = best(&group, wanted)?;
-    let (_, image) = resources.leaf(&mut reader, RT_ICON, Some(u32::from(candidate.id)))?;
-    let mut ico = Vec::with_capacity(22 + image.len());
-
-    ico.extend_from_slice(&[0, 0, 1, 0, 1, 0]);
-    ico.extend_from_slice(&candidate.head);
-    ico.extend_from_slice(&(image.len() as u32).to_le_bytes());
-    ico.extend_from_slice(&22u32.to_le_bytes());
-    ico.extend_from_slice(&image);
-
-    Some(ico)
 }

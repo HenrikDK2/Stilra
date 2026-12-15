@@ -149,10 +149,17 @@ impl Sidebar {
 }
 
 impl App {
-    pub(in crate::app) fn replace_places(&mut self, places: Vec<Place>, bookmarks: Vec<Place>) {
+    pub(in crate::app) fn replace_places(
+        &mut self,
+        places: Vec<Place>,
+        bookmarks: Vec<Place>,
+        saved: Vec<files_ops::network::Entry>,
+    ) {
         let destination = self.sidebar_destination();
+        self.sidebar.saved_shares = saved;
         self.sidebar.places = places;
         self.sidebar.bookmarks = bookmarks;
+        self.sidebar.refresh_saved_shares();
         self.bookmarks_replaced();
         self.restore_sidebar_destination(destination);
 

@@ -261,6 +261,7 @@ in pkgs.testers.nixosTest {
           test "$XCURSOR_THEME" = Sunity-cursors
           test "$XCURSOR_SIZE" = 24
           test -n "$XCURSOR_PATH"
+          wsdd --no-host --discovery --version
           test -z "$GTK_THEME"
           IFS=:
           for theme in Adwaita Papirus-Dark hicolor; do

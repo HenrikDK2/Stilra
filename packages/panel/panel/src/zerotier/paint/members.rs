@@ -9,11 +9,11 @@ const FIRST: i32 = 6;
 const NOTE: Style = Style::new(12, 400);
 
 pub(super) fn rows(network: &Network) -> i32 {
-    FIRST
-        + network
-            .devices
-            .as_ref()
-            .map_or(1, |members| members.len().max(1) as i32)
+    let count = match &network.devices {
+        Some(members) => members.len(),
+        None => network.neighbors.as_ref().map_or(0, Vec::len),
+    };
+    FIRST + count.max(1) as i32
 }
 
 pub(super) fn name(device: &Device) -> &str {
@@ -65,8 +65,18 @@ impl View {
     pub(super) fn members(&mut self, brush: &mut Brush, network: &Network) {
         self.age_deadline = None;
         let Some(members) = network.devices.as_ref() else {
-            self.group(brush, FIRST - 1, "Other members", "");
-            self.caption(brush, FIRST, "List unavailable. Check directory setup.");
+            let addresses = network.neighbors.as_deref();
+            let note = if addresses.is_some() {
+                "Local cache"
+            } else {
+                ""
+            };
+            self.group(brush, FIRST - 1, "Observed addresses", note);
+            match addresses {
+                None => self.caption(brush, FIRST, "Local network data unavailable."),
+                Some([]) => self.caption(brush, FIRST, "No other addresses seen yet."),
+                Some(ips) => self.virtual_ips(brush, FIRST as usize, ips),
+            }
             return;
         };
         let updated = network.members_updated_at.and_then(|timestamp| {

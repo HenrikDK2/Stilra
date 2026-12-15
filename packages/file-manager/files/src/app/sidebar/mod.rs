@@ -41,6 +41,9 @@ pub(super) struct Sidebar {
     pub places: Vec<Place>,
     pub bookmarks: Vec<Place>,
     pub drives: Vec<Drive>,
+    local_shares: Vec<files_ops::devices::LocalShare>,
+    pub saved_shares: Vec<files_ops::network::Entry>,
+    visible_saved: Vec<network::Saved>,
     devices: devices::Devices,
     pub watched: Vec<PlaceWatch>,
     pub spaces: BTreeMap<PathBuf, Space>,
@@ -70,6 +73,9 @@ impl Default for Sidebar {
             places: Vec::new(),
             bookmarks: Vec::new(),
             drives: Vec::new(),
+            local_shares: Vec::new(),
+            saved_shares: Vec::new(),
+            visible_saved: Vec::new(),
             devices: Default::default(),
             watched: Vec::new(),
             spaces: BTreeMap::new(),
@@ -88,6 +94,8 @@ enum Row<'a> {
     Section(usize, &'static str),
     Place(&'a Place),
     Network,
+    Local(&'a files_ops::devices::LocalShare),
+    Saved(&'a network::Saved),
     Bookmark(&'a Place),
     Drive(&'a Drive),
 }
@@ -106,6 +114,7 @@ impl super::App {
             .iter()
             .chain(&sidebar.bookmarks)
             .map(|place| place.path.clone())
+            .chain(sidebar.local_shares.iter().map(|share| share.path.clone()))
             .chain(
                 sidebar
                     .drives
@@ -151,7 +160,7 @@ impl Sidebar {
             .find(|(rect, _)| rect.contains(at.0, at.1))
             .and_then(|(rect, row)| match row {
                 Row::Section(..) => Some(rect),
-                Row::Network => Some(rect),
+                Row::Network | Row::Local(_) | Row::Saved(_) => Some(rect),
                 Row::Place(place)
                     if place.trash_count.is_some_and(|count| count > 0)
                         && places::empty_button(rect).contains(at.0, at.1) =>

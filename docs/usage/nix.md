@@ -41,9 +41,10 @@ Make `inputs` available through `specialArgs`, then import and enable the module
 Apply the configuration and select **Stilra** at login. The module configures the
 session, lock-screen PAM service and enabled portals.
 
-Files also enables GVfs. For automatic SMB discovery, configure
-`services.samba-wsdd` and `services.avahi` on the host; direct SMB addresses work
-without advertisements. Sharing local folders is a separate Samba configuration.
+Files includes `iproute2` for local addresses. The module enables GVfs and
+supplies `wsdd` for on-demand Windows discovery. For mDNS, configure
+`services.avahi`. Local sharing requires Samba. Files reads existing exports
+using `testparm` and `net usershare info`. See [network folders](files.md#network-shares).
 
 Optional settings:
 

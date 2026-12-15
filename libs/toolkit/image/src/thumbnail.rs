@@ -2,6 +2,7 @@
 
 use crate::{Error, Image, JPEG_SOI, JpegScale, jpeg, webp};
 
+mod icon;
 mod memory;
 pub use memory::TileCache;
 
@@ -35,6 +36,23 @@ impl Tile {
         }
 
         Self::decode_raster(bytes, size, limit, false)
+    }
+
+    /// Fit a Windows RT_ICON frame into a fixed tile without clipping its edges.
+    pub fn decode_icon_resource(
+        bytes: &[u8],
+        size: (usize, usize),
+        limit: usize,
+    ) -> Result<Self, Error> {
+        let count = crate::dimensions(size.0, size.1)?;
+        let image = crate::ico::decode_resource(bytes, limit)?;
+        let source_pixels = image.pixels.len();
+        let pixels = icon::fit(image, size, count);
+        Ok(Self {
+            size,
+            pixels,
+            source_pixels,
+        })
     }
 
     /// Decode a raster image without cropping, within the given bounds.

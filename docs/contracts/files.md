@@ -13,9 +13,9 @@ Check implementation and tests before changing modifier precedence, cancellation
 
 ## Sidebar
 
-Fold groups independently. Preserve full targets and reveal keyboard focus.
-Below Browse Network, distinguish duplicate shares by host. The deepest mount
-determines selection and available footer readings.
+Fold groups independently. Preserve targets and reveal keyboard focus.
+Local exports open directly. Saved shares use GVfs. Distinguish duplicate
+mounts by host. Deepest mount determines selection and capacity.
 
 ## Network browsing
 
@@ -35,18 +35,15 @@ protected input and D-Bus messages, never addresses, process arguments or logs.
 Browsing uses named breadcrumbs. Address entry replaces results. Back restores selection.
 Enter uses the visible destination. Distinguish browsing, connecting, sign-in and retry.
 
-Only advertisement roots refresh automatically, with one request at a time for a
+Only advertisement roots refresh automatically, one snapshot at a time for a
 bounded window. Updates retain address edits, selected URI, focus and scroll;
 changed rows cancel pending presses. Errors notify once per accepted failure and
 remain inline. Cancelled or stale work cannot notify.
 
 ## Archive availability
 
-Pending archiver discovery must not disable archive actions or report a missing
-tool. Settings reloads preserve the known result for an unchanged program;
-selecting another program discards it and ignores replies for the previous one.
-An unchecked helper remains usable even if its discovery request cannot be queued.
-Only confirmed absence disables the actions. The extraction worker checks the
-actual executable when the request runs.
+Disable archive actions and report missing tools only after confirming absence. Pending or unqueued probes leave actions available. Reloads preserve results for unchanged programs. Program changes invalidate results and late replies. Extraction checks the executable at runtime.
+
+Owner-approved **Create archive** v2 opens **Format** upward, including in narrow windows. Show errors and collisions inline. ZIP encryption locks format and groups masked password fields. Preserve submission and cancellation.
 
 See [Files journey examples](../../packages/file-manager/files/tests/journey_grid_names.rs) and [testing guidance](../development/testing.md).

@@ -34,9 +34,10 @@ SMB server sign-in uses the Network dialog. Local administrator approval uses
 [Polkit](session.md#polkit-agent); its registration and restart diagnostics are
 in `stilra-polkit.log` and the session logs.
 
-Discovery needs server advertisements on the selected network. Files keeps
-looking briefly for late advertisements; use Refresh to start again. A reachable
-SMB address can still be absent from discovery. See [network folders](files.md).
+For missing Windows servers, check Network discovery and File and printer sharing
+on the trusted network. ZeroTier membership alone cannot advertise shares.
+Multicast and replies must pass both firewalls. Try **Enter address** with
+`smb://192.0.2.1/Projects`, substituting the server’s virtual IP and share.
 
 ## Issue report
 
@@ -44,10 +45,10 @@ Run `stilra report` or press **Mod+Shift+F11**. It saves a diagnostic ZIP in you
 home directory and reports its location. The command also works from saved logs
 after the desktop stops.
 
-Reports contain selected logs, configuration and system facts. Review the ZIP
-before [filing an issue](https://github.com/HenrikDK2/Stilra/issues). Include what
-happened, reproduction steps, hardware and the current commit you tested.
-For performance problems, see [profiling](../development/profiling.md).
+Review logs, configuration and system facts in the ZIP before
+[filing an issue](https://github.com/HenrikDK2/Stilra/issues). Include symptoms,
+steps, hardware and tested commit. See [profiling](../development/profiling.md)
+for performance issues.
 
 ## Known limitations
 

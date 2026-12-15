@@ -175,13 +175,13 @@ fn dialog_ease() {
         files_a::until_logged(journey, app, "files-compress-dialog");
         settled(journey);
         // Press the primary button (cancelled by releasing outside): its fill eases.
-        journey.input(Input::PointerTo { x: 890.0, y: 493.0 });
+        journey.input(Input::PointerTo { x: 914.0, y: 521.0 });
         settled(journey);
         let press = eased(
             journey,
             app,
             "the pressed button",
-            [836, 482, 108, 20],
+            [860, 510, 108, 20],
             |j| {
                 j.input(Input::Button {
                     code: BUTTON_LEFT,
@@ -196,14 +196,14 @@ fn dialog_ease() {
             down: false,
         });
         settled(journey);
-        let trigger = [888, 409, 36, 24];
+        let trigger = [912, 405, 36, 24];
         let open = eased(
             journey,
             app,
             "the opened format list trigger",
             trigger,
             |j| {
-                files_a::click(j, 904, 421);
+                files_a::click(j, 928, 417);
             },
         );
         eprintln!("open {open:?}");
@@ -214,7 +214,7 @@ fn dialog_ease() {
             "the closed format list trigger",
             trigger,
             |j| {
-                files_a::click(j, 904, 421);
+                files_a::click(j, 928, 417);
             },
         );
         eprintln!("close {close:?}");

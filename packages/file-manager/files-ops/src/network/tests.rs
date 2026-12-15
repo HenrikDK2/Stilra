@@ -167,7 +167,8 @@ fn fixture() -> PathBuf {
 #[test]
 fn gio_receives_literal_argument_vector_and_hides_failed_output() {
     let entries = listing::list_with(&fixture(), &request("network:///")).unwrap();
-    assert_eq!(entries[0].location.uri(), "smb://nas.local/");
+    let uris: Vec<_> = entries.iter().map(|entry| entry.location.uri()).collect();
+    assert_eq!(uris, ["smb://192.0.2.45/", "smb://nas.local/"]);
     let error = listing::list_with(&fixture(), &request("smb://failed/")).unwrap_err();
     assert_eq!(error.to_string(), "Could not browse this network location");
     let error = listing::list_with(&fixture(), &request("smb://oversized/")).unwrap_err();
@@ -191,4 +192,49 @@ fn discovery_cancels_before_spawn_and_while_child_is_running() {
     });
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
     assert!(start.elapsed() < Duration::from_secs(3));
+}
+
+#[test]
+fn matching_smb_mounts_respects_servers_ports_and_share_boundaries() {
+    let saved = Location::parse("smb://NAS:445/Music/Albums").unwrap();
+    let server = Location::parse("smb://nas/").unwrap();
+    assert!(server.same_server(&saved));
+    assert!(!server.same_share(&saved));
+    assert!(saved.same_share(&Location::parse("smb://nas/music").unwrap()));
+    assert!(!saved.same_share(&Location::parse("smb://nas/music2").unwrap()));
+    for uri in [
+        "smb://nas:1445/music",
+        "smb://other/music",
+        "dns-sd://nas/",
+        "smb:///",
+    ] {
+        let other = Location::parse(uri).unwrap();
+        assert!(!saved.same_server(&other));
+        assert!(!saved.same_share(&other));
+    }
+}
+
+#[test]
+fn discovery_keeps_remote_ads_when_primary_fails_and_honors_cancellation() {
+    let services = listing::parse(
+        &Location::parse("dns-sd://local/").unwrap(),
+        concat!(
+            "service\t0\t(shortcut)\tstandard::target-uri=smb://peer.local:445/\n",
+            "local\t0\t(shortcut)\tstandard::target-uri=smb://[::1]/\n",
+            "root\t0\t(shortcut)\tstandard::target-uri=network:///\n"
+        )
+        .as_bytes(),
+    );
+    let failed = || Err(io::Error::other("not available"));
+    let local = super::local::Local::default();
+    let entries = super::discovery::merge(failed(), [failed(), services], &local).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].location.uri(), "smb://peer.local/");
+    assert!(super::discovery::merge(failed(), [failed(), failed()], &local).is_err());
+    let pending = super::discovery::merge(failed(), [Ok(Vec::new()), failed()], &local).unwrap();
+    assert!(pending.is_empty());
+    let root = request("network:///");
+    root.stop.store(true, Ordering::Relaxed);
+    let error = listing::list_with(&fixture(), &root).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
 }

@@ -129,3 +129,98 @@ fn duplicate_host_lines_open_and_accept_drops_on_their_own_mount() {
         assert_eq!(bar.drive_at(area, at).unwrap().points, [path]);
     }
 }
+
+fn saved(uri: &str) -> files_ops::network::Entry {
+    let location = files_ops::network::Location::parse(uri).unwrap();
+    files_ops::network::Entry {
+        name: location.label(),
+        location,
+    }
+}
+
+#[test]
+fn shortcuts_keep_network_order_targets_and_focus_across_refresh() {
+    use crate::app::sidebar::{Action, Rect, Row, scroll::Destination};
+
+    let mut bar = Sidebar::with_width(160);
+    let area = Rect::new(0, 0, 160, 400);
+    let uri = "smb://studio.local/Photos";
+    bar.local_shares.push(files_ops::devices::LocalShare {
+        name: "Projects".into(),
+        path: "/srv/projects".into(),
+    });
+    bar.saved_shares.push(saved(uri));
+    bar.refresh_saved_shares();
+    let mounted = share("/mnt/projects", "Projects", "nas.local");
+    assert_eq!(bar.share(&mounted), ("Projects", Some("nas.local")));
+    bar.drives.push(mounted);
+    let browse = bar
+        .rows(area)
+        .position(|(_, row)| matches!(row, Row::Network))
+        .unwrap();
+    let index = browse + 1;
+    let (rect, Row::Local(_)) = bar.rows(area).nth(index).unwrap() else {
+        panic!()
+    };
+    let at = (rect.center().0, rect.bottom() - 4);
+    let local = Path::new("/srv/projects");
+    assert!(matches!(bar.click(area,at,None),Some(Action::Open(p)) if p==local));
+    assert!(matches!(bar.keyboard_target(area,index,None),Some(Action::Open(p)) if p==local));
+    assert_eq!(bar.drop_target(area, at).unwrap().1, local);
+    assert!(bar.drive_at(area, at).is_none());
+    assert_eq!(bar.active_share(&local.join("nested")), Some(local));
+    assert_eq!(bar.entered_share(area, local), Some(index));
+    assert_eq!(bar.entered_share(area, local), None);
+
+    let (rect, row) = bar.rows(area).nth(index + 1).unwrap();
+    let focus = Destination::from_row(row);
+    let at = (rect.center().0, rect.bottom() - 4);
+    assert!(matches!(bar.click(area,at,None),Some(Action::Saved(u)) if u==uri));
+    assert!(matches!(bar.keyboard_target(area,index+1,None),Some(Action::Saved(u)) if u==uri));
+    assert_eq!(bar.drop_target(area, at), None);
+    assert!(bar.drive_at(area, at).is_none());
+    assert!(matches!(
+        bar.rows(area).nth(index + 2).unwrap().1,
+        Row::Drive(_)
+    ));
+    bar.local_shares.clear();
+    assert_eq!(bar.active_share(local), None);
+    assert_eq!(focus.index(&bar, area), Some(index));
+}
+
+#[test]
+fn mounting_hides_only_matching_saved_root_until_disconnected() {
+    let mut bar = Sidebar::default();
+    let root = stilra_os::xdg::runtime_dir()
+        .unwrap_or_else(|| format!("/run/user/{}", stilra_sys::peercred::effective_uid()).into());
+    let point = root.join("gvfs/smb-share:server=studio.local,share=photos,user=alice");
+    bar.drives
+        .push(share(point.to_str().unwrap(), "Photos", "studio.local"));
+    for path in [
+        point.join("Trip"),
+        root.join("gvfs/smb-share:server=studio.local,share=photos,user=bob"),
+    ] {
+        bar.bookmarks.push(files_ops::places::Place {
+            name: "Photos".into(),
+            path,
+            available: false,
+            trash_count: None,
+        });
+    }
+    bar.saved_shares = vec![
+        saved("smb://studio.local/Photos"),
+        saved("smb://studio.local/Photos/Trip"),
+        saved("smb://studio.local:1445/Photos"),
+    ];
+    bar.refresh_saved_shares();
+    assert!(bar.bookmarks[0].available);
+    assert!(!bar.bookmarks[1].available);
+    assert_eq!(bar.visible_saved.len(), 2);
+    assert_eq!(bar.visible_saved[0].entry.name, "Trip");
+    assert_eq!(bar.visible_saved[1].detail, "Saved · studio.local:1445");
+    assert_eq!(bar.share(&bar.drives[0]), ("Photos", Some("studio.local")));
+    bar.drives.clear();
+    bar.refresh_saved_shares();
+    assert_eq!(bar.visible_saved.len(), 3);
+    assert!(!bar.bookmarks[0].available);
+}

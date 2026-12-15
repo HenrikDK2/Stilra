@@ -1,6 +1,7 @@
 //! Local ZeroTier service control. The local client cannot enumerate network members.
 mod local;
 mod members;
+mod neighbors;
 mod parse;
 #[cfg(test)]
 mod tests;
@@ -48,6 +49,10 @@ pub struct Network {
     pub status: String,
     pub connected: bool,
     pub addresses: Vec<String>,
+    pub interface: Option<String>,
+    /// Resolved virtual IPs observed locally, without any claim of membership.
+    /// None when unavailable or superseded by an authorized directory.
+    pub neighbors: Option<Vec<String>>,
     /// None means no authorized directory, distinct from an empty one.
     pub devices: Option<Vec<Device>>,
     /// Original directory snapshot time in Unix seconds, independent of panel refresh.

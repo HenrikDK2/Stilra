@@ -11,7 +11,20 @@ use files_ops::{
 use stilra_sys::time::monotonic_ns;
 
 use super::{App, Dialog, Focus, Phase, discovery::Discovery, display_address, status};
-use crate::app::{menu::PopupMenu, navigation::Direction};
+use crate::app::{menu::PopupMenu, navigation::Direction, sidebar::Sidebar};
+
+pub(super) fn omit_known_servers(location: &Location, entries: &mut Vec<Entry>, sidebar: &Sidebar) {
+    if !location.lists_servers() {
+        return;
+    }
+    let mounted = sidebar.mounted_shares();
+    entries.retain(|entry| {
+        !mounted
+            .iter()
+            .chain(sidebar.saved_shares.iter().map(|saved| &saved.location))
+            .any(|known| known.same_server(&entry.location))
+    });
+}
 
 impl App {
     pub(in crate::app) fn open_network(&mut self, address: Option<&str>) {
@@ -166,7 +179,8 @@ impl App {
         }
 
         match result {
-            Ok(entries) => {
+            Ok(mut entries) => {
+                omit_known_servers(&location, &mut entries, &self.sidebar);
                 let relayout = !dialog.manual
                     && (dialog.phase == Phase::Listing || dialog.entries.len() != entries.len());
                 self.network

@@ -99,3 +99,33 @@ fn copy_targets_use_network_and_member_ids_from_different_pages() {
         assert!(matches!(press(&mut view,28,&data),Some(Effect::Copy(value)) if value==expected));
     }
 }
+
+#[test]
+fn observed_ips_are_copyable_only_without_a_directory() {
+    let mut data = online();
+    let mut view = View {
+        animate: Some(false),
+        ..View::default()
+    };
+    view.navigate(Page::Details(data.networks[0].id.clone(), None));
+    data.networks[0].devices = None;
+    data.networks[0].neighbors = Some(vec![]);
+    let empty = view.height(&data);
+    render(&mut view, &data);
+    assert_eq!(view.targets.len(), 5);
+    data.networks[0].neighbors = Some(vec!["10.42.0.4".into(), "fd00::4".into()]);
+    view.refresh(&data);
+    render(&mut view, &data);
+    assert_eq!(view.height(&data), empty + ServiceCard::ROW);
+    assert_eq!(view.targets.len(), 7);
+    press(&mut view, 103, &data);
+    render(&mut view, &data);
+    assert!(view.targets.last().unwrap().0.bottom() <= view.viewport.bottom());
+    assert!(matches!(press(&mut view, 28, &data), Some(Effect::Copy(ip)) if ip == "fd00::4"));
+    data.networks[0].devices = Some(vec![]);
+    view.refresh(&data);
+    render(&mut view, &data);
+    assert!(view.focus.is_none());
+    assert_eq!(view.targets.len(), 5);
+    assert_eq!(view.height(&data), empty);
+}

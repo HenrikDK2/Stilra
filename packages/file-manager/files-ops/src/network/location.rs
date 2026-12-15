@@ -135,8 +135,32 @@ impl Location {
         }
     }
 
+    pub(super) fn smb_host(&self) -> Option<&str> {
+        (self.scheme == Scheme::Smb && !self.host.is_empty()).then_some(&self.host)
+    }
+
+    /// Compare normalized SMB endpoints, including non-default ports.
+    pub fn same_server(&self, other: &Self) -> bool {
+        self.smb_host().is_some() && self.smb_host() == other.smb_host() && self.port == other.port
+    }
+
+    /// The mount identifies the first path component, regardless of subfolder.
+    pub fn same_share(&self, other: &Self) -> bool {
+        self.same_server(other)
+            && self
+                .parts
+                .first()
+                .zip(other.parts.first())
+                .is_some_and(|(a, b)| a == b || a.to_lowercase() == b.to_lowercase())
+    }
+
     pub fn is_share(&self) -> bool {
         self.scheme == Scheme::Smb && !self.host.is_empty() && !self.parts.is_empty()
+    }
+
+    /// Includes the explicit Windows Network root, which does not auto-refresh.
+    pub fn lists_servers(&self) -> bool {
+        self.is_discovery() || self.uri() == "smb:///"
     }
 
     /// Discovery roots can receive advertised services after their first listing.

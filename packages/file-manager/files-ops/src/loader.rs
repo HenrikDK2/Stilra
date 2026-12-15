@@ -180,8 +180,8 @@ pub enum Loaded {
     Completed(io::Result<Option<PathBuf>>, PathQuery),
     LinkTarget(PathBuf, bool),
     Metadata(Vec<(OsString, Option<Metadata>)>),
-    Places(Vec<Place>, Vec<Place>, Vec<PlaceWatch>),
-    Devices(Vec<Drive>),
+    Places(Vec<Place>, Vec<Place>, Vec<network::Entry>, Vec<PlaceWatch>),
+    Devices(Vec<Drive>, Vec<devices::LocalShare>),
     BusyDevice(Option<String>),
     Space(PathBuf, Option<Space>),
     GvfsDevices(Vec<GvfsDevice>),
@@ -288,10 +288,13 @@ impl Task {
                             .map(|id| PlaceWatch { id, name: None })
                     }))
                     .collect();
-                let (places, bookmarks) = places::places(bookmark_file);
-                Loaded::Places(places, bookmarks, watched)
+                let (places, bookmarks, saved) = places::places(bookmark_file);
+                Loaded::Places(places, bookmarks, saved, watched)
             }
-            Self::Devices(mounts, hidden) => Loaded::Devices(devices::group(mounts, &hidden)),
+            Self::Devices(mounts, hidden) => {
+                let local = devices::local_shares(&mounts, &hidden);
+                Loaded::Devices(devices::group(mounts, &hidden), local)
+            }
             Self::BusyDevice(points) => Loaded::BusyDevice(devices::blocking_process(&points)),
             Self::Space(path) => {
                 let space = gvfs::read_space(&path);

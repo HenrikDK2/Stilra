@@ -1,0 +1,147 @@
+use super::super::{Layer, Target};
+use super::{geometry::Geometry, *};
+use crate::app::{bindings, layout::Layout};
+use stilra_app::{
+    ui::{Rect, Scale, Shapes, Text, Theme, Widgets, widgets::Decision},
+    wl::{KeyEvent, Size},
+};
+
+fn edit() -> CompressEdit {
+    CompressEdit {
+        sources: vec![],
+        parent: PathBuf::new(),
+        name: TextEdit::new("Archive".into(), 7),
+        format: ArchiveFormat::Zip,
+        passwords: None,
+        checked: Ease::default(),
+        focus: Focus::Name,
+        menu: false,
+        keyboard: false,
+        summary: ("Source".into(), Some(" · 153.9 MB".into())),
+        renamed: None,
+        ring: [Ease::default(); 7],
+        open: Ease::default(),
+    }
+}
+
+fn press(edit: &mut CompressEdit, sym: u32) -> Option<Decision> {
+    edit.key(KeyEvent {
+        key: 0,
+        sym,
+        text: (32..127)
+            .contains(&sym)
+            .then(|| char::from_u32(sym).unwrap()),
+        mods: Default::default(),
+        repeated: false,
+    })
+}
+
+fn click(edit: &mut CompressEdit, layout: Layout, rect: Rect) -> Option<Decision> {
+    let (x, y) = rect.center();
+    edit.click(layout, x, y)
+}
+
+#[test]
+fn format_menu_stays_over_its_anchor_and_captures_outside_clicks() {
+    for (width, height, sidebar) in [(640, 420, 400), (640, 600, 264), (1280, 800, 240)] {
+        let layout = Layout::initial(
+            Size::new(width, height),
+            sidebar,
+            Default::default(),
+            None,
+            None,
+        );
+        assert_eq!(layout.compress_area() == layout.full, height == 420);
+        let mut edit = edit();
+        let geometry = Geometry::new(layout, &edit);
+        click(&mut edit, layout, geometry.suffix);
+        let menu = geometry.menu_area();
+        assert_eq!(menu.x, geometry.suffix.x);
+        assert_eq!(menu.width, geometry.suffix.width);
+        assert!(menu.bottom() < geometry.suffix.y);
+        assert_eq!(
+            Geometry::new(layout, &edit).modal.bounds(),
+            geometry.modal.bounds()
+        );
+        assert_eq!(click(&mut edit, layout, geometry.actions[1]), None);
+        assert!(!edit.menu);
+        for (index, area) in geometry.menu().options(0) {
+            click(&mut edit, layout, geometry.suffix);
+            click(&mut edit, layout, area);
+            assert!(edit.format == ArchiveFormat::ALL[index] && !edit.menu);
+        }
+        click(&mut edit, layout, geometry.encrypt);
+        assert!(edit.passwords.is_none());
+        assert_eq!(
+            click(&mut edit, layout, geometry.actions[0]),
+            Some(Decision::Cancel)
+        );
+    }
+}
+
+#[test]
+fn escape_closes_menu_before_dialog_and_tab_skips_unavailable_options() {
+    let mut edit = edit();
+    press(&mut edit, bindings::TAB);
+    press(&mut edit, bindings::DOWN);
+    assert!(edit.menu);
+    edit.sync_rings(false);
+    assert_eq!(edit.open.amount(0), 1.);
+    assert!(!edit.easing(0));
+    press(&mut edit, bindings::DOWN);
+    assert_eq!(press(&mut edit, bindings::ESC), None);
+    assert!(!edit.menu && edit.format == ArchiveFormat::Gzip);
+    press(&mut edit, bindings::TAB);
+    assert!(edit.focus == Focus::Cancel);
+    assert_eq!(press(&mut edit, bindings::ESC), Some(Decision::Cancel));
+}
+
+#[test]
+fn masked_fields_capture_input_and_reject_mismatch_at_minimum_size() {
+    let layout = Layout::initial(Size::new(640, 420), 400, Default::default(), None, None);
+    let mut edit = edit();
+    for sym in [bindings::TAB, bindings::TAB, 0x20] {
+        press(&mut edit, sym);
+    }
+    let geometry = Geometry::new(layout, &edit);
+    assert!(geometry.password.x < layout.sidebar.right());
+    assert!(geometry.confirm.bottom() + 28 <= geometry.actions[0].y);
+    assert!(edit.focus == Focus::Password);
+    click(&mut edit, layout, geometry.suffix);
+    assert!(!edit.menu);
+    press(&mut edit, 'a' as u32);
+    press(&mut edit, bindings::ENTER);
+    assert!(edit.focus == Focus::Confirm);
+    press(&mut edit, 'b' as u32);
+    assert_eq!(press(&mut edit, bindings::ENTER), None);
+    assert_eq!(click(&mut edit, layout, geometry.actions[1]), None);
+    let mut ops = Operations::default();
+    ops.compress = Some(edit);
+    let mut text = Text::new("Inter", "monospace");
+    for units in [120, 138, 240] {
+        let scale = Scale::from_units(units);
+        let bounds = layout.full.scaled(scale).raster();
+        let mut pixels = vec![0; (bounds.width * bounds.height) as usize];
+        Widgets::new(&mut text, &Theme::default(), &mut Shapes::default()).draw(
+            &mut pixels,
+            layout.full,
+            scale,
+            |b| ops.paint_compress(b, layout, Layer::All, &|_| 0.),
+        );
+        for field in [geometry.password, geometry.confirm] {
+            let (x, y) = field.center();
+            assert!(ops.over_password(x, y));
+        }
+    }
+    let (x, y) = geometry.actions[1].center();
+    assert!(ops.compress_target(layout, x, y).is_none());
+    assert!(ops.text_edit().is_none());
+    let edit = ops.compress.as_mut().unwrap();
+    press(edit, 0xff08);
+    press(edit, 'a' as u32);
+    assert_eq!(press(edit, bindings::ENTER), Some(Decision::Accept));
+    assert!(matches!(
+        ops.compress_target(layout, x, y),
+        Some(Target::CompressAction(1))
+    ));
+}

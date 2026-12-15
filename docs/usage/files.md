@@ -2,7 +2,7 @@
 
 ## Launch and picker
 
-Launch via **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports clipboard editing. Accepting or closing finalizes the result. Failed navigation preserves metadata refresh.
+Launch with **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports clipboard editing. Accept or close to finish. Metadata refresh survives navigation failures.
 
 ## Selection and views
 
@@ -10,17 +10,17 @@ Launch via **Mod+E**, dock or `files [path]`. Pickers share browsing. Save suppo
 
 ## Navigation and devices
 
-Navigate with breadcrumbs, **Ctrl+L** (path) or **Alt+Up** (parent). Select bold sidebar headings to toggle **Places**, **Network**, **Bookmarks** and **Devices**. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks the current folder.
+Navigate with breadcrumbs, **Ctrl+L** (path) or **Alt+Up** (parent). Toggle **Places**, **Network**, **Bookmarks** and **Devices** by heading. **Home**/**End** reach the first/last row. **Ctrl+D** bookmarks the current folder.
 
 ## Network shares
 
-Choose **Browse Network** (**Browse** in narrow sidebars). Select a server and share. Alternatively, choose **Enter address** or press **Ctrl+L** and enter `smb://server/share`. Sign in when prompted. **Cancel** preserves your folder.
+**This computer** opens accessible local Samba folders directly. **Saved** reconnects GTK bookmarks through GVfs. Edit local bookmarks under **Bookmarks**. Hosts distinguish duplicate mounts. A check marks the current share. The footer shows capacity.
 
-Navigate the trail with Tab, arrows and Enter. Discovery refreshes for 30 seconds, preserving edits, selection and scroll. **Refresh** restarts discovery. Errors offer **Retry**.
+Choose **Browse Network** (**Browse** when narrow), then a server and share. **Enter address** accepts an IPv4 address. Use `smb://server/share` there or with **Ctrl+L**. Sign in when prompted. **Cancel** preserves your folder.
 
-Mounted shares appear below Browse. Hosts distinguish duplicates. A check marks the current share. Available capacity appears in the footer.
+Use Tab, arrows and Enter. Discovery refreshes for 30 seconds, preserving edits, selection and scroll. **Refresh** restarts discovery. Errors offer **Retry**.
 
-Requires GVfs with SMB support. Discovery needs WSD or mDNS advertisements and permitted multicast. ZeroTier membership alone cannot publish shares. Servers control access.
+Requires GVfs with SMB support. Discovery uses WSD and mDNS. See [troubleshooting](troubleshooting.md#network-folders-and-sign-in).
 
 ## Moving and deleting
 
@@ -30,15 +30,15 @@ Cross-filesystem moves claim and verify originals in private recovery storage be
 
 ## Opening files
 
-Enter opens selections. **Open With** chooses apps or defaults. Images can open in the built-in viewer.
+Enter opens selections. **Open With** chooses apps or defaults, including the image viewer.
 In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy**.
 
 ## Archives
 
-Menus compress and extract archives. AES ZIP encrypts contents only. Names and metadata remain visible. Space-limit aborts stop extraction; resolve the problem before retrying. Cancellation stays final.
+Choose **Compress**, enter a name and select **Format**. ZIP passwords encrypt contents (AES-256). Names and metadata remain visible. Resolve space limits before retrying extraction. Cancellation stays final.
 
 ## Previews
 
-Images and videos get thumbnails. AppImage and Windows artwork previews never execute programs; unsupported files retain type icons.
+Images and videos get thumbnails. Grid, Details and Properties show embedded AppImage, `.exe` and `.dll` icons without running programs. Missing or unsupported artwork falls back to type icons.
 
-See [behavior contracts](../contracts/files.md) and Files [configuration](configuration.md#defaults).
+See [contracts](../contracts/files.md) and [configuration](configuration.md#defaults).

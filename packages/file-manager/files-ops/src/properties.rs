@@ -180,8 +180,9 @@ impl Properties {
                 if crate::launcher::is_launcher(path) && !stop.load(Ordering::Relaxed) {
                     let preview = crate::launcher::icon(&mut None, path, (144, 144), limits);
                     (Vec::new(), preview.map(Artwork::Program))
-                } else if stilra_desktop::is_app_image(path) {
-                    let preview = thumb::app_image(path, limits, || stop.load(Ordering::Relaxed));
+                } else if stilra_desktop::is_app_image(path) || thumb::is_pe_name(path) {
+                    let preview =
+                        thumb::program_icon(path, limits, || stop.load(Ordering::Relaxed));
                     (Vec::new(), preview.map(Artwork::Program))
                 } else {
                     let (details, preview) = details::read(path, &choices.mime, stop);

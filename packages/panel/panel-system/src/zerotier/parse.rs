@@ -79,6 +79,12 @@ fn network(value: &Value, health: Health) -> Option<Network> {
         status: status.into(),
         connected: health == Health::Online && raw == "OK",
         addresses,
+        interface: value
+            .get("portDeviceName")
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() < 16 && !s.contains(char::is_control))
+            .map(str::to_owned),
+        neighbors: None,
         devices: None,
         members_updated_at: None,
     })
