@@ -91,7 +91,7 @@ jobs:
         shell: python3 scripts/dev/run --tee ci-check-desktop-packages -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo fmt --all -- --check
-          cargo check --locked -p files -p files-core -p files-ops -p stilra-greeter \
+          cargo check --locked -p files -p files-core -p files-ops -p stilra-samba-admin -p stilra-greeter \
             -p image-viewer -p stilra-seek -p lock -p stilra-notifications-daemon \
             -p stilra-ui -p wm-portal-picker -p osd -p panel -p panel-media -p panel-system -p stilra-polkit \
             -p stilra-screenshot-editor -p screenshot -p stilra-task-manager
@@ -107,6 +107,7 @@ jobs:
       - name: Verify desktop workflow recovery
         shell: python3 scripts/dev/run --tee ci-verify-desktop-workflow-recovery -- bash --noprofile --norc -euo pipefail {0}
         run: |
+          cargo test --locked -p stilra-samba-admin
           cargo test --locked -p files-ops --lib -- fileops:: archiver::
           cargo test --locked -p files --bin files -- \
             app::navigation::metadata::tests app::picker::tests app::pathbar::tests
@@ -142,7 +143,7 @@ jobs:
         run: |
           cargo clippy --locked -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app \
             -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
-            -p stilra-bluetooth -p files-ops -p files -p stilra-seek \
+            -p stilra-bluetooth -p files-ops -p stilra-samba-admin -p files -p stilra-seek \
             -p stilra-polkit -p stilra-greeter -p image-viewer -p panel-system -p panel \
             -p stilra-screenshot-editor -p stilra-task-manager \
             -p lock -p stilra-notifications-daemon -p wm-portal-picker -p stilra-ui \

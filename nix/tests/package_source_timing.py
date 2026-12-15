@@ -43,6 +43,7 @@ COMPONENTS = {
     "stilra-task-manager",
     "stilra-profile",
     "stilra-seek",
+    "stilra-samba-admin",
 }
 ACTIVE = []
 

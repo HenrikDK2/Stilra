@@ -16,6 +16,8 @@ Files separates share updates from replies and retries rejected scans on loader 
 
 Nix tracks the reviewed frost shader.
 
+Desktop CI checks the opt-in Samba helper.
+
 ## 2026-12-15 — CI performance
 
 Busy-host medians (default three ABBA blocks) cannot establish CI gains.

@@ -9,7 +9,7 @@ let
   names = [
     "compositor" "wallpaper" "portal" "panel" "notifications" "lock" "osd"
     "files" "greeter" "polkit" "screenshot" "image-viewer" "stilra-task-manager"
-    "stilra-profile" "stilra-seek"
+    "stilra-profile" "stilra-seek" "stilra-samba-admin"
   ];
   components = pkgs.lib.genAttrs names (name:
     let package = packaged.packages.${name};

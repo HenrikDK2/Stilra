@@ -18,7 +18,7 @@ The modules use your package set. Allow Stilra's [noncommercial packages](../../
   nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [
     "stilra-profile" "stilra-seek" "wm" "wallpaper" "wm-portal" "panel"
     "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter"
-    "screenshot" "image-viewer" "stilra-task-manager"
+    "screenshot" "image-viewer" "stilra-task-manager" "stilra-samba-admin"
   ];
 }
 ```
@@ -46,7 +46,7 @@ for applications loading `libEGL.so.1`, including NVForever Launcher.
 
 Files includes `iproute2` for local addresses. The module enables GVfs and
 supplies `wsdd` for on-demand Windows discovery. For mDNS, configure
-`services.avahi`. See [local sharing setup](samba.md). Files reads exports
+`services.avahi`. See [sharing setup](samba.md) for `programs.stilra.sambaAdmin.enable`. Files reads exports
 using `testparm` and `net usershare info`. See [network folders](files.md#network-shares).
 
 Optional settings:

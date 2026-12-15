@@ -195,6 +195,31 @@ let
     '';
   }).overrideAttrs (_: { STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar"; });
 
+  # Only the opt-in NixOS module installs the helper and its Polkit action.
+  stilra-samba-admin = pkgs.lib.makeOverridable ({ samba ? pkgs.samba }:
+    let bin = "${pkgs.lib.getBin samba}/bin";
+    in (component {
+      pname = "stilra-samba-admin";
+      crates = [ "stilra-samba-admin" ];
+      postInstall = ''
+        mkdir -p "$out/libexec"
+        mv "$out/bin/stilra-samba-admin" "$out/libexec/stilra-samba-admin"
+        policy="$out/share/polkit-1/actions/org.stilra.files.samba-admin.policy"
+        install -Dm644 packages/file-manager/stilra-samba-admin/data/org.stilra.files.samba-admin.policy "$policy"
+        substituteInPlace "$policy" --replace-fail @helper@ "$out/libexec/stilra-samba-admin"
+        for tool in testparm net smbcontrol smbpasswd pdbedit; do
+          test -x "${bin}/$tool"
+        done
+      '';
+    }).overrideAttrs (_: {
+      STILRA_TESTPARM = "${bin}/testparm";
+      STILRA_NET = "${bin}/net";
+      STILRA_SMBCONTROL = "${bin}/smbcontrol";
+      STILRA_SMBPASSWD = "${bin}/smbpasswd";
+      STILRA_PDBEDIT = "${bin}/pdbedit";
+    })
+  ) {};
+
   screenshot = component { pname = "screenshot"; crates = [ "screenshot" ]; };
 
   image-viewer = component {
@@ -264,7 +289,7 @@ let
 in {
   inherit rust libraries buildInputs;
   packages = components // {
-    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime;
+    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime stilra-samba-admin;
     default = desktop;
   };
 }
