@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from package_source_assertions import materialize
-from package_source_fixtures import clone_tree, replace, source_entries
+from package_source_fixtures import clone_tree, replace, source_entries, unlisted_dependency
 import package_source_timing as timing
 
 
@@ -52,6 +52,18 @@ class FixtureTests(unittest.TestCase):
                 self.assertEqual(script.stat().st_mode & 0o777, 0o755)
                 self.assertEqual((root / "alias").readlink(), Path("nested"))
                 self.assertEqual((root / "dangling").readlink(), Path("missing"))
+
+    def test_unlisted_dependency_rejects_an_existing_crate_before_writing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "base"
+            manifest = base / "nix/unlisted-crate/Cargo.toml"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_bytes(b"existing")
+            target = base.parent / "case"
+            clone_tree(source_entries(base), target, writable=False)
+            with self.assertRaises(FileExistsError):
+                unlisted_dependency(target)
+            self.assertEqual(manifest.read_bytes(), b"existing")
 
     def test_graph_copy_is_writable_and_independent(self):
         with tempfile.TemporaryDirectory() as directory:

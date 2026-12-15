@@ -50,6 +50,19 @@ def clone_tree(entries, target, *, writable):
             os.link(source, path)
 
 
+def unlisted_dependency(target):
+    crate = target / "nix/unlisted-crate"
+    crate.mkdir()
+    (crate / "src").mkdir()
+    (crate / "Cargo.toml").write_text("[package]\nname = 'source-fixture'\nversion = '0.1.0'\n")
+    (crate / "src/lib.rs").write_text("pub fn fixture() {}\n")
+    append(
+        target,
+        "packages/file-manager/files/Cargo.toml",
+        "\n[build-dependencies]\nsource-fixture = { path = '../../../nix/unlisted-crate' }\n",
+    )
+
+
 def create_cases(base, temporary):
     entries = list(source_entries(base))
     cases = {"baseline": (base, {"details": True})}
@@ -170,17 +183,6 @@ def create_cases(base, temporary):
             (target / "Cargo.toml").read_bytes().replace(b'"tools/*"', b'"tools/**"'),
         ),
     )
-
-    def unlisted_dependency(target):
-        crate = target / "nix/unlisted-crate"
-        (crate / "src").mkdir(parents=True)
-        (crate / "Cargo.toml").write_text("[package]\nname = 'source-fixture'\nversion = '0.1.0'\n")
-        (crate / "src/lib.rs").write_text("pub fn fixture() {}\n")
-        append(
-            target,
-            "packages/file-manager/files/Cargo.toml",
-            "\n[build-dependencies]\nsource-fixture = { path = '../../../nix/unlisted-crate' }\n",
-        )
 
     fixture("unresolved-dependency", unlisted_dependency)
 

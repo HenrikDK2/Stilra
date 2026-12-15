@@ -37,11 +37,11 @@ fixed-revision `vmtest` packages can reuse unaffected outputs.
 With Nix, run `python3 nix/tests/package-source.py`;
 `--identity-report PATH` saves validated identities, excluding graph/build proof.
 [Fixtures](../../nix/tests/package_source_fixtures.py) share one snapshot listing.
-Edits replace hardlinks. Graph checks create private writable copies in one pass.
+Edits replace hardlinks. New crates require fresh directories. Graph checks copy writable trees once.
 [Assertions](../../nix/tests/package_source_assertions.py) compare exact Nix source/derivation
 paths across leaf/shared-source, dependency, build, resource, compiler, flag
 and fallback changes, then verify bytes and independent Cargo graphs.
-Run package/full-session checks separately for build evidence.
+Run package/full-session checks for build evidence.
 Nix failures retain error context.
 
 Flushed `package-source-timing` rows distinguish preparation, evaluation, realization and graphs. `parent` and `includes_children` identify
