@@ -137,7 +137,10 @@ mod tests {
 
     #[test]
     fn line_breaks_never_reach_the_journal() {
-        let fields = [("STILRA_ACCOUNT", "anna-k7f3"), ("STILRA_IP", "1\nSTILRA_EVENT=x")];
+        let fields = [
+            ("STILRA_ACCOUNT", "anna-k7f3"),
+            ("STILRA_IP", "1\nSTILRA_EVENT=x"),
+        ];
         let text = record("stilra-share-check", "ok", &fields).unwrap();
         assert!(text.contains("STILRA_ACCOUNT=anna-k7f3\n"));
         assert!(!text.contains("STILRA_EVENT"));

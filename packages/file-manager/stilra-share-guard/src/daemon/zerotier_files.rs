@@ -11,7 +11,7 @@ use std::{
     os::fd::AsFd,
     path::{Path, PathBuf},
 };
-use stilra_share_guard::zerotier::{config_network, config_private};
+use stilra_share_guard::zerotier::{config_bridged, config_network, config_private};
 use stilra_sys::inotify::{DirectoryWatch, WatchId};
 
 /// Deepest first: the configurations, then where they will appear. Only one
@@ -21,18 +21,26 @@ const CHAIN: [&str; 3] = [
     "/var/lib/zerotier-one",
     "/var/lib",
 ];
-const LIMIT: u64 = 1 << 16;
+/// Above ZeroTier's own dictionary capacity for a full configuration.
+const LIMIT: u64 = 1 << 20;
 
 pub struct ZeroTierFiles {
     chain: Vec<PathBuf>,
     watch: DirectoryWatch,
     /// The watched directory: its index in [`CHAIN`] and descriptor.
     level: Option<(usize, WatchId)>,
-    types: BTreeMap<u64, Option<bool>>,
+    types: BTreeMap<u64, Saved>,
 }
 
-/// Every joined network and whether its saved configuration says PRIVATE.
-fn scan(directory: &Path) -> BTreeMap<u64, Option<bool>> {
+/// What a saved configuration says: PRIVATE or not, and active bridges.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Saved {
+    private: Option<bool>,
+    bridged: bool,
+}
+
+/// Every joined network and what its saved configuration says.
+fn scan(directory: &Path) -> BTreeMap<u64, Saved> {
     fs::read_dir(directory)
         .into_iter()
         .flatten()
@@ -40,7 +48,12 @@ fn scan(directory: &Path) -> BTreeMap<u64, Option<bool>> {
         .filter_map(|entry| {
             let id = config_network(entry.file_name().to_str()?)?;
             let bytes = stilra_sys::fs::read_regular_limited(&entry.path(), LIMIT).ok();
-            Some((id, bytes.and_then(|b| config_private(&b))))
+            let saved = Saved {
+                private: bytes.as_deref().and_then(config_private),
+                // Unreadable: assume a bridge, so addresses identify nobody.
+                bridged: bytes.as_deref().is_none_or(config_bridged),
+            };
+            Some((id, saved))
         })
         .collect()
 }
@@ -74,8 +87,17 @@ impl ZeroTierFiles {
             .find_map(|(index, path)| Some((index, self.watch.add(path).ok()?)));
     }
 
+    /// Networks whose saved configuration has an active bridge.
+    pub fn bridged(&self) -> std::collections::BTreeSet<u64> {
+        self.types
+            .iter()
+            .filter(|(_, saved)| saved.bridged)
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
     /// Drain events: `true` when a network was joined or left or its type
-    /// changed.
+    /// or bridging changed.
     pub fn changed(&mut self) -> io::Result<bool> {
         let Some((index, id)) = self.level else {
             self.watch.changed()?;

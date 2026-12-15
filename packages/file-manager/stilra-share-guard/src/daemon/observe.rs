@@ -112,7 +112,11 @@ pub fn reach(
         .filter_map(|c| {
             let interface = c.interface.clone()?;
             Some(Reachable {
-                kind: if c.kind == Kind::Wifi { Reach::Wifi } else { Reach::Ethernet },
+                kind: if c.kind == Kind::Wifi {
+                    Reach::Wifi
+                } else {
+                    Reach::Ethernet
+                },
                 network: c.identity().and_then(|i| Network::parse(&i.key())),
                 name: c.name.clone(),
                 shares: shares(&interface),

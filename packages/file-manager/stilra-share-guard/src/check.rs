@@ -29,6 +29,10 @@ pub struct State<'a> {
     pub members: &'a [String],
     pub allowed: Option<&'a Allowed>,
     pub bans: &'a Bans,
+    /// The shared folder is still the owner's own, link-free and safe to
+    /// share. A folder replaced by a symlink after sharing would serve its
+    /// target.
+    pub folder_safe: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -51,9 +55,11 @@ fn refused(device: Option<Device>) -> Decision {
 }
 
 /// The device behind a neighbour entry. A ZeroTier address must decode to
-/// a node on that interface's network; anything else is refused.
+/// a node on that interface's network, which must have no active bridge;
+/// anything else is refused.
 pub fn device(neighbour: &Neighbour, allowed: &Allowed) -> Option<Device> {
     match allowed.zerotier.get(&neighbour.interface) {
+        Some(network) if allowed.bridged.contains(network) => None,
         Some(network) => zerotier::node(neighbour.mac, *network).map(Device::ZeroTier),
         None => (neighbour.mac[0] & 1 == 0 && neighbour.mac != [0; 6])
             .then_some(Device::Mac(neighbour.mac)),
@@ -85,7 +91,8 @@ pub fn decide(
     let Some(device) = device else {
         return refused(None);
     };
-    if person.is_none_or(|p| p.disabled || p.pending.is_some())
+    if !state.folder_safe
+        || person.is_none_or(|p| p.disabled || p.pending.is_some())
         || !state.members.contains(&account)
         || !on_network
         || state.bans.is_banned(&device)

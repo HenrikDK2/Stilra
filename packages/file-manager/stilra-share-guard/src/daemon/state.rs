@@ -5,11 +5,10 @@ use stilra_dbus::Connection;
 use stilra_network::Network as Manager;
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
-    uid_of,
     Export, Network,
     devices::{self, Bans, Device},
     people::Person,
-    trust,
+    trust, uid_of,
 };
 use stilra_share_guard::{
     defense::Defense,
@@ -50,6 +49,8 @@ pub struct Guard {
     probed: std::collections::BTreeSet<std::net::IpAddr>,
     /// Numbers notice files within one second.
     pub notices: u64,
+    /// ZeroTier networks with an active bridge, from their saved settings.
+    bridged: std::collections::BTreeSet<u64>,
     /// The networks owners last saw.
     reach: Option<Vec<stilra_samba_admin::reach::Reachable>>,
     /// New LAN devices waiting for their announced name.
@@ -88,6 +89,7 @@ impl Guard {
             notices: 0,
             names: Names::new()?,
             reach: None,
+            bridged: Default::default(),
             dirty: true,
         })
     }
@@ -108,8 +110,9 @@ impl Guard {
         self.dirty = true;
     }
 
-    /// A ZeroTier network was joined, left or changed type.
-    pub fn zerotier_changed(&mut self) {
+    /// A ZeroTier network was joined, left or changed type or bridging.
+    pub fn zerotier_changed(&mut self, bridged: std::collections::BTreeSet<u64>) {
+        self.bridged = bridged;
         self.joined = None;
         self.dirty = true;
     }
@@ -201,6 +204,7 @@ impl Guard {
         self.allowed = Allowed {
             shares: shares_allowed,
             zerotier,
+            bridged: self.bridged.clone(),
         };
         AtomicWrite::new(ALLOWED)
             .mode(0o600)
@@ -243,7 +247,6 @@ impl Guard {
         )
     }
 }
-
 
 /// One datagram makes the kernel resolve a gateway that has no neighbour
 /// entry yet; the resulting neighbour event triggers a refresh. Each gateway

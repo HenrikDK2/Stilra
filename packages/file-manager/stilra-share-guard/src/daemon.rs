@@ -125,6 +125,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
     poll.watch(signals.termination.as_fd(), STOP)?;
     let mut zerotier = zerotier_files::ZeroTierFiles::new()?;
     poll.watch(zerotier.as_fd(), ZEROTIER)?;
+    guard.zerotier_changed(zerotier.bridged());
     poll.watch(guard.names.as_fd(), NAMES)?;
     guard.refresh()?;
     tools::ready();
@@ -147,7 +148,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
             }
             ZEROTIER => {
                 if zerotier.changed()? {
-                    guard.zerotier_changed();
+                    guard.zerotier_changed(zerotier.bridged());
                 }
             }
             NAMES => guard.names_ready()?,

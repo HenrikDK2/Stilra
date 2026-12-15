@@ -45,7 +45,22 @@ fn joins_type_flips_and_replaced_files_are_seen_and_routine_rewrites_are_not() {
     fs::write(networks.join("next.tmp"), config(1, 3)).unwrap();
     fs::rename(networks.join("next.tmp"), networks.join(CONF)).unwrap();
     assert!(files.changed().unwrap());
-    assert_eq!(files.types.values().next(), Some(&Some(false)));
+    assert_eq!(
+        files.types.values().next().map(|s| s.private),
+        Some(Some(false))
+    );
+    assert!(files.bridged().is_empty());
+    // A controller adds an active bridge.
+    let mut bridged = config(1, 3).into_bytes();
+    bridged.extend(b"S=");
+    bridged.extend([0, 0, 2, 0, 0, 0, 0, 1].iter().flat_map(|b| match b {
+        0 => b"\\0".to_vec(),
+        other => vec![*other],
+    }));
+    bridged.push(b'\n');
+    fs::write(networks.join(CONF), &bridged).unwrap();
+    assert!(files.changed().unwrap());
+    assert_eq!(files.bridged().len(), 1);
 
     // Leaving, then the whole directory going away and coming back.
     fs::remove_file(networks.join(CONF)).unwrap();

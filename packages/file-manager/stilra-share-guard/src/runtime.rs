@@ -14,6 +14,9 @@ pub struct Allowed {
     pub shares: BTreeMap<String, BTreeSet<Pair>>,
     /// ZeroTier interface → network ID, to read node IDs from addresses.
     pub zerotier: BTreeMap<String, u64>,
+    /// ZeroTier networks with an active bridge. A bridge may send any
+    /// member's address, so addresses there identify no device.
+    pub bridged: BTreeSet<u64>,
 }
 
 impl Allowed {
@@ -39,6 +42,8 @@ impl Allowed {
         let mut root = Dict::new();
         root.insert("shares", Value::Dict(shares));
         root.insert("zerotier", Value::Dict(zerotier));
+        let bridged = self.bridged.iter().map(|n| Value::Str(format!("{n:016x}")));
+        root.insert("bridged", Value::List(bridged.collect()));
         dumps(&Value::Dict(root), Style::Compact)
     }
 
@@ -68,6 +73,14 @@ impl Allowed {
             let id = u64::from_str_radix(network.as_str()?, 16).ok()?;
             allowed.zerotier.insert(interface.as_str().into(), id);
         }
+        let Value::List(bridged) = root.get("bridged") else {
+            return None;
+        };
+        for network in bridged {
+            allowed
+                .bridged
+                .insert(u64::from_str_radix(network.as_str()?, 16).ok()?);
+        }
         Some(allowed)
     }
 }
@@ -91,6 +104,7 @@ mod tests {
         allowed
             .zerotier
             .insert("ztabc".into(), 0x8056_c2e2_1c00_0001);
+        allowed.bridged.insert(0x8056_c2e2_1c00_0002);
         assert_eq!(Allowed::decode(allowed.encode().as_bytes()), Some(allowed));
         assert_eq!(Allowed::decode(b"{}"), None);
     }

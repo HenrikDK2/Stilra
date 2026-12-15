@@ -65,6 +65,47 @@ pub fn config_private(bytes: &[u8]) -> Option<bool> {
     }
 }
 
+/// The active bridge flag of a network specialist (ZeroTier's
+/// `ZT_NETWORKCONFIG_SPECIALIST_TYPE_ACTIVE_BRIDGE`).
+const ACTIVE_BRIDGE: u64 = 0x0000_0200_0000_0000;
+
+/// Whether a saved configuration names any active bridge: the `S` value is
+/// big-endian 64-bit specialists, escaped with `\0 \r \n \\ \e`. An
+/// unreadable value counts as bridged, so it never identifies devices.
+pub fn config_bridged(bytes: &[u8]) -> bool {
+    let Some(value) = bytes
+        .split(|b| *b == b'\n')
+        .find_map(|l| l.strip_prefix(b"S="))
+    else {
+        return false;
+    };
+    let mut raw = Vec::with_capacity(value.len());
+    let mut escaped = value.iter();
+    while let Some(byte) = escaped.next() {
+        raw.push(match (byte, escaped.as_slice().first()) {
+            (b'\\', Some(next)) => {
+                escaped.next();
+                match next {
+                    b'0' => 0,
+                    b'r' => b'\r',
+                    b'n' => b'\n',
+                    b'e' => b'=',
+                    b'\\' => b'\\',
+                    _ => return true,
+                }
+            }
+            (b'\\', None) => return true,
+            (byte, _) => *byte,
+        });
+    }
+    raw.len() % 8 != 0
+        || raw
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .any(|c| u64::from_be_bytes(*c) & ACTIVE_BRIDGE != 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,5 +145,38 @@ mod tests {
         assert_eq!(config_private(b"ts=1\nt=0000000000000001\n"), Some(false));
         assert_eq!(config_private(b"\n"), None);
         assert_eq!(config_private(b"t=7\n"), None);
+    }
+
+    #[test]
+    fn active_bridges_are_found_in_escaped_specialists() {
+        let entry = |flags: u64, node: u64| ((flags << 40) | node).to_be_bytes();
+        let escape = |bytes: &[u8]| -> Vec<u8> {
+            bytes
+                .iter()
+                .flat_map(|b| match b {
+                    0 => b"\\0".to_vec(),
+                    b'\n' => b"\\n".to_vec(),
+                    b'=' => b"\\e".to_vec(),
+                    b'\\' => b"\\\\".to_vec(),
+                    b'\r' => b"\\r".to_vec(),
+                    other => vec![*other],
+                })
+                .collect()
+        };
+        let config = |specialists: &[[u8; 8]]| {
+            let mut text = b"t=0000000000000000\nS=".to_vec();
+            text.extend(escape(&specialists.concat()));
+            text.extend(b"\nn=home\n");
+            text
+        };
+        // A multicast replicator (0x08) only; its node bytes include 0x0a and 0x3d.
+        assert!(!config_bridged(&config(&[entry(0x08, 0x0a_3d5c_0d00)])));
+        assert!(config_bridged(&config(&[
+            entry(0x08, 1),
+            entry(0x02, 0x89_e92c_eee5)
+        ])));
+        assert!(!config_bridged(b"t=0\n"));
+        assert!(config_bridged(b"S=\\q\n"));
+        assert!(config_bridged(b"S=abc\n"));
     }
 }

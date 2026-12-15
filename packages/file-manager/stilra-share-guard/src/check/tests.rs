@@ -54,6 +54,7 @@ fn first_device_pins_and_others_are_refused_until_allowed() {
         members: &members,
         allowed: Some(&allowed),
         bans: &bans,
+        folder_safe: true,
     };
     let request = Request {
         account: "Anna-K7F3",
@@ -186,6 +187,7 @@ fn unknown_state_wrong_network_bans_and_strangers_are_refused_without_pinning() 
         members: &members,
         allowed: Some(&allowed),
         bans: &bans,
+        folder_safe: true,
     };
     let ip = "192.168.1.9".parse().unwrap();
     let mut pins = Pins::new();
@@ -208,4 +210,39 @@ fn unknown_state_wrong_network_bans_and_strangers_are_refused_without_pinning() 
         decide(&request, &missing, Some(&lan(9)), &mut pins).kind,
         CheckKind::Refused
     );
+}
+
+#[test]
+fn a_replaced_folder_or_a_bridged_zerotier_network_is_refused() {
+    let people = [person("anna-k7f3")];
+    let members = ["anna-k7f3".to_string()];
+    let mut allowed = allowed();
+    let bans = Bans::default();
+    let unsafe_folder = State {
+        people: &people,
+        members: &members,
+        allowed: Some(&allowed),
+        bans: &bans,
+        folder_safe: false,
+    };
+    let request = Request {
+        account: "anna-k7f3",
+        ip: "192.168.1.9".parse().unwrap(),
+        share: "photos",
+    };
+    let mut pins = Pins::new();
+    let decision = decide(&request, &unsafe_folder, Some(&lan(9)), &mut pins);
+    assert_eq!(decision.kind, CheckKind::Refused);
+    assert!(pins.is_empty());
+
+    let member = Neighbour {
+        interface: "ztabc".into(),
+        mac: zerotier::mac(0x89_e92c_eee5, NETWORK),
+    };
+    assert_eq!(
+        device(&member, &allowed),
+        Some(Device::ZeroTier(0x89_e92c_eee5))
+    );
+    allowed.bridged.insert(NETWORK);
+    assert_eq!(device(&member, &allowed), None);
 }

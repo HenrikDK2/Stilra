@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 use stilra_os::AtomicWrite;
-use stilra_samba_admin::{DIRECTORY, uid_of, devices::Device, people, view};
+use stilra_samba_admin::{DIRECTORY, devices::Device, people, uid_of, view};
 use stilra_share_guard::{
     audit::{self, CheckKind, Event},
     check,
@@ -240,6 +240,9 @@ mod tests {
         let directory = stage.path().join(uid.to_string());
         let meta = fs::metadata(&directory).unwrap();
         assert_eq!((meta.uid(), meta.mode() & 0o777), (uid, 0o700));
-        assert_eq!(fs::read_dir(&directory).unwrap().count(), notice::MAX_WAITING);
+        assert_eq!(
+            fs::read_dir(&directory).unwrap().count(),
+            notice::MAX_WAITING
+        );
     }
 }

@@ -29,6 +29,19 @@ fn client(text: &str) -> Option<IpAddr> {
     })
 }
 
+/// The folder as it is now: still its owner's, reached without links, not
+/// the home folder, hidden or holding keys.
+fn folder_safe(export: &stilra_samba_admin::Export) -> bool {
+    let Some(uid) = stilra_samba_admin::uid_of(&export.owner) else {
+        return false;
+    };
+    let Ok((_, home)) = stilra_samba_admin::account(uid) else {
+        return false;
+    };
+    stilra_samba_admin::target(uid, &export.path).is_ok()
+        && stilra_samba_admin::safety::check(&export.path, &home).is_ok()
+}
+
 fn decide(user: &str, ip: IpAddr, share: &str) -> Option<check::Decision> {
     let exports = stilra_samba_admin::exports().ok()?;
     let export = exports
@@ -41,6 +54,7 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Option<check::Decision> {
         .and_then(|bytes| Allowed::decode(&bytes));
     let members = export.people();
     let state = State {
+        folder_safe: folder_safe(export),
         people: &people,
         members: &members,
         allowed: allowed.as_ref(),
@@ -94,7 +108,9 @@ fn saw(device: devices::Device) -> Option<()> {
     let mut seen = known::decode(&read(known::KNOWN)?).unwrap_or_default();
     known::saw(&mut seen, device, devices::now()).then_some(())?;
     let text = known::encode(&seen)?;
-    AtomicWrite::private(known::KNOWN).write(text.as_bytes()).ok()
+    AtomicWrite::private(known::KNOWN)
+        .write(text.as_bytes())
+        .ok()
 }
 
 fn save(path: &str, pins: &devices::Pins) -> Option<()> {
