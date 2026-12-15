@@ -20,6 +20,8 @@ pub struct DetachedRows {
     /// Shared with the live target; tells whether the bytes were initialized.
     lent: Arc<AtomicBool>,
     len: usize,
+    /// Pool lookup result before the worker initializes fresh rows.
+    pooled: bool,
 }
 
 /// Where a worker writes a detached copy: the first `len` bytes of its mapping.
@@ -96,7 +98,7 @@ impl Canvas {
     /// filled off this thread and handed back with `commit_attach` or
     /// `commit_return`. A new buffer is zeroed by its target, not here.
     pub fn commit_detach(&mut self, id: u32, len: usize) -> std::io::Result<DetachedRows> {
-        let (staging, initialized) = match self.commits.take(id, len) {
+        let (staging, pooled) = match self.commits.take(id, len) {
             Some(staging) => (staging, true),
             None => {
                 let graphics = self.target.graphics.clone();
@@ -108,8 +110,9 @@ impl Canvas {
 
         Ok(DetachedRows {
             staging: Some(staging),
-            lent: Arc::new(AtomicBool::new(initialized)),
+            lent: Arc::new(AtomicBool::new(pooled)),
             len,
+            pooled,
         })
     }
 
@@ -139,8 +142,9 @@ impl Canvas {
             return Err(rows);
         }
 
+        let pooled = rows.pooled;
         if let Some((staging, _)) = rows.reclaim() {
-            self.commit_insert(id, rect, staging, true);
+            self.commit_insert(id, rect, staging, pooled);
         }
 
         Ok(())
