@@ -6,6 +6,8 @@ use super::{
 const ID: &str = "8056c2e21c000001";
 const NETWORKS:&[u8] = br#"[{"nwid":"8056c2e21c000001","status":"OK","name":"Studio","assignedAddresses":["10.42.0.12/24","fd00::a/64"]}]"#;
 
+mod visibility;
+
 struct Fixture {
     state: &'static str,
     enabled: &'static str,
@@ -78,23 +80,6 @@ impl Client for Fixture {
             _ => panic!("unexpected local command"),
         }
     }
-}
-
-#[test]
-fn visibility_tracks_installation_and_enablement() {
-    let mut monitor = Monitor::default();
-    let mut client = Fixture {
-        state: "inactive",
-        enabled: "disabled",
-        ..Fixture::default()
-    };
-    assert!(!monitor.read(&mut client).visible);
-    client.enabled = "enabled";
-    let view = monitor.read(&mut client);
-    assert!(view.visible);
-    assert_eq!(view.health, Health::Stopped);
-    client.enabled = "static\nWantedBy=multi-user.target";
-    assert!(monitor.read(&mut client).visible);
 }
 
 #[test]

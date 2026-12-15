@@ -24,7 +24,7 @@ const METRICS: &str = "/var/lib/zerotier-one/metrics.prom";
 const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
 
 const UNITS: [&str; 2] = ["zerotierone.service", "zerotier-one.service"];
-const PROPERTIES: &str = "--property=LoadState,UnitFileState,ActiveState,WantedBy";
+const PROPERTIES: &str = "--property=LoadState,ActiveState";
 
 pub(super) trait Client {
     fn status(&mut self) -> Option<Vec<u8>>;
@@ -192,7 +192,6 @@ pub(super) fn read_status(stream: UnixStream) -> Option<Vec<u8>> {
 #[derive(Default)]
 pub(super) struct Monitor {
     pub unit: Option<&'static str>,
-    pub stopped: Option<&'static str>,
 }
 
 impl Monitor {
@@ -208,7 +207,7 @@ impl Monitor {
             let Ok(properties) = std::str::from_utf8(&data) else {
                 continue;
             };
-            let Some(health) = service(properties, self.stopped == Some(unit)) else {
+            let Some(health) = service(properties) else {
                 continue;
             };
             self.unit = Some(unit);
@@ -236,7 +235,7 @@ impl Monitor {
         if self.unit.is_some_and(|unit| unit != state.unit) {
             return None;
         }
-        let Some(health) = service(&state.properties, self.stopped == Some(state.unit)) else {
+        let Some(health) = service(&state.properties) else {
             self.unit = None;
             return Some(Snapshot::default());
         };
@@ -254,7 +253,7 @@ impl Monitor {
     }
 }
 
-fn service(properties: &str, manually_stopped: bool) -> Option<Health> {
+fn service(properties: &str) -> Option<Health> {
     let get = |key| properties.lines().find_map(|line| line.strip_prefix(key));
     if get("LoadState=")? != "loaded" {
         return None;
@@ -267,18 +266,8 @@ fn service(properties: &str, manually_stopped: bool) -> Option<Health> {
         "inactive" => Health::Stopped,
         _ => return None,
     };
-    // Declarative NixOS units can be attached directly to a boot target.
-    let enabled = matches!(get("UnitFileState="), Some("enabled" | "enabled-runtime"))
-        || get("WantedBy=").is_some_and(|targets| {
-            targets.split_whitespace().any(|target| {
-                matches!(
-                    target,
-                    "multi-user.target" | "graphical.target" | "default.target"
-                )
-            })
-        });
-    (enabled || manually_stopped || health.running() || health == Health::Stopping)
-        .then_some(health)
+    // An installed unit is shown whether or not it starts at boot or is running.
+    Some(health)
 }
 
 fn populate(client: &mut impl Client, snapshot: &mut Snapshot) {
