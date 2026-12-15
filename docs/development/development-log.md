@@ -22,6 +22,8 @@ DE smoke cases use compiled catalogs. Nix checks component selection against Car
 
 Check plans explain selection. Doctor probes task prerequisites.
 
+Validated launchers serve guidance. Review previews leave log updates manual.
+
 WM row history owns baselines, generations and retries. Delayed comparisons require a fresh full copy. Negative popup coordinates retain output rounding.
 
 Files retries scans. Services retain failures. Helpers verify pkexec. Apps share executable artwork, AppImage readers, mount checks and pointer feedback. Eligible wallpaper blurs skip an intermediate layer.

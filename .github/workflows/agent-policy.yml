@@ -41,8 +41,9 @@ jobs:
       - name: Verify tooling and agent contracts
         shell: python3 scripts/dev/run --tee ci-verify-tooling-and-agent-contracts -- bash --noprofile --norc -euo pipefail {0}
         run: |
+          python3 scripts/checks/review_size_test.py
           cargo test --locked -p stilra-tool-common
-          cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy --test run_metrics --test cargo_runs
+          cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy --test run_metrics --test cargo_runs --test check_plan --test gate_cache
           cargo test --locked -p stilra-bench --bin stilra-bench -- stress_ref:: session:: stress::
           cargo test --locked -p stilra-bench --bin stilra-bench collector::
           cargo test --locked -p stilra-bench --test stress_ref

@@ -50,3 +50,10 @@ for variable in CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR CARGO_BUILD_BUILD_DIR WM
         [[ -z $actual ]]
     fi
 done
+
+# Native installation and the recipe compatibility job share the reviewed version.
+(
+    source "$fixture/first/scripts/dev/cloud-env"
+    grep -Fq "just/releases/download/$just_version/just-$just_version-" \
+        "$source_root/.github/workflows/agent-policy.yml"
+)

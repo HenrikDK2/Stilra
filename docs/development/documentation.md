@@ -21,3 +21,9 @@ Remove repetition and stale instructions. Never cram, invent abbreviations or sp
 - Update owning guides alongside every code, build, configuration or test change. Cover each path via source routes. Record internal changes in the [development log](development-log.md).
 - Update references, links, agent routes and consuming tools together. Verify examples against source. Run `just check-docs` and focused consumer tests.
 - The lead reviews clarity, duplication, scope, context cost and whether behavior or only internals changed. Preserve precise contracts and evidence limits.
+
+## Preview a review
+
+Run `just review-size` to compare staged Rust changes with HEAD. Use `--base main` when main is an ancestor to include branch changes. Renames count as deletion and addition. Test paths include `tests/`, `tests.rs` and `*_tests.rs`. Inline tests count with their production files. Components are directories directly under `packages/`.
+
+Optional `Development-Log:` commit trailers suggest entries. Use `--message-file PATH` to include a proposed message. The JSON preview never edits files or satisfies the manual log requirement.
