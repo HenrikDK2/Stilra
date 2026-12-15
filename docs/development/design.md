@@ -1,34 +1,32 @@
 # Design language
 
-Stilra uses frosted surfaces, restrained color and consistent spacing. The default accent is orange.
-
-Use configured design tokens, regular Inter, shared icons and symmetric 4/8 px spacing; leave at least 24 px between a label and its shortcut.
-
-See [widgets](architecture.md#app-api) and [visual verification](#visual-verification).
+Use configured tokens, frosted surfaces, restrained color (default orange accent), regular Inter, shared icons and symmetric 4/8 px spacing. Leave 24 px minimum between labels and shortcuts.
 
 ## Owner approval
 
-For designs, redesigns and features requiring new visuals, share each standalone mockup immediately when ready. Never batch reviews or wait for unrelated work. Obtain explicit owner approval before implementing or delegating implementation. Record and share approved scope with workers. Reconfirm material changes. Requests and silence grant no approval.
+For every design, redesign or feature requiring new visuals, prepare a standalone mockup following this guide. Share each immediately after [visual verification](#visual-verification). Never batch reviews or wait for unrelated work.
+
+Require explicit owner approval before implementing or delegating implementation. Requests and silence grant no approval. Record approved scope, share with workers and reconfirm material changes.
 
 ## Desktop consistency
 
-Equivalent interactions must look and feel consistent across apps, panels and dialogs. Compare layout, typography, focus, shortcuts, hover, motion and scrolling with existing consumers. Document necessary differences.
+Before sketching, inspect relevant contracts, current Stilra renders, `just ui-catalog` and existing consumers. Match equivalent interactions across apps, panels and dialogs. Map controls to [shared widgets](architecture.md#app-api) and actual tokens. Preserve established behavior. Identify and justify proposed departures explicitly.
 
 ## Principles
 
-- **Reuse controls.** Check `just ui-catalog` and existing consumers. Prefer extending shared widgets and interaction helpers. Explain why reuse or extension cannot fit before adding a component. Apps own state, content and actions.
-- **Keep the main action clear.** Group related choices.
-- **Keep layouts steady.** Reserve space when loading, align edges and prevent hover shifts.
-- **Make state visible.** Show focus, selection, progress and errors clearly, with more than color alone.
-- **Respond immediately.** Use short, smooth transitions. Respect reduced motion and stop drawing when idle.
+- Reuse or extend shared widgets and interaction helpers. Explain why neither fits before adding components. Apps own state, content and actions.
+- Group related choices around the primary action. Reveal details as needed.
+- Reserve loading space, align edges and prevent hover shifts.
+- Show focus, selection, progress and errors beyond color alone.
+- Respond immediately with short, smooth transitions. Respect reduced motion and stop drawing when idle.
 
 ## Popovers and dialogs
 
-Keep popovers anchored to their opener. Use familiar labels, show recovery beside errors and preserve input. Prefer undo for destructive actions; make irreversible actions explicit.
+Anchor popovers to openers. Use familiar labels, preserve input and offer recovery beside errors. Prefer undo. Flag irreversible actions.
 
 ## Lists, tables and settings
 
-Align headers and values, keep common controls close to their labels, and make long names readable. Layouts should work in narrow windows and at fractional scale. Every action needs keyboard access and visible focus.
+Align headers and values. Keep controls near labels, long names readable and every action keyboard accessible with visible focus.
 
 ## Scroll behavior
 
@@ -36,6 +34,8 @@ Share wheel, touchpad, fling and keyboard scrolling. Keep focus visible and text
 
 ## Visual verification
 
-Check keyboard focus, cancellation, disabled, error and loading states, reduced motion, narrow and wide layouts, and 1×, 1.15× and 2× scale.
+Inspect mockup and implementation renders beside current Stilra references. Compare surfaces, layout, typography, icons, focus, shortcuts, hover, motion and scrolling. Code and click tests alone cannot establish visual agreement.
 
-Inspect actual renders. Keep captures under `<target>/journey-shots/`, outside Git.
+Check cancellation, disabled, error and loading states, reduced motion, narrow and wide layouts at 1×, 1.15× and 2×. Keep captures under `<target>/journey-shots/`, outside Git.
+
+Provide comparison evidence with approval requests. If blocked, report missing evidence immediately and mark review incomplete.
