@@ -10,6 +10,7 @@ Quiet hidden surfaces skip empty feedback drains and unchanged configure writes.
 Supervised commands wait for exit while the watchdog retains the process group. Files rejects ASCII search candidates by their final byte. Tests cover cancellation and Unicode folding.
 
 Files submits up to eight separate damage regions per frame. Protocol tests check physical coordinates, older surfaces’ logical fallback and callback pacing. GPU transfers combine matching bands without copying gaps. Software rendering cannot establish hardware savings.
+When no visible surface needs a filter, the renderer skips ordered traversal. Tests check that disabling filters retires cached backdrops.
 
 Screenshot blur uses one scratch line. Pixelation samples before filling each block. Marked previews and export reuse canvas storage. Tests cover overlap, alpha, cropping and repaint.
 
