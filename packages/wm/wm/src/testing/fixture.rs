@@ -149,8 +149,7 @@ impl Fixture {
                 5 => self.headless.tick(s, self.refresh)?,
                 token if hdr::Hooks::owns(token) => self.hdr.fired()?,
                 2 => {
-                    s.batch_motion(|state| self.display.dispatch_clients(state))?;
-                    s.cleanup();
+                    s.dispatch_clients(&mut self.display)?;
                     s.update_dnd(0);
                 }
                 token if crate::input_devices::source::owns(token) => s.read_fake_input(token)?,

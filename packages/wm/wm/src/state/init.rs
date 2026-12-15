@@ -92,6 +92,7 @@ impl State {
             outputs: vec![Output::new(1, w, h)],
             unplugged: Vec::new(),
             wl_outputs: vec![],
+            resource_destroyed: true,
             xdg_outputs: vec![],
             scale: crate::scale::Scale::ONE,
             scaling: Default::default(),

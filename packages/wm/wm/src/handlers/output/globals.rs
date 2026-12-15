@@ -56,7 +56,7 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
         s.foreign.changed();
     }
 }
-requests!(wl_output::WlOutput, u32, |_s, _obj, _req, _ud, _init| {});
+tracked_requests!(wl_output::WlOutput, u32, |_s, _obj, _req, _ud, _init| {});
 
 /// Logical position and physical size in millimeters at 96 dpi.
 fn send_geometry(output: &Output, object: &wl_output::WlOutput, (x, y): (i32, i32)) {

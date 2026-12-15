@@ -162,7 +162,7 @@ requests!(xdg_wm_base::XdgWmBase, (), |_s, obj, req, _ud, init| {
         _ => {}
     }
 });
-requests!(
+tracked_requests!(
     xdg_toplevel::XdgToplevel,
     Toplevel,
     |s, _obj, req, role, _init| {

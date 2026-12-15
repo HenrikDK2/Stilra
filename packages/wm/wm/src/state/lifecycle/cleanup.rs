@@ -4,7 +4,28 @@ use super::*;
 use crate::profile::storage::Change;
 
 impl State {
+    pub(crate) fn note_resource_loss(&mut self) {
+        self.resource_destroyed = true;
+    }
+
+    pub(crate) fn dispatch_clients(
+        &mut self,
+        display: &mut wayland_server::Display<Self>,
+    ) -> std::io::Result<()> {
+        let count = self.batch_motion(|state| display.dispatch_clients(state))?;
+        // Nonempty dispatch drains destruction callbacks, including disconnected
+        // clients. Empty polls can leave server-side destroys queued.
+        let lost = std::mem::take(&mut self.resource_destroyed);
+        self.cleanup_resources(count == 0 || lost);
+        Ok(())
+    }
+
+    /// Calls inside request handlers may precede destruction callbacks.
     pub fn cleanup(&mut self) {
+        self.cleanup_resources(true);
+    }
+
+    fn cleanup_resources(&mut self, check_tracked: bool) {
         self.color_protocol.cleanup();
         self.idle.cleanup();
         self.forget_dead_consents();
@@ -17,12 +38,12 @@ impl State {
         // The seat, outputs and surfaces all belong to one display.
         let handle = self.surfaces.first().and_then(|s| s.obj.handle().upgrade());
 
-        if let Some(display) = &handle {
+        if check_tracked && let Some(display) = &handle {
             let alive = |id| display.object_info(id).is_ok();
             self.seat.keyboards.retain(|k| alive(k.object.id()));
             self.wl_outputs.retain(|o| alive(o.id()));
             self.seat.pointers.retain(|p| alive(p.id()));
-        } else {
+        } else if handle.is_none() {
             // Clients may bind these globals before creating any surfaces.
             self.seat.keyboards.retain(|k| k.object.is_alive());
             self.wl_outputs.retain(Resource::is_alive);
@@ -38,7 +59,10 @@ impl State {
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];
 
-            if handle.as_ref().is_none_or(|h| surface.gone_on(h)) {
+            if handle
+                .as_ref()
+                .is_none_or(|h| surface.gone_on(h, check_tracked))
+            {
                 gone = true;
 
                 // Take all closing snapshots before removing any windows.
