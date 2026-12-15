@@ -274,15 +274,9 @@ impl DamageSurface {
             changes.add(scroll.area);
         }
 
-        let bounds = changes.bounds().scaled(scale);
-        let damage_buffer = SurfaceDamage::Buffer {
-            x: bounds.x,
-            y: bounds.y,
-            width: bounds.width,
-            height: bounds.height,
-        };
-
-        frame.present_with(damage_buffer, true, |_| {});
+        // A reused slot may need older repairs. Only current changes belong
+        // to the compositor, including the translated scroll region.
+        frame.present_regions(regions(&changes, full, scale));
         self.size = size;
         self.presented_scroll = self.scroll;
         damage.clear();
@@ -339,3 +333,19 @@ fn scroll_slot<D: Dispatch<WlCallback, FrameTicket> + 'static>(
         );
     }
 }
+
+fn regions(
+    changes: &Damage,
+    full: Rect,
+    scale: stilra_wlclient::Scale,
+) -> impl Iterator<Item = SurfaceDamage> {
+    changes
+        .rects()
+        .iter()
+        .map(move |rect| rect.intersection(full))
+        .filter(|rect| !rect.is_empty())
+        .map(move |rect| crate::buffer_damage(rect, scale))
+}
+
+#[cfg(test)]
+mod tests;

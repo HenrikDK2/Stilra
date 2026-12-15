@@ -345,6 +345,21 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
         paced: bool,
         before_commit: impl FnOnce(&WlSurface),
     ) {
+        self.commit([damage], paced, before_commit);
+    }
+
+    /// Submit each changed region with one paced commit. Older surfaces receive
+    /// conservative logical damage for each physical buffer rectangle.
+    pub fn present_regions(self, regions: impl IntoIterator<Item = SurfaceDamage>) {
+        self.commit(regions, true, |_| {});
+    }
+
+    fn commit(
+        self,
+        regions: impl IntoIterator<Item = SurfaceDamage>,
+        paced: bool,
+        before_commit: impl FnOnce(&WlSurface),
+    ) {
         if let Some(scale) = self.scaling {
             scale.place(self.surface, self.logical);
         } else if let Some(scale) = self.integer_scale
@@ -354,7 +369,9 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
         }
 
         self.ring.slot(self.index).attach(self.surface);
-        self.damage(damage);
+        for damage in regions {
+            self.damage(damage);
+        }
 
         let waiting = self.clock.as_ref().is_some_and(|clock| !clock.ready());
         if paced && !waiting {
