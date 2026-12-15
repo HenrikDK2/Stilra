@@ -29,6 +29,61 @@ pub fn solid_png(color: u32) -> Vec<u8> {
     Png::encode(&image).expect("encode fixture png")
 }
 
+/// A `width` x `height` PNG whose left half is `0xRRGGBB` `left` and right half `right`.
+pub fn halves_png(width: usize, height: usize, left: u32, right: u32) -> Vec<u8> {
+    let pixels = (0..width * height)
+        .map(|i| 0xff00_0000 | if i % width < width / 2 { left } else { right })
+        .collect();
+
+    Png::encode(&Image {
+        width,
+        height,
+        pixels,
+    })
+    .expect("encode fixture png")
+}
+
+/// A smooth dusk landscape for renders: a sky gradient, a sun and three hill ridges.
+pub fn landscape_png(width: usize, height: usize) -> Vec<u8> {
+    use std::f64::consts::PI;
+
+    let (span, rise) = (width as f64, height as f64);
+    let mut pixels = Vec::with_capacity(width * height);
+
+    for row in 0..height {
+        for column in 0..width {
+            let (across, down) = (column as f64 / span, row as f64 / rise);
+            let sun =
+                (-(((across - 0.78).powi(2) + ((down - 0.28) * rise / span).powi(2)) * 90.0)).exp();
+            let mut color = [
+                110.0 + 120.0 * down + 120.0 * sun,
+                120.0 + 50.0 * down + 110.0 * sun,
+                150.0 - 10.0 * down + 40.0 * sun,
+            ];
+
+            for (ridge, shade) in [(0.0, 90.0), (1.0, 60.0), (2.0, 30.0)] {
+                let wave = across * (5.0 + ridge) * PI + ridge;
+                let edge = 0.58 + 0.12 * ridge + 0.05 * wave.sin();
+                // Distance to the ridge in pixels, so its edge is antialiased.
+                let slope = 0.05 * (5.0 + ridge) * PI * wave.cos() * rise / span;
+                let cover = ((down - edge) * rise / slope.hypot(1.0) + 0.5).clamp(0.0, 1.0);
+                let hill = [shade * 0.7, shade * 0.9, shade * 1.4];
+                color = std::array::from_fn(|i| color[i] + (hill[i] - color[i]) * cover);
+            }
+
+            let [red, green, blue] = color.map(|channel| channel.clamp(0.0, 255.0) as u32);
+            pixels.push(0xff00_0000 | red << 16 | green << 8 | blue);
+        }
+    }
+
+    Png::encode(&Image {
+        width,
+        height,
+        pixels,
+    })
+    .expect("encode fixture png")
+}
+
 /// A 32-bit DIB icon image: pixels bottom-up BGRA, then the 1-bit AND mask.
 pub fn dib_icon(color: u32) -> Vec<u8> {
     let [_, r, g, b] = color.to_be_bytes();

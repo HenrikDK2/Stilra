@@ -297,7 +297,7 @@ impl Canvas<'_> {
         destination: Rect,
         opacity: u8,
     ) {
-        self.blit_region_sampled(source, size, region, destination, opacity, |pixel| pixel);
+        self.blit_region_sampled((source, size), region, destination, opacity, |pixel| pixel);
     }
 
     /// Bilinear source-over with uniform opacity applied to premultiplied pixels.

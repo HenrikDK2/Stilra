@@ -21,7 +21,7 @@ Start with [`MenuStack::default()`](../../libs/toolkit/ui/src/widgets/menu/stack
 
 Derive hints from [`app_keymap! { shortcuts … }`](../../packages/file-manager/files/src/app/bindings.rs) with the same overrides as input.
 
-[Files](../../packages/file-manager/files/src/app/viewer.rs) uses `ImageView::embedded` for immediate image switches. The [standalone viewer](../../packages/image-viewer/image-viewer/src/main.rs) keeps configured transitions with `ImageView::new`.
+[Files](../../packages/file-manager/files/src/app/viewer.rs) uses `ImageView::embedded` for immediate image switches. The [standalone viewer](../../packages/image-viewer/image-viewer/src/main.rs) keeps configured transitions with `ImageView::new`. Both share `ImageLayout`; call `advance` while `animating`, bind pinch with `Seat::bind_pinch` and use `ImageMotion::embedded` for zoom-only glides.
 
 ## Background work
 

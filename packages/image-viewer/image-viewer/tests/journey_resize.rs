@@ -5,7 +5,7 @@ use stilra_journey::{Clock, Control, Input, Journey, KEY_LEFTMETA, Meta, Options
 const RESIZE: Meta = Meta {
     name: "image_viewer_resize",
     risk: "the standalone image viewer pins its window to one size, so Super-right-drag resizing \
-           or retiling leaves it unchanged or its picture stage unpainted",
+           or retiling leaves it unchanged or its card unpainted",
     doc: "docs/usage/apps.md#image-viewer",
     paths: &[
         "packages/image-viewer/image-viewer",
@@ -18,8 +18,6 @@ const RESIZE: Meta = Meta {
 
 const APP_ID: &str = "image-viewer";
 const BUTTON_RIGHT: u32 = 273;
-/// The picture stage behind the image.
-const STAGE: [u8; 3] = [24, 24, 24];
 
 fn content(journey: &Journey) -> [i32; 4] {
     journey.window(APP_ID).content.expect("window content")
@@ -49,7 +47,7 @@ fn resize(journey: &mut Journey, from: (i32, i32), to: (i32, i32)) {
 }
 
 /// Drags the bottom-right corner of `window` by `by`, then waits until the viewer
-/// paints its stage up to the new bottom-right edge.
+/// paints its card up to the new bottom-right edge.
 fn resized(journey: &mut Journey, window: [i32; 4], by: (i32, i32)) -> [i32; 4] {
     let [x, y, width, height] = window;
     let corner = (x + width - 20, y + height - 20);
@@ -57,10 +55,13 @@ fn resized(journey: &mut Journey, window: [i32; 4], by: (i32, i32)) -> [i32; 4] 
     journey.until("the viewer to take the new size", |j| content(j) != window);
     journey.frames(4);
     let now = content(journey);
-    journey.until("the stage to fill the resized window", |j| {
+    journey.until("the card to fill the resized window", |j| {
         let frame = j.frame();
         let [x, y, width, height] = content(j);
-        files_a::pixel(&frame, x + width - 60, y + height / 2 + 100) == STAGE
+        let card = files_a::pixel(&frame, x + 4, y + height / 2);
+
+        files_a::pixel(&frame, x + width - 6, y + height / 2 + 100) == card
+            && files_a::pixel(&frame, x + width / 2, y + height - 6) == card
     });
 
     now

@@ -30,6 +30,31 @@ impl ImageView {
         }
     }
 
+    /// Tab to the next enabled control, or the previous one when `backward`.
+    fn move_focus(&mut self, layout: &Layout, backward: bool) {
+        let mut controls = self
+            .controls(layout)
+            .into_iter()
+            .map(|(control, _)| control)
+            .filter(|&control| layout.available(self, control));
+        self.focus = if backward {
+            controls
+                .rev()
+                .skip_while(|control| self.focus.is_some_and(|focus| focus != *control))
+                .nth(usize::from(self.focus.is_some()))
+        } else {
+            controls
+                .find(|control| self.focus.is_none_or(|focus| focus == *control))
+                .and_then(|current| {
+                    if self.focus.is_some() {
+                        controls.next()
+                    } else {
+                        Some(current)
+                    }
+                })
+        };
+    }
+
     pub fn input(
         &mut self,
         layout: &Layout,
@@ -43,27 +68,7 @@ impl ImageView {
                 0xff51 | 0xff52 => Some(Control::Previous),
                 0xff53 | 0xff54 => Some(Control::Next),
                 0xff09 | 0xfe20 => {
-                    let mut controls = self
-                        .controls(layout)
-                        .into_iter()
-                        .map(|(control, _)| control)
-                        .filter(|&control| layout.available(self, control));
-                    self.focus = if shift || sym == 0xfe20 {
-                        controls
-                            .rev()
-                            .skip_while(|control| self.focus.is_some_and(|focus| focus != *control))
-                            .nth(usize::from(self.focus.is_some()))
-                    } else {
-                        controls
-                            .find(|control| self.focus.is_none_or(|focus| focus == *control))
-                            .and_then(|current| {
-                                if self.focus.is_some() {
-                                    controls.next()
-                                } else {
-                                    Some(current)
-                                }
-                            })
-                    };
+                    self.move_focus(layout, shift || sym == 0xfe20);
                     None
                 }
                 0xff0d | 0xff8d | 0x20 => self.focus,

@@ -182,10 +182,12 @@ impl Zoom {
         self.glide = (glide && self.duration > 0).then_some(Glide { from, start: now });
     }
 
-    /// Zoom by `factor` about `anchor` (offset from the stage centre).
+    /// Zoom by `factor` about `anchor` (offset from the stage centre). The factor
+    /// applies to the target, so quick repeats compound while a glide runs.
     pub fn by(&mut self, geometry: Geometry, now: u64, factor: f64, anchor: (f64, f64)) {
         let from = self.place(geometry, now);
-        let place = geometry.zoomed(from, from.scale * factor, anchor);
+        let scale = self.settled(geometry).scale * factor;
+        let place = geometry.zoomed(from, scale, anchor);
 
         self.go(geometry, now, place, true);
     }
@@ -322,6 +324,15 @@ mod tests {
         assert_eq!(zoom.place(GEOMETRY, 100).scale, 1.0);
         zoom.toggle(GEOMETRY, 100, (0.0, 0.0));
         assert!(!zoom.zoomed());
+    }
+
+    #[test]
+    fn quick_repeats_compound_on_the_target_not_the_glide() {
+        let mut zoom = Zoom::new(100);
+        zoom.by(GEOMETRY, 0, STEP, (0.0, 0.0));
+        zoom.by(GEOMETRY, 10, STEP, (0.0, 0.0));
+
+        assert!((zoom.settled(GEOMETRY).scale - 0.25 * STEP * STEP).abs() < 1e-9);
     }
 
     #[test]

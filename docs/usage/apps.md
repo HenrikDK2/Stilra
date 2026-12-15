@@ -22,13 +22,12 @@ A newer indicator keeps priority over an older deferred audio result.
 
 ## Image Viewer
 
-Browse PNG, JPEG and WebP images with arrow keys.
-[Files](files.md#opening-files) fits images without enlarging them. It keeps
-the image and filename visible until the next image loads, then switches
-instantly. Press **Esc** or click outside the preview to close.
+Browse PNG, JPEG and WebP images with arrow keys. [Files](files.md#opening-files)
+and the window share a viewer; fit never enlarges. **Esc** or a click outside Files closes. Zoom with **+**, **-**, Ctrl+wheel or pinch; **0** fits, **1** shows 100%,
+double-click toggles, drag pans.
 
-Standalone windows resize; `image-viewer` settings control transitions. Selecting an image or
-cancelling the picker resumes an idle viewer.
+The window resizes and adds **Open**; `image-viewer` settings set transitions.
+Choosing resumes an idle viewer.
 
 ## Task Manager
 

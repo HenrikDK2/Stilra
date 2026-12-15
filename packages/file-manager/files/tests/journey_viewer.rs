@@ -1,6 +1,8 @@
 //! The embedded Files preview switches in place regardless of standalone viewer settings.
 
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Rect, files_a, files_b};
+use stilra_journey::{
+    Clock, Control, Frame, Input, Journey, Meta, Options, Rect, files_a, files_b,
+};
 
 macro_rules! meta {
     ($const:ident, $name:literal, $risk:literal) => {
@@ -32,7 +34,13 @@ meta!(
     "viewer_none",
     "a standalone none preference disrupts rapid Files preview navigation"
 );
-stilra_journey::catalog!(SLIDE, FADE, NONE);
+meta!(
+    ZOOM,
+    "viewer_zoom",
+    "the Files preview ignores the zoom keys or Ctrl+wheel, enlarges a small picture to fit, \
+     or leaves the picture off the stage center while zooming"
+);
+stilra_journey::catalog!(SLIDE, FADE, NONE, ZOOM);
 
 const COLORS: [[u8; 3]; 4] = [
     [235, 21, 161],
@@ -171,5 +179,48 @@ fn viewer_none() {
         journey.key("Left");
         let back = viewer.shows(journey, None, 0);
         viewer.caption_matches(&first, &back, true);
+    });
+}
+
+const LEFT_CTRL: u32 = 29;
+
+#[test]
+fn viewer_zoom() {
+    stilra_journey::run(&ZOOM, Options::default(), |journey: &mut Journey| {
+        let (viewer, _) = open(journey, "slide");
+        let side = files_b::SIDE as i32;
+        let zoomed = |journey: &mut Journey, what: &str, width: i32| {
+            files_a::until_motion(journey, viewer.app, what, |frame| {
+                let color = COLORS[0];
+                files_a::span(frame, viewer.mid, color).is_some_and(|(left, right)| {
+                    (right - left - width).abs() <= 2
+                        && (left + right - 2 * viewer.center).abs() <= 2
+                })
+            });
+        };
+
+        journey.key("1");
+        zoomed(
+            journey,
+            "100% of a small picture to stay at its own size",
+            side,
+        );
+        journey.key("=");
+        zoomed(journey, "a zoom key to enlarge by a step", side * 5 / 4);
+        journey.key("0");
+        zoomed(journey, "fit to return", side);
+
+        journey.input(Input::PointerTo {
+            x: f64::from(viewer.center),
+            y: f64::from(viewer.mid),
+        });
+        journey.send_key(LEFT_CTRL, true);
+        journey.input(Input::Wheel { notches: 1 });
+        journey.send_key(LEFT_CTRL, false);
+        zoomed(journey, "Ctrl+wheel to enlarge by a step", side * 5 / 4);
+        journey.key("Escape");
+        journey.until("Files to close the preview", |j| {
+            files_a::logged(j, viewer.app, "files-viewer-closed")
+        });
     });
 }

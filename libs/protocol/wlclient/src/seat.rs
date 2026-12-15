@@ -327,16 +327,6 @@ impl<K> Seat<K> {
         self.seat = Some(seat);
     }
 
-    /// Deliver touchpad pinches as [`PointerEvent::Pinch`] when the compositor offers
-    /// `zwp_pointer_gestures_v1`; otherwise none arrive. Call right after
-    /// [`attach`](Self::attach), before the pointer appears.
-    pub fn bind_pinch<D>(&mut self, globals: &crate::Globals, queue: &QueueHandle<D>)
-    where
-        D: Dispatch<ZwpPointerGesturesV1, ()> + 'static,
-    {
-        self.gestures = globals.try_bind(queue, 1);
-    }
-
     pub fn is_attached(&self) -> bool {
         self.seat.is_some()
     }
@@ -507,11 +497,7 @@ where
 
             if has && app.seat().pointer.is_none() {
                 let pointer = seat.get_pointer(queue, ());
-                let gestures = &app.seat().gestures;
-                let pinch = gestures
-                    .as_ref()
-                    .map(|gestures| gestures.get_pinch_gesture(&pointer, queue, ()));
-                app.seat().pinch = pinch;
+                app.seat().pinch = pinch::open(app.seat().gestures.as_ref(), &pointer, queue);
                 app.seat().pointer = Some(pointer);
             } else if !has {
                 drop_pointer(app);

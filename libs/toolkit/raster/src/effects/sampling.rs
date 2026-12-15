@@ -105,8 +105,7 @@ impl Canvas<'_> {
         premultiply: impl Fn(u32) -> u32,
     ) {
         self.blit_region_sampled(
-            source,
-            size,
+            (source, size),
             Region::whole(size),
             destination,
             opacity,
@@ -116,8 +115,7 @@ impl Canvas<'_> {
 
     pub(super) fn blit_region_sampled(
         &mut self,
-        source: &[u32],
-        (source_width, source_height): (usize, usize),
+        (source, (source_width, source_height)): (&[u32], (usize, usize)),
         region: Region,
         destination: Rect,
         opacity: u8,

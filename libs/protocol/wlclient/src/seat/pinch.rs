@@ -1,6 +1,6 @@
 //! `zwp_pointer_gestures_v1` pinch gestures to [`PointerEvent::Pinch`].
 
-use wayland_client::{Connection, Dispatch, QueueHandle};
+use wayland_client::{Connection, Dispatch, QueueHandle, protocol::wl_pointer::WlPointer};
 use wayland_protocols::wp::pointer_gestures::zv1::client::{
     zwp_pointer_gesture_pinch_v1::{self as pinch, ZwpPointerGesturePinchV1},
     zwp_pointer_gestures_v1::{self as gestures, ZwpPointerGesturesV1},
@@ -16,6 +16,30 @@ fn phase(event: &pinch::Event, last: f64) -> Option<(PinchPhase, f64)> {
         pinch::Event::End { .. } => Some((PinchPhase::End, last)),
         _ => None,
     }
+}
+
+impl<K> Seat<K> {
+    /// Deliver touchpad pinches as [`PointerEvent::Pinch`] when the compositor offers
+    /// `zwp_pointer_gestures_v1`; otherwise none arrive. Call right after
+    /// [`attach`](Self::attach), before the pointer appears.
+    pub fn bind_pinch<D>(&mut self, globals: &crate::Globals, queue: &QueueHandle<D>)
+    where
+        D: Dispatch<ZwpPointerGesturesV1, ()> + 'static,
+    {
+        self.gestures = globals.try_bind(queue, 1);
+    }
+}
+
+/// Ask for pinch events on a new `pointer`, when the compositor offers gestures.
+pub(super) fn open<D>(
+    gestures: Option<&ZwpPointerGesturesV1>,
+    pointer: &WlPointer,
+    queue: &QueueHandle<D>,
+) -> Option<ZwpPointerGesturePinchV1>
+where
+    D: Dispatch<ZwpPointerGesturePinchV1, ()> + 'static,
+{
+    gestures.map(|gestures| gestures.get_pinch_gesture(pointer, queue, ()))
 }
 
 impl<D> Dispatch<ZwpPointerGesturesV1, (), D> for Seat<D::Key>
