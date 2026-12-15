@@ -9,14 +9,16 @@ fn listing_limits_stop_the_child_and_leave_the_runner_reusable() {
     fs::write(&input, b"PK\x03\x04fixture").unwrap();
     let (_, _, source) = checked(&input).unwrap();
     let mut failures = Vec::new();
-    for (count, width) in [(130_000, 1), (5_120, 4_096)] {
+    for (count, width, batch) in [(130_000, 1, 100), (5_120, 4_096, 4)] {
         let marker = dir.path().join(format!("finished-{width}"));
+        // Stream the same listing in small blocks so the shell needn't loop per member.
+        let name = "0".repeat(width);
+        let block = format!("-rw------- 1 user group 0 Jan 01 2026 {name}\n").repeat(batch);
         let script = format!(
-            r#"name=$(printf '%0{width}d' 0)
-            n=0
+            r#"n=0
             while [ "$n" -lt {count} ]; do
-                echo "-rw------- 1 user group 0 Jan 01 2026 $name"
-                n=$((n + 1))
+                printf '%s' '{block}'
+                n=$((n + {batch}))
             done
             echo completed > "$0""#
         );
