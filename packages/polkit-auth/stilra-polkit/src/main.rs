@@ -1,3 +1,4 @@
+mod authority_loss;
 mod dialog;
 mod keyring;
 mod network;
@@ -8,14 +9,18 @@ use std::{collections::VecDeque, io, ops::ControlFlow, os::fd::AsFd, rc::Rc};
 use stilra_app::overlay::{ActiveField, MenuExit, Overlay};
 use stilra_dbus::{Connection, Kind, Message, Value};
 use stilra_polkit_agent::{
-    AGENT, CANCELLED, FAILED, PATH, authority::Challenge, registration::Registration,
+    AGENT, CANCELLED, FAILED, PATH,
+    authority::Challenge,
+    registration::{Ending, Registration},
 };
 
-use stilra_sys::event::{Poll, SignalEvent, SignalWatch};
+use stilra_sys::event::{Poll, SignalEvent, SignalWatch, Timer};
 const BUS: u64 = 1;
 const SIGNAL: u64 = 2;
 const HELPER: u64 = 3;
 const PARENT: u64 = 4;
+const RETRY: u64 = 5;
+const RETRY_NS: u64 = 1_000_000_000;
 
 struct Request {
     call: Message,
@@ -30,13 +35,23 @@ struct Agent {
     queue: VecDeque<Request>,
     active: Option<Dialog>,
     stop: bool,
+    /// The authority owner is gone: requests were dropped and a new owner is awaited.
+    lost: bool,
+    retry: Timer,
 }
 
 impl Agent {
     fn dispatch(&mut self, mut call: Message) -> io::Result<()> {
-        if self.registration.ending(&call) {
-            self.stop = true;
-            return Ok(());
+        match self.registration.ending(&call) {
+            Some(Ending::Session) => {
+                self.stop = true;
+                return Ok(());
+            }
+            Some(Ending::Authority) => {
+                self.lose_authority();
+                return Ok(());
+            }
+            None => {}
         }
 
         if call.kind != Kind::Call {
@@ -110,6 +125,13 @@ impl Agent {
                 }
             }
             PARENT => self.stop = true,
+            RETRY => {
+                self.retry.consume()?;
+
+                if self.lost {
+                    self.reregister()?;
+                }
+            }
             _ => {}
         }
 
@@ -237,6 +259,7 @@ fn run() -> io::Result<()> {
 
     let poll = Rc::new(Poll::new()?);
     poll.watch(signals.as_fd(), SIGNAL)?;
+    let retry = Timer::registered(&poll, RETRY)?;
 
     if std::env::args().nth(1).as_deref() == Some("--watch-parent") {
         poll.watch(std::io::stdin().as_fd(), PARENT)?;
@@ -250,6 +273,8 @@ fn run() -> io::Result<()> {
         queue: VecDeque::new(),
         active: None,
         stop: false,
+        lost: false,
+        retry,
     };
 
     let result = agent.run();
@@ -261,7 +286,11 @@ fn run() -> io::Result<()> {
             .send(request.call.error(CANCELLED, "Session ended"));
     }
 
-    let closed = agent.registration.close(&mut agent.bus);
+    let closed = if agent.lost {
+        Ok(())
+    } else {
+        agent.registration.close(&mut agent.bus)
+    };
 
     result.and(closed)
 }

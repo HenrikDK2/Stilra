@@ -48,6 +48,12 @@ impl Authority {
         Ok(Self { peer })
     }
 
+    /// Drop the authority name and own it again, as after a polkitd restart.
+    pub fn reown(&mut self) -> Result<()> {
+        self.peer.release(AUTHORITY)?;
+        self.peer.claim(AUTHORITY)
+    }
+
     /// Serve the agent's startup: the logind session lookup for its pid, the session `Id`
     /// property (`session_id`) and `RegisterAuthenticationAgent` for that session.
     pub fn serve_registration(&mut self, session_id: &str) -> Result<Agent> {

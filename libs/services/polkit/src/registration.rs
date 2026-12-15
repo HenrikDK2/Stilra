@@ -6,6 +6,15 @@ const BUS_NAME: &str = "org.freedesktop.DBus";
 const LOGIN: &str = "org.freedesktop.login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
 
+/// Why a registration ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    /// The login session is gone; the agent has no reason to continue.
+    Session,
+    /// The authority left or restarted; the agent registers with its next owner.
+    Authority,
+}
+
 /// Keeps messages received beside a synchronous setup reply for later dispatch.
 ///
 /// ```no_run
@@ -115,9 +124,10 @@ impl Registration {
         Ok(())
     }
 
-    pub fn ending(&self, msg: &Message) -> bool {
+    /// Classify a signal that ends this registration, if it is one.
+    pub fn ending(&self, msg: &Message) -> Option<Ending> {
         if msg.kind != Kind::Signal {
-            return false;
+            return None;
         }
 
         match (
@@ -129,11 +139,11 @@ impl Registration {
                 Some(BUS_NAME),
                 Some("NameOwnerChanged"),
                 [Value::String(name), Value::String(old), _],
-            ) => name == SERVICE && old == &self.owner,
+            ) => (name == SERVICE && old == &self.owner).then_some(Ending::Authority),
             (Some(sender), Some("SessionRemoved"), [Value::String(id), _]) => {
-                sender == self.login && id == &self.session
+                (sender == self.login && id == &self.session).then_some(Ending::Session)
             }
-            _ => false,
+            _ => None,
         }
     }
 }

@@ -55,11 +55,10 @@ The NixOS greetd [login screen](greeter.md) selects the user and session.
 ## Polkit agent
 
 `stilra-polkit` activates the installed authority. **Details** reveals the request.
-Standalone installs need Polkit and its helper. Task Manager needs `pkexec`.
-NixOS supplies these.
+Standalone installs need Polkit, its helper and `pkexec` (Task Manager); NixOS supplies them.
 
-Polkit and NetworkManager agents restart once after unexpected failure.
-Clean exits stay stopped; logs record role, status and retry.
+Agents restart once after unexpected failure; clean exits stay stopped. Logs
+record role, status and retry. Polkit restarts re-register.
 
 ## NetworkManager secret agent
 

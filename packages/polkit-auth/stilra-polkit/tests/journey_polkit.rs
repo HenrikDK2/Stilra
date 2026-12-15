@@ -15,7 +15,7 @@ const POLKIT_DIALOG: Meta = Meta {
     name: "polkit_dialog",
     risk: "The polkit agent does not register, draws outside a rounded card or clips its \
            footer buttons at fractional scale, answers Cancel with anything but Cancelled, \
-           loses the details toggle, text cursor or select-all replacement, does not \
+           does not register again after the authority restarts, loses the details toggle, text cursor or select-all replacement, does not \
            authenticate the right password, or leaves the dialog or its registration behind",
     doc: "docs/usage/session.md#polkit-agent",
     paths: &[
@@ -50,6 +50,8 @@ enum Event {
 enum Ask {
     /// One `BeginAuthentication` with this cookie.
     Cookie(&'static str),
+    /// The authority drops its name and owns it again: serve the agent's registration anew.
+    Reown,
     /// The agent exits: serve its unregistration, then the next agent's registration.
     Restart,
 }
@@ -70,6 +72,14 @@ fn authority(address: String) -> (Sender<Ask>, Receiver<Event>) {
         for ask in cookies {
             let cookie = match ask {
                 Ask::Cookie(cookie) => cookie,
+                Ask::Reown => {
+                    authority.reown().expect("own the authority name again");
+                    agent = authority
+                        .serve_registration("journey")
+                        .expect("serve the agent's registration with the new owner");
+                    let _ = events.send(Event::Registered);
+                    continue;
+                }
                 Ask::Restart => {
                     authority
                         .serve_unregister()
@@ -308,6 +318,15 @@ fn polkit_dialog() {
         ];
         let agent = journey.launch_env(env!("CARGO_BIN_EXE_stilra-polkit"), &[], &env);
         until_event(journey, &events, "the agent to register", Event::Registered);
+
+        // The authority restarts: the agent registers again instead of exiting.
+        asks.send(Ask::Reown).expect("ask");
+        until_event(
+            journey,
+            &events,
+            "the agent to register with the new owner",
+            Event::Registered,
+        );
 
         cancel(journey, &asks, &events, &idle);
 
