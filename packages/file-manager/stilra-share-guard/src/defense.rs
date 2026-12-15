@@ -47,6 +47,9 @@ impl Source {
 #[derive(Default)]
 pub struct Defense {
     pub bans: Bans,
+    /// Bans made since the last save. The helper may change the file
+    /// meanwhile, so saving merges these into what is on disk.
+    fresh: Vec<Entry>,
     failures: BTreeMap<Device, Vec<u64>>,
     /// Sources that failed for each account within the strike window.
     contributors: BTreeMap<String, Vec<(Source, u64)>>,
@@ -92,18 +95,37 @@ impl Defense {
     fn ban(&mut self, devices: &[Device], reason: Reason, now: u64, owner: Option<u32>) -> Action {
         for device in devices {
             if !self.bans.is_banned(device) {
-                self.bans.banned.push(Entry {
+                let entry = Entry {
                     key: device.to_string(),
                     reason,
                     at: now,
                     owner,
-                });
+                };
+                self.fresh.push(entry.clone());
+                self.bans.banned.push(entry);
             }
         }
         Action::Ban {
             devices: devices.to_vec(),
             reason,
         }
+    }
+
+    /// Adopt `on_disk`, the helper's latest bans, plus bans made since the
+    /// last save. Strikes are the guard's alone. Returns what to write.
+    pub fn merge(&mut self, mut on_disk: Bans) -> &Bans {
+        for entry in self.fresh.drain(..) {
+            let present = on_disk
+                .banned
+                .iter()
+                .any(|e| e.key == entry.key && e.owner == entry.owner);
+            if !present {
+                on_disk.banned.push(entry);
+            }
+        }
+        on_disk.strikes = std::mem::take(&mut self.bans.strikes);
+        self.bans = on_disk;
+        &self.bans
     }
 
     /// A failed sign-in or a refused connection. `account` is set when it

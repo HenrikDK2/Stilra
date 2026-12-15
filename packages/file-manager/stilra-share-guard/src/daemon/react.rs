@@ -155,12 +155,14 @@ impl Guard {
                 tools::journal("stilra-share-guard", &format!("{account} locked out"), &[]);
             }
             Action::Save => {
-                let text = self.defense.bans.encode();
-                let _ = with_lock(|| match text {
-                    Some(text) => AtomicWrite::private(stilra_samba_admin::devices::BANS)
-                        .write(text.as_bytes())
-                        .and_then(|()| view::publish()),
-                    None => Ok(()),
+                let defense = &mut self.defense;
+                let _ = with_lock(|| {
+                    let on_disk = super::state::read_bans().ok_or(io::ErrorKind::InvalidData)?;
+                    let text = defense.merge(on_disk).encode();
+                    let text = text.ok_or(io::ErrorKind::InvalidData)?;
+                    AtomicWrite::private(stilra_samba_admin::devices::BANS)
+                        .write(text.as_bytes())?;
+                    view::publish()
                 });
             }
         }

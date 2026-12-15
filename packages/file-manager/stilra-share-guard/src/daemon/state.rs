@@ -57,11 +57,13 @@ pub struct Guard {
     pub dirty: bool,
 }
 
-fn read_bans() -> Bans {
-    std::fs::read(devices::BANS)
-        .ok()
-        .and_then(|b| Bans::decode(&b))
-        .unwrap_or_default()
+/// `None` when the bans exist but cannot be read: never treat that as none.
+pub fn read_bans() -> Option<Bans> {
+    match std::fs::read(devices::BANS) {
+        Ok(bytes) => Bans::decode(&bytes),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(Bans::default()),
+        Err(_) => None,
+    }
 }
 
 impl Guard {
@@ -74,7 +76,8 @@ impl Guard {
             backend,
             bus,
             manager,
-            defense: Defense::new(read_bans()),
+            // Unreadable bans stop the guard, and with it every connection.
+            defense: Defense::new(read_bans().ok_or(io::ErrorKind::InvalidData)?),
             blocks: Vec::new(),
             exports: Vec::new(),
             people: Vec::new(),
@@ -99,7 +102,9 @@ impl Guard {
 
     /// The helper changed shares, trust or bans.
     pub fn reload(&mut self) {
-        self.defense.bans = read_bans();
+        if let Some(bans) = read_bans() {
+            self.defense.merge(bans);
+        }
         self.dirty = true;
     }
 

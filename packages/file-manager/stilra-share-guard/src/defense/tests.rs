@@ -110,3 +110,35 @@ fn lockouts_a_day_apart_are_separate_first_strikes() {
     let next = defense.lockout(STRIKE_WINDOW_SECS + 1, "anna-k7f3", None);
     assert!(!next.iter().any(|a| matches!(a, Action::Disable { .. })));
 }
+
+#[test]
+fn saving_merges_new_bans_into_the_helpers_latest_file() {
+    let mut defense = Defense::default();
+    let source = lan(9);
+    for i in 0..SOURCE_FAILURES as u64 {
+        defense.failure(i, source, None);
+    }
+    for i in 0..SOURCE_FAILURES as u64 {
+        defense.failure(100 + i, source, None);
+    }
+    assert!(defense.bans.is_banned(&source.device));
+    // Meanwhile the helper unbanned another device and an owner blocked one.
+    let blocked = Entry {
+        key: "zt:89e92ceee5".into(),
+        reason: Reason::Owner,
+        at: 50,
+        owner: Some(1000),
+    };
+    let on_disk = Bans {
+        banned: vec![blocked.clone()],
+        strikes: vec![],
+    };
+    let saved = defense.merge(on_disk).clone();
+    assert!(saved.banned.contains(&blocked));
+    assert!(saved.is_banned(&source.device));
+    assert!(!saved.strikes.is_empty(), "strikes are kept");
+    // Nothing new: an unban on disk stays unbanned.
+    let after = defense.merge(Bans::default()).clone();
+    assert!(after.banned.is_empty());
+    assert!(!after.strikes.is_empty());
+}
