@@ -198,6 +198,11 @@ pub fn until_logged(journey: &mut Journey, app: usize, line: &str) {
 /// Waits until the shown frame stops changing for three consecutive vsyncs (the app
 /// finished reacting to earlier input).
 pub fn settle(journey: &mut Journey) {
+    settled_frame(journey);
+}
+
+/// Returns the last frame observed by the same wait as [`settle`].
+pub fn settled_frame(journey: &mut Journey) -> Frame {
     let mut last: Option<Frame> = None;
     let mut still = 0;
     journey.until("the window to stop changing", |j| {
@@ -209,6 +214,7 @@ pub fn settle(journey: &mut Journey) {
         last = Some(frame);
         still >= 3
     });
+    last.expect("the settled frame")
 }
 
 /// Waits for the picker to exit and checks what it wrote to stdout: the NUL-terminated

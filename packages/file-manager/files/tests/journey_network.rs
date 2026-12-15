@@ -54,7 +54,7 @@ fn address(journey: &mut Journey, path: &str) {
     journey.text(path);
 }
 
-fn open(journey: &mut Journey, card: Rect) {
+fn open(journey: &mut Journey, card: Rect) -> Frame {
     journey.key("Ctrl+l");
     address(journey, "//192.0.2.1/share");
     journey.key("Return");
@@ -65,16 +65,16 @@ fn open(journey: &mut Journey, card: Rect) {
                 frame::rgb(0xeceef2),
                 32,
             ) > 40
-    });
+    })
 }
 
-fn restored(journey: &mut Journey, before: &Frame, content: Rect, areas: [Rect; 2]) {
+fn restored(journey: &mut Journey, before: &Frame, content: Rect, areas: [Rect; 2]) -> Frame {
     park(journey, content);
     journey.until_frame("the original path and local file to return", |shown| {
         areas
             .into_iter()
             .all(|area| files_a::same(before, area, shown, area))
-    });
+    })
 }
 
 fn ancestors(journey: &mut Journey, card: Rect) {
@@ -94,11 +94,11 @@ fn ancestors(journey: &mut Journey, card: Rect) {
                 && !files_a::same(&share, title, shown, title)
         },
     );
-    journey.shot("network-server-location");
+    journey.shot_frame("network-server-location", &server);
 
     files_a::click(journey, x + 48, y + 76);
     let discovery = centered(card, 196);
-    journey.until_frame(
+    let shown = journey.until_frame(
         "the Network breadcrumb to return to server discovery",
         |shown| {
             service_error(shown, discovery)
@@ -106,7 +106,7 @@ fn ancestors(journey: &mut Journey, card: Rect) {
                 && !files_a::same(&server, location, shown, location)
         },
     );
-    journey.shot("network-discovery-location");
+    journey.shot_frame("network-discovery-location", &shown);
 }
 
 fn enter_address(journey: &mut Journey, content: Rect) {
@@ -160,22 +160,28 @@ fn network_dialog() {
             let before = journey.until_frame("file metadata painted before comparison", |f| {
                 f.count([x + 640, y + 90, 200, 30], frame::rgb(0xb6bcc8), 32) > 24
             });
-            journey.shot("local-folder");
+            journey.shot_frame("local-folder", &before);
 
             // The harness points D-Bus at a private nonexistent socket. This address
             // therefore produces a local service error, with no external network use.
-            open(journey, card);
-            journey.shot("network-service-error");
+            {
+                let matched = open(journey, card);
+                journey.shot_frame("network-service-error", &matched);
+            }
             ancestors(journey, card);
             journey.key("Escape");
-            restored(journey, &before, content, areas);
-            journey.shot("network-escape-cancelled");
+            {
+                let matched = restored(journey, &before, content, areas);
+                journey.shot_frame("network-escape-cancelled", &matched);
+            }
 
             open(journey, card);
             let [left, top, _, height] = card;
             files_a::click(journey, left + 280, top + height - 40);
-            restored(journey, &before, content, areas);
-            journey.shot("network-pointer-cancelled");
+            {
+                let matched = restored(journey, &before, content, areas);
+                journey.shot_frame("network-pointer-cancelled", &matched);
+            }
             assert_eq!(
                 std::fs::read_to_string(folder.join("kept-local.txt")).expect("local file"),
                 "x",
