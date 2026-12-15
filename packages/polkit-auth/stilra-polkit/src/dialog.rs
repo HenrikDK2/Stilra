@@ -1,15 +1,16 @@
 use super::{HELPER, Request, view::Layout};
 use std::os::fd::AsFd;
 use stilra_app::{
+    motion::MotionPreference,
     overlay::Input,
     text_field::{self, Credential},
-    ui::{TextEdit, interact::PointerHit},
+    ui::{TextEdit, interact::PointerHit, widgets::DisclosureMotion},
 };
 
 use stilra_polkit_agent::helper::{Event, Helper};
 use stilra_sys::event::{Poll, SignalWatch};
 
-use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
+use stilra_wlclient::{BUTTON_LEFT, PointerEvent, monotonic_ns};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
@@ -29,7 +30,8 @@ pub struct Dialog {
     pub request: Request,
     pub user: usize,
     pub picker: Option<usize>,
-    pub details: bool,
+    pub details: DisclosureMotion,
+    duration_ns: u64,
     pub prompt: Option<(String, bool)>,
     pub notice: String,
     pub notice_kind: NoticeKind,
@@ -48,7 +50,8 @@ impl Dialog {
             request,
             user: 0,
             picker: None,
-            details: false,
+            details: DisclosureMotion::default(),
+            duration_ns: MotionPreference::session().duration_ns(DisclosureMotion::DURATION_MS),
             prompt: None,
             notice: String::new(),
             notice_kind: NoticeKind::Info,
@@ -60,6 +63,15 @@ impl Dialog {
             attempts: 0,
             helper: None,
         }
+    }
+
+    pub fn frame(&mut self, now: u64) -> (bool, Option<u64>) {
+        self.dirty |= self.details.advance(now);
+        let deadline = self
+            .details
+            .moving()
+            .then(|| now + stilra_app::SCROLL_FRAME_NS);
+        (std::mem::take(&mut self.dirty), deadline)
     }
 
     pub fn finish(&mut self, outcome: Outcome) {
@@ -142,7 +154,7 @@ impl Dialog {
 
     fn activate(&mut self, control: usize) {
         match control {
-            0 => self.details = !self.details,
+            0 => self.details.toggle(monotonic_ns(), self.duration_ns),
             1 if self.request.challenge.users.len() > 1 => {
                 self.picker = Some(self.user);
             }

@@ -16,10 +16,24 @@ const ROW: i32 = ServiceCard::ROW;
 const SUBHEADER: i32 = 44;
 
 impl View {
+    pub(super) fn hidden_ids(&self) -> i32 {
+        2 * ROW - self.ids.height(2 * ROW)
+    }
+
     pub(crate) fn height(&self, data: &Snapshot) -> i32 {
+        let full = self.reserved_height(data);
+        if matches!(self.page.details(data), Some((_, None))) {
+            full - self.hidden_ids()
+        } else {
+            full
+        }
+    }
+
+    // The popup reserves one fixed Wayland size, even while the body animates.
+    pub(crate) fn reserved_height(&self, data: &Snapshot) -> i32 {
         if let Some((network, device)) = self.page.details(data) {
             let rows = device.map_or_else(
-                || members::rows(network, self.show_ids),
+                || members::rows(network),
                 |d| 2 + d.addresses.len().max(1) as i32,
             );
             SUBHEADER + ROW * rows + ServiceCard::BOTTOM
@@ -83,7 +97,12 @@ impl View {
 
     fn row(&self, index: i32) -> Rect {
         let v = self.viewport;
-        ServiceCard::row(v, v.y + ROW * index - self.offset, ROW)
+        let shift = if index >= 5 && matches!(self.page, Page::Details(_, None)) {
+            self.hidden_ids()
+        } else {
+            0
+        };
+        ServiceCard::row(v, v.y + ROW * index - self.offset - shift, ROW)
     }
 
     fn header(&mut self, brush: &mut Brush, card: ServiceCard, data: &Snapshot) {

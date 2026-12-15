@@ -72,8 +72,11 @@ esac
         j.shot("list");
         click(j, (190, 734), BUTTON_LEFT);
         j.until_frame("network details", |f| {
-            f.pixels([100, 490, 360, 154])
-                .any(|(_, _, [r, _, _])| r > 150)
+            // The compositor can move the previous list buffer before the IP appears.
+            f.pixels([362, 582, 88, 18])
+                .filter(|(_, _, [r, _, _])| *r > 150)
+                .count()
+                > 40
         });
         j.shot("network");
         copy_network_id(j);
@@ -113,8 +116,10 @@ fn copy_network_id(j: &mut Journey) {
     }
     j.key("Return");
     j.until_frame("expanded network and device IDs", |f| {
-        f.pixels([100, 490, 360, 60])
-            .any(|(_, _, [r, _, _])| r > 150)
+        // The header stays anchored. Wait for both right-aligned IDs.
+        [[308, 653, 146, 16], [364, 690, 90, 16]]
+            .into_iter()
+            .all(|rect| f.pixels(rect).filter(|(_, _, [r, _, _])| *r > 150).count() > 40)
     });
     j.shot("expanded");
     j.key("Tab");

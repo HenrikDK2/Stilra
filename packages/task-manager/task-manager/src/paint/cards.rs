@@ -111,11 +111,7 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
         if heading.width >= 100 {
             symbol(
                 brush,
-                if active {
-                    IconKind::ChevronDown
-                } else {
-                    IconKind::ChevronRight
-                },
+                IconKind::tree_chevron(amount),
                 heading.place(14, 14, 1., 0.5),
                 14,
                 ink,

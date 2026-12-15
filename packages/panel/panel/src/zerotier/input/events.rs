@@ -57,13 +57,16 @@ impl View {
         let editing = self.focus == Some(Hit::Field);
         match event.key {
             1 if !event.repeated => return self.activate(Hit::Back, data),
-            15 | 103 | 108 => self.step(event.key == 103 || event.key == 15 && event.mods.shift()),
+            15 | 103 | 108 => self.step(
+                event.key == 103 || event.key == 15 && event.mods.shift(),
+                data,
+            ),
             28 | 96 if editing && !event.repeated => return self.submit(),
             28 | 96 | 57 if !editing && !event.repeated => {
                 if let Some(hit) = self.focus.clone() {
                     return self.activate(hit, data);
                 }
-                self.step(false);
+                self.step(false, data);
             }
             _ if editing => {
                 stilra_app::text_field::key(&mut self.field, event);
@@ -73,9 +76,19 @@ impl View {
         None
     }
 
-    fn step(&mut self, reverse: bool) {
+    fn step(&mut self, reverse: bool, data: &Snapshot) {
         let len = self.targets.len();
         if len == 0 {
+            // A second key can arrive before the first expanded frame. Never
+            // use stale pointer targets to resolve the newly available ID.
+            if !reverse
+                && self.focus == Some(Hit::Ids)
+                && self.ids.open()
+                && let Some((network, None)) = self.page.details(data)
+            {
+                self.ids.settle();
+                self.focus = Some(Hit::Copy(3, network.id.clone()));
+            }
             return;
         }
         let index = self
@@ -87,6 +100,18 @@ impl View {
         } else {
             index.map_or(0, |i| (i + 1) % len)
         };
+        // Keyboard traversal must use the settled rows, even on a short output.
+        if self.ids.moving() && matches!(self.targets[next].1, Hit::Copy(3.., _) | Hit::Open(_)) {
+            let before = self.hidden_ids();
+            self.ids.settle();
+            let shift = before - self.hidden_ids();
+            self.max = (self.max + shift).max(0);
+            for (rect, hit) in &mut self.targets {
+                if matches!(hit, Hit::Open(_) | Hit::Copy(6.., _)) {
+                    rect.y += shift;
+                }
+            }
+        }
         let (rect, hit) = &self.targets[next];
         self.focus = Some(hit.clone());
         self.feedback = Default::default();
@@ -133,7 +158,16 @@ impl View {
             }
             Hit::Open(page) if page.available(data) => self.navigate(page),
             Hit::Ids => {
-                self.show_ids = !self.show_ids;
+                static DURATION: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+                let duration = if self.animate() {
+                    *DURATION.get_or_init(|| {
+                        stilra_app::motion::MotionPreference::session()
+                            .duration_ns(super::DisclosureMotion::DURATION_MS)
+                    })
+                } else {
+                    0
+                };
+                self.ids.toggle(monotonic_ns(), duration);
                 self.targets.clear();
                 self.feedback = Default::default();
             }

@@ -5,6 +5,13 @@ use crate::drawer::{POPOVER_GAP, POPOVER_RADIUS, POPOVER_SHADOW};
 use crate::live::popover::HEADER_CENTER;
 
 impl Detail {
+    pub(super) fn reveals(self) -> bool {
+        matches!(
+            self,
+            Self::Calendar | Self::Live | Self::ZeroTier | Self::AppTip(_)
+        )
+    }
+
     pub(super) fn vertical_offset(self, height: i32, anchor: Rect) -> i32 {
         match self {
             Detail::Workspace(_) => (24 + height / 2 - anchor.y - anchor.height / 2).max(0),
@@ -162,7 +169,7 @@ impl Screen {
                 .map_or((0, 0), crate::previews::Previews::size),
             Some(Detail::ZeroTier) => (
                 crate::drawer::CONTENT_WIDTH + POPOVER_GAP + POPOVER_SHADOW,
-                (self.zerotier.height() + 2 * POPOVER_SHADOW).min(self.logical.1 as i32),
+                (self.zerotier.reserved_height() + 2 * POPOVER_SHADOW).min(self.logical.1 as i32),
             ),
             Some(Detail::Live) => (
                 crate::live::popover::WIDTH + POPOVER_GAP + POPOVER_SHADOW,
@@ -178,6 +185,50 @@ impl Screen {
             }
             Some(Detail::Status(_)) | None => (0, 0),
         }
+    }
+}
+
+// Reserve the expanded surface once. Exclude its transparent tail from input
+// without asking the compositor to reposition on every disclosure frame.
+pub(super) struct PanelClip {
+    region: wayland_client::protocol::wl_region::WlRegion,
+    height: i32,
+    width: i32,
+}
+
+impl PanelClip {
+    pub(super) fn new(compositor: &WlCompositor, queue: &QueueHandle<State>) -> Self {
+        Self {
+            region: compositor.create_region(queue, ()),
+            height: 0,
+            width: 0,
+        }
+    }
+
+    pub(super) fn apply(
+        &mut self,
+        surface: &WlSurface,
+        (width, height): (i32, i32),
+        wanted: i32,
+    ) -> i32 {
+        let body = wanted.min(height - 2 * POPOVER_SHADOW).max(0);
+        if self.height != body || self.width != width {
+            if self.width > 0 {
+                self.region
+                    .subtract(0, 0, self.width, self.height + 2 * POPOVER_SHADOW);
+            }
+            self.region.add(0, 0, width, body + 2 * POPOVER_SHADOW);
+            surface.set_input_region(Some(&self.region));
+            self.width = width;
+            self.height = body;
+        }
+        body
+    }
+}
+
+impl Drop for PanelClip {
+    fn drop(&mut self) {
+        self.region.destroy();
     }
 }
 
@@ -200,7 +251,9 @@ impl Popup {
             gap,
             margin,
             self.size.0 - gap - margin,
-            self.size.1 - 2 * margin,
+            self.clip
+                .as_ref()
+                .map_or(self.size.1 - 2 * margin, |clip| clip.height),
         )
     }
 

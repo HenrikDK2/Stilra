@@ -14,6 +14,8 @@ Approved Files R4 manages shares and Samba passwords through administrator appro
 
 Approved login and authorized unlock fades last 300 and 260 ms from presentation. Account switches retain 220 ms.
 
+Approved disclosures reverse over 100 ms by default. Dashboard and Task Manager retain existing timing.
+
 ## Maintenance
 
 Files retries scans. Services retain failures. Lint preserves unusual paths.
@@ -42,6 +44,6 @@ Busy-host medians (default three ABBA blocks) cannot establish CI gains.
 - Cargo.lock filtering cut Files rebuilds 15→1 derivations. Guarding 87 scans cut CPU 17.0→6.4 seconds, raising peak RSS 159→250 MiB (Nix 2.31.2, one noisy ABBA).
 - Batching directory creation cut commands 6,822→15 and time 60.05→0.55 seconds (one ABBA, tmpfs, 5,938 matching entries).
 - Cloning 4,503 entries fell 210→98.5 ms (ten ABBA). 29 clones share one 38.4 ms scan.
-- CI shell reuse cut WM pixel-check inputs 51→39. DE grouped Cargo runs 10→4. Warm checks fell 1.491→0.043 seconds outside sandbox outputs.
+- CI shell reuse cut WM pixel-check inputs 51→39. DE grouped Cargo runs 10→4.
 
 Synthetic corner checks improved 4.87→1.26 ms (maximum difference, flow, five ABBA blocks).

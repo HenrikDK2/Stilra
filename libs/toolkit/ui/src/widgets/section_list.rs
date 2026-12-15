@@ -1,6 +1,6 @@
 use crate::{IconKind, Rect, text::Style};
 
-use super::Brush;
+use super::{Brush, DisclosureMotion};
 
 /// A stack of collapsible sections whose rows are borrowed from the caller.
 ///
@@ -15,45 +15,13 @@ use super::Brush;
 /// assert_eq!(rows.count(), 1);
 /// ```
 pub struct SectionList<const N: usize> {
-    disclosure: [Disclosure; N],
-}
-
-#[derive(Clone, Copy, Default)]
-struct Disclosure {
-    closed: bool,
-    amount: u8,
-    from: u8,
-    start: Option<u64>,
-}
-
-impl Disclosure {
-    fn target(&self) -> u8 {
-        if self.closed { 255 } else { 0 }
-    }
-
-    fn advance(&mut self, now: u64) -> bool {
-        let Some(start) = self.start else {
-            return false;
-        };
-
-        let duration = 100_000_000;
-        let elapsed = now.saturating_sub(start).min(duration);
-        let weighted =
-            u64::from(self.from) * (duration - elapsed) + u64::from(self.target()) * elapsed;
-        self.amount = (weighted / duration) as u8;
-
-        if elapsed == duration {
-            self.start = None;
-        }
-
-        true
-    }
+    disclosure: [DisclosureMotion; N],
 }
 
 impl<const N: usize> Default for SectionList<N> {
     fn default() -> Self {
         Self {
-            disclosure: [Disclosure::default(); N],
+            disclosure: [DisclosureMotion::resting(true); N],
         }
     }
 }
@@ -62,19 +30,14 @@ impl<const N: usize> SectionList<N> {
     pub const TOP_INSET: i32 = 12;
 
     pub fn toggle(&mut self, index: usize, now: Option<u64>) {
-        let disclosure = &mut self.disclosure[index];
-
-        if let Some(now) = now {
-            disclosure.advance(now);
-        }
-
-        disclosure.closed = !disclosure.closed;
-        disclosure.from = disclosure.amount;
-        disclosure.start = now;
-
-        if now.is_none() {
-            disclosure.amount = disclosure.target();
-        }
+        self.disclosure[index].toggle(
+            now.unwrap_or_default(),
+            if now.is_some() {
+                DisclosureMotion::DURATION_MS * 1_000_000
+            } else {
+                0
+            },
+        );
     }
 
     pub fn advance(&mut self, now: u64) -> bool {
@@ -89,7 +52,7 @@ impl<const N: usize> SectionList<N> {
 
     /// Current disclosure fraction for a custom heading. The index must be below N.
     pub fn open_amount(&self, index: usize) -> f32 {
-        f32::from(255 - self.disclosure[index].amount) / 255.
+        self.disclosure[index].amount()
     }
 
     /// Return the next group's top and the rows with both paint and clip bounds.
@@ -102,8 +65,7 @@ impl<const N: usize> SectionList<N> {
         row_height: F,
     ) -> (i32, impl Iterator<Item = (Rect, Rect, T)> + use<T, R, F, N>) {
         let heading_area = Rect::new(area.x + 12, top, area.width - 24, 24);
-        let open = i32::from(255 - self.disclosure[index].amount);
-        let bottom = heading_area.bottom() + height * open / 255;
+        let bottom = heading_area.bottom() + self.disclosure[index].height(height);
         let clip = Rect::from_edges(area.x, top, area.right(), bottom.min(area.bottom()));
         let body = rows.scan(heading_area.bottom(), move |top, row| {
             if *top >= clip.bottom() {
@@ -132,20 +94,13 @@ impl<const N: usize> SectionList<N> {
     ) {
         Self::paint_highlight(brush, area, false, tint);
 
-        let closed = self.disclosure[index].amount;
-
-        for (slot, icon, alpha) in [
-            (0, IconKind::ChevronRight, closed),
-            (1, IconKind::ChevronDown, 255 - closed),
-        ] {
-            if alpha > 0 {
-                let mut ink = brush.theme.text2;
-                ink.alpha = (u16::from(ink.alpha) * u16::from(alpha) / 255) as u8;
-                brush
-                    .painter
-                    .glyph(slot, icon, Self::icon_area(area), 14, ink);
-            }
-        }
+        brush.painter.glyph(
+            0,
+            IconKind::tree_chevron(self.open_amount(index)),
+            Self::icon_area(area),
+            14,
+            brush.theme.text2,
+        );
 
         brush.label_left(
             label,

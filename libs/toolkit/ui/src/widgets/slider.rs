@@ -33,7 +33,7 @@ struct Controls {
     slot: usize,
     available: bool,
     hovered: bool,
-    expander: Option<(bool, usize)>,
+    expander: Option<(f32, usize)>,
 }
 
 impl Slider {
@@ -71,9 +71,9 @@ impl Slider {
         }
     }
 
-    pub fn expander(mut self, open: bool, slot: usize) -> Self {
+    pub fn expander(mut self, open: impl Into<f32>, slot: usize) -> Self {
         if let Some(controls) = &mut self.controls {
-            controls.expander = Some((open, slot));
+            controls.expander = Some((open.into(), slot));
             self.track = Self::control_track(controls.area, true);
         }
 
@@ -216,17 +216,8 @@ impl Slider {
         if let Some((open, slot)) = controls.expander {
             let rect = SettingsTile::chevron(area);
 
-            let icon = if open {
-                IconKind::ChevronUp
-            } else {
-                IconKind::ChevronDown
-            };
-
-            let fill = if open {
-                brush.theme.soft
-            } else {
-                brush.theme.card
-            };
+            let icon = IconKind::disclosure_chevron(open);
+            let fill = brush.theme.card.lerp(brush.theme.soft, open);
 
             brush.painter.fill(rect, SIZE / 2, fill);
 

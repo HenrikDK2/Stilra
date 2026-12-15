@@ -21,6 +21,28 @@ fn view_reversal_preserves_fraction_and_stops_on_final_frame() {
 }
 
 #[test]
+fn card_chevrons_reverse_with_the_selection_colors() {
+    let mut app = fixture();
+    let disk = Hit::Card(Metric::Disk);
+    let gpu = Hit::Card(Metric::Gpu);
+    app.motion = Motion::new(EASE_NS);
+    app.switch(disk);
+    app.animate(0);
+    app.switch(gpu);
+    assert!(app.animate(0));
+    assert!(app.animate(EASE_NS / 2));
+    assert_eq!(app.motion.selection(disk, false), 0.5);
+    assert_eq!(app.motion.selection(gpu, true), 0.5);
+    app.switch(disk);
+    assert!(app.animate(EASE_NS / 2));
+    assert_eq!(app.motion.selection(disk, true), 0.5);
+    assert_eq!(app.motion.selection(gpu, false), 0.5);
+    assert!(!app.animate(EASE_NS * 2));
+    assert_eq!(app.motion.selection(disk, true), 1.);
+    assert_eq!(app.motion.selection(gpu, false), 0.);
+}
+
+#[test]
 fn reduced_motion_never_queues_an_extra_frame() {
     let mut app = fixture();
     app.motion = Motion::new(0);

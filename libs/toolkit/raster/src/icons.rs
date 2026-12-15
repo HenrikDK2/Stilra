@@ -44,6 +44,8 @@ pub enum IconKind {
     ChevronRight,
     ChevronDown,
     ChevronUp,
+    /// Degrees counterclockwise from down. Use the disclosure constructors.
+    ChevronTurn(u8),
     Play,
     Pause,
     Previous,

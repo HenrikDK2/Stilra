@@ -118,10 +118,10 @@ fn disclosure_keeps_keyboard_order_and_refresh_preserves_expansion() {
     assert!(matches!(press(&mut view,28,&data),Some(Effect::Copy(value)) if value=="792531cba1"));
     press(&mut view, 1, &data);
     render(&mut view, &data);
-    assert!(view.show_ids);
+    assert!(view.ids.open());
     assert_eq!(view.offset, view.max);
     press(&mut view, 1, &data);
-    assert!(!view.show_ids);
+    assert!(!view.ids.open());
 }
 
 #[test]
@@ -148,11 +148,11 @@ fn disclosure_cancels_stale_clicks_and_collapse_removes_copy_targets() {
     view.refresh(&data);
     render(&mut view, &data);
     click(&mut view, false);
-    assert!(!view.show_ids);
+    assert!(!view.ids.open());
     click(&mut view, true);
     click(&mut view, false);
     render(&mut view, &data);
-    assert!(view.show_ids);
+    assert!(view.ids.open());
     assert_eq!(view.targets.len(), 7);
     for _ in 0..4 {
         press(&mut view, 15, &data);
@@ -160,7 +160,7 @@ fn disclosure_cancels_stale_clicks_and_collapse_removes_copy_targets() {
     press(&mut view, 28, &data);
     assert!(view.targets.is_empty());
     render(&mut view, &data);
-    assert!(!view.show_ids);
+    assert!(!view.ids.open());
     press(&mut view, 15, &data);
     assert!(matches!(
         view.focus,
@@ -199,4 +199,112 @@ fn observed_ips_are_copyable_only_without_a_directory() {
     assert!(view.focus.is_none());
     assert_eq!(view.targets.len(), 4);
     assert_eq!(view.height(&data), empty);
+}
+
+#[test]
+fn disclosure_tracks_revealed_pixels_and_reverses_without_resizing_the_popup() {
+    let data = online();
+    let mut view = View {
+        animate: Some(false),
+        ..View::default()
+    };
+    view.navigate(Page::Details(data.networks[0].id.clone(), None));
+    let full = view.reserved_height(&data);
+    let closed = view.height(&data);
+    assert_eq!(full - closed, 2 * ServiceCard::ROW);
+    render(&mut view, &data);
+    let heading = view.targets[3].0;
+    let member = view.targets.last().unwrap().0;
+    view.ids.toggle(0, 100);
+    assert!(view.deadline().is_some());
+    assert!(view.advance(50));
+    render(&mut view, &data);
+    assert_eq!(view.height(&data), closed + ServiceCard::ROW);
+    assert_eq!(view.reserved_height(&data), full);
+    assert_eq!(view.targets[3].0, heading);
+    assert_eq!(
+        view.targets.last().unwrap().0,
+        member.offset(0, ServiceCard::ROW)
+    );
+    view.pointer = Some(view.targets[4].0.center());
+    assert!(matches!(view.hovered(), Some(Hit::Copy(3, _))));
+    view.pointer = Some(view.targets[5].0.center());
+    assert!(view.hovered().is_none());
+
+    view.ids.toggle(50, 100);
+    render(&mut view, &data);
+    assert_eq!(view.height(&data), closed + ServiceCard::ROW);
+    assert!(
+        !view
+            .targets
+            .iter()
+            .any(|(_, target)| matches!(target, Hit::Copy(3 | 4, _)))
+    );
+    assert!(view.advance(150));
+    render(&mut view, &data);
+    assert_eq!(view.height(&data), closed);
+    assert_eq!(view.targets.last().unwrap().0, member);
+    assert!(view.deadline().is_none());
+    assert!(!view.advance(151));
+}
+
+#[test]
+fn tab_immediately_exposes_a_newly_focused_id() {
+    let data = online();
+    let mut view = View {
+        animate: Some(false),
+        ..View::default()
+    };
+    view.navigate(Page::Details(data.networks[0].id.clone(), None));
+    view.focus = Some(Hit::Ids);
+    view.ids.toggle(0, 100);
+    render(&mut view, &data);
+    press(&mut view, 15, &data);
+    render(&mut view, &data);
+    assert!(matches!(view.focus, Some(Hit::Copy(3, _))));
+    assert_eq!(view.height(&data), view.reserved_height(&data));
+    assert!(view.deadline().is_none());
+}
+
+#[test]
+fn tab_to_member_during_collapse_uses_settled_geometry() {
+    let mut data = online();
+    data.networks[0]
+        .devices
+        .as_mut()
+        .unwrap()
+        .resize(10, Device::default());
+    let mut view = View {
+        animate: Some(false),
+        ..View::default()
+    };
+    view.navigate(Page::Details(data.networks[0].id.clone(), None));
+    view.ids.toggle(0, 0);
+    view.ids.toggle(1, 100);
+    view.advance(51);
+    view.focus = Some(Hit::Ids);
+    render(&mut view, &data);
+    press(&mut view, 15, &data);
+    render(&mut view, &data);
+    assert!(!view.ids.moving());
+    assert!(matches!(view.focus, Some(Hit::Open(_))));
+    assert_eq!(view.offset, 0);
+    assert!(view.targets[4].0.bottom() <= view.viewport.bottom());
+}
+
+#[test]
+fn keyboard_copy_can_follow_disclosure_before_the_next_frame() {
+    let data = online();
+    let mut view = View {
+        animate: Some(false),
+        ..View::default()
+    };
+    view.navigate(Page::Details(data.networks[0].id.clone(), None));
+    view.focus = Some(Hit::Ids);
+    render(&mut view, &data);
+    press(&mut view, 28, &data);
+    press(&mut view, 15, &data);
+    assert!(
+        matches!(press(&mut view, 28, &data), Some(Effect::Copy(id)) if id == data.networks[0].id)
+    );
 }

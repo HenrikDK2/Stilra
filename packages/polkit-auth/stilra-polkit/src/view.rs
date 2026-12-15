@@ -111,11 +111,7 @@ pub fn paint(
         &dialog.notice
     };
 
-    let detail_height = if dialog.details {
-        detail_height(dialog)
-    } else {
-        0
-    };
+    let detail_height = dialog.details.height(detail_height(dialog));
     let rows = Rows::new(heading.height(), detail_height, !notice.is_empty());
     let panel = CredentialDialog::new(area, rows.height());
     let row = |y, h| panel.row(y, h);
@@ -129,7 +125,9 @@ pub fn paint(
     };
 
     CredentialDialog::hover(brush, info, 8, pointer.amount(0));
-    Disclosure::new(info, "Details", dialog.details).paint(brush, focus(0));
+    Disclosure::new(info, "Details", dialog.details.open())
+        .open_amount(dialog.details.amount())
+        .paint(brush, focus(0));
 
     paint_details(
         brush,
@@ -189,10 +187,12 @@ pub fn paint(
 }
 
 fn paint_details(brush: &mut Brush, area: Rect, action: &str, details: &[String]) {
+    let clip = brush.painter.clip();
+    brush.painter.set_clip(clip.intersection(area));
     let rows = std::iter::once(action).chain(details.iter().map(String::as_str));
 
     for (index, line) in rows
-        .take((area.height / DETAIL_HEIGHT) as usize)
+        .take((area.height as usize).div_ceil(DETAIL_HEIGHT as usize))
         .enumerate()
     {
         let row = Rect::new(
@@ -203,4 +203,8 @@ fn paint_details(brush: &mut Brush, area: Rect, action: &str, details: &[String]
         );
         brush.label_left(line, Style::new(12, 400), row, brush.theme.text2);
     }
+    brush.painter.set_clip(clip);
 }
+
+#[cfg(test)]
+mod tests;

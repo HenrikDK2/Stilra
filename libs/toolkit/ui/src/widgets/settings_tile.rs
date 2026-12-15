@@ -24,7 +24,7 @@ pub struct SettingsTile<'a> {
 }
 
 struct Expander {
-    open: bool,
+    open: f32,
     divider: bool,
     slot: usize,
 }
@@ -75,9 +75,9 @@ impl<'a> SettingsTile<'a> {
         self
     }
 
-    pub fn expander(mut self, open: bool, divider: bool, slot: usize) -> Self {
+    pub fn expander(mut self, open: impl Into<f32>, divider: bool, slot: usize) -> Self {
         self.expander = Some(Expander {
-            open,
+            open: open.into(),
             divider,
             slot,
         });
@@ -233,11 +233,7 @@ impl<'a> SettingsTile<'a> {
                 .line(Rect::new(left, cell.y + 4, 1, cell.height - 8), ink);
         }
 
-        let icon = if expander.open {
-            IconKind::ChevronUp
-        } else {
-            IconKind::ChevronDown
-        };
+        let icon = IconKind::disclosure_chevron(expander.open);
         brush.painter.glyph(expander.slot, icon, cell, 14, ink);
     }
 }
