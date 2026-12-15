@@ -12,13 +12,7 @@ Files submits up to eight separate damage regions per frame. Protocol tests chec
 
 Screenshot blur uses one scratch line. Pixelation samples before filling each block. Marked previews and export reuse canvas storage. Tests cover overlap, alpha, cropping and repaint.
 
-## 2026-12-14 — WM work suppression
-
-Blur propagation coalesces derived full-tile events and stops after every filtered tile has full dirty and stale-cache coverage. Counts stay lazy. History tracks stack prefixes, alpha, blur regions and visible outlines. Hidden content changes survive to composition; destruction and resets retire pending IDs. Regressions compare metadata and cached/fresh Vulkan pixels, including uncomposed hide/change/reveal.
-
-Callback queries use sorted membership and count waiters once. Occlusion keys track geometry, opacity and paint order. Submission, clocks and capture preserve display-owned prefixes and later hidden requests.
-
-CPU fixtures measure overlap, unique damage and callbacks; they establish neither display latency nor physical GPU gains. Native checks and original capture review remain separate requirements.
+Labels release unused trailing mask rows and share cache entries for identical shaped prefixes. Tests compare clipped pixels and retained storage.
 
 ## 2026-12-15 — Compositor correctness
 
