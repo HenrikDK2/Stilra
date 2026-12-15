@@ -8,6 +8,8 @@
 mod cleanup;
 #[cfg(test)]
 mod icon;
+#[cfg(test)]
+mod panel;
 mod seat;
 #[cfg(test)]
 mod viewport;
@@ -54,6 +56,8 @@ pub struct Handlers {
     icons: Option<icon::Manager>,
     #[cfg(test)]
     viewporter: Option<viewport::Viewporter>,
+    #[cfg(test)]
+    layer_shell: Option<panel::Shell>,
     wm_base: Option<xdg_wm_base::XdgWmBase>,
     synced: u32,
     windows: Vec<Window>,
@@ -237,6 +241,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Handlers {
             "xdg_toplevel_icon_manager_v1" => state.icons = Some(registry.bind(name, 1, qh, ())),
             #[cfg(test)]
             "wp_viewporter" => state.viewporter = Some(registry.bind(name, 1, qh, ())),
+            #[cfg(test)]
+            "zwlr_layer_shell_v1" => state.layer_shell = Some(registry.bind(name, 1, qh, ())),
             "wl_seat" => {
                 state.clipboard.seat = Some(registry.bind(name, version.min(5), qh, ()));
                 state.clipboard.bound(qh);

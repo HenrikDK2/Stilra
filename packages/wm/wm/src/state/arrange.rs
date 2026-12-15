@@ -118,6 +118,7 @@ impl State {
                 .filter(|&id| self.model.fullscreen(id))
                 .map(|id| (id, self.outputs.get(monitor).map_or(bounds, |o| o.canvas)));
 
+            let covered = super::layers::under_fullscreen(&self.model, &self.outputs, s);
             let lock_output = s
                 .lock
                 .as_mut()
@@ -147,6 +148,8 @@ impl State {
             let rect = wanted.map(|r| s.tile(r, floating, border));
             s.configure_arranged_layer(rect, &mut self.serial);
             let rect = rect.filter(|_| !(hold_notifications && s.is_notification()));
+            // Fullscreen covers the output: the top layer (panel) stays configured but hidden.
+            let rect = rect.filter(|_| !covered);
 
             if active && !s.active && floating {
                 raised = Some(s.id);

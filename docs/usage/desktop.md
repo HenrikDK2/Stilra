@@ -41,7 +41,7 @@ Background apps can request attention but cannot freely steal focus.
 
 ## Window states
 
-**Mod+F** toggles fullscreen. Restore minimized windows from the dock or Alt+Tab.
+**Mod+F** toggles fullscreen, hiding the panel on its output. Restore minimized windows from the dock or Alt+Tab.
 Leaving fullscreen or floating restores previous placement where possible.
 
 ## XWayland
@@ -51,5 +51,3 @@ on demand by default. Clipboard support is shared; clipboard managers need
 [application permission](configuration.md#application-rules).
 Text restored by an authorized clipboard manager is available to focused X11 apps,
 subject to the same lock and clipboard permissions as other native text.
-
-The greeter compositor is non-dumpable.

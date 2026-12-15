@@ -203,6 +203,17 @@ impl LayerLayout {
     }
 }
 
+/// Whether a fullscreen window is current on top-layer surface `s`'s output.
+pub(super) fn under_fullscreen(model: &Desktop, outputs: &[Output], surface: &Surface) -> bool {
+    let index = outputs.iter().position(|o| o.id == surface.layer_output);
+
+    surface.layer.is_some()
+        && surface.stack == 1
+        && model
+            .current_on(index.unwrap_or(0))
+            .is_some_and(|id| model.fullscreen(id))
+}
+
 /// Keyboard focus rank of a layer surface: exclusive first, then higher layers.
 type FocusRank = (bool, i8);
 
