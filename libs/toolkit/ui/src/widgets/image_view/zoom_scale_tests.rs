@@ -41,7 +41,16 @@ fn open(width: usize, height: usize) -> (ImageView, Source) {
             }
         })
         .collect();
-    assert!(view.receive(1, Some(Picture { width, height, pixels }), 0));
+    assert!(view.receive(
+        1,
+        Some(Picture {
+            width,
+            height,
+            pixels,
+            levels: Default::default(),
+        }),
+        0
+    ));
     (view, source)
 }
 
@@ -67,7 +76,9 @@ fn count(row: &[u32], color: u32) -> usize {
 /// Picture pixels: red, blue or a blend of the two.
 fn picture(row: &[u32]) -> usize {
     row.iter()
-        .filter(|pixel| **pixel >> 24 == 0xff && **pixel >> 8 & 0xff == 0 && **pixel & 0xff00ff != 0)
+        .filter(|pixel| {
+            **pixel >> 24 == 0xff && **pixel >> 8 & 0xff == 0 && **pixel & 0xff00ff != 0
+        })
         .count()
 }
 
@@ -142,7 +153,10 @@ fn the_hand_shows_only_when_the_zoomed_picture_overflows() {
         let (mut view, mut source) = open(3000, 600);
         row(&view, units);
         key(&mut view, &mut source, 0x31);
-        assert!(view.pointer_hit(&layout(), x, y) == PointerHit::Drag, "{units}");
+        assert!(
+            view.pointer_hit(&layout(), x, y) == PointerHit::Drag,
+            "{units}"
+        );
     }
 }
 
@@ -157,7 +171,10 @@ fn dragging_follows_the_pointer_on_screen_at_every_scale() {
         view.input(&layout(), &mut source, ImageInput::Press(400.0, 300.0));
         view.input(&layout(), &mut source, ImageInput::Move(350.0, 300.0));
         let after = view.zoom.place(view.geometry(&layout()).unwrap(), 0);
-        assert!((after.cx - before.cx - 50.0 * factor).abs() < 1e-9, "{units}: {before:?} {after:?}");
+        assert!(
+            (after.cx - before.cx - 50.0 * factor).abs() < 1e-9,
+            "{units}: {before:?} {after:?}"
+        );
     }
 }
 

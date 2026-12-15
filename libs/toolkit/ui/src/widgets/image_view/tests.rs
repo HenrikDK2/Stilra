@@ -86,6 +86,7 @@ fn slide_preserves_both_aspect_ratios_and_damage_clip() {
         width,
         height,
         pixels: vec![color; width * height],
+        levels: Default::default(),
     };
 
     let red = 0xffff0000;
@@ -228,6 +229,7 @@ fn preview_keeps_native_pixels_centered_until_the_next_picture_is_ready() {
             width: 37,
             height: 19,
             pixels: vec![red; 37 * 19],
+            levels: Default::default(),
         };
         assert!(view.receive(1, Some(small), 0));
         let first = render(&view);
@@ -252,6 +254,7 @@ fn preview_keeps_native_pixels_centered_until_the_next_picture_is_ready() {
             width: 480,
             height: 960,
             pixels: vec![green; 480 * 960],
+            levels: Default::default(),
         };
         assert!(view.receive(1, Some(tall), 1));
         let last = render(&view);

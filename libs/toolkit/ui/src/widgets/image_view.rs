@@ -40,6 +40,9 @@ pub struct Picture {
     pub width: usize,
     pub height: usize,
     pub pixels: Vec<u32>,
+    /// Filtered reductions. Decoders build them off the UI thread with
+    /// [`Pyramid::build`]; left empty, they are built when first drawn small.
+    pub levels: Pyramid,
 }
 
 /// The host side of an [`ImageView`]: starts decodes and supplies the clock.
@@ -91,16 +94,17 @@ pub enum Control {
 struct Frame {
     index: usize,
     image: Picture,
-    /// Filtered reductions of the picture, built when first drawn small.
+    /// Filtered reductions of the picture, moved out of it so painting can add levels.
     levels: Mutex<Pyramid>,
 }
 
 impl Frame {
-    fn new(index: usize, image: Picture) -> Self {
+    fn new(index: usize, mut image: Picture) -> Self {
+        let levels = Mutex::new(std::mem::take(&mut image.levels));
         Self {
             index,
             image,
-            levels: Mutex::default(),
+            levels,
         }
     }
 }
@@ -131,7 +135,6 @@ pub struct ImageView {
     /// pixels, so input converts logical pointer offsets with it.
     output: AtomicU32,
 }
-
 
 impl ImageView {
     pub fn new(paths: Vec<PathBuf>, selected: usize, source: &mut impl ImageSource) -> Self {

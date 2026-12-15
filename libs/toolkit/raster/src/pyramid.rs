@@ -56,6 +56,14 @@ fn halve((width, height): (usize, usize), pixels: &[u32]) -> Level {
 }
 
 impl Pyramid {
+    /// Every level of `source` down to a single pixel, for a decoder thread to
+    /// build ahead of drawing. About a third of the image's memory and work.
+    pub fn build(source: &[u32], size: (usize, usize)) -> Self {
+        let mut pyramid = Self::default();
+        pyramid.level_for(source, size, f64::INFINITY);
+        pyramid
+    }
+
     /// Number of levels built so far, below the full-size image.
     pub fn levels(&self) -> usize {
         self.levels.len()
@@ -133,4 +141,14 @@ fn deep_levels_stop_at_a_single_pixel() {
     let level = pyramid.level_for(&[0xff00_0000; 16], (4, 4), 64.0);
 
     assert_eq!((level, pyramid.levels()), (2, 2));
+}
+
+#[test]
+fn a_prebuilt_pyramid_holds_every_level_and_builds_nothing_more() {
+    let source = [0xff00_0000; 64];
+    let mut pyramid = Pyramid::build(&source, (8, 8));
+
+    assert_eq!(pyramid.levels(), 3);
+    assert_eq!(pyramid.level_for(&source, (8, 8), 64.0), 3);
+    assert_eq!(pyramid.levels(), 3);
 }

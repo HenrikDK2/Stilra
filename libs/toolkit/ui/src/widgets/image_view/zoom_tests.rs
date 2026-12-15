@@ -48,6 +48,7 @@ fn open(glide: bool) -> (ImageView, Source) {
         width: 2 * SIDE,
         height: SIDE,
         pixels,
+        levels: Default::default(),
     };
     assert!(view.receive(1, Some(picture), 0));
 
@@ -286,7 +287,8 @@ fn the_indicator_toggles_and_a_new_picture_starts_at_fit() {
         Some(Picture {
             width: 4,
             height: 4,
-            pixels: vec![0; 16]
+            pixels: vec![0; 16],
+            levels: Default::default(),
         }),
         1
     ));
