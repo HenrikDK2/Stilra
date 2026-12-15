@@ -8,8 +8,14 @@ use super::crates;
 use crate::common::cargo::{self, Package};
 use crate::common::{Result, git, process, repo};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
+use std::io::Write;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+#[cfg(test)]
+mod tests;
 
 pub type Changes = BTreeSet<PathBuf>;
 pub type References = BTreeMap<String, Vec<String>>;
@@ -41,36 +47,52 @@ fn paths(args: &[&str]) -> Result<Vec<PathBuf>> {
     Ok(bytes
         .split(|byte| *byte == 0)
         .filter(|name| !name.is_empty())
-        .map(|name| PathBuf::from(String::from_utf8_lossy(name).into_owned()))
+        .map(|name| PathBuf::from(OsStr::from_bytes(name)))
         .collect())
 }
 
+fn tracked_since(base: &str) -> Result<Changes> {
+    let args = [
+        "diff",
+        "--no-ext-diff",
+        "--no-renames",
+        "--name-only",
+        "-z",
+        base,
+    ];
+
+    Ok(paths(&args)?.into_iter().collect())
+}
+
 fn changed_since(base: &str) -> Result<Changes> {
-    let diff = ["diff", "--no-ext-diff", "--no-renames", "--name-only", "-z"];
-    let mut args = diff.to_vec();
-    args.push(base);
-    let mut found: Changes = paths(&args)?.into_iter().collect();
+    let mut found = tracked_since(base)?;
     found.extend(paths(&["ls-files", "-z", "-o", "--exclude-standard"])?);
 
     Ok(found)
 }
 
-/// Paths changed since the merge base with main (else HEAD), plus untracked files.
-pub fn changed_files() -> Option<Changes> {
-    let base = git::output(&["merge-base", "main", "HEAD"]).unwrap_or_else(|_| "HEAD".to_string());
+fn branch_base() -> Option<String> {
+    git::MAIN_REFS
+        .into_iter()
+        .find_map(|reference| git::output(&["merge-base", reference, "HEAD"]).ok())
+}
 
-    changed_since(&base).ok()
+/// Lint both the branch delta and working edits, even when an edit undoes a commit.
+pub fn changed_files() -> Option<Changes> {
+    let mut found = changed_since("HEAD").ok()?;
+
+    if let Some(base) = branch_base() {
+        found.extend(tracked_since(&base).ok()?);
+    }
+
+    Some(found)
 }
 
 /// Paths changed since the merge base with main or origin/main; None when unknown or empty.
 pub fn branch_changes() -> Option<Changes> {
-    for reference in ["main", "origin/main"] {
-        if let Ok(base) = git::output(&["merge-base", reference, "HEAD"]) {
-            return changed_since(&base).ok().filter(|found| !found.is_empty());
-        }
-    }
-
-    None
+    changed_since(&branch_base()?)
+        .ok()
+        .filter(|found| !found.is_empty())
 }
 
 pub fn directories(packages: &[Package]) -> Directories {
@@ -192,8 +214,15 @@ pub fn run(args: &[String]) -> ExitCode {
     match args.first().map(String::as_str) {
         Some("changes") => match changes {
             Some(found) => {
+                let mut out = std::io::stdout().lock();
                 for path in found {
-                    print!("{}\0", path.display());
+                    if let Err(error) = out
+                        .write_all(path.as_os_str().as_bytes())
+                        .and_then(|()| out.write_all(&[0]))
+                    {
+                        eprintln!("scope changes: {error}");
+                        return ExitCode::FAILURE;
+                    }
                 }
 
                 ExitCode::SUCCESS

@@ -108,18 +108,23 @@ fn list_mismatched(
     }
 
     let output = command
+        .arg("--")
         .args(chunk)
         .current_dir(repo::root())
         .stdin(Stdio::null())
         .output()
         .map_err(|error| format!("rustfmt: {error}"))?;
-    let listed: Vec<PathBuf> = String::from_utf8_lossy(&output.stdout)
+    let listed: Vec<PathBuf> = std::str::from_utf8(&output.stdout)
+        .map_err(|error| format!("rustfmt: invalid file list: {error}"))?
         .lines()
-        .map(|line| PathBuf::from(line.trim()))
+        .map(PathBuf::from)
         .filter(|path| !path.as_os_str().is_empty())
         .collect();
 
-    if output.status.success() || !listed.is_empty() {
+    // A parse error can accompany a nonempty diff list in the same batch.
+    if output.status.success()
+        || (output.status.code() == Some(1) && output.stderr.is_empty() && !listed.is_empty())
+    {
         return Ok(listed);
     }
 
@@ -137,6 +142,17 @@ pub fn run_format(changes: Option<&Changes>, directories: &Directories) -> Resul
     for path in changes.into_iter().flatten() {
         if path.extension().is_none_or(|ext| ext != "rs") || !repo::root().join(path).is_file() {
             continue;
+        }
+
+        // rustfmt takes UTF-8 arguments and prints one path per line.
+        if repo::root()
+            .join(path)
+            .to_str()
+            .is_none_or(|name| name.contains(['\n', '\r']))
+        {
+            return Err(format!(
+                "rustfmt: expected a UTF-8 path without line breaks: {path:?}"
+            ));
         }
 
         let edition = owner(path, directories).map_or(DEFAULT_EDITION, |m| m.edition.as_str());

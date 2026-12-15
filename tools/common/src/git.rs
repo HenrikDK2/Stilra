@@ -2,6 +2,9 @@
 
 use super::{Result, process};
 
+/// Prefer the local branch, never a similarly named tag.
+pub const MAIN_REFS: [&str; 2] = ["refs/heads/main", "refs/remotes/origin/main"];
+
 /// Trimmed stdout of `git <args>`.
 pub fn output(args: &[&str]) -> Result<String> {
     let bytes = process::stdout("git", args)?;
