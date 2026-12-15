@@ -9,7 +9,7 @@ use wm_core::layout::Rect;
 
 pub(crate) use wm_profile_probe::surfaces::{
     lazy_gate, oversized, owner_start_ticks, resample, upload, upload_rects, upload_routes,
-    upload_stats, viewport_fallback,
+    viewport_fallback,
 };
 
 pub(crate) fn received(surface: &mut Surface, receipt: u64, cached: bool) {

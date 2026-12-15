@@ -232,7 +232,7 @@ impl Renderer {
                 let mut upload = surfaces::upload_rects(surf.id, &[bounds], bounds);
                 uploads.gpu_upload_boundary(0);
                 pinned::write(&mut uploads, surf, bounds, pixels, width)?;
-                surfaces::upload_routes(&mut upload, &mut uploads, surf.id);
+                surfaces::upload_routes(&mut upload, surf.id, &[uploads.write_stats_take(surf.id)]);
                 uploads.gpu_upload_boundary(surf.id);
             } else if let Some((_, damage)) = self.core.damage.get(&surf.id) {
                 coalesce::coalesce(
@@ -246,7 +246,11 @@ impl Renderer {
                     uploads.gpu_upload_boundary(0);
 
                     pinned::write_all(&mut uploads, surf, &self.core.merged, pixels, width)?;
-                    surfaces::upload_routes(&mut upload, &mut uploads, surf.id);
+                    surfaces::upload_routes(
+                        &mut upload,
+                        surf.id,
+                        &[uploads.write_stats_take(surf.id)],
+                    );
                     uploads.gpu_upload_boundary(surf.id);
                 }
             }

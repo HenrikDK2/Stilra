@@ -42,6 +42,8 @@ WM row history owns baselines, generations and retries. Delayed comparisons requ
 
 WM checks callback state and shares retention policy and frosted client bindings. Eligible wallpaper blurs skip an intermediate layer.
 
+Upload profiles preserve mixed routes.
+
 ## CI performance
 
 Busy-host timings cannot establish hosted gains. Guarding 87 scans cut CPU 17.0→6.4 seconds but raised peak RSS 159→250 MiB (Nix 2.31.2, one noisy ABBA). Batching 5,938 entries reduced commands 6,822→15 and time 60.05→0.55 seconds (one ABBA, tmpfs).

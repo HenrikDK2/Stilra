@@ -84,7 +84,7 @@ impl NativeImages {
             let mut upload = surfaces::upload_rects(surface.id, &[bounds], bounds);
             uploads.gpu_upload_boundary(0);
             uploads.write(id, area(bounds), raw, rows)?;
-            surfaces::upload_routes(&mut upload, uploads, surface.id);
+            surfaces::upload_routes(&mut upload, surface.id, &[uploads.write_stats_take(id)]);
             uploads.gpu_upload_boundary(surface.id);
         } else if let Some(damage) = damage {
             coalesce::coalesce(
@@ -101,7 +101,7 @@ impl NativeImages {
                     uploads.write(id, area(rect), raw, rows)?;
                 }
 
-                surfaces::upload_routes(&mut upload, uploads, surface.id);
+                surfaces::upload_routes(&mut upload, surface.id, &[uploads.write_stats_take(id)]);
 
                 uploads.gpu_upload_boundary(surface.id);
             }
