@@ -40,6 +40,26 @@ pub(crate) enum Backdrop {
     Wallpaper,
 }
 
+impl Backdrop {
+    pub(crate) fn smooth(self) -> bool {
+        matches!(self, Self::Smooth | Self::Wallpaper)
+    }
+
+    pub(crate) fn wallpaper_only(self) -> bool {
+        self == Self::Wallpaper
+    }
+
+    /// A desktop-tinted root ignores intervening windows and sees even
+    /// occluded wallpaper damage. Live backdrops see only exposed changes.
+    pub(crate) fn source_damage(self, wallpaper: bool, area: Rect, open: &[Rect]) -> Option<Rect> {
+        if self.wallpaper_only() {
+            wallpaper.then_some(area)
+        } else {
+            open.iter().copied().reduce(Rect::union)
+        }
+    }
+}
+
 impl Surface {
     /// A size change can expose an unfilled edge or change whether a region
     /// covers the whole buffer without changing the region itself.
@@ -248,4 +268,27 @@ fn only_complete_application_windows_sample_the_wallpaper() {
         surface.region_backdrop(Some("files"), None, false),
         Backdrop::Scene
     );
+}
+
+#[test]
+fn source_selection_and_invalidation_agree_for_each_backdrop() {
+    let changed = Rect::new(0, 0, 24, 16);
+    let exposed = Rect::new(3, 5, 6, 8);
+    for mode in [Backdrop::Scene, Backdrop::Smooth, Backdrop::Wallpaper] {
+        assert_eq!(mode.smooth(), mode != Backdrop::Scene);
+        let wallpaper = mode == Backdrop::Wallpaper;
+        assert_eq!(mode.wallpaper_only(), wallpaper);
+        assert_eq!(
+            mode.source_damage(true, changed, &[]),
+            wallpaper.then_some(changed)
+        );
+        assert_eq!(
+            mode.source_damage(false, changed, &[exposed]),
+            (!wallpaper).then_some(exposed)
+        );
+        assert_eq!(
+            mode.source_damage(true, changed, &[exposed]),
+            Some(if wallpaper { changed } else { exposed })
+        );
+    }
 }

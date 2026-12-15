@@ -247,7 +247,7 @@ pub(super) fn paint_below(
 
     // Every output's wallpaper already has its output-space placement.
     // Uncovered pixels retain the desktop fill, even behind opaque windows.
-    if target.backdrop == crate::effects::Backdrop::Wallpaper {
+    if target.backdrop.wallpaper_only() {
         for surface in scene.layer(-2).filter(|s| s.wallpaper_source()) {
             draw(state, frame, surface, source, backdrops, false)?;
         }

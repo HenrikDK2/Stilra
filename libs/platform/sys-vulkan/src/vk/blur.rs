@@ -9,6 +9,7 @@
 //! let mut paint = uploads.paint();
 //! paint.blurred(&blurred, target)?;
 //! ```
+mod frosted;
 use super::blur_kernel::Kernels;
 use super::canvas::{Area, Paint};
 use super::ffi::*;
@@ -17,6 +18,7 @@ use super::layers::{Kind, Stage};
 use super::pipelines::{
     BLUR_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
 };
+pub use frosted::FrostedClient;
 
 use super::upload::Uploads;
 use crate::shaders;
@@ -194,33 +196,6 @@ impl Paint<'_> {
         self.reconstruct(blurred, None)
     }
 
-    /// The fused shader accepts only plain uploaded RGBA textures with no
-    /// extra opacity, color transform, external binding or explicit frost.
-    pub fn can_frost(&self, blurred: &Blurred, id: u32) -> bool {
-        blurred.spec.smooth
-            && blurred.spec.scale == 4
-            && blurred.spec.frost == 0
-            && self.canvas.dmabufs.binding(id).is_none()
-            && self.canvas.textures.contains_key(&id)
-    }
-
-    /// Replaces the scissor with a reconstructed backdrop and the client
-    /// above it. Use the same viewport as blit, even for partial damage.
-    pub fn frosted(
-        &mut self,
-        blurred: &Blurred,
-        id: u32,
-        viewport: Area,
-        clip: Area,
-    ) -> Result<()> {
-        if !self.can_frost(blurred, id) {
-            return Err(Error::other("unsupported frosted surface"));
-        }
-        self.set_area(viewport, clip)?;
-        let client = self.canvas.textures[&id].set(self.canvas.recording);
-        self.reconstruct(blurred, Some(client))
-    }
-
     fn reconstruct(&mut self, blurred: &Blurred, client: Option<Handle>) -> Result<()> {
         let push = shaders::Blur {
             dst_origin: [self.origin.0, self.origin.1],
@@ -249,7 +224,7 @@ impl Paint<'_> {
         let (pipeline, layout, count) = if client.is_some() {
             (
                 graphics.output_pipeline(OutputPipeline::Frosted)?,
-                graphics.hdr.sdr_layout,
+                graphics.hdr.two_set_layout,
                 2,
             )
         } else {

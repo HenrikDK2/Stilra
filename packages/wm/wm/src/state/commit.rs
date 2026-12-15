@@ -1,5 +1,7 @@
+mod finish;
 use super::*;
 use crate::handlers::single_pixel_buffer::SolidPixel;
+use finish::FirstMap;
 
 impl State {
     #[expect(
@@ -244,13 +246,12 @@ impl State {
                             s.log_first_map(&mut self.mapping_log);
                             map_change = true;
 
-                            if s.top.is_some() || (s.x.window.is_some() && !s.x.floating) {
+                            let actions = FirstMap::resolve(s.top.is_some(), &s.x);
+                            if actions.place {
                                 s.map_window(&mut self.model, &self.apps, bounds, &mut self.trace);
                             }
 
-                            if (s.top.is_some() || (s.x.window.is_some() && !s.x.override_redirect))
-                                && !s.traced_map
-                            {
+                            if actions.announce && !s.traced_map {
                                 self.trace.push(Event::Number("map", s.id.into()));
                                 s.traced_map = true;
                                 opened = Some(s.id);
@@ -286,20 +287,8 @@ impl State {
         }
 
         self.update_outline_corners(index, lease.as_ref().map(|lease| lease.shm()));
-        self.damage_committed_surface(index);
-
-        self.damage_padding(index);
-        self.capture_commit(index);
+        self.finish_commit_damage(index);
         let s = &mut self.surfaces[index];
-        s.commit_feedback(&mut self.trace);
-
-        if let Some(gpu) = &mut self.render.gpu {
-            gpu.damage(s);
-        }
-
-        crate::profile::storage::backing(s, crate::profile::storage::Change::Commit);
-        s.committed_callbacks = s.callbacks.len();
-        s.damage.clear();
         let effect_change = blur_changed || alpha_changed || s.effect_format_changed(old_format);
         let id = s.id;
         let limits = s.limits;

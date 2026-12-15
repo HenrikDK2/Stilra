@@ -234,7 +234,7 @@ impl Frame<'_, '_, '_> {
             sigma: grid.sigma(),
             reach: grid.reach(),
             frost: surface.effects.frost,
-            smooth: matches!(surface.backdrop, Backdrop::Smooth | Backdrop::Wallpaper),
+            smooth: surface.backdrop.smooth(),
         };
 
         if !visible(key.area) {
@@ -267,7 +267,7 @@ impl Frame<'_, '_, '_> {
             }
 
             let source = expand(rect, grid.halo()).clip(clamp);
-            if surface.backdrop != Backdrop::Wallpaper {
+            if !surface.backdrop.wallpaper_only() {
                 self.under(source, Some(surface))?;
             } else if spec.scale == 4
                 && let Some((id, image)) = scene::opaque_wallpaper(self.state, source)

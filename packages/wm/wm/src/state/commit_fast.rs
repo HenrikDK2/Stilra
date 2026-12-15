@@ -11,6 +11,7 @@
 //! path would take and panics when it leaves the observable state different from the
 //! fast path's result: callbacks moved, nothing else changed.
 
+mod digest;
 use super::{State, Surface};
 use std::sync::OnceLock;
 use wayland_server::protocol::wl_surface::WlSurface;
@@ -58,51 +59,6 @@ impl State {
             expected, actual,
             "callback-only commit fast path diverges from the full commit"
         );
-    }
-
-    /// Observable state a commit of `obj` can change; `fast` predicts the fast path.
-    fn commit_digest(&self, obj: &WlSurface, fast: bool) -> Vec<String> {
-        let mut digest = vec![
-            format!("dirty {:?}", self.dirty.iter().collect::<Vec<_>>()),
-            format!("xwindows {}", self.x.windows_changed),
-        ];
-
-        for surface in &self.surfaces {
-            let callbacks = if fast && surface.obj == *obj {
-                surface.callbacks.len()
-            } else {
-                surface.committed_callbacks
-            };
-
-            digest.push(format!(
-                "{} rect {:?} stack {} mapped {} image {}x{} alpha {} geometry {:?} window {:?} \
-                 configured {:?} scale {:?} limits {:?}/{:?} buffer {} lazy {} solid {:?} \
-                 callbacks {}/{} model {:?} queued {} copies {}",
-                surface.id,
-                surface.rect,
-                surface.stack,
-                surface.mapped,
-                surface.image_w,
-                surface.image_h,
-                surface.alpha,
-                surface.geometry,
-                surface.window_geometry,
-                surface.configured,
-                surface.scale,
-                surface.limits.min,
-                surface.limits.max,
-                surface.has_committed_buffer,
-                surface.lazy,
-                surface.solid_pixel,
-                callbacks,
-                surface.callbacks.len(),
-                self.model.rect(surface.id),
-                surface.dma.queue_len(),
-                self.shm_copies.in_flight(surface.id),
-            ));
-        }
-
-        digest
     }
 
     fn scale_settled(&self, index: usize) -> bool {

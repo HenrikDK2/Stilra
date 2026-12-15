@@ -147,3 +147,24 @@ fn hidden_cpu_and_native_images_reveal_with_exact_pixels_after_eviction() {
         eprintln!("finding: hidden native={native} released {bytes} texture bytes; reveal exact");
     }
 }
+
+#[test]
+fn frame_resources_follow_overview_and_cursor_without_becoming_mapped() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let id = state.surfaces[1].id;
+    let retention = Retention {
+        mapped: vec![(id, true)],
+    };
+    state.cursor.pass = None;
+    assert!(!retention.for_frame(&state)(cursor::TEXTURE));
+    assert!(!retention.for_frame(&state)(overview::CHROME_TEXTURE));
+    state.cursor.pass = Some(Rect::new(0, 0, 20, 20));
+    state.model.insert_with_geometry(id, None, None);
+    state.cycle_overview();
+    let keep = retention.for_frame(&state);
+    assert!(keep(cursor::TEXTURE));
+    assert!(keep(overview::CHROME_TEXTURE));
+    assert!(keep(id));
+    assert!(!keep(ghost::ghost_texture(id)));
+    assert_eq!(retention.texture(overview::CHROME_TEXTURE), None);
+}

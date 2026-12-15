@@ -189,16 +189,7 @@ impl Propagation {
                     continue;
                 };
 
-                // Desktop-tinted roots see the wallpaper through ordinary
-                // windows. Changes in those windows never affect that cache.
-                let area = if above.backdrop == crate::effects::Backdrop::Wallpaper {
-                    if !wallpaper {
-                        continue;
-                    }
-                    area
-                } else if let Some(exposed) = open.iter().copied().reduce(Rect::union) {
-                    exposed
-                } else {
+                let Some(area) = above.backdrop.source_damage(wallpaper, area, &open) else {
                     continue;
                 };
 

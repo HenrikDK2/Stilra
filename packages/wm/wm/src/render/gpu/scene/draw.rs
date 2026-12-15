@@ -123,16 +123,17 @@ fn backdrop(
         && surface.visual.is_none()
         && surface.solid_pixel.is_none()
         && !lazy::without_texture(surface)
-        && frame.can_frost(blurred, surface.id)
+        && let Some(mut draw) = frame.frosted_client(blurred, surface.id, area(place.image))
     {
         // Preserve the unfiltered parts of rounded popovers, shadows and
         // gaps between dock segments. Fused draws replace only blur pieces.
         let shown = place.image.clip(place.content);
-        if !surface.blur.covers_at(place.image, shown) {
-            blit(frame, surface.id, place, clip, opacity)?;
+        let scissor = shown.clip(clip);
+        if !surface.blur.covers_at(place.image, shown) && visible(scissor) {
+            draw.blit_client(area(scissor))?;
         }
         for rect in pieces {
-            frame.frosted(blurred, surface.id, area(place.image), area(rect))?;
+            draw.replace_piece(area(rect))?;
         }
         return Ok(true);
     }

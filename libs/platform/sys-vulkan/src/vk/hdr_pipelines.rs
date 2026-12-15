@@ -27,7 +27,8 @@ pub(super) enum OutputPipeline {
 pub(super) struct HdrPipelines {
     /// Single-subpass GENERAL render pass for the ten-bit PQ image.
     pub(super) pass: Handle,
-    pub(super) sdr_layout: Handle,
+    /// Two sampled images for SDR transforms, ICC output or a client over blur.
+    pub(super) two_set_layout: Handle,
     pub(super) display_layout: Handle,
     pipelines: [Cell<Handle>; 7],
 }
@@ -43,7 +44,7 @@ impl HdrPipelines {
                 (functions.destroy_pipeline)(device, pipeline.get(), null());
             }
             (functions.destroy_layout)(device, self.display_layout, null());
-            (functions.destroy_layout)(device, self.sdr_layout, null());
+            (functions.destroy_layout)(device, self.two_set_layout, null());
             (functions.destroy_pass)(device, self.pass, null());
         }
     }
@@ -53,7 +54,7 @@ impl QuadPipelines {
     pub(super) fn create_output_layouts(&mut self) -> Result<()> {
         self.hdr.pass =
             self.render_pass(VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_IMAGE_LAYOUT_GENERAL)?;
-        self.hdr.sdr_layout = self.pipeline_layout_sets(&[self.set_layout; 2])?;
+        self.hdr.two_set_layout = self.pipeline_layout_sets(&[self.set_layout; 2])?;
         self.hdr.display_layout = self.pipeline_layout_sets(&[self.set_layout; 3])?;
         Ok(())
     }
@@ -61,7 +62,7 @@ impl QuadPipelines {
     /// Only calibrated PQ output samples a second descriptor set for the ICC cube.
     pub(super) fn encode_pipeline(&self, calibrated: bool) -> Result<(Handle, Handle)> {
         let (kind, layout) = if calibrated {
-            (OutputPipeline::IccPq, self.hdr.sdr_layout)
+            (OutputPipeline::IccPq, self.hdr.two_set_layout)
         } else {
             (OutputPipeline::Encode, self.layout)
         };
@@ -81,12 +82,12 @@ impl QuadPipelines {
 
         let hdr = &self.hdr;
         let (code, pass, layout, blend) = match kind {
-            Frosted => (shaders::FROSTED, self.pass, hdr.sdr_layout, false),
+            Frosted => (shaders::FROSTED, self.pass, hdr.two_set_layout, false),
             Color => (shaders::COLOR, self.float_pass, self.layout, true),
             Encode => (shaders::ENCODE, hdr.pass, self.layout, false),
-            Sdr => (shaders::SDR, self.pass, hdr.sdr_layout, true),
-            IccSdr => (shaders::ICC, self.pass, hdr.sdr_layout, true),
-            IccPq => (shaders::ICC, hdr.pass, hdr.sdr_layout, true),
+            Sdr => (shaders::SDR, self.pass, hdr.two_set_layout, true),
+            IccSdr => (shaders::ICC, self.pass, hdr.two_set_layout, true),
+            IccPq => (shaders::ICC, hdr.pass, hdr.two_set_layout, true),
             Display => (shaders::DISPLAY, hdr.pass, hdr.display_layout, false),
         };
         let vertex = self.module(shaders::QUAD)?;
