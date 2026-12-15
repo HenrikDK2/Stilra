@@ -52,8 +52,8 @@ with subtest("nothing shared: nothing runs and nothing is allowed"):
 server.succeed(f"install -d -o alice -m 0700 {FOLDER} /home/alice/.ssh")
 server.succeed(f"echo hello > {FOLDER}/hello.txt && chown alice {FOLDER}/hello.txt")
 server.succeed("chmod 0711 /home/alice")
-lan.succeed("ping -c1 192.168.1.2")
-server.succeed("ping -c1 192.168.1.1")
+lan.wait_until_succeeds("ping -c1 192.168.1.2")
+server.wait_until_succeeds("ping -c1 192.168.1.1")
 
 with subtest("sharing the home folder or a key folder is refused"):
     helper("change", "/home/alice", *identity("/home/alice"), "", "", "", "",
@@ -112,6 +112,14 @@ with subtest("hardening: guests, anonymous, old protocols and NTLMv1 are refused
 with subtest("a symlink out of the share is refused"):
     server.succeed(f"ln -s /etc {FOLDER}/escape && chown -h alice {FOLDER}/escape")
     lan.fail(smb(lan, anna, anna_password, "get escape/passwd /tmp/passwd"))
+
+with subtest("forged connection-check records from a local user are ignored"):
+    record = ("SYSLOG_IDENTIFIER=stilra-share-check\\nSTILRA_EVENT=refused\\nSTILRA_ACCOUNT=x\\n"
+              "STILRA_IP=192.168.1.3\\nSTILRA_SHARE=photos\\nSTILRA_DEVICE=ip:192.168.1.3\\nMESSAGE=x\\n")
+    for _ in range(25):
+        server.succeed(f"printf '{record}' | runuser -u bob -- logger --journald")
+    server.sleep(3)
+    server.fail("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
 
 with subtest("a second device is refused, noticed, allowed, then blocked"):
     lan2.fail(smb(lan2, anna, anna_password))
