@@ -292,15 +292,14 @@ impl MenuData {
 
         let declaration = self.declaration(app.settings.hidden);
         let rows = declaration.rows();
-        let (width, height) = Menu::popup_size(
-            &mut app.text,
-            app.window.target.scale(),
-            rows.len(),
-            |index| rows.at(index).1,
-        );
+        let scale = app.window.target.scale();
+        let (width, height) =
+            Menu::popup_size(&mut app.text, scale, rows.len(), |index| rows.at(index).1);
+        let leading = (0..rows.len()).any(|index| rows.at(index).1.icon.is_some());
+        let floor = self.kind.popup_floor(&mut app.text, scale, leading);
 
         Size::new(
-            self.kind.popup_width(width, app.view_size.width),
+            self.kind.popup_width(width, floor, app.view_size.width),
             height.min(app.view_size.height.max(160) as i32) as u32,
         )
     }

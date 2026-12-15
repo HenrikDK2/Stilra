@@ -1,6 +1,10 @@
 use std::path::PathBuf;
 
 use files_core::Column;
+use stilra_app::ui::{
+    IconKind, Scale, Text,
+    widgets::{Menu, PopupItem},
+};
 
 use super::{super::bindings::Action, Custom, commands};
 
@@ -40,13 +44,37 @@ pub(in crate::app) enum MenuKind {
 }
 
 impl MenuKind {
-    pub(super) fn popup_width(self, measured: i32, available: u32) -> u32 {
-        // Preserve the original 272 px card independently of which actions are shown.
-        const ITEM_WIDTH: i32 = 272 + 2 * stilra_app::ui::widgets::Menu::POPUP_SHADOW;
-        match self {
+    /// Item menus and the Open With list never get narrower than the widest row they used to
+    /// show: the "Delete permanently" row with its "Shift+Delete" hint, and "Other application…".
+    /// Both menus lost those rows, so measure them at the live scale; a fixed width only fits
+    /// one scale's rounding. `leading` says whether the menu's own rows have icons.
+    pub(super) fn popup_floor(self, text: &mut Text, scale: Scale, leading: bool) -> i32 {
+        const ELLIPSIS: char = '\u{2026}';
+        let (label, shortcut) = match self {
             Self::Folder { .. } | Self::Context { .. } | Self::Archive { .. } => {
-                (measured.max(ITEM_WIDTH) as u32).min(available.max(1))
+                ("Delete permanently".to_string(), "Shift+Delete")
             }
+            Self::Applications => (format!("Other application{ELLIPSIS}"), ""),
+            _ => return 0,
+        };
+
+        Menu::popup_size(text, scale, 1, |_| {
+            let row = PopupItem::new(&label).shortcut(shortcut);
+            if leading {
+                row.symbol(IconKind::File)
+            } else {
+                row
+            }
+        })
+        .0
+    }
+
+    pub(super) fn popup_width(self, measured: i32, floor: i32, available: u32) -> u32 {
+        match self {
+            Self::Folder { .. }
+            | Self::Context { .. }
+            | Self::Archive { .. }
+            | Self::Applications => (measured.max(floor) as u32).min(available.max(1)),
             _ => measured as u32,
         }
     }
