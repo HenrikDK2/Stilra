@@ -95,13 +95,7 @@ impl Applications {
                 .or_else(|| {
                     self.entries().iter().find(|entry| {
                         entry
-                            .command(&[])
-                            .and_then(|command| {
-                                Path::new(command.first()?)
-                                    .file_name()?
-                                    .to_str()
-                                    .map(str::to_owned)
-                            })
+                            .command_basename()
                             .is_some_and(|name| name.eq_ignore_ascii_case(app_id))
                     })
                 })
@@ -149,6 +143,14 @@ impl Applications {
         entries.sort_by_cached_key(|entry| entry.name.to_lowercase());
 
         entries
+    }
+
+    /// Menu and search candidates. An Exec line is display metadata here,
+    /// not an assertion that the command can be run.
+    pub fn visible_commands(&self) -> impl Iterator<Item = &DesktopEntry> {
+        self.visible()
+            .into_iter()
+            .filter(|entry| entry.exec.is_some())
     }
 
     /// Visible entries that list `mime` in `MimeType`, sorted by name.

@@ -26,6 +26,8 @@ pub mod keymap;
 mod lane;
 pub mod priority_lanes;
 #[cfg(feature = "result-artwork")]
+pub mod program_artwork;
+#[cfg(feature = "result-artwork")]
 pub mod result_artwork;
 #[cfg(feature = "ui")]
 mod scroll_viewport;

@@ -1,5 +1,5 @@
 use super::{BUDGET, File, MAX_GROUP_ENTRIES, RT_GROUP_ICON, RT_ICON, Reader, Resources, u16_at};
-use crate::thumb::{Limits, Tile};
+use crate::program_artwork::{Limits, Tile};
 
 // Bound both the number of decode attempts and directory walks independently
 // of the reader's byte budget, even with repeated references to tiny images.
@@ -85,7 +85,7 @@ impl Frames {
     }
 }
 
-pub(in crate::thumb) fn read_icon(
+pub(in crate::program_artwork) fn read_icon(
     file: &File,
     length: u64,
     size: (usize, usize),

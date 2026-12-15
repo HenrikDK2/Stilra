@@ -4,7 +4,7 @@ use stilra_image::{Image, Png};
 use stilra_os::file_tree::Stage;
 
 use super::read_icon;
-use crate::thumb::{Limits, read};
+use crate::program_artwork::{Limits, read};
 
 // A small PE header and resource section only. The optional installer overlay
 // is a sparse hole. No code section or executable permissions are required.
@@ -207,4 +207,42 @@ fn unsorted_resource_ids_still_resolve_the_group_language() {
     std::fs::write(&path, bytes).unwrap();
     let (tile, _) = read(&path, (16, 16), Limits::default(), None, || false).unwrap();
     assert_eq!(tile.pixels[0], COLOR);
+}
+
+#[test]
+fn shared_worker_and_listing_agree_on_versioned_windows_art() {
+    use crate::program_artwork::{Access, Lookup};
+    use crate::result_artwork::{Artwork, Source, Worker};
+    use std::{os::fd::AsFd, time::Duration};
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".pe-search-").unwrap();
+    let path = dir.path().join("Installer.15.2.0.4683.ExE");
+    std::fs::write(&path, fixture(true, true)).unwrap();
+    let tile = Lookup::default()
+        .lookup(
+            &path,
+            (64, 64),
+            Limits::default(),
+            Access::Listing(None),
+            || false,
+        )
+        .unwrap()
+        .tile
+        .unwrap();
+    let worker = Worker::start(32).unwrap();
+    assert!(worker.request(Source::File(path.clone()), 2));
+    assert!(stilra_sys::event::wait_readable(worker.as_fd(), Duration::from_secs(5)).unwrap());
+    let mut received = false;
+    worker
+        .drain(|(source, scale, art)| {
+            assert!(source == Source::File(path.clone()));
+            assert_eq!(scale, 2);
+            let Some(Artwork::Program(Some(icon))) = art else {
+                panic!("expected a program icon")
+            };
+            assert_eq!(tile.size, icon.size);
+            assert_eq!(tile.pixels, icon.pixels);
+            received = true;
+        })
+        .unwrap();
+    assert!(received);
 }

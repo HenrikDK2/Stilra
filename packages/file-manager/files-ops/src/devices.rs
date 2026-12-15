@@ -5,7 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::mountinfo::Mount;
+pub(crate) use stilra_os::mountinfo::removable;
+use stilra_os::mountinfo::{Mount, block_name, disk, disk_removable};
 
 mod local;
 mod virtual_fs;
@@ -156,52 +157,6 @@ fn visible_in(mount: &Mount, hidden: &[String], runtime_dir: Option<&Path>) -> b
 pub fn visible_point(point: &Path, hidden: &[String]) -> bool {
     !["/boot", "/efi"].iter().any(|path| point.starts_with(path))
         && !hidden.iter().any(|path| point.starts_with(path))
-}
-
-fn disk(part: OsString) -> OsString {
-    let block = Path::new("/sys/class/block").join(&part);
-
-    if let Some(slave) = fs::read_dir(block.join("slaves"))
-        .ok()
-        .and_then(|mut items| items.next())
-        && let Ok(slave) = slave
-    {
-        return parent_disk(slave.file_name());
-    }
-
-    parent_disk(part)
-}
-
-pub(crate) fn removable(device: u64) -> bool {
-    let major = ((device >> 8) & 0xfff) | ((device >> 32) & 0xffff_f000);
-    let minor = (device & 0xff) | ((device >> 12) & 0xffff_ff00);
-
-    block_name([major as u32, minor as u32]).is_some_and(|name| disk_removable(&disk(name)))
-}
-
-fn block_name([major, minor]: [u32; 2]) -> Option<OsString> {
-    fs::canonicalize(format!("/sys/dev/block/{major}:{minor}"))
-        .ok()
-        .and_then(|path| path.file_name().map(OsString::from))
-}
-
-fn disk_removable(name: &OsString) -> bool {
-    fs::read_to_string(Path::new("/sys/class/block").join(name).join("removable"))
-        .ok()
-        .is_some_and(|value| value.trim() == "1")
-}
-
-fn parent_disk(part: OsString) -> OsString {
-    let block = Path::new("/sys/class/block").join(&part);
-
-    if block.join("partition").is_file()
-        && let Ok(path) = block.canonicalize()
-        && let Some(parent) = path.parent().and_then(Path::file_name)
-    {
-        return parent.to_owned();
-    }
-
-    part
 }
 
 fn label(source: &Path) -> Option<String> {

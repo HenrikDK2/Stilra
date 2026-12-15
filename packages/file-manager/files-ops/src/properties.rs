@@ -1,3 +1,4 @@
+use stilra_app::program_artwork::{Access, Lookup};
 mod details;
 mod watch;
 
@@ -182,21 +183,15 @@ impl Properties {
                 if crate::launcher::is_launcher(path) && !stop.load(Ordering::Relaxed) {
                     let preview = crate::launcher::icon(&mut None, path, (144, 144), limits);
                     (Vec::new(), preview.map(Artwork::Program))
-                } else if stilra_desktop::is_app_image(path) || thumb::is_pe_name(path) {
-                    let preview =
-                        thumb::program_icon(path, limits, || stop.load(Ordering::Relaxed));
-                    (Vec::new(), preview.map(Artwork::Program))
-                } else if thumb::native_candidate(path)
-                    && let Some(found) = thumb::NativeArtwork::default().program(
-                        path,
-                        (144, 144),
-                        limits,
-                        true,
-                        || stop.load(Ordering::Relaxed),
-                    )
+                } else if let Some(found) =
+                    Lookup::default().lookup(path, (144, 144), limits, Access::Explicit, || {
+                        stop.load(Ordering::Relaxed)
+                    })
                 {
-                    program = true;
-                    mime_description = Some(found.description.into());
+                    program = found.program;
+                    if let Some(description) = found.description {
+                        mime_description = Some(description.into());
+                    }
                     (Vec::new(), found.tile.map(Artwork::Program))
                 } else {
                     let (details, preview) = details::read(path, &choices.mime, stop);

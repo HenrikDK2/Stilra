@@ -39,12 +39,7 @@ impl Choices {
                 .into_iter()
                 .cloned()
                 .collect(),
-            all: applications
-                .visible()
-                .into_iter()
-                .filter(|app| app.exec.is_some())
-                .cloned()
-                .collect(),
+            all: applications.visible_commands().cloned().collect(),
         }
     }
 }

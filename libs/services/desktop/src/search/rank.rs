@@ -6,7 +6,7 @@ use super::{
     usage::{Score, Scores, Usage},
 };
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Quality {
     Exact,
     Prefix,
@@ -17,6 +17,7 @@ pub(super) enum Quality {
 
 pub(super) struct Query<'a> {
     text: &'a str,
+    versioned: Option<(&'a str, &'a str)>,
     tokens: Vec<Token<'a>>,
     parent: Option<&'a str>,
 }
@@ -34,6 +35,9 @@ impl<'a> Query<'a> {
             });
         Self {
             text: name,
+            versioned: name
+                .rsplit_once('.')
+                .filter(|(stem, ext)| !stem.is_empty() && matches!(*ext, "exe" | "appimage")),
             tokens: name.split_whitespace().map(Token::new).collect(),
             parent,
         }
@@ -84,6 +88,25 @@ impl<'a> Query<'a> {
         }
     }
 
+    // A vendor may insert a dotted version between a program name and
+    // extension. Never collapse arbitrary text or change literal matches.
+    pub fn file(&self, name: &str) -> Option<Quality> {
+        if let Some((stem, ext)) = self.versioned
+            && let Some((candidate, suffix)) = name.rsplit_once('.')
+            && suffix == ext
+            && let Some(tail) = candidate.strip_prefix(stem)
+            && let Some(version) = tail.strip_prefix(['.', '-', '_'])
+            && version
+                .strip_prefix('v')
+                .unwrap_or(version)
+                .split('.')
+                .all(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return Some(Quality::Prefix);
+        }
+        self.name(name)
+    }
+
     fn edits(&self, name: &str) -> Option<usize> {
         self.tokens.iter().map(|token| token.edits(name)).sum()
     }
@@ -103,7 +126,7 @@ impl<'a> Query<'a> {
     }
 }
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Rank {
     name: Quality,
     activity: Reverse<Score>,
@@ -115,6 +138,7 @@ pub(super) struct Ranked<'a> {
     limit: usize,
     scores: &'a Scores,
     paths: Vec<(Rank, PathMatch)>,
+    prefix_file: Option<(Rank, PathMatch)>,
 }
 
 impl<'a> Ranked<'a> {
@@ -123,6 +147,7 @@ impl<'a> Ranked<'a> {
             limit,
             scores,
             paths: Vec::new(),
+            prefix_file: None,
         }
     }
 
@@ -149,6 +174,24 @@ impl<'a> Ranked<'a> {
             file: !directory,
             depth: parent.components().count(),
         };
+
+        // Preserve the best file even when the ordinary top matches are
+        // all folders. No filesystem reads or guesses about executability.
+        if !directory
+            && quality == Quality::Prefix
+            && self
+                .prefix_file
+                .as_ref()
+                .is_none_or(|(old, entry)| (rank, &path) < (*old, &entry.path))
+        {
+            self.prefix_file = Some((
+                rank,
+                PathMatch {
+                    path: path.clone(),
+                    directory,
+                },
+            ));
+        }
 
         let index = self
             .paths
@@ -183,17 +226,94 @@ impl<'a> Ranked<'a> {
                 continue;
             };
 
-            if let Some(quality) = query.name(&name.to_string_lossy().to_lowercase())
+            let folded = name.to_string_lossy().to_lowercase();
+            if let Some(quality) = query.file(&folded)
                 && query.includes_parent(parent)
                 && let Ok(metadata) = path.symlink_metadata()
                 && (metadata.is_dir() || metadata.is_file())
             {
+                let quality = if metadata.is_dir() {
+                    let Some(quality) = query.name(&folded) else {
+                        continue;
+                    };
+                    quality
+                } else {
+                    quality
+                };
                 self.consider(quality, parent, metadata.is_dir(), || path.to_owned());
             }
         }
     }
 
     pub fn paths(&self) -> impl Iterator<Item = &PathMatch> {
-        self.paths.iter().map(|(_, path)| path)
+        // Keep the first two results, then show a file alongside folders
+        // when they have identical match quality and usage.
+        let promoted = self.prefix_file.as_ref().and_then(|(file, entry)| {
+            let (rank, item) = self.paths.get(2)?;
+            (item.directory && rank.name == file.name && rank.activity == file.activity)
+                .then_some(entry)
+        });
+        let paths = self.paths.iter().map(|(_, path)| path);
+        paths
+            .clone()
+            .take(2)
+            .chain(promoted)
+            .chain(paths.skip(2).filter(move |entry| Some(*entry) != promoted))
+            .take(self.limit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versioned_program_names_keep_their_extension() {
+        for (query, file) in [
+            ("bsglauncher.exe", "bsglauncher.15.2.0.4683.exe"),
+            ("example.appimage", "example-v1.2.appimage"),
+        ] {
+            let query = Query::new(query);
+            assert!(matches!(query.file(file), Some(Quality::Prefix)));
+            assert!(matches!(query.file(query.text), Some(Quality::Exact)));
+        }
+        let query = Query::new("bsglauncher.exe");
+        for name in [
+            "bsglauncher.docs.exe",
+            "bsglauncher.15.2.exe.txt",
+            "bsglauncher-helper.exe",
+        ] {
+            assert!(query.file(name).is_none());
+        }
+        assert!(
+            Query::new("invoice.pdf")
+                .file("invoice.15.2.1.pdf")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn crowded_prefix_keeps_a_file_without_displacing_the_leading_folder() {
+        let scores = Scores::default();
+        for index in [0, 5, 12] {
+            let mut ranked = Ranked::new(8, &scores);
+            let dir = Path::new("/home/test");
+            for i in 0..=12 {
+                if i == index {
+                    ranked.consider(Quality::Prefix, dir, false, || {
+                        dir.join("nvforever-launcher")
+                    });
+                } else {
+                    ranked.consider(Quality::Prefix, dir, true, || {
+                        dir.join(format!("nvforever-{i}"))
+                    });
+                }
+            }
+            let paths: Vec<_> = ranked.paths().collect();
+            assert_eq!(paths.len(), 8);
+            assert!(paths[0].directory);
+            assert!(paths[2].path.ends_with("nvforever-launcher"));
+            assert_eq!(paths.iter().filter(|item| !item.directory).count(), 1);
+        }
     }
 }

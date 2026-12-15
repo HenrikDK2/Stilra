@@ -150,9 +150,7 @@ impl Shared {
     fn run(&self, wake: &EventFd, limit: usize) {
         let applications = Applications::installed();
         let apps: Vec<_> = applications
-            .visible()
-            .into_iter()
-            .filter(|app| app.exec.is_some())
+            .visible_commands()
             .map(|app| (app.name.to_lowercase(), app.id.to_lowercase(), app))
             .collect();
         let mut files = None;

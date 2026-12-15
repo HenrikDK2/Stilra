@@ -12,19 +12,17 @@ Approved Create archive R3 shows the source, size when known and archive icon.
 
 ## Maintenance
 
-Files separates share updates from replies and retries rejected scans on loader completions. Menus retain roots and skip unused anchors. Services retain attachment failures. Task Manager uses named actions. Portal clients share output decoding. Lint preserves branch changes and unusual paths.
+Files retries rejected scans. Menus retain roots. Services retain failures. Task Manager dispatches named actions. Portals share decoding. Lint preserves unusual paths.
 
-Nix tracks the reviewed frost shader.
-
-Desktop CI checks the opt-in Samba helper.
-
-Package identity checks compare discovered components against reviewed timing labels.
+Nix tracks the frost shader and checks package inventory. CI covers Samba administration.
 
 Task Manager and Files share trusted pkexec discovery.
 
 Panel, Files and Seek share SquashFS, DwarFS and ISO AppImage readers.
 
 GVfs and SMB share strict URI encoding.
+
+Files and Seek share executable artwork, mount checks and desktop metadata.
 
 ## 2026-12-15 — CI performance
 

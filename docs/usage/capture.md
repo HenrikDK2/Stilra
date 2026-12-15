@@ -11,6 +11,11 @@ Use the arrow keys to bring the selected result into view. Reduced motion
 makes scrolling immediate. When results change order, Seek keeps the same
 file selected if it still matches.
 
+Seek searches visible home files and known Steam game folders. For a versioned
+program such as `Tool.2.1.exe`, try `tool.exe`. Local Linux programs, AppImages
+and Windows programs use the same icon lookup as Files. Search never runs
+a program to obtain artwork.
+
 ## Screenshots
 
 **Print** opens the editor. Select a window, region or display, then annotate,
