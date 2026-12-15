@@ -33,7 +33,7 @@ in `/var/lib/stilra-samba/shares.conf` across rebuilds.
 ## Share and connect
 
 In [Files](files.md#network-shares), right-click a folder you own under your
-home directory and select **Share on network…**. Review the name and local
+home directory and select **Share on network**. Review the name and local
 accounts. Each change needs administrator approval. Setting your Samba
 password affects all your SMB connections and leaves your Linux password
 unchanged.
@@ -41,7 +41,7 @@ unchanged.
 Local permissions still apply, including traversal of parent directories.
 New files use mode 0600 and directories 0700. Guests and symlink following
 are disabled. Copy the SMB address into **Connect to server** on the other
-computer. Substitute the host’s virtual IP if necessary. **Manage sharing…**
+computer. Substitute the host’s virtual IP if necessary. **Manage sharing**
 lets you change access or stop sharing. Existing sessions may continue.
 
 ## Existing shares

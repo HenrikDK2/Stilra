@@ -1,0 +1,221 @@
+//! Fail when a source string literal ends in an ellipsis outside the reviewed allowlist.
+//!
+//! Clickable labels (menu items, rows, buttons) never end in "…" or "..." unless truncated
+//! (docs/development/design.md). The ellipsis is for ongoing activity, placeholders, prompts and
+//! truncation markers. Every such literal in packages/ and libs/ is listed once per file in
+//! scripts/checks/ellipsis-allowlist as `path|kind|text`, so a new one needs review. Entries that
+//! no longer match must leave the list. Kinds: activity, placeholder, prompt, truncation, syntax
+//! (usage and diagnostic text that is not interface copy).
+
+use crate::common::{Result, finish, process, repo};
+use std::collections::BTreeSet;
+use std::process::ExitCode;
+
+const ALLOWLIST: &str = "scripts/checks/ellipsis-allowlist";
+const KINDS: [&str; 5] = ["activity", "placeholder", "prompt", "truncation", "syntax"];
+
+/// Contents of each complete string literal on one line, in order.
+fn literals(line: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\'' && chars.clone().take(2).eq(['"', '\'']) {
+            chars.nth(1);
+        }
+        if c != '"' {
+            continue;
+        }
+        let mut text = String::new();
+        let mut closed = false;
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => {
+                    text.push(c);
+                    text.extend(chars.next());
+                }
+                '"' => {
+                    closed = true;
+                    break;
+                }
+                _ => text.push(c),
+            }
+        }
+        if closed {
+            found.push(text);
+        }
+    }
+    found
+}
+
+fn ends_in_ellipsis(text: &str) -> bool {
+    text.ends_with('…') || text.ends_with("...")
+}
+
+/// `path|kind|text` keys for the ellipsis-ending literals of one file.
+fn found_in(path: &str, source: &str) -> BTreeSet<(String, String)> {
+    source
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .flat_map(literals)
+        .filter(|text| ends_in_ellipsis(text))
+        .map(|text| (path.to_string(), text))
+        .collect()
+}
+
+type Entry = (String, String, String);
+
+fn parse(list: &str) -> std::result::Result<Vec<Entry>, String> {
+    let mut entries = Vec::new();
+    for line in list.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.splitn(3, '|');
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some(path), Some(kind), Some(text)) if KINDS.contains(&kind) => {
+                entries.push((path.to_string(), kind.to_string(), text.to_string()));
+            }
+            _ => {
+                return Err(format!(
+                    "{ALLOWLIST}: bad entry `{line}`; use path|kind|text with kind in {KINDS:?}"
+                ));
+            }
+        }
+    }
+    Ok(entries)
+}
+
+fn is_test(path: &str) -> bool {
+    ["/tests/", "/benches/", "/examples/"]
+        .iter()
+        .any(|part| path.contains(part))
+        || path
+            .rsplit('/')
+            .next()
+            .is_some_and(|name| name.contains("test"))
+}
+
+/// Compare the literals found with the reviewed list; returns one message per mismatch.
+fn issues(found: &BTreeSet<(String, String)>, listed: &[Entry]) -> Vec<String> {
+    let known: BTreeSet<(String, String)> = listed
+        .iter()
+        .map(|(path, _, text)| (path.clone(), text.clone()))
+        .collect();
+    let mut issues: Vec<String> = found
+        .difference(&known)
+        .map(|(path, text)| {
+            format!("{path}: \"{text}\" ends in an ellipsis; clickable labels must not (design.md); list non-clickable text in {ALLOWLIST}")
+        })
+        .collect();
+    issues.extend(known.difference(found).map(|(path, text)| {
+        format!("{path}: \"{text}\" no longer ends in an ellipsis; remove it from {ALLOWLIST}")
+    }));
+    issues
+}
+
+fn sources() -> Result<Vec<String>> {
+    let args = [
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--",
+        "packages/**/*.rs",
+        "libs/**/*.rs",
+    ];
+    let output = process::capture("git", &args)?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter(|path| !is_test(path))
+        .map(String::from)
+        .collect())
+}
+
+pub fn check() -> Result<()> {
+    let root = repo::root();
+    let mut found = BTreeSet::new();
+    for path in sources()? {
+        if let Ok(source) = std::fs::read_to_string(root.join(&path)) {
+            found.extend(found_in(&path, &source));
+        }
+    }
+    let text = std::fs::read_to_string(root.join(ALLOWLIST))
+        .map_err(|error| format!("{ALLOWLIST}: {error}"))?;
+    let problems = issues(&found, &parse(&text)?);
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("\n"))
+    }
+}
+
+pub fn run(_args: &[String]) -> ExitCode {
+    finish(check())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn found(source: &str) -> Vec<(String, String)> {
+        found_in("a.rs", source).into_iter().collect()
+    }
+
+    #[test]
+    fn finds_only_literals_that_end_in_an_ellipsis() {
+        let source = r#"
+            let a = PopupItem::new("Share on network…");
+            let b = format!("{phase}…");
+            let c = "Loading... please wait";
+            let d = Button::new(area, "Stop sharing");
+            let e = "usage ...";
+            // "Commented…"
+        "#;
+        let texts: Vec<_> = found(source).into_iter().map(|(_, text)| text).collect();
+        assert_eq!(texts, ["Share on network…", "usage ...", "{phase}…"]);
+    }
+
+    #[test]
+    fn handles_escapes_and_several_literals_per_line() {
+        assert_eq!(literals(r#"f("a\"b", "c…")"#), [r#"a\"b"#, "c…"]);
+        assert!(literals("\"unterminated…").is_empty());
+        assert_eq!(literals("x = '\"'; y = \"z\""), ["z"]);
+    }
+
+    #[test]
+    fn parses_kinds_and_rejects_unknown_ones() {
+        let list = "# note\n\na.rs|activity|Connecting…\nb.rs|syntax|x | y ...\n";
+        let entries = parse(list).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[1].2, "x | y ...");
+        assert!(parse("a.rs|clickable|Open…").is_err());
+        assert!(parse("a.rs|activity").is_err());
+    }
+
+    #[test]
+    fn reports_new_and_stale_literals() {
+        let listed = parse("a.rs|activity|Old…\na.rs|prompt|Press keys…").unwrap();
+        let seen = found_in("a.rs", "x(\"Press keys…\"); y(\"Open…\");");
+        let problems = issues(&seen, &listed);
+        assert_eq!(problems.len(), 2);
+        assert!(problems[0].contains("Open…") && problems[0].contains("must not"));
+        assert!(problems[1].contains("Old…") && problems[1].contains("remove"));
+        assert!(issues(&found_in("a.rs", "x(\"Press keys…\");"), &listed[1..]).is_empty());
+    }
+
+    #[test]
+    fn skips_test_sources() {
+        for path in [
+            "a/tests/b.rs",
+            "a/src/tests.rs",
+            "a/src/x_tests.rs",
+            "a/examples/b.rs",
+        ] {
+            assert!(is_test(path), "{path}");
+        }
+        assert!(!is_test("a/src/menu.rs"));
+    }
+}

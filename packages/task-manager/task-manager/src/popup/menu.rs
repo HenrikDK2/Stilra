@@ -58,15 +58,15 @@ impl Item {
             Self::Suspend => PopupItem::new("Suspend").symbol(IconKind::Pause),
             Self::Resume => PopupItem::new("Resume").symbol(IconKind::Play),
             Self::End => PopupItem::new(if single {
-                "End process…"
+                "End process"
             } else {
-                "End processes…"
+                "End processes"
             })
             .symbol(IconKind::DoNotDisturb)
             .shortcut("Del")
             .destructive()
             .section(),
-            Self::ForceEnd => PopupItem::new("Force end…")
+            Self::ForceEnd => PopupItem::new("Force end")
                 .symbol(IconKind::Close)
                 .destructive(),
         }

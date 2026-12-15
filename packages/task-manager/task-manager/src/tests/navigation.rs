@@ -162,8 +162,8 @@ fn process_menu_order_labels_and_hits_agree() {
         (Item::Priority, "Set priority"),
         (Item::Suspend, "Suspend"),
         (Item::Resume, "Resume"),
-        (Item::End, "End process…"),
-        (Item::ForceEnd, "Force end…"),
+        (Item::End, "End process"),
+        (Item::ForceEnd, "Force end"),
     ];
     assert_eq!(rows.len(), expected.len() + 1);
     assert_eq!(rows[0].label, menu.title);

@@ -8,7 +8,7 @@ use stilra_app::ui::{
     },
 };
 
-const PERMISSIONS: [&str; 3] = ["Read only", "Read and write", "Remove access…"];
+const PERMISSIONS: [&str; 3] = ["Read only", "Read and write", "Remove access"];
 impl Sharing {
     pub(super) fn person_row(&self, brush: &mut Brush, layout: &Layout, i: usize) {
         let row = layout.person(self, i);
@@ -155,7 +155,7 @@ impl Sharing {
         if self.accounts.is_empty() {
             brush.label_right("No guests", Modal::BODY, head, brush.theme.text2);
         } else {
-            self.button(brush, layout, Add, "Add person…");
+            self.button(brush, layout, Add, "Add person");
         }
         let clip = brush.painter.clip();
         brush.painter.set_clip(clip.intersection(layout.list()));
@@ -263,7 +263,7 @@ impl Sharing {
                 if self.password_notice_until.is_some() {
                     "Password updated"
                 } else {
-                    "My Samba password…"
+                    "My Samba password"
                 },
             );
         }

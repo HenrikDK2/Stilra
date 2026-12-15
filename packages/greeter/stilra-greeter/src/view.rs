@@ -4,7 +4,9 @@ use super::{App, Result, Stage};
 use std::{ops::ControlFlow, path::PathBuf, thread};
 use stilra_lock_screen::{
     Identity,
-    sign_in::{self, Account, AccountRow, Answer, Control, PointerPaint, Surface, View},
+    sign_in::{
+        self, Account, AccountRow, Answer, Control, OTHER_USER, PointerPaint, Surface, View,
+    },
     wallpaper::Wallpaper,
 };
 
@@ -263,7 +265,7 @@ impl App {
                 if self.users.len() > AccountRow::CAPACITY {
                     "Switch user"
                 } else {
-                    "Other user…"
+                    OTHER_USER
                 },
             ),
             answer: if user.is_some() {

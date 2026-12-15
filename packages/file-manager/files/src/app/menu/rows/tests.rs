@@ -57,7 +57,7 @@ fn default_folder_groups_keep_their_keys_and_context() {
             "Copy",
             "Rename",
             "Compress",
-            "Share on network…",
+            "Share on network",
             "Properties",
             "Move to Trash"
         ]
@@ -120,9 +120,9 @@ fn explicit_folder_menus_preserve_both_removals_and_sharing() {
         assert_eq!(
             rows.at(0).1.label,
             if shared {
-                "Manage sharing…"
+                "Manage sharing"
             } else {
-                "Share on network…"
+                "Share on network"
             }
         );
         assert!(rows.at(1).0 == Choice::Delete && rows.at(2).0 == Choice::Trash);

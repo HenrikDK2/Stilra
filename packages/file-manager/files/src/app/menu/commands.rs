@@ -189,7 +189,7 @@ impl Choice<'_> {
             Self::DeviceProperties => "Properties",
             Self::RenameBookmark => "Rename",
             Self::RemoveBookmark => "Remove from bookmarks",
-            Self::Flash => "Flash to drive…",
+            Self::Flash => "Flash to drive",
             Self::Paste => "Paste",
             Self::PasteInto => "Paste into",
             Self::ExtractHere => "Extract",

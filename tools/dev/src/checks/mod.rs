@@ -9,6 +9,7 @@ mod docs;
 mod docs_anchors;
 mod docs_style;
 mod docs_sync;
+mod ellipsis;
 mod guards;
 mod lines;
 mod lint;
@@ -46,6 +47,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-lines",
         help: "300 code-line limit for tracked sources",
         run: lines::run,
+    },
+    Command {
+        name: "check-ellipsis",
+        help: "string literals ending in an ellipsis outside the reviewed allowlist",
+        run: ellipsis::run,
     },
     Command {
         name: "check-vclock",

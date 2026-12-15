@@ -92,7 +92,7 @@ impl Sharing {
             Page::Ready => Some("Back"),
             Page::Conflict => Some("Setup steps"),
             Page::Managed | Page::Legacy | Page::Restricted if self.can_stop() => {
-                Some("Stop sharing…")
+                Some("Stop sharing")
             }
             _ => None,
         }

@@ -94,6 +94,7 @@ fn preflight(mode: &str, rules: &mut Rules) {
 
     for (name, command) in [
         ("virtual clock time", "check-vclock"),
+        ("label ellipses", "check-ellipsis"),
         ("test switches", "check-test-switches"),
         ("ui home", "check-ui-home"),
         ("line limit", "check-lines"),

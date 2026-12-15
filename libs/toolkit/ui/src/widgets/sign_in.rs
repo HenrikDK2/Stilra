@@ -11,7 +11,7 @@ mod controls;
 mod layout;
 
 pub use account_row::{Account, AccountRow};
-pub use accounts::{AccountAction, AccountsMenu};
+pub use accounts::{AccountAction, AccountsMenu, OTHER_USER};
 pub use layout::{Answer, Control, Layout};
 
 /// An enabled action on the sign-in surface.

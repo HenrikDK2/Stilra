@@ -7,6 +7,9 @@ use crate::{
 
 use super::Layout;
 
+/// Label of the account choice that signs in as someone not listed.
+pub const OTHER_USER: &str = "Other user";
+
 /// Bordered tile of `fill` with an eased hover tint, painted in the usual button order.
 fn tile(brush: &mut Brush, bounds: Rect, radius: i32, fill: Rgba, tint: f32) {
     let button = Button::new(bounds, "")
@@ -101,7 +104,7 @@ impl AccountsMenu<'_> {
 
         let heading = match self {
             Self::List { .. } => "Switch user",
-            Self::Manual { .. } => "Other user",
+            Self::Manual { .. } => OTHER_USER,
         };
 
         brush.label_left(
@@ -158,7 +161,7 @@ impl AccountsMenu<'_> {
                         .ring(panel.other, layout.px(8), 1, theme.focus);
                 }
 
-                brush.caption("Other user…", label, panel.other, theme.text1);
+                brush.caption(OTHER_USER, label, panel.other, theme.text1);
             }
             Self::Manual { name } => {
                 field.placeholder("Username").paint(brush, name, focused);
