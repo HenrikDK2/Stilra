@@ -16,7 +16,7 @@ Tests cover [profiling](profiling.md), [optimization](performance.md), [archive 
 
 ## Maintenance
 
-Files separates share updates from dialog replies. Default menus have roots. Sizing skips unused anchors. System services retain attachment failures until reconnection. Task Manager dispatches named process actions. Portal clients share output decoding. Loader completions retry rejected device scans without repeating Places. Newer mount snapshots take precedence. Lint includes branch changes and local edits, preserving unusual paths.
+Files separates share updates from dialog replies. Default menus have roots. Sizing skips unused anchors. System services retain attachment failures until reconnection. Task Manager dispatches named process actions. Portal clients share output decoding. Files tracks idle, pending and retry states. Loader completions retry rejected device scans without repeating Places. Newer snapshots supersede retries. Lint includes branch changes and local edits, preserving unusual paths.
 
 ## 2026-12-15 — CI performance
 
