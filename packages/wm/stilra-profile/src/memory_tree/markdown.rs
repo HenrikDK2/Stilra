@@ -158,8 +158,13 @@ fn heap_lines(data: &Value, lines: &mut Vec<String>) {
     lines.extend([String::new(), "Top call sites by live bytes".into()]);
 
     for row in heap["top"].items() {
+        let status = if row["unresolved"].truthy() {
+            "unresolved · "
+        } else {
+            ""
+        };
         lines.push(format!(
-            "- {} live · {} in last 60 s · {} · {} · {}",
+            "- {status}{} live · {} in last 60 s · {} · {} · {}",
             mib(&kib(&row["live_bytes"])),
             mib(&kib(&row["recent_bytes"])),
             str_of(&row["function"]),

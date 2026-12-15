@@ -94,6 +94,22 @@ fn rows(bucket: &Bucket, hz: f64, limit: usize) -> Vec<Value> {
         .collect()
 }
 
+/// Count each distinct frame once per sampled stack, even through recursion.
+fn inclusive(bucket: &Bucket) -> Vec<Value> {
+    bucket
+        .total
+        .most_common()
+        .into_iter()
+        .take(TOP)
+        .map(|(frame, count)| {
+            obj! {
+                "function" => &frame[0], "file" => &frame[1], "line" => &frame[2],
+                "total_samples" => count, "self_samples" => bucket.own_frames.count(frame),
+            }
+        })
+        .collect()
+}
+
 /// Every source bucket summed into one, in `ordered` order.
 fn merged(ordered: &[(&Value, &Bucket)]) -> Bucket {
     let mut overall = Bucket::default();
@@ -228,5 +244,21 @@ pub fn summarize_cpu(
     summary.insert("dropped_rows", data["dropped_rows"].clone());
     summary.insert("top", rows(&overall, hz, TOP));
     summary.insert("by_source", by_source);
+    summary.insert("inclusive", inclusive(&overall));
     Value::Dict(summary)
+}
+
+#[test]
+fn inclusive_costs_keep_non_leaf_callers_above_hot_leaves() {
+    let mut bucket = Bucket::default();
+    let leaf = crate::list!["lookup", "map.rs", 3];
+    let parent = crate::list!["cleanup", "state.rs", 7];
+    bucket.own_frames.add(leaf.clone(), 6);
+    bucket.total.add(leaf, 6);
+    bucket.total.add(parent, 7);
+    let ranked = inclusive(&bucket);
+    assert_eq!(ranked[0]["function"].s(), "cleanup");
+    assert_eq!(ranked[0]["total_samples"].i(), 7);
+    assert_eq!(ranked[0]["self_samples"].i(), 0);
+    assert_eq!(ranked[1]["self_samples"].i(), 6);
 }

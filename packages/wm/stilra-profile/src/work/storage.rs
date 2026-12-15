@@ -130,6 +130,22 @@ impl Costs {
                     "image"
                 };
                 let generation = flags >> 16;
+                if let (Value::Int(id), Value::Int(main), Value::Int(parked), Value::Int(flags)) =
+                    (&a["arg0"], &a["arg1"], &a["arg2"], &a["arg3"])
+                    && *id > 0
+                    && *main >= 0
+                    && *parked >= 0
+                    && *flags >= 0
+                    && let Some(bytes) = main.checked_add(*parked)
+                {
+                    self.add(
+                        event,
+                        "surface backing",
+                        format!("surface {id}/{generation} {owner}"),
+                        "B",
+                        bytes,
+                    );
+                }
                 self.add(
                     event,
                     "storage",
@@ -191,4 +207,22 @@ fn separate_direct_and_staged_intervals_without_inventing_missing_copies() {
         rows[2]["path"].s(),
         "direct export to fence return (completed)"
     );
+}
+
+#[test]
+fn paired_storage_peak_uses_one_observation_with_a_known_parked_size() {
+    let mut costs = Costs::default();
+    for (ts, main, parked) in [(1, 100, Some(0)), (2, 70, Some(40)), (3, 180, None)] {
+        costs.observe(true,"surface-storage",&crate::obj! {
+            "ts" => ts, "args" => crate::obj! {"arg0"=>2,"arg1"=>main,"arg2"=>parked,"arg3"=>65537},
+        });
+    }
+    let report = costs.summary();
+    let row = &report["surface backing"][0];
+    assert_eq!(row["count"].i(), 2);
+    assert!(row["total"].is_null());
+    assert_eq!(row["peak"].i(), 110);
+    assert_eq!(row["main_bytes"].i(), 70);
+    assert_eq!(row["parked_bytes"].i(), 40);
+    assert_eq!(row["peak_at_ns"].i(), 2000);
 }

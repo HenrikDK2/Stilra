@@ -32,7 +32,7 @@ See [hidden-workspace retention](hidden-workspaces.md). `scripts/checks/wm-resou
 
 ## Results
 
-Captures: `$XDG_STATE_HOME/stilra/profiles/`, default `~/.local/state/stilra/profiles/`. Review names, titles and paths before sharing. Check `report.md` [hotspots](../reference/profiler-rules.md#finding-expensive-paths), [wake sources](../reference/profiler-rules.md#wake-source-identity) and coverage. `trace.json` opens in [Perfetto](https://ui.perfetto.dev). Rebuild with matching binaries: `stilra-profile report DIR_OR_ZIP`.
+Captures: `$XDG_STATE_HOME/stilra/profiles/`, default `~/.local/state/stilra/profiles/`. Review names, titles and paths before sharing. Check `report.md` [inclusive stacks](../reference/profiler-rules.md#reading-incomplete-evidence), [hotspots](../reference/profiler-rules.md#finding-expensive-paths), [wake sources](../reference/profiler-rules.md#wake-source-identity) and coverage. `trace.json` opens in [Perfetto](https://ui.perfetto.dev). Rebuild with matching binaries: `stilra-profile report DIR_OR_ZIP`.
 
 Unfinished `report-stage.json` stages are inconclusive. [Bounded stress](hidden-workspaces.md) tries `perf inject --buildid-all` before listing IDs, falling back to the original recording.
 

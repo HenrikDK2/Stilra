@@ -43,3 +43,12 @@ fn timer_attempts_survive_absent_wakeups_and_unmeasured_handlers_stay_unknown() 
     assert!(lines.contains("coalesce.rs:156 · 1994 timer programming attempts"));
     assert!(lines.contains("handlers unavailable"));
 }
+
+#[test]
+fn queued_at_dump_is_independent_of_flush_threshold() {
+    let mut session = obj! {"enabled" => true,"ram_flush_bytes" => 1048576};
+    let text = |session: &Value| markdown(&obj! {"session" => session}).join("\n");
+    assert!(text(&session).contains("queued at status read unknown"));
+    session.set("queued_bytes", 39074992);
+    assert!(text(&session).contains("flush threshold 1.0 MiB, queued at status read 39074992 B"));
+}

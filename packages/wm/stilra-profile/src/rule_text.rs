@@ -90,8 +90,7 @@ pub(crate) const RULES: &[(&str, &str, &str)] = &[
     (
         "profiler-overhead",
         "profiler overhead or evidence loss",
-        "Raise STILRA_PROFILE_RING_MIB or shorten the capture; treat overhead as measurement \
-         error.",
+        "Compare collector overhead separately. Consider a larger ring only for overwrites.",
     ),
     (
         "compose-cost",

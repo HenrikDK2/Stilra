@@ -1,6 +1,6 @@
 # Investigating RAM and GPU memory
 
-[Branch stress](profiling.md#stress-a-branch) automatically saves `memory-diagnostics.md` and structured evidence. Sampled live heap callers exclude freed transients.
+[Branch stress](profiling.md#stress-a-branch) automatically saves `memory-diagnostics.md` and structured evidence. Sampled live heap callers exclude freed transients. Unresolved offsets can group callers.
 
 ## Read the evidence
 

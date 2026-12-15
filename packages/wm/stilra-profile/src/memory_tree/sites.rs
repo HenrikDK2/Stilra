@@ -15,12 +15,17 @@ fn merge_site(
     frames: &[(String, String)],
 ) {
     let (function, location) = primary(frames);
+    let unresolved = function == "?"
+        || function.rsplit_once("+0x").is_some_and(|(_, offset)| {
+            !offset.is_empty() && offset.bytes().all(|c| c.is_ascii_hexdigit())
+        });
     let position = *index
         .entry((function.clone(), location.clone()))
         .or_insert_with(|| {
             merged.push(obj! {
                 "function" => function,
                 "location" => location,
+                "unresolved" => unresolved,
                 "subsystem" => &site["subsystem"],
                 "live_bytes" => 0,
                 "recent_bytes" => 0,
@@ -117,4 +122,22 @@ pub fn heap_sites(heap: &Value, modules: Option<&Value>) -> Option<Value> {
         "by_subsystem" => or("by_subsystem", Value::Dict(Dict::new())),
         "top" => merged,
     })
+}
+
+#[test]
+fn module_offsets_are_not_resolved_allocation_sites() {
+    let mut merged = Vec::new();
+    let mut index = HashMap::new();
+    let site = obj! {"live_bytes" => 20,"recent_bytes" => 10,"samples" => 1,"oldest_age_s" => 1};
+    for frame in ["files+0x1234", "?", "files::view"] {
+        merge_site(
+            &mut merged,
+            &mut index,
+            &site,
+            &[(frame.into(), "?".into())],
+        );
+    }
+    assert!(merged[0]["unresolved"].truthy());
+    assert!(merged[1]["unresolved"].truthy());
+    assert!(!merged[2]["unresolved"].truthy());
 }

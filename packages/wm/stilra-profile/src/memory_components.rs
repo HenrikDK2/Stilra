@@ -68,7 +68,7 @@ pub fn markdown(rows: &Value) -> Vec<String> {
     let mut lines = vec![
         String::new(),
         "## Component heap by call site (sampled)".to_owned(),
-        "Only sampled live allocations remain. Freed transients are absent. Untagged bytes can still have resolved callers.".into(),
+        "Only sampled live allocations remain. Freed transients are absent. An unresolved frame can group unrelated allocations until matching binaries are available. Untagged bytes can still have resolved callers.".into(),
     ];
 
     for heap in rows.items() {
@@ -92,14 +92,24 @@ pub fn markdown(rows: &Value) -> Vec<String> {
                 bytes as f64 / 1_048_576.
             ));
         }
-        lines.extend(heap["top"].items().iter().take(TOP_SITES).map(|site| {
-            format!(
-                "  - {} · {} · {}",
+        for site in heap["top"].items().iter().take(TOP_SITES) {
+            let status = if site["unresolved"].truthy() {
+                "unresolved · "
+            } else {
+                ""
+            };
+            lines.push(format!(
+                "  - {} · {status}{} · {}",
                 mib(&kib(&site["live_bytes"])),
                 str_of(&site["function"]),
                 str_of(&site["location"])
-            )
-        }));
+            ));
+            let chain = site["chains"][0].items();
+            if chain.len() > 1 && !site["unresolved"].truthy() {
+                let callers = chain[1..].iter().map(str_of).collect::<Vec<_>>();
+                lines.push(format!("    - Example callers · {}", callers.join(" ← ")));
+            }
+        }
     }
 
     lines

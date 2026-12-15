@@ -47,7 +47,7 @@ fn cpu_lines(lines: &mut Vec<String>, cpu: &Value, duration: f64) {
 
     if !cpu["samples"].truthy() {
         lines.push(format!(
-            "  - 0 samples in {duration:.1} s: no thread burned CPU."
+            "  - 0 samples in {duration:.1} s: sampled CPU attribution unavailable."
         ));
         return;
     }
@@ -70,6 +70,20 @@ fn cpu_lines(lines: &mut Vec<String>, cpu: &Value, duration: f64) {
             place(row),
             from(row),
         ));
+    }
+
+    if !cpu["inclusive"].items().is_empty() {
+        lines.push("  - Inclusive stack counts overlap. Each frame counts once per sample.".into());
+        for row in cpu["inclusive"].items() {
+            lines.push(format!(
+                "    - {}/{} stacks · {} self · {} · {}",
+                str_of(&row["total_samples"]),
+                str_of(&cpu["samples"]),
+                str_of(&row["self_samples"]),
+                str_of(&row["function"]),
+                place(row)
+            ));
+        }
     }
 
     for source in cpu["by_source"].items() {
@@ -204,13 +218,17 @@ fn session_lines(session: &Value) -> Vec<String> {
     } else {
         "uncompressed: libzstd missing"
     };
+    let queued = session["queued_bytes"]
+        .as_i128()
+        .filter(|v| *v >= 0)
+        .map_or_else(|| "unknown".into(), |bytes| format!("{bytes} B"));
     let mut lines = vec![format!(
         "- session recording: {} segments, {:.1} of {:.0} MiB on disk ({compressed}), \
-         RAM buffer {:.0} MiB, files in session-segments/ of this capture",
+         flush threshold {:.1} MiB, queued at status read {queued} (includes in-flight blocks), files in session-segments/ of this capture",
         str_of(&session["segments"]),
         session["disk_bytes"].f() / MIB,
         session["cap_bytes"].f() / MIB,
-        session["ram_flush_bytes"].f() * 4.0 / MIB,
+        session["ram_flush_bytes"].f() / MIB,
     )];
 
     if session["pruned_segments"].truthy() {

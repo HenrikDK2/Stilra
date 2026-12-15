@@ -101,6 +101,14 @@ Rules evaluate the full capture and non-idle episodes ≥1 s.
 
 ## Reading incomplete evidence
 
+`idle_budget.cpu[].inclusive` ranks the top 20 frames by sampled stacks containing them. Each distinct function, file and line counts once per stack. Counts overlap. Compare self samples to distinguish leaf costs from frequent callers. Missing samples cannot establish inactivity.
+
+`idle_motion.dispatch_delivery` matches a unique motion dispatch (send requested) to its first recorded `pointer-delivery` marker by PID, thread and exact dispatch timestamp in arg3. Nearest-rank percentiles measure elapsed time to the WM send marker, including coalescing. Missing or ambiguous matches stay outside the distribution. Client receipt and presentation require separate evidence.
+
+`work_costs["surface backing"]` reports the largest observed sum of main and parked logical bytes in one `surface-storage` event per surface, map generation and storage type. Read the two components at that event. Separate component peaks can occur at different times. Physical residency remains unknown.
+
+Session queued bytes include blocks being written at the status read. The flush threshold does not measure allocated RAM. A dispatch without damage or a work marker can still deliver input.
+
 `idle_budget.wakeups[].timer_sites` ranks programming attempts by site, including disarms and sites without observed wakes. Inspect matching dispatch counters separately. Missing handler timing stays unavailable.
 
 Check the recorded binary before interpreting stack names. A replacement at the same path can produce plausible unrelated symbols. Sampled heap sites describe live allocations only. Untagged samples may resolve to callers even when the subsystem is unknown.

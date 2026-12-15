@@ -18,6 +18,7 @@ struct Totals {
     total: i64,
     peak: Option<i64>,
     peak_ns: Option<i64>,
+    paired: Option<(i64, i64)>,
 }
 
 impl Costs {
@@ -38,6 +39,9 @@ impl Costs {
         totals.count += 1;
         totals.total = totals.total.saturating_add(amount);
         if totals.peak.is_none_or(|peak| amount > peak) {
+            if group == "surface backing" {
+                totals.paired = Some((event["args"]["arg1"].i(), event["args"]["arg2"].i()));
+            }
             totals.peak = Some(amount);
             totals.peak_ns = event["ts"].truthy().then(|| trace::stamp(event));
         }
@@ -97,12 +101,20 @@ impl Costs {
     pub fn summary(self) -> Value {
         let mut data = Dict::new();
         for (group, paths) in self.groups {
-            let mut rows: Vec<_> = paths.into_iter().map(|((path, unit), totals)| obj! {
-                "path" => path, "unit" => unit, "count" => totals.count,
-                "total" => (group != "storage").then_some(totals.total), "peak" => totals.peak, "peak_at_ns" => totals.peak_ns
+            let gauge = matches!(group, "storage" | "surface backing");
+            let mut rows: Vec<_> = paths.into_iter().map(|((path,unit),totals)| {
+                let mut row = obj! {
+                    "path" => path, "unit" => unit, "count" => totals.count,
+                    "total" => (!gauge).then_some(totals.total), "peak" => totals.peak, "peak_at_ns" => totals.peak_ns,
+                };
+                if let Some((main,parked)) = totals.paired {
+                    row.set("main_bytes",main);
+                    row.set("parked_bytes",parked);
+                }
+                row
             }).collect();
             rows.sort_by_key(|row| {
-                std::cmp::Reverse(if group == "storage" {
+                std::cmp::Reverse(if gauge {
                     row["peak"].i()
                 } else {
                     row["total"].i()
@@ -170,6 +182,7 @@ pub fn markdown(data: &Value) -> Vec<String> {
         "capture plan",
         "close",
         "storage",
+        "surface backing",
         "panel",
         "notifications",
         "wallpaper",
@@ -179,6 +192,16 @@ pub fn markdown(data: &Value) -> Vec<String> {
             lines.push(format!("- {group} — unavailable"));
         }
         for row in rows.iter().take(6) {
+            if group == "surface backing" {
+                lines.push(format!(
+                    "- {} · same-event logical peak {} B ({} main + {} parked), residency unknown",
+                    row["path"].s(),
+                    row["peak"].i(),
+                    row["main_bytes"].i(),
+                    row["parked_bytes"].i()
+                ));
+                continue;
+            }
             if group == "storage" {
                 lines.push(format!(
                     "- storage · {} — {} observations, {} B peak",

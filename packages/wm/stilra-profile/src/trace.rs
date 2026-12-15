@@ -13,12 +13,13 @@ use std::path::Path;
 use std::rc::Rc;
 
 /// Compositor event names with their own bucket.
-const NAMED: [&str; 10] = [
+const NAMED: [&str; 11] = [
     "surface-commit",
     "event-handler",
     "capture-frame",
     "profile-marker",
     "pointer-motion",
+    "pointer-delivery",
     "motion-cpu",
     "compose-damage",
     "cursor-path",

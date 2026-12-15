@@ -6,6 +6,8 @@
 //! (0 plane, 1 gpu pass, 2 cpu blend) and `cursor-refused` (index into [`REFUSALS`], mirroring
 //! `packages/wm/wm/src/profile/motion.rs`).
 
+mod delivery;
+
 use crate::events::Events;
 use crate::json::{Dict, Value};
 use crate::{num, obj, py};
@@ -205,7 +207,7 @@ pub fn summarize(events: &Events) -> Value {
         "cpu_us_per_motion" => mean_us(&cpu),
     };
 
-    obj! { "window_s" => WINDOW_S, "windows" => rows, "totals" => totals }
+    obj! { "dispatch_delivery" => delivery::summary(events), "window_s" => WINDOW_S, "windows" => rows, "totals" => totals }
 }
 
 fn number(value: &Value, unit: &str) -> String {
@@ -245,6 +247,7 @@ pub fn markdown(summary: &Value) -> Vec<String> {
     let mut lines = vec![
         String::new(),
         "## Idle budget: motion".into(),
+        delivery::line(&summary["dispatch_delivery"]),
         format!(
             "- {} motion events, {} composes ({} full, {} damaged-rect, {} without damage), \
              {} wm thread CPU per event",
