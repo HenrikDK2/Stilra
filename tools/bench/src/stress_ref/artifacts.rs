@@ -74,17 +74,14 @@ pub(super) fn collect(paths: &Paths, run: &mut Run) -> io::Result<()> {
     Ok(())
 }
 
-/// A build failure must not inherit the previous run's successful harness log.
-pub(super) fn clear_harness(paths: &Paths) -> io::Result<()> {
+/// Build failures and warm workloads must not inherit another run's logs or timings.
+pub(super) fn clear_logs(paths: &Paths) -> io::Result<()> {
     if !plain_directory(&paths.worktree.join(".target"))?
         || !plain_directory(&paths.worktree.join(".target/logs"))?
     {
         return Ok(());
     }
-    match fs::remove_file(paths.worktree.join(".target/logs/bench-stress.log")) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
+    fs::remove_dir_all(paths.worktree.join(".target/logs"))
 }
 
 pub(super) fn archive(paths: &Paths) -> io::Result<()> {

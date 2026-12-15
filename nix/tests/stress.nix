@@ -6,6 +6,7 @@ let
     mkdir -p "$out"
     cp ${./stress.py} "$out/stress.py"
     cp ${./stress_memory.py} "$out/stress_memory.py"
+    cp ${./stress_timing.py} "$out/stress_timing.py"
   '';
 in pkgs.testers.nixosTest {
   name = "stilra-stress";
@@ -56,7 +57,9 @@ in pkgs.testers.nixosTest {
         try:
             status, output = machine.execute(
                 "if [ -d /home/stress/repository/.target/stress ]; then "
-                "cp -r /home/stress/repository/.target/stress /tmp/shared/; fi"
+                "cp -r /home/stress/repository/.target/stress /tmp/shared/ && "
+                "if [ -d /home/stress/repository/.target/logs ]; then "
+                "cp -r /home/stress/repository/.target/logs /tmp/shared/stress/runner-logs; fi; fi"
             )
             if status:
                 print(f"stress-vm: evidence export failed ({status}): {output}")

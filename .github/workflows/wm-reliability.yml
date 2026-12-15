@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/wm-reliability.yml'
+      - 'scripts/dev/run'
+      - 'scripts/checks/ci-summary.py'
       - '.cargo/config.toml'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -15,6 +17,10 @@ on:
       - 'libs/platform/sys/**'
       - 'libs/platform/sys-vulkan/**'
       - 'libs/protocol/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -33,21 +39,35 @@ jobs:
         with:
           persist-credentials: false
       - name: Install pinned compiler
-        shell: bash
+        shell: python3 scripts/dev/run --tee ci-install-pinned-compiler -- bash --noprofile --norc -euo pipefail {0}
         run: |
           version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
           test -n "$version"
           rustup toolchain install "$version" --profile minimal --component clippy
           rustup default "$version"
+      - name: Record comparison identity
+        shell: python3 scripts/dev/run --tee ci-record-comparison-identity -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          python3 - <<'PY' > "$RUNNER_TEMP/wm-system.json"
+          import json, os, subprocess
+          from pathlib import Path
+          cpu = next(line.split(':', 1)[1].strip() for line in
+                     Path('/proc/cpuinfo').read_text().splitlines() if line.startswith('model name'))
+          json.dump({'checkout': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
+                     'workflow_sha': os.environ['GITHUB_SHA'], 'ref': os.environ['GITHUB_REF'],
+                     'runner_image': os.environ.get('ImageVersion'), 'cpu': cpu,
+                     'rustc': subprocess.check_output(['rustc', '-vV'], text=True)},
+                    __import__('sys').stdout, indent=2)
+          PY
       - name: Install software Vulkan
-        shell: bash
+        shell: python3 scripts/dev/run --tee ci-install-software-vulkan -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y libvulkan1 mesa-vulkan-drivers vulkan-tools
           vulkaninfo --summary 2>&1 | tee "$RUNNER_TEMP/wm-vulkan.log"
       - name: Check modified crates with Clippy
-        shell: bash
+        shell: python3 scripts/dev/run --tee ci-check-modified-crates-with-clippy -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           cargo clippy --locked --profile flow --no-deps \
@@ -56,7 +76,7 @@ jobs:
             --all-targets -- -D warnings \
             2>&1 | tee "$RUNNER_TEMP/wm-clippy.log"
       - name: Verify native input, geometry and socket boundaries
-        shell: bash
+        shell: python3 scripts/dev/run --tee ci-verify-native-input-geometry-and-socket-boundaries -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           {
@@ -66,7 +86,7 @@ jobs:
             cargo test --locked -p stilra-sys-vulkan --lib -- --nocapture
           } 2>&1 | tee "$RUNNER_TEMP/wm-boundaries.log"
       - name: Verify compositor and component state transitions
-        shell: bash
+        shell: python3 scripts/dev/run --tee ci-verify-compositor-and-component-state-transitions -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           cargo test --locked --no-fail-fast --lib \
@@ -84,3 +104,19 @@ jobs:
             ${{ runner.temp }}/wm-clippy.log
             ${{ runner.temp }}/wm-boundaries.log
             ${{ runner.temp }}/wm-reliability.log
+            ${{ runner.temp }}/wm-system.json
+      - name: Summarize command costs
+        if: always()
+        shell: bash
+        run: python3 scripts/checks/ci-summary.py
+      - name: Preserve command measurements
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: command-costs-wm-reliability
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: |
+            .target/logs/command-metrics.jsonl
+            .target/logs/timings.tsv
+            .target/logs/ci-*.log

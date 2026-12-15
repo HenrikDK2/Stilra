@@ -172,6 +172,14 @@ const ROUTES: &[(&str, &[&str])] = &[
     (".cargo", TOOLING),
     (".github", TOOLING),
     ("nix", NIX),
+    (
+        "nix/component-source.nix",
+        &["docs/development/nix-packaging.md"],
+    ),
+    (
+        "nix/tests/package-source.py",
+        &["docs/development/nix-packaging.md"],
+    ),
     ("flake.nix", NIX),
     ("flake.nix", SETUP),
     ("flake.lock", NIX),

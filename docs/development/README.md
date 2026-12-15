@@ -36,6 +36,9 @@ just session stop
 
 ## CI verification
 
+Native workflows use `nix develop .#ci`; the default shell retains interactive and
+stress tools. See [CI costs](ci-performance.md) for measurements and scope.
+
 [Agent policy](../../.github/workflows/agent-policy.yml) checks tooling, agent context, documentation, profiling contracts, stress fixtures, branch isolation and startup diagnostics.
 
 [Portal settings](../../.github/workflows/portal-settings.yml) verifies GTK font responses and private D-Bus. Rendering needs visual inspection.

@@ -1,23 +1,29 @@
-//! One bwrap sandbox per case and a teardown that leaves no process behind.
+//! One bwrap sandbox per case, with an exit barrier once its init is validated.
 //!
 //! Teardown kills the sandbox's pid-namespace init (bwrap's pid 1) with SIGKILL. The kernel then
-//! kills every process of the namespace and reaps them before the init itself is reaped, so
-//! when the outer bwrap (the init's parent, our child) exits nothing of the case runs. The
-//! harness then scans `/proc` for any process still in that pid namespace and reports the
-//! count; the pilot requires zero.
+//! kills and reaps the namespace's processes before the init's pidfd reports exit. Waiting on
+//! that descriptor is the completion barrier; bwrap can exit earlier. The harness also scans
+//! `/proc` for survivors; the pilot requires zero. Before bwrap supplies a valid init identity,
+//! only the owned direct child can be killed and reaped on startup errors.
 
 use crate::flags::{self, Mounts};
 use crate::host::{CaseDir, Host};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use stilra_sys::{event::Poll, inherit, peercred::PeerProcess};
+use stilra_test::KillOnDrop;
+
+mod startup;
 
 pub struct Sandbox {
-    bwrap: Child,
-    /// Host pid of the namespace's init (bwrap's pid 1).
-    init: u32,
+    bwrap: KillOnDrop,
+    /// Stable handle of the validated namespace init, never a recycled numeric PID.
+    init: PeerProcess,
+    exited: Poll,
+    stopped: bool,
     /// Inode of the case's pid namespace (`/proc/PID/ns/pid`).
     namespace: u64,
     /// Time from spawn until the agent accepted connections.
@@ -115,14 +121,32 @@ impl Sandbox {
             command.arg("--setenv").arg(key).arg(value);
         }
 
+        let (info, writer) = io::pipe()?;
+        let descriptor = inherit::descriptor(&mut command, &writer)?;
+        // A separate descriptor: bwrap closes the info descriptor in its child before exec.
+        command.args(["--info-fd", &descriptor.to_string()]);
         let socket = format!("{}/agent.sock", flags::runtime_dir(host.uid));
         command
             .args(["--", flags::AGENT, "agent", &socket, flags::LOGS])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(fs::File::create(dir.logs.join("sandbox.log"))?);
-        let mut bwrap = command.spawn()?;
-        let stdout = bwrap
+        let bwrap = KillOnDrop::spawn(&mut command)?;
+        // The pre-exec closure also owns a writer; neither parent copy may prevent EOF.
+        drop(command);
+        drop(writer);
+        let pid = startup::read_pid(info)?;
+        let (init, exited, namespace) = startup::identity(bwrap.id(), pid)?;
+        let mut sandbox = Self {
+            bwrap,
+            init,
+            exited,
+            stopped: false,
+            namespace,
+            startup: Duration::ZERO,
+        };
+        let stdout = sandbox
+            .bwrap
             .stdout
             .take()
             .ok_or_else(|| io::Error::other("no stdout"))?;
@@ -130,27 +154,14 @@ impl Sandbox {
         BufReader::new(stdout).read_line(&mut line)?;
 
         if line.trim() != "ready" {
-            let _ = bwrap.kill();
-            let _ = bwrap.wait();
+            let _ = sandbox.stop();
             let log = fs::read_to_string(dir.logs.join("sandbox.log")).unwrap_or_default();
             return Err(io::Error::other(format!("sandbox did not start: {log}")));
         }
 
-        let init = *children(bwrap.id())
-            .first()
-            .ok_or_else(|| io::Error::other("sandbox has no init"))?;
-        let namespace = namespace_of(init).ok_or_else(|| io::Error::other("no pid namespace"))?;
+        sandbox.startup = started.elapsed();
 
-        if Some(namespace) == namespace_of(std::process::id()) {
-            return Err(io::Error::other("sandbox shares the harness pid namespace"));
-        }
-
-        Ok(Self {
-            bwrap,
-            init,
-            namespace,
-            startup: started.elapsed(),
-        })
+        Ok(sandbox)
     }
 
     pub fn namespace(&self) -> u64 {
@@ -170,17 +181,35 @@ impl Sandbox {
 
     /// Kill the namespace and wait for it to end; return the pids still in it (should be none).
     pub fn teardown(mut self) -> io::Result<Vec<u32>> {
-        let killed = Command::new("kill")
-            .args(["-s", "KILL", &self.init.to_string()])
-            .status()?;
-
-        if !killed.success() {
-            // The init already ended (agent exit); bwrap is exiting on its own.
-            let _ = self.bwrap.kill();
-        }
-
-        self.bwrap.wait()?;
+        self.stop()?;
 
         Ok(processes_in(self.namespace))
     }
+
+    fn stop(&mut self) -> io::Result<()> {
+        if self.stopped {
+            return Ok(());
+        }
+
+        if self.init.force_terminate().is_err() {
+            // The init may already have exited. Only our unreaped child is a fallback target.
+            self.bwrap.kill()?;
+        }
+
+        self.exited.wait()?;
+        self.bwrap.wait()?;
+        self.stopped = true;
+
+        Ok(())
+    }
 }
+
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        // A constructor/caller error keeps its original error while ownership unwinds.
+        let _ = self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests;

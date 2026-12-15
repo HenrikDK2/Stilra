@@ -1,6 +1,6 @@
 # Profiling
 
-Investigate frames, CPU and memory with `stilra-profile`; diagnostics: [`stilra report`](../usage/troubleshooting.md).
+Profile frames, CPU and memory: `stilra-profile`; diagnostics: [`stilra report`](../usage/troubleshooting.md).
 
 ## Record
 
@@ -8,7 +8,7 @@ Investigate frames, CPU and memory with `stilra-profile`; diagnostics: [`stilra 
 stilra-profile record 30s
 ```
 
-Manual control: `stilra-profile start`, `status`, `stop`. Add `--perf` for stacks. **Mod+Shift+F12** records 30 seconds; press again to save early. With `STILRA_PROFILE=1`, it saves the ongoing recording.
+`stilra-profile start`, `status`, `stop`; `--perf` adds stacks. **Mod+Shift+F12** records 30 seconds; repeat to save early. `STILRA_PROFILE=1` saves the ongoing recording.
 
 ## Stress a branch
 
@@ -20,34 +20,26 @@ just stress feature/window-work
 just stress HEAD --runs 1 -- --rounds 1
 ```
 
-Bare names fetch `origin` branches; `HEAD`, explicit `refs/...` and known commit IDs use local objects. Default: three isolated release runs using that revision's Nix environment. Evidence and a ZIP go under `.target/stress/`. Failures retain evidence and stop repetition. Workload options follow `--`; output is automatic. Stress uses lavapipe.
+Bare names fetch `origin`; `HEAD`, `refs/...` and known commits use local objects. Default: three release runs in the revision's Nix environment, private runtimes, umask `077` and lavapipe. Evidence/ZIP: `.target/stress/`. Failures stop repetition, retaining evidence.
 
-Runtime directories are private; startup errors include exit status and stderr. Older revisions get umask `077`.
+`just stress HEAD --runs 1 --workloads FILE` accepts JSON argument arrays, e.g. `[["--rounds","0"],["--hidden-workspace"]]`. `--runs` repeats each workload. Cargo revalidates the pinned worktree; workloads get fresh runtime/evidence. Batch schema 2; ordinary schema 1. Forwarded `--` arguments conflict.
 
-For window retention, use the [hidden-workspace benchmark](hidden-workspaces.md): baseline, creation, hiding, idle, return and destruction.
+Nested timings overlap. They measure pipeline costs independently of desktop performance.
 
-For SHM/blit comparisons, run `scripts/checks/wm-resource-bench BASE_REV OUTPUT_DIRECTORY` with Vulkan. Matching fixtures run three ABBA blocks with pixel checks (`bench-fast`, without desktop release validation). Agent VM runs this on `agent-vm-wm-*`; native copy-route verification remains under review.
+`STILRA_PROFILE_DIAGNOSTICS=1` logs finalization stages, monotonic time and process CPU to stderr. Bounded hidden runs enable it and snapshot owned processes before timeout cleanup; deadlines remain unchanged.
+
+See [hidden-workspace retention](hidden-workspaces.md). `scripts/checks/wm-resource-bench BASE_REV OUTPUT_DIRECTORY` requires supported Vulkan: matching fixtures, three ABBA blocks, pixel checks. Its `bench-fast` results do not validate release desktops; Agent VM runs it on `agent-vm-wm-*`; native copy-route verification remains under review.
 
 ## Results
 
-Captures: `$XDG_STATE_HOME/stilra/profiles/`, default `~/.local/state/stilra/profiles/`. Review names, titles and paths before sharing the printed ZIP.
+Captures: `$XDG_STATE_HOME/stilra/profiles/`, default `~/.local/state/stilra/profiles/`. Review names, titles and paths before sharing. Read `report.md` and coverage; `trace.json` opens in [Perfetto](https://ui.perfetto.dev). Rebuild: `stilra-profile report DIR_OR_ZIP`.
 
-Read `report.md` and coverage notes; `report.json` is structured, `trace.json` opens in [Perfetto](https://ui.perfetto.dev). Rebuild: `stilra-profile report DIR_OR_ZIP`. See [memory diagnostics](memory-profiling.md).
-
-Profile exports retain `report-stage.json` with stage and analysis timing. An unfinished stage does not establish the delay's cause.
+Exports include `report-stage.json`. Unfinished stages cannot establish causes. [Bounded stress](hidden-workspaces.md) tries `perf inject --buildid-all` before listing IDs, falling back to the original recording.
 
 ## Interpretation
 
-CPU uses one core as 100%. Elapsed spans include waits, even CPU-labelled fields. Missing sources, clocks, feedback and samples remain unknown.
+CPU uses one core as 100%; elapsed spans include waits. Missing samples, sources, clocks and feedback remain unknown. Follow [memory limits](memory-profiling.md); overlapping energy/GPU counters are not additive. Headless runs cannot establish physical latency; software rendering cannot establish hardware GPU behavior.
 
-Follow [memory accounting limits](memory-profiling.md); overlapping energy/GPU counters are not additive. Headless runs cannot establish physical display latency; software rendering cannot establish hardware GPU behavior.
+Joins require matching identities/clocks. Input timing needs a source timestamp, matching surface update and presentation feedback. PipeWire delivery does not prove consumption. Work counts and overlapping pixels do not measure removable GPU time; planned markers do not prove readiness.
 
-Service/event joins require matching identities and reliable clocks. PipeWire delivery does not prove consumer use. Input timing needs a source timestamp, matching surface update and presentation feedback.
-
-## Evidence
-
-`report.json.work_costs` counts work; overlapping pixels do not prove removable GPU time. Planned readback and startup markers do not prove completion or readiness.
-
-Details: [rules](../reference/profiler-rules.md), [trace](../reference/trace.md), [weights](../reference/benchmark-weights.md).
-
-Legacy `wm --trace FILE` writes monotonic timestamp/event/argument lines on exit; ordering cannot establish latency.
+Details: [rules](../reference/profiler-rules.md), [trace](../reference/trace.md), [weights](../reference/benchmark-weights.md). Legacy `wm --trace FILE` records monotonic events on exit, not physical latency.

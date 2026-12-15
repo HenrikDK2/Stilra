@@ -112,9 +112,27 @@ fn is_prose(path: &Path) -> bool {
 
 /// Affected package names for an explicit change list; None means the whole workspace.
 pub fn affected_by(changes: &BTreeSet<String>, packages: &[Package]) -> Option<BTreeSet<String>> {
+    if changes.iter().any(|change| global_change(change)) {
+        return None;
+    }
+
     let references = crate_references()?;
 
     select(changes, packages, &references, repo::root())
+}
+
+/// Shared build, tooling or environment inputs require every test and session journey.
+pub(super) fn global_change(change: &str) -> bool {
+    let path = Path::new(change);
+    let name = path.file_name().and_then(|name| name.to_str());
+    let first = path.components().next().map(|part| part.as_os_str());
+
+    name.is_some_and(|name| GLOBAL_NAMES.contains(&name) || name == "build.rs")
+        || first.is_some_and(|first| GLOBAL_DIRECTORIES.iter().any(|dir| first == *dir))
+        || path
+            .parent()
+            .is_some_and(|parent| parent.as_os_str().is_empty())
+            && !is_prose(path)
 }
 
 /// Crates whose tests the `changes` can alter: the owners of the changed files, the crates
@@ -135,13 +153,8 @@ pub fn select(
 
     for change in changes {
         let path = Path::new(change);
-        let name = path.file_name().map(|n| n.to_string_lossy().to_string());
-        let first = path.components().next().map(|c| c.as_os_str().to_owned());
 
-        if name.is_some_and(|n| GLOBAL_NAMES.contains(&n.as_str()) || n == "build.rs")
-            || first.is_some_and(|f| GLOBAL_DIRECTORIES.iter().any(|d| f == *d))
-            || path.parent().is_some_and(|p| p.as_os_str().is_empty()) && !is_prose(path)
-        {
+        if global_change(change) {
             return None;
         }
 

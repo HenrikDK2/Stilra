@@ -1,5 +1,9 @@
 //! Black-box CLI contracts for immutable, isolated stress runs and saved evidence.
 
+#[path = "stress_ref/batch.rs"]
+mod batch;
+#[path = "stress_ref/cargo.rs"]
+mod cargo;
 #[path = "stress_ref/evidence.rs"]
 mod evidence;
 #[path = "stress_ref/failures.rs"]
@@ -13,6 +17,27 @@ use evidence::{
 use fixture::{Fixture, assert_success, git_at, path_text, write};
 use std::fs;
 use stilra_tool_common::json::Json;
+
+#[test]
+fn guest_verifier_checks_each_batch_workload_and_timing_evidence() {
+    let output = std::process::Command::new("python3")
+        .args(["-c", include_str!("stress_ref/guest.py")])
+        .arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nix/tests"))
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .output()
+        .unwrap();
+    assert_success(&output);
+}
+
+#[test]
+fn recipe_phase_wrappers_preserve_release_arguments_and_failures() {
+    let output = std::process::Command::new("python3")
+        .args(["-c", include_str!("stress_ref/recipe.py")])
+        .arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .output()
+        .unwrap();
+    assert_success(&output);
+}
 
 #[test]
 fn remote_slash_branch_pins_one_revision_across_default_runs() {

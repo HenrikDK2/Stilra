@@ -1,0 +1,125 @@
+"""Timing must expose costs without changing proof results or revealing inputs."""
+
+import contextlib
+import io
+import json
+import unittest
+from unittest.mock import patch
+
+import package_source_timing as timing
+
+
+class Output(io.StringIO):
+    def __init__(self):
+        super().__init__()
+        self.flushes = 0
+
+    def flush(self):
+        self.flushes += 1
+        super().flush()
+
+    def rows(self):
+        return [
+            json.loads(line.removeprefix("package-source-timing: "))
+            for line in self.getvalue().splitlines()
+        ]
+
+
+class TimingTests(unittest.TestCase):
+    def tearDown(self):
+        self.assertEqual(timing.ACTIVE, [])
+
+    def test_success_flushes_numeric_duration_and_fixed_fields(self):
+        output = Output()
+        with (
+            contextlib.redirect_stdout(output),
+            patch.object(timing.time, "monotonic_ns", side_effect=[100, 2_000_000_100]),
+        ):
+            with timing.phase("materialize", "files"):
+                pass
+        self.assertEqual(output.flushes, 1)
+        self.assertEqual(
+            output.rows(),
+            [
+                {
+                    "phase": "materialize",
+                    "component": "files",
+                    "parent": None,
+                    "includes_children": False,
+                    "seconds": 2.0,
+                    "success": True,
+                }
+            ],
+        )
+
+    def test_nested_failure_keeps_exception_and_marks_inclusive_parent(self):
+        original = RuntimeError("private failure detail")
+        output = Output()
+        with contextlib.redirect_stdout(output), self.assertRaises(RuntimeError) as caught:
+            with timing.phase("cargo-graphs"):
+                with timing.phase("source-bytes", "panel"):
+                    raise original
+        self.assertIs(caught.exception, original)
+        child, parent = output.rows()
+        self.assertFalse(child["success"] or parent["success"])
+        self.assertEqual(child["parent"], "cargo-graphs")
+        self.assertFalse(child["includes_children"])
+        self.assertIsNone(parent["parent"])
+        self.assertTrue(parent["includes_children"])
+        self.assertGreaterEqual(parent["seconds"], child["seconds"])
+        self.assertEqual(output.flushes, 2)
+        self.assertNotIn("private failure detail", output.getvalue())
+
+    def test_system_exit_keeps_status_and_emits_failure(self):
+        output = Output()
+        with contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as caught:
+            with timing.phase("identity-evaluation"):
+                raise SystemExit(23)
+        self.assertEqual(caught.exception.code, 23)
+        self.assertFalse(output.rows()[0]["success"])
+
+    def test_failed_output_cannot_replace_check_failure_or_leave_a_parent(self):
+        original = AssertionError("the original proof failed")
+        with patch("builtins.print", side_effect=BrokenPipeError("closed consumer")):
+            with self.assertRaises(AssertionError) as caught:
+                with timing.phase("metadata", "files"):
+                    raise original
+        self.assertIs(caught.exception, original)
+        output = Output()
+        with contextlib.redirect_stdout(output), timing.phase("snapshot"):
+            pass
+        self.assertIsNone(output.rows()[0]["parent"])
+
+    def test_closed_output_cannot_fail_a_passing_check(self):
+        closed = io.StringIO()
+        closed.close()
+        with contextlib.redirect_stdout(closed), timing.phase("cases"):
+            result = 42
+        self.assertEqual(result, 42)
+
+    def test_unavailable_clock_cannot_prevent_the_check(self):
+        output = Output()
+        with (
+            patch.object(timing.time, "monotonic_ns", side_effect=OSError("no clock")),
+            contextlib.redirect_stdout(output),
+            timing.phase("identity-assertions"),
+        ):
+            result = 42
+        self.assertEqual(result, 42)
+        self.assertEqual(output.getvalue(), "")
+
+    def test_unknown_labels_never_expose_arbitrary_data(self):
+        output = Output()
+        with (
+            contextlib.redirect_stdout(output),
+            timing.phase("argument=" + "private" * 1000, "environment=private"),
+        ):
+            pass
+        row = output.rows()[0]
+        self.assertEqual((row["phase"], row["component"]), ("other", "other"))
+        self.assertNotIn("private", output.getvalue())
+        self.assertLess(len(output.getvalue()), 300)
+
+
+if __name__ == "__main__":
+    unittest.main()

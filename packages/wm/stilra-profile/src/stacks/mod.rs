@@ -7,6 +7,7 @@ mod heap;
 mod lines;
 mod windows;
 
+use crate::diagnostics::{self, Stage as DiagnosticStage};
 use crate::events::Analyzer;
 use crate::json::{Dict, Style, Value, dumps};
 use crate::obj;
@@ -186,8 +187,12 @@ fn write(
     rejected: Dict,
     progress: &Scope<'_>,
 ) -> io::Result<()> {
-    let (samples, mut coverage) =
-        progress.run(Stage::PerfRecords, || perf_records(directory, progress))?;
+    let _analysis = diagnostics::stage(DiagnosticStage::StackAnalysis);
+    let (samples, mut coverage) = progress.run(Stage::PerfRecords, || {
+        diagnostics::during(DiagnosticStage::StackDecode, || {
+            perf_records(directory, progress)
+        })
+    })?;
 
     if !rejected.is_empty() {
         let row = obj! {
@@ -199,7 +204,9 @@ fn write(
         coverage.insert("sidecars", row);
     }
 
-    let (windows, causes) = progress.run(Stage::Graphs, || graphs(&samples, records));
+    let (windows, causes) = progress.run(Stage::Graphs, || {
+        diagnostics::during(DiagnosticStage::StackGraphs, || graphs(&samples, records))
+    });
     let submit_sites: Vec<Value> = records
         .iter()
         .filter(|row| {
@@ -228,12 +235,15 @@ fn write(
     let summary = obj! {
         "windows" => windows,
         "causes" => causes,
-        "cpu_spans" => progress.run(Stage::Spans, || exclusive_spans(&samples, records)),
+        "cpu_spans" => progress.run(Stage::Spans, || {
+            diagnostics::during(DiagnosticStage::StackCpuSpans, || exclusive_spans(&samples, records))
+        }),
         "submit_sites" => submit_sites,
         "heap" => heap,
         "heaptrack" => obj! {},
     };
 
+    let _publish = diagnostics::stage(DiagnosticStage::StackPublish);
     let document = obj! {
         "schema_version" => SCHEMA_VERSION,
         "clock_domain" => CLOCK_DOMAIN,
@@ -268,6 +278,7 @@ pub fn analyze(
     let progress = Progress::new(directory, &capture["capture_id"]);
     let progress = progress.scope();
     progress.run(Stage::Stacks, || {
+        let prepare = diagnostics::stage(DiagnosticStage::StackPrepare);
         let perf_status = directory.join("perf-status.json");
 
         let status = if perf_status.exists() {
@@ -309,6 +320,7 @@ pub fn analyze(
         }
 
         records.extend(added);
+        drop(prepare);
         write(
             directory,
             &capture_id,

@@ -60,6 +60,9 @@ pub(super) fn start(
     let stdout = File::create(retention.stdout()).map_err(|e| e.to_string())?;
     let mut command = collector.run(&["_worker", if perf { "--perf" } else { "--no-perf" }]);
     command
+        .env("STILRA_PROFILE_DIAGNOSTICS", "1")
+        // The session owner also removes profiler scratch files after a forced stop.
+        .env("TMPDIR", session)
         .stdin(Stdio::null())
         .stdout(stdout)
         .stderr(Stdio::inherit());
@@ -134,6 +137,7 @@ impl Bounded {
                 return Ok(());
             }
             if Instant::now() >= deadline {
+                self.owned.diagnose(deadline);
                 return Err(format!("profile stop timed out after {:?}", self.timeout));
             }
             std::thread::sleep(POLL);

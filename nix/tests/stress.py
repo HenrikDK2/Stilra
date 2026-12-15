@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 
 from stress_memory import memory_evidence
+from stress_timing import command_phases, phase, runner_phases
 
 WORKLOAD = [
     "--windows",
@@ -40,6 +41,20 @@ HIDDEN_PHASES = [
 
 def command(*args, cwd=None):
     return subprocess.check_output(args, cwd=cwd, text=True).strip()
+
+
+def verify_shell_seed(seed, results):
+    with phase(results, "verify-shell-seed"):
+        paths = set()
+        for selected in ("main", "head"):
+            outputs = (seed / f"bash-{selected}").read_text().splitlines()
+            assert outputs and all(Path(path).parent == Path("/nix/store") for path in outputs)
+            assert any((Path(path) / "bin/bash").is_file() for path in outputs), outputs
+            paths.update(outputs)
+        closure = command("nix-store", "--query", "--requisites", *sorted(paths)).splitlines()
+        assert closure, paths
+        command("nix-store", "--verify-path", *closure)
+        print(f"stress-vm: verified interactive shells {sorted(paths)}; {len(closure)} paths")
 
 
 def hidden_evidence(captures):
@@ -97,19 +112,20 @@ def hidden_evidence(captures):
     return [path, log]
 
 
-def verify(directory, reference, revision, workload):
+def verify_run(directory, reference, revision, workload, run):
     hidden = "--hidden-workspace" in workload
-    manifest = json.loads((directory / "manifest.json").read_text())
-    assert manifest["requested_ref"] == reference, manifest
-    assert manifest["resolved_revision"] == revision, manifest
-    assert manifest["profile"] == "release", manifest
-    assert manifest["state"] == "complete" and manifest["error"] is None, manifest
-    assert manifest["runs_requested"] == 1 and len(manifest["runs"]) == 1, manifest
-    assert manifest["workload"] == {"recipe": "bench-stress", "args": workload}, manifest
-    run = manifest["runs"][0]
     assert run["success"] and run["exit_code"] == 0 and run["error"] is None, run
+    console = directory / run["console_log"]
+    assert not re.search(r"error \(ignored\):.*bash-interactive", console.read_text()), console
     assert run["command"][:3] == ["nix", "develop", "."], run
     assert "STILRA_BENCH_PROFILE=release" in run["command"], run
+    assert run["command"][-len(workload) - 4 :] == [
+        "just",
+        "bench-stress",
+        *workload,
+        "--out",
+        f".target/stress/run-{run['index']:03}",
+    ], run
     assert run["harness_log"] and run["captures"], run
     harness = (directory / run["harness_log"]).read_text()
     assert re.search(r"bench slot \d+: cpus [\d,]+, waited ", harness), harness
@@ -132,21 +148,49 @@ def verify(directory, reference, revision, workload):
     report = json.loads(report_path.read_text())
     assert report["session"]["git_rev"] == revision, report["session"]
     assert traces[0].with_name("stress.md").is_file(), traces[0]
-    artifacts = [traces[0], frames, report_path, directory / run["harness_log"]]
+    artifacts = [traces[0], frames, report_path, directory / run["harness_log"], console]
     if hidden:
         artifacts.extend(hidden_evidence(captures))
         artifacts.extend(memory_evidence(traces[0].parent, report, HIDDEN_PHASES))
     elif reference == "HEAD":
         artifacts.extend(memory_evidence(traces[0].parent, report))
-    with zipfile.ZipFile(directory.with_suffix(".zip")) as archive:
-        assert archive.testzip() is None
-        assert json.loads(archive.read(f"{directory.name}/manifest.json")) == manifest
-        for path in artifacts:
-            member = f"{directory.name}/{path.relative_to(directory).as_posix()}"
-            assert archive.read(member) == path.read_bytes(), member
+    artifacts.extend(command_phases(directory / f"run-{run['index']:03}", reference == "HEAD"))
+    return artifacts
+
+
+def verify(directory, reference, revision, workloads):
+    manifest = json.loads((directory / "manifest.json").read_text())
+    assert manifest["requested_ref"] == reference, manifest
+    assert manifest["resolved_revision"] == revision, manifest
+    assert manifest["profile"] == "release", manifest
+    assert manifest["state"] == "complete" and manifest["error"] is None, manifest
+    assert manifest["runs_requested"] == len(workloads) == len(manifest["runs"]), manifest
+    expected = [{"recipe": "bench-stress", "args": workload} for workload in workloads]
+    if len(workloads) == 1:
+        assert manifest["schema_version"] == 1 and manifest["workload"] == expected[0], manifest
+    else:
+        assert manifest["schema_version"] == 2 and manifest["workload"] is None, manifest
+        assert manifest["workloads"] == expected and manifest["runs_per_workload"] == 1, manifest
+    artifacts = []
+    for index, (workload, run) in enumerate(zip(workloads, manifest["runs"], strict=True), 1):
+        assert run["index"] == index, run
+        if len(workloads) > 1:
+            assert run["workload_index"] == index and run["workload"] == expected[index - 1], run
+        with phase(directory.parent, "verify-workload", f"{reference}:{index}"):
+            artifacts.extend(verify_run(directory, reference, revision, workload, run))
+    with phase(directory.parent, "verify-archive", reference):
+        with zipfile.ZipFile(directory.with_suffix(".zip")) as archive:
+            assert archive.testzip() is None
+            assert json.loads(archive.read(f"{directory.name}/manifest.json")) == manifest
+            for path in artifacts:
+                member = f"{directory.name}/{path.relative_to(directory).as_posix()}"
+                assert archive.read(member) == path.read_bytes(), member
+    runner_phases(directory, len(workloads))
     assert not Path(manifest["worktree"]).exists(), manifest["worktree"]
     print(
-        f"stress-vm: {reference} {revision}: release workload, capture and ZIP verified", flush=True
+        f"stress-vm: {reference} {revision}: "
+        f"{len(workloads)} release workloads, captures and ZIP verified",
+        flush=True,
     )
 
 
@@ -161,47 +205,50 @@ def main(seed):
     assert {path.name for path in Path("/sys/class/net").iterdir()} == {"lo"}
     origin = Path.home() / "origin.git"
     repository = Path.home() / "repository"
-    command("git", "init", "--bare", str(origin))
-    command(
-        "git",
-        "-C",
-        str(origin),
-        "fetch",
-        str(seed / "repository.bundle"),
-        "refs/remotes/origin/main:refs/heads/main",
-        "HEAD:refs/heads/head",
-    )
-    command("git", "clone", "--branch", "head", str(origin), str(repository))
-    expected_head = (seed / "head").read_text().strip()
-    assert command("git", "rev-parse", "HEAD", cwd=repository) == expected_head
     results = repository / ".target/stress"
-    for reference, selected, workload in [
-        ("main", "main", WORKLOAD),
-        ("HEAD", "head", WORKLOAD),
-        ("HEAD", "head", HIDDEN_WORKLOAD),
+    with phase(results, "prepare-repository"):
+        command("git", "init", "--bare", str(origin))
+        command(
+            "git",
+            "-C",
+            str(origin),
+            "fetch",
+            str(seed / "repository.bundle"),
+            "refs/remotes/origin/main:refs/heads/main",
+            "HEAD:refs/heads/head",
+        )
+        command("git", "clone", "--branch", "head", str(origin), str(repository))
+        expected_head = (seed / "head").read_text().strip()
+        assert command("git", "rev-parse", "HEAD", cwd=repository) == expected_head
+    verify_shell_seed(seed, results)
+    batch = results / "head-workloads.json"
+    batch.write_text(json.dumps([WORKLOAD, HIDDEN_WORKLOAD]))
+    for reference, selected, workloads, args in [
+        ("main", "main", [WORKLOAD], ["--", *WORKLOAD]),
+        ("HEAD", "head", [WORKLOAD, HIDDEN_WORKLOAD], ["--workloads", str(batch)]),
     ]:
         before = set(results.glob("*/manifest.json"))
-        subprocess.run(
-            [
-                "nix",
-                "develop",
-                "--offline",
-                "--no-write-lock-file",
-                "-c",
-                "just",
-                "stress",
-                reference,
-                "--runs",
-                "1",
-                "--",
-                *workload,
-            ],
-            cwd=repository,
-            check=True,
-        )
+        with phase(results, "invoke", reference):
+            subprocess.run(
+                [
+                    "nix",
+                    "develop",
+                    "--offline",
+                    "--no-write-lock-file",
+                    "-c",
+                    "just",
+                    "stress",
+                    reference,
+                    "--runs",
+                    "1",
+                    *args,
+                ],
+                cwd=repository,
+                check=True,
+            )
         added = set(results.glob("*/manifest.json")) - before
         assert len(added) == 1, added
-        verify(added.pop().parent, reference, (seed / selected).read_text().strip(), workload)
+        verify(added.pop().parent, reference, (seed / selected).read_text().strip(), workloads)
         assert command("git", "status", "--porcelain", cwd=repository) == ""
         worktrees = command("git", "worktree", "list", "--porcelain", cwd=repository)
         assert worktrees.count("worktree ") == 1, worktrees
