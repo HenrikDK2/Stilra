@@ -2,20 +2,33 @@
 //! input adaptation belong to the host; it feeds this view through [`ImageSource`].
 
 mod input;
+mod layout;
 mod motion;
 mod paint;
+mod pan;
 mod swipe;
 #[cfg(test)]
 mod switch_tests;
 #[cfg(test)]
 mod tests;
+mod zoom;
+#[cfg(test)]
+mod zoom_tests;
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 use motion::{Heading, Motion};
+use pan::Pan;
+use stilra_raster::Pyramid;
+use zoom::Zoom;
 
+pub use layout::Layout;
 pub use motion::{ImageMotion, TransitionStyle};
-pub use paint::Layout;
+
+use crate::scroll::AxisFrame;
 
 /// A decoded image: straight-alpha 0xAARRGGBB pixels, row-major.
 pub struct Picture {
@@ -44,18 +57,24 @@ pub enum ImageInput {
     },
     Move(f64, f64),
     Leave,
+    /// A scroll frame: the horizontal and vertical axes, and whether Ctrl was held.
     Scroll {
-        vertical: f64,
-        notches: f64,
-        stop: bool,
+        axes: (AxisFrame, AxisFrame),
+        ctrl: bool,
     },
     Press(f64, f64),
     Release(f64, f64),
+    /// A touchpad pinch started at a point.
+    PinchBegin(f64, f64),
+    /// The spread since `PinchBegin`: 1 is unchanged, above 1 zooms in.
+    Pinch(f64),
+    PinchEnd,
 }
 
 /// A control routed back to the host window.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Control {
+    Zoom,
     Open,
     Close,
     Previous,
@@ -65,6 +84,18 @@ pub enum Control {
 struct Frame {
     index: usize,
     image: Picture,
+    /// Filtered reductions of the picture, built when first drawn small.
+    levels: Mutex<Pyramid>,
+}
+
+impl Frame {
+    fn new(index: usize, image: Picture) -> Self {
+        Self {
+            index,
+            image,
+            levels: Mutex::default(),
+        }
+    }
 }
 
 /// One image sequence and its current view.
@@ -84,6 +115,10 @@ pub struct ImageView {
     focus: Option<Control>,
     outside_press: Option<(f64, f64)>,
     closing: Option<u64>,
+    zoom: Zoom,
+    pan: Pan,
+    pinch: Option<f64>,
+    last_press: Option<(u64, (f64, f64))>,
 }
 
 impl ImageView {
@@ -91,6 +126,7 @@ impl ImageView {
         let request = paths
             .get(selected)
             .map(|path| (source.load(path), selected));
+        let settings = source.motion();
         Self {
             paths,
             selected,
@@ -98,7 +134,7 @@ impl ImageView {
             base: None,
             motion: None,
             heading: Heading::Next,
-            settings: source.motion(),
+            settings,
             embedded: false,
             pending: None,
             scroll: swipe::Scroll::default(),
@@ -107,6 +143,10 @@ impl ImageView {
             focus: None,
             outside_press: None,
             closing: None,
+            zoom: Zoom::new(settings.zoom),
+            pan: Pan::default(),
+            pinch: None,
+            last_press: None,
         }
     }
 
@@ -115,7 +155,10 @@ impl ImageView {
     pub fn embedded(paths: Vec<PathBuf>, selected: usize, source: &mut impl ImageSource) -> Self {
         let mut view = Self::new(paths, selected, source);
         view.embedded = true;
-        view.settings = ImageMotion::new(TransitionStyle::None, 0);
+        view.settings = ImageMotion {
+            zoom: view.settings.zoom,
+            ..ImageMotion::new(TransitionStyle::None, 0)
+        };
         view
     }
 
@@ -193,11 +236,12 @@ impl ImageView {
             return;
         };
 
-        let frame = Frame { index, image };
+        let frame = Frame::new(index, image);
 
         // The opening image enters like any other, over the empty stage.
         if self.settings.style == TransitionStyle::None {
             self.base = Some(frame);
+            self.zoom.reset();
         } else if self.motion.is_some() {
             self.pending = Some(frame);
         } else {
@@ -245,10 +289,13 @@ impl ImageView {
     }
 
     pub fn animating(&self) -> bool {
-        self.closing() || self.motion.is_some()
+        self.closing() || self.motion.is_some() || self.zoom.gliding() || self.pan.animating()
     }
 
     pub fn advance(&mut self, now: u64) {
+        self.zoom.advance(now);
+        self.pan.tick(&mut self.zoom, now);
+
         if self
             .motion
             .as_ref()
@@ -258,6 +305,7 @@ impl ImageView {
 
             if motion.forward() {
                 self.base = Some(motion.frame);
+                self.zoom.reset();
             }
 
             if let Some(frame) = self.pending.take() {

@@ -7,9 +7,7 @@ use stilra_app::{
     overlay::Input,
     ui::{
         Brush, Rect,
-        widgets::{
-            ImageControl as Control, ImageLayout as Layout, ImageMotion, ImageView, TransitionStyle,
-        },
+        widgets::{ImageControl as Control, ImageLayout as Layout, ImageMotion, ImageView},
     },
     wl::PointerEvent,
 };
@@ -30,12 +28,16 @@ pub(super) fn paint(viewer: Option<&Embedded>, brush: &mut Brush, bounds: Rect) 
 }
 
 impl Embedded {
-    pub fn attach(runtime: &mut Runtime<'static, App>) -> std::io::Result<Option<Self>> {
+    /// `animate` lets zooming glide; the preview itself always switches in place.
+    pub fn attach(
+        runtime: &mut Runtime<'static, App>,
+        animate: bool,
+    ) -> std::io::Result<Option<Self>> {
         if stilra_desktop::executable("image-viewer").is_none() {
             return Ok(None);
         }
 
-        let loader = ImageLoader::with_motion(ImageMotion::new(TransitionStyle::None, 0))?;
+        let loader = ImageLoader::with_motion(ImageMotion::embedded(animate))?;
         runtime.on_readable(loader.readiness(), |app, _| {
             if let Some(viewer) = &mut app.viewer
                 && viewer.loader.receive(viewer.view.as_mut())?
@@ -83,6 +85,19 @@ impl App {
         self.invalidate();
 
         true
+    }
+
+    /// Run the preview's zoom and pan glides, keeping frames coming while they move.
+    pub(super) fn advance_viewer(&mut self, now: u64) {
+        let Some(view) = self.viewer.as_mut().and_then(|viewer| viewer.view.as_mut()) else {
+            return;
+        };
+        let moving = view.animating();
+        view.advance(now);
+
+        if moving || view.animating() {
+            self.damage.add(self.layout.full);
+        }
     }
 
     pub(super) fn viewer_open(&self) -> bool {

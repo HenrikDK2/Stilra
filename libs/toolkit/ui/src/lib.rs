@@ -43,7 +43,7 @@ pub use shadow::BoxShadow;
 pub use shapes::Shapes;
 pub use stilra_color::Rgba;
 pub use stilra_color::Theme;
-pub use stilra_raster::IconKind;
+pub use stilra_raster::{IconKind, Pyramid, Region};
 pub use stilra_scale::Scale;
 pub use text::Text;
 pub use widgets::{Brush, Widgets};

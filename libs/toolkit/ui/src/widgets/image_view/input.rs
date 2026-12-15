@@ -1,10 +1,11 @@
+mod gestures;
+
 use super::{Control, Heading, ImageInput, ImageSource, ImageView, Layout};
 use crate::interact::PointerHit;
 
 impl ImageView {
     fn button_at(&self, layout: &Layout, x: f64, y: f64) -> Option<Control> {
-        layout
-            .buttons
+        self.controls(layout)
             .iter()
             .find(|(_, area)| area.contains(x as i32, y as i32))
             .map(|(control, _)| *control)
@@ -17,7 +18,7 @@ impl ImageView {
         if self.button_at(layout, x, y).is_some() {
             PointerHit::Pointer
         } else {
-            PointerHit::None
+            self.stage_hit(layout, x, y)
         }
     }
 
@@ -42,10 +43,10 @@ impl ImageView {
                 0xff51 | 0xff52 => Some(Control::Previous),
                 0xff53 | 0xff54 => Some(Control::Next),
                 0xff09 | 0xfe20 => {
-                    let mut controls = layout
-                        .buttons
-                        .iter()
-                        .map(|(control, _)| *control)
+                    let mut controls = self
+                        .controls(layout)
+                        .into_iter()
+                        .map(|(control, _)| control)
                         .filter(|&control| layout.available(self, control));
                     self.focus = if shift || sym == 0xfe20 {
                         controls
@@ -67,25 +68,33 @@ impl ImageView {
                 }
                 0xff0d | 0xff8d | 0x20 => self.focus,
                 0x6f if ctrl && layout.standalone => Some(Control::Open),
-                _ => None,
+                _ => {
+                    self.zoom_key(layout, source, sym);
+                    None
+                }
             },
             ImageInput::Move(x, y) => {
                 self.pointer = Some((x as i32, y as i32));
                 self.track_outside(layout, x, y);
+                self.stage_drag(layout, x, y);
                 None
             }
             ImageInput::Leave => {
                 self.pointer = None;
                 self.outside_press = None;
+                self.pan.drag = None;
                 self.scroll = Default::default();
                 None
             }
-            ImageInput::Scroll {
-                vertical,
-                notches,
-                stop,
-            } => {
-                let delta = self.scroll.steps(vertical, notches, stop);
+            ImageInput::Scroll { axes, ctrl } => {
+                if self.zoom_scroll(layout, source, axes, ctrl).is_some() {
+                    return None;
+                }
+
+                let (_, vertical) = axes;
+                let delta = self
+                    .scroll
+                    .steps(vertical.pixels, vertical.notches, vertical.stop);
                 steps = delta.unsigned_abs() as usize;
                 match delta {
                     0 => None,
@@ -95,6 +104,7 @@ impl ImageView {
             }
             ImageInput::Release(x, y) => {
                 self.track_outside(layout, x, y);
+                self.pan.drag = None;
                 self.outside_press.take().map(|_| Control::Close)
             }
             ImageInput::Press(x, y) => {
@@ -102,7 +112,17 @@ impl ImageView {
                 self.outside_press = (!layout.standalone
                     && !layout.card.contains(x as i32, y as i32))
                 .then_some((x, y));
-                self.button_at(layout, x, y)
+                let control = self.button_at(layout, x, y);
+
+                if control.is_none() {
+                    self.stage_press(layout, source, (x, y));
+                }
+
+                control
+            }
+            ImageInput::PinchBegin(..) | ImageInput::Pinch(_) | ImageInput::PinchEnd => {
+                self.pinch(layout, source, event);
+                None
             }
         };
 
@@ -117,6 +137,14 @@ impl ImageView {
                         Heading::Previous
                     };
                     self.select(index, heading, source);
+                }
+
+                None
+            }
+            Control::Zoom => {
+                if let Some(geometry) = self.geometry(layout) {
+                    self.pan.halt();
+                    self.zoom.toggle(geometry, source.now(), (0.0, 0.0));
                 }
 
                 None

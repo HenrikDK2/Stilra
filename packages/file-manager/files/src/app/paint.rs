@@ -187,6 +187,7 @@ impl App {
         let now = monotonic_ns();
         self.advance_sidebar(now);
         self.scroll_tick(now);
+        self.advance_viewer(now);
 
         if self.network.advance(
             now,

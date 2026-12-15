@@ -13,10 +13,11 @@ use std::{
 use stilra_sys::{eventfd::EventFd, time::monotonic_ns};
 
 use crate::{
+    ScrollFeed,
     motion::MotionPreference,
     overlay::Input,
     ui::widgets::{ImageInput, ImageMotion, ImageSource, ImageView, Picture, TransitionStyle},
-    wl::{BUTTON_LEFT, PointerEvent},
+    wl::{BUTTON_LEFT, PinchPhase, PointerEvent},
 };
 
 pub use read::{FORMATS, neighbors, supported_path};
@@ -64,15 +65,14 @@ pub fn view_input(input: Input) -> Option<ImageInput> {
             ImageInput::Move(x, y)
         }
         Input::Pointer(PointerEvent::Leave) => ImageInput::Leave,
-        Input::Pointer(PointerEvent::Scroll {
-            vertical,
-            notches,
-            stop,
-            ..
-        }) => ImageInput::Scroll {
-            vertical,
-            notches: notches.1,
-            stop: stop.1,
+        Input::Pointer(event @ PointerEvent::Scroll { mods, .. }) => ImageInput::Scroll {
+            axes: ScrollFeed::axes(event)?,
+            ctrl: mods.ctrl(),
+        },
+        Input::Pointer(PointerEvent::Pinch { phase, scale, x, y }) => match phase {
+            PinchPhase::Begin => ImageInput::PinchBegin(x, y),
+            PinchPhase::Update => ImageInput::Pinch(scale),
+            PinchPhase::End => ImageInput::PinchEnd,
         },
         Input::Pointer(PointerEvent::Button {
             pressed,

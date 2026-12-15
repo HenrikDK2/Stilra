@@ -62,7 +62,8 @@ pub(super) fn window(
     let (mut runtime, globals) = Runtime::<App>::connect_profiled(App::sample_memory)?;
     runtime.on_fonts_ready(App::invalidate)?;
     let queue = runtime.queue();
-    let seat = DesktopShell::bind_seat(&globals, &queue)?;
+    let mut seat = DesktopShell::bind_seat(&globals, &queue)?;
+    seat.bind_pinch(&globals, &queue);
     let wayland_clipboard = super::ops_ui::WaylandClipboard::bind(&globals, &queue, &seat)?;
     let window = window::Window::new(&globals, queue)?;
     let watch = Arc::new(DirectoryWatch::with_attributes(&[])?);
@@ -81,7 +82,10 @@ pub(super) fn window(
     let picker = request.picker.take().map(super::picker::Picker::new);
 
     let viewer = if picker.is_none() {
-        super::viewer::Embedded::attach(&mut runtime)?
+        super::viewer::Embedded::attach(
+            &mut runtime,
+            settings.animations == super::theme::Animations::On,
+        )?
     } else {
         None
     };

@@ -36,8 +36,10 @@
 //! * **Reduced motion**: wheel, keys and reveal jump; no fling. Touchpad stays 1:1.
 //! * **Snapping**: [`Scroller::offset`] rounds; the animation settles on an integer.
 
+mod feed;
 pub mod thumb;
 mod tuning;
+pub use feed::{AxisFrame, Feed};
 pub use tuning::Tuning;
 
 #[cfg(test)]

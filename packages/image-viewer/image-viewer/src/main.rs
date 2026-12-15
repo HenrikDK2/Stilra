@@ -48,8 +48,9 @@ fn run() -> std::io::Result<()> {
     };
     let mut app = Viewer::new(path)?;
     let wake = app.loader.readiness();
+    let header = Layout::new(Rect::new(0, 0, SIZE.width as i32, SIZE.height as i32), true).drag();
     Overlay::dialog("image-viewer", SIZE)
-        .movable("Image Viewer", Rect::new(48, 0, 824, 48))
+        .movable("Image Viewer", header)
         .resizable(MIN)
         .wake_on(wake.as_fd())
         .run(

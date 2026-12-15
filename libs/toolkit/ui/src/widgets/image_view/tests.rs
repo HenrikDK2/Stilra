@@ -1,6 +1,20 @@
 use super::*;
 use crate::{Rect, Scale, Shapes, Text, Theme, Widgets};
 
+fn scroll_input(vertical: f64, notches: f64, stop: bool) -> ImageInput {
+    let y = AxisFrame {
+        pixels: vertical,
+        notches,
+        stop,
+        wheel: notches != 0.0,
+        time: 0,
+    };
+    ImageInput::Scroll {
+        axes: (AxisFrame::default(), y),
+        ctrl: false,
+    }
+}
+
 struct Source(TransitionStyle);
 
 impl ImageSource for Source {
@@ -76,9 +90,9 @@ fn slide_preserves_both_aspect_ratios_and_damage_clip() {
 
     let red = 0xffff0000;
     let green = 0xff00ff00;
-    view.decoded(0, Some(frame(2, 1, red)), 0);
+    view.decoded(0, Some(frame(1088, 544, red)), 0);
     view.advance(220_000_000);
-    view.decoded(1, Some(frame(1, 2, green)), 220_000_000);
+    view.decoded(1, Some(frame(544, 1088, green)), 220_000_000);
 
     let area = Rect::new(0, 0, 296, 296);
     let layout = Layout::new(area, true);
@@ -96,7 +110,7 @@ fn slide_preserves_both_aspect_ratios_and_damage_clip() {
         },
     );
 
-    // The 222 × 200 stage fits the wide frame to width and the tall one to height.
+    // The 272 × 232 stage fits the wide frame to width and the tall one to height.
     let height = |x: usize, color| {
         pixels
             .as_chunks::<296>()
@@ -107,8 +121,8 @@ fn slide_preserves_both_aspect_ratios_and_damage_clip() {
     };
 
     assert_eq!(height(52, red), 0);
-    assert_eq!(height(80, red), 111);
-    assert_eq!(height(224, green), 200);
+    assert_eq!(height(80, red), 136);
+    assert_eq!(height(240, green), 196);
 }
 
 #[test]
@@ -118,11 +132,11 @@ fn fractional_wheel_frames_do_not_skip_images_or_load_too_early() {
     let mut view = ImageView::new(paths.into(), 0, &mut source);
     let layout = Layout::new(Rect::new(0, 0, 800, 600), true);
     let mut scroll = |value120: i32| {
-        let input = ImageInput::Scroll {
-            vertical: f64::from(value120) / 8.0,
-            notches: f64::from(value120) / 120.0,
-            stop: false,
-        };
+        let input = scroll_input(
+            f64::from(value120) / 8.0,
+            f64::from(value120) / 120.0,
+            false,
+        );
         view.input(&layout, &mut source, input);
         view.selected
     };
@@ -145,15 +159,7 @@ fn wheel_detents_and_touchpad_gestures_keep_separate_thresholds() {
     let mut view = ImageView::new(paths.into(), 0, &mut source);
     let layout = Layout::new(Rect::new(0, 0, 800, 600), false);
     let mut scroll = |vertical, notches, stop| {
-        view.input(
-            &layout,
-            &mut source,
-            ImageInput::Scroll {
-                vertical,
-                notches,
-                stop,
-            },
-        );
+        view.input(&layout, &mut source, scroll_input(vertical, notches, stop));
         view.selected
     };
     assert_eq!(scroll(15.0, 1.0, false), 1);
