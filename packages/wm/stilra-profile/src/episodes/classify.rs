@@ -17,7 +17,7 @@ pub struct Features<'a> {
     frames: f64,
     keys: f64,
     motion: f64,
-    /// `bool(buttons) and buttons[-1][1]`.
+    button: bool,
     held: bool,
     kb_targets: Vec<i128>,
     ptr_targets: Vec<i128>,
@@ -37,9 +37,9 @@ pub fn features<'a>(context: &Context<'a>, begin: i64, end: i64) -> Features<'a>
     let seconds = (end - begin) as f64 / 1e9;
     let rate = |name: &str| context.window_instants(name, begin, end).len() as f64 / seconds;
     let buttons = context.window_instants("pointer-button-dispatch", begin, end);
-    let held = buttons
-        .last()
-        .is_some_and(|event| arg(event, 2).truthy() || arg(event, 1).truthy());
+    let mut button = buttons.last().copied();
+    let mut keys = 0;
+    let mut motions = 0;
     let kb_targets = context
         .window_instants("key-delivery-surface", begin, end)
         .iter()
@@ -58,6 +58,11 @@ pub fn features<'a>(context: &Context<'a>, begin: i64, end: i64) -> Features<'a>
         let span = context.spans[index];
 
         match span["name"].s() {
+            "key-dispatch" => keys += 1,
+            "pointer-dispatch" => motions += 1,
+            "pointer-button-dispatch" if button.is_none_or(|last| stamp(span) >= stamp(last)) => {
+                button = Some(span)
+            }
             "window-grab" if grab.is_none() => grab = Some(span),
             "client-commit" => commits.entry(argi(span, 0), Vec::new).push(stamp(span)),
             _ => {}
@@ -73,9 +78,11 @@ pub fn features<'a>(context: &Context<'a>, begin: i64, end: i64) -> Features<'a>
             .map(|event| argi(event, 2))
             .collect(),
         frames: rate("output-frame"),
-        keys: rate("key-dispatch"),
-        motion: rate("pointer-dispatch"),
-        held,
+        // Current dispatches are spans. Older recordings and fixtures use instants.
+        keys: rate("key-dispatch") + f64::from(keys) / seconds,
+        motion: rate("pointer-dispatch") + f64::from(motions) / seconds,
+        button: button.is_some(),
+        held: button.is_some_and(|event| arg(event, 2).truthy()),
         kb_targets,
         ptr_targets,
         grab,
@@ -172,6 +179,10 @@ pub fn classify(features: &Features, previous: &mut Previous) -> (String, Value)
                 obj! { "surface" => *surface, "hz" => hz },
             );
         }
+    }
+
+    if features.button || features.motion > 0. {
+        return label("pointer activity");
     }
 
     if features.commit_rate < IDLE_COMMITS_PER_S && features.keys == 0.0 {

@@ -119,11 +119,16 @@ fn wake_lines(lines: &mut Vec<String>, wake: &Value) {
         } else {
             format!(" · armed at {sites}")
         };
+        let measured = source["dispatch"]["dispatches"].truthy() || source["busy_ms"].truthy();
+        let elapsed = if measured {
+            format!("{} ms", str_of(&source["busy_ms"]))
+        } else {
+            "unavailable".into()
+        };
         lines.push(format!(
-            "  - {} · {}/s · handlers {} ms{armed}",
+            "  - {} · {}/s · handlers {elapsed}{armed}",
             str_of(&source["name"]),
             str_of(&source["per_s"]),
-            str_of(&source["busy_ms"])
         ));
         lines.extend(idle_dispatch::markdown(&source["dispatch"]));
     }
@@ -138,6 +143,9 @@ pub fn markdown(budget: &Value) -> Vec<String> {
     let mut lines = vec![String::new(), "## Idle budget".to_owned()];
     let duration = budget["duration_s"].f();
 
+    if !budget["cpu"].items().is_empty() {
+        lines.push("Check that mapped binaries match the recording. A reused path can resolve to unrelated functions.".into());
+    }
     for cpu in budget["cpu"].items() {
         cpu_lines(&mut lines, cpu, duration);
     }
@@ -147,13 +155,16 @@ pub fn markdown(budget: &Value) -> Vec<String> {
     }
 
     for wake in budget["wakeups"].items() {
-        for timer in wake["unattached_timers"].items() {
+        for timer in wake["timer_sites"].items().iter().take(5) {
+            let token = if timer["token"].truthy() {
+                str_of(&timer["token"])
+            } else {
+                "unknown".into()
+            };
             lines.push(format!(
-                "- timer armed at {}:{} ×{} (poll token unknown, min {:.3} ms)",
-                str_of(&timer["file"]),
-                str_of(&timer["line"]),
-                str_of(&timer["arms"]),
-                timer["min_delay_ns"].f() / 1e6
+                "- {} ({}) · {}:{} · {} timer programming attempts including disarms · token {token} · wake count separate",
+                str_of(&wake["component"]), str_of(&wake["pid"]),
+                str_of(&timer["file"]),str_of(&timer["line"]),str_of(&timer["arms"])
             ));
         }
     }

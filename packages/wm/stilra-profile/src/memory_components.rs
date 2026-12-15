@@ -68,6 +68,7 @@ pub fn markdown(rows: &Value) -> Vec<String> {
     let mut lines = vec![
         String::new(),
         "## Component heap by call site (sampled)".to_owned(),
+        "Only sampled live allocations remain. Freed transients are absent. Untagged bytes can still have resolved callers.".into(),
     ];
 
     for heap in rows.items() {
@@ -85,6 +86,12 @@ pub fn markdown(rows: &Value) -> Vec<String> {
             str_of(&kib(&heap["mean_bytes"])),
             str_of(&heap["running_s"])
         ));
+        if let Some(bytes) = heap["by_subsystem"]["untagged"].as_i128() {
+            lines.push(format!(
+                "  - Untagged estimate {:.2} MiB",
+                bytes as f64 / 1_048_576.
+            ));
+        }
         lines.extend(heap["top"].items().iter().take(TOP_SITES).map(|site| {
             format!(
                 "  - {} · {} · {}",

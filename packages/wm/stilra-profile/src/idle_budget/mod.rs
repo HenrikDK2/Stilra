@@ -84,6 +84,9 @@ fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
             }
         })
         .collect();
+    let mut sites = data["timers"].items().to_vec();
+    sites.sort_by_key(|timer| std::cmp::Reverse(timer["arms"].as_i128()));
+    sites.truncate(TOP);
     let unattached: Vec<Value> = timers
         .iter()
         .filter(|(token, _)| !token.truthy())
@@ -96,6 +99,7 @@ fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
         "pid" => &data["pid"],
         "sources" => sources,
         "unattached_timers" => unattached,
+        "timer_sites" => sites,
         "profiler" => &data["profiler"],
     }
 }

@@ -38,7 +38,7 @@ Process CPU comes separately from sampled counters.
 
 ## Episode detection
 
-The detector classifies 0.5 s buckets and merges equal neighbors. Priority: `window-grab` (move/resize), `focus-change` or key/pointer delivery-surface change, pointer motion + held button (inferred drag), pointer motion, typing, steady single-surface commits (video/game), idle, compositor-only redraw, other client activity.
+Key, pointer and button dispatches include current spans and legacy markers. Sparse pointer activity also excludes idle. The detector classifies 0.5 s buckets and merges equal neighbors. Priority: `window-grab` (move/resize), `focus-change` or key/pointer delivery-surface change, pointer motion + held button (inferred drag), pointer motion, typing, steady single-surface commits (video/game), idle, compositor-only redraw, other client activity.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ The detector classifies 0.5 s buckets and merges equal neighbors. Priority: `win
 
 Episodes include the [time fields](#time-attribution), frames/s, commits/s, top surfaces and process CPU % if sampled (2 s).
 
-**Input and no-input seconds**: full second with evdev/fake-input wake = input (`spanmap::input_token`, `wm.wakeups.json` buckets); both → mixed input/idle. No-input row: wm user/kernel CPU % (sample intervals wholly in no-input seconds), wakes/s by source. This cost is separate from episode/process totals; missing CPU samples are unavailable.
+**Input-device wake counters**: full second with evdev/fake-input wake = input (`spanmap::input_token`, `wm.wakeups.json` buckets); both → mixed device activity. Wayland input can still occur during seconds without device wakes. No-input row: wm user/kernel CPU % (sample intervals wholly in no-input seconds), wakes/s by source. This cost is separate from episode/process totals; missing CPU samples are unavailable.
 
 ## Rules
 
@@ -67,7 +67,7 @@ Rules evaluate the full capture and non-idle episodes ≥1 s.
 | `idle-wakeups` | 2 s idle episode loop wakes/s ≥ `idle_handlers_per_s`, or idle-gap process voluntary switches/s ≥ `idle_process_wakeups_per_s` | wake token source |
 | `frame-callback-rate` | `frame-callbacks`/s ≥ `callback_over_refresh` × refresh | `frame-callbacks` |
 | `commit-storm` | surface commits/s ≥ `storm_over_refresh` × refresh or total ≥ `storm_total_per_s` | `client-commit` |
-| `duplicate-copy` | surface retains CPU image (sum `Surface pixel copy`, `Surface DMA-BUF fallback image`, `Surface parked unscaled pixels`, `Surface CPU reader copy`) and `Surface Vulkan texture`, each ≥ `duplicate_min_mib` MiB | `surface-full-upload` |
+| `duplicate-copy` | independent per-process-generation CPU category peaks (sum `Surface pixel copy`, `Surface DMA-BUF fallback image`, `Surface parked unscaled pixels`, `Surface CPU reader copy`) and `Surface Vulkan texture` peak each ≥ `duplicate_min_mib` MiB. Check peak geometry, timing and scaling before inferring duplication | `surface-full-upload` |
 | `memory-growth` | process PSS growth ≥ `growth_min_mib` MiB and ≥ `growth_min_percent` % over ≥ `growth_min_seconds` s | none |
 | `process-cpu` | sampled process (incl. rolling history) core % ≥ `process_cpu_core_percent` over ≥2 s; five busiest included | none |
 | `profiler-overhead` | ring overwrite/drop, collector core % ≥ `collector_cpu_percent`, or retained events/s ≥ `events_per_s` | none |
@@ -98,6 +98,14 @@ Rules evaluate the full capture and non-idle episodes ≥1 s.
 | `growth_min_seconds` | 10.0 |
 | `collector_cpu_percent` | 1.0 |
 | `events_per_s` | 50000 |
+
+## Reading incomplete evidence
+
+`idle_budget.wakeups[].timer_sites` ranks programming attempts by site, including disarms and sites without observed wakes. Inspect matching dispatch counters separately. Missing handler timing stays unavailable.
+
+Check the recorded binary before interpreting stack names. A replacement at the same path can produce plausible unrelated symbols. Sampled heap sites describe live allocations only. Untagged samples may resolve to callers even when the subsystem is unknown.
+
+Repeated surface commit metadata does not establish visible repetition, even on headless outputs. Check animation, cursor and presentation evidence.
 
 ## Missing evidence
 

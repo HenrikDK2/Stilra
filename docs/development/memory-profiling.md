@@ -1,6 +1,6 @@
 # Investigating RAM and GPU memory
 
-[Branch stress](profiling.md#stress-a-branch) automatically saves `memory-diagnostics.md` and structured evidence. Recordings report memory around saving.
+[Branch stress](profiling.md#stress-a-branch) automatically saves `memory-diagnostics.md` and structured evidence. Sampled live heap callers exclude freed transients.
 
 ## Read the evidence
 

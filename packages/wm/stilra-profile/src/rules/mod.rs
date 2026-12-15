@@ -103,7 +103,7 @@ fn main_thread_copy(context: &Context, window: &Window, episode: Option<&Value>)
         }
 
         let symptom = format!(
-            "{} {:.1} s: wm main thread {:.0}% CPU; {}client-commit {} ingest for {} \
+            "{} {:.1} s: handler elapsed time {:.0}% of interval, {}client-commit {} ingest for {} \
              ({:.2} ms/commit, {} commits)",
             place(episode),
             stats.seconds,

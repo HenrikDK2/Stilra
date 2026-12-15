@@ -30,3 +30,16 @@ fn process_names_do_not_identify_runtime_tokens() {
     assert!(names[&("files", 2)].is_none());
     assert!(process(&obj! {"component" => "files"}).is_none());
 }
+
+#[test]
+fn timer_attempts_survive_absent_wakeups_and_unmeasured_handlers_stay_unknown() {
+    let data = obj! {
+        "component" => "wm", "pid" => 3,
+        "sources" => vec![obj! {"token" => 2,"dispatches" => 0,"busy_ns" => 0}],
+        "timers" => vec![obj! {"token" => 20,"arms" => 1},obj! {"token" => 21,"arms" => 1994,"file" => "coalesce.rs","line" => 156}],
+    };
+    let report = summarize_wakeups(&data, 4.);
+    let lines = markdown(&obj! {"wakeups" => vec![report]}).join("\n");
+    assert!(lines.contains("coalesce.rs:156 · 1994 timer programming attempts"));
+    assert!(lines.contains("handlers unavailable"));
+}
