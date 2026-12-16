@@ -4,23 +4,17 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+use stilra_tool_common::testing::TempDir;
 
 struct Runtime {
-    root: PathBuf,
+    root: TempDir,
     path: PathBuf,
 }
 
 impl Runtime {
     fn new() -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let root = std::env::temp_dir().join(format!(
-            "stilra-runtime-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir(&root).unwrap();
+        let root = TempDir::new("stilra-runtime");
         Self {
             path: root.join("runtime"),
             root,
@@ -30,7 +24,7 @@ impl Runtime {
     fn invoke(&self) -> Output {
         let mut child = Command::new(env!("CARGO_BIN_EXE_stilra-launch"))
             .args(["session", "invalid-runtime-test-command"])
-            .current_dir(&self.root)
+            .current_dir(self.root.path())
             .env_clear()
             .env("CARGO_TARGET_DIR", self.root.join("target"))
             .env("WM_SESSION_DIR", &self.path)
@@ -51,12 +45,6 @@ impl Runtime {
         }
 
         child.wait_with_output().unwrap()
-    }
-}
-
-impl Drop for Runtime {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 

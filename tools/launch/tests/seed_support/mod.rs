@@ -4,22 +4,19 @@ use std::fs::{self, File, FileTimes};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant, SystemTime};
+use stilra_tool_common::testing::TempDir;
 
 pub const PLAIN: &str = "fn main() { println!(\"11\"); }\n";
 pub const CHANGED: &str = "fn main() { println!(\"99\"); }\n";
 
 pub struct Fixture {
-    pub root: PathBuf,
+    pub root: TempDir,
     pub primary: PathBuf,
 }
 
 impl Fixture {
     pub fn new(source: &str) -> Self {
-        let stamp = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("stilra-seed-{}-{stamp}", std::process::id()));
+        let root = TempDir::new("stilra-seed");
         let primary = root.join("primary");
         let fixture = Self { root, primary };
         write(
@@ -192,12 +189,6 @@ impl Fixture {
         self.cargo(&donor, "build", "flow");
 
         (local, donor)
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 

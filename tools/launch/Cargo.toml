@@ -8,6 +8,9 @@ description = "Launchers: private headless wm session, test sandbox, worktree bu
 [dependencies]
 stilra-tool-common = { path = "../common" }
 
+[dev-dependencies]
+stilra-tool-common = { path = "../common", features = ["testing"] }
+
 [lints]
 workspace = true
 
