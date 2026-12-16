@@ -74,12 +74,17 @@ impl Dict {
         }
     }
 
-    /// Append without the duplicate check; the caller guarantees `key` is new.
     /// Drops spare capacity; parsed objects never grow again.
     pub fn shrink_to_fit(&mut self) {
         self.entries.shrink_to_fit();
     }
 
+    /// Replace the value at entry `index`, keeping its key and position.
+    pub fn set_at(&mut self, index: usize, value: Value) {
+        self.entries[index].1 = value;
+    }
+
+    /// Append without the duplicate check; the caller guarantees `key` is new.
     pub fn push_unique(&mut self, key: Key, value: Value) {
         self.entries.push((key, value));
     }

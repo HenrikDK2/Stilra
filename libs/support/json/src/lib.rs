@@ -5,12 +5,13 @@ mod convert;
 mod key;
 pub mod num;
 mod parse;
+mod scan;
 mod split;
 mod value;
 mod write;
 
 pub use key::Key;
-pub use parse::{ParseError, parse, parse_lines};
+pub use parse::{MAX_DEPTH, ParseError, parse, parse_lines};
 pub use split::{parse_range, parse_split};
 pub use value::{Dict, NULL, Value};
 pub use write::{Style, dumps, repr_f64, write_into};
