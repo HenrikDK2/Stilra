@@ -1,5 +1,6 @@
 //! Reads a finished batch directory (`design.json` plus `run-NNN/`) and writes `batch.md`.
 
+use super::alias::ambiguous;
 use super::analyze::{Obs, effect, verdict};
 use crate::common::Result;
 use crate::common::json::Json;
@@ -75,6 +76,7 @@ struct Batch {
     runs: Vec<Finished>,
     hits: Hits,
     counters: bool,
+    folded: Option<usize>,
 }
 
 fn value(data: &crate::stress_compare::Rows, process: &str, key: &str) -> Option<f64> {
@@ -111,6 +113,7 @@ fn load(dir: &Path, metric: Option<&str>) -> Result<Batch> {
         runs: Vec::new(),
         hits: Hits::new(),
         counters: false,
+        folded: design.get("foldover_from").as_f64().map(|n| n as usize),
         names,
     };
     for (i, row) in rows.iter().enumerate() {
@@ -159,8 +162,8 @@ fn metrics(metric: &str) -> Vec<(&'static str, &'static str, &'static str)> {
         .collect()
 }
 
-fn table(batch: &Batch, process: &'static str, key: &'static str, label: &str) -> Vec<String> {
-    let obs: Vec<Obs> = batch
+fn observations(batch: &Batch, process: &'static str, key: &'static str) -> Vec<Obs> {
+    batch
         .runs
         .iter()
         .filter_map(|r| {
@@ -170,7 +173,25 @@ fn table(batch: &Batch, process: &'static str, key: &'static str, label: &str) -
                 value: *v,
             })
         })
-        .collect();
+        .collect()
+}
+
+/// Switch names whose main effect is confounded with an interaction above noise, per alias.
+pub fn aliases(dir: &Path) -> Result<Vec<String>> {
+    let batch = load(dir, None)?;
+    let (process, key, _) = metrics(&batch.metric)[0];
+    let found = ambiguous(&observations(&batch, process, key));
+    Ok(found
+        .iter()
+        .map(|a| {
+            let n = &batch.names;
+            format!("{} with {}*{}", n[a.switch], n[a.a], n[a.b])
+        })
+        .collect())
+}
+
+fn table(batch: &Batch, process: &'static str, key: &'static str, label: &str) -> Vec<String> {
+    let obs = observations(batch, process, key);
     let mut md = vec![
         format!("## {label}"),
         "| switch | effect | SE | effect % | verdict |".into(),

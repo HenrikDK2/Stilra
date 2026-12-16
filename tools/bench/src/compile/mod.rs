@@ -10,7 +10,7 @@
 //! builds each commit of `base..head` in the warm head lane, one on top of the next, to
 //! attribute the cost per change inside a batch.
 
-mod measure;
+pub(crate) mod measure;
 mod report;
 mod scenario;
 

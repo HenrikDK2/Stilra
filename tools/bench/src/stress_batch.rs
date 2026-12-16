@@ -1,10 +1,12 @@
-//! `stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] -- STRESS ARGS`:
+//! `stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--auto-foldover] -- STRESS ARGS`:
 //! screen several `opt!` switches in one batch on a build lane. Runs are randomized, each wave
 //! adds an all-off center run, and every run passes `--opt MASK` to `bench-stress`.
 //! `stress-batch --analyze RESULTS_DIR` redoes the report of a finished batch.
 
+mod alias;
 mod analyze;
 mod design;
+mod foldover;
 mod report;
 
 use crate::common::json::Json;
@@ -24,6 +26,7 @@ struct Options {
     metric: String,
     lane: String,
     seed: u64,
+    auto_foldover: bool,
     stress_args: Vec<String>,
 }
 
@@ -36,6 +39,7 @@ fn parse(args: &[String]) -> Result<Options> {
         metric: "cpu-s".into(),
         lane: "batch".into(),
         seed: 1,
+        auto_foldover: false,
         stress_args: Vec::new(),
     };
     let mut rest = args.iter();
@@ -70,6 +74,7 @@ fn parse(args: &[String]) -> Result<Options> {
                     return Err(format!("unknown metric {:?}\n{USAGE}", o.metric));
                 }
             }
+            "--auto-foldover" => o.auto_foldover = true,
             "--lane" => o.lane = value()?,
             "--seed" => o.seed = value()?.parse().map_err(|_| USAGE)?,
             "--" => {
@@ -131,6 +136,40 @@ fn run_inner(args: &[String]) -> Result<()> {
     let rows = design::build(o.kind, o.names.len(), 1, o.seed)?.len() - 1;
     let waves = o.waves.unwrap_or_else(|| 16_usize.div_ceil(rows).max(1));
     let runs = design::build(o.kind, o.names.len(), waves, o.seed)?;
+    println!("stress-batch: {} runs on lane {}", runs.len(), o.lane);
+    let (dir, mut status) = execute(&o, &runs)?;
+    fs::write(dir.join("design.json"), design_json(&o, &runs).write())
+        .map_err(|e| e.to_string())?;
+    if o.auto_foldover && o.kind == Kind::Pb && status.success() {
+        let found = report::aliases(&dir)?;
+        if found.is_empty() {
+            println!("auto-foldover: no aliased effects above noise; not needed");
+        } else {
+            println!(
+                "auto-foldover: aliased ({}); running the mirror rows",
+                found.join("; ")
+            );
+            let mirror = foldover::rows(&runs, o.seed);
+            let (extra, second) = execute(&o, &mirror)?;
+            foldover::merge(&dir, &extra, &mirror, runs.len())?;
+            status = second;
+        }
+    }
+    report::write(&dir, None)?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "some runs failed ({status}); report covers the finished runs"
+        ))
+    }
+}
+
+/// Run `runs` through `bench-stress-ref`; the results directory and the exit status.
+fn execute(
+    o: &Options,
+    runs: &[design::Run],
+) -> Result<(std::path::PathBuf, std::process::ExitStatus)> {
     let workloads = runs.iter().map(|r| {
         let mut a = vec!["--opt".to_owned(), design::mask(&o.names, r)];
         a.extend(o.stress_args.iter().cloned());
@@ -141,7 +180,6 @@ fn run_inner(args: &[String]) -> Result<()> {
     let file = scratch.join(format!("workloads-{}.json", std::process::id()));
     let text = Json::Arr(workloads.map(strings).collect()).write();
     fs::write(&file, text).map_err(|e| e.to_string())?;
-    println!("stress-batch: {} runs on lane {}", runs.len(), o.lane);
     let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
         .args([
             "bench-stress-ref",
@@ -170,18 +208,8 @@ fn run_inner(args: &[String]) -> Result<()> {
     }
     let status = child.wait().map_err(|e| e.to_string())?;
     let _ = fs::remove_file(&file);
-    let dir =
-        std::path::PathBuf::from(results.ok_or("bench-stress-ref reported no results directory")?);
-    fs::write(dir.join("design.json"), design_json(&o, &runs).write())
-        .map_err(|e| e.to_string())?;
-    report::write(&dir, None)?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "some runs failed ({status}); report covers the finished runs"
-        ))
-    }
+    let dir = results.ok_or("bench-stress-ref reported no results directory")?;
+    Ok((dir.into(), status))
 }
 
 pub fn run(args: &[String]) -> ExitCode {
