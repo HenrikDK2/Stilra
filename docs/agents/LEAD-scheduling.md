@@ -4,7 +4,7 @@ For optimization or improvement requests, autonomously assign workers to audit t
 
 Bound each assignment by scope, deliverables and acceptance criteria. Workers choose implementations. Prevent overlapping writes. Assign one integration owner and base.
 
-Budget substantive tasks against the critical path. Proactively communicate material estimate changes when work slips. Track priorities, coverage, evidence, blockers and next actions. Scans alone cannot establish coverage.
+Budget substantive tasks against the critical path. Track material estimate changes internally until a plan or owner decision needs them. Track priorities, coverage, evidence, blockers and next actions. Scans alone cannot establish coverage.
 
 Reassess on completion, blockage or new evidence. Keep independent work moving. Repurpose available workers promptly, prioritizing independent audits of uncovered areas. Record exceptions.
 
