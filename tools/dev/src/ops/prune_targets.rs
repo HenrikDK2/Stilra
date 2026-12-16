@@ -88,6 +88,16 @@ pub(super) fn prune(
     idle: Duration,
     dry: bool,
 ) -> std::result::Result<u64, &'static str> {
+    prune_with(root, idle, dry, busy)
+}
+
+/// [`prune`] with the busy probe injected, so tests need not race a real file lock.
+pub(super) fn prune_with(
+    root: &Path,
+    idle: Duration,
+    dry: bool,
+    is_busy: impl Fn(&Path) -> bool,
+) -> std::result::Result<u64, &'static str> {
     let target = root.join(".target");
     let profiles = profiles(&target);
     let active = profiles
@@ -99,7 +109,7 @@ pub(super) fn prune(
         return Err("no build output");
     }
 
-    if profiles.iter().any(|profile| busy(profile)) {
+    if profiles.iter().any(|profile| is_busy(profile)) {
         return Err("busy");
     }
 

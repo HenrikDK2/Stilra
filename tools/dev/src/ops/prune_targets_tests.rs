@@ -18,12 +18,18 @@ fn scratch(name: &str) -> PathBuf {
     root
 }
 
+/// Probe for fixtures without a Cargo: a real `flock` here can look held when another test
+/// thread forks while the probe's descriptor is open, so only `busy_profile_is_skipped` locks.
+fn idle_probe(_: &Path) -> bool {
+    false
+}
+
 #[test]
 fn recent_output_is_kept() {
     let root = scratch("recent");
 
     assert_eq!(
-        prune(&root, Duration::from_secs(3600), false),
+        prune_with(&root, Duration::from_secs(3600), false, idle_probe),
         Err("recently active")
     );
     assert!(root.join(".target/debug/build").exists());
@@ -34,12 +40,18 @@ fn recent_output_is_kept() {
 fn idle_output_is_deleted_but_environment_kept() {
     let root = scratch("idle");
 
-    assert_eq!(prune(&root, Duration::ZERO, true), Ok(4196));
+    assert_eq!(
+        prune_with(&root, Duration::ZERO, true, idle_probe),
+        Ok(4196)
+    );
     assert!(
         root.join(".target/debug/build").exists(),
         "dry run deletes nothing"
     );
-    assert_eq!(prune(&root, Duration::ZERO, false), Ok(4196));
+    assert_eq!(
+        prune_with(&root, Duration::ZERO, false, idle_probe),
+        Ok(4196)
+    );
     assert!(!root.join(".target/debug/build").exists());
     assert!(!root.join(".target/debug/stilra").exists());
     assert!(root.join(".target/debug/.cargo-lock").exists());
