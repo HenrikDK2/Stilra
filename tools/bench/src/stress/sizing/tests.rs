@@ -21,12 +21,12 @@ fn big_host_keeps_the_requested_mix() {
 
 #[test]
 fn small_host_scales_down_and_says_why() {
-    let (shape, note) = fit(DEFAULT, Explicit::default(), host(5_000, 8));
-    assert!(cost_mib(shape.mix) <= 3_750, "{shape:?}");
+    let (shape, note) = fit(DEFAULT, Explicit::default(), host(8_000, 8));
+    assert!(cost_mib(shape.mix) <= 6_000, "{shape:?}");
     assert!(shape.mix.0 < 100 || shape.mix.1 < 3);
     let note = note.unwrap();
     assert!(
-        note.contains("auto-sized") && note.contains("5000 MiB"),
+        note.contains("auto-sized") && note.contains("8000 MiB"),
         "{note}"
     );
 }
@@ -50,7 +50,7 @@ fn explicit_flags_win() {
         windows: true,
         ..Explicit::default()
     };
-    let (shape, _) = fit(DEFAULT, explicit, host(5_000, 8));
+    let (shape, _) = fit(DEFAULT, explicit, host(8_000, 8));
     assert_eq!((shape.mix.0, shape.mix.1), (100, 3));
     let all = Explicit {
         windows: true,
@@ -97,4 +97,18 @@ fn counts_online_cpu_lists() {
     assert_eq!(parse_cpu_list("0-3\n"), Some(4));
     assert_eq!(parse_cpu_list("0,2-3,8"), Some(4));
     assert_eq!(parse_cpu_list("x"), None);
+}
+
+#[test]
+fn finds_the_memory_cgroup_path() {
+    let v1 = "9:pids:/a\n4:memory:/process_api/x/bash\n0::/\n";
+    assert_eq!(
+        parse_self_cgroup(v1).as_deref(),
+        Some("/process_api/x/bash")
+    );
+    assert_eq!(
+        parse_self_cgroup("0::/user.slice\n").as_deref(),
+        Some("/user.slice")
+    );
+    assert_eq!(parse_self_cgroup("9:pids:/a\n"), None);
 }

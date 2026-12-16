@@ -54,7 +54,7 @@ const LADDER: &[(usize, usize, usize, usize, usize)] = &[
 pub(super) fn cost_mib(mix: (usize, usize, usize, usize)) -> u64 {
     let (windows, firefox, files, terminals) = mix;
     let fillers = windows.saturating_sub(firefox + files + terminals) as u64;
-    1500 + fillers * 40 + firefox as u64 * 1000 + files as u64 * 200 + terminals as u64 * 80
+    2000 + fillers * 150 + firefox as u64 * 1500 + files as u64 * 300 + terminals as u64 * 100
 }
 
 /// Keep a quarter of available memory free for the kernel, perf and page cache.
@@ -157,18 +157,41 @@ pub(super) fn parse_cgroup(max: &str, current: &str) -> Option<u64> {
     Some(max.saturating_sub(used) / (1 << 20))
 }
 
+/// The memory controller's path in a `/proc/self/cgroup` listing, v1 or v2.
+pub(super) fn parse_self_cgroup(text: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let mut parts = line.splitn(3, ':');
+        let (_, controllers, path) = (parts.next()?, parts.next()?, parts.next()?);
+        (controllers.split(',').any(|c| c == "memory") || controllers.is_empty())
+            .then(|| path.to_owned())
+    })
+}
+
+/// Smallest headroom under the limits of this process's memory cgroup and its parents.
+fn own_cgroup_headroom() -> Option<u64> {
+    let path = parse_self_cgroup(&fs::read_to_string("/proc/self/cgroup").ok()?)?;
+    let mut dir = path.trim_matches('/').to_owned();
+    let mut least: Option<u64> = None;
+    loop {
+        for root in ["/sys/fs/cgroup/memory", "/sys/fs/cgroup"] {
+            let read = |f: &str| fs::read_to_string(format!("{root}/{dir}/{f}")).ok();
+            let max = read("memory.max").or_else(|| read("memory.limit_in_bytes"));
+            let used = read("memory.current").or_else(|| read("memory.usage_in_bytes"));
+            if let Some(room) = max.and_then(|m| parse_cgroup(&m, used.as_deref().unwrap_or("0"))) {
+                least = Some(least.map_or(room, |l| l.min(room)));
+            }
+        }
+        match dir.rsplit_once('/') {
+            Some((parent, _)) => dir = parent.to_owned(),
+            None if dir.is_empty() => return least,
+            None => dir.clear(),
+        }
+    }
+}
+
 pub(super) fn detect() -> Option<Host> {
     let mem = parse_meminfo(&fs::read_to_string("/proc/meminfo").ok()?)?;
-    let cgroup = ["/sys/fs/cgroup", "/sys/fs/cgroup/memory"]
-        .iter()
-        .find_map(|dir| {
-            let read = |f: &str| fs::read_to_string(format!("{dir}/{f}")).ok();
-            let max = read("memory.max").or_else(|| read("memory.limit_in_bytes"))?;
-            let used = read("memory.current")
-                .or_else(|| read("memory.usage_in_bytes"))
-                .unwrap_or_default();
-            parse_cgroup(&max, &used)
-        });
+    let cgroup = own_cgroup_headroom();
     // The harness pins bench-stress to one CPU inside a sandbox, so take the most any source shows.
     let online = fs::read_to_string("/sys/devices/system/cpu/online")
         .ok()
