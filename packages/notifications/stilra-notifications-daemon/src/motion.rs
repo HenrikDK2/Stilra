@@ -3,11 +3,15 @@
 use stilra_app::motion::{MotionPreference, Transition};
 use stilra_ui::Rect;
 
-const ENTER_MS: u64 = 220;
-const EXIT_MS: u64 = 180;
-const REFLOW_MS: u64 = 200;
-/// Logical distance a card travels while it fades in or out.
-pub const SLIDE: i32 = 40;
+const ENTER_MS: u64 = 280;
+const EXIT_MS: u64 = 190;
+const REFLOW_MS: u64 = 260;
+/// Neighbours start gliding just after a card leaves, so the motion reads as one chain.
+const REFLOW_LAG_MS: u64 = 40;
+/// Logical distance a card travels while it settles in.
+pub const SLIDE: i32 = 48;
+/// Shorter travel on the way out: the fade does most of the work.
+const EXIT_SLIDE: i32 = 24;
 
 /// Side of the surface the stack is anchored to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -67,8 +71,15 @@ impl<P: Clone> Motion<P> {
         Transition::new(now, millis * self.unit / 1000)
     }
 
+    fn lagged(&self, now: u64, millis: u64) -> Transition {
+        Transition::new(
+            now + REFLOW_LAG_MS * self.unit / 1000,
+            millis * self.unit / 1000,
+        )
+    }
+
     fn y(track: &Track<P>, now: u64) -> i32 {
-        let t = track.moved.ease_out(now);
+        let t = track.moved.ease_out_quart(now);
         track.from_y + ((track.area.y - track.from_y) as f32 * t).round() as i32
     }
 
@@ -76,13 +87,20 @@ impl<P: Clone> Motion<P> {
     pub fn sync(&mut self, now: u64, live: &[(u32, Rect, P)]) {
         let enter = self.transition(now, ENTER_MS);
         let exit = self.transition(now, EXIT_MS);
-        let reflow = self.transition(now, REFLOW_MS);
 
         for track in &mut self.tracks {
             if !live.iter().any(|(id, ..)| *id == track.id) && track.gone.is_none() {
                 track.gone = Some(exit);
             }
         }
+
+        // Neighbours close a gap just after the card fades; arrivals push at once, so the
+        // newcomer never overlaps the card it displaces.
+        let reflow = if self.tracks.iter().any(|track| track.gone.is_some()) {
+            self.lagged(now, REFLOW_MS)
+        } else {
+            self.transition(now, REFLOW_MS)
+        };
 
         for (id, area, payload) in live {
             let known = self.tracks.iter().position(|t| t.id == *id);
@@ -138,12 +156,24 @@ impl<P: Clone> Motion<P> {
         self.tracks
             .iter()
             .map(|track| {
-                let (progress, leaving) = match track.gone {
-                    Some(gone) => (1.0 - gone.ease_in(now), true),
-                    None => (track.born.ease_out(now), false),
+                // Position and opacity run on separate curves: the card glides in on a soft
+                // landing while it materialises, and leaves by fading faster than it moves.
+                let (place, fade, reach, leaving) = match track.gone {
+                    Some(gone) => (
+                        1.0 - gone.ease_in_cubic(now),
+                        1.0 - gone.ease_out_cubic(now),
+                        EXIT_SLIDE,
+                        true,
+                    ),
+                    None => (
+                        track.born.ease_out_quart(now),
+                        track.born.ease_out_cubic(now),
+                        SLIDE,
+                        false,
+                    ),
                 };
 
-                let travel = ((1.0 - progress) * SLIDE as f32).round() as i32;
+                let travel = ((1.0 - place) * reach as f32).round() as i32;
                 let y = Self::y(track, now);
 
                 let (dx, dy) = match self.edge {
@@ -156,7 +186,7 @@ impl<P: Clone> Motion<P> {
                     id: track.id,
                     area: Rect::new(track.area.x, y + dy, track.area.width, track.area.height),
                     dx,
-                    alpha: (progress.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    alpha: (fade.clamp(0.0, 1.0) * 255.0).round() as u8,
                     leaving,
                     payload: &track.payload,
                 }
@@ -227,6 +257,9 @@ impl ActionTint {
         self.feedback.amount(key, self.sample)
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 #[test]
 fn action_tint_redirects_and_finishes_without_extra_frames() {
