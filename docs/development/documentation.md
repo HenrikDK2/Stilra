@@ -11,13 +11,13 @@ Under `docs/`, use `usage/` for installation and desktop behavior, `development/
 - Give each topic one owning page; link it, including [design](design.md), never restate.
 - Replace a rule that a check enforces with a pointer to that check.
 - Omit history, changelog prose and rationale essays. No decision records, design notes or "not implemented" plans: rationale goes in commit messages; unimplemented work is done, not documented.
-- Delete stale or duplicated text in every page you touch. Add pages only for distinct tasks.
+- Delete stale or duplicated text in touched pages. Add pages only for distinct tasks.
 
 ## Style and size
 
 Lead with the action. Use plain, short sentences and descriptive headings. Keep common commands, examples, prerequisites and limitations; link exhaustive details.
 
-Caps are maximums, not targets: aim for 100–250 words, maximum **350 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. Preserve formats and consumers. Run `just doc-budget <path>` to see words left.
+Caps are maximums, not targets: aim for 100–250 words, maximum **350 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. Preserve formats and consumers. `just doc-budget <path>` shows words left.
 
 Never cram or invent abbreviations. At the cap, split into an on-demand page; index lines name each section's purpose.
 
@@ -29,6 +29,6 @@ Never cram or invent abbreviations. At the cap, split into an on-demand page; in
 
 ## Preview a review
 
-Run `just review-size` to compare staged Rust changes with HEAD. Use `--base main` when main is an ancestor to include branch changes. Renames count as deletion plus addition. Test paths include `tests/`, `tests.rs` and `*_tests.rs`. Inline tests count with their production files. Components are `packages/` subdirectories.
+Run `just review-size` to compare staged Rust changes to HEAD. Use `--base main` when main is an ancestor to include branch changes. Renames count as deletion plus addition. Test paths include `tests/`, `tests.rs` and `*_tests.rs`. Inline tests count with their production files. Components are `packages/` subdirectories.
 
 `Development-Log:` commit trailers suggest entries; `--message-file PATH` adds a proposed message. The JSON preview never edits files or satisfies the manual log requirement.
