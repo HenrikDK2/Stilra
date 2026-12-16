@@ -250,6 +250,10 @@ fn file_name(key: &str) -> String {
 /// Creates `path` as a 0700 directory if needed; `None` unless it is a real directory
 /// owned by this user and closed to everyone else.
 fn private_dir(path: &Path) -> Option<PathBuf> {
+    if is_private_dir(path) {
+        return Some(path.to_path_buf());
+    }
+
     match DirBuilder::new().mode(0o700).create(path) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}

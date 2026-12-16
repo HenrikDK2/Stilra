@@ -151,10 +151,14 @@ pub fn open_private(path: &Path, limit: u64) -> Option<(File, u64)> {
     (private && info.len() <= limit).then_some((file, info.len()))
 }
 
-/// Reads an opened file of `length` bytes, failing if it grew past `limit`.
-pub fn read_all((file, length): (File, u64), limit: u64) -> Option<Vec<u8>> {
-    let mut bytes = Vec::with_capacity(length as usize + 1);
-    file.take(limit + 1).read_to_end(&mut bytes).ok()?;
+/// Reads the `length` bytes of an opened file, at most `limit`, in one call when it can.
+pub fn read_all((mut file, length): (File, u64), limit: u64) -> Option<Vec<u8>> {
+    if length > limit {
+        return None;
+    }
 
-    (bytes.len() as u64 <= limit).then_some(bytes)
+    let mut bytes = vec![0; usize::try_from(length).ok()?];
+    file.read_exact(&mut bytes).ok()?;
+
+    Some(bytes)
 }
