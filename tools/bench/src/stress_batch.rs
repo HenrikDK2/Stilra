@@ -3,21 +3,22 @@
 //! adds an all-off center run, and every run passes `--opt MASK` to `bench-stress`.
 //! `stress-batch --analyze RESULTS_DIR` redoes the report of a finished batch.
 
-mod alias;
-mod tier;
-mod stats;
-mod pair;
-mod metrics;
-mod cells;
-mod batch;
 mod adaptive;
+mod alias;
 mod analyze;
+mod batch;
 mod cause;
+mod cells;
 mod design;
 mod failures;
 mod foldover;
+mod metrics;
+mod pair;
 mod preflight;
+mod refine;
 mod report;
+mod stats;
+mod tier;
 
 use crate::common::json::Json;
 use crate::common::{Result, finish};
@@ -191,7 +192,7 @@ fn run_inner(args: &[String]) -> Result<()> {
         }
     }
     if o.target_se > 0.0 && status.success() {
-        status = refine(&o, &dir, used)?;
+        status = refine::run(&o, &dir, used)?;
     }
     report::write(&dir, None)?;
     if status.success() {
@@ -200,66 +201,6 @@ fn run_inner(args: &[String]) -> Result<()> {
         Err(format!(
             "some runs failed ({status}); report covers the finished runs"
         ))
-    }
-}
-
-/// Adaptive stage: ABBA blocks for switches within reach until resolved or the budget is spent.
-fn refine(o: &Options, dir: &std::path::Path, mut used: usize) -> Result<std::process::ExitStatus> {
-    let budget = adaptive::Budget {
-        max_runs: o.max_runs,
-        max_secs: o.max_minutes * 60.0,
-    };
-    let started = std::time::Instant::now();
-    let mut status = None;
-    for round in 0.. {
-        let reach = report::in_reach(dir, o.target_se / 100.0)?;
-        let picked = adaptive::plan(&reach, used, started.elapsed().as_secs_f64(), budget);
-        if picked.is_empty() {
-            let why = if reach.is_empty() {
-                "all effects resolved"
-            } else {
-                "budget spent"
-            };
-            println!("adaptive: {why} after {round} rounds");
-            break;
-        }
-        let names: Vec<&str> = picked.iter().map(|s| o.names[*s].as_str()).collect();
-        println!(
-            "adaptive: round {} ABBA blocks for {}",
-            round + 1,
-            names.join(", ")
-        );
-        let rows: Vec<design::Run> = picked
-            .iter()
-            .flat_map(|s| pair::abba(*s, round, o.names.len()))
-            .collect();
-        let (extra, run_status) = execute(o, &rows)?;
-        foldover::append(dir, &extra, &rows, used)?;
-        used += rows.len();
-        let done = run_status.success();
-        status = Some(run_status);
-        if !done {
-            break;
-        }
-    }
-    let elapsed = started.elapsed().as_secs_f64();
-    println!(
-        "adaptive budget: {used} of {} runs, {:.0} of {:.0} s, target SE {}%",
-        o.max_runs, elapsed, budget.max_secs, o.target_se
-    );
-    foldover::edit(dir, |fields| {
-        fields.push((
-            "budget".into(),
-            Json::Obj(vec![
-                ("target_se".into(), Json::Num(o.target_se / 100.0)),
-                ("max_runs".into(), Json::Num(o.max_runs as f64)),
-                ("elapsed_s".into(), Json::Num(elapsed)),
-            ]),
-        ));
-    })?;
-    match status {
-        Some(s) => Ok(s),
-        None => Command::new("true").status().map_err(|e| e.to_string()),
     }
 }
 
