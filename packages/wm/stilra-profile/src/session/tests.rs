@@ -51,11 +51,7 @@ fn exchange_reads_reply_and_credentials() {
     assert_eq!(error.to_string(), "compositor profile start: busy");
     replies.join().unwrap();
     // The private reply directory is gone.
-    assert!(
-        host::names(&root)
-            .iter()
-            .all(|name| !name.starts_with("pf"))
-    );
+    assert!(host::names(root).iter().all(|name| !name.starts_with("pf")));
 }
 
 #[test]

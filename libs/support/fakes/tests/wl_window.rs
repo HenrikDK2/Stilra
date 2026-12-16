@@ -249,7 +249,7 @@ fn run(arguments: &[&str]) -> (Compositor, bool) {
     command
         .arg("wl-window")
         .args(arguments)
-        .env("XDG_RUNTIME_DIR", &runtime)
+        .env("XDG_RUNTIME_DIR", runtime)
         .env("WAYLAND_DISPLAY", "wayland-test")
         .stdout(Stdio::piped());
     let mut child = KillOnDrop::spawn(&mut command).expect("spawn");

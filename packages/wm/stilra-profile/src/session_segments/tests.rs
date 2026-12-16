@@ -52,7 +52,7 @@ fn events_counts_and_summary() {
     )
     .unwrap();
 
-    let mut recording = Recording::new(&root);
+    let mut recording = Recording::new(root);
     assert!(recording.is_some());
     assert_eq!(
         (recording.first_ns(), recording.last_ns()),
