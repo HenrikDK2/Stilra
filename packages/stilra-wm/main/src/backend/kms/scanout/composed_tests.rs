@@ -151,3 +151,79 @@ fn renderer_boundary_retires_displayed_and_queued_targets_only_after_flip() {
     scanout.flipped(&mut device);
     assert_eq!(device.removed, framebuffers);
 }
+
+fn image() -> ScanoutImage {
+    ScanoutImage {
+        fd: stilra_sys::memory::anonymous_file().unwrap().into(),
+        width: 64,
+        height: 32,
+        modifier: 0,
+        planes: vec![(0, 64 * 4)],
+    }
+}
+
+#[test]
+fn double_buffer_holds_two_images_and_never_renders_into_the_shown_one() {
+    let mut device = RecordingDevice::new();
+    let images = [image(), image()];
+    let mut targets = GpuTargets::new(&mut device, &images, *b"XR24").unwrap();
+    let mut shown = None;
+
+    for _ in 0..5000 {
+        let index = targets
+            .acquire()
+            .expect("flip completes before the next frame");
+        assert_ne!(Some(index), shown, "rendered into the scanned-out image");
+        targets.rendered(index);
+        targets.committed();
+        targets.flipped();
+        shown = Some(index);
+        assert_eq!(targets.settle(), None);
+        assert_eq!(targets.count(), 2);
+    }
+}
+
+#[test]
+fn third_image_grows_when_busy_and_is_freed_after_a_quiet_period() {
+    let mut device = RecordingDevice::new();
+    let images = [image(), image()];
+    let mut targets = GpuTargets::new(&mut device, &images, *b"XR24").unwrap();
+
+    // Frame 1 shown; frame 2 queued behind a flip that has not completed.
+    for round in 0..2 {
+        let index = targets.acquire().unwrap();
+        targets.rendered(index);
+        targets.committed();
+        if round == 0 {
+            targets.flipped();
+        }
+    }
+    assert!(targets.acquire().is_none(), "both images busy");
+
+    targets.grow(&mut device, &image(), *b"XR24").unwrap();
+    assert_eq!(targets.count(), 3);
+    assert_eq!(targets.acquire(), Some(2), "the grown image is free");
+
+    let mut freed = None;
+    for _ in 0..2000 {
+        targets.flipped();
+        targets.flipped();
+        let index = targets.acquire().unwrap();
+        targets.rendered(index);
+        targets.committed();
+        freed = freed.or(targets.settle());
+    }
+    assert!(freed.is_some(), "quiet period frees the third image");
+    assert_eq!(targets.count(), 2);
+}
+
+#[test]
+fn switch_picks_two_initial_images_or_three() {
+    // opt-switch: owner=lead since=2026-12-16
+    let expected = if stilra_sys::opt!("scanout-double-buffer") {
+        2
+    } else {
+        3
+    };
+    assert_eq!(gpu_target::initial(), expected);
+}

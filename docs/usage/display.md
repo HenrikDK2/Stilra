@@ -57,7 +57,7 @@ Restart GTK apps after portal updates for grayscale smoothing and slight hinting
 
 ## Renderer selection and recovery
 
-Vulkan uses DRM/KMS on desktop GPUs and Mesa lavapipe in memory for headless tests.
+Vulkan scans out two images per output (a third while flips lag) on DRM/KMS.
 `stilra-wm --renderer software` selects slower software rendering for diagnosis.
 
 GPU recovery requires lavapipe from the system Mesa.
