@@ -9,7 +9,7 @@ const HELPER: &str = "libs/platform/os/src/private_socket.rs";
 
 /// File, reason: sockets that must not be private.
 const EXCEPTIONS: &[(&str, &str)] = &[(
-    "packages/wm/wm-xwayland/src/server.rs",
+    "packages/stilra-wm/xwayland/src/server.rs",
     "X11 sockets under /tmp/.X11-unix are shared with every X client by protocol",
 )];
 

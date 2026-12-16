@@ -2,6 +2,7 @@
 use super::{MAX_BYTES, SHARED, Segment, active};
 use crate::profile::json_string;
 use std::{
+    fmt::Write as _,
     fs,
     io::{self, Write},
     path::Path,
@@ -71,7 +72,8 @@ pub fn link_segments(destination: &Path) -> io::Result<usize> {
             continue;
         }
 
-        index.push_str(&format!(
+        let _ = write!(
+            index,
             "{}{{\"file\":{:?},\"first_ns\":{},\"last_ns\":{},\"samples\":{},\"bytes\":{}}}",
             if linked == 0 { "" } else { "," },
             name.to_string_lossy(),
@@ -79,7 +81,7 @@ pub fn link_segments(destination: &Path) -> io::Result<usize> {
             segment.last_ns,
             segment.samples,
             segment.bytes,
-        ));
+        );
         linked += 1;
     }
 

@@ -1,6 +1,6 @@
 //! Sources for a cached blur. A single opaque, unscaled texture can supply
 //! exactly the clipped texels a layer would hold, without a render pass.
-use super::super::pipelines::VK_FORMAT_B8G8R8A8_UNORM;
+use super::super::constants::VK_FORMAT_B8G8R8A8_UNORM;
 use super::{Area, BlurSpec, Handle, LayerImage, Result, Uploads};
 
 pub(super) enum Input<'a> {

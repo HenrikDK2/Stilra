@@ -13,10 +13,12 @@ impl Canvas {
                 .filter(|pixels| pixels.recorded(self.recording)),
         );
         self.commit_discard(id);
+        self.pq_reads.forget(id);
 
         if self.slot.confirmed() {
             self.retired.clear();
             self.retired_pixels.clear();
+            self.pq_reads.reap();
         }
     }
 }

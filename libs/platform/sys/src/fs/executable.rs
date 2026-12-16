@@ -30,8 +30,12 @@ pub fn find_executable(
     name: impl AsRef<Path>,
     directories: impl IntoIterator<Item = impl AsRef<Path>>,
 ) -> Option<PathBuf> {
+    // An empty or relative PATH entry means the current directory, which a
+    // child would resolve again at exec. Only absolute entries are searched,
+    // so the result is always absolute.
     directories
         .into_iter()
+        .filter(|dir| dir.as_ref().is_absolute())
         .map(|dir| dir.as_ref().join(name.as_ref()))
         .find(|path| is_executable(path))
 }
@@ -44,6 +48,23 @@ mod tests {
         fs,
         os::unix::{ffi::OsStrExt, fs::symlink},
     };
+
+    #[test]
+    fn relative_and_empty_path_entries_are_never_searched() {
+        // The test's working directory holds the only copy, so a relative or
+        // empty entry would find it.
+        let name = format!("stilra-rel-{}", std::process::id());
+        let local = std::env::current_dir().unwrap().join(&name);
+        fs::write(&local, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&local, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let path = std::env::join_paths([Path::new(""), Path::new("."), Path::new("/nonexistent")])
+            .unwrap();
+        let found = find_executable(&name, std::env::split_paths(&path));
+        let absolute = find_executable(&name, [Path::new(""), local.parent().unwrap()]);
+        fs::remove_file(&local).unwrap();
+        assert_eq!(found, None);
+        assert_eq!(absolute, Some(local));
+    }
 
     #[test]
     fn search_preserves_native_names_links_and_first_executable() {

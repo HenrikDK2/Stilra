@@ -1,56 +1,58 @@
 # Source map
 
-Use `just layout WORD` for a filtered view. The command reads the first fenced block; preserve its indentation. Packages own behavior; shared libraries provide mechanisms.
+Use `just layout WORD` for a filtered view, or `just layout --tests WORD` for a crate's test files, journeys and owning doc. The command reads the first fenced block; preserve its indentation. Packages own behavior; shared libraries provide mechanisms.
 
 ```text
 packages/<component>/<crate>/
-  wm/                tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-capture, wm-session, wm-profile-probe, wm-input, wm-xwayland; then wm
-    stilra-session.target  systemd graphical user target
-    wm/              bins: wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
-    wm-core/         config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
-    wm-output/       outputs, scale/apply, surface placement/resampling
-    wm-effects/      blur grids/regions, paint order, backdrop damage history
-    wm-gpu/          Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
-    wm-kms/          KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
-    wm-capture/      client-buffer views/function-pointer FD resolver, damage/copies/downscale, exclusion overlays, share rings/frames/trace
-    wm-session/      resolve/spawn/respawn/reap commands/companions; report writes session logs/facts/config as DEFLATE ZIP
-    wm-input/        seat, key routing/delivery, modifiers/layouts, touch, pointer space, cursor themes
-    wm-profile-probe/  motion/surface/app-id profiler instants; no State
-    wm-xwayland/     Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost
-    wm-bench/        bin: key/pointer injection, delivery/fake-KMS latency, resources, surface workloads
-    stilra-profile/  bin: desktop capture/analysis/offline reports; sandbox, A/B, rolling dumps, token names
-    wm-portal/       bin: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings); grants/PipeWire producer/picker
-    wm-portal-picker/  consent/shortcut overlays; source grants, SlotPixels, trigger parsing/title globs; re-exported by wm-portal
-    wm-wallpaper/    bin wallpaper: layer-shell background, slideshow/transitions
-  notifications/
-    stilra-notifications-daemon/  bin stilra-notify: session notifications/native toasts
-  panel/
-    panel/           bin: layer-shell panel
-    panel-media/     notification history, player/artwork via stilra-mpris, audio via stilra-pulse
-    panel-system/    controls/state via stilra-network, stilra-bluetooth, stilra-upower
-  launcher/
-    stilra-seek/     bin: keyboard overlay for apps, filenames, arithmetic
-  polkit-auth/
-    stilra-polkit/   PolicyKit challenges, NetworkManager secrets, SSH askpass
-  on-screen-display/
-    osd/             bin: command/device policy, TimedOverlay indicators, Overlay power menu
-  greeter/
-    stilra-greeter/  greetd login screen
-  lock-screen/
-    lock/            bin: LockViews/Runtime::run_lock; PAM validates unlock/auth/account
-  screenshot/
-    screenshot/      bin: still capture/annotation
+  stilra-wm/         tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
+    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
+    core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
+    output/          outputs, scale/apply, surface placement/resampling
+    effects/         blur grids/regions, paint order, backdrop damage history
+    gpu/             Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
+    kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
+    ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
+    capture/         client-buffer views/function-pointer FD resolver, damage/copies/downscale, exclusion overlays, share rings/frames/trace
+    session/         resolve/spawn/respawn/reap commands/companions; report writes session logs/facts/config as DEFLATE ZIP
+    input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, cursor themes
+    profile-probe/   motion/surface/app-id profiler instants; no State
+    profile-report/  profile bundle writers: frames.jsonl timeline, memory snapshot, off-loop writer, trim; no State
+    xwayland/        Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost
+    bench/           bin: stress clients: key/pointer injection, surfaces, portal casts
+    profile/         bin: desktop capture/analysis/offline reports; sandbox, rolling dumps, token names
+    portal/          bin stilra-portal: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings); grants/PipeWire producer/picker
+    portal-picker/   consent/shortcut overlays; source grants, SlotPixels, trigger parsing/title globs; re-exported by wm-portal
+  stilra-wallpaper/
+    main/            bin stilra-wallpaper: layer-shell background, slideshow/transitions
+  stilra-notifications/
+    main/            bin stilra-notify: session notifications/native toasts
+  stilra-panel/
+    main/            bin stilra-panel: layer-shell panel
+    media/           notification history, player/artwork via stilra-mpris, audio via stilra-pulse
+    system/          controls/state via stilra-network, stilra-bluetooth, stilra-upower
+  stilra-launcher/
+    main/            bin: keyboard overlay for apps, filenames, arithmetic
+  stilra-polkit/
+    main/            PolicyKit challenges, NetworkManager secrets, SSH askpass
+  stilra-osd/
+    main/            bin stilra-osd: command/device policy, TimedOverlay indicators, Overlay power menu
+  stilra-greeter/
+    main/            greetd login screen
+  stilra-lock/
+    main/            bin stilra-lock: LockViews/Runtime::run_lock; PAM validates unlock/auth/account
+  stilra-screenshot/
+    main/            bin stilra-screenshot: still capture/annotation
     editor/          stilra-screenshot-editor: annotations/toolbar/export through stilra-app
-  image-viewer/
-    image-viewer/    bin: still viewer/Files picker; decode/input here, view/layout/paint in stilra-ui
-  task-manager/
-    task-manager/    crate/bin stilra-task-manager: resources/process control
-  file-manager/
-    files/           bins files (manager/native selection), files-portal (activatable FileChooser)
-    files-core/      compact listings, views/selection, history/undo/bookmarks, operation names
-    files-ops/       loader/operation lanes
-    stilra-samba-admin/  polkit helper: Samba shares, share-only people, devices, bans, trusted networks
-    stilra-share-guard/  root service: firewall sets, Samba connection check, owner Allow/Block notices
+  stilra-image-viewer/
+    main/            bin stilra-image-viewer: still viewer/Files picker; decode/input here, view/layout/paint in stilra-ui
+  stilra-task-manager/
+    main/            crate/bin stilra-task-manager: resources/process control
+  stilra-files/
+    main/            bins stilra-files (manager/native selection), stilra-files-portal (activatable FileChooser)
+    core/            compact listings, views/selection, history/undo/bookmarks, operation names
+    ops/             loader/operation lanes
+    samba-admin/     polkit helper: Samba shares, share-only people, devices, bans, trusted networks
+    share-guard/     root service: firewall sets, Samba connection check, owner Allow/Block notices
 libs/
   platform/
     display/         EDID/CTA/DisplayID, luminance overrides, DRM HDR metadata
@@ -58,36 +60,36 @@ libs/
     sys/             syscalls, event loop/clocks, memory/shared mappings, dmabuf/udmabuf, thread scheduling
     sys-display/     DRM/KMS, device discovery/VT, evdev
     sys-pixels/      SIMD color rows (SDR/HDR/PQ/3D LUT), bilinear resampling, capture ARGB blend
-    sys-profiling/   perf CPU sampler, heap sampler/allocation probe
+    sys-profiling/   perf CPU sampler, heap sampler/allocation probe (largest allocation, live peak)
     sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
     os/              xdg::{expand_path, resolve_path}, AtomicWrite, random bytes/hex, time::scale, Linux CPU/RAM samples
     scale/           Scale (1/120), logical/physical rounding, orthogonal transforms, Rect/Region; UI/Wayland/capture edges
     time/            TZif TimeZone, LocalTime::now, Date/MonthSelection, clock/filename formats
     input/           pointing-device logic; no I/O
     keymap/          xkbcli layout compilation; XKB v1 evdev/modifiers to keysym/text
+    microbench/      std-only harness of crate benches/ targets (`just bench`): calibration, samples, JSON lines
   protocol/
     x11/             nonblocking connection/packets, EWMH/ICCCM metadata
-    panel-protocol/  wm_panel_v1, activation/launch metadata
     share-protocol/  wm_share_v1, opt-in damage-driven thumbnails
-    dbus/            wire client/object server, optional Unix FDs, RTKit
+    dbus/            wire client/object server, optional Unix FDs, RTKit; decode memory budget, undecodable messages dropped, replies accepted only from the called peer
     pipewire/        native codec/client-node state machine
     wlclient/        app-owned Wayland loops: Source, Deadline, ClientWait
   toolkit/
     image/           codecs, opaque raster packing, scaling/previews, backdrop blur/slideshows
     raster/          antialiased fill/stroke, rounded rectangles/shadows/icons, premultiplied blits/masks
-    icons/           cached window/freedesktop icons; worker AppImage/PNG/SVG/file symbols
+    icons/           cached window/freedesktop icons; key-file parser (keyfile) for desktop entries/config/MIME; worker AppImage/PNG/SVG/file symbols; raster sources capped at 16 Mpx by header; themed rasters shared across apps in a private per-user disk cache (disk)
     svg/             static paths/shapes/gradients/transforms/clips/simple CSS over stilra-raster
     font/            TrueType/OpenType, variable weights, glyph cache/line layout; HarfRust shaping
     ui/              geometry, damage, theme, paint, input, widgets/text
     color/           pure HDR/SDR models/transforms
   services/
-    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-keyfile; data/stilra.desktop stock session entry
+    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-icons keyfile; data/stilra.desktop stock session entry, data/stilra-session.target systemd graphical user target
                      Applications (IDs/menus/MIME); MimeParents (subclasses); MimeGlobs (globs2)
                      AppGroups (bookmarks/windows/detached launches); installed wayland_sessions
                      file_picker (Files requests/results/child lifecycle); Launch/Children (clean env, setsid/activation, capture/reap)
     mpris/           session-bus players, borrowed snapshots, on-demand position/transport
-    tray/            StatusNotifier watcher/host, item snapshots/actions
-    notifications/   protocol/bounded history/hints, panel snapshots
+    tray/            StatusNotifier watcher/host, item snapshots/actions, per-sender item cap
+    notifications/   protocol/bounded history/hints, panel snapshots; file paths (`image-path`, absolute icon, `sound-file`) only from unconfined same-user senders, else `image-data`
     dbusmenu/        remote menu pages/actions/signals
     network/         NetworkManager mirror, borrowed Wi-Fi/Ethernet/VPN, async commands, active-network identity (profile + SSID or gateway MAC) with change flag, optional Secret Service agent
     announce/        name a device announces (Bonjour/NetBIOS/LLMNR), asked of the device only, with a timeout; safe-name cleaning
@@ -107,22 +109,21 @@ libs/
     log/             session markers, diagnostics/app logs, rotation/crash reports
     trace/           journey/bench trace, thread profiling, Chrome export/profile control
     test/            test-only sandbox/process cleanup, FD waits, capture fixtures/parser robustness
-    json/            ordered JSON, Python-compatible profiler output
-    keyfile/         shared key-file parser for desktop entries/config/MIME
+    json/            ordered JSON, Python-compatible profiler output; strict parse (last duplicate key wins, depth 128, 64-byte numbers, no lone surrogates)
     fakes/           test-only lib/bin: D-Bus peers (NM/UDisks/polkit/keyring/Pulse/greetd/file chooser), X11 clients
     journey/         test-only tier-1 Rust journeys; private compositor/virtual clock
     journey-boot/    test-only lib; bin journey-boot: real-session greeter/lock/terminal/notifications/profiler/Firefox/dmabuf, gate/ram
 tools/
   dev/               bin stilra-dev; depends only on stilra-tool-common
     src/checks/      check-* / lint / documentation links
-    src/ops/         read/explore/section/layout/ctx, gate/verdict/test-crates/review
+    src/ops/         read/section/layout/ctx, gate/verdict/test-crates/review
+    src/tables/      `tables` command: checked-in keysym and filename-fold generators (just tables)
     tests/           tooling/launcher tests
   common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
   launch/            bin stilra-launch: private sessions/sandboxes, target seeding
-  tables/            bin stilra-tables: checked-in generators; just tables
-  bench/             bin stilra-bench: suites/analysis; no stilra-dev dependency on it
-scripts/             thin wrappers; logic in stilra-dev/stilra-bench
-  dev/               dev shell, ctx/read/explore/layout wrappers, private session/sandbox, cloud-setup, tty-check
+  bench/             bin stilra-bench: stress, crate benches; no stilra-dev dependency on it
+tools/scripts/             thin wrappers; logic in stilra-dev/stilra-bench
+  dev/               dev shell, ctx/read/layout wrappers, private session/sandbox, cloud-setup, tty-check
   checks/            lint baselines/allowlists/caps, dependency register, shader pin; checks implemented in tools/dev
 nix/                 packages, NixOS/Home Manager modules, VM test: nix/tests/session.nix
   sunity-cursors.nix  compositor cursor theme
@@ -135,4 +136,4 @@ docs/                usage guides, contributor guides and exact reference data
 
 ## Buffer path
 
-The compositor uses [lazy uploads](../../packages/wm/wm/src/state/lazy.rs), [GPU-held SHM buffers](../../packages/wm/wm/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/wm/wm/src/state/commit_fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.
+The compositor uses [lazy uploads](../../packages/stilra-wm/main/src/state/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/main/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/main/src/state/commit_fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.

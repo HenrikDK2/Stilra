@@ -69,7 +69,7 @@ pub(super) fn defaults() -> &'static str {
     static DEFAULTS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     DEFAULTS.get_or_init(|| {
         std::fs::read_to_string(
-            crate::common::repo::root().join("packages/wm/wm-core/src/config/default.conf"),
+            crate::common::repo::root().join("packages/stilra-wm/core/src/config/default.conf"),
         )
         .expect("read compositor defaults")
     })
@@ -179,7 +179,7 @@ pub(super) fn wait_for(
             if Instant::now() >= deadline {
                 return Err(format!("{what}: no settled headless dump"));
             }
-            std::thread::sleep(Duration::from_millis(1));
+            std::thread::sleep(Duration::from_micros(250));
         }
         let text =
             fs::read_to_string(&path).map_err(|e| format!("stress fixture unavailable: {e}"))?;

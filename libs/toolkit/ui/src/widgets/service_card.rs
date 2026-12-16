@@ -11,6 +11,7 @@ const SIDE: i32 = 16;
 /// use stilra_ui::{Rect, widgets::ServiceCard};
 /// let card = ServiceCard(Rect::new(0, 0, 368, ServiceCard::height(72)));
 /// assert_eq!(card.viewport().height, 72);
+/// assert_eq!(ServiceCard::height(0), ServiceCard::HEADER);
 /// ```
 #[derive(Clone, Copy)]
 pub struct ServiceCard(pub Rect);
@@ -20,8 +21,10 @@ impl ServiceCard {
     pub const ROW: i32 = 36;
     pub const BOTTOM: i32 = 8;
 
+    /// An empty list takes no bottom margin, so the header content sits
+    /// centred in the card instead of 8 px high.
     pub fn height(list: i32) -> i32 {
-        Self::HEADER + list + Self::BOTTOM
+        Self::HEADER + list + Self::BOTTOM.min(list)
     }
 
     pub fn viewport(self) -> Rect {
@@ -30,7 +33,7 @@ impl ServiceCard {
             r.x,
             r.y + Self::HEADER,
             r.width,
-            (r.height - Self::height(0)).max(0),
+            (r.height - Self::HEADER - Self::BOTTOM).max(0),
         )
     }
 

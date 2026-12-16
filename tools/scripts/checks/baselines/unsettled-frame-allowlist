@@ -1,0 +1,5 @@
+# Journey sources that sample frames before the apps settle, on purpose
+# (check-unsettled). Each call names its reason.
+# lock motion and fade: samples mid-animation by design
+packages/stilra-lock/main/tests/journey_motion.rs
+packages/stilra-lock/main/tests/journey_transition.rs

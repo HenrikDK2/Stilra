@@ -1,24 +1,17 @@
 use super::*;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+use stilra_tool_common::testing::TempDir;
 
 struct Fixture {
     child: Child,
-    root: PathBuf,
+    root: TempDir,
 }
 
 impl Fixture {
     fn new() -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let root = std::env::temp_dir().join(format!(
-            "stilra-publication-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir(&root).unwrap();
+        let root = TempDir::new("stilra-publication");
         let child = Command::new(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/session_publication/wm.sh"),
         )
@@ -49,8 +42,6 @@ impl Drop for Fixture {
 
             std::thread::sleep(Duration::from_millis(5));
         }
-
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 

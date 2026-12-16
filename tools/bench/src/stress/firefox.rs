@@ -8,7 +8,7 @@ use super::scene::{self, Scene};
 use super::{
     Collector, Duration, Input, Instant, Mode, Options, Path, Phase, Pipes, Result, Session, phase,
 };
-use crate::stage::trace::clock_ns;
+use crate::clock::clock_ns;
 use crate::stress_spans;
 use std::fs;
 use std::thread::sleep;
@@ -304,10 +304,8 @@ pub(super) fn run(options: &Options) -> Result<()> {
     let mut rows = vec!["# Firefox and Task Manager pointer trial\n".into()];
     let path = options.out.join("firefox-focus.md");
     let limit = if options.mode == Mode::Focus { 240 } else { 90 };
-    let _deadline = crate::external::deadline::Deadline::arm(
-        limit,
-        "Firefox and Task Manager trial incomplete",
-    );
+    let _deadline =
+        crate::deadline::Deadline::arm(limit, "Firefox and Task Manager trial incomplete");
     let result = capture(options, &path, &mut rows);
     rows.push(match &result {
         Ok(()) => "\nExact pair and pointer transitions confirmed.".into(),

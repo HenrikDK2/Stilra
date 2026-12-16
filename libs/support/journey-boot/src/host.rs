@@ -1,6 +1,7 @@
 //! Host inputs of a case: dev-shell variables, binaries, and the per-case directory tree.
 
 use std::ffi::{OsStr, OsString};
+use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -53,9 +54,9 @@ impl Host {
             .filter(|entry| entry.starts_with("/nix/store/"))
             .collect::<Vec<_>>()
             .join(":");
-        let mesa = var("WM_APPS_MESA")
-            .map(PathBuf::from)
-            .ok_or_else(|| io::Error::other("WM_APPS_MESA unset: run inside scripts/dev/dev"))?;
+        let mesa = var("WM_APPS_MESA").map(PathBuf::from).ok_or_else(|| {
+            io::Error::other("WM_APPS_MESA unset: run inside tools/scripts/dev/dev")
+        })?;
         let uid = fs::metadata("/proc/self")?.uid();
         let user = var("USER")
             .and_then(|user| user.into_string().ok())
@@ -147,7 +148,7 @@ impl Host {
             })
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
-        found.sort();
+        found.sort_unstable();
 
         found.join(":")
     }
@@ -251,7 +252,13 @@ pub fn secret() -> io::Result<String> {
     let mut bytes = [0u8; 32];
     fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
 
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+    let mut text = String::with_capacity(bytes.len() * 2);
+
+    for byte in bytes {
+        let _ = write!(text, "{byte:02x}");
+    }
+
+    Ok(text)
 }
 
 #[cfg(test)]

@@ -90,7 +90,9 @@ impl Repaint {
         clean: impl Fn(usize) -> bool,
         mut dirty: impl FnMut(usize),
     ) {
+        static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let _layout = stilra_trace::profile::span!("layout");
+        stilra_trace::profile::phase_once("startup:first-layout", &SEEN);
 
         if self.full {
             return;

@@ -12,6 +12,7 @@
 mod frosted;
 use super::blur_kernel::Kernels;
 use super::canvas::{Area, Paint};
+use super::constants::VK_SUBPASS_CONTENTS_INLINE;
 use super::ffi::*;
 use super::hdr_pipelines::OutputPipeline;
 use super::layers::{Kind, Stage};
@@ -25,9 +26,6 @@ use crate::shaders;
 use std::io::{Error, Result};
 use std::ops::{Deref, DerefMut};
 use std::ptr::{from_ref, null};
-
-/// `VK_SUBPASS_CONTENTS_INLINE` from vulkan_core.h.
-const VK_SUBPASS_CONTENTS_INLINE: u32 = 0;
 
 /// Blur grid and frost of one effect; the grid follows the wm's effects/blur.rs.
 #[derive(Clone, Copy)]

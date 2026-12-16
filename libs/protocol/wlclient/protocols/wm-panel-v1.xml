@@ -1,0 +1,281 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="wm_panel">
+  <interface name="wm_panel_v1" version="13">
+    <description summary="workspace previews and drawer shortcuts">
+      Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
+      Binding sends all workspaces. Later batches replace only changed workspaces.
+      Each workspace event clears its previous windows; following window events
+      supply the replacement sketch. Apply the whole batch on done.
+    </description>
+    <enum name="mode">
+      <entry name="tiling" value="0"/>
+      <entry name="floating" value="1"/>
+    </enum>
+    <enum name="origin">
+      <entry name="clock" value="0"/>
+      <entry name="status" value="1"/>
+    </enum>
+    <request name="destroy" type="destructor"/>
+    <request name="set_mode">
+      <description summary="set layout mode">
+        Changes existing windows on the selected workspace and the default for new
+        windows there. Setting the current mode has no effect. Invalid workspace
+        numbers and unknown modes are ignored.
+      </description>
+      <arg name="workspace" type="uint"/>
+      <arg name="mode" type="uint" enum="mode"/>
+    </request>
+    <event name="workspace">
+      <arg name="workspace" type="uint"/>
+      <arg name="mode" type="uint" enum="mode"/>
+    </event>
+    <event name="window">
+      <description summary="window in most recently announced workspace">
+        Coordinates and extents are clipped to the output, in units of 1/65535
+        of its width and height. The origin is the top left.
+      </description>
+      <arg name="x" type="uint"/>
+      <arg name="y" type="uint"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="focused" type="uint" summary="1 for keyboard focus, otherwise 0"/>
+    </event>
+    <event name="urgent" since="3">
+      <description summary="the window announced just before wants attention">
+        Sent right after the window event of a window that asked for attention
+        (xdg-activation without a valid token, or an X11 urgency hint) and has
+        not got focus since. Windows without this event are not urgent.
+      </description>
+    </event>
+    <event name="done"/>
+    <enum name="capture_kind">
+      <entry name="portal" value="0"/>
+      <entry name="direct" value="1"/>
+    </enum>
+    <request name="stop_capture" since="2">
+      <description summary="Stop on a capture session row">
+        Ends a portal or direct session listed by capture_session.
+      </description>
+      <arg name="session" type="uint"/>
+    </request>
+    <request name="stop_all_captures" since="2"/>
+    <request name="stop_viewer" since="2">
+      <description summary="Stop on an Other viewer row"/>
+      <arg name="session" type="uint"/>
+      <arg name="viewer" type="uint"/>
+    </request>
+    <request name="revoke_grant" since="2">
+      <description summary="Revoke on a saved permission row"/>
+      <arg name="id" type="string"/>
+    </request>
+    <event name="capture_session" since="2">
+      <description summary="live capture session">
+        Capture events come in batches: capture_reset clears the list, then one
+        capture_session per session with its capture_viewer events, then
+        capture_done. Binding sends a batch. An empty batch means no capture
+        runs, so the LIVE chip hides.
+      </description>
+      <arg name="session" type="uint"/>
+      <arg name="kind" type="uint" enum="capture_kind"/>
+      <arg name="app" type="string" summary="app name, may be empty"/>
+      <arg name="source" type="string" summary="what is shared, may be empty"/>
+      <arg name="paused" type="uint"/>
+      <arg name="width" type="uint" summary="source size in pixels, 0 if unknown"/>
+      <arg name="height" type="uint"/>
+      <arg name="age_ms" type="uint" summary="time since the session started"/>
+    </event>
+    <event name="capture_viewer" since="2">
+      <description summary="extra PipeWire consumer of the last capture_session"/>
+      <arg name="viewer" type="uint"/>
+      <arg name="name" type="string"/>
+    </event>
+    <event name="capture_reset" since="2"/>
+    <event name="capture_done" since="2"/>
+    <event name="grant" since="2">
+      <description summary="saved permission added or updated">
+        persist_mode 1 (while app runs) or 2 (until revoked). Binding sends all
+        grants.
+      </description>
+      <arg name="id" type="string"/>
+      <arg name="app_key" type="string"/>
+      <arg name="source_label" type="string"/>
+      <arg name="persist_mode" type="uint"/>
+    </event>
+    <event name="grant_removed" since="2">
+      <arg name="id" type="string"/>
+    </event>
+    <request name="set_brightness" since="3">
+      <description summary="set SDR brightness">
+        Percent of full SDR output light, 10 through 100. Out of range values are
+        ignored. The next config reload restores the configured value. HDR content
+        keeps its absolute signal. SDR outputs also have a backlight; the panel
+        controls that through logind, this request scales output light.
+      </description>
+      <arg name="percent" type="uint"/>
+    </request>
+    <request name="set_night_light" since="3">
+      <description summary="switch night light">
+        on 0 turns night light off; on 1 turns it on without schedule. kelvin is
+        1700 through 6500; 0 keeps the configured temperature, or 3400 when none
+        is configured. Out of range values are ignored. The next config reload
+        restores the configured behavior.
+      </description>
+      <arg name="on" type="uint"/>
+      <arg name="kelvin" type="uint"/>
+    </request>
+    <event name="brightness" since="3">
+      <description summary="SDR brightness changed">
+        Sent on bind, after set_brightness and after a config reload.
+      </description>
+      <arg name="percent" type="uint"/>
+    </event>
+    <event name="night_light" since="3">
+      <description summary="night light setting changed">
+        on is 1 while night light is enabled (schedule included, so the screen can
+        still be neutral outside the night). kelvin is its target temperature, 0
+        when off. Sent on bind, after set_night_light and after a config reload.
+      </description>
+      <arg name="on" type="uint"/>
+      <arg name="kelvin" type="uint"/>
+    </event>
+    <event name="show"><arg name="origin" type="uint" enum="origin"/></event>
+    <event name="keyboard_layout" since="4">
+      <description summary="active configured keyboard layout">
+        Sent on bind and when the active layout changes. Index is zero-based in
+        configuration order. A null name means the seat uses its backend keymap.
+      </description>
+      <arg name="index" type="uint"/>
+      <arg name="name" type="string" allow-null="true"/>
+    </event>
+    <event name="night_light_schedule" since="5">
+      <description summary="night light follows a schedule">
+        Sent alongside night_light. Scheduled is 1 when the current setting
+        follows a clock or sun schedule, and 0 otherwise.
+      </description>
+      <arg name="scheduled" type="uint"/>
+    </event>
+    <request name="next_keyboard_layout" since="5">
+      <description summary="cycle configured layouts">
+        Selects the next configured layout, wrapping to the first. Has no
+        effect if the seat has fewer than two configured layouts.
+      </description>
+    </request>
+    <event name="keyboard_layout_switchable" since="5">
+      <description summary="whether the seat has multiple layouts">
+        Switchable is 1 when the seat has at least two configured layouts.
+        Sent immediately before keyboard_layout.
+      </description>
+      <arg name="switchable" type="uint"/>
+    </event>
+    <enum name="session_action" since="6">
+      <entry name="lock" value="0"/>
+      <entry name="power" value="1"/>
+    </enum>
+    <event name="session_actions" since="6">
+      <description summary="available dashboard actions">
+        Sent on bind. Each flag is 1 when the corresponding helper was found.
+      </description>
+      <arg name="lock" type="uint"/>
+      <arg name="power" type="uint"/>
+    </event>
+    <request name="run_session_action" since="6">
+      <description summary="start the lock screen or open the power menu">
+        Ignored while locked or when the helper is unavailable.
+      </description>
+      <arg name="action" type="uint" enum="session_action"/>
+    </request>
+    <event name="notification_hold" since="7">
+      <description summary="hold notification toasts during capture">
+        Sent on bind and in updated capture batches. A nonzero value holds
+        toasts until a later event clears the hold. The launched notifications
+        daemon receives this event alone, whenever the hold changes.
+      </description>
+      <arg name="held" type="uint"/>
+    </event>
+    <event name="window_icon" since="8">
+      <description summary="replace a mapped window's icon sources">
+        The window key is compositor-local. A following window_icon_pixels
+        supplies the optional image. A zero PID means no process is known.
+      </description>
+      <arg name="window" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="pid" type="uint"/>
+      <arg name="name" type="string"/>
+    </event>
+    <event name="window_icon_pixels" since="8">
+      <description summary="premultiplied native-endian ARGB8888 square">
+        The sealed file contains side times side packed pixels.
+      </description>
+      <arg name="window" type="uint"/>
+      <arg name="side" type="uint"/>
+      <arg name="pixels" type="fd"/>
+    </event>
+    <event name="window_icon_removed" since="8">
+      <arg name="window" type="uint"/>
+    </event>
+    <event name="launch_started" since="9">
+      <description summary="an application launch requested activation">
+        The launch ID correlates feedback events and cannot be used to activate a window.
+      </description>
+      <arg name="id" type="uint"/>
+      <arg name="app_id" type="string"/>
+    </event>
+    <event name="launch_mapped" since="9">
+      <description summary="a window mapped with this launch's activation or startup ID"/>
+      <arg name="id" type="uint"/>
+    </event>
+    <request name="preview" since="10">
+      <description summary="open a bounded shell thumbnail">
+        The toplevel is the protocol object ID of a foreign toplevel handle on
+        this connection. Only the compositor-launched panel can capture it.
+        The session is stopped if the handle is gone or capture is unavailable.
+      </description>
+      <arg name="toplevel" type="uint"/>
+      <arg name="max_width" type="uint"/>
+      <arg name="max_height" type="uint"/>
+      <arg name="session" type="new_id" interface="wm_share_session_v1"/>
+    </request>
+    <request name="peek" since="13">
+      <description summary="show one window above the windows covering it">
+        The toplevel is the protocol object ID of a foreign toplevel handle on
+        this connection, or 0 to end the peek. The compositor fades the
+        windows above it that overlap it and draws it in place on top; real
+        stacking, focus and geometry stay unchanged. Windows that are
+        fullscreen, minimized or on another workspace are not peeked. Only the
+        compositor-launched panel may peek; the peek ends with the request, the
+        panel's disconnect or the peeked window going away.
+      </description>
+      <arg name="toplevel" type="uint"/>
+    </request>
+    <event name="launch_app_image_started" since="11">
+      <description summary="an AppImage launch requested activation">
+        Replaces launch_started for this launch. The path is an absolute Unix
+        file name in native bytes. The same launch_mapped event closes it.
+      </description>
+      <arg name="id" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="path" type="array"/>
+    </event>
+    <event name="launch_app_image_mapped" since="12">
+      <description summary="the window's app ID for a redeemed AppImage launch">
+        Sent before launch_mapped when the window supplies an app ID.
+      </description>
+      <arg name="id" type="uint"/>
+      <arg name="app_id" type="string"/>
+    </event>
+  </interface>
+  <interface name="wm_launch_metadata_v1" version="1">
+    <description summary="describe the executable for an activation request"/>
+    <request name="set_app_image">
+      <description summary="give the shell the AppImage path before token commit">
+        The token belongs to this connection. The absolute Unix path uses
+        native bytes and no terminator. Invalid paths and committed tokens
+        are ignored. The compositor only forwards accepted activation requests.
+      </description>
+      <arg name="token" type="object" interface="xdg_activation_token_v1"/>
+      <arg name="path" type="array"/>
+    </request>
+    <request name="destroy" type="destructor"/>
+  </interface>
+</protocol>

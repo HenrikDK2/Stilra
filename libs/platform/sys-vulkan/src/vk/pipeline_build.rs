@@ -2,9 +2,9 @@
 //! quad pipeline, for a given render pass and pipeline layout.
 use super::QuadPipelines;
 use super::check;
+use super::constants::VK_SAMPLE_COUNT_1_BIT;
 use super::ffi::*;
 use super::pipelines::VK_SHADER_STAGE_FRAGMENT_BIT;
-use super::texture::VK_SAMPLE_COUNT_1_BIT;
 use std::io::Result;
 use std::ptr::{from_ref, null, null_mut};
 

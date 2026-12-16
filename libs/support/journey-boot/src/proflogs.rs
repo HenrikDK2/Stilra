@@ -160,8 +160,8 @@ read -r line < /home/journey/gate\nprintf '%s\\n' \"$line\" >&2\necho done > /ho
 fn logs(host: &Host, index: usize) -> io::Result<()> {
     let options = Options {
         name: format!("logs-{index}"),
-        config: format!("app files {{\n start = files {HOME}/folder\n}}\n"),
-        desktop_entries: vec!["packages/file-manager/files/data/files.desktop".into()],
+        config: format!("app files {{\n start = stilra-files {HOME}/folder\n}}\n"),
+        desktop_entries: vec!["packages/stilra-files/main/data/files.desktop".into()],
         env: Vec::new(),
     };
 
@@ -201,7 +201,7 @@ fn logs(host: &Host, index: usize) -> io::Result<()> {
             control.wait_windows(STEP, |windows| {
                 !windows.iter().any(|window| window.app_id == "files")
             })?;
-            wait_gone(desktop, "files")?;
+            wait_gone(desktop, "stilra-files")?;
             gate.write(&format!("{marker}\n"))?;
             done.read()?;
             let log = fs::read_to_string(
@@ -294,12 +294,14 @@ fn reload(host: &Host, index: usize) -> io::Result<()> {
             let mut ppm = b"P6\n2 1\n255\n".to_vec();
             ppm.extend([34, 96, 142, 34, 96, 142]);
             fs::write(home.join("blue.ppm"), ppm)?;
-            let baseline = Command::new(host.binaries.join("wm"))
-                .arg("--default-config")
+            let baseline = Command::new(host.binaries.join("stilra"))
+                .args(["config", "default"])
                 .output()?;
             let mut baseline = String::from_utf8_lossy(&baseline.stdout).into_owned();
-            baseline +=
-                &fs::read_to_string(host.repo.join("packages/wm/wm-wallpaper/src/default.conf"))?;
+            baseline += &fs::read_to_string(
+                host.repo
+                    .join("packages/stilra-wallpaper/main/src/default.conf"),
+            )?;
             let config = home.join("config/stilra");
             let managed = home.join("managed-generation");
             fs::write(&managed, wallpaper("#be3024"))?;

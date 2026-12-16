@@ -63,16 +63,6 @@ impl Pulse {
         self.shared.events.take(|_| true)
     }
 
-    /// Change the sink volume the next `GET_SINK_INFO_LIST` reports.
-    pub fn set_volume(&self, volume: u32) {
-        self.shared.state.lock().unwrap().volume = volume;
-    }
-
-    /// Change the microphone mute state the next source list reports.
-    pub fn set_muted(&self, muted: bool) {
-        self.shared.state.lock().unwrap().muted = muted;
-    }
-
     /// Push a subscription event (`kind` is facility and type flags) to every client.
     pub fn emit(&self, kind: u32, index: u32) {
         let packet = frame(&event(kind, index));

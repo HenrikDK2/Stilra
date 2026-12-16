@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 /// Launch a private Files window with independent appearance, motion and image handling.
 ///
 /// ```ignore
-/// let files = FilesFixture::system(env!("CARGO_BIN_EXE_files")).launch(journey, &folder);
+/// let files = FilesFixture::system(env!("CARGO_BIN_EXE_stilra-files")).launch(journey, &folder);
 /// files.replace_settings("animations = off\nfiles {\n translucent = no\n}\n");
 /// ```
 pub struct FilesFixture<'a> {
@@ -87,7 +87,7 @@ impl<'a> FilesFixture<'a> {
 
     /// Wait for the Files surface. Directory readiness remains a separate condition.
     pub fn launch(self, journey: &mut Journey, folder: &Path) -> RunningFiles {
-        CONSUMED.set(0);
+        CONSUMED.set((0, 0));
         let config = journey.home().join("files-journey.conf");
         std::fs::write(&config, self.source()).expect("Files config");
         let args = [

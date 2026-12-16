@@ -1,6 +1,6 @@
 //! Fail if a tracked source file exceeds 300 code lines.
 //!
-//! Files listed in scripts/checks/line-limit-exempt ("<lines> <path>") predate the rule:
+//! Files listed in tools/scripts/checks/baselines/line-limit-exempt ("<lines> <path>") predate the rule:
 //! they may not grow past the recorded size and must leave the list once split.
 
 use crate::common::{Result, finish, git, repo};
@@ -10,8 +10,8 @@ use std::path::Path;
 use std::process::ExitCode;
 
 const LIMIT: usize = 300;
-const EXEMPT: &str = "scripts/checks/line-limit-exempt";
-const ROOTS: &[&str] = &["packages", "libs", "scripts", "tools"];
+const EXEMPT: &str = "tools/scripts/checks/baselines/line-limit-exempt";
+const ROOTS: &[&str] = &["packages", "libs", "tools"];
 
 /// Code lines: non-blank, not starting with a comment marker. None for non-UTF-8 files.
 fn count(path: &Path) -> Option<usize> {
@@ -51,22 +51,14 @@ fn is_source(name: &str) -> bool {
         .is_some_and(|dir| dir == "scripts");
 
     let mut prefix = [0; 2];
-    (in_scripts || path.starts_with("scripts"))
+    (in_scripts || path.starts_with("tools/scripts"))
         && std::fs::File::open(path)
             .and_then(|mut file| file.read_exact(&mut prefix))
             .is_ok()
         && prefix == *b"#!"
 }
 
-pub(crate) fn budget(name: &str, exempt: &BTreeMap<String, usize>) -> Option<(usize, usize)> {
-    let path = Path::new(name);
-    if !ROOTS.iter().any(|root| path.starts_with(root)) || path.is_symlink() || !is_source(name) {
-        return None;
-    }
-    Some((count(path)?, exempt.get(name).copied().unwrap_or(LIMIT)))
-}
-
-pub(crate) fn read_exempt() -> Result<BTreeMap<String, usize>> {
+fn read_exempt() -> Result<BTreeMap<String, usize>> {
     let text =
         std::fs::read_to_string(repo::root().join(EXEMPT)).map_err(|e| format!("{EXEMPT}: {e}"))?;
     let mut exempt = BTreeMap::new();

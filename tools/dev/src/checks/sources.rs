@@ -19,7 +19,7 @@ fn has_python_shebang(path: &Path) -> bool {
 }
 
 /// Rust and Python sources among `names` (the same working tree as lint, including new,
-/// untracked files): `.rs`, `.py`, and extensionless scripts under `scripts/` with a Python
+/// untracked files): `.rs`, `.py`, and extensionless scripts under `tools/scripts/` with a Python
 /// shebang. Names keep their order.
 pub fn source_files(names: &[String]) -> Vec<String> {
     names
@@ -34,7 +34,7 @@ pub fn source_files(names: &[String]) -> Vec<String> {
             match path.extension().and_then(|e| e.to_str()) {
                 Some("rs" | "py") => true,
                 Some(_) => false,
-                None => name.starts_with("scripts/") && has_python_shebang(path),
+                None => name.starts_with("tools/scripts/") && has_python_shebang(path),
             }
         })
         .cloned()

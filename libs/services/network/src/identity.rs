@@ -1,6 +1,7 @@
 //! What makes two moments on the same machine "the same network".
 
 use std::fmt;
+use std::fmt::Write as _;
 
 /// An Ethernet hardware address.
 ///
@@ -89,7 +90,10 @@ impl Identity {
     pub fn key(&self) -> String {
         match self {
             Self::Wifi { uuid, ssid } => {
-                let hex: String = ssid.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
+                let hex: String = ssid.as_bytes().iter().fold(String::new(), |mut out, b| {
+                    let _ = write!(out, "{b:02x}");
+                    out
+                });
 
                 format!("wifi:{}:{hex}", uuid.to_ascii_lowercase())
             }

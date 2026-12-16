@@ -86,13 +86,15 @@ impl Notifications {
         let keeps = resident || matches!(hints.get("value"), Some(Value::I32(0..=100)));
         let (deadline, lifetime) = self.expiration(*timeout, urgency, popup, keeps);
 
+        let files = crate::peers::names_path(&hints, icon) && self.peers.may_name_files(&owner);
+
         let sound = if self.policy.sound
             && popup
             && previous.is_none()
             && !self.policy.mute.iter().any(|entry| entry == identity)
             && !matches!(hints.get("suppress-sound"), Some(Value::Bool(true)))
         {
-            crate::Sound::from_hints(&hints)
+            crate::Sound::from_hints(&hints, files)
         } else {
             None
         };
@@ -106,7 +108,7 @@ impl Notifications {
             body_spans,
             actions: parse_actions(actions),
             urgency,
-            image: Image::from_hints(&hints, icon),
+            image: Image::from_hints(&hints, icon, files),
             progress: match hints.get("value") {
                 Some(Value::I32(value @ 0..=100)) => Some(*value as u8),
                 _ => None,
@@ -159,8 +161,8 @@ impl Notifications {
     }
 
     /// Answers one call on the notification object. Returns the reply (unless the
-    /// caller asked for none) followed by any signals.
-    pub(crate) fn handle(&mut self, call: &Message, changes: &mut Vec<Change>) -> Vec<Message> {
+    /// caller asked for none) followed by any signals. Works without a bus, for fixtures.
+    pub fn handle(&mut self, call: &Message, changes: &mut Vec<Change>) -> Vec<Message> {
         let mut signals = vec![];
 
         let reply = match (call.member.as_deref(), call.body.as_slice()) {

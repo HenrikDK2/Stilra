@@ -1,7 +1,7 @@
 //! ctx query commands: find, show, outline. Each returns text and an exit code.
 //!
 //! Every symbol line carries `path:start-end`, so the authoritative source is one
-//! `scripts/dev/read path:start-end` (or `ctx show`) away.
+//! `tools/scripts/dev/read path:start-end` (or `ctx show`) away.
 
 use super::ctx_history::CoChange;
 use super::ctx_index::View;
@@ -62,6 +62,7 @@ pub fn find(view: &View, text: &str, history: Option<&CoChange>, limit: usize) -
     for &(fid, index, _) in symbols.iter().take(limit * 6) {
         let item = &view.items(fid)[index];
 
+        // perf-ok: small bounded `top`; linear scan beats building an index
         if top.contains(&fid) {
             let slot = by_file.entry(fid).or_default();
 
@@ -101,10 +102,6 @@ pub fn find(view: &View, text: &str, history: Option<&CoChange>, limit: usize) -
     lines.join("\n")
 }
 
-fn source_lines(view: &View, path: &str) -> Vec<String> {
-    view.text_of(path).lines().map(str::to_string).collect()
-}
-
 pub fn show(view: &View, name: &str) -> (String, i32) {
     const MAX_LINES: usize = 160;
     let found = view.find_symbol(name);
@@ -117,7 +114,8 @@ pub fn show(view: &View, name: &str) -> (String, i32) {
 
     for &(fid, index) in found.iter().take(3) {
         let (path, item) = (&view.paths[fid], &view.items(fid)[index]);
-        let lines = source_lines(view, path);
+        let text = view.text_of(path);
+        let lines: Vec<&str> = text.lines().collect();
         let end = item.end.min(item.start + MAX_LINES - 1);
         let crate_name = view.crate_of(path).unwrap_or("");
         out.push(
@@ -132,7 +130,7 @@ pub fn show(view: &View, name: &str) -> (String, i32) {
 
         if item.end > end {
             out.push(format!(
-                "  … {} more lines: scripts/dev/read {path}:{}-{}",
+                "  … {} more lines: tools/scripts/dev/read {path}:{}-{}",
                 item.end - end,
                 end + 1,
                 item.end
@@ -181,6 +179,7 @@ fn called_names(body: &str) -> Vec<String> {
             .collect();
         let follows = after.starts_with(['(', '{', '!']) || after == "::";
 
+        // perf-ok: small bounded `names`; linear scan beats building an index
         if valid && follows && !names.contains(&word) {
             names.push(word.clone());
         }
@@ -191,7 +190,7 @@ fn called_names(body: &str) -> Vec<String> {
     names
 }
 
-fn neighbours(view: &View, fid: usize, index: usize, lines: &[String]) -> Vec<String> {
+fn neighbours(view: &View, fid: usize, index: usize, lines: &[&str]) -> Vec<String> {
     let items = view.items(fid);
     let item = &items[index];
     let mut out = Vec::new();
@@ -233,7 +232,7 @@ fn neighbours(view: &View, fid: usize, index: usize, lines: &[String]) -> Vec<St
         }
 
         let mut defs = view.find_symbol(&ident);
-        defs.sort_by_key(|&(d, i)| (d != fid, view.crate_of(&view.paths[d]) != home, d, i));
+        defs.sort_by_cached_key(|&(d, i)| (d != fid, view.crate_of(&view.paths[d]) != home, d, i));
 
         if let Some(&(dfid, dindex)) = defs.first() {
             let target = &view.items(dfid)[dindex];

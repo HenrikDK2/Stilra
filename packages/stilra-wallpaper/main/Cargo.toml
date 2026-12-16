@@ -1,0 +1,20 @@
+[package]
+name = "stilra-wallpaper"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+stilra-journey.workspace = true
+stilra-sys.workspace = true
+
+[dependencies]
+stilra-log.workspace = true
+stilra-app.workspace = true
+stilra-config = { workspace = true }
+stilra-image = { workspace = true, features = ["slideshow"] }
+stilra-wlclient = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-sys-profiling = { workspace = true }

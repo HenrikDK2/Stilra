@@ -92,6 +92,7 @@ impl<'a, M, S: Service> SystemHandle<'a, M, S> {
     /// A failed attachment may have queued registrations. Subsequent starts return
     /// its error kind without replaying them. A fresh connection retries attachment.
     pub fn start(&self) -> io::Result<()> {
+        static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         match self.subscription.activation.get() {
             Activation::Active => return Ok(()),
             Activation::Failed(kind) => return Err(kind.into()),
@@ -101,7 +102,10 @@ impl<'a, M, S: Service> SystemHandle<'a, M, S> {
         let bus = self.bus.upgrade().ok_or(io::ErrorKind::NotConnected)?;
         let mut bus = bus.borrow_mut();
 
-        if bus.start()? {
+        let started = bus.start()?;
+        crate::profiling::phase_once("startup:dbus", &SEEN);
+
+        if started {
             return self.subscription.attach(&mut bus);
         }
 

@@ -181,7 +181,7 @@ pub fn subdirs(path: &Path) -> Vec<PathBuf> {
         .map(|entry| entry.path())
         .filter(|p| p.is_dir())
         .collect();
-    found.sort();
+    found.sort_unstable();
 
     found
 }

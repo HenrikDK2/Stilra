@@ -1,6 +1,6 @@
 //! The bwrap command line of one case, each flag with the reason it exists.
 //!
-//! Ported from `scripts/dev/sandbox`, minus what tier 2 does not need: no repository or cargo
+//! Ported from `tools/scripts/dev/sandbox`, minus what tier 2 does not need: no repository or cargo
 //! registry mount (cases run built binaries, not cargo), no render node or `/sys` (lavapipe
 //! only), no host Wayland or bus socket (each case brings its own).
 
@@ -140,7 +140,7 @@ pub fn flags(mounts: &Mounts, uid: u32) -> Vec<Flag> {
                 &mounts.agent,
                 &"/etc/stilra/headless-fixtures",
             ],
-            "marks a headless test system (any file; as `scripts/dev/sandbox`): fixture \
+            "marks a headless test system (any file; as `tools/scripts/dev/sandbox`): fixture \
              overrides (`LOCK_HELPER`, `WM_TEST_*`) apply only where the case sets them",
         ),
     ];

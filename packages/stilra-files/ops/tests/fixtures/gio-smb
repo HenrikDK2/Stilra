@@ -1,0 +1,21 @@
+#!/bin/sh
+
+if [ "$#" -eq 2 ] && [ "$1" = mount ] && [ "$2" = -li ]; then
+    printf '%s\n' \
+        'Mount(0): public on nas -> smb://nas/public/' \
+        '  Type: GDaemonMount' \
+        '  default_location=smb://nas/public/' \
+        '  can_unmount=1' \
+        '  can_eject=0' \
+        '  is_shadowed=0'
+    exit 0
+fi
+
+if [ "$#" -eq 4 ] && [ "$1" = mount ] && [ "$2" = -u ] && [ "$3" = -- ] && \
+    [ "$4" = 'smb://nas/tools$(true)/' ]; then
+    printf '%s\n' 'gio: smb://alice:secret@nas/docs/: Permission denied' >&2
+    exit 1
+fi
+
+printf '%s\n' 'Unexpected gio arguments' >&2
+exit 2

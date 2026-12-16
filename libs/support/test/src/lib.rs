@@ -19,6 +19,7 @@
 
 mod capture_dump;
 mod mutation;
+pub mod needs;
 mod process;
 mod robustness;
 mod sandbox;
@@ -26,6 +27,7 @@ mod wait;
 mod watchdog;
 
 pub use capture_dump::{CaptureDump, DumpFormat};
+pub use needs::{Check, needs};
 pub use process::KillOnDrop;
 pub use robustness::{AllocationCap, robustness, robustness_capped};
 pub use sandbox::Sandbox;

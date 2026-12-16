@@ -1,12 +1,16 @@
 //! Repository checks (`just lint` runs them): one module per check, each listed in `COMMANDS`.
 
 mod advisories;
+mod build_shape;
 mod cargo_runs;
 mod crates;
 mod crates_scan;
+mod crates_tables;
 mod deps;
+mod desktop;
 mod docs;
 mod docs_anchors;
+mod docs_recipes;
 mod docs_style;
 mod docs_sync;
 mod docs_unfree;
@@ -14,22 +18,34 @@ mod ellipsis;
 mod guards;
 mod lines;
 mod lint;
+mod opt;
+mod perf;
+mod perf_cache;
+mod perf_decl;
+mod perf_decl_scan;
+mod perf_loops;
+mod perf_names;
+#[cfg(test)]
+mod perf_names_tests;
+mod perf_run;
+mod perf_scan;
+#[cfg(test)]
+mod perf_tests;
 mod pystyle;
 mod quality;
 mod quality_api;
 mod quality_mask;
+mod report;
 mod rustfmt;
 pub(crate) mod scope;
 mod sources;
 mod switches;
 mod switches_bin;
 mod uihome;
+mod unsettled;
 mod vclock;
 
-pub(crate) use cargo_runs::checked;
 pub(crate) use crates::verified_references;
-pub(crate) use docs_sync::obligations;
-pub(crate) use lines::{budget, read_exempt};
 
 use crate::Command;
 
@@ -45,6 +61,11 @@ pub const COMMANDS: &[Command] = &[
         run: guards::run,
     },
     Command {
+        name: "crate-sizes",
+        help: "Rust src lines per crate as TAB rows: crate, lines, target, listed|default",
+        run: guards::crate_sizes,
+    },
+    Command {
         name: "check-lines",
         help: "300 code-line limit for tracked sources",
         run: lines::run,
@@ -55,9 +76,29 @@ pub const COMMANDS: &[Command] = &[
         run: ellipsis::run,
     },
     Command {
+        name: "check-perf",
+        help: "performance anti-patterns (stable sorts, linear lookups, loop allocation and I/O); escape with // perf-ok: reason",
+        run: perf_run::run,
+    },
+    Command {
+        name: "check-desktop",
+        help: "journeys that opt out of the standard desktop outside the allowlist",
+        run: desktop::run,
+    },
+    Command {
+        name: "check-unsettled",
+        help: "journey frame samples that skip the settle wait outside the allowlist",
+        run: unsettled::run,
+    },
+    Command {
         name: "check-vclock",
         help: "real-time reads outside the allowlist",
         run: vclock::run,
+    },
+    Command {
+        name: "check-build-shape",
+        help: "build, test and clippy recipes share rustflags, linker, profile and test-switches",
+        run: build_shape::run,
     },
     Command {
         name: "check-advisories",
@@ -75,6 +116,11 @@ pub const COMMANDS: &[Command] = &[
         run: docs::run,
     },
     Command {
+        name: "doc-budget",
+        help: "words left per capped docs page, fewest first [paths]",
+        run: docs_style::budget,
+    },
+    Command {
         name: "check-docs-sync",
         help: "code changes require a project documentation update [--base REF]",
         run: docs_sync::run,
@@ -88,6 +134,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-test-switches",
         help: "test switches stay out of shipped binaries [--release|--binaries F...|--self-test]",
         run: switches::run,
+    },
+    Command {
+        name: "opt",
+        help: "opt! switch lifetimes: list | lint (owner tag, 14-day expiry)",
+        run: opt::run,
     },
     Command {
         name: "check-quality",

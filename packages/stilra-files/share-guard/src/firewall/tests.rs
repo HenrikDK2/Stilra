@@ -1,0 +1,175 @@
+use super::*;
+use crate::pairs::Prefix;
+
+fn pair(interface: &str, ip: &str, length: u8) -> Pair {
+    Pair {
+        interface: interface.into(),
+        prefix: Prefix::new(ip.parse().unwrap(), length).unwrap(),
+    }
+}
+
+fn drops() -> Vec<Drop> {
+    vec![
+        Drop {
+            device: Device::Ip("192.0.2.9".parse().unwrap()),
+            secs: None,
+        },
+        Drop {
+            device: Device::Ip("fd00::9".parse().unwrap()),
+            secs: Some(3600),
+        },
+        Drop {
+            device: Device::Mac([2, 0, 0, 0, 0, 9]),
+            secs: None,
+        },
+        Drop {
+            device: Device::ZeroTier(0x89_e92c_eee5),
+            secs: None,
+        },
+    ]
+}
+
+#[test]
+fn nftables_updates_bans_before_allows() {
+    let allow = [
+        pair("wlan0", "192.168.1.0", 24),
+        pair("wlan0", "fd00:1::", 64),
+    ]
+    .into();
+    let network = 0x8056_c2e2_1c00_0001;
+    let text = script(Backend::Nftables, &drops(), &[network], &allow);
+    let zt = format_mac(&zerotier::mac(0x89_e92c_eee5, network));
+    assert_eq!(
+        text,
+        format!(
+            "flush set inet nixos-fw stilra-ban4\n\
+             add element inet nixos-fw stilra-ban4 {{ 192.0.2.9 }}\n\
+             flush set inet nixos-fw stilra-ban6\n\
+             add element inet nixos-fw stilra-ban6 {{ fd00::9 timeout 3600s }}\n\
+             flush set inet nixos-fw stilra-banmac\n\
+             add element inet nixos-fw stilra-banmac {{ 02:00:00:00:00:09, {zt} }}\n\
+             flush set inet nixos-fw stilra-allow4\n\
+             add element inet nixos-fw stilra-allow4 {{ \"wlan0\" . 192.168.1.0/24 }}\n\
+             flush set inet nixos-fw stilra-allow6\n\
+             add element inet nixos-fw stilra-allow6 {{ \"wlan0\" . fd00:1::/64 }}\n"
+        )
+    );
+}
+
+#[test]
+fn nothing_shared_means_every_set_is_emptied() {
+    let text = script(Backend::Nftables, &[], &[], &BTreeSet::new());
+    assert!(!text.contains("add element"));
+    assert_eq!(text.matches("flush set").count(), 5);
+}
+
+#[test]
+fn ipset_stages_each_set_and_swaps_it_in() {
+    let allow = [pair("ztabc", "10.147.17.0", 24)].into();
+    let text = script(Backend::Iptables, &drops(), &[], &allow);
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(
+        lines[0],
+        "create stilra-ban4-next hash:ip family inet timeout 0 -exist"
+    );
+    assert!(lines.contains(&"add stilra-ban4-next 192.0.2.9 timeout 0"));
+    assert!(lines.contains(&"add stilra-ban6-next fd00::9 timeout 3600"));
+    assert!(lines.contains(&"add stilra-allow4-next 10.147.17.0/24,ztabc"));
+    let ban = text.find("swap stilra-ban4-next").unwrap();
+    let allow = text.find("swap stilra-allow4-next").unwrap();
+    assert!(ban < allow);
+    // Without a joined network a ZeroTier ban has no address to drop yet.
+    assert!(!text.contains("89:e9"));
+}
+
+fn overlapping() -> BTreeSet<Pair> {
+    [
+        pair("wlan0", "192.168.1.0", 24),
+        pair("wlan0", "192.168.1.5", 32),
+        pair("wlan0", "fd00:1::", 64),
+        pair("wlan0", "fd00:1::5", 128),
+        pair("wlan0", "fd00:1::", 56),
+        pair("eth0", "192.168.1.5", 32),
+    ]
+    .into()
+}
+
+#[test]
+fn prefixes_another_prefix_of_the_interface_covers_are_dropped() {
+    let allow = overlapping();
+    let kept: Vec<_> = collapse(&allow)
+        .iter()
+        .map(|p| format!("{}:{}/{}", p.interface, p.prefix.address, p.prefix.length))
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            "eth0:192.168.1.5/32",
+            "wlan0:192.168.1.0/24",
+            "wlan0:fd00:1::/56"
+        ]
+    );
+}
+
+#[test]
+fn bans_and_allows_are_separate_transactions() {
+    let [bans, allows] = scripts(Backend::Nftables, &drops(), &[], &overlapping());
+    assert!(bans.contains("stilra-ban4") && !bans.contains("allow"));
+    assert!(allows.contains("stilra-allow4") && !allows.contains("ban"));
+    assert_eq!(allows.matches("flush set").count(), 2);
+    assert_eq!(
+        close_allows(Backend::Nftables)
+            .matches("add element")
+            .count(),
+        0
+    );
+}
+
+const SETS: &str = "table inet nixos-fw {\n\
+    set stilra-allow4 { type ifname . ipv4_addr; flags interval; }\n\
+    set stilra-allow6 { type ifname . ipv6_addr; flags interval; }\n\
+    set stilra-ban4 { type ipv4_addr; flags timeout; }\n\
+    set stilra-ban6 { type ipv6_addr; flags timeout; }\n\
+    set stilra-banmac { type ether_addr; flags timeout; }\n}\n";
+
+/// Load `scripts` into a fresh network namespace after the module's set
+/// declarations; `None` without nft and user namespaces here.
+fn loads(scripts: &[String]) -> Option<Vec<bool>> {
+    let dir = std::env::temp_dir().join(format!("stilra-fw-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).ok()?;
+    let mut files = vec![SETS.to_owned()];
+    files.extend(scripts.iter().cloned());
+    let mut paths = Vec::new();
+    for (index, text) in files.iter().enumerate() {
+        let path = dir.join(format!("{index}.nft"));
+        std::fs::write(&path, text).ok()?;
+        paths.push(path);
+    }
+    let shell = r#"nft -f "$0" || exit 99; for f in "$@"; do nft -f "$f" >/dev/null 2>&1; printf '%s' "$?"; done"#;
+    let out = std::process::Command::new("unshare")
+        .args(["-rn", "sh", "-c", shell])
+        .args(&paths)
+        .output()
+        .ok()?;
+    let _ = std::fs::remove_dir_all(&dir);
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    (out.status.code() != Some(99) && text.len() == scripts.len())
+        .then(|| text.chars().map(|c| c == '0').collect())
+}
+
+#[test]
+fn the_generated_script_loads_into_nft_even_with_overlapping_prefixes() {
+    let raw: BTreeSet<Pair> = overlapping();
+    let [bans, allows] = scripts(Backend::Nftables, &drops(), &[], &raw);
+    // What the kernel does with the uncollapsed elements.
+    let naive = "flush set inet nixos-fw stilra-allow4\n\
+        add element inet nixos-fw stilra-allow4 { \"wlan0\" . 192.168.1.0/24, \"wlan0\" . 192.168.1.5/32 }\n";
+    let Some(result) = loads(&[bans, allows, naive.into()]) else {
+        assert!(
+            std::env::var_os("STILRA_REQUIRE_NFT").is_none(),
+            "nft needs namespaces"
+        );
+        return;
+    };
+    assert_eq!(result, [true, true, false]);
+}

@@ -1,4 +1,4 @@
-//! Export AR24 images for compositor interaction flows.
+//! Export packed RGB images for compositor interaction flows.
 use super::*;
 
 use super::super::Modifier;
@@ -7,7 +7,7 @@ use super::super::Modifier;
 pub enum Content<'a> {
     /// Clear the whole image to one RGBA color.
     Solid([f32; 4]),
-    /// Tightly packed AR24 rows, `width * height * 4` bytes.
+    /// Tightly packed four-byte texel rows, `width * height * 4` bytes.
     Pixels(&'a [u8]),
 }
 
@@ -27,7 +27,8 @@ pub fn export_image(
     export_image_as(dev, (Format::AR24, modifier), width, height, content)
 }
 
-/// Export a packed 8-bit RGB image. `Pixels` uses the selected format's byte order.
+/// Export a packed 8-bit or ten-bit RGB image. `Pixels` uses the selected
+/// format's byte order and word layout.
 pub fn export_image_as(
     dev: &Rc<Device>,
     (format, modifier): (Format, Modifier),
@@ -37,9 +38,16 @@ pub fn export_image_as(
 ) -> Result<(OwnedFd, Vec<(u64, u32)>)> {
     if !matches!(
         format,
-        Format::AR24 | Format::XR24 | Format::AB24 | Format::XB24
+        Format::AR24
+            | Format::XR24
+            | Format::AB24
+            | Format::XB24
+            | Format::AR30
+            | Format::XR30
+            | Format::AB30
+            | Format::XB30
     ) {
-        return Err(Error::other("expected packed 8-bit RGB export format"));
+        return Err(Error::other("expected packed RGB export format"));
     }
 
     check_export_support(dev, (format, modifier), width, height)?;

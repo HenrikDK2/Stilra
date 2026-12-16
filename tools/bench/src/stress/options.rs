@@ -5,7 +5,7 @@ mod tests;
 
 const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
-    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] ",
+    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] [--no-services] [--no-probes] [--quick] [--only NAME] [--opt MASK] ",
     "[--desktop-only | --focus-only | --hidden-workspace [--render-node /dev/dri/renderD128]] [--out DIR]"
 );
 
@@ -27,7 +27,38 @@ pub(super) struct Options {
     pub(super) size: String,
     pub(super) scale: String,
     pub(super) perf: bool,
+    pub(super) workloads: Workloads,
+    /// Whether the mixed run is followed by the desktop binding probe and the Firefox focus run.
+    pub(super) probes: bool,
+    /// `STILRA_OPT` mask for wm and clients: `all`, `none`, `a,b` or `all,-c`.
+    pub(super) opt: Option<String>,
     pub(super) out: PathBuf,
+}
+
+/// Opt-in service workloads, all off by default.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Workloads {
+    pub(super) panel_services: bool,
+    pub(super) zerotier: bool,
+    pub(super) notify_burst: bool,
+}
+
+impl Workloads {
+    /// The first flag given, for error messages.
+    fn first(self) -> Option<&'static str> {
+        [
+            (self.panel_services, "--panel-services"),
+            (self.zerotier, "--zerotier"),
+            (self.notify_burst, "--notify-burst"),
+        ]
+        .into_iter()
+        .find_map(|(on, flag)| on.then_some(flag))
+    }
+
+    /// Whether any workload needs the private system and session buses.
+    pub(super) fn any(self) -> bool {
+        self.first().is_some()
+    }
 }
 
 pub(super) fn parse(args: &[String]) -> Result<Options> {
@@ -49,10 +80,15 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         size: "5120x1440".into(),
         scale: "1.15".into(),
         perf: true,
+        workloads: Workloads::default(),
+        probes: true,
+        opt: None,
         out: PathBuf::from(".target/stress"),
     };
-    let mut rest = args[1..].iter();
+    let expanded = expand(&args[1..])?;
+    let mut rest = expanded.iter();
     let mut windows_set = false;
+    let mut bare = false;
     let mut mixed_flags = Vec::new();
     while let Some(flag) = rest.next() {
         match flag.as_str() {
@@ -60,6 +96,11 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
             "--focus-only" => select(&mut options, Mode::Focus)?,
             "--hidden-workspace" => select(&mut options, Mode::Hidden)?,
             "--no-perf" => options.perf = false,
+            "--panel-services" => options.workloads.panel_services = true,
+            "--zerotier" => options.workloads.zerotier = true,
+            "--notify-burst" => options.workloads.notify_burst = true,
+            "--no-services" => bare = true,
+            "--no-probes" => options.probes = false,
             _ => {
                 let value = rest
                     .next()
@@ -83,6 +124,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
                     "--rounds" => options.rounds = count()?,
                     "--size" => options.size = value.clone(),
                     "--scale" => options.scale = value.clone(),
+                    "--opt" => options.opt = Some(value.clone()),
                     "--out" => options.out = PathBuf::from(value),
                     "--render-node" => options.render_node = Some(PathBuf::from(value)),
                     _ => return Err(format!("unknown flag {flag}\n{USAGE}")),
@@ -91,6 +133,14 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         }
     }
     validate(&mut options, windows_set, &mixed_flags)?;
+    // The panel's services run by default beside the window churn of a mixed run.
+    if !bare && options.mode == Mode::Mixed && options.rounds > 0 {
+        options.workloads = Workloads {
+            panel_services: true,
+            zerotier: true,
+            notify_burst: true,
+        };
+    }
     Ok(options)
 }
 
@@ -117,6 +167,14 @@ fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> R
             return Err("--render-node requires an absolute /dev/dri/renderD<number> path".into());
         }
     }
+    if let Some(flag) = options.workloads.first() {
+        if options.mode != Mode::Mixed {
+            return Err(format!("{flag} requires the mixed desktop run"));
+        }
+        if options.rounds == 0 {
+            return Err(format!("{flag} requires --rounds greater than zero"));
+        }
+    }
     if options.mode == Mode::Hidden {
         if !mixed_flags.is_empty() {
             return Err(format!(
@@ -139,4 +197,50 @@ fn validate(options: &mut Options, windows_set: bool, mixed_flags: &[&str]) -> R
         options.rounds = 1;
     }
     Ok(())
+}
+
+/// Name one stage or workload to run alone.
+const ONLY: &str = "mixed, desktop, focus, panel, zerotier or notify";
+
+/// Rewrite `--quick` and `--only NAME` into the plain flags they stand for, in place, so later
+/// flags still override them.
+fn expand(args: &[String]) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    let mut rest = args.iter();
+    while let Some(flag) = rest.next() {
+        let words: &[&str] = match flag.as_str() {
+            // A short, light run to iterate on: under a minute, no probe sessions.
+            "--quick" => &[
+                "--windows",
+                "16",
+                "--workspaces",
+                "2",
+                "--no-perf",
+                "--firefox",
+                "0",
+                "--files",
+                "1",
+                "--terminals",
+                "2",
+                "--rounds",
+                "1",
+                "--no-probes",
+            ],
+            "--only" => match rest.next().map(String::as_str) {
+                Some("mixed") => &["--no-probes"],
+                Some("desktop") => &["--desktop-only"],
+                Some("focus") => &["--focus-only"],
+                Some("panel") => &["--no-probes", "--no-services", "--panel-services"],
+                Some("zerotier") => &["--no-probes", "--no-services", "--zerotier"],
+                Some("notify") => &["--no-probes", "--no-services", "--notify-burst"],
+                _ => return Err(format!("--only takes one of: {ONLY}")),
+            },
+            _ => {
+                out.push(flag.clone());
+                continue;
+            }
+        };
+        out.extend(words.iter().map(|word| (*word).to_owned()));
+    }
+    Ok(out)
 }

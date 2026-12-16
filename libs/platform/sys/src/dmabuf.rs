@@ -266,34 +266,4 @@ impl Udmabuf {
         // SAFETY: on success UDMABUF_CREATE returns a new fd that nothing else owns.
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }
-
-    /// Concatenate (memfd, offset, size) regions into one close-on-exec dma-buf.
-    pub fn create_list(&self, regions: &[(BorrowedFd<'_>, u64, u64)]) -> io::Result<OwnedFd> {
-        let count = u32::try_from(regions.len()).map_err(io::Error::other)?;
-
-        // Native-endian u64 words keep the flexible-array payload aligned: one header
-        // word (flags, count), then three words per udmabuf_create_item.
-        let words_per_item = size_of::<UdmabufCreate>() / size_of::<u64>();
-        let mut words = Vec::new();
-        words
-            .try_reserve_exact(1 + regions.len() * words_per_item)
-            .map_err(io::Error::other)?;
-        words.push(u64::from(UDMABUF_FLAGS_CLOEXEC) | (u64::from(count) << 32));
-
-        for &(fd, offset, size) in regions {
-            words.extend([fd.as_raw_fd() as u64, offset, size]);
-        }
-
-        // SAFETY: the fd is this live udmabuf device. `words` stays alive across the call
-        // and holds the 8-byte header plus `count` contiguous 24-byte items that the
-        // kernel reads; it never writes through the pointer.
-        let fd = unsafe { ioctl(self.0.as_raw_fd(), UDMABUF_CREATE_LIST, words.as_ptr()) };
-
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-
-        // SAFETY: on success UDMABUF_CREATE_LIST returns a new fd that nothing else owns.
-        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-    }
 }

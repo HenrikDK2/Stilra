@@ -74,12 +74,17 @@ impl Dict {
         }
     }
 
-    /// Append without the duplicate check; the caller guarantees `key` is new.
     /// Drops spare capacity; parsed objects never grow again.
     pub fn shrink_to_fit(&mut self) {
         self.entries.shrink_to_fit();
     }
 
+    /// Replace the value at entry `index`, keeping its key and position.
+    pub fn set_at(&mut self, index: usize, value: Value) {
+        self.entries[index].1 = value;
+    }
+
+    /// Append without the duplicate check; the caller guarantees `key` is new.
     pub fn push_unique(&mut self, key: Key, value: Value) {
         self.entries.push((key, value));
     }
@@ -160,6 +165,20 @@ impl Value {
             Value::Dict(dict) => dict.get(key).unwrap_or(&NULL),
             _ => &NULL,
         }
+    }
+
+    /// Walk a dotted path: object keys and list indexes (`a.b.0.c`). [`NULL`] when any step is
+    /// missing, so `value.path("a.b").as_f64()` reads a nested number in one call.
+    pub fn path(&self, path: &str) -> &Value {
+        path.split('.').fold(self, |node, step| match node {
+            Value::Dict(dict) => dict.get(step).unwrap_or(&NULL),
+            Value::List(items) => step
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| items.get(index))
+                .unwrap_or(&NULL),
+            _ => &NULL,
+        })
     }
 
     pub fn has(&self, key: &str) -> bool {

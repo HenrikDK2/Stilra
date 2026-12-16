@@ -18,9 +18,12 @@ use std::{
 use crate::syscall::{O_NONBLOCK, check};
 
 mod executable;
+#[cfg(test)]
+mod tests;
 pub use executable::{find_executable, is_executable};
 
 const O_NOFOLLOW: i32 = 0o400000;
+const O_NOCTTY: i32 = 0o400;
 const O_DIRECTORY: i32 = 0o200000;
 const O_PATH: i32 = 0o10000000;
 pub const OPEN_EXCLUSIVE: i32 = 0o200;
@@ -61,19 +64,25 @@ pub fn open_regular_follow_links(path: &Path) -> io::Result<File> {
     regular_file(path, 0)
 }
 
+/// Check the type on an `O_PATH` descriptor first, so a device node or FIFO is
+/// never opened for reading (a tty open could even take it as controlling terminal).
 fn regular_file(path: &Path, flags: i32) -> io::Result<File> {
-    let file = OpenOptions::new()
+    let probe = OpenOptions::new()
         .read(true)
-        .custom_flags(flags | O_NONBLOCK)
+        .custom_flags(flags | O_PATH)
         .open(path)?;
-    if file.metadata()?.is_file() {
-        Ok(file)
-    } else {
-        Err(io::Error::new(
+
+    if !probe.metadata()?.is_file() {
+        return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "Not a regular file",
-        ))
+        ));
     }
+
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NONBLOCK | O_NOCTTY)
+        .open(format!("/proc/self/fd/{}", probe.as_raw_fd()))
 }
 
 /// Read a user-selected file or installed asset, following symlinks.

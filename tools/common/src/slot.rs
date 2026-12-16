@@ -146,6 +146,7 @@ fn try_claim(candidates: &[usize]) -> Result<Option<usize>> {
     let dir = lock_directory();
 
     for &index in candidates {
+        // perf-ok: per-item string, count bounded by the input list
         let legacy = format!("{dir}/wm-bench-slot-{}.lock", index / LEGACY_CORES_PER_SLOT);
 
         let Some(group) = try_lock(&legacy, Lock::Shared)? else {
@@ -180,7 +181,7 @@ fn eligible(own: &str, candidates: &[usize]) -> Result<Vec<usize>> {
             ))
         })
         .collect();
-    entries.sort();
+    entries.sort_unstable();
     let mut blocked = BTreeSet::new();
 
     for (_, path) in entries {

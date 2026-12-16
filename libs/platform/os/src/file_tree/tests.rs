@@ -1,4 +1,5 @@
 use super::*;
+use std::fmt::Write as _;
 
 #[test]
 fn preserved_stage_keeps_its_contents_after_ownership_is_released() {
@@ -64,4 +65,118 @@ fn opened_source_must_match_the_selected_entry() {
     let expected = first.symlink_metadata().unwrap();
     assert!(check_identity(&expected, &File::open(&first).unwrap()).is_ok());
     assert!(check_identity(&expected, &File::open(&second).unwrap()).is_err());
+}
+
+fn table(points: &[&str]) -> Vec<crate::mountinfo::Mount> {
+    let text: String = points.iter().fold(String::new(), |mut out, point| {
+        let _ = writeln!(out, "21 1 8:1 / {point} rw - ext4 /dev/sda1 rw");
+        out
+    });
+    crate::mountinfo::parse(text.as_bytes()).collect()
+}
+
+#[test]
+fn mount_points_inside_a_tree_are_found_but_its_own_root_and_siblings_are_not() {
+    let mounts = table(&["/", "/home/me/tree", "/home/me/tree2", "/home/me/tree/usb"]);
+    let root = Path::new("/home/me/tree");
+    assert_eq!(
+        mount_inside(&mounts, root),
+        Some(Path::new("/home/me/tree/usb"))
+    );
+    assert_eq!(mount_inside(&mounts[..3], root), None);
+    assert!(crosses_device(7, 8));
+    assert!(!crosses_device(7, 7));
+}
+
+#[test]
+fn removal_deletes_a_plain_tree_and_never_follows_links() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".remove-test-").unwrap();
+    let outside = area.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("keep"), b"x").unwrap();
+    let tree = area.path().join("tree");
+    fs::create_dir_all(tree.join("a/b")).unwrap();
+    fs::write(tree.join("a/b/file"), b"x").unwrap();
+    symlink(&outside, tree.join("link")).unwrap();
+    remove(&tree).unwrap();
+    assert!(!entry_exists(&tree).unwrap());
+    assert!(outside.join("keep").exists());
+}
+
+#[test]
+fn bind_mounted_content_survives_removal() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".mount-test-").unwrap();
+    let shared = area.path().join("shared");
+    let tree = area.path().join("tree");
+    fs::create_dir_all(&shared).unwrap();
+    fs::create_dir_all(tree.join("mnt")).unwrap();
+    fs::write(shared.join("precious"), b"x").unwrap();
+    let mounted = std::process::Command::new("mount")
+        .arg("--bind")
+        .arg(&shared)
+        .arg(tree.join("mnt"))
+        .status()
+        .is_ok_and(|status| status.success());
+    if !mounted {
+        eprintln!("skipped: bind mounts need privileges");
+        return;
+    }
+    let result = remove(&tree);
+    let _ = std::process::Command::new("umount")
+        .arg(tree.join("mnt"))
+        .status();
+    assert!(result.is_err());
+    assert!(shared.join("precious").exists());
+}
+
+fn acl(entries: &[(u16, u16, u32)]) -> Vec<u8> {
+    let mut bytes = 2u32.to_le_bytes().to_vec();
+    for (tag, permission, id) in entries {
+        bytes.extend(tag.to_le_bytes());
+        bytes.extend(permission.to_le_bytes());
+        bytes.extend(id.to_le_bytes());
+    }
+    bytes
+}
+
+const ENTRIES: [(u16, u16, u32); 5] = [
+    (1, 6, u32::MAX),
+    (2, 7, 4242),
+    (4, 4, u32::MAX),
+    (0x10, 7, u32::MAX),
+    (0x20, 0, u32::MAX),
+];
+
+#[test]
+fn lost_acl_gives_the_group_its_own_bits_not_the_mask() {
+    // `ls` shows the mask (rwx) as group bits; the owning group only has r--.
+    assert_eq!(acl_group_mode(0o670, &acl(&ENTRIES)), Some(0o640));
+    assert_eq!(acl_group_mode(0o670, b"junk"), None);
+    assert_eq!(acl_group_mode(0o670, &acl(&ENTRIES[..2])), None);
+}
+
+#[test]
+fn copy_keeps_user_attributes_and_acls_where_supported() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".attr-test-").unwrap();
+    let source = area.path().join("source");
+    fs::write(&source, b"x").unwrap();
+    let file = File::open(&source).unwrap();
+    let user = std::ffi::OsStr::new("user.stilra");
+    let access = std::ffi::OsStr::new(stilra_sys::xattr::ACL_ACCESS);
+    let has_user = stilra_sys::xattr::set(&file, user, b"tag").is_ok();
+    let blob = acl(&ENTRIES);
+    let has_acl = stilra_sys::xattr::set(&file, access, &blob).is_ok();
+    if !has_user && !has_acl {
+        eprintln!("skipped: no extended attributes here");
+        return;
+    }
+    let destination = area.path().join("destination");
+    copy(&source, &destination, &CopyOptions::default(), &|_| Ok(())).unwrap();
+    let copied = File::open(&destination).unwrap();
+    if has_user {
+        assert_eq!(stilra_sys::xattr::get(&copied, user).unwrap(), b"tag");
+    }
+    if has_acl {
+        assert_eq!(stilra_sys::xattr::get(&copied, access).unwrap(), blob);
+    }
 }

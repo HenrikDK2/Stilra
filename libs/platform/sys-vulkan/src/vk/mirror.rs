@@ -6,22 +6,19 @@
 //!
 //! The SDR display pass also blits pointer sprites here (`display_sprites`): a cursor
 //! the plane cannot take is drawn by Vulkan after captures copied the frame.
+use super::constants::{
+    VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_QUEUE_FAMILY_IGNORED,
+};
 use super::ffi::*;
 use super::staging::Staging;
-use super::texture::{
-    VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_QUEUE_FAMILY_IGNORED, color_range,
-    record_image_barrier,
-};
+use super::texture::{color_range, record_image_barrier};
 use super::upload_region::region_copy;
 
 use super::{Area, Canvas, Uploads};
 use std::io::{Error, Result};
 
-/// `VK_ACCESS_TRANSFER_READ_BIT` from vulkan_core.h.
-const VK_ACCESS_TRANSFER_READ_BIT: u32 = 0x800;
-/// `VK_BUFFER_USAGE_TRANSFER_DST_BIT` from vulkan_core.h.
-const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
 /// Bytes per BGRA8 pixel or XRGB2101010 code word.
 const BYTES: usize = 4;
 

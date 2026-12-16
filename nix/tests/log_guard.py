@@ -5,15 +5,14 @@ import re
 import select
 import signal
 import subprocess
-import tempfile
 import sys
+import tempfile
 import threading
 import time
 from contextlib import ExitStack
 from pathlib import Path
 
 from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
-
 
 DAEMON_PROBLEM = re.compile(r"^\[[WE]\]\[|^[WE] \d\d:|-(?:WARNING|CRITICAL|ERROR) \*\*:")
 
@@ -27,7 +26,7 @@ def assert_sandbox_log_isolation():
         marker = Path(host_logs) / "wm.log"
         sandbox_marker = Path("/workspace/.target") / marker.relative_to(target)
         result = subprocess.run(
-            ["scripts/dev/sandbox", "/bin/sh", "-ec", 'touch "$1"', "sh", sandbox_marker],
+            ["tools/scripts/dev/sandbox", "/bin/sh", "-ec", 'touch "$1"', "sh", sandbox_marker],
             env=dict(os.environ, STILRA_LOG_DIR=host_logs),
             capture_output=True,
         )
@@ -87,7 +86,10 @@ class LogGuard:
         raise RuntimeError(self.failure)
 
     def begin(self, name, rules=()):
-        """Rules are (category, full message regex, reason or bug reference)."""
+        """Rules are (category, full message regex, reason or bug reference[, "Error"]).
+
+        Rules excuse warnings; an error is excused only when its rule names "Error".
+        """
         with self.lock:
             self.scan()
             self.record_time()
@@ -129,9 +131,12 @@ class LogGuard:
                     )
 
                     if record:
-                        if record[1] == "Warn" and any(
-                            category == record[2] and re.fullmatch(pattern, record[3])
-                            for category, pattern, _ in self.rules
+                        if any(
+                            level == record[1]
+                            and category == record[2]
+                            and re.fullmatch(pattern, record[3])
+                            for category, pattern, _, *level_given in self.rules
+                            for level in [level_given[0] if level_given else "Warn"]
                         ):
                             continue
                     elif daemon_warning and DAEMON_PROBLEM.search(line):

@@ -117,3 +117,33 @@ fn exited_worker_cpu_remains_in_the_process_counter_after_join() {
         "exiting the worker subtracted its accumulated CPU"
     );
 }
+
+#[test]
+fn live_schedstat_is_exact_and_exited_threads_use_tick_remainder() {
+    assert_eq!(schedstat_ns("123456789 5 7\n").unwrap(), 123_456_789);
+    assert!(schedstat_ns("").is_err());
+    // 10 ticks total, 8 alive: 2 ticks (20 ms) remain for exited threads.
+    assert_eq!(combine(80_123_456, 8, 10, 100).unwrap(), 100_123_456);
+    assert_eq!(combine(5, 10, 8, 100).unwrap(), 5);
+}
+
+#[test]
+fn thread_schedstat_grows_below_tick_resolution() {
+    let read =
+        || schedstat_ns(&fs::read_to_string("/proc/thread-self/schedstat").unwrap()).unwrap();
+    // /proc/<tid>/schedstat shows the runtime as of the last scheduler update (tick or switch),
+    // so a short spin may see no update at all; spin until one lands, bounded by a wall deadline.
+    let first = read();
+    let start = Instant::now();
+    while read() == first && start.elapsed() < Duration::from_secs(2) {
+        std::hint::black_box(0u64);
+    }
+    let elapsed = start.elapsed().as_nanos() as u64;
+    let grown = read() - first;
+    // The update also books the time since the previous one, at most one tick (10 ms at 100 Hz)
+    // before `first`, and never more than the thread ran: no upper bound beyond that.
+    assert!(
+        grown > 0 && grown <= elapsed + 10_000_000,
+        "{grown} ns over {elapsed} ns"
+    );
+}

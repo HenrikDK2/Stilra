@@ -5,14 +5,14 @@ on:
   pull_request:
     paths:
       - '.github/workflows/portal-settings.yml'
-      - 'scripts/dev/run'
-      - 'scripts/checks/ci-summary.py'
+      - 'tools/scripts/dev/run'
+      - 'tools/scripts/checks/ci-summary.py'
       - '.cargo/config.toml'
       - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'packages/wm/wm-portal/Cargo.toml'
-      - 'packages/wm/wm-portal/src/**'
-      - 'packages/wm/wm-portal/tests/**'
+      - 'packages/stilra-wm/portal/Cargo.toml'
+      - 'packages/stilra-wm/portal/src/**'
+      - 'packages/stilra-wm/portal/tests/**'
       - 'libs/support/journey/Cargo.toml'
       - 'libs/support/journey/src/**'
       - 'libs/protocol/dbus/**'
@@ -43,16 +43,16 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Verify font settings response
-        shell: python3 scripts/dev/run --tee ci-verify-font-settings-response -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-font-settings-response -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
-          nix develop .#ci --no-write-lock-file -c cargo flow-test --locked -p wm-portal --lib \
+          nix develop .#ci --no-write-lock-file -c cargo flow-test --locked -p stilra-portal --lib \
             portal::settings::tests::gtk_read_all_includes_font_defaults -- --exact --nocapture \
             2>&1 | tee "$RUNNER_TEMP/portal-settings-unit.log"
           if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/portal-settings-unit.log"; then exit 1; fi
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/portal-settings-unit.log")" = 1
       - name: Exercise portal settings over the private session bus
-        shell: python3 scripts/dev/run --tee ci-exercise-portal-settings-over-the-private-session-bus -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-exercise-portal-settings-over-the-private-session-bus -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           nix develop .#ci --no-write-lock-file -c bash -euo pipefail -c '
@@ -61,23 +61,13 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export VK_DRIVER_FILES="${icds[0]}"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
-            cargo flow-test --locked -p wm-portal --test journey_portal \
+            cargo flow-test --locked -p stilra-portal --test journey_portal \
               portal_settings -- --exact --nocapture
           ' 2>&1 | tee "$RUNNER_TEMP/portal-settings-journey.log"
           if grep -Eiw 'skip|skipped|skipping' "$RUNNER_TEMP/portal-settings-journey.log"; then exit 1; fi
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/portal-settings-journey.log")" = 1
-      - name: Summarize command costs
+      - name: Preserve command costs
         if: always()
-        shell: bash
-        run: python3 scripts/checks/ci-summary.py
-      - name: Preserve command measurements
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: ./.github/actions/command-costs
         with:
-          name: command-costs-portal-settings
-          if-no-files-found: warn
-          include-hidden-files: true
-          path: |
-            .target/logs/command-metrics.jsonl
-            .target/logs/timings.tsv
-            .target/logs/ci-*.log
+          artifact: command-costs-portal-settings

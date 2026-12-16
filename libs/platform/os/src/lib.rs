@@ -13,14 +13,17 @@
 
 pub mod archive;
 mod atomic;
+pub mod base64;
 pub mod file_tree;
 pub mod file_uri;
 pub mod file_usage;
 pub mod filename;
+mod hex;
 pub mod mountinfo;
 pub mod permissions;
 pub mod private_socket;
 pub mod random;
+pub mod sha256;
 pub mod time;
 pub mod usage;
 pub mod xdg;

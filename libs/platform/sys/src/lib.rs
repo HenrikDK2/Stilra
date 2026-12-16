@@ -1,3 +1,4 @@
+//! Safe system wrappers: syscalls, event loop and clocks, memory mappings, dmabuf and thread scheduling.
 #![expect(
     unsafe_code,
     reason = "This crate owns the safe wrappers for system interfaces."
@@ -10,6 +11,7 @@
 )))]
 compile_error!("stilra-sys implements the Linux x86_64 LP64 ABI");
 pub mod ancillary;
+pub mod dial;
 pub mod dmabuf;
 pub mod event;
 pub mod eventfd;
@@ -21,6 +23,7 @@ pub mod inotify;
 pub mod memory;
 pub mod netlink;
 pub mod oom;
+pub mod opt;
 pub mod passcred;
 pub mod peercred;
 pub mod pool;
@@ -40,4 +43,5 @@ mod vclock;
 #[cfg(feature = "virtual-time-control")]
 pub use vclock::control as vclock_control;
 pub mod vma;
+pub mod xattr;
 pub mod zstd;

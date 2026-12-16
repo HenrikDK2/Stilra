@@ -1,7 +1,11 @@
-//! JSON text to [`Value`], accepting what Python's `json.loads` accepts (`NaN`, `Infinity`).
+//! JSON text to [`Value`], accepting what Python's `json.loads` accepts (`NaN`, `Infinity`) and
+//! nothing looser. Limits: nesting depth [`MAX_DEPTH`]; number tokens 64 bytes. Duplicate object
+//! keys: the last value wins and keeps the first position, at every object size. Strings must be
+//! valid UTF-8 without raw control characters or unpaired surrogate escapes; see `scan`.
 
 use super::value::{Dict, Value};
-use std::fmt;
+use crate::Key;
+use std::{collections::HashMap, fmt};
 
 #[derive(Debug)]
 pub struct ParseError {
@@ -54,11 +58,10 @@ pub(super) struct Parser<'a> {
     pub(super) depth: usize,
 }
 
-/// Objects at most this large deduplicate keys on insert (Python keeps the last value at the
-/// first position); larger ones append, as no producer repeats keys there.
+/// Objects up to this size find duplicate keys by scanning; larger ones use a hash index.
 const DEDUP_LIMIT: usize = 64;
 /// Maximum container nesting depth before rejecting input to prevent stack overflow.
-const MAX_DEPTH: usize = 128;
+pub const MAX_DEPTH: usize = 128;
 
 impl Parser<'_> {
     pub(super) fn error(&self, what: &'static str) -> ParseError {
@@ -123,6 +126,7 @@ impl Parser<'_> {
     fn object_body(&mut self) -> Result<Value, ParseError> {
         self.at += 1;
         let mut dict = Dict::new();
+        let mut index: HashMap<Key, usize> = HashMap::new();
         self.space();
 
         if self.text.get(self.at) == Some(&b'}') {
@@ -147,12 +151,26 @@ impl Parser<'_> {
             self.at += 1;
             let value = self.value()?;
 
-            let key = crate::Key::interned(&key);
+            let key = Key::interned(&key);
 
             if dict.len() < DEDUP_LIMIT {
                 dict.insert(key, value);
             } else {
-                dict.push_unique(key, value);
+                if index.is_empty() {
+                    index.extend(
+                        dict.iter()
+                            .enumerate()
+                            .map(|(at, (key, _))| (key.clone(), at)),
+                    );
+                }
+
+                match index.get(&key) {
+                    Some(&at) => dict.set_at(at, value),
+                    None => {
+                        index.insert(key.clone(), dict.len());
+                        dict.push_unique(key, value);
+                    }
+                }
             }
 
             self.space();
@@ -198,126 +216,6 @@ impl Parser<'_> {
                     return Ok(Value::List(items));
                 }
                 _ => return Err(self.error("expected ',' or ']'")),
-            }
-        }
-    }
-
-    fn number(&mut self) -> Result<Value, ParseError> {
-        let start = self.at;
-        let mut float = false;
-
-        while let Some(&byte) = self.text.get(self.at) {
-            match byte {
-                b'0'..=b'9' | b'-' | b'+' => {}
-                b'.' | b'e' | b'E' => float = true,
-                _ => break,
-            }
-
-            self.at += 1;
-        }
-
-        let digits =
-            std::str::from_utf8(&self.text[start..self.at]).map_err(|_| self.error("number"))?;
-
-        if !float {
-            if let Ok(number) = digits.parse::<i64>() {
-                return Ok(Value::Int(number));
-            }
-
-            if let Ok(number) = digits.parse::<i128>() {
-                return Ok(Value::Big(number));
-            }
-        }
-
-        digits
-            .parse::<f64>()
-            .map(Value::Float)
-            .map_err(|_| self.error("invalid number"))
-    }
-
-    fn hex4(&mut self) -> Result<u32, ParseError> {
-        let digits = self
-            .text
-            .get(self.at..self.at + 4)
-            .ok_or_else(|| self.error("short \\u escape"))?;
-        let text = std::str::from_utf8(digits).map_err(|_| self.error("bad \\u escape"))?;
-        let code = u32::from_str_radix(text, 16).map_err(|_| self.error("bad \\u escape"))?;
-        self.at += 4;
-
-        Ok(code)
-    }
-
-    fn escape(&mut self, out: &mut String) -> Result<(), ParseError> {
-        let byte = *self
-            .text
-            .get(self.at)
-            .ok_or_else(|| self.error("unterminated escape"))?;
-        self.at += 1;
-
-        let char = match byte {
-            b'"' => '"',
-            b'\\' => '\\',
-            b'/' => '/',
-            b'b' => '\u{8}',
-            b'f' => '\u{c}',
-            b'n' => '\n',
-            b'r' => '\r',
-            b't' => '\t',
-            b'u' => {
-                let high = self.hex4()?;
-
-                if (0xd800..0xdc00).contains(&high) && self.text[self.at..].starts_with(b"\\u") {
-                    let save = self.at;
-                    self.at += 2;
-                    let low = self.hex4()?;
-
-                    if (0xdc00..0xe000).contains(&low) {
-                        let code = 0x10000 + ((high - 0xd800) << 10) + (low - 0xdc00);
-                        char::from_u32(code).unwrap_or('\u{fffd}')
-                    } else {
-                        self.at = save;
-                        '\u{fffd}'
-                    }
-                } else {
-                    char::from_u32(high).unwrap_or('\u{fffd}')
-                }
-            }
-            _ => return Err(self.error("unknown escape")),
-        };
-
-        out.push(char);
-
-        Ok(())
-    }
-
-    pub(super) fn string(&mut self) -> Result<String, ParseError> {
-        self.at += 1;
-        let mut out = String::new();
-
-        loop {
-            let start = self.at;
-
-            while let Some(&byte) = self.text.get(self.at) {
-                if byte == b'"' || byte == b'\\' {
-                    break;
-                }
-
-                self.at += 1;
-            }
-
-            let run = &self.text[start..self.at];
-            out.push_str(&String::from_utf8_lossy(run));
-
-            match self.text.get(self.at) {
-                Some(b'"') => {
-                    self.at += 1;
-                    return Ok(out);
-                }
-                Some(b'\\') => {
-                    self.at += 1;
-                    self.escape(&mut out)?;
-                }
-                _ => return Err(self.error("unterminated string")),
             }
         }
     }

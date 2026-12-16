@@ -24,7 +24,7 @@ pub(super) fn code_lengths(frequencies: &[u32], limit: u8) -> Vec<u8> {
         return lengths;
     }
 
-    used.sort_by_key(|&symbol| (frequencies[symbol], symbol));
+    used.sort_unstable_by_key(|&symbol| (frequencies[symbol], symbol));
 
     let mut weights: Vec<u64> = used
         .iter()

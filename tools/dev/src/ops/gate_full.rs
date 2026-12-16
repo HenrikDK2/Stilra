@@ -28,6 +28,7 @@ pub fn reduced_line(log: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use stilra_tool_common::testing::TempDir;
 
     #[test]
     fn full_stages_run_journeys_then_vm_test() {
@@ -40,15 +41,12 @@ mod tests {
 
     #[test]
     fn reduced_line_is_found_only_when_the_vm_ran_reduced() {
-        let dir = std::env::temp_dir().join(format!("stilra-dev-full-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let (reduced, full) = (dir.join("r.log"), dir.join("f.log"));
-        std::fs::write(
-            &reduced,
+        let dir = TempDir::new("stilra-dev-full");
+        let reduced = dir.write(
+            "r.log",
             "boot\n(0.1 s) vm-test REDUCED (no /dev/kvm): only the boot proof ran\n",
-        )
-        .unwrap();
-        std::fs::write(&full, "boot\nall subtests passed\n").unwrap();
+        );
+        let full = dir.write("f.log", "boot\nall subtests passed\n");
 
         assert_eq!(
             reduced_line(&reduced).as_deref(),

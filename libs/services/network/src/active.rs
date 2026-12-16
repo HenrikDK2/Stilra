@@ -4,7 +4,9 @@ mod read;
 #[cfg(test)]
 mod tests;
 
-use crate::{ACTIVE, DEVICE, IP4, IP6, Identity, Mac, NeighborTable, Network, Prefix, ROOT, Ssid};
+use crate::{
+    ACTIVE, DEVICE, DHCP4, IP4, IP6, Identity, Mac, NeighborTable, Network, Prefix, ROOT, Ssid,
+};
 use std::net::IpAddr;
 use stilra_dbus::object_manager::ObjectChange;
 
@@ -66,6 +68,10 @@ pub struct ActiveConnection {
     pub addresses: Vec<IpAddr>,
     /// IPv4 gateway first, then IPv6. Empty for tunnels, which have no link-layer gateway.
     pub gateways: Vec<Gateway>,
+    /// The DHCPv4 server identifier of the current lease.
+    pub dhcp_server: Option<IpAddr>,
+    /// The first LLDP neighbour as `chassis-id/port-id`, when LLDP is enabled on the link.
+    pub lldp: Option<String>,
 }
 
 impl ActiveConnection {
@@ -126,7 +132,31 @@ impl Network {
     /// Active connections, reading gateway addresses from the kernel's neighbour table.
     /// An unreadable table leaves the gateway addresses unresolved.
     pub fn active_networks(&self) -> ActiveNetworks {
-        self.active_networks_with(&NeighborTable::read().unwrap_or_default())
+        let first = self.active_networks_with(&NeighborTable::read().unwrap_or_default());
+        // An idle gateway's entry goes stale: nudge it and look again.
+        let wanted: Vec<(String, IpAddr)> = first
+            .known()
+            .unwrap_or_default()
+            .iter()
+            .filter(|c| !c.tunnel)
+            .flat_map(|c| {
+                let interface = c.interface.clone()?;
+                Some(
+                    c.gateways
+                        .iter()
+                        .filter(|g| g.mac.is_none())
+                        .map(move |g| (interface.clone(), g.ip)),
+                )
+            })
+            .flatten()
+            .collect();
+        if wanted.is_empty() {
+            return first;
+        }
+        match NeighborTable::read_confirming(&wanted) {
+            Ok(table) => self.active_networks_with(&table),
+            Err(_) => first,
+        }
     }
 
     pub fn active_networks_with(&self, neighbors: &NeighborTable) -> ActiveNetworks {
@@ -147,10 +177,16 @@ impl Network {
 }
 
 /// Object kinds an identity is read from, by NetworkManager path segment.
-const OBJECTS: [&str; 4] = ["ActiveConnection", "Devices", "IP4Config", "IP6Config"];
+const OBJECTS: [&str; 5] = [
+    "ActiveConnection",
+    "Devices",
+    "IP4Config",
+    "IP6Config",
+    "DHCP4Config",
+];
 
 pub(super) fn identity_interface(interface: &str) -> bool {
-    matches!(interface, ACTIVE | DEVICE | IP4 | IP6)
+    matches!(interface, ACTIVE | DEVICE | IP4 | IP6 | DHCP4)
 }
 
 pub(super) fn identity_change(change: &ObjectChange<'_>) -> bool {

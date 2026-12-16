@@ -1,4 +1,7 @@
-//! Key names and text as evdev codes on the default US layout.
+//! Key names and text as evdev codes on the default US layout, and pointer input.
+
+use crate::Journey;
+use wm::testing::{Control, Input};
 
 pub(crate) const LEFTCTRL: u32 = 29;
 pub(crate) const LEFTSHIFT: u32 = 42;
@@ -8,6 +11,8 @@ pub const LEFTMETA: u32 = 125;
 
 /// Left pointer button.
 pub const BUTTON_LEFT: u32 = 272;
+/// Right pointer button.
+pub const BUTTON_RIGHT: u32 = 273;
 
 const LETTERS: &[u8; 26] = b"abcdefghijklmnopqrstuvwxyz";
 const LETTER_CODES: [u32; 26] = [
@@ -103,5 +108,27 @@ fn digit(byte: u8) -> u32 {
     match byte {
         b'0' => DIGIT_CODES[9],
         byte => DIGIT_CODES[usize::from(byte - b'1')],
+    }
+}
+
+impl Journey {
+    /// Moves the pointer to `(x, y)` in output pixels.
+    pub fn pointer_to(&mut self, x: impl Into<f64>, y: impl Into<f64>) {
+        self.input(Input::PointerTo {
+            x: x.into(),
+            y: y.into(),
+        });
+    }
+
+    /// Presses (`down`) or releases the pointer button `code`.
+    pub fn button(&mut self, code: u32, down: bool) {
+        self.input(Input::Button { code, down });
+    }
+
+    /// Moves the pointer to `(x, y)`, then presses and releases the left button.
+    pub fn click(&mut self, x: impl Into<f64>, y: impl Into<f64>) {
+        self.pointer_to(x, y);
+        self.button(BUTTON_LEFT, true);
+        self.button(BUTTON_LEFT, false);
     }
 }

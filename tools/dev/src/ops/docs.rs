@@ -31,6 +31,13 @@ fn layout_lines() -> Result<Vec<String>> {
 }
 
 fn layout(words: &[String]) -> Result<()> {
+    if words.first().is_some_and(|word| word == "--tests") {
+        let [_, word] = words else {
+            return Err("usage: layout --tests WORD".into());
+        };
+        return super::layout_tests::run(word);
+    }
+
     if words.is_empty() {
         return Err("usage: layout <word>...".into());
     }
@@ -39,6 +46,7 @@ fn layout(words: &[String]) -> Result<()> {
     let mut keep = std::collections::BTreeSet::new();
 
     for (index, line) in lines.iter().enumerate() {
+        // perf-ok: per-item string, count bounded by the input list
         let lower = line.to_lowercase();
 
         if !words
@@ -135,7 +143,7 @@ fn candidates(name: &str) -> Result<Vec<PathBuf>> {
             .collect()
     })
     .unwrap_or_default();
-    related.sort();
+    related.sort_unstable();
     let mut all = first;
 
     for path in related.into_iter().chain(markdown_files(Path::new("docs"))) {
@@ -196,7 +204,7 @@ fn section(args: &[String]) -> Result<()> {
     }
 
     Err(format!(
-        "No heading matching '{heading}' in {name} or the other docs. Try `just outline {name}`."
+        "No heading matching '{heading}' in {name} or the other docs. Try `just ctx outline {name}`."
     ))
 }
 

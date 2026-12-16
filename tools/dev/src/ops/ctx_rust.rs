@@ -212,17 +212,8 @@ fn token_at(text: &str, at: usize) -> (Kind, usize) {
 /// Tokens of TEXT with comments kept (doc vs plain).
 pub fn lex(text: &str) -> Vec<Token> {
     let mut tokens = Vec::new();
-    let (mut at, mut line, mut counted) = (0, 1, 0);
-
-    while at < text.len() {
-        let first = text[at..].chars().next().unwrap_or(' ');
-
-        if first.is_whitespace() {
-            at += first.len_utf8();
-            continue;
-        }
-
-        let (kind, end) = token_at(text, at);
+    let (mut line, mut counted) = (1, 0);
+    lex_each(text, |kind, at, end| {
         line += text[counted..at].matches('\n').count();
         counted = at;
         tokens.push(Token {
@@ -231,10 +222,70 @@ pub fn lex(text: &str) -> Vec<Token> {
             offset: at,
             line,
         });
+    });
+    tokens
+}
+
+/// Calls `each(kind, start, end)` per token without allocating.
+pub fn lex_each(text: &str, mut each: impl FnMut(Kind, usize, usize)) {
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        if matches!(byte, b' ' | b'\t'..=b'\r') {
+            at += 1;
+            continue;
+        }
+        let (kind, end) = ascii_token(bytes, at).unwrap_or_else(|| {
+            let first = text[at..].chars().next().unwrap_or(' ');
+            if first.is_whitespace() {
+                (Kind::Punct, at)
+            } else {
+                token_at(text, at)
+            }
+        });
+        if end == at {
+            at += text[at..].chars().next().map_or(1, char::len_utf8);
+            continue;
+        }
+        each(kind, at, end);
         at = end;
     }
+}
 
-    tokens
+/// Identifiers, numbers and punctuation made of ASCII only, the bulk of any source; None when the
+/// token may be a comment, string, character, lifetime, raw identifier or hold other characters.
+fn ascii_token(bytes: &[u8], at: usize) -> Option<(Kind, usize)> {
+    let first = bytes[at];
+    let tail = |from: usize, dots: bool| {
+        let mut end = from;
+        while let Some(&b) = bytes.get(end) {
+            if b.is_ascii_alphanumeric() || b == b'_' || (dots && b == b'.') {
+                end += 1;
+            } else {
+                return (b < 0x80).then_some(end);
+            }
+        }
+        Some(end)
+    };
+    if first.is_ascii_alphabetic() || first == b'_' {
+        let prefix = matches!(first, b'b' | b'c' | b'r')
+            && matches!(bytes.get(at + 1), Some(b'"' | b'#' | b'\'' | b'r'));
+        return if prefix {
+            None
+        } else {
+            tail(at + 1, false).map(|end| (Kind::Id, end))
+        };
+    }
+    if first.is_ascii_digit() {
+        return tail(at + 1, true).map(|end| (Kind::Num, end));
+    }
+    if !first.is_ascii() || matches!(first, b'/' | b'"' | b'\'') {
+        return None;
+    }
+    let pair = bytes
+        .get(at + 1)
+        .is_some_and(|&next| matches!((first, next), (b':', b':') | (b'-', b'>') | (b'=', b'>')));
+    Some((Kind::Punct, at + 1 + usize::from(pair)))
 }
 
 #[cfg(test)]
@@ -248,5 +299,54 @@ mod tests {
         let life = lex(text).iter().filter(|t| t.kind == Kind::Life).count();
 
         assert_eq!((braces, life), (0, 1));
+    }
+
+    fn reference(text: &str) -> Vec<(Kind, usize, usize)> {
+        let (mut tokens, mut at) = (Vec::new(), 0);
+        while at < text.len() {
+            let first = text[at..].chars().next().unwrap_or(' ');
+            if first.is_whitespace() {
+                at += first.len_utf8();
+                continue;
+            }
+            let (kind, end) = token_at(text, at);
+            tokens.push((kind, at, end));
+            at = end;
+        }
+        tokens
+    }
+
+    fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if !path.ends_with("target") && !path.ends_with(".target") {
+                    sources(&path, out);
+                }
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    #[test]
+    fn ascii_fast_path_matches_token_at() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        sources(&root, &mut files);
+        let mut texts = vec![
+            "r#type b'x' br#\"s\"# c\"z\" 1.5e3 a\u{e9}b \u{a0}x ::-> => 'a 'b' /* c */"
+                .to_string(),
+        ];
+        texts.extend(files.iter().filter_map(|f| std::fs::read_to_string(f).ok()));
+        for text in texts {
+            let mut fast = Vec::new();
+            lex_each(&text, |kind, start, end| fast.push((kind, start, end)));
+            assert!(
+                fast == reference(&text),
+                "{}",
+                text.chars().take(60).collect::<String>()
+            );
+        }
     }
 }

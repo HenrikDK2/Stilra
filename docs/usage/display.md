@@ -19,10 +19,10 @@ output {
 
 ## HDR
 
-HDR requires display, GPU and driver support. Otherwise Stilra uses SDR.
+HDR requires display, GPU and driver support, else Stilra uses SDR.
 Physical HDR and direct scanout still need [hardware testing](../development/testing.md).
-Use [HDR commands](cli.md#desktop-commands) to inspect or change modes.
-Failed HDR preparation reports errors and preserves session and input resources.
+[HDR commands](cli.md#desktop-commands) inspect or change modes.
+Failed HDR preparation reports errors, preserving session and input resources.
 
 ## Color management
 
@@ -31,7 +31,7 @@ Wayland apps can supply color descriptions.
 
 ## Animations
 
-Set transition speed and duration in `animations` or use `animations = off`.
+`animations` sets transition speed and duration; `animations = off` disables them.
 Stilra respects reduced motion.
 
 ## Appearance
@@ -58,7 +58,7 @@ Restart GTK apps after portal updates for grayscale smoothing and slight hinting
 ## Renderer selection and recovery
 
 Vulkan uses DRM/KMS on desktop GPUs and Mesa lavapipe in memory for headless tests.
-`wm --renderer software` selects slower software rendering for diagnosis.
+`stilra-wm --renderer software` selects slower software rendering for diagnosis.
 
 GPU recovery requires lavapipe, included in Nix packages.
 Renderer replacement retries unchanged GPU buffers. Failed completion uses source
@@ -66,6 +66,7 @@ restoration or repaint requests for texture-only images.
 
 ## Updates and app buffers
 
-Hidden windows normally stop receiving frames except for captures and previews.
-GPU buffers depend on driver support. Shared-memory buffers use direct imports
+Hidden windows normally receive frames only for captures and previews.
+Vulkan samples supported GPU buffers in place, converting HDR and ten-bit content.
+Shared-memory buffers import directly
 where supported and copy automatically otherwise.

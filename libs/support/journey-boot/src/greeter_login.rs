@@ -21,7 +21,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use stilra_fakes::greetd::{Greetd, Reply, Request};
 
-const CONFIG: &str = "app files {\n start = files\n}\n";
+const CONFIG: &str = "app files {\n start = stilra-files\n}\n";
 const WAIT: Duration = Duration::from_secs(10);
 /// Typed as `greeter_cases.py` does: `x`, Shift+Home (select it), then `test` and Enter.
 const KEY_X: u32 = 45;
@@ -224,7 +224,7 @@ pub fn run(host: &Host, index: usize) -> io::Result<Run> {
     let options = Options {
         name: format!("greeter-login-{index}"),
         config: CONFIG.into(),
-        desktop_entries: vec!["packages/file-manager/files/data/files.desktop".into()],
+        desktop_entries: vec!["packages/stilra-files/main/data/files.desktop".into()],
         env: Vec::new(),
     };
 

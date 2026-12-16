@@ -2,21 +2,19 @@
 
 **This project is for personal use, is unstable, and is written entirely by AI.**
 
-Stilra is a tiling Wayland desktop for Linux, written in Rust. It includes a
-compositor, launcher, panel, file manager and desktop utilities. Windows tile
-across ten workspaces or float freely; X11 apps run through XWayland. Live hardware
-currently supports one connected display.
+Stilra is a tiling Wayland desktop for Linux, written in Rust. Its compositor tiles windows across ten workspaces or floats them freely, runs X11 apps through XWayland and powers screens off when idle. HDR is converted on the GPU, and `stilra hdr auto` follows visible HDR windows. One config file reloads on save.
+
+Around it sit an animated lock screen and greeter, a launcher, notifications with animations and an on-screen display, a polkit agent, a screenshot editor and a file manager. The panel adds network, ZeroTier, media and tray widgets, plus Samba folder sharing that pins trusted networks. `stilra report` saves a diagnostic ZIP.
 
 ## Try it
 
-You need x86_64 Linux, Nix with flakes, and a Vulkan GPU or Mesa's lavapipe renderer.
+You need x86_64 Linux, Nix with flakes, and Vulkan (GPU or lavapipe). Live hardware supports one display.
 
 ```sh
 nix profile install github:HenrikDK2/Stilra#desktop
 ```
 
-Then run `stilra-session` from a local TTY. Read [installation](docs/usage/install.md)
-for display-manager, terminal and lock-screen setup.
+Then run `stilra-session` from a local TTY. [Installation](docs/usage/install.md) covers display managers. Run `stilra config check` to validate settings and `stilra config default` to print defaults; see the [CLI reference](docs/usage/cli.md).
 
 ## Develop
 
@@ -26,51 +24,30 @@ cd Stilra
 nix develop
 ```
 
-The shell provides the pinned tools and shows common commands when you enter it.
 Run these from the repository root:
 
 | Task | Command |
 | --- | --- |
 | Check tools and dependencies | `just doctor` |
 | Build the development compositor | `just build-dev` |
-| Build and test affected code | `just verdict` |
-| Check your change before submitting | `just gate --changed` |
+| Find tests for your change | `just affected` |
 | Check documentation | `just check-docs` |
 | See all commands | `just --list` |
 
-See [development](docs/development/README.md) for setup and [checks](docs/development/checks.md) for coverage.
-
-Agent worktrees under `.claude/worktrees/` are git-ignored.
+See [development](docs/development/README.md) and [checks](docs/development/checks.md). Agent worktrees under `.claude/worktrees/` are git-ignored.
 
 ## Profile and stress-test
 
-Inside the development shell:
+Inside the development shell, `just stress main` runs three isolated release captures of the desktop under lavapipe. `just stress HEAD --runs 1 -- --rounds 1` tests your commit. Results land in `.target/stress/`. `just bench-stress --hidden-workspace` checks window retention ([workload guide](docs/development/hidden-workspaces.md)).
 
-```sh
-just stress main
-just stress HEAD --runs 1 -- --rounds 1
-```
-
-`main` fetches the remote branch and runs three isolated release captures. `HEAD`
-tests your current commit, excluding uncommitted changes. Captures, logs and a ZIP
-are saved under `.target/stress/`.
-
-`just bench-stress --hidden-workspace` checks window retention; see the [workload guide](docs/development/hidden-workspaces.md).
-
-For a running, installed Stilra desktop, `stilra-profile record 30s` records a
-profile. The [profiling guide](docs/development/profiling.md) explains saved reports,
-CPU and memory evidence, and measurement limits.
-Follow the [optimization guide](docs/development/performance.md) for comparing improvements.
+On an installed desktop, `stilra-profile record 30s` records a profile. See [profiling](docs/development/profiling.md) and the [optimization guide](docs/development/performance.md).
 
 ## More help
 
-[CLI](docs/usage/cli.md) · [All documentation](docs/README.md) ·
-[Documentation rules](docs/development/documentation.md) · [AI workflow](docs/agents/README.md).
-Agents start with [AGENTS.md](AGENTS.md).
+[CLI](docs/usage/cli.md) · [All documentation](docs/README.md) · [AI workflow](docs/agents/README.md).
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md). Redistribute with the license terms
-(or their URL) and this notice:
+[PolyForm Noncommercial 1.0.0](LICENSE.md). Redistribute with the license terms (or their URL) and this notice:
 
 `Copyright (c) 2026 HenrikDK2 (https://github.com/HenrikDK2/Stilra)`

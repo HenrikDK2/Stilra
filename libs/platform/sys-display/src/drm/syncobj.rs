@@ -122,7 +122,7 @@ impl SyncDevice {
                     .is_some_and(|name| name.starts_with("renderD"))
             })
             .collect::<Vec<_>>();
-        nodes.sort();
+        nodes.sort_unstable();
 
         nodes.iter().find_map(|path| Self::open_node(path).ok())
     }

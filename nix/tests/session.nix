@@ -197,14 +197,22 @@ in pkgs.testers.nixosTest {
         with subtest("display arrives at the greeter"):
             event(r"category=kms msg=waiting for a connected DRM output", "SYSLOG_IDENTIFIER=stilra-greeter")
             machine.succeed("test ! -e /dev/dri/card0")
-            compositor = r"pgrep -u greeter -x '(wm|\.wm-wrapped)'"
+            compositor = r"pgrep -u greeter -x '(stilra-wm|\.stilra-wm-wrap)'"
             pid = machine.succeed(compositor).strip()
+            # Non-dumpable: the kernel gives the files under /proc/<pid> (not the directory) to
+            # root, so the greeter user cannot ptrace or read the process: no keystroke leaks.
+            machine.succeed(f"test \"$(stat -c %U /proc/{pid}/environ)\" = root")
+            machine.fail(f"runuser -u greeter -- cat /proc/{pid}/environ")
             cache = "/var/lib/stilra-greeter/cache"
             machine.succeed(f"grep -qzFx 'XDG_CACHE_HOME={cache}' /proc/{pid}/environ")
             machine.succeed(f"runuser -u greeter -- test -w {cache}")
             # The greeter enables the display keeper and its console exclusion by default.
             machine.wait_for_unit("stilra-display-keeper.service")
             machine.succeed("grep -qw 'fbcon=vc:2-63' /proc/cmdline")
+            # Every account may publish its wallpaper frame; only the greeter reads the store.
+            machine.wait_for_unit("stilra-greeter-backdrop.service")
+            machine.succeed("test \"$(stat -c '%a %U' /run/stilra-greeter-backdrop/socket)\" = '666 greeter'")
+            machine.succeed("test \"$(stat -c '%a %U' /var/lib/stilra-greeter/backdrops)\" = '700 greeter'")
             if not accelerated:
                 # Software-emulated CPU (TCG): booting takes ~90 s and the compositor's 10 s
                 # first-present watchdog cannot be met, so the proof ends at the boot proof.
@@ -229,6 +237,19 @@ in pkgs.testers.nixosTest {
             greeter(after)
             assert machine.succeed("cat /proc/sys/kernel/random/boot_id") == boot
             assert machine.succeed("systemctl show -p InvocationID --value greetd.service") != invocation
+        guard.begin("greeter crash recovery", [
+            *kms_rules,
+            ("fatal", r"stilra-greeter exited with signal: 11 \(SIGSEGV\)",
+             "the test sends the greeter SIGSEGV deliberately", "Error"),
+        ])
+        with subtest("a crashed greeter returns to the login screen"):
+            invocation = machine.succeed("systemctl show -p InvocationID --value greetd.service")
+            after = after_now()
+            machine.succeed("pkill -SEGV -u greeter -x stilra-greeter")
+            # nixpkgs restarts greetd only on a clean exit; the module forces Restart=always.
+            greeter(after)
+            machine.wait_for_unit("greetd.service")
+            assert machine.succeed("systemctl show -p InvocationID --value greetd.service") != invocation
         with subtest("authenticate at the greeter"):
             event(r"^Started User Manager for UID 1000\.$", "UNIT=user@1000.service")
             baseline = manager_environment()
@@ -251,6 +272,11 @@ in pkgs.testers.nixosTest {
                         timeout=timedelta(minutes=2))
         event(r"^Reached target Current graphical user session\.$", "_UID=1000")
         machine.succeed(manager + " is-active --quiet graphical-session.target")
+        with subtest("the desktop wallpaper reaches the login screen"):
+            frames = "/var/lib/stilra-greeter/backdrops/1000"
+            machine.wait_until_succeeds(f"test -n \"$(ls -A {frames})\"", timeout=timedelta(minutes=1))
+            machine.succeed(f"test \"$(stat -c '%a %U' {frames})\" = '700 greeter'")
+            machine.fail("runuser -u alice -- ls /var/lib/stilra-greeter/backdrops")
         with subtest("store a VPN password in the PAM login keyring"):
             vpn_keyring("store")
             vpn_keyring("lookup")
@@ -275,11 +301,13 @@ in pkgs.testers.nixosTest {
             test "$found" = yes
           done
         """))
-        for process in ("wm", "panel", "wm-portal"):
-            machine.succeed(f"pgrep -u alice -x '({process}|\\.{process}-wrapped)'")
+        for process in ("stilra-wm", "stilra-panel", "stilra-portal"):
+            # comm is cut to 15 bytes, which shortens the nix wrapper names.
+            wrapped = f".{process}-wrapped"[:15]
+            machine.succeed(f"pgrep -u alice -x '({process}|\\{wrapped})'")
 
         machine.succeed("systemd-run --user --machine=alice@.host --unit=files-test "
-                        "--setenv=WAYLAND_DEBUG=client ${packages.files}/bin/files")
+                        "--setenv=WAYLAND_DEBUG=client ${packages.files}/bin/stilra-files")
         event(r'xdg_toplevel[@#]\d+\.set_app_id.*"files"', "_SYSTEMD_USER_UNIT=files-test.service")
         event(r"wl_keyboard[@#]\d+\.enter", "_SYSTEMD_USER_UNIT=files-test.service")
         machine.succeed(run + "${pkgs.runtimeShell} -ec " + shlex.quote("""

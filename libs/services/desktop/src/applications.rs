@@ -79,13 +79,6 @@ impl Applications {
         }
     }
 
-    /// Picks localized names for `locale` instead of the environment's.
-    pub fn with_locale(mut self, locale: Locale) -> Self {
-        self.locale = locale;
-
-        self
-    }
-
     /// The entry for a window's `app_id`: exact file name, then case-insensitive, then
     /// reverse-DNS suffix (`org.x.Name`), then `StartupWMClass` and `Exec` basename.
     pub fn find(&self, app_id: &str) -> Option<DesktopEntry> {
@@ -211,13 +204,21 @@ impl Applications {
     }
 
     fn find_file(&self, app_id: &str) -> Option<&Path> {
+        // `files` is stably sorted by stem: the first exact match sits at the partition point.
+        let first = self
+            .files
+            .partition_point(|file| file.stem.as_str() < app_id);
+
+        if let Some(file) = self.files.get(first).filter(|file| file.stem == app_id) {
+            return Some(file.path.as_path());
+        }
+
         let lowercase = app_id.to_lowercase();
         let suffix = format!(".{lowercase}");
-        let matchers: [&dyn Fn(&File) -> bool; 3] = [
-            &|file| file.stem == app_id,
-            &|file| file.lowercase_stem == lowercase,
-            &|file| file.lowercase_stem.ends_with(&suffix),
-        ];
+        let matchers: [&dyn Fn(&File) -> bool; 2] =
+            [&|file| file.lowercase_stem == lowercase, &|file| {
+                file.lowercase_stem.ends_with(&suffix)
+            }];
 
         matchers
             .iter()

@@ -1,0 +1,77 @@
+use super::*;
+use crate::render::gpu::effects::propagation_test_support as cache;
+use wayland_server::{Resource, protocol::wl_surface::WlSurface};
+
+mod completion;
+mod diagnostics;
+mod equivalence;
+mod hidden;
+mod hidden_lifecycle;
+mod history;
+mod outline_diagnostic;
+mod pixels;
+mod randomized;
+mod scaling;
+mod transitions;
+
+fn with_scene(filters: usize, run: impl FnOnce(&mut State)) {
+    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let owner = state.surfaces[0].obj.client().unwrap();
+    for _ in state.surfaces.len()..filters + 1 {
+        let surface = owner
+            .create_resource::<WlSurface, _, State>(&display.handle(), 6, ())
+            .unwrap();
+        state.new_surface(surface);
+    }
+    let bounds = state.bounds();
+    for (index, surface) in state.surfaces.iter_mut().enumerate() {
+        surface.mapped = true;
+        surface.rect = (index <= filters).then_some(bounds);
+        surface.image_w = bounds.w;
+        surface.image_h = bounds.h;
+        surface.alpha = index != 0;
+        surface.border = false;
+        surface.stack = if index == 0 { -2 } else { 0 };
+        surface.effects.blur = if index == 0 { 0 } else { 12 };
+        surface.damage.clear();
+    }
+    state.render.effects_enabled = filters != 0;
+    run(&mut state);
+}
+
+fn warm(state: &mut State) -> (Propagation, BlurCaches) {
+    let mut propagation = Propagation::default();
+    let mut caches = cache::warm(state);
+    propagation.apply(state, &mut caches);
+    propagation.changes = Vec::new();
+    propagation.full_tiles = Vec::new();
+    state.dirty.clear();
+    cache::clear_stale(&mut caches);
+    (propagation, caches)
+}
+
+fn commit(propagation: &mut Propagation, state: &mut State, rect: Rect) {
+    let bottom = &mut state.surfaces[0];
+    bottom.damage.add(rect);
+    propagation.commit(bottom);
+    bottom.damage.clear();
+}
+
+#[test]
+fn repeated_full_tile_invalidations_do_not_grow_transitively() {
+    with_scene(12, |state| {
+        let (mut propagation, mut caches) = warm(state);
+        let bounds = state.bounds();
+        commit(&mut propagation, state, bounds);
+        propagation.apply(state, &mut caches);
+        assert_eq!(state.dirty.iter().collect::<Vec<_>>(), [bounds]);
+        for (_, stale) in cache::snapshot(&caches) {
+            assert_eq!(stale, [bounds]);
+        }
+        assert!(
+            propagation.changes.capacity() <= 32,
+            "one rectangle per source should suffice; retained {} entries",
+            propagation.changes.capacity()
+        );
+    });
+}

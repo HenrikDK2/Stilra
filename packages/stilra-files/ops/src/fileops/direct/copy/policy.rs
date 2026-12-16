@@ -1,0 +1,112 @@
+//! Keep native durability strict while tolerating unsupported FUSE metadata.
+
+use std::{
+    fs::{File, FileTimes, Metadata, Permissions},
+    io,
+    os::unix::fs::{MetadataExt, PermissionsExt},
+};
+use stilra_os::file_tree::CopyOptions;
+
+pub(in super::super) struct Policy {
+    options: CopyOptions,
+    native: bool,
+}
+
+impl Policy {
+    pub fn direct() -> Self {
+        Self {
+            options: CopyOptions::default().removable(),
+            native: false,
+        }
+    }
+
+    pub fn native(options: CopyOptions) -> Self {
+        Self {
+            options,
+            native: true,
+        }
+    }
+
+    pub fn chunk_bytes(&self) -> u64 {
+        self.options.chunk_bytes()
+    }
+
+    pub fn finish(
+        &self,
+        input: &File,
+        output: &File,
+        metadata: &Metadata,
+        directory: bool,
+    ) -> io::Result<()> {
+        if let (Ok(accessed), Ok(modified)) = (metadata.accessed(), metadata.modified()) {
+            let times = FileTimes::new()
+                .set_accessed(accessed)
+                .set_modified(modified);
+            self.metadata_result(output.set_times(times))?;
+        }
+        self.metadata_result(
+            output.set_permissions(Permissions::from_mode(metadata.mode() & 0o777)),
+        )?;
+        stilra_os::file_tree::copy_attributes(input, output, metadata.mode());
+        self.synchronize(directory, || output.sync_all())
+    }
+
+    fn metadata_result(&self, result: io::Result<()>) -> io::Result<()> {
+        if self.native {
+            result
+        } else {
+            ignore_unsupported(result)
+        }
+    }
+
+    fn synchronize(
+        &self,
+        directory: bool,
+        sync: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
+        if self.options.sync() && (self.native || !directory) {
+            self.metadata_result(sync())?;
+        }
+        Ok(())
+    }
+}
+
+pub(in super::super) fn ignore_unsupported(result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Err(error) if super::super::is_unsupported(&error) => Ok(()),
+        result => result,
+    }
+}
+
+#[test]
+fn native_removable_syncs_files_and_directories_and_propagates_errors() {
+    let policy = Policy::native(CopyOptions::default().removable());
+    for directory in [false, true] {
+        let error = policy
+            .synchronize(directory, || Err(io::ErrorKind::Unsupported.into()))
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+    }
+    assert!(
+        policy
+            .metadata_result(Err(io::ErrorKind::Unsupported.into()))
+            .is_err()
+    );
+    assert!(
+        Policy::direct()
+            .synchronize(false, || Err(io::ErrorKind::Unsupported.into()))
+            .is_ok()
+    );
+    assert!(
+        Policy::direct()
+            .synchronize(true, || panic!("direct directories do not require sync"))
+            .is_ok()
+    );
+    assert!(
+        Policy::native(CopyOptions::default())
+            .synchronize(false, || panic!(
+                "native nonremovable copy does not require sync"
+            ))
+            .is_ok()
+    );
+}

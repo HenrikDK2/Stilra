@@ -5,14 +5,16 @@
 //! Shared helpers live in `common`. Exit code 0 is success; a failing command prints to stderr.
 
 mod checks;
+mod memo;
 mod ops;
+mod tables;
 
 use std::process::ExitCode;
 
 pub use stilra_tool_common as common;
 pub use stilra_tool_common::Command;
 
-const GROUPS: &[&[Command]] = &[checks::COMMANDS, ops::COMMANDS];
+const GROUPS: &[&[Command]] = &[checks::COMMANDS, ops::COMMANDS, tables::COMMANDS];
 
 fn usage() -> ExitCode {
     eprintln!("usage: stilra-dev <command> [args]\n");
@@ -37,7 +39,7 @@ fn main() -> ExitCode {
         .flat_map(|group| group.iter())
         .find(|command| command.name == name)
     {
-        Some(command) => (command.run)(rest),
+        Some(command) => memo::run(command.name, rest, command.run),
         None => usage(),
     }
 }

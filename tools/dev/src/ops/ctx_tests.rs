@@ -2,8 +2,9 @@
 
 use super::ctx_walk::rust_items;
 use super::{ctx_cmds, ctx_history, ctx_impact, ctx_index};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
+use stilra_tool_common::testing::TempDir;
 
 const CLOCK: &str = r##"//! Virtual clock.
 use std::time::Duration;
@@ -67,41 +68,40 @@ fn git(root: &Path, args: &[&str]) {
     );
 }
 
-fn repo(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("stilra-dev-ctx-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    git(&root, &["init", "-q", "-b", "main"]);
-    git(&root, &["config", "user.email", "t@example.invalid"]);
-    git(&root, &["config", "user.name", "t"]);
-    write(&root, ".gitignore", "/.target/\n");
+fn repo(name: &str) -> TempDir {
+    let dir = TempDir::new(&format!("stilra-dev-ctx-{name}"));
+    let root = dir.path();
+    git(root, &["init", "-q", "-b", "main"]);
+    git(root, &["config", "user.email", "t@example.invalid"]);
+    git(root, &["config", "user.name", "t"]);
+    write(root, ".gitignore", "/.target/\n");
     write(
-        &root,
+        root,
         "libs/clock/Cargo.toml",
         "[package]\nname = \"clock\"\nversion.workspace = true\n",
     );
-    write(&root, "libs/clock/src/lib.rs", CLOCK);
+    write(root, "libs/clock/src/lib.rs", CLOCK);
     write(
-        &root,
+        root,
         "apps/user/Cargo.toml",
         "[package]\nname = \"user\"\n[dependencies]\nclock = { path = \"../../libs/clock\" }\n",
     );
-    write(&root, "apps/user/src/main.rs", USER);
+    write(root, "apps/user/src/main.rs", USER);
     write(
-        &root,
-        "scripts/tool.py",
+        root,
+        "tools/scripts/tool.py",
         "\"\"\"Tool.\"\"\"\n\n\ndef parse_window_state(text):\
             \n    \"\"\"Parse a window state.\"\"\"\n    return text\n",
     );
     write(
-        &root,
+        root,
         "notes/guide.md",
         "# Guide\n\n## Window state\nHow window state persists.\n",
     );
-    git(&root, &["add", "-A"]);
-    git(&root, &["commit", "-qm", "clock: virtual clock and user"]);
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-qm", "clock: virtual clock and user"]);
 
-    root
+    dir
 }
 
 #[test]
@@ -136,10 +136,11 @@ fn items_spans_and_kinds() {
 
 #[test]
 fn queries_see_edits_and_new_files_at_once() {
-    let root = repo("queries");
-    let (view, parsed) = ctx_index::ensure(&root).unwrap();
+    let dir = repo("queries");
+    let root = dir.path();
+    let (view, parsed) = ctx_index::ensure(root).unwrap();
     assert!(parsed >= 5 && view.find_symbol("brand_new_symbol").is_empty());
-    let history = ctx_history::ensure(&root).unwrap();
+    let history = ctx_history::ensure(root).unwrap();
 
     let text = ctx_cmds::find(&view, "rearm timer", Some(&history), 10);
     assert!(
@@ -161,45 +162,45 @@ fn queries_see_edits_and_new_files_at_once() {
     assert!(impact.contains("test-crates -p clock -p user"));
 
     write(
-        &root,
+        root,
         "libs/clock/src/lib.rs",
         &format!("{CLOCK}\npub fn brand_new_symbol() {{}}\n"),
     );
     write(
-        &root,
+        root,
         "apps/user/src/extra.rs",
         "pub fn untracked_helper() {}\n",
     );
-    let (fresh, _) = ctx_index::ensure(&root).unwrap();
+    let (fresh, _) = ctx_index::ensure(root).unwrap();
     assert_eq!(fresh.find_symbol("brand_new_symbol").len(), 1);
     assert_eq!(fresh.find_symbol("untracked_helper").len(), 1);
     std::fs::remove_file(root.join("apps/user/src/extra.rs")).unwrap();
     assert!(
-        ctx_index::ensure(&root)
+        ctx_index::ensure(root)
             .unwrap()
             .0
             .find_symbol("untracked_helper")
             .is_empty()
     );
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn history_extends_incrementally() {
-    let root = repo("history");
-    ctx_history::ensure(&root).unwrap();
+    let dir = repo("history");
+    let root = dir.path();
+    ctx_history::ensure(root).unwrap();
     write(
-        &root,
+        root,
         "apps/user/src/main.rs",
         &format!("{USER}\npub fn rearm_timer_twice() {{}}\n"),
     );
     write(
-        &root,
+        root,
         "libs/clock/src/lib.rs",
         &format!("{CLOCK}\n// timer twice\n"),
     );
-    git(&root, &["commit", "-qam", "user: rearm timer twice"]);
-    let history = ctx_history::ensure(&root).unwrap();
+    git(root, &["commit", "-qam", "user: rearm timer twice"]);
+    let history = ctx_history::ensure(root).unwrap();
     let partners = history.neighbours("apps/user/src/main.rs", 40);
 
     assert!(
@@ -208,5 +209,4 @@ fn history_extends_incrementally() {
             .any(|(p, c)| p == "libs/clock/src/lib.rs" && *c > 0.9),
         "{partners:?}"
     );
-    let _ = std::fs::remove_dir_all(&root);
 }

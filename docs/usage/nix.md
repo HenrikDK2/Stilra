@@ -16,9 +16,10 @@ The modules use your package set. Allow Stilra's [noncommercial packages](../../
 { lib, ... }:
 {
   nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [
-    "stilra-profile" "stilra-seek" "wm" "wallpaper" "wm-portal" "panel"
-    "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter"
-    "screenshot" "image-viewer" "stilra-task-manager" "stilra-samba-admin"
+    "stilra-profile" "stilra-seek" "stilra-wm" "stilra-wallpaper" "stilra-portal"
+    "stilra-panel" "stilra-notifications" "stilra-lock" "stilra-osd" "stilra-files"
+    "stilra-polkit" "desktop" "stilra-greeter" "stilra-screenshot"
+    "stilra-image-viewer" "stilra-task-manager" "stilra-samba-admin"
     "stilra-share-guard"
   ];
 }
@@ -53,7 +54,7 @@ using `testparm` and `net usershare info`. See [network folders](files.md#networ
 Optional settings:
 
 - `services.stilra.greeter.enable = true;` enables greetd and the
-  [display keeper](display-handoff.md).
+  [display keeper](display-handoff.md) ([greeter](greeter.md)).
 - `programs.stilra.installDefaults = true;` supplies system-wide defaults;
   personal settings take precedence.
 
@@ -92,4 +93,4 @@ The default cursor is `Sunity-cursors` at 24 px. Change `programs.stilra.cursor.
 and `size`; an enabled `home.pointerCursor` takes precedence.
 `programs.stilra.globalShortcuts` declares [registered app shortcuts](shortcuts.md#global-shortcuts).
 
-See [options](../../nix/options.nix), [example](../../nix/config-example.nix) and [packages](../../nix/packages.nix).
+See [options](../../nix/modules/options.nix), [example](../../nix/checks/config-example.nix) and [packages](../../nix/packages.nix).

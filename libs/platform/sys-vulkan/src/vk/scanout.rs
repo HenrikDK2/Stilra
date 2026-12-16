@@ -1,22 +1,17 @@
 //! Scanout swapchains: a canvas that renders each frame into one of several exported
 //! images, which KMS imports as framebuffers and shows after the frame's sync_file.
+use super::constants::{
+    VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT,
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_UNDEFINED,
+    VK_QUEUE_FAMILY_FOREIGN_EXT,
+};
 use super::ffi::*;
 use super::target::Layout;
-use super::texture::{
-    VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT,
-    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_UNDEFINED,
-    color_range, record_image_barrier,
-};
+use super::texture::{color_range, record_image_barrier};
 
 use super::{Canvas, Format, OutputTarget, check};
 use std::io::{Error, Result};
 use std::os::fd::OwnedFd;
-
-/// `VK_QUEUE_FAMILY_FOREIGN_EXT`: owned by an external consumer such as KMS.
-const VK_QUEUE_FAMILY_FOREIGN_EXT: u32 = u32::MAX - 2;
-
-/// `VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT`; plane `n` is this bit shifted left by `n`.
-const VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT: u32 = 0x80;
 
 /// One exported swapchain image: what `DRM_IOCTL_MODE_ADDFB2` needs.
 pub struct ScanoutImage {

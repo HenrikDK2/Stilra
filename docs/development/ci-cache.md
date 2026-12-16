@@ -6,6 +6,10 @@ compression, upload and storage in whole-job costs. [Measurements](ci-performanc
 and Actions timestamps expose boundaries. Failed workloads cannot establish
 passing end-to-end savings.
 
+## Dev shell closure
+
+Local and container use, not CI: 2.6 GB exceeds Actions limits; PR-writable caches stay untrusted.
+
 ## Session Nix trial
 
 Only the Agent VM session job uses the pinned Nix cache action. Its key combines
@@ -30,18 +34,10 @@ net savings remain under measurement.
 
 ## Native compilation experiments
 
-The 136 MB dependency cache was removed: [eight WM runs](https://github.com/HenrikDK2/Stilra/actions/runs/49351232557) retained 523
-passes and six existing ignores, but whole-job medians were 125s uncached and
-133s warm; setup/instrumentation confounded attribution.
-
-The temporary [sccache trial](https://github.com/HenrikDK2/Stilra/actions/runs/49389839459)
-also retained 523 passes and six existing ignores, with 118 misses/writes followed
-by 118 same-revision hits. Both historical trial jobs failed an observer check
-on one compiler rejection; real feature probes can reject successfully handled
-capabilities. Different CPU models prevent causal whole-job comparisons.
-
-The trial and its exclusive helpers were removed from the merge candidate.
+Earlier native trials (a 136 MB dependency cache and sccache) passed the same pass/ignore checks, but whole-job medians were not faster warm (125s uncached, 133s warm). Runner CPU differences prevented causal comparison. Both were removed with their exclusive helpers.
 Native verification remains uncached. Cross-revision input correctness, net
 resource savings, transfer/storage bytes and aggregate peak memory remain
 unproved. Reconsider caching only with equivalent-workload measurements and
 verified invalidation; preserve real embedded revision identity and required tests.
+
+Dev profiles keep line tables only, none for dependencies; the dev shell links with mold.

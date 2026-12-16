@@ -1,6 +1,5 @@
-//! The four raw X11 clients of the Xwayland and window journeys, with the Python clients'
-//! command lines: `x11-activate CLASS FIFO`, `x11-buttons CLASS LOG [bare]`,
-//! `x11-cursor CLASS FIFO [bare]`, `x11-dri3 CLASS FIFO RESULT`.
+//! The four raw X11 clients of the Xwayland and window journeys, run in-process: `activate`,
+//! `buttons`, `cursor` and `dri3`.
 
 use crate::x11::{
     ATOM_CARDINAL, OP_CHANGE_ATTRIBUTES, OP_CREATE_GLYPH_CURSOR, OP_OPEN_FONT, OP_SEND_EVENT, X,

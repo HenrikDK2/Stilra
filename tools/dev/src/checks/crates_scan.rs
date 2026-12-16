@@ -1,6 +1,8 @@
 //! Source scan of the crate-graph check: unsafe opt-outs, banned idioms, cross-package includes.
 
 use super::crates::{Graph, LIBS, SYS_EDGES, group_of};
+use super::report::{CONTRACTS, finding, locate};
+use crate::common::cargo::Package;
 use crate::common::repo;
 use crate::common::scan::{Tok, any, files_with_extension, find_all};
 use std::collections::BTreeMap;
@@ -11,6 +13,7 @@ const UNSAFE_FILES: &[(&str, &str)] = &[(
     "libs/support/trace/tests/session_disk.rs",
     "test sets the environment before threads start",
 )];
+const SOURCE_MAP: &str = "docs/reference/source-map.md";
 const FILE_URI_OWNER: &str = "libs/platform/os/src/file_uri.rs";
 
 fn unsafe_opt_out(text: &str) -> bool {
@@ -97,19 +100,33 @@ fn source_problems(name: &str, relative: &str, text: &str) -> Vec<String> {
     let listed = UNSAFE_FILES.iter().any(|(path, _)| *path == relative);
 
     if !sys && !listed && unsafe_opt_out(text) {
-        problems.push(format!(
-            "{relative}: unsafe_code outside UNSAFE_CRATES; use a sys crate"
+        problems.push(finding(
+            &locate(relative, "unsafe_code"),
+            "unsafe-outside-sys",
+            "unsafe_code is opted out outside UNSAFE_CRATES",
+            "move the unsafe call behind a sys crate",
+            CONTRACTS,
         ));
     }
 
     if symlink_exists_probe(text) {
-        problems.push(format!(
-            "{relative}: use file_tree::entry_exists to retain lookup errors"
+        problems.push(finding(
+            &locate(relative, ".symlink_metadata()"),
+            "symlink-probe",
+            "symlink_metadata().is_ok() hides lookup errors",
+            "call file_tree::entry_exists to keep the error",
+            CONTRACTS,
         ));
     }
 
     if relative != FILE_URI_OWNER && banned_file_uri(text) {
-        problems.push(format!("{relative}: use stilra_os::file_uri::encode(path)"));
+        problems.push(finding(
+            &locate(relative, "file://"),
+            "file-uri",
+            "file URI built by hand",
+            "call stilra_os::file_uri::encode(path)",
+            CONTRACTS,
+        ));
     }
 
     problems
@@ -128,6 +145,36 @@ fn reach_problem(graph: &Graph, owner: &str, source: &str, target: &Path) -> Opt
     }
 }
 
+/// Each crate root (`src/lib.rs`, `src/main.rs`) opens with a `//!` line saying what the crate is for.
+fn root_problems(package: &Package, problems: &mut Vec<String>) {
+    for root in ["src/lib.rs", "src/main.rs"] {
+        let path = package.directory().join(root);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+
+        if lacks_purpose(&text) {
+            let file = repo::relative(&path).unwrap_or(&path).display().to_string();
+            problems.push(finding(
+                &format!("{file}:1"),
+                "crate-purpose",
+                &format!("{} root has no leading //! purpose line", package.name),
+                "add a one-line //! comment saying what the crate is for, worded as in the source map",
+                SOURCE_MAP,
+            ));
+        }
+    }
+}
+
+/// True when the root's first item-level line is not a `//!` crate comment. Blank lines and
+/// inner attributes (`#![...]`) may come first.
+fn lacks_purpose(text: &str) -> bool {
+    text.lines()
+        .map(str::trim_start)
+        .find(|line| !line.is_empty() && !line.starts_with("#!["))
+        .is_none_or(|line| !line.starts_with("//!"))
+}
+
 /// Scan every workspace source; returns include-file -> crates that read it, and appends
 /// problems. The map feeds change-to-crate resolution in the lint driver.
 pub fn scan(graph: &Graph, problems: &mut Vec<String>) -> BTreeMap<String, Vec<String>> {
@@ -135,6 +182,7 @@ pub fn scan(graph: &Graph, problems: &mut Vec<String>) -> BTreeMap<String, Vec<S
 
     for (name, package) in &graph.packages {
         let crate_dir = package.directory();
+        root_problems(package, problems);
 
         for source in files_with_extension(crate_dir, "rs") {
             let Ok(text) = std::fs::read_to_string(&source) else {
@@ -168,4 +216,17 @@ pub fn scan(graph: &Graph, problems: &mut Vec<String>) -> BTreeMap<String, Vec<S
     }
 
     references
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lacks_purpose;
+
+    #[test]
+    fn crate_root_needs_a_leading_purpose_comment() {
+        assert!(!lacks_purpose("//! Window manager.\n\nfn main() {}\n"));
+        assert!(lacks_purpose("\nfn main() {}\n"));
+        assert!(lacks_purpose("// plain comment\n//! later\n"));
+        assert!(!lacks_purpose("#![forbid(unsafe_code)]\n//! Client.\n"));
+    }
 }

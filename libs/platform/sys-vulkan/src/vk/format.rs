@@ -1,14 +1,19 @@
 use super::Device;
+use super::constants::{
+    VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_FORMAT_B8G8R8A8_UNORM,
+    VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT, VK_IMAGE_TYPE_2D,
+};
 use super::ffi::*;
 use std::io::Result;
 use std::ptr::{from_mut, from_ref};
 
-/// `VK_FORMAT_B8G8R8A8_UNORM`, memory layout of DRM `XRGB8888` / `ARGB8888`.
-const VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
 const VK_FORMAT_R8G8B8A8_UNORM: u32 = 37;
 
-/// `VK_FORMAT_A2R10G10B10_UNORM_PACK32`, layout of DRM `XRGB2101010` / `ARGB2101010`.
-const VK_FORMAT_A2R10G10B10_UNORM_PACK32: u32 = 58;
+/// `VK_FORMAT_A2B10G10R10_UNORM_PACK32`, layout of DRM `XBGR2101010` / `ABGR2101010`.
+const VK_FORMAT_A2B10G10R10_UNORM_PACK32: u32 = 64;
+
+/// `VK_FORMAT_R16G16B16A16_SFLOAT`, layout of DRM `XBGR16161616F` / `ABGR16161616F`.
+const VK_FORMAT_R16G16B16A16_SFLOAT: u32 = 97;
 
 /// `VK_FORMAT_G8B8G8R8_422_UNORM`, memory layout of DRM `YUYV`.
 const VK_FORMAT_G8B8G8R8_422_UNORM: u32 = 1000156000;
@@ -40,12 +45,6 @@ const MEMORY_FEATURE_IMPORTABLE: u32 = 0x4;
 /// `VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT`.
 const MEMORY_HANDLE_DMA_BUF: u32 = 0x200;
 
-/// `VK_IMAGE_TYPE_2D`.
-const VK_IMAGE_TYPE_2D: u32 = 1;
-
-/// `VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT`.
-const VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT: u32 = 1000158000;
-
 /// `VK_ERROR_FORMAT_NOT_SUPPORTED`.
 const VK_ERROR_FORMAT_NOT_SUPPORTED: i32 = -11;
 
@@ -58,6 +57,13 @@ pub enum Format {
     AB24,
     XR30,
     AR30,
+    XB30,
+    AB30,
+    /// Half-float RGB, 8 bytes per pixel, alpha ignored: DRM `XBGR16161616F`.
+    /// Sampled in place only; no CPU reader exists for it.
+    XB4H,
+    /// Half-float RGBA, 8 bytes per pixel: DRM `ABGR16161616F`.
+    AB4H,
     /// Y'CbCr 4:2:0: a luma plane and an interleaved CbCr plane, 8 bits.
     NV12,
     /// Like `NV12` with 16-bit samples holding 10 bits in the high bits.
@@ -99,6 +105,7 @@ impl PlaneShape {
 }
 
 const PACKED: [PlaneShape; 1] = [PlaneShape::new(4, 1, 1)];
+const HALF_FLOAT: [PlaneShape; 1] = [PlaneShape::new(8, 1, 1)];
 const RGBA_FLOAT: [PlaneShape; 1] = [PlaneShape::new(16, 1, 1)];
 const NV12: [PlaneShape; 2] = [PlaneShape::new(1, 1, 1), PlaneShape::new(2, 2, 2)];
 const P010: [PlaneShape; 2] = [PlaneShape::new(2, 1, 1), PlaneShape::new(4, 2, 2)];
@@ -129,6 +136,8 @@ impl Format {
             Format::XR24 | Format::AR24 => VK_FORMAT_B8G8R8A8_UNORM,
             Format::XB24 | Format::AB24 => VK_FORMAT_R8G8B8A8_UNORM,
             Format::XR30 | Format::AR30 => VK_FORMAT_A2R10G10B10_UNORM_PACK32,
+            Format::XB30 | Format::AB30 => VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+            Format::XB4H | Format::AB4H => VK_FORMAT_R16G16B16A16_SFLOAT,
             Format::NV12 => VK_FORMAT_G8_B8R8_2PLANE_420_UNORM,
             Format::P010 => VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16,
             Format::YUYV => VK_FORMAT_G8B8G8R8_422_UNORM,
@@ -146,12 +155,21 @@ impl Format {
             b"AB24" => Format::AB24,
             b"XR30" => Format::XR30,
             b"AR30" => Format::AR30,
+            b"XB30" => Format::XB30,
+            b"AB30" => Format::AB30,
+            b"XB4H" => Format::XB4H,
+            b"AB4H" => Format::AB4H,
             b"NV12" => Format::NV12,
             b"P010" => Format::P010,
             b"YUYV" => Format::YUYV,
             b"YU12" => Format::YU12,
             _ => return None,
         })
+    }
+
+    /// Half-float RGB, whose pixels the host cannot read in four bytes.
+    pub fn is_half_float(self) -> bool {
+        matches!(self, Format::XB4H | Format::AB4H)
     }
 
     /// Y'CbCr formats, sampled through a conversion or copied plane by plane.
@@ -162,7 +180,15 @@ impl Format {
     /// Plane geometry; host copies store the planes tightly packed, in order.
     pub(super) fn planes(self) -> &'static [PlaneShape] {
         match self {
-            Self::XR24 | Self::AR24 | Self::XB24 | Self::AB24 | Self::XR30 | Self::AR30 => &PACKED,
+            Self::XR24
+            | Self::AR24
+            | Self::XB24
+            | Self::AB24
+            | Self::XR30
+            | Self::AR30
+            | Self::XB30
+            | Self::AB30 => &PACKED,
+            Format::XB4H | Format::AB4H => &HALF_FLOAT,
             Format::NV12 => &NV12,
             Format::P010 => &P010,
             Format::YUYV => &YUYV,

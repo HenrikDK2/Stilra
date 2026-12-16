@@ -1,6 +1,7 @@
 //! Python parity of the JSON layer: `repr(float)` and `json.dumps` layouts are the report text.
 
-use super::{Style, dumps, parse, repr_f64};
+use super::{Style, Value, dumps, parse, parse_split, quote, repr_f64};
+use std::fmt::Write as _;
 
 #[test]
 fn float_repr_matches_python() {
@@ -61,4 +62,106 @@ fn deeply_nested_json_is_rejected_without_stack_overflow() {
         "1".to_owned() + &"}".repeat(512)
     );
     assert!(parse(deep_object.as_bytes()).is_err());
+}
+
+fn rejected(text: &str) -> &'static str {
+    parse(text.as_bytes()).expect_err(text).what
+}
+
+#[test]
+fn duplicate_keys_keep_the_last_value_in_large_objects_too() {
+    let mut text = String::from("{");
+    for index in 0..100 {
+        let _ = write!(text, "\"k{index}\": {index}, ");
+    }
+    text += "\"k3\": \"last\", \"k99\": 0, \"k99\": 1}";
+    let value = parse(text.as_bytes()).unwrap();
+    let dict = value.as_dict().unwrap();
+
+    assert_eq!(dict.len(), 100);
+    assert_eq!(dict.get("k3"), Some(&"last".into()));
+    assert_eq!(dict.get("k99"), Some(&1.into()));
+    assert_eq!(dict.iter().nth(3).unwrap().0.as_str(), "k3");
+}
+
+#[test]
+fn a_repeated_split_member_is_rejected() {
+    assert!(parse_split(br#"{"e": [1], "e": [2]}"#, "e").is_err());
+}
+
+#[test]
+fn unpaired_surrogate_escapes_are_rejected() {
+    for text in [
+        r#""\ud800""#,
+        r#""\udc00""#,
+        r#""\ud800\u0041""#,
+        r#""\ud800x""#,
+    ] {
+        assert_eq!(rejected(text), "unpaired surrogate", "{text}");
+    }
+
+    assert_eq!(parse(br#""\ud83d\ude00""#).unwrap(), "\u{1f600}".into());
+}
+
+#[test]
+fn raw_control_characters_and_invalid_utf8_are_rejected() {
+    assert_eq!(rejected("\"a\tb\""), "control character in string");
+    assert!(parse(b"\"\xff\"").is_err());
+    assert!(parse(b"{\"\xc3\": 1}").is_err());
+}
+
+#[test]
+fn numbers_follow_the_json_grammar_within_limits() {
+    for text in [
+        "01", "-", "1.", ".5", "-.5", "1e", "1e+", "+1", "--1", "1-2", "0x10",
+    ] {
+        assert!(parse(text.as_bytes()).is_err(), "{text}");
+    }
+
+    assert!(parse(b"-0").is_ok());
+    assert!(parse(b"[1e5, 1E-2, -0.5e+3]").is_ok());
+    let long = "1".repeat(1000);
+    assert_eq!(rejected(&long), "number too long");
+    assert_eq!(rejected(&format!("0.{long}")), "number too long");
+    assert_eq!(
+        rejected("170141183460469231731687303715884105728"),
+        "integer out of range"
+    );
+    assert!(parse(b"170141183460469231731687303715884105727").is_ok());
+    assert!(parse(b"1e999").is_ok());
+}
+
+#[test]
+fn nesting_up_to_the_depth_limit_parses() {
+    let at_limit = format!(
+        "{}{}",
+        "[".repeat(super::MAX_DEPTH),
+        "]".repeat(super::MAX_DEPTH)
+    );
+    assert!(parse(at_limit.as_bytes()).is_ok());
+
+    let over = format!(
+        "{}{}",
+        "[".repeat(super::MAX_DEPTH + 1),
+        "]".repeat(super::MAX_DEPTH + 1)
+    );
+    assert_eq!(rejected(&over), "nesting too deep");
+}
+
+#[test]
+fn path_walks_keys_and_list_indexes() {
+    let json = parse(br#"{"a":{"b":[1,{"c":"x"}]},"e":[],"n":-2.5e1}"#).unwrap();
+
+    assert_eq!(json.path("a.b.0").as_f64(), Some(1.0));
+    assert_eq!(json.path("a.b.1.c").as_str(), Some("x"));
+    assert_eq!(json.path("n").as_f64(), Some(-25.0));
+    assert!(!json.path("e").truthy() && !json.path("missing.deeper").truthy());
+    assert_eq!(json.path("a.b.9"), &Value::Null);
+    assert_eq!(json.path("a.b.x"), &Value::Null);
+}
+
+#[test]
+fn quote_escapes_quotes_controls_and_non_ascii() {
+    assert_eq!(quote("a\"b\\c\n\u{1}"), r#""a\"b\\c\n\u0001""#);
+    assert_eq!(quote("\u{e9}"), r#""\u00e9""#);
 }

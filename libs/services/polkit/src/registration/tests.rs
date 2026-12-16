@@ -118,3 +118,46 @@ fn absent_optional_authority_on_a_private_bus_stays_absent_without_a_loop() {
         ["GetNameOwner", "StartServiceByName", "GetNameOwner"]
     );
 }
+
+fn registration() -> Registration {
+    Registration {
+        owner: ":1.5".into(),
+        login: ":1.6".into(),
+        session: "c2".into(),
+        pending: VecDeque::new(),
+    }
+}
+
+fn signal(sender: &str, member: &str, body: Vec<Value>) -> Message {
+    let mut message = Message::signal("/", "x.y", member, body);
+    message.sender = Some(sender.into());
+    message
+}
+
+fn owner_change(old: &str, new: &str) -> Message {
+    let body = [SERVICE, old, new]
+        .map(|s| Value::String(s.into()))
+        .to_vec();
+    signal(BUS_NAME, "NameOwnerChanged", body)
+}
+
+#[test]
+fn authority_departure_and_session_removal_end_a_registration_differently() {
+    let agent = registration();
+    assert_eq!(
+        agent.ending(&owner_change(":1.5", "")),
+        Some(Ending::Authority)
+    );
+    assert_eq!(
+        agent.ending(&owner_change(":1.5", ":1.9")),
+        Some(Ending::Authority)
+    );
+    assert_eq!(agent.ending(&owner_change("", ":1.9")), None);
+    assert_eq!(agent.ending(&owner_change(":1.8", "")), None);
+    let removed = |id: &str| {
+        let body = vec![Value::String(id.into()), Value::Path("/s".into())];
+        signal(":1.6", "SessionRemoved", body)
+    };
+    assert_eq!(agent.ending(&removed("c2")), Some(Ending::Session));
+    assert_eq!(agent.ending(&removed("c3")), None);
+}

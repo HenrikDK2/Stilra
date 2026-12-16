@@ -1,9 +1,9 @@
 //! Observe fence completion before releasing submission and download resources.
+use super::super::constants::VK_NOT_READY;
 use super::{Result, Submission, check, leak, null};
 
 /// `VK_TRUE` for `waitAll` in `vkWaitForFences`.
 const WAIT_ALL: u32 = 1;
-const VK_NOT_READY: i32 = 1;
 
 impl Submission {
     /// Completion was confirmed for this recording, not an earlier submission.

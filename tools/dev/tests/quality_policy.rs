@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::fmt::Write as _;
 use std::process::Command;
 use support::Repo;
 
@@ -24,25 +25,26 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
     let repo = Repo::new("test/size", "size");
 
     for name in [
-        "scripts/checks/crate-size-caps",
-        "scripts/checks/error-result-baseline",
-        "scripts/checks/line-limit-exempt",
+        "tools/scripts/checks/baselines/crate-size-caps",
+        "tools/scripts/checks/baselines/error-result-baseline",
+        "tools/scripts/checks/baselines/line-limit-exempt",
         "libs/toolkit/image/tests/images/fixture.png",
-        "packages/wm/wm-wallpaper/tests/images/fixture.png",
-        "scripts/fixtures/demo-wallpaper.png",
+        "packages/stilra-wallpaper/main/tests/images/fixture.png",
+        "tools/fixtures/wallpaper.png",
     ] {
         repo.write(name, "");
     }
 
     // The guard rejects unused socket exceptions, even in a miniature workspace.
     repo.write(
-        "packages/wm/wm-xwayland/src/server.rs",
+        "packages/stilra-wm/xwayland/src/server.rs",
         "fn listen(path: &str) { let _ = UnixListener::bind(path); }\n",
     );
 
-    let body: String = (0..250)
-        .map(|index| format!("const ITEM_{index}: usize = {index};\n"))
-        .collect();
+    let body: String = (0..250).fold(String::new(), |mut out, index| {
+        let _ = writeln!(out, "const ITEM_{index}: usize = {index};");
+        out
+    });
 
     for index in 0..101 {
         repo.write(&format!("tools/sample/src/part{index}.rs"), &body);
@@ -54,9 +56,10 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
     assert!(run.stdout.contains("crate size advice: tools/sample"));
     assert_eq!(check(&repo, &["check-lines"]).code, 0);
 
-    let oversized: String = (0..301)
-        .map(|index| format!("const ITEM_{index}: usize = {index};\n"))
-        .collect();
+    let oversized: String = (0..301).fold(String::new(), |mut out, index| {
+        let _ = writeln!(out, "const ITEM_{index}: usize = {index};");
+        out
+    });
     repo.write("tools/sample/src/part0.rs", &oversized);
 
     let run = check(&repo, &["check-lines"]);
@@ -69,7 +72,7 @@ fn quality_checks_names_without_rewriting_formatting() {
     let repo = Repo::new("test/quality", "quality");
     let path = "tools/sample/src/lib.rs";
     let compact = "fn first() {\n}\nfn second() {\n    let x = 1; let y = 2;\n}\n";
-    repo.write("scripts/checks/quality-baseline", "");
+    repo.write("tools/scripts/checks/baselines/quality-baseline", "");
     repo.write(path, compact);
     repo.commit("quality fixtures");
 
@@ -84,6 +87,15 @@ fn quality_checks_names_without_rewriting_formatting() {
     let run = check(&repo, &["check-quality", path]);
     assert_ne!(run.code, 0);
     assert!(run.stderr.contains("vague-test-name"));
+    assert!(run.stderr.contains(&format!("{path}:2 vague-test-name: ")));
+    assert!(
+        run.stderr
+            .contains("Fix: rename the test to state the behavior it checks")
+    );
+    assert!(
+        run.stderr
+            .contains("(docs/development/coding-style.md#code-and-ownership)")
+    );
 }
 
 #[test]
@@ -91,14 +103,14 @@ fn docs_check_keeps_plain_path_references_and_rejects_missing_targets() {
     let repo = Repo::new("test/paths", "paths");
     let path = ["docs", "asset.txt"].join("/");
     repo.write(&path, "asset");
-    repo.write("scripts/tool", &path);
+    repo.write("tools/scripts/tool", &path);
     repo.commit("plain path fixture");
     assert_eq!(check(&repo, &["check-docs"]).code, 0);
 
-    repo.write("scripts/tool", &format!("{path}\n{path}missing"));
+    repo.write("tools/scripts/tool", &format!("{path}\n{path}missing"));
     let run = check(&repo, &["check-docs"]);
     assert_ne!(run.code, 0);
-    assert!(run.stderr.contains("scripts/tool"));
+    assert!(run.stderr.contains("tools/scripts/tool"));
 }
 
 #[test]
@@ -156,12 +168,7 @@ fn docs_word_limit_exempts_only_the_named_reference_data_files() {
     let reference = ["docs", "reference"].join("/");
     repo.write("README.md", &format!("[Reference]({reference})\n"));
 
-    for name in [
-        "source-map.md",
-        "trace.md",
-        "profiler-rules.md",
-        "benchmark-weights.md",
-    ] {
+    for name in ["source-map.md", "trace.md", "profiler-rules.md"] {
         repo.write(&format!("{reference}/{name}"), &"data ".repeat(351));
     }
 

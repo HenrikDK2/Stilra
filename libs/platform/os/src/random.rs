@@ -31,5 +31,18 @@ pub fn hex(count: usize) -> io::Result<String> {
     let mut buffer = vec![0; count];
     fill(&mut buffer)?;
 
-    Ok(buffer.iter().map(|byte| format!("{byte:02x}")).collect())
+    Ok(crate::hex::lower(&buffer))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn hex_has_two_lowercase_digits_per_byte() {
+        let text = super::hex(33).unwrap();
+        assert_eq!(text.len(), 66);
+        assert!(
+            text.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        );
+    }
 }

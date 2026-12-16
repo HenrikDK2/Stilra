@@ -264,9 +264,13 @@ fn ignored_build_outputs_do_not_require_documentation() {
 
 #[test]
 fn build_configuration_and_product_assets_require_documentation() {
-    for (index, path) in ["Cargo.toml", "scripts/dev/custom", "packages/demo/icon.png"]
-        .into_iter()
-        .enumerate()
+    for (index, path) in [
+        "Cargo.toml",
+        "tools/scripts/dev/custom",
+        "packages/demo/icon.png",
+    ]
+    .into_iter()
+    .enumerate()
     {
         let repo = Repo::new("main", &format!("config-{index}"));
         repo.write(path, "changed\n");
@@ -286,8 +290,8 @@ fn git_inspection_failure_is_not_treated_as_an_empty_diff() {
 #[test]
 fn unrelated_documentation_does_not_cover_multiple_components() {
     let repo = Repo::new("main", "unrelated-doc");
-    repo.write("packages/file-manager/files/src/view.rs", "changed\n");
-    repo.write("packages/wm/wm-gpu/src/render.rs", "changed\n");
+    repo.write("packages/stilra-files/main/src/view.rs", "changed\n");
+    repo.write("packages/stilra-wm/gpu/src/render.rs", "changed\n");
     repo.write("docs/usage/files.md", "File behavior changed.\n");
     assert_eq!(check(&repo, &[]).code, 1);
     repo.write("docs/usage/display.md", "Rendering behavior changed.\n");

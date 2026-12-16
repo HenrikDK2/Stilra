@@ -145,10 +145,12 @@ impl MonitorState {
 
     /// The text [`parse`](Self::parse) reads back.
     pub fn render(&self) -> String {
+        use std::fmt::Write as _;
+
         let mut text = String::from("# stilra per-monitor state; written by the brightness keys\n");
         let mut line = |key: &str, value: Option<String>| {
             if let Some(value) = value {
-                text.push_str(&format!("{key} = {value}\n"));
+                let _ = writeln!(text, "{key} = {value}");
             }
         };
 

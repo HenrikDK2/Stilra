@@ -1,0 +1,55 @@
+name: Dev checks
+
+# Light gate on pushes to dev: rustfmt, Python lint and docs only. No tests, journeys or smoke runs.
+on:
+  push:
+    branches: [dev]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          # check-docs-sync needs a merge-base with main or origin/main; a shallow checkout has neither.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned toolchain
+        run: |
+          version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal --component rustfmt
+          rustup default "$version"
+      - name: Install pinned recipe runner
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/just.tar.gz" \
+            https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          printf '%s  %s\n' 409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e "$RUNNER_TEMP/just.tar.gz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/stilra-tools"
+          tar -xzf "$RUNNER_TEMP/just.tar.gz" -C "$RUNNER_TEMP/stilra-tools" just
+          printf '%s\n' "$RUNNER_TEMP/stilra-tools" >> "$GITHUB_PATH"
+      - name: Install pinned ruff
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/ruff.tar.gz" \
+            https://github.com/astral-sh/ruff/releases/download/0.16.9/ruff-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' 1bfbb819b5d4f9af501748862276b60e412d336034d99387691a4d4bce7a6f13 "$RUNNER_TEMP/ruff.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/ruff.tar.gz" -C "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP/ruff-x86_64-unknown-linux-gnu" >> "$GITHUB_PATH"
+      - name: Check rustfmt
+        run: cargo fmt --all -- --check
+      - name: Check Python (ruff, as the repository runs it)
+        env:
+          RUFF_CACHE_DIR: .target/ruff_cache
+        run: tools/scripts/dev/stilra-dev check-python
+      - name: Check audited Nix source hashes
+        run: python3 nix/tests/audited_hashes.py
+      - name: Check docs
+        run: just check-docs

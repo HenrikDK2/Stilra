@@ -12,8 +12,8 @@ from fake_nix import NixResults
 
 sys.dont_write_bytecode = True
 ROOT, MODE, ACTION = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
-SCRIPTS = Path(__file__).resolve().parents[4] / "scripts/dev"
-sys.path.insert(0, str(SCRIPTS))
+SCRIPTS = Path(__file__).resolve().parents[4] / "tools/scripts/dev"
+sys.path.insert(0, str(SCRIPTS / "lib"))
 loader = importlib.machinery.SourceFileLoader(
     "prep_under_test", str(SCRIPTS / "cloud-nix-prep")
 )

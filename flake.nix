@@ -15,7 +15,8 @@
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
           "stilra-profile" "stilra-seek" "stilra-samba-admin" "stilra-share-guard"
-          "wm" "wallpaper" "wm-portal" "panel" "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot" "image-viewer" "stilra-task-manager"
+          "stilra-wm" "stilra-wallpaper" "stilra-portal" "stilra-panel" "stilra-notifications" "stilra-lock" "stilra-osd" "stilra-files"
+          "stilra-polkit" "desktop" "stilra-greeter" "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager"
         ];
       };
       packagesAt = revision: buildType: pkgs: pkgs.callPackage ./nix/packages.nix {
@@ -63,16 +64,16 @@
         shell = interactive: pkgs.mkShell {
           inherit buildInputs;
           packages = with pkgs; [
-            rust bubblewrap pkg-config mold just glslang spirv-tools
-            (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
+            rust bubblewrap pkg-config mold sccache just glslang spirv-tools
+            (writeShellScriptBin "mold-linker" (builtins.readFile ./tools/scripts/dev/mold-linker))
             dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git python3 ruff
             glibc.getent # Files ownership choices
             mesa zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
             libnotify pulseaudio sound-theme-freedesktop
             papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
             shared-mime-info  # MIME globs Files resolves; packaged Files wraps the same database
-            # `just share-real`: private PipeWire, portal frontend and real stream consumers.
-            pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
+            # journey portal_cast_stream_pipewire: private PipeWire and a real stream consumer.
+            pipewire wireplumber gst_all_1.gstreamer gst_all_1.gst-plugins-base
           ] ++ appImageReaders ++ lib.optionals interactive [
             foot alacritty chromium firefox weston cage
             hyperfine perf strace bpftrace heaptrack cargo-bloat
@@ -87,7 +88,7 @@
           FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.inter pkgs.noto-fonts pkgs.noto-fonts-color-emoji ]; };
           XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";
           WM_APPS_MESA = "${pkgs.mesa}";
-          # `stilra-tables`: sources of the checked-in keysym and filename-fold tables. The UCD
+          # `just tables` (stilra-dev tables): sources of the checked-in keysym and filename-fold tables. The UCD
           # is pinned to the Unicode version of libs/platform/os/src/filename-fold.bin.
           STILRA_XKBCOMMON_SRC = "${pkgs.libxkbcommon.src}";
           STILRA_UCD = "${pkgs.fetchzip {
@@ -95,7 +96,6 @@
             sha256 = "1v0nf7mppsbm37xwr9zfpl16ha7dcaxdj70b079igizbwa61h08s";
             stripRoot = false;
           }}";
-          XDG_DESKTOP_PORTAL_LIBEXEC = "${pkgs.xdg-desktop-portal}/libexec";
           # gst-launch-1.0 finds pipewiresrc and the base elements only through this path.
           GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" [
             pkgs.pipewire pkgs.gst_all_1.gstreamer pkgs.gst_all_1.gst-plugins-base
@@ -103,15 +103,17 @@
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (libraries ++ [ pkgs.vulkan-loader ]) + ":/run/opengl-driver/lib";
           shellHook = ''
             export PATH=${flowClippy}/bin:$PATH
+            # Plain cargo build/test links with mold in the dev shell; nix package builds never see this.
+            export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=mold-linker
             # A seeded target can have profile directories without a cache tag.
-            if [ -x scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
+            if [ -x tools/scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
                [ ! -e .target/flow ] && [ ! -e .target/debug ]; then
-              scripts/dev/seed-target
+              tools/scripts/dev/seed-target
             elif [ -f .git ] && [ -d .target/flow/build ]; then
               IFS= read -r worktree_gitdir < .git
               worktree_gitdir=''${worktree_gitdir#gitdir: }
               if [ "$worktree_gitdir/HEAD" -nt .target/.seed-head ]; then
-                scripts/dev/seed-target
+                tools/scripts/dev/seed-target
               fi
             fi
             if [[ $- == *i* ]] && [[ -t 1 ]]; then
@@ -129,8 +131,7 @@
                                     Stress the current commit once
               just bench-stress --hidden-workspace
                                     Profile hidden-window retention
-              just bench-idle       Measure idle CPU, memory and wakeups
-              just bench-ram        Measure desktop memory across states
+              just bench CRATE      Compare a crate's benchmarks with origin/dev
               just --list           See every command
 
             Stress captures, logs and ZIPs: .target/stress/
@@ -149,15 +150,15 @@
       packages.${system} = packages // { look = lookapp.packages.${system}.default; };
       overlays.default = final: _: { stilraPackages = (packagesFor final).packages; };
 
-      homeManagerModules.stilra = mkModule ./nix/home-manager.nix;
-      nixosModules.stilra = mkModule ./nix/nixos.nix;
+      homeManagerModules.stilra = mkModule ./nix/modules/home-manager.nix;
+      nixosModules.stilra = mkModule ./nix/modules/nixos.nix;
 
       checks.${system} = {
         session = import ./nix/tests/session.nix {
           inherit pkgs;
           packages = testPackages;
           module = { ... }: {
-            imports = [ ./nix/nixos.nix ];
+            imports = [ ./nix/modules/nixos.nix ];
             _module.args.stilraPackages = testPackages;
           };
         };
@@ -165,7 +166,7 @@
           inherit pkgs;
           packages = testPackages;
           module = { ... }: {
-            imports = [ ./nix/nixos.nix ];
+            imports = [ ./nix/modules/nixos.nix ];
             _module.args.stilraPackages = testPackages;
           };
         };
@@ -176,10 +177,10 @@
           done
           touch $out
         '';
-        config = import ./nix/config-check.nix { inherit pkgs; wm = compositor; };
-        greeter-module = import ./nix/greeter-check.nix {
+        config = import ./nix/checks/config-check.nix { inherit pkgs; wm = compositor; };
+        greeter-module = import ./nix/checks/greeter-check.nix {
           inherit nixpkgs pkgs system;
-          module = mkModule ./nix/nixos.nix;
+          module = mkModule ./nix/modules/nixos.nix;
           inherit packages;
         };
       };

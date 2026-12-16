@@ -1,15 +1,16 @@
 //! `lock --watch`: starts the lock screen on logind's requests.
 //!
 //! Triggers: `loginctl lock-session` (logind's `Lock` signal) and suspend
-//! (`PrepareForSleep`). The watcher releases logind's delay descriptor after
-//! the lock screen's first acknowledged commit and takes it again after resume.
+//! (`PrepareForSleep`). The watcher releases logind's delay descriptor once the
+//! lock screen prints `drawn`, its first acknowledged commit after the
+//! compositor's presentation-backed `locked`, and takes it again after resume.
 
 use std::{
     io::{BufRead, BufReader, Read, Write},
     os::{fd::AsFd, unix::net::UnixStream},
     process::{Command, Stdio},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use stilra_dbus::{Connection, Message};
@@ -23,6 +24,9 @@ const TOKEN_CHILD: u64 = 2;
 const TOKEN_STATUS: u64 = 3;
 
 mod status;
+
+/// Exit status of `lock` when another client already holds the session lock.
+pub const ALREADY_LOCKED: i32 = 2;
 
 /// How the watcher is configured (`lock { sleep = on|off }`).
 ///
@@ -51,6 +55,8 @@ struct Screen {
     supervision: Supervision,
     generation: u64,
     drawn: bool,
+    /// When the child was refused because another client holds the lock.
+    refused_at: Option<Instant>,
     /// A request is pending until accepted by the compositor or completed locally.
     wanted: bool,
     /// Crashes and failed spawns since the request.
@@ -59,6 +65,10 @@ struct Screen {
 
 /// Failures after which the watcher stops respawning (about ten minutes).
 const MAX_FAILURES: u32 = 20;
+
+/// How long a refused watcher waits for the compositor's presentation-backed
+/// `D` before releasing logind's delay anyway (logind's default maximum is 5 s).
+const REFUSED_GRACE: Duration = Duration::from_secs(2);
 
 /// What follows a lock screen that exited or failed to start.
 #[derive(Debug, PartialEq)]
@@ -89,7 +99,31 @@ impl Screen {
     }
 
     fn release_delay(&self, sleeping: bool) -> bool {
-        sleeping && self.drawn
+        sleeping
+            && (self.drawn
+                || self
+                    .refused_at
+                    .is_some_and(|at| at.elapsed() >= REFUSED_GRACE))
+    }
+
+    /// Time left before a refused lock's grace period ends.
+    fn refused_remaining(&self) -> Option<Duration> {
+        self.refused_at
+            .map(|at| REFUSED_GRACE.saturating_sub(at.elapsed()))
+    }
+
+    /// The child was refused because another client already holds the lock:
+    /// nothing is retried. Suspend waits for the compositor's presentation-backed
+    /// `D`, or at most `REFUSED_GRACE`, so the other client's locked frame is
+    /// shown before the delay is released and suspend is never blocked for long.
+    fn refused(&mut self) {
+        self.running = false;
+        self.wanted = false;
+        self.failures = 0;
+        if self.supervision != Supervision::Managed {
+            self.drawn = false;
+            self.refused_at = Some(Instant::now());
+        }
     }
 
     fn ended(&mut self, clean: bool) -> Retry {
@@ -98,6 +132,7 @@ impl Screen {
             return Retry::Stop;
         }
         self.drawn = false;
+        self.refused_at = None;
         self.failures += u32::from(!clean);
         let retry = after_exit(clean, self.failures);
 
@@ -149,6 +184,7 @@ impl Watcher {
         let generation = state.generation;
         state.running = true;
         state.drawn = false;
+        state.refused_at = None;
         drop(state);
 
         std::thread::spawn(move || {
@@ -163,11 +199,18 @@ impl Watcher {
                 }
             }
 
-            let clean = child.wait().is_ok_and(|status| status.success());
+            let status = child.wait().ok();
+            let clean = status.is_some_and(|status| status.success());
+            let refused = status.and_then(|status| status.code()) == Some(ALREADY_LOCKED);
             let mut retry = Retry::Stop;
+            let mut grace = None;
 
             set(&screen, |state| {
-                if state.generation == generation {
+                if state.generation != generation {
+                } else if refused {
+                    state.refused();
+                    grace = state.refused_remaining();
+                } else {
                     retry = state.ended(clean);
                 }
             });
@@ -178,6 +221,12 @@ impl Watcher {
             }
 
             let _ = wake.write_all(&[1]);
+
+            // Re-check the sleep delay once the grace period ends.
+            if let Some(grace) = grace {
+                std::thread::sleep(grace);
+                let _ = wake.write_all(&[1]);
+            }
         });
 
         Ok(())
@@ -322,39 +371,4 @@ impl Options {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Retry, Screen, Supervision, after_exit};
-    use std::time::Duration;
-
-    #[test]
-    fn supervised_child_exit_cannot_restart_a_recovered_lock() {
-        let mut screen = Screen {
-            supervision: Supervision::Watching,
-            running: true,
-            wanted: false,
-            drawn: true,
-            ..Screen::default()
-        };
-        assert_eq!(screen.ended(false), Retry::Stop);
-        assert!(
-            screen.drawn,
-            "replacement frame still releases the sleep delay"
-        );
-        assert!(!screen.wanted, "a late child exit must not relock");
-    }
-
-    #[test]
-    fn crashed_lock_screen_is_respawned_with_backoff() {
-        assert_eq!(after_exit(true, 0), Retry::Stop);
-        assert_eq!(
-            after_exit(false, 1),
-            Retry::After(Duration::from_millis(500))
-        );
-        assert_eq!(
-            after_exit(false, 2),
-            Retry::After(Duration::from_millis(1000))
-        );
-        assert_eq!(after_exit(false, 19), Retry::After(Duration::from_secs(30)));
-        assert_eq!(after_exit(false, 20), Retry::Stop);
-    }
-}
+mod tests;

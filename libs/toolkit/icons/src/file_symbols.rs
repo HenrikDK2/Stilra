@@ -1,11 +1,6 @@
 use stilra_raster::IconKind;
 
-use super::{
-    DEFAULT_THEME, dirs,
-    load::{self, Raster},
-    lookup::{Search, Step},
-    theme,
-};
+use super::{DEFAULT_THEME, load::Raster, themes::Themes};
 
 const SMALL: u32 = 48;
 const TILE_SIDES: &[u32] = &[64, 74, 92];
@@ -75,29 +70,21 @@ impl FileSymbols {
     }
 
     fn load_sizes(sizes: impl Fn(IconKind) -> &'static [u32]) -> Self {
-        let mut themes = theme::chain(THEMES, &dirs::icon_dirs());
-        let pixmaps = dirs::pixmap_dirs();
+        let mut themes = Themes::new(THEMES);
         let mut symbols = Vec::new();
 
-        for &(kind, name) in NAMES {
-            let resolutions = sizes(kind);
+        let wanted: Vec<(IconKind, &str, u32)> = NAMES
+            .iter()
+            .flat_map(|&(kind, name)| sizes(kind).iter().map(move |&side| (kind, name, side)))
+            .collect();
+        let names: Vec<(&str, u32)> = wanted.iter().map(|&(_, name, side)| (name, side)).collect();
+        let mut found = wanted.iter().zip(themes.named_all(&names)).peekable();
 
-            if resolutions.is_empty() {
-                continue;
-            }
-
+        while let Some(&(&(kind, name, _), _)) = found.peek() {
             let first = symbols.len();
 
-            for &side in resolutions {
-                let mut search = Search::named(name, side);
-                let mut budget = u32::MAX;
-
-                while let Step::Found(path) = search.step(&mut themes, &pixmaps, &mut budget) {
-                    if let Some(raster) = load::load(&path, side) {
-                        symbols.push((kind, raster));
-                        break;
-                    }
-                }
+            while let Some((_, raster)) = found.next_if(|((next, ..), _)| *next == kind) {
+                symbols.extend(raster.map(|raster| (kind, raster)));
             }
 
             if first == symbols.len() {

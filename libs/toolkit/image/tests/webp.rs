@@ -1,4 +1,4 @@
-use stilra_image::{decode, thumbnail::Tile};
+use stilra_image::thumbnail::Tile;
 
 struct Reference {
     size: (usize, usize),
@@ -29,33 +29,6 @@ fn webp_thumbnail_checks_limit_and_premultiplies() {
         assert_eq!(
             pixel.to_be_bytes(),
             [alpha, scale(rgba[0]), scale(rgba[1]), scale(rgba[2])]
-        );
-    }
-}
-
-/// Read files outside the timed interval, then decode each file once.
-#[test]
-#[ignore = "one-pass timing with paths in WEBP_BENCH_FILES"]
-fn webp_decode_throughput() {
-    let paths = std::env::var_os("WEBP_BENCH_FILES")
-        .expect("set WEBP_BENCH_FILES with a colon-separated path list");
-
-    for path in std::env::split_paths(&paths) {
-        let bytes = std::fs::read(&path).unwrap();
-        let start = std::time::Instant::now();
-        let image = std::hint::black_box(decode(std::hint::black_box(&bytes)).unwrap());
-        let elapsed = start.elapsed();
-        let megabytes = elapsed.as_secs_f64() * 1_000_000.0;
-        let input_rate = bytes.len() as f64 / megabytes;
-        let output_rate = (4 * image.pixels.len()) as f64 / megabytes;
-        println!(
-            "{} {}x{} {:.3} ms {:.2} MB/s input, {:.2} MB/s ARGB",
-            path.display(),
-            image.width,
-            image.height,
-            elapsed.as_secs_f64() * 1000.0,
-            input_rate,
-            output_rate
         );
     }
 }

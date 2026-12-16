@@ -9,4 +9,5 @@
 
 pub mod allocation_probe;
 pub mod heap_profile;
+pub mod instructions;
 pub mod perf;

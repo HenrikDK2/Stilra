@@ -73,7 +73,7 @@ pub fn is_product(name: &str) -> bool {
             .iter()
             .any(|part| ["tests", "examples", "benches", "testing"].contains(part))
         && !name.starts_with("libs/support/")
-        && !name.starts_with("packages/wm/wm-bench/")
+        && !name.starts_with("packages/stilra-wm/bench/")
 }
 
 /// Lines of `text` that are not comments, with their one-based numbers.
@@ -83,6 +83,8 @@ pub fn code_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
         .filter(|(_, line)| !line.trim_start().starts_with("//"))
         .map(|(index, line)| (index + 1, line))
 }
+
+pub use size::table as crate_sizes;
 
 pub fn run(args: &[String]) -> ExitCode {
     finish(check(args))

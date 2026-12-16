@@ -18,14 +18,13 @@
 //! [`udisks`] runs on a [`runner::Service`] thread; [`runner::start`] returns once every name is
 //! owned. [`pulse`] and [`greetd`] serve a Unix socket. The scripted fakes work over a
 //! [`bus::Peer`] on the test's thread, which the test may move to a thread of its own. Waits
-//! block on readiness only; none sleep. The binary `stilra-fakes` serves [`udisks`] and
-//! [`pulse`] with the Python peers' command lines and output lines.
+//! block on readiness only; none sleep. The binary `stilra-fakes` serves
+//! [`pulse`], zerotier, stress dialogs and `wl_window` to the stress run.
 
 pub mod bus;
 pub mod exchange;
 pub mod filechooser;
 pub mod greetd;
-pub mod json;
 pub mod keyring;
 pub mod netsecrets;
 pub mod polkit;
@@ -41,3 +40,4 @@ pub mod wl_window;
 pub mod x11;
 pub mod x11_clients;
 pub mod x11_clipboard;
+pub mod zerotier;

@@ -5,7 +5,9 @@
 //! `journey.animation()`, `journey.input(Input::Button { .. })`. This type adds only
 //! what a case needs on top: apps, waits, key combos and text, layers and shots.
 
-use crate::{App, Frame, Meta, input, shot};
+mod settle;
+
+use crate::{App, Frame, Meta, activity::Activity, desktop, desktop::Desktop, input, shot};
 use std::{
     ops::{Deref, DerefMut},
     path::PathBuf,
@@ -33,6 +35,9 @@ pub struct Options {
     pub animations: bool,
     /// Headless outputs side by side, each `size` (`WM-1` leftmost).
     pub outputs: usize,
+    /// The desktop around the case: the default config and the standard wallpaper, unless
+    /// the case opts out with a reason (see [`Desktop`]).
+    pub desktop: Desktop,
 }
 
 impl Default for Options {
@@ -43,6 +48,7 @@ impl Default for Options {
             config: String::new(),
             animations: false,
             outputs: 1,
+            desktop: Desktop::Standard,
         }
     }
 }
@@ -52,36 +58,86 @@ pub struct Journey {
     pub meta: &'static Meta,
     fixture: Fixture,
     apps: Vec<App>,
+    /// The standard desktop's wallpaper, kept apart so a case's app indices stay its own.
+    wallpaper: Option<App>,
     root: PathBuf,
     /// One output refresh: what an idle wait advances the clock by.
     frame: Duration,
+    /// The merged-case step in progress (see [`Journey::step`]); empty before the first.
+    step: String,
+    /// App threads that kept the last wait from going quiet, for failure messages.
+    busy: Vec<String>,
 }
 
 impl Journey {
     pub(crate) fn boot(meta: &'static Meta, root: PathBuf, options: Options) -> Self {
         let frame = Duration::from_secs(1) / options.refresh;
+        let standard = options.desktop.standard();
+        let case_config = options.desktop.config(&options.config);
         let fixture = Fixture::with_options(wm::testing::Options {
             size: options.size,
             refresh: options.refresh,
             outputs: options.outputs,
-            config: if options.config.contains("animations {") {
-                options.config
+            config: if case_config.contains("animations {") {
+                case_config
             } else {
                 format!(
-                    "animations {{\n enabled = {}\n}}\n{}",
+                    "animations {{\n enabled = {}\n}}\n{case_config}",
                     if options.animations { "yes" } else { "no" },
-                    options.config
                 )
             },
         });
+        // Apps read virtual time from boot: real time a slow machine spends on their work
+        // never moves their deadlines; only the harness's settled frame skips do.
+        stilra_sys::vclock_control::freeze_shared(true).expect("freeze the apps' clocks");
 
-        Self {
+        let mut journey = Self {
             meta,
             fixture,
             apps: Vec::new(),
+            wallpaper: None,
             root,
             frame,
+            step: String::new(),
+            busy: Vec::new(),
+        };
+
+        if standard {
+            journey.start_wallpaper();
         }
+
+        journey
+    }
+
+    /// Starts the real wallpaper app on the standard config and waits for its surface, so
+    /// every case begins on the desktop the owner sees.
+    fn start_wallpaper(&mut self) {
+        let exe = desktop::wallpaper_binary();
+        let config = desktop::wallpaper_config(&self.root);
+        let config = config.to_str().expect("utf-8 config path");
+        let app = App::spawn(
+            &mut self.fixture,
+            &self.root,
+            exe.to_str().expect("utf-8 path"),
+            &["--config", config],
+            &[],
+            false,
+        );
+        // Waited on like any app, so the clock holds while it loads, then set apart.
+        self.apps.push(app);
+        self.until("the standard wallpaper to map", |journey| {
+            journey.layer("wallpaper").is_some()
+        });
+        self.settle();
+        self.wallpaper = self.apps.pop();
+    }
+
+    /// Starts a named step of a case that merges several behaviours on one boot.
+    /// The label is printed (nextest shows it with a failure) and named by every
+    /// wait that fails, so a failure says which part broke.
+    pub fn step(&mut self, label: &str) {
+        self.step = format!("step '{label}': ");
+        eprintln!("journey {}", self.step.trim_end_matches(": "));
     }
 
     /// The case's private root (HOME and the XDG directories live below it).
@@ -120,29 +176,42 @@ impl Journey {
         &mut self.apps[index]
     }
 
-    /// Freezes (`true`) or releases the apps' clocks. Apps otherwise read real time plus
-    /// skips, so on a loaded machine their motion runs ahead of the stepped frames; frozen,
-    /// only [`Self::frames`] moves it. A frozen app's timers fire only on such a skip.
+    /// Freezes (`true`, the state from boot) or releases the apps' clocks. Released, apps
+    /// read real time plus skips, so on a loaded machine their motion and deadlines run
+    /// ahead of the stepped frames; frozen, only skips move it and timers fire only then.
     pub fn freeze_apps(&mut self, frozen: bool) {
         stilra_sys::vclock_control::freeze_shared(frozen).expect("freeze the apps' clocks");
     }
 
-    /// Advances the virtual clock by whole frames; each returns idle-acknowledged.
+    /// Advances the virtual clock by whole frames, each only once the apps have settled
+    /// ([`Self::settle`]), so a slow app never sees its deadlines pass mid-work.
     pub fn frames(&mut self, count: u32) {
+        for _ in 0..count {
+            self.settle();
+            self.fixture.advance(self.frame);
+        }
+    }
+
+    /// [`Self::frames`] without the settle: for motion cases whose app animates across
+    /// the stepped frames and so never goes quiet. `reason` as for
+    /// [`Self::frame_unsettled`]; `check-unsettled` keeps callers allowlisted.
+    pub fn frames_unsettled(&mut self, reason: &str, count: u32) {
+        assert!(!reason.trim().is_empty(), "frames_unsettled needs a reason");
         for _ in 0..count {
             self.fixture.advance(self.frame);
         }
     }
 
     /// Serves the compositor until `ready` holds. The clock stays frozen while a
-    /// wakeup is ready (child processes are talking); when the compositor is idle it
-    /// advances one frame, after at most one frame of real time, so child processes
-    /// get the time they need. Fails after [`WAIT_LIMIT`] worth of quiet frames (no
-    /// wakeup and no app CPU time: a starved app under load does not use up the
-    /// budget), after three times that in all, or when an app exits while waited on.
+    /// wakeup is ready (child processes are talking) or while an app's process tree is
+    /// still working (a thread runs, or used CPU during the last frame of real time):
+    /// it advances one frame only once everything is idle, so an app's deadlines never
+    /// overtake work in flight however slow the machine. Fails after [`WAIT_LIMIT`]
+    /// worth of quiet frames (no wakeup and no app CPU time: a starved app under load
+    /// does not use up the budget), after three times that in all (frames held for a
+    /// working app count too), or when an app exits while waited on.
     pub fn until(&mut self, what: &str, mut ready: impl FnMut(&mut Self) -> bool) {
         let (mut waited, mut total) = (Duration::ZERO, Duration::ZERO);
-        let mut cpu = self.cpu_ticks();
         self.fixture.advance(Duration::ZERO);
 
         while !ready(self) {
@@ -151,31 +220,44 @@ impl Journey {
                 .iter_mut()
                 .find_map(|app| (!app.retired && app.exited().is_some()).then_some(app))
             {
-                panic!("waiting for {what}: app exited: {}", app.report());
+                panic!(
+                    "{}waiting for {what}: app exited: {}",
+                    self.step,
+                    app.report()
+                );
             }
 
             if waited > WAIT_LIMIT || total > 3 * WAIT_LIMIT {
                 let apps: Vec<_> = self.apps.iter_mut().map(App::report).collect();
-                let shot = self.shot("timeout");
+                let frame = self.fixture.frame();
+                let shot = self.shot_frame("timeout", &frame);
                 panic!(
-                    "waiting for {what}: timed out after {waited:?} quiet, {total:?} in all; \
-                     last frame {}\n{}",
+                    "{}waiting for {what}: timed out after {waited:?} quiet, {total:?} in all; \
+                     still busy: {:?}; last frame {}\n{}",
+                    self.step,
+                    self.busy,
                     shot.display(),
                     apps.join("\n")
                 );
             }
 
+            let before = self.activity();
             let busy = !self.apps.is_empty()
                 && wait_readable(self.fixture.wakeups(), self.frame).expect("wait for wakeups");
-            let step = if busy { Duration::ZERO } else { self.frame };
-            let used = self.cpu_ticks();
+            let now = self.activity();
+            let working = before.busy_since(&now);
+            self.busy = before.busy_threads(&now);
+            let step = if busy || working {
+                Duration::ZERO
+            } else {
+                self.frame
+            };
 
-            if used == cpu {
+            if !working {
                 waited += step;
             }
 
-            total += step;
-            cpu = used;
+            total += if working { self.frame } else { step };
             self.fixture.advance(step);
         }
     }
@@ -189,9 +271,12 @@ impl Journey {
         busy
     }
 
-    /// CPU ticks used by all running apps, to see whether any made progress.
-    fn cpu_ticks(&self) -> u64 {
-        self.apps.iter().map(App::cpu_ticks).sum()
+    /// What all apps' process trees are doing now.
+    pub fn activity(&self) -> Activity {
+        self.apps
+            .iter()
+            .map(App::activity)
+            .fold(Activity::default(), Activity::join)
     }
 
     /// Serves the compositor with the clock frozen until `ready` holds or the apps
@@ -215,6 +300,20 @@ impl Journey {
         }
 
         true
+    }
+
+    /// Presses `combo` (the apps' close shortcut) and waits until every app still
+    /// running has exited cleanly, so a merged case starts its next step on a bare
+    /// compositor.
+    pub fn close_apps(&mut self, combo: &str) {
+        self.key(combo);
+
+        for index in 0..self.apps.len() {
+            if !self.apps[index].retired {
+                let name = self.apps[index].name.clone();
+                assert!(self.until_exit(index), "{name} exits cleanly on {combo}");
+            }
+        }
     }
 
     /// Waits until app `index` exits; returns whether it exited successfully.
@@ -262,22 +361,9 @@ impl Journey {
         self.fixture.input(Input::Key { code, down });
     }
 
-    /// Serves until a presented frame satisfies `ready`, and returns it.
-    pub fn until_frame(&mut self, what: &str, mut ready: impl FnMut(&Frame) -> bool) -> Frame {
-        let mut found = None;
-        self.until(what, |journey| {
-            let frame = journey.frame();
-            let done = ready(&frame);
-            found = done.then_some(frame);
-            done
-        });
-
-        found.expect("the matching frame")
-    }
-
     /// Writes the current frame to `<target>/journey-shots/<case>/<name>.png`.
     pub fn shot(&mut self, name: &str) -> PathBuf {
-        let frame = self.fixture.frame();
+        let frame = self.frame();
         self.shot_frame(name, &frame)
     }
 
@@ -307,6 +393,7 @@ impl DerefMut for Journey {
 impl Drop for Journey {
     fn drop(&mut self) {
         self.apps.clear();
+        self.wallpaper = None;
 
         if !std::thread::panicking() {
             let _ = std::fs::remove_dir_all(&self.root);

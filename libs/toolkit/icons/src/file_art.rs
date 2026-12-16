@@ -1,13 +1,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use super::{
-    dirs,
-    file_symbols::THEMES,
-    load::{self, Raster},
-    lookup::{Search, Step},
-    theme,
-};
+use super::{file_symbols::THEMES, load::Raster, themes::Themes};
 
 /// Theme artwork for one icon name at the requested sides.
 ///
@@ -25,12 +19,12 @@ impl FileArt {
     /// For each chain, the first name the theme has artwork for. Reads icon
     /// files, so call it on a worker.
     pub fn load(chains: &[Vec<String>], sides: &[u32]) -> Vec<(usize, Self)> {
-        let mut themes = theme::chain(THEMES, &dirs::icon_dirs());
-        let pixmaps = dirs::pixmap_dirs();
+        let mut themes = Themes::new(THEMES);
         let mut found: Vec<(usize, Self)> = Vec::new();
 
         for (index, chain) in chains.iter().enumerate() {
             for name in chain {
+                // perf-ok: small bounded `found`; linear scan beats building an index
                 if let Some((_, existing)) = found.iter().find(|(_, art)| &*art.name == name) {
                     let art = Self {
                         name: existing.name.clone(),
@@ -43,7 +37,7 @@ impl FileArt {
 
                 let rasters: Vec<Raster> = sides
                     .iter()
-                    .filter_map(|&side| side_raster(name, side, &mut themes, &pixmaps))
+                    .filter_map(|&side| themes.named(name, side))
                     .collect();
 
                 if !rasters.is_empty() {
@@ -65,25 +59,6 @@ impl FileArt {
     pub fn name(&self) -> &Arc<str> {
         &self.name
     }
-}
-
-/// The first theme file for `name` at `side` that decodes.
-fn side_raster(
-    name: &str,
-    side: u32,
-    themes: &mut [theme::Theme],
-    pixmaps: &[std::path::PathBuf],
-) -> Option<Raster> {
-    let mut search = Search::named(name, side);
-    let mut budget = u32::MAX;
-
-    while let Step::Found(path) = search.step(themes, pixmaps, &mut budget) {
-        if let Some(raster) = load::load(&path, side) {
-            return Some(raster);
-        }
-    }
-
-    None
 }
 
 /// Bounded cache of theme artwork by icon name and side, filled from workers

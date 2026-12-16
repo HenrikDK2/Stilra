@@ -1,44 +1,43 @@
 """Isolated file trees and subprocesses for the checked-in developer wrapper."""
 
-import json
 import os
 import shutil
-import signal
-import subprocess
 import sys
-import tempfile
 import time
-import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
+sys.path.insert(0, str(HERE.parent))
+
+from launch_case import LaunchCase
+
 CWD_COMMAND = [sys.executable, "-c", "import os; print(os.getcwd())"]
 
 
-class EnvironmentCase(unittest.TestCase):
+class EnvironmentCase(LaunchCase):
+    root_prefix = "stilra-dev-env-"
+
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="stilra-dev-env-")
-        self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        super().setUp()
         self.write("flake.nix", "fixture flake\n")
         self.write("flake.lock", "fixture lock\n")
-        self.write("scripts/dev/mold-linker", "fixture linker\n")
+        self.write("tools/scripts/dev/mold-linker", "fixture linker\n")
         self.write("nix/a.nix", "1")
         self.write("nix/b.nix", "23")
-        shutil.copy2(REPO / "scripts/dev/dev", self.root / "scripts/dev/dev")
+        shutil.copy2(
+            REPO / "tools/scripts/dev/dev", self.root / "tools/scripts/dev/dev"
+        )
+        shutil.copy2(
+            REPO / "tools/scripts/dev/shared-cache",
+            self.root / "tools/scripts/dev/shared-cache",
+        )
         (self.root / "bin").mkdir()
         for name in ("nix", "prep"):
             (self.root / "bin" / name).symlink_to(HERE / "fake_nix.py")
         self.origin = self.root / "caller-directory"
         self.origin.mkdir()
         self.directory = self.root / ".target/dev-env"
-
-    def write(self, name, contents):
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(contents)
-        return path
 
     def environment(self, mode="normal", **extra):
         env = os.environ.copy()
@@ -56,31 +55,18 @@ class EnvironmentCase(unittest.TestCase):
         return env
 
     def start(self, args=(), mode="normal", script=None, **extra):
-        child = subprocess.Popen(
-            [str(script or self.root / "scripts/dev/dev"), *args],
+        return self.spawn(
+            [str(script or self.root / "tools/scripts/dev/dev"), *args],
             cwd=self.origin,
             env=self.environment(mode, **extra),
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
         )
-        self.addCleanup(self.stop, child)
-        return child
-
-    def stop(self, child):
-        if child.poll() is None:
-            os.killpg(child.pid, signal.SIGKILL)
-        child.communicate()
 
     def finish(self, child, timeout=5):
-        try:
-            output, error = child.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            os.killpg(child.pid, signal.SIGKILL)
-            child.communicate()
-            self.fail("developer wrapper retained a lock or failed to stop its child")
-        return subprocess.CompletedProcess(child.args, child.returncode, output, error)
+        return super().finish(
+            child,
+            timeout=timeout,
+            reason="developer wrapper retained a lock or failed to stop its child",
+        )
 
     def invoke(self, args=(), mode="normal", **extra):
         return self.finish(self.start(args, mode, **extra))
@@ -89,14 +75,6 @@ class EnvironmentCase(unittest.TestCase):
         result = self.invoke(args, mode, **extra)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
-
-    def events(self):
-        log = self.root / "calls.jsonl"
-        return (
-            [json.loads(line) for line in log.read_text().splitlines()]
-            if log.exists()
-            else []
-        )
 
     def count(self, action):
         return sum(item["action"] == action for item in self.events())

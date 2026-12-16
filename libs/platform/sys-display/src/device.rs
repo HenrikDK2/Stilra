@@ -52,7 +52,7 @@ fn entries(path: &str) -> io::Result<Vec<String>> {
         }
     }
 
-    names.sort();
+    names.sort_unstable();
 
     Ok(names)
 }
@@ -68,6 +68,7 @@ pub fn cards() -> io::Result<Vec<Card>> {
         .iter()
         .filter(|name| numbered(name, "card"))
         .map(|card| {
+            // perf-ok: per-item string, count bounded by the input list
             let prefix = format!("{card}-");
             let firmware = fs::read_link(Path::new(SYSFS_DRM).join(card).join("device/driver"))
                 .is_ok_and(|driver| driver.ends_with("simple-framebuffer"));

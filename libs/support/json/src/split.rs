@@ -51,7 +51,11 @@ pub fn parse_split(text: &[u8], key: &str) -> Result<Split, ParseError> {
         parser.at += 1;
         parser.space();
 
-        if name == key && text.get(parser.at) == Some(&b'[') && ranges.is_none() {
+        if name == key && ranges.is_some() {
+            return Err(parser.error("duplicate split member"));
+        }
+
+        if name == key && text.get(parser.at) == Some(&b'[') {
             ranges = Some(elements(&mut parser)?);
         } else {
             let value = parser.value()?;

@@ -27,6 +27,7 @@ pub struct TextField<'a> {
     password: bool,
     error: bool,
     dot: i32,
+    pop: f32,
 }
 
 impl<'a> TextField<'a> {
@@ -43,6 +44,7 @@ impl<'a> TextField<'a> {
             password: false,
             error: false,
             dot: 8,
+            pop: 1.0,
         }
     }
 
@@ -112,6 +114,12 @@ impl<'a> TextField<'a> {
 
     pub fn error(mut self, error: bool) -> Self {
         self.error = error;
+        self
+    }
+
+    /// Grow the newest password dot in: 0 starts small, 1 is full size.
+    pub fn pop(mut self, amount: f32) -> Self {
+        self.pop = amount.clamp(0.0, 1.0);
         self
     }
 

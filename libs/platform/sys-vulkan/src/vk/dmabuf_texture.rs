@@ -1,8 +1,11 @@
 //! Client dma-bufs the canvas samples in place: no upload, no copy.
+use super::constants::{
+    VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_ONE, VK_IMAGE_LAYOUT_GENERAL,
+};
 use super::external::{ImageSize, Plane, SampledImage};
 use super::ffi::*;
 use super::pipelines::{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_IMAGE_VIEW_TYPE_2D};
-use super::texture::{VK_IMAGE_LAYOUT_GENERAL, color_range};
+use super::texture::color_range;
 use super::ycbcr::{Ycbcr, YcbcrPipelines};
 use super::{Canvas, Format, QuadPipelines, check};
 use std::io::{Error, Result};
@@ -11,8 +14,6 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 // `VkComponentSwizzle` values from vulkan_core.h.
-const VK_COMPONENT_SWIZZLE_IDENTITY: u32 = 0;
-const VK_COMPONENT_SWIZZLE_ONE: u32 = 2;
 
 /// Index of the view and set that sample alpha as one (XRGB).
 const OPAQUE: usize = 0;

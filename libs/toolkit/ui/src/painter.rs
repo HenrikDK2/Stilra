@@ -334,11 +334,16 @@ pub fn wash_outside(pixels: &mut [u32], width: i32, hole: Option<Rect>, rgba: Rg
     for (row, line) in pixels.chunks_exact_mut(width.max(1) as usize).enumerate() {
         let y = row as i32;
 
-        for (column, pixel) in line.iter_mut().enumerate() {
-            if !hole.contains(column as i32, y) {
-                *pixel = color;
-            }
+        if y < hole.y || y >= hole.bottom() {
+            line.fill(color);
+            continue;
         }
+
+        let left = hole.x.clamp(0, line.len() as i32) as usize;
+        let right = hole.right().clamp(left as i32, line.len() as i32) as usize;
+
+        line[..left].fill(color);
+        line[right..].fill(color);
     }
 }
 

@@ -17,7 +17,12 @@ pub struct Image {
 }
 
 impl Image {
-    pub(crate) fn from_hints(hints: &BTreeMap<&str, &Value>, icon: &str) -> Option<Self> {
+    /// `files` allows paths named by the sender (`image-path`, absolute `icon`); see [`crate::Peers`].
+    pub(crate) fn from_hints(
+        hints: &BTreeMap<&str, &Value>,
+        icon: &str,
+        files: bool,
+    ) -> Option<Self> {
         hints
             .get("image-data")
             .or_else(|| hints.get("image_data"))
@@ -26,9 +31,9 @@ impl Image {
                 hints
                     .get("image-path")
                     .or_else(|| hints.get("image_path"))
-                    .and_then(|hint| Self::reference(hint))
+                    .and_then(|hint| Self::reference(hint, files))
             })
-            .or_else(|| Self::resolve(icon))
+            .or_else(|| Self::resolve(icon, files))
             .or_else(|| hints.get("icon_data").and_then(|hint| Self::parse(hint)))
     }
 
@@ -212,16 +217,20 @@ impl Image {
         image(pixels)
     }
 
-    pub(crate) fn reference(value: &Value) -> Option<Self> {
+    pub(crate) fn reference(value: &Value, files: bool) -> Option<Self> {
         let Value::String(value) = value else {
             return None;
         };
 
-        Self::resolve(value)
+        Self::resolve(value, files)
     }
 
-    pub(crate) fn resolve(value: &str) -> Option<Self> {
+    pub(crate) fn resolve(value: &str, files: bool) -> Option<Self> {
         if let Some(path) = crate::local_path(value) {
+            if !files {
+                return None;
+            }
+
             let file = stilra_sys::fs::open_regular(&path).ok()?;
             let mut bytes = Vec::new();
             file.take(MAX_IMAGE_BYTES as u64 + 1)

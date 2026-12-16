@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Fast pre-push checks for changed paths only: rustfmt (content-hash cached, tools/scripts/dev/fmt-check), line limit, code quality (0.25 s), ruff (check, format, import order) on changed Python,
+# clippy -D warnings on affected crates, stilra-dev tests when tools/dev or tools/common changed, docs when changed.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+cd "$root"
+
+base=$(git merge-base HEAD origin/dev 2>/dev/null || echo origin/dev)
+changed=$({
+  git diff --name-only --diff-filter=ACMR "$base" --
+  git ls-files --others --exclude-standard
+} | sort -u)
+
+mapfile -t python < <(grep -E '\.py$' <<<"$changed" || true)
+docs=$(grep -E '\.md$' <<<"$changed" || true)
+
+tools/scripts/dev/fmt-check
+just tool check-lines
+just tool check-quality
+
+if ((${#python[@]})); then
+  ruff check --quiet --target-version py311 "${python[@]}"
+  ruff check --quiet --select I --target-version py311 "${python[@]}"
+  ruff format --check --quiet --target-version py311 "${python[@]}"
+fi
+
+mapfile -t rust < <(grep -E '\.rs$|(^|/)Cargo\.toml$' <<<"$changed" || true)
+if ((${#rust[@]})); then
+  # Crates from `just affected PATH...` (owners, include readers, reverse dependents; owners only for global inputs).
+  args=$(tools/scripts/dev/stilra-dev affected "${rust[@]}" | sed -n 's/^just test-crates //p')
+  if [[ -n $args ]]; then
+    read -r -a packages <<<"$args"
+    cargo clippy --quiet --locked "${packages[@]}" --all-targets -- -D warnings
+  fi
+fi
+
+if grep -qE '^tools/(dev|common)/' <<<"$changed"; then
+  cargo test --quiet --locked -p stilra-dev
+fi
+
+if [[ -n $docs ]]; then
+  just check-docs
+fi
+
+echo "prepush: ok"

@@ -122,7 +122,9 @@ impl DamageSurface {
             + Dispatch<WlCallback, FrameTicket>
             + 'static,
     {
+        static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let _paint = stilra_trace::profile::span!("paint");
+        crate::profiling::phase_once("startup:first-paint", &SEEN);
         let scale = self.scale();
         self.paint(target, backing, damage, |pixels, clip| {
             pixels.fill(0);

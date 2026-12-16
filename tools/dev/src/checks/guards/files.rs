@@ -18,12 +18,12 @@ const ALLOWED: &[(&str, &str)] = &[
         "decoder inputs: the test needs the encoded bytes",
     ),
     (
-        "packages/wm/wm-wallpaper/tests/images/",
+        "packages/stilra-wallpaper/main/tests/images/",
         "wallpaper decoder inputs: the test needs the encoded bytes",
     ),
     (
-        "scripts/fixtures/demo-wallpaper.png",
-        "wallpaper the dev session installs for the demo desktop",
+        "tools/fixtures/wallpaper.png",
+        "standard wallpaper of journeys and agent screenshots (the owner's own)",
     ),
 ];
 

@@ -172,7 +172,7 @@ impl PickerRequest {
     }
 
     pub fn spawn(&self) -> io::Result<PendingPicker> {
-        let files = crate::executable("files")
+        let files = crate::executable("stilra-files")
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Files is unavailable"))?;
         self.spawn_with(&files)
     }

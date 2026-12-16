@@ -8,8 +8,10 @@ import sys
 import zipfile
 from pathlib import Path
 
+from stress_command import inner_command
 from stress_memory import memory_evidence
 from stress_timing import command_phases, phase, runner_phases
+from stress_worktree import verify_worktree
 
 WORKLOAD = [
     "--windows",
@@ -117,15 +119,8 @@ def verify_run(directory, reference, revision, workload, run):
     assert run["success"] and run["exit_code"] == 0 and run["error"] is None, run
     console = directory / run["console_log"]
     assert not re.search(r"error \(ignored\):.*bash-interactive", console.read_text()), console
-    assert run["command"][:3] == ["nix", "develop", "."], run
     assert "STILRA_BENCH_PROFILE=release" in run["command"], run
-    assert run["command"][-len(workload) - 4 :] == [
-        "just",
-        "bench-stress",
-        *workload,
-        "--out",
-        f".target/stress/run-{run['index']:03}",
-    ], run
+    inner_command(run["command"], workload, run["index"])
     assert run["harness_log"] and run["captures"], run
     harness = (directory / run["harness_log"]).read_text()
     assert re.search(r"bench slot \d+: cpus [\d,]+, waited ", harness), harness
@@ -186,7 +181,7 @@ def verify(directory, reference, revision, workloads):
                 member = f"{directory.name}/{path.relative_to(directory).as_posix()}"
                 assert archive.read(member) == path.read_bytes(), member
     runner_phases(directory, len(workloads))
-    assert not Path(manifest["worktree"]).exists(), manifest["worktree"]
+    verify_worktree(manifest, revision)
     print(
         f"stress-vm: {reference} {revision}: "
         f"{len(workloads)} release workloads, captures and ZIP verified",

@@ -21,12 +21,13 @@ const AGENT_ENTRY_POINTS: &[&str] = &[
     ".claude/settings.json",
 ];
 const ROOT_DIRS: &[&str] = &[
-    ".cargo", ".github", "docs", "libs", "nix", "packages", "scripts", "tools",
+    ".cargo", ".github", "docs", "libs", "nix", "packages", "tools",
 ];
 
 /// Keep tracked files under their owning directory, except tool-discovered root entry points.
 pub fn layout_problem(name: &str) -> Option<String> {
     let allowed = AGENT_ENTRY_POINTS.contains(&name)
+        || name.starts_with(".claude/hooks/")
         || match name.split_once('/') {
             Some((directory, _)) => ROOT_DIRS.contains(&directory),
             None => ROOT_FILES.contains(&name),
@@ -92,15 +93,16 @@ mod tests {
             "CLAUDE.md",
             ".codex/config.toml",
             ".claude/settings.json",
+            ".claude/hooks/bash-guard.py",
             "Cargo.toml",
             "flake.nix",
             "docs/README.md",
             ".cargo/clippy.toml",
             "nix/tests/ruff.toml",
             "tools/bench/src/main.rs",
-            "packages/wm/wm/Cargo.toml",
+            "packages/stilra-wm/main/Cargo.toml",
             "libs/toolkit/ui/Cargo.toml",
-            "scripts/dev/dev",
+            "tools/scripts/dev/dev",
         ] {
             assert!(layout_problem(name).is_none(), "{name}");
         }

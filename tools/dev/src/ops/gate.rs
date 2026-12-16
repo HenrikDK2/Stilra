@@ -22,12 +22,12 @@ use std::time::Instant;
 const BOOT_PREFIXES: [&str; 11] = [
     "libs/support/journey-boot/",
     "libs/platform/",
-    "packages/wm/",
-    "packages/greeter/",
-    "packages/lock-screen/",
-    "packages/notifications/",
-    "packages/panel/",
-    "packages/file-manager/",
+    "packages/stilra-wm/",
+    "packages/stilra-greeter/",
+    "packages/stilra-lock/",
+    "packages/stilra-notifications/",
+    "packages/stilra-panel/",
+    "packages/stilra-files/",
     "examples/",
     "Cargo.lock",
     "rust-toolchain.toml",
@@ -101,6 +101,7 @@ fn build_plan(narrow: bool, skip: &[&str]) -> Result<Plan> {
         plan.push(("journey", vec!["just".into(), "journey".into()]));
     }
 
+    // perf-ok: small bounded `skip`; linear scan beats building an index
     plan.retain(|(name, _)| !skip.contains(name));
 
     Ok(plan)
@@ -143,6 +144,10 @@ fn run_plan(plan: &Plan, cache: &GateCache) -> Vec<(String, Stage)> {
 
     let finished: Vec<(String, Stage)> = if split.is_some() {
         std::thread::scope(|threads| {
+            #[expect(
+                clippy::needless_collect,
+                reason = "perf-ok: every thread starts before the first join"
+            )]
             let handles: Vec<_> = runnable
                 .iter()
                 .map(|(name, command)| {
@@ -283,12 +288,12 @@ mod tests {
         for path in [
             "libs/support/journey-boot/src/main.rs",
             "libs/platform/sys/src/lib.rs",
-            "packages/wm/wm/src/lib.rs",
-            "packages/greeter/src/main.rs",
-            "packages/lock-screen/src/main.rs",
-            "packages/notifications/src/main.rs",
-            "packages/panel/src/main.rs",
-            "packages/file-manager/src/main.rs",
+            "packages/stilra-wm/main/src/lib.rs",
+            "packages/stilra-greeter/src/main.rs",
+            "packages/stilra-lock/src/main.rs",
+            "packages/stilra-notifications/src/main.rs",
+            "packages/stilra-panel/src/main.rs",
+            "packages/stilra-files/src/main.rs",
             "examples/panel-fixtures.rs",
             "Cargo.lock",
             "rust-toolchain.toml",
@@ -307,7 +312,7 @@ mod tests {
             "rust-toolchain",
             ".cargo/config.toml",
             "nix/devshell.nix",
-            "scripts/dev/sandbox",
+            "tools/scripts/dev/sandbox",
             "tools/dev/src/main.rs",
             ".github/workflows/agent-vm.yml",
             "libs/support/json/Cargo.toml",

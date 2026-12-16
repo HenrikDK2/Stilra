@@ -28,7 +28,9 @@ use std::{
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const COMMIT: &str = env!("STILRA_BUILD_COMMIT");
+/// Nix builds compile a fixed-width placeholder that the package stamp replaces with the
+/// revision, space padded, so a commit never recompiles Rust (nix/packages.nix).
+const STAMPED_COMMIT: &str = env!("STILRA_BUILD_COMMIT");
 const QUEUE_SIZE: usize = 256;
 const MAX_LINE: usize = 8192;
 
@@ -64,6 +66,11 @@ struct Logger {
     overrides: HashMap<String, Level>,
     sender: Option<SyncSender<sink::Message>>,
     dropped: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+/// Revision this binary was built from.
+fn commit() -> &'static str {
+    STAMPED_COMMIT.trim()
 }
 
 static LOGGER: OnceLock<Logger> = OnceLock::new();
@@ -174,7 +181,7 @@ fn start(component: &'static str, persistent: bool) -> Guard {
     info!(
         "startup",
         version = VERSION,
-        commit = COMMIT,
+        commit = commit(),
         args = std::env::args_os().skip(1).collect::<Vec<_>>(),
         "starting"
     );
@@ -335,7 +342,8 @@ pub fn fatal(message: impl fmt::Display) {
 fn crash(message: fmt::Arguments<'_>) {
     barrier(|done| {
         let detail = format!(
-            "{message}\nversion={VERSION} commit={COMMIT}\n{}",
+            "{message}\nversion={VERSION} commit={}\n{}",
+            commit(),
             Backtrace::force_capture()
         );
         sink::Message::Crash(detail, wall().as_nanos(), done)

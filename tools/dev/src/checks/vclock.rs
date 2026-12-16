@@ -3,14 +3,15 @@
 //! Journeys on the virtual clock (the Rust journey harness) advance only time read through
 //! stilra-sys monotonic_ns and Timer. `Instant::now` or `thread::sleep` in code that runs in a
 //! journey session keeps real time and stalls or races a skip, so new callers must use the
-//! stilra-sys clock or be listed in scripts/checks/vclock-time-allowlist. Listed files that no
+//! stilra-sys clock or be listed in tools/scripts/checks/baselines/vclock-time-allowlist. Listed files that no
 //! longer match must leave the list.
 
+use super::report::{CONTRACTS, finding, locate_any};
 use crate::common::{Result, finish, process, repo};
 use std::collections::BTreeSet;
 use std::process::ExitCode;
 
-const ALLOWLIST: &str = "scripts/checks/vclock-time-allowlist";
+const ALLOWLIST: &str = "tools/scripts/checks/baselines/vclock-time-allowlist";
 const PATTERN: &str = "Instant::now|thread::sleep";
 
 fn callers() -> Result<BTreeSet<String>> {
@@ -56,7 +57,13 @@ pub fn check() -> Result<()> {
     let mut issues: Vec<String> = found
         .difference(&listed)
         .map(|path| {
-            format!("{path}: reads real time ({PATTERN}); use stilra-sys monotonic_ns/Timer")
+            finding(
+                &locate_any(path, &["Instant::now", "thread::sleep"]),
+                "real-time-read",
+                &format!("reads real time ({PATTERN})"),
+                "use stilra-sys monotonic_ns or Timer",
+                CONTRACTS,
+            )
         })
         .collect();
     issues.extend(

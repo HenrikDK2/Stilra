@@ -9,17 +9,21 @@
 mod cache;
 mod desktop;
 mod dirs;
+mod disk;
 mod file_art;
 mod file_symbols;
 mod hold;
 mod index;
+pub mod keyfile;
 mod load;
 mod lookup;
 mod pixel_icon;
 mod resolver;
 mod root;
+mod spread;
 mod theme;
 mod theme_cache;
+mod themes;
 mod window;
 
 use cache::{Cache, Key, Lookup};
@@ -280,7 +284,8 @@ impl Icons {
     /// Advances the oldest queued icon by one bounded step. `None` while it is unfinished;
     /// `Some` when it is cached, with its app ID if a raster was found.
     pub fn load_next(&mut self) -> Option<Option<String>> {
-        // Reading the theme indexes and application list is a step of its own.
+        // Reading the application list is a step of its own; theme indexes are read only
+        // when the shared disk cache cannot answer.
         let Some(resolver) = self.resolver.as_mut() else {
             let requested: Vec<&str> = std::iter::once(self.theme.as_str())
                 .chain(FALLBACK_THEMES)
@@ -295,7 +300,10 @@ impl Icons {
         };
 
         if self.loading.is_none() {
-            let key = self.requests.pop_front()?;
+            let Some(key) = self.requests.pop_front() else {
+                resolver.flush(false);
+                return None;
+            };
             let source = self.windows.get(&key.app_id);
             let load = resolver.start(
                 &key.app_id,

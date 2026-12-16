@@ -36,7 +36,7 @@ macro_rules! test_string {
 }
 
 /// [`test_var!`] that also needs the `/etc/stilra/headless-fixtures` marker of a provisioned
-/// headless test system (journey sandbox, `scripts/dev/sandbox`).
+/// headless test system (journey sandbox, `tools/scripts/dev/sandbox`).
 #[cfg(feature = "test-switches")]
 #[macro_export]
 macro_rules! fixture_var {
@@ -46,7 +46,7 @@ macro_rules! fixture_var {
 }
 
 /// [`test_var!`] that also needs the `/etc/stilra/headless-fixtures` marker of a provisioned
-/// headless test system (journey sandbox, `scripts/dev/sandbox`).
+/// headless test system (journey sandbox, `tools/scripts/dev/sandbox`).
 #[cfg(not(feature = "test-switches"))]
 #[macro_export]
 macro_rules! fixture_var {

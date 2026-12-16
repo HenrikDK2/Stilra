@@ -2,19 +2,27 @@
 
 ## Agent model selection
 
-When launching agents, workers included, choose the model automatically from the task. Always pass the family alias so the latest version is used; never pin a model ID or version. Never leave the model unset, since agents otherwise inherit the launcher's model.
+Choose the model per agent from the task, workers included. Pass the family alias, never a pinned ID or version; never leave it unset.
 
-- `haiku`: automation and mechanical work: running scripts, routine checks, formatting, renames, and documentation or instruction edits.
-- `sonnet`: the default for everyday work: bug fixes, including finding their cause, small features and well-scoped code changes.
-- `opus`: only clearly hard work: large or cross-component redesigns, architecture and design, full audits, and bugs a `sonnet` attempt failed to fix.
+- `haiku`: automation and mechanical work: scripts, routine checks, formatting, renames, documentation and instruction edits.
+- `sonnet`: everyday work: bug fixes (including finding their cause), small features, well-scoped changes.
+- `opus`: only clearly hard work: cross-component redesigns, architecture, full audits, and bugs a `sonnet` attempt failed to fix.
 
 Pick the lowest level that can do the task. When unsure, use `sonnet`.
 
-## Session defaults
+Mechanical reruns and result collection use `haiku`, the cheapest model.
 
-- Start every session from fresh `origin/dev`. Act as lead unless launched as a worker.
-- The owner authorizes direct integration into `dev`: one integrator agent rebases each checked increment onto the latest `origin/dev`, runs the required checks and fast-forward pushes it to `dev`. Never force-push `dev`. Pull requests remain `dev` to `main` only.
-- Workers commit on their own worktree branch and push with `git push origin HEAD:<target>`. Never check out, reset or move the lead's branch from a worktree.
-- Cloud containers may lack `just` or Nix. Install `just` with `cargo install just --locked`. If Nix is missing, report which required checks could not run instead of skipping them silently.
-- Measure GPU work with the project's Mesa software renderer (lavapipe) through `just stress`. Report results as GPU work under lavapipe, never as physical GPU gains.
-- Desktop (DE) scope for performance work is defined in [performance](docs/development/performance.md#desktop-scope).
+## Claude cloud sessions
+
+- Independent work packages run as separate cloud sessions: `create_session` with `source_url` of this repo, `source_revision: dev`, the family-alias `model` from the model rules, and the environment named "Stilra" (`list_environments`). Each has its own CPUs.
+- Split large measurement work into one cloud session per workload group.
+- Check progress with `get_session` or `list_events`; never poll.
+
+## Claude background runs
+
+- Run long builds and measurements with `run_in_background`; use `Monitor` to follow output. Never poll with sleep loops.
+
+## Claude Code hooks
+
+- A SessionStart compact hook re-injects docs/agents/OWNER-RULES.md.
+- The `PreToolUse` Bash hook `.claude/hooks/bash-guard.py` enforces background runs for heavy commands and blocks `sleep` polling.

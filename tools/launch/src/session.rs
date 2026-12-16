@@ -1,10 +1,14 @@
-//! `stilra-launch session`: operate one private headless wm (port of `scripts/dev/session`).
+//! `stilra-launch session`: operate one private headless wm (port of `tools/scripts/dev/session`).
 //!
 //! Without pidfds the process is identified by pid plus its /proc start token, checked before
 //! every signal. `WM_SESSION_DIR` selects another session.
 
+#[path = "session_process.rs"]
+mod process;
 #[path = "session_publication.rs"]
 mod publication;
+
+use process::{exited, signal, start_token, wait_exit, which};
 
 use crate::common::{Result, json::Json, shlex};
 use std::fs::{self, File};
@@ -20,48 +24,6 @@ struct Session {
     root: PathBuf,
     state: PathBuf,
     env: Vec<(String, String)>,
-}
-
-fn start_token(pid: u32) -> Result<String> {
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).map_err(|e| e.to_string())?;
-    let tail = stat.rsplit_once(')').ok_or("bad /proc stat")?.1;
-
-    tail.split_whitespace()
-        .nth(19)
-        .map(String::from)
-        .ok_or_else(|| "bad /proc stat".into())
-}
-
-/// Whether the process is gone (or a zombie nobody has reaped yet).
-fn exited(pid: u32, token: &str) -> bool {
-    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
-        return true;
-    };
-
-    let tail = stat.rsplit_once(')').map_or("", |s| s.1);
-
-    tail.split_whitespace().next() == Some("Z") || start_token(pid).as_deref() != Ok(token)
-}
-
-fn signal(pid: u32, name: &str) {
-    let _ = Command::new("kill")
-        .arg(format!("-{name}"))
-        .arg(pid.to_string())
-        .status();
-}
-
-fn wait_exit(pid: u32, token: &str, limit: Duration) -> bool {
-    let deadline = Instant::now() + limit;
-
-    while !exited(pid, token) {
-        if Instant::now() > deadline {
-            return false;
-        }
-
-        std::thread::sleep(Duration::from_millis(10));
-    }
-
-    true
 }
 
 impl Session {
@@ -84,7 +46,6 @@ impl Session {
             ("XDG_STATE_HOME".into(), path("state")),
             ("WAYLAND_DISPLAY".into(), "wm-session".into()),
             ("WM_PORTAL".into(), String::new()),
-            ("WM_TEST_COMPANIONS".into(), "off".into()),
             ("WM_TEST_SHARE_DIRECT".into(), "allow".into()),
         ];
 
@@ -171,10 +132,11 @@ impl Session {
             })?;
         }
 
+        crate::session_runtime::write_standard_config(&self.root)?;
         let log = File::create(self.root.join("stderr")).map_err(|e| e.to_string())?;
         let profile = std::env::var("STILRA_BENCH_PROFILE").unwrap_or_else(|_| "bench-fast".into());
         let mut child: Child = self
-            .command(self.target.join(profile).join("wm"))
+            .command(self.target.join(profile).join("stilra-wm"))
             .args(["--backend", "headless"])
             .args(rest)
             .args(["--socket", "wm-session", "--dump"])
@@ -270,10 +232,25 @@ impl Session {
         Ok(())
     }
 
+    /// Hold the named advisory lock until the returned file is dropped.
+    fn lock(&self, name: &str) -> Result<File> {
+        let lock = File::options()
+            .create(true)
+            .append(true)
+            .open(self.root.join(name))
+            .map_err(|e| e.to_string())?;
+        lock.lock().map_err(|e| e.to_string())?;
+
+        Ok(lock)
+    }
+
+    /// The control lock covers only starting and stopping the compositor. It is released while
+    /// the command runs, so `session dump` and `launch` from inside the command cannot deadlock.
     fn run_command(&self, rest: &[String]) -> Result<u8> {
-        self.start(&[])?;
+        self.lock("control.lock")
+            .and_then(|_lock| self.start(&[]))?;
         let result = self.run_started(rest);
-        let stopped = self.stop();
+        let stopped = self.lock("control.lock").and_then(|_lock| self.stop());
 
         result.and_then(|code| stopped.map(|()| code))
     }
@@ -314,14 +291,6 @@ impl Session {
     }
 }
 
-fn which(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-
-    std::env::split_paths(&path)
-        .map(|dir| dir.join(name))
-        .find(|c| c.is_file())
-}
-
 fn dispatch(session: &Session, args: &[String]) -> Result<u8> {
     let (cmd, rest) = args
         .split_first()
@@ -329,15 +298,25 @@ fn dispatch(session: &Session, args: &[String]) -> Result<u8> {
 
     match cmd {
         "run" if !rest.is_empty() => return session.run_command(rest),
-        "start" => session.start(rest)?,
+        "start" => {
+            let _lock = session.lock("control.lock")?;
+            session.start(rest)?
+        }
         "launch" if !rest.is_empty() => {
             session.process()?;
             let error = session.command(&rest[0]).args(&rest[1..]).exec();
 
             return Err(format!("{}: {error}", rest[0]));
         }
-        "stop" => session.stop()?,
-        "dump" => session.dump()?,
+        "stop" => {
+            let _lock = session.lock("control.lock")?;
+            session.stop()?
+        }
+        // Dumps serialize among themselves but never wait on the control lock.
+        "dump" => {
+            let _lock = session.lock("dump.lock")?;
+            session.dump()?
+        }
         _ => {
             return Err(concat!(
                 "usage: just session ",
@@ -351,16 +330,7 @@ fn dispatch(session: &Session, args: &[String]) -> Result<u8> {
 }
 
 pub fn run(args: &[String]) -> ExitCode {
-    let outcome = Session::new().and_then(|session| {
-        let lock = File::options()
-            .create(true)
-            .append(true)
-            .open(session.root.join("control.lock"));
-        let lock = lock.map_err(|e| e.to_string())?;
-        lock.lock().map_err(|e| e.to_string())?;
-
-        dispatch(&session, args)
-    });
+    let outcome = Session::new().and_then(|session| dispatch(&session, args));
 
     match outcome {
         Ok(code) => ExitCode::from(code),

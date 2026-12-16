@@ -4,6 +4,8 @@ let
     virtualisation.vlans = [ 1 ];
     networking.interfaces.eth1.ipv4.addresses = lib.mkForce [ { inherit address; prefixLength = 24; } ];
     environment.systemPackages = [ pkgs.samba ];
+    # The LAN router proves its SSH host key to the guard.
+    services.openssh.enable = true;
   };
   profile = id: address: gateway: {
     connection = { inherit id; type = "ethernet"; interface-name = if id == "lan" then "eth1" else "eth2"; };

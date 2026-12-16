@@ -1,9 +1,10 @@
 //! `read`: numbered lines with a default limit on source reads (port of read.py).
 
 use crate::common::{Result, finish};
+use std::fmt::Write as _;
 use std::process::ExitCode;
 
-const HINT: &str = "Use just outline or just show, or run just read --all <file>.";
+const HINT: &str = "Use just ctx outline or just ctx show, or run just read --all <file>.";
 const USAGE: &str = "usage: read [--all] FILE [START [END]]";
 const LIMIT: usize = 8000;
 
@@ -60,7 +61,7 @@ fn multi(specs: &[String]) -> Result<()> {
         for (offset, line) in lines.iter().enumerate() {
             let line = line.strip_suffix('\n').unwrap_or(line);
             let clipped: String = line.chars().take(240).collect();
-            out.push_str(&format!("{:6}\t{clipped}\n", first + offset));
+            let _ = writeln!(out, "{:6}\t{clipped}", first + offset);
         }
 
         if used + out.chars().count() > LIMIT {
@@ -131,7 +132,7 @@ fn single(args: &[String]) -> Result<()> {
     let mut out = String::new();
 
     for (offset, line) in lines.iter().enumerate() {
-        out.push_str(&format!("{:6}\t{line}", start + offset));
+        let _ = write!(out, "{:6}\t{line}", start + offset);
 
         if !line.ends_with('\n') {
             out.push('\n');

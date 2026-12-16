@@ -6,8 +6,8 @@ Use this workflow to give an agent the guidance for its task. Start with the
 ## Choose what to read
 
 ```sh
-just agent-context worker --list packages/wm/wm/src/render
-just agent-context worker --explain packages/wm/wm/src/render
+just agent-context worker --list packages/stilra-wm/main/src/render
+just agent-context worker --explain packages/stilra-wm/main/src/render
 ```
 
 `--list` identifies required documents; it does not prove they were read.
@@ -20,15 +20,18 @@ work and `--area performance` for optimization; recompute whenever scope changes
 `just section FILE HEADING` for further retrieval instead of following every link.
 
 Exact source routes add owning guides without replacing directory guidance;
-`nix/component-source.nix` and `nix/tests/package-source.py` also select
+`nix/lib/component-source.nix` and `nix/tests/package-source.py` also select
 [Nix packaging](nix-packaging.md).
+
+Lock-screen, session-lock and lock-watch routes also select the
+[session-lock contract](../contracts/session-lock.md).
 
 ## Supply the first packet
 
 ```sh
 just agent-context worker --session render-a \
   --manifest .target/agent-context/render-a.json \
-  packages/wm/wm/src/render
+  packages/stilra-wm/main/src/render
 ```
 
 Supply the complete output as instructions. The manifest records the exact
@@ -44,7 +47,7 @@ manifest:
 just agent-context worker --session render-a \
   --since .target/agent-context/render-a.json \
   --manifest .target/agent-context/render-a.json \
-  packages/wm/wm/src/render
+  packages/stilra-wm/main/src/render
 ```
 
 Every required source is checked again. Only new or changed documents are emitted;

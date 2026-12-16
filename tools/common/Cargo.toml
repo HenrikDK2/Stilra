@@ -11,3 +11,10 @@ regex-lite = { version = "=0.1.9", default-features = false, features = ["std", 
 
 [lints]
 workspace = true
+
+[features]
+# Test helpers (`testing`): enabled by dev-dependencies only, so tool binaries never compile them.
+testing = []
+
+[lib]
+doctest = false

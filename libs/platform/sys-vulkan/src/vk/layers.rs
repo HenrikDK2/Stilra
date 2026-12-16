@@ -3,17 +3,19 @@
 //! Images stay in `GENERAL` layout, so one descriptor set samples them after
 //! any render pass that wrote them. effect_pool.rs hands each request its
 //! own image while its output is in use, then keeps images across frames.
+use super::constants::{
+    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+    VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_LAYOUT_GENERAL,
+    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_TYPE_2D, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+    VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_QUEUE_FAMILY_IGNORED,
+    VK_SAMPLE_COUNT_1_BIT,
+};
 use super::ffi::*;
-use super::hdr_pipelines::VK_FORMAT_A2R10G10B10_UNORM_PACK32;
 use super::pipelines::{
     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_VIEW_TYPE_2D,
 };
 
-use super::texture::{
-    VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_UNDEFINED,
-    VK_IMAGE_TYPE_2D, VK_QUEUE_FAMILY_IGNORED, VK_SAMPLE_COUNT_1_BIT, color_range,
-    record_image_barrier,
-};
+use super::texture::{color_range, record_image_barrier};
 
 use super::{QuadPipelines, check};
 use std::io::Result;
@@ -21,12 +23,6 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 // `VkImageUsageFlagBits` used by effect images.
-const VK_IMAGE_USAGE_TRANSFER_SRC_BIT: u32 = 0x1;
-const VK_IMAGE_USAGE_SAMPLED_BIT: u32 = 0x4;
-const VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT: u32 = 0x10;
-
-/// `VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT` from vulkan_core.h.
-const VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT: u32 = 0x100;
 
 /// Barrier points around a render pass into an effect image.
 #[derive(Clone, Copy)]
@@ -55,7 +51,7 @@ pub(super) enum Kind {
 impl Kind {
     fn format(self) -> u32 {
         match self {
-            Self::Layer | Self::Sdr => super::pipelines::VK_FORMAT_B8G8R8A8_UNORM,
+            Self::Layer | Self::Sdr => VK_FORMAT_B8G8R8A8_UNORM,
             Self::Float => VK_FORMAT_R16G16B16A16_SFLOAT,
             Self::Pq => VK_FORMAT_A2R10G10B10_UNORM_PACK32,
         }

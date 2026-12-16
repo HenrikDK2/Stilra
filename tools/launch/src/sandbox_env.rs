@@ -104,7 +104,7 @@ pub fn gpu(args: &mut Args) {
                 .is_some_and(|n| n.starts_with(|c: char| c.is_ascii_digit()))
         })
         .collect();
-    nodes.sort();
+    nodes.sort_unstable();
 
     if nodes.is_empty() || std::env::var("JOURNEY_GPU").as_deref() == Ok("cpu") {
         return;
@@ -124,7 +124,7 @@ pub fn gpu(args: &mut Args) {
                 .is_some_and(|n| n.to_string_lossy().starts_with("pci"))
         })
         .collect();
-    pci.sort();
+    pci.sort_unstable();
 
     for path in ["/sys/dev/char", "/sys/class/drm"]
         .map(PathBuf::from)

@@ -49,16 +49,16 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let repo = Repo::new("main", "gate");
-        repo.write("packages/wm/a.rs", "initial\n");
-        repo.write("packages/wm/b.rs", "initial\n");
+        repo.write("packages/stilra-wm/a.rs", "initial\n");
+        repo.write("packages/stilra-wm/b.rs", "initial\n");
         repo.commit("initial session inputs");
         let base = repo.git(&["rev-parse", "HEAD"]);
         repo.git(&["switch", "-q", "-c", "topic"]);
-        repo.write("packages/wm/b.rs", "intermediate\n");
+        repo.write("packages/stilra-wm/b.rs", "intermediate\n");
         repo.commit("intermediate session input");
         let middle = repo.git(&["rev-parse", "HEAD"]);
-        repo.write("packages/wm/a.rs", "changed\n");
-        repo.write("packages/wm/b.rs", "initial\n");
+        repo.write("packages/stilra-wm/a.rs", "changed\n");
+        repo.write("packages/stilra-wm/b.rs", "initial\n");
         repo.commit("candidate restores one input");
         // The isolated environment has no rustup home or default toolchain.
         repo.write(
@@ -247,7 +247,9 @@ fn explicit_uncached_runs_and_dirty_trees_still_execute_the_stage() {
     fixture.run(true, "0", &[]);
     assert_eq!(fixture.markers(), 1);
     assert!(!fixture.run(true, "0", &["--no-cache"]).contains("cached"));
-    fixture.repo.write("packages/wm/a.rs", "uncommitted\n");
+    fixture
+        .repo
+        .write("packages/stilra-wm/a.rs", "uncommitted\n");
     assert!(!fixture.run(true, "0", &[]).contains("cached"));
     assert_eq!(fixture.calls(), 3);
     assert_eq!(fixture.markers(), 1);
@@ -256,7 +258,7 @@ fn explicit_uncached_runs_and_dirty_trees_still_execute_the_stage() {
 #[test]
 fn scope_is_snapshotted_before_planning_session_coverage() {
     let fixture = Fixture::new();
-    fixture.repo.write("packages/wm/a.rs", "initial\n");
+    fixture.repo.write("packages/stilra-wm/a.rs", "initial\n");
     fixture.repo.write("README.md", "candidate notes\n");
     fixture
         .repo

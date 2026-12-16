@@ -1,6 +1,11 @@
+use super::constants::{
+    VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
+    VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT, VK_IMAGE_TYPE_2D, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+    VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_SAMPLE_COUNT_1_BIT,
+};
 use super::ffi::*;
 use super::pipelines::VK_IMAGE_VIEW_TYPE_2D;
-use super::texture::{VK_IMAGE_TYPE_2D, VK_SAMPLE_COUNT_1_BIT, color_range};
+use super::texture::color_range;
 use super::{Format, QuadPipelines, check};
 use std::io::{Error, Result};
 use std::os::fd::{FromRawFd, OwnedFd};
@@ -8,18 +13,6 @@ use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
 
 // `VkImageUsageFlagBits` used by output targets.
-const VK_IMAGE_USAGE_TRANSFER_SRC_BIT: u32 = 0x1;
-const VK_IMAGE_USAGE_SAMPLED_BIT: u32 = 0x4;
-const VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT: u32 = 0x10;
-
-/// `VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT` from vulkan_core.h.
-const VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT: u32 = 0x2;
-
-/// `VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT` from vulkan_core.h.
-const VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT: u32 = 0x200;
-
-/// `VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT` from vulkan_core.h.
-const VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT: u32 = 1_000_158_000;
 
 /// Usage of every output target image.
 /// Sampled by the HDR output stage, which converts the SDR frame to output light.

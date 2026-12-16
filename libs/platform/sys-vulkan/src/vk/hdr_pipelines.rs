@@ -1,15 +1,11 @@
 //! Render pass and pipelines of the HDR output stage (output_stage.rs).
 use super::QuadPipelines;
+use super::constants::{VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_IMAGE_LAYOUT_GENERAL};
 use super::ffi::*;
-use super::texture::VK_IMAGE_LAYOUT_GENERAL;
 use crate::shaders;
 use std::cell::Cell;
 use std::io::Result;
 use std::ptr::null;
-
-/// `VK_FORMAT_A2R10G10B10_UNORM_PACK32`: DRM `XRGB2101010` word layout; mandatory
-/// for color attachments.
-pub(super) const VK_FORMAT_A2R10G10B10_UNORM_PACK32: u32 = 58;
 
 /// One slot for each fixed shader, render pass, layout and blend combination.
 #[derive(Clone, Copy)]
@@ -21,6 +17,9 @@ pub(super) enum OutputPipeline {
     IccPq,
     Display,
     Frosted,
+    Shadow,
+    /// SHADOW into a ten-bit PQ target (`Uploads::read_pq`).
+    ShadowPq,
 }
 
 #[derive(Default)]
@@ -30,7 +29,7 @@ pub(super) struct HdrPipelines {
     /// Two sampled images for SDR transforms, ICC output or a client over blur.
     pub(super) two_set_layout: Handle,
     pub(super) display_layout: Handle,
-    pipelines: [Cell<Handle>; 7],
+    pipelines: [Cell<Handle>; 9],
 }
 
 impl HdrPipelines {
@@ -73,7 +72,9 @@ impl QuadPipelines {
     /// Build only the requested effect or correction. Keep each successful build
     /// on the shared device across canvas resizes, target swaps and mode changes.
     pub(super) fn output_pipeline(&self, kind: OutputPipeline) -> Result<Handle> {
-        use OutputPipeline::{Color, Display, Encode, Frosted, IccPq, IccSdr, Sdr};
+        use OutputPipeline::{
+            Color, Display, Encode, Frosted, IccPq, IccSdr, Sdr, Shadow, ShadowPq,
+        };
 
         let slot = &self.hdr.pipelines[kind as usize];
         if !slot.get().is_null() {
@@ -89,6 +90,8 @@ impl QuadPipelines {
             IccSdr => (shaders::ICC, self.pass, hdr.two_set_layout, true),
             IccPq => (shaders::ICC, hdr.pass, hdr.two_set_layout, true),
             Display => (shaders::DISPLAY, hdr.pass, hdr.display_layout, false),
+            Shadow => (shaders::SHADOW, self.layer_pass, self.layout, false),
+            ShadowPq => (shaders::SHADOW, hdr.pass, self.layout, false),
         };
         let vertex = self.module(shaders::QUAD)?;
         let result = self.module(code).and_then(|fragment| {

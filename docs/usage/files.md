@@ -2,7 +2,7 @@
 
 ## Launch and picker
 
-Use **Mod+E**, dock or `files [path]`. Drag dialogs by their headings. Pickers share browsing. Save supports paste.
+Use **Mod+E**, dock or `files [path]`. Pickers share browsing. Save supports paste.
 
 ## Selection and views
 
@@ -12,7 +12,7 @@ Use **Mod+E**, dock or `files [path]`. Drag dialogs by their headings. Pickers s
 
 Breadcrumbs start at Home within your home folder, otherwise at the drive. Root shows only the drive. Use **Ctrl+L** (path) or **Alt+Up** (parent).
 
-Headings toggle groups. **Home**/**End** reach first/last rows. **Ctrl+D** bookmarks this folder.
+**Ctrl+D** bookmarks this folder.
 
 ## Network shares
 
@@ -24,13 +24,13 @@ Requires GVfs with SMB support. See [troubleshooting](troubleshooting.md#network
 
 ## Moving and deleting
 
-Reopened menus reflect shortcut overrides. **Paste into** appears when available. In default menus, **Shift+right-click** replaces **Move to Trash** with **Delete permanently**. Permanent deletion requires confirmation, including **Shift+Delete**. Permission errors may offer Polkit authentication.
+Reopened menus reflect shortcut overrides. **Paste into** appears when available. In default menus, **Shift+right-click** replaces **Move to Trash** with **Delete permanently**. Permanent deletion requires confirmation, including **Shift+Delete**. Folders containing mounts are never trashed or deleted. Permission errors may offer Polkit authentication.
 
-Cross-filesystem moves claim and verify originals in private recovery storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. If claiming fails, both copies remain and failure is reported. Closing cancels operations.
+Cross-filesystem moves verify originals in private recovery storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. If claiming fails, both copies remain. Closing cancels operations.
 
 ## Opening files
 
-Enter opens selections. For local executables, **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer).
+Enter opens selections. Executables, AppImages and copied launchers ask before running. For local executables, **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer).
 In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy**.
 [Window tint](display.md#appearance) updates open Properties windows live.
 
@@ -42,6 +42,6 @@ Choose **Compress**, enter a name and select **Format**. ZIP passwords encrypt c
 
 Images and videos get thumbnails. Grid, Details and Properties show AppImage, `.exe`, `.dll` and Linux program icons without running programs.
 
-For local Linux programs, Files checks matching launchers, sibling icons like `tool.png` for `tool`, and title-associated PNGs in ELF files. Recognized programs without artwork show an executable icon.
+For local Linux programs, Files checks matching launchers, sibling icons like `tool.png` for `tool`, and title-associated PNGs in ELF files. Programs without artwork show an executable icon.
 
 See [contracts](../contracts/files.md) and [configuration](configuration.md#defaults).

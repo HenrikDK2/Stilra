@@ -14,6 +14,10 @@ jobs:
   policy:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # actions: read lets the non-blocking cache report list repository caches.
+    permissions:
+      actions: read
+      contents: read
     env:
       STILRA_BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
@@ -23,14 +27,14 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - name: Install pinned tooling compiler
-        shell: python3 scripts/dev/run --tee ci-install-pinned-tooling-compiler -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-install-pinned-tooling-compiler -- bash --noprofile --norc -euo pipefail {0}
         run: |
           version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
           test -n "$version"
           rustup toolchain install "$version" --profile minimal --component rustfmt --component clippy
           rustup default "$version"
       - name: Install pinned recipe runner
-        shell: python3 scripts/dev/run --tee ci-install-pinned-recipe-runner -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-install-pinned-recipe-runner -- bash --noprofile --norc -euo pipefail {0}
         run: |
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/just.tar.gz" \
             https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
@@ -39,19 +43,20 @@ jobs:
           tar -xzf "$RUNNER_TEMP/just.tar.gz" -C "$RUNNER_TEMP/stilra-tools" just
           printf '%s\n' "$RUNNER_TEMP/stilra-tools" >> "$GITHUB_PATH"
       - name: Verify tooling and agent contracts
-        shell: python3 scripts/dev/run --tee ci-verify-tooling-and-agent-contracts -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-tooling-and-agent-contracts -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          python3 scripts/checks/review_size_test.py
+          python3 tools/scripts/checks/review_size_test.py
+          python3 tools/scripts/checks/opt_verify_test.py
           cargo test --locked -p stilra-tool-common
-          cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy --test run_metrics --test cargo_runs --test check_plan --test gate_cache
-          cargo test --locked -p stilra-bench --bin stilra-bench -- stress_ref:: session:: stress::
+          cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy --test run_metrics --test cargo_runs --test gate_cache
+          cargo test --locked -p stilra-bench --bin stilra-bench -- stress_ref:: session:: stress:: micro::
           cargo test --locked -p stilra-bench --bin stilra-bench collector::
           cargo test --locked -p stilra-bench --test stress_ref
-          cargo test --locked -p stilra-profile -p stilra-trace
+          cargo test --locked -p stilra-profile -p stilra-trace -p stilra-microbench
           cargo fmt -p stilra-dev -p stilra-tool-common -- --check
-          cargo fmt -p stilra-bench -- --check
+          cargo fmt -p stilra-bench -p stilra-microbench -- --check
           cargo fmt -p stilra-profile -p stilra-trace -- --check
-          cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile -p stilra-trace --all-targets -- -D warnings
+          cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile -p stilra-trace -p stilra-microbench --all-targets -- -D warnings
           # This job starts with a fresh target and never restores Cargo artifacts.
           cargo build --locked --target-dir .target -p stilra-dev --bin stilra-dev
           .target/debug/stilra-dev check-agent-context
@@ -59,18 +64,24 @@ jobs:
           .target/debug/stilra-dev check-docs-sync --base "$STILRA_BASE_SHA"
           .target/debug/stilra-dev check-guards
           .target/debug/stilra-dev check-lines
-      - name: Summarize command costs
+          .target/debug/stilra-dev check-quality
+      - name: Crate size report (non-blocking)
         if: always()
-        shell: bash
-        run: python3 scripts/checks/ci-summary.py
-      - name: Preserve command measurements
+        continue-on-error: true
+        shell: python3 tools/scripts/dev/run --tee ci-crate-line-report -- bash --noprofile --norc -uo pipefail {0}
+        run: |
+          # Base tree at the PR base SHA; the head binary counts both trees.
+          git worktree add --detach "$RUNNER_TEMP/base-tree" "$STILRA_BASE_SHA"
+          python3 tools/scripts/checks/crate-line-report.py .target/debug/stilra-dev "$RUNNER_TEMP/base-tree"
+      - name: Actions cache usage report (non-blocking)
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        continue-on-error: true
+        shell: python3 tools/scripts/dev/run --tee ci-actions-cache-report -- bash --noprofile --norc -uo pipefail {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/scripts/checks/actions-cache-report.py
+      - name: Preserve command costs
+        if: always()
+        uses: ./.github/actions/command-costs
         with:
-          name: command-costs-agent-policy
-          if-no-files-found: warn
-          include-hidden-files: true
-          path: |
-            .target/logs/command-metrics.jsonl
-            .target/logs/timings.tsv
-            .target/logs/ci-*.log
+          artifact: command-costs-agent-policy

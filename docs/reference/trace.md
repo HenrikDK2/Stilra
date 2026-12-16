@@ -10,11 +10,11 @@ Fields, joins and attribution limits for the [profiler](../development/profiling
 # Seams
 
 - `capture.json`: `capture_id`, `boot_id`, `clock_domain`, `schema_version`, `wm_pid`, `process_start_ticks`. Chrome exports: `processId`, `processStartTicks`, profile clock/window/loss and snapshot-copy metadata.
-- [`report::analyzers`](../../packages/wm/stilra-profile/src/report/mod.rs): required kinds, callback `(directory, events, capture, session, coverage, frames)`; sidecars before indexing.
+- [`report::analyzers`](../../packages/stilra-wm/profile/src/report/mod.rs): required kinds, callback `(directory, events, capture, session, coverage, frames)`; sidecars before indexing.
 
 # GPU jobs
 
-`State::gpu_profile_submit_id() -> Option<u64>`: successful compose; identity = process generation + `submit_id`. `STILRA_PROFILE_GPU=1`: deep evidence while recording.
+`State::gpu_profile_submit_id() -> Option<u64>`: successful compose; identity = process generation + `submit_id`. Every recording (CLI, profile key, `STILRA_PROFILE=1`) collects deep GPU evidence; `STILRA_PROFILE_GPU=1` is redundant but accepted.
 
 | Chrome event | arg0 | arg1 | arg2 | arg3 |
 | --- | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ Fields, joins and attribution limits for the [profiler](../development/profiling
 
 - Submit sites: 1 `record_and_submit` via `Uploads::tuned_output`, 2 standard `hdr::submit`, 3 HDR `hdr::submit`. Packed pass/surface IDs: high/low 32 bits (`gpu_jobs::GPU_JOB_PASSES`).
 - Submit/export = Vulkan call spans; fence = host dispatch. Dependency ends at known kernel signal; test uses host signal bounds. Raw GPU ticks unless calibrated; uncertainty/duration ns.
-- [`gpu_clients::analyze`](../../packages/wm/stilra-profile/src/gpu_clients/mod.rs) calls `gpu_jobs::write_evidence` → `gpu.evidence.json`; join keys: `submit_id`, `frame_id`, process generation. Report uses wm producer start ticks in capture metadata. Registered kinds: `gpu_clients::KINDS`; loss: wm coverage.
+- [`gpu_clients::analyze`](../../packages/stilra-wm/profile/src/gpu_clients/mod.rs) calls `gpu_jobs::write_evidence` → `gpu.evidence.json`; join keys: `submit_id`, `frame_id`, process generation. Report uses wm producer start ticks in capture metadata. Registered kinds: `gpu_clients::KINDS`; loss: wm coverage.
 - Submit args: `submit_site_id`, `submit_site`, `dependency_count`, calibrated `submit_to_gpu_start_ns` and `submit_to_gpu_start_uncertainty_ns`. Pass: `pass_name`, `surface_id`, raw `start_tick`/`end_tick` or calibrated `completion_ns`. Fence/dependency: `signal_ns`, `signal_to_wake_ns`, `surface_id`, `stage_mask`, `pending_after_submit_ns`; probe `signal_lower_bound_ns`/`signal_upper_bound_ns`. Memory: `heap_index`, `estimated_usage_bytes`, `estimated_budget_bytes`, `allocated_bytes`. Cache: `hit`, `format`, `modifier`; not driver shader-cache feedback.
 
 # Function attribution
@@ -49,10 +49,9 @@ Fields, joins and attribution limits for the [profiler](../development/profiling
 - `output-frame`: frame_id, output_id, refresh_ns, awaits_flip; `frame-compose`: frame_id, runnable_delay_ns, cpu, scheduler_policy; `page-flip`: frame_id, presented_ns, vblank_sequence, backend ID.
 - `frame-surface`/`frames.jsonl`: frame_id, output_id, surface_generation, commit_sequence. `first_visible`: earliest confirmed presentation after initial wire commit with loss-free history, else null if unavailable. Membership ≠ pixel visibility.
 - `surface-presented`: presented_ns, frame/output IDs, args surface_generation, commit_sequence, first_visible, owner_pid, owner_process_start_ticks; owner: `surface-owner` (Wayland peer, not necessarily X11 producer).
-- [`attribution::links::analyze_frames`](../../packages/wm/stilra-profile/src/attribution/links.rs) and `attribution::write_evidence` join input/commit/readiness/application/presentation → `frames.evidence.json` with known capture/boot IDs. Inputs: `client-commit`, `buffer-ready`, `surface-applied`, `surface-queued`, `surface-superseded`, `surface-xwayland` plus input kinds. `input-response` uses dispatch ns as input_id with stage timestamps/status. `attribution::collect_frame_evidence` marks presentation unavailable without feedback.
-- `surface-commit` (every validated commit): surface, client pid, flags (bits 0-1 buffer kind 0 none/1 shm/2 dmabuf/3 solid, bit 2 explicit acquire point, bit 3 subsurface, bit 4 synchronized, bit 5 held in a synchronized-subsurface cache), generation. `commit_report::summarize`: join containing `event-handler` span (arg0 token) for client wakes.
+- [`attribution::links::analyze_frames`](../../packages/stilra-wm/profile/src/attribution/links.rs) and `attribution::write_evidence` join input/commit/readiness/application/presentation → `frames.evidence.json` with known capture/boot IDs. Inputs: `client-commit`, `buffer-ready`, `surface-applied`, `surface-queued`, `surface-superseded`, `surface-xwayland` plus input kinds. `input-response` uses dispatch ns as input_id with stage timestamps/status. `attribution::collect_frame_evidence` marks presentation unavailable without feedback.
+- `surface-commit` (every validated commit): surface, client pid, flags (bits 0-1 buffer kind 0 none/1 shm/2 dmabuf/3 solid, bit 2 explicit acquire point, bit 3 subsurface, bit 4 synchronized, bit 5 held in a synchronized-subsurface cache), generation.
 - `surface-queued`: generation, wire commit ns, acquire pending, timing blocked (only fenced/timing-held commits). `surface-superseded`: generation, old/new wire commit ns. `surface-xwayland`: generation, XID, reported producer PID, X11 owner. `surface-superseded` arg0 = surface id (`flows::commit_flows` old→new).
-- `report.json` `commit_rate` (`commit_report::summarize`; null without `surface-commit` and `event-handler` evidence): `window_s`, `commits`, `commits_per_s`, `wakes`, `wakes_per_s`, `wakes_without_commit`, `wake_tokens[{token,source,count,per_s}]`, `surfaces[{surface_id,app_id,pid,commits,commits_per_s,wakes,commits_per_wake,applied,coalesced,kinds,flags}]`, `clients[{pid,surfaces,commits,commits_per_s,wakes,wakes_per_s,commits_per_wake}]`. `stilra-profile ab` output: `schema_version: 1`, `status` (`pass`|`regression`|`invalid`), `runs`, `min_percent`, `rows[{metric,baseline,candidate,delta_percent,significant,verdict,t?}]` where each side is `{n,mean,stdev,ci95}`.
 - `kms-present-mode`: frame, requested/effective flags (bit 0 async, bit 1 VRR), fallback (0 absent, 1 modeset, 2 async refused, 3 VRR unavailable). `kms-test-refused-plane`: frame, suspected plane, fourcc, modifier; plane inferred from failed request.
 - `headless-composited`/`fake-kms-frame`: frame ID; repeat `presentation_basis` in surface records, no hardware mode. `input-dispatch-delay`: dispatch ns/input_id; GPU submit joins by frame ID.
 
@@ -82,7 +81,7 @@ Profiling on: one wm sampler thread (4 Hz default, `STILRA_PROFILE_RESOURCE_HZ` 
 - Coverage: wm, components with `<display>.profile.<pid>` socket, top 4 wm-known Wayland client pids by CPU delta.
 - Tick: `{"mono_ns","system":{},"processes":[…]}`. Process row: collector fields (`pid`, `started`, `name`, `utime`, `stime`, `minor_faults`, `major_faults`, `pss_kib`, `rss_kib`, `memory_rollup_kib {Pss_Anon,Pss_File,Pss_Shmem}`, `gpu_engine_ns`, `gpu_memory_bytes`), `threads` (aggregate: `tid`=pid, `name`, summed `voluntary`/`involuntary`), plus `thread_count`, `source` (`stilra`, `component`, `client`) and `heavy` (false: cached memory/switches/GPU; CPU every tick, heavy reads 1 Hz while busy and rollups every fifth heavy tick; idle cadence: [profiling](../development/profiling.md#interpretation)) and `tick_cpu_ns` (whole-tick sampler CPU, distinguished by `heavy`/light). Client rows use RSS without a PSS rollup. `memory_mappings` is empty.
 - Rolling GPU reads deduplicate descriptors by `(drm-pdev, drm-client-id)` within a process. Fixed storage holds sixteen client identities, two engines and two memory regions, with 24-byte names. `rolling/aggregate/drm-<category>-<region>` preserves total, shared, resident, active and purgeable bytes separately. Deprecated `drm-memory-<region>` aliases resident; conflicting aliases are unavailable. Missing metrics remain unavailable; measured zero is retained. These aggregates are not private ownership or card-level VRAM totals.
-- `gpu_fdinfo` records observation/inventory timestamps, fixed limits, truncation reasons and per-category coverage. Rolling rows explicitly report process-region aggregation; missing client counters and incomplete inventories remain visible as partial evidence. Descriptor discovery runs on a process's first selected heavy sample, retries an empty first scan on its second, then repeats every thirty selected heavy samples. PID generations reset that state. Explicit recordings retain DRM-client identity. See [memory interpretation](../development/memory-profiling.md) before comparing residency; shared buffers can overlap across clients and processes.
+- `gpu_fdinfo` records observation/inventory timestamps, fixed limits, truncation reasons and per-category coverage. Rolling rows explicitly report process-region aggregation; missing client counters and incomplete inventories remain visible as partial evidence. Descriptor discovery runs on a process's first selected heavy sample, retries an empty first scan on its second, then repeats every thirty selected heavy samples. PID generations reset that state. Explicit recordings retain DRM-client identity. See [memory interpretation](../development/profiling.md#memory) before comparing residency; shared buffers can overlap across clients and processes.
 - Reports leave aggregate GPU-engine intervals unknown if either endpoint reports engine, client, descriptor, identity or read incompleteness. Process aggregation and memory-only limits do not invalidate engine deltas. Raw maps remain available; older `gpu_counter_flags` are interpreted only without rich metadata.
 - Legacy trace `reserved_bytes` is a future capacity limit, not a virtual address reservation; trace `resident_bytes` is allocated vector capacity, and `occupied_bytes` is stored event payload. Resource-sampler `ring_bytes_reserved` is allocated vector capacity; its `ring_bytes_resident` is occupied row payload. None measures kernel RSS/PSS.
 - `profiler.json`: `resource_sampler {hz, window_s, ticks, rows, cpu_ns, heavy_ticks, heavy_cpu_ns, light_cpu_ns, elapsed_ns, cpu_percent, ring_bytes_reserved, ring_bytes_resident}`; `loop_block_ns` (dump loop-thread time until worker takeover); `trace_rings {reserved_bytes, occupied_bytes, resident_bytes, cap_bytes, overwritten}` for wm (components: `memory:Profiler rings *` counters). Unknown = null.
@@ -115,7 +114,7 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 
 # Span source map
 
-[`spanmap`](../../packages/wm/stilra-profile/src/spanmap/mod.rs); evaluation checks detect name/file/function drift. `cpu`: work classification, measured as [elapsed self-time](profiler-rules.md#time-attribution); `wait`: async spans excluded from CPU rules; `marker`: evidence only. `file::function` relative to `packages/wm/wm/src/`, else `crate/src/file::function` to `packages/wm/`.
+[`spanmap`](../../packages/stilra-wm/profile/src/spanmap/mod.rs); evaluation checks detect name/file/function drift. `cpu`: work classification, measured as [elapsed self-time](profiler-rules.md#time-attribution); `wait`: async spans excluded from CPU rules; `marker`: evidence only. `file::function` relative to `packages/stilra-wm/main/src/`, else `crate/src/file::function` to `packages/stilra-wm/`.
 
 | Name | Kind | Stage | Entry points |
 | --- | --- | --- | --- |
@@ -139,11 +138,11 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `frame-paint-area` | marker | scene | `render/gpu/scene.rs::paint_rects` |
 | `surface-import` | cpu | surface-import | `render/gpu/dmabuf.rs::sample` |
 | `surface-cpu-conversion` | cpu | surface-import | `handlers/surface/linux_dmabuf_yuv.rs::import_yuv` |
-| `surface-resample` | cpu | surface-import | `wm-profile-probe/src/surfaces.rs::resample` |
+| `surface-resample` | cpu | surface-import | `profile-probe/src/surfaces.rs::resample` |
 | `surface-readback` | cpu | surface-import | `handlers/surface/linux_dmabuf_import.rs::profile_readback` |
-| `surface-full-upload` | cpu | upload | `wm-gpu/src/lib.rs::upload_damage` |
-| `surface-damage-upload` | cpu | upload | `wm-gpu/src/lib.rs::upload_damage` |
-| `surface-upload-path` | marker | upload | `wm-profile-probe/src/surfaces.rs::upload_routes` |
+| `surface-full-upload` | cpu | upload | `gpu/src/lib.rs::upload_damage` |
+| `surface-damage-upload` | cpu | upload | `gpu/src/lib.rs::upload_damage` |
+| `surface-upload-path` | marker | upload | `profile-probe/src/surfaces.rs::upload_routes` |
 | `control-handler` | cpu | evidence | `libs/support/trace/src/profile/control.rs::dispatch_deferred` |
 | `dump-block` | cpu | evidence | `libs/support/trace/src/profile/recorder/pending.rs::backfill_interval` |
 | `capture-readback` | cpu | capture | `render/gpu/capture.rs::finish_gpu_capture` |
@@ -152,11 +151,11 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `repaint-scheduled` | marker | pacing | `backend/kms/pacing.rs::wait_for_repaint` |
 | `surface-buffer` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-buffer-geometry` | marker | evidence | `profile/surfaces.rs::attachment` |
-| `surface-lazy-gate` | marker | evidence | `wm-profile-probe/src/surfaces.rs::lazy_gate` |
+| `surface-lazy-gate` | marker | evidence | `profile-probe/src/surfaces.rs::lazy_gate` |
 | `shm-route` | marker | evidence | `state/shm_gpu.rs::route` |
 | `surface-buffer-viewport` | marker | evidence | `profile/surfaces.rs::attachment` |
-| `surface-oversized` | marker | evidence | `wm-profile-probe/src/surfaces.rs::oversized` |
-| `surface-viewport-fallback` | marker | evidence | `wm-profile-probe/src/surfaces.rs::viewport_fallback` |
+| `surface-oversized` | marker | evidence | `profile-probe/src/surfaces.rs::oversized` |
+| `surface-viewport-fallback` | marker | evidence | `profile-probe/src/surfaces.rs::viewport_fallback` |
 | `surface-client` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-applied` | marker | evidence | `profile/surfaces.rs::applied` |
 | `surface-commit` | marker | evidence | `profile/surfaces.rs::committed` |

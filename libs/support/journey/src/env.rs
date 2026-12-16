@@ -6,11 +6,16 @@
 //! another case (WM_*, STILRA_*, WAYLAND_DISPLAY, D-Bus, config) reaches it. App
 //! children inherit that environment.
 
+mod data;
+
 use std::{
     ffi::OsString,
     fs::DirBuilder,
     io,
-    os::unix::{fs::DirBuilderExt, process::CommandExt},
+    os::unix::{
+        fs::{DirBuilderExt, MetadataExt},
+        process::CommandExt,
+    },
     path::{Path, PathBuf},
     process::Command,
 };
@@ -23,12 +28,11 @@ const COLD: &str = "STILRA_JOURNEY_COLD_CACHE";
 const LAVAPIPE_THREADS: &str = "2";
 
 /// Variables a case keeps from its parent: tools, libraries, read-only data paths,
-/// the test runner's own settings.
+/// the test runner's own settings. `XDG_DATA_DIRS` is rebuilt by [`data`].
 const KEEP: &[&str] = &[
     "PATH",
     "LD_LIBRARY_PATH",
     "FONTCONFIG_FILE",
-    "XDG_DATA_DIRS",
     "XDG_CONFIG_DIRS",
     "VK_DRIVER_FILES",
     "VK_ICD_FILENAMES",
@@ -36,6 +40,7 @@ const KEEP: &[&str] = &[
     "TMPDIR",
     "LP_NUM_THREADS",
     "DBUS_TEST_SESSION_CONFIG",
+    "GST_PLUGIN_SYSTEM_PATH_1_0",
     "RUST_BACKTRACE",
     "RUST_LOG",
     "CARGO_TARGET_DIR",
@@ -47,25 +52,100 @@ const KEEP_PREFIX: &[&str] = &["CARGO_", "NEXTEST_"];
 const DIRS: &[&str] = &["home", "config", "data", "state", "cache", "runtime"];
 
 /// The case's private root, after re-executing into it if this process is not yet.
-pub(crate) fn ensure(name: &str, environment: &[(&str, &str)]) -> PathBuf {
+/// `None` when the case already ran in a process of its own (see [`isolate`]).
+pub(crate) fn ensure(name: &str, environment: &[(&str, &str)]) -> Option<PathBuf> {
     if let Some(root) = std::env::var_os(ROOT) {
-        return root.into();
+        return Some(root.into());
+    }
+
+    if let Some(test) = shared_process_test() {
+        isolate(&test);
+        return None;
     }
 
     let error = reexec(name, environment);
     panic!("journey: enter the case environment: {error}");
 }
 
+/// The running test's path when this process may run other tests beside it (plain
+/// `cargo test`): a re-exec would carry them all into this case's root and logs.
+fn shared_process_test() -> Option<String> {
+    if std::env::args().any(|arg| arg == "--exact") {
+        return None;
+    }
+    std::thread::current()
+        .name()
+        .filter(|name| *name != "main")
+        .map(str::to_owned)
+}
+
+/// Runs `test` alone in a child process of this binary, which enters its own root, and
+/// relays its output to this test's captured output.
+fn isolate(test: &str) {
+    let exe = std::env::current_exe().expect("journey: locate the test binary");
+    let output = Command::new(exe)
+        .args([
+            test,
+            "--exact",
+            "--include-ignored",
+            "--test-threads=1",
+            "--nocapture",
+        ])
+        .output()
+        .expect("journey: run the case in its own process");
+    print!("{}", String::from_utf8_lossy(&output.stdout));
+    eprint!("{}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "journey: case {test} failed: {}",
+        output.status
+    );
+}
+
+/// Create `root` fresh and private: a stale directory of a reused pid is replaced only when it
+/// is a real directory we own; the new one is verified as ours, mode 0700, and not a symlink.
+fn create_root(root: &Path) -> io::Result<()> {
+    match DirBuilder::new().mode(0o700).create(root) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            verify_private(root, false)?;
+            std::fs::remove_dir_all(root)?;
+            DirBuilder::new().mode(0o700).create(root)?;
+        }
+        Err(error) => return Err(error),
+    }
+    verify_private(root, true)
+}
+
+fn verify_private(path: &Path, strict_mode: bool) -> io::Result<()> {
+    let meta = std::fs::symlink_metadata(path)?;
+    let me = std::fs::metadata("/proc/self")?.uid();
+    let bad = if !meta.is_dir() {
+        Some("is not a plain directory")
+    } else if meta.uid() != me {
+        Some("is not owned by the current user")
+    } else if strict_mode && meta.mode() & 0o777 != 0o700 {
+        Some("is not mode 0700")
+    } else {
+        None
+    };
+    match bad {
+        Some(why) => Err(io::Error::other(format!(
+            "journey root {} {why}",
+            path.display()
+        ))),
+        None => Ok(()),
+    }
+}
+
 fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
     let root = std::env::temp_dir().join(format!("stilra-journey-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    if let Err(error) = create_root(&root) {
+        return error;
+    }
 
     for dir in DIRS {
-        if let Err(error) = DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(root.join(dir))
-        {
+        if let Err(error) = DirBuilder::new().mode(0o700).create(root.join(dir)) {
             return error;
         }
     }
@@ -84,6 +164,10 @@ fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
         }
     }
 
+    match data::data_dirs(&root) {
+        Ok(dirs) => command.env("XDG_DATA_DIRS", dirs),
+        Err(error) => return error,
+    };
     command.envs(environment.iter().copied());
 
     let at = |dir: &str| root.join(dir);
@@ -111,6 +195,7 @@ fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
     }
 
     shader_cache(&mut command, &exe);
+    font_cache(&root);
 
     command.exec()
 }
@@ -123,14 +208,106 @@ fn keep(key: &OsString) -> bool {
     KEEP.contains(&key) || KEEP_PREFIX.iter().any(|prefix| key.starts_with(prefix))
 }
 
-/// One Mesa shader/pipeline cache shared by every case process of the build, so
-/// lavapipe compiles each pipeline once per build tree instead of once per case.
+/// Size cap for the shared Mesa shader cache.
+const CACHE_MAX_SIZE: &str = "256M";
+
+/// One Mesa shader/pipeline cache shared by every case process and worktree on the
+/// host (`$XDG_CACHE_HOME/stilra/mesa/<key>`), keyed by the Mesa store path and CPU
+/// model so lavapipe compiles each pipeline once per machine, not once per worktree.
 fn shader_cache(command: &mut Command, exe: &Path) {
     if std::env::var_os(COLD).is_some_and(|cold| cold == "1") {
         command.env("MESA_SHADER_CACHE_DISABLE", "true");
         return;
     }
 
-    let cache = crate::shot::target_dir(exe).join("journey-cache/mesa");
-    command.env("MESA_SHADER_CACHE_DIR", cache);
+    let cache = match shared_cache_root() {
+        Some(root) => root.join("stilra/mesa").join(cache_key()),
+        None => crate::shot::target_dir(exe).join("journey-cache/mesa"),
+    };
+    command
+        .env("MESA_SHADER_CACHE_DIR", cache)
+        .env("MESA_SHADER_CACHE_MAX_SIZE", CACHE_MAX_SIZE);
+}
+
+/// Fontconfig scans the font directories into `$XDG_CACHE_HOME/fontconfig`; link that
+/// private directory to a shared one keyed by the fonts configuration (its store path)
+/// so no case rescans the fonts. Best effort: a failure leaves the cache private.
+fn font_cache(root: &Path) {
+    let (Some(shared), Some(fonts)) = (shared_cache_root(), std::env::var("FONTCONFIG_FILE").ok())
+    else {
+        return;
+    };
+
+    let shared = shared
+        .join("stilra/fontconfig")
+        .join(fnv(&[fonts.as_bytes()]));
+
+    if DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&shared)
+        .is_ok()
+    {
+        let _ = std::os::unix::fs::symlink(shared, root.join("cache/fontconfig"));
+    }
+}
+
+fn shared_cache_root() -> Option<PathBuf> {
+    let absolute = |path: OsString| Some(PathBuf::from(path)).filter(|path| path.is_absolute());
+
+    std::env::var_os("XDG_CACHE_HOME")
+        .and_then(absolute)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .and_then(absolute)
+                .map(|home| home.join(".cache"))
+        })
+}
+
+/// FNV-1a over the Mesa/lavapipe location and the CPU model.
+fn cache_key() -> String {
+    let mesa = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES", "WM_APPS_MESA"]
+        .iter()
+        .find_map(|key| std::env::var(key).ok())
+        .unwrap_or_default();
+    let cpu = std::fs::read_to_string("/proc/cpuinfo")
+        .ok()
+        .and_then(|info| {
+            info.lines()
+                .find(|line| line.starts_with("model name"))
+                .map(str::to_owned)
+        })
+        .unwrap_or_default();
+
+    fnv(&[mesa.as_bytes(), cpu.as_bytes()])
+}
+
+fn fnv(parts: &[&[u8]]) -> String {
+    let hash = parts
+        .iter()
+        .flat_map(|part| part.iter().copied().chain([0]))
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("{hash:016x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn root_is_private_and_symlinks_are_refused() {
+        let base = std::env::temp_dir().join(format!("stilra-envtest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir(&base).unwrap();
+        let root = base.join("root");
+        create_root(&root).unwrap();
+        assert_eq!(std::fs::metadata(&root).unwrap().mode() & 0o777, 0o700);
+        create_root(&root).unwrap(); // stale directory of our own is replaced
+        let link = base.join("link");
+        std::os::unix::fs::symlink(&base, &link).unwrap();
+        assert!(create_root(&link).is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

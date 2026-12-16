@@ -1,4 +1,4 @@
-//! Private headless compositor session for benchmarks (port of scripts/fixtures/flow_session.py).
+//! Private headless compositor session for benchmarks (port of tools/fixtures/flow_session.py).
 //!
 //! The session owns a scratch directory used as HOME and runtime dir, one `wm` process and the
 //! client processes started through it. Dropping it kills every owned process group and removes
@@ -36,7 +36,7 @@ pub struct Session {
 }
 
 impl Session {
-    /// Start `wm` headless at `bin`/wm with `extra` arguments, `env` overrides and optional config.
+    /// Start `stilra-wm` headless at `bin`/stilra-wm with `extra` arguments, `env` overrides and optional config.
     pub fn start(
         bin: &Path,
         extra: &[&str],
@@ -45,7 +45,7 @@ impl Session {
     ) -> Result<Self> {
         let env: Vec<(&str, Option<&str>)> = env.iter().map(|(k, v)| (*k, Some(*v))).collect();
 
-        Self::start_with(bin, &bin.join("wm"), extra, &env, config)
+        Self::start_with(bin, &bin.join("stilra-wm"), extra, &env, config)
     }
 
     /// Like `start`; a `None` value unsets the variable.
@@ -55,7 +55,7 @@ impl Session {
         env: &[(&str, Option<&str>)],
         config: Option<&str>,
     ) -> Result<Self> {
-        Self::start_with(bin, &bin.join("wm"), extra, env, config)
+        Self::start_with(bin, &bin.join("stilra-wm"), extra, env, config)
     }
 
     /// Like `start_env`, with the compositor executable `wm` and helpers from `bin`.
@@ -91,7 +91,7 @@ impl Session {
         }
 
         let mut session = Session {
-            path: path.clone(),
+            path,
             wm_pid: 0,
             bin: bin.to_owned(),
             wm: wm.to_owned(),
@@ -172,35 +172,11 @@ impl Session {
         Ok(proc)
     }
 
-    /// Start a `flow-client` helper with a color and arguments and wait until it has entered.
-    pub fn client(&mut self, color: &str, args: &[&str]) -> Result<Proc> {
-        let helper = self.bin.join("examples/flow-client");
-        let mut all = vec![color];
-        all.extend(args);
-        let mut proc = self.spawn(
-            &helper,
-            &all,
-            &[],
-            Pipes {
-                stdin: false,
-                stdout: false,
-                stderr: true,
-            },
-        )?;
-        proc.wait_stderr("entered")?;
-
-        Ok(proc)
-    }
-
     /// Start a `wm-bench` subcommand.
     pub fn bench_tool(&mut self, args: &[&str], pipes: Pipes) -> Result<Proc> {
         let tool = self.bin.join("wm-bench");
 
         self.spawn(&tool, args, &[], pipes)
-    }
-
-    pub fn helper(&self) -> PathBuf {
-        self.bin.join("examples/flow-client")
     }
 
     /// Exit through the compositor's key binding and return the trace rows (first column dropped).
@@ -209,7 +185,7 @@ impl Session {
 
         Ok(rows
             .into_iter()
-            .map(|row| row.get(1..).unwrap_or_default().to_vec())
+            .map(|row| row.into_iter().skip(1).collect())
             .collect())
     }
 
@@ -263,11 +239,6 @@ fn track(pid: u32, on: bool) {
 }
 
 impl Session {
-    /// Ask the compositor for a frame dump and parse it.
-    pub fn frame(&self) -> Result<crate::frame::Ppm> {
-        crate::frame::dump(self.wm_pid, &self.path.join("frame"))
-    }
-
     /// Run a `wm-bench` subcommand to completion in the session environment with `extra_env`.
     pub fn run_tool(&self, args: &[&str], extra_env: &[(&str, &str)]) -> Result<()> {
         let tool = self.bin.join("wm-bench");
@@ -309,11 +280,22 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        while let Some(mut child) = self.children.pop() {
+        // One `kill` for every group, then reap: a spawn per child costs a process each.
+        let groups: Vec<String> = self
+            .children
+            .iter()
+            .map(|c| format!("-{}", c.id()))
+            .collect();
+
+        if !groups.is_empty() {
             let _ = Command::new("kill")
-                .args(["-KILL", "--", &format!("-{}", child.id())])
+                .args(["-KILL", "--"])
+                .args(&groups)
                 .stderr(Stdio::null())
                 .status();
+        }
+
+        while let Some(mut child) = self.children.pop() {
             let _ = child.wait();
             track(child.id(), false);
         }

@@ -1,0 +1,17 @@
+[package]
+name = "wm-ctl"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-log.workspace = true
+stilra-os = { workspace = true }
+stilra-sys = { workspace = true }
+wm-core = { workspace = true }
+wm-kms = { workspace = true }
+
+[lib]
+doctest = false

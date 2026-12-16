@@ -1,0 +1,269 @@
+//! The X11 window manager connection: setup, replies, events and tracked windows.
+
+use crate::XwmHost;
+use std::{
+    collections::HashMap,
+    io,
+    os::{fd::AsFd, unix::net::UnixStream},
+};
+
+use stilra_sys::event::Poll;
+use stilra_x11::{
+    Connection, Event, Packet,
+    wm::{Atoms, Metadata},
+};
+
+use wm_core::layout::Rect;
+
+pub const WIRE: u64 = crate::LISTENER + 2;
+
+/// `UrgencyHint` bit of the WM_HINTS flags.
+const URGENCY_HINT: u32 = 1 << 8;
+enum Reply {
+    Atom(usize),
+    Composite,
+    Render,
+    Formats(stilra_x11::Extension),
+    Fixes,
+    Text(u32, u32),
+    Owner,
+    ClipboardOwner,
+    SettingsOwner(u32),
+    Focus,
+    FocusParent(u8),
+    Property(u32, u32),
+}
+
+#[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "quality backlog: group state flags"
+)]
+/// A tracked top-level X window: what its properties and requests said.
+pub struct Window {
+    pub pid: u32,
+    pub serial: Option<u64>,
+    pub legacy: Option<u32>,
+    /// Last configured geometry, X units.
+    pub rect: Option<Rect>,
+    pub override_redirect: bool,
+    pub requested: Rect,
+    pub parent: Option<u32>,
+    dialog: bool,
+    modal: bool,
+    fixed: Option<(i32, i32)>,
+    no_resize: bool,
+    pub delete: bool,
+    pub take_focus: bool,
+    pub fullscreen: bool,
+    pub iconic: Option<bool>,
+    pub maximized: Option<bool>,
+    pub requested_full: Option<bool>,
+    pub accepts_focus: Option<bool>,
+    pub states: Vec<u32>,
+    pub titles: crate::XTitles,
+    pub class: Vec<u8>,
+    pub startup_id: Option<String>,
+    pub class_changed: bool,
+    /// WM_HINTS asks for attention.
+    pub urgent: bool,
+    pub urgent_changed: bool,
+    /// X units (left, right, top, bottom).
+    pub gtk_extents: Option<[i32; 4]>,
+    pub net_extents: Option<[i32; 4]>,
+    pub extents_changed: bool,
+}
+
+pub struct Manager {
+    conn: Connection,
+    peer: wayland_server::backend::ClientId,
+    pub selection: super::selection::Selection,
+    replies: HashMap<u16, Reply>,
+    ids: Vec<u32>,
+    atoms: Option<Atoms>,
+    root: u32,
+    owner: u32,
+    focused: u32,
+    focus_sync: focus::FocusSync,
+    windows: HashMap<u32, Window>,
+    writable: bool,
+    early_events: Vec<Event>,
+    scratch: Vec<u8>,
+    settings: dpi::Settings,
+    root_cursor: root_cursor::RootCursor,
+}
+
+impl Manager {
+    pub fn new(
+        stream: UnixStream,
+        poll: &Poll,
+        peer: wayland_server::backend::ClientId,
+        cookie: &[u8],
+        cursor: (String, u32),
+    ) -> io::Result<Self> {
+        let conn = Connection::new(stream, Some(cookie))?;
+        poll.watch(conn.as_fd(), WIRE)?;
+        let mut m = Self {
+            conn,
+            peer,
+            selection: Default::default(),
+            root: 0,
+            owner: 0,
+            focused: 0,
+            focus_sync: Default::default(),
+            atoms: None,
+            windows: HashMap::new(),
+            replies: HashMap::new(),
+            ids: vec![0; Atoms::NAMES.len()],
+            writable: false,
+            early_events: Vec::new(),
+            scratch: Vec::new(),
+            settings: dpi::Settings::new(cursor),
+            root_cursor: Default::default(),
+        };
+
+        m.flush(poll)?;
+        Ok(m)
+    }
+
+    fn flush(&mut self, poll: &Poll) -> io::Result<()> {
+        if !self.writable && !self.conn.wants_write() {
+            return Ok(());
+        }
+
+        self.conn.flush()?;
+        let write = self.conn.wants_write();
+
+        if self.writable != write {
+            poll.interest(self.conn.as_fd(), WIRE, true, write)?;
+            self.writable = write;
+        }
+
+        Ok(())
+    }
+
+    pub fn dispatch(&mut self, host: &mut impl XwmHost, poll: &Poll) -> io::Result<()> {
+        match self.conn.read() {
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
+            result => result?,
+        };
+
+        while let Some(packet) = self.conn.next_packet()? {
+            match packet {
+                Packet::Ready => self.on_ready()?,
+                Packet::Error { sequence, code, .. } => self.on_error(sequence, code)?,
+                Packet::Reply(r) => match self.replies.remove(&r.sequence) {
+                    Some(Reply::Atom(i)) => {
+                        let id = r.id();
+                        self.atom_interned(i, id, host, poll)?;
+                    }
+                    Some(Reply::Render) => {
+                        let extension = r.extension();
+                        self.render_found(extension)?;
+                    }
+                    Some(Reply::Formats(extension)) => {
+                        let format = stilra_x11::argb32_format(r.bytes());
+                        self.formats_found(extension, format, host.cursor_units(), host)?;
+                    }
+                    Some(Reply::Fixes) => {
+                        let ext = r.extension().ok_or(io::ErrorKind::Unsupported)?;
+                        self.watch_clipboard(ext)?;
+                        host.announce_native_text();
+                    }
+                    Some(Reply::ClipboardOwner) => {
+                        let owner = r.id();
+                        self.found_clipboard_owner(owner, host)?;
+                    }
+                    Some(Reply::Text(owner, time))
+                        if owner == self.selection.remote && time == self.selection.timestamp =>
+                    {
+                        let p = r.property()?;
+
+                        if p.kind == self.atoms.as_ref().unwrap().utf8
+                            && p.format == 8
+                            && p.remaining == 0
+                        {
+                            host.set_x_text(Some(p.data.into()));
+                        }
+                    }
+
+                    Some(Reply::Text(..)) => {}
+                    Some(Reply::Composite) => {
+                        let ext = r.extension().ok_or(io::ErrorKind::Unsupported)?;
+                        self.conn.extension_version(ext, 0, 4)?;
+                        self.conn
+                            .composite_redirect_subwindows(ext, self.root, true)?;
+                    }
+                    Some(Reply::Focus) => {
+                        let (sequence, actual) = (r.sequence, r.id());
+                        self.checked_focus(sequence, actual, 0, host)?;
+                    }
+                    Some(Reply::FocusParent(depth)) => {
+                        let sequence = r.sequence;
+                        let parent = u32::from_le_bytes(r.bytes()[12..16].try_into().unwrap());
+                        self.checked_focus(sequence, parent, depth, host)?;
+                    }
+                    Some(Reply::Owner) => {
+                        if r.id() != self.owner {
+                            return Err(io::Error::other("WM selection unavailable"));
+                        }
+
+                        self.atoms.as_ref().unwrap().announce(
+                            &mut self.conn,
+                            self.root,
+                            self.owner,
+                            0,
+                        )?;
+                    }
+                    Some(Reply::SettingsOwner(time)) => {
+                        let owner = r.id();
+                        self.announce_settings(owner, time)?;
+                    }
+                    Some(Reply::Property(w, atom)) => {
+                        let a = self.atoms.as_ref().unwrap();
+                        properties::apply_property(&mut self.windows, a, host, (w, atom), &r)?
+                    }
+                    None => {}
+                },
+                Packet::Event(event) if self.atoms.is_none() => self.early_events.push(event),
+                Packet::Event(event) => self.event(event, host, poll)?,
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn rematch_classes(&mut self) {
+        for window in self.windows.values_mut() {
+            window.class_changed = true;
+        }
+    }
+
+    pub fn transfer(&mut self, token: u64, poll: &Poll) -> io::Result<()> {
+        self.selection.service(&mut self.conn, poll, token)
+    }
+}
+
+/// X error code BadAccess: another client already holds the redirect selection.
+const BAD_ACCESS: u8 = 10;
+
+/// Whether an asynchronous X error ends the session: a setup request failed or the
+/// redirect was refused. Everything else only wrongs the one window or request.
+fn fatal_error(setup_request: bool, code: u8) -> bool {
+    setup_request || code == BAD_ACCESS
+}
+
+#[cfg(test)]
+mod error_tests;
+
+mod arrange;
+mod configure;
+mod dpi;
+mod events;
+mod focus;
+mod handshake;
+mod properties;
+mod requests;
+mod root_cursor;
+mod sizing;
+mod window_state;

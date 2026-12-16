@@ -1,0 +1,17 @@
+[package]
+name = "wm-profile-report"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-os = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-sys-profiling = { workspace = true }
+stilra-trace.workspace = true
+wm-profile-probe = { workspace = true }
+
+[lib]
+doctest = false

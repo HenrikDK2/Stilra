@@ -1,6 +1,20 @@
 //! Environment of a private compositor session.
 
 use std::path::Path;
+use std::sync::OnceLock;
+
+static OPT: OnceLock<String> = OnceLock::new();
+
+/// Optimization mask (`STILRA_OPT` syntax) every session of this run passes to wm and clients.
+/// Sessions clear the environment, so it travels as an argument (`bench-stress --opt`).
+pub fn set_opt(mask: &str) {
+    let _ = OPT.set(mask.to_owned());
+}
+
+/// The mask given to [`set_opt`], if any.
+pub fn opt() -> Option<&'static str> {
+    OPT.get().map(String::as_str)
+}
 
 pub fn base_env(path: &Path) -> Vec<(String, Option<String>)> {
     let some = |k: &str, v: String| (k.to_owned(), Some(v));
@@ -42,6 +56,10 @@ pub fn base_env(path: &Path) -> Vec<(String, Option<String>)> {
         "STILRA_LOG_DIR",
     ] {
         env.push((name.into(), None));
+    }
+
+    if let Some(mask) = opt() {
+        env.push(("STILRA_OPT".into(), Some(mask.into())));
     }
 
     env.extend(["WAYLAND_SOCKET", "DISPLAY"].map(|n| (n.to_owned(), None)));

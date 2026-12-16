@@ -3,6 +3,7 @@
 use super::Session;
 use super::streams::{Streams, TAIL_BYTES};
 use crate::common::Result;
+use std::fmt::Write as _;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
@@ -17,6 +18,10 @@ impl Session {
             .find(|(k, _)| *k == "VK_LOADER_LAYERS_DISABLE")
             .map_or("*", |(_, v)| v);
         let mut wm_env = vec![("VK_LOADER_LAYERS_DISABLE".to_owned(), layers.to_owned())];
+        wm_env.push((
+            "STILRA_STARTUP_MARKS".to_owned(),
+            self.path.join("wm-marks").display().to_string(),
+        ));
         wm_env.push((
             "WM_TEST_VIRTUAL_INPUT".to_owned(),
             self.bin.join("wm-bench").display().to_string(),
@@ -122,15 +127,19 @@ fn failure(child: &mut Child, streams: &mut Streams, reason: &str) -> String {
     let mut message = format!("wm startup failed: {reason}\n{status}");
     let output = streams.stdout.tail();
     if !output.is_empty() {
-        message.push_str(&format!("\nwm stdout (last {TAIL_BYTES} bytes):\n{output}"));
+        let _ = write!(message, "\nwm stdout (last {TAIL_BYTES} bytes):\n{output}");
     }
     match streams.stderr.tail() {
         Ok(tail) if tail.is_empty() => message.push_str("\nwm stderr: (empty)"),
-        Ok(tail) => message.push_str(&format!("\nwm stderr (last {TAIL_BYTES} bytes):\n{tail}")),
-        Err(error) => message.push_str(&format!("\nread saved wm stderr: {error}")),
+        Ok(tail) => {
+            let _ = write!(message, "\nwm stderr (last {TAIL_BYTES} bytes):\n{tail}");
+        }
+        Err(error) => {
+            let _ = write!(message, "\nread saved wm stderr: {error}");
+        }
     }
     if let Some(error) = log_error {
-        message.push_str(&format!("\nread wm stderr: {error}"));
+        let _ = write!(message, "\nread wm stderr: {error}");
     }
     message
 }

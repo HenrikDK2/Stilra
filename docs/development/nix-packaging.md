@@ -2,25 +2,25 @@
 
 Run `just explain-package files` for selected crates, resources, fallback reasons,
 declared runtime inputs and installer references. [Packages](../../nix/packages.nix)
-retain separate Cargo invocations and default features. This evaluates metadata,
-without building or checking the installed closure.
+retain separate Cargo invocations and default features over one build-only dependency
+layer (never push it to a cache) and drop Rust toolchain references. This evaluates
+metadata, without building or checking the installed closure.
 
 ## Source identity
 
-[Source selection](../../nix/component-source.nix) retains every workspace manifest
+[Source selection](../../nix/lib/component-source.nix) retains every workspace manifest
 and the unchanged lockfile. Components receive their normal/build path dependency closure,
 including optional and target-specific dependencies, complete crate directories,
 literal included resources and installation data. Unrelated targets retain names and fail compilation.
 
-Unsupported member globs, unresolved local dependencies, missing member manifests
-or missing declared target sources fail evaluation.
-Filtering requires an audited Cargo.lock hash. Recheck external readers even for workspace-only changes.
-Unreviewed lockfiles retain the workspace.
+Unsupported globs, unresolved dependencies, missing manifests or target sources
+fail evaluation.
+Filtering requires audited hashes for Cargo.lock, the revision script and the local
+shader macro ([pinned](../../nix/lib/audited-hashes.nix)). A stale hash fails evaluation
+and `python3 nix/tests/audited_hashes.py` with `FILE audited-hash: …. Fix: …`; it never falls
+back to the full source. Review readers and inputs, then re-pin the hash.
 Symlinks, external targets, unknown includes, workspace procedural macros and
-unreviewed build scripts also broaden sources. The revision script and local
-shader macro have audited hashes; changes remove exemptions. Review readers and inputs
-before updating hashes in [input discovery](../../nix/source-inputs.nix)
-or source selection.
+unreviewed build scripts broaden sources.
 POSIX classes match brackets and braces. Unsupported tokens, renamed includes, inner path attributes and
 conditional attributes beyond existing Debug/PartialEq test derives broaden
 sources without whole-file wildcard backtracking.
@@ -28,8 +28,8 @@ sources without whole-file wildcard backtracking.
 Development `.cargo` configuration stays outside Nix sources;
 packages supply frame pointers and Nix owns the target directory.
 Compiler, flags, native inputs and compile-time environment stay in derivation
-identity. Shipping revision stamps still invalidate release packages across commits;
-fixed-revision `vmtest` packages can reuse unaffected outputs.
+identity. The revision does not: a stamp step writes it into the finished output,
+so a commit rebuilds no Rust.
 
 ## Verification
 
@@ -44,9 +44,8 @@ and fallback changes, then verify bytes and independent Cargo graphs.
 Run package/full-session checks for build evidence.
 Nix failures retain error context.
 
-Read `package-source-timing` rows individually. `parent` and `includes_children` identify
-inclusive intervals: never sum parents with descendants. Failure rows preserve
-exceptions without command/environment dumps. Check diagnostics with
+Read `package-source-timing` rows individually: `parent` and `includes_children` mark
+inclusive intervals, never sum them. Check diagnostics with
 `python3 nix/tests/package_source_timing_test.py`.
 
 Measure dependency reuse and VM debug changes while preserving features, paths and diagnostics.

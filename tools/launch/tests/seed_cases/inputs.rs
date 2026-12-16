@@ -71,7 +71,7 @@ fn untracked_compiler_inputs_are_compared_between_worktrees() {
 #[test]
 fn assets_outside_the_workspace_are_not_rebased() {
     let fixture = Fixture::new(PLAIN);
-    write(&fixture.root, "shared-asset", "external input\n");
+    write(fixture.root.path(), "shared-asset", "external input\n");
     let source = format!(
         "fn main() {{ println!(\"{{}}\", include_str!({:?}).trim()); }}\n",
         fixture.root.join("shared-asset")

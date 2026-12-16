@@ -20,6 +20,7 @@
 
 #![forbid(unsafe_code)]
 
+pub use stilra_icons::keyfile;
 mod app_child;
 mod appimage;
 mod appimage_icon;

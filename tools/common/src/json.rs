@@ -1,6 +1,7 @@
 //! Minimal JSON: parse, navigate, write. Objects keep their key order.
 
 use super::Result;
+use std::fmt::Write as _;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Json {
@@ -139,7 +140,9 @@ fn quote(text: &str, out: &mut String) {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
             c => out.push(c),
         }
     }
@@ -337,6 +340,14 @@ impl Parser<'_> {
 #[cfg(test)]
 mod tests {
     use super::Json;
+
+    #[test]
+    fn control_characters_use_lowercase_unicode_escapes() {
+        assert_eq!(
+            Json::Str("a\u{1}\u{1f}\"".into()).write(),
+            r#""a\u0001\u001f\"""#
+        );
+    }
 
     #[test]
     fn round_trips_nested_values_and_escapes() {

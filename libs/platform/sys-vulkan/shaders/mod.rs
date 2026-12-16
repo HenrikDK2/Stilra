@@ -6,6 +6,7 @@
 //! ONE_MINUS_SRC_ALPHA. COLOR writes destination-linear light in cd/m² into
 //! an RGBA16F target; ENCODE reads that target texel for texel and writes
 //! rounded PQ codes into A2R10G10B10_UNORM_PACK32 (XR30).
+//! SHADOW overwrites a BGRA8 surface texture with premultiplied SDR codes.
 
 /// First word of every SPIR-V module (SPIR-V specification, section 2.3).
 const SPIRV_MAGIC: u32 = 0x0723_0203;
@@ -67,6 +68,7 @@ shader!(COLOR, "color.frag.spv");
 shader!(ENCODE, "encode.frag.spv");
 shader!(ICC, "icc.frag.spv");
 shader!(DISPLAY, "display.frag.spv");
+shader!(SHADOW, "shadow.frag.spv");
 
 /// Premultiplied source, opacity in [0, 1]. All pushes are fragment stage, offset zero.
 #[repr(C)]
@@ -122,10 +124,15 @@ pub struct Blur {
     pub src_offset: [i32; 2],
 }
 
+/// `Color::src_tf` flag of SHADOW: write transparent black.
+pub const SHADOW_CLEAR: u32 = 1 << 9;
+
 /// Parameters from stilra-color Transform::new. Transfer codes: 0 sRGB, 1 PQ, 2 HLG,
-/// 3 gamma 2.2, 4 linear; `src_tf` bit 8 (`OPAQUE`) treats source alpha as one.
+/// 3 gamma 2.2, 4 linear; `src_tf` bit 8 (`OPAQUE`) treats source alpha as one,
+/// bit 9 (`CLEAR`, SHADOW only) writes transparent black.
 /// Curves contain reference white and peak (nits), HLG system gamma and beta.
-/// Input is full-range premultiplied electrical RGB; output premultiplied light.
+/// Input is full-range premultiplied electrical RGB; output premultiplied light
+/// (COLOR) or premultiplied eight-bit codes of an SDR destination (SHADOW).
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Color {

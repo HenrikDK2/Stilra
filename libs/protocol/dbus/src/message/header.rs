@@ -2,7 +2,7 @@
 
 use super::{HEADER_ALIGNMENT, Message, signature};
 use crate::{
-    Type, Value,
+    MAX_HEADER_FIELD_ITEMS, Type, Value,
     decode::Reader,
     encode::{pad, put},
     invalid,
@@ -87,6 +87,8 @@ impl Message {
             if field_code == 0 || already_seen {
                 return Err(invalid());
             }
+
+            reader.items = MAX_HEADER_FIELD_ITEMS;
 
             let Value::Variant(value) = reader.value(&Type::Basic(code::VARIANT), 0)? else {
                 unreachable!()

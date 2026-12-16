@@ -1,11 +1,11 @@
 //! Phase timing excludes boundary observations; CPU retains work from exited threads.
 
 use super::Phase;
+use crate::clock::clock_ns;
 use crate::common::Result;
 use crate::proc::checkpoint::Checkpoint;
 use crate::proc::{process_cpu_time, sample};
-use crate::stage::trace::clock_ns;
-use crate::stress::{Input, memory};
+use crate::stress::{Input, memory, peers};
 
 pub(in crate::stress) fn measure(
     name: &'static str,
@@ -48,10 +48,12 @@ pub(in crate::stress) fn pending(
     body: impl FnOnce(&mut Input) -> Result<()>,
 ) -> Result<Pending> {
     let before = input.memory.as_mut().map(memory::Context::checkpoint);
+    let edge = peers::read(&input.peers);
     let (cpu, start) = (process_cpu_time(pid)?, clock_ns()?);
     body(input)?;
     let end = clock_ns()?;
     let cpu_ns = process_cpu_time(pid)?.checked_sub(cpu);
+    let peers = peers::used(&input.peers, &edge, &peers::read(&input.peers));
     let after = input.memory.as_mut().map(memory::Context::checkpoint);
     let pss_kib = after.as_ref().map_or_else(
         || sample(pid).ok().map(|sample| sample.pss_kib),
@@ -61,6 +63,7 @@ pub(in crate::stress) fn pending(
         name,
         window: start..end,
         cpu_ns,
+        peers,
         pss_kib,
         lags: std::mem::take(&mut input.lags),
         sent: std::mem::take(&mut input.sent),

@@ -246,3 +246,28 @@ fn a_connection_without_uuid_or_state_makes_the_whole_state_unknown() {
         ActiveNetworks::Unknown
     );
 }
+
+#[test]
+fn dhcp_server_lldp_and_ipv6_router_mac_are_read() {
+    let mut fixture = Fixture::new();
+    let mut connection = wired("192.168.0.1");
+    connection.dhcp_server = Some("192.168.0.1");
+    connection.lldp = Some(("ac:84:c6:da:2b:20", "port 3"));
+    fixture.connection(connection);
+    let wired = only(&fixture, &neighbors("enp4s0", "192.168.0.1", ROUTER));
+
+    assert_eq!(wired.dhcp_server, "192.168.0.1".parse().ok());
+    assert_eq!(wired.lldp, None, "unprintable port ids are dropped");
+
+    let mut fixture = Fixture::new();
+    let mut connection = Connection::new(2, UUID_WIRED, "802-3-ethernet", "enp4s0");
+    connection.ip6 = Some(ipv6());
+    connection.lldp = Some(("ac:84:c6:da:2b:20", "3"));
+    fixture.connection(connection);
+    let six = only(&fixture, &neighbors("enp4s0", "fe80::1", ROUTER));
+
+    assert_eq!(six.dhcp_server, None);
+    assert_eq!(six.lldp.as_deref(), Some("ac:84:c6:da:2b:20/3"));
+    assert_eq!(six.gateway_mac(), Mac::parse(ROUTER));
+    assert!(six.identity().is_some());
+}

@@ -1,6 +1,6 @@
 //! Fail if a workspace crate depends directly on a non-allowed crate.
 //!
-//! Every locked third-party crate needs an entry in scripts/checks/dependency-register.toml.
+//! Every locked third-party crate needs an entry in tools/scripts/checks/baselines/dependency-register.toml.
 //! Dependency policy: direct dependencies are workspace crates or wayland-rs crates (name
 //! starts with "wayland-").
 
@@ -31,13 +31,12 @@ const EXCEPTIONS: &[(&str, &[&str])] = &[
     ("stilra-bench", &["regex-lite"]),
     ("stilra-dev", &["regex-lite"]),
     ("stilra-tool-common", &["regex-lite"]),
-    ("stilra-tables", &["regex-lite"]),
 ];
 /// Crates only tests may link: a normal (non-dev) dependency on one is a violation, except
 /// between test-only crates (the tier-2 harness binary runs the fakes).
 const TEST_ONLY: &[&str] = &["stilra-fakes", "stilra-journey-boot"];
 
-const REGISTER: &str = "scripts/checks/dependency-register.toml";
+const REGISTER: &str = "tools/scripts/checks/baselines/dependency-register.toml";
 const LOCK: &str = "Cargo.lock";
 const DEPENDENCY_VERDICTS: &[&str] = &["keep", "replace-with-own"];
 const OWN_VERDICTS: &[&str] = &["keep-own", "replace-candidate", "replaced", "undecided"];
@@ -109,6 +108,7 @@ fn entry_problems(
 
         if !entry
             .str_of("verdict")
+            // perf-ok: small bounded `verdicts`; linear scan beats building an index
             .is_some_and(|verdict| verdicts.contains(&verdict))
         {
             problems.push(format!(

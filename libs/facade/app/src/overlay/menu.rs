@@ -239,6 +239,7 @@ impl<'a> Menu<'a> {
     ) -> Result<(Option<stilra_sys::peercred::PeerProcess>, Option<String>)> {
         let look = stilra_config::Look::load();
         let mut session = self.open_session(&look, field.is_some())?;
+        crate::profiling::phase("startup:overlay");
         let compositor = session.compositor.take();
         let mut text = stilra_ui::Text::new(&look.font, &look.mono);
         let mut had_focus = false;

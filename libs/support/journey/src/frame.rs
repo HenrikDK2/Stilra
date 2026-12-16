@@ -183,6 +183,22 @@ pub fn max_difference(before: &Frame, after: &Frame, rect: Rect) -> u8 {
     largest
 }
 
+/// Largest per-channel difference between `before` and `after` over the whole frame.
+pub fn whole_difference(before: &Frame, after: &Frame) -> u8 {
+    max_difference(
+        before,
+        after,
+        [0, 0, before.width as i32, before.height as i32],
+    )
+}
+
+/// Pixels of `rect` that differ from its own backdrop (sampled just inside its corner).
+pub fn ink(frame: &Frame, [x, y, w, h]: Rect) -> usize {
+    let backdrop = frame.rgb((x + 2) as usize, (y + 2) as usize);
+
+    (w * h) as usize - frame.count([x, y, w, h], backdrop, 14)
+}
+
 /// Bounding box of the pixels that differ by more than `tolerance`: the damage
 /// between two frames, `None` when they match.
 pub fn changed(before: &Frame, after: &Frame, tolerance: u8) -> Option<Rect> {

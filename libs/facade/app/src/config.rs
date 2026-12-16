@@ -62,6 +62,7 @@ impl<'a, S> App<'a, S> {
         stilra_config::create_default(&path, T::DEFAULT_FILE)?;
         let watch = Watch::new(&path)?;
         let initial = T::parse(&fs::read_to_string(&path)?)?;
+        crate::profiling::phase("startup:config");
         Ok(self.attach(Subscription {
             path,
             watch,

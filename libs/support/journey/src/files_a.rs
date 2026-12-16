@@ -34,7 +34,7 @@ pub fn launch_animated(journey: &mut Journey, exe: &str, folder: &Path, extra: &
 }
 
 /// Makes the Image Viewer an installed handler (its desktop entry in the private data
-/// home, a stub `image-viewer` on PATH) so Files opens images in its embedded viewer;
+/// home, a stub `stilra-image-viewer` on PATH) so Files opens images in its embedded viewer;
 /// returns the PATH for the app.
 fn viewer_path(journey: &Journey) -> String {
     use std::os::unix::fs::PermissionsExt;
@@ -42,12 +42,12 @@ fn viewer_path(journey: &Journey) -> String {
     let data = std::env::var_os("XDG_DATA_HOME").expect("case data home");
     let apps = Path::new(&data).join("applications");
     std::fs::create_dir_all(&apps).expect("applications dir");
-    let entry = "[Desktop Entry]\nType=Application\nName=Image Viewer\nExec=image-viewer %f\n\
-                 TryExec=image-viewer\nTerminal=false\nMimeType=image/png;image/jpeg;\n";
+    let entry = "[Desktop Entry]\nType=Application\nName=Image Viewer\nExec=stilra-image-viewer %f\n\
+                 TryExec=stilra-image-viewer\nTerminal=false\nMimeType=image/png;image/jpeg;\n";
     std::fs::write(apps.join("image-viewer.desktop"), entry).expect("desktop entry");
     let bin = journey.home().join(".bin");
     std::fs::create_dir_all(&bin).expect("bin dir");
-    let stub = bin.join("image-viewer");
+    let stub = bin.join("stilra-image-viewer");
     std::fs::write(&stub, "#!/bin/sh\nexit 0\n").expect("stub");
     std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("chmod");
     let path = std::env::var("PATH").unwrap_or_default();
@@ -55,9 +55,11 @@ fn viewer_path(journey: &Journey) -> String {
     format!("{}:{path}", bin.display())
 }
 
-/// Creates `names` as one-byte files in a new folder `name` under HOME.
+/// Creates `names` as one-byte files in a new folder `name` under HOME, replacing a
+/// folder an earlier step of a merged case left there.
 pub fn folder(journey: &Journey, name: &str, names: &[String]) -> PathBuf {
     let folder = journey.home().join(name);
+    let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir(&folder).expect("fixture folder");
 
     for file in names {
@@ -99,12 +101,13 @@ fn has(log: &[u8], needle: &[u8]) -> bool {
 }
 
 thread_local! {
-    /// Bytes of the (single) app's log already consumed by [`listed`].
-    static CONSUMED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The app whose log [`listed`] last consumed, and the bytes of it consumed; a
+    /// different app (a later step of a merged case) starts from its own beginning.
+    static CONSUMED: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
 }
 
 /// Waits until the app listed `path` with `count` items and presented it, in the log
-/// after what an earlier call consumed (one app per case).
+/// after what an earlier call consumed (per app).
 pub fn listed(journey: &mut Journey, app: usize, path: &Path, count: usize) {
     consume(journey, app, path, &format!("files-listed n={count} "));
 }
@@ -118,7 +121,12 @@ fn consume(journey: &mut Journey, app: usize, path: &Path, entry: &str) {
     let path = format!("path={:?}", path.to_str().expect("utf-8"));
     journey.until(&format!("Files to list {path} ({entry})"), |j| {
         let log = j.app(app).log_bytes();
-        let from = CONSUMED.get().min(log.len());
+        let (last, consumed) = CONSUMED.get();
+        let from = if last == app {
+            consumed.min(log.len())
+        } else {
+            0
+        };
         let text = String::from_utf8_lossy(&log[from..]).into_owned();
         let mut offset = 0;
         let mut found = false;
@@ -129,7 +137,7 @@ fn consume(journey: &mut Journey, app: usize, path: &Path, entry: &str) {
             if !found {
                 found = line.starts_with(entry) && line.contains(&path);
             } else if line.starts_with("files-presented") {
-                CONSUMED.set(from + offset);
+                CONSUMED.set((app, from + offset));
 
                 return true;
             }
@@ -260,6 +268,22 @@ pub fn same(before: &Frame, rect: Rect, after: &Frame, shifted: Rect) -> bool {
         .pixels(rect)
         .map(|(_, _, p)| p)
         .eq(after.pixels(shifted).map(|(_, _, p)| p))
+}
+
+/// Whether `rect` of `before` and `shifted` of `after` match within `tolerance` per channel:
+/// for rows over the photo wallpaper, whose backdrop differs a little from row to row.
+pub fn same_within(
+    before: &Frame,
+    rect: Rect,
+    after: &Frame,
+    shifted: Rect,
+    tolerance: u8,
+) -> bool {
+    before
+        .pixels(rect)
+        .map(|(_, _, p)| p)
+        .zip(after.pixels(shifted).map(|(_, _, p)| p))
+        .all(|(a, b)| frame::distance(a, b) <= tolerance)
 }
 
 /// A 24x24 solid-colour PNG, what the viewer cases open.

@@ -73,14 +73,6 @@ impl Slot {
     }
 }
 
-/// View packed little-endian pixels when the whole frame is word aligned.
-pub fn pixel_words(frame: &[u8]) -> Option<&[u32]> {
-    // SAFETY: on x86_64 every four bytes form a valid little-endian u32.
-    // align_to checks alignment; the view shares the frame's immutable borrow.
-    let (prefix, words, suffix) = unsafe { frame.align_to::<u32>() };
-    (prefix.is_empty() && suffix.is_empty()).then_some(words)
-}
-
 /// Fixed set of worker threads that split row ranges with the calling thread.
 pub struct Pool {
     /// Mailbox and thread of each worker; the caller is not listed.

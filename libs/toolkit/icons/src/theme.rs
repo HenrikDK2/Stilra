@@ -118,6 +118,7 @@ impl Theme {
             .collect();
 
         let text = roots.iter().find_map(|root| {
+            // perf-ok: path depends on the loop item
             let bytes = stilra_sys::fs::read_regular_limited(
                 &root.path().join("index.theme"),
                 MAX_INDEX_BYTES,
@@ -189,6 +190,7 @@ pub fn chain(requested: &[&str], icon_dirs: &[PathBuf]) -> Vec<Theme> {
         let name = pending[index].clone();
         index += 1;
 
+        // perf-ok: small bounded `themes`; linear scan beats building an index
         if themes.iter().any(|theme| theme.name == name) {
             continue;
         }

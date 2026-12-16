@@ -2,10 +2,10 @@ import contextlib
 import io
 import json
 import os
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import session_diagnostics as diagnostics
@@ -90,7 +90,7 @@ class SessionDiagnosticsTests(unittest.TestCase):
             root = Path(temporary)
             process = root / "123"
             process.mkdir()
-            (process / "comm").write_text("wm\n")
+            (process / "comm").write_text("stilra-wm\n")
             (process / "status").write_text("State:\tS (sleeping)\nThreads:\t20\n")
             (process / "environ").write_text("PRIVATE_ENVIRONMENT")
             (process / "cmdline").write_text("PRIVATE_ARGUMENTS")

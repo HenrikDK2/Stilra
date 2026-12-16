@@ -8,6 +8,7 @@ mod exit;
 mod heap;
 mod recorder;
 pub mod resources;
+mod startup;
 mod wakeups;
 
 pub use chrome::json_string;
@@ -132,6 +133,33 @@ pub fn span(name: &'static str, args: impl FnOnce() -> [u64; 4]) -> Option<Span>
         timestamp_ns: stilra_sys::time::monotonic_ns(),
         args: args(),
     })
+}
+
+/// Mark a startup phase boundary: a trace instant, plus a line in the file named by
+/// `STILRA_STARTUP_MARKS` with the clocks and instruction count `just bench-stress --startup`
+/// splits launches by.
+///
+/// ```
+/// stilra_trace::profile::phase("startup:config");
+/// ```
+#[inline]
+pub fn phase(name: &'static str) {
+    mark(false, || (name, [0; 4]));
+    startup::record(name, None);
+}
+
+/// [phase] for another process's event, logged as `name#tag` (only the startup mark file).
+#[inline]
+pub fn phase_tagged(name: &'static str, tag: u64) {
+    startup::record(name, Some(tag));
+}
+
+/// [phase] the first time `seen` is unset; later calls cost one atomic swap.
+#[inline]
+pub fn phase_once(name: &'static str, seen: &std::sync::atomic::AtomicBool) {
+    if !seen.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        phase(name);
+    }
 }
 
 #[doc(hidden)]

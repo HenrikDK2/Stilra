@@ -1,0 +1,258 @@
+mod surface;
+
+use super::profile_jobs::{self, Job};
+use super::profile_probe::Probe;
+use super::{Renderer, color, cursor, effects, ghost, hdr, lost, overview, scene};
+
+use crate::diagnostics::{Frames, VulkanStages};
+use crate::state::{State, Surface};
+use std::{io::Result, os::fd::OwnedFd};
+use stilra_sys::time::monotonic_ns;
+use stilra_sys_vulkan::vk::Uploads;
+
+impl Renderer {
+    /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
+    pub(super) fn draw(&mut self, state: &mut State) -> Result<(OwnedFd, usize)> {
+        let _compose = stilra_trace::profile::span!("compose");
+
+        if !state.capture.reads_frame() && !state.frame.is_empty() {
+            state.frame = Default::default();
+        }
+
+        self.core.publish_gpu_profile();
+        let profiling = stilra_trace::profile::enabled();
+
+        if profiling {
+            state.note_compose_damage();
+        }
+
+        let job = (profiling && self.core.profile_deep()).then(|| {
+            Job::new(
+                state.seq,
+                state.render.sdr_output.is_some(),
+                state.render.output_color.is_some(),
+            )
+        });
+        self.core.canvas.profile_gpu(profiling);
+        self.core.canvas.profile_gpu_jobs(job.is_some());
+        self.core.profile_job = None;
+        self.core.profile_frame = profiling.then(|| state.seq.wrapping_add(1));
+        let warning_start = Frames::start(state.presentation_clock);
+        let start = warning_start;
+        let mut prepared = (0, 0);
+
+        if start.is_some() {
+            self.core.canvas.start_submission_timing();
+        }
+
+        let result = if let Some(job) = job {
+            let probe = Probe::take(self.core.profile_probe.as_deref());
+            let result =
+                stilra_sys_vulkan::vk::profile_pipelines(job.id, profile_jobs::pipeline, || {
+                    if probe == Probe::Pipeline {
+                        self.core.canvas.measure_pipeline_setup()?;
+                    }
+
+                    let pressure = (probe == Probe::Allocation)
+                        .then(|| self.core.canvas.offscreen_target(2048, 2048))
+                        .transpose()?;
+
+                    if let Some(target) = &pressure {
+                        self.core.profile_allocation(job, target.allocation_bytes());
+                    }
+
+                    self.draw_scene(state, start.map(|_| &mut prepared), probe, job.id)
+                });
+
+            if result.is_ok() {
+                self.core.submitted_job(job);
+            }
+
+            result
+        } else {
+            self.draw_scene(state, start.map(|_| &mut prepared), Probe::None, 0)
+        };
+
+        if let Some(start) = start {
+            let end = monotonic_ns();
+            let submitted = self.core.canvas.take_submission_timing();
+            let stages = result
+                .as_ref()
+                .ok()
+                .zip(submitted)
+                .map(|(_, (wait, submit, export))| {
+                    let (uploaded, blurred) = prepared;
+
+                    VulkanStages {
+                        upload: uploaded - start - wait,
+                        blur: blurred - uploaded,
+                        draw: submit - blurred,
+                        submit: export - submit,
+                        fence_export: end - export,
+                        wait,
+                    }
+                });
+
+            if warning_start.is_some() {
+                state.record_compose(start, end, stages);
+            }
+        }
+
+        if result.is_ok() {
+            state.release_uploaded_pixels(self);
+            state.retire_shm_copies(self);
+        }
+
+        if result.is_ok() && self.core.canvas.has_transient_uploads() {
+            self.core.staging.submitted();
+        }
+
+        result
+    }
+
+    fn draw_scene(
+        &mut self,
+        state: &mut State,
+        prepared: Option<&mut (u64, u64)>,
+        probe: Probe,
+        job: u64,
+    ) -> Result<(OwnedFd, usize)> {
+        state.prepare_overview();
+
+        // A frame drawn without the mirror leaves it stale: the next one reads it whole.
+        if !self.core.mirror.requested {
+            self.core.canvas.drop_mirror();
+        }
+
+        self.retention
+            .prepare(state, &self.core.canvas, &self.shm_holds);
+
+        let upload = stilra_trace::profile::span!("upload");
+        let mut uploads = self.core.canvas.uploads()?;
+
+        if probe == Probe::Dependency {
+            uploads.probe_dependency_wait()?;
+        }
+
+        self.core
+            .capture
+            .prepare(&mut uploads, state.gpu_capture_planes())?;
+        let mapped = |id| self.retention.texture(id).is_some();
+
+        uploads.retain(self.retention.for_frame(state));
+
+        self.cursor.upload(state, &mut uploads)?;
+
+        if state.render.output_color.is_none() {
+            uploads.display_sprites(cursor::sdr_sprites(state).into_iter());
+        }
+
+        self.banner.upload(state, &mut uploads)?;
+        self.color.upload(state, &mut uploads)?;
+        self.overview.upload(state, &mut uploads)?;
+        self.core.damage.retain(|id, _| mapped(*id));
+        self.native.retain(mapped);
+        ghost::upload_ghosts(state, &mut uploads)?;
+        self.imports.purge(&state.surfaces);
+
+        let mut parts = surface::Parts {
+            damage: &mut self.core.damage,
+            merged: &mut self.core.merged,
+            holds: &mut self.shm_holds,
+            native: &mut self.native,
+            imports: &mut self.imports,
+        };
+
+        for surf in &state.surfaces {
+            parts.upload(&mut uploads, state, surf)?;
+        }
+
+        drop(upload);
+        uploads.gpu_boundary("gpu-upload");
+        let uploaded = prepared.as_ref().map(|_| monotonic_ns());
+        let blur = stilra_trace::profile::span!("blur");
+        let (backdrops, refiltered) = effects::prepare(state, &mut uploads, &mut self.caches)?;
+        drop(blur);
+        uploads.gpu_boundary("gpu-effects");
+
+        if let (Some(prepared), Some(uploaded)) = (prepared, uploaded) {
+            *prepared = (uploaded, monotonic_ns());
+        }
+
+        super::underlay::patch(state, &mut uploads, &backdrops, self.core.capture.area())?;
+        wm_gpu::dumb::mirror_damage(
+            &mut self.core.mirror,
+            state.dirty.iter(),
+            state.bounds(),
+            &mut uploads,
+        )?;
+
+        Ok((
+            record_and_submit(state, uploads, &backdrops, probe, job)?,
+            refiltered,
+        ))
+    }
+}
+
+// Changing the view's alpha mode replaces the texture. A lazy surface
+// has no other copy. Keep its original alpha and let scene::draw's opaque
+// black matte supply fullscreen coverage.
+fn texture_alpha(surface: &Surface, effects: bool) -> bool {
+    let matte = effects && surface.force_opaque;
+    surface.alpha && (surface.lazy || !matte)
+}
+
+fn record_and_submit(
+    state: &State,
+    mut uploads: Uploads<'_>,
+    backdrops: &effects::Backdrops,
+    probe: Probe,
+    job: u64,
+) -> Result<OwnedFd> {
+    let overview = overview::prepare(state, &mut uploads, backdrops)?;
+
+    if let Some(output) = state
+        .render
+        .sdr_output
+        .as_ref()
+        .filter(|_| !state.mixed_hdr())
+    {
+        let damage = state
+            .dirty
+            .iter()
+            .map(|r| r.clip(state.bounds()))
+            .filter(|r| scene::visible(*r))
+            .map(scene::area);
+        let _submit = stilra_trace::profile::span!("submit", [state.seq.wrapping_add(1), 0, 0, 0]);
+        return uploads.tuned_output(
+            (color::LUT, &hdr::shader(&output.transform, true)),
+            damage,
+            |paint| {
+                let _record = stilra_trace::profile::span!("record");
+                overview.paint(state, paint, backdrops)?;
+                probe.backdrop(paint, scene::area(state.bounds()))?;
+                probe.before_submit(job);
+                lost::check(lost::Point::Submit)
+            },
+            &super::display::sdr_shade(state),
+            scene::indicator(state, false),
+        );
+    }
+
+    // Beside an HDR output, SDR tuning reads the untuned scene image after the light pass.
+    let mut paint = if state.render.sdr_output.is_some() {
+        uploads.scene()?
+    } else {
+        uploads.paint()
+    };
+    let record = stilra_trace::profile::span!("record");
+    overview.paint(state, &mut paint, backdrops)?;
+    probe.backdrop(&mut paint, scene::area(state.bounds()))?;
+    drop(record);
+    lost::check(lost::Point::Submit)?;
+    probe.before_submit(job);
+
+    let _submit = stilra_trace::profile::span!("submit", [state.seq.wrapping_add(1), 0, 0, 0]);
+
+    hdr::submit(state, paint)
+}

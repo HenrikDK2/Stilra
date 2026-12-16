@@ -15,6 +15,8 @@ fn ruff(args: &[&str], files: &[String]) -> Result<()> {
 
     let mut all: Vec<&str> = args.to_vec();
     all.push("--quiet");
+    // tomllib is stdlib from 3.11; without this ruff sorts it as third-party.
+    all.extend(["--target-version", "py311"]);
     all.extend(files.iter().map(String::as_str));
 
     if process::passes("ruff", &all)? {
@@ -26,7 +28,7 @@ fn ruff(args: &[&str], files: &[String]) -> Result<()> {
 
 pub fn check() -> Result<()> {
     let files: Vec<String> = sources::source_files(&crate::common::git::working_files(&[
-        "scripts", "packages", "libs", "tools",
+        "packages", "libs", "tools",
     ])?)
     .into_iter()
     .filter(|name| !name.ends_with(".rs"))

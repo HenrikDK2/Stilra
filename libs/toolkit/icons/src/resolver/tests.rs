@@ -21,9 +21,11 @@ fn named_icons_try_the_next_format_after_a_decode_failure() {
     ).unwrap();
     fs::write(apps.join("empty.png"), []).unwrap();
     let mut lookup = super::IconLookup(Resolver {
-        chain: crate::theme::chain(&["theme"], &[stage.path().to_path_buf()]),
+        themes: crate::themes::Themes::with_chain(
+            crate::theme::chain(&["theme"], &[stage.path().to_path_buf()]),
+            Vec::new(),
+        ),
         applications: (Desktop::NONE.applications)(),
-        pixmaps: Vec::new(),
     });
 
     let raster = lookup.named("sample", 16, 1).unwrap();
@@ -95,10 +97,71 @@ fn rejects_special_and_oversized_artwork_and_resolves_linked_icon() {
     oversized.resize((4 << 20) + 1, b' ');
     fs::write(apps.join("oversized.png"), oversized).unwrap();
     let mut lookup = super::IconLookup(Resolver {
-        chain: crate::theme::chain(&["fixture"], &[stage.path().to_path_buf()]),
+        themes: crate::themes::Themes::with_chain(
+            crate::theme::chain(&["fixture"], &[stage.path().to_path_buf()]),
+            vec![],
+        ),
         applications: (Desktop::NONE.applications)(),
-        pixmaps: vec![],
     });
     assert!(lookup.named("oversized", 16, 1).is_none());
     assert_eq!(lookup.named("linked", 16, 1).unwrap().side, 16);
+}
+
+#[test]
+fn batched_named_icons_match_one_at_a_time() {
+    use std::fs;
+    use stilra_os::file_tree::Stage;
+
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".icon-batch-").unwrap();
+    let apps = stage.path().join("theme/16/apps");
+    fs::create_dir_all(&apps).unwrap();
+    fs::write(
+        stage.path().join("theme/index.theme"),
+        "[Icon Theme]\nDirectories=16/apps\n[16/apps]\nSize=16\n",
+    )
+    .unwrap();
+    fs::write(apps.join("broken.png"), []).unwrap();
+    fs::write(apps.join("broken.svg"),
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"><rect width="1" height="1" fill="#00ff00"/></svg>"##,
+    ).unwrap();
+    for name in ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"] {
+        fs::write(apps.join(format!("{name}.svg")),
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2" viewBox="0 0 2 2"><rect width="1" height="2" fill="#ff0000"/></svg>"##,
+        ).unwrap();
+    }
+    let themes = || {
+        crate::themes::Themes::with_chain(
+            crate::theme::chain(&["theme"], &[stage.path().to_path_buf()]),
+            Vec::new(),
+        )
+    };
+    let wanted = [
+        ("a", 16),
+        ("broken", 16),
+        ("none", 16),
+        ("b", 24),
+        ("c", 16),
+        ("none", 32),
+        ("d", 48),
+        ("e", 16),
+        ("a", 16),
+        ("f", 16),
+        ("g", 16),
+        ("h", 16),
+        ("i", 16),
+        ("j", 16),
+        ("k", 16),
+        ("l", 16),
+        ("l", 32),
+    ];
+
+    let mut single = themes();
+    let one: Vec<_> = wanted
+        .iter()
+        .map(|&(name, side)| single.named(name, side))
+        .collect();
+    let all = themes().named_all(&wanted);
+
+    assert_eq!(format!("{one:?}"), format!("{all:?}"));
+    assert_eq!(all.iter().flatten().count(), 15);
 }

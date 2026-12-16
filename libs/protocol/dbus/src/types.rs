@@ -71,6 +71,16 @@ pub enum Type {
 }
 
 impl Type {
+    /// Number of type nodes, which is what cloning this type allocates.
+    pub(crate) fn nodes(&self) -> usize {
+        1 + match self {
+            Self::Basic(_) => 0,
+            Self::Array(element) => element.nodes(),
+            Self::Struct(fields) => fields.iter().map(Self::nodes).sum(),
+            Self::Entry(key, value) => key.nodes() + value.nodes(),
+        }
+    }
+
     /// Parse a signature into its sequence of complete types.
     pub fn parse(signature: &str) -> Result<Vec<Self>> {
         if signature.len() > MAX_NAME_LENGTH {

@@ -222,39 +222,3 @@ fn tiled_grid_larger_than_pixel_limit_is_rejected() {
     patch_tag(&mut file, 323, 100_000);
     assert!(decode(&file).is_err());
 }
-
-/// `cargo test --release -p stilra-image --test tiff -- --ignored --nocapture`
-#[test]
-#[ignore = "benchmark: run in release mode"]
-fn decode_throughput() {
-    let size = (2048, 2048);
-    let raw: Vec<u8> = (0..size.0 * size.1 * 3)
-        .map(|index| (index % 251 / 3 * 3) as u8)
-        .collect();
-
-    for (name, compression) in [
-        ("none", Compression::None),
-        ("packbits", Compression::PackBits),
-        ("lzw", Compression::Lzw),
-        ("deflate", Compression::Deflate),
-    ] {
-        let spec = Spec {
-            compression,
-            size,
-            strip_rows: 64,
-            ..Spec::default()
-        };
-
-        let file = build(&spec, &raw);
-        let start = std::time::Instant::now();
-        let image = decode(&file).unwrap();
-        let seconds = start.elapsed().as_secs_f64();
-
-        assert_eq!(image.pixels.len(), size.0 * size.1);
-        println!(
-            "tiff {name}: {:.0} MB/s raw output, {:.0} MB/s file",
-            raw.len() as f64 / seconds / 1e6,
-            file.len() as f64 / seconds / 1e6
-        );
-    }
-}

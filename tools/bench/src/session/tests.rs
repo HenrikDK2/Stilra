@@ -6,57 +6,32 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+use stilra_tool_common::testing::TempDir;
 
-struct Directory(PathBuf);
-
-impl Directory {
-    fn new() -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!(
-            "bench-startup-test-{}-{stamp}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir(&path).unwrap();
-        Self(path)
-    }
-
-    fn session(&self, mode: &str) -> Result<Session, String> {
-        // Parallel child spawning can inherit writable fixture fds before exec closes them.
-        // Execute an unchanged source fixture so no test holds its executable open for writing.
-        let wm = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/session-wm.sh");
-        Session::start_with(
-            &self.0,
-            &wm,
-            &[],
-            &[("STILRA_BENCH_TEST_WM_MODE", Some(mode))],
-            None,
-        )
-    }
-}
-
-impl Drop for Directory {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
+fn session(directory: &TempDir, mode: &str) -> Result<Session, String> {
+    // Parallel child spawning can inherit writable fixture fds before exec closes them.
+    // Execute an unchanged source fixture so no test holds its executable open for writing.
+    let wm = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/session-wm.sh");
+    Session::start_with(
+        directory.path(),
+        &wm,
+        &[],
+        &[("STILRA_BENCH_TEST_WM_MODE", Some(mode))],
+        None,
+    )
 }
 
 struct Fixture {
     child: Child,
     streams: Option<Streams>,
-    _directory: Directory,
+    _directory: TempDir,
 }
 
 impl Fixture {
     fn new(script: &str) -> Self {
-        let directory = Directory::new();
-        let (streams, [_, stdout, stderr]) = Streams::new(&directory.0).unwrap();
+        let directory = TempDir::new("bench-startup-test");
+        let (streams, [_, stdout, stderr]) = Streams::new(directory.path()).unwrap();
         let child = Command::new("sh")
             .args(["-c", script])
             .stdin(Stdio::piped())
@@ -114,8 +89,8 @@ fn runtime_is_private_with_standard_umask() {
         );
         return;
     }
-    let directory = Directory::new();
-    let session = directory.session("ready").unwrap();
+    let directory = TempDir::new("bench-startup-test");
+    let session = session(&directory, "ready").unwrap();
     assert_eq!(
         fs::metadata(&session.path).unwrap().permissions().mode() & 0o777,
         0o700
@@ -127,8 +102,8 @@ fn runtime_is_private_with_standard_umask() {
 
 #[test]
 fn early_exit_reports_stderr_and_exit_status() {
-    let directory = Directory::new();
-    let error = directory.session("early-exit").err().unwrap();
+    let directory = TempDir::new("bench-startup-test");
+    let error = session(&directory, "early-exit").err().unwrap();
     assert!(error.contains("EOF waiting for \"wm-test\""), "{error}");
     assert!(error.contains("exit status: 23"), "{error}");
     assert!(error.contains("fatal: fixture startup failed"), "{error}");

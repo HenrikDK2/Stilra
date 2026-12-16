@@ -5,12 +5,16 @@ edition.workspace = true
 
 [dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-json.workspace = true
 stilra-image = { workspace = true }
 stilra-sys = { workspace = true, features = ["test-switches"] }
 stilra-test = { workspace = true }
-wm = { workspace = true, features = ["testing"] }
+stilra-wm = { workspace = true, features = ["testing"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client"] }
 
 [lints]
 workspace = true
+
+[lib]
+doctest = false

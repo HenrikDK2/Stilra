@@ -5,7 +5,12 @@ use crate::common::{Result, cargo, repo};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-pub const FIXED: &[&str] = &["STILRA_VCLOCK", "STILRA_TEST_CONTROL_SECRET"];
+pub const FIXED: &[&str] = &[
+    "STILRA_VCLOCK",
+    "STILRA_TEST_CONTROL_SECRET",
+    "STILRA_OPT_VERIFY",
+    "STILRA_OPT",
+];
 pub const PREFIX: &str = "WM_TEST_";
 
 pub fn is_name_byte(byte: u8) -> bool {

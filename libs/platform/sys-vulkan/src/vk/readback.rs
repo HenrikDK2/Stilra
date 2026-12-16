@@ -1,27 +1,23 @@
 //! SDR and HDR readback for frame dumps and capture.
 mod dump;
 
+use super::constants::{
+    VK_ACCESS_HOST_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+    VK_ACCESS_TRANSFER_WRITE_BIT, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_HOST_BIT,
+    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED,
+};
 use super::ffi::*;
 use super::staging::Staging;
 use super::upload_region::region_copy;
 
-use super::texture::{
-    VK_ACCESS_HOST_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_HOST_BIT,
-    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
-};
+use super::texture::{color_range, record_image_barrier};
 
 use super::{Area, Canvas, Uploads};
 
 use std::io::{Error, Result};
 use std::ptr::null;
-
-/// `VK_ACCESS_TRANSFER_READ_BIT` from vulkan_core.h.
-const VK_ACCESS_TRANSFER_READ_BIT: u32 = 0x800;
-
-/// `VK_BUFFER_USAGE_TRANSFER_DST_BIT` from vulkan_core.h.
-const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
 
 /// Bytes per BGRA8 pixel or A2R10G10B10 code word.
 const BYTES_PER_CODE: usize = 4;

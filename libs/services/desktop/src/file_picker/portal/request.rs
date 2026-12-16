@@ -32,6 +32,7 @@ impl Selection {
             let mut candidate = directory.join(name);
             let mut number = 1;
 
+            // perf-ok: small bounded `selected`; linear scan beats building an index
             while stilra_os::file_tree::entry_exists(&candidate)? || selected.contains(&candidate) {
                 let mut unique = stem.to_os_string();
                 unique.push(format!(" ({number})"));

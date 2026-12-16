@@ -1,0 +1,13 @@
+[package]
+name = "files-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-os.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

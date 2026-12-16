@@ -7,5 +7,3 @@ edition.workspace = true
 workspace = true
 
 [dev-dependencies]
-stilra-os = { workspace = true }
-stilra-test = { workspace = true }

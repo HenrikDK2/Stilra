@@ -9,15 +9,22 @@
 //! no-input intervals avoid pointer nudges. Join their monotonic timestamps to the kept trace.
 
 mod animation;
+mod dbus;
 mod desktop;
 mod evidence;
 mod firefox;
 mod hidden;
+pub(crate) mod instructions;
 mod memory;
+mod oom;
 mod options;
+mod peers;
 mod phase;
+mod profile_control;
 mod scene;
+mod services;
 mod shell;
+pub mod startup;
 #[cfg(test)]
 mod tests;
 mod workload;
@@ -44,6 +51,8 @@ struct Input {
     lags: Vec<f64>,
     sent: Vec<u64>,
     memory: Option<memory::Context>,
+    /// Processes besides the compositor whose use each phase reports.
+    peers: peers::Peers,
 }
 
 impl Input {
@@ -73,6 +82,7 @@ impl Input {
             lags: Vec::new(),
             sent: Vec::new(),
             memory: None,
+            peers: Vec::new(),
         })
     }
 
@@ -153,8 +163,13 @@ fn trials(pid: u32, input: &mut Input, workspaces: usize, phases: &mut Vec<Phase
 }
 
 pub fn run(args: &[String]) -> ExitCode {
+    if args.iter().any(|arg| arg == "--startup") {
+        return startup::run(args);
+    }
+
     let start = Instant::now();
-    let result = body(args);
+    let killed = oom::kills();
+    let result = body(args).map_err(|e| oom::explain(e, killed));
     let elapsed = start.elapsed().as_secs_f64();
     if let Ok(workload) = &result {
         println!(
@@ -170,6 +185,9 @@ pub fn run(args: &[String]) -> ExitCode {
 fn body(args: &[String]) -> Result<Duration> {
     let options = parse(args)?;
     slot::claim()?;
+    if let Some(mask) = &options.opt {
+        crate::env::set_opt(mask);
+    }
     std::fs::create_dir_all(&options.out).map_err(|e| e.to_string())?;
     if options.mode == Mode::Hidden {
         return hidden::run(&options);
@@ -187,6 +205,10 @@ fn body(args: &[String]) -> Result<Duration> {
     let elapsed = mixed(&options)?;
     if options.rounds == 0 {
         println!("Spawn-only run excludes desktop and Firefox focus checks.");
+        return Ok(elapsed);
+    }
+    if !options.probes {
+        println!("Desktop and Firefox probes skipped by --no-probes.");
         return Ok(elapsed);
     }
     let desktop = desktop::run(&options.bin, &options.out, options.mix.terminals > 0);
@@ -208,12 +230,13 @@ fn mixed(options: &Options) -> Result<Duration> {
         env.extend([("WM_PANEL_MEASURE", "stress"), ("WM_TEST_ANIMATIONS", "on")]);
     }
     let bin = &options.bin;
-    let mut session = Session::start(bin, &["--size", &options.size], &env, Some(&config))?;
+    let (mut session, mut services) = services::session(options, &env, &config)?;
     let mut panel = (options.rounds > 0)
         .then(|| shell::Panel::start(&mut session))
         .transpose()?;
     let pid = session.wm_pid;
     let mut input = Input::start(&mut session, bin, &options.size, scale)?;
+    input.peers = services::peers(pid, services.as_mut(), &mut session, bin)?;
     let mut launcher = Launcher::new(&session, bin)?;
     let plan = options.mix.plan();
     let fillers = plan.iter().filter(|k| matches!(k, Kind::Filler(_))).count();
@@ -231,6 +254,7 @@ fn mixed(options: &Options) -> Result<Duration> {
     let cli = Some(bin.join("stilra-profile"));
     let mut collector = Collector::start(&session, &[], options.perf, cli)?.without_archive();
     input.memory = Some(memory::Context::new(pid, &session.path, &collector.folder));
+    let counters = instructions::start(&options.out, pid, &input.peers);
     let capture = Instant::now();
     let mut missing = 0;
     let workspaces = options.workspaces;
@@ -285,6 +309,10 @@ fn mixed(options: &Options) -> Result<Duration> {
         options.rounds,
     )?);
 
+    if let Some(services) = services.as_mut() {
+        services.quiet_notifications();
+    }
+
     for (name, ms) in workload::no_input(options.rounds) {
         phases.push(measure(name, pid, &mut input, |_| {
             std::thread::sleep(Duration::from_millis(ms));
@@ -293,6 +321,9 @@ fn mixed(options: &Options) -> Result<Duration> {
     }
 
     let workload = capture.elapsed();
+    if let Some(counters) = counters {
+        counters.stop(&options.out)?;
+    }
     collector.stop()?;
     report(
         &collector.folder,

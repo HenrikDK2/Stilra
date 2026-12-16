@@ -14,7 +14,7 @@ pub enum Sound {
 }
 
 impl Sound {
-    pub(crate) fn from_hints(hints: &BTreeMap<&str, &Value>) -> Option<Self> {
+    pub(crate) fn from_hints(hints: &BTreeMap<&str, &Value>, files: bool) -> Option<Self> {
         if let Some(Value::String(name)) = hints.get("sound-name")
             && !name.is_empty()
             && name.len() < 128
@@ -28,6 +28,10 @@ impl Sound {
         let Value::String(file) = hints.get("sound-file")? else {
             return None;
         };
+
+        if !files {
+            return None;
+        }
 
         Some(Self::File(crate::local_path(file)?))
     }

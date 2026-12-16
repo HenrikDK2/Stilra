@@ -79,7 +79,7 @@ pub fn files_with_extension(dir: &Path, extension: &str) -> Vec<std::path::PathB
         }
     }
 
-    found.sort();
+    found.sort_unstable();
 
     found
 }

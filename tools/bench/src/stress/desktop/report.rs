@@ -164,9 +164,10 @@ mod tests {
                 name => name,
             };
             assert!(
-                recipe
-                    .split_whitespace()
-                    .any(|token| token.trim_end_matches(')') == package),
+                recipe.split_whitespace().any(|token| {
+                    let token = token.trim_end_matches(')');
+                    token == package || token.strip_prefix("stilra-") == Some(package)
+                }),
                 "missing stress build for {package}"
             );
         }

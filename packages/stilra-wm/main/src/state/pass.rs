@@ -1,0 +1,91 @@
+//! Work each main-loop pass does between dispatching events and drawing.
+
+use super::State;
+use wayland_server::{Display, DisplayHandle};
+
+impl State {
+    /// Send batched protocol updates, then prepare captures for the coming draw.
+    pub(crate) fn before_draw(&mut self, display: &DisplayHandle) {
+        let _prepare = stilra_trace::profile::span!("prepare-draw");
+        // Input and inhibitor changes of this pass end idle before the frame is drawn.
+        self.idle_after_dispatch();
+
+        // First: the frame shows animations at the time it is drawn.
+        if self.any_animation_active() {
+            self.animate(stilra_sys::time::monotonic_ns());
+        }
+
+        let outputs_changed = self.sync_output_globals(display);
+
+        if outputs_changed || self.panel.dirty {
+            self.sync_workspace_groups(display);
+        }
+
+        if outputs_changed {
+            let outputs = &self.outputs;
+            self.wl_outputs.retain(|object| {
+                let id = crate::handlers::output::output_id(object);
+                outputs.iter().any(|output| output.id == id)
+            });
+        }
+
+        self.flush_configures();
+        #[cfg(feature = "testing")]
+        crate::handlers::test_control::flush(self);
+        self.flush_foreign(display);
+        self.recover_lock(display);
+        if self.programs.lock_watcher_running() {
+            // `D` needs both a lock surface to unlock with and a presented lock.
+            let recovering = self.session_lock.watcher_managed();
+            let drawn = self.lock_presented() && self.lock_surface_id().is_some();
+            self.programs.report_lock(recovering, recovering && drawn);
+        }
+        self.start_screenshot(display);
+        self.flush_panel();
+        self.flush_share();
+
+        // Last: exclusions follow the surface state the flushes above settled.
+        self.prepare_capture();
+        self.prepare_share_indicator();
+    }
+
+    /// Key, button and focus delivery advance the serial. Configures can also
+    /// advance it, so this hint may also flush batched protocol updates.
+    /// A clean pass only needs its usual end-of-turn flush.
+    pub(crate) fn pending_input<'a>(
+        &self,
+        previous_serial: u32,
+        display: &'a mut Display<Self>,
+    ) -> Option<&'a mut Display<Self>> {
+        let queued = self.serial != previous_serial || self.pointer_frame_queued.get();
+        (queued && !self.dirty.is_empty()).then_some(display)
+    }
+
+    /// Call only once the backend has decided to draw. A deferred frame can
+    /// leave everything batched until the unconditional flush after draw.
+    pub(crate) fn flush_before_compose(
+        &mut self,
+        input: Option<&mut Display<Self>>,
+    ) -> std::io::Result<()> {
+        if let Some(display) = input {
+            self.flush_client_events(display)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn flush_client_events(
+        &mut self,
+        display: &mut Display<Self>,
+    ) -> std::io::Result<()> {
+        #[cfg(feature = "input-trace")]
+        self.trace.before_client_flush();
+        self.pointer_frame_queued.set(false);
+        Self::flush_wayland(display)
+    }
+
+    #[inline]
+    fn flush_wayland(display: &mut Display<Self>) -> std::io::Result<()> {
+        let _flush = stilra_trace::profile::span!("wayland-flush");
+        display.flush_clients()
+    }
+}

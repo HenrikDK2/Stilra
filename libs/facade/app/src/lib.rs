@@ -204,6 +204,7 @@ impl PixelCanvas {
 
 /// Report a command failure with the program name and exit with status one.
 pub fn command(name: &str, run: impl FnOnce() -> Result<(), std::io::Error>) {
+    profiling::phase("startup:main");
     profiling::start_heap_sampler();
 
     if let Err(error) = run() {
@@ -214,6 +215,7 @@ pub fn command(name: &str, run: impl FnOnce() -> Result<(), std::io::Error>) {
 
 /// Run a command that determines its own process exit status.
 pub fn command_status(name: &str, run: impl FnOnce() -> Result<i32, std::io::Error>) -> ! {
+    profiling::phase("startup:main");
     profiling::start_heap_sampler();
 
     match run() {

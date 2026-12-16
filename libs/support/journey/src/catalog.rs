@@ -9,6 +9,7 @@
 //! ```
 
 use std::{fmt::Write as _, io::Write as _, path::Path};
+use stilra_json::quote;
 
 /// How a case drives time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +36,8 @@ pub struct Meta {
     pub name: &'static str,
     /// The failure this case exists to catch, in one sentence.
     pub risk: &'static str,
-    /// Behaviour-doc section it protects: `docs/usage/<file>.md#<heading>`.
+    /// Behaviour-doc section it protects: `docs/usage/<file>.md#<heading>`; a merged
+    /// case that protects several lists them separated by spaces.
     pub doc: &'static str,
     /// Repository paths whose change selects the case (prefixes).
     pub paths: &'static [&'static str],
@@ -47,6 +49,17 @@ pub struct Meta {
 }
 
 impl Meta {
+    /// Base for a case block (`..Meta::DEFAULT`): virtual clock, per-merge, no replaced step.
+    pub const DEFAULT: Self = Self {
+        name: "",
+        risk: "",
+        doc: "",
+        paths: &[],
+        clock: Clock::Virtual,
+        full_suite_only: false,
+        replaces: "",
+    };
+
     fn json(&self) -> String {
         let mut paths = String::new();
 
@@ -70,15 +83,22 @@ impl Meta {
     /// Problems with the metadata, checked against the repository at `root`.
     fn problems(&self, root: &Path) -> Vec<String> {
         let mut problems = Vec::new();
-        let (file, heading) = self.doc.split_once('#').unwrap_or((self.doc, ""));
 
-        match std::fs::read_to_string(root.join(file)) {
-            Ok(text)
-                if text
-                    .lines()
-                    .any(|line| anchor(line) == Some(heading.into())) => {}
-            Ok(_) => problems.push(format!("{}: no heading #{heading} in {file}", self.name)),
-            Err(error) => problems.push(format!("{}: doc {file}: {error}", self.name)),
+        if self.doc.trim().is_empty() {
+            problems.push(format!("{}: a doc section is required", self.name));
+        }
+
+        for doc in self.doc.split_whitespace() {
+            let (file, heading) = doc.split_once('#').unwrap_or((doc, ""));
+
+            match std::fs::read_to_string(root.join(file)) {
+                Ok(text)
+                    if text
+                        .lines()
+                        .any(|line| anchor(line) == Some(heading.into())) => {}
+                Ok(_) => problems.push(format!("{}: no heading #{heading} in {file}", self.name)),
+                Err(error) => problems.push(format!("{}: doc {file}: {error}", self.name)),
+            }
         }
 
         for path in self.paths {
@@ -112,25 +132,6 @@ fn anchor(line: &str) -> Option<String> {
         .collect();
 
     Some(slug)
-}
-
-fn quote(text: &str) -> String {
-    let mut quoted = String::from("\"");
-
-    for c in text.chars() {
-        match c {
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            c if u32::from(c) < 0x20 => {
-                let _ = write!(quoted, "\\u{:04x}", u32::from(c));
-            }
-            c => quoted.push(c),
-        }
-    }
-
-    quoted.push('"');
-
-    quoted
 }
 
 /// Body of the `journey_catalog` test that [`catalog!`](crate::catalog) generates:
@@ -195,6 +196,6 @@ mod tests {
 
     #[test]
     fn json_escapes_quotes_and_controls() {
-        assert_eq!(quote("a\"b\\c\n"), "\"a\\\"b\\\\c\\u000a\"");
+        assert_eq!(quote("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
     }
 }

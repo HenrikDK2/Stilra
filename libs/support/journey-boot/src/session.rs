@@ -22,7 +22,8 @@ mod ext;
 pub struct Options {
     /// Case directory name under `.target/journey-boot`.
     pub name: String,
-    /// Shared config (`~/.config/stilra/config`).
+    /// Appended to the standard desktop config (`~/.config/stilra/config`): functional settings
+    /// only, never appearance.
     pub config: String,
     /// Desktop entries copied from the repository into `~/.local/share/applications`.
     pub desktop_entries: Vec<PathBuf>,
@@ -64,7 +65,8 @@ impl Desktop {
     pub fn prepare(host: &Host, options: &Options) -> io::Result<Self> {
         let dir = CaseDir::create(&host.repo, &options.name)?;
         let runtime = flags::runtime_dir(host.uid);
-        fs::write(dir.home.join("config/stilra/config"), &options.config)?;
+        let config = crate::standard::config(&host.repo, &dir.home, &options.config)?;
+        fs::write(dir.home.join("config/stilra/config"), config)?;
 
         for entry in &options.desktop_entries {
             let name = entry
@@ -231,7 +233,7 @@ impl Desktop {
             "greeter",
             &vars,
             &[
-                "wm",
+                "stilra-wm",
                 "--backend",
                 "headless",
                 "--socket",
@@ -288,7 +290,7 @@ impl Desktop {
     pub fn crash_compositor(&mut self, signal: &str) -> io::Result<Exit> {
         let name = self.session_name();
         self.control = None;
-        let killed = self.agent().kill(signal, "wm")?;
+        let killed = self.agent().kill(signal, "stilra-wm")?;
 
         if killed != 1 {
             return Err(io::Error::other(format!(

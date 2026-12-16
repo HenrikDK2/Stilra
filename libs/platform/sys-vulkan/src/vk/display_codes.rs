@@ -4,10 +4,10 @@
 //! caller damages their rectangles on the next frame so ENCODE rewrites them.
 use super::blur::begin;
 use super::canvas::{Area, Canvas, Paint};
+use super::constants::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
 use super::ffi::{Extent2D, Handle, Offset2D, Rect2D};
 use super::hdr_pipelines::OutputPipeline;
 use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
-use super::texture::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
 use crate::shaders;
 use std::io::{Error, Result};
 use std::ptr::{from_ref, null};

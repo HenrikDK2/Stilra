@@ -156,6 +156,42 @@ impl Layout {
         }
     }
 
+    /// Rows where the entrance and exit motion splits the surface: the clock and date end at
+    /// the first, the identity and answer field at the second; the controls follow.
+    pub fn motion_rows(&self) -> [i32; 2] {
+        [
+            self.date.bottom() + self.clock.height,
+            self.note.bottom() + self.px(6),
+        ]
+    }
+
+    /// This layout with the clock moved by `clock` and the card moved by `card` rows. Controls
+    /// stay put. Paint-only: hit tests use the unmoved layout so targets never shift.
+    pub fn lifted(mut self, clock: i32, card: i32) -> Self {
+        for rect in [&mut self.clock, &mut self.date] {
+            *rect = rect.offset(0, clock);
+        }
+
+        for rect in [
+            &mut self.card,
+            &mut self.avatar,
+            &mut self.name,
+            &mut self.answer,
+            &mut self.submit,
+            &mut self.caps,
+            &mut self.note,
+        ] {
+            *rect = rect.offset(0, card);
+        }
+
+        self
+    }
+
+    /// Distance in pixels for a motion of `per_thousand` of the layout height.
+    pub fn travel(&self, per_thousand: i32) -> i32 {
+        self.px(per_thousand)
+    }
+
     pub(super) fn px(&self, per_thousand: i32) -> i32 {
         (self.height * per_thousand / 1000).max(1)
     }

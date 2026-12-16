@@ -1,5 +1,7 @@
 //! Shortcut parsing and declarative defaults for Wayland app models.
 
+use std::fmt::Write;
+
 use crate::wl::{KeyEvent, KeyMods};
 
 /// A normalized keysym and its active shortcut modifiers.
@@ -143,7 +145,7 @@ impl Binding {
         if let Some((name, _)) = NAMED.iter().find(|(_, key)| *key == self.sym) {
             label.push_str(name);
         } else if (0xffbe..=0xffe0).contains(&self.sym) {
-            label.push_str(&format!("F{}", self.sym - 0xffbd));
+            let _ = write!(label, "F{}", self.sym - 0xffbd);
         } else if (0x21..=0x7e).contains(&self.sym) {
             label.push((self.sym as u8 as char).to_ascii_uppercase());
         } else {

@@ -1,6 +1,6 @@
 //! NetworkManager objects as the daemon exports them, down to the property names.
 
-use crate::{ACTIVE, AP, DEVICE, IP4, IP6, NM, ROOT, WIFI};
+use crate::{ACTIVE, AP, DEVICE, DHCP4, IP4, IP6, NM, ROOT, WIFI};
 use stilra_dbus::{Type, Value, object_manager::Objects, testing::FixtureObjects};
 
 pub(super) const UUID_WIFI: &str = "11111111-2222-4333-8444-555555555555";
@@ -58,6 +58,10 @@ pub(super) struct Connection {
     pub default: bool,
     pub ip4: Option<Config>,
     pub ip6: Option<Config>,
+    /// DHCPv4 server identifier.
+    pub dhcp_server: Option<&'static str>,
+    /// LLDP chassis and port of the neighbour.
+    pub lldp: Option<(&'static str, &'static str)>,
 }
 
 impl Connection {
@@ -77,6 +81,8 @@ impl Connection {
             default: false,
             ip4: None,
             ip6: None,
+            dhcp_server: None,
+            lldp: None,
         }
     }
 }
@@ -149,12 +155,27 @@ impl Fixture {
             links.push((key, path(&target)));
         }
 
+        let dhcp = match spec.dhcp_server {
+            Some(server) => {
+                let object = format!("{ROOT}/DHCP4Config/{n}");
+                let options = [("dhcp_server_identifier".into(), string(server))];
+                self.put(&object, DHCP4, [("Options", Value::dict_sv(options))]);
+                object
+            }
+            None => "/".into(),
+        };
+        links.push(("Dhcp4Config", path(&dhcp)));
+        let lldp = spec.lldp.map(|(chassis, port)| {
+            vec![("chassis-id", string(chassis)), ("port-id", string(port))]
+        });
+
         self.put(
             &device,
             DEVICE,
             [
                 ("Interface", string(spec.interface)),
                 ("IpInterface", string(spec.interface)),
+                ("LldpNeighbors", dicts(lldp.into_iter().collect())),
             ],
         );
 

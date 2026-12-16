@@ -4,26 +4,31 @@
 
 `README.md` introduces Stilra. Link each guide from the [docs index](../README.md), directly or through its section.
 
-Under `docs/`, use `usage/` for installation and desktop behavior, `development/` for contributors, `agents/` for agent workflows, `reference/` for machine inputs, `contracts/` for observable guarantees and `decisions/` for rationale and reconsideration. [Vision](../vision.md) records owner-approved principles.
+Under `docs/`, use `usage/` for installation and desktop behavior, `development/` for contributors, `agents/` for all agent instructions, `reference/` for machine inputs, `contracts/` for observable guarantees. [Vision](../vision.md) records owner-approved principles.
 
-Give each topic one home. Link [design and approval](design.md) rules instead of repeating them. Distinguish proposals from decisions. Add pages only for distinct tasks.
+## Rules
+
+- Give each topic one owning page; link it, including [design](design.md), never restate.
+- Replace a rule that a check enforces with a pointer to that check.
+- Omit history, changelog prose and rationale essays. No decision records, design notes or "not implemented" plans: rationale goes in commit messages; unimplemented work is done, not documented.
+- Delete stale or duplicated text in touched pages. Add pages only for distinct tasks.
 
 ## Style and size
 
-Lead with the action or purpose. Use plain language, short sections and descriptive headings. Keep common commands, examples, prerequisites and limitations. Link exhaustive details.
+Lead with the action. Use plain, short sentences and descriptive headings. Keep common commands, examples, prerequisites and limitations; link exhaustive details.
 
-Aim for 100–250 words. Maximum **350 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md), [profiler rules](../reference/profiler-rules.md) and [benchmark weights](../reference/benchmark-weights.md) are exempt. Preserve formats and consumers.
+Caps are maximums, not targets: aim for 100–250 words, maximum **350 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. Preserve formats and consumers. `just doc-budget <path>` shows words left.
 
-Remove repetition and stale instructions. Never cram, invent abbreviations or split pages to pass.
+Never cram or invent abbreviations. At the cap, split into an on-demand page; index lines name each section's purpose.
 
 ## Update and review
 
-- Update owning guides alongside every code, build, configuration or test change. Cover each path via source routes. Record internal changes in the [development log](development-log.md).
-- Update references, links, agent routes and consuming tools together. Verify examples against source; `check-docs` matches the [Nix guide](../usage/nix.md)'s unfree list to `flake.nix`. Run `just check-docs` and focused consumer tests.
-- The lead reviews clarity, duplication, scope, context cost and whether behavior or only internals changed. Preserve precise contracts and evidence limits.
+- Update owning guides alongside every code, build, configuration or test change. Cover each path via source routes. Log internal changes in the [development log](development-log.md).
+- Update references, links, agent routes and consuming tools together. `check-docs` matches the [Nix guide](../usage/nix.md)'s unfree list to `flake.nix`. Verify examples against source. Run `just check-docs` and focused consumer tests.
+- The lead reviews clarity, duplication, scope, context cost and whether behavior or only internals changed.
 
 ## Preview a review
 
-Run `just review-size` to compare staged Rust changes with HEAD. Use `--base main` when main is an ancestor to include branch changes. Renames count as deletion and addition. Test paths include `tests/`, `tests.rs` and `*_tests.rs`. Inline tests count with their production files. Components are directories directly under `packages/`.
+`just review-size` compares staged Rust changes to HEAD. Use `--base main` when main is an ancestor to include branch changes. Renames count as deletion plus addition. Test paths include `tests/`, `tests.rs` and `*_tests.rs`. Inline tests count with their production files. Components are `packages/` subdirectories.
 
-Optional `Development-Log:` commit trailers suggest entries. Use `--message-file PATH` to include a proposed message. The JSON preview never edits files or satisfies the manual log requirement.
+`Development-Log:` commit trailers suggest entries; `--message-file PATH` adds a proposed message. The JSON preview never edits files or satisfies the manual log requirement.

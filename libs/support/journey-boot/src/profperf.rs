@@ -5,15 +5,16 @@
 //! Each drives the real `stilra-profile` CLI inside the sandbox and checks `report.json`.
 
 use crate::host::Host;
-use crate::minijson::{self, Json};
 use crate::profkey::{install_profiler, settle};
 use crate::proflogs::{Case, with_desktop};
+use crate::profreport::{fail, need, num, report};
 use crate::session::{Desktop, Options};
 use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
+use stilra_json::Value;
 
 const BURST_EVENTS: u64 = 120;
 const FRAME_NS: u64 = 16_666_667;
@@ -35,21 +36,6 @@ pub const IDLE: Case = Case {
            more, or wakeup sources and timers lose their call sites",
     run: run_idle,
 };
-
-pub(crate) fn fail(what: impl std::fmt::Display) -> io::Error {
-    io::Error::other(what.to_string())
-}
-
-pub(crate) fn need(condition: bool, what: impl FnOnce() -> String) -> io::Result<()> {
-    condition.then_some(()).ok_or_else(|| fail(what()))
-}
-
-/// A report file of the finished capture, parsed.
-pub(crate) fn report(directory: &std::path::Path, name: &str) -> io::Result<Json> {
-    let text = fs::read_to_string(directory.join(name))?;
-
-    minijson::parse(&text).ok_or_else(|| fail(format!("{name} is not valid JSON")))
-}
 
 /// `stilra-profile start --no-perf`: the capture directory on the host.
 pub(crate) fn start(desktop: &mut Desktop) -> io::Result<PathBuf> {
@@ -152,22 +138,16 @@ fn run_motion(host: &Host, index: usize) -> io::Result<()> {
 fn motion_checks(directory: &std::path::Path) -> io::Result<()> {
     let data = report(directory, "report.json")?;
     let text = fs::read_to_string(directory.join("report.md"))?;
-    need(!data.is_empty("idle_motion"), || {
+    need(data.path("idle_motion").truthy(), || {
         "report.json carries no idle_motion section".into()
     })?;
     need(text.contains("## Idle budget: motion"), || {
         "report.md lacks the motion budget".into()
     })?;
-    let positive = |path: &str| {
-        data.num(&format!("idle_motion.totals.{path}"))
-            .unwrap_or(0.0)
-            > 0.0
-    };
+    let positive =
+        |path: &str| num(&data, &format!("idle_motion.totals.{path}")).unwrap_or(0.0) > 0.0;
 
-    let totals = |path: &str| {
-        data.num(&format!("idle_motion.totals.{path}"))
-            .unwrap_or(-1.0)
-    };
+    let totals = |path: &str| num(&data, &format!("idle_motion.totals.{path}")).unwrap_or(-1.0);
 
     // Every injected motion is one wm `pointer-motion` stamp: a dropped or double-counted
     // event changes the per-event budget the report divides by.
@@ -177,20 +157,20 @@ fn motion_checks(directory: &std::path::Path) -> io::Result<()> {
             totals("motion_events")
         )
     })?;
-    let windows = data.items("idle_motion.windows");
-    let busy: Vec<&Json> = windows
+    let windows = data.path("idle_motion.windows").items();
+    let busy: Vec<&Value> = windows
         .iter()
-        .filter(|row| row.num("motion_per_s").unwrap_or(0.0) > 0.0)
+        .filter(|row| num(row, "motion_per_s").unwrap_or(0.0) > 0.0)
         .collect();
     need(!busy.is_empty(), || "no window carries motion".into())?;
     need(
         busy.iter()
-            .any(|row| row.num("motion_per_s").unwrap_or(0.0) >= 30.0),
+            .any(|row| num(row, "motion_per_s").unwrap_or(0.0) >= 30.0),
         || format!("busiest window under 30 ev/s: {busy:?}"),
     )?;
     need(
         busy.iter()
-            .all(|row| row.num("frames_per_motion").is_some()),
+            .all(|row| num(row, "frames_per_motion").is_some()),
         || format!("a busy window has no frames_per_motion: {busy:?}"),
     )?;
     need(positive("cpu_us_per_motion"), || {
@@ -202,11 +182,12 @@ fn motion_checks(directory: &std::path::Path) -> io::Result<()> {
             == totals("frames"),
         || "compose kinds do not add up to the frame count".into(),
     )?;
-    need(!data.is_empty("idle_motion.totals.cursor_paths"), || {
-        "no cursor path recorded".into()
-    })?;
+    need(
+        data.path("idle_motion.totals.cursor_paths").truthy(),
+        || "no cursor path recorded".into(),
+    )?;
 
-    need(!data.is_empty("idle_motion.totals.refusals"), || {
+    need(data.path("idle_motion.totals.refusals").truthy(), || {
         "no cursor-only refusal reason recorded".into()
     })
 }
@@ -249,7 +230,7 @@ fn idle_checks(directory: &std::path::Path, trim: &str) -> io::Result<()> {
     let cpu = report(directory, "wm.cpu.json")?;
     let wakeups = report(directory, "wm.wakeups.json")?;
     let text = fs::read_to_string(directory.join("report.md"))?;
-    let status = cpu.text("status").unwrap_or("");
+    let status = cpu.path("status").as_str().unwrap_or("");
     need(!status.is_empty(), || "wm.cpu.json has no status".into())?;
     need(text.contains("## Idle budget"), || {
         "report.md lacks the idle budget".into()
@@ -261,37 +242,41 @@ fn idle_checks(directory: &std::path::Path, trim: &str) -> io::Result<()> {
             || format!("sampler unavailable without a reason: {status}"),
         )?;
     } else {
-        let hz = cpu.num("hz").unwrap_or(0.0);
-        need(hz > 0.0 && !cpu.is_empty("maps"), || {
+        let hz = num(&cpu, "hz").unwrap_or(0.0);
+        need(hz > 0.0 && cpu.path("maps").truthy(), || {
             "sampler reports no rate or maps".into()
         })?;
-        let samples = cpu.items("samples").len() as f64;
+        let samples = cpu.path("samples").items().len() as f64;
         let percent = 100.0 * samples / hz / IDLE_SECONDS as f64;
         need(percent < 2.0, || {
             format!("{samples} samples in a {IDLE_SECONDS} s idle window ({percent:.2}%)")
         })?;
     }
 
-    need(!wakeups.is_empty("sources"), || "no wakeup sources".into())?;
+    need(wakeups.path("sources").truthy(), || {
+        "no wakeup sources".into()
+    })?;
     need(
         wakeups
-            .items("timers")
+            .path("timers")
+            .items()
             .iter()
-            .all(|timer| !timer.is_empty("file") && !timer.is_empty("line")),
+            .all(|timer| timer.path("file").truthy() && timer.path("line").truthy()),
         || "a timer lacks its call site".into(),
     )?;
-    let handled: Vec<&Json> = wakeups
-        .items("sources")
+    let handled: Vec<&Value> = wakeups
+        .path("sources")
+        .items()
         .iter()
-        .filter(|source| source.num("dispatches").unwrap_or(0.0) > 0.0)
+        .filter(|source| num(source, "dispatches").unwrap_or(0.0) > 0.0)
         .collect();
     need(!handled.is_empty(), || {
         "no source handled a dispatch".into()
     })?;
     need(
         handled.iter().all(|source| {
-            source.num("no_work_dispatches") <= source.num("dispatches")
-                && source.num("cpu_p50_ns") <= source.num("cpu_max_ns")
+            num(source, "no_work_dispatches") <= num(source, "dispatches")
+                && num(source, "cpu_p50_ns") <= num(source, "cpu_max_ns")
         }),
         || format!("per-dispatch numbers inconsistent: {handled:?}"),
     )?;
@@ -301,15 +286,15 @@ fn idle_checks(directory: &std::path::Path, trim: &str) -> io::Result<()> {
     let harness = ["wayland clients", "profile control"];
     let idle_wakes: f64 = handled
         .iter()
-        .filter(|source| !harness.contains(&source.text("name").unwrap_or("")))
-        .map(|source| source.num("dispatches").unwrap_or(0.0))
+        .filter(|source| !harness.contains(&source.path("name").as_str().unwrap_or("")))
+        .map(|source| num(source, "dispatches").unwrap_or(0.0))
         .sum();
     need(idle_wakes <= 2.0 * IDLE_SECONDS as f64, || {
         let counts: Vec<String> = handled
             .iter()
             .map(|source| {
-                let name = source.text("name").unwrap_or("?");
-                format!("{name}={}", source.num("dispatches").unwrap_or(0.0))
+                let name = source.path("name").as_str().unwrap_or("?");
+                format!("{name}={}", num(source, "dispatches").unwrap_or(0.0))
             })
             .collect();
         format!("{idle_wakes} non-harness dispatches in a {IDLE_SECONDS} s idle window: {counts:?}")
@@ -321,19 +306,15 @@ fn idle_checks(directory: &std::path::Path, trim: &str) -> io::Result<()> {
     // The whole-run figure also holds the busy session start at full rate, and its CPU time
     // grew past 0.05% (0.052%) when other jobs shared the host. Not bounded here: the full-rate
     // cost while the session is busy.
-    let cpu_ns = wakeups
-        .num("profiler.sampler.idle_cpu_ns")
-        .unwrap_or(f64::MAX);
-    let elapsed = wakeups
-        .num("profiler.sampler.idle_elapsed_ns")
-        .unwrap_or(0.0);
+    let cpu_ns = num(&wakeups, "profiler.sampler.idle_cpu_ns").unwrap_or(f64::MAX);
+    let elapsed = num(&wakeups, "profiler.sampler.idle_elapsed_ns").unwrap_or(0.0);
     need(elapsed >= 5e9, || {
         format!("the sampler spent {elapsed} ns at its idle cadence in a {IDLE_SECONDS} s window")
     })?;
     // An idle heavy tick comes once per 30 s (`IDLE_HEAVY_EVERY`) and may miss the window:
     // charge its mean cost over that period on top, counting one twice when it did not.
-    let heavy_ticks = wakeups.num("profiler.sampler.heavy_ticks").unwrap_or(0.0);
-    let heavy_ns = wakeups.num("profiler.sampler.heavy_cpu_ns").unwrap_or(0.0);
+    let heavy_ticks = num(&wakeups, "profiler.sampler.heavy_ticks").unwrap_or(0.0);
+    let heavy_ns = num(&wakeups, "profiler.sampler.heavy_cpu_ns").unwrap_or(0.0);
 
     let heavy = if heavy_ticks > 0.0 {
         heavy_ns / heavy_ticks / 30e9

@@ -3,6 +3,9 @@
 use stilra_dbus::{Message, Type, Value};
 use stilra_test::{AllocationProbe, robustness};
 
+/// Most live heap one decode of a hostile message may hold.
+const PEAK_LIMIT: usize = 128 << 20;
+
 #[global_allocator]
 static ALLOCATOR: AllocationProbe = AllocationProbe;
 
@@ -66,10 +69,93 @@ fn byte_array_frame(count: usize) -> Vec<u8> {
 
 #[test]
 fn huge_byte_array_is_rejected_but_icon_sized_one_decodes() {
-    // Each decoded byte costs a 32-byte `Value`: 64 MiB of wire must not become 2 GiB.
+    // Each unpacked byte costs a 48-byte `Value`: 64 MiB of wire must not become 3 GiB.
     assert!(Message::decode(&byte_array_frame(64 << 20)).is_err());
-    assert!(Message::decode(&byte_array_frame((2 << 20) + 1)).is_err());
-    assert!(Message::decode(&byte_array_frame(2 << 20)).is_ok());
+    assert!(Message::decode(&byte_array_frame(1 << 20)).is_err());
+    assert!(Message::decode(&byte_array_frame((1 << 20) - 16)).is_ok());
+    // Packed bytes cost one byte each, so notification images up to 4 MiB decode.
+    assert!(Message::decode_packed(&byte_array_frame(64 << 20)).is_err());
+    assert!(Message::decode_packed(&byte_array_frame(4 << 20)).is_ok());
+}
+
+/// A call frame holding `count` empty arrays of `element`.
+fn empty_arrays_frame(element: &Type, count: usize) -> Vec<u8> {
+    let outer = Type::Array(Box::new(element.clone()));
+    let inner = Value::Array(element.clone(), vec![]);
+    let mut message = sample();
+    message.body = vec![Value::Array(outer, vec![inner; count])];
+
+    message.encode().unwrap()
+}
+
+fn peak_decoding(frame: &[u8], packed: bool) -> usize {
+    AllocationProbe::reset();
+    let _ = if packed {
+        Message::decode_packed(frame)
+    } else {
+        Message::decode(frame)
+    };
+
+    AllocationProbe::peak().unwrap()
+}
+
+/// A struct of `fields` bytes, whose clone costs a node per field.
+fn wide_struct(fields: usize) -> Type {
+    Type::Struct(vec![Type::Basic('y'); fields])
+}
+
+#[test]
+fn amplifying_frames_stay_within_the_memory_budget() {
+    // Empty arrays of wide structs: each clones its element type.
+    let nested = wide_struct(251);
+    let frame = empty_arrays_frame(&nested, 131_000);
+    assert!(frame.len() < (2 << 20));
+    let peak = peak_decoding(&frame, false);
+    println!("aa(y*251) peak {peak}");
+    assert!(peak < PEAK_LIMIT, "aa peak {peak}");
+
+    // Wide structs: every field is a `Value`.
+    let wide = Value::Struct(vec![Value::Byte(0); 252]);
+    let mut message = sample();
+    message.body = vec![Value::Array(wide_struct(252), vec![wide; 20_000])];
+    let frame = message.encode().unwrap();
+    assert!(frame.len() < (6 << 20));
+    let peak = peak_decoding(&frame, false);
+    println!("a(y*252) peak {peak}");
+    assert!(peak < PEAK_LIMIT, "a(y*252) peak {peak}");
+
+    // A legitimate large packed image stays small.
+    let peak = peak_decoding(&byte_array_frame(4 << 20), true);
+    assert!(peak < 16 << 20, "ay peak {peak}");
+}
+
+#[test]
+fn unknown_header_fields_are_bounded() {
+    // Field 200: a variant holding a long run of empty arrays of wide structs.
+    let mut frame = sample().encode().unwrap();
+    let fields_length = u32::from_le_bytes(frame[12..16].try_into().unwrap()) as usize;
+    let body_start = (16 + fields_length).next_multiple_of(8);
+    let mut fields = frame[16..16 + fields_length].to_vec();
+    let signature = format!("aa({})", "y".repeat(251));
+
+    fields.resize((16 + fields.len()).next_multiple_of(8) - 16, 0);
+    fields.extend([200, signature.len() as u8]);
+    fields.extend(signature.as_bytes());
+    fields.push(0);
+    fields.resize((16 + fields.len()).next_multiple_of(4) - 16, 0);
+    fields.extend((1_000_000u32).to_le_bytes());
+    fields.resize(fields.len() + 1_000_000, 0);
+
+    let mut patched = frame[..16].to_vec();
+    patched[12..16].copy_from_slice(&(fields.len() as u32).to_le_bytes());
+    patched.extend(&fields);
+    patched.resize(patched.len().next_multiple_of(8), 0);
+    patched.extend(&frame[body_start..]);
+    frame = patched;
+
+    let peak = peak_decoding(&frame, false);
+    println!("unknown header field peak {peak}");
+    assert!(peak < PEAK_LIMIT, "header peak {peak}");
 }
 
 #[test]
@@ -177,12 +263,12 @@ fn packed_decode_checks_byte_lengths_and_shared_item_budget() {
     let at = frame.len() - 7;
     frame[at..at + 4].copy_from_slice(&4u32.to_le_bytes());
     assert!(Message::decode_packed(&frame).is_err());
-    assert!(Message::decode_packed(&byte_array_frame((2 << 20) + 1)).is_err());
+    assert!(Message::decode_packed(&byte_array_frame((32 << 20) + 32)).is_err());
 
     let mut message = sample();
-    message.body = vec![Value::Bytes(vec![7; 2 << 20]), Value::Bytes(vec![])];
+    message.body = vec![Value::Bytes(vec![7; 31 << 20]), Value::Bytes(vec![])];
     let frame = message.encode().unwrap();
     assert_eq!(Message::decode_packed(&frame).unwrap().body, message.body);
-    message.body.push(Value::Bytes(vec![1]));
+    message.body.push(Value::Bytes(vec![1; 2 << 20]));
     assert!(Message::decode_packed(&message.encode().unwrap()).is_err());
 }

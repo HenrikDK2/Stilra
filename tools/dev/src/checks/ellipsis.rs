@@ -3,16 +3,18 @@
 //! Clickable labels (menu items, rows, buttons) never end in "…" or "..." unless truncated
 //! (docs/development/design.md). The ellipsis is for ongoing activity, placeholders, prompts and
 //! truncation markers. Every such literal in packages/ and libs/ is listed once per file in
-//! scripts/checks/ellipsis-allowlist as `path|kind|text`, so a new one needs review. Entries that
+//! tools/scripts/checks/baselines/ellipsis-allowlist as `path|kind|text`, so a new one needs review. Entries that
 //! no longer match must leave the list. Kinds: activity, placeholder, prompt, truncation, syntax
 //! (usage and diagnostic text that is not interface copy).
 
+use super::report::{finding, locate};
 use crate::common::{Result, finish, process, repo};
 use crate::ops::ctx_rust::{Kind, lex};
 use std::collections::BTreeSet;
 use std::process::ExitCode;
 
-const ALLOWLIST: &str = "scripts/checks/ellipsis-allowlist";
+const ALLOWLIST: &str = "tools/scripts/checks/baselines/ellipsis-allowlist";
+const DESIGN: &str = "docs/development/design.md";
 const KINDS: [&str; 5] = ["activity", "placeholder", "prompt", "truncation", "syntax"];
 
 /// Contents of each string literal in a Rust source, in order; comments are skipped.
@@ -105,11 +107,23 @@ fn issues(found: &BTreeSet<(String, String)>, listed: &[Entry]) -> Vec<String> {
     let mut issues: Vec<String> = found
         .difference(&known)
         .map(|(path, text)| {
-            format!("{path}: \"{text}\" ends in an ellipsis; clickable labels must not (design.md); list non-clickable text in {ALLOWLIST}")
+            finding(
+                &locate(path, text),
+                "ellipsis-label",
+                &format!("\"{text}\" ends in an ellipsis, which clickable labels must not"),
+                &format!("shorten the label, or list non-clickable text in {ALLOWLIST}"),
+                DESIGN,
+            )
         })
         .collect();
     issues.extend(known.difference(found).map(|(path, text)| {
-        format!("{path}: \"{text}\" no longer ends in an ellipsis; remove it from {ALLOWLIST}")
+        finding(
+            &locate(path, text),
+            "ellipsis-stale",
+            &format!("\"{text}\" no longer ends in an ellipsis"),
+            &format!("remove it from {ALLOWLIST}"),
+            DESIGN,
+        )
     }));
     issues
 }

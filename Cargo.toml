@@ -1,7 +1,14 @@
 [workspace]
-members = ["packages/*/*", "libs/*/*", "tools/*"]
+members = [
+    "packages/*/*",
+    "libs/*/*",
+    "tools/bench",
+    "tools/common",
+    "tools/dev",
+    "tools/launch",
+]
 # Non-Rust components and registration files.
-exclude = ["packages/wm/wm-portal/data"]
+exclude = ["packages/stilra-wm/portal/data"]
 resolver = "3"
 
 [workspace.package]
@@ -10,12 +17,12 @@ edition = "2024"
 
 # Every crate-to-crate path lives here; members refer to `workspace = true`.
 [workspace.dependencies]
-files-core = { path = "packages/file-manager/files-core" }
-files-ops = { path = "packages/file-manager/files-ops" }
-stilra-samba-admin = { path = "packages/file-manager/stilra-samba-admin" }
+files-core = { path = "packages/stilra-files/core" }
+files-ops = { path = "packages/stilra-files/ops" }
+stilra-samba-admin = { path = "packages/stilra-files/samba-admin" }
 stilra-app = { path = "libs/facade/app" }
 stilra-lock-screen = { path = "libs/facade/lock-screen" }
-stilra-screenshot-editor = { path = "packages/screenshot/editor" }
+stilra-screenshot-editor = { path = "packages/stilra-screenshot/editor" }
 stilra-color = { path = "libs/toolkit/color" }
 stilra-config = { path = "libs/services/config" }
 stilra-dbus = { path = "libs/protocol/dbus" }
@@ -38,15 +45,14 @@ stilra-disk-image = { path = "libs/platform/disk-image" }
 stilra-polkit-agent = { path = "libs/services/polkit" }
 stilra-login = { path = "libs/services/login" }
 stilra-log = { path = "libs/support/log" }
+stilra-microbench = { path = "libs/platform/microbench" }
 stilra-json = { path = "libs/support/json" }
-stilra-keyfile = { path = "libs/support/keyfile" }
 stilra-journey = { path = "libs/support/journey" }
 stilra-fakes = { path = "libs/support/fakes" }
 stilra-greetd = { path = "libs/services/greetd" }
 stilra-backlight = { path = "libs/services/backlight" }
 stilra-os = { path = "libs/platform/os" }
 stilra-pulse = { path = "libs/services/pulse" }
-stilra-panel-protocol = { path = "libs/protocol/panel-protocol" }
 stilra-pipewire = { path = "libs/protocol/pipewire" }
 stilra-raster = { path = "libs/toolkit/raster" }
 stilra-scale = { path = "libs/platform/scale" }
@@ -62,20 +68,22 @@ stilra-time = { path = "libs/platform/time" }
 stilra-trace = { path = "libs/support/trace" }
 stilra-ui = { path = "libs/toolkit/ui" }
 stilra-wlclient = { path = "libs/protocol/wlclient" }
-panel-media = { path = "packages/panel/panel-media" }
-panel-system = { path = "packages/panel/panel-system" }
-wm-core = { path = "packages/wm/wm-core" }
-wm-output = { path = "packages/wm/wm-output" }
-wm-effects = { path = "packages/wm/wm-effects" }
-wm-gpu = { path = "packages/wm/wm-gpu" }
-wm-kms = { path = "packages/wm/wm-kms" }
-wm-capture = { path = "packages/wm/wm-capture" }
-wm-session = { path = "packages/wm/wm-session" }
-wm-input = { path = "packages/wm/wm-input" }
-wm-profile-probe = { path = "packages/wm/wm-profile-probe" }
-wm-xwayland = { path = "packages/wm/wm-xwayland" }
-wm-portal-picker = { path = "packages/wm/wm-portal-picker" }
-wm = { path = "packages/wm/wm" }
+panel-media = { path = "packages/stilra-panel/media" }
+panel-system = { path = "packages/stilra-panel/system" }
+wm-core = { path = "packages/stilra-wm/core" }
+wm-ctl = { path = "packages/stilra-wm/ctl" }
+wm-output = { path = "packages/stilra-wm/output" }
+wm-effects = { path = "packages/stilra-wm/effects" }
+wm-gpu = { path = "packages/stilra-wm/gpu" }
+wm-kms = { path = "packages/stilra-wm/kms" }
+wm-capture = { path = "packages/stilra-wm/capture" }
+wm-session = { path = "packages/stilra-wm/session" }
+wm-input = { path = "packages/stilra-wm/input" }
+wm-profile-probe = { path = "packages/stilra-wm/profile-probe" }
+wm-profile-report = { path = "packages/stilra-wm/profile-report" }
+wm-xwayland = { path = "packages/stilra-wm/xwayland" }
+wm-portal-picker = { path = "packages/stilra-wm/portal-picker" }
+stilra-wm = { path = "packages/stilra-wm/main" }
 stilra-display = { path = "libs/platform/display" }
 stilra-x11 = { path = "libs/protocol/x11" }
 
@@ -85,6 +93,11 @@ unsafe_code = "deny"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 too_many_lines = "deny"
+format_push_string = "warn"
+format_collect = "warn"
+stable_sort_primitive = "warn"
+needless_collect = "warn"
+redundant_clone = "warn"
 cognitive_complexity = "deny"
 excessive_nesting = "deny"
 many_single_char_names = "deny"
@@ -98,7 +111,12 @@ allow_attributes = "deny"
 
 [profile.dev]
 debug = "line-tables-only"
+split-debuginfo = "unpacked"
 codegen-units = 32
+
+# Dependencies keep no debuginfo: smaller objects, faster links; workspace crates keep line tables.
+[profile.dev.package."*"]
+debug = 0
 
 # The dev tool (tools/dev) runs unoptimized; its regex engine must not make lint slow.
 [profile.dev.package.regex-lite]
@@ -111,6 +129,17 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.stilra-dev]
+opt-level = 2
+
+# Icon decoding runs before an app's first frame, which waits for it at most 100 ms; unoptimized,
+# debug sessions and parallel journey cases overrun that wait and paint built-in glyphs instead.
+[profile.dev.package.stilra-svg]
+opt-level = 2
+
+[profile.dev.package.stilra-image]
+opt-level = 2
+
+[profile.dev.package.stilra-raster]
 opt-level = 2
 
 [profile.release]
@@ -145,8 +174,48 @@ debug = true
 strip = false
 
 # Interaction flows exercise rendering and startup within wall-clock budgets.
-# Keep dev assertions and incremental builds while optimizing the code they run.
+# Keep dev assertions and incremental builds; only dependencies and the render and pixel crates
+# below are optimized (clean test build 279 s -> 172 s).
 [profile.flow]
 inherits = "dev"
-opt-level = 1
+opt-level = 0
 debug = 0
+
+[profile.flow.package."*"]
+opt-level = 1
+
+[profile.flow.package.wm]
+opt-level = 1
+
+[profile.flow.package.wm-gpu]
+opt-level = 1
+
+[profile.flow.package.wm-effects]
+opt-level = 1
+
+[profile.flow.package.wm-capture]
+opt-level = 1
+
+[profile.flow.package.stilra-raster]
+opt-level = 1
+
+[profile.flow.package.stilra-svg]
+opt-level = 1
+
+[profile.flow.package.stilra-image]
+opt-level = 1
+
+[profile.flow.package.stilra-ui]
+opt-level = 1
+
+[profile.flow.package.stilra-font]
+opt-level = 1
+
+[profile.flow.package.stilra-color]
+opt-level = 1
+
+[profile.flow.package.stilra-sys-pixels]
+opt-level = 1
+
+[profile.flow.package.stilra-sys-vulkan]
+opt-level = 1

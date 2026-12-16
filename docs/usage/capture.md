@@ -40,11 +40,13 @@ Revoking a saved permission also cancels a share still starting from that permis
 
 For direct capture requests, an **Allow once** answer covers the exact source
 shown in that request. Windows or displays with matching labels need separate
-answers; listing windows is a separate permission.
+answers. Listing windows, with either toplevel protocol, is a separate
+permission; only the panel may close or move them.
 
 ## Capture settings
 
 The `screenshare` block in [configuration](configuration.md#defaults) controls
 quality, notification hiding, remembered permissions and excluded windows.
 [Application rules](configuration.md#application-rules) grant per-app permissions.
+Toasts are held while locked or sharing.
 Apps can also request [global shortcuts](shortcuts.md#global-shortcuts) for background actions.

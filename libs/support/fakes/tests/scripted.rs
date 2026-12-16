@@ -162,7 +162,7 @@ fn profile_update(peer: &mut Peer) {
     let profile = Profile::new("missing").openvpn().username(None);
     let wanted = Profile {
         username: Some("typed-user".into()),
-        ..profile.clone()
+        ..profile
     };
 
     let body = vec![string("org.freedesktop.NetworkManager.Settings.Connection")];
@@ -260,7 +260,7 @@ fn prompter_calls_round_trip_with_the_exchange_text_untouched() {
             peer.reply_to(serial).unwrap();
         };
 
-        let client = begin.sender.clone().unwrap();
+        let client = begin.sender.unwrap();
         ready(&mut prompter_side, &client, "", "[sx-aes-1]\npublic=AA==\n");
         let perform = prompter_side.call_from("PerformPrompt").unwrap();
         prompter_side.send(perform.reply(vec![])).unwrap();

@@ -61,6 +61,7 @@ fn joined(names: &[String]) -> String {
     let mut unique: Vec<&String> = Vec::new();
 
     for name in names {
+        // perf-ok: small bounded list; a set would cost more
         if !unique.contains(&name) {
             unique.push(name);
         }
@@ -192,18 +193,16 @@ pub fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use stilra_tool_common::testing::TempDir;
 
     #[test]
     fn failures_are_named_in_one_line() {
-        let dir = std::env::temp_dir().join(format!("stilra-dev-summary-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let (journey, tests) = (dir.join("j.log"), dir.join("t.log"));
-        std::fs::write(
-            &journey,
+        let dir = TempDir::new("stilra-dev-summary");
+        let journey = dir.write(
+            "j.log",
             "journey-boot: lock-idle FAILED x\njourney-boot: other FAILED\n",
-        )
-        .unwrap();
-        std::fs::write(&tests, "test a::b ... FAILED\n").unwrap();
+        );
+        let tests = dir.write("t.log", "test a::b ... FAILED\n");
         let failed = |seconds, log| Stage {
             code: 1,
             seconds,

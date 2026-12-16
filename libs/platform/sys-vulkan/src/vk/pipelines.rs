@@ -1,7 +1,8 @@
-use super::ffi::*;
-use super::texture::{
-    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_SAMPLE_COUNT_1_BIT,
+use super::constants::{
+    VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+    VK_SAMPLE_COUNT_1_BIT,
 };
+use super::ffi::*;
 
 use super::hdr_pipelines::HdrPipelines;
 use super::{Device, check};
@@ -9,9 +10,6 @@ use crate::shaders;
 use std::io::Result;
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
-
-/// `VK_FORMAT_B8G8R8A8_UNORM` from vulkan_core.h.
-pub(super) const VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
 
 /// `VK_FORMAT_R16G16B16A16_SFLOAT` from vulkan_core.h; mandatory for
 /// sampling, color attachments and blending.

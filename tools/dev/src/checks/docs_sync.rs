@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 const CODE_ROOTS: &[&str] = &[
-    "packages", "libs", "tools", "scripts", "nix", ".cargo", ".github", "tests", "benches",
+    "packages", "libs", "tools", "nix", ".cargo", ".github", "tests", "benches",
 ];
 const ROOT_CONFIG: &[&str] = &[
     ".envrc",
@@ -136,7 +136,7 @@ fn has_content(name: &str) -> Result<bool> {
     }
 }
 
-pub(crate) fn obligations(
+fn obligations(
     reference: Option<&str>,
     mut visit: impl FnMut(&str, &[&str], bool) -> Result<()>,
 ) -> Result<()> {

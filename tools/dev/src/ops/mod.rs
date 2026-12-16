@@ -1,5 +1,6 @@
 //! Repository code lookup, verification and review commands.
 
+mod affected;
 pub(crate) mod agent_context;
 mod agent_documents;
 mod agent_manifest;
@@ -12,7 +13,6 @@ mod args;
 mod cache_files;
 mod check_cache;
 mod check_gate;
-mod check_plan;
 mod ctx;
 mod ctx_cache;
 mod ctx_cmds;
@@ -29,12 +29,12 @@ mod ctx_terms;
 mod ctx_tests;
 mod ctx_walk;
 mod docs;
-mod explore;
 mod gate;
 mod gate_cache;
 mod gate_full;
 mod gate_run;
 mod gate_summary;
+mod layout_tests;
 mod read;
 mod review;
 mod scope;
@@ -48,11 +48,6 @@ use crate::Command;
 
 pub const COMMANDS: &[Command] = &[
     Command {
-        name: "check-plan",
-        help: "explain gate --changed, package checks and documentation without running them",
-        run: check_plan::run,
-    },
-    Command {
         name: "agent-context",
         help: "role guidance: lead|worker [--area NAME] [PATH...] [--list | --explain] [--session ID --manifest OUT --since IN] [--max-bytes N]",
         run: agent_context::run,
@@ -63,14 +58,14 @@ pub const COMMANDS: &[Command] = &[
         run: agent_context::run_check,
     },
     Command {
+        name: "affected",
+        help: "targeted crate tests and journeys for a change: [PATH...] (default: branch + edits)",
+        run: affected::run,
+    },
+    Command {
         name: "read",
         help: "numbered lines with a read limit",
         run: read::run,
-    },
-    Command {
-        name: "explore",
-        help: "rg hits with context, 8 KiB",
-        run: explore::run,
     },
     Command {
         name: "section",

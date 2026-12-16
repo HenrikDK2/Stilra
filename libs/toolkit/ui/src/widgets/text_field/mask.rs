@@ -51,10 +51,18 @@ impl TextField<'_> {
 
         for slot in 0..visible {
             let x = origin + slot as i32 * stride + gap / 2;
+            let size = if slot + 1 == visible && cursor == count && self.pop < 1.0 {
+                (dot as f32 * (0.4 + 0.6 * self.pop)).round() as i32
+            } else {
+                dot
+            };
+            let inset = (dot - size) / 2;
             let y = area.y + (area.height - dot) / 2;
-            brush
-                .painter
-                .fill(Rect::new(x, y, dot, dot), dot / 2, brush.theme.text1);
+            brush.painter.fill(
+                Rect::new(x + inset, y + inset, size, size),
+                size / 2,
+                brush.theme.text1,
+            );
         }
 
         edit.paint_edit_caret(brush, caret, focused);

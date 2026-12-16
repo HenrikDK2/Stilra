@@ -1,0 +1,151 @@
+//! The built-in idle policy stages and what each one does.
+
+use std::time::Duration;
+
+use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::Mode;
+use wayland_server::Resource;
+use wm_core::config::Idle as IdleConfig;
+
+use super::veil::{DIM_FADE_NS, dim_alpha};
+use crate::{state::State, trace::Event};
+
+pub(super) const COUNT: usize = 4;
+
+/// The `idle { }` stages in the order they run.
+#[derive(Clone, Copy)]
+pub(super) enum Stage {
+    Dim,
+    Lock,
+    ScreenOff,
+    Suspend,
+}
+
+impl Stage {
+    pub(super) const ALL: [Stage; COUNT] = [Self::Dim, Self::Lock, Self::ScreenOff, Self::Suspend];
+
+    pub(super) fn index(self) -> usize {
+        self as usize
+    }
+
+    pub(super) fn timeout(self, config: &IdleConfig) -> Option<Duration> {
+        match self {
+            Self::Dim => config.dim,
+            Self::Lock => config.lock,
+            Self::ScreenOff => config.screen_off,
+            Self::Suspend => config.suspend,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Dim => "dim",
+            Self::Lock => "lock",
+            Self::ScreenOff => "screen-off",
+            Self::Suspend => "suspend",
+        }
+    }
+}
+
+impl State {
+    pub(super) fn run_idle_stage(&mut self, stage: Stage, now: u64) {
+        self.trace
+            .push(Event::Text(format!("idle {}", stage.name()).into()));
+
+        match stage {
+            Stage::Dim => self.dim_screen(now),
+            // A held lock stays: a second lock client would only fail to take it.
+            Stage::Lock if self.session_lock.locked() => {}
+            Stage::Lock => self.run_idle_lock(),
+            Stage::ScreenOff => self.set_all_output_power(false),
+            Stage::Suspend => self.request_suspend(),
+        }
+    }
+
+    fn dim_screen(&mut self, now: u64) {
+        let duration_ns = DIM_FADE_NS / u64::from(self.idle.scale);
+
+        self.idle.veil.fade_to(dim_alpha(), now, duration_ns);
+        self.dirty.add(self.bounds());
+    }
+
+    /// Starts the lock screen, preferring the binary beside the compositor. A failure is
+    /// reported: the user must not believe an idle session is protected.
+    fn run_idle_lock(&mut self) {
+        match self.start_lock_program() {
+            Ok(pid) => self.trace.push(Event::Number("idle-spawn", pid.into())),
+            Err(error) => {
+                stilra_log::warn!("app", "idle lock: {error}");
+                self.companion_error("Lock", error);
+            }
+        }
+    }
+
+    #[cfg(not(test))]
+    fn start_lock_program(&mut self) -> std::io::Result<u32> {
+        self.programs.run_sibling("stilra-lock")
+    }
+
+    /// Tests count lock programs instead of spawning them.
+    #[cfg(test)]
+    fn start_lock_program(&mut self) -> std::io::Result<u32> {
+        self.idle.lock_starts += 1;
+        Ok(0)
+    }
+
+    pub(crate) fn set_all_output_power(&mut self, on: bool) {
+        for index in 0..self.outputs.len() {
+            self.set_output_power(self.outputs[index].id, on);
+        }
+    }
+
+    /// An output plugged while the screen-off stage holds stays dark like the others.
+    pub(crate) fn follow_screen_off(&mut self, id: u32) {
+        if self.idle.fired[Stage::ScreenOff.index()] {
+            self.set_output_power(id, false);
+        }
+    }
+
+    /// Updates the selected output and its protocol objects.
+    pub(crate) fn set_output_power(&mut self, id: u32, on: bool) {
+        let Some(output) = self.output_by_id(id) else {
+            return;
+        };
+
+        let canvas = output.canvas;
+        self.blank_unshown(id);
+        let off = self.idle.outputs_off.iter().position(|held| *held == id);
+
+        match (on, off) {
+            (true, Some(index)) => {
+                self.idle.outputs_off.swap_remove(index);
+            }
+            (false, None) => self.idle.outputs_off.push(id),
+            _ => return,
+        }
+
+        self.dirty.add(canvas);
+        self.idle.power_objects.retain(|object| object.is_alive());
+
+        for object in &self.idle.power_objects {
+            if object.data::<u32>() == Some(&id) {
+                object.mode(if on { Mode::On } else { Mode::Off });
+            }
+        }
+
+        self.trace.push(Event::Text(
+            if on {
+                "output-power on"
+            } else {
+                "output-power off"
+            }
+            .into(),
+        ));
+    }
+
+    /// Moves a running dim fade to the frame time `now`.
+    pub(crate) fn advance_idle(&mut self, now: u64) {
+        if self.idle.veil.advance(now) {
+            self.dirty.add(self.bounds());
+        }
+    }
+}

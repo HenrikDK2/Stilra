@@ -1,5 +1,6 @@
 //! Damaged SVG text fails cleanly or renders something: no panic, hang or huge allocation.
 
+use std::fmt::Write as _;
 use stilra_svg::render;
 use stilra_test::{AllocationProbe, robustness};
 
@@ -58,7 +59,7 @@ fn use_fan_out_is_budgeted() {
     let mut source = format!("{OPEN}<defs><rect id=\"g0\" width=\"4\" height=\"4\"/>");
 
     for level in 1..=12 {
-        source.push_str(&format!(r##"<g id="g{level}">"##));
+        let _ = write!(source, r##"<g id="g{level}">"##);
         source.push_str(&format!(r##"<use href="#g{}"/>"##, level - 1).repeat(10));
         source.push_str("</g>");
     }

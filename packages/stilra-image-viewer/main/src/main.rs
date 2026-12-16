@@ -1,0 +1,231 @@
+//! Still image viewer binary with the Files picker; decoding and input here, view and paint in stilra-ui.
+#![forbid(unsafe_code)]
+
+use std::{
+    io,
+    ops::ControlFlow,
+    os::fd::AsFd,
+    path::PathBuf,
+    sync::{Arc, mpsc},
+    thread::{self, JoinHandle},
+};
+
+use stilra_app::{
+    Size,
+    image_view::{FORMATS, ImageLoader, neighbors, view_input},
+    overlay::Overlay,
+    ui::{
+        Rect,
+        widgets::{ImageControl as Control, ImageLayout as Layout, ImageView},
+    },
+};
+
+use stilra_desktop::file_picker::{FileType, PendingPicker, PickerOutcome, PickerRequest};
+use stilra_sys::{event::Poll, eventfd::EventFd, time::monotonic_ns};
+
+const SIZE: Size = Size::new(920, 688);
+const MIN: Size = Size::new(480, 360);
+
+fn main() {
+    let _logs = stilra_log::init("image-viewer");
+    stilra_app::command("image-viewer", run);
+}
+
+fn run() -> std::io::Result<()> {
+    let mut args = std::env::args_os().skip(1);
+
+    let path = if let Some(path) = args.next() {
+        if args.next().is_some() {
+            return Err(std::io::Error::other("Expected one image path"));
+        }
+
+        std::env::current_dir()?.join(path)
+    } else {
+        let Some(path) = choose(stilra_os::xdg::pictures_dir().or_else(stilra_os::xdg::home))?
+        else {
+            return Ok(());
+        };
+        path
+    };
+    let mut app = Viewer::new(path)?;
+    let wake = app.loader.readiness();
+    let header = Layout::new(Rect::new(0, 0, SIZE.width as i32, SIZE.height as i32), true).drag();
+    Overlay::dialog("image-viewer", SIZE)
+        .movable("Image Viewer", header)
+        .resizable(MIN)
+        .wake_on(wake.as_fd())
+        .run(
+            &mut app,
+            |size| Layout::new(Rect::new(0, 0, size.width as i32, size.height as i32), true),
+            (
+                |app: &mut Viewer, input, layout: &Layout| {
+                    match view_input(input)
+                        .and_then(|event| app.view.input(layout, &mut app.loader, event))
+                    {
+                        Some(Control::Close) => app.closed = true,
+                        Some(Control::Open) => app.choose(),
+                        _ => {}
+                    }
+
+                    app.dirty = true;
+                },
+                |app: &Viewer, layout: &Layout, x, y| app.view.pointer_hit(layout, x, y),
+            ),
+            Viewer::update,
+            |app, brush, layout, _| app.view.paint(brush, layout, monotonic_ns()),
+        )?;
+
+    Ok(())
+}
+
+struct Viewer {
+    view: ImageView,
+    loader: ImageLoader,
+    folder: Option<PathBuf>,
+    chooser: Option<Chooser>,
+    dirty: bool,
+    closed: bool,
+}
+
+impl Viewer {
+    fn new(path: PathBuf) -> io::Result<Self> {
+        let folder = path.parent().map(PathBuf::from);
+        let mut loader = ImageLoader::new()?;
+        let (paths, index) = neighbors(path);
+        let view = ImageView::new(paths, index, &mut loader);
+
+        Ok(Self {
+            view,
+            loader,
+            folder,
+            chooser: None,
+            dirty: true,
+            closed: false,
+        })
+    }
+
+    fn choose(&mut self) {
+        if self.chooser.is_some() {
+            return;
+        }
+
+        match Chooser::start(self.folder.clone(), self.loader.readiness_signal()) {
+            Ok(chooser) => self.chooser = Some(chooser),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => stilra_log::warn!("chooser", "{error}"),
+        }
+    }
+
+    fn update(&mut self) -> ControlFlow<(), bool> {
+        if self.closed {
+            return ControlFlow::Break(());
+        }
+
+        // The chooser shares this wake; drain it before polling the chooser reply.
+        self.dirty |= self.loader.receive(Some(&mut self.view)).unwrap_or(false);
+
+        if let Some(reply) = self
+            .chooser
+            .as_ref()
+            .and_then(|chooser| chooser.reply.try_recv().ok())
+        {
+            self.chooser = None;
+
+            match reply {
+                Ok(Some(path)) => {
+                    self.folder = path.parent().map(PathBuf::from);
+                    let (paths, index) = neighbors(path);
+                    self.view = ImageView::new(paths, index, &mut self.loader);
+                }
+                Ok(None) => {}
+                Err(error) => stilra_log::warn!("chooser", "{error}"),
+            }
+
+            self.view.focus_open();
+            self.dirty = true;
+        }
+
+        self.dirty |= self.view.animating();
+        self.view.advance(monotonic_ns());
+
+        ControlFlow::Continue(std::mem::take(&mut self.dirty))
+    }
+}
+
+fn choose(folder: Option<PathBuf>) -> io::Result<Option<PathBuf>> {
+    match spawn_picker(folder) {
+        Ok(request) => request.wait().map(selected_path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn spawn_picker(folder: Option<PathBuf>) -> io::Result<PendingPicker> {
+    let folder = folder.unwrap_or_else(|| PathBuf::from("/"));
+    let filters = FORMATS
+        .iter()
+        .map(|(label, extensions)| FileType::new(*label, extensions.iter().copied()))
+        .collect();
+
+    PickerRequest::files(folder, filters).spawn()
+}
+
+fn selected_path(outcome: PickerOutcome) -> Option<PathBuf> {
+    match outcome {
+        PickerOutcome::Selected(paths) => paths.into_iter().next(),
+        PickerOutcome::Cancelled => None,
+    }
+}
+
+struct Chooser {
+    reply: mpsc::Receiver<io::Result<Option<PathBuf>>>,
+    stop: EventFd,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl Chooser {
+    fn start(folder: Option<PathBuf>, wake: Arc<EventFd>) -> io::Result<Self> {
+        const STOP: u64 = 0;
+        const PICKER: u64 = 1;
+        let stop = EventFd::new(0, false)?;
+        let poll = Poll::new()?;
+        let mut picker = spawn_picker(folder)?;
+        poll.watch(stop.as_fd(), STOP)?;
+        poll.watch(picker.as_fd(), PICKER)?;
+        let (send, reply) = mpsc::channel();
+        let worker = thread::Builder::new()
+            .name("image-view-chooser".into())
+            .spawn(move || {
+                let result = loop {
+                    match poll.wait() {
+                        Ok(STOP) => return,
+                        Ok(_) => match picker.read_ready() {
+                            Ok(Some(outcome)) => break Ok(selected_path(outcome)),
+                            Ok(None) => {}
+                            Err(error) => break Err(error),
+                        },
+                        Err(error) => break Err(error),
+                    }
+                };
+
+                let _ = send.send(result);
+                let _ = wake.signal(1);
+            })?;
+
+        Ok(Self {
+            reply,
+            stop,
+            worker: Some(worker),
+        })
+    }
+}
+
+impl Drop for Chooser {
+    fn drop(&mut self) {
+        let _ = self.stop.signal(1);
+
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}

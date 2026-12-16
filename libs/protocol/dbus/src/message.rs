@@ -267,6 +267,7 @@ impl Message {
 
         message.fds = fds.into_iter().map(Arc::new).collect();
         reader.bytes = bytes;
+        reader.items = MAX_DECODED_ITEMS;
         reader.packed_bytes = packed_bytes;
         reader.align(HEADER_ALIGNMENT)?;
         debug_assert_eq!(reader.pos, layout.body_start);

@@ -1,5 +1,5 @@
 //! `stilra-launch sandbox`: run a desktop test in an empty mount, process, network and IPC
-//! namespace (bubblewrap). Port of the former `scripts/dev/sandbox` Python.
+//! namespace (bubblewrap). Port of the former `tools/scripts/dev/sandbox` Python.
 
 use crate::common::{Result, repo, slot};
 use crate::host;
@@ -215,7 +215,7 @@ fn base_args(
     args.add(&["--proc", "/proc"]);
     args.bind(
         "--ro-bind",
-        repo.join("scripts/dev/sandbox"),
+        repo.join("tools/scripts/dev/sandbox"),
         "/etc/stilra/headless-fixtures",
     );
     // Journey frame dumps (6 MB per frame) outgrow the default half-of-RAM tmpfs.

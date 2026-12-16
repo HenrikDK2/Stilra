@@ -1,7 +1,7 @@
 //! Key-file parsing shared by `index.theme` and `.desktop` files.
 
 use super::Locale;
-use stilra_keyfile::{self as keyfile, Line};
+use stilra_icons::keyfile::{self, Line};
 
 /// One `[Name]` group with its `key=value` lines in file order.
 ///

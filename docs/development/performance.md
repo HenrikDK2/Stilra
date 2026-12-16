@@ -1,31 +1,32 @@
 # Optimize resource use
 
-Select `--area performance`. Follow [profiling](profiling.md) for collection and evidence limits. Challenge conventional implementations and architecture with evidence. Preserve correctness and responsiveness.
+Select `--area performance`. Follow [profiling](profiling.md) for evidence limits and the [method](../agents/PERFORMANCE.md).
 
-## Desktop scope
+Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-greeter`, `-polkit`, `-screenshot` and their libraries; `stilra-files`, `-image-viewer` and `-task-manager` only on request. Reduce CPU work and wakeups, GPU rendering, VRAM, RAM duplication and retention, idle power, copies and needless synchronization. Justify caches with measurements; check tradeoffs together, including workspace-switch latency.
 
-Desktop (DE) optimization covers `wm`, `panel`, `launcher`, `notifications`, `on-screen-display`, `lock-screen`, `greeter`, `polkit-auth`, `screenshot` and the libraries they use. Tools (`file-manager`, `image-viewer`, `task-manager`) are excluded unless requested.
+## Desktop stress
 
-## Resource priorities
+`just stress REF` drives the whole desktop at one revision ([profiling](profiling.md#stress-a-branch)). Compare base and head on CPU, memory, frame pacing and wakeups. Report lavapipe GPU work as lavapipe, never physical GPU gains. App launch: [startup](startup.md).
 
-Reduce CPU computation and wakeups, GPU rendering, VRAM residency, RAM duplication and retention, idle power, copies and synchronization where unnecessary. Justify caches with measured benefits. Check tradeoffs together, including workspace-switch latency.
+## Crate benchmarks
 
-## Investigation cycle
+`just bench CRATE [FILTER] [--base REF] [--head REF|worktree]` builds only `CRATE` at `origin/dev` and the working tree, printing medians, delta, spread and a verdict. A change counts beyond twice the larger spread (at least 1%). Benchmarks are `benches/NAME.rs` targets with `harness = false` and the `stilra-microbench` dev-dependency; both sides run the head's sources. `Bench::run_pair` compares two functions in one binary.
 
-1. Retrieve existing captures first. Record revisions and noise. Match workload, hardware, driver, renderer, output, scale, instrumentation and final scene.
-2. Trace costs to owners. Distinguish compositor, clients, shared buffers, physical residency, GTT, render targets and caches where evidence permits.
-3. Rank opportunities by impact, confidence, risk and dependencies. Assign independent investigations. Examine GPU residency, texture lifecycle, scheduling, damage, occlusion, color, effects, transfers, synchronization and measurement coverage.
-4. Implement verified improvements. Compare equivalent measurements and check correctness, latency and resource regressions.
-5. After each implementation, collect investigator feedback on missed costs and profiler gaps. Improve measurements, rotate independent reviewers and launch the next investigation within scope.
+```rust
+let mut bench = stilra_microbench::Bench::from_args();
+bench.run("parse/events100", || parse(black_box(text)));
+```
 
-## Acceptance
+## Panel stress
 
-Cover the requested scope. Record benefits, uncertainty, regression coverage and reasons for stopping. Classify remaining costs as unavoidable with evidence, external, accepted tradeoffs or documented future opportunities. Identify uninvestigated costs and blocked measurements. Never claim physical GPU gains from software rendering or fixtures.
+`just bench-stress` mixed runs report panel CPU and wakeups per phase. Wakeups are procfs voluntary context switches. `--quick`: 16 windows, 2 workspaces, one round, no perf recording or probes; later flags override. `--only NAME`: `mixed`, `desktop`, `focus`, `panel`, `zerotier` or `notify`. `--no-probes` skips the desktop binding and Firefox focus probes.
 
-## Continuous optimization
+Mixed runs with `--rounds` above zero start all service workloads on private buses; hidden, desktop-only and focus-only runs reject them. `--no-services` drops the defaults; add a flag to keep one.
 
-Keep explicit continuous requests active across status reports, checkpoints, completed cycles, worker submissions and passing tests. Partial or blocked audits cannot establish convergence. Continue independent work.
+- `--panel-services`: `panel-fixtures` (NetworkManager, BlueZ, MPRIS, UPower, logind); a driver varies them.
+- `--zerotier`: `stilra-fakes zerotier` cycles the unit state every 1.5 s and rewrites network files behind stand-ins.
+- `--notify-burst`: `stilra-notify` plus a `gdbus` sender: plain, image, action and urgent toasts, a replacement and a close, then rests 3.5 s. Toasts expire after 3 s, urgent ones stay; all close before settle, so idle measures an empty daemon (about 0.5 wakeups/s).
 
-Convergence requires two consecutive complete independent audits of the same unchanged integrated target with no actionable findings. Reset the count on any actionable finding or target change. Convergence alone never ends an indefinite request. Seek meaningful new evidence without repeating checks for appearances.
+Fixture CPU is harness work; compare matching flags.
 
-Respect stop requests, scope and platform limits. If an external blocker prevents all useful work, report what would unblock it. Across pauses preserve the target, scope, evidence, audit count, unresolved issues and next steps.
+Animation frames: mix channel pairs per multiply, skip unchanged rows.

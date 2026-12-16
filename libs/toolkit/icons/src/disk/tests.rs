@@ -1,0 +1,175 @@
+use super::{Cached, Disk, MAX_DIRS, key};
+use crate::load::Raster;
+use std::{
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+    path::{Path, PathBuf},
+};
+use stilra_os::file_tree::Stage;
+
+struct Fixture {
+    stage: Stage,
+    icons: PathBuf,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let stage = Stage::with_prefix(&std::env::temp_dir(), ".icon-disk-").unwrap();
+        let icons = stage.path().join("icons");
+        fs::create_dir_all(icons.join("theme/16")).unwrap();
+        fs::write(icons.join("theme/index.theme"), "[Icon Theme]\n").unwrap();
+        fs::write(icons.join("theme/16/a.svg"), "<svg/>").unwrap();
+        fs::create_dir_all(stage.path().join("cache")).unwrap();
+        Self { stage, icons }
+    }
+
+    fn open(&self) -> Disk {
+        let mut disk = Disk::open_in(
+            &self.stage.path().join("cache"),
+            &["theme"],
+            std::slice::from_ref(&self.icons),
+            &[],
+        )
+        .unwrap();
+        disk.adopt(&[self.icons.join("theme").as_path()]);
+        disk
+    }
+
+    fn source(&self) -> PathBuf {
+        self.icons.join("theme/16/a.svg")
+    }
+
+    /// The pack a test wrote.
+    fn pack(&self, disk: &Disk) -> PathBuf {
+        disk.stamp.clone().unwrap().join(super::PACK_FILE)
+    }
+}
+
+fn raster() -> Raster {
+    Raster {
+        side: 2,
+        pixels: vec![0xff00_00ff, 0x8000_4000, 0, 0x0102_0304],
+    }
+}
+
+fn hit(cached: Cached) -> Option<Vec<u32>> {
+    match cached {
+        Cached::Hit(raster) => Some(raster.pixels),
+        _ => None,
+    }
+}
+
+#[test]
+fn rasters_and_misses_survive_a_new_process_until_the_source_changes() {
+    let fixture = Fixture::new();
+    let wanted = key("a", 2, 1, true);
+    fixture
+        .open()
+        .put(&wanted, Some((&fixture.source(), &raster())));
+    fixture.open().put(&key("b", 2, 1, true), None);
+
+    let mut disk = fixture.open();
+    assert_eq!(hit(disk.get(&wanted)), Some(raster().pixels));
+    assert!(matches!(disk.get(&key("b", 2, 1, true)), Cached::Missing));
+    assert!(matches!(disk.get(&key("a", 2, 2, true)), Cached::Unknown));
+
+    fs::write(fixture.source(), "<svg></svg>").unwrap();
+    assert!(matches!(disk.get(&wanted), Cached::Unknown));
+}
+
+#[test]
+fn a_newly_installed_theme_starts_a_new_stamp() {
+    let fixture = Fixture::new();
+    let wanted = key("a", 2, 1, true);
+    fixture
+        .open()
+        .put(&wanted, Some((&fixture.source(), &raster())));
+
+    fs::create_dir(fixture.icons.join("other")).unwrap();
+    let mut disk = fixture.open();
+    assert!(matches!(disk.get(&wanted), Cached::Unknown));
+}
+
+#[test]
+fn corrupt_shared_or_linked_entries_fall_back() {
+    let fixture = Fixture::new();
+    let wanted = key("a", 2, 1, true);
+    let mut disk = fixture.open();
+    disk.put(&wanted, Some((&fixture.source(), &raster())));
+    disk.flush();
+    let pack = fixture.pack(&disk);
+    let good = fs::read(&pack).unwrap();
+    let fresh = |key: &str| fixture.open().get(key);
+
+    let truncated = &good[..good.len() - 1];
+    let mut magic = good.clone();
+    magic[0] ^= 1;
+    let mut pixels = good.clone();
+    *pixels.last_mut().unwrap() ^= 1;
+    let mut entry_magic = good.clone();
+    entry_magic[8 + 20] ^= 1;
+    for bad in [truncated, &magic[..], &entry_magic[..], &[][..]] {
+        fs::write(&pack, bad).unwrap();
+        assert!(matches!(fresh(&wanted), Cached::Unknown));
+    }
+
+    fs::write(&pack, &pixels).unwrap();
+    assert!(hit(fresh(&wanted)).is_some_and(|found| found != raster().pixels));
+    fs::write(&pack, &good).unwrap();
+    assert_eq!(hit(fresh(&wanted)), Some(raster().pixels));
+    assert!(matches!(fresh(&key("b", 2, 1, true)), Cached::Unknown));
+
+    fs::set_permissions(&pack, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(matches!(fresh(&wanted), Cached::Unknown));
+
+    let elsewhere = fixture.stage.path().join("elsewhere");
+    fs::write(&elsewhere, &good).unwrap();
+    fs::set_permissions(&elsewhere, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::remove_file(&pack).unwrap();
+    symlink(&elsewhere, &pack).unwrap();
+    assert!(matches!(fresh(&wanted), Cached::Unknown));
+}
+
+#[test]
+fn directories_open_to_others_disable_the_cache() {
+    let fixture = Fixture::new();
+    let disk = fixture.open();
+    let scope = disk.scope.clone();
+    assert_eq!(mode(&scope), 0o700);
+
+    fs::set_permissions(&scope, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        Disk::open_in(
+            &fixture.stage.path().join("cache"),
+            &["theme"],
+            std::slice::from_ref(&fixture.icons),
+            &[],
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn entries_are_private() {
+    let fixture = Fixture::new();
+    let mut disk = fixture.open();
+    disk.put(&key("a", 2, 1, true), Some((&fixture.source(), &raster())));
+    disk.flush();
+    assert_eq!(mode(&fixture.pack(&disk)), 0o600);
+    assert_eq!(mode(disk.stamp.as_ref().unwrap()), 0o700);
+}
+
+fn mode(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn long_search_paths_skip_the_cache() {
+    let fixture = Fixture::new();
+    let dirs: Vec<PathBuf> = (0..=MAX_DIRS)
+        .map(|index| fixture.icons.join(index.to_string()))
+        .collect();
+    let cache = fixture.stage.path().join("cache");
+    assert!(Disk::open_in(&cache, &["theme"], &dirs, &[]).is_none());
+    assert!(Disk::open_in(&cache, &["theme"], &dirs[1..], &[]).is_some());
+}

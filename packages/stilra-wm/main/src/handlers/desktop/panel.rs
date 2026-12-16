@@ -1,0 +1,271 @@
+use super::workspace;
+use crate::handlers::capture::share::protocol::wm_share_session_v1;
+use crate::handlers::*;
+use ::wayland_server;
+use wayland_protocols::xdg::activation::v1::server::xdg_activation_token_v1;
+use wm_core::action::Action;
+use wm_core::keymap::{LOCK_COMMAND, POWER_COMMAND};
+
+// Rebuild the bindings when the XML changes (the scanner does not track it).
+const _: &[u8] =
+    include_bytes!("../../../../../../libs/protocol/wlclient/protocols/wm-panel-v1.xml");
+
+mod __interfaces {
+    use crate::handlers::capture::share::protocol::__interfaces::*;
+    use wayland_protocols::xdg::activation::v1::server::__interfaces::*;
+    wayland_scanner::generate_interfaces!(
+        "../../../libs/protocol/wlclient/protocols/wm-panel-v1.xml"
+    );
+}
+
+use __interfaces::*;
+wayland_scanner::generate_server_code!("../../../libs/protocol/wlclient/protocols/wm-panel-v1.xml");
+use wm_panel_v1::{Mode, Origin, SessionAction, WmPanelV1};
+
+mod icons;
+
+pub(crate) mod capture;
+mod color;
+mod hold;
+mod keyboard;
+mod launch;
+mod peek;
+mod sketch;
+
+use sketch::Sketch;
+
+#[derive(Default)]
+pub struct Panel {
+    pub dirty: bool,
+    pub(super) groups: Vec<workspace::Subscription>,
+    clients: Vec<WmPanelV1>,
+    /// The notifications daemon's objects: they receive `notification_hold` only.
+    holders: hold::Holders,
+    icons: std::collections::BTreeMap<u32, icons::WindowIcon>,
+    pub(crate) icons_dirty: bool,
+    sketches: [Sketch; 10],
+    live: capture::Live,
+    launches: launch::Launches,
+}
+
+impl Panel {
+    pub fn output_enter(&mut self, out: &wl_output::WlOutput) {
+        for sub in &mut self.groups {
+            sub.output_enter(out);
+        }
+    }
+}
+
+impl State {
+    pub fn show_panel(&mut self, action: Action) {
+        let origin = if action == Action::PanelClock {
+            Origin::Clock
+        } else {
+            Origin::Status
+        };
+
+        let target = self.surfaces.iter().find(|surface| {
+            surface.mapped
+                && surface.layer.is_some()
+                && self
+                    .panel
+                    .clients
+                    .iter()
+                    .any(|obj| obj.id().same_client_as(&surface.obj.id()))
+        });
+
+        if let Some(target) = target
+            && self.demand_focus != Some(target.id)
+        {
+            self.demand_focus = Some(target.id);
+            self.arrange();
+        }
+
+        for obj in &self.panel.clients {
+            obj.show(origin);
+        }
+    }
+}
+
+impl State {
+    pub fn flush_panel(&mut self) {
+        if !std::mem::take(&mut self.panel.dirty) {
+            return;
+        }
+
+        self.flush_panel_capture();
+
+        if self.panel.clients.is_empty() {
+            return;
+        }
+
+        let mut changed = false;
+        let surfaces = self.surface_indices();
+
+        for i in 0..10 {
+            if self.refresh_sketch(i, &surfaces) {
+                for obj in &self.panel.clients {
+                    self.panel.sketches[i].send(obj, i);
+                }
+
+                changed = true;
+            }
+        }
+
+        if changed {
+            for obj in &self.panel.clients {
+                obj.done();
+            }
+        }
+    }
+}
+
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, WmPanelV1, _>(WmPanelV1::interface().version, ());
+}
+
+pub(crate) fn is_trusted_panel(state: &State, client: &Client) -> bool {
+    client
+        .get_data::<crate::capture::policy::Origin>()
+        .is_some_and(|origin| {
+            state
+                .policy
+                .panel_allowed(origin, state.programs.panel_pid())
+        })
+}
+
+impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
+    fn bind(
+        state: &mut Self,
+        _: &DisplayHandle,
+        client: &Client,
+        new: wayland_server::New<WmPanelV1>,
+        _: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let obj = init.init(new, ());
+
+        if !is_trusted_panel(state, client) {
+            state.bind_holder(client, obj);
+
+            return;
+        }
+
+        state.flush_panel();
+
+        let surfaces = state.surface_indices();
+
+        for i in 0..10 {
+            state.refresh_sketch(i, &surfaces);
+            state.panel.sketches[i].send(&obj, i);
+        }
+
+        obj.done();
+        state.send_capture_state(&obj);
+        state.send_color_to(&obj);
+        state.send_keyboard_layout(&obj);
+
+        if obj.version() >= 6 {
+            obj.session_actions(
+                state.programs.has_spawn(LOCK_COMMAND).into(),
+                state.programs.has_spawn(POWER_COMMAND).into(),
+            );
+        }
+
+        state.send_panel_icons(&obj);
+        state.panel.clients.push(obj);
+        state.panel.icons_dirty = true;
+    }
+
+    fn can_view(client: Client, _: &()) -> bool {
+        crate::handlers::security_context::unrestricted(&client)
+    }
+}
+
+impl Dispatch<WmPanelV1, ()> for State {
+    fn request(
+        state: &mut State,
+        client: &Client,
+        _: &WmPanelV1,
+        req: wm_panel_v1::Request,
+        _: &(),
+        display: &DisplayHandle,
+        init: &mut DataInit<'_, State>,
+    ) {
+        // The global is bound by any unsandboxed client; only the launched panel may act.
+        let trusted = is_trusted_panel(state, client);
+
+        // Preview creates a session object that must be initialised even when refused, so it
+        // always reaches `preview_window`: that admits only the launched panel and stops every
+        // other session at once.
+        if !trusted && !matches!(req, wm_panel_v1::Request::Preview { .. }) {
+            return;
+        }
+
+        match req {
+            wm_panel_v1::Request::Preview {
+                toplevel,
+                max_width,
+                max_height,
+                session,
+            } => {
+                state.preview_window(
+                    (client, display),
+                    toplevel,
+                    (max_width, max_height),
+                    session,
+                    init,
+                );
+            }
+            wm_panel_v1::Request::Peek { toplevel } => {
+                state.panel_peek(client, display, toplevel);
+            }
+            wm_panel_v1::Request::SetMode {
+                workspace: n,
+                mode: WEnum::Value(mode),
+            } if (1..=10).contains(&n) => {
+                state.execute(Action::WorkspaceMode {
+                    workspace: (n - 1) as usize,
+                    floating: mode == Mode::Floating,
+                });
+            }
+            wm_panel_v1::Request::StopCapture { session } => state.panel_stop_capture(session),
+            wm_panel_v1::Request::StopAllCaptures => state.stop_all_captures(),
+            wm_panel_v1::Request::StopViewer { session, viewer } => {
+                state.panel_stop_viewer(session, viewer);
+            }
+            wm_panel_v1::Request::RevokeGrant { id } => state.panel_revoke_grant(id),
+            wm_panel_v1::Request::SetBrightness { percent } => state.set_brightness(percent),
+            wm_panel_v1::Request::SetNightLight { on, kelvin } => {
+                state.set_night_light(on != 0, kelvin);
+            }
+            wm_panel_v1::Request::NextKeyboardLayout => state.next_keyboard_layout(),
+            wm_panel_v1::Request::RunSessionAction {
+                action: WEnum::Value(action),
+            } if !state.session_lock.locked() => {
+                let command = match action {
+                    SessionAction::Lock => LOCK_COMMAND,
+                    SessionAction::Power => POWER_COMMAND,
+                };
+
+                let _ = state.programs.spawn(command);
+            }
+            _ => {}
+        }
+    }
+
+    fn destroyed(state: &mut State, _: wayland_server::backend::ClientId, obj: &WmPanelV1, _: &()) {
+        state.panel.forget_holder(obj);
+        let was_registered = state.panel.clients.iter().any(|client| client == obj);
+        state.panel.clients.retain(|client| client != obj);
+
+        if was_registered {
+            state.peek_window(None);
+
+            if state.panel.clients.is_empty() {
+                state.panel.sketches = Default::default();
+                state.panel.icons.clear();
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 //! SIMD pixel kernels: colour conversion rows (SDR, HDR/PQ, 3D LUT), bilinear
-//! resampling and the premultiplied ARGB blend used by capture.
+//! resampling, the premultiplied ARGB blends used by capture and the raster (solid and
+//! through a coverage mask), and the toast fade.
 //!
 //! Split from `stilra-sys` so crates that only need system interfaces build without them.
 //! Kept apart from `stilra-color` because that crate forbids `unsafe_code` and these
@@ -17,4 +18,7 @@ pub mod blend;
 pub mod color;
 pub mod color_hdr;
 pub mod color_lut;
+pub mod coverage;
+pub mod fade;
 pub mod row_hash;
+pub mod solid;

@@ -1,5 +1,6 @@
 //! One-way notifications from the compositor on the managed watcher's stdin.
-//! L reserves recovery for the compositor, D confirms a mapped lock surface,
+//! L reserves recovery for the compositor, D confirms a mapped lock surface
+//! after the locked scene was presented,
 //! U ends that lock. The watcher can never grant access to the desktop.
 use super::{Result, Screen, Supervision};
 use std::{
@@ -37,10 +38,12 @@ pub(super) fn receive(channel: &mut UnixStream, screen: &Mutex<Screen>) -> Resul
                     state.supervision = Supervision::Managed;
                     state.wanted = false;
                     state.drawn = status == b'D';
+                    state.refused_at = None;
                 }
                 b'U' => {
                     state.supervision = Supervision::Watching;
                     state.drawn = false;
+                    state.refused_at = None;
                     state.running = false;
                     state.generation = state.generation.wrapping_add(1);
                 }
@@ -81,27 +84,40 @@ fn retry_and_suspend_follow_the_replacement_until_unlock() {
 }
 
 #[test]
-fn refused_child_during_sleep_keeps_retry_and_delay_until_own_frame() {
-    use super::Retry;
-    let (_wm, mut watcher) = UnixStream::pair().unwrap();
-    watcher.set_nonblocking(true).unwrap();
+fn refused_child_waits_for_presentation_then_releases_delay() {
+    use super::REFUSED_GRACE;
     let screen = Mutex::new(Screen {
         supervision: Supervision::Watching,
         wanted: true,
         running: true,
+        failures: 3,
         ..Screen::default()
     });
     // The compositor sends no status while a public client holds the lock.
-    receive(&mut watcher, &screen).unwrap();
     let mut state = screen.lock().unwrap();
-    assert!(matches!(state.ended(false), Retry::After(_)));
-    assert!(state.wanted);
-    assert!(!state.release_delay(true));
+    state.refused();
+    assert!(!state.wanted && !state.running);
+    assert_eq!(state.failures, 0);
+    assert!(!state.release_delay(true), "locked frame not yet confirmed");
+    state.refused_at = Some(stilra_sys::time::instant() - REFUSED_GRACE);
+    assert!(state.release_delay(true), "bounded wait elapsed");
     assert!(!state.release_delay(false));
-    state.running = true;
-    state.child_drawn(0);
-    assert!(state.release_delay(true));
-    assert!(!state.release_delay(false));
+    state.refused_at = Some(stilra_sys::time::instant());
+    state.drawn = true;
+    assert!(state.release_delay(true), "presentation confirmed");
+}
+
+#[test]
+fn no_second_lock_after_refusal_and_unlock() {
+    let mut screen = Screen {
+        supervision: Supervision::Watching,
+        wanted: true,
+        running: true,
+        ..Screen::default()
+    };
+    screen.refused();
+    // The other client unlocks: nothing is wanted, so the watcher stays idle.
+    assert!(!(screen.wanted && !screen.running));
 }
 
 #[test]

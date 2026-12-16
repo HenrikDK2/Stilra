@@ -2,7 +2,11 @@
 //! byte of the file (comments, spacing, line endings, other blocks) alone.
 
 use crate::{block_header, uncomment};
-use std::{error::Error, fmt, io};
+use std::{
+    error::Error,
+    fmt::{self, Write as _},
+    io,
+};
 
 /// Indent of settings added to a block.
 const INDENT: &str = "    ";
@@ -175,8 +179,7 @@ impl<V: AsRef<str>> Editor<'_, V> {
             if !seen {
                 let value = value.as_ref();
                 let newline = self.newline;
-                self.out
-                    .push_str(&format!("{INDENT}{key} = {value}{newline}"));
+                let _ = write!(self.out, "{INDENT}{key} = {value}{newline}");
             }
         }
     }

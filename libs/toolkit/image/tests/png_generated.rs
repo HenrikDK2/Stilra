@@ -71,7 +71,7 @@ fn refuses_oversized_hostile_and_damaged_files() {
 
     assert!(decode(&good[..good.len() / 2]).is_err());
     assert!(decode(&good[..20]).is_err());
-    let mut crc = good.clone();
+    let mut crc = good;
     crc[29] ^= 1;
     assert!(decode(&crc).is_err());
     assert!(decode(b"\x89PNG\r\n\x1a\n").is_err());

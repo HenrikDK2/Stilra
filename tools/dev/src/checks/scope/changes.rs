@@ -29,15 +29,13 @@ fn tracked_since(base: &str) -> Result<Changes> {
     Ok(paths(&args)?.into_iter().collect())
 }
 
+fn untracked() -> Result<Vec<PathBuf>> {
+    paths(&["ls-files", "-z", "-o", "--exclude-standard", "--"])
+}
+
 pub fn changed_since(base: &str) -> Result<Changes> {
     let mut found = tracked_since(base)?;
-    found.extend(paths(&[
-        "ls-files",
-        "-z",
-        "-o",
-        "--exclude-standard",
-        "--",
-    ])?);
+    found.extend(untracked()?);
 
     Ok(found)
 }
@@ -52,10 +50,19 @@ pub fn branch_base() -> Option<(&'static str, String)> {
 
 /// Lint both the branch delta and working edits, even when an edit undoes a commit.
 pub fn changed_files() -> Option<Changes> {
-    let mut found = changed_since("HEAD").ok()?;
+    // The three Git queries are independent: run them side by side.
+    let (head, new, branch) = std::thread::scope(|scope| {
+        let head = scope.spawn(|| tracked_since("HEAD"));
+        let new = scope.spawn(untracked);
+        let branch = scope.spawn(|| branch_base().map(|(_, base)| tracked_since(&base)));
 
-    if let Some((_, base)) = branch_base() {
-        found.extend(tracked_since(&base).ok()?);
+        (head.join(), new.join(), branch.join())
+    });
+    let mut found = head.ok()?.ok()?;
+    found.extend(new.ok()?.ok()?);
+
+    if let Some(delta) = branch.ok()? {
+        found.extend(delta.ok()?);
     }
 
     Some(found)

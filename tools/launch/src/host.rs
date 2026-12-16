@@ -67,9 +67,10 @@ fn unmounted(home: &Path, mounted: &[PathBuf]) -> Vec<PathBuf> {
         };
 
         let mut entries: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-        entries.sort();
+        entries.sort_unstable();
 
         for entry in entries {
+            // perf-ok: small bounded `inside`; linear scan beats building an index
             if inside.iter().any(|p| **p == entry) {
                 continue;
             }

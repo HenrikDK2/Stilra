@@ -2,13 +2,14 @@
 
 use std::{os::fd::OwnedFd, os::unix::fs::FileExt};
 
-use stilra_keymap::{Keymap, Modifier, ModifierState, RepeatInfo};
+use stilra_keymap::{Modifier, ModifierState, RepeatInfo};
 use stilra_sys::time::monotonic_ns;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum,
     protocol::wl_keyboard::{self, WlKeyboard},
 };
 
+use super::keymap_slot::KeymapSlot;
 use super::{KeyEvent, KeyMods, KeyboardMode, Seat, SeatHandler};
 
 /// Largest keymap text accepted from the compositor.
@@ -17,7 +18,7 @@ const MAX_KEYMAP_BYTES: u32 = 4 * 1024 * 1024;
 /// Keymap, modifiers and repeat state of the seat's keyboard.
 #[derive(Default)]
 pub(super) struct Keys {
-    keymap: Option<Keymap>,
+    keymap: KeymapSlot,
     modifiers: ModifierState,
     repeat_info: RepeatInfo,
 
@@ -44,15 +45,13 @@ impl Keys {
             return;
         }
 
-        // Include-based keymaps (test keyboards) do not compile here: use wm's own US layout.
-        self.keymap = Keymap::from_bytes(&bytes)
-            .ok()
-            .filter(|keymap| keymap.group_count() > 0)
-            .or_else(|| Keymap::parse(stilra_keymap::US_XKB).ok());
+        self.keymap = KeymapSlot::compile(bytes);
     }
 
     /// Modifiers in effect (depressed, latched or locked) as app-facing flags.
-    pub(super) fn mods(&self) -> KeyMods {
+    pub(super) fn mods(&mut self) -> KeyMods {
+        let keymap = self.keymap.get();
+
         [
             (Modifier::Shift, KeyMods::SHIFT),
             (Modifier::Control, KeyMods::CTRL),
@@ -62,17 +61,15 @@ impl Keys {
         ]
         .into_iter()
         .filter(|&(modifier, _)| {
-            self.keymap
-                .as_ref()
-                .is_some_and(|keymap| keymap.is_active(modifier, &self.modifiers))
+            keymap.is_some_and(|keymap| keymap.is_active(modifier, &self.modifiers))
         })
         .fold(KeyMods::NONE, |all, (_, flag)| all.with(flag))
     }
 
-    fn event(&self, key: u32, repeated: bool) -> KeyEvent {
+    fn event(&mut self, key: u32, repeated: bool) -> KeyEvent {
         let lookup = self
             .keymap
-            .as_ref()
+            .get()
             .and_then(|keymap| keymap.lookup(key, &self.modifiers));
 
         KeyEvent {
@@ -86,10 +83,7 @@ impl Keys {
 
     /// Starts repeating `key` after the repeat delay if the keymap says it repeats.
     fn hold(&mut self, key: u32) {
-        let repeats = self
-            .keymap
-            .as_ref()
-            .is_some_and(|keymap| keymap.repeats(key));
+        let repeats = self.keymap.get().is_some_and(|keymap| keymap.repeats(key));
         let delay = self.repeat_info.delay().as_nanos() as u64;
 
         self.held = (repeats && self.repeat_info.interval().is_some())

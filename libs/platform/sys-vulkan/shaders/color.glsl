@@ -1,5 +1,5 @@
-// stilra-color Transform::pixel up to destination light, shared by COLOR and
-// DISPLAY: decode, HLG OOTF, matrix, BT.2390 roll-off and chroma compression.
+// stilra-color Transform::pixel up to destination light, shared by COLOR,
+// DISPLAY and SHADOW: decode, HLG OOTF, matrix, BT.2390 roll-off and chroma compression.
 // The includer declares nothing named here.
 layout(push_constant) uniform Color {
     vec4 rows[3];
@@ -60,6 +60,12 @@ float mapNits(float y) {
         roll = u*u*((1.0 + 2.0*t)*k + t*(1.0-k)) + t*t*(3.0-2.0*t)*p.tone.z;
     }
     return pqDecode(p.tone.x + p.tone.y * (roll + p.tone.w * pow(1.0 - roll, 4.0)));
+}
+
+// Straight source signal as the transfer reads it: [0, 1], except linear light
+// (scRGB), which keeps its extended range above 1.0.
+vec3 sourceSignal(vec3 straight) {
+    return SRC_TF == LINEAR ? max(straight, 0.0) : clamp(straight, 0.0, 1.0);
 }
 
 // Straight source signal in [0, 1] to destination-linear light in cd/m².

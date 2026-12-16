@@ -123,7 +123,7 @@ fn profile_output_retries_an_existing_directory_name() {
     let sandbox = Sandbox::new();
     let occupied = sandbox.root.join("sandbox-a0");
     fs::create_dir(&occupied).unwrap();
-    let created = profile_output_dir(&sandbox.root, 10).unwrap();
+    let created = profile_output_dir(sandbox.root.path(), 10).unwrap();
     assert_eq!(created, sandbox.root.join("sandbox-a1"));
     assert!(occupied.is_dir());
 }

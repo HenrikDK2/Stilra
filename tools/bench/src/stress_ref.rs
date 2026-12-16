@@ -1,7 +1,9 @@
 //! Repeat a selected commit's existing release stress workload in an isolated worktree.
 
 mod artifacts;
+mod cache;
 mod command;
+mod devenv;
 mod manifest;
 mod options;
 mod paths;
@@ -37,7 +39,14 @@ fn run_one(
     let name = format!("run-{index:03}");
     let directory = paths.directory.join(&name);
     fs::create_dir(&directory)?;
-    let mut command = command::stress(&paths.worktree, args, &format!(".target/stress/{name}"));
+    let environment = devenv::script(&paths.worktree);
+    let mut command = command::stress(
+        &paths.worktree,
+        args,
+        &format!(".target/stress/{name}"),
+        &options.profile,
+        environment.as_deref(),
+    );
     manifest.state = "running";
     let mut run = Run::new(index, command::argv(&command));
     run.workload = options.batch.then(|| (workload_index + 1, args.clone()));
@@ -132,15 +141,24 @@ fn prepare(
     paths.pin(&revision)?;
     manifest.write(paths)?;
     println!(
-        "stress: {} at {revision}; release, {} runs, private runtime umask 077",
+        "stress: {} at {revision}; {}{}, {} runs, private runtime umask 077",
         options.reference,
+        options.profile,
+        options
+            .lane
+            .as_ref()
+            .map_or(String::new(), |lane| format!(", lane {lane}")),
         options.runs * options.workloads.len()
     );
-    revision::add(paths, &revision)?;
+    if !cache::checkout(paths, &revision, options.lane.as_deref()) {
+        revision::add(paths, &revision)?;
+    }
     work.created = true;
     // A selected source tree must not supply a tracked target directory or symlink.
     match fs::symlink_metadata(paths.worktree.join(".target")) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        // A reused entry's own `.target` was validated as an untracked directory.
+        Ok(_) if paths.reused => {}
         Err(error) => return Err(error),
         Ok(_) => {
             return Err(io::Error::other(
@@ -183,7 +201,11 @@ fn complete(paths: &Paths, manifest: &mut Manifest, work: &Work) -> Result<()> {
             paths.directory.display()
         ),
     }
-    if work.created && !work.incomplete && written.is_ok() && archived.is_ok() {
+    if paths.cached {
+        let started = Instant::now();
+        cache::evict(paths);
+        timing::record(paths, "cleanup", None, started, true);
+    } else if work.created && !work.incomplete && written.is_ok() && archived.is_ok() {
         let started = Instant::now();
         let removed = revision::remove(paths);
         timing::record(paths, "cleanup", None, started, removed.is_ok());

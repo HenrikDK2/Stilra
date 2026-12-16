@@ -16,15 +16,20 @@
 //! stilra_journey::catalog!(SEEK_PLACEMENT);
 //! ```
 //!
-//! One case per process (nextest): [`run`] re-executes the test once into a private
+//! One case per process (nextest; under `cargo test` [`run`] starts each case in a
+//! process of its own): [`run`] re-executes the test once into a private
 //! environment (see `env.rs`), the compositor fixture once more for its clock page.
+//! A case needing something the host may lack asks [`needs`] first and returns on
+//! `false`: the skip is recorded as SKIPPED (see `stilra_test::needs`), never a pass.
 //! State and input go through the fixture; looks are checked on frame pixels.
 
+pub mod activity;
 mod app;
 pub mod appsmisc;
 pub mod capture;
 pub mod catalog;
 pub mod compositor;
+mod desktop;
 mod env;
 pub mod files_a;
 pub mod files_b;
@@ -38,12 +43,15 @@ pub mod notify;
 pub mod panel;
 pub mod portalshare;
 mod shot;
+mod window;
 
 pub use app::App;
 pub use catalog::{Clock, Meta};
+pub use desktop::Desktop;
 pub use frame::{Frame, Pixels, Rect};
-pub use input::{BUTTON_LEFT, LEFTMETA as KEY_LEFTMETA};
+pub use input::{BUTTON_LEFT, BUTTON_RIGHT, LEFTMETA as KEY_LEFTMETA};
 pub use journey::{Journey, Options};
+pub use stilra_test::needs;
 pub use wm::testing::Codes;
 pub use wm::testing::{AnimationState, Control, Fixture, Input, LayerInfo, WindowInfo};
 
@@ -58,6 +66,13 @@ pub fn run(meta: &'static Meta, options: Options, case: impl FnOnce(&mut Journey
     run_with_env(meta, options, &[], case);
 }
 
+/// The real `stilra-wallpaper` app, built when missing, for a case with its own desktop that
+/// starts the wallpaper itself. Call it before [`run`], while cargo still has its environment.
+pub fn wallpaper_app() -> std::path::PathBuf {
+    desktop::ensure_wallpaper();
+    desktop::wallpaper_binary()
+}
+
 /// Runs a case with explicit environment values in its private re-executed process.
 /// Values reach the compositor before boot and its app children. Harness-owned
 /// settings take precedence. Does not change the caller's environment.
@@ -67,7 +82,12 @@ pub fn run_with_env(
     environment: &[(&str, &str)],
     case: impl FnOnce(&mut Journey),
 ) {
-    let root = env::ensure(meta.name, environment);
+    if options.desktop.standard() {
+        desktop::ensure_wallpaper();
+    }
+    let Some(root) = env::ensure(meta.name, environment) else {
+        return;
+    };
     let _watchdog = stilra_test::Watchdog::start(meta.name, CASE_LIMIT);
     let mut journey = Journey::boot(meta, root, options);
     case(&mut journey);

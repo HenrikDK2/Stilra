@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-RUN = ROOT / "scripts/dev/run"
+RUN = ROOT / "tools/scripts/dev/run"
 
 
 class CommandMetrics(unittest.TestCase):
@@ -100,7 +100,7 @@ class CommandMetrics(unittest.TestCase):
         result = subprocess.run(
             [
                 sys.executable,
-                str(ROOT / "scripts/checks/ci-summary.py"),
+                str(ROOT / "tools/scripts/checks/ci-summary.py"),
                 str(self.target / "logs/command-metrics.jsonl"),
             ],
             env=self.environment | {"GITHUB_STEP_SUMMARY": str(summary)},

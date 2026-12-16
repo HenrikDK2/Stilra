@@ -61,7 +61,11 @@ impl Lookup {
     /// The best name any method returns, preferring the machine's own label
     /// (`Service`) over NetBIOS, then mDNS and LLMNR names.
     pub fn name(&self, ip: IpAddr) -> Option<(String, Via)> {
-        let mut found: Vec<(Via, String)> = thread::scope(|scope| {
+        let found: Vec<(Via, String)> = thread::scope(|scope| {
+            #[expect(
+                clippy::needless_collect,
+                reason = "perf-ok: every thread starts before the first join"
+            )]
             let jobs: Vec<_> = METHODS
                 .into_iter()
                 .map(|via| scope.spawn(move || self.ask(via, ip).map(|name| (via, name))))
@@ -70,8 +74,11 @@ impl Lookup {
                 .filter_map(|job| job.join().ok().flatten())
                 .collect()
         });
-        found.sort_by_key(|(via, _)| *via);
-        found.into_iter().next().map(|(via, name)| (name, via))
+        // Each method answers at most once, so the minimum is the first of a sort.
+        found
+            .into_iter()
+            .min_by_key(|(via, _)| *via)
+            .map(|(via, name)| (name, via))
     }
 
     fn ask(&self, via: Via, ip: IpAddr) -> Option<String> {

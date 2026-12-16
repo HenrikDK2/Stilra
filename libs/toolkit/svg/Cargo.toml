@@ -12,3 +12,6 @@ stilra-raster = { workspace = true }
 
 [dev-dependencies]
 stilra-test = { workspace = true }
+
+[lib]
+doctest = false

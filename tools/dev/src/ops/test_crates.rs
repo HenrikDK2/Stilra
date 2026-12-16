@@ -127,8 +127,8 @@ fn nextest_command(
 
 fn sandboxed(name: &str, command: &[String], timeout: &str) -> i32 {
     let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| "2".into());
-    let mut wrapped = strings(&["-k", "10", timeout, "scripts/dev/run", name, "--"]);
-    wrapped.extend(strings(&["scripts/dev/sandbox", "env"]));
+    let mut wrapped = strings(&["-k", "10", timeout, "tools/scripts/dev/run", name, "--"]);
+    wrapped.extend(strings(&["tools/scripts/dev/sandbox", "env"]));
     wrapped.push(format!("RUST_TEST_THREADS={threads}"));
     wrapped.extend(command.iter().cloned());
 

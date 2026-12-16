@@ -11,4 +11,9 @@ stilra-sys-pixels = { workspace = true }
 
 [dev-dependencies]
 stilra-sys = { workspace = true }
+stilra-microbench.workspace = true
 stilra-test = { workspace = true }
+
+[[bench]]
+name = "pool"
+harness = false

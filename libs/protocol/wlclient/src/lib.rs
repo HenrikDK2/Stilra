@@ -69,6 +69,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod panel_protocol;
 mod private_display;
 pub use private_display::connect_private_display;
 
@@ -92,6 +93,7 @@ mod shm_pool;
 mod size;
 mod source;
 pub mod still;
+mod test_dispatch;
 pub mod xdg;
 
 pub use buffered_surface::{BufferedFrame, BufferedSurface, BufferedSurfaceBuilder, SurfaceDamage};

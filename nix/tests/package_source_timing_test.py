@@ -3,14 +3,14 @@
 import contextlib
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+import package_source_timing as timing
 from package_source_assertions import check_identities, materialize
 from package_source_fixtures import clone_tree, replace, source_entries, unlisted_dependency
-import package_source_timing as timing
 
 
 class Output(io.StringIO):

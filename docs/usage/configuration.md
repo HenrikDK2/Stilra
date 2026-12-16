@@ -3,7 +3,7 @@
 ## Sources and precedence
 
 Edit `~/.config/stilra/config`, or `$XDG_CONFIG_HOME/stilra/config` when set.
-Stilra creates defaults if the file is missing.
+Stilra creates defaults if the file is missing. A non-regular file, such as a pipe, is rejected without blocking.
 
 With Home Manager, settings apply in order: `config.managed`, user choices in
 `config`, then `config.local`. Edit managed settings through [Nix](nix.md#home-manager).
@@ -28,7 +28,7 @@ An `output` block applies to every display; `output DP-1` targets one.
 
 ## Defaults
 
-Run `wm --default-config` or read [default.conf](../../packages/wm/wm-core/src/config/default.conf)
+Run `stilra config default` or read [default.conf](../../packages/stilra-wm/core/src/config/default.conf)
 for desktop, input and app settings. `@default` keeps a setting's built-in value.
 
 ## Keybinding rules
@@ -38,7 +38,7 @@ Override [shortcuts](shortcuts.md) in `keybinds`; `none` removes a binding:
 ```conf
 keybinds {
     Mod+Return = terminal
-    Mod+E = spawn files
+    Mod+E = spawn stilra-files
     Mod+D = none
 }
 ```
@@ -59,6 +59,6 @@ only to apps needing them.
 
 ## Validation and reload
 
-`wm --check-config [PATH]` validates settings without starting the desktop.
+`stilra config check [PATH]` validates settings without starting the desktop.
 Valid edits reload automatically; invalid edits preserve working settings.
 An invalid startup configuration falls back to built-in defaults.

@@ -215,28 +215,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "files"
-version = "0.1.0"
-dependencies = [
- "files-core",
- "files-ops",
- "stilra-app",
- "stilra-config",
- "stilra-dbus",
- "stilra-desktop",
- "stilra-fakes",
- "stilra-journey",
- "stilra-log",
- "stilra-network",
- "stilra-os",
- "stilra-sys",
- "stilra-sys-profiling",
- "stilra-time",
- "stilra-udisks",
- "stilra-ui",
-]
-
-[[package]]
 name = "files-core"
 version = "0.1.0"
 dependencies = [
@@ -334,18 +312,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "image-viewer"
-version = "0.1.0"
-dependencies = [
- "stilra-app",
- "stilra-desktop",
- "stilra-journey",
- "stilra-log",
- "stilra-os",
- "stilra-sys",
-]
-
-[[package]]
 name = "image-webp"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -376,23 +342,6 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
-
-[[package]]
-name = "lock"
-version = "0.1.0"
-dependencies = [
- "stilra-app",
- "stilra-config",
- "stilra-image",
- "stilra-journey",
- "stilra-lock-screen",
- "stilra-log",
- "stilra-os",
- "stilra-sys",
- "stilra-time",
- "stilra-ui",
- "stilra-wlclient",
-]
 
 [[package]]
 name = "memchr"
@@ -436,66 +385,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-name = "osd"
-version = "0.1.0"
-dependencies = [
- "stilra-app",
- "stilra-backlight",
- "stilra-config",
- "stilra-fakes",
- "stilra-journey",
- "stilra-log",
- "stilra-login",
- "stilra-os",
- "stilra-sys",
- "stilra-ui",
- "stilra-wlclient",
-]
-
-[[package]]
-name = "panel"
-version = "0.1.0"
-dependencies = [
- "panel-media",
- "panel-system",
- "stilra-app",
- "stilra-color",
- "stilra-config",
- "stilra-dbus",
- "stilra-desktop",
- "stilra-fakes",
- "stilra-font",
- "stilra-icons",
- "stilra-image",
- "stilra-journey",
- "stilra-log",
- "stilra-notifications",
- "stilra-os",
- "stilra-panel-protocol",
- "stilra-pulse",
- "stilra-raster",
- "stilra-share-protocol",
- "stilra-sys",
- "stilra-sys-profiling",
- "stilra-tray",
- "stilra-ui",
- "stilra-wlclient",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
-]
-
-[[package]]
 name = "panel-media"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-mpris",
  "stilra-notifications",
- "stilra-os",
  "stilra-pulse",
  "stilra-sys",
- "stilra-test",
 ]
 
 [[package]]
@@ -512,6 +409,7 @@ dependencies = [
  "stilra-network",
  "stilra-os",
  "stilra-sys",
+ "stilra-test",
  "stilra-time",
  "stilra-upower",
 ]
@@ -599,19 +497,6 @@ dependencies = [
  "libc",
  "linux-raw-sys",
  "windows-sys",
-]
-
-[[package]]
-name = "screenshot"
-version = "0.1.0"
-dependencies = [
- "stilra-app",
- "stilra-image",
- "stilra-journey",
- "stilra-log",
- "stilra-os",
- "stilra-screenshot-editor",
- "stilra-sys",
 ]
 
 [[package]]
@@ -723,12 +608,14 @@ dependencies = [
 [[package]]
 name = "stilra-backlight"
 version = "0.1.0"
+dependencies = [
+ "stilra-test",
+]
 
 [[package]]
 name = "stilra-bench"
 version = "0.1.0"
 dependencies = [
- "regex-lite",
  "stilra-tool-common",
 ]
 
@@ -743,6 +630,7 @@ dependencies = [
 name = "stilra-color"
 version = "0.1.0"
 dependencies = [
+ "stilra-microbench",
  "stilra-sys",
  "stilra-sys-pixels",
  "stilra-test",
@@ -765,6 +653,7 @@ name = "stilra-dbus"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-log",
  "stilra-sys",
  "stilra-test",
 ]
@@ -784,7 +673,6 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-icons",
- "stilra-keyfile",
  "stilra-log",
  "stilra-os",
  "stilra-sys",
@@ -820,6 +708,7 @@ dependencies = [
  "hkdf",
  "sha2",
  "stilra-dbus",
+ "stilra-json",
  "stilra-sys",
  "stilra-test",
  "stilra-wlclient",
@@ -828,14 +717,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-files"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-ops",
+ "stilra-app",
+ "stilra-config",
+ "stilra-dbus",
+ "stilra-desktop",
+ "stilra-fakes",
+ "stilra-journey",
+ "stilra-log",
+ "stilra-network",
+ "stilra-os",
+ "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-time",
+ "stilra-udisks",
+ "stilra-ui",
+]
+
+[[package]]
 name = "stilra-font"
 version = "0.1.0"
 dependencies = [
  "harfrust",
  "stilra-image",
+ "stilra-microbench",
  "stilra-os",
  "stilra-raster",
- "stilra-test",
 ]
 
 [[package]]
@@ -850,10 +761,10 @@ name = "stilra-greeter"
 version = "0.1.0"
 dependencies = [
  "stilra-app",
- "stilra-config",
  "stilra-desktop",
  "stilra-fakes",
  "stilra-greetd",
+ "stilra-image",
  "stilra-journey",
  "stilra-lock-screen",
  "stilra-log",
@@ -870,8 +781,8 @@ name = "stilra-icons"
 version = "0.1.0"
 dependencies = [
  "stilra-image",
- "stilra-keyfile",
  "stilra-log",
+ "stilra-microbench",
  "stilra-os",
  "stilra-raster",
  "stilra-svg",
@@ -884,12 +795,25 @@ version = "0.1.0"
 dependencies = [
  "image-webp",
  "png",
+ "stilra-microbench",
  "stilra-os",
  "stilra-svg",
  "stilra-sys",
  "stilra-test",
  "stilra-trace",
  "zune-jpeg",
+]
+
+[[package]]
+name = "stilra-image-viewer"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-desktop",
+ "stilra-journey",
+ "stilra-log",
+ "stilra-os",
+ "stilra-sys",
 ]
 
 [[package]]
@@ -902,11 +826,12 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-image",
+ "stilra-json",
  "stilra-sys",
  "stilra-test",
+ "stilra-wm",
  "wayland-client",
  "wayland-protocols",
- "wm",
 ]
 
 [[package]]
@@ -915,6 +840,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-fakes",
+ "stilra-json",
  "stilra-sys",
  "stilra-test",
  "wayland-backend",
@@ -925,10 +851,9 @@ dependencies = [
 [[package]]
 name = "stilra-json"
 version = "0.1.0"
-
-[[package]]
-name = "stilra-keyfile"
-version = "0.1.0"
+dependencies = [
+ "stilra-microbench",
+]
 
 [[package]]
 name = "stilra-keymap"
@@ -945,6 +870,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-lock"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-config",
+ "stilra-image",
+ "stilra-journey",
+ "stilra-lock-screen",
+ "stilra-log",
+ "stilra-os",
+ "stilra-sys",
+ "stilra-time",
+ "stilra-ui",
+ "stilra-wlclient",
+]
+
+[[package]]
 name = "stilra-lock-screen"
 version = "0.1.0"
 dependencies = [
@@ -953,7 +895,10 @@ dependencies = [
  "stilra-image",
  "stilra-log",
  "stilra-login",
+ "stilra-microbench",
  "stilra-os",
+ "stilra-sys",
+ "stilra-test",
  "stilra-time",
  "stilra-ui",
  "stilra-wlclient",
@@ -976,6 +921,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-microbench"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-mpris"
 version = "0.1.0"
 dependencies = [
@@ -988,7 +937,6 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-desktop",
- "stilra-keyfile",
  "stilra-sys",
 ]
 
@@ -1015,9 +963,10 @@ dependencies = [
  "stilra-journey",
  "stilra-keymap",
  "stilra-log",
+ "stilra-microbench",
  "stilra-notifications",
- "stilra-panel-protocol",
  "stilra-sys",
+ "stilra-sys-pixels",
  "stilra-sys-profiling",
  "stilra-ui",
  "stilra-wlclient",
@@ -1032,14 +981,52 @@ dependencies = [
 ]
 
 [[package]]
-name = "stilra-panel-protocol"
+name = "stilra-osd"
 version = "0.1.0"
 dependencies = [
+ "stilra-app",
+ "stilra-backlight",
+ "stilra-config",
+ "stilra-fakes",
+ "stilra-input",
+ "stilra-journey",
+ "stilra-log",
+ "stilra-login",
+ "stilra-sys",
+ "stilra-ui",
+ "stilra-wlclient",
+]
+
+[[package]]
+name = "stilra-panel"
+version = "0.1.0"
+dependencies = [
+ "panel-media",
+ "panel-system",
+ "stilra-app",
+ "stilra-color",
+ "stilra-config",
+ "stilra-dbus",
+ "stilra-desktop",
+ "stilra-fakes",
+ "stilra-icons",
+ "stilra-image",
+ "stilra-input",
+ "stilra-journey",
+ "stilra-log",
+ "stilra-notifications",
+ "stilra-os",
+ "stilra-pulse",
+ "stilra-raster",
  "stilra-share-protocol",
- "wayland-backend",
+ "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-tray",
+ "stilra-ui",
+ "stilra-wlclient",
  "wayland-client",
  "wayland-protocols",
- "wayland-scanner",
+ "wayland-protocols-wlr",
 ]
 
 [[package]]
@@ -1083,6 +1070,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-portal"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-color",
+ "stilra-config",
+ "stilra-dbus",
+ "stilra-desktop",
+ "stilra-image",
+ "stilra-journey",
+ "stilra-log",
+ "stilra-os",
+ "stilra-pipewire",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-time",
+ "stilra-wlclient",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-scanner",
+ "wayland-server",
+ "wm-portal-picker",
+]
+
+[[package]]
 name = "stilra-profile"
 version = "0.1.0"
 dependencies = [
@@ -1105,6 +1118,7 @@ name = "stilra-raster"
 version = "0.1.0"
 dependencies = [
  "stilra-color",
+ "stilra-sys-pixels",
 ]
 
 [[package]]
@@ -1112,7 +1126,9 @@ name = "stilra-samba-admin"
 version = "0.1.0"
 dependencies = [
  "stilra-announce",
+ "stilra-dbus",
  "stilra-json",
+ "stilra-network",
  "stilra-os",
  "stilra-sys",
 ]
@@ -1120,6 +1136,19 @@ dependencies = [
 [[package]]
 name = "stilra-scale"
 version = "0.1.0"
+
+[[package]]
+name = "stilra-screenshot"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-image",
+ "stilra-journey",
+ "stilra-log",
+ "stilra-os",
+ "stilra-screenshot-editor",
+ "stilra-sys",
+]
 
 [[package]]
 name = "stilra-screenshot-editor"
@@ -1197,6 +1226,9 @@ dependencies = [
 [[package]]
 name = "stilra-sys-pixels"
 version = "0.1.0"
+dependencies = [
+ "stilra-microbench",
+]
 
 [[package]]
 name = "stilra-sys-profiling"
@@ -1210,14 +1242,6 @@ name = "stilra-sys-vulkan"
 version = "0.1.0"
 dependencies = [
  "stilra-sys",
-]
-
-[[package]]
-name = "stilra-tables"
-version = "0.1.0"
-dependencies = [
- "regex-lite",
- "stilra-tool-common",
 ]
 
 [[package]]
@@ -1259,9 +1283,11 @@ dependencies = [
 name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
+ "stilra-log",
  "stilra-os",
  "stilra-sys",
  "stilra-sys-profiling",
+ "stilra-test",
 ]
 
 [[package]]
@@ -1305,26 +1331,91 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-wallpaper"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-config",
+ "stilra-image",
+ "stilra-journey",
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-wlclient",
+]
+
+[[package]]
 name = "stilra-wlclient"
 version = "0.1.0"
 dependencies = [
  "stilra-keymap",
  "stilra-log",
- "stilra-panel-protocol",
  "stilra-scale",
+ "stilra-share-protocol",
  "stilra-sys",
+ "wayland-backend",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
+ "wayland-scanner",
+]
+
+[[package]]
+name = "stilra-wm"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-config",
+ "stilra-dbus",
+ "stilra-desktop",
+ "stilra-display",
+ "stilra-fakes",
+ "stilra-image",
+ "stilra-input",
+ "stilra-journey",
+ "stilra-keymap",
+ "stilra-log",
+ "stilra-login",
+ "stilra-microbench",
+ "stilra-os",
+ "stilra-scale",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-sys-pixels",
+ "stilra-sys-profiling",
+ "stilra-sys-vulkan",
+ "stilra-test",
+ "stilra-time",
+ "stilra-trace",
+ "stilra-ui",
+ "stilra-wlclient",
+ "stilra-wm",
+ "stilra-x11",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+ "wayland-scanner",
+ "wayland-server",
+ "wm-capture",
+ "wm-core",
+ "wm-ctl",
+ "wm-effects",
+ "wm-gpu",
+ "wm-input",
+ "wm-kms",
+ "wm-output",
+ "wm-profile-probe",
+ "wm-profile-report",
+ "wm-session",
+ "wm-xwayland",
 ]
 
 [[package]]
 name = "stilra-x11"
 version = "0.1.0"
-dependencies = [
- "stilra-os",
- "stilra-test",
-]
 
 [[package]]
 name = "subtle"
@@ -1487,67 +1578,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "wm"
-version = "0.1.0"
-dependencies = [
- "stilra-color",
- "stilra-config",
- "stilra-dbus",
- "stilra-desktop",
- "stilra-display",
- "stilra-fakes",
- "stilra-image",
- "stilra-input",
- "stilra-journey",
- "stilra-keymap",
- "stilra-log",
- "stilra-login",
- "stilra-os",
- "stilra-panel-protocol",
- "stilra-scale",
- "stilra-share-protocol",
- "stilra-sys",
- "stilra-sys-display",
- "stilra-sys-pixels",
- "stilra-sys-profiling",
- "stilra-sys-vulkan",
- "stilra-test",
- "stilra-time",
- "stilra-trace",
- "stilra-ui",
- "stilra-wlclient",
- "stilra-x11",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-misc",
- "wayland-protocols-wlr",
- "wayland-scanner",
- "wayland-server",
- "wm",
- "wm-capture",
- "wm-core",
- "wm-effects",
- "wm-gpu",
- "wm-input",
- "wm-kms",
- "wm-output",
- "wm-profile-probe",
- "wm-session",
- "wm-xwayland",
-]
-
-[[package]]
 name = "wm-bench"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-keymap",
  "stilra-sys",
- "stilra-sys-display",
- "stilra-sys-vulkan",
  "stilra-wlclient",
- "stilra-x11",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",
@@ -1580,6 +1617,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-ctl"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-os",
+ "stilra-sys",
+ "wm-core",
+ "wm-kms",
+]
+
+[[package]]
 name = "wm-effects"
 version = "0.1.0"
 dependencies = [
@@ -1594,7 +1642,6 @@ name = "wm-gpu"
 version = "0.1.0"
 dependencies = [
  "stilra-log",
- "stilra-os",
  "stilra-sys",
  "stilra-sys-vulkan",
  "stilra-trace",
@@ -1645,48 +1692,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "wm-portal"
-version = "0.1.0"
-dependencies = [
- "stilra-app",
- "stilra-color",
- "stilra-config",
- "stilra-dbus",
- "stilra-desktop",
- "stilra-font",
- "stilra-image",
- "stilra-journey",
- "stilra-keymap",
- "stilra-log",
- "stilra-os",
- "stilra-pipewire",
- "stilra-raster",
- "stilra-share-protocol",
- "stilra-sys",
- "stilra-sys-profiling",
- "stilra-time",
- "stilra-ui",
- "stilra-wlclient",
- "wayland-backend",
- "wayland-client",
- "wayland-scanner",
- "wayland-server",
- "wm-portal-picker",
-]
-
-[[package]]
 name = "wm-portal-picker"
 version = "0.1.0"
 dependencies = [
  "stilra-app",
  "stilra-color",
  "stilra-config",
- "stilra-font",
  "stilra-image",
  "stilra-keymap",
- "stilra-log",
  "stilra-os",
- "stilra-raster",
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-ui",
@@ -1706,6 +1720,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-profile-report"
+version = "0.1.0"
+dependencies = [
+ "stilra-os",
+ "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-trace",
+ "wm-profile-probe",
+]
+
+[[package]]
 name = "wm-session"
 version = "0.1.0"
 dependencies = [
@@ -1716,20 +1741,6 @@ dependencies = [
  "stilra-sys",
  "wayland-server",
  "wm-core",
-]
-
-[[package]]
-name = "wm-wallpaper"
-version = "0.1.0"
-dependencies = [
- "stilra-app",
- "stilra-config",
- "stilra-image",
- "stilra-journey",
- "stilra-log",
- "stilra-sys",
- "stilra-sys-profiling",
- "stilra-wlclient",
 ]
 
 [[package]]

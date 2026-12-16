@@ -1,8 +1,8 @@
 """Independent Cargo closure controls for the fast component check."""
 
+import unittest
 from contextlib import redirect_stdout
 from io import StringIO
-import unittest
 
 from package_scope import PACKAGES, check
 

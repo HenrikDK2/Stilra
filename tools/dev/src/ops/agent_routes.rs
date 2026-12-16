@@ -5,7 +5,6 @@ use super::agent_paths;
 pub const GENERAL: &[&str] = &["docs/development/architecture.md"];
 pub const SOURCE_MAP: &str = "docs/reference/source-map.md";
 pub const PROFILER_RULES: &str = "docs/reference/profiler-rules.md";
-pub const BENCHMARK_WEIGHTS: &str = "docs/reference/benchmark-weights.md";
 pub const DESIGN: &str = "docs/development/design.md";
 pub const APP_API: &str = "docs/development/architecture.md";
 pub const FILES: &str = "docs/usage/files.md";
@@ -34,7 +33,7 @@ pub const PERFORMANCE: &[&str] = &[
     "docs/development/profiling.md",
     DIAGNOSTICS,
 ];
-pub const MEMORY: &[&str] = &["docs/development/memory-profiling.md"];
+pub const MEMORY: &[&str] = &["docs/development/profiling.md"];
 pub const HIDDEN_WORKSPACE: &[&str] = &["docs/development/hidden-workspaces.md"];
 pub const TRACE: &[&str] = &["docs/reference/trace.md", "docs/development/profiling.md"];
 pub const DEPENDENCIES: &[&str] = &["docs/development/architecture.md"];

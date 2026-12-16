@@ -41,7 +41,7 @@ Background apps can request attention but cannot freely steal focus.
 
 ## Window states
 
-**Mod+F** toggles fullscreen. Restore minimized windows from the dock or Alt+Tab.
+**Mod+F** toggles fullscreen, hiding the panel on its output. Restore minimized windows from the dock or Alt+Tab.
 Leaving fullscreen or floating restores previous placement where possible.
 
 ## XWayland

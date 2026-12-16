@@ -1,0 +1,129 @@
+//! Pointer sprite of HDR outputs. It never touches the SDR canvas or the light: after
+//! captures copied the frame, DISPLAY blends it over the frame's SDR codes in signal
+//! space and converts the blend through the frame transform (or over HDR content
+//! code by code), as the CPU path does, so it looks as it does in SDR mode. Moving
+//! the pointer damages the old and new sprite rectangles, and while a capture reads
+//! the frame the sprite rectangle is damaged every frame, so ENCODE rewrites it
+//! without the sprite before the copy.
+use super::scene::{area, visible};
+use crate::backend::sprite::{sdr_under, sprite_rect};
+use crate::state::State;
+use std::io::Result;
+use stilra_sys_vulkan::vk::{Area, Format, Shown, Uploads};
+use wm_core::layout::Rect;
+
+/// Texture id of the sprite; below the overview chrome, above surface ids.
+pub(super) const TEXTURE: u32 = u32::MAX - 5;
+
+#[derive(Default)]
+pub(super) struct Sprite {
+    /// Visible sprite rectangle of the last drawn frame.
+    drawn: Option<Rect>,
+    /// Cursor generation the texture holds.
+    uploaded: Option<u64>,
+}
+
+impl Sprite {
+    /// Decides whether this frame's light pass draws the pointer and damages the
+    /// rectangles a moved, replaced or hidden sprite touches.
+    pub(super) fn sync(&mut self, state: &mut State, enabled: bool) {
+        state.cursor.pass = enabled.then(|| {
+            let (x, y) = state.hover.position;
+
+            Rect::new(x as i32, y as i32, 1, 1)
+        });
+        let image = state.cursor.image();
+        let now = state
+            .cursor
+            .pass
+            .map(|pointer| sprite_rect(pointer, image).clip(state.bounds()));
+
+        // Whole-frame damage (modeset, scene changes) covers the sprite itself; the
+        // sprite redraws whenever it intersects damage, so only its own changes count.
+        let changed = now != self.drawn
+            || (now.is_some() && self.uploaded != Some(state.cursor.generation()));
+
+        let redrawn = now.is_some() && state.capture.reads_frame() && !state.dirty.is_empty();
+
+        if changed || redrawn {
+            for rect in [self.drawn, now].into_iter().flatten() {
+                state.dirty.add(rect);
+            }
+        }
+
+        self.drawn = now;
+    }
+
+    pub(super) fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
+        if state.cursor.pass.is_none() {
+            self.uploaded = None;
+
+            return Ok(());
+        }
+
+        let image = state.cursor.image();
+        let generation = state.cursor.generation();
+        let fresh = uploads.texture_as(TEXTURE, image.width, image.height, true, Format::AR24)?;
+
+        if fresh || self.uploaded != Some(generation) {
+            let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
+            for pixel in &image.pixels {
+                bytes.extend_from_slice(&pixel.to_le_bytes());
+            }
+            let bounds = Rect::new(0, 0, image.width as i32, image.height as i32);
+            uploads.write(TEXTURE, area(bounds), &bytes, &[])?;
+            self.uploaded = Some(generation);
+        }
+
+        Ok(())
+    }
+}
+
+/// The sprite's display-only draws inside each of `damage` (ENCODE rewrote those codes
+/// without it): over the SDR frame darkened by `veil` in signal space, or over HDR
+/// content code by code, as the CPU path blends it.
+pub(super) fn shown(state: &State, damage: &[Rect], veil: u8, out: &mut Vec<Shown>) {
+    let Some(pointer) = state.cursor.pass else {
+        return;
+    };
+
+    let sprite = sprite_rect(pointer, state.cursor.image());
+    let over_codes = !sdr_under(state, sprite.clip(state.bounds()));
+
+    for &damage in damage {
+        let clip = sprite.clip(damage);
+
+        if visible(clip) {
+            out.push(Shown::Sprite {
+                texture: TEXTURE,
+                viewport: area(sprite),
+                clip: area(clip),
+                veil,
+                over_codes,
+            });
+        }
+    }
+}
+
+/// The sprite's display-only blits on an SDR output, inside each damage rect: over the
+/// shaded frame and unveiled, hidden on a blanked output, as dumb buffers drew it.
+pub(super) fn sdr_sprites(state: &State) -> Vec<(u32, Area, Area)> {
+    let Some(pointer) = state.cursor.pass else {
+        return Vec::new();
+    };
+
+    if state.veil_areas(pointer).any(|(_, alpha)| alpha == 255) {
+        return Vec::new();
+    }
+
+    let sprite = sprite_rect(pointer, state.cursor.image());
+    let clips = state
+        .dirty
+        .iter()
+        .map(|damage| sprite.clip(damage.clip(state.bounds())));
+
+    clips
+        .filter(|clip| visible(*clip))
+        .map(|clip| (TEXTURE, area(sprite), area(clip)))
+        .collect()
+}

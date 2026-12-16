@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# Keep the original entrypoint for WM shared memory checks.
-exec "$(dirname "$0")/agent-guest" shm

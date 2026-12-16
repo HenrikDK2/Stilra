@@ -2,26 +2,32 @@
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
 from package_source_fixtures import clone_tree, source_entries
 from package_source_timing import PACKAGES, phase
-
 
 EXPECTED_FAILURES = {
     "unsupported-glob",
     "unresolved-dependency",
     "missing-member-manifest",
     "missing-target-source",
+    # A stale audited hash must fail evaluation, never broaden the source.
+    "lockfile",
+    "lock-dependency",
+    "lock-dependency-resource",
+    "build-script",
+    "shader-macro",
 }
 
 
-def assert_changes(baseline, candidate, sources, derivations=None):
+def assert_changes(baseline, candidate, sources, derivations=None, stamped=None):
     for key, expected in [
         ("source", sources),
         ("derivation", sources if derivations is None else derivations),
+        ("stamped", (sources if derivations is None else derivations) if stamped is None else stamped),
     ]:
         actual = {name for name in baseline if baseline[name][key] != candidate[name][key]}
         assert actual == expected, f"{key}: changed {sorted(actual)}, expected {sorted(expected)}"
@@ -44,14 +50,9 @@ def check_identities(results):
         "leaf": {"files"},
         "shared": all_names,
         "profile": all_names,
-        "lockfile": all_names,
-        "lock-dependency": all_names,
-        "lock-dependency-resource": all_names,
         "development-config": set(),
         "resource": {"compositor", "portal"},
         "install-data": {"files"},
-        "build-script": users("libs/support/log"),
-        "shader-macro": users("libs/platform/sys-vulkan"),
         "dependency": all_names,
         "dynamic-include": {"files"},
         "external-target": all_names,
@@ -60,22 +61,14 @@ def check_identities(results):
     for name, sources in expected.items():
         assert_changes(baseline, results[name]["value"]["packages"], sources)
         print(f"source identity: {name}: {len(sources)}/{len(all_names)} components changed")
-    for name in ["lockfile", "lock-dependency", "lock-dependency-resource"]:
-        for package in results[name]["value"]["packages"].values():
-            assert not package["scope"]["filtered"], name
-            assert "unreviewed Cargo.lock dependency readers" in package["scope"]["fallback"]
-    for name, contents in [
-        ("lock-dependency", "first reader input\n"),
-        ("lock-dependency-resource", "changed reader input\n"),
+    for name in [
+        "lockfile",
+        "lock-dependency",
+        "lock-dependency-resource",
+        "build-script",
+        "shader-macro",
     ]:
-        for package in results[name]["value"]["packages"].values():
-            resource = Path(package["source"]) / "packages/panel/panel/data/source-fixture.txt"
-            assert resource.read_text() == contents, (name, resource)
-    assert_changes(
-        results["lock-dependency"]["value"]["packages"],
-        results["lock-dependency-resource"]["value"]["packages"],
-        all_names,
-    )
+        assert not results[name]["success"], f"stale audited hash did not fail: {name}"
     for name in [
         "commented-include",
         "braced-include",
@@ -92,18 +85,23 @@ def check_identities(results):
         assert not candidate["files"]["scope"]["filtered"], name
         resource = "source_fixture.rs" if name == "inner-path" else "source-fixture.txt"
         assert (
-            Path(candidate["files"]["source"]) / "packages/panel/panel/data" / resource
+            Path(candidate["files"]["source"]) / "packages/stilra-panel/main/data" / resource
         ).is_file(), name
     assert_changes(
         results["commented-include"]["value"]["packages"],
         results["lexical-resource-edit"]["value"]["packages"],
         {"files", "panel"},
     )
-    for name in ["compiler", "flags", "revision", "release-a", "release-b"]:
+    for name in ["compiler", "flags", "release-a"]:
         assert_changes(baseline, results[name]["value"]["packages"], set(), all_names)
+    # A revision changes only the stamp step; compilation identity stays shared.
+    assert_changes(
+        baseline, results["revision"]["value"]["packages"], set(), set(), all_names
+    )
     assert_changes(
         results["release-a"]["value"]["packages"],
         results["release-b"]["value"]["packages"],
+        set(),
         set(),
         all_names,
     )
@@ -111,8 +109,6 @@ def check_identities(results):
         "tools/common" in results["dependency"]["value"]["packages"]["files"]["scope"]["selected"]
     )
     for case, names in [
-        ("build-script", expected["build-script"]),
-        ("shader-macro", expected["shader-macro"]),
         ("dynamic-include", {"files"}),
         ("external-target", all_names),
         ("symlink", all_names),
@@ -121,7 +117,7 @@ def check_identities(results):
             not results[case]["value"]["packages"][name]["scope"]["filtered"] for name in names
         ), case
     print(
-        "source identity: compiler, flags, revision, release stamping "
+        "source identity: compiler, flags, revision-only stamping, release stamping "
         "and conservative failures passed"
     )
 

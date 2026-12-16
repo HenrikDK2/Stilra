@@ -1,6 +1,6 @@
 # Share a folder from NixOS
 
-Only the host needs Samba. On a standalone [Stilra system](nix.md), add:
+On the host only ([Stilra system](nix.md)), add:
 
 ```nix
 {
@@ -10,47 +10,42 @@ Only the host needs Samba. On a standalone [Stilra system](nix.md), add:
 }
 ```
 
-The module hardens Samba (SMB3, encryption, signing, NTLMv2; no guests,
-printers or NetBIOS), enables userdb and adds firewall rules. Samba and
-`stilra-share-guard` run only while something is shared.
+Samba requires SMB3, signing, encryption and NTLMv2, no guests.
+Samba and `stilra-share-guard` run only while sharing.
 
 ## Share and invite
 
-In [Files](files.md#network-shares), right-click a folder under your home
-folder and choose **Share on network**. Home, hidden and key folders such
-as `.ssh` cannot be shared. Each person gets
-a share-only account with a generated name and password: no login, shell
-or home. Files are read and written as you. Someone you invite before the
-folder is shared gets the chosen permission once it is.
+In [Files](files.md#network-shares), right-click a home folder: **Share
+on network**.
+**Add person** creates a share-only account (no login, shell or home), showing
+its password once. Files are written as you.
 
-The popover's switch shares it. **Add person** shows a one-time password
-to send with the **Address**.
+**Available on**: private networks (ZeroTier or local, marked private), one network or all. The firewall admits only their
+subnets.
 
-**Available on** chooses private networks (private ZeroTier networks and
-local networks you marked private), one network or all. The firewall
-admits only those links' subnets; Samba rechecks each folder on every
-connection.
+## Trusted networks
+
+Only the connected network can be marked private. Marking records its routers, subnet and LLDP port and pins its HTTPS or SSH key; shares stay closed until that works (a notice if it never answers). Every 30 minutes the router proves the key: **Verified**.
+Keyless routers are only **Recognized**. A different key or fingerprint keeps shares closed and asks you to re-trust the network; failures retry. Older marks need two sightings ten minutes apart.
+
+**Verified** means the key holder answered, not that you are home: relays to the real router (WAN or global-IPv6 management, a compromised home device), stolen keys and controlled routers pass. A spoofed ICMP refusal can record "no key"; an older mark may pin an impostor.
+Elsewhere use private ZeroTier networks. Passwords always required.
 
 ## Devices and bans
 
-A person's first sign-in pins that device. Another device waits until you
-**Allow** or **Block** it. Five wrong passwords pause the account for 30
-minutes; a second pause within 24 hours blocks the person and every device
-that tried. Ten failures from one device within an hour block it for an
-hour; a second block within 24 hours is permanent. Unblock them from their
-menus. **Block** bans the device on every share here. ZeroTier networks
-with an active bridge are refused: a bridge can pose as any member.
-Devices show their name or address and last attempt.
+A first sign-in pins that device; others wait for **Allow** or **Block**.
+Five wrong passwords pause the account for 30 minutes; a second pause within
+24 hours blocks the person and every device that tried. Ten from one device in
+an hour block it for an hour; a second block within 24 hours
+is permanent. **Block** bans on every share here; menus allow or
+unblock.
 
 ## Privacy
 
-Only you read your people, devices, bans and networks. Generated account names stay
-visible to local users; display names do not. The guard watches ZeroTier's
-saved settings, so a network turning private or public applies at once.
+Only you read these lists. Trusting a local network must finish on one connection: if it ends or ten minutes pass, trust drops and you trust again.
 
-See sign-ins with `journalctl -t stilra-share-check`.
+Sign-ins: `journalctl -t stilra-share-check`.
 
 ## Existing shares
 
-Keep configured shares in Nix, or remove the declaration, rebuild and
-recreate the share in Files.
+Keep shares in Nix, or recreate them in Files once removed.

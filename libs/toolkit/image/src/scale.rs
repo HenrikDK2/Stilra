@@ -302,7 +302,8 @@ fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: us
 
     let workers = worker_count(width * rows, limit);
     let exact_pairs = raster.exact_pairs();
-    let scratch_per_part = (2 + usize::from(!exact_pairs)) * width;
+    // The exact pair path keeps its own integer rows.
+    let scratch_per_part = if exact_pairs { 1 } else { 3 * width };
 
     if workers == 1 {
         let mut scratch = vec![[0.; 3]; scratch_per_part];

@@ -58,6 +58,7 @@
 
 mod event;
 mod keyboard;
+mod keymap_slot;
 mod pinch;
 mod pointer;
 

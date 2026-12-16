@@ -1,0 +1,56 @@
+//! Lock screen client and the watcher that starts it.
+//!
+//! `lock` locks the session through ext-session-lock-v1, shows the clock, the
+//! user and a password field, and exits 0 when PAM grants access.
+//! `lock --watch [--sleep on|off]` stays resident and starts the lock screen
+//! when logind asks (`loginctl lock-session`, suspend).
+
+#![forbid(unsafe_code)]
+
+mod app;
+mod auth;
+mod background;
+use stilra_app::lock_watch as watch;
+
+const USAGE: &str = "stilra-lock [--watch [--sleep on|off]]";
+
+/// Reads `--watch` options; `None` for a plain lock.
+fn watch_options(args: &[String]) -> Result<Option<watch::Options>, String> {
+    if args.is_empty() {
+        return Ok(None);
+    }
+
+    let mut options = watch::Options {
+        lock_on_sleep: true,
+    };
+
+    let mut words = args.iter();
+
+    if words.next().map(String::as_str) != Some("--watch") {
+        return Err(format!("unknown argument '{}'", args[0]));
+    }
+
+    while let Some(word) = words.next() {
+        let value = words.next().map(String::as_str);
+
+        match (word.as_str(), value) {
+            ("--sleep", Some("on")) => options.lock_on_sleep = true,
+            ("--sleep", Some("off")) => options.lock_on_sleep = false,
+            _ => return Err(format!("bad argument '{word}'")),
+        }
+    }
+
+    Ok(Some(options))
+}
+
+fn main() {
+    let _logs = stilra_log::init("lock");
+
+    let args: Vec<String> = std::env::args().skip(1).collect();
+
+    let options = stilra_app::usage_or_exit("lock", USAGE, watch_options(&args));
+    stilra_app::command_status("lock", || match options {
+        Some(options) => options.run().map(|()| 0),
+        None => stilra_app::profiling::on_exit("lock", app::run),
+    });
+}

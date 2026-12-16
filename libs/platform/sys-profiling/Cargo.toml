@@ -8,3 +8,6 @@ workspace = true
 
 [dependencies]
 stilra-sys = { workspace = true }
+
+[lib]
+doctest = false

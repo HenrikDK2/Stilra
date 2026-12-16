@@ -180,11 +180,6 @@ impl ImageLoader {
         })
     }
 
-    /// Apply configured motion to views created from now on.
-    pub fn set_motion(&mut self, motion: ImageMotion) {
-        self.settings = motion;
-    }
-
     pub fn readiness(&self) -> impl AsFd + use<> {
         self.ready.clone()
     }

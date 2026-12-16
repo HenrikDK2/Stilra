@@ -4,7 +4,7 @@ use std::{
     fs,
     io::Read,
     os::unix::{ffi::OsStrExt, fs::MetadataExt},
-    path::Path,
+    path::{Path, PathBuf},
 };
 use stilra_desktop::{is_app_image, read_app_image_icon};
 use stilra_image::thumbnail::{DiskCache, Key, Tile};
@@ -259,25 +259,33 @@ pub fn allowed(directory: &Path, scope: Scope) -> bool {
     };
 
     candidate(&real)
-        && ![directory, real.as_path()].into_iter().any(excluded)
+        && !excluded(&[directory, real.as_path()])
         && (scope == Scope::All
             || fs::metadata(real).is_ok_and(|metadata| !mountinfo::removable(metadata.dev())))
 }
 
-fn excluded(directory: &Path) -> bool {
+/// Whether any of `directories` lies in the cache or trash, resolving those
+/// roots once.
+fn excluded(directories: &[&Path]) -> bool {
     let trash = xdg::data_home().map(|path| path.join("Trash"));
-
-    [xdg::cache_home(), trash]
+    let roots: Vec<(PathBuf, Option<PathBuf>)> = [xdg::cache_home(), trash]
         .into_iter()
         .flatten()
-        .any(|root| {
-            directory.starts_with(&root)
-                || root
-                    .canonicalize()
-                    .is_ok_and(|path| directory.starts_with(path))
+        .map(|root| {
+            let real = root.canonicalize().ok();
+            (root, real)
         })
-        || directory.components().any(|part| {
+        .collect();
+
+    directories.iter().any(|directory| {
+        roots.iter().any(|(root, real)| {
+            directory.starts_with(root)
+                || real
+                    .as_ref()
+                    .is_some_and(|path| directory.starts_with(path))
+        }) || directory.components().any(|part| {
             let name = part.as_os_str().as_bytes();
             name == b".Trash" || name.starts_with(b".Trash-")
         })
+    })
 }

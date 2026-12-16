@@ -54,16 +54,18 @@ impl ProbeWait {
     }
 
     pub fn wait_info(&self, waits: &[Handle], stages: &[u32]) -> WaitInfo {
-        let mut semaphores = waits.to_vec();
-        let mut stages = stages.to_vec();
-        let mut values = vec![0; waits.len()];
+        let mut semaphores = Vec::with_capacity(waits.len() + 1);
+        semaphores.extend_from_slice(waits);
         semaphores.push(self.semaphore);
-        stages.push(TOP_OF_PIPE);
-        values.push(1);
+        let mut stage_list = Vec::with_capacity(stages.len() + 1);
+        stage_list.extend_from_slice(stages);
+        stage_list.push(TOP_OF_PIPE);
+        let mut values = vec![0; waits.len() + 1];
+        values[waits.len()] = 1;
 
         WaitInfo {
             semaphores,
-            stages,
+            stages: stage_list,
             values,
             timeline: TimelineSubmitInfo::default(),
         }

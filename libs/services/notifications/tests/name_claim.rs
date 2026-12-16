@@ -82,7 +82,11 @@ fn a_second_daemon_stands_down_instead_of_failing() {
     std::thread::spawn(move || {
         let _ = catch_unwind(AssertUnwindSafe(|| {
             loop {
-                let message = first.receive(|message| message.kind == Kind::Call);
+                let Some(message) =
+                    first.receive_until_closed(|message| message.kind == Kind::Call)
+                else {
+                    return;
+                };
 
                 running.dispatch(&mut first.bus, &message).unwrap();
             }

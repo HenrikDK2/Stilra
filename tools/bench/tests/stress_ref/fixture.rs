@@ -4,12 +4,10 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-static COUNTER: AtomicUsize = AtomicUsize::new(0);
+use stilra_tool_common::testing::TempDir;
 
 pub struct Fixture {
-    pub root: PathBuf,
+    pub root: TempDir,
     pub repo: PathBuf,
     pub origin: PathBuf,
     pub local_revision: String,
@@ -19,12 +17,7 @@ pub struct Fixture {
 
 impl Fixture {
     pub fn new() -> Self {
-        let sequence = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let root = std::env::temp_dir().join(format!(
-            "stilra stress ref-{}-{sequence}",
-            std::process::id()
-        ));
-        fs::create_dir(&root).unwrap();
+        let root = TempDir::new("stilra stress ref");
         let mut fixture = Self {
             repo: root.join("caller repo"),
             origin: root.join("origin.git"),
@@ -124,7 +117,8 @@ impl Fixture {
             .args(args)
             .current_dir(self.repo.join("tools"))
             .env("PATH", std::env::join_paths(search).unwrap())
-            .env("STRESS_REF_FIXTURE", &self.root)
+            .env("STILRA_STRESS_CACHE", "0")
+            .env("STRESS_REF_FIXTURE", self.root.path())
             .env("STRESS_REF_ORIGIN", &self.origin)
             .env("STRESS_REF_ADVANCE_TO", &self.advanced_revision)
             .env("STRESS_REF_MOVE_ORIGIN", "")
@@ -199,12 +193,6 @@ impl Fixture {
             fs::read_to_string(self.root.join("caller-umask")).unwrap(),
             "0022\n"
         );
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 

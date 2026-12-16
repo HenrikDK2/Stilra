@@ -58,9 +58,13 @@ fn scan_directory(root: &std::path::Path) -> Vec<PathBuf> {
         for entry in entries.flatten() {
             let path = entry.path();
 
-            if path.is_dir() {
+            let Ok(kind) = std::fs::metadata(&path) else {
+                continue;
+            };
+
+            if kind.is_dir() {
                 pending.push(path);
-            } else if path.is_file() && has_image_extension(&path) {
+            } else if kind.is_file() && has_image_extension(&path) {
                 files.push(path);
             }
         }
@@ -84,7 +88,7 @@ impl Playlist {
             None => Vec::new(),
         };
 
-        files.sort();
+        files.sort_unstable();
 
         Self {
             files,

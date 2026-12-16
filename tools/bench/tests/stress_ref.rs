@@ -2,6 +2,8 @@
 
 #[path = "stress_ref/batch.rs"]
 mod batch;
+#[path = "stress_ref/cached.rs"]
+mod cached;
 #[path = "stress_ref/cargo.rs"]
 mod cargo;
 #[path = "stress_ref/evidence.rs"]
@@ -143,7 +145,7 @@ fn dirty_caller_and_unrelated_worktree_keep_their_contents() {
             ".target/stress-worktrees/unrelated/keep",
             "unrelated folder\n",
         ),
-        (".target/release/wm", "caller binary\n"),
+        (".target/release/stilra-wm", "caller binary\n"),
     ];
     for (path, body) in preserved {
         fixture.write(path, body);

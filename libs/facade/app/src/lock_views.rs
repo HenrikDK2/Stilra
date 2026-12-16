@@ -116,7 +116,8 @@ where
             native_scale: false,
         };
 
-        for id in views.outputs.iter().map(Output::id).collect::<Vec<_>>() {
+        let ids: Vec<_> = views.outputs.iter().map(Output::id).collect();
+        for id in ids {
             views.changed(id);
         }
 
@@ -193,6 +194,12 @@ impl<D, V> LockViews<D, V> {
         self.screens
             .values()
             .any(|screen| screen.needs_paint(paced))
+    }
+
+    /// Whether the compositor has shown every output's last commit (its frame callback came
+    /// back).
+    pub fn presented(&self) -> bool {
+        self.screens.values().all(|screen| screen.target.ready())
     }
 
     pub fn locked(&mut self) {

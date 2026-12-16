@@ -7,12 +7,10 @@ Use **Mod+Shift+E** to log out; **Ctrl+Alt+Backspace** exits an unlocked session
 
 ## Scheduling
 
-The compositor normally uses `SCHED_OTHER` and requests nice `-5` through RTKit
-or the kernel, keeping its priority if unsuccessful.
-`STILRA_REALTIME=1` in the session launch environment enables
-minimum-priority `SCHED_RR`. Realtime risks a CPU-time-limit kill;
-leave disabled unless testing latency.
-SIGXCPU demotion failures are reported if the event loop survives.
+The compositor uses `SCHED_OTHER` and requests nice `-5` through RTKit
+or the kernel. `STILRA_REALTIME=1` at launch enables
+minimum-priority `SCHED_RR`, which risks a CPU-time-limit kill; only for
+latency tests. SIGXCPU demotion failures are reported if the loop survives.
 
 ## State across restarts
 
@@ -32,15 +30,18 @@ idle {
 }
 ```
 
-Visible Wayland surfaces can inhibit idle actions. An inhibitor created after an
-idle action waits for the next wake; it cannot wake the session. Input-only
-idle notifications track user input during inhibition.
+Screen-off blanks, then powers displays down; input wakes them, lock first
+when locked. Captured displays stay on, black. Monitors dropping off in standby
+keep their place.
+
+Visible surfaces can inhibit idle actions; an inhibitor created after one waits
+for the next wake. Input-only notifications track input during inhibition.
 
 **Mod+Escape** opens lock, logout, suspend, restart and power-off actions.
 
 ## Session lock
 
-**Mod+L** locks. The clock updates each minute, including at midnight.
+**Mod+L** locks. The clock updates each minute, including at midnight. Content rises in over an opaque cover and fades out on unlock, as in the [login screen](greeter.md#motion).
 NixOS configures the required `stilra-lock` PAM service. Standalone and Home Manager installs must configure
 `/etc/pam.d/stilra-lock` and verify it with `pamtester` before locking.
 
@@ -50,25 +51,21 @@ binary at `/usr/libexec/stilra/lock` or the absolute build-time
 
 ## Greeter
 
-Enable greetd through [NixOS](nix.md#nixos) for user and session selection.
-Failed sign-in retains its error and allows retry in the same greeter.
-Failed cancellation requires a fresh connection.
+The NixOS greetd [login screen](greeter.md) selects the user and session.
 
 ## Polkit agent
 
 `stilra-polkit` activates the installed authority. **Details** reveals the request.
-Standalone installs need Polkit and its helper. Task Manager needs `pkexec`.
-NixOS supplies these.
+Standalone installs need Polkit, its helper and `pkexec` (Task Manager); NixOS supplies them.
 
-Polkit and NetworkManager agents restart once after unexpected failure.
-Clean exits stay stopped; logs record role, status and retry.
+Agents restart once after unexpected failure; clean exits stay stopped. Logs
+record role, status and retry. Polkit restarts re-register.
 
 ## NetworkManager secret agent
 
 Network credentials can use Secret Service storage; password login should unlock
-the keyring through PAM. Without protected storage, credentials work for the
-current connection without saving.
+the keyring through PAM. Without protected storage, credentials last only
+for the current connection.
 
-Stored usernames accompany saved credentials. Identities restore
-before prompting. Identical pending requests share one prompt;
-different identities or credential policies remain separate.
+Saved credentials keep their usernames; identities restore before
+prompting. Identical pending requests share one prompt; others stay separate.

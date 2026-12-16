@@ -80,6 +80,10 @@ impl<V: Send> Shards<V> {
     {
         let emit = &emit;
         let maps = std::thread::scope(|scope| {
+            #[expect(
+                clippy::needless_collect,
+                reason = "perf-ok: every thread starts before the first join"
+            )]
             let handles: Vec<_> = (0..SHARDS)
                 .map(|shard| scope.spawn(move || fill(shard, facts, emit)))
                 .collect();

@@ -1,4 +1,8 @@
 use super::commit_pool::CommitCopies;
+use super::constants::{
+    VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+    VK_QUEUE_FAMILY_IGNORED, VK_SUBPASS_CONTENTS_INLINE,
+};
 use super::dmabuf_frame::DmabufFrame;
 use super::effect_pool::EffectImages;
 use super::ffi::*;
@@ -6,10 +10,7 @@ use super::host_pixels::HostPixels;
 use super::output_stage::OutputStage;
 use super::staging::{Staging, UploadRing};
 use super::submission::Submission;
-use super::texture::{
-    Texture, VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
-    VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
-};
+use super::texture::{Texture, color_range, record_image_barrier};
 
 use super::upload::Uploads;
 use super::ycbcr::{Ycbcr, YcbcrPipelines};
@@ -25,9 +26,6 @@ mod retention;
 
 /// Format, modifier and conversion of cached Y'CbCr pipelines.
 type YcbcrKey = (Format, u64, (Ycbcr, bool));
-
-/// `VK_SUBPASS_CONTENTS_INLINE` from vulkan_core.h.
-const VK_SUBPASS_CONTENTS_INLINE: u32 = 0;
 
 /// Pixel coordinates. Viewports may extend beyond the output; scissors must be inside.
 #[derive(Clone, Copy)]
@@ -94,6 +92,8 @@ pub struct Canvas {
     pub(super) tune: Option<super::sdr::Tune>,
     /// Displayed-frame mirror for CPU scanout buffers, and SDR display sprites.
     pub(super) mirror: super::mirror::Mirror,
+    /// Ten-bit PQ copies of sampled surfaces for host readers (`Uploads::read_pq`).
+    pub(super) pq_reads: super::pq_read::PqReads,
 }
 
 impl Canvas {
@@ -135,6 +135,7 @@ impl Canvas {
             scene_light: false,
             tune: None,
             mirror: Default::default(),
+            pq_reads: Default::default(),
         })
     }
 
@@ -159,6 +160,7 @@ impl Canvas {
         self.drop_orphaned_pixels();
         self.retired_sources.clear();
         self.dmabufs.complete();
+        self.pq_reads.reap();
         self.commits.complete();
         self.effects.reap_completed();
 
@@ -190,6 +192,7 @@ impl Canvas {
         self.drop_orphaned_pixels();
         self.retired_sources.clear();
         self.dmabufs.rewind();
+        self.pq_reads.reap();
         self.uploads.rewind();
         self.commits.stats.end_frame();
         self.effects.rewind();
@@ -367,6 +370,7 @@ impl Canvas {
         let (waits, stages) = self.dmabufs.waits();
         let fd = self.slot.submit_waiting(waits, stages)?;
         self.capture_ready = self.capture_area.is_some();
+        self.pq_reads.submitted(self.recording);
         self.dmabufs.publish(fd.as_fd());
         self.created.clear();
 

@@ -24,7 +24,7 @@ CPU samples borrow names from a unique wakeup file matching component and PID. M
 
 ## Time attribution
 
-Current [span accounting](../../packages/wm/stilra-profile/src/diag_stats/stats.rs) computes self-time as elapsed duration minus nested same-thread spans, floored at zero. Windows select span starts; durations remain untrimmed. `cpu` classifies main-thread work; blocking/descheduling remains included. `wait` spans (`fence`, `syncobj-wait`, `repaint-wait`) are excluded from CPU rules. **Scheduler CPU attribution remains unresolved** ([recorded limitation](../development/profiling.md#interpretation)). Existing field names and thresholds describe the implementation, not measured scheduler CPU:
+Current [span accounting](../../packages/stilra-wm/profile/src/diag_stats/stats.rs) computes self-time as elapsed duration minus nested same-thread spans, floored at zero. Windows select span starts; durations remain untrimmed. `cpu` classifies main-thread work; blocking/descheduling remains included. `wait` spans (`fence`, `syncobj-wait`, `repaint-wait`) are excluded from CPU rules. **Scheduler CPU attribution remains unresolved** ([recorded limitation](../development/profiling.md#interpretation)). Existing field names and thresholds describe the implementation, not measured scheduler CPU:
 
 | Field/rule | Current calculation |
 | --- | --- |
@@ -50,8 +50,6 @@ Key, pointer and button dispatches include current spans and legacy markers. Spa
 | `idle_frames_per_s` | 2 | quiet bucket redraw at or above frames/s |
 
 Episodes include the [time fields](#time-attribution), frames/s, commits/s, top surfaces and process CPU % if sampled (2 s).
-
-**Input-device wake counters**: full second with evdev/fake-input wake = input (`spanmap::input_token`, `wm.wakeups.json` buckets); both → mixed device activity. Wayland input can still occur during seconds without device wakes. No-input row: wm user/kernel CPU % (sample intervals wholly in no-input seconds), wakes/s by source. This cost is separate from episode/process totals; missing CPU samples are unavailable.
 
 ## Rules
 
@@ -131,4 +129,4 @@ Coverage includes resource samples (`samples.jsonl`), `exe`, `focus-change`, `wi
 
 ## Evaluation corpus
 
-`packages/wm/stilra-profile/src/evaluate/{corpus,cases}.rs` constructs synthetic captures with production trace names/args. Assertions cover rule/entry/culprit surface; `fence-wait` (async only) and `clean-typing` yield none. Threshold and span-map checks validate the reference against source.
+`packages/stilra-wm/profile/src/evaluate/{corpus,cases}.rs` constructs synthetic captures with production trace names/args. Assertions cover rule/entry/culprit surface; `fence-wait` (async only) and `clean-typing` yield none. Threshold and span-map checks validate the reference against source.

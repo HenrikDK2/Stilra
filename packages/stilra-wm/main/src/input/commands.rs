@@ -1,0 +1,119 @@
+use crate::state::State;
+use wm_core::action::Action;
+
+impl State {
+    /// Closes the focused toplevel. A focused layer surface (panel, launcher)
+    /// is never closed; the current workspace window is closed instead.
+    fn close_toplevel(&mut self) {
+        let focused_toplevel = self
+            .surfaces
+            .iter()
+            .find(|s| Some(&s.obj) == self.focused.as_ref())
+            .filter(|s| s.x.window.is_some() || s.top.is_some());
+        let target = match focused_toplevel {
+            Some(surface) => Some(surface),
+            None => self.model.current().and_then(|id| {
+                self.surfaces
+                    .iter()
+                    .find(|s| s.id == id && (s.x.window.is_some() || s.top.is_some()))
+            }),
+        };
+
+        let Some(surface) = target else {
+            return;
+        };
+
+        if let Some(id) = surface.x.window {
+            self.x.close.push(id);
+        } else if let Some(top) = &surface.top {
+            top.close()
+        }
+    }
+}
+
+impl State {
+    pub fn execute(&mut self, action: Action) {
+        // A locked session runs no command, whoever asks (keys, panel, portal).
+        if self.session_lock.locked() {
+            return;
+        }
+
+        match action {
+            Action::Terminal | Action::Launcher => {
+                self.launch_program(action == Action::Terminal);
+            }
+            Action::Spawn(index) => self.spawn_command(index),
+            Action::WorkspaceMode {
+                workspace,
+                floating,
+            } => {
+                if self.model.floating_mode(workspace) == floating {
+                    return;
+                }
+
+                let mut ids = crate::state::IdLookups::default();
+
+                for (id, _) in self.model.workspace_windows(workspace) {
+                    if let Some(at) = ids.find(&self.surfaces, id) {
+                        let surface = &mut self.surfaces[at];
+                        surface.configured = None;
+                        surface.resize_serial = None;
+                        surface.prefer_size = false;
+                    }
+                }
+
+                self.model.set_workspace_mode(workspace, floating);
+                self.arrange()
+            }
+            Action::PanelClock | Action::PanelStatus => self.show_panel(action),
+            Action::Screenshot { full } => self.programs.request_screenshot(full),
+            Action::NextKeyboardLayout => self.next_keyboard_layout(),
+            Action::SharePrivate | Action::ShareStop => self.share_action(action),
+            Action::Exit => self.exit = true,
+            Action::ProfileToggle => self.profile_capture.request_toggle(),
+            // Kept so existing configs work: same behavior as `profile toggle`.
+            Action::ProfileDump => self.profile_capture.request_toggle(),
+            Action::IssueReport => crate::profile::issue::hotkey(self),
+            Action::Close => self.close_toplevel(),
+            Action::NextWindow => {
+                if let Some(id) = self.model.next_window_id() {
+                    self.activate_toplevel(id);
+                }
+            }
+            Action::Focus(d) | Action::Swap(d) => {
+                self.model.navigate(d, matches!(action, Action::Swap(_)));
+
+                if let Some(id) = self.model.current()
+                    && self.model.floating(id)
+                    && let Some(r) = self.model.rect(id)
+                {
+                    self.dirty.add(r);
+                }
+
+                self.arrange()
+            }
+            Action::CycleLayout { forward } => {
+                self.model.cycle_layout(forward);
+                self.arrange()
+            }
+            Action::Float => {
+                if let Some(id) = self.model.current() {
+                    self.set_floating(id, !self.model.floating(id), None);
+                }
+            }
+            Action::Fullscreen => {
+                self.model.toggle();
+                self.arrange()
+            }
+            Action::Workspace(i) => {
+                self.switch_workspace(i);
+                self.arrange()
+            }
+            Action::WorkspaceOverview => self.cycle_overview(),
+            Action::Send(i) => {
+                self.model.send(i);
+                self.arrange()
+            }
+        }
+    }
+}

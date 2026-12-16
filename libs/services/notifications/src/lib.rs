@@ -5,6 +5,7 @@ mod client;
 mod expiry;
 mod image;
 mod notifications;
+mod peers;
 mod server;
 mod sound;
 
@@ -12,6 +13,7 @@ pub use client::Client;
 pub use expiry::Sticky;
 pub use image::Image;
 pub use notifications::{Action, NAME, Notification, Notifications};
+pub use peers::{Peer, Peers};
 pub use server::{Claim, Server};
 pub use sound::Sound;
 use std::ops::Range;

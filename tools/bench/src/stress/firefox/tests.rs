@@ -24,6 +24,7 @@ fn phase() -> Phase {
         sent: vec![1_000_000, 2_000_000],
         lags: vec![0.2, 0.2],
         cpu_ns: Some(200_000),
+        peers: Vec::new(),
         pss_kib: None,
     }
 }

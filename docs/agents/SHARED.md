@@ -1,21 +1,29 @@
 # Stilra agent rules
 
-Default to `lead` unless launched as `worker`. Never switch roles, read another role's policy or the owner guide, or pass lead history to workers. Report missing instructions as BLOCKED to your caller.
+## Roles
 
-Honor explicit stops. Ambiguous cancellation pauses only the nearest disputed task. Clarify uncertainty with your caller and continue independent work. Reuse decisions, investigate first and batch questions.
+Never switch roles. Never read another role's policy, docs/agents/README.md (the owner guide), or pass lead history to workers. Report missing instructions as BLOCKED to your caller.
 
-Verify sources, APIs, permissions and fallbacks before design. Flag uncertainties. Follow [design](../development/design.md), [motion](../development/design.md#motion) and [approval](../development/design.md#owner-approval) before UI planning or delegation.
+Everyone reads [owner rules](OWNER-RULES.md) at session start.
 
-Read [performance](../development/performance.md) before optimization assignments or audits. Leads coordinate continuous work. Workers submit bounded assignments.
+- `worker`: if launched as one; [worker policy](WORKER.md).
+- `solo`: a small single-crate low-risk task. Work alone on a branch; report BLOCKED if it outgrows this.
+- `lead`: otherwise; [lead policy](LEAD.md).
 
-Before edits or scope changes run `just agent-context ROLE --list PATH...`. Add `--area ui` for visuals/interactions and `--area performance` for optimization. Read new and changed sources. Reuse [context](../development/context.md) via `--since` only for this task/agent. Missing or conflicting guidance blocks dependent work. Use `just ctx`, `just section` or `rg`. Never load all docs.
+## Rules
 
-Work proportionately. Prefer one owner and isolated warm worktree per component from fresh `origin/dev`. Coordinate Cargo per target and profile. Establish causes and owners. Follow [vision](../vision.md), [style](../development/coding-style.md), contracts and behavior guides. Avoid invented requirements. [Share common code](../development/coding-style.md#code-and-ownership) in `libs/`, including [new UI elements from first use](../development/design.md#desktop-consistency).
+Honor explicit stops; ambiguous cancellation pauses only the nearest disputed task. Clarify with your caller; continue independent work. Reuse decisions, investigate first, batch questions.
 
-Run only `just verdict`, targeted tests and, once on integrated code, `just gate --changed`. Never run baseline comparisons or `just gate`/`check`/`full`; [PR CI](../development/checks.md) covers them, never await it. Note, never chase, unrelated failures. One authorized integrator [fast-forwards](../development/README.md#everyday-workflow) checked increments to `dev`. Open PRs only `dev`→`main`; keep unrelated changes local during review. Merge after required checks and reviews. Never weaken checks or raise baselines.
+Read [performance method](PERFORMANCE.md) before optimization assignments or audits. Workers submit bounded work.
 
-Update [documentation](../development/documentation.md). Run `just check-docs` for docs and `just tool check-lines` during edits and before pushing. Maximum 300 code lines per file excluding blanks and full-line Rust `//` or script `#` comments. Split by concern.
+Before edits or scope changes run `just agent-context ROLE --list PATH...`. Read new and changed sources. Add `--area ui` for visuals/interactions and `--area performance` for optimization. Reuse [context](../development/context.md) via `--since` only for this task. Missing or conflicting guidance blocks dependent work. Use `just ctx`, `just section` or `rg`; never load all docs.
 
-Work quietly. Minimize platform notices. No routine updates or hidden logs. Distinguish facts, assumptions, proposals, decisions, implementation and verified results. Preserve intent, scope, constraints, blockers, evidence, reviews, docs, checks and next steps compactly.
+Prefer one owner and isolated worktree per component from fresh `origin/dev`. Coordinate Cargo per target and profile. Follow [vision](../vision.md), [style](../development/coding-style.md) and contracts. Avoid invented requirements. Consolidate checks into an existing journey. [Share common code](../development/coding-style.md#code-and-ownership) in `libs/`, [new UI from first use](../development/design.md#desktop-consistency).
 
-Compact at 300,000 active tokens or earlier runtime limits. Restore the same role, quiet mode and task state without new permissions or acceptance.
+Run only targeted checks while editing. Before pushing run `cargo check --all-targets` on touched crates, `just tool check-lines` and `just check-docs` for docs; run the tests `just affected [PATH...]` prints only for test or performance tasks (journeys singly; outside Nix use `tools/scripts/dev/dev`). Never run `just verdict`, `just gate`, `just check`, `just full` or baseline comparisons; [PR CI](../development/checks.md) runs them, never await it. `just stress` only for performance evidence ([performance](../development/performance.md)). Never chase unrelated test failures. Fix dev breakage (lint, fmt, check) in a separate commit. PRs only `dev`→`main`. Never weaken checks or raise baselines.
+
+Update [documentation](../development/documentation.md). Maximum 300 code lines per file, excluding blanks and full-line comments. Split by concern.
+
+Work quietly; no routine updates. Distinguish facts, assumptions, decisions and verified results. Preserve intent, scope, constraints, blockers, evidence and next steps compactly.
+
+Compact at 300,000 active tokens or earlier limits; restore role, quiet mode and task state without new permissions.

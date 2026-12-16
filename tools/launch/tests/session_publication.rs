@@ -2,16 +2,24 @@
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
+use stilra_tool_common::testing::TempDir;
 
-struct Fixture(PathBuf);
+struct Fixture(TempDir);
+
+/// The directory of the host's coreutils: fixtures run with a cleared environment, and a
+/// sandbox has no `/bin/mkdir`, so they find their tools through `FIXTURE_TOOLS`.
+fn fixture_tools() -> std::path::PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .find(|dir| dir.join("mkdir").is_file() && dir.join("sleep").is_file())
+        .expect("coreutils (mkdir, sleep) on PATH")
+}
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().join(format!("stilra-stale-state-{}", std::process::id()));
-        fs::create_dir(&root).unwrap();
+        let root = TempDir::new("stilra-stale-state");
         let runtime = root.join("runtime");
         fs::create_dir(&runtime).unwrap();
         fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
@@ -20,7 +28,7 @@ impl Fixture {
         fs::create_dir_all(&profile).unwrap();
         symlink(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/session_publication/wm.sh"),
-            profile.join("wm"),
+            profile.join("stilra-wm"),
         )
         .unwrap();
 
@@ -30,8 +38,9 @@ impl Fixture {
     fn invoke(&self) -> Output {
         let mut child = Command::new(env!("CARGO_BIN_EXE_stilra-launch"))
             .args(["session", "start"])
-            .current_dir(&self.0)
+            .current_dir(self.0.path())
             .env_clear()
+            .env("FIXTURE_TOOLS", fixture_tools())
             .env("CARGO_TARGET_DIR", self.0.join("target"))
             .env("WM_SESSION_DIR", self.0.join("runtime"))
             .env("SESSION_PUBLICATION_MARKER", self.0.join("spawned"))
@@ -53,12 +62,6 @@ impl Fixture {
         }
 
         child.wait_with_output().unwrap()
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

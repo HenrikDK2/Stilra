@@ -11,7 +11,7 @@
 | Customize the desktop | [Configuration](usage/configuration.md), [shortcuts](usage/shortcuts.md) |
 | Work with windows and apps | [Desktop](usage/desktop.md), [Files](usage/files.md), [panel](usage/panel.md), [utilities](usage/apps.md) |
 | Search, capture or share | [Seek and capture](usage/capture.md) |
-| Set up hardware and sessions | [Display](usage/display.md), [sessions](usage/session.md), [greeter handoff](usage/display-handoff.md) |
+| Set up hardware and sessions | [Display](usage/display.md), [sessions](usage/session.md), [greeter](usage/greeter.md), [greeter handoff](usage/display-handoff.md) |
 | Diagnose a problem | [Troubleshooting](usage/troubleshooting.md) |
 
 ## Development
@@ -34,12 +34,11 @@
 
 [AI instructions and workflow](agents/README.md)
 
-## Contracts and decisions
+## Contracts
 
-[Behavior contracts](contracts/README.md) · [Architectural decisions](decisions/README.md)
+[Behavior contracts](contracts/README.md)
 
 ## Reference
 
 Exact data for implementation work: [source map](reference/source-map.md),
-[trace format](reference/trace.md), [profiler rules](reference/profiler-rules.md),
-[benchmark weights](reference/benchmark-weights.md).
+[trace format](reference/trace.md) and [profiler rules](reference/profiler-rules.md).

@@ -102,6 +102,7 @@ impl<'a> MimeHandlers<'a> {
         let contents = association_files(&directories);
         let mut default = None;
         let mut apps: Vec<&DesktopEntry> = Vec::new();
+        let mut seen = HashSet::new();
 
         let mut exact = 0;
 
@@ -115,7 +116,7 @@ impl<'a> MimeHandlers<'a> {
             default = default.or(level.default);
 
             for app in level.apps {
-                if !apps.iter().any(|entry| entry.id == app.id) {
+                if seen.insert(app.id.as_str()) {
                     apps.push(app);
                 }
             }
@@ -177,22 +178,27 @@ impl<'a> MimeHandlers<'a> {
         }
 
         let default = defaults.iter().find_map(|id| {
+            // perf-ok: small bounded `added`; linear scan beats building an index
             (!decided.contains(id) || added.contains(id))
                 .then(|| find(id))
                 .flatten()
                 .filter(|app| available(app))
         });
         let mut apps: Vec<_> = default.into_iter().collect();
+        let mut seen: HashSet<&str> = apps.iter().map(|app| app.id.as_str()).collect();
+        let mut file_name = String::new();
 
-        for app in
-            added
-                .iter()
-                .filter_map(|id| find(id))
-                .chain(visible.into_iter().filter(|app| {
-                    app.exec.is_some() && !decided.contains(&format!("{}.desktop", app.id))
-                }))
+        for app in added
+            .iter()
+            .filter_map(|id| find(id))
+            .chain(visible.into_iter().filter(|app| {
+                file_name.clear();
+                file_name.push_str(&app.id);
+                file_name.push_str(".desktop");
+                app.exec.is_some() && !decided.contains(file_name.as_str())
+            }))
         {
-            if !apps.iter().any(|entry| entry.id == app.id) {
+            if seen.insert(app.id.as_str()) {
                 apps.push(app);
             }
         }
@@ -328,7 +334,7 @@ fn edit(content: &str, group: &str, mime: &str, id: &str, insert: bool) -> Strin
     for line in content.lines() {
         let trimmed = line.trim();
 
-        if let Some(section) = stilra_keyfile::group(trimmed) {
+        if let Some(section) = stilra_icons::keyfile::group(trimmed) {
             in_group = section == group;
             let _ = writeln!(result, "{line}");
 

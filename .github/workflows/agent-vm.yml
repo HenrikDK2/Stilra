@@ -28,21 +28,21 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
-          # Stress bundles history. Only scoped desktop lint and WM benchmarks need origin/main.
+          # Stress bundles history. Only scoped desktop lint needs origin/main.
           fetch-depth: >-
             ${{ (matrix.suite == 'stress' ||
             (matrix.suite == 'desktop' && (startsWith(github.ref_name, 'agent-vm-files-') ||
             startsWith(github.ref_name, 'agent-vm-wm-')))) && '0' || '1' }}
       - name: Verify session failure diagnostics
         if: matrix.suite == 'session'
-        shell: python3 scripts/dev/run --tee ci-verify-session-diagnostics -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-session-diagnostics -- bash --noprofile --norc -euo pipefail {0}
         run: python3 nix/tests/session_diagnostics_test.py
       - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       - name: Prepare session cache identity
         if: matrix.suite == 'session'
         id: session-cache-key
-        shell: python3 scripts/dev/run --tee ci-prepare-session-cache -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 scripts/checks/session-cache.py prepare
+        shell: python3 tools/scripts/dev/run --tee ci-prepare-session-cache -- bash --noprofile --norc -euo pipefail {0}
+        run: python3 tools/scripts/checks/session-cache.py prepare
       - name: Restore session Nix store
         if: matrix.suite == 'session'
         id: session-cache-restore
@@ -55,24 +55,24 @@ jobs:
         env:
           RESTORE_HIT: ${{ steps.session-cache-restore.outputs.hit }}
           RESTORED_KEY: ${{ steps.session-cache-restore.outputs.restored-key }}
-        shell: python3 scripts/dev/run --tee ci-validate-session-store -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 scripts/checks/session-cache.py validate
+        shell: python3 tools/scripts/dev/run --tee ci-validate-session-store -- bash --noprofile --norc -euo pipefail {0}
+        run: python3 tools/scripts/checks/session-cache.py validate
       - name: Evaluate locked flake
-        shell: python3 scripts/dev/run --tee ci-evaluate-locked-flake -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-evaluate-locked-flake -- bash --noprofile --norc -euo pipefail {0}
         run: nix flake check --no-build --no-write-lock-file
       - name: Build private test environment
         if: matrix.suite == 'desktop'
-        shell: python3 scripts/dev/run --tee ci-build-private-test-environment -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-build-private-test-environment -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             cargo fetch --locked
-            cargo flow-build --locked -p image-viewer -p files
+            cargo flow-build --locked -p stilra-image-viewer -p stilra-files
           '
       - name: Exercise shared memory
         if: matrix.suite == 'desktop'
-        shell: python3 scripts/dev/run --tee ci-exercise-shared-memory -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-exercise-shared-memory -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          nix develop .#ci --no-write-lock-file -c cargo flow-test --locked -p wm --lib |
+          nix develop .#ci --no-write-lock-file -c cargo flow-test --locked -p stilra-wm --lib |
             tee "$RUNNER_TEMP/shm.log"
           grep -F 'quiet_pools_are_unmapped_one_sweep_after_their_last_read ... ok' \
             "$RUNNER_TEMP/shm.log"
@@ -80,16 +80,16 @@ jobs:
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: mold-linker
         if: matrix.suite == 'desktop'
-        shell: python3 scripts/dev/run --tee ci-verify-native-files-network-browsing -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-native-files-network-browsing -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             cargo test --locked --profile flow -p files-ops network::
             cargo test --locked --profile flow -p files-ops gvfs::
-            cargo test --locked --profile flow -p files --bin files app::network::
+            cargo test --locked --profile flow -p stilra-files --bin stilra-files app::network::
           '
       - name: Drive Files in the private Vulkan compositor
         if: matrix.suite == 'desktop'
-        shell: python3 scripts/dev/run --tee ci-drive-files-in-the-private-vulkan-compositor -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-drive-files-in-the-private-vulkan-compositor -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
@@ -98,12 +98,26 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
+            cargo flow-test --locked -p stilra-files --test journey_viewer viewer_slide -- --exact
           ' | tee "$RUNNER_TEMP/viewer.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 1
+      - name: Compress an encrypted archive with the trusted bsdtar
+        if: matrix.suite == 'desktop'
+        shell: python3 tools/scripts/dev/run --tee ci-compress-encrypted -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          nix develop .#ci --no-write-lock-file -c bash -eu -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            test -d "$JOURNEY_FONTS"
+            export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            cargo flow-test --locked -p stilra-files --test journey_compress compress_encrypted -- --exact --nocapture 2>&1
+          ' | tee "$RUNNER_TEMP/compress.log"
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/compress.log")" = 1
+          if grep -F 'journey-skip' "$RUNNER_TEMP/compress.log"; then exit 1; fi
       - name: Lint native Files changes
         if: ${{ !cancelled() && matrix.suite == 'desktop' && startsWith(github.ref_name, 'agent-vm-files-') }}
-        shell: python3 scripts/dev/run --tee ci-lint-native-files-changes -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-lint-native-files-changes -- bash --noprofile --norc -euo pipefail {0}
         run: |
           git branch --force main origin/main
           status=0
@@ -114,7 +128,7 @@ jobs:
           exit "$status"
       - name: Drive the Files Network dialog
         if: ${{ !cancelled() && matrix.suite == 'desktop' }}
-        shell: python3 scripts/dev/run --tee ci-drive-the-files-network-dialog -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-drive-the-files-network-dialog -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
@@ -122,18 +136,18 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            cargo flow-test --locked -p files --test journey_network network_dialog -- --exact
+            cargo flow-test --locked -p stilra-files --test journey_network network_dialog -- --exact
           ' | tee "$RUNNER_TEMP/files-network.log"
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/files-network.log")" = 1
       - name: Lint Files without dependency diagnostics
         if: ${{ !cancelled() && matrix.suite == 'desktop' && startsWith(github.ref_name, 'agent-vm-files-') }}
-        shell: python3 scripts/dev/run --tee ci-lint-files-without-dependency-diagnostics -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-lint-files-without-dependency-diagnostics -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c cargo clippy --locked --profile flow \
-            -p files -p files-ops --all-targets -- --no-deps -D warnings
+            -p stilra-files -p files-ops --all-targets -- --no-deps -D warnings
       - name: Lint WM changes
         if: ${{ !cancelled() && matrix.suite == 'desktop' && startsWith(github.ref_name, 'agent-vm-wm-') }}
-        shell: python3 scripts/dev/run --tee ci-lint-wm-changes -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-lint-wm-changes -- bash --noprofile --norc -euo pipefail {0}
         run: |
           git branch --force main origin/main
           status=0
@@ -144,7 +158,7 @@ jobs:
           exit "$status"
       - name: Prepare the native DMA-BUF capture device
         if: ${{ !cancelled() && matrix.suite == 'desktop' }}
-        shell: python3 scripts/dev/run --tee ci-prepare-native-dmabuf -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-prepare-native-dmabuf -- bash --noprofile --norc -euo pipefail {0}
         run: |
           if [[ ! -c /dev/udmabuf ]] && ! sudo modprobe udmabuf; then
             echo "Native capture needs /dev/udmabuf; its kernel module could not be loaded." >&2
@@ -164,7 +178,7 @@ jobs:
           PY
       - name: Verify live and retired Vulkan memory accounting
         if: matrix.suite == 'desktop'
-        shell: python3 scripts/dev/run --tee ci-verify-live-and-retired-vulkan-memory-accounting -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-live-and-retired-vulkan-memory-accounting -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
@@ -181,7 +195,7 @@ jobs:
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: mold-linker
         if: ${{ !cancelled() && matrix.suite == 'desktop' }}
-        shell: python3 scripts/dev/run --tee ci-verify-cached-blur-propagation-pixels -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-cached-blur-propagation-pixels -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
@@ -189,7 +203,7 @@ jobs:
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
             cargo test --locked --profile flow -p wm-effects --lib
-            cargo test --locked --profile flow -p wm --lib \
+            cargo test --locked --profile flow -p stilra-wm --lib \
               render::gpu::propagation::tests::pixels::propagated_cached_pixels_match_complete_refiltering \
               -- --exact --nocapture --test-threads=1
           ' 2>&1 | tee "$RUNNER_TEMP/wm-propagation.log"
@@ -200,7 +214,7 @@ jobs:
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: mold-linker
         if: matrix.suite == 'desktop'
-        shell: python3 scripts/dev/run --tee ci-verify-wm-copy-safety-and-vulkan-resource-reuse -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-wm-copy-safety-and-vulkan-resource-reuse -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
@@ -208,26 +222,26 @@ jobs:
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
             cargo test --locked --profile flow -p stilra-sys --lib memory:: -- --nocapture
-            cargo test --locked --profile flow -p wm --lib \
+            cargo test --locked --profile flow -p stilra-wm --lib \
               state::shm_copy::start::recovery_tests -- --include-ignored --nocapture --test-threads=1
-            cargo test --locked --profile flow -p wm --lib \
+            cargo test --locked --profile flow -p stilra-wm --lib \
               render::direct_source::tests -- --nocapture --test-threads=1
-            cargo test --locked --profile flow -p wm --lib \
+            cargo test --locked --profile flow -p stilra-wm --lib \
               truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers \
               -- --nocapture --test-threads=1
             cargo flow-test --locked -p stilra-sys-vulkan --lib \
               vk::effect_pool::tests:: -- --nocapture
             cargo flow-test --locked -p stilra-sys-vulkan --lib \
               vk::commit_pool::tests:: -- --nocapture
-            cargo flow-test --locked -p wm --lib \
+            cargo flow-test --locked -p stilra-wm --lib \
               render::gpu::retention::tests -- --nocapture --test-threads=1
-            cargo flow-test --locked -p wm --lib \
+            cargo flow-test --locked -p stilra-wm --lib \
               state::shm_copy::orphans -- --nocapture --test-threads=1
             cargo flow-test --locked -p wm-gpu --lib capture::tests -- --nocapture
             cargo flow-test --locked -p wm-gpu --test readback -- --nocapture
-            cargo flow-test --locked -p wm --lib \
+            cargo flow-test --locked -p stilra-wm --lib \
               handlers::capture::share::session::tests -- --nocapture --test-threads=1
-            cargo flow-test --locked -p wm --lib \
+            cargo flow-test --locked -p stilra-wm --lib \
               capture::hdr::tests -- --nocapture --test-threads=1
             cargo flow-test --locked -p stilra-sys-vulkan --lib \
               vk::dmabuf_frame::tests -- --nocapture
@@ -243,7 +257,7 @@ jobs:
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: mold-linker
         if: ${{ !cancelled() && matrix.suite == 'desktop' }}
-        shell: python3 scripts/dev/run --tee ci-verify-native-capture-pixels-and-completion -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-native-capture-pixels-and-completion -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
@@ -252,43 +266,34 @@ jobs:
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
-            cargo flow-build --locked -p wm --example flow-client
+            cargo flow-build --locked -p stilra-wm --example flow-client
             cargo nextest run --locked --cargo-profile flow \
-              --features stilra-sys/test-switches -p wm \
-              --test journey_capture_requirements --test journey_hdr_capture \
-              --test journey_capture_exclude --no-capture --no-fail-fast
+              --features stilra-sys/test-switches -p stilra-wm \
+              --test journeys_display \
+              -E "test(~journey_capture_requirements::) | test(~journey_hdr_capture::) | test(~journey_capture_exclude::)" \
+              --no-capture --no-fail-fast
           ' 2>&1 | tee "$RUNNER_TEMP/wm-capture.log"
           if grep -F 'gpu skip' "$RUNNER_TEMP/wm-capture.log"; then exit 1; fi
-      - name: Compare native WM hot paths
-        if: ${{ !cancelled() && matrix.suite == 'desktop' && startsWith(github.ref_name, 'agent-vm-wm-') }}
-        shell: python3 scripts/dev/run --tee ci-compare-native-wm-hot-paths -- bash --noprofile --norc -euo pipefail {0}
-        run: |
-          base=$(git merge-base HEAD origin/main)
-          nix develop .#ci --no-write-lock-file -c bash -eu -c '
-            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
-            test -r "${icds[0]}"
-            export VK_DRIVER_FILES="${icds[0]}"
-            export VK_LOADER_LAYERS_DISABLE="*"
-            scripts/checks/wm-resource-bench "$1" "$2"
-          ' -- "$base" "$RUNNER_TEMP/wm-native" 2>&1 | tee "$RUNNER_TEMP/wm-native.log"
       - name: Verify isolated Nix component sources
         if: matrix.suite == 'packages'
-        shell: python3 scripts/dev/run --tee ci-verify-isolated-nix-component-sources -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-isolated-nix-component-sources -- bash --noprofile --norc -euo pipefail {0}
         run: |
+          python3 nix/tests/audited_hashes_test.py
           python3 nix/tests/package_source_timing_test.py
+          python3 -m unittest nix.tests.zerotier_import_test
           mkdir -p "$RUNNER_TEMP/nix-walk"
           python3 nix/tests/package-source.py --identity-report "$RUNNER_TEMP/nix-walk/identities.json"
       - name: Verify memory profiling contracts
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: mold-linker
         if: matrix.suite == 'packages'
-        shell: python3 scripts/dev/run --tee ci-verify-memory-profiling-contracts -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-memory-profiling-contracts -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             ruff check nix/tests/stress.py nix/tests/stress_memory.py nix/tests/stress_timing.py
             ruff format --check nix/tests/stress.py nix/tests/stress_memory.py nix/tests/stress_timing.py
             cargo test --locked --profile flow -p stilra-bench --bin stilra-bench -- \
-              proc:: stress::memory:: idle_profile::control::
+              proc:: stress::memory:: stress::profile_control::
             cargo test --locked --profile flow -p stilra-bench --bin stilra-bench collector::
             cargo test --locked --profile flow -p stilra-profile -- --test-threads=1
             cargo test --locked --profile flow -p wm-session report::export::tests
@@ -297,7 +302,7 @@ jobs:
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: mold-linker
         if: matrix.suite == 'packages'
-        shell: python3 scripts/dev/run --tee ci-verify-repository-tooling-and-policies -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-repository-tooling-and-policies -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix develop .#ci --no-write-lock-file -c bash -eu -c '
             cargo test --locked -p stilra-dev -p stilra-tool-common -p stilra-login
@@ -316,17 +321,18 @@ jobs:
           '
       - name: Build locked package and module checks
         if: matrix.suite == 'packages'
-        shell: python3 scripts/dev/run --tee ci-build-locked-package-and-module-checks -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-build-locked-package-and-module-checks -- bash --noprofile --norc -euo pipefail {0}
         run: |
           nix build --no-link --no-write-lock-file --print-build-logs \
             .#checks.x86_64-linux.{config,files-archiver,greeter-module}
       - name: Enable KVM for full VM coverage
         if: matrix.suite == 'session' || matrix.suite == 'stress'
-        shell: python3 scripts/dev/run --tee ci-enable-kvm-for-full-vm-coverage -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-enable-kvm-for-full-vm-coverage -- bash --noprofile --norc -euo pipefail {0}
         run: |
           test -c /dev/kvm
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
             if ! command -v setfacl >/dev/null; then
+              sudo find /etc/apt/sources.list.d -mindepth 1 -maxdepth 1 -type f ! -name ubuntu.sources -delete
               sudo apt-get update
               sudo apt-get install -y acl
             fi
@@ -334,7 +340,7 @@ jobs:
           fi
       - name: Prepare offline branch stress inputs
         if: matrix.suite == 'stress'
-        shell: python3 scripts/dev/run --tee ci-prepare-offline-branch-stress-inputs -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-prepare-offline-branch-stress-inputs -- bash --noprofile --norc -euo pipefail {0}
         run: |
           seed="$RUNNER_TEMP/stress-seed"
           export CARGO_HOME="$RUNNER_TEMP/stress-cargo"
@@ -370,7 +376,7 @@ jobs:
           printf 'STILRA_STRESS_SEED=%s\n' "$(nix-store --add "$seed")" >> "$GITHUB_ENV"
       - name: Run branch stress in a four-core KVM VM
         if: matrix.suite == 'stress'
-        shell: python3 scripts/dev/run --tee ci-run-branch-stress-in-a-four-core-kvm-vm -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-run-branch-stress-in-a-four-core-kvm-vm -- bash --noprofile --norc -euo pipefail {0}
         run: |
           driver=$(nix build --impure --no-link --print-out-paths --no-write-lock-file --print-build-logs \
             --expr 'let
@@ -388,7 +394,7 @@ jobs:
           if grep -E 'error \(ignored\):.*bash-interactive' "$RUNNER_TEMP/stress.log"; then exit 1; fi
       - name: Run full NixOS session with KVM
         if: matrix.suite == 'session'
-        shell: python3 scripts/dev/run --tee ci-run-full-nixos-session-with-kvm -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-run-full-nixos-session-with-kvm -- bash --noprofile --norc -euo pipefail {0}
         run: |
           driver=$(nix build --out-link "$RUNNER_TEMP/stilra-session-driver" \
             --print-out-paths --no-write-lock-file --print-build-logs .#checks.x86_64-linux.session.driver)
@@ -401,8 +407,8 @@ jobs:
           fi
       - name: Retain and verify the session driver closure
         if: matrix.suite == 'session'
-        shell: python3 scripts/dev/run --tee ci-retain-session-closure -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 scripts/checks/session-cache.py retain
+        shell: python3 tools/scripts/dev/run --tee ci-retain-session-closure -- bash --noprofile --norc -euo pipefail {0}
+        run: python3 tools/scripts/checks/session-cache.py retain
       - name: Save session Nix store
         if: matrix.suite == 'session'
         uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
@@ -410,8 +416,8 @@ jobs:
           primary-key: ${{ steps.session-cache-key.outputs.key }}
       - name: Explain session runtime references
         if: matrix.suite == 'session'
-        shell: python3 scripts/dev/run --tee ci-explain-session-references -- bash --noprofile --norc -euo pipefail {0}
-        run: python3 scripts/checks/session-cache.py references
+        shell: python3 tools/scripts/dev/run --tee ci-explain-session-references -- bash --noprofile --norc -euo pipefail {0}
+        run: python3 tools/scripts/checks/session-cache.py references
       - name: Preserve verification logs and paired measurements
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -459,18 +465,8 @@ jobs:
           if-no-files-found: warn
           include-hidden-files: true
           path: .target/**/journey-shots/network_dialog/*.png
-      - name: Summarize command costs
+      - name: Preserve command costs
         if: always()
-        shell: bash
-        run: python3 scripts/checks/ci-summary.py
-      - name: Preserve command measurements
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: ./.github/actions/command-costs
         with:
-          name: command-costs-${{ matrix.suite }}
-          if-no-files-found: warn
-          include-hidden-files: true
-          path: |
-            .target/logs/command-metrics.jsonl
-            .target/logs/timings.tsv
-            .target/logs/ci-*.log
+          artifact: command-costs-${{ matrix.suite }}

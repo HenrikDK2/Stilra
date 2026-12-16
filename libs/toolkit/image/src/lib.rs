@@ -31,6 +31,10 @@ pub use scale::{Mode, render, render_with_workers};
 
 #[cfg(feature = "slideshow")]
 mod playlist;
+#[cfg(feature = "published")]
+pub mod published;
+#[cfg(feature = "published")]
+pub mod shown;
 #[cfg(feature = "slideshow")]
 pub use playlist::Playlist;
 #[cfg(feature = "slideshow")]
@@ -93,6 +97,22 @@ pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
     } else {
         pnm::decode(bytes)
     }
+}
+
+/// Like [`decode`], but rejects sources whose header declares more than `max_pixels` before
+/// allocating. For files from accounts that are not yet trusted.
+pub fn decode_within(bytes: &[u8], max_pixels: usize) -> Result<Image, Error> {
+    let (width, height) = if webp::matches(bytes) {
+        webp::Frame::parse(bytes)?.display_size()
+    } else {
+        source_size(bytes)?
+    };
+
+    if dimensions(width, height)? > max_pixels {
+        return Err("image exceeds pixel limit");
+    }
+
+    decode(bytes)
 }
 
 fn source_size(bytes: &[u8]) -> Result<(usize, usize), Error> {

@@ -30,7 +30,7 @@ pub fn working_files(roots: &[&str]) -> Result<Vec<String>> {
         .filter(|name| !name.is_empty())
         .map(|name| String::from_utf8_lossy(name).into_owned())
         .collect();
-    names.sort();
+    names.sort_unstable();
     names.dedup();
 
     Ok(names)

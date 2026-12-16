@@ -1,7 +1,7 @@
 //! D-Bus wire decoding of values in either byte order.
 
 use crate::{
-    MAX_ARRAY_SIZE, MAX_VALUE_DEPTH, Type, Value, invalid,
+    MAX_ARRAY_SIZE, MAX_VALUE_DEPTH, PACKED_BYTES_PER_UNIT, Type, Value, invalid,
     types::{code, path},
 };
 
@@ -17,7 +17,7 @@ pub(crate) struct Reader<'bytes> {
     pub pos: usize,
     /// Message byte order: `true` for little endian (`l`), `false` for big (`B`).
     pub little: bool,
-    /// Array elements still allowed in this message; see `MAX_DECODED_ITEMS`.
+    /// Decode budget still allowed in this message; see `MAX_DECODED_ITEMS`.
     pub items: usize,
     pub packed_bytes: bool,
 }
@@ -63,6 +63,7 @@ impl Reader<'_> {
             return Err(invalid());
         }
 
+        self.charge(1)?;
         self.align(value_type.align())?;
 
         let child_depth = depth + 1;
@@ -81,6 +82,13 @@ impl Reader<'_> {
                 Box::new(self.value(value, child_depth)?),
             ),
         })
+    }
+
+    /// Spend `cost` decode budget units.
+    pub fn charge(&mut self, cost: usize) -> Result<()> {
+        self.items = self.items.checked_sub(cost).ok_or_else(invalid)?;
+
+        Ok(())
     }
 
     /// Read a basic type or a variant. `child_depth` applies to variant contents.
@@ -159,11 +167,14 @@ impl Reader<'_> {
             return Err(invalid());
         }
 
+        // Every array value owns a copy of its element type.
+        self.charge(element_type.nodes())?;
+
         if self.packed_bytes && *element_type == Type::Basic(code::BYTE) {
             if length != 0 && depth > MAX_VALUE_DEPTH {
                 return Err(invalid());
             }
-            self.items = self.items.checked_sub(length).ok_or_else(invalid)?;
+            self.charge(length.div_ceil(PACKED_BYTES_PER_UNIT))?;
             return Ok(Value::Bytes(self.take(length)?.to_vec()));
         }
 
@@ -173,7 +184,6 @@ impl Reader<'_> {
         let mut items = Vec::new();
 
         while self.pos < end {
-            self.items = self.items.checked_sub(1).ok_or_else(invalid)?;
             items.push(self.value(element_type, depth)?)
         }
 

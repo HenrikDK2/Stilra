@@ -54,6 +54,7 @@ fn crate_graph(facts: &[(String, Fact)]) -> Vec<Crate> {
     found
         .into_iter()
         .map(|c| Crate {
+            // perf-ok: small bounded `names`; linear scan beats building an index
             deps: c.deps.into_iter().filter(|d| names.contains(d)).collect(),
             ..c
         })
@@ -151,7 +152,10 @@ impl View {
         let mut best: Option<&Crate> = None;
 
         for krate in &self.crates {
-            let inside = krate.dir.is_empty() || path.starts_with(&format!("{}/", krate.dir));
+            let inside = krate.dir.is_empty()
+                || path
+                    .strip_prefix(krate.dir.as_str())
+                    .is_some_and(|r| r.starts_with('/'));
 
             if inside && best.is_none_or(|b| krate.dir.len() > b.dir.len()) {
                 best = Some(krate);
@@ -218,7 +222,7 @@ fn listed(root: &Path) -> Result<Vec<String>> {
         .filter(|p| !p.is_empty() && indexable(p))
         .map(str::to_string)
         .collect();
-    paths.sort();
+    paths.sort_unstable();
     paths.dedup();
 
     Ok(paths)
@@ -234,6 +238,10 @@ fn parse_all(root: &Path, paths: &[String]) -> Vec<Entry> {
     let size = paths.len().div_ceil(workers).max(1);
 
     std::thread::scope(|scope| {
+        #[expect(
+            clippy::needless_collect,
+            reason = "perf-ok: every thread starts before the first join"
+        )]
         let handles: Vec<_> = paths
             .chunks(size)
             .map(|chunk| {

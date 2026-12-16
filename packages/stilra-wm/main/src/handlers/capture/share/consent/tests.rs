@@ -1,0 +1,165 @@
+//! Consent answers release only requests for the selected source or permission.
+use super::*;
+use crate::{
+    capture::{Content, Source},
+    handlers::share::{Bind, protocol::wm_share_v1::WmShareV1},
+};
+use std::{
+    os::unix::net::UnixStream,
+    sync::{Arc, atomic::Ordering},
+};
+use wayland_server::Display;
+
+type ExtList = wayland_protocols::ext::foreign_toplevel_list::v1::server::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
+
+struct ConsentCase {
+    display: Display<State>,
+    state: State,
+    client: Client,
+    _peers: Vec<UnixStream>,
+}
+
+impl ConsentCase {
+    fn new() -> Self {
+        let (harness, peer) = crate::testing::PassHarness::new(false);
+        let (display, mut state) = harness.into_parts();
+        state.policy.default = wm_core::config::Direct::Ask;
+        let mut handle = display.handle();
+        let (server, client_peer) = UnixStream::pair().unwrap();
+        let origin = Origin::new(&server, &state.policy);
+        let client = handle.insert_client(server, Arc::new(origin)).unwrap();
+        let (server, portal_peer) = UnixStream::pair().unwrap();
+        let portal = handle
+            .insert_client(server, Arc::new(crate::spawn::PortalPeer))
+            .unwrap();
+        let data = Bind::default();
+        data.ready.store(true, Ordering::Relaxed);
+        let bind = portal
+            .create_resource::<WmShareV1, _, State>(&handle, 5, data)
+            .unwrap();
+        state.share.binds.push(bind);
+
+        Self {
+            display,
+            state,
+            client,
+            _peers: vec![peer, client_peer, portal_peer],
+        }
+    }
+
+    fn capture(&mut self, source: Source, label: &str) -> u32 {
+        let id = self.state.capture.allocate_id();
+        self.state
+            .start_capture(id, None, Content::Output { cursor: false }, None);
+        let kind = match source {
+            Source::Output(_) => SourceKind::Output,
+            Source::Toplevel { .. } => SourceKind::Toplevel,
+        };
+        let subject = Subject {
+            permission: Permission::Source(source),
+            kind,
+            label,
+        };
+        self.state.hold(
+            &self.client,
+            &self.display.handle(),
+            Held::Session(id),
+            &subject,
+        );
+
+        id
+    }
+
+    fn list(&mut self) -> List {
+        let handle = self.display.handle();
+        let list = self
+            .client
+            .create_resource::<ExtList, _, State>(&handle, 1, ())
+            .unwrap();
+        let list = List::Ext(list);
+        self.state.gate_list(&self.client, &handle, &list);
+        list
+    }
+
+    fn allow_first(&mut self) {
+        let consent = self.state.policy.pending[0].consent.clone();
+        self.state.finish_consent(&consent, Answer::Once, true);
+    }
+
+    fn held(&mut self, id: u32) -> bool {
+        self.state.capture.session_mut(id).unwrap().held
+    }
+}
+
+#[test]
+fn allow_once_keeps_same_title_windows_and_remapped_sources_held() {
+    let first = Source::Toplevel {
+        surface: 1,
+        generation: 1,
+    };
+    for other in [
+        Source::Toplevel {
+            surface: 2,
+            generation: 1,
+        },
+        Source::Toplevel {
+            surface: 1,
+            generation: 2,
+        },
+    ] {
+        let mut case = ConsentCase::new();
+        let approved = case.capture(first, "Notes");
+        let separate = case.capture(other, "Notes");
+        case.allow_first();
+        assert!(!case.held(approved));
+        assert!(case.held(separate), "another window needs its own answer");
+        assert_eq!(case.state.policy.pending.len(), 1);
+    }
+}
+
+#[test]
+fn allow_once_keeps_same_label_outputs_held() {
+    let mut case = ConsentCase::new();
+    let approved = case.capture(Source::Output(1), "Output");
+    let separate = case.capture(Source::Output(2), "Output");
+    case.allow_first();
+    assert!(!case.held(approved));
+    assert!(case.held(separate), "another output needs its own answer");
+}
+
+#[test]
+fn allow_once_for_an_untitled_window_does_not_release_the_toplevel_list() {
+    let mut case = ConsentCase::new();
+    let approved = case.capture(
+        Source::Toplevel {
+            surface: 1,
+            generation: 1,
+        },
+        "",
+    );
+    let list = case.list();
+    case.allow_first();
+    assert!(!case.held(approved));
+    assert!(
+        !case.state.policy.lists(&list),
+        "listing is a separate permission"
+    );
+}
+
+#[test]
+fn one_answer_releases_repeated_requests_for_the_exact_source() {
+    let mut case = ConsentCase::new();
+    let source = Source::Toplevel {
+        surface: 1,
+        generation: 1,
+    };
+    let first = case.capture(source, "Notes");
+    let renamed = case.capture(source, "Saved Notes");
+    case.allow_first();
+    assert!(!case.held(first));
+    assert!(
+        !case.held(renamed),
+        "a changed title is still the same source"
+    );
+    assert!(case.state.policy.pending.is_empty());
+}

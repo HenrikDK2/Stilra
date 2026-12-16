@@ -88,6 +88,7 @@ pub fn robustness_capped(
 
         for iteration in 0..iterations {
             let input = mutate(sample, &mut rng);
+            // perf-ok: per-item string, count bounded by the input list
             let label = format!("seed {seed} iteration {iteration}");
             try_input(name, &label, index, &input, cap, &mut parse);
         }

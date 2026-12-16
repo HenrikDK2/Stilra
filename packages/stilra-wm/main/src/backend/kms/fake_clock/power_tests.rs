@@ -1,0 +1,78 @@
+//! The fake clock powers a blanked output off like KMS: after its black frame, with no
+//! flip or callback while off, and back on with a full frame.
+
+use super::super::{Clock, clock};
+use crate::{backend::kms::Options, state::State, testing::PassHarness};
+use stilra_sys::event::Timer;
+
+fn fake() -> (wayland_server::Display<State>, State, Clock) {
+    let (harness, _client) = PassHarness::new(false);
+    let (display, mut state) = harness.into_parts();
+    let mut options = Options::default();
+    options.fake = Some("clock".parse().unwrap());
+    state.dirty.clear();
+    (display, state, clock(&options, 60).unwrap())
+}
+
+/// Blanks output 0 and composes its black frame; returns its canvas.
+fn blank(state: &mut State, clock: &mut Clock) -> wm_core::layout::Rect {
+    let (id, canvas) = (state.outputs[0].id, state.outputs[0].canvas);
+    state.set_output_power(id, false);
+    state.discard_blanked_damage();
+    assert!(!clock.power_gate(state), "the black frame is drawn first");
+    assert!(!clock.powered_off());
+    // The black frame is composed and its flip completes.
+    state.note_black_composing();
+    state.seq += 1;
+    state.lock_frame_shown(state.seq);
+    state.dirty.clear();
+    canvas
+}
+
+#[test]
+fn blank_powers_off_after_black_holds_without_flips_and_wakes_with_a_full_frame() {
+    let (_display, mut state, mut clock) = fake();
+    let timer = Timer::new().unwrap();
+    let canvas = blank(&mut state, &mut clock);
+
+    state.discard_blanked_damage();
+    assert!(clock.power_gate(&mut state));
+    assert!(clock.powered_off());
+
+    // Client damage and callbacks while off arm no flip and no callback vblank.
+    for _ in 0..3 {
+        state.dirty.add(wm_core::layout::Rect::new(10, 10, 50, 50));
+        clock.draw(&mut state, &timer, None).unwrap();
+        assert!(!clock.frame_pending());
+        assert!(clock.callback_at.is_none());
+        assert!(clock.powered_off());
+    }
+
+    state.set_output_power(state.outputs[0].id, true);
+    state.discard_blanked_damage();
+    assert!(!clock.power_gate(&mut state));
+    assert!(!clock.powered_off());
+    assert_eq!(state.dirty.iter().next().unwrap().clip(canvas), canvas);
+    assert_eq!(
+        state.veil_areas(canvas).count(),
+        0,
+        "no veil on the wake frame"
+    );
+}
+
+#[test]
+fn a_locked_wake_draws_the_locked_scene_in_full() {
+    let (_display, mut state, mut clock) = fake();
+    state.session_lock.set_locked(true);
+    let canvas = blank(&mut state, &mut clock);
+    state.discard_blanked_damage();
+    assert!(clock.power_gate(&mut state));
+
+    state.set_output_power(state.outputs[0].id, true);
+    state.discard_blanked_damage();
+    assert!(!clock.power_gate(&mut state));
+    // The first frame repaints every pixel while still locked: only lock surfaces and
+    // the lock fill have a place in it, never a frame of the desktop.
+    assert!(state.session_lock.locked());
+    assert_eq!(state.dirty.iter().next().unwrap().clip(canvas), canvas);
+}

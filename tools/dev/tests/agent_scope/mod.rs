@@ -7,7 +7,7 @@ fn files_paths_load_design_api_and_files_behavior_without_unrelated_panel_behavi
     let repo = fixture();
     let run = context(
         &repo,
-        &["worker", "packages/file-manager/files/src/new_view.rs"],
+        &["worker", "packages/stilra-files/main/src/new_view.rs"],
     );
     assert_eq!(run.code, 0, "{}", run.stderr);
 
@@ -32,7 +32,7 @@ fn overlapping_ui_areas_and_files_paths_emit_each_scoped_document_once() {
             "--area",
             "ui",
             "libs/toolkit/ui",
-            "./packages/file-manager/files",
+            "./packages/stilra-files/main",
             "--area",
             "ui",
         ],
@@ -62,10 +62,10 @@ fn routine_context_loads_overviews_without_full_reference_data() {
     let repo = fixture();
 
     for path in [
-        "packages/file-manager/files/src/new_view.rs",
+        "packages/stilra-files/main/src/new_view.rs",
         "libs/platform/os/src/lib.rs",
         "tools/dev/src/ops/agent_context.rs",
-        "tools/bench/src/idle.rs",
+        "tools/bench/src/micro/mod.rs",
         "nix/packages.nix",
     ] {
         let run = context(&repo, &["worker", path]);
@@ -89,32 +89,26 @@ fn performance_area_loads_methodology_and_collection_guides_without_reference_ta
 #[test]
 fn data_consumers_load_their_exact_reference_without_unrelated_data() {
     let repo = fixture();
-    let references = [
-        "source-map.md",
-        "trace.md",
-        "profiler-rules.md",
-        "benchmark-weights.md",
-    ];
+    let references = ["source-map.md", "trace.md", "profiler-rules.md"];
 
     for (path, expected) in [
         ("libs/support/trace/src/new.rs", "trace.md"),
         (
-            "packages/wm/stilra-profile/src/evaluate/span_map.rs",
+            "packages/stilra-wm/profile/src/evaluate/span_map.rs",
             "trace.md",
         ),
         (
-            "packages/wm/stilra-profile/src/evaluate/thresholds.rs",
+            "packages/stilra-wm/profile/src/evaluate/thresholds.rs",
             "profiler-rules.md",
         ),
         (
-            "packages/wm/stilra-profile/src/episodes/new.rs",
+            "packages/stilra-wm/profile/src/episodes/new.rs",
             "profiler-rules.md",
         ),
         (
-            "packages/wm/stilra-profile/src/rules/new.rs",
+            "packages/stilra-wm/profile/src/rules/new.rs",
             "profiler-rules.md",
         ),
-        ("tools/bench/src/report/ranking.rs", "benchmark-weights.md"),
     ] {
         let run = context(&repo, &["worker", path]);
         assert_eq!(run.code, 0, "{}", run.stderr);
@@ -134,7 +128,7 @@ fn data_consumers_load_their_exact_reference_without_unrelated_data() {
 fn explicit_reference_paths_load_the_requested_data() {
     let repo = fixture();
 
-    for name in ["source-map", "trace", "profiler-rules", "benchmark-weights"] {
+    for name in ["source-map", "trace", "profiler-rules"] {
         let path = format!("docs/reference/{name}.md");
         let run = context(&repo, &["worker", &path]);
         assert_eq!(run.code, 0, "{}", run.stderr);
@@ -190,8 +184,8 @@ fn performance_methodology_is_scoped_and_required_when_selected() {
 
     for path in [
         "libs/platform/sys/src/lib.rs",
-        "packages/file-manager/files/src/main.rs",
-        "packages/wm/wm/src/render/mod.rs",
+        "packages/stilra-files/main/src/main.rs",
+        "packages/stilra-wm/main/src/render/mod.rs",
         "tools/dev/src/ops/agent_context.rs",
         "docs/README.md",
     ] {
@@ -201,7 +195,7 @@ fn performance_methodology_is_scoped_and_required_when_selected() {
     }
 
     for path in [
-        "packages/wm/stilra-profile/src/proc/read.rs",
+        "packages/stilra-wm/profile/src/proc/read.rs",
         "tools/bench/src/stress.rs",
         guide,
     ] {
@@ -219,7 +213,7 @@ fn performance_methodology_is_scoped_and_required_when_selected() {
             "worker",
             "--area",
             "performance",
-            "packages/wm/wm/src/render/mod.rs",
+            "packages/stilra-wm/main/src/render/mod.rs",
         ],
     );
     assert_ne!(optimization.code, 0);

@@ -5,13 +5,13 @@ on:
   pull_request:
     paths:
       - '.github/workflows/wm-reliability.yml'
-      - 'scripts/dev/run'
-      - 'scripts/checks/ci-summary.py'
+      - 'tools/scripts/dev/run'
+      - 'tools/scripts/checks/ci-summary.py'
       - '.cargo/config.toml'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'nix/rust-toolchain.toml'
-      - 'packages/wm/**'
+      - 'packages/stilra-wm/**'
       - 'libs/platform/input/**'
       - 'libs/platform/scale/**'
       - 'libs/platform/sys/**'
@@ -39,14 +39,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Install pinned compiler
-        shell: python3 scripts/dev/run --tee ci-install-pinned-compiler -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-install-pinned-compiler -- bash --noprofile --norc -euo pipefail {0}
         run: |
           version=$(sed -n 's/^channel = "\(.*\)"/\1/p' nix/rust-toolchain.toml)
           test -n "$version"
           rustup toolchain install "$version" --profile minimal --component clippy
           rustup default "$version"
       - name: Record comparison identity
-        shell: python3 scripts/dev/run --tee ci-record-comparison-identity -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-record-comparison-identity -- bash --noprofile --norc -euo pipefail {0}
         run: |
           python3 - <<'PY' > "$RUNNER_TEMP/wm-system.json"
           import json, os, subprocess
@@ -60,23 +60,24 @@ jobs:
                     __import__('sys').stdout, indent=2)
           PY
       - name: Install software Vulkan
-        shell: python3 scripts/dev/run --tee ci-install-software-vulkan -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-install-software-vulkan -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
+          sudo find /etc/apt/sources.list.d -mindepth 1 -maxdepth 1 -type f ! -name ubuntu.sources -delete
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y libvulkan1 mesa-vulkan-drivers vulkan-tools
           vulkaninfo --summary 2>&1 | tee "$RUNNER_TEMP/wm-vulkan.log"
       - name: Check modified crates with Clippy
-        shell: python3 scripts/dev/run --tee ci-check-modified-crates-with-clippy -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-check-modified-crates-with-clippy -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           cargo clippy --locked --profile flow --no-deps \
-            -p wm -p wm-portal -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
+            -p stilra-wm -p stilra-portal -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             --all-targets -- -D warnings \
             2>&1 | tee "$RUNNER_TEMP/wm-clippy.log"
       - name: Verify native input, geometry and socket boundaries
-        shell: python3 scripts/dev/run --tee ci-verify-native-input-geometry-and-socket-boundaries -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-native-input-geometry-and-socket-boundaries -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           {
@@ -86,11 +87,11 @@ jobs:
             cargo test --locked -p stilra-sys-vulkan --lib -- --nocapture
           } 2>&1 | tee "$RUNNER_TEMP/wm-boundaries.log"
       - name: Verify compositor and component state transitions
-        shell: python3 scripts/dev/run --tee ci-verify-compositor-and-component-state-transitions -- bash --noprofile --norc -euo pipefail {0}
+        shell: python3 tools/scripts/dev/run --tee ci-verify-compositor-and-component-state-transitions -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
           cargo test --locked --no-fail-fast --lib \
-            -p wm -p wm-portal -p wm-core -p wm-input -p wm-output \
+            -p stilra-wm -p stilra-portal -p wm-core -p wm-input -p wm-output \
             -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session \
             -- --nocapture 2>&1 | tee "$RUNNER_TEMP/wm-reliability.log"
       - name: Preserve native verification logs
@@ -105,18 +106,8 @@ jobs:
             ${{ runner.temp }}/wm-boundaries.log
             ${{ runner.temp }}/wm-reliability.log
             ${{ runner.temp }}/wm-system.json
-      - name: Summarize command costs
+      - name: Preserve command costs
         if: always()
-        shell: bash
-        run: python3 scripts/checks/ci-summary.py
-      - name: Preserve command measurements
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: ./.github/actions/command-costs
         with:
-          name: command-costs-wm-reliability
-          if-no-files-found: warn
-          include-hidden-files: true
-          path: |
-            .target/logs/command-metrics.jsonl
-            .target/logs/timings.tsv
-            .target/logs/ci-*.log
+          artifact: command-costs-wm-reliability

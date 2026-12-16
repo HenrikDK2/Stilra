@@ -16,6 +16,9 @@
 //!   build on core alone, so a crate that needs one of them never compiles the rest.
 
 use super::crates_scan;
+pub use super::crates_tables::SYS_EDGES;
+use super::crates_tables::{COMPONENT_TIERS, HARNESS, TEST_ONLY};
+use super::report::{CONTRACTS, finding, locate_key};
 use crate::common::cargo::{self, Package};
 use crate::common::json::Json;
 use crate::common::{Result, finish, repo};
@@ -28,90 +31,19 @@ const LAYERS: &[&str] = &[
     "platform", "support", "protocol", "toolkit", "services", "facade",
 ];
 const COMPONENTS: &[&str] = &[
-    "file-manager",
-    "greeter",
-    "image-viewer",
-    "launcher",
-    "lock-screen",
-    "on-screen-display",
-    "notifications",
-    "panel",
-    "polkit-auth",
-    "screenshot",
-    "task-manager",
-    "wm",
-];
-
-/// Crates split out of a component, lowest tier first. A listed crate depends only on listed
-/// crates of a lower tier in its component; unlisted crates of the component (the composition
-/// root and tools) sit on top. Keeps extracted compositor crates from reaching back into `wm`.
-const COMPONENT_TIERS: &[(&str, &[&str])] = &[(
-    "wm",
-    &[
-        "wm-core",
-        "wm-portal-picker",
-        "wm-output",
-        "wm-effects",
-        "wm-gpu",
-        "wm-kms",
-        "wm-capture",
-        "wm-session",
-        "wm-profile-probe",
-        "wm-input",
-        "wm-xwayland",
-    ],
-)];
-
-/// Dev-dependency edges allowed for tests only: (crate, dependency, reason). They may break
-/// the layer order and the libs-only rule.
-const TEST_ONLY: &[(&str, &str, &str)] = &[(
-    "stilra-keymap",
-    "stilra-test",
-    "robustness tests use the shared allocation probe",
-)];
-/// Normal edges of test-harness libs crates. Allowed only while every dependent takes the
-/// harness as a dev-dependency, so no product build links through it.
-const HARNESS: &[(&str, &str, &str)] = &[
-    (
-        "stilra-fakes",
-        "stilra-dbus",
-        "fake bus services speak the real D-Bus wire code",
-    ),
-    (
-        "stilra-fakes",
-        "stilra-wlclient",
-        "fake compositor clients use the real client helpers",
-    ),
-    (
-        "stilra-journey",
-        "stilra-dbus",
-        "journey harness inspects the fake session bus",
-    ),
-    (
-        "stilra-journey",
-        "stilra-image",
-        "journey harness decodes captured frames",
-    ),
-    (
-        "stilra-journey",
-        "wm",
-        "tier-1 journey harness drives the in-process compositor fixture",
-    ),
-    (
-        "stilra-journey-boot",
-        "stilra-dbus",
-        "boot harness starts the session bus",
-    ),
-];
-
-/// Low-level crates that own safe system wrappers (docs/development/architecture.md#contracts),
-/// and the only allowed edges between them: crate -> sys crates it may depend on.
-pub const SYS_EDGES: &[(&str, &[&str])] = &[
-    ("stilra-sys", &[]),
-    ("stilra-sys-display", &["stilra-sys"]),
-    ("stilra-sys-pixels", &[]),
-    ("stilra-sys-profiling", &["stilra-sys"]),
-    ("stilra-sys-vulkan", &["stilra-sys"]),
+    "stilra-files",
+    "stilra-greeter",
+    "stilra-image-viewer",
+    "stilra-launcher",
+    "stilra-lock",
+    "stilra-notifications",
+    "stilra-osd",
+    "stilra-panel",
+    "stilra-polkit",
+    "stilra-screenshot",
+    "stilra-task-manager",
+    "stilra-wallpaper",
+    "stilra-wm",
 ];
 
 pub struct Graph<'a> {
@@ -248,9 +180,15 @@ impl<'a> Graph<'a> {
             let target = dep.name.as_str();
             let outside = sys_edges.is_some_and(|(_, allowed)| !allowed.contains(&target));
 
+            let manifest = &self.packages[name].manifest;
+
             if outside && SYS_EDGES.iter().any(|(sys, _)| *sys == target) {
-                problems.push(format!(
-                    "{name} -> {target}: sys crate edge outside SYS_EDGES"
+                problems.push(finding(
+                    &locate_key(manifest, target),
+                    "sys-edge",
+                    &format!("{name} -> {target} is outside SYS_EDGES"),
+                    "drop the dependency or list the reviewed edge in SYS_EDGES",
+                    CONTRACTS,
                 ));
             }
 
@@ -280,11 +218,17 @@ impl<'a> Graph<'a> {
                 }
                 used.insert(key);
             } else {
-                problems.push(format!(
-                    "{name} ({}) -> {target} ({}) [{}]",
-                    self.where_is(name),
-                    self.where_is(target),
-                    dep.kind
+                problems.push(finding(
+                    &locate_key(manifest, target),
+                    "crate-layer",
+                    &format!(
+                        "{name} ({}) -> {target} ({}) [{}] crosses the component or layer order",
+                        self.where_is(name),
+                        self.where_is(target),
+                        dep.kind
+                    ),
+                    "move the shared code to a lower layer or drop the dependency",
+                    CONTRACTS,
                 ));
             }
         }
@@ -304,7 +248,7 @@ impl<'a> Graph<'a> {
             .map(|(owner, dep)| format!("{owner} -> {dep}"))
             .filter(|key| !used.contains(key))
             .collect();
-        stale.sort();
+        stale.sort_unstable();
         problems.extend(
             stale
                 .into_iter()

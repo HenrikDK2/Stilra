@@ -86,3 +86,98 @@ fn established_mixed_desktop_and_focus_defaults_are_unchanged() {
     assert_eq!(options(&["--focus-only"]).unwrap().mode, Mode::Focus);
     assert!(options(&["--desktop-only", "--focus-only"]).is_err());
 }
+
+#[test]
+fn panel_services_belong_to_the_mixed_run_with_a_panel() {
+    // Mixed runs with a panel serve the panel's services by default.
+    assert!(options(&[]).unwrap().workloads.panel_services);
+    assert!(!options(&["--no-services"]).unwrap().workloads.any());
+    assert!(!options(&["--rounds", "0"]).unwrap().workloads.any());
+    for flag in ["--hidden-workspace", "--desktop-only", "--focus-only"] {
+        assert!(!options(&[flag]).unwrap().workloads.any());
+    }
+    assert!(
+        options(&["--panel-services"])
+            .unwrap()
+            .workloads
+            .panel_services
+    );
+    assert!(
+        options(&["--rounds", "3", "--panel-services"])
+            .unwrap()
+            .workloads
+            .panel_services
+    );
+    for flag in ["--hidden-workspace", "--desktop-only", "--focus-only"] {
+        assert!(options(&[flag, "--panel-services"]).is_err());
+        assert!(options(&["--panel-services", flag]).is_err());
+    }
+    // The spawn-only run has no panel, whatever the flag order.
+    assert!(options(&["--panel-services", "--rounds", "0"]).is_err());
+    assert!(options(&["--rounds", "0", "--panel-services"]).is_err());
+}
+
+#[test]
+fn workload_flags_are_independent_and_share_the_mixed_run_rules() {
+    let all = options(&["--panel-services", "--zerotier", "--notify-burst"]).unwrap();
+    assert!(
+        all.workloads.panel_services
+            && all.workloads.zerotier
+            && all.workloads.notify_burst
+            && all.workloads.any()
+    );
+    let none = options(&["--no-services"]).unwrap();
+    assert!(!none.workloads.zerotier && !none.workloads.notify_burst && !none.workloads.any());
+    assert!(
+        options(&[]).unwrap().workloads.zerotier && options(&[]).unwrap().workloads.notify_burst
+    );
+    let one = options(&["--no-services", "--zerotier"]).unwrap();
+    assert!(one.workloads.zerotier && !one.workloads.notify_burst);
+    for flag in ["--zerotier", "--notify-burst"] {
+        assert!(options(&[flag, "--desktop-only"]).is_err());
+        assert!(options(&[flag, "--hidden-workspace"]).is_err());
+        assert!(options(&["--rounds", "0", flag]).is_err());
+    }
+}
+
+#[test]
+fn quick_and_only_expand_to_plain_flags_that_later_flags_override() {
+    let quick = options(&["--quick"]).unwrap();
+    assert_eq!(
+        (
+            quick.mix.windows,
+            quick.mix.firefox,
+            quick.rounds,
+            quick.probes
+        ),
+        (16, 0, 1, false)
+    );
+    assert_eq!(
+        options(&["--quick", "--windows", "30"])
+            .unwrap()
+            .mix
+            .windows,
+        30
+    );
+    assert!(options(&[]).unwrap().probes);
+    assert_eq!(options(&["--only", "desktop"]).unwrap().mode, Mode::Desktop);
+    assert_eq!(options(&["--only", "focus"]).unwrap().mode, Mode::Focus);
+    let notify = options(&["--only", "notify"]).unwrap().workloads;
+    assert!(notify.notify_burst && !notify.zerotier && !notify.panel_services);
+    assert!(!options(&["--only", "mixed"]).unwrap().probes);
+    assert!(options(&["--only", "nothing"]).is_err());
+    assert!(options(&["--only"]).is_err());
+}
+
+#[test]
+fn opt_mask_is_kept_verbatim() {
+    assert_eq!(options(&[]).unwrap().opt, None);
+    assert_eq!(
+        options(&["--opt", "all,-fast-path"])
+            .unwrap()
+            .opt
+            .as_deref(),
+        Some("all,-fast-path")
+    );
+    assert!(options(&["--opt"]).is_err());
+}

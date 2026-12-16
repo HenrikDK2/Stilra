@@ -1,9 +1,11 @@
 mod output;
+mod pending;
 use crate::{
     Message, address, invalid,
     message::{FIXED_HEADER_SIZE, frame},
 };
 use output::Outgoing;
+use pending::Pending;
 
 use std::{
     collections::VecDeque,
@@ -66,11 +68,15 @@ pub struct Connection {
     sensitive: bool,
     negotiate_fds: bool,
     fd_enabled: bool,
+    /// Messages dropped for failing to decode; logged at powers of two.
+    undecodable: u32,
     input_fds: Vec<OwnedFd>,
     /// Bytes of `output.front()` already written.
     offset: usize,
     /// Serial for the next sent message. Never zero; wraps from `u32::MAX` to 1.
     next_serial: u32,
+    /// Destinations of calls awaiting replies.
+    pending: Pending,
 }
 
 impl Drop for Connection {
@@ -136,12 +142,20 @@ impl Connection {
     }
 
     fn open(address: &str, negotiate_fds: bool) -> Result<Self> {
+        use std::fmt::Write as _;
+
         let socket = address::connect(address)?;
         socket.set_nonblocking(true)?;
 
         let uid = std::fs::metadata("/proc/self")?.uid().to_string();
-        let hex_uid: String = uid.bytes().map(|byte| format!("{byte:02x}")).collect();
-        let auth_request = format!("\0AUTH EXTERNAL {hex_uid}\r\n").into_bytes();
+        let mut auth_request = String::from("\0AUTH EXTERNAL ");
+
+        for byte in uid.bytes() {
+            let _ = write!(auth_request, "{byte:02x}");
+        }
+
+        auth_request.push_str("\r\n");
+        let auth_request = auth_request.into_bytes();
 
         let mut connection = Self {
             socket,
@@ -151,9 +165,11 @@ impl Connection {
             sensitive: false,
             negotiate_fds,
             fd_enabled: false,
+            undecodable: 0,
             input_fds: Vec::new(),
             offset: 0,
             next_serial: FIRST_SERIAL,
+            pending: Pending::default(),
         };
 
         connection.send(Message::bus("Hello", vec![]))?;
@@ -177,11 +193,27 @@ impl Connection {
                 break;
             }
 
-            messages.push(Message::decode_with_fds(
+            // Framing held, so the stream stays in sync: drop a message that
+            // fails to decode (its descriptors close with it) and keep going.
+            match Message::decode_with_fds(
                 &bytes[..message_size],
                 std::mem::take(&mut self.input_fds),
                 packed_bytes,
-            )?);
+            ) {
+                Ok(message) if self.pending.accept(&message) => messages.push(message),
+                Ok(_) => {}
+                Err(error) => {
+                    self.undecodable += 1;
+
+                    if self.undecodable.is_power_of_two() {
+                        stilra_log::warn!(
+                            "dbus",
+                            "dropped undecodable {message_size}-byte message ({error}); {} so far",
+                            self.undecodable
+                        );
+                    }
+                }
+            }
             consumed += message_size
         }
 

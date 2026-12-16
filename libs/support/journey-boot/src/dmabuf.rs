@@ -2,16 +2,16 @@
 //! of AB24 pixels reaches the screen with its channels in order (a blue source must show blue,
 //! not red). Skips, as the Python case did, where the host has no `/dev/udmabuf`; the Vulkan
 //! export variant needs a render node the lavapipe sessions do not have.
-//! Needs `cargo flow-build -p wm --example flow-client`.
+//! Needs `cargo flow-build -p stilra-wm --example flow-client`.
 
 use crate::control::Frame;
 use crate::host::Host;
 use crate::proflogs::{Case, chord};
-use crate::profperf::{need, options, session_with, wait_app};
+use crate::profperf::{options, session_with, wait_app};
+use crate::profreport::need;
 use crate::session::Desktop;
 use std::fs;
 use std::io;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 const KEY_F1: u32 = 59;
@@ -48,9 +48,11 @@ fn steps(desktop: &mut Desktop) -> io::Result<()> {
 }
 
 fn run(host: &Host, index: usize) -> io::Result<()> {
-    if !Path::new("/dev/udmabuf").exists() {
-        println!("dmabuf-rgba skipped: no /dev/udmabuf");
-
+    if !stilra_test::needs(
+        "dmabuf-rgba",
+        "udmabuf",
+        stilra_test::needs::check::exists("/dev/udmabuf"),
+    ) {
         return Ok(());
     }
 

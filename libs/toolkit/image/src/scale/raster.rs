@@ -103,8 +103,8 @@ pub(super) struct Raster<'a> {
 }
 
 /// Keeps adjacent filtered source rows available across vertical taps.
-struct FilteredRows<'a> {
-    pixels: [&'a mut [[f64; 3]]; 2],
+struct FilteredRows<'a, T = [f64; 3]> {
+    pixels: [&'a mut [T]; 2],
     indices: [Option<usize>; 2],
 }
 
@@ -115,9 +115,11 @@ impl FilteredRows<'_> {
 
         self.pixels[slot]
     }
+}
 
+impl<T> FilteredRows<'_, T> {
     #[inline]
-    fn load(&mut self, source_y: usize, filter: impl FnOnce(&mut [[f64; 3]])) -> usize {
+    fn load(&mut self, source_y: usize, filter: impl FnOnce(&mut [T])) -> usize {
         let slot = source_y % self.pixels.len();
 
         if self.indices[slot] != Some(source_y) {
@@ -133,6 +135,12 @@ impl FilteredRows<'_> {
 #[inline]
 fn pack(rgb: [f64; 3]) -> u32 {
     OPAQUE | ((rgb[2] + 0.5) as u32) << 16 | ((rgb[1] + 0.5) as u32) << 8 | (rgb[0] + 0.5) as u32
+}
+
+/// A weight on the 2^-20 grid as an integer; `Axis::exact_pair` guarantees the grid.
+#[inline]
+fn grid(weight: f64) -> u32 {
+    (weight * f64::from(1_u32 << 20)) as u32
 }
 
 /// Adds `weight` times the BGR channels of `pixel` to `sums`.
@@ -197,50 +205,65 @@ impl Raster<'_> {
         }
     }
 
-    /// Filter one source row when every column has two taps.
-    fn filter_pairs(&self, source_y: usize, taps: &TapTable, horizontal: &mut [[f64; 3]]) {
+    /// Filter one source row when every column has two taps, in units of 2^-20.
+    fn filter_pairs(
+        &self,
+        source_y: usize,
+        taps: &[[(usize, u32); 2]],
+        horizontal: &mut [[u32; 4]],
+    ) {
         let src = &self.source.pixels[source_y * self.source.width..][..self.source.width];
-        let (pairs, _) = taps.taps.as_chunks::<2>();
 
-        for (sample, pair) in horizontal.iter_mut().zip(pairs) {
-            let [(left, left_weight), (right, right_weight)] = *pair;
+        for (sample, &[(left, left_weight), (right, right_weight)]) in
+            horizontal.iter_mut().zip(taps)
+        {
             let left = composite(src[left], self.background);
             let right = composite(src[right], self.background);
 
-            for (channel, value) in sample.iter_mut().enumerate() {
+            for (channel, value) in sample.iter_mut().take(3).enumerate() {
                 let shift = channel * 8;
-                *value = f64::from(left >> shift & 255) * left_weight
-                    + f64::from(right >> shift & 255) * right_weight;
+                *value =
+                    (left >> shift & 255) * left_weight + (right >> shift & 255) * right_weight;
             }
         }
     }
 
-    /// Fuse the two vertical taps with the output store. With 20 fractional bits
-    /// per axis, the 8-bit color products and sums fit in the 53-bit mantissa.
-    fn rows_exact_pairs(
-        &self,
-        band: &mut [u32],
-        first_y: usize,
-        taps: &TapTable,
-        filtered: &mut FilteredRows<'_>,
-    ) {
+    /// Fuse the two vertical taps with the output store. Every weight is a multiple
+    /// of 2^-20, so integer sums equal the exact products the float kernel rounds.
+    fn rows_exact_pairs(&self, band: &mut [u32], first_y: usize, taps: &TapTable) {
+        const HALF: u64 = 1 << 39;
         let left = (self.stride - self.scaled_width) / 2;
+        let (pairs, _) = taps.taps.as_chunks::<2>();
+        let pairs: Vec<_> = pairs
+            .iter()
+            .map(|pair| pair.map(|(x, weight)| (x, grid(weight))))
+            .collect();
+        // Four lanes (the last stays zero) let the channel arithmetic vectorize.
+        let mut scratch = vec![[0_u32; 4]; 2 * self.scaled_width];
+        let (even, odd) = scratch.split_at_mut(self.scaled_width);
+        let mut filtered = FilteredRows {
+            pixels: [even, odd],
+            indices: [None; 2],
+        };
 
         for (index, destination) in band.chunks_exact_mut(self.stride).enumerate() {
             let mut vertical = self.y_axis.taps(first_y + index);
             let (top, top_weight) = vertical.next().unwrap();
             let (bottom, bottom_weight) = vertical.next().unwrap();
-            let top = filtered.load(top, |row| self.filter_pairs(top, taps, row));
-            let bottom = filtered.load(bottom, |row| self.filter_pairs(bottom, taps, row));
+            let (top_weight, bottom_weight) =
+                (u64::from(grid(top_weight)), u64::from(grid(bottom_weight)));
+            let top = filtered.load(top, |row| self.filter_pairs(top, &pairs, row));
+            let bottom = filtered.load(bottom, |row| self.filter_pairs(bottom, &pairs, row));
+            let rows = filtered.pixels[top]
+                .iter()
+                .zip(filtered.pixels[bottom].iter());
 
-            for (pixel, (top, bottom)) in destination[left..].iter_mut().zip(
-                filtered.pixels[top]
-                    .iter()
-                    .zip(filtered.pixels[bottom].iter()),
-            ) {
-                *pixel = pack(std::array::from_fn(|channel| {
-                    top[channel] * top_weight + bottom[channel] * bottom_weight
-                }));
+            for (pixel, (top, bottom)) in destination[left..].iter_mut().zip(rows) {
+                let channel: [u32; 4] = std::array::from_fn(|c| {
+                    let sum = u64::from(top[c]) * top_weight + u64::from(bottom[c]) * bottom_weight;
+                    ((sum + HALF) >> 40) as u32
+                });
+                *pixel = OPAQUE | channel[2] << 16 | channel[1] << 8 | channel[0];
             }
         }
     }
@@ -256,17 +279,17 @@ impl Raster<'_> {
         scratch: &mut [[f64; 3]],
         exact_pairs: bool,
     ) {
+        if exact_pairs {
+            self.rows_exact_pairs(band, first_y, taps);
+            return;
+        }
+
         let (even, rest) = scratch.split_at_mut(self.scaled_width);
         let (odd, sums) = rest.split_at_mut(self.scaled_width);
         let mut filtered = FilteredRows {
             pixels: [even, odd],
             indices: [None; 2],
         };
-
-        if exact_pairs {
-            self.rows_exact_pairs(band, first_y, taps, &mut filtered);
-            return;
-        }
 
         // A different addition order can affect rounding only near half a unit.
         // Each nonnegative channel sum is bounded by 255; allow for all multiplies and adds.

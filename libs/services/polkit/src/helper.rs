@@ -93,6 +93,7 @@ impl Helper {
                 Err(error) => return Err(error),
             }
 
+            // perf-ok: small bounded `pending`; linear scan beats building an index
             while let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
                 let line: Vec<_> = self.pending.drain(..=end).collect();
                 let event = parse(&line[..end])?;

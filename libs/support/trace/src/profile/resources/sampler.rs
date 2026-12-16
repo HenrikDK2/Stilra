@@ -185,6 +185,7 @@ fn step(
         .chain(
             pids.clients
                 .iter()
+                // perf-ok: small bounded `components`; linear scan beats building an index
                 .filter(|pid| **pid != own && !pids.components.contains(pid))
                 .map(|pid| (*pid, Source::Client)),
         );
@@ -226,6 +227,7 @@ fn step(
         track.seen = tick + 1;
 
         if matches!(source, Source::Client) && count < clients.len() {
+            // perf-ok: small bounded `tracks`; linear scan beats building an index
             clients[count] = (track.ema, tracks.iter().position(|t| t.pid == pid).unwrap());
             count += 1;
         }

@@ -56,6 +56,7 @@ impl Connection {
             message.erase_body();
         }
         encoded?;
+        self.pending.sent(serial, &message);
         frame.fds = message.fds;
         self.output.push_back(frame);
         self.next_serial = serial.wrapping_add(1).max(1);

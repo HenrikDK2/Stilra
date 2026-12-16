@@ -3,12 +3,14 @@
 
 use super::quality_api::{api_names, test_names};
 use super::quality_mask::mask;
+use super::report::{STYLE, finding};
 use crate::common::{Result, finish, git, repo};
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::Path;
 use std::process::ExitCode;
 
-const BASELINE: &str = "scripts/checks/quality-baseline";
+const BASELINE: &str = "tools/scripts/checks/baselines/quality-baseline";
 
 pub type Issue = (&'static str, usize);
 
@@ -33,12 +35,10 @@ fn inspect(path: &str) -> Result<Vec<Issue>> {
 }
 
 pub fn rust_sources() -> Result<Vec<String>> {
-    Ok(
-        git::working_files(&["packages", "libs", "scripts", "tools"])?
-            .into_iter()
-            .filter(|name| name.ends_with(".rs") && Path::new(name).is_file())
-            .collect(),
-    )
+    Ok(git::working_files(&["packages", "libs", "tools"])?
+        .into_iter()
+        .filter(|name| name.ends_with(".rs") && Path::new(name).is_file())
+        .collect())
 }
 
 fn read_baseline() -> Result<BTreeMap<(String, String), usize>> {
@@ -64,10 +64,11 @@ fn read_baseline() -> Result<BTreeMap<(String, String), usize>> {
 }
 
 fn write_baseline(counts: &BTreeMap<(String, String), usize>) -> Result<()> {
-    let text: String = counts
-        .iter()
-        .map(|((path, rule), count)| format!("{count} {rule} {path}\n"))
-        .collect();
+    let mut text = String::new();
+
+    for ((path, rule), count) in counts {
+        let _ = writeln!(text, "{count} {rule} {path}");
+    }
 
     std::fs::write(repo::root().join(BASELINE), text).map_err(|e| format!("{BASELINE}: {e}"))
 }
@@ -104,16 +105,25 @@ fn scan(paths: &[String]) -> Result<Vec<(String, Vec<Issue>)>> {
     Ok(results)
 }
 
+/// The concrete change that clears a finding; the baseline itself is never raised.
+fn fix_for(rule: &str) -> &'static str {
+    match rule {
+        "single-letter-api" => "rename the single-letter name to say what it holds",
+        "vague-test-name" => "rename the test to state the behavior it checks",
+        _ => "rename the item; never raise the baseline",
+    }
+}
+
 pub fn check(paths: &[String], mode: &str) -> Result<()> {
     let mut counts: BTreeMap<(String, String), usize> = BTreeMap::new();
-    let mut locations: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut locations: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
 
     for (path, issues) in scan(paths)? {
         for (rule, number) in issues {
             let key = (path.clone(), rule.to_string());
 
             *counts.entry(key.clone()).or_default() += 1;
-            locations.entry(key).or_default().push(number.to_string());
+            locations.entry(key).or_default().push(number);
         }
     }
 
@@ -141,12 +151,19 @@ pub fn check(paths: &[String], mode: &str) -> Result<()> {
         .filter(|(key, count)| **count > limits.get(*key).copied().unwrap_or(0))
         .map(|(key, count)| {
             let cap = limits.get(key).copied().unwrap_or(0);
+            let lines: Vec<String> = locations[key].iter().map(usize::to_string).collect();
+            // perf-ok: per-item string, count bounded by the input list
+            let location = format!("{}:{}", key.0, locations[key][0]);
 
-            format!(
-                "{}: {} {count} > {cap} (lines {})",
-                key.0,
-                key.1,
-                locations[key].join(", ")
+            finding(
+                &location,
+                &key.1,
+                &format!(
+                    "{count} found, baseline allows {cap} (lines {})",
+                    lines.join(", ")
+                ),
+                fix_for(&key.1),
+                STYLE,
             )
         })
         .collect();

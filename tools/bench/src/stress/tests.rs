@@ -1,5 +1,6 @@
 use super::evidence::{frames, switches};
 use crate::common::json::Json;
+use std::fmt::Write as _;
 
 fn events() -> Vec<Json> {
     Json::parse(
@@ -77,6 +78,7 @@ fn kept_report_distinguishes_missing_evidence_from_zero_latency() {
         name: "focus A/B",
         window: 2_000_000..3_000_000,
         cpu_ns: None,
+        peers: Vec::new(),
         pss_kib: None,
         lags: vec![],
         sent: vec![2_000_000],
@@ -132,6 +134,7 @@ fn pointer_roundtrip_alone_or_a_late_focus_does_not_prove_a_switch() {
         name: "cursor A/B",
         window: 1_000_000..4_000_000,
         cpu_ns: None,
+        peers: Vec::new(),
         pss_kib: None,
         lags: vec![0.2; 3],
         sent: vec![1_000_000, 2_000_000, 3_000_000],
@@ -184,6 +187,7 @@ fn animation_requires_overlapping_completed_retiles_and_no_motion_after_recovery
         name,
         window,
         cpu_ns: None,
+        peers: Vec::new(),
         pss_kib: None,
         lags: vec![],
         sent,
@@ -223,7 +227,7 @@ fn animation_requires_overlapping_completed_retiles_and_no_motion_after_recovery
                 r#"{{"name":"headless-composited","ph":"i","ts":{at},"args":{{"arg0":{seq}}}}}"#
             ));
             events.push(format!(r#"{{"name":"output-frame","ph":"i","ts":{at}}}"#));
-            frames.push_str(&format!("{{\"frame_ns\":{at}000,\"miss_reason\":null}}\n"));
+            let _ = writeln!(frames, "{{\"frame_ns\":{at}000,\"miss_reason\":null}}");
         }
         fs::write(folder.join("frames.jsonl"), frames).unwrap();
         fs::write(

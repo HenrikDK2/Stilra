@@ -1,0 +1,21 @@
+[package]
+name = "panel-media"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+stilra-dbus = { workspace = true }
+stilra-notifications.workspace = true
+stilra-mpris = { workspace = true }
+stilra-pulse = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
+# Direct edge so `cargo flow-test -p <crate>` (`--features stilra-sys/test-switches`) resolves.
+stilra-sys = { workspace = true }
+
+[lib]
+doctest = false

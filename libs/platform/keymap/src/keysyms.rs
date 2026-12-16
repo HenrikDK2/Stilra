@@ -20,11 +20,6 @@ pub const F1: u32 = 0xffbe;
 pub const ISO_LEFT_TAB: u32 = 0xfe20;
 pub const SPACE: u32 = 0x20;
 
-/// Function key `F<number>` for number 1..=35.
-pub fn function_key(number: u32) -> Option<u32> {
-    (1..=35).contains(&number).then(|| F1 + number - 1)
-}
-
 /// Keysym for an XKB name such as `Return`, `adiaeresis`, `U20AC` or `0xff0d`.
 pub fn from_name(name: &str) -> Option<u32> {
     crate::keysym::from_name(name)

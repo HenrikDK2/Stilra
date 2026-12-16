@@ -274,6 +274,7 @@ impl DamageSurface {
 
         // A reused slot may need older repairs. Only current changes belong
         // to the compositor, including the translated scroll region.
+        crate::profiling::first_commit();
         frame.present_regions(regions(&changes, full, scale));
         self.size = size;
         self.presented_scroll = self.scroll;

@@ -34,7 +34,10 @@ fn theme_indexes_follow_links_and_enforce_the_byte_limit() {
 
 #[test]
 fn index_theme_cannot_point_outside_the_theme() {
-    let base = std::env::temp_dir().join(format!("stilra-icons-theme-{}", std::process::id()));
+    use stilra_os::file_tree::Stage;
+
+    let stage = Stage::with_prefix(&std::env::temp_dir(), ".icon-evil-").unwrap();
+    let base = stage.path().to_path_buf();
     let root = base.join("evil");
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(
@@ -45,7 +48,6 @@ fn index_theme_cannot_point_outside_the_theme() {
     .unwrap();
 
     let theme = Theme::load("evil", std::slice::from_ref(&base)).unwrap();
-    std::fs::remove_dir_all(&base).unwrap();
 
     assert_eq!(theme.inherits, ["good"]);
     let paths: Vec<_> = theme.directories.iter().map(|d| d.path.as_str()).collect();

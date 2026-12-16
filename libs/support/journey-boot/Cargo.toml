@@ -9,6 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 stilra-fakes.workspace = true
+stilra-json.workspace = true
 stilra-test.workspace = true
 # Direct edge so `just test-crates` (which enables stilra-sys/test-switches) can select this crate;
 # already linked through stilra-fakes.
@@ -22,3 +23,6 @@ wayland-scanner = "0.31"
 
 [lints]
 workspace = true
+
+[lib]
+doctest = false

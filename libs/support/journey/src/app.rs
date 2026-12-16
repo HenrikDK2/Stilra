@@ -122,6 +122,12 @@ impl App {
             .sum()
     }
 
+    /// Whether the app and the processes it started are still working
+    /// ([`Activity`](crate::activity::Activity)); idle once it is gone.
+    pub fn activity(&self) -> crate::activity::Activity {
+        crate::activity::Activity::of(self.child.id())
+    }
+
     /// A failure message naming the app, its status and its output.
     pub(crate) fn report(&mut self) -> String {
         let status = self

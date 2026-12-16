@@ -1,11 +1,12 @@
 //! Per-frame use of client dma-bufs: wait on their write fences, acquire them
 //! from the foreign queue family, release them after the pass, and publish the
 //! frame as their implicit read fence.
+use super::constants::{VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL};
 use super::dmabuf_texture::DmabufTexture;
 use super::external::{FOREIGN_FAMILY, import_wait};
 use super::ffi::*;
 use super::profile_fences::Dependency;
-use super::texture::{VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL, color_range};
+use super::texture::color_range;
 use super::ycbcr::YcbcrPipelines;
 use super::{QuadPipelines, Uploads, check};
 use std::io::Result;

@@ -165,17 +165,18 @@ impl Backlight {
 
 #[test]
 fn five_percent_keys_reach_both_limits_on_coarse_backlights() {
-    let root = std::env::temp_dir().join(format!("backlight-steps-{}", std::process::id()));
-    let device = root.join("panel");
-    fs::create_dir(&root).unwrap();
-    fs::create_dir(&device).unwrap();
+    use stilra_test::Sandbox;
+
+    let sandbox = Sandbox::new("backlight-steps");
+    let root = sandbox.path();
+    let device = sandbox.create_dir("panel");
     fs::write(device.join("brightness"), "1\n").unwrap();
 
     for maximum in [7, 10, 15, 20] {
         fs::write(device.join("max_brightness"), maximum.to_string()).unwrap();
         let mut light = Backlight::builder()
             .requested_level()
-            .discover(&root)
+            .discover(root)
             .unwrap();
         for level in 2..=maximum {
             assert_eq!(light.step(5, 1), level);
@@ -186,5 +187,4 @@ fn five_percent_keys_reach_both_limits_on_coarse_backlights() {
         }
         assert_eq!(light.step(-5, 1), 1);
     }
-    fs::remove_dir_all(root).unwrap();
 }

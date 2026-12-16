@@ -1,0 +1,24 @@
+name: Preserve command costs
+description: Render command measurements in the job summary and upload them with the job's logs.
+inputs:
+  artifact:
+    description: Artifact name for the preserved measurements, such as command-costs-wm-pixels.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Summarize command costs
+      if: always()
+      shell: bash
+      run: python3 tools/scripts/checks/ci-summary.py
+    - name: Preserve command measurements
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: ${{ inputs.artifact }}
+        if-no-files-found: warn
+        include-hidden-files: true
+        path: |
+          .target/logs/command-metrics.jsonl
+          .target/logs/timings.tsv
+          .target/logs/ci-*.log

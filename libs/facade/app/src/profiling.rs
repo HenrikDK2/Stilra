@@ -154,6 +154,8 @@ pub fn stage<R>(
     work()
 }
 
+pub use stilra_trace::profile::{phase, phase_once};
+
 /// Mark a completed step with keys from its existing request.
 ///
 /// ```
@@ -185,4 +187,15 @@ pub fn wire_milestone(kind: &'static str, keys: impl FnOnce() -> [u64; 4]) -> bo
 pub fn text(text: &crate::ui::Text) {
     memory("memory:Glyph cache", text.glyph_bytes(), 0, (0, 0));
     memory("memory:Font cache", text.font_bytes(), 0, (0, 0));
+}
+
+/// Mark the first two buffers handed to the compositor, once per process.
+pub fn first_commit() {
+    static SEEN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+    match SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
+        0 => phase("startup:first-commit"),
+        1 => phase("startup:second-commit"),
+        _ => SEEN.store(2, std::sync::atomic::Ordering::Relaxed),
+    }
 }

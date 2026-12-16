@@ -19,6 +19,7 @@ impl Fields {
 
     pub fn set_dialog_fields(&mut self, mut required: Vec<Field>, hints: &[Value]) {
         for key in hints.iter().filter_map(string) {
+            // perf-ok: small bounded `required`; linear scan beats building an index
             if matches!(
                 key,
                 "password" | "cert-pass" | "http-proxy-password" | openvpn::RESPONSE
