@@ -9,6 +9,7 @@ Use the [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 | `just prepush` | Fast pre-push, no builds |
 | `just smoke-de` | Desktop smoke journeys |
 | `just affected [PATH...]` | Optional test picker for a diff or paths |
+| `just opt lint` | Expire `opt!` switches |
 | `just verdict` | Affected code (CI) |
 | `just check-docs` | Documentation and context |
 | `just tool check-agent-context` | Guidance and entrypoints |

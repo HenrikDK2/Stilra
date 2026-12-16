@@ -58,4 +58,4 @@ Upload profiles preserve mixed routes.
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s (one ABBA, tmpfs).
 
-Synthetic corner checks improved 4.87→1.26 ms (five ABBA blocks).
+`just opt` forwards arguments; opt tags and docs-sync fixes.
