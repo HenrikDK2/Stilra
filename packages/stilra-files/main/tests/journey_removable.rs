@@ -13,10 +13,7 @@ const REMOVABLE: Meta = Meta {
            open it, its unmount control does not unmount it or stays shown, or Flash writes \
            the wrong bytes to it or never ejects it",
     doc: "docs/usage/files.md#navigation-and-devices",
-    paths: &[
-        "packages/stilra-files/main/src/app",
-        "libs/services/udisks",
-    ],
+    paths: &["packages/stilra-files/main/src/app", "libs/services/udisks"],
     replaces: "python journey files_removable.py capture_removable (case files-ops): device \
                rows, mount, sidebar unmount, Flash write and eject; hover tints and focus \
                rings are not ported",

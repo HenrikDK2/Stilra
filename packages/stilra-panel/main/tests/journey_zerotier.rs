@@ -9,10 +9,7 @@ const ZEROTIER: Meta = Meta {
     name: "panel_zerotier",
     risk: "ZeroTier is hidden on an active service, copies the wrong network ID or joins an invalid network",
     doc: "docs/usage/panel.md#zerotier",
-    paths: &[
-        "packages/stilra-panel/main",
-        "packages/stilra-panel/system",
-    ],
+    paths: &["packages/stilra-panel/main", "packages/stilra-panel/system"],
     replaces: "",
     ..Meta::DEFAULT
 };
@@ -137,10 +134,7 @@ const NAMES: Meta = Meta {
     name: "panel_zerotier_names",
     risk: "A device rename is lost or sent without being committed, or a member's address cannot be copied",
     doc: "docs/usage/zerotier-names.md#device-names",
-    paths: &[
-        "packages/stilra-panel/main",
-        "packages/stilra-panel/system",
-    ],
+    paths: &["packages/stilra-panel/main", "packages/stilra-panel/system"],
     replaces: "",
     ..Meta::DEFAULT
 };

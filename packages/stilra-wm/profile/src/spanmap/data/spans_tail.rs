@@ -94,7 +94,10 @@ pub(super) const TAIL: &[Span] = &[
         "surface-commit",
         "marker",
         "evidence",
-        &[("packages/stilra-wm/main/src/profile/surfaces.rs", "committed")],
+        &[(
+            "packages/stilra-wm/main/src/profile/surfaces.rs",
+            "committed",
+        )],
     ),
     (
         "surface-lazy-gate",
@@ -161,7 +164,10 @@ pub(super) const TAIL: &[Span] = &[
         "cpu",
         "client-commit",
         &[
-            ("packages/stilra-wm/main/src/state/shm.rs", "copy_shm_damage"),
+            (
+                "packages/stilra-wm/main/src/state/shm.rs",
+                "copy_shm_damage",
+            ),
             ("packages/stilra-wm/main/src/state/lazy.rs", "commit_lazily"),
         ],
     ),

@@ -55,7 +55,10 @@ pub(super) const HEAD: &[Span] = &[
         "damage",
         "cpu",
         "compose",
-        &[("packages/stilra-wm/main/src/render/gpu/mod.rs", "merge_dirty")],
+        &[(
+            "packages/stilra-wm/main/src/render/gpu/mod.rs",
+            "merge_dirty",
+        )],
     ),
     (
         "upload",
@@ -113,7 +116,10 @@ pub(super) const HEAD: &[Span] = &[
         "wait",
         "compose",
         &[
-            ("packages/stilra-wm/main/src/render/gpu/kms.rs", "kms_compose"),
+            (
+                "packages/stilra-wm/main/src/render/gpu/kms.rs",
+                "kms_compose",
+            ),
             (
                 "packages/stilra-wm/main/src/render/gpu/mod.rs",
                 "headless_compose",
@@ -142,7 +148,10 @@ pub(super) const HEAD: &[Span] = &[
         "surface-scene",
         "cpu",
         "scene",
-        &[("packages/stilra-wm/main/src/render/gpu/scene/draw.rs", "draw")],
+        &[(
+            "packages/stilra-wm/main/src/render/gpu/scene/draw.rs",
+            "draw",
+        )],
     ),
     (
         "surface-import",
