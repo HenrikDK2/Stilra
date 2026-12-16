@@ -41,8 +41,7 @@ impl Lane {
     pub(super) fn push(&mut self, sample: Sample) {
         if self.samples.len() < self.cap {
             // opt-switch: owner=lead since=2026-12-16
-            if stilra_sys::opt!("profile-lane-mmap") && self.samples.push_mapped(sample, self.cap)
-            {
+            if stilra_sys::opt!("profile-lane-mmap") && self.samples.push_mapped(sample, self.cap) {
                 return;
             }
 
@@ -65,7 +64,8 @@ impl Lane {
         } else if self.seal {
             super::session::submit(self.samples.take_vec());
             // opt-switch: owner=lead since=2026-12-16
-            if !(stilra_sys::opt!("profile-lane-mmap") && self.samples.push_mapped(sample, self.cap))
+            if !(stilra_sys::opt!("profile-lane-mmap")
+                && self.samples.push_mapped(sample, self.cap))
             {
                 self.samples.heap_mut().push(sample);
             }

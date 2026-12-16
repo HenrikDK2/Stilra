@@ -267,10 +267,10 @@ mod portable;
 mod resident;
 mod scatter;
 
+pub use heap::tune_heap;
 pub(crate) use mapping::file_system;
 pub use mapping::{Mapping, mappable_pool_file, take_pool_read};
 use mapping::{map_shared, rectangle_span};
-pub use heap::tune_heap;
 pub use pixels::{PixelLease, PixelMemory, PixelPin, orphaned_pixel_bytes};
 
 /// View initialized packed pixel words in native byte order.

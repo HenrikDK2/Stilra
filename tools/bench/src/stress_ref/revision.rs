@@ -138,7 +138,12 @@ pub(super) fn add_standalone(paths: &Paths, revision: &str) -> io::Result<()> {
     // must share that boundary or tools walking history (Nix flakes) fail on missing objects.
     let shallow = command::git(
         &paths.root,
-        &["rev-parse", "--path-format=absolute", "--git-path", "shallow"],
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "shallow",
+        ],
         &log,
     )?;
     if Path::new(&shallow).is_file() {
