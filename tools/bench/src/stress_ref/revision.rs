@@ -1,6 +1,7 @@
 //! Fetch remote branch names without consulting or updating stale local branch tips.
 
 use super::{command, paths::Paths};
+use std::fs;
 use std::io;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -106,6 +107,37 @@ pub(super) fn add(paths: &Paths, revision: &str) -> io::Result<()> {
             revision,
         ],
         &paths.directory.join("setup.log"),
+    )?;
+    Ok(())
+}
+
+/// A cached checkout is a standalone repository that borrows the caller's objects, so it is never
+/// registered in the caller's `git worktree list` and leaves no state in the caller's repository.
+pub(super) fn add_standalone(paths: &Paths, revision: &str) -> io::Result<()> {
+    let log = paths.directory.join("setup.log");
+    let objects = command::git(
+        &paths.root,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "objects",
+        ],
+        &log,
+    )?;
+    let parent = paths.worktree.parent().unwrap_or(&paths.root);
+    command::git(
+        parent,
+        &["init", "-q", "--", &paths.worktree.to_string_lossy()],
+        &log,
+    )?;
+    let info = paths.worktree.join(".git/objects/info");
+    fs::create_dir_all(&info)?;
+    fs::write(info.join("alternates"), format!("{objects}\n"))?;
+    command::git(
+        &paths.worktree,
+        &["checkout", "--quiet", "--force", "--detach", revision],
+        &log,
     )?;
     Ok(())
 }

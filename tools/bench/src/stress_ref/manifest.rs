@@ -146,10 +146,11 @@ impl Manifest {
                 if self.batch { Json::Null } else { workload(&self.workloads[0]) },
             ),
             ("worktree", Json::Str(paths.worktree.display().to_string())),
+            ("worktree_cached", Json::Bool(paths.cached)),
             ("target_directory", Json::Str(".target".into())),
             (
                 "cleanup_policy",
-                Json::Str("remove after complete evidence and ZIP; retain if copying, manifest, archive or removal fails".into()),
+                Json::Str("uncached: remove after complete evidence and ZIP, retain if copying, manifest, archive or removal fails; cached: keep in the build cache and evict by size".into()),
             ),
             ("state", Json::Str(self.state.into())),
             ("runs", Json::Arr(self.runs.iter().map(Run::json).collect())),

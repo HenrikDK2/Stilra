@@ -60,6 +60,7 @@ class GuestEvidence(unittest.TestCase):
             "workload": None,
             "workloads": plans,
             "worktree": str(self.root / "removed-worktree"),
+            "worktree_cached": False,
             "runs": [
                 {"index": index, "workload_index": index, "workload": plan}
                 for index, plan in enumerate(plans, 1)

@@ -2,6 +2,8 @@
 
 #[path = "stress_ref/batch.rs"]
 mod batch;
+#[path = "stress_ref/cached.rs"]
+mod cached;
 #[path = "stress_ref/cargo.rs"]
 mod cargo;
 #[path = "stress_ref/evidence.rs"]

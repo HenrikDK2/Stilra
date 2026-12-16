@@ -11,6 +11,7 @@ from pathlib import Path
 from stress_command import inner_command
 from stress_memory import memory_evidence
 from stress_timing import command_phases, phase, runner_phases
+from stress_worktree import verify_worktree
 
 WORKLOAD = [
     "--windows",
@@ -180,7 +181,7 @@ def verify(directory, reference, revision, workloads):
                 member = f"{directory.name}/{path.relative_to(directory).as_posix()}"
                 assert archive.read(member) == path.read_bytes(), member
     runner_phases(directory, len(workloads))
-    assert not Path(manifest["worktree"]).exists(), manifest["worktree"]
+    verify_worktree(manifest, revision)
     print(
         f"stress-vm: {reference} {revision}: "
         f"{len(workloads)} release workloads, captures and ZIP verified",

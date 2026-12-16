@@ -15,6 +15,7 @@ pub fn assert_identity(found: &Json, requested: &str, revision: &str, runs: usiz
     assert_eq!(found.get("workloads"), &Json::Null);
     assert_eq!(found.get("requested_ref").as_str(), Some(requested));
     assert_eq!(found.get("resolved_revision").as_str(), Some(revision));
+    assert_eq!(found.get("worktree_cached"), &Json::Bool(false));
     assert_eq!(found.get("profile").as_str(), Some("release"));
     assert_eq!(found.get("runtime_umask").as_str(), Some("077"));
     assert_eq!(found.get("runs_requested").as_f64(), Some(runs as f64));

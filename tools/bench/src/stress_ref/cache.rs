@@ -1,5 +1,8 @@
 //! Reusable build worktrees keyed by base commit (or lane name) and build environment.
 //!
+//! Entries are standalone repositories (borrowing the caller's objects), never registered worktrees
+//! of the caller's repository.
+//!
 //! A repeat run against the same base reuses the entry's `.target`, so Cargo finds the build up
 //! to date. A lane (`--lane NAME`) is keyed by name instead: the next commit is checked out in the
 //! same worktree and only changed crates rebuild. Any problem with an entry falls back to a fresh, uncached worktree.
@@ -151,7 +154,8 @@ pub(super) fn checkout(paths: &mut Paths, revision: &str, lane: Option<&str>) ->
         discard(paths, &entry);
     }
     let original = std::mem::replace(&mut paths.worktree, tree);
-    let created = fs::create_dir_all(&entry).and_then(|()| revision::add(paths, revision));
+    let created =
+        fs::create_dir_all(&entry).and_then(|()| revision::add_standalone(paths, revision));
     if let Err(error) = created {
         eprintln!("stress: build cache unavailable: {error}");
         paths.worktree = original;
