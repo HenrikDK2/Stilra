@@ -16,6 +16,7 @@ pub(super) fn submit_composed(state: &mut State) {
 
 fn submit_with(state: &mut State, early: bool) {
     let now = stilra_sys::time::monotonic_ns();
+    let seq = state.seq;
     state.dma_release.submit();
     state.submit_feedback();
     let overview = state.render.anim.overview.visible();
@@ -30,6 +31,7 @@ fn submit_with(state: &mut State, early: bool) {
             // Everything committed so far was composed into this frame. Later
             // commits wait for the next one; the flip then finds nothing to resend.
             let count = surface.committed_callbacks;
+            let _callbacks = stilra_trace::profile::span!("kms-frame-callbacks", [seq, 0, 0, 0]);
             send_callbacks(surface, count, now);
             surface.vblank_callbacks = 0;
             surface.submitted_callbacks = 0;
@@ -124,6 +126,8 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
         frame.complete(surface, &state.wl_outputs, &mut state.trace);
         let count = std::mem::take(&mut surface.submitted_callbacks);
         surface.vblank_callbacks = 0;
+        let _callbacks =
+            stilra_trace::profile::span!("kms-frame-callbacks", [event.user_data, 0, 0, 0]);
         send_callbacks(surface, count, ns);
     }
 }

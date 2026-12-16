@@ -24,6 +24,8 @@ pub fn priority(name: &str) -> bool {
             | "frame-direct"
             | "frame-atomic"
             | "page-flip"
+            | "kms-frame-callbacks"
+            | "presentation-feedback"
             | "present"
             | "present_kernel_ns"
             | "gpu-done"
