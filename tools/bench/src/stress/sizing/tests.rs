@@ -91,3 +91,10 @@ fn reads_meminfo_and_cgroup_headroom() {
     assert_eq!(parse_cgroup("4294967296\n", "1073741824\n"), Some(3072));
     assert_eq!(parse_cgroup("max\n", "1\n"), None);
 }
+
+#[test]
+fn counts_online_cpu_lists() {
+    assert_eq!(parse_cpu_list("0-3\n"), Some(4));
+    assert_eq!(parse_cpu_list("0,2-3,8"), Some(4));
+    assert_eq!(parse_cpu_list("x"), None);
+}

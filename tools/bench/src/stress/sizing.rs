@@ -130,6 +130,20 @@ fn cap_windows(mut shape: Shape, host: Host) -> Shape {
     shape
 }
 
+/// Count the CPUs in a kernel list such as `0-3,6`.
+pub(super) fn parse_cpu_list(list: &str) -> Option<usize> {
+    let mut total = 0;
+    for part in list.trim().split(',') {
+        let (lo, hi) = part.split_once('-').unwrap_or((part, part));
+        total += hi
+            .parse::<usize>()
+            .ok()?
+            .checked_sub(lo.parse::<usize>().ok()?)?
+            + 1;
+    }
+    Some(total)
+}
+
 pub(super) fn parse_meminfo(text: &str) -> Option<u64> {
     let line = text.lines().find(|l| l.starts_with("MemAvailable:"))?;
     let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
@@ -155,7 +169,12 @@ pub(super) fn detect() -> Option<Host> {
                 .unwrap_or_default();
             parse_cgroup(&max, &used)
         });
-    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+    // The harness pins bench-stress to one CPU, so count the host's online CPUs instead.
+    let cpus = fs::read_to_string("/sys/devices/system/cpu/online")
+        .ok()
+        .and_then(|list| parse_cpu_list(&list))
+        .or_else(|| std::thread::available_parallelism().ok().map(|n| n.get()))
+        .unwrap_or(1);
     Some(match cgroup {
         Some(limit) if limit < mem => Host {
             avail_mib: limit,
