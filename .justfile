@@ -294,3 +294,9 @@ smoke-de *args:
 [positional-arguments]
 review-size *args:
     @python3 scripts/checks/review_size.py "$@"
+
+# Compare saved stress runs, base against head (2+ runs per side): BASE_DIR... -- HEAD_DIR... [--all].
+[positional-arguments]
+stress-compare *args:
+    @scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench
+    @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" stress-compare "$@"

@@ -9,7 +9,7 @@
 //! (ABBA per round) at one iteration count per benchmark to cancel drift.
 
 mod build;
-mod report;
+pub(crate) mod report;
 pub(crate) mod tree;
 
 use crate::common::{Result, cargo};
