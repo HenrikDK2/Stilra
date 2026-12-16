@@ -3,8 +3,8 @@
 //! see exact deltas unless a thread exits inside them.
 
 use crate::common::{Result, process};
-use std::fs;
 use std::collections::BTreeMap;
+use std::fs;
 use std::sync::{Mutex, OnceLock};
 
 fn unsigned(text: &str, field: &str) -> Result<u64> {
@@ -73,13 +73,18 @@ fn nanoseconds(ticks: u64, hertz: u64) -> Result<u64> {
 
 /// First `schedstat` field: nanoseconds the task has run.
 fn schedstat_ns(text: &str) -> Result<u64> {
-    unsigned(text.split_whitespace().next().unwrap_or(""), "schedstat run time")
+    unsigned(
+        text.split_whitespace().next().unwrap_or(""),
+        "schedstat run time",
+    )
 }
 
 /// Exited threads' share: process ticks beyond the ticks of the threads still alive.
 fn combine(live_ns: u64, live_ticks: u64, total_ticks: u64, hertz: u64) -> Result<u64> {
     let exited = nanoseconds(total_ticks.saturating_sub(live_ticks), hertz)?;
-    live_ns.checked_add(exited).ok_or_else(|| "process CPU nanoseconds overflow".into())
+    live_ns
+        .checked_add(exited)
+        .ok_or_else(|| "process CPU nanoseconds overflow".into())
 }
 
 /// Process-wide cumulative CPU in nanoseconds; exact for live threads, ticks for exited ones.
