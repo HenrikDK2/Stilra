@@ -254,5 +254,6 @@ pub fn map(globals: &GlobalList, queue: &mut EventQueue<St>, st: &mut St) -> Win
 
 mod foreign;
 mod mime;
+mod shm;
 mod subsurface;
 mod title;

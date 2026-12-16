@@ -95,8 +95,13 @@ requests!(
 
         match req {
             wl_shm_pool::Request::Resize { size } => {
-                if size <= 0 || size as usize <= p.len {
+                if size <= 0 || (size as usize) < p.len {
                     obj.post_error(wl_shm::Error::InvalidFd, "invalid pool resize");
+                    return;
+                }
+
+                // Resizing to the current size changes nothing; only shrinking is an error.
+                if size as usize == p.len {
                     return;
                 }
 
