@@ -184,31 +184,6 @@ impl Desktop {
         self.monitors[self.focused].workspace
     }
 
-    /// Sets the output scale (120ths) that multiplies configured gaps on
-    /// every monitor, and retiles every workspace when it changed.
-    pub fn set_gap_scale(&mut self, units_120: u32) {
-        let unchanged =
-            units_120 == self.gap_scale && self.monitors.iter().all(|m| m.gap_scale == units_120);
-
-        if unchanged {
-            return;
-        }
-
-        self.gap_scale = units_120;
-
-        for monitor in &mut self.monitors {
-            monitor.gap_scale = units_120;
-        }
-
-        for space in &mut self.spaces {
-            space.gap_scale = units_120;
-        }
-
-        for i in 0..self.spaces.len() {
-            self.retile(i)
-        }
-    }
-
     /// Sets one monitor's output scale (120ths) for gaps and retiles the
     /// workspace it shows when it changed.
     pub fn set_monitor_gap_scale(&mut self, monitor: usize, units_120: u32) {

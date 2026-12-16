@@ -15,10 +15,6 @@ impl OutputAspect {
 }
 
 impl Desktop {
-    pub fn monitor_count(&self) -> usize {
-        self.monitors.len()
-    }
-
     pub fn focused_monitor(&self) -> usize {
         self.focused
     }

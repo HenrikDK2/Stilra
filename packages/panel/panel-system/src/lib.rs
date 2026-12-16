@@ -131,11 +131,6 @@ impl System {
         Ok(())
     }
 
-    pub fn reload_timezone(&mut self) -> io::Result<()> {
-        self.clock = TimeZone::load()?;
-        Ok(())
-    }
-
     pub fn fds(&self) -> impl Iterator<Item = Interest<'_>> {
         let bus = self.bus.iter().map(|bus| Interest {
             fd: bus.as_fd(),
