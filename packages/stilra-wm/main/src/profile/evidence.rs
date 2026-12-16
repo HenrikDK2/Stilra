@@ -251,8 +251,8 @@ fn opt_switches(out: &mut impl Write) -> io::Result<()> {
             json_string(out, site.file)?;
             write!(
                 out,
-                r#","line":{},"on":{},"hits":{}}}"#,
-                site.line, site.on, site.hits
+                r#","line":{},"on":{},"hits":{},"startup":{}}}"#,
+                site.line, site.on, site.hits, site.startup
             )?;
         }
         out.write_all(b"]")?;

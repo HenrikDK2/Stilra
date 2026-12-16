@@ -25,7 +25,9 @@ pub(super) fn hits(capture: &Path, on: &[String]) -> (bool, Hits) {
         let file = site.get("file").as_str().unwrap_or("").to_owned();
         let entry = map.entry(name).or_insert((0.0, file));
         if site.get("on").as_bool() == Some(true) {
-            entry.0 += site.get("hits").as_f64().unwrap_or(0.0);
+            // Startup entries (before profiling began) count: startup-only switches are exercised.
+            entry.0 += site.get("hits").as_f64().unwrap_or(0.0)
+                + site.get("startup").as_f64().unwrap_or(0.0);
         }
     }
     map.retain(|name, _| on.contains(name));
@@ -164,4 +166,22 @@ pub fn blocks(batch: &Batch, process: &'static str, key: &'static str) -> Blocks
         }
     }
     blocks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hits;
+
+    #[test]
+    fn startup_entries_count_as_hits() {
+        let dir = std::env::temp_dir().join(format!("batch-hits-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = r#"{"opt_switches":[{"name":"a","file":"x.rs","line":1,"on":true,"hits":0,"startup":3},{"name":"b","file":"y.rs","line":2,"on":false,"hits":9,"startup":9}]}"#;
+        std::fs::write(dir.join("profiler.json"), text).unwrap();
+        let (present, map) = hits(&dir, &["a".into(), "b".into()]);
+        assert!(present);
+        assert_eq!(map["a"].0, 3.0);
+        assert_eq!(map["b"].0, 0.0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
