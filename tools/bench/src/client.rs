@@ -41,13 +41,6 @@ impl Proc {
             needle,
         )
     }
-
-    pub fn wait_stderr(&mut self, needle: &str) -> Result<String> {
-        wait_line(
-            self.stderr.as_mut().ok_or("client has no stderr pipe")?,
-            needle,
-        )
-    }
 }
 
 /// Read lines until one contains `needle`; the error carries the last lines read.

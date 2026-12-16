@@ -1,17 +1,15 @@
-//! Child processes of a stage-2 session: line readers with a deadline.
+//! Line reader with a deadline for the share-real consumer.
 //!
 //! The pipe stays open for the whole run (a dropped reader kills the client with SIGPIPE).
 
 use crate::common::Result;
 use std::cell::RefCell;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::io::{BufRead, BufReader, Read};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-/// `redraw` lines seen from activate-frames clients.
-pub static REDRAWS: AtomicUsize = AtomicUsize::new(0);
 const WATCHDOG_TICK: Duration = Duration::from_millis(20);
 
 fn epoch() -> Instant {
@@ -87,70 +85,5 @@ impl Lines {
             Ok(0) | Err(_) => Err(format!("{what}: client closed output")),
             Ok(_) => Ok(String::from_utf8_lossy(&raw).trim().to_owned()),
         }
-    }
-
-    /// Read until a line equals `expected` (or starts with it when `prefix`); `None` takes any.
-    pub fn receive(
-        &self,
-        expected: Option<&str>,
-        timeout: Duration,
-        prefix: bool,
-        name: &str,
-    ) -> Result<String> {
-        let end = Instant::now() + timeout;
-
-        loop {
-            let left = end.saturating_duration_since(Instant::now());
-            let what = format!("{} from {name}", expected.unwrap_or("send timestamp"));
-            let line = self.next(left, &what)?;
-
-            if line == "redraw" {
-                REDRAWS.fetch_add(1, Ordering::Relaxed);
-            }
-
-            let hit = match expected {
-                None => true,
-                Some(text) if prefix => line.starts_with(text),
-                Some(text) => line == text,
-            };
-
-            if hit {
-                return Ok(line);
-            }
-        }
-    }
-}
-
-/// A spawned child with the pipes the benchmark asked for.
-pub struct Kid {
-    pub child: Child,
-    pub name: String,
-    pub stdin: Option<ChildStdin>,
-    pub out: Option<Lines>,
-    pub err: Option<Lines>,
-}
-
-impl Kid {
-    pub fn pid(&self) -> u32 {
-        self.child.id()
-    }
-
-    fn lines(&self) -> Result<&Lines> {
-        self.out
-            .as_ref()
-            .ok_or_else(|| "child has no stdout pipe".to_owned())
-    }
-
-    pub fn receive(&self, expected: Option<&str>, timeout: Duration) -> Result<String> {
-        self.lines()?.receive(expected, timeout, false, &self.name)
-    }
-
-    pub fn write(&mut self, text: &str) -> Result<()> {
-        let stdin = self.stdin.as_mut().ok_or("child has no stdin pipe")?;
-
-        stdin
-            .write_all(text.as_bytes())
-            .and_then(|()| stdin.flush())
-            .map_err(|e| e.to_string())
     }
 }

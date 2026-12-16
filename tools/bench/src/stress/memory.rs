@@ -1,9 +1,9 @@
 //! Paired memory evidence saved after each completed phase, before reports or error cleanup.
 
 use crate::common::{Result, json::Json};
-use crate::idle_profile;
+use super::profile_control;
 use crate::proc::checkpoint::{self, Checkpoint};
-use crate::stage::trace::clock_ns;
+use crate::clock::clock_ns;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -33,7 +33,7 @@ impl Context {
         let path = self.directory.join(format!("memory-stats-{id}.json"));
         let command = format!("memory-stats {id} {}", self.directory.display());
         sample.owner_request_start_ns = clock_ns().ok();
-        let result = idle_profile::request(&self.runtime, "wm-test", &command);
+        let result = profile_control::request(&self.runtime, "wm-test", &command);
         sample.owner_request_end_ns = clock_ns().ok();
         match result {
             Ok(reply) if reply == path.to_string_lossy() && path.is_file() => {

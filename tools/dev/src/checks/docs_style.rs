@@ -9,7 +9,6 @@ const DATA_FILES: &[&str] = &[
     "docs/reference/source-map.md",
     "docs/reference/trace.md",
     "docs/reference/profiler-rules.md",
-    "docs/reference/benchmark-weights.md",
 ];
 
 fn applies(path: &str) -> bool {

@@ -129,8 +129,7 @@
                                     Stress the current commit once
               just bench-stress --hidden-workspace
                                     Profile hidden-window retention
-              just bench-idle       Measure idle CPU, memory and wakeups
-              just bench-ram        Measure desktop memory across states
+              just bench CRATE      Compare a crate's benchmarks with origin/dev
               just --list           See every command
 
             Stress captures, logs and ZIPs: .target/stress/

@@ -2,9 +2,6 @@
 use std::fs::File;
 use stilra_sys::memory::Mapping;
 
-#[cfg(test)]
-mod bench;
-
 /// Copy complete rows, omitting any padding between them in the pool.
 /// The destination length is exactly the damaged rectangle's byte count.
 #[cfg(test)]

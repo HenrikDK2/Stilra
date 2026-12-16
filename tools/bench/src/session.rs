@@ -172,35 +172,11 @@ impl Session {
         Ok(proc)
     }
 
-    /// Start a `flow-client` helper with a color and arguments and wait until it has entered.
-    pub fn client(&mut self, color: &str, args: &[&str]) -> Result<Proc> {
-        let helper = self.bin.join("examples/flow-client");
-        let mut all = vec![color];
-        all.extend(args);
-        let mut proc = self.spawn(
-            &helper,
-            &all,
-            &[],
-            Pipes {
-                stdin: false,
-                stdout: false,
-                stderr: true,
-            },
-        )?;
-        proc.wait_stderr("entered")?;
-
-        Ok(proc)
-    }
-
     /// Start a `wm-bench` subcommand.
     pub fn bench_tool(&mut self, args: &[&str], pipes: Pipes) -> Result<Proc> {
         let tool = self.bin.join("wm-bench");
 
         self.spawn(&tool, args, &[], pipes)
-    }
-
-    pub fn helper(&self) -> PathBuf {
-        self.bin.join("examples/flow-client")
     }
 
     /// Exit through the compositor's key binding and return the trace rows (first column dropped).
@@ -263,11 +239,6 @@ fn track(pid: u32, on: bool) {
 }
 
 impl Session {
-    /// Ask the compositor for a frame dump and parse it.
-    pub fn frame(&self) -> Result<crate::frame::Ppm> {
-        crate::frame::dump(self.wm_pid, &self.path.join("frame"))
-    }
-
     /// Run a `wm-bench` subcommand to completion in the session environment with `extra_env`.
     pub fn run_tool(&self, args: &[&str], extra_env: &[(&str, &str)]) -> Result<()> {
         let tool = self.bin.join("wm-bench");

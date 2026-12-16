@@ -160,7 +160,6 @@ fn docs_word_limit_exempts_only_the_named_reference_data_files() {
         "source-map.md",
         "trace.md",
         "profiler-rules.md",
-        "benchmark-weights.md",
     ] {
         repo.write(&format!("{reference}/{name}"), &"data ".repeat(351));
     }

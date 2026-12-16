@@ -4,8 +4,7 @@ use std::{sync::OnceLock, time::Instant};
 
 static START: OnceLock<Instant> = OnceLock::new();
 
-/// Logs that startup reached `name`; `stilra-bench bench-stage2 --area startup` reads
-/// these records.
+/// Logs that startup reached `name`, with the time since the first mark.
 pub fn phase(name: &'static str) {
     let micros = START.get_or_init(Instant::now).elapsed().as_micros();
 

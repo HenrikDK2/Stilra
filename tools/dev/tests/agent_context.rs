@@ -40,7 +40,6 @@ const DOCUMENTS: &[&str] = &[
     "docs/usage/nix.md",
     "docs/reference/source-map.md",
     "docs/reference/profiler-rules.md",
-    "docs/reference/benchmark-weights.md",
     "docs/reference/trace.md",
 ];
 

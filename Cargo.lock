@@ -1547,7 +1547,6 @@ dependencies = [
  "stilra-sys-display",
  "stilra-sys-vulkan",
  "stilra-wlclient",
- "stilra-x11",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",

@@ -1,7 +1,7 @@
 //! Source ownership routes. Directory selectors include the routes nested beneath them.
 
 use super::agent_routes::{
-    APP_API, BENCHMARK_WEIGHTS, CAPTURE, CONFIG, CONTEXT, DEPENDENCIES, DESIGN, DIAGNOSTICS, FILES,
+    APP_API, CAPTURE, CONFIG, CONTEXT, DEPENDENCIES, DESIGN, DIAGNOSTICS, FILES,
     GENERAL, HIDDEN_WORKSPACE, INPUT, MEMORY, NIX, PERFORMANCE, PROFILER_RULES, RENDERING, SESSION,
     SETUP, SOURCE_MAP, TESTING, TOOLING, TRACE, UI, UI_CAPTURE, UI_FILES, UI_PANEL, UI_RENDERING,
     UI_SESSION, UI_SURFACES, WINDOWING,
@@ -173,14 +173,8 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("tools/bench/src/stress/hidden", HIDDEN_WORKSPACE),
     ("tools/bench/src/stress/hidden.rs", HIDDEN_WORKSPACE),
     ("tools/bench/src/stress/memory.rs", MEMORY),
-    ("tools/bench/src/report/ranking.rs", &[BENCHMARK_WEIGHTS]),
-    (
-        "tools/bench/src/report/ranking_input.rs",
-        &[BENCHMARK_WEIGHTS],
-    ),
     ("tools/launch", TESTING),
     ("scripts/dev", TOOLING),
-    ("scripts/bench", PERFORMANCE),
     ("scripts/checks", TOOLING),
     ("scripts/checks/dependency-register.toml", DEPENDENCIES),
     (".justfile", TOOLING),
@@ -214,7 +208,6 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("docs/development/hidden-workspaces.md", HIDDEN_WORKSPACE),
     ("docs/reference/source-map.md", &[SOURCE_MAP]),
     ("docs/reference/profiler-rules.md", &[PROFILER_RULES]),
-    ("docs/reference/benchmark-weights.md", &[BENCHMARK_WEIGHTS]),
     ("docs/reference/trace.md", TRACE),
     ("docs/usage/files.md", UI_FILES),
     ("docs/contracts/files.md", UI_FILES),

@@ -1,5 +1,4 @@
-//! ScreenCast portal client, like an app calling getDisplayMedia (port of
-//! scripts/bench/share_real_portal.py on stilra-dbus).
+//! ScreenCast portal client on stilra-dbus, like an app calling getDisplayMedia.
 //!
 //! Talks to the xdg-desktop-portal frontend over an explicit bus address (never the
 //! environment's), so it can only reach the sandbox bus. Every wait blocks on socket

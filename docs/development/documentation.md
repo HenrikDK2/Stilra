@@ -12,7 +12,7 @@ Give each topic one home. Link [design and approval](design.md) rules instead of
 
 Lead with the action or purpose. Use plain language, short sections and descriptive headings. Keep common commands, examples, prerequisites and limitations. Link exhaustive details.
 
-Aim for 100–250 words. Maximum **350 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md), [profiler rules](../reference/profiler-rules.md) and [benchmark weights](../reference/benchmark-weights.md) are exempt. Preserve formats and consumers.
+Aim for 100–250 words. Maximum **350 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. Preserve formats and consumers.
 
 Remove repetition and stale instructions. Never cram, invent abbreviations or split pages to pass.
 

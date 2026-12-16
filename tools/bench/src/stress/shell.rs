@@ -3,7 +3,7 @@
 mod launch;
 use super::{Input, Phase, Result, Session, measure};
 use crate::common::json::Json;
-use crate::stage::trace::clock_ns;
+use crate::clock::clock_ns;
 pub(super) use launch::pace;
 use std::io::BufRead;
 use std::sync::mpsc::{self, Receiver};

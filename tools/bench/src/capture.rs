@@ -2,9 +2,8 @@
 //! `stilra_profile.sandbox.Capture`): it samples until it is told to stop, then writes the dump,
 //! `capture.json` and the report, and prints the capture directory.
 
-use crate::client::{Pipes, Proc};
+use crate::client::Proc;
 use crate::common::Result;
-use crate::session::Session;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -26,30 +25,6 @@ pub fn tool(bin: &Path) -> PathBuf {
 }
 
 impl Capture {
-    /// Start sampling compositor `pid` of `session`; its environment must carry `WM_PROFILE`.
-    pub fn start(
-        session: &mut Session,
-        bin: &Path,
-        pid: u32,
-        label: Option<&str>,
-    ) -> Result<Capture> {
-        let mut args = vec!["sandbox".to_owned(), "--pid".into(), pid.to_string()];
-
-        if let Some(label) = label {
-            args.extend(["--label".into(), label.into()]);
-        }
-
-        let pipes = Pipes {
-            stdin: false,
-            stdout: true,
-            stderr: false,
-        };
-
-        let proc = session.spawn(&tool(bin), &args, &[], pipes)?;
-
-        Ok(Self::adopt(proc))
-    }
-
     /// Wrap a `stilra-profile sandbox` the caller spawned (stdout piped) in its own sandbox.
     pub fn adopt(proc: Proc) -> Capture {
         Capture {

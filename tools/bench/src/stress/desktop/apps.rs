@@ -189,8 +189,8 @@ impl Desktop<'_> {
         let start = Instant::now();
         self.session
             .spawn(&self.bin.join("stilra-notify"), &[] as &[&str], &[], QUIET)?;
-        crate::idle_notify::wait_owner(address)?;
-        crate::idle_notify::notify(address, "Stress", "Private notification")?;
+        crate::stress::dbus::wait_owner(address)?;
+        crate::stress::dbus::notify(address, "Stress", "Private notification")?;
         self.mapped("notifications", start)
     }
 

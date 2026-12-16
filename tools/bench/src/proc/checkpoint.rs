@@ -2,7 +2,7 @@
 
 use super::field;
 use crate::common::json::Json;
-use crate::stage::trace::clock_ns;
+use crate::clock::clock_ns;
 use std::fs;
 use std::path::Path;
 

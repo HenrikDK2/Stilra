@@ -4,7 +4,7 @@ use super::Phase;
 use crate::common::Result;
 use crate::proc::checkpoint::Checkpoint;
 use crate::proc::{process_cpu_time, sample};
-use crate::stage::trace::clock_ns;
+use crate::clock::clock_ns;
 use crate::stress::{Input, memory, peers};
 
 pub(in crate::stress) fn measure(

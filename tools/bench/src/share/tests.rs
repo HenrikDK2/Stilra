@@ -1,18 +1,6 @@
 use super::consumer::fields;
 use super::environment::{bus_path, check};
-use super::measure::stats;
-use crate::common::json::Json;
 use std::path::Path;
-
-#[test]
-fn stats_rank_like_bench_stats() {
-    let summary = stats(&[5.0, 1.0, 3.0]);
-
-    assert_eq!(summary.get("p50").as_f64(), Some(3.0));
-    assert_eq!(summary.get("p99").as_f64(), Some(5.0));
-    assert_eq!(summary.get("min").as_f64(), Some(1.0));
-    assert_eq!(stats(&[]).get("p50"), &Json::Null);
-}
 
 #[test]
 fn consumer_fields_skip_the_event_name() {

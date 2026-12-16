@@ -1,4 +1,4 @@
-//! What the share-real checks read from a running sandbox: the portal pid and the daemon logs.
+//! What the share-real checks read from a running sandbox: the daemon logs.
 
 use super::sandbox::Sandbox;
 use crate::common::Result;
@@ -6,31 +6,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 impl Sandbox {
-    /// Pid of the wm-portal process wm spawned.
-    pub fn portal_pid(&self) -> Result<u32> {
-        for entry in fs::read_dir("/proc").map_err(|e| e.to_string())?.flatten() {
-            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
-                continue;
-            };
-
-            let Ok(stat) = fs::read_to_string(entry.path().join("stat")) else {
-                continue;
-            };
-
-            let (Some(open), Some(close)) = (stat.find('('), stat.rfind(')')) else {
-                continue;
-            };
-
-            let parent = stat[close + 2..].split_whitespace().nth(1);
-
-            if &stat[open + 1..close] == "wm-portal" && parent == Some(&self.wm_pid.to_string()) {
-                return Ok(pid);
-            }
-        }
-
-        Err("wm-portal not running".into())
-    }
-
     /// Copies every daemon log out of the sandbox before it is deleted.
     pub fn save_logs(&self, directory: &Path) -> Result<()> {
         let _ = fs::remove_dir_all(directory);

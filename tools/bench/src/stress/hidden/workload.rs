@@ -5,8 +5,10 @@ use super::evidence::{BUFFER_SIZE, Evidence, IDLE_MS, SETTLE_MS};
 use super::input::Replies;
 use super::proof::{Proof, Stage, shown};
 use crate::common::Result;
-use crate::idle_scenarios::quiet;
-use crate::stage::trace::clock_ns;
+use crate::client::{Pipes, Proc};
+use std::io::{BufReader, Read};
+use std::path::Path;
+use crate::clock::clock_ns;
 use std::time::Duration;
 
 pub(super) struct Workload<'a> {
@@ -148,4 +150,27 @@ impl<'a> Workload<'a> {
 
 fn settle() {
     std::thread::sleep(Duration::from_millis(SETTLE_MS));
+}
+
+/// A `wm-bench` client whose stdout nobody reads: drain it so it never blocks.
+fn quiet(session: &mut Session, bin: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Proc> {
+    let env: Vec<(String, String)> = env
+        .iter()
+        .map(|(k, v)| ((*k).into(), (*v).into()))
+        .collect();
+    let pipes = Pipes {
+        stdin: false,
+        stdout: true,
+        stderr: false,
+    };
+    let mut proc = session.spawn(&bin.join("wm-bench"), args, &env, pipes)?;
+    drain(proc.stdout.take().ok_or("client stdout")?);
+
+    Ok(proc)
+}
+
+fn drain(stream: impl Read + Send + 'static) {
+    std::thread::spawn(move || {
+        let _ = std::io::copy(&mut BufReader::new(stream), &mut std::io::sink());
+    });
 }

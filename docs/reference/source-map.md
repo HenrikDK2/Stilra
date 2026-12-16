@@ -17,8 +17,8 @@ packages/<component>/<crate>/
     wm-input/        seat, key routing/delivery, modifiers/layouts, touch, pointer space, cursor themes
     wm-profile-probe/  motion/surface/app-id profiler instants; no State
     wm-xwayland/     Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost
-    wm-bench/        bin: key/pointer injection, delivery/fake-KMS latency, resources, surface workloads
-    stilra-profile/  bin: desktop capture/analysis/offline reports; sandbox, A/B, rolling dumps, token names
+    wm-bench/        bin: stress clients: key/pointer injection, surfaces, portal casts
+    stilra-profile/  bin: desktop capture/analysis/offline reports; sandbox, rolling dumps, token names
     wm-portal/       bin: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings); grants/PipeWire producer/picker
     wm-portal-picker/  consent/shortcut overlays; source grants, SlotPixels, trigger parsing/title globs; re-exported by wm-portal
     wm-wallpaper/    bin wallpaper: layer-shell background, slideshow/transitions
@@ -120,7 +120,7 @@ tools/
     tests/           tooling/launcher tests
   common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
   launch/            bin stilra-launch: private sessions/sandboxes, target seeding
-  bench/             bin stilra-bench: suites/analysis; no stilra-dev dependency on it
+  bench/             bin stilra-bench: stress, crate benches, share-real; no stilra-dev dependency on it
 scripts/             thin wrappers; logic in stilra-dev/stilra-bench
   dev/               dev shell, ctx/read/explore/layout wrappers, private session/sandbox, cloud-setup, tty-check
   checks/            lint baselines/allowlists/caps, dependency register, shader pin; checks implemented in tools/dev

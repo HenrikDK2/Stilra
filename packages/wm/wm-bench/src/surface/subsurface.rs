@@ -5,7 +5,7 @@
 use super::Surface;
 use crate::{buffers::Buffers, surface_mode::Mode};
 use wayland_client::{
-    QueueHandle,
+    QueueHandle, delegate_noop,
     globals::GlobalList,
     protocol::{
         wl_compositor::WlCompositor, wl_shm::WlShm, wl_subcompositor::WlSubcompositor,
@@ -14,6 +14,9 @@ use wayland_client::{
 };
 
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
+
+delegate_noop!(Surface: ignore WlSubcompositor);
+delegate_noop!(Surface: ignore WlSubsurface);
 
 /// Edge length of the subsurface buffers.
 const SIZE: i32 = 256;

@@ -10,6 +10,7 @@
 
 mod animation;
 mod desktop;
+mod dbus;
 mod evidence;
 mod firefox;
 mod hidden;
@@ -17,6 +18,7 @@ mod memory;
 mod options;
 mod peers;
 mod phase;
+mod profile_control;
 mod scene;
 mod services;
 mod shell;

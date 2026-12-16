@@ -118,7 +118,7 @@ impl Services {
         }
         if notify {
             let proc = session.spawn(&bin.join("stilra-notify"), &[] as &[&str], &[], QUIET)?;
-            crate::idle_notify::wait_owner(&user)?;
+            super::dbus::wait_owner(&user)?;
             self.procs.push(("notifications", proc));
             let stop = Arc::new(AtomicBool::new(false));
             self.notifier = Some((stop.clone(), notify::spawn(stop, user.clone())));

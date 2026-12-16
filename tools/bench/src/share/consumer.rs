@@ -4,16 +4,16 @@
 use super::sandbox::{Output, Sandbox, TIMEOUT};
 use crate::common::Result;
 use crate::frame::{signal, wait_exit};
-use crate::stage::public::Lines;
+use super::lines::Lines;
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const SOURCE: &str = "scripts/bench/share_real_consumer.c";
+const SOURCE: &str = "tools/bench/src/share/consumer.c";
 
-/// share_real_consumer.c built next to the release dir (`share-real/consumer`).
+/// consumer.c built next to the release dir (`share-real/consumer`).
 pub fn build(bin: &Path) -> Result<PathBuf> {
     let output = bin
         .parent()
@@ -42,7 +42,7 @@ pub fn build(bin: &Path) -> Result<PathBuf> {
     status
         .success()
         .then_some(output)
-        .ok_or_else(|| "building share_real_consumer.c failed".into())
+        .ok_or_else(|| "building consumer.c failed".into())
 }
 
 /// `key=value` words after the event name of one consumer line.
@@ -128,7 +128,7 @@ impl Cast {
     }
 }
 
-/// share_real_consumer.c on a portal fd; reads its event lines with a deadline.
+/// consumer.c on a portal fd; reads its event lines with a deadline.
 pub struct Consumer {
     cast: Cast,
     /// Every event line, for the logs saved on failure.

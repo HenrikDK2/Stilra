@@ -1,4 +1,4 @@
-//! `wm-bench`: input injection, benchmark clients and the Python measurement drivers.
+//! `wm-bench`: input injection and the clients of the desktop stress run and share-real.
 mod buffers;
 mod content;
 mod damage;
@@ -14,15 +14,12 @@ mod share_session;
 mod slot_buffers;
 mod surface;
 mod surface_mode;
-mod surface_probe;
 mod syncobj;
 mod udmabuf;
-mod xsurface;
 use std::{
     env, fs,
     io::{self, BufRead, Write},
-    os::{fd::AsFd, unix::process::CommandExt},
-    process::Command,
+    os::fd::AsFd,
 };
 use stilra_wlclient::{ignore_registry, noop_core};
 
@@ -53,17 +50,8 @@ const USAGE: &str = "usage: wm-bench COMMAND\n\
     \x20 pointer [move X Y | button left|right down|up | scroll DY | drag left|right X Y]\n\
     \x20 surface [still|animate|gated [FRAMES]|commits|step|\
     keys|ready-keys|ready-motion|key-frames|pacing-frames]\n\
-    \x20 xsurface PID keys|properties COUNT\n\
-    \x20 busy\n\
     \x20 portal wait-owner ADDRESS NAME... | cast ADDRESS -- PROGRAM ARGS... | agents ADDRESS\n\
-    \x20 latency --scenario focus|launch|drag|drag-over-tile|drag-tile-preview|\
-    resize-visible-edge\n\
-    \x20   --iterations N [--load] [--smoke]\n\
-    \x20 resources\n\
-    \n\
-    latency and resources run `stilra-bench bench-driver` (WM_BENCH_DEV overrides the tool);\n\
-    callers may run `stilra-bench bench-driver` directly with WM_BENCH_EXE set.\n\
-    latency and resources also take [--size WxH] [--output PATH]";
+    ";
 
 /// Wayland dispatch state for clients that only bind globals and send requests.
 struct State;
@@ -94,22 +82,6 @@ fn make_wallpaper(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Replace this process with `stilra-bench bench-driver` for `latency` or `resources`.
-/// The bench tool comes from `WM_BENCH_DEV`, `STILRA_BENCH_BIN` or `scripts/dev/stilra-bench`.
-fn exec_dev_driver(args: &[String]) -> Result<()> {
-    let tool = ["WM_BENCH_DEV", "STILRA_BENCH_BIN"]
-        .iter()
-        .find_map(env::var_os)
-        .unwrap_or_else(|| "scripts/dev/stilra-bench".into());
-    let error = Command::new(tool)
-        .arg("bench-driver")
-        .args(args)
-        .env("WM_BENCH_EXE", env::current_exe()?)
-        .exec();
-
-    Err(error.into())
-}
-
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     let command_args = args.get(1..).unwrap_or_default();
@@ -118,16 +90,10 @@ fn main() -> Result<()> {
         Some("wallpaper") => make_wallpaper(command_args),
         Some("pointer") => pointer::run(command_args),
         Some("key") => keyboard::run(command_args, false),
-        Some("busy") => loop {
-            std::hint::spin_loop();
-        },
-        Some("xsurface") => xsurface::run(command_args),
-        Some("surface-callbacks") => surface_probe::pending_callbacks(),
         Some("surface") => surface::run(command_args),
         Some("stream") => keyboard::run(&[], true),
         Some("share-session") => share_session::run(),
         Some("portal") => std::process::exit(portal_cli::main(command_args)?),
-        Some("latency" | "resources") => exec_dev_driver(&args),
         _ => {
             eprintln!("{USAGE}");
             std::process::exit(2);

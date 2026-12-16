@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
-          # Stress bundles history. Only scoped desktop lint and WM benchmarks need origin/main.
+          # Stress bundles history. Only scoped desktop lint needs origin/main.
           fetch-depth: >-
             ${{ (matrix.suite == 'stress' ||
             (matrix.suite == 'desktop' && (startsWith(github.ref_name, 'agent-vm-files-') ||
@@ -259,18 +259,6 @@ jobs:
               --test journey_capture_exclude --no-capture --no-fail-fast
           ' 2>&1 | tee "$RUNNER_TEMP/wm-capture.log"
           if grep -F 'gpu skip' "$RUNNER_TEMP/wm-capture.log"; then exit 1; fi
-      - name: Compare native WM hot paths
-        if: ${{ !cancelled() && matrix.suite == 'desktop' && startsWith(github.ref_name, 'agent-vm-wm-') }}
-        shell: python3 scripts/dev/run --tee ci-compare-native-wm-hot-paths -- bash --noprofile --norc -euo pipefail {0}
-        run: |
-          base=$(git merge-base HEAD origin/main)
-          nix develop .#ci --no-write-lock-file -c bash -eu -c '
-            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
-            test -r "${icds[0]}"
-            export VK_DRIVER_FILES="${icds[0]}"
-            export VK_LOADER_LAYERS_DISABLE="*"
-            scripts/checks/wm-resource-bench "$1" "$2"
-          ' -- "$base" "$RUNNER_TEMP/wm-native" 2>&1 | tee "$RUNNER_TEMP/wm-native.log"
       - name: Verify isolated Nix component sources
         if: matrix.suite == 'packages'
         shell: python3 scripts/dev/run --tee ci-verify-isolated-nix-component-sources -- bash --noprofile --norc -euo pipefail {0}
@@ -288,7 +276,7 @@ jobs:
             ruff check nix/tests/stress.py nix/tests/stress_memory.py nix/tests/stress_timing.py
             ruff format --check nix/tests/stress.py nix/tests/stress_memory.py nix/tests/stress_timing.py
             cargo test --locked --profile flow -p stilra-bench --bin stilra-bench -- \
-              proc:: stress::memory:: idle_profile::control::
+              proc:: stress::memory:: stress::profile_control::
             cargo test --locked --profile flow -p stilra-bench --bin stilra-bench collector::
             cargo test --locked --profile flow -p stilra-profile -- --test-threads=1
             cargo test --locked --profile flow -p wm-session report::export::tests

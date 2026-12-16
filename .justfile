@@ -10,11 +10,6 @@ bench_profile := STILRA_BENCH_PROFILE
 build:
     @cargo build --quiet --locked --release --workspace --exclude stilra-journey --exclude stilra-journey-boot --exclude stilra-fakes --exclude stilra-test --exclude wm-bench
 
-# Build the iteration profile (STILRA_BENCH_PROFILE, default bench-fast).
-[private]
-build-bench:
-    @cargo build --quiet --locked --profile {{bench_profile}}
-
 # Build for development using mold.
 build-dev:
     @cargo dev-build --quiet --locked -p wm
@@ -156,66 +151,9 @@ vm-test *cases:
 dependents crate:
     cargo tree --locked --offline --workspace --invert "$1" --depth 1
 
-# Exercise Vulkan dma-buf import on lavapipe, or measure a render-node commit.
-dmabuf-gpu mode="":
-    @cargo flow-build --quiet --locked -p wm -p wm-bench --bins --example flow-client
-    @cargo build --quiet --locked -p stilra-bench
-    case "{{mode}}" in profile|tiled) set -- --bench ;; *) set -- ;; esac; scripts/dev/sandbox "$@" .target/debug/stilra-bench dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/flow" {{mode}}
-
-# Measure fullscreen tearing policy on private headless outputs.
-bench-tearing *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench
-    @cargo build --quiet --locked -p stilra-bench
-    @scripts/dev/run --tail 30 bench-tearing -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench-tearing "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
-
-# Measure plane planner cost per frame on private headless outputs.
-bench-planes *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench --bins --example flow-client
-    @cargo build --quiet --locked -p stilra-bench
-    @scripts/dev/run --tail 30 bench-planes -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench-planes "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
-
-# Gate the memory snapshot's pixel gauges (once, at resident size) on 5120x1440 Vulkan sessions.
-bench-pixel-ledger *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench -p wm-wallpaper --bins
-    @cargo build --quiet --locked -p stilra-bench
-    @scripts/dev/run --tail 30 bench-pixel-ledger -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench-pixel-ledger "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
-
-# Profile partial photo updates in a release compositor at both output sizes.
-dmabuf-gpu-profile:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench --bins --example flow-client
-    @cargo build --quiet --locked -p stilra-bench
-    @scripts/dev/run --tail 30 dmabuf-gpu-profile -- scripts/dev/sandbox --bench .target/debug/stilra-bench dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" profile
-
-# Measure compositor latency and resource usage.
-[positional-arguments]
-bench *args:
-    @cargo build --quiet --locked -p stilra-bench
-    @scripts/dev/run --tail 30 bench -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench "$@"
-
-# Capture a pinned, repeated Stage 2 run.
-[positional-arguments]
-bench-stage2 *args:
-    @cargo build --quiet --locked -p stilra-bench
-    @scripts/dev/run --tail 30 bench-stage2 -- .target/debug/stilra-bench bench-stage2 "$@"
-
-# Build every binary bench-ram spawns (journey features: test control + virtual clock) and copy them to DIR, immune to later rebuilds.
-# DIR must be inside the workspace (e.g. .target/ram-base).
-bench-ram-snapshot dir:
-    @cargo build --quiet --locked --profile {{bench_profile}} --workspace --bins --features stilra-sys/test-switches,wm/testing
-    @mkdir -p "{{dir}}"
-    @find "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" -maxdepth 1 -type f -perm -u+x -exec cp {} "{{dir}}/" \;
-
 # Regenerate or check a checked-in table from data files (dev shell supplies the sources): keysyms | filename-fold [--check].
 tables *args:
     @cargo run -q --locked -p stilra-dev -- tables {{args}}
-
-# Idle budget (RSS/PSS split, CPU, wakes/s; SDR/HDR, 0/5 windows, profiler on/off, pointer motion) plus the
-# owner-desktop scenarios at scale 1.15 on the fake-clock KMS path; fails above thresholds and idle_limits.json.
-[positional-arguments]
-bench-idle *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench -p stilra-notifications-daemon --bins --example flow-client
-    @cargo build --quiet --locked -p stilra-bench
-    @scripts/dev/run --tail 40 bench-idle -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench-idle "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
 # Stress a branch or commit in isolation; keep repeated release captures, logs and a ZIP.
 [positional-arguments]
@@ -273,26 +211,6 @@ bench-stress *args:
     target=${CARGO_TARGET_DIR:-.target}
     scripts/dev/run --tail 220 bench-stress -- scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
 
-# Per-process memory of the real desktop at each state in a private sandbox (`journey-boot ram`): BASE [CANDIDATE] directories
-# from bench-ram-snapshot (default: a fresh build), --pairs N, --output FILE (JSON lines), --greeter-only. Lists states NOT MEASURED.
-[positional-arguments]
-bench-ram *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} --workspace --bins --features stilra-sys/test-switches,wm/testing
-    @JOURNEY_RAM_BINARIES="${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}/journey-boot" ram "$@"
-
-# Print regressions against a saved Stage 2 run.
-[no-exit-message]
-[positional-arguments]
-bench-gate +args:
-    @cargo build --quiet --locked -p stilra-bench
-    @STILRA_BENCH_PROFILE=release .target/debug/stilra-bench bench-compare --sandbox gate "$@"
-
-# Compute one optimization round's summed gain.
-[positional-arguments]
-bench-round +args:
-    @cargo build --quiet --locked -p stilra-bench
-    @STILRA_BENCH_PROFILE=release .target/debug/stilra-bench bench-compare --sandbox round "$@"
-
 # Report stripped bytes and analyze a separate profiling build with symbols.
 size: build
     wc -c "${CARGO_TARGET_DIR:-.target}/release/wm"
@@ -342,11 +260,11 @@ ctx +args:
 show file name:
     @./scripts/dev/show "$@"
 # Check portal streams against real PipeWire, xdg-desktop-portal and libpipewire consumers
-# in a private sandbox. Manual: needs daemons, so not part of `check`. `--bench` adds rows.
-share-real *args:
+# in a private sandbox. Manual: needs daemons, so not part of `check`.
+share-real:
     @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-portal -p wm-bench --bins --example flow-client
     @cargo build --quiet --locked -p stilra-bench
-    scripts/dev/sandbox .target/debug/stilra-bench share-real "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
+    scripts/dev/sandbox .target/debug/stilra-bench share-real "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}"
 
 # Explain the Nix source selection and declared runtime inputs of a Rust component.
 [positional-arguments]

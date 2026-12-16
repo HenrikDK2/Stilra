@@ -209,7 +209,7 @@ impl Desktop<'_> {
 
 pub(super) fn run(bin: &Path, out: &Path, terminal: bool) -> Result<()> {
     let start = Instant::now();
-    let _deadline = crate::external::deadline::Deadline::arm(90, "desktop coverage incomplete");
+    let _deadline = crate::deadline::Deadline::arm(90, "desktop coverage incomplete");
     let mut report = Evidence {
         errors: Vec::new(),
         bindings: scene::desktop_keys(),

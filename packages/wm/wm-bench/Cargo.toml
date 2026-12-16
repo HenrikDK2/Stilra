@@ -5,7 +5,6 @@ edition.workspace = true
 
 [dependencies]
 stilra-dbus.workspace = true
-stilra-x11 = { workspace = true }
 # GPU client buffers (`WM_BENCH_BUFFER=gpu`) export device images like a game.
 stilra-sys = { workspace = true, features = ["test-switches"] }
 stilra-sys-vulkan = { workspace = true, features = ["flow-client"] }

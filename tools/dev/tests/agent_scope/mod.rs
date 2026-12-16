@@ -93,7 +93,6 @@ fn data_consumers_load_their_exact_reference_without_unrelated_data() {
         "source-map.md",
         "trace.md",
         "profiler-rules.md",
-        "benchmark-weights.md",
     ];
 
     for (path, expected) in [
@@ -114,7 +113,6 @@ fn data_consumers_load_their_exact_reference_without_unrelated_data() {
             "packages/wm/stilra-profile/src/rules/new.rs",
             "profiler-rules.md",
         ),
-        ("tools/bench/src/report/ranking.rs", "benchmark-weights.md"),
     ] {
         let run = context(&repo, &["worker", path]);
         assert_eq!(run.code, 0, "{}", run.stderr);
@@ -134,7 +132,7 @@ fn data_consumers_load_their_exact_reference_without_unrelated_data() {
 fn explicit_reference_paths_load_the_requested_data() {
     let repo = fixture();
 
-    for name in ["source-map", "trace", "profiler-rules", "benchmark-weights"] {
+    for name in ["source-map", "trace", "profiler-rules"] {
         let path = format!("docs/reference/{name}.md");
         let run = context(&repo, &["worker", &path]);
         assert_eq!(run.code, 0, "{}", run.stderr);

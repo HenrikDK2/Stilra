@@ -28,7 +28,7 @@ Nested timings overlap. They measure pipeline costs independently of desktop per
 
 `STILRA_PROFILE_DIAGNOSTICS=1` logs finalization stages, monotonic time and process CPU to stderr. Bounded hidden runs enable it and snapshot owned processes before timeout cleanup; deadlines remain unchanged.
 
-See [multiwindow measurements](multiwindow.md), [panel stress](panel-stress.md) and [retention](hidden-workspaces.md). `scripts/checks/wm-resource-bench BASE_REV OUTPUT_DIRECTORY` requires supported Vulkan: matching fixtures, three ABBA blocks, pixel checks. `bench-fast` does not validate release desktops; Agent VM runs it on `agent-vm-wm-*`; native copy-route verification remains under review.
+See [panel stress](panel-stress.md) and [retention](hidden-workspaces.md). For one function or crate, use [`just bench`](performance.md#crate-benchmarks).
 
 ## Results
 
@@ -42,4 +42,4 @@ Unfinished `report-stage.json` stages are inconclusive. [Bounded stress](hidden-
 
 Joins require matching identities/clocks. Input timing needs source time, matching surface update and presentation feedback. PipeWire delivery does not prove consumption. Work counts and overlapping pixels do not measure removable GPU time; planned markers do not prove readiness.
 
-Details: [rules](../reference/profiler-rules.md), [trace](../reference/trace.md), [weights](../reference/benchmark-weights.md). Legacy `wm --trace FILE` records monotonic events on exit, not physical latency.
+Details: [rules](../reference/profiler-rules.md), [trace](../reference/trace.md). Legacy `wm --trace FILE` records monotonic events on exit, not physical latency.

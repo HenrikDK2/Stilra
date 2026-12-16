@@ -2,7 +2,7 @@
 //! bursts through `gdbus`: plain, with an image, with actions, replaced, closed and urgent. Toasts
 //! enter, reflow and exit as they expire. The sequence is fixed and every call is bounded.
 
-use crate::idle_notify::call;
+use super::super::dbus::call;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;

@@ -41,5 +41,4 @@
 ## Reference
 
 Exact data for implementation work: [source map](reference/source-map.md),
-[trace format](reference/trace.md), [profiler rules](reference/profiler-rules.md),
-[benchmark weights](reference/benchmark-weights.md).
+[trace format](reference/trace.md) and [profiler rules](reference/profiler-rules.md).
