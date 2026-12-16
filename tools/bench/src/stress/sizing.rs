@@ -169,11 +169,17 @@ pub(super) fn detect() -> Option<Host> {
                 .unwrap_or_default();
             parse_cgroup(&max, &used)
         });
-    // The harness pins bench-stress to one CPU, so count the host's online CPUs instead.
-    let cpus = fs::read_to_string("/sys/devices/system/cpu/online")
+    // The harness pins bench-stress to one CPU inside a sandbox, so take the most any source shows.
+    let online = fs::read_to_string("/sys/devices/system/cpu/online")
         .ok()
-        .and_then(|list| parse_cpu_list(&list))
-        .or_else(|| std::thread::available_parallelism().ok().map(|n| n.get()))
+        .and_then(|list| parse_cpu_list(&list));
+    let listed = fs::read_to_string("/proc/cpuinfo")
+        .ok()
+        .map(|text| text.lines().filter(|l| l.starts_with("processor")).count());
+    let pinned = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let cpus = [online.unwrap_or(0), listed.unwrap_or(0), pinned]
+        .into_iter()
+        .max()
         .unwrap_or(1);
     Some(match cgroup {
         Some(limit) if limit < mem => Host {

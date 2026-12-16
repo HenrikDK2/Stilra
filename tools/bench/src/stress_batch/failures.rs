@@ -37,8 +37,9 @@ fn effective_mix(dir: &Path) -> Option<String> {
         .collect();
     runs.sort();
     runs.iter().find_map(|run| {
-        let log = fs::read_to_string(run.join("console.log")).ok()?;
-        mix_from(&log)
+        ["bench-stress.log", "console.log"]
+            .iter()
+            .find_map(|f| mix_from(&fs::read_to_string(run.join(f)).ok()?))
     })
 }
 
