@@ -86,7 +86,7 @@ Edit managed settings in Nix. `programs.stilra.extraConfig`
 accepts native config text; `programs.stilra.components` selects components.
 Keep NixOS and Home Manager components consistent. Home Manager alone needs [PAM setup](session.md#session-lock).
 
-Tune with `lib.overlayWith { extraRustflags = "-C target-cpu=x86-64-v3"; extraCFlags = "-march=x86-64-v3"; }`.
+Tune: `lib.overlayWith { extraRustflags = "-C target-cpu=x86-64-v3"; extraCFlags = "-march=x86-64-v3"; }`.
 
 ## Cursor and shortcuts
 
