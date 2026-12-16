@@ -100,6 +100,7 @@ pub struct State {
     shapes: Shapes,
     canvas: PixelCanvas,
     bars: Bars,
+    sprites: crate::sprites::Sprites,
     placement: Option<(u32, Anchor, i32, Size)>,
     cursor_shapes: Option<WpCursorShapeManagerV1>,
     queue: QueueHandle<Self>,
@@ -152,6 +153,7 @@ impl State {
             shapes: Shapes::default(),
             canvas: PixelCanvas::default(),
             bars: Bars::default(),
+            sprites: crate::sprites::Sprites::default(),
             placement: None,
             cursor_shapes: globals.try_bind(queue, 1),
             queue: queue.clone(),
@@ -220,6 +222,7 @@ impl State {
         // layout and shape masks, then return the freed heap to the kernel.
         self.canvas = PixelCanvas::default();
         self.bars.clear();
+        self.sprites.clear();
         self.stack = Stack::default();
         self.base = Stack::default();
         self.animating = Pace::Idle;

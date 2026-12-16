@@ -1,6 +1,7 @@
 use super::*;
+use crate::frame::{self, Inputs};
 use stilra_notifications::Notifications;
-use stilra_ui::{Theme, widgets::Brush};
+use stilra_ui::Theme;
 
 impl State {
     pub fn repaint(&mut self) {
@@ -48,6 +49,11 @@ impl State {
         let fading_fills = self
             .stack
             .fading_fills(history, stilra_sys::time::instant());
+        // Cards are kept painted only while they animate.
+        if !animating {
+            self.sprites.clear();
+        }
+        let sprites = animating.then_some(&mut self.sprites);
         let painted = view.paint(&self.shm, queue, |physical, buffer| {
             if animating && clock.ready() {
                 clock.request(&surface, queue);
@@ -71,27 +77,22 @@ impl State {
                     &mut self.shapes,
                     true,
                     |shapes| {
-                        pixels.fill(0);
-                        let mut widgets = Widgets::new(&mut self.text, theme, shapes);
-                        let paint = |brush: &mut Brush, fading| {
-                            self.stack.paint(
-                                brush,
-                                history,
-                                (&self.pointer, &self.tint, fading),
-                                &self.focus,
-                                &self.reply,
-                            );
+                        let inputs = Inputs {
+                            history,
+                            pointer: &self.pointer,
+                            tint: &self.tint,
+                            focus: &self.focus,
+                            reply: &self.reply,
+                            fills: &fills,
+                            fading_fills: &fading_fills,
                         };
-                        widgets.draw(pixels, area, scale, |brush| {
-                            paint(brush, true);
-                            Stack::paint_timers(brush, &fading_fills);
-                        });
-                        self.stack.fade(pixels, stride, scale);
-                        widgets.draw(pixels, area, scale, |brush| paint(brush, false));
-                        self.bars.capture(&self.stack, pixels, stride, scale);
-                        widgets.draw(pixels, area, scale, |brush| {
-                            Stack::paint_timers(brush, &fills)
-                        });
+                        frame::paint(
+                            (&mut self.text, theme, shapes),
+                            pixels,
+                            (area, scale, stride),
+                            (&self.stack, &mut self.bars, sprites),
+                            &inputs,
+                        );
                     },
                 );
             });

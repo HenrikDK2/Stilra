@@ -4,10 +4,17 @@
 mod bars;
 mod body;
 mod config;
+mod frame;
+#[cfg(test)]
+mod frame_tests;
 mod input;
 mod motion;
+mod overlaps;
 mod reply;
 mod service;
+#[cfg(test)]
+mod slide_fixture;
+mod sprites;
 mod stack_paint;
 mod toast;
 mod toast_actions;

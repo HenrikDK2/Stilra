@@ -963,8 +963,10 @@ dependencies = [
  "stilra-journey",
  "stilra-keymap",
  "stilra-log",
+ "stilra-microbench",
  "stilra-notifications",
  "stilra-sys",
+ "stilra-sys-pixels",
  "stilra-sys-profiling",
  "stilra-ui",
  "stilra-wlclient",
@@ -1116,6 +1118,7 @@ name = "stilra-raster"
 version = "0.1.0"
 dependencies = [
  "stilra-color",
+ "stilra-sys-pixels",
 ]
 
 [[package]]

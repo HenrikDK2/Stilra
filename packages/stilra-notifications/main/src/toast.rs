@@ -39,7 +39,7 @@ pub struct Target {
     pub label: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Card {
     pub id: u32,
     pub area: Rect,
@@ -55,7 +55,7 @@ pub struct Card {
 }
 
 impl Card {
-    fn shifted(&self, dx: i32, dy: i32, alpha: u8) -> Self {
+    pub fn shifted(&self, dx: i32, dy: i32, alpha: u8) -> Self {
         let mut card = self.clone();
         let by = |rect: Rect| Rect::new(rect.x + dx, rect.y + dy, rect.width, rect.height);
         card.area = by(card.area);

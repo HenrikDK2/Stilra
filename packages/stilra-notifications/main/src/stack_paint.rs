@@ -1,7 +1,7 @@
 use crate::{
     body::spans,
     motion::fade_rect,
-    toast::{ART, CLOSE, Command, PAD, Stack},
+    toast::{ART, CLOSE, Card, Command, PAD, Stack},
 };
 
 use std::time::{Duration, Instant};
@@ -107,73 +107,89 @@ impl Stack {
         &self,
         brush: &mut Brush,
         history: &Notifications,
-        (pointer, feedback, fading): (&Interact, &crate::motion::ActionTint, bool),
-        focus: &Focus,
-        reply: &crate::reply::Reply,
+        (pointer, feedback): (&Interact, &crate::motion::ActionTint),
+        (focus, reply): (&Focus, &crate::reply::Reply),
+        picked: impl Fn(&Card) -> bool,
     ) {
-        for card in self
-            .cards
-            .iter()
-            .filter(|card| (card.alpha < 255) == fading)
-        {
-            if let Some(count) = card.more {
-                more_card(brush, card.area, count);
-                continue;
-            }
-
-            let Some(item) = history.history().iter().find(|item| item.id == card.id) else {
-                continue;
-            };
-
-            let spans = spans(item);
-            let image = item
-                .image
-                .as_ref()
-                .filter(|_| card.content.x - card.area.x > PAD);
-            let paint_image = |brush: &mut Brush, area: Rect, radius: i32| {
-                if let Some(image) = image {
-                    image.paint(|size, pixels| brush.painter.image_fit(area, radius, size, pixels));
-                }
-            };
-
-            let mut view = NotificationCard::new(card.area, card.content)
-                .dismiss_space(CLOSE)
-                .app(&item.app)
-                .title(&card.title)
-                .body(NoticeBody {
-                    text: &item.body,
-                    spans: &spans,
-                    lines: &card.body,
-                });
-            if let Some(track) = card.timer {
-                view = view.timer(track);
-            }
-
-            if image.is_some() {
-                let area = Rect::new(card.area.x + PAD, card.content.y, ART, ART);
-                view = view.art(area, NoticeArt::Image(&paint_image));
-            }
-
-            if let Some((area, value)) = card.progress.zip(item.progress) {
-                view = view.progress(area, value);
-            }
-
-            if let Some(area) = card.reply
-                && reply.id() == Some(card.id)
-            {
-                view = view.reply_with_focus(area, reply.field(), reply.focused());
-            }
-
-            view.paint(brush);
+        for card in self.cards.iter().filter(|card| picked(card)) {
+            Self::paint_card(brush, card, history, reply);
         }
 
+        self.paint_actions(brush, (pointer, feedback), focus, &picked);
+    }
+
+    /// One card without its actions.
+    pub fn paint_card(
+        brush: &mut Brush,
+        card: &Card,
+        history: &Notifications,
+        reply: &crate::reply::Reply,
+    ) {
+        if let Some(count) = card.more {
+            return more_card(brush, card.area, count);
+        }
+
+        let Some(item) = history.history().iter().find(|item| item.id == card.id) else {
+            return;
+        };
+
+        let spans = spans(item);
+        let image = item
+            .image
+            .as_ref()
+            .filter(|_| card.content.x - card.area.x > PAD);
+        let paint_image = |brush: &mut Brush, area: Rect, radius: i32| {
+            if let Some(image) = image {
+                image.paint(|size, pixels| brush.painter.image_fit(area, radius, size, pixels));
+            }
+        };
+
+        let mut view = NotificationCard::new(card.area, card.content)
+            .dismiss_space(CLOSE)
+            .app(&item.app)
+            .title(&card.title)
+            .body(NoticeBody {
+                text: &item.body,
+                spans: &spans,
+                lines: &card.body,
+            });
+        if let Some(track) = card.timer {
+            view = view.timer(track);
+        }
+
+        if image.is_some() {
+            let area = Rect::new(card.area.x + PAD, card.content.y, ART, ART);
+            view = view.art(area, NoticeArt::Image(&paint_image));
+        }
+
+        if let Some((area, value)) = card.progress.zip(item.progress) {
+            view = view.progress(area, value);
+        }
+
+        if let Some(area) = card.reply
+            && reply.id() == Some(card.id)
+        {
+            view = view.reply_with_focus(area, reply.field(), reply.focused());
+        }
+
+        view.paint(brush);
+    }
+
+    /// Labelled actions on the cards `picked` accepts.
+    pub fn paint_actions(
+        &self,
+        brush: &mut Brush,
+        (pointer, feedback): (&Interact, &crate::motion::ActionTint),
+        focus: &Focus,
+        picked: impl Fn(&Card) -> bool,
+    ) {
         for (index, target) in self.targets.iter().enumerate() {
             let Some(label) = &target.label else {
                 continue;
             };
 
-            let alpha = self.cards.iter().find(|card| card.id == target.card);
-            if alpha.is_none_or(|card| (card.alpha < 255) != fading) {
+            let card = self.cards.iter().find(|card| card.id == target.card);
+            if card.is_none_or(|card| !picked(card)) {
                 continue;
             }
 

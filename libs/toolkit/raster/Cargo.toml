@@ -8,3 +8,4 @@ workspace = true
 
 [dependencies]
 stilra-color = { workspace = true }
+stilra-sys-pixels.workspace = true

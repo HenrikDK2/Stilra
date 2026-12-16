@@ -138,7 +138,7 @@ fn fade_pixel_matches_the_per_channel_rounding_for_every_alpha_and_value() {
             let pixel = (value * 0x0101_0101) ^ (value << 13);
 
             assert_eq!(
-                fade_pixel(pixel, alpha),
+                stilra_sys_pixels::fade::fade_pixel(pixel, alpha),
                 reference(pixel, u32::from(alpha)),
                 "pixel {pixel:#010x} alpha {alpha}"
             );

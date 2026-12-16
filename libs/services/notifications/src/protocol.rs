@@ -161,8 +161,8 @@ impl Notifications {
     }
 
     /// Answers one call on the notification object. Returns the reply (unless the
-    /// caller asked for none) followed by any signals.
-    pub(crate) fn handle(&mut self, call: &Message, changes: &mut Vec<Change>) -> Vec<Message> {
+    /// caller asked for none) followed by any signals. Works without a bus, for fixtures.
+    pub fn handle(&mut self, call: &Message, changes: &mut Vec<Change>) -> Vec<Message> {
         let mut signals = vec![];
 
         let reply = match (call.member.as_deref(), call.body.as_slice()) {

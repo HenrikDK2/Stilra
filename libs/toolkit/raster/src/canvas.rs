@@ -54,19 +54,7 @@ impl Color {
 
     /// Source-over blend of this color scaled by `coverage` onto `dst`.
     pub(crate) fn over(self, dst: &mut u32, coverage: u8) {
-        let scale = |value: u32, factor: u32| (value * factor + 127) / 255;
-        let source = self.0;
-        let coverage = u32::from(coverage);
-        let inverse_alpha = 255 - scale(source >> 24, coverage);
-        let mut blended = 0;
-
-        for shift in [0, 8, 16, 24] {
-            let source_channel = scale((source >> shift) & 255, coverage);
-            let dst_channel = scale((*dst >> shift) & 255, inverse_alpha);
-            blended |= (source_channel + dst_channel).min(255) << shift;
-        }
-
-        *dst = blended;
+        *dst = stilra_sys_pixels::coverage::over_pixel(*dst, self.0, coverage);
     }
 }
 
@@ -158,31 +146,24 @@ impl<'a> Canvas<'a> {
             let source = (dy - y) as usize * mask.width + (area.x - x) as usize;
             let dst = &mut self.pixels[start..start + width];
             let coverage = &mask.pixels[source..source + width];
-            // Long uniform rows are common through the center of panel masks.
-            let (blocks, tail) = coverage.as_chunks::<UNIFORM_BLOCK>();
-
-            if blocks.iter().all(|block| is_uniform(block, coverage[0]))
-                && is_uniform(tail, coverage[0])
-            {
-                blend_run(dst, color, coverage[0]);
-                continue;
-            }
-
-            let chunks = dst
-                .chunks_mut(UNIFORM_BLOCK)
-                .zip(coverage.chunks(UNIFORM_BLOCK));
-            for (dst, coverage) in chunks {
-                if is_uniform(coverage, coverage[0]) {
-                    blend_run(dst, color, coverage[0]);
+            // Uniform blocks, long through the center of panel masks, blend as one run.
+            let mut run = (0, coverage[0]);
+            for (index, block) in coverage.chunks(UNIFORM_BLOCK).enumerate() {
+                let start = index * UNIFORM_BLOCK;
+                if is_uniform(block, block[0]) {
+                    if block[0] != run.1 {
+                        blend_run(&mut dst[run.0..start], color, run.1);
+                        run = (start, block[0]);
+                    }
                     continue;
                 }
 
-                for (pixel, &alpha) in dst.iter_mut().zip(coverage) {
-                    if alpha != 0 {
-                        color.over(pixel, alpha);
-                    }
-                }
+                blend_run(&mut dst[run.0..start], color, run.1);
+                let end = start + block.len();
+                stilra_sys_pixels::coverage::over(&mut dst[start..end], color.0, block);
+                run = (end, 0);
             }
+            blend_run(&mut dst[run.0..], color, run.1);
         }
     }
 }
@@ -213,12 +194,7 @@ fn blend_run(dst: &mut [u32], color: Color, coverage: u8) {
     blend_solid(dst, source);
 }
 
-// Each 16-bit lane holds one channel product. Bias and fold implement
-// round(product / 255) exactly without division.
 fn blend_solid(dst: &mut [u32], color: Color) {
-    const LANES: u32 = 0x00ff00ff;
-    const ROUNDING_BIAS: u32 = 0x00800080;
-
     let inverse = 255 - (color.0 >> 24);
 
     if inverse == 0 {
@@ -226,21 +202,12 @@ fn blend_solid(dst: &mut [u32], color: Color) {
         return;
     }
 
-    let scale = |pair: u32| {
-        let product = (pair & LANES) * inverse + ROUNDING_BIAS;
-        ((product + ((product >> 8) & LANES)) >> 8) & LANES
-    };
-
-    // Packed lanes cannot overflow when every color channel is at most its alpha.
+    // Channel sums cannot carry when every color channel is at most its alpha.
     if color.0.to_be_bytes()[1..]
         .iter()
         .all(|&channel| u32::from(channel) <= 255 - inverse)
     {
-        for pixel in dst {
-            *pixel = color.0 + (scale(*pixel) | (scale(*pixel >> 8) << 8));
-        }
-
-        return;
+        return stilra_sys_pixels::solid::over(dst, color.0, inverse as u8);
     }
 
     for pixel in dst {

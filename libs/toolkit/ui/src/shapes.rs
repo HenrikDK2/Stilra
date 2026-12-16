@@ -53,7 +53,13 @@ impl Shapes {
         }
     }
 
-    pub(crate) fn frost_shape(&mut self, area: crate::Rect, radius: i32) -> bool {
+    /// Whether this frame collects glass shapes for the compositor's background effect.
+    pub fn frosting(&self) -> bool {
+        self.frost.is_some()
+    }
+
+    /// Add a glass shape as painting one would; false when this frame collects none.
+    pub fn frost_shape(&mut self, area: crate::Rect, radius: i32) -> bool {
         let Some(shapes) = &mut self.frost else {
             return false;
         };

@@ -59,7 +59,7 @@ impl Bars {
         let rows = pixels.len() / stride.max(1);
         let canvas = Rect::new(0, 0, stride as i32, rows as i32);
         self.size = (stride, pixels.len());
-        self.backdrops.clear();
+        let mut spare = std::mem::take(&mut self.backdrops);
         self.area = None;
 
         for area in stack.timers() {
@@ -70,9 +70,11 @@ impl Bars {
                 continue;
             }
 
-            let saved = rows_of(rect, stride)
-                .flat_map(|range| pixels[range].iter().copied())
-                .collect();
+            let mut saved = spare.pop().map(|(_, saved)| saved).unwrap_or_default();
+            saved.clear();
+            for range in rows_of(rect, stride) {
+                saved.extend_from_slice(&pixels[range]);
+            }
             self.backdrops.push((rect, saved));
             self.area = Some(self.area.map_or(area, |union| union.union(area)));
         }
