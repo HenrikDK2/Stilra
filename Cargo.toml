@@ -153,8 +153,48 @@ debug = true
 strip = false
 
 # Interaction flows exercise rendering and startup within wall-clock budgets.
-# Keep dev assertions and incremental builds while optimizing the code they run.
+# Keep dev assertions and incremental builds; only dependencies and the render and pixel crates
+# below are optimized (clean test build 279 s -> 172 s).
 [profile.flow]
 inherits = "dev"
-opt-level = 1
+opt-level = 0
 debug = 0
+
+[profile.flow.package."*"]
+opt-level = 1
+
+[profile.flow.package.wm]
+opt-level = 1
+
+[profile.flow.package.wm-gpu]
+opt-level = 1
+
+[profile.flow.package.wm-effects]
+opt-level = 1
+
+[profile.flow.package.wm-capture]
+opt-level = 1
+
+[profile.flow.package.stilra-raster]
+opt-level = 1
+
+[profile.flow.package.stilra-svg]
+opt-level = 1
+
+[profile.flow.package.stilra-image]
+opt-level = 1
+
+[profile.flow.package.stilra-ui]
+opt-level = 1
+
+[profile.flow.package.stilra-font]
+opt-level = 1
+
+[profile.flow.package.stilra-color]
+opt-level = 1
+
+[profile.flow.package.stilra-sys-pixels]
+opt-level = 1
+
+[profile.flow.package.stilra-sys-vulkan]
+opt-level = 1
