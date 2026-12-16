@@ -160,16 +160,62 @@ fn keep(key: &OsString) -> bool {
     KEEP.contains(&key) || KEEP_PREFIX.iter().any(|prefix| key.starts_with(prefix))
 }
 
-/// One Mesa shader/pipeline cache shared by every case process of the build, so
-/// lavapipe compiles each pipeline once per build tree instead of once per case.
+/// Size cap for the shared Mesa shader cache.
+const CACHE_MAX_SIZE: &str = "256M";
+
+/// One Mesa shader/pipeline cache shared by every case process and worktree on the
+/// host (`$XDG_CACHE_HOME/stilra/mesa/<key>`), keyed by the Mesa store path and CPU
+/// model so lavapipe compiles each pipeline once per machine, not once per worktree.
 fn shader_cache(command: &mut Command, exe: &Path) {
     if std::env::var_os(COLD).is_some_and(|cold| cold == "1") {
         command.env("MESA_SHADER_CACHE_DISABLE", "true");
         return;
     }
 
-    let cache = crate::shot::target_dir(exe).join("journey-cache/mesa");
-    command.env("MESA_SHADER_CACHE_DIR", cache);
+    let cache = match shared_cache_root() {
+        Some(root) => root.join("stilra/mesa").join(cache_key()),
+        None => crate::shot::target_dir(exe).join("journey-cache/mesa"),
+    };
+    command
+        .env("MESA_SHADER_CACHE_DIR", cache)
+        .env("MESA_SHADER_CACHE_MAX_SIZE", CACHE_MAX_SIZE);
+}
+
+fn shared_cache_root() -> Option<PathBuf> {
+    let absolute = |path: OsString| Some(PathBuf::from(path)).filter(|path| path.is_absolute());
+
+    std::env::var_os("XDG_CACHE_HOME")
+        .and_then(absolute)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .and_then(absolute)
+                .map(|home| home.join(".cache"))
+        })
+}
+
+/// FNV-1a over the Mesa/lavapipe location and the CPU model.
+fn cache_key() -> String {
+    let mesa = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES", "WM_APPS_MESA"]
+        .iter()
+        .find_map(|key| std::env::var(key).ok())
+        .unwrap_or_default();
+    let cpu = std::fs::read_to_string("/proc/cpuinfo")
+        .ok()
+        .and_then(|info| {
+            info.lines()
+                .find(|line| line.starts_with("model name"))
+                .map(str::to_owned)
+        })
+        .unwrap_or_default();
+
+    let hash = mesa
+        .bytes()
+        .chain([0])
+        .chain(cpu.bytes())
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("{hash:016x}")
 }
 
 #[cfg(test)]
