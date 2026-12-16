@@ -131,7 +131,7 @@ impl Session<'_> {
 
         self.cursor_moved = false;
         state.trace_frame(Some(state.outputs[0].id), state.seq, true);
-        timing::submit(state);
+        timing::submit_composed(state);
         self.pending = Some(state.seq);
         self.shown_gpu = gpu;
 

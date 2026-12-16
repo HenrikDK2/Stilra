@@ -2,15 +2,27 @@ use stilra_sys_display::drm::FlipEvent;
 
 const INITIAL_LEAD_NS: u64 = 4_000_000;
 const MIN_LEAD_NS: u64 = 2_000_000;
+const SHORT_LEAD_NS: u64 = 1_000_000;
 const MARGIN_NS: u64 = 500_000;
 const MISS_BUMP_NS: u64 = 1_000_000;
 const DECAY_NS: u64 = 100_000;
 const WINDOW: usize = 64;
 const BURST: usize = 8;
 
+/// The repaint-lead floor. Measured demand plus margin is about 1 ms, so the
+/// 2 ms floor binds on every frame. Misses still widen the lead above it.
+fn floor() -> u64 {
+    // opt-switch: owner=lead since=2026-12-16
+    if stilra_sys::opt!("kms-lead-floor-1ms") {
+        SHORT_LEAD_NS
+    } else {
+        MIN_LEAD_NS
+    }
+}
+
 /// Leave at least 30% of the period for new commits unless the floor wins.
 fn cap(period: u64) -> u64 {
-    (period / 10 * 7).max(MIN_LEAD_NS)
+    (period / 10 * 7).max(floor())
 }
 
 /// Recent frame demand as an adaptive repaint lead. A sample is the time from the
@@ -81,11 +93,11 @@ impl Lead {
         let age = (self.next + WINDOW - 1 - peak) % WINDOW;
         self.samples[if age < BURST { peak } else { repeated }]
             .saturating_add(MARGIN_NS)
-            .clamp(MIN_LEAD_NS, cap(period))
+            .clamp(floor(), cap(period))
     }
 
     fn get(&self, period: u64) -> u64 {
-        self.held.clamp(MIN_LEAD_NS, cap(period))
+        self.held.clamp(floor(), cap(period))
     }
 }
 

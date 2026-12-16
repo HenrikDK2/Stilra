@@ -32,7 +32,6 @@ Wayland apps can supply color descriptions.
 ## Animations
 
 `animations` sets transition speed and duration; `animations = off` disables them.
-Reduced motion is respected.
 
 ## Appearance
 
@@ -59,7 +58,6 @@ Restart GTK apps after portal updates for grayscale smoothing at fractional scal
 
 Vulkan scans out two images per output (a third while flips lag) on DRM/KMS.
 `stilra-wm --renderer software` selects slow software rendering for diagnosis.
-Profiles tag Vulkan allocations by category; `driver/untagged` is the remainder.
 
 GPU recovery requires lavapipe from the system Mesa.
 Renderer replacement retries unchanged GPU buffers. Failed completion restores sources
@@ -68,6 +66,7 @@ or requests repaints for texture-only images.
 ## Updates and app buffers
 
 Hidden windows receive frames only for captures and previews.
+KMS sends frame callbacks once a flip queues content; repaint lead floor: 1 ms.
 Vulkan samples supported GPU buffers in place, converting HDR and ten-bit content.
 Shared-memory buffers import directly
 where supported and copy automatically otherwise.

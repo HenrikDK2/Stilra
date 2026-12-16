@@ -21,8 +21,7 @@ fn cached_peaks_match_full_history_with_ties_expiry_and_late_flips() {
         let mut sorted = history;
         sorted.sort_unstable();
         let recent = *history[..BURST].iter().max().unwrap();
-        let expected =
-            (recent.max(sorted[WINDOW - 2]) + MARGIN_NS).clamp(MIN_LEAD_NS, cap(PERIOD_120));
+        let expected = (recent.max(sorted[WINDOW - 2]) + MARGIN_NS).clamp(floor(), cap(PERIOD_120));
         assert_eq!(lead.target(PERIOD_120), expected, "frame {frame}");
     }
 }
@@ -47,10 +46,10 @@ fn lead_recovers_after_an_isolated_wake_stall_and_late_flip() {
         timing.sample(430_000);
         assert_eq!(timing.lead(), cap(PERIOD_120));
     }
-    for _ in BURST..=48 {
+    for _ in BURST..=64 {
         timing.sample(430_000);
     }
-    assert_eq!(timing.lead(), MIN_LEAD_NS);
+    assert_eq!(timing.lead(), floor());
     // At 120 Hz a commit 3 ms before refresh can now catch this frame.
     let cutoff = timing.deadline(PERIOD_120).unwrap();
     assert!(cutoff > 2 * PERIOD_120 - 3_000_000);
@@ -118,7 +117,7 @@ fn lead_stays_bounded_and_decays() {
         timing.sample(100_000);
     }
 
-    assert_eq!(timing.lead(), MIN_LEAD_NS);
+    assert_eq!(timing.lead(), floor());
 }
 
 #[test]
@@ -126,7 +125,7 @@ fn lead_cap_never_drops_below_the_floor() {
     // A 1 kHz output has a 1 ms period: the floor wins over the 70 % cap.
     let mut timing = Timing::new(1_000_000);
     timing.sample(u64::MAX / 2);
-    assert_eq!(timing.lead(), MIN_LEAD_NS);
+    assert_eq!(timing.lead(), floor());
 }
 
 #[test]
@@ -143,6 +142,33 @@ fn client_dependency_wait_does_not_raise_the_lead() {
     // A game's frame finishes 4 ms late; the wm's own GPU work then takes 0.2 ms.
     let signal = deadline + 4_300_000;
     timing.gpu_done_after(signal + 200_000, Some(signal));
-    assert_eq!(timing.lead(), MIN_LEAD_NS.max(timing.lead().min(2_000_000)));
+    assert_eq!(timing.lead(), floor().max(timing.lead().min(2_000_000)));
     assert!(timing.lead() < 3_000_000, "lead {}", timing.lead());
+}
+
+#[test]
+fn floor_switch_lowers_only_the_floor_and_misses_still_widen() {
+    // opt-switch: owner=lead since=2026-12-16
+    let expected = if stilra_sys::opt!("kms-lead-floor-1ms") {
+        1_000_000
+    } else {
+        2_000_000
+    };
+    assert_eq!(floor(), expected);
+
+    let mut timing = Timing::new(120_000);
+    for _ in 0..200 {
+        timing.sample(430_000);
+    }
+    // Demand 0.43 ms plus the 0.5 ms margin is below both floors.
+    assert_eq!(timing.lead(), floor());
+
+    timing.observe(PERIOD_120, false);
+    let deadline = timing.deadline(PERIOD_120).unwrap();
+    timing.wake(deadline);
+    timing.woke(deadline);
+    timing.frame_done(deadline + 100_000);
+    timing.flip_landed(3 * PERIOD_120);
+    assert!(timing.lead() >= floor() + MISS_BUMP_NS);
+    assert!(timing.lead() <= cap(PERIOD_120));
 }
