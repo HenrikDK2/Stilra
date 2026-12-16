@@ -56,7 +56,9 @@ requests!(
         let mut data = data.lock().unwrap();
 
         match req {
-            wl_data_source::Request::Offer { mime_type } => data.mimes.push(mime_type),
+            wl_data_source::Request::Offer { mime_type } => {
+                super::mimes::add(&mut data.mimes, mime_type)
+            }
             wl_data_source::Request::SetActions { dnd_actions } => {
                 if data.used || data.actions.is_some() {
                     object.post_error(

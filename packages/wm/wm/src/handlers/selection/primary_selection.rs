@@ -75,10 +75,12 @@ requests!(
     Mutex<Vec<String>>,
     |_s, _obj, req, mimes, _init| {
         if let source::Request::Offer { mime_type } = req {
-            mimes
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(mime_type);
+            super::mimes::add(
+                &mut mimes
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+                mime_type,
+            );
         }
     }
 );

@@ -20,8 +20,8 @@ use wayland_client::{
 };
 use wayland_protocols::xdg::shell::client::{
     xdg_surface::{self, XdgSurface},
-    xdg_wm_base::{self, XdgWmBase},
     xdg_toplevel::XdgToplevel,
+    xdg_wm_base::{self, XdgWmBase},
 };
 
 pub struct Compositor {
@@ -233,12 +233,9 @@ pub fn map(globals: &GlobalList, queue: &mut EventQueue<St>, st: &mut St) -> Win
     surface.damage_buffer(0, 0, 64, 64);
     surface.commit();
     queue.roundtrip(st).unwrap();
-    Win {
-        surface,
-        xdg,
-        top,
-    }
+    Win { surface, xdg, top }
 }
 
 mod foreign;
+mod mime;
 mod title;

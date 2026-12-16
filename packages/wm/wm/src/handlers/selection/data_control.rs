@@ -18,7 +18,11 @@ pub(super) struct SourceMimes(Mutex<Vec<String>>);
 
 impl SourceMimes {
     pub(super) fn add(&self, mime: String) {
-        lock(&self.0).push(mime);
+        super::mimes::add(&mut lock(&self.0), mime);
+    }
+
+    pub(super) fn has(&self, mime: &str) -> bool {
+        lock(&self.0).iter().any(|offered| offered == mime)
     }
 
     pub(super) fn list(&self) -> Vec<String> {
@@ -38,6 +42,12 @@ pub(crate) trait ControlSource: Send + Sync {
     fn is_alive(&self) -> bool;
     fn authorized(&self) -> bool;
     fn mimes(&self) -> Vec<String>;
+
+    /// Whether the source offers `mime`, without copying the list.
+    fn offers(&self, mime: &str) -> bool {
+        self.mimes().iter().any(|offered| offered == mime)
+    }
+
     fn send(&self, mime: &str, fd: OwnedFd);
     fn cancel(&self);
 }
@@ -80,6 +90,20 @@ impl Owner {
         }
     }
 
+    fn offers(&self, mime: &str) -> bool {
+        match self {
+            Self::Wl(source) => lock(super::dnd::source(source))
+                .mimes
+                .iter()
+                .any(|offered| offered == mime),
+            Self::Control(source) => source.offers(mime),
+            Self::Primary(source) => source
+                .data::<Mutex<Vec<String>>>()
+                .is_some_and(|mimes| lock(mimes).iter().any(|offered| offered == mime)),
+            Self::XText(_) => TEXT_MIMES.contains(&mime),
+        }
+    }
+
     /// Asks the owner to write `mime` into `fd`; ignored when it does not offer `mime`.
     pub(crate) fn send(
         &self,
@@ -87,7 +111,7 @@ impl Owner {
         fd: OwnedFd,
         writes: &mut Vec<(std::fs::File, Arc<[u8]>)>,
     ) {
-        if !self.mimes().iter().any(|offered| offered == mime) {
+        if !self.offers(mime) {
             return;
         }
 
@@ -265,6 +289,13 @@ macro_rules! control_protocol {
                     .filter(|_| self.authorized())
                     .map(SourceMimes::list)
                     .unwrap_or_default()
+            }
+
+            fn offers(&self, mime: &str) -> bool {
+                self.authorized()
+                    && self
+                        .data::<SourceMimes>()
+                        .is_some_and(|mimes| mimes.has(mime))
             }
 
             fn send(&self, mime: &str, fd: std::os::fd::OwnedFd) {
