@@ -27,16 +27,24 @@ pub fn freeze() -> io::Result<()> {
 /// Freezes (`true`) or releases the clocks of the other processes sharing the page: while
 /// frozen, their virtual now moves only by skips, so real time a loaded machine spends
 /// between two steps does not advance their animations. Freezing starts at their current
-/// virtual now and releasing lets real time back in; virtual time never goes back.
+/// virtual now (a frozen clock stays as it is) and releasing lets real time back in;
+/// virtual time never goes back.
 pub fn freeze_shared(frozen: bool) -> io::Result<()> {
     let clock = clock()?;
 
-    let base = if frozen {
-        crate::time::real_monotonic_ns().max(1)
+    let shared = clock.double(SHARED_FROZEN);
+    if frozen {
+        // Already frozen keeps its base: re-basing would skip the real time since then.
+        let base = crate::time::real_monotonic_ns().max(1);
+        if shared
+            .compare_exchange(0, base, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Ok(());
+        }
     } else {
-        0
-    };
-    clock.double(SHARED_FROZEN).store(base, Ordering::Release);
+        shared.store(0, Ordering::Release);
+    }
     // Their helpers re-arm every timer against the new rule.
     clock.word(GENERATION).fetch_add(1, Ordering::AcqRel);
 

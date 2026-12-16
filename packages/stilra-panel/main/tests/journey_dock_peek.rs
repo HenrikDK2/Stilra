@@ -25,9 +25,10 @@ const COLORS: [[u8; 3]; 4] = [[224, 56, 120], [67, 175, 96], [231, 141, 54], [52
 const FADED: u8 = 8;
 /// Popup grid: right of the rail, below the workspace pills.
 const GRID: Rect = [84, 80, 460, 230];
-/// Dock tile of app `a` (first running app below the pinned two).
-const TILE_A: (i32, i32) = (36, 198);
-const TILE_C: (i32, i32) = (36, 294);
+/// Dock tiles of apps `a` and `c`: cases see no installed apps, so nothing is pinned
+/// and the running apps start below the workspace pills.
+const TILE_A: (i32, i32) = (36, 102);
+const TILE_C: (i32, i32) = (36, 198);
 /// Where the pointer rests between steps, and the output area beside the dock and its
 /// popup (above the resting pointer) that a finished peek must leave as it was.
 const AWAY: (i32, i32) = (1100, 700);

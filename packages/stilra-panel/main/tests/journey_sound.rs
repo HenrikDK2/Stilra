@@ -73,8 +73,8 @@ fn panel_sound() {
         }
 
         // The Sound icon opens the full Devices card; the output slider writes the volume.
-        click(journey, SPEAKER, BUTTON_LEFT);
         let closed = journey.frame();
+        click(journey, SPEAKER, BUTTON_LEFT);
         journey.until_frame("the Sound devices card", |f| {
             frame::max_difference(f, &closed, DRAWER) > 20
         });
