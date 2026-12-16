@@ -16,11 +16,10 @@ Builds and stress runs take minutes. Keep the machine busy and measure only what
 ## Compile time
 
 - Measure incremental compile time: make a one-line edit in a hot crate.
-- Run cold builds only for final evidence.
+- Run cold builds only for final evidence; lanes keep warm builds between commits.
 - At most 4 agents compile at once; at most one of them runs a heavy job (full build, stress run, cold timing).
 
 ## Stress runs
 
-- Iterate with the narrowest mode: one workload or quick mode, for example `just stress HEAD --runs 1 -- --rounds 1`.
-- Use the full run only for final evidence.
-- Compare with two runs and a variance check. Use three or more runs only near the noise floor.
+- Iterate in a build lane with `bench-fast`, quick mode and opt switches; confirm once per batch with a release run. Steps and acceptance rule are in [stress loop](STRESS-LOOP.md).
+- Measure base and head on the same machine. Use three or more runs only near the noise floor.

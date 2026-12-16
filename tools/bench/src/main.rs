@@ -16,6 +16,7 @@ mod session;
 pub use stilra_tool_common::slot;
 mod stats;
 mod stress;
+mod stress_batch;
 mod stress_compare;
 mod stress_load;
 mod stress_ref;
@@ -48,6 +49,11 @@ pub const COMMANDS: &[Command] = &[
         name: "bench-stress-ref",
         help: "stress a branch or commit in its Nix environment: REF [--runs N] [-- STRESS_ARGS...]",
         run: stress_ref::run,
+    },
+    Command {
+        name: "stress-batch",
+        help: "screen opt switches on a lane: REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [-- STRESS_ARGS]",
+        run: stress_batch::run,
     },
     Command {
         name: "stress-compare",

@@ -1,6 +1,6 @@
 # Performance method
 
-Scope, tools and priorities are in [performance](../development/performance.md); runs follow [long workloads](LONG-WORKLOADS.md).
+Scope, tools and priorities are in [performance](../development/performance.md); runs follow [long workloads](LONG-WORKLOADS.md) and the [stress loop](STRESS-LOOP.md).
 
 ## Cycle
 

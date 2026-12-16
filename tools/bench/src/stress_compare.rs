@@ -2,21 +2,23 @@
 //!
 //! Each side needs two or more runs. A metric changes only beyond twice the larger half-IQR
 //! spread and at least 1%, the same rule as `bench` (see `micro::report`). Every metric is
-//! lower-is-better. Owner acceptance: wm and panel CPU per composed frame gain at least 2%,
-//! and no input-lag p95 or PSS regression anywhere.
+//! lower-is-better. Owner acceptance: total wm+panel CPU seconds gain at least 2% (quick
+//! iterations), or with `--confirm` (full release run) wm and panel CPU per composed frame each
+//! gain at least 2%; no input-lag p95 or PSS regression anywhere.
 
 mod load;
 mod table;
 
 use crate::common::{Result, finish};
 use crate::micro::report::{Row, Side, row};
+pub(crate) use load::Rows;
 use load::capture;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: stilra-bench stress-compare BASE_RUNDIR... -- HEAD_RUNDIR... [--all] | --noise RUNDIR... (each side needs 2+ runs)";
+const USAGE: &str = "usage: stilra-bench stress-compare BASE_RUNDIR... -- HEAD_RUNDIR... [--all] [--confirm] | --noise RUNDIR... (each side needs 2+ runs)";
 const MIN_GAIN: f64 = 2.0;
 const METRICS: &[(&str, &str)] = &[
     ("cpu_s", "CPU s"),
@@ -64,11 +66,32 @@ fn side(paths: &[String]) -> Result<Vec<load::Rows>> {
     found.iter().map(|dir| capture(dir)).collect()
 }
 
+/// First capture below `dir` and its metrics; `None` when the run left no capture.
+pub(crate) fn first_capture(dir: &Path) -> Result<Option<(PathBuf, Rows)>> {
+    let mut found = Vec::new();
+    captures(dir, &mut found, 0);
+    found
+        .into_iter()
+        .next()
+        .map(|path| capture(&path).map(|rows| (path, rows)))
+        .transpose()
+}
+
 type Key = (String, String, &'static str);
 
 fn samples(runs: &[load::Rows]) -> BTreeMap<Key, Vec<f64>> {
     let mut by_key: BTreeMap<Key, Vec<f64>> = BTreeMap::new();
     for rows in runs {
+        let sum: f64 = ["wm", "panel"]
+            .iter()
+            .filter_map(|p| rows.get(&((*p).to_owned(), "all".to_owned()))?.get("cpu_s"))
+            .sum();
+        if sum > 0.0 {
+            by_key
+                .entry(("wm+panel".into(), "all".into(), "cpu_s"))
+                .or_default()
+                .push(sum);
+        }
         for ((process, phase), metrics) in rows {
             for (name, value) in metrics {
                 by_key
@@ -96,7 +119,7 @@ fn label(metric: &str) -> &str {
         .map_or(metric, |(_, text)| text)
 }
 
-fn compare(base: &[load::Rows], head: &[load::Rows], all: bool) -> String {
+fn compare(base: &[load::Rows], head: &[load::Rows], all: bool, confirm: bool) -> String {
     let (base, head) = (samples(base), samples(head));
     let mut lines = vec![
         "| process | phase | metric | base | head | delta | spread | verdict |".to_owned(),
@@ -117,10 +140,12 @@ fn compare(base: &[load::Rows], head: &[load::Rows], all: bool) -> String {
         let r = row(key.2, &[side(b), side(h)]);
         let word = verdict(&r);
         let (process, phase, metric) = key;
-        if metric == &"cpu_ms_per_frame"
-            && phase == "all"
-            && matches!(process.as_str(), "wm" | "panel")
-        {
+        let (want, who): (&str, &[&str]) = if confirm {
+            ("cpu_ms_per_frame", &["wm", "panel"])
+        } else {
+            ("cpu_s", &["wm+panel"])
+        };
+        if metric == &want && phase == "all" && who.contains(&process.as_str()) {
             primary.push((
                 process.clone(),
                 word == "gain" && -r.delta >= MIN_GAIN,
@@ -152,11 +177,12 @@ fn compare(base: &[load::Rows], head: &[load::Rows], all: bool) -> String {
         "{} base vs {} head runs. Medians; a change counts beyond 2x the larger half-IQR spread (min 1%). Lower is better.",
         runs(&base), runs(&head)
     ));
-    let missing = primary.len() < 2;
+    let missing = primary.len() < who_count(confirm);
     let accepted = !missing && primary.iter().all(|p| p.1) && vetoes.is_empty();
     for (process, ok, delta) in &primary {
         lines.push(format!(
-            "primary {process} CPU/frame {delta:+.1}%: {}",
+            "primary {process} {} {delta:+.1}%: {}",
+            if confirm { "CPU/frame" } else { "CPU s" },
             if *ok {
                 "gain >= 2%"
             } else {
@@ -168,7 +194,7 @@ fn compare(base: &[load::Rows], head: &[load::Rows], all: bool) -> String {
     lines.push(format!(
         "acceptance: {}",
         if missing {
-            "unknown (wm or panel CPU/frame missing)"
+            "unknown (primary metric missing)"
         } else if accepted {
             "ACCEPT"
         } else {
@@ -205,16 +231,25 @@ fn noise(paths: &[String]) -> Result<String> {
     Ok(lines.join("\n"))
 }
 
+fn who_count(confirm: bool) -> usize {
+    if confirm { 2 } else { 1 }
+}
+
 fn run_inner(args: &[String]) -> Result<()> {
     if args.first().is_some_and(|a| a == "--noise") {
         println!("{}", noise(&args[1..])?);
         return Ok(());
     }
     let all = args.iter().any(|a| a == "--all");
-    let args: Vec<String> = args.iter().filter(|a| *a != "--all").cloned().collect();
+    let confirm = args.iter().any(|a| a == "--confirm");
+    let args: Vec<String> = args
+        .iter()
+        .filter(|a| !matches!(a.as_str(), "--all" | "--confirm"))
+        .cloned()
+        .collect();
     let split = args.iter().position(|a| a == "--").ok_or(USAGE)?;
     let (base, head) = (&args[..split], &args[split + 1..]);
-    println!("{}", compare(&side(base)?, &side(head)?, all));
+    println!("{}", compare(&side(base)?, &side(head)?, all, confirm));
     Ok(())
 }
 
