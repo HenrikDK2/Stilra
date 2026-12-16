@@ -106,6 +106,10 @@ fn compare(base: &[load::Rows], head: &[load::Rows], all: bool) -> String {
     let mut vetoes = Vec::new();
     for (key, b) in &base {
         let Some(h) = head.get(key) else { continue };
+        // Internal helpers (`wall_s`) and metrics that are zero on both sides carry no verdict.
+        if !METRICS.iter().any(|(m, _)| *m == key.2) || b.iter().chain(h).all(|v| *v == 0.0) {
+            continue;
+        }
         let side = |ns: &Vec<f64>| Side {
             iters: 1,
             ns: ns.clone(),
