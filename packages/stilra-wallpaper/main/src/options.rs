@@ -13,8 +13,7 @@ pub const USAGE: &str = "stilra-wallpaper [-o NAME|*] [-i FILE|DIR] \
 const ALL_OUTPUTS: &str = "*";
 const DEFAULT: &str = include_str!("default.conf");
 
-/// Default background color, as 0xRRGGBB.
-const DEFAULT_COLOR: u32 = 0x001e_1e2e;
+use stilra_image::published::DEFAULT_COLOR;
 
 /// Default transition length in nanoseconds.
 const DEFAULT_DURATION_NS: u64 = 600_000_000;

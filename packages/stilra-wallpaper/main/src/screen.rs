@@ -30,8 +30,10 @@ pub struct Screen {
     presented: Option<Presented>,
     /// The image worker holds a job for this screen.
     pub working: bool,
-    /// File on screen, used to resume after a reset.
+    /// File on screen, used to resume after a reset and at the next session start.
     pub shown: Option<std::path::PathBuf>,
+    /// Output name; the login screen shows the frame published under it.
+    pub output: String,
     /// Monotonic time of the next image change, in nanoseconds.
     pub deadline: u64,
     /// How long before the deadline to start preparing the next image.
@@ -85,6 +87,7 @@ impl Screen {
             && let Some(manager) = solids
             && view.present_solid(manager, settings.color, before_commit)
         {
+            publish(&self.output, None, (1, 1), vec![settings.color]);
             self.finish_transition(now, effect, duration, interval);
             return Ok(());
         }
@@ -118,6 +121,14 @@ impl Screen {
 
         if presented && !self.transition.running() {
             view.free_memory();
+            let shown = self.playlist.as_ref().and_then(|list| list.last.clone());
+            let size = (width, size.height as usize);
+            publish(
+                &self.output,
+                shown,
+                size,
+                self.next.clone().unwrap_or_default(),
+            );
             self.finish_transition(now, effect, duration, interval);
         }
 
@@ -142,5 +153,48 @@ impl Screen {
         } else {
             self.current = Some(next);
         }
+    }
+}
+
+/// Remember the file on screen and hand the finished frame to the login screen's backdrop
+/// service, off the main thread. Skipped where no service runs.
+fn publish(
+    output: &str,
+    shown: Option<std::path::PathBuf>,
+    size: (usize, usize),
+    pixels: Vec<u32>,
+) {
+    let socket = stilra_image::published::socket();
+    let publish = stilra_image::published::valid_name(output) && socket.exists();
+
+    if shown.is_none() && !publish {
+        return;
+    }
+
+    let output = output.to_owned();
+    let work = move || {
+        if let Some(shown) = shown
+            && let Err(error) = stilra_image::shown::remember(&output, &shown)
+        {
+            stilra_log::warn!("app", "wallpaper: remember shown: {error}");
+        }
+
+        let (width, height) = size;
+        let image = stilra_image::Image {
+            width,
+            height,
+            pixels,
+        };
+
+        if publish && let Err(error) = stilra_image::published::publish(&socket, &output, &image) {
+            stilra_log::warn!("app", "wallpaper: publish backdrop: {error}");
+        }
+    };
+
+    if let Err(error) = std::thread::Builder::new()
+        .name("wallpaper-publish".into())
+        .spawn(work)
+    {
+        stilra_log::warn!("app", "wallpaper: publish backdrop: {error}");
     }
 }

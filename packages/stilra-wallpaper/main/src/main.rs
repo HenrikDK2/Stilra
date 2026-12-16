@@ -117,6 +117,12 @@ impl State {
 
                 if screen.settings.is_none() {
                     screen.settings = Some(self.options.settings(output.name()));
+                    screen.output = output.name().to_owned();
+                    // A new session starts on the picture the last one showed.
+                    screen.shown = screen
+                        .shown
+                        .take()
+                        .or_else(|| stilra_image::shown::get(&screen.output));
                 }
 
                 let paint_due = screen.current.is_none() || now >= screen.deadline;

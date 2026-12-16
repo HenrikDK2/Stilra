@@ -59,6 +59,13 @@ fn load(path: &Path) -> Option<Image> {
         return wallpaper::still(path);
     }
 
+    // The desktop's last picture, as the login screen shows it.
+    if let Some(shown) = stilra_image::shown::latest().filter(|file| file.starts_with(path))
+        && let Some(image) = wallpaper::still(&shown)
+    {
+        return Some(image);
+    }
+
     // Only the companion scans a whole slideshow. Without it, preserve the
     // sorted fallback on small directories and bound work on the lock path.
     let first = std::fs::read_dir(path)
