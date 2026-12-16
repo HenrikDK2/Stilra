@@ -41,13 +41,14 @@ fn scan_files(paths: &[String], memory: Option<&Clean>) -> (Vec<String>, Vec<u12
         let Ok(source) = std::fs::read(repo::root().join(path)) else {
             continue;
         };
-        let id = digest(&source);
+        // Without a memory nothing is remembered: skip hashing.
+        let id = memory.map_or(0, |_| digest(&source));
         if memory.is_some_and(|m| m.knows(id)) {
             clean.push(id);
             continue;
         }
         let hits = rules(&String::from_utf8_lossy(&source)).1;
-        clean.extend(hits.is_empty().then_some(id));
+        clean.extend((memory.is_some() && hits.is_empty()).then_some(id));
         for hit in hits {
             // perf-ok: one short name per hit
             let place = format!("{path}:{}", hit.line + 1);

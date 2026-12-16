@@ -197,7 +197,7 @@ impl Scan<'_> {
             }
             if !c.is_whitespace() && !started {
                 started = true;
-                if st.head.trim().is_empty() {
+                if st.head.chars().all(char::is_whitespace) {
                     st.head.clear();
                     (st.head_line, st.head_depth) = (n, st.delims.len());
                 }
