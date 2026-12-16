@@ -4,8 +4,8 @@ Fast optimization iterations; method in [performance method](PERFORMANCE.md), wa
 
 ## Iterate
 
-- `just stress REF --lane NAME --profile bench-fast -- --quick` builds in a persistent lane: one worktree and `.target` per lane name, rebuilt incrementally. Warm iterations build in about 1 minute; one lane per agent.
-- `just stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|instructions|cpu-per-frame] [--auto-foldover] -- STRESS_ARGS` screens several `opt!` switches at once: a Plackett-Burman design in random order, an all-off center run per wave, at least 16 runs, `--opt MASK` on every run. `STRESS_ARGS` must be a mixed workload (`--quick`, `--only mixed|panel`): `--only desktop|focus` and `--hidden-workspace` write only coverage, no CPU, lag or PSS, so the batch refuses them. `batch.md` gives each switch effect ± SE for the metric (default total wm+panel CPU s) plus the lag p95 and PSS veto metrics, with a verdict (gain, regression, neutral, not exercised). Switches in one file can alias: `--auto-foldover` runs the mirror rows when an interaction above noise confounds a main effect, and merges them into `batch.md`.
+- `just stress REF --lane NAME --profile bench-fast -- --quick` builds in a persistent per-name lane (incremental; about 1 minute warm). One lane per agent.
+- `just stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|instructions|cpu-per-frame] [--auto-foldover] -- STRESS_ARGS` screens several `opt!` switches at once: a Plackett-Burman design in random order, an all-off center run per wave, at least 16 runs, `--opt MASK` on every run. `STRESS_ARGS` must be a mixed workload (`--quick`, `--only mixed|panel`): `--only desktop|focus` and `--hidden-workspace` write only coverage, no CPU, lag or PSS, so the batch refuses them. `batch.md` gives each switch effect ± SE for the metric (default total wm+panel CPU s) plus the lag p95 and PSS veto metrics, with a verdict (gain, regression, neutral, not exercised). Aliasing: `--auto-foldover` adds mirror rows when an interaction confounds a main effect.
 - `just stress-batch --analyze DIR` rewrites the report of a finished batch.
 
 ## Noise
@@ -14,7 +14,7 @@ Eight identical quick runs: wm CPU s varies 3.5% (σ), wm CPU per frame 8%, pane
 
 ## Accept
 
-`--metric instructions` and `stress-compare` also count wm and panel user instructions (perf); without perf (cloud) batch falls back to CPU s and says so.
+`--metric instructions` and `stress-compare` also count wm and panel user instructions (perf); without perf (cloud), batch falls back to CPU s.
 
 Iteration: total wm+panel CPU seconds in `--quick` gain at least 2% with batch R at least 16.
 
