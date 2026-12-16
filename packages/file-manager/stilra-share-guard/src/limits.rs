@@ -29,3 +29,7 @@ pub const TRACKED_SOURCES: usize = 4096;
 /// Tries for a router's proof of its key on one connection; more failures
 /// wait for the next trust change or connection.
 pub const PROBE_ATTEMPTS: u32 = 4;
+
+/// A trusted network without a fingerprint is recorded when seen twice, on
+/// separate connections, at least this far apart.
+pub const SIGHTING_GAP_SECS: u64 = 10 * 60;

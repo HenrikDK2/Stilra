@@ -18,7 +18,9 @@ use stilra_share_guard::{
     notice::Notice,
 };
 
-use super::{jobs::Jobs, probe, react::with_lock, retry::Retry, state::Guard};
+use super::{
+    jobs::Jobs, probe, react::with_lock, retry::Retry, sightings::Sightings, state::Guard,
+};
 use crate::tools;
 
 /// A router's answer holds for one connection: reconnecting asks again.
@@ -41,6 +43,7 @@ pub struct Trusting {
     records: BTreeMap<Ask, Vec<Record>>,
     /// Failed attempts per connection and router.
     failures: BTreeMap<Ask, u32>,
+    sightings: Sightings,
     /// Pauses between attempts while a router's proof keeps failing.
     pub pause: Retry,
     /// When each owner last heard that a network looks different.
@@ -54,6 +57,7 @@ impl Trusting {
             proofs: BTreeMap::new(),
             records: BTreeMap::new(),
             failures: BTreeMap::new(),
+            sightings: Sightings::default(),
             pause: Retry::new()?,
             told: BTreeMap::new(),
         })
@@ -226,7 +230,7 @@ impl Guard {
         // A failed attempt records nothing: the router is asked again.
         if let Some(Some(Some(anchor))) = self.trusting.proofs.get(&key) {
             let anchor = anchor.clone();
-            self.write_record(entry, anchor);
+            self.write_record(entry, anchor, &key.connection);
             return;
         }
         let list = self.trusting.records.entry(key.clone()).or_default();
@@ -236,7 +240,19 @@ impl Guard {
         self.ask(key);
     }
 
-    fn write_record(&mut self, (owner, network, seen): Record, anchor: Anchor) {
+    fn write_record(&mut self, entry: Record, anchor: Anchor, connection: &str) {
+        let (owner, network, seen) = entry;
+        let sighted = self.trusting.sightings.confirm(
+            now(),
+            owner,
+            &network.to_string(),
+            &seen,
+            &anchor,
+            connection,
+        );
+        if !sighted {
+            return;
+        }
         if record(owner, &network, seen, anchor).is_err() {
             tools::journal(
                 "stilra-share-guard",
@@ -281,7 +297,11 @@ impl Guard {
                 .proofs
                 .insert(key.clone(), Some(answer.clone()));
             for entry in self.trusting.records.remove(&key).unwrap_or_default() {
-                self.write_record(entry, answer.clone().unwrap_or(Anchor::None));
+                self.write_record(
+                    entry,
+                    answer.clone().unwrap_or(Anchor::None),
+                    &key.connection,
+                );
             }
             self.dirty = true;
         }

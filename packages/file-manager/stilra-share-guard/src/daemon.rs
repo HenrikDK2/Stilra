@@ -9,6 +9,7 @@ mod observe;
 mod probe;
 mod react;
 mod retry;
+mod sightings;
 mod state;
 mod trusting;
 mod zerotier_files;
