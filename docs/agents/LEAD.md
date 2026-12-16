@@ -8,7 +8,7 @@ Read CI failures only through the failing log excerpt (grep around FAILED). Igno
 
 ## Investigation before implementation
 
-Clarify intent, priorities and scope. Workers establish causes, owners, alternatives, constraints, risks and verification criteria before editing. Include authorized fixes and verification in the same assignment when clear. Review evidence and plans, resolve priorities and secure approvals. Return scope changes and weak evidence for investigation.
+Clarify intent, priorities and scope. Workers establish causes, owners, alternatives, constraints, risks and verification criteria before editing. Include authorized fixes and verification in the assignment when clear. Review evidence, resolve priorities and secure approvals. Return scope changes and weak evidence for investigation.
 
 ## Assignments and scheduling
 
