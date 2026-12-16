@@ -23,8 +23,10 @@ bench.run("parse/events100", || parse(black_box(text)));
 
 Mixed runs with `--rounds` above zero start all service workloads on private buses; hidden, desktop-only and focus-only runs reject them. `--no-services` drops the defaults; add a flag to keep one.
 
-- `--panel-services`: `panel-fixtures` (NetworkManager, BlueZ, MPRIS, UPower, logind); a driver changes scan strengths, battery and tracks every few seconds.
-- `--zerotier`: `stilra-fakes zerotier` cycles the unit state every 1.5 s and rewrites network files behind `systemctl` and `zerotier-cli` stand-ins.
+- `--panel-services`: `panel-fixtures` (NetworkManager, BlueZ, MPRIS, UPower, logind); a driver varies them.
+- `--zerotier`: `stilra-fakes zerotier` cycles the unit state every 1.5 s and rewrites network files behind stand-ins.
 - `--notify-burst`: `stilra-notify` plus a `gdbus` sender: plain, image, action and urgent toasts, a replacement and a close, then rests 3.5 s. Toasts expire after 3 s, urgent ones stay; all close before settle, so idle measures an empty daemon (about 0.5 wakeups/s).
 
-Fixture CPU is harness work. Compare only runs with matching flags.
+Fixture CPU is harness work; compare matching flags.
+
+Animation frames: mix channel pairs per multiply, skip unchanged rows.
