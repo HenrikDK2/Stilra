@@ -4,7 +4,7 @@ use super::{App, Result, Stage};
 use std::{ops::ControlFlow, path::PathBuf, thread};
 use stilra_lock_screen::{
     Identity,
-    motion::FRAME_NS,
+    motion::{FRAME_NS, Levels},
     sign_in::{self, AccountRow, Answer, Control},
     wallpaper::Wallpaper,
 };
@@ -47,6 +47,8 @@ pub(super) struct Appearance {
 }
 
 /// The gradient hands over to a wallpaper that arrives after the first frame.
+/// The longest wait for the final frame to reach the screen before exiting anyway.
+const SHOWN_WAIT_NS: u64 = 250_000_000;
 const BACKDROP_FADE: std::time::Duration = std::time::Duration::from_millis(250);
 
 // Keep nearby portraits alive while the row is scrolling.
@@ -216,15 +218,29 @@ impl App {
             return Ok(ControlFlow::Break(status));
         }
 
-        if self.stage == Stage::Leaving && self.feel.left(now_ns) {
-            self.stage = Stage::Exit(0);
-            return Ok(ControlFlow::Break(0));
+        if let Stage::Shown(at) = self.stage {
+            if self.screens.presented() || now_ns.saturating_sub(at) >= SHOWN_WAIT_NS {
+                self.stage = Stage::Exit(0);
+                return Ok(ControlFlow::Break(0));
+            }
+
+            return Ok(ControlFlow::Continue((at + SHOWN_WAIT_NS, false)));
         }
 
+        // The exit has run: one more frame with no content over the sharp backdrop.
+        let finishing = self.stage == Stage::Leaving && self.feel.left(now_ns);
         self.update_clock(now_ns);
         let frame = self.motion.frame(now_ns);
         let typed = self.secret.value().chars().count();
-        let sample = self.feel.sample(now_ns, typed);
+        let mut sample = self.feel.sample(now_ns, typed);
+
+        if finishing {
+            sample.frame.levels = Levels {
+                leaving: true,
+                ..Levels::HIDDEN
+            };
+            sample.moving = true;
+        }
 
         let mut fading = false;
 
@@ -259,6 +275,11 @@ impl App {
         }
 
         let painted = self.paint_sign_in(now_ns, (frame.position, paced), keyboard, &sample)?;
+
+        if finishing && painted && !self.screens.needs_paint(false) {
+            self.stage = Stage::Shown(now_ns);
+            return Ok(ControlFlow::Continue((now_ns + FRAME_NS, true)));
+        }
 
         self.background.shown |= painted;
 

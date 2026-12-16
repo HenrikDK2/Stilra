@@ -110,6 +110,7 @@ impl App {
                 view.field_focused = keyboard == Some(id);
                 screen.set_levels(sample.frame.levels);
                 screen.set_backdrop_mix(mix);
+                screen.set_unblur(sample.frame.levels.unblur());
                 view.pointer = Some(PointerPaint::scoped(
                     &self.pointer.tint,
                     id,

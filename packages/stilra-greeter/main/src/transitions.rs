@@ -4,15 +4,14 @@ use super::{App, Stage};
 use stilra_login::{PowerAction, RequestKind};
 
 impl App {
-    /// Fade the sign-in out, then let `frame` exit; immediately under reduced motion.
+    /// Fade the sign-in and the blur out, then let `frame` paint the sharp backdrop and exit;
+    /// straight to that final frame under reduced motion.
     pub(super) fn leave(&mut self) {
         self.note.clear();
         self.failed = false;
-        self.stage = if self.feel.leave(stilra_wlclient::monotonic_ns()) {
-            Stage::Leaving
-        } else {
-            Stage::Exit(0)
-        };
+        self.feel.leave(stilra_wlclient::monotonic_ns());
+        self.stage = Stage::Leaving;
+        self.screens.invalidate();
     }
 
     pub(super) fn failure(&mut self, error: String) {

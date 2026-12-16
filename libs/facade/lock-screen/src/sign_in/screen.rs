@@ -5,7 +5,7 @@ use crate::wallpaper::Wallpaper;
 use crate::{motion::Levels, stage};
 use std::ops::Range;
 use stilra_app::{OutputMemory, Size, wl::Scale};
-use stilra_image::BackdropBlur;
+use stilra_image::{BackdropBlur, Mode, render};
 use stilra_ui::{Rect, Rgba};
 
 /// Keep one paint band rather than another full-sized image beside Wayland's buffers.
@@ -40,6 +40,10 @@ pub struct Screen {
     gradient: Vec<u32>,
     /// Share of the gradient still showing through, and whether it changed since the last paint.
     fade: (f32, bool),
+    /// How far the blur has cleared: 0 blurred and dimmed, 1 the sharp backdrop.
+    unblur: f32,
+    /// The sharp backdrop at the buffer's size, made on the first unblurred paint.
+    sharp: Option<Vec<u32>>,
 }
 
 enum Background {
@@ -57,6 +61,24 @@ impl Screen {
     pub fn set_backdrop_mix(&mut self, amount: f32) {
         let gradient = 1.0 - amount.clamp(0.0, 1.0);
         self.fade = (gradient, self.fade.1 || gradient != self.fade.0);
+    }
+
+    /// Clear the blur and dim towards the sharp backdrop: 0 blurred (the default), 1 sharp, so
+    /// a final frame shows exactly what the desktop starts on.
+    pub fn set_unblur(&mut self, amount: f32) {
+        self.unblur = amount.clamp(0.0, 1.0);
+    }
+
+    /// Make the sharp backdrop once the blur starts clearing over a wallpaper.
+    fn make_sharp(&mut self, wallpaper: Option<&mut Wallpaper>, output: Option<&str>, size: Size) {
+        if self.unblur > 0.0
+            && self.sharp.is_none()
+            && matches!(self.background, Some(Background::Wallpaper(_)))
+        {
+            let size = (size.width as usize, size.height as usize);
+            self.sharp =
+                wallpaper.and_then(|wallpaper| sharp(&*wallpaper.backdrop(output, size)?, size));
+        }
     }
 
     /// Account row position in the last frame sent to this output.
@@ -93,7 +115,7 @@ impl Screen {
             scale.physical(size.width as i32) as u32,
             scale.physical(size.height as i32) as u32,
         );
-        let (revision, wallpaper, output) = backdrop;
+        let (revision, mut wallpaper, output) = backdrop;
         let theme = &painting.look.theme;
 
         let changed = self.key != (physical, revision);
@@ -103,7 +125,8 @@ impl Screen {
             let mut base = theme.greeter_background;
             base.alpha = 255;
             let size = (physical.width as usize, physical.height as usize);
-            let blurred = wallpaper.and_then(|wallpaper| {
+            self.sharp = None;
+            let blurred = wallpaper.as_deref_mut().and_then(|wallpaper| {
                 BackdropBlur::default()
                     .background(base.premultiplied_argb())
                     .render(&*wallpaper.backdrop(output, size)?, size)
@@ -118,6 +141,8 @@ impl Screen {
                 _ => Background::Gradient(self.gradient.clone()),
             });
         }
+
+        self.make_sharp(wallpaper, output, physical);
 
         let Some(background) = &self.background else {
             return;
@@ -136,7 +161,7 @@ impl Screen {
         let mix = 1.0 - gradient_share;
         self.fade.1 = false;
 
-        if changed || mix_changed || mix < 1.0 || !self.levels.settled() {
+        if changed || mix_changed || mix < 1.0 || self.unblur > 0.0 || !self.levels.settled() {
             rows = 0..height;
         }
 
@@ -156,13 +181,31 @@ impl Screen {
                         pixels.fill(*color);
                     }
                 }
-                Background::Wallpaper(pixels) => {
-                    self.pixels.copy_from_slice(&pixels[offset..end * width]);
-
-                    if mix < 1.0 {
-                        stage::crossfade(&mut self.pixels, width, &self.gradient[first..end], mix);
+                Background::Wallpaper(pixels) => match &self.sharp {
+                    Some(sharp) if self.unblur >= 1.0 => {
+                        self.pixels.copy_from_slice(&sharp[offset..end * width]);
                     }
-                }
+                    sharp => {
+                        self.pixels.copy_from_slice(&pixels[offset..end * width]);
+
+                        if mix < 1.0 {
+                            stage::crossfade(
+                                &mut self.pixels,
+                                width,
+                                &self.gradient[first..end],
+                                mix,
+                            );
+                        }
+
+                        if let Some(sharp) = sharp {
+                            let amount = (self.unblur * 256.0) as u32;
+
+                            for (pixel, clear) in self.pixels.iter_mut().zip(&sharp[offset..]) {
+                                *pixel = stage::mix(*pixel, *clear, amount);
+                            }
+                        }
+                    }
+                },
             }
 
             stage::paint_band(
@@ -176,6 +219,21 @@ impl Screen {
             memory.copy_pixels(offset, &self.pixels);
         }
     }
+}
+
+/// `image` as opaque pixels at exactly `size`, as the desktop composes it.
+fn sharp(image: &stilra_image::Image, (width, height): (usize, usize)) -> Option<Vec<u32>> {
+    if (image.width, image.height) == (width, height) {
+        return Some(
+            image
+                .pixels
+                .iter()
+                .map(|pixel| pixel | 0xff00_0000)
+                .collect(),
+        );
+    }
+
+    render(Some(image), width, height, Mode::Fill, 0).ok()
 }
 
 fn gradient(rows: usize, base: Rgba, tint: Rgba) -> Vec<u32> {

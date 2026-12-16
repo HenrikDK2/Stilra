@@ -46,6 +46,12 @@ impl Levels {
         self == Self::SETTLED
     }
 
+    /// How far the backdrop's blur has cleared: it clears with the exit, so the last frame
+    /// shows the sharp backdrop the desktop starts on.
+    pub fn unblur(self) -> f32 {
+        if self.leaving { 1.0 - self.card } else { 0.0 }
+    }
+
     /// Paint-only vertical offsets of the clock and the card: they rise into place and lift
     /// away on exit.
     pub fn offsets(self, travel: impl Fn(i32) -> i32) -> (i32, i32) {
@@ -320,6 +326,20 @@ mod tests {
         let end = reveal.frame(1_000 * MS + LEAVE_MS * MS);
         assert_eq!(end.levels.card, 0.0);
         assert!(!end.moving && reveal.left(1_000 * MS + LEAVE_MS * MS));
+    }
+
+    #[test]
+    fn blur_clears_with_the_exit_only() {
+        assert_eq!(Levels::SETTLED.unblur(), 0.0);
+        assert_eq!(Levels::HIDDEN.unblur(), 0.0, "the entrance keeps the blur");
+        let mut reveal = Reveal::new(nominal);
+        reveal.begin(0);
+        reveal.frame(ENTER_MS * MS);
+        reveal.leave(1_000 * MS);
+        let half = reveal.frame(1_000 * MS + LEAVE_MS * MS / 2).levels.unblur();
+        assert!(half > 0.0 && half < 1.0);
+        let end = reveal.frame(1_000 * MS + LEAVE_MS * MS).levels.unblur();
+        assert_eq!(end, 1.0, "the last frame is sharp");
     }
 
     #[test]

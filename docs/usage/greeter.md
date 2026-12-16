@@ -14,7 +14,7 @@ Failed cancellation requires a fresh connection.
 
 The login and lock screens share one motion: the clock, then the account card and controls rise
 and fade in over 340 ms, a wrong password shakes the field for 380 ms, each typed dot grows in
-and success fades the content out over 160 ms. A wallpaper that loads after the first frame fades over the gradient in 250 ms. Typing works from the first frame. With
+and success fades the content out over 160 ms. On the login screen the blur clears over the same 160 ms, ending on the sharp frame the desktop starts on. A wallpaper that loads after the first frame fades over the gradient in 250 ms. Typing works from the first frame. With
 `animations = off` all of it is immediate; nothing draws once settled.
 
 ## Wallpaper
