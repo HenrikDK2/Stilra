@@ -25,3 +25,16 @@ fn a_failed_proof_is_asked_again_a_bounded_number_of_times() {
     trusting.retry();
     assert!(trusting.failures.is_empty() && trusting.proofs.is_empty());
 }
+
+#[test]
+fn a_pending_grant_goes_stale_off_its_connection_or_after_expiry() {
+    use super::super::recording::stale;
+    let network = Network::parse("wifi:0b8e4a3c-5a4f-4d1e-9a51-6f1e2d3c4b5a:486f6d65").unwrap();
+    let entry = Trusted::on(network, "Home".into(), "/c/1".into(), 100);
+    let live = |path: &str| vec![path.to_string()];
+    assert!(!stale(&entry, &live("/c/1"), 101));
+    // An evil twin is a new active connection with the same network key.
+    assert!(stale(&entry, &live("/c/2"), 101));
+    assert!(stale(&entry, &live("/c/1"), 100 + trust::PENDING_SECS));
+    assert!(stale(&entry, &[], 101));
+}

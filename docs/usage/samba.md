@@ -51,7 +51,9 @@ unblock.
 
 ## Privacy
 
-Only you read your people, devices, bans and networks. Sign-ins: `journalctl -t stilra-share-check`.
+Only you read your people, devices, bans and networks. Trusting a local network must finish on the same connection: if it ends or ten minutes pass, trust is dropped and you trust again.
+
+Sign-ins: `journalctl -t stilra-share-check`.
 
 ## Existing shares
 

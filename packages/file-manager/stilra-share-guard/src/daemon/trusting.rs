@@ -17,7 +17,7 @@ use stilra_share_guard::{
     notice::Notice,
 };
 
-use super::recording::{fingerprint, record};
+use super::recording::{fingerprint, forget_pending, record, stale};
 use super::{aging::Aging, jobs::Jobs, probe, retry::Retry, sightings::Sightings, state::Guard};
 use crate::tools;
 
@@ -144,6 +144,14 @@ impl Guard {
                 .ok()
                 .and_then(|bytes| trust::decode(&bytes))
                 .unwrap_or_default();
+            let paths: Vec<String> = connections.iter().map(|c| c.path.clone()).collect();
+            if active.known().is_some()
+                && list.iter().any(|e| stale(e, &paths, now()))
+                && forget_pending(owner, &paths).is_ok()
+            {
+                // Granted on a connection that ended, or too long ago.
+                self.dirty = true;
+            }
             let mut networks = Vec::new();
             for connection in &connections {
                 let identity = connection.identity();
@@ -200,7 +208,8 @@ impl Guard {
                 true
             }
             Verdict::Pending => {
-                if anchor::recordable(&seen, settled) {
+                // Only the connection the owner trusted on may be pinned.
+                if anchor::recordable(&seen, settled) && entry.open_to(&connection.path, now()) {
                     let key = ask(seen.routers[0].ip, Method::Any);
                     let gave_up = self.trusting.gave_up(&key);
                     self.record_later(key, (owner, entry.network.clone(), seen, true));
@@ -254,7 +263,7 @@ impl Guard {
         if !fresh && !sighted {
             return;
         }
-        if record(owner, &network, seen, anchor).is_err() {
+        if record(owner, &network, seen, anchor, connection).is_err() {
             tools::journal(
                 "stilra-share-guard",
                 "couldn't record a trusted network",

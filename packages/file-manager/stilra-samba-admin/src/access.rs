@@ -162,11 +162,14 @@ pub(super) fn grant(owner: u32, operation: &str, args: &[String]) -> Result<(), 
                 .ok_or(Error::Invalid)?;
             // Only the network this computer is on: the guard pins whatever
             // it first sees under the entry.
-            crate::current::permit(&network, &crate::current::read())?;
+            // The entry is bound to that active connection: the guard records
+            // only on it, so a later lookalike connection is never pinned.
+            let connection = crate::current::permit(&network, &crate::current::read())?;
             let name = name.clone();
+            let at = devices::now();
             with_trust(owner, |list| {
                 list.retain(|t| t.network != network);
-                list.push(Trusted::new(network, name));
+                list.push(Trusted::on(network, name, connection, at));
             })
         }
         ("pin", [account, text]) => {

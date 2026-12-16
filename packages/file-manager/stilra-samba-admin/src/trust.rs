@@ -24,7 +24,15 @@ pub struct Trusted {
     /// Trusted just now and not recorded yet: unlike a legacy entry, it
     /// opens nothing until the guard records it.
     pub pending: bool,
+    /// For a pending entry: the NetworkManager active connection the
+    /// owner trusted it on, and when. The guard records only on that same
+    /// connection, and drops the entry when it ends or [`PENDING_SECS`] pass.
+    /// A pending entry without one is never recorded.
+    pub bound: Option<(String, u64)>,
 }
+
+/// How long a pending entry waits to be recorded.
+pub const PENDING_SECS: u64 = 10 * 60;
 
 impl Trusted {
     pub fn new(network: Network, name: String) -> Self {
@@ -33,7 +41,23 @@ impl Trusted {
             name,
             seen: None,
             pending: true,
+            bound: None,
         }
+    }
+
+    /// Trusted just now on the active connection `connection`.
+    pub fn on(network: Network, name: String, connection: String, at: u64) -> Self {
+        Self {
+            bound: Some((connection, at)),
+            ..Self::new(network, name)
+        }
+    }
+
+    /// Whether a pending entry may still be recorded from `connection` at `now`.
+    pub fn open_to(&self, connection: &str, now: u64) -> bool {
+        self.bound
+            .as_ref()
+            .is_some_and(|(path, at)| path == connection && now.saturating_sub(*at) < PENDING_SECS)
     }
 
     pub fn strength(&self) -> Strength {
@@ -75,6 +99,10 @@ pub fn to_value(list: &[Trusted]) -> Option<Value> {
             dict.insert("name", Value::Str(row.name.clone()));
             if row.pending && row.seen.is_none() {
                 dict.insert("pending", Value::Bool(true));
+                if let Some((connection, at)) = &row.bound {
+                    dict.insert("connection", Value::Str(connection.clone()));
+                    dict.insert("granted", Value::Int(*at as i64));
+                }
             }
             if let Some((fingerprint, anchor)) = &row.seen {
                 dict.insert("fingerprint", fingerprint.to_value());
@@ -119,10 +147,18 @@ pub fn from_value(value: &Value) -> Option<Vec<Trusted>> {
                 Value::Null => false,
                 other => other.as_bool().filter(|p| *p && seen.is_none())?,
             };
+            let bound = match (row.get("connection"), row.get("granted")) {
+                (Value::Null, Value::Null) => None,
+                (connection, granted) if pending => Some((
+                    connection.as_str()?.to_owned(),
+                    u64::try_from(granted.as_i64()?).ok()?,
+                )),
+                _ => return None,
+            };
             let expected = if seen.is_some() {
                 4
             } else {
-                2 + usize::from(pending)
+                2 + usize::from(pending) + 2 * usize::from(bound.is_some())
             };
             (fields.len() == expected).then_some(())?;
             Some(Trusted {
@@ -130,6 +166,7 @@ pub fn from_value(value: &Value) -> Option<Vec<Trusted>> {
                 name: row.get("name").as_str()?.into(),
                 seen,
                 pending,
+                bound,
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -175,6 +212,29 @@ mod tests {
         assert!(!list[0].pending && list[0].seen.is_none());
         let twice = legacy.replace("\"name\"", "\"pending\":false,\"name\"");
         assert_eq!(decode(twice.as_bytes()), None);
+    }
+
+    #[test]
+    fn a_grant_is_bound_to_its_connection_and_expires() {
+        let net = "wifi:0b8e4a3c-5a4f-4d1e-9a51-6f1e2d3c4b5a:486f6d65";
+        let bound = Trusted::on(
+            Network::parse(net).unwrap(),
+            "Home".into(),
+            "/active/7".into(),
+            1000,
+        );
+        let text = encode(std::slice::from_ref(&bound)).unwrap();
+        assert_eq!(decode(text.as_bytes()), Some(vec![bound.clone()]));
+        assert!(bound.open_to("/active/7", 1000 + PENDING_SECS - 1));
+        assert!(!bound.open_to("/active/8", 1000));
+        assert!(!bound.open_to("/active/7", 1000 + PENDING_SECS));
+        let unbound = Trusted::new(Network::parse(net).unwrap(), "Home".into());
+        assert!(!unbound.open_to("/active/7", 1000));
+        // A connection field without a pending grant is malformed.
+        let legacy = format!(
+            "{{\"private\":[{{\"network\":\"{net}\",\"name\":\"Home\",\"connection\":\"/a\",\"granted\":1}}]}}"
+        );
+        assert_eq!(decode(legacy.as_bytes()), None);
     }
 
     #[test]

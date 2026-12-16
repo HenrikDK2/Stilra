@@ -45,6 +45,7 @@ fn state() -> State {
             crate::fingerprint::Anchor::None,
         )),
         pending: false,
+        bound: None,
     };
     State {
         people: vec![

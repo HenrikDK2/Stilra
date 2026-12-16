@@ -32,16 +32,19 @@ fn snapshot() -> io::Result<ActiveNetworks> {
     }
 }
 
-/// `network` must be a fully activated connection right now. An unreadable
-/// list refuses, like a profile that is not active.
-pub fn permit(network: &Network, active: &ActiveNetworks) -> Result<(), Error> {
+/// `network` must be a fully activated connection right now; returns that
+/// active connection's path. An unreadable list refuses, like a profile
+/// that is not active.
+pub fn permit(network: &Network, active: &ActiveNetworks) -> Result<String, Error> {
     let connections = active.known().ok_or(Error::Unavailable)?;
     connections
         .iter()
         .filter(|c| c.activated)
-        .filter_map(|c| c.identity())
-        .any(|identity| identity.key() == network.to_string())
-        .then_some(())
+        .find(|c| {
+            c.identity()
+                .is_some_and(|identity| identity.key() == network.to_string())
+        })
+        .map(|c| c.path.clone())
         .ok_or(Error::NotConnected)
 }
 
@@ -83,7 +86,7 @@ mod tests {
     #[test]
     fn only_the_active_profile_may_be_trusted() {
         let active = ActiveNetworks::Known(vec![wifi(HOME, "Home", true)]);
-        assert_eq!(permit(&net(HOME, "486f6d65"), &active), Ok(()));
+        assert_eq!(permit(&net(HOME, "486f6d65"), &active), Ok(String::new()));
         // Another profile, and the same profile under another SSID.
         assert_eq!(
             permit(&net(CAFE, "486f6d65"), &active),
