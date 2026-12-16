@@ -1,0 +1,110 @@
+//! Per-phase split of one launch from the `startup-phase` marks the apps log.
+//!
+//! Each mark is `phase=NAME cpu_ns=PROCESS_CPU mono_ns=CLOCK`. A phase is the stretch from the
+//! previous mark (the bench's own spawn stamp for the first) to its mark; the stretch after the
+//! last mark to the first mapped frame is the visible gap, `unaccounted`.
+
+use std::fs;
+use std::path::Path;
+
+/// First phase: spawn to the app's entry point (exec, dynamic linking, runtime init).
+pub(super) const EXEC: &str = "exec+ld.so";
+/// Last row: whatever happens after the final mark until the frame is mapped.
+pub(super) const GAP: &str = "unaccounted";
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Phase {
+    pub name: String,
+    pub wall_ms: f64,
+    pub cpu_ms: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Mark {
+    pub name: String,
+    pub cpu_ns: u64,
+    pub mono_ns: u64,
+}
+
+/// The marks of every log file below `dir`, in time order, first occurrence of each name.
+pub(super) fn marks(dir: &Path) -> Vec<Mark> {
+    let mut found: Vec<Mark> = Vec::new();
+
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let text = fs::read_to_string(entry.path()).unwrap_or_default();
+
+        found.extend(text.lines().filter_map(parse_mark));
+    }
+
+    found.sort_by_key(|mark| mark.mono_ns);
+    found.dedup_by(|later, earlier| later.name == earlier.name);
+
+    found
+}
+
+pub(super) fn parse_mark(line: &str) -> Option<Mark> {
+    if !line.contains("category=startup-phase") {
+        return None;
+    }
+
+    let field = |name: &str| line.split_once(&format!("{name}="))?.1.split_whitespace().next();
+    let number = |name: &str| field(name)?.parse().ok();
+
+    Some(Mark {
+        name: field("phase")?.trim_matches('"').trim_start_matches("startup:").to_owned(),
+        cpu_ns: number("cpu_ns")?,
+        mono_ns: number("mono_ns")?,
+    })
+}
+
+/// Phases between `spawned_ns` and `mapped_ns` (both on the monotonic clock); `total_cpu_ns`
+/// is the process CPU time at the first frame.
+pub(super) fn split(spawned_ns: u64, mapped_ns: u64, total_cpu_ns: u64, marks: &[Mark]) -> Vec<Phase> {
+    let ms = |ns: u64| ns as f64 / 1e6;
+    let (mut at, mut cpu) = (spawned_ns, 0);
+    let mut phases = Vec::new();
+
+    for (index, mark) in marks.iter().filter(|mark| mark.mono_ns <= mapped_ns).enumerate() {
+        let name = if index == 0 { EXEC } else { &mark.name };
+        // The entry mark's CPU time already includes exec and dynamic linking.
+        let (wall, spent) = (mark.mono_ns.saturating_sub(at), mark.cpu_ns.saturating_sub(cpu));
+
+        phases.push(Phase { name: name.to_owned(), wall_ms: ms(wall), cpu_ms: ms(spent) });
+        (at, cpu) = (mark.mono_ns.max(at), mark.cpu_ns.max(cpu));
+    }
+
+    phases.push(Phase {
+        name: GAP.to_owned(),
+        wall_ms: ms(mapped_ns.saturating_sub(at)),
+        cpu_ms: ms(total_cpu_ns.saturating_sub(cpu)),
+    });
+
+    phases
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marks_parse_and_split_into_phases() {
+        let line = "wall=1.5 mono_ns=2000000 pid=3 level=Debug component=files category=startup-phase phase=\"startup:config\" cpu_ns=700000 msg=phase";
+        let mark = parse_mark(line).unwrap();
+
+        assert_eq!((mark.name.as_str(), mark.cpu_ns, mark.mono_ns), ("config", 700_000, 2_000_000));
+        assert!(parse_mark("category=startup version=1").is_none());
+
+        let marks = [
+            Mark { name: "main".into(), cpu_ns: 400_000, mono_ns: 1_000_000 },
+            mark,
+            Mark { name: "wayland".into(), cpu_ns: 900_000, mono_ns: 3_000_000 },
+        ];
+        let phases = split(0, 10_000_000, 2_000_000, &marks);
+        let names: Vec<_> = phases.iter().map(|phase| phase.name.as_str()).collect();
+
+        assert_eq!(names, [EXEC, "config", "wayland", GAP]);
+        assert_eq!(phases.iter().map(|phase| phase.wall_ms).sum::<f64>(), 10.0);
+        assert_eq!(phases.iter().map(|phase| phase.cpu_ms).sum::<f64>(), 2.0);
+        assert_eq!((phases[0].wall_ms, phases[3].wall_ms), (1.0, 7.0));
+    }
+}

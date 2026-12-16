@@ -134,6 +134,32 @@ pub fn span(name: &'static str, args: impl FnOnce() -> [u64; 4]) -> Option<Span>
     })
 }
 
+/// Mark a startup phase boundary: a trace instant, plus a debug line when the `startup-phase`
+/// log category is on (`STILRA_LOG=startup-phase=debug`). The line carries the process CPU
+/// time so `just bench-startup` can split time per phase.
+///
+/// ```
+/// stilra_trace::profile::phase("startup:config");
+/// ```
+#[inline]
+pub fn phase(name: &'static str) {
+    mark(false, || (name, [0; 4]));
+    stilra_log::debug!(
+        "startup-phase",
+        phase = name,
+        cpu_ns = stilra_sys::scheduling::process_cpu_ns(),
+        "phase"
+    );
+}
+
+/// [phase] the first time `seen` is unset; later calls cost one atomic swap.
+#[inline]
+pub fn phase_once(name: &'static str, seen: &std::sync::atomic::AtomicBool) {
+    if !seen.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        phase(name);
+    }
+}
+
 #[doc(hidden)]
 #[inline]
 pub fn mark(counter: bool, event: impl FnOnce() -> (&'static str, [u64; 4])) {

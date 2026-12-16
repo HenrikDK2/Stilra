@@ -24,6 +24,7 @@ mod profile_control;
 mod scene;
 mod services;
 mod shell;
+pub mod startup;
 #[cfg(test)]
 mod tests;
 mod workload;
@@ -162,6 +163,10 @@ fn trials(pid: u32, input: &mut Input, workspaces: usize, phases: &mut Vec<Phase
 }
 
 pub fn run(args: &[String]) -> ExitCode {
+    if args.iter().any(|arg| arg == "--startup") {
+        return startup::run(args);
+    }
+
     let start = Instant::now();
     let killed = oom::kills();
     let result = body(args).map_err(|e| oom::explain(e, killed));

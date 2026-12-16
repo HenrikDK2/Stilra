@@ -154,6 +154,8 @@ pub fn stage<R>(
     work()
 }
 
+pub use stilra_trace::profile::{phase, phase_once};
+
 /// Mark a completed step with keys from its existing request.
 ///
 /// ```

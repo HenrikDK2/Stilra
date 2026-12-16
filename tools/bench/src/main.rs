@@ -46,6 +46,14 @@ pub const COMMANDS: &[Command] = &[
         run: compile::run,
     },
     Command {
+        name: "bench-startup",
+        help: concat!(
+            "app start to first mapped frame, cold and warm, icon counters: BIN_DIR ",
+            "[--base BIN_DIR] [--apps a,b] [--runs N] [--cold-runs N] [--json]"
+        ),
+        run: stress::startup::run,
+    },
+    Command {
         name: "bench-stress-ref",
         help: "stress a branch or commit in its Nix environment: REF [--runs N] [-- STRESS_ARGS...]",
         run: stress_ref::run,

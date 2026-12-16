@@ -101,7 +101,11 @@ impl<'a, M, S: Service> SystemHandle<'a, M, S> {
         let bus = self.bus.upgrade().ok_or(io::ErrorKind::NotConnected)?;
         let mut bus = bus.borrow_mut();
 
-        if bus.start()? {
+        let started = bus.start()?;
+        static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        crate::profiling::phase_once("startup:dbus", &SEEN);
+
+        if started {
             return self.subscription.attach(&mut bus);
         }
 

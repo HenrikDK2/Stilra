@@ -6,7 +6,7 @@ Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-
 
 ## Desktop stress
 
-`just stress REF` drives the whole desktop at one revision ([profiling](profiling.md#stress-a-branch)). Run it for base and head and compare CPU, memory, frame pacing and wakeups. Report lavapipe GPU work as lavapipe, never physical GPU gains.
+`just stress REF` drives the whole desktop at one revision ([profiling](profiling.md#stress-a-branch)). Compare base and head on CPU, memory, frame pacing and wakeups. Report lavapipe GPU work as lavapipe, never physical GPU gains. App launch: [startup](startup.md).
 
 ## Crate benchmarks
 

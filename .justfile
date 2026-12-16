@@ -205,6 +205,7 @@ bench-stress *args:
                 --panel-services) services=1; shift; continue ;;
                 --no-services) services=0; shift; continue ;;
                 --quick|--no-probes) shift; continue ;;
+                --startup) mode=--desktop-only; shift; continue ;;
                 --only)
                     case ${2-} in
                         desktop) mode=--desktop-only ;;

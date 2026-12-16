@@ -205,6 +205,7 @@ impl Families {
                 let body = index.panel_fonts(&font, false);
                 let mono = index.panel_fonts(&mono, true);
                 let sent = sender.send(Warm { index, body, mono }).is_ok();
+                stilra_trace::profile::phase("startup:fonts");
 
                 if sent && let Some(ready) = ready {
                     ready();

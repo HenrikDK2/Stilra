@@ -104,6 +104,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
         let profile = crate::profiling::endpoint();
         let (source, globals) =
             crate::profiling::stage("service:wayland-connect", [0; 3], Source::connect)?;
+        crate::profiling::phase("startup:wayland");
         stilra_log::info!(
             "startup",
             backend = "wayland",
