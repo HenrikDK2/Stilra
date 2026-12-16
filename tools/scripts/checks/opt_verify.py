@@ -53,11 +53,32 @@ def steps(paths, pixels):
     return found
 
 
+def lavapipe_manifest(env):
+    """The lavapipe ICD manifest: Nix shell (WM_APPS_MESA) or native cloud env (VK_ADD_DRIVER_FILES)."""
+    mesa = env.get("WM_APPS_MESA")
+    found = (
+        sorted(Path(mesa, "share/vulkan/icd.d").glob("lvp_icd*.json")) if mesa else []
+    )
+    found += [
+        Path(p) for p in env.get("VK_ADD_DRIVER_FILES", "").split(":") if "lvp_icd" in p
+    ]
+    return str(found[0]) if found else None
+
+
+def pixel_env(env):
+    """The Vulkan environment wm-pixels.py demands (CI sets the same), derived where unset."""
+    env = dict(env, VK_LOADER_LAYERS_DISABLE="*")
+    if not env.get("VK_DRIVER_FILES") and (icd := lavapipe_manifest(env)):
+        env["VK_DRIVER_FILES"] = icd
+    return env
+
+
 def run(command, names):
     spec = ",".join(names)
     env = dict(os.environ, STILRA_OPT=spec, STILRA_OPT_VERIFY=spec)
     if command[-1] == "PIXEL_DIR":  # wm-pixels.py needs a fresh folder per run
         command = [*command[:-1], tempfile.mkdtemp(prefix="opt-verify-") + "/pixels"]
+        env = pixel_env(env)
     return subprocess.run(command, cwd=ROOT, env=env, check=False).returncode == 0
 
 

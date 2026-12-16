@@ -24,5 +24,20 @@ class Bisect(unittest.TestCase):
         )
 
 
+class PixelEnv(unittest.TestCase):
+    def test_derives_driver_from_cloud_env(self):
+        env = opt_verify.pixel_env(
+            {"VK_ADD_DRIVER_FILES": "/x/other.json:/x/lvp_icd.json"}
+        )
+        self.assertEqual(env["VK_DRIVER_FILES"], "/x/lvp_icd.json")
+        self.assertEqual(env["VK_LOADER_LAYERS_DISABLE"], "*")
+
+    def test_keeps_explicit_driver(self):
+        env = opt_verify.pixel_env(
+            {"VK_DRIVER_FILES": "/y.json", "VK_ADD_DRIVER_FILES": "/x/lvp_icd.json"}
+        )
+        self.assertEqual(env["VK_DRIVER_FILES"], "/y.json")
+
+
 if __name__ == "__main__":
     unittest.main()
