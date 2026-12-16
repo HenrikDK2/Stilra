@@ -127,7 +127,7 @@ impl Keys {
         (modifiers == Mods::SHIFT || modifiers == binding_mod | Mods::SHIFT)
             && !self.overrides.contains_key(&Combo {
                 modifiers,
-                key: keymap::KEY_TAB,
+                key: stilra_input::keys::KEY_TAB,
             })
     }
 

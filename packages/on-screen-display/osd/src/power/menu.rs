@@ -2,19 +2,11 @@
 
 use super::layout::{Layout, Target};
 use stilra_app::overlay::Input;
+use stilra_input::keys::{
+    KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_KEYPAD_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP,
+};
 use stilra_ui::widgets::{ConfirmDialog, Decision};
 use stilra_wlclient::{BUTTON_LEFT, KeyEvent, PointerEvent};
-
-// Linux evdev key codes.
-const KEY_ESC: u32 = 1;
-const KEY_TAB: u32 = 15;
-const KEY_ENTER: u32 = 28;
-const KEY_SPACE: u32 = 57;
-const KEY_KEYPAD_ENTER: u32 = 96;
-const KEY_UP: u32 = 103;
-const KEY_LEFT: u32 = 105;
-const KEY_RIGHT: u32 = 106;
-const KEY_DOWN: u32 = 108;
 
 /// One power action in the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

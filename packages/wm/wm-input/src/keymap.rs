@@ -1,6 +1,7 @@
 //! Keymaps and modifier state of the seat, and sending them to keyboards.
 
 use std::{fs::File, os::fd::AsFd};
+use stilra_input::keys::KEY_RIGHT_ALT;
 
 use wayland_server::{
     Resource,
@@ -32,7 +33,6 @@ pub fn sealed_us_keymap() -> std::io::Result<(File, u32)> {
 }
 
 const KEY_LEFT_ALT: usize = 56;
-pub(crate) const KEY_RIGHT_ALT: u32 = 100;
 
 impl<H> Seat<H> {
     /// `mods` as the seat would publish them: Num Lock LED and layout group applied.

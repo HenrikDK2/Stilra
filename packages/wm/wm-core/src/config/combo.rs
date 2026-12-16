@@ -1,18 +1,10 @@
 //! Shortcut text such as `Mod+Shift+Return` parsed into modifier bits and an evdev key code.
 
-use crate::keymap::{
-    KEY_DELETE, KEY_DOWN, KEY_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP, Mods,
+use crate::keymap::Mods;
+use stilra_input::keys::{
+    KEY_BACKSPACE, KEY_DELETE, KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_F1, KEY_F11, KEY_F12, KEY_F13,
+    KEY_LEFT, KEY_PRINT, KEY_RIGHT, KEY_RIGHT_CTRL, KEY_SPACE, KEY_TAB, KEY_UP,
 };
-
-// Evdev key codes for named keys the default keymap does not bind.
-const KEY_ESC: u32 = 1;
-const KEY_BACKSPACE: u32 = 14;
-/// Print Screen (`KEY_SYSRQ`).
-const KEY_PRINT: u32 = 99;
-const KEY_F1: u32 = 59;
-const KEY_F11: u32 = 87;
-const KEY_F12: u32 = 88;
-const KEY_F13: u32 = 183;
 
 /// Modifier and lock keys pressed alone, as config keys.
 const MODIFIER_KEYS: [(&str, u32); 11] = [
@@ -38,9 +30,6 @@ const MEDIA_KEYS: [(&str, &str, u32); 6] = [
     ("brightness-up", "xf86monbrightnessup", 225),
     ("brightness-down", "xf86monbrightnessdown", 224),
 ];
-
-/// Evdev `KEY_RIGHTCTRL`: the default host key, as in VirtualBox.
-const KEY_RIGHT_CTRL: u32 = 97;
 
 /// Function keys F1 to F10 have consecutive codes; F11 and F12 sit elsewhere.
 const LOW_FUNCTION_KEYS: std::ops::RangeInclusive<u32> = 1..=10;

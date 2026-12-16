@@ -25,6 +25,7 @@
 pub mod accel;
 pub mod codes;
 pub mod event;
+pub mod keys;
 mod mouse;
 pub mod settings;
 pub mod tablet;

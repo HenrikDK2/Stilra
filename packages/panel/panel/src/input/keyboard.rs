@@ -2,31 +2,17 @@ use super::activate_rail;
 use crate::details::{CardFocus, Prompt};
 use crate::drawer::SliderKey;
 use stilra_app::text_field::ClipboardCommand;
+use stilra_input::keys::{
+    KEY_COMPOSE, KEY_DOWN, KEY_END, KEY_ENTER, KEY_ESC, KEY_F10, KEY_HOME, KEY_LEFT, KEY_MENU,
+    KEY_PAGE_DOWN, KEY_PAGE_UP, KEY_RIGHT, KEY_SPACE, KEY_T, KEY_TAB, KEY_UP,
+};
 use stilra_wlclient::KeyEvent;
-
-// wl_keyboard.key uses Linux evdev keycodes.
-pub(crate) const KEY_ESCAPE: u32 = 1;
-pub(crate) const KEY_ENTER: u32 = 28;
-const KEY_SPACE: u32 = 57;
-const KEY_TAB: u32 = 15;
-pub(crate) const KEY_UP: u32 = 103;
-pub(crate) const KEY_LEFT: u32 = 105;
-pub(crate) const KEY_RIGHT: u32 = 106;
-pub(crate) const KEY_DOWN: u32 = 108;
-const KEY_HOME: u32 = 102;
-const KEY_END: u32 = 107;
-const KEY_PAGE_UP: u32 = 104;
-const KEY_PAGE_DOWN: u32 = 109;
-const KEY_T: u32 = 20;
-const KEY_F10: u32 = 68;
-const KEY_COMPOSE: u32 = 127;
-const KEY_MENU: u32 = 139;
 
 /// Applies one key press to the screen that has keyboard focus.
 pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
     let key = event.key;
 
-    if key == KEY_ESCAPE && screen.cancel_tray_press() {
+    if key == KEY_ESC && screen.cancel_tray_press() {
         return;
     }
 
@@ -168,7 +154,7 @@ fn is_menu_key(event: &KeyEvent) -> bool {
 /// Calendar captures navigation until it closes.
 fn calendar_key(screen: &mut crate::Screen, event: KeyEvent) {
     match event.key {
-        KEY_ESCAPE => screen.detail = None,
+        KEY_ESC => screen.detail = None,
         KEY_LEFT | KEY_PAGE_UP => screen.calendar.month.step(-1),
         KEY_RIGHT | KEY_PAGE_DOWN => screen.calendar.month.step(1),
         KEY_HOME | KEY_T => screen.calendar.month.show_today(),
@@ -189,7 +175,7 @@ fn calendar_key(screen: &mut crate::Screen, event: KeyEvent) {
 fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
     let Some(rail) = &screen.rail else { return };
 
-    if key == KEY_ESCAPE
+    if key == KEY_ESC
         && matches!(screen.drawer, Some(crate::drawer::View::Section(_)))
         && matches!(screen.detail, None | Some(crate::popup::Detail::Status(_)))
     {
@@ -197,7 +183,7 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
         return;
     }
 
-    if key == KEY_ESCAPE && screen.detail.take().is_some() {
+    if key == KEY_ESC && screen.detail.take().is_some() {
         if screen.drawer.is_some() {
             screen.dirty[rail.widgets.len() + 3] = true;
         }
@@ -205,7 +191,7 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
         return;
     }
 
-    if key == KEY_ESCAPE && screen.drawer.is_some() {
+    if key == KEY_ESC && screen.drawer.is_some() {
         screen.close_drawer();
         return;
     }
@@ -259,7 +245,7 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
         }
         KEY_UP | KEY_LEFT => Some(pos.saturating_sub(1)),
         KEY_DOWN | KEY_RIGHT | KEY_TAB => Some((pos + 1).min(rail.widgets.len() - 1)),
-        KEY_ESCAPE => None,
+        KEY_ESC => None,
         _ => return,
     };
 
@@ -289,7 +275,7 @@ impl crate::Screen {
         let key = event.key;
 
         if matches!(self.options.reply, Some((Prompt::Bluetooth(..), _)))
-            && matches!(key, KEY_ESCAPE | KEY_ENTER)
+            && matches!(key, KEY_ESC | KEY_ENTER)
         {
             self.answer_pairing(key == KEY_ENTER);
             return;
@@ -300,7 +286,7 @@ impl crate::Screen {
         };
 
         match key {
-            KEY_ESCAPE | KEY_ENTER => return self.answer_reply(key == KEY_ENTER),
+            KEY_ESC | KEY_ENTER => return self.answer_reply(key == KEY_ENTER),
             _ if stilra_app::text_field::key(entry, event) => {}
             _ => return,
         }

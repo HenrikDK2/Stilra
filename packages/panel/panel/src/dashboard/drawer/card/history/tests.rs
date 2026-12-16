@@ -194,7 +194,7 @@ fn keyboard_reveals_shared_actions_reply_and_first_close_after_scroll() {
         )
     };
     screen.options.selected = 21;
-    key(&mut screen, keyboard::KEY_DOWN);
+    key(&mut screen, stilra_input::keys::KEY_DOWN);
     screen.sync_history(now, false);
     let card = screen.drawer_card().unwrap();
     let rect = card

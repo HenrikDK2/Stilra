@@ -3,12 +3,8 @@
 //! global listeners, or the Xwayland seat.
 
 use crate::state::State;
+use stilra_input::keys::{BTN_EXTRA, BTN_SIDE, KEY_F13, KEY_F14};
 use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
-
-const BTN_SIDE: u32 = 0x113;
-const BTN_EXTRA: u32 = 0x114;
-const KEY_F13: u32 = 183;
-const KEY_F14: u32 = 184;
 
 #[derive(Default)]
 enum Route {

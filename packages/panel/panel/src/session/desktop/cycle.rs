@@ -213,7 +213,7 @@ mod tests {
         keyboard::press(
             &mut screen,
             KeyEvent {
-                key: keyboard::KEY_ENTER,
+                key: stilra_input::keys::KEY_ENTER,
                 sym: 0,
                 text: None,
                 mods: Default::default(),
@@ -243,11 +243,11 @@ mod tests {
         ));
         screen.previews = Some(crate::previews::Previews::new("browser".into(), windows));
         screen.detail = Some(crate::popup::Detail::Previews(0));
-        assert!(screen.preview_key(keyboard::KEY_RIGHT, &desktop));
-        assert!(screen.preview_key(keyboard::KEY_ENTER, &desktop));
+        assert!(screen.preview_key(stilra_input::keys::KEY_RIGHT, &desktop));
+        assert!(screen.preview_key(stilra_input::keys::KEY_ENTER, &desktop));
         assert!(screen.previews.is_some());
-        assert!(screen.preview_key(keyboard::KEY_RIGHT, &desktop));
-        assert!(screen.preview_key(keyboard::KEY_ENTER, &desktop));
+        assert!(screen.preview_key(stilra_input::keys::KEY_RIGHT, &desktop));
+        assert!(screen.preview_key(stilra_input::keys::KEY_ENTER, &desktop));
         assert!(screen.previews.is_none());
         assert!(screen.rail_actions.is_empty());
     }

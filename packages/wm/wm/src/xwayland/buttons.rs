@@ -6,10 +6,8 @@
 //! position, no left or right button, which would click whatever X window Xwayland last saw.
 
 use super::{Keys, Peer};
+use stilra_input::keys::{BTN_MIDDLE, BTN_TASK};
 use wayland_server::{Resource, protocol::wl_pointer::ButtonState};
-
-const BTN_MIDDLE: u32 = 274;
-const BTN_TASK: u32 = 279;
 
 /// Whether a button press over a native window also goes to Xwayland.
 fn forwards(keys: Keys, button: u32, locked: bool) -> bool {

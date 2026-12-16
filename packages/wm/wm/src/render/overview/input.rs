@@ -1,14 +1,11 @@
 use super::{Cards, Fade, Session};
 use crate::handlers::cursor_shape::DEFAULT;
 use crate::state::State;
+use stilra_input::keys::{KEY_ESC, KEY_TAB, KEY_W};
 use stilra_sys::time::monotonic_ns;
-use wm_core::{
-    focus::WORKSPACES,
-    keymap::{KEY_TAB, KEY_W, Mods},
-};
+use wm_core::{focus::WORKSPACES, keymap::Mods};
 
 const LEFT: u32 = 272;
-const ESCAPE: u32 = 1;
 /// Shift, Ctrl, Alt and Super keys pass through so held modifiers stay tracked.
 const MODIFIER_KEYS: [u32; 8] = [42, 54, 29, 97, 56, 100, 125, 126];
 const POINTING_HAND: u32 = 4;
@@ -20,7 +17,7 @@ impl State {
         }
 
         if self.render.anim.overview.session.is_some() {
-            if down && key == ESCAPE {
+            if down && key == KEY_ESC {
                 self.finish_overview(true);
                 return true;
             } else if down && matches!(key, KEY_TAB | KEY_W) {

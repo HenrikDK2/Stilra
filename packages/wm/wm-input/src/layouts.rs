@@ -76,7 +76,7 @@ impl PreparedLayouts {
             };
 
             let altgr = keymap
-                .lookup(crate::keymap::KEY_RIGHT_ALT, &state)
+                .lookup(stilra_input::keys::KEY_RIGHT_ALT, &state)
                 .is_some_and(|key| key.keysym == ISO_LEVEL3_SHIFT);
             choices.push(Layout {
                 name: name.clone(),

@@ -105,16 +105,14 @@ impl Screen {
     }
 
     pub fn preview_key(&mut self, key: u32, desktop: &Desktop) -> bool {
-        use crate::input::keyboard::{
-            KEY_DOWN, KEY_ENTER, KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_UP,
-        };
+        use stilra_input::keys::{KEY_DOWN, KEY_ENTER, KEY_ESC, KEY_LEFT, KEY_RIGHT, KEY_UP};
 
         let Some(previews) = self.previews.as_mut() else {
             return false;
         };
 
         match key {
-            KEY_ESCAPE => self.tip_hovered(None),
+            KEY_ESC => self.tip_hovered(None),
             KEY_LEFT | KEY_UP | KEY_RIGHT | KEY_DOWN => {
                 previews.select(match key {
                     KEY_LEFT => Step::Left,

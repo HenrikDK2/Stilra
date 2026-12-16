@@ -21,6 +21,7 @@ pub mod source;
 pub mod space;
 pub mod touch;
 
+use stilra_input::keys::KEY_CAPS_LOCK;
 use wayland_server::protocol::wl_surface::WlSurface;
 use wm_core::{
     config::Combo,
@@ -29,9 +30,6 @@ use wm_core::{
 
 pub use keyboard::{KeyRoute, Keyboard};
 pub use seat::Seat;
-
-/// Evdev code of Caps Lock, which toggles the locked Lock modifier.
-pub const KEY_CAPS_LOCK: u32 = 58;
 
 /// Lock (Caps Lock) bit in `wl_keyboard.modifiers` masks.
 pub const LOCK_MODIFIER: u32 = 1 << 1;

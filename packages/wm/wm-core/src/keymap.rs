@@ -1,6 +1,11 @@
 //! Default bindings: (modifiers, evdev key code) -> action.
 
 use crate::action::{Action, Direction};
+use stilra_input::keys::{
+    KEY_0, KEY_1, KEY_D, KEY_DELETE, KEY_DOWN, KEY_E, KEY_ENTER, KEY_ESC, KEY_F, KEY_F4, KEY_L,
+    KEY_LEFT, KEY_M, KEY_N, KEY_P, KEY_PRINT, KEY_RIGHT, KEY_S, KEY_SPACE, KEY_T, KEY_TAB, KEY_UP,
+    KEY_W, KEY_X,
+};
 
 /// The compositor's one modifier set, in xkb modifier-state bits (the wire value of
 /// `wl_keyboard.modifiers`). Client-side `stilra_wlclient::KeyMods` uses other bit values and
@@ -98,32 +103,6 @@ const MEDIA_COMMANDS: [(u32, usize); 6] = [
 /// Index of the built-in `lock` command in `Keys::commands`.
 pub const LOCK_COMMAND: usize = 8;
 const TASK_MANAGER_COMMAND: usize = 9;
-
-// Linux evdev key codes (`linux/input-event-codes.h`).
-const KEY_1: u32 = 2;
-const KEY_0: u32 = 11;
-const KEY_ESC: u32 = 1;
-pub const KEY_TAB: u32 = 15;
-const KEY_E: u32 = 18;
-const KEY_P: u32 = 25;
-const KEY_T: u32 = 20;
-pub const KEY_W: u32 = 17;
-pub(crate) const KEY_ENTER: u32 = 28;
-const KEY_S: u32 = 31;
-const KEY_D: u32 = 32;
-const KEY_F: u32 = 33;
-const KEY_X: u32 = 45;
-const KEY_L: u32 = 38;
-const KEY_M: u32 = 50;
-const KEY_N: u32 = 49;
-pub(crate) const KEY_SPACE: u32 = 57;
-const KEY_F4: u32 = 62;
-const KEY_PRINT: u32 = 99;
-pub(crate) const KEY_UP: u32 = 103;
-pub(crate) const KEY_LEFT: u32 = 105;
-pub(crate) const KEY_RIGHT: u32 = 106;
-pub(crate) const KEY_DOWN: u32 = 108;
-pub(crate) const KEY_DELETE: u32 = 111;
 
 /// Returns the default action for a key press.
 ///

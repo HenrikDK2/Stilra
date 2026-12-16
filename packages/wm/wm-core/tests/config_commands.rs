@@ -3,7 +3,7 @@
 use wm_core::{
     action::Action,
     config::{Combo, Config, command_words},
-    keymap::{self, Mods},
+    keymap::Mods,
 };
 
 const MODIFIER: Mods = Mods::SUPER;
@@ -42,7 +42,7 @@ keybinds {{
     assert_eq!(app.start.as_deref(), Some(expected.as_slice()));
     let binding = Combo {
         modifiers: MODIFIER,
-        key: keymap::KEY_TAB,
+        key: stilra_input::keys::KEY_TAB,
     };
     let Some(Action::Spawn(index)) = config.keys.action(MODIFIER, binding) else {
         panic!("expected configured spawn binding");
