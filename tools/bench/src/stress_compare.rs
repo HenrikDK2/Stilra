@@ -192,8 +192,15 @@ fn noise(paths: &[String]) -> Result<String> {
         let n = values.len() as f64;
         let mean = values.iter().sum::<f64>() / n;
         let sigma = (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt();
-        let cv = if mean > 0.0 { 100.0 * sigma / mean } else { 0.0 };
-        lines.push(format!("| {process} | {} | {n} | {mean:.3} | {sigma:.3} | {cv:.1}% |", label(metric)));
+        let cv = if mean > 0.0 {
+            100.0 * sigma / mean
+        } else {
+            0.0
+        };
+        lines.push(format!(
+            "| {process} | {} | {n} | {mean:.3} | {sigma:.3} | {cv:.1}% |",
+            label(metric)
+        ));
     }
     Ok(lines.join("\n"))
 }
