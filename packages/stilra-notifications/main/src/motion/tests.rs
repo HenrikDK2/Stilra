@@ -124,3 +124,24 @@ fn a_pushing_card_waits_for_its_slot_to_clear() {
     assert!(!motion.active(t + 300 * MS));
     assert_eq!(pose(&motion, t + 300 * MS, 2), (0, 255, 0));
 }
+
+#[test]
+fn fade_pixel_matches_the_per_channel_rounding_for_every_alpha_and_value() {
+    let reference = |pixel: u32, alpha: u32| {
+        (0..4).fold(0, |out, i| {
+            out | ((((pixel >> (8 * i)) & 255) * alpha + 127) / 255) << (8 * i)
+        })
+    };
+
+    for alpha in 0..=255_u8 {
+        for value in 0..=255_u32 {
+            let pixel = (value * 0x0101_0101) ^ (value << 13);
+
+            assert_eq!(
+                fade_pixel(pixel, alpha),
+                reference(pixel, u32::from(alpha)),
+                "pixel {pixel:#010x} alpha {alpha}"
+            );
+        }
+    }
+}

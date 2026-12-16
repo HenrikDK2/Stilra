@@ -215,15 +215,24 @@ impl<P: Clone> Motion<P> {
 
 /// Multiply a premultiplied ARGB pixel by `alpha`/255; 255 leaves it unchanged.
 pub fn fade_pixel(pixel: u32, alpha: u8) -> u32 {
-    if alpha == 255 {
-        return pixel;
-    }
+    fade_pair([pixel, 0], alpha)[0]
+}
 
-    let a = u32::from(alpha);
+/// Two pixels at once: a channel pair per 16-bit lane, `(c * a + 127) / 255` rounded exactly
+/// as `(t + 1 + (t >> 8)) >> 8`, which equals `t / 255` below 65535.
+fn fade_pair(pixels: [u32; 2], alpha: u8) -> [u32; 2] {
+    const LANES: u64 = 0x00ff_00ff_00ff_00ff;
+    const ONES: u64 = 0x0001_0001_0001_0001;
+    const HALF: u64 = 0x007f_007f_007f_007f;
 
-    [0, 8, 16, 24].iter().fold(0, |out, shift| {
-        out | ((((pixel >> shift) & 255) * a + 127) / 255) << shift
-    })
+    let scale = |lanes: u64| {
+        let t = lanes * u64::from(alpha) + HALF;
+        ((t + ONES + ((t >> 8) & LANES)) >> 8) & LANES
+    };
+    let both = u64::from(pixels[0]) | u64::from(pixels[1]) << 32;
+    let out = scale(both & LANES) | scale((both >> 8) & LANES) << 8;
+
+    [out as u32, (out >> 32) as u32]
 }
 
 /// Fade the physical rectangle `(x, y, w, h)` of a buffer `stride` pixels wide.
@@ -237,7 +246,14 @@ pub fn fade_rect(pixels: &mut [u32], stride: usize, (x, y, w, h): (i32, i32, i32
     let (y0, y1) = (y.max(0) as usize, ((y + h).max(0) as usize).min(rows));
 
     for row in y0..y1 {
-        for pixel in &mut pixels[row * stride + x0..row * stride + x1.max(x0)] {
+        let span = &mut pixels[row * stride + x0..row * stride + x1.max(x0)];
+        let (pairs, tail) = span.as_chunks_mut::<2>();
+
+        for pair in pairs {
+            *pair = fade_pair(*pair, alpha);
+        }
+
+        for pixel in tail {
             *pixel = fade_pixel(*pixel, alpha);
         }
     }
