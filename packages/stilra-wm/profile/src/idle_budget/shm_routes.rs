@@ -39,8 +39,8 @@ pub fn summarize(routes: &[crate::events::Event], commits: &[crate::events::Even
 
     for event in routes {
         let args = &event["args"];
-        let (surface, stage, arg2) = (args["arg0"].i(), args["arg1"].i(), args["arg2"].i());
-        let code = arg2 & 0xff;
+        let (surface, stage, detail) = (args["arg0"].i(), args["arg1"].i(), args["arg2"].i());
+        let code = detail & 0xff;
 
         let at = *index.entry(surface).or_insert_with(|| {
             rows.push((surface, 0, 0, 0, Vec::new()));
@@ -59,10 +59,10 @@ pub fn summarize(routes: &[crate::events::Event], commits: &[crate::events::Even
             match row
                 .4
                 .iter_mut()
-                .find(|item| item.0 == stage && item.1 == arg2)
+                .find(|item| item.0 == stage && item.1 == detail)
             {
                 Some(item) => item.2 += 1,
-                None => row.4.push((stage, arg2, 1)),
+                None => row.4.push((stage, detail, 1)),
             }
         }
     }

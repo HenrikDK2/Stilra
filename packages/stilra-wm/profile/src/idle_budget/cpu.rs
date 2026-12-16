@@ -130,6 +130,31 @@ fn merged(ordered: &[(&Value, &Bucket)]) -> Bucket {
     overall
 }
 
+/// Count one sample's resolved frames, leaf first, into its source bucket.
+fn tally(bucket: &mut Bucket, frames: Vec<&Value>) {
+    bucket.samples += 1;
+
+    if let Some(leaf) = frames.first() {
+        bucket.own_frames.add((*leaf).clone(), 1);
+        let own = frames.iter().find(|frame| is_ours(frame[1].s()));
+
+        if let Some(own) = own.filter(|own| key_of(own) != key_of(leaf)) {
+            bucket
+                .own
+                .entry((*leaf).clone(), Counter::new)
+                .add((*own).clone(), 1);
+        }
+    }
+
+    let mut distinct = HashSet::new();
+
+    for frame in frames {
+        if distinct.insert(key_of(frame)) {
+            bucket.total.add(frame.clone(), 1);
+        }
+    }
+}
+
 /// Python `summarize_cpu(data, names, duration_s, problems)`.
 pub fn summarize_cpu(
     data: &Value,
@@ -182,28 +207,7 @@ pub fn summarize_cpu(
         }
 
         kernel += i64::from(sample[4].as_i64() == Some(1));
-        let bucket = sources.entry(label.into(), Bucket::default);
-        bucket.samples += 1;
-
-        if let Some(leaf) = frames.first() {
-            bucket.own_frames.add((*leaf).clone(), 1);
-            let own = frames.iter().find(|frame| is_ours(frame[1].s()));
-
-            if let Some(own) = own.filter(|own| key_of(own) != key_of(leaf)) {
-                bucket
-                    .own
-                    .entry((*leaf).clone(), Counter::new)
-                    .add((*own).clone(), 1);
-            }
-        }
-
-        let mut distinct = HashSet::new();
-
-        for frame in frames {
-            if distinct.insert(key_of(frame)) {
-                bucket.total.add(frame.clone(), 1);
-            }
-        }
+        tally(sources.entry(label.into(), Bucket::default), frames);
     }
 
     let mut ordered: Vec<(&Value, &Bucket)> = sources.iter().collect();

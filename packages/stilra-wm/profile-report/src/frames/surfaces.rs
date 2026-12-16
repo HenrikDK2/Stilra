@@ -45,6 +45,28 @@ struct Input {
     dispatch: u64,
 }
 
+/// Maps each frame to the time it was presented.
+fn page_flips(samples: &[Sample]) -> HashMap<u64, u64> {
+    samples
+        .iter()
+        .filter(|sample| sample.name == "page-flip")
+        .map(|sample| (sample.args[0], sample.args[1]))
+        .collect()
+}
+
+/// For an enabled dispatch sample, the kernel arrival time if it is plausible.
+fn dispatch_arrival(sample: &Sample) -> Option<Option<u64>> {
+    let enabled = if sample.name == "pointer-dispatch" {
+        sample.args[1] != 0
+    } else {
+        sample.args[2] != 0
+    };
+    enabled.then(|| {
+        let time = sample.args[3];
+        (time != 0 && time <= sample.timestamp_ns).then_some(time)
+    })
+}
+
 impl<'a> Surfaces<'a> {
     pub(super) fn new(snapshot: &'a Snapshot, app_ids: &'a BTreeMap<u64, String>) -> Self {
         Self::from_samples(
@@ -73,25 +95,14 @@ impl<'a> Surfaces<'a> {
         let mut owners = HashMap::new();
         let mut xwayland = HashMap::new();
         let mut visibility = Visibility::default();
-        let presents: HashMap<_, _> = samples
-            .iter()
-            .filter(|sample| sample.name == "page-flip")
-            .map(|sample| (sample.args[0], sample.args[1]))
-            .collect();
+        let presents = page_flips(samples);
 
         for sample in samples {
             visibility.observe(sample);
 
             match sample.name {
                 "key-dispatch" | "pointer-button-dispatch" | "pointer-dispatch" => {
-                    let enabled = if sample.name == "pointer-dispatch" {
-                        sample.args[1] != 0
-                    } else {
-                        sample.args[2] != 0
-                    };
-                    if enabled {
-                        let time = sample.args[3];
-                        let arrival = (time != 0 && time <= sample.timestamp_ns).then_some(time);
+                    if let Some(arrival) = dispatch_arrival(sample) {
                         kernel_input.insert(sample.timestamp_ns, arrival);
                     }
                 }

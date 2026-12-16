@@ -126,8 +126,7 @@ mod tests {
         inode: u32,
         path: &str,
         rss: u32,
-        dirty: u32,
-        anon: u32,
+        (dirty, anon): (u32, u32),
     ) -> String {
         format!(
             "{range} {perms} 00000000 00:1 {inode} {path}\nSize: 100 kB\nRss: {rss} kB\n\
@@ -141,22 +140,35 @@ mod tests {
 
     #[test]
     fn clean_read_only_and_executable_file_ranges_are_selected() {
-        let smaps = entry("1000-2000", "r--p", 5, "/nix/store/x/libLLVM.so", 64, 0, 0)
-            + &entry("3000-4000", "r-xp", 5, "/nix/store/x/libLLVM.so", 32, 0, 0);
+        let smaps = entry(
+            "1000-2000",
+            "r--p",
+            5,
+            "/nix/store/x/libLLVM.so",
+            64,
+            (0, 0),
+        ) + &entry(
+            "3000-4000",
+            "r-xp",
+            5,
+            "/nix/store/x/libLLVM.so",
+            32,
+            (0, 0),
+        );
 
         assert_eq!(picked(&smaps), [(0x1000, 0x2000), (0x3000, 0x4000)]);
     }
 
     #[test]
     fn writable_ranges_are_skipped() {
-        let smaps = entry("1000-2000", "rw-p", 5, "/lib/libx.so", 8, 0, 0);
+        let smaps = entry("1000-2000", "rw-p", 5, "/lib/libx.so", 8, (0, 0));
 
         assert!(picked(&smaps).is_empty());
     }
 
     #[test]
     fn private_dirty_ranges_are_skipped() {
-        let smaps = entry("1000-2000", "r--p", 5, "/lib/libx.so", 8, 4, 0);
+        let smaps = entry("1000-2000", "r--p", 5, "/lib/libx.so", 8, (4, 0));
 
         assert!(picked(&smaps).is_empty());
     }
@@ -164,34 +176,39 @@ mod tests {
     #[test]
     fn anonymous_cow_ranges_are_skipped() {
         // A relocated RELRO range: read-only again but its pages are COW copies.
-        let smaps = entry("1000-2000", "r--p", 5, "/lib/libx.so", 8, 0, 8);
+        let smaps = entry("1000-2000", "r--p", 5, "/lib/libx.so", 8, (0, 8));
 
         assert!(picked(&smaps).is_empty());
     }
 
     #[test]
     fn anonymous_and_special_mappings_are_skipped() {
-        let smaps = entry("1000-2000", "r--p", 0, "", 8, 0, 0)
-            + &entry("3000-4000", "r--p", 0, "[vdso]", 8, 0, 0)
+        let smaps = entry("1000-2000", "r--p", 0, "", 8, (0, 0))
+            + &entry("3000-4000", "r--p", 0, "[vdso]", 8, (0, 0))
             + &entry(
                 "5000-6000",
                 "r--s",
                 9,
                 "/memfd:stilra:wm (deleted)",
                 8,
-                0,
-                0,
+                (0, 0),
             )
-            + &entry("7000-8000", "r--s", 9, "/dev/dri/renderD128", 8, 0, 0);
+            + &entry("7000-8000", "r--s", 9, "/dev/dri/renderD128", 8, (0, 0));
 
         assert!(picked(&smaps).is_empty());
     }
 
     #[test]
     fn filters_by_name_and_resident_size() {
-        let smaps = entry("1000-2000", "r--p", 5, "/x/libvulkan_radeon.so", 512, 0, 0)
-            + &entry("3000-4000", "r--p", 6, "/x/libtiny.so", 4, 0, 0)
-            + &entry("5000-6000", "r--p", 7, "/x/libother.so", 600, 0, 0);
+        let smaps = entry(
+            "1000-2000",
+            "r--p",
+            5,
+            "/x/libvulkan_radeon.so",
+            512,
+            (0, 0),
+        ) + &entry("3000-4000", "r--p", 6, "/x/libtiny.so", 4, (0, 0))
+            + &entry("5000-6000", "r--p", 7, "/x/libother.so", 600, (0, 0));
 
         assert_eq!(
             select(&smaps, 256, |path| path.contains("radeon")),

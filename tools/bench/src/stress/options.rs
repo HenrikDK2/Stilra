@@ -96,7 +96,6 @@ pub(super) fn parse_on(args: &[String], host: Option<Host>) -> Result<Options> {
     };
     let expanded = expand(&args[1..])?;
     let mut rest = expanded.iter();
-    let mut windows_set = false;
     let mut bare = false;
     let mut fit = true;
     let mut explicit = Explicit::default();
@@ -117,46 +116,17 @@ pub(super) fn parse_on(args: &[String], host: Option<Host>) -> Result<Options> {
                 let value = rest
                     .next()
                     .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))?;
-                let count = || value.parse::<usize>().map_err(|e| format!("{flag}: {e}"));
                 if matches!(
                     flag.as_str(),
                     "--firefox" | "--files" | "--terminals" | "--workspaces" | "--rounds"
                 ) {
                     mixed_flags.push(flag.as_str());
                 }
-                match flag.as_str() {
-                    "--windows" => {
-                        options.mix.windows = count()?;
-                        windows_set = true;
-                        explicit.windows = true;
-                    }
-                    "--firefox" => {
-                        options.mix.firefox = count()?;
-                        explicit.firefox = true;
-                    }
-                    "--files" => {
-                        options.mix.files = count()?;
-                        explicit.files = true;
-                    }
-                    "--terminals" => {
-                        options.mix.terminals = count()?;
-                        explicit.terminals = true;
-                    }
-                    "--workspaces" => {
-                        options.workspaces = count()?.clamp(1, 9);
-                        explicit.workspaces = true;
-                    }
-                    "--rounds" => options.rounds = count()?,
-                    "--size" => options.size = value.clone(),
-                    "--scale" => options.scale = value.clone(),
-                    "--opt" => options.opt = Some(value.clone()),
-                    "--out" => options.out = PathBuf::from(value),
-                    "--render-node" => options.render_node = Some(PathBuf::from(value)),
-                    _ => return Err(format!("unknown flag {flag}\n{USAGE}")),
-                }
+                apply_value(&mut options, &mut explicit, flag, value)?;
             }
         }
     }
+    let windows_set = explicit.has(Explicit::WINDOWS);
     validate(&mut options, windows_set, &mixed_flags)?;
     if let (true, Mode::Mixed, Some(host)) = (fit, options.mode, host) {
         let want = Shape::of(&options.mix, options.workspaces);
@@ -179,6 +149,46 @@ pub(super) fn parse_on(args: &[String], host: Option<Host>) -> Result<Options> {
         };
     }
     Ok(options)
+}
+
+/// Apply a flag that takes a value, recording which mix dimensions the user set.
+fn apply_value(
+    options: &mut Options,
+    explicit: &mut Explicit,
+    flag: &str,
+    value: &str,
+) -> Result<()> {
+    let count = || value.parse::<usize>().map_err(|e| format!("{flag}: {e}"));
+    match flag {
+        "--windows" => {
+            options.mix.windows = count()?;
+            explicit.set(Explicit::WINDOWS);
+        }
+        "--firefox" => {
+            options.mix.firefox = count()?;
+            explicit.set(Explicit::FIREFOX);
+        }
+        "--files" => {
+            options.mix.files = count()?;
+            explicit.set(Explicit::FILES);
+        }
+        "--terminals" => {
+            options.mix.terminals = count()?;
+            explicit.set(Explicit::TERMINALS);
+        }
+        "--workspaces" => {
+            options.workspaces = count()?.clamp(1, 9);
+            explicit.set(Explicit::WORKSPACES);
+        }
+        "--rounds" => options.rounds = count()?,
+        "--size" => options.size = value.to_owned(),
+        "--scale" => options.scale = value.to_owned(),
+        "--opt" => options.opt = Some(value.to_owned()),
+        "--out" => options.out = PathBuf::from(value),
+        "--render-node" => options.render_node = Some(PathBuf::from(value)),
+        _ => return Err(format!("unknown flag {flag}\n{USAGE}")),
+    }
+    Ok(())
 }
 
 fn select(options: &mut Options, mode: Mode) -> Result<()> {

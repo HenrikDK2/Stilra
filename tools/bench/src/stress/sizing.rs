@@ -16,14 +16,24 @@ pub(super) struct Host {
     pub(super) source: &'static str,
 }
 
-/// Flags the user set; they are never changed.
+/// Flags the user set, as a bit set; they are never changed.
 #[derive(Clone, Copy, Default, Debug)]
-pub(super) struct Explicit {
-    pub(super) windows: bool,
-    pub(super) firefox: bool,
-    pub(super) files: bool,
-    pub(super) terminals: bool,
-    pub(super) workspaces: bool,
+pub(super) struct Explicit(u8);
+
+impl Explicit {
+    pub(super) const WINDOWS: u8 = 1;
+    pub(super) const FIREFOX: u8 = 2;
+    pub(super) const FILES: u8 = 4;
+    pub(super) const TERMINALS: u8 = 8;
+    pub(super) const WORKSPACES: u8 = 16;
+
+    pub(super) fn set(&mut self, flag: u8) {
+        self.0 |= flag;
+    }
+
+    pub(super) fn has(self, flag: u8) -> bool {
+        self.0 & flag != 0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,16 +88,16 @@ pub(super) fn fit(want: Shape, explicit: Explicit, host: Host) -> (Shape, Option
             |set: bool, asked: usize, ladder: usize| if set { asked } else { asked.min(ladder) };
         Shape {
             mix: (
-                keep(explicit.windows, want.mix.0, step.0),
-                keep(explicit.firefox, want.mix.1, step.1),
-                keep(explicit.files, want.mix.2, step.2),
-                keep(explicit.terminals, want.mix.3, step.3),
+                keep(explicit.has(Explicit::WINDOWS), want.mix.0, step.0),
+                keep(explicit.has(Explicit::FIREFOX), want.mix.1, step.1),
+                keep(explicit.has(Explicit::FILES), want.mix.2, step.2),
+                keep(explicit.has(Explicit::TERMINALS), want.mix.3, step.3),
             ),
-            workspaces: keep(explicit.workspaces, want.workspaces, step.4),
+            workspaces: keep(explicit.has(Explicit::WORKSPACES), want.workspaces, step.4),
         }
     };
     let fits = |s: Shape| {
-        let capped = explicit.windows || s.mix.0 <= window_cap(host);
+        let capped = explicit.has(Explicit::WINDOWS) || s.mix.0 <= window_cap(host);
         cost_mib(s.mix) <= budget_mib(host) && capped
     };
     if fits(want) {
@@ -98,7 +108,7 @@ pub(super) fn fit(want: Shape, explicit: Explicit, host: Host) -> (Shape, Option
         .map(pick)
         .find(|s| fits(*s))
         .unwrap_or_else(|| pick(&LADDER[LADDER.len() - 1]));
-    let capped = if explicit.windows {
+    let capped = if explicit.has(Explicit::WINDOWS) {
         chosen
     } else {
         cap_windows(chosen, host)

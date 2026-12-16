@@ -16,6 +16,12 @@ pub struct Findings {
     pub log: String,
     /// `profiler.json` listed `opt_switches` sites.
     pub counters: bool,
+    pub metrics: Metrics,
+}
+
+/// Which metrics the run captured.
+#[derive(Default, Clone, Copy)]
+pub struct Metrics {
     pub cpu: bool,
     pub lag: bool,
     pub pss: bool,
@@ -37,11 +43,15 @@ pub fn verdict(f: &Findings) -> Result<(), String> {
     if !f.counters {
         return Err("preflight failed (no counters): profiler.json has no opt_switches; the build lacks `stilra-sys/test-switches`".into());
     }
-    let missing: Vec<&str> = [(f.cpu, "CPU"), (f.lag, "input lag"), (f.pss, "PSS")]
-        .iter()
-        .filter(|(ok, _)| !ok)
-        .map(|(_, name)| *name)
-        .collect();
+    let missing: Vec<&str> = [
+        (f.metrics.cpu, "CPU"),
+        (f.metrics.lag, "input lag"),
+        (f.metrics.pss, "PSS"),
+    ]
+    .iter()
+    .filter(|(ok, _)| !ok)
+    .map(|(_, name)| *name)
+    .collect();
     if !missing.is_empty() {
         return Err(format!(
             "preflight failed (no metrics): the run finished without {} data",
@@ -65,11 +75,11 @@ pub fn inspect(run: &Path, finished: bool) -> Findings {
     if let Ok(Some((path, data))) = first_capture(run) {
         found.counters = report::hits(&path, &[]).0;
         let has = |p, k| report::value(&data, p, k).is_some();
-        (found.cpu, found.lag, found.pss) = (
-            has("wm+panel", "cpu_s"),
-            has("wm", "lag_p95_ms"),
-            has("wm", "pss_mib"),
-        );
+        found.metrics = Metrics {
+            cpu: has("wm+panel", "cpu_s"),
+            lag: has("wm", "lag_p95_ms"),
+            pss: has("wm", "pss_mib"),
+        };
     }
     found
 }
@@ -82,9 +92,11 @@ mod tests {
         Findings {
             finished: true,
             counters: true,
-            cpu: true,
-            lag: true,
-            pss: true,
+            metrics: Metrics {
+                cpu: true,
+                lag: true,
+                pss: true,
+            },
             ..Findings::default()
         }
     }
@@ -114,8 +126,11 @@ mod tests {
         };
         assert!(verdict(&counters).unwrap_err().contains("(no counters)"));
         let metrics = Findings {
-            lag: false,
-            pss: false,
+            metrics: Metrics {
+                lag: false,
+                pss: false,
+                ..good().metrics
+            },
             ..good()
         };
         let message = verdict(&metrics).unwrap_err();

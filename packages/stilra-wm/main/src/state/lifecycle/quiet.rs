@@ -71,8 +71,8 @@ mod tests {
         assert!(scan.due(start, 0), "first poll scans");
         assert!(!scan.due(start + 10_000_000, 0), "idle skips");
         assert!(!scan.due(start + 990_000_000, 0));
-        assert!(scan.due(start + 1000_000_000, 0), "safety sweep");
-        let t = start + 1100_000_000;
+        assert!(scan.due(start + 1_000_000_000, 0), "safety sweep");
+        let t = start + 1_100_000_000;
         assert!(!scan.due(t, 0));
         assert!(scan.due(t, 1), "disconnect scans on the next poll");
         assert!(!scan.due(t, 1), "and only once");

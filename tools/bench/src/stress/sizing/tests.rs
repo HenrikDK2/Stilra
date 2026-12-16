@@ -45,20 +45,18 @@ fn tiny_host_lands_on_the_quick_mix() {
 
 #[test]
 fn explicit_flags_win() {
-    let explicit = Explicit {
-        firefox: true,
-        windows: true,
-        ..Explicit::default()
-    };
+    let mut explicit = Explicit::default();
+    explicit.set(Explicit::FIREFOX | Explicit::WINDOWS);
     let (shape, _) = fit(DEFAULT, explicit, host(8_000, 8));
     assert_eq!((shape.mix.0, shape.mix.1), (100, 3));
-    let all = Explicit {
-        windows: true,
-        firefox: true,
-        files: true,
-        terminals: true,
-        workspaces: true,
-    };
+    let mut all = Explicit::default();
+    all.set(
+        Explicit::WINDOWS
+            | Explicit::FIREFOX
+            | Explicit::FILES
+            | Explicit::TERMINALS
+            | Explicit::WORKSPACES,
+    );
     assert_eq!(fit(DEFAULT, all, host(500, 1)).0, DEFAULT);
 }
 
