@@ -78,7 +78,8 @@ fn digit_ink(frame: &Frame, row: usize, active: bool) -> usize {
 #[test]
 fn panel_rail() {
     let options = Options {
-        config: panel_control(),
+        // The default layout keeps a 12 px outer gap; the case measures the rail alone.
+        config: format!("{}gaps {{\n inner = 0\n outer = 0\n}}\n", panel_control()),
         ..Options::default()
     };
 
@@ -146,8 +147,8 @@ fn panel_rail() {
             frame::max_difference(f, &closed, menu) <= 2
         });
 
-        // Menus are opaque: with the window floated off it, over the bare desktop, the body
-        // shows exactly what it showed before.
+        // Separate panel menus use the popover tint (93% opaque, docs/usage/display.md): with
+        // the window floated off it, the body changes only by the faint backdrop.
         journey.key("Super+t");
         journey.until("the window to float off the menu", |j| {
             j.window("rail-tile").floating && j.animation().settled
@@ -162,9 +163,11 @@ fn panel_rail() {
             frame::max_difference(f, &bare, menu) > 30
         });
         let over_desktop = still(journey);
+        let through = frame::max_difference(&over_desktop, &over_window, BODY);
         assert!(
-            frame::max_difference(&over_desktop, &over_window, BODY) <= 2,
-            "the backdrop shows through the dock menu"
+            (3..=16).contains(&through),
+            "the dock menu takes the popover tint: the backdrop shows through at about 7%, \
+             not fully opaque and not clear ({through})"
         );
         journey.key("Escape");
         journey.until_frame("the dock menu to close again", |f| {
