@@ -73,10 +73,10 @@ pub(super) fn refusal(reason: Unsafe) -> String {
 }
 
 fn names(sharing: &Sharing) -> String {
-    let names: Vec<_> = sharing
-        .members()
+    let members = sharing.members();
+    let names: Vec<&str> = members
         .iter()
-        .map(|(account, _)| sharing.display(account).to_owned())
+        .map(|(account, _)| sharing.display(account))
         .collect();
     match names.as_slice() {
         [] => "Files stay here.".into(),
@@ -165,18 +165,18 @@ fn main(sharing: &Sharing) -> Vec<Line> {
             _ => "",
         };
         let issued = sharing.issued.as_ref().filter(|i| i.account == account);
-        let display = sharing.display(&account).to_owned();
+        let display = sharing.display(&account);
+        let caption = issued.map(|_| format!("Send {display} the address and this password."));
+        let name = display.to_owned();
         lines.push(Line::Person {
             account,
-            name: display.clone(),
+            name,
             note,
             access,
         });
-        if let Some(issued) = issued {
+        if let (Some(issued), Some(caption)) = (issued, caption) {
             lines.push(Line::Secret(issued.password.clone()));
-            lines.push(Line::Caption(format!(
-                "Send {display} the address and this password."
-            )));
+            lines.push(Line::Caption(caption));
         }
     }
     lines.push(if sharing.name.is_some() {

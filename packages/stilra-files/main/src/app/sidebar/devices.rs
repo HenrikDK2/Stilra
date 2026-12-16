@@ -246,20 +246,24 @@ pub(super) fn paint(
 
     // Omit the size first so narrow sidebars preserve the status or free space.
     let label = if let Some(space) = space {
-        let free = super::super::list::bytes(space.available);
-        let full = format!("{free} free of {}", super::super::list::bytes(space.total));
-        if brush.text.measure(&full, CAPACITY_TEXT) <= value.width {
-            full
-        } else {
-            format!("{free} free")
+        // One String: the narrow form is a prefix of the full one.
+        let mut full = String::new();
+        super::super::list::write_bytes(&mut full, space.available);
+        let free = full.len();
+        full.push_str(" free of ");
+        super::super::list::write_bytes(&mut full, space.total);
+        if brush.text.measure(&full, CAPACITY_TEXT) > value.width {
+            full.truncate(free);
+            full.push_str(" free");
         }
+        full
     } else if unmounted {
-        let full = format!("Not mounted · {}", super::super::list::bytes(drive.size));
-        if brush.text.measure(&full, CAPACITY_TEXT) <= value.width {
-            full
-        } else {
-            "Not mounted".into()
+        let mut full = String::from("Not mounted · ");
+        super::super::list::write_bytes(&mut full, drive.size);
+        if brush.text.measure(&full, CAPACITY_TEXT) > value.width {
+            full.truncate("Not mounted".len());
         }
+        full
     } else {
         "Measuring space…".into()
     };

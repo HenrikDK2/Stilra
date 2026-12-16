@@ -40,6 +40,7 @@ impl OpenWith {
                     .all
                     .iter()
                     .enumerate()
+                    // perf-ok: Unicode to_lowercase (final-sigma rule) has no allocation-free equivalent.
                     .filter(|(_, app)| app.name.to_lowercase().contains(&needle))
                     .map(|(index, _)| index),
             );

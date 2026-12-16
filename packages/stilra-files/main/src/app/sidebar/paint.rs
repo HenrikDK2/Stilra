@@ -1,6 +1,6 @@
 use super::{Rect, Row, Sections, Sidebar, devices, layout, network, places};
 use crate::app::Input;
-use std::path::Path;
+use std::{borrow::Cow, path::Path};
 use stilra_app::ui::{
     Brush, IconKind, Rgba, Theme, interact::State, text::Style, widgets::TreeRow,
 };
@@ -165,11 +165,10 @@ impl Sidebar {
             ),
             Row::Drive(drive) => {
                 let (name, host) = network::share(drive);
-                connected = host.map_or_else(
-                    || "Connected".to_owned(),
-                    |host| format!("Connected · {host}"),
-                );
-                ((name, Some(connected.as_str())), drive.points.as_slice())
+                connected = host.map_or(Cow::Borrowed("Connected"), |host| {
+                    Cow::Owned(format!("Connected · {host}"))
+                });
+                ((name, Some(&*connected)), drive.points.as_slice())
             }
             _ => return,
         };

@@ -224,6 +224,14 @@ fn adding_a_person_shows_their_password_and_puts_them_on_the_share() {
             .lines()
             .contains(&Line::Secret("7Kq4m-Z2xPt-9wAbc-DeFgh".into()))
     );
+    let lines = sharing.lines();
+    let secret = lines.iter().position(|l| matches!(l, Line::Secret(_)));
+    assert_eq!(
+        lines.get(secret.unwrap() + 1),
+        Some(&Line::Caption(
+            "Send Cleo the address and this password.".into()
+        ))
+    );
     render(&sharing);
 }
 

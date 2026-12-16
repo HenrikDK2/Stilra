@@ -14,6 +14,9 @@ mod preview;
 mod scroll;
 mod types;
 
+#[cfg(test)]
+mod tests;
+
 pub(super) use expand::Expansion;
 pub(super) use types::{FileTypes, glyph as category_glyph};
 
@@ -216,6 +219,8 @@ impl List {
             return;
         }
 
+        // One buffer serves the size column of every row.
+        let mut text = String::new();
         ListView::new(layout.list, self.entries.visible().len())
             .position(scroll, hovered)
             .ruled()
@@ -228,7 +233,8 @@ impl List {
                     (selection, (index, id, selection))
                 },
                 |brush, row, (index, id, selection)| {
-                    self.paint_entry(brush, layout, row, (id, selection), (dates, tiles, now));
+                    let context = (dates, tiles, now, &mut text);
+                    self.paint_entry(brush, layout, row, (id, selection), context);
 
                     if cursor == Some(index) {
                         brush.item_focus(cursor_ring_rect(row), view);
@@ -243,7 +249,7 @@ impl List {
         layout: Layout,
         row: Rect,
         (id, selection): (EntryId, ItemSelection),
-        (dates, thumbnail, now): (Dates<'_>, Option<&Thumbnails>, Option<u64>),
+        (dates, thumbnail, now, text): (Dates<'_>, Option<&Thumbnails>, Option<u64>, &mut String),
     ) {
         let Some(name) = self.entries.name(id) else {
             return;
@@ -261,7 +267,9 @@ impl List {
 
         if let Some(size) = self.entries.size(id) {
             let color = self.size_color(id, now, brush.theme.text2);
-            brush.label_left(&bytes(size), DETAILS_TEXT, size_area, color);
+            text.clear();
+            write_bytes(text, size);
+            brush.label_left(text, DETAILS_TEXT, size_area, color);
         }
 
         if let Some(time) = self.entries.modified(id) {
@@ -285,8 +293,17 @@ impl List {
 }
 
 pub(super) fn bytes(count: u64) -> String {
+    let mut text = String::new();
+    write_bytes(&mut text, count);
+    text
+}
+
+/// Appends the size reading to `out`, so per-row painting can reuse one buffer.
+pub(super) fn write_bytes(out: &mut String, count: u64) {
+    use std::fmt::Write;
     if count < 1000 {
-        return format!("{count} B");
+        _ = write!(out, "{count} B");
+        return;
     }
 
     let mut value = count as f64;
@@ -295,11 +312,12 @@ pub(super) fn bytes(count: u64) -> String {
         value /= 1000.0;
 
         if value < 1000.0 {
-            return format!("{value:.1} {symbol}");
+            _ = write!(out, "{value:.1} {symbol}");
+            return;
         }
     }
 
-    format!("{count} B")
+    _ = write!(out, "{count} B");
 }
 
 pub(super) fn cursor_ring_rect(row: Rect) -> Rect {
