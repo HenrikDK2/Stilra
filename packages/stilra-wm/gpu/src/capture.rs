@@ -22,6 +22,8 @@ pub struct Readback {
     composition_pending: bool,
     /// When the render fence of the frame in flight signalled.
     signalled_ns: Option<u64>,
+    /// When the client fences that frame waited on signalled, read with the render fence.
+    pub client_wait_ns: Option<u64>,
 }
 
 /// How the fence of the frame in flight is reported when its flip lands.
@@ -212,6 +214,8 @@ impl Renderer {
                 None
             }
         };
+
+        self.capture.client_wait_ns = signalled.and_then(|_| self.canvas.client_wait_ns());
 
         if signalled.is_some() {
             self.canvas.reap_completed()?;

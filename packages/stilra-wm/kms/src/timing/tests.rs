@@ -128,3 +128,21 @@ fn lead_cap_never_drops_below_the_floor() {
     timing.sample(u64::MAX / 2);
     assert_eq!(timing.lead(), MIN_LEAD_NS);
 }
+
+#[test]
+fn client_dependency_wait_does_not_raise_the_lead() {
+    let mut timing = Timing::new(120_000);
+    for _ in 0..100 {
+        timing.sample(430_000);
+    }
+    timing.observe(PERIOD_120, false);
+    let deadline = timing.deadline(PERIOD_120).unwrap();
+    timing.wake(deadline);
+    timing.woke(deadline + 50_000);
+    timing.compose_done(deadline + 300_000);
+    // A game's frame finishes 4 ms late; the wm's own GPU work then takes 0.2 ms.
+    let signal = deadline + 4_300_000;
+    timing.gpu_done_after(signal + 200_000, Some(signal));
+    assert_eq!(timing.lead(), MIN_LEAD_NS.max(timing.lead().min(2_000_000)));
+    assert!(timing.lead() < 3_000_000, "lead {}", timing.lead());
+}

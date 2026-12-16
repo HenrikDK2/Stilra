@@ -167,6 +167,22 @@ impl Timing {
         }
     }
 
+    /// As `gpu_done`, but the time the frame sat waiting for clients' unfinished
+    /// writes (`client_wait`: when the last such fence signalled) is not demand:
+    /// a slow game frame must not lengthen the lead of every later frame.
+    pub fn gpu_done_after(&mut self, now: u64, client_wait: Option<u64>) {
+        // opt-switch: owner=lead since=2026-12-16
+        let wait = client_wait.filter(|_| stilra_sys::opt!("lead-excl-client-wait"));
+        let Some(frame) = self.gpu.take() else {
+            return;
+        };
+        let ready = match wait {
+            Some(signal) => now - signal.clamp(frame.done, now).saturating_sub(frame.done),
+            None => now,
+        };
+        self.demand(frame.deadline, frame.woke, frame.done, ready);
+    }
+
     /// The repaint was a cursor-plane commit: nothing was composed to measure.
     pub fn cursor_only(&mut self) {
         self.armed = None;

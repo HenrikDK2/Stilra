@@ -32,7 +32,7 @@ impl Session<'_> {
 
         // The fence signals before the flip it gates, so its time is known here.
         if let Some(signalled) = state.gpu_signalled(&state.dma_poll.clone()) {
-            self.timing.gpu_done(signalled);
+            self.timing.gpu_done_after(signalled, state.gpu_client_wait());
         }
 
         let cursor_only = self.cursor_flip.take() == Some(event.user_data);

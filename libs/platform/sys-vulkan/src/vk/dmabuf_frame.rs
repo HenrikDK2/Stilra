@@ -92,6 +92,8 @@ pub(super) struct DmabufFrame {
     /// Wait stage per waited semaphore; all `FRAGMENT_SHADER`.
     stages: Vec<u32>,
     pub profile_dependencies: Vec<Dependency>,
+    /// Unready client write fences this frame waits on, for pacing.
+    pub client_waits: Vec<std::os::fd::OwnedFd>,
     pub profile: bool,
 }
 
@@ -108,6 +110,7 @@ impl DmabufFrame {
         self.stages.clear();
         self.waiting = 0;
         self.profile_dependencies.clear();
+        self.client_waits.clear();
     }
 
     /// Descriptor set of the dma-buf drawn as surface `id` this frame, and the
@@ -151,6 +154,11 @@ impl DmabufFrame {
 
         if sync_file_ready(fence.as_fd())? {
             return Ok(());
+        }
+
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("lead-excl-client-wait") && self.client_waits.len() < 8 {
+            self.client_waits.extend(fence.try_clone().ok());
         }
 
         let dependency =
