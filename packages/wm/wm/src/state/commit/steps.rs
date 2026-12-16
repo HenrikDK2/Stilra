@@ -1,6 +1,5 @@
 use super::*;
-use crate::{handlers::single_pixel_buffer::SolidPixel, render::direct::DirectPresent};
-use finish::FirstMap;
+use crate::render::direct::DirectPresent;
 
 /// What the commit's staged state changed, for the later steps.
 pub(super) struct Staged {
@@ -11,9 +10,9 @@ pub(super) struct Staged {
 
 /// What the pending surface state and the buffer attach decided about the layout.
 pub(super) struct Pass {
-    map_change: bool,
-    mapped_layer: Option<bool>,
-    opened: Option<u32>,
+    pub(super) map_change: bool,
+    pub(super) mapped_layer: Option<bool>,
+    pub(super) opened: Option<u32>,
     limits_changed: bool,
     became_fixed: bool,
     old_format: (bool, i32, i32),
@@ -158,152 +157,6 @@ impl State {
                 s.prefer_size = s.starts_floating(&self.apps, &self.model);
                 s.queue_initial_toplevel_configure(&self.model, bounds, &self.apps);
             }
-        }
-    }
-
-    /// Attaches the pending buffer (import, unmap or first map); `false` when the commit is abandoned.
-    pub(super) fn attach_buffer(
-        &mut self,
-        index: usize,
-        pass: &mut Pass,
-        (lease, retain): (Option<&DirectPresent>, bool),
-        bounds: Rect,
-    ) -> bool {
-        let s = &mut self.surfaces[index];
-
-        crate::profile::surfaces::attachment(s);
-
-        if !s.pending.is_preserved() {
-            s.dma.cancel_recovery();
-            let buffer = std::mem::take(&mut s.pending).into_set();
-            s.solid_pixel = None;
-            s.has_committed_buffer = buffer.is_some();
-            let role = s.has_role();
-            let next = buffer
-                .as_ref()
-                .filter(|b| b.data::<crate::handlers::linux_dmabuf::Image>().is_some())
-                .cloned();
-            if next.is_none() {
-                s.dma.leave_copy_path();
-            }
-
-            let next = next.filter(|_| role);
-
-            if s.dma.current != next {
-                self.dma_release
-                    .retire(std::mem::replace(&mut s.dma.current, next));
-            }
-
-            match buffer {
-                Some(buf) => {
-                    let imported = role && self.import_dma(index, &buf, retain);
-
-                    if let Some(attachment) = lease.filter(|_| role)
-                        && !self.import_shm(index, attachment, retain)
-                    {
-                        return false;
-                    }
-
-                    let solid = buf.data::<SolidPixel>();
-
-                    if let Some(pixel) = solid {
-                        if role {
-                            self.import_solid(index, pixel.0);
-                        }
-
-                        buf.release();
-                    }
-
-                    if imported || (role && (lease.is_some() || solid.is_some())) {
-                        self.mapped_buffer(index, pass, bounds);
-                    }
-                }
-                None => {
-                    pass.map_change |= self.unmap_surface(index);
-                }
-            }
-        }
-
-        true
-    }
-
-    /// A buffer is now attached to a surface with a role: geometry, preferred size, first map.
-    fn mapped_buffer(&mut self, index: usize, pass: &mut Pass, bounds: Rect) {
-        let s = &mut self.surfaces[index];
-        // A resampled image is still buffer-sized here; the
-        // geometry is refreshed after the resample.
-        if !s.scaling.resample {
-            s.refresh_geometry();
-        }
-
-        let (w, h) = (s.geometry_rect().w, s.geometry_rect().h);
-
-        let size = (w, h);
-
-        if self.take_preferred_size(index, size) {
-            pass.map_change = true;
-        }
-
-        if !self.surfaces[index].mapped {
-            self.first_map(index, pass, bounds);
-        }
-    }
-
-    /// Takes the client's preferred size once its first floating configure is acknowledged.
-    fn take_preferred_size(&mut self, index: usize, (w, h): (i32, i32)) -> bool {
-        let s = &mut self.surfaces[index];
-        let mut changed = false;
-
-        // A commit can arrive before we flush the first floating configure.
-        // Take the preferred size only after sending and acknowledging it.
-        if s.prefer_size
-            && matches!(s.configured, Some((0, 0, _, _)))
-            && s.resize_serial.is_none()
-            && self.model.floating(s.id)
-        {
-            if let Some(r) = self.model.rect(s.id) {
-                let rect =
-                    s.limits
-                        .centered((r.x + r.w / 2, r.y + r.h / 2), (w, h), s.border_width());
-                self.model.place(s.id, rect);
-
-                if let Some(d) = self.drag.as_mut().filter(|d| d.id == s.id) {
-                    d.geometry.rebase(
-                        (self.hover.position.0 as i32, self.hover.position.1 as i32),
-                        self.model.rect(s.id).unwrap(),
-                    );
-                }
-
-                changed = true;
-            }
-
-            s.prefer_size = false;
-        }
-
-        changed
-    }
-
-    /// The first time a surface with a role gets a buffer.
-    fn first_map(&mut self, index: usize, pass: &mut Pass, bounds: Rect) {
-        let s = &mut self.surfaces[index];
-
-        s.settings = self.window.resolve(&self.apps, s.window());
-        s.set_outline(self.outline);
-        s.map_generation += 1;
-        s.mapped = true;
-        pass.mapped_layer = s.layer_exclusive();
-        s.log_first_map(&mut self.mapping_log);
-        pass.map_change = true;
-
-        let actions = FirstMap::resolve(s.top.is_some(), &s.x);
-        if actions.place {
-            s.map_window(&mut self.model, &self.apps, bounds, &mut self.trace);
-        }
-
-        if actions.announce && !s.traced_map {
-            self.trace.push(Event::Number("map", s.id.into()));
-            s.traced_map = true;
-            pass.opened = Some(s.id);
         }
     }
 
