@@ -100,11 +100,11 @@ let
     pname = "stilra-wm";
     crates = [ "stilra-wm" ];
     inputs = buildInputs;
-    resources = [ "libs/services/desktop/data/stilra.desktop" "packages/stilra-wm/stilra-session.target" ];
+    resources = [ "libs/services/desktop/data/stilra.desktop" "libs/services/desktop/data/stilra-session.target" ];
     passthru.providedSessions = [ "stilra" ];
     postInstall = ''
       install -Dm644 libs/services/desktop/data/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
-      install -Dm644 packages/stilra-wm/stilra-session.target "$out/lib/systemd/user/stilra-session.target"
+      install -Dm644 libs/services/desktop/data/stilra-session.target "$out/lib/systemd/user/stilra-session.target"
       test -r ${lavapipeIcd}
       wrapProgram "$out/bin/stilra-wm" --run ${cursorEnvironment} --run ${lavapipeEnvironment} \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon pkgs.xwayland ]} \

@@ -5,7 +5,6 @@ Use `just layout WORD` for a filtered view, or `just layout --tests WORD` for a 
 ```text
 packages/<component>/<crate>/
   stilra-wm/         tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
-    stilra-session.target  systemd graphical user target
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
     core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
     output/          outputs, scale/apply, surface placement/resampling
@@ -85,7 +84,7 @@ libs/
     ui/              geometry, damage, theme, paint, input, widgets/text
     color/           pure HDR/SDR models/transforms
   services/
-    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-keyfile; data/stilra.desktop stock session entry
+    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-keyfile; data/stilra.desktop stock session entry, data/stilra-session.target systemd graphical user target
                      Applications (IDs/menus/MIME); MimeParents (subclasses); MimeGlobs (globs2)
                      AppGroups (bookmarks/windows/detached launches); installed wayland_sessions
                      file_picker (Files requests/results/child lifecycle); Launch/Children (clean env, setsid/activation, capture/reap)
