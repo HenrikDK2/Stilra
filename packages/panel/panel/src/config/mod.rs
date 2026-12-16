@@ -46,21 +46,7 @@ impl crate::State {
 const DEFAULT: &str = include_str!("default.conf");
 
 pub fn explicit_path() -> Result<Option<PathBuf>, &'static str> {
-    let mut args = env::args_os().skip(1);
-
-    match args.next() {
-        None => Ok(None),
-        Some(flag) if flag == "--config" => {
-            let path = args.next().ok_or("missing config file")?;
-
-            if args.next().is_some() {
-                return Err("unexpected argument");
-            }
-
-            Ok(Some(path.into()))
-        }
-        _ => Err("usage: panel [--config FILE]"),
-    }
+    stilra_config::config_flag(env::args_os().skip(1), "usage: panel [--config FILE]")
 }
 
 pub fn startup(explicit: Option<&Path>) -> (Option<PathBuf>, Config) {

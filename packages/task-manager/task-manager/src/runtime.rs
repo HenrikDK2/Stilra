@@ -93,9 +93,7 @@ pub fn run() -> io::Result<()> {
         .format(Format::Argb8888)
         .build();
     let (look, mut app) = {
-        let source = stilra_config::default_path()
-            .and_then(|path| stilra_config::read_to_string(&path).ok())
-            .unwrap_or_default();
+        let source = stilra_config::default_source().unwrap_or_default();
         (
             stilra_config::Look::parse(&source),
             App::from_config(DEFAULT_SIZE, &source),

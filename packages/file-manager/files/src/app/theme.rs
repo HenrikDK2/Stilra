@@ -11,7 +11,7 @@ use files_ops::{
     extract::HereMode,
 };
 
-use stilra_config::{Look, visit_entries};
+use stilra_config::{Look, visit_entries, yes_no};
 use stilra_os::xdg;
 
 use super::{
@@ -297,14 +297,6 @@ impl Settings {
         };
 
         true
-    }
-}
-
-fn yes_no(value: &str) -> Option<bool> {
-    match value {
-        "yes" => Some(true),
-        "no" => Some(false),
-        _ => None,
     }
 }
 

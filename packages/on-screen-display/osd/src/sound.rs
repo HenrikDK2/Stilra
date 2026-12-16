@@ -20,9 +20,7 @@ pub fn cue_for(enabled: bool, muted: bool) -> Option<Cue> {
 }
 
 fn configured() -> bool {
-    stilra_config::default_path()
-        .and_then(|path| stilra_config::read_to_string(&path).ok())
-        .is_none_or(|source| enabled(&source))
+    stilra_config::default_source().is_none_or(|source| enabled(&source))
 }
 
 /// Plays the cue for the state the server confirmed; never blocks.

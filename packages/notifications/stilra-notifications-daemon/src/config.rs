@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_config::{block_settings, read_to_string};
+use stilra_config::{block_settings, read_to_string, yes_no};
 use stilra_notifications::{Policy, Sticky};
 use stilra_ui::Theme;
 use stilra_wlclient::layer::Anchor;
@@ -22,13 +22,13 @@ pub struct Config {
 
 impl Config {
     pub fn path() -> io::Result<Option<PathBuf>> {
-        let args: Vec<_> = std::env::args_os().skip(1).collect();
+        let explicit = stilra_config::config_flag(
+            std::env::args_os().skip(1),
+            "usage: stilra-notify [--config FILE]",
+        )
+        .map_err(io::Error::other)?;
 
-        match args.as_slice() {
-            [] => Ok(stilra_config::default_path()),
-            [flag, path] if flag == "--config" => Ok(Some(path.into())),
-            _ => Err(io::Error::other("usage: stilra-notify [--config FILE]")),
-        }
+        Ok(explicit.or_else(stilra_config::default_path))
     }
 
     pub fn load(path: Option<&Path>) -> io::Result<Self> {
@@ -85,9 +85,9 @@ impl Config {
                         _ => return Err(invalid()),
                     }
                 }
-                "progress-bar" => config.progress_bar = flag(value).ok_or_else(invalid)?,
-                "sound" => config.sound = flag(value).ok_or_else(invalid)?,
-                "do-not-disturb" => config.dnd = flag(value).ok_or_else(invalid)?,
+                "progress-bar" => config.progress_bar = yes_no(value).ok_or_else(invalid)?,
+                "sound" => config.sound = yes_no(value).ok_or_else(invalid)?,
+                "do-not-disturb" => config.dnd = yes_no(value).ok_or_else(invalid)?,
                 "exclude" => config.policy.exclude = identities(value),
                 "mute" => config.policy.mute = identities(value),
                 _ => {}
@@ -115,14 +115,6 @@ fn anchor(value: &str) -> Option<Anchor> {
 
 fn number(value: &str, min: i32, max: i32) -> Option<i32> {
     value.parse().ok().filter(|n| (min..=max).contains(n))
-}
-
-fn flag(value: &str) -> Option<bool> {
-    match value {
-        "yes" => Some(true),
-        "no" => Some(false),
-        _ => None,
-    }
 }
 
 fn identities(value: &str) -> Vec<String> {

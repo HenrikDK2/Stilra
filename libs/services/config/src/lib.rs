@@ -17,6 +17,7 @@
 /// Native `initial-view` names in Task Manager toolbar order.
 pub const TASK_MANAGER_VIEWS: &[&str] = &["all", "applications", "background", "system"];
 
+mod args;
 mod choice;
 mod color;
 mod diagnostic;
@@ -31,6 +32,7 @@ pub mod theme;
 mod watch;
 mod word;
 
+pub use args::{config_flag, yes_no};
 pub use color::{Alpha, Color};
 pub use diagnostic::{Diagnostic, parse_utf8};
 pub use duration::{DurationError, DurationRule, Units, parse_nanos};
@@ -40,8 +42,8 @@ pub use theme::Theme;
 mod command;
 pub use command::command_words;
 pub use file::{
-    create_default, default_path, edit_file, edit_path, ensure_block, load_block, read_bytes,
-    read_to_string, read_user_config,
+    create_default, default_path, default_source, edit_file, edit_path, ensure_block, load_block,
+    read_bytes, read_to_string, read_user_config,
 };
 
 pub use lexer::{

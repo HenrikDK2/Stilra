@@ -157,6 +157,11 @@ pub fn default_path() -> Option<PathBuf> {
     user
 }
 
+/// The text of the file at [`default_path`], or `None` when there is none or it cannot be read.
+pub fn default_source() -> Option<String> {
+    default_path().and_then(|path| read_to_string(&path).ok())
+}
+
 fn user_path() -> Option<PathBuf> {
     xdg::config_home().map(|dir| dir.join("stilra").join(managed::LEGACY))
 }
