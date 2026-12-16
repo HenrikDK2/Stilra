@@ -8,6 +8,20 @@ use crate::{
 use std::{fmt, sync::LazyLock};
 
 static SDR: LazyLock<ColorDescription> = LazyLock::new(ColorDescription::default);
+static SCRGB: LazyLock<ColorDescription> = LazyLock::new(ColorDescription::scrgb);
+
+/// What a buffer shows without a description: scRGB for half-float RGB, SDR otherwise.
+fn undescribed(
+    buffer: Option<&wayland_server::protocol::wl_buffer::WlBuffer>,
+) -> &'static ColorDescription {
+    use wayland_server::Resource;
+
+    let half = buffer
+        .and_then(|buffer| buffer.data::<crate::handlers::linux_dmabuf::Image>())
+        .is_some_and(|image| image.half_float());
+
+    if half { &SCRGB } else { &SDR }
+}
 #[derive(Default)]
 pub struct SurfaceColor {
     pub(super) managed: bool,
@@ -43,7 +57,7 @@ impl Surface {
         self.color
             .as_ref()
             .and_then(|c| c.current.as_ref())
-            .unwrap_or(&SDR)
+            .unwrap_or_else(|| undescribed(self.dma.current.as_ref()))
     }
 
     pub(crate) fn next_color(&self) -> ColorDescription {
@@ -67,7 +81,7 @@ impl Surface {
 
         match change {
             Update::Preserve => *self.current_color(),
-            Update::Clear => *SDR,
+            Update::Clear => *undescribed(self.pending.as_set().or(self.dma.current.as_ref())),
             Update::Set(description) => description,
         }
     }

@@ -81,7 +81,8 @@ impl Image {
         true
     }
 
-    pub(crate) fn import(&self, surface: &mut Surface, w: i32, h: i32, new_image: bool) -> bool {
+    pub(super) fn import_cpu(&self, surface: &mut Surface, w: i32, h: i32, new: bool) -> bool {
+        let new_image = new;
         let stride = w as usize * 4;
         let copied = surface
             .dma

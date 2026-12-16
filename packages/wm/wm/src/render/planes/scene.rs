@@ -50,7 +50,8 @@ fn buffer_format(surface: &Surface) -> (Format, bool, bool, Option<super::VideoC
                         )
                 })
                 .map(|key| (key.coefficients, key.range));
-            let convert = image.inverted || image.yuv.is_some() && video.is_none();
+            let convert =
+                image.inverted || image.half_float() || image.yuv.is_some() && video.is_none();
             (format, convert, true, video)
         }
         None => (

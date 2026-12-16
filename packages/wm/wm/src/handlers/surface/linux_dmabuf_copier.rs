@@ -1,4 +1,4 @@
-use super::{FORMATS, Feedback, Image, Shared, feedback};
+use super::{FORMATS, Feedback, HALF_FLOAT, Image, Shared, feedback};
 use std::{io, os::fd::AsFd, rc::Rc};
 use stilra_sys_vulkan::vk::{
     Device, Format,
@@ -56,6 +56,7 @@ impl Copier {
     /// `shared` is the renderer's device; without one (software renderer) the
     /// copier opens its own.
     fn open(shared: Option<Rc<Device>>) -> io::Result<Selected<Device>> {
+        let shared_renderer = shared.is_some();
         let device = match shared {
             Some(device) => device,
             None => Rc::new(Device::open(super::device_number()?)?),
@@ -69,6 +70,18 @@ impl Copier {
             for modifier in device.copy_modifiers(format(fourcc))? {
                 if modifier.value != 0 {
                     formats.push((fourcc, modifier.value, modifier.planes));
+                }
+            }
+        }
+
+        // Half-float RGB only where the Vulkan renderer composes: it samples
+        // them in place and nothing else reads them. The copier never copies them.
+        if shared_renderer {
+            for &(fourcc, _, _) in HALF_FLOAT {
+                for modifier in device.modifiers(format(fourcc))? {
+                    if modifier.importable && modifier.planes == 1 {
+                        formats.push((fourcc, modifier.value, 1));
+                    }
                 }
             }
         }
@@ -87,6 +100,11 @@ impl Copier {
         poll: &stilra_sys::event::Poll,
         gpu: Option<&crate::gpu::Renderer>,
     ) -> Option<Copy> {
+        // Eight-byte pixels have no host reader; the renderer's ten-bit copy serves.
+        if image.half_float() {
+            return None;
+        }
+
         let copy = self.copy(image, previous, gpu).ok()?;
         poll.watch(copy.completion(), super::fence::TOKEN).ok()?;
         Some(copy)

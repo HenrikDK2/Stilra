@@ -71,6 +71,29 @@ impl Default for ColorDescription {
 }
 
 impl ColorDescription {
+    /// What an undescribed half-float buffer shows (scRGB): linear light in
+    /// BT.709 primaries with 1.0 at 80 cd/m² and an extended range above it.
+    ///
+    /// ```text
+    /// use stilra_color::{ColorDescription, Transfer};
+    /// assert_eq!(ColorDescription::scrgb().transfer, Transfer::Linear);
+    /// assert_eq!(ColorDescription::scrgb().luminance.reference_white, 80.);
+    /// ```
+    pub fn scrgb() -> Self {
+        Self {
+            primaries: Primaries::Srgb,
+            transfer: Transfer::Linear,
+            luminance: Luminance {
+                reference_white: 80.,
+                min: 0.,
+                max: 1000.,
+                max_cll: None,
+                max_fall: None,
+            },
+            mastering: None,
+        }
+    }
+
     /// Anchor relative RGB to the output reference white while preserving the
     /// primary volume's black and peak ratios. HDR transfers and explicit
     /// mastering and content light levels retain their declared luminances.

@@ -13,6 +13,8 @@ mod commit;
 pub(crate) mod copier;
 #[path = "linux_dmabuf_fence.rs"]
 pub(crate) mod fence;
+#[path = "linux_dmabuf_half.rs"]
+mod half;
 #[path = "linux_dmabuf_import.rs"]
 mod import;
 #[path = "linux_dmabuf_lease.rs"]
@@ -21,7 +23,7 @@ mod lease;
 mod parameters;
 #[path = "linux_dmabuf_yuv.rs"]
 pub(crate) mod yuv;
-pub(crate) use parameters::Image;
+pub(crate) use parameters::{Image, is_half_float};
 
 const FORMATS: &[([u8; 4], u64, u32)] = &[
     (*b"XR24", 0, 1),
@@ -38,6 +40,11 @@ const FORMATS: &[([u8; 4], u64, u32)] = &[
     (*b"YUYV", 0, 1),
     (*b"YU12", 0, 3),
 ];
+/// Half-float RGB (scRGB when undescribed), offered only while the Vulkan
+/// renderer composes (`Copier::open`): it samples them in place and no CPU
+/// reader reads their eight-byte pixels, so the feedback withdraws them with
+/// that renderer.
+const HALF_FLOAT: &[([u8; 4], u64, u32)] = &[(*b"XB4H", 0, 1), (*b"AB4H", 0, 1)];
 type Accounts = std::collections::HashMap<
     wayland_server::backend::ClientId,
     std::sync::Weak<std::sync::atomic::AtomicUsize>,

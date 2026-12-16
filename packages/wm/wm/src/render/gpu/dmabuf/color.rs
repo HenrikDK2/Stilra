@@ -36,6 +36,11 @@ pub(super) fn decide(
         );
     let ten_bit = !yuv && format[2] == b'3';
 
+    // Half-float RGB is light, never a signal the renderer scales: always converted.
+    if !yuv && crate::handlers::linux_dmabuf::is_half_float(format) {
+        return Some(Sampling::Convert);
+    }
+
     match signal_gain(format, color, adjust) {
         Some(gain) if !ten_bit => Some(Sampling::Gain(gain)),
         _ if packed => Some(Sampling::Convert),
@@ -94,5 +99,34 @@ pub(crate) fn restore_color_pixels(state: &mut State) {
         if *state.surfaces[index].current_color() != ColorDescription::default() {
             refresh_color(state, index);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn half_float_is_always_converted_never_scaled() {
+        let sdr = ColorDescription::default();
+
+        for format in [b"AB4H", b"XB4H"] {
+            assert_eq!(decide(format, false, &sdr, true), Some(Sampling::Convert));
+            let scrgb = ColorDescription::scrgb();
+            assert_eq!(
+                decide(format, false, &scrgb, false),
+                Some(Sampling::Convert)
+            );
+        }
+    }
+
+    #[test]
+    fn scrgb_is_linear_bt709_with_white_at_80_nits() {
+        let scrgb = ColorDescription::scrgb();
+
+        assert_eq!(scrgb.transfer, stilra_color::Transfer::Linear);
+        assert_eq!(scrgb.primaries, stilra_color::Primaries::Srgb);
+        assert_eq!(scrgb.luminance.reference_white, 80.);
+        assert!(scrgb.luminance.max > scrgb.luminance.reference_white);
     }
 }

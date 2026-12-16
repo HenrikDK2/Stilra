@@ -52,7 +52,7 @@ impl<'a> Source<'a> {
 
         let image = buffer
             .data::<Image>()
-            .filter(|image| !image.inverted && image.yuv.is_none())?;
+            .filter(|image| !image.inverted && image.yuv.is_none() && !image.half_float())?;
 
         Some(Self {
             map: image.map.as_ref()?,

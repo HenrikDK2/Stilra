@@ -13,6 +13,27 @@ use std::{
 
 use stilra_sys::{dmabuf, memory::Mapping};
 
+/// Whether DRM `format` is half-float RGB, which only the Vulkan renderer reads.
+pub(crate) fn is_half_float(format: &[u8; 4]) -> bool {
+    matches!(format, b"AB4H" | b"XB4H")
+}
+
+fn known_format(format: &[u8; 4]) -> bool {
+    FORMATS
+        .iter()
+        .chain(HALF_FLOAT)
+        .any(|&(f, _, _)| f == *format)
+}
+
+/// Bytes one row of `width` pixels occupies in `format`.
+fn row_bytes(format: &[u8; 4], yuv: Option<stilra_color::YuvFormat>, width: i32) -> u64 {
+    let pixel = if is_half_float(format) { 8 } else { 4 };
+
+    yuv.map_or(width as u64 * pixel, |yuv| {
+        yuv.row_bytes(0, width as usize) as u64
+    })
+}
+
 pub(super) type Account = Arc<std::sync::atomic::AtomicUsize>;
 struct Descriptor(Account);
 impl Drop for Descriptor {
@@ -64,11 +85,18 @@ impl Image {
         self.yuv.is_none() && self.format[0] == b'A'
     }
 
-    /// Ten-bit surface pixels: packed `XR30`/`AR30`, or a decoded 10-bit Y'CbCr format.
+    /// Half-float RGB (`XB4H`/`AB4H`): eight bytes per pixel, sampled in place
+    /// only. No CPU reader reads these bytes; pixel readers use a ten-bit copy.
+    pub(crate) fn half_float(&self) -> bool {
+        is_half_float(&self.format)
+    }
+
+    /// Ten-bit surface pixels: packed `XR30`/`AR30`, a decoded 10-bit Y'CbCr
+    /// format, or the ten-bit copy of a half-float buffer.
     pub(crate) fn ten_bit(&self) -> bool {
         match &self.yuv {
             Some(yuv) => yuv.format.bit_depth() == 10,
-            None => self.format[2] == b'3',
+            None => self.format[2] == b'3' || self.half_float(),
         }
     }
 
@@ -129,7 +157,7 @@ impl Slots {
         let mut planes = std::mem::take(&mut self.planes);
         let format = fourcc.to_le_bytes();
 
-        if !FORMATS.iter().any(|&(f, _, _)| f == format) {
+        if !known_format(&format) {
             return Err(Error::InvalidFormat);
         }
 
@@ -174,9 +202,7 @@ impl Slots {
             return Err(Error::InvalidDimensions);
         }
 
-        let row = yuv_format.map_or(width as u64 * 4, |yuv| {
-            yuv.row_bytes(0, width as usize) as u64
-        });
+        let row = row_bytes(&format, yuv_format, width);
         let end = u64::from(plane.offset) + u64::from(plane.stride) * height as u64;
 
         if plane.modifier == 0 && u64::from(plane.stride) < row {
