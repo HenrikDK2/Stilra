@@ -98,8 +98,8 @@ fn strings(values: impl IntoIterator<Item = String>) -> Json {
     Json::Arr(values.into_iter().map(Json::Str).collect())
 }
 
-fn design_json(o: &Options, runs: &[design::Run]) -> Json {
-    let kind = match o.kind {
+fn design_json(options: &Options, runs: &[design::Run]) -> Json {
+    let kind = match options.kind {
         Kind::Pb => "pb",
         Kind::Foldover => "foldover",
         Kind::Ofat => "ofat",
@@ -115,9 +115,9 @@ fn design_json(o: &Options, runs: &[design::Run]) -> Json {
     });
     Json::Obj(vec![
         ("design".into(), Json::Str(kind.into())),
-        ("seed".into(), Json::Num(o.seed as f64)),
-        ("metric".into(), Json::Str(o.metric.clone())),
-        ("switches".into(), strings(o.names.clone())),
+        ("seed".into(), Json::Num(options.seed as f64)),
+        ("metric".into(), Json::Str(options.metric.clone())),
+        ("switches".into(), strings(options.names.clone())),
         ("runs".into(), Json::Arr(rows.collect())),
     ])
 }
@@ -167,12 +167,12 @@ fn run_inner(args: &[String]) -> Result<()> {
 
 /// Run `runs` through `bench-stress-ref`; the results directory and the exit status.
 fn execute(
-    o: &Options,
+    options: &Options,
     runs: &[design::Run],
 ) -> Result<(std::path::PathBuf, std::process::ExitStatus)> {
     let workloads = runs.iter().map(|r| {
-        let mut a = vec!["--opt".to_owned(), design::mask(&o.names, r)];
-        a.extend(o.stress_args.iter().cloned());
+        let mut a = vec!["--opt".to_owned(), design::mask(&options.names, r)];
+        a.extend(options.stress_args.iter().cloned());
         a
     });
     let scratch = std::path::Path::new(".target/stress-batch");
@@ -183,9 +183,9 @@ fn execute(
     let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
         .args([
             "bench-stress-ref",
-            &o.reference,
+            &options.reference,
             "--lane",
-            &o.lane,
+            &options.lane,
             "--profile",
             "bench-fast",
             "--runs",

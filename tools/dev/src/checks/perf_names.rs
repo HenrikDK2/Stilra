@@ -8,12 +8,12 @@ const METHODS: [&str; 13] = [
     "set", "swap", "retain",
 ];
 
-fn word(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
+fn word(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-fn run_char(b: u8) -> bool {
-    word(b) || b == b'.'
+fn run_char(byte: u8) -> bool {
+    word(byte) || byte == b'.'
 }
 
 /// Start of the name that ends at `end`: the first `[A-Za-z_]` of the `[\w.]` run before `end`
@@ -33,7 +33,7 @@ const KEYWORDS: [&str; 12] = [
 /// Lowercase identifiers of a pattern or parameter list.
 pub fn idents(text: &str) -> Vec<String> {
     let bytes = text.as_bytes();
-    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
     let mut names = Vec::new();
     let mut i = 0;
     while i < bytes.len() {

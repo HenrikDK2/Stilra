@@ -64,6 +64,7 @@ jobs:
           .target/debug/stilra-dev check-docs-sync --base "$STILRA_BASE_SHA"
           .target/debug/stilra-dev check-guards
           .target/debug/stilra-dev check-lines
+          .target/debug/stilra-dev check-quality
       - name: Crate size report (non-blocking)
         if: always()
         continue-on-error: true

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fast pre-push checks for changed paths only: rustfmt (content-hash cached, tools/scripts/dev/fmt-check), line limit, ruff (check, format, import order) on changed Python,
+# Fast pre-push checks for changed paths only: rustfmt (content-hash cached, tools/scripts/dev/fmt-check), line limit, code quality (0.25 s), ruff (check, format, import order) on changed Python,
 # clippy -D warnings on affected crates, stilra-dev tests when tools/dev or tools/common changed, docs when changed.
 set -euo pipefail
 
@@ -17,6 +17,7 @@ docs=$(grep -E '\.md$' <<<"$changed" || true)
 
 tools/scripts/dev/fmt-check
 just tool check-lines
+just tool check-quality
 
 if ((${#python[@]})); then
   ruff check --quiet --target-version py311 "${python[@]}"

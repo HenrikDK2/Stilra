@@ -9,45 +9,45 @@ use wayland_server::protocol::wl_pointer::{Axis, ButtonState};
 use wm_core::trace::InputId;
 
 impl Session<'_> {
-    pub(super) fn drm_events(&mut self, s: &mut State) -> Result<()> {
-        for e in self.plan.card.read_events(&mut [0; 4096])? {
-            let e = e?;
+    pub(super) fn drm_events(&mut self, state: &mut State) -> Result<()> {
+        for event in self.plan.card.read_events(&mut [0; 4096])? {
+            let event = event?;
 
-            if self.vblank.complete(&e) {
+            if self.vblank.complete(&event) {
                 self.timing
-                    .observe_callback(super::super::timing::timestamp(&e));
-                super::super::timing::complete_callback_vblank(s, &e);
-            } else if self.pending == Some(e.user_data) {
-                self.flip_completed(&e, s);
+                    .observe_callback(super::super::timing::timestamp(&event));
+                super::super::timing::complete_callback_vblank(state, &event);
+            } else if self.pending == Some(event.user_data) {
+                self.flip_completed(&event, state);
             }
         }
 
         Ok(())
     }
 
-    fn flip_completed(&mut self, e: &FlipEvent, s: &mut State) {
-        super::super::timing::note_flip_event(e);
+    fn flip_completed(&mut self, event: &FlipEvent, state: &mut State) {
+        super::super::timing::note_flip_event(event);
         self.pending = None;
-        s.finish_dma_release();
+        state.finish_dma_release();
 
         // The fence signals before the flip it gates, so its time is known here.
-        if let Some(signalled) = s.gpu_signalled(&s.dma_poll.clone()) {
+        if let Some(signalled) = state.gpu_signalled(&state.dma_poll.clone()) {
             self.timing.gpu_done(signalled);
         }
 
-        let cursor_only = self.cursor_flip.take() == Some(e.user_data);
+        let cursor_only = self.cursor_flip.take() == Some(event.user_data);
 
-        if e.page_flip {
+        if event.page_flip {
             self.first_presented = true;
-            self.displayed = s.presented.clone();
+            self.displayed = state.presented.clone();
 
             // A cursor-plane commit queued nothing for the scanout to retire.
             if !cursor_only {
-                self.scanout_flipped(s);
+                self.scanout_flipped(state);
             }
         }
 
-        let asynchronous = e.page_flip && self.flip_mode == super::super::FlipMode::Async;
+        let asynchronous = event.page_flip && self.flip_mode == super::super::FlipMode::Async;
 
         let refresh = if self.enabled {
             0
@@ -55,18 +55,19 @@ impl Session<'_> {
             self.plan.refresh_mhz()
         };
 
-        if e.page_flip {
-            self.timing.flip_landed(super::super::timing::timestamp(e));
+        if event.page_flip {
+            self.timing
+                .flip_landed(super::super::timing::timestamp(event));
         }
 
         self.timing.observe(
-            super::super::timing::timestamp(e),
+            super::super::timing::timestamp(event),
             self.enabled || asynchronous,
         );
-        super::super::timing::complete(s, e, refresh, asynchronous);
+        super::super::timing::complete(state, event, refresh, asynchronous);
     }
 
-    pub(super) fn repaint_wake(&mut self, s: &mut State) -> Result<()> {
+    pub(super) fn repaint_wake(&mut self, state: &mut State) -> Result<()> {
         self.timer.consume()?;
 
         if let Some(deadline) = self.deadline.take() {
@@ -76,17 +77,18 @@ impl Session<'_> {
             stilra_sys::event::note_work();
             self.timing.wake(deadline);
             self.timing.woke(stilra_sys::time::monotonic_ns());
-            super::super::frame_trace::wake(s.seq.wrapping_add(1), deadline, || {
+            super::super::frame_trace::wake(state.seq.wrapping_add(1), deadline, || {
                 self.timing.next_vblank(deadline)
             });
-            s.trace
+            state
+                .trace
                 .push(Event::Number("kms-repaint-deadline", deadline));
         }
 
         Ok(())
     }
 
-    pub(super) fn read_input(&mut self, slot: usize, s: &mut State) -> Result<()> {
+    pub(super) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {
         let mut batch = [evdev::InputEvent::default(); 32];
 
         loop {
@@ -105,7 +107,7 @@ impl Session<'_> {
                         stilra_log::Level::Warn
                     };
                     stilra_log::event!(level, "kms", "input disconnected: {result:?}");
-                    self.remove_input(slot, s);
+                    self.remove_input(slot, state);
 
                     return Ok(());
                 }
@@ -122,15 +124,15 @@ impl Session<'_> {
             if device.routed.as_ref().is_some_and(|route| !route.keyboard) {
                 if stilra_trace::profile::enabled() {
                     for event in &batch[..count] {
-                        profile_input(&device.device, event, slot, s.trace.next_input_id());
+                        profile_input(&device.device, event, slot, state.trace.next_input_id());
                     }
                 }
 
-                self.route_records(slot, &batch[..count], s);
+                self.route_records(slot, &batch[..count], state);
                 continue;
             }
-            for e in &batch[..count] {
-                if self.input_event(slot, e, routed, s)? {
+            for event in &batch[..count] {
+                if self.input_event(slot, event, routed, state)? {
                     return Ok(());
                 }
             }
@@ -141,63 +143,68 @@ impl Session<'_> {
     fn input_event(
         &mut self,
         slot: usize,
-        e: &evdev::InputEvent,
+        event: &evdev::InputEvent,
         routed: bool,
-        s: &mut State,
+        state: &mut State,
     ) -> Result<bool> {
-        let id = s.trace.next_input_id();
-        profile_input(&self.inputs[slot].as_ref().unwrap().device, e, slot, id);
+        let id = state.trace.next_input_id();
+        profile_input(&self.inputs[slot].as_ref().unwrap().device, event, slot, id);
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
         let device = self.inputs[slot].as_mut().unwrap();
 
-        match device.keys.record(e) {
+        match device.keys.record(event) {
             Record::Ignore => return Ok(false),
             Record::Dispatch => {}
             Record::Resync => {
                 if let Some(enabled) = device.device.num_lock_led().ok().flatten() {
-                    s.set_num_lock(enabled);
+                    state.set_num_lock(enabled);
                 }
 
-                self.release_pressed(slot, s);
+                self.release_pressed(slot, state);
 
                 if let Some(route) = self.inputs[slot]
                     .as_mut()
                     .and_then(|device| device.routed.as_mut())
                 {
-                    route.register(s);
+                    route.register(state);
                 }
                 return Ok(false);
             }
         }
 
-        if routed && matches!((e.kind, e.code), (0, 0) | (2 | 3, _) | (1, 272..=279)) {
-            self.route_records(slot, std::slice::from_ref(e), s);
+        if routed
+            && matches!(
+                (event.kind, event.code),
+                (0, 0) | (2 | 3, _) | (1, 272..=279)
+            )
+        {
+            self.route_records(slot, std::slice::from_ref(event), state);
             return Ok(false);
         }
 
         let source = if stilra_trace::profile::enabled() {
-            device.device.event_timestamp_ns(e)
+            device.device.event_timestamp_ns(event)
         } else {
             None
         };
-        match (e.kind, e.code) {
+        match (event.kind, event.code) {
             // EV_LED / LED_NUML reports the kernel's effective indicator.
-            (0x11, 0) if device.typing_keyboard => s.set_num_lock(e.value != 0),
-            (1, code) if device.keys.transition(e, &mut self.held) => {
-                return self.key_press(slot, e, (id, time, source), code, s);
+            (0x11, 0) if device.typing_keyboard => state.set_num_lock(event.value != 0),
+            (1, code) if device.keys.transition(event, &mut self.held) => {
+                return self.key_press(slot, event, (id, time, source), code, state);
             }
             (2, code @ 0..=1) => {
-                let delta = f64::from(e.value);
+                let delta = f64::from(event.value);
 
                 // Deltas are logical; the pointer stays on the outputs.
                 let delta = if code == 0 { (delta, 0.) } else { (0., delta) };
-                s.pointer_relative(time, delta, delta, source);
+                state.pointer_relative(time, delta, delta, source);
             }
             (2, code @ (6 | 8)) => {
-                s.note_input();
-                s.flush_motion();
+                state.note_input();
+                state.flush_motion();
 
-                for p in s.pointer_targets() {
+                for p in state.pointer_targets() {
                     p.axis(
                         time,
                         if code == 8 {
@@ -205,10 +212,10 @@ impl Session<'_> {
                         } else {
                             Axis::HorizontalScroll
                         },
-                        f64::from(e.value) * if code == 8 { -10.0 } else { 10.0 },
+                        f64::from(event.value) * if code == 8 { -10.0 } else { 10.0 },
                     );
 
-                    s.finish_pointer_frame(p);
+                    state.finish_pointer_frame(p);
                 }
             }
             _ => {}
@@ -221,20 +228,20 @@ impl Session<'_> {
     fn key_press(
         &mut self,
         slot: usize,
-        e: &evdev::InputEvent,
+        event: &evdev::InputEvent,
         (id, time, source): (InputId, u32, Option<u64>),
         code: u16,
-        s: &mut State,
+        state: &mut State,
     ) -> Result<bool> {
-        let down = e.value == 1;
+        let down = event.value == 1;
         let device = self.inputs[slot].as_mut().unwrap();
         let i = usize::from(code);
         if device.typing_keyboard && down && code < 256 {
-            let at = e.seconds * 1_000_000 + e.microseconds;
-            s.seat.devices.typing(at as u64);
+            let at = event.seconds * 1_000_000 + event.microseconds;
+            state.seat.devices.typing(at as u64);
         }
         if (272..=279).contains(&code) {
-            s.pointer_button_from_device(
+            state.pointer_button_from_device(
                 time,
                 code.into(),
                 if down {
@@ -248,7 +255,7 @@ impl Session<'_> {
         }
 
         let num_lock = (code == 69 && down).then(|| {
-            let enabled = !s.share.shortcuts.num_lock_led.unwrap_or(false);
+            let enabled = !state.share.shortcuts.num_lock_led.unwrap_or(false);
             let led = device.device.set_num_lock_led(enabled);
             led.ok().flatten().unwrap_or(enabled)
         });
@@ -257,7 +264,7 @@ impl Session<'_> {
 
         let ctrl_alt = held(29, 97) && held(56, 100);
 
-        let binding = if s.seat.binding_mod == wm_core::keymap::ALT {
+        let binding = if state.seat.binding_mod == wm_core::keymap::ALT {
             held(56, 100)
         } else {
             held(125, 126)
@@ -265,19 +272,19 @@ impl Session<'_> {
 
         let shift = binding && held(42, 54);
 
-        if chord::exit_chord(s.session_lock.locked(), down, code, ctrl_alt, shift) {
-            s.trace.push(Event::Key(id, true));
-            s.trace.push(Event::Action("exit"));
-            s.exit = true;
+        if chord::exit_chord(state.session_lock.locked(), down, code, ctrl_alt, shift) {
+            state.trace.push(Event::Key(id, true));
+            state.trace.push(Event::Action("exit"));
+            state.exit = true;
             return Ok(true);
         }
 
-        if self.vt_key(code, (down, ctrl_alt), id, s) {
+        if self.vt_key(code, (down, ctrl_alt), id, state) {
             return Ok(false);
         }
 
-        if down || s.seat.pressed[i] {
-            s.key_from_device((time, code.into(), down), id, source, num_lock);
+        if down || state.seat.pressed[i] {
+            state.key_from_device((time, code.into(), down), id, source, num_lock);
         }
 
         Ok(false)
@@ -289,7 +296,7 @@ impl Session<'_> {
         code: u16,
         (down, ctrl_alt): (bool, bool),
         id: InputId,
-        s: &mut State,
+        state: &mut State,
     ) -> bool {
         if !matches!(code, 59..=68 | 87..=88) {
             return false;
@@ -299,7 +306,7 @@ impl Session<'_> {
         let bit = 1 << (vt - 1);
 
         if down && ctrl_alt {
-            s.trace.push(Event::Key(id, true));
+            state.trace.push(Event::Key(id, true));
             self.vt_keys |= bit;
             stilra_log::info!("logind", vt = vt, "switch VT");
             let result = self.devices.borrow_mut().seat.switch_vt(vt.into());
@@ -312,7 +319,7 @@ impl Session<'_> {
         }
 
         if !down && self.vt_keys & bit != 0 {
-            s.trace.push(Event::Key(id, false));
+            state.trace.push(Event::Key(id, false));
             self.vt_keys &= !bit;
             return true;
         }

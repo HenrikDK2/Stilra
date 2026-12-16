@@ -128,7 +128,7 @@ pub(super) fn wake_refused(
     (power, uevents): (&mut Power, &mut Option<DrmMonitor>),
     poll: &Poll,
     plan: &Plan,
-    s: &mut State,
+    state: &mut State,
     error: &io::Error,
 ) -> bool {
     let gone = plan
@@ -141,7 +141,7 @@ pub(super) fn wake_refused(
     }
 
     power.wake_refused(stilra_sys::time::monotonic_ns());
-    s.trace.push(Event::Number("kms-power-refused", 1));
+    state.trace.push(Event::Number("kms-power-refused", 1));
     stilra_log::warn!("kms", "display wake waits for its connector ({error})");
 
     if uevents.is_none() {
@@ -159,12 +159,12 @@ pub(super) fn wake_refused(
 
 impl Session<'_> {
     /// Applies the power step before a draw; returns whether the draw stops here.
-    pub(super) fn power_gate(&mut self, s: &mut State) -> Result<bool> {
+    pub(super) fn power_gate(&mut self, state: &mut State) -> Result<bool> {
         if self.phase != Phase::Active {
             return Ok(false);
         }
 
-        let dark = s.output_may_sleep(s.outputs[0].id);
+        let dark = state.output_may_sleep(state.outputs[0].id);
         let settled = self.pending.is_none()
             && !self.retry_flip.pending()
             && !self.vblank.pending()
@@ -177,16 +177,16 @@ impl Session<'_> {
             Step::Run => Ok(false),
             Step::Hold => Ok(true),
             Step::Off => {
-                self.power_off(s)?;
+                self.power_off(state)?;
                 Ok(true)
             }
             Step::Wake => {
                 self.modeset = true;
                 self.cursor_moved = true;
-                s.dirty.add(s.bounds());
+                state.dirty.add(state.bounds());
 
                 for buffer in &mut self.buffers {
-                    buffer.damage.add(s.bounds());
+                    buffer.damage.add(state.bounds());
                 }
 
                 Ok(false)
@@ -194,7 +194,7 @@ impl Session<'_> {
         }
     }
 
-    fn power_off(&mut self, s: &mut State) -> io::Result<()> {
+    fn power_off(&mut self, state: &mut State) -> io::Result<()> {
         let result = self.active_property().and_then(|property| {
             self.watchdog.restart();
             let result = set_active(&self.plan.card, self.plan.crtc, property, false);
@@ -208,9 +208,9 @@ impl Session<'_> {
             return Ok(());
         }
 
-        self.vblank.cancel(s);
+        self.vblank.cancel(state);
         self.cancel_repaint()?;
-        s.trace.push(Event::Number("kms-power", 0));
+        state.trace.push(Event::Number("kms-power", 0));
         stilra_log::info!("kms", "display powered off");
 
         Ok(())
@@ -226,7 +226,7 @@ impl Session<'_> {
     }
 
     /// The wake modeset landed: the output shows its first frame.
-    pub(super) fn power_woke(&mut self, s: &mut State) {
+    pub(super) fn power_woke(&mut self, state: &mut State) {
         if !self.power.woke() {
             return;
         }
@@ -235,7 +235,7 @@ impl Session<'_> {
             let _ = self.poll.unwatch(monitor.as_fd());
         }
 
-        s.trace.push(Event::Number("kms-power", 1));
+        state.trace.push(Event::Number("kms-power", 1));
         stilra_log::info!("kms", "display powered on");
     }
 

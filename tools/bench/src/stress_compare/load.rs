@@ -55,10 +55,10 @@ fn frame_counts(dir: &Path, windows: &[(String, f64, f64)]) -> Result<Vec<(f64, 
     Ok(counts)
 }
 
-fn max_of(a: Option<f64>, b: Option<f64>) -> Option<f64> {
-    match (a, b) {
-        (Some(a), Some(b)) => Some(a.max(b)),
-        (a, b) => a.or(b),
+fn max_of(left: Option<f64>, right: Option<f64>) -> Option<f64> {
+    match (left, right) {
+        (Some(left), Some(right)) => Some(left.max(right)),
+        (left, right) => left.or(right),
     }
 }
 

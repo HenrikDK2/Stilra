@@ -10,21 +10,22 @@ use stilra_sys_display::drm;
 impl Session<'_> {
     /// Whether this frame may proceed, with `(vrr enabled, vrr changed)`; `None` when
     /// nothing is to be drawn now (gated, waiting, or finished by a cursor-only commit).
-    pub(super) fn frame_gate(&mut self, s: &mut State) -> Result<Option<(bool, bool)>> {
-        s.discard_blanked_damage();
+    pub(super) fn frame_gate(&mut self, state: &mut State) -> Result<Option<(bool, bool)>> {
+        state.discard_blanked_damage();
 
-        if self.power_gate(s)? {
+        if self.power_gate(state)? {
             return Ok(None);
         }
 
-        if !self.retry_flip.ready(self.phase, self.due) || self.pending.is_some() || s.exit {
+        if !self.retry_flip.ready(self.phase, self.due) || self.pending.is_some() || state.exit {
             return Ok(None);
         }
 
         // Without a flip, the watched render fence must retire the previous
         // GPU work before another frame can use or release its buffers.
         if self.retry_flip.pending()
-            && s.render
+            && state
+                .render
                 .gpu
                 .as_ref()
                 .is_some_and(|gpu| gpu.core.capture.holds_fence())
@@ -33,52 +34,52 @@ impl Session<'_> {
         }
 
         // The DDC white settled: signalling follows the renderer, once.
-        if let Some(white) = s.take_max_fall_signal()
+        if let Some(white) = state.take_max_fall_signal()
             && let Err(reason) = self.recommit_max_fall(white)
         {
             stilra_log::warn!("hdr", "MaxFALL for the DDC white deferred ({reason})");
         }
 
-        let enabled = self.plan.vrr.enabled(pacing::vrr_wants(s));
+        let enabled = self.plan.vrr.enabled(pacing::vrr_wants(state));
         let changed = enabled != self.enabled;
 
-        if self.vblank.pending() && (s.dirty.is_empty() || changed || pacing::may_tear(s)) {
+        if self.vblank.pending() && (state.dirty.is_empty() || changed || pacing::may_tear(state)) {
             return Ok(None);
         }
 
         // The seat also moves on pointer warps and survives a VT switch.
-        let position = (s.hover.position.0 as i32, s.hover.position.1 as i32);
+        let position = (state.hover.position.0 as i32, state.hover.position.1 as i32);
 
         if (self.cursor.x, self.cursor.y) != position {
             (self.cursor.x, self.cursor.y) = position;
-            self.cursor_moved |= s.cursor_motion_needs_frame();
+            self.cursor_moved |= state.cursor_motion_needs_frame();
         }
 
-        self.note_cursor_image(&s.cursor);
+        self.note_cursor_image(&state.cursor);
 
         if !self.modeset && !changed {
-            if s.dirty.is_empty()
+            if state.dirty.is_empty()
                 && !self.cursor_moved
-                && (!s.pending_callbacks() || self.queue_vblank(s)?)
+                && (!state.pending_callbacks() || self.queue_vblank(state)?)
             {
                 self.cancel_repaint()?;
                 return Ok(None);
             }
 
-            if !enabled && self.wait_for_repaint(s.seq.wrapping_add(1))? {
+            if !enabled && self.wait_for_repaint(state.seq.wrapping_add(1))? {
                 return Ok(None);
             }
         }
 
         self.cancel_repaint()?;
 
-        if !changed && self.cursor_only(s, enabled) && self.commit_cursor(s)? {
+        if !changed && self.cursor_only(state, enabled) && self.commit_cursor(state)? {
             return Ok(None);
         }
 
         if self.cursor_moved
             && stilra_trace::profile::enabled()
-            && let Some(reason) = self.cursor_refusal(s, enabled)
+            && let Some(reason) = self.cursor_refusal(state, enabled)
         {
             crate::profile::motion::refused(reason);
         }
@@ -88,19 +89,19 @@ impl Session<'_> {
 
     /// Records which path draws the cursor this frame.
     pub(super) fn note_cursor_path(
-        s: &mut State,
+        state: &mut State,
         seq: u64,
         plane: bool,
         (software, vulkan): (bool, bool),
     ) {
-        let cpu_cursor = software && !(vulkan && s.cursor.pass.is_some());
-        s.cursor.path = match (cpu_cursor, software) {
+        let cpu_cursor = software && !(vulkan && state.cursor.pass.is_some());
+        state.cursor.path = match (cpu_cursor, software) {
             (false, true) => "gpu-pass",
             (false, false) => "plane",
             _ => "cpu",
         };
         frame_trace::planes(seq, cpu_cursor, plane && !software);
-        crate::profile::motion::cursor_path(match s.cursor.path {
+        crate::profile::motion::cursor_path(match state.cursor.path {
             "plane" => crate::profile::motion::PATH_PLANE,
             "gpu-pass" => crate::profile::motion::PATH_GPU_PASS,
             _ => crate::profile::motion::PATH_CPU,
@@ -110,29 +111,31 @@ impl Session<'_> {
     /// Bookkeeping once a frame is committed.
     pub(super) fn finish_frame(
         &mut self,
-        s: &mut State,
+        state: &mut State,
         (enabled, changed): (bool, bool),
         gpu: bool,
     ) -> Result<()> {
         if changed || self.modeset {
-            s.trace.push(Event::Number("kms-vrr", u64::from(enabled)));
+            state
+                .trace
+                .push(Event::Number("kms-vrr", u64::from(enabled)));
         }
 
         self.enabled = enabled;
 
         if self.modeset {
             self.modeset = false;
-            self.power_woke(s);
-            self.reconcile_inputs(s)?;
+            self.power_woke(state);
+            self.reconcile_inputs(state)?;
         }
 
         self.cursor_moved = false;
-        s.trace_frame(Some(s.outputs[0].id), s.seq, true);
-        timing::submit(s);
-        self.pending = Some(s.seq);
+        state.trace_frame(Some(state.outputs[0].id), state.seq, true);
+        timing::submit(state);
+        self.pending = Some(state.seq);
         self.shown_gpu = gpu;
 
-        if let Some(scanout) = &mut s.scanout {
+        if let Some(scanout) = &mut state.scanout {
             scanout.committed();
         }
 
@@ -144,16 +147,17 @@ impl Session<'_> {
     /// Composes the frame into the next buffer: `(gpu, vulkan, software cursor)`.
     pub(super) fn compose_frame(
         &mut self,
-        s: &mut State,
+        state: &mut State,
         input: Option<&mut wayland_server::Display<State>>,
         enabled: bool,
     ) -> Result<(bool, bool, bool)> {
-        s.flush_before_compose(input)?;
-        let compose = frame_trace::begin(s, enabled, || self.timing.predicted());
-        let software = self.cursor_in_software(s);
-        let allow =
-            self.cursor_plane.is_some() && !software && self.buffers[self.next].matches_output(s);
-        s.direct_target = if allow {
+        state.flush_before_compose(input)?;
+        let compose = frame_trace::begin(state, enabled, || self.timing.predicted());
+        let software = self.cursor_in_software(state);
+        let allow = self.cursor_plane.is_some()
+            && !software
+            && self.buffers[self.next].matches_output(state);
+        state.direct_target = if allow {
             |_| PresentPath::DirectCopy
         } else {
             |_| PresentPath::Compose
@@ -161,10 +165,10 @@ impl Session<'_> {
 
         // A dma-buf presents directly only on the primary plane; a refused plane falls
         // back to copying it into the scanout buffer, which needs the same target.
-        s.direct_dmabuf = allow && s.planes.is_some();
-        s.prepare_present();
-        let gpu = self.scan_out(s, software)?;
-        let vulkan = gpu || paint_dumb(&mut self.buffers, self.next, self.cursor, s, software)?;
+        state.direct_dmabuf = allow && state.planes.is_some();
+        state.prepare_present();
+        let gpu = self.scan_out(state, software)?;
+        let vulkan = gpu || paint_dumb(&mut self.buffers, self.next, self.cursor, state, software)?;
 
         drop(compose);
 
@@ -184,13 +188,14 @@ pub(super) fn link_reused(
     watchdog: &StallWatchdog,
     (plan, blobs): (&Plan, &Blobs),
     req: &drm::AtomicRequest,
-    s: &mut State,
+    state: &mut State,
     seq: u64,
 ) -> bool {
     watchdog.restart();
     let presented = super::reuse::present(plan, blobs, req, seq);
     watchdog.restart();
-    s.trace
+    state
+        .trace
         .push(Event::Number("kms-link-reused", u64::from(presented)));
     presented
 }
@@ -220,12 +225,12 @@ pub(super) fn commit_atomic(
 
 /// Clears the rejected cursor plane from each request.
 pub(super) fn detach_cursor_plane(
-    p: &CursorPlane,
+    plane: &CursorPlane,
     requests: [&mut drm::AtomicRequest; 2],
 ) -> Result<()> {
     for request in requests {
-        request.set(p.id, &p.fb, 0)?;
-        request.set(p.id, &p.crtc, 0)?;
+        request.set(plane.id, &plane.fb, 0)?;
+        request.set(plane.id, &plane.crtc, 0)?;
     }
 
     Ok(())

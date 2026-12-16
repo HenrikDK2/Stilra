@@ -143,7 +143,7 @@ fn opaque_image_hides_the_shadow_and_the_frame_conversion() {
 
 #[test]
 #[ignore = "timing: cargo test -p stilra-sys-vulkan --test vk_hdr_frame -- --ignored --nocapture"]
-fn timing() {
+fn reports_frame_conversion_timing() {
     let size = (1920, 1080);
     let Some(mut canvas) = canvas(size.0, size.1) else {
         return eprintln!("skipped: no Vulkan device");

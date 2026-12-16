@@ -198,7 +198,7 @@ pub fn aliases(dir: &Path) -> Result<Vec<String>> {
         .iter()
         .map(|a| {
             let n = &batch.names;
-            format!("{} with {}*{}", n[a.switch], n[a.a], n[a.b])
+            format!("{} with {}*{}", n[a.switch], n[a.first], n[a.second])
         })
         .collect())
 }

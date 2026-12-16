@@ -1,12 +1,12 @@
 //! Hand-written matchers for the declaration patterns of `perf_decl`, which run on every line
 //! with a `let` or a `:`; they return exactly what the regexes in the tests return.
 
-fn word(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
+fn word(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-fn lower(b: u8) -> bool {
-    b.is_ascii_lowercase() || b == b'_'
+fn lower(byte: u8) -> bool {
+    byte.is_ascii_lowercase() || byte == b'_'
 }
 
 fn skip_space(bytes: &[u8], mut at: usize) -> usize {

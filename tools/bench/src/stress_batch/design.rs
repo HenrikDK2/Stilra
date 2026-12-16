@@ -50,8 +50,8 @@ fn hadamard(order: usize) -> Vec<Vec<i8>> {
 }
 
 /// `r` runs by `r - 1` columns of +1/-1, columns balanced and mutually orthogonal.
-fn plackett_burman(r: usize) -> Vec<Vec<i8>> {
-    if let Some((_, generator)) = CYCLIC.iter().find(|(n, _)| *n == r) {
+fn plackett_burman(run_count: usize) -> Vec<Vec<i8>> {
+    if let Some((_, generator)) = CYCLIC.iter().find(|(n, _)| *n == run_count) {
         let first: Vec<i8> = generator
             .bytes()
             .map(|c| if c == b'+' { 1 } else { -1 })
@@ -63,7 +63,7 @@ fn plackett_burman(r: usize) -> Vec<Vec<i8>> {
         rows.push(vec![-1; n]);
         rows
     } else {
-        hadamard(r)
+        hadamard(run_count)
             .into_iter()
             .map(|row| row[1..].to_vec())
             .collect()

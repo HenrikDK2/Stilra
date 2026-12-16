@@ -4,13 +4,13 @@
 
 use super::analyze::{Obs, sigma};
 
-/// Main effect `switch` is confounded with the interaction of `a` and `b`, whose contrast
+/// Main effect `switch` is confounded with the interaction of `first` and `second`, whose contrast
 /// (±1 product column, mean(+) - mean(-)) is `contrast`.
 #[derive(Debug, PartialEq)]
 pub struct Alias {
     pub switch: usize,
-    pub a: usize,
-    pub b: usize,
+    pub first: usize,
+    pub second: usize,
     pub contrast: f64,
 }
 
@@ -98,8 +98,8 @@ pub fn ambiguous(obs: &[Obs]) -> Vec<Alias> {
             if corr.abs() > 1e-9 {
                 found.push(Alias {
                     switch,
-                    a,
-                    b,
+                    first: a,
+                    second: b,
                     contrast,
                 });
             }
@@ -114,12 +114,12 @@ pub(super) mod tests {
     use super::*;
 
     /// Noise-free responses for `runs`: `f` maps the ±1 switch states to a value.
-    pub fn screen_obs(runs: &[Run], f: impl Fn(&[f64]) -> f64) -> Vec<Obs> {
+    pub fn screen_obs(runs: &[Run], value_of: impl Fn(&[f64]) -> f64) -> Vec<Obs> {
         runs.iter()
             .map(|run| {
                 let s: Vec<f64> = run.on.iter().map(|v| sign(*v)).collect();
                 Obs {
-                    value: f(&s),
+                    value: value_of(&s),
                     center: run.center,
                     on: run.on.clone(),
                 }
@@ -127,8 +127,8 @@ pub(super) mod tests {
             .collect()
     }
 
-    fn screen(f: impl Fn(&[f64]) -> f64) -> Vec<Obs> {
-        screen_obs(&build(Kind::Pb, 8, 1, 3).unwrap(), f)
+    fn screen(value_of: impl Fn(&[f64]) -> f64) -> Vec<Obs> {
+        screen_obs(&build(Kind::Pb, 8, 1, 3).unwrap(), value_of)
     }
 
     #[test]
@@ -143,7 +143,11 @@ pub(super) mod tests {
         let found = ambiguous(&obs);
         assert!(!found.is_empty());
         // The residual contrast spreads over every column the interaction partly aliases to.
-        assert!(found.iter().any(|a| (a.a, a.b) == (1, 2)));
-        assert!(found.iter().all(|a| a.switch != a.a && a.switch != a.b));
+        assert!(found.iter().any(|a| (a.first, a.second) == (1, 2)));
+        assert!(
+            found
+                .iter()
+                .all(|a| a.switch != a.first && a.switch != a.second)
+        );
     }
 }

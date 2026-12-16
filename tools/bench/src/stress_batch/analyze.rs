@@ -56,9 +56,10 @@ pub fn effect(obs: &[Obs], switch: usize, centers_off: bool) -> Option<Effect> {
 }
 
 /// gain / regression beyond 2 SE and at least 1% of the off mean, else neutral.
-pub fn verdict(e: &Effect) -> &'static str {
-    let big = e.effect.abs() > 2.0 * e.se && e.effect.abs() >= 0.01 * e.off_mean.abs();
-    match (big, e.effect < 0.0) {
+pub fn verdict(effect_row: &Effect) -> &'static str {
+    let big = effect_row.effect.abs() > 2.0 * effect_row.se
+        && effect_row.effect.abs() >= 0.01 * effect_row.off_mean.abs();
+    match (big, effect_row.effect < 0.0) {
         (false, _) => "neutral",
         (true, true) => "gain",
         (true, false) => "regression",
