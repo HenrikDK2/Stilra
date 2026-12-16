@@ -5,6 +5,7 @@ use std::{
     os::fd::{AsFd, OwnedFd},
     process::Stdio,
     sync::atomic::{AtomicUsize, Ordering},
+    time::Instant,
 };
 use stilra_sys::event::wait_readable;
 use wayland_server::{
@@ -109,7 +110,13 @@ fn exec_failures_disconnect_the_attached_client() {
         assert_eq!(portal.pending, retry);
         assert_eq!(portal.words.is_some(), retry);
         assert_eq!(peer.connected.load(Ordering::Relaxed), 1);
-        display.dispatch_clients(&mut ()).unwrap();
+        // A sibling test's fork can briefly hold a copy of the peer descriptor
+        // until its own exec closes it, so the hangup may arrive a moment late.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while peer.disconnected.load(Ordering::Relaxed) == 0 && Instant::now() < deadline {
+            display.dispatch_clients(&mut ()).unwrap();
+            std::thread::sleep(Duration::from_millis(1));
+        }
         assert_eq!(peer.disconnected.load(Ordering::Relaxed), 1);
     }
 }
