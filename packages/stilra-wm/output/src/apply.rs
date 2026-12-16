@@ -83,6 +83,7 @@ pub fn apply_scales(context: ScaleContext<'_>, request: &ScaleRequest<'_>) -> Ap
     policy.xnative = native;
 
     for output in outputs.iter_mut().chain(unplugged.iter_mut()) {
+        // perf-ok: small fixed list (configured outputs)
         let settings = request.named.iter().find(|o| o.name == output.name);
         let units = settings.and_then(|o| o.scale_120).or(request.scale_120);
         let scale = units.map_or(Scale::ONE, Scale::from_120);

@@ -154,6 +154,7 @@ pub fn most_overlap(outputs: &[Output], rect: Rect) -> Option<usize> {
 /// (x, then y), top aligned, and returns the canvas size.
 pub fn pack(outputs: &mut [Output]) -> (i32, i32) {
     let mut order: Vec<usize> = (0..outputs.len()).collect();
+    // perf-ok: stable order matters (equal positions keep config order)
     order.sort_by_key(|&i| (outputs[i].position.0, outputs[i].position.1));
 
     let mut x = 0;
