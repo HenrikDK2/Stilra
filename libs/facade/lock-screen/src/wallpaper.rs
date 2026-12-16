@@ -76,7 +76,7 @@ impl Wallpaper {
             .flatten()
             .map(|entry| entry.path())
             .collect();
-        files.sort();
+        files.sort_unstable();
 
         files.iter().find_map(|file| picture(file, confined))
     }
