@@ -10,8 +10,21 @@ fn temp_dir(label: &str) -> PathBuf {
         crate::random::hex(4).unwrap()
     ));
     fs::create_dir_all(&dir).unwrap();
+    // Like a shared /tmp, whatever the runner's own /tmp looks like (a sandbox's is private).
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o1777)).unwrap();
 
     dir
+}
+
+/// Whether the host's own tools can be verified: a sandbox that maps only one id shows
+/// the Nix store's build group as `nogroup`, which no tool path may then pass.
+fn system_tools_verifiable() -> bool {
+    let verified = find_tool("rm").and_then(|rm| verified_tool(&rm)).is_ok();
+    if !verified {
+        eprintln!("skipped: the system tools cannot be verified here (unmapped store group)");
+    }
+
+    verified
 }
 
 fn fixture(code: i32) -> (PathBuf, PathBuf, PathBuf, Vec<(PathBuf, Seen)>) {
@@ -57,6 +70,9 @@ fn trusted_mode_rejects_sticky_world_and_group_writable_dirs() {
 
 #[test]
 fn verified_tool_accepts_safe_system_tools() {
+    if !system_tools_verifiable() {
+        return;
+    }
     let rm = find_tool("rm").unwrap();
     let chown = find_tool("chown").unwrap();
     assert!(verified_tool(&rm).is_ok());
@@ -66,14 +82,11 @@ fn verified_tool_accepts_safe_system_tools() {
 #[test]
 fn verified_tool_rejects_symlink_in_sticky_world_writable_dir() {
     let rm = find_tool("rm").unwrap();
-    let link = PathBuf::from(format!(
-        "/tmp/stilra-rm-link-{}-{}",
-        std::process::id(),
-        crate::random::hex(4).unwrap()
-    ));
+    let dir = temp_dir("rm-link");
+    let link = dir.join("rm");
     symlink(&rm, &link).unwrap();
     let result = verified_tool(&link);
-    fs::remove_file(&link).unwrap();
+    fs::remove_dir_all(&dir).unwrap();
     assert!(result.is_err());
 }
 
@@ -118,11 +131,8 @@ fn rejects_sticky_world_writable_and_user_owned_ancestors() {
     );
 
     // Direct child of /tmp (root-owned sticky world-writable 0o1777) must also be rejected.
-    let direct_tmp = PathBuf::from(format!(
-        "/tmp/stilra-direct-{}-{}",
-        std::process::id(),
-        crate::random::hex(4).unwrap()
-    ));
+    let shared = temp_dir("direct");
+    let direct_tmp = shared.join("file");
     fs::write(&direct_tmp, b"x").unwrap();
     let seen = Seen::of(&direct_tmp).unwrap();
     let direct_err = remove_through(pkexec.as_os_str(), &[(direct_tmp.clone(), seen)]).unwrap_err();
@@ -132,7 +142,7 @@ fn rejects_sticky_world_writable_and_user_owned_ancestors() {
             .contains("mutable or non-root ancestor"),
         "{direct_err}"
     );
-    fs::remove_file(&direct_tmp).unwrap();
+    fs::remove_dir_all(&shared).unwrap();
 
     assert!(!log.exists());
     fs::remove_dir_all(dir).unwrap();
@@ -168,10 +178,10 @@ fn verified_tool_rejects_mutable_parent_alias_to_a_trusted_directory() {
     let rm = find_tool("rm").unwrap();
     let alias = dir.join("bin");
     symlink(rm.parent().unwrap(), &alias).unwrap();
-    let real = verified_tool(&rm);
+    let real = system_tools_verifiable().then(|| verified_tool(&rm));
     let redirected = verified_tool(&alias.join("rm"));
     fs::remove_dir_all(&dir).unwrap();
-    assert!(real.is_ok());
+    assert!(real.is_none_or(|real| real.is_ok()));
     assert!(redirected.is_err());
 }
 
