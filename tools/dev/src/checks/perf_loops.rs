@@ -51,9 +51,21 @@ fn allocations(scan: &Scan, out: &mut Vec<Hit>) {
     let alloc = re!(
         r"^format!\(|\.(?:to_string|to_lowercase|to_uppercase|to_ascii_lowercase|to_ascii_uppercase)\(\)$"
     );
-    for n in
-        (0..scan.test_from).filter(|&n| scan.code[n].contains("let ") && !scan.frame[n].is_empty())
-    {
+    let allocating = |line: &str| {
+        line.contains("format!(")
+            || [
+                ".to_string()",
+                ".to_lowercase()",
+                ".to_uppercase()",
+                ".to_ascii_lowercase()",
+                ".to_ascii_uppercase()",
+            ]
+            .iter()
+            .any(|k| line.contains(k))
+    };
+    for n in (0..scan.test_from).filter(|&n| {
+        scan.code[n].contains("let ") && !scan.frame[n].is_empty() && allocating(&scan.code[n])
+    }) {
         let Some(c) = binding.captures(&scan.code[n]) else {
             continue;
         };

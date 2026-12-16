@@ -67,8 +67,8 @@ pub struct Frame {
     pub end: usize,
 }
 
-pub struct Scan {
-    pub raw: Vec<String>,
+pub struct Scan<'a> {
+    pub raw: Vec<&'a str>,
     pub code: Vec<String>,
     /// Innermost frame per line and byte.
     pub frame: Vec<Vec<u32>>,
@@ -86,18 +86,30 @@ fn blank(source: &str) -> String {
         if !matches!(kind, Kind::Cmt | Kind::Doc | Kind::Str | Kind::Chr) {
             return;
         }
-        let mut keep = vec![false; end - start];
-        if kind == Kind::Str && source[start..end].contains('{') {
-            for found in re!(r"\{([A-Za-z_]\w*)").captures_iter(&source[start..end]) {
-                if let Some(name) = found.get(1) {
-                    keep[name.start()..name.end()].fill(true);
+        let token = &source.as_bytes()[start..end];
+        let mut names = Vec::new();
+        if kind == Kind::Str {
+            for (i, _) in token.iter().enumerate().filter(|&(_, &b)| b == b'{') {
+                let name = &token[i + 1..];
+                if name
+                    .first()
+                    .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
+                {
+                    let len = name
+                        .iter()
+                        .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
+                        .count();
+                    names.push(start + i + 1..start + i + 1 + len);
                 }
             }
         }
-        for (byte, keep) in bytes[start..end].iter_mut().zip(keep) {
-            if *byte != b'\n' && !keep {
+        for byte in &mut bytes[start..end] {
+            if *byte != b'\n' {
                 *byte = b' ';
             }
+        }
+        for range in names {
+            bytes[range.clone()].copy_from_slice(&source.as_bytes()[range]);
         }
     });
     String::from_utf8(bytes).unwrap_or_default()
@@ -148,7 +160,7 @@ struct State {
     head_depth: usize,
 }
 
-impl Scan {
+impl Scan<'_> {
     fn open(&mut self, st: &mut State, names: Vec<String>) -> Option<usize> {
         let parent = st.active.last().copied();
         let id = self.frames.len();
@@ -174,18 +186,20 @@ impl Scan {
 
     fn walk(&mut self, n: usize, st: &mut State) {
         let line = std::mem::take(&mut self.code[n]);
-        let mut ctx = vec![NONE; line.len() + 1];
-        let mut inside = false;
+        let mut ctx: Vec<u32> = Vec::new();
         let mut started = false;
         for (i, c) in line.char_indices() {
             if let Some(&id) = st.active.last() {
+                if ctx.is_empty() {
+                    ctx.resize(line.len() + 1, NONE);
+                }
                 ctx[i] = id as u32;
-                inside = true;
             }
             if !c.is_whitespace() && !started {
                 started = true;
                 if st.head.trim().is_empty() {
-                    (st.head, st.head_line, st.head_depth) = (String::new(), n, st.delims.len());
+                    st.head.clear();
+                    (st.head_line, st.head_depth) = (n, st.delims.len());
                 }
                 self.stmt[n] = st.head_line;
             }
@@ -226,7 +240,7 @@ impl Scan {
             }
         }
         st.head.push(' ');
-        if inside {
+        if !ctx.is_empty() {
             self.frame[n] = ctx;
             self.names(n, &line);
         }
@@ -282,9 +296,9 @@ impl Scan {
     }
 }
 
-pub fn scan(source: &str) -> Scan {
+pub fn scan(source: &str) -> Scan<'_> {
     let code: Vec<String> = blank(source).lines().map(str::to_string).collect();
-    let raw: Vec<String> = source.lines().map(str::to_string).collect();
+    let raw: Vec<&str> = source.lines().collect();
     let test_from = raw
         .iter()
         .position(|l| l.trim() == "#[cfg(test)]")

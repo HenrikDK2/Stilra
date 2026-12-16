@@ -84,7 +84,7 @@ pub fn bound_around(scan: &Scan, line: usize, col: usize, name: &str) -> bool {
     false
 }
 
-fn marked(raw: &[String], n: usize) -> bool {
+fn marked(raw: &[&str], n: usize) -> bool {
     if raw[n].contains("perf-ok:") {
         return true;
     }
@@ -160,6 +160,9 @@ fn dedupes(scan: &Scan, decls: &Decls, out: &mut Vec<Hit>) -> Vec<usize> {
     let mut lines = Vec::new();
     for n in (0..scan.test_from).filter(|&n| scan.code[n].contains("if !")) {
         let text = window(scan, n);
+        if !text.contains("contains(") && !text.contains("iter()") {
+            continue;
+        }
         let Some(c) = re!(r"\bif\s+!\s*([A-Za-z_][\w.]*)\s*\.(?:contains\(|iter\(\)\s*\.any\()")
             .captures(&text)
         else {
@@ -242,7 +245,7 @@ fn searches_by_key(rest: &str) -> bool {
 }
 
 /// Findings of one source file, before `perf-ok` filtering.
-pub fn rules(source: &str) -> (Scan, Vec<Hit>) {
+pub fn rules(source: &str) -> (Scan<'_>, Vec<Hit>) {
     let scan = scan(source);
     let decls = Decls::new(&scan.code[..scan.test_from]);
     let mut hits = Vec::new();
