@@ -28,6 +28,11 @@ impl Retry {
         let _ = self.timer.set(self.secs * 1_000_000_000);
     }
 
+    /// Expire once after `secs`, leaving the backoff alone.
+    pub fn after(&self, secs: u64) {
+        let _ = self.timer.set(secs * 1_000_000_000);
+    }
+
     pub fn succeeded(&mut self) {
         self.secs = 0;
     }

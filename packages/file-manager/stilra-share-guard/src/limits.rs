@@ -33,3 +33,6 @@ pub const PROBE_ATTEMPTS: u32 = 4;
 /// A trusted network without a fingerprint is recorded when seen twice, on
 /// separate connections, at least this far apart.
 pub const SIGHTING_GAP_SECS: u64 = 10 * 60;
+
+/// A router's proof of its key counts this long before it is asked again.
+pub const REPROBE_SECS: u64 = 30 * 60;

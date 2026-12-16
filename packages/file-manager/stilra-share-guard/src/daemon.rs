@@ -3,6 +3,7 @@
 //! audit and the connection check), ZeroTier's saved network configurations,
 //! signals and the answers of name lookups and router proofs. No timers:
 //! idle means no wakeups.
+mod aging;
 mod jobs;
 mod naming;
 mod observe;

@@ -19,7 +19,8 @@ use stilra_share_guard::{
 };
 
 use super::{
-    jobs::Jobs, probe, react::with_lock, retry::Retry, sightings::Sightings, state::Guard,
+    aging::Aging, jobs::Jobs, probe, react::with_lock, retry::Retry, sightings::Sightings,
+    state::Guard,
 };
 use crate::tools;
 
@@ -44,6 +45,7 @@ pub struct Trusting {
     /// Failed attempts per connection and router.
     failures: BTreeMap<Ask, u32>,
     sightings: Sightings,
+    aging: Aging<Ask>,
     /// Pauses between attempts while a router's proof keeps failing.
     pub pause: Retry,
     /// When each owner last heard that a network looks different.
@@ -58,6 +60,7 @@ impl Trusting {
             records: BTreeMap::new(),
             failures: BTreeMap::new(),
             sightings: Sightings::default(),
+            aging: Aging::default(),
             pause: Retry::new()?,
             told: BTreeMap::new(),
         })
@@ -74,9 +77,13 @@ impl Trusting {
         self.failures.clear();
     }
 
-    /// The pause ended: failed attempts with tries left are asked again.
+    /// The pause ended: expired proofs and failed attempts with tries left
+    /// are asked again.
     pub fn retry_failed(&mut self) -> io::Result<()> {
         self.pause.expired()?;
+        if let Some(next) = self.aging.expire(now(), &mut self.proofs) {
+            self.pause.after(next);
+        }
         self.again();
         Ok(())
     }
@@ -96,6 +103,8 @@ impl Trusting {
         *count += 1;
         if *count < limits::PROBE_ATTEMPTS {
             self.pause.failed();
+        } else {
+            self.aging.give_up(ask);
         }
     }
 }
@@ -148,11 +157,13 @@ impl Guard {
             .cloned()
             .collect();
         // Answers for connections that ended are forgotten.
-        self.trusting.proofs.retain(|ask, _| {
+        let live = |ask: &Ask| {
             connections
                 .iter()
                 .any(|c| c.path == ask.connection && c.interface.as_deref() == Some(&ask.interface))
-        });
+        };
+        self.trusting.proofs.retain(|ask, _| live(ask));
+        self.trusting.aging.retain(live);
         let owners: std::collections::BTreeSet<u32> = self
             .exports
             .iter()
@@ -198,10 +209,18 @@ impl Guard {
             let router = recorded.routers.first()?.ip;
             Some((ask(router, Method::for_anchor(anchor)?), recorded))
         });
+        // An expired proof still counts while the router is asked again.
+        if let Some((key, _)) = pinned.as_ref()
+            && self.trusting.aging.is_stale(key)
+        {
+            self.ask(key.clone());
+        }
         let proof = pinned
             .as_ref()
-            .and_then(|(key, _)| self.trusting.proofs.get(key))
-            .and_then(Option::as_ref);
+            .and_then(|(key, _)| match self.trusting.proofs.get(key) {
+                Some(Some(answer)) => Some(answer),
+                _ => self.trusting.aging.stale(key),
+            });
         match anchor::verdict(entry, &seen, settled, proof) {
             Verdict::Open(_) => true,
             Verdict::Record => {
@@ -285,12 +304,15 @@ impl Guard {
                 continue;
             }
             self.trusting.failures.remove(&key);
+            self.trusting.aging.proved(&key, now());
+            self.trusting.pause.after(limits::REPROBE_SECS);
             // A key proven at trust time also counts for this connection.
             if let Some(method) = answer.as_ref().and_then(Method::for_anchor) {
                 let verify = Ask {
                     method,
                     ..key.clone()
                 };
+                self.trusting.aging.proved(&verify, now());
                 self.trusting.proofs.insert(verify, Some(answer.clone()));
             }
             self.trusting
