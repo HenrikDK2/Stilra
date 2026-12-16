@@ -155,8 +155,19 @@ pub fn capture(dir: &Path) -> Result<Rows> {
             commits_all,
         );
     }
+    instructions(dir, &mut rows);
     work(dir, &mut rows)?;
     Ok(rows)
+}
+
+/// Whole-run user instructions in billions per process, when the run had perf.
+fn instructions(dir: &Path, rows: &mut Rows) {
+    let text = read(&dir.join(crate::stress::instructions::FILE)).unwrap_or_default();
+    for (process, count) in crate::stress::instructions::parse(&text) {
+        rows.entry((process, "all".into()))
+            .or_default()
+            .insert("instructions_g", count / 1e9);
+    }
 }
 
 fn work(dir: &Path, rows: &mut Rows) -> Result<()> {

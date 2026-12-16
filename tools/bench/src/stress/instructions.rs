@@ -4,6 +4,7 @@
 
 use crate::common::Result;
 use crate::compile::measure::{parse_perf, perf_available};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -16,13 +17,15 @@ pub struct Counters {
 }
 
 /// Attach one `perf stat` to every `(name, pid)` of wm and panel; `None` without perf.
-pub fn start(out: &Path, peers: &[(&str, u32)]) -> Option<Counters> {
+pub fn start(out: &Path, wm: u32, peers: &[(&str, u32)]) -> Option<Counters> {
     if !perf_available() {
         println!("instructions: perf unavailable here; run records CPU seconds only");
         return None;
     }
     let mut runs = Vec::new();
-    for (name, pid) in peers {
+    let watched =
+        std::iter::once(("wm", wm)).chain(peers.iter().copied().filter(|(n, _)| *n == "panel"));
+    for (name, pid) in watched {
         let file = out.join(format!("perf-{name}.txt"));
         let child = Command::new("perf")
             .args(["stat", "-x,", "-e", "instructions:u", "-p"])
@@ -33,7 +36,7 @@ pub fn start(out: &Path, peers: &[(&str, u32)]) -> Option<Counters> {
             .stderr(Stdio::null())
             .spawn()
             .ok()?;
-        runs.push(((*name).to_owned(), child, file));
+        runs.push((name.to_owned(), child, file));
     }
     Some(Counters { runs })
 }
@@ -50,7 +53,7 @@ impl Counters {
             let text = fs::read_to_string(&file).unwrap_or_default();
             let _ = fs::remove_file(&file);
             if let Some(count) = parse_perf(&text) {
-                lines.push_str(&format!("{name}\t{count}\n"));
+                let _ = writeln!(lines, "{name}\t{count}");
             }
         }
         fs::write(out.join(FILE), lines).map_err(|e| format!("{FILE}: {e}"))

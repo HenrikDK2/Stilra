@@ -16,7 +16,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, ExitCode, Stdio};
 
-const USAGE: &str = "usage: stilra-bench stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|cpu-per-frame|cpu-per-commit] [--lane NAME] [--seed N] [-- STRESS_ARGS...] | --analyze RESULTS_DIR [--metric M]";
+const USAGE: &str = "usage: stilra-bench stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|cpu-per-frame|cpu-per-commit|instructions] [--lane NAME] [--seed N] [-- STRESS_ARGS...] | --analyze RESULTS_DIR [--metric M]";
 
 struct Options {
     reference: String,

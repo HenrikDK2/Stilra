@@ -14,7 +14,7 @@ mod desktop;
 mod evidence;
 mod firefox;
 mod hidden;
-mod instructions;
+pub(crate) mod instructions;
 mod memory;
 mod oom;
 mod options;
@@ -249,16 +249,7 @@ fn mixed(options: &Options) -> Result<Duration> {
     let cli = Some(bin.join("stilra-profile"));
     let mut collector = Collector::start(&session, &[], options.perf, cli)?.without_archive();
     input.memory = Some(memory::Context::new(pid, &session.path, &collector.folder));
-    let watched: Vec<(&str, u32)> = std::iter::once(("wm", pid))
-        .chain(
-            input
-                .peers
-                .iter()
-                .copied()
-                .filter(|(name, _)| *name == "panel"),
-        )
-        .collect();
-    let counters = instructions::start(&options.out, &watched);
+    let counters = instructions::start(&options.out, pid, &input.peers);
     let capture = Instant::now();
     let mut missing = 0;
     let workspaces = options.workspaces;

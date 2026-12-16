@@ -12,6 +12,12 @@ use std::path::Path;
 /// Selectable primary metrics: name, process, key, label.
 pub const PRIMARY: &[(&str, &str, &str, &str)] = &[
     ("cpu-s", "wm+panel", "cpu_s", "wm+panel CPU s"),
+    (
+        "instructions",
+        "wm+panel",
+        "instructions_g",
+        "wm+panel G instructions (user, perf)",
+    ),
     ("cpu-per-frame", "wm", "cpu_ms_per_frame", "wm CPU ms/frame"),
     (
         "cpu-per-frame",
@@ -153,6 +159,13 @@ fn load(dir: &Path, metric: Option<&str>) -> Result<Batch> {
     Ok(batch)
 }
 
+fn has_primary(batch: &Batch) -> bool {
+    batch
+        .runs
+        .iter()
+        .any(|r| r.values.contains_key(&("wm+panel", "instructions_g")))
+}
+
 fn metrics(metric: &str) -> Vec<(&'static str, &'static str, &'static str)> {
     PRIMARY
         .iter()
@@ -216,7 +229,14 @@ fn table(batch: &Batch, process: &'static str, key: &'static str, label: &str) -
 }
 
 pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
-    let batch = load(dir, metric)?;
+    let mut batch = load(dir, metric)?;
+    let mut note = None;
+    if batch.metric == "instructions" && !has_primary(&batch) {
+        note = Some(
+            "perf instructions were unavailable for these runs; the report falls back to wm+panel CPU s.",
+        );
+        batch = load(dir, Some("cpu-s"))?;
+    }
     let mut md = vec![
         format!(
             "# Switch batch: {} design, {} of {} runs finished",
@@ -233,6 +253,19 @@ pub fn write(dir: &Path, metric: Option<&str>) -> Result<()> {
     ];
     for (process, key, label) in metrics(&batch.metric) {
         md.extend(table(&batch, process, key, label));
+    }
+    md.extend(note.map(str::to_owned));
+    if let Some(from) = batch.folded {
+        md.push(format!(
+            "Foldover: runs {} to {} mirror the screen, so main effects are free of two-factor aliases.",
+            from + 1,
+            batch.planned
+        ));
+    } else if batch.kind == "pb"
+        && let Some((process, key, _)) = metrics(&batch.metric).first().copied()
+        && !ambiguous(&observations(&batch, process, key)).is_empty()
+    {
+        md.push("Aliased: a main effect is confounded with an interaction above noise; rerun with --auto-foldover.".into());
     }
     if !batch.counters {
         md.push("No hit counters in profiler.json: the stress build lacked `stilra-sys/test-switches`, so \"not exercised\" cannot be judged.".into());

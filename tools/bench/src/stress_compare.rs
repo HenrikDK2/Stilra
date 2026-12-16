@@ -22,6 +22,7 @@ const USAGE: &str = "usage: stilra-bench stress-compare BASE_RUNDIR... -- HEAD_R
 const MIN_GAIN: f64 = 2.0;
 const METRICS: &[(&str, &str)] = &[
     ("cpu_s", "CPU s"),
+    ("instructions_g", "G instructions"),
     ("cpu_ms_per_frame", "CPU ms/frame"),
     ("cpu_ms_per_commit", "CPU ms/commit"),
     ("wakeups_s", "wakeups/s"),
@@ -91,6 +92,20 @@ fn samples(runs: &[load::Rows]) -> BTreeMap<Key, Vec<f64>> {
                 .entry(("wm+panel".into(), "all".into(), "cpu_s"))
                 .or_default()
                 .push(sum);
+        }
+        let ins: Vec<f64> = ["wm", "panel"]
+            .iter()
+            .filter_map(|p| {
+                rows.get(&((*p).to_owned(), "all".to_owned()))?
+                    .get("instructions_g")
+            })
+            .copied()
+            .collect();
+        if ins.len() == 2 {
+            by_key
+                .entry(("wm+panel".into(), "all".into(), "instructions_g"))
+                .or_default()
+                .push(ins.iter().sum());
         }
         for ((process, phase), metrics) in rows {
             for (name, value) in metrics {
