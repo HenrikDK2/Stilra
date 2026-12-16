@@ -36,7 +36,7 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
 
     // The guard rejects unused socket exceptions, even in a miniature workspace.
     repo.write(
-        "packages/stilra-wm/wm-xwayland/src/server.rs",
+        "packages/stilra-wm/xwayland/src/server.rs",
         "fn listen(path: &str) { let _ = UnixListener::bind(path); }\n",
     );
 

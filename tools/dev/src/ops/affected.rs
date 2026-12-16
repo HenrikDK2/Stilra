@@ -200,7 +200,7 @@ mod tests {
     const SOURCE: &str = r#"
 const M: Meta = Meta {
     paths: &[
-        "packages/stilra-wm/wm/src/render",
+        "packages/stilra-wm/main/src/render",
         "libs/platform/sys-vulkan",
     ],
     clock: Clock::Virtual,
@@ -225,7 +225,7 @@ fn journey_catalog() {}
         assert_eq!(
             paths,
             [
-                "packages/stilra-wm/wm/src/render",
+                "packages/stilra-wm/main/src/render",
                 "libs/platform/sys-vulkan"
             ]
         );
@@ -235,13 +235,13 @@ fn journey_catalog() {}
     #[test]
     fn paths_match_on_directory_boundaries() {
         assert!(under(
-            "packages/stilra-wm/wm/src/render/a.rs",
-            "packages/stilra-wm/wm/src/render"
+            "packages/stilra-wm/main/src/render/a.rs",
+            "packages/stilra-wm/main/src/render"
         ));
         assert!(under("a/b.rs", "a/b.rs"));
         assert!(!under(
-            "packages/stilra-wm/wm/src/renderer.rs",
-            "packages/stilra-wm/wm/src/render"
+            "packages/stilra-wm/main/src/renderer.rs",
+            "packages/stilra-wm/main/src/render"
         ));
     }
 

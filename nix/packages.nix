@@ -122,12 +122,12 @@ let
   portal = component {
     pname = "stilra-portal";
     crates = [ "stilra-portal" ];
-    # Portal registration (packages/stilra-wm/wm-portal/data, docs/usage/capture.md Screen sharing).
+    # Portal registration (packages/stilra-wm/portal/data, docs/usage/capture.md Screen sharing).
     postInstall = ''
-      install -Dm644 packages/stilra-wm/wm-portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
-      install -Dm644 packages/stilra-wm/wm-portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
+      install -Dm644 packages/stilra-wm/portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
+      install -Dm644 packages/stilra-wm/portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
       service=$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wm.service
-      install -Dm644 packages/stilra-wm/wm-portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
+      install -Dm644 packages/stilra-wm/portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
       substituteInPlace $service --replace-fail @bindir@ $out/bin
     '';
   };
@@ -190,7 +190,7 @@ let
     crates = [ "stilra-files" ];
     passthru.runtimeInputs = filesRuntime;
     postInstall = ''
-      data=packages/stilra-files/files/data
+      data=packages/stilra-files/main/data
       ${desktopEntry "$data" "files"}
       install -Dm644 "$data/files.portal" -t "$out/share/xdg-desktop-portal/portals"
       service=org.freedesktop.impl.portal.desktop.files.service
@@ -214,7 +214,7 @@ let
         mkdir -p "$out/libexec"
         mv "$out/bin/stilra-samba-admin" "$out/libexec/stilra-samba-admin"
         policy="$out/share/polkit-1/actions/org.stilra.files.samba-admin.policy"
-        install -Dm644 packages/stilra-files/stilra-samba-admin/data/org.stilra.files.samba-admin.policy "$policy"
+        install -Dm644 packages/stilra-files/samba-admin/data/org.stilra.files.samba-admin.policy "$policy"
         substituteInPlace "$policy" --replace-fail @helper@ "$out/libexec/stilra-samba-admin"
         for tool in testparm net smbcontrol smbpasswd pdbedit; do
           test -x "${bin}/$tool"
@@ -255,14 +255,14 @@ let
   image-viewer = component {
     pname = "stilra-image-viewer";
     crates = [ "stilra-image-viewer" ];
-    postInstall = desktopEntry "packages/stilra-image-viewer/image-viewer/data" "image-viewer";
+    postInstall = desktopEntry "packages/stilra-image-viewer/main/data" "image-viewer";
   };
 
   stilra-task-manager = (component {
     pname = "stilra-task-manager";
     crates = [ "stilra-task-manager" ];
     postInstall = ''
-      data=packages/stilra-task-manager/task-manager/data
+      data=packages/stilra-task-manager/main/data
       ${desktopEntry "$data" "stilra-task-manager"}
       mkdir -p "$out/libexec"
       mv "$out/bin/stilra-priority" "$out/libexec/stilra-priority"

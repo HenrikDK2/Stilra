@@ -283,7 +283,7 @@ mod tests {
         for path in [
             "libs/support/journey-boot/src/main.rs",
             "libs/platform/sys/src/lib.rs",
-            "packages/stilra-wm/wm/src/lib.rs",
+            "packages/stilra-wm/main/src/lib.rs",
             "packages/stilra-greeter/src/main.rs",
             "packages/stilra-lock/src/main.rs",
             "packages/stilra-notifications/src/main.rs",

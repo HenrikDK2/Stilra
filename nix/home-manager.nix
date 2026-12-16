@@ -16,7 +16,7 @@ in {
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (_: enabled: enabled) cfg.components);
     xdg.configFile."xdg-desktop-portal/wm-portals.conf" = lib.mkIf (cfg.components.portal || cfg.components.files) {
-      source = ../packages/stilra-wm/wm-portal/data/wm-portals.conf;
+      source = ../packages/stilra-wm/portal/data/wm-portals.conf;
     };
     xdg.configFile."stilra/global-shortcuts" = lib.mkIf (cfg.globalShortcuts != {}) {
       text = import ./shortcut-preferences.nix {
@@ -32,10 +32,10 @@ in {
     };
     xdg.configFile."stilra/config.embedded".source = pkgs.runCommand "stilra-embedded-config" {} ''
       ${stilraPackages.compositor}/bin/stilra config default > "$out"
-      cat ${../packages/stilra-panel/panel/src/config/default.conf} \
+      cat ${../packages/stilra-panel/main/src/config/default.conf} \
           ${../libs/services/config/src/default-theme.conf} \
           ${../packages/stilra-wm/wm-wallpaper/src/default.conf} \
-          ${../packages/stilra-wm/wm-portal/src/config/default.conf} >> "$out"
+          ${../packages/stilra-wm/portal/src/config/default.conf} >> "$out"
     '';
   };
 }

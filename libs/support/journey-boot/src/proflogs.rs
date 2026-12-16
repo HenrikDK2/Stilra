@@ -161,7 +161,7 @@ fn logs(host: &Host, index: usize) -> io::Result<()> {
     let options = Options {
         name: format!("logs-{index}"),
         config: format!("app files {{\n start = stilra-files {HOME}/folder\n}}\n"),
-        desktop_entries: vec!["packages/stilra-files/files/data/files.desktop".into()],
+        desktop_entries: vec!["packages/stilra-files/main/data/files.desktop".into()],
         env: Vec::new(),
     };
 

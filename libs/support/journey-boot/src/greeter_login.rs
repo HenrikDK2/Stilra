@@ -224,7 +224,7 @@ pub fn run(host: &Host, index: usize) -> io::Result<Run> {
     let options = Options {
         name: format!("greeter-login-{index}"),
         config: CONFIG.into(),
-        desktop_entries: vec!["packages/stilra-files/files/data/files.desktop".into()],
+        desktop_entries: vec!["packages/stilra-files/main/data/files.desktop".into()],
         env: Vec::new(),
     };
 

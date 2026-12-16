@@ -1,7 +1,7 @@
 [workspace]
 members = ["packages/*/*", "libs/*/*", "tools/*"]
 # Non-Rust components and registration files.
-exclude = ["packages/stilra-wm/wm-portal/data"]
+exclude = ["packages/stilra-wm/portal/data"]
 resolver = "3"
 
 [workspace.package]
@@ -10,9 +10,9 @@ edition = "2024"
 
 # Every crate-to-crate path lives here; members refer to `workspace = true`.
 [workspace.dependencies]
-files-core = { path = "packages/stilra-files/files-core" }
-files-ops = { path = "packages/stilra-files/files-ops" }
-stilra-samba-admin = { path = "packages/stilra-files/stilra-samba-admin" }
+files-core = { path = "packages/stilra-files/core" }
+files-ops = { path = "packages/stilra-files/ops" }
+stilra-samba-admin = { path = "packages/stilra-files/samba-admin" }
 stilra-app = { path = "libs/facade/app" }
 stilra-lock-screen = { path = "libs/facade/lock-screen" }
 stilra-screenshot-editor = { path = "packages/stilra-screenshot/editor" }
@@ -63,22 +63,22 @@ stilra-time = { path = "libs/platform/time" }
 stilra-trace = { path = "libs/support/trace" }
 stilra-ui = { path = "libs/toolkit/ui" }
 stilra-wlclient = { path = "libs/protocol/wlclient" }
-panel-media = { path = "packages/stilra-panel/panel-media" }
-panel-system = { path = "packages/stilra-panel/panel-system" }
-wm-core = { path = "packages/stilra-wm/wm-core" }
-wm-ctl = { path = "packages/stilra-wm/wm-ctl" }
-wm-output = { path = "packages/stilra-wm/wm-output" }
-wm-effects = { path = "packages/stilra-wm/wm-effects" }
-wm-gpu = { path = "packages/stilra-wm/wm-gpu" }
-wm-kms = { path = "packages/stilra-wm/wm-kms" }
-wm-capture = { path = "packages/stilra-wm/wm-capture" }
-wm-session = { path = "packages/stilra-wm/wm-session" }
-wm-input = { path = "packages/stilra-wm/wm-input" }
-wm-profile-probe = { path = "packages/stilra-wm/wm-profile-probe" }
-wm-profile-report = { path = "packages/stilra-wm/wm-profile-report" }
-wm-xwayland = { path = "packages/stilra-wm/wm-xwayland" }
-wm-portal-picker = { path = "packages/stilra-wm/wm-portal-picker" }
-stilra-wm = { path = "packages/stilra-wm/wm" }
+panel-media = { path = "packages/stilra-panel/media" }
+panel-system = { path = "packages/stilra-panel/system" }
+wm-core = { path = "packages/stilra-wm/core" }
+wm-ctl = { path = "packages/stilra-wm/ctl" }
+wm-output = { path = "packages/stilra-wm/output" }
+wm-effects = { path = "packages/stilra-wm/effects" }
+wm-gpu = { path = "packages/stilra-wm/gpu" }
+wm-kms = { path = "packages/stilra-wm/kms" }
+wm-capture = { path = "packages/stilra-wm/capture" }
+wm-session = { path = "packages/stilra-wm/session" }
+wm-input = { path = "packages/stilra-wm/input" }
+wm-profile-probe = { path = "packages/stilra-wm/profile-probe" }
+wm-profile-report = { path = "packages/stilra-wm/profile-report" }
+wm-xwayland = { path = "packages/stilra-wm/xwayland" }
+wm-portal-picker = { path = "packages/stilra-wm/portal-picker" }
+stilra-wm = { path = "packages/stilra-wm/main" }
 stilra-display = { path = "libs/platform/display" }
 stilra-x11 = { path = "libs/protocol/x11" }
 

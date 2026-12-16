@@ -6,53 +6,53 @@ Use `just layout WORD` for a filtered view, or `just layout --tests WORD` for a 
 packages/<component>/<crate>/
   stilra-wm/         tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
     stilra-session.target  systemd graphical user target
-    wm/              bins: stilra-wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
-    wm-core/         config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
-    wm-output/       outputs, scale/apply, surface placement/resampling
-    wm-effects/      blur grids/regions, paint order, backdrop damage history
-    wm-gpu/          Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
-    wm-kms/          KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
-    wm-ctl/          stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: wm src/ctl/live.rs
-    wm-capture/      client-buffer views/function-pointer FD resolver, damage/copies/downscale, exclusion overlays, share rings/frames/trace
-    wm-session/      resolve/spawn/respawn/reap commands/companions; report writes session logs/facts/config as DEFLATE ZIP
-    wm-input/        seat, key routing/delivery, modifiers/layouts, touch, pointer space, cursor themes
-    wm-profile-probe/  motion/surface/app-id profiler instants; no State
-    wm-profile-report/ profile bundle writers: frames.jsonl timeline, memory snapshot, off-loop writer, trim; no State
-    wm-xwayland/     Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost
-    wm-bench/        bin: stress clients: key/pointer injection, surfaces, portal casts
-    stilra-profile/  bin: desktop capture/analysis/offline reports; sandbox, rolling dumps, token names
-    wm-portal/       bin stilra-portal: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings); grants/PipeWire producer/picker
-    wm-portal-picker/  consent/shortcut overlays; source grants, SlotPixels, trigger parsing/title globs; re-exported by wm-portal
+    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
+    core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
+    output/          outputs, scale/apply, surface placement/resampling
+    effects/         blur grids/regions, paint order, backdrop damage history
+    gpu/             Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
+    kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
+    ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
+    capture/         client-buffer views/function-pointer FD resolver, damage/copies/downscale, exclusion overlays, share rings/frames/trace
+    session/         resolve/spawn/respawn/reap commands/companions; report writes session logs/facts/config as DEFLATE ZIP
+    input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, cursor themes
+    profile-probe/   motion/surface/app-id profiler instants; no State
+    profile-report/  profile bundle writers: frames.jsonl timeline, memory snapshot, off-loop writer, trim; no State
+    xwayland/        Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost
+    bench/           bin: stress clients: key/pointer injection, surfaces, portal casts
+    profile/         bin: desktop capture/analysis/offline reports; sandbox, rolling dumps, token names
+    portal/          bin stilra-portal: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings); grants/PipeWire producer/picker
+    portal-picker/   consent/shortcut overlays; source grants, SlotPixels, trigger parsing/title globs; re-exported by wm-portal
     wm-wallpaper/    bin stilra-wallpaper: layer-shell background, slideshow/transitions
   stilra-notifications/
-    stilra-notifications-daemon/  bin stilra-notify: session notifications/native toasts
+    main/            bin stilra-notify: session notifications/native toasts
   stilra-panel/
-    panel/           bin stilra-panel: layer-shell panel
-    panel-media/     notification history, player/artwork via stilra-mpris, audio via stilra-pulse
-    panel-system/    controls/state via stilra-network, stilra-bluetooth, stilra-upower
+    main/            bin stilra-panel: layer-shell panel
+    media/           notification history, player/artwork via stilra-mpris, audio via stilra-pulse
+    system/          controls/state via stilra-network, stilra-bluetooth, stilra-upower
   stilra-launcher/
-    stilra-seek/     bin: keyboard overlay for apps, filenames, arithmetic
+    main/            bin: keyboard overlay for apps, filenames, arithmetic
   stilra-polkit/
-    stilra-polkit/   PolicyKit challenges, NetworkManager secrets, SSH askpass
+    main/            PolicyKit challenges, NetworkManager secrets, SSH askpass
   stilra-osd/
-    osd/             bin stilra-osd: command/device policy, TimedOverlay indicators, Overlay power menu
+    main/            bin stilra-osd: command/device policy, TimedOverlay indicators, Overlay power menu
   stilra-greeter/
-    stilra-greeter/  greetd login screen
+    main/            greetd login screen
   stilra-lock/
-    lock/            bin stilra-lock: LockViews/Runtime::run_lock; PAM validates unlock/auth/account
+    main/            bin stilra-lock: LockViews/Runtime::run_lock; PAM validates unlock/auth/account
   stilra-screenshot/
-    screenshot/      bin stilra-screenshot: still capture/annotation
+    main/            bin stilra-screenshot: still capture/annotation
     editor/          stilra-screenshot-editor: annotations/toolbar/export through stilra-app
   stilra-image-viewer/
-    image-viewer/    bin stilra-image-viewer: still viewer/Files picker; decode/input here, view/layout/paint in stilra-ui
+    main/            bin stilra-image-viewer: still viewer/Files picker; decode/input here, view/layout/paint in stilra-ui
   stilra-task-manager/
-    task-manager/    crate/bin stilra-task-manager: resources/process control
+    main/            crate/bin stilra-task-manager: resources/process control
   stilra-files/
-    files/           bins stilra-files (manager/native selection), stilra-files-portal (activatable FileChooser)
-    files-core/      compact listings, views/selection, history/undo/bookmarks, operation names
-    files-ops/       loader/operation lanes
-    stilra-samba-admin/  polkit helper: Samba shares, share-only people, devices, bans, trusted networks
-    stilra-share-guard/  root service: firewall sets, Samba connection check, owner Allow/Block notices
+    main/            bins stilra-files (manager/native selection), stilra-files-portal (activatable FileChooser)
+    core/            compact listings, views/selection, history/undo/bookmarks, operation names
+    ops/             loader/operation lanes
+    samba-admin/     polkit helper: Samba shares, share-only people, devices, bans, trusted networks
+    share-guard/     root service: firewall sets, Samba connection check, owner Allow/Block notices
 libs/
   platform/
     display/         EDID/CTA/DisplayID, luminance overrides, DRM HDR metadata
@@ -138,4 +138,4 @@ docs/                usage guides, contributor guides and exact reference data
 
 ## Buffer path
 
-The compositor uses [lazy uploads](../../packages/stilra-wm/wm/src/state/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/wm/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/wm/src/state/commit_fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.
+The compositor uses [lazy uploads](../../packages/stilra-wm/main/src/state/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/main/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/main/src/state/commit_fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.

@@ -167,13 +167,13 @@ fn missing_scoped_document_fails_before_any_output_in_both_modes() {
     std::fs::remove_file(repo.dir.join("docs/usage/files.md")).unwrap();
 
     for flags in [
-        vec!["worker", "packages/stilra-files/files"],
+        vec!["worker", "packages/stilra-files/main"],
         vec![
             "worker",
             "--list",
             "--area",
             "ui",
-            "packages/stilra-files/files",
+            "packages/stilra-files/main",
         ],
     ] {
         let run = context(&repo, &flags);

@@ -10,7 +10,7 @@ let
   backend = if nftables then "nftables" else "iptables";
   firewallUnit = if nftables then "nftables.service" else "firewall.service";
   ipset = "${pkgs.ipset}/bin/ipset";
-  # Keep in step with packages/stilra-files/stilra-share-guard/src/limits.rs.
+  # Keep in step with packages/stilra-files/share-guard/src/limits.rs.
   limit = "30/minute burst 30 packets";
   # Bans first, then the per-source meter, then only computed pairs.
   # A separate base chain so trusted interfaces and temporary ports cannot

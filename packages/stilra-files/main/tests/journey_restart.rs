@@ -1,0 +1,132 @@
+//! Files keeps what the user set across a full restart: the sidebar width and the view
+//! (mode, zoom, hidden files).
+
+use stilra_journey::{BUTTON_LEFT, Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame};
+
+const RESTART_STATE: Meta = Meta {
+    name: "restart_state",
+    risk: "a dragged sidebar width is not saved, or a restarted Files opens at \
+           the default width, a restarted Files forgets the chosen view mode, \
+           zoom or hidden-files setting",
+    doc: "docs/usage/files.md#selection-and-views",
+    paths: &["packages/stilra-files/main/src/app", "libs/toolkit/ui"],
+    replaces: "python journey files_details.py resize_sidebar and \
+              files_views.py verify_view_restart (case files-restart)",
+    ..Meta::DEFAULT
+};
+#[test]
+fn restart_state() {
+    stilra_journey::run(
+        &RESTART_STATE,
+        Options::default(),
+        |journey: &mut Journey| {
+            journey.step("restart sidebar");
+            restart_sidebar(journey);
+            journey.close_apps("Ctrl+w");
+            journey.step("restart view");
+            restart_view(journey);
+        },
+    );
+}
+
+stilra_journey::catalog!(RESTART_STATE);
+
+const RULE: u32 = 0x715a8b;
+
+fn tree(journey: &Journey, folders: &[&str]) -> std::path::PathBuf {
+    let root = journey.home().join("restart");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir(&root).expect("fixture folder");
+
+    for name in folders {
+        if name.ends_with(".txt") {
+            std::fs::write(root.join(name), vec![0u8; 1100]).expect("fixture file");
+        } else {
+            std::fs::create_dir(root.join(name)).expect("fixture folder");
+        }
+    }
+
+    root
+}
+
+/// The x of the sidebar's right edge (the divider colour on a list row).
+fn edge(frame: &Frame, y: i32) -> Option<i32> {
+    frame
+        .pixels([200, y, 400, 1])
+        .find(|&(_, _, pixel)| pixel == frame::rgb(RULE))
+        .map(|(x, _, _)| x)
+}
+
+fn close(journey: &mut Journey, app: usize) {
+    journey.key("Ctrl+w");
+    assert!(journey.until_exit(app), "Files exits cleanly on Ctrl+w");
+}
+
+fn restart_sidebar(journey: &mut Journey) {
+    let folder = tree(journey, &["A.txt"]);
+    let exe = env!("CARGO_BIN_EXE_stilra-files");
+    let app = files_a::launch(journey, exe, &folder, "");
+    let [_, y, _, h] = journey.content("files");
+    let row = y + h / 2;
+    let frame = journey.until_frame("the sidebar edge to show", |f| edge(f, row).is_some());
+    let original = edge(&frame, row).expect("edge");
+
+    journey.pointer_to(original, row);
+    files_a::until_logged(journey, app, "files-details-cursor EwResize");
+    journey.button(BUTTON_LEFT, true);
+    journey.pointer_to(original + 60, row);
+    journey.until_frame("the sidebar to resize live", |f| {
+        edge(f, row).is_some_and(|x| (x - original - 60).abs() <= 2)
+    });
+    journey.button(BUTTON_LEFT, false);
+    journey.pointer_to(1000.0, row);
+    files_a::until_logged(journey, app, "files-details-cursor Default");
+    close(journey, app);
+
+    let saved = std::fs::read_to_string(journey.home().join("files-journey.conf")).expect("config");
+    assert!(
+        saved
+            .lines()
+            .any(|l| l.trim().starts_with("sidebar-width = ")),
+        "sidebar width not saved: {saved}"
+    );
+
+    files_a::launch(journey, exe, &folder, &saved.replace(files_a::THEME, ""));
+    journey.until_frame("the saved sidebar width to apply", |f| {
+        edge(f, row).is_some_and(|x| (x - original - 60).abs() <= 2)
+    });
+}
+
+fn restart_view(journey: &mut Journey) {
+    let folder = tree(journey, &["01", "02", "03", ".hidden"]);
+    let exe = env!("CARGO_BIN_EXE_stilra-files");
+    let app = files_a::launch(journey, exe, &folder, "");
+    let [x, y, w, h] = journey.content("files");
+    let area: Rect = [x + 240, y + 56, w - 240, h - 90];
+    files_a::settle(journey);
+    let default = journey.until_frame("the default view", |_| true);
+
+    // Grid, one zoom step out and back in, hidden files shown, nothing selected.
+    files_a::click(journey, x + 1142, y + 28);
+    journey.key("Ctrl+-");
+    journey.key("Ctrl+=");
+    journey.key("Ctrl+h");
+    journey.key("Escape");
+    files_a::settle(journey);
+    journey.until_frame("the chosen view", |f| {
+        !files_a::same(f, area, &default, area)
+    });
+    files_a::settle(journey);
+    let chosen = journey.until_frame("the chosen view to settle", |_| true);
+    close(journey, app);
+
+    let saved = std::fs::read_to_string(journey.home().join("files-journey.conf")).expect("config");
+    assert!(
+        saved.contains("hidden = yes"),
+        "hidden files not saved: {saved}"
+    );
+    files_a::launch(journey, exe, &folder, &saved.replace(files_a::THEME, ""));
+    journey.until_frame("the restarted Files to show the chosen view", |f| {
+        frame::max_difference(&chosen, f, area) <= 2
+    });
+}

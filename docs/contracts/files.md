@@ -11,7 +11,7 @@
 
 Open modals centered. Drag headings within the dimmed window. Block background input.
 
-Check [Files journey examples](../../packages/stilra-files/files/tests/journey_grid_names.rs) and [tests](../development/testing.md) before changing modifier precedence, cancellation, recovery or selection persistence.
+Check [Files journey examples](../../packages/stilra-files/main/tests/journey_grid_names.rs) and [tests](../development/testing.md) before changing modifier precedence, cancellation, recovery or selection persistence.
 
 ## Sidebar
 
