@@ -268,7 +268,7 @@ impl App {
                     self.navigate(path, Direction::Visit);
                 }
             }
-            Some(Command::Run(path)) => self.run_file(&path),
+            Some(Command::Run(path)) => self.confirm_run(path),
             Some(Command::RunInTerminal(path, stamp)) => self.run_in_terminal(&path, stamp),
             Some(Command::Custom(action, path, folder)) => self.run_custom(&action, path, folder),
             Some(Command::Launch(app, path)) => self.launch_file(&app, &path),

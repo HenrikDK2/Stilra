@@ -1,7 +1,7 @@
 //! Confirmation sheets: permanent delete, empty Trash and the second
 //! confirmation before an administrator delete.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, path::PathBuf};
 
 use files_ops::fileops::{Answer, Kind};
 use stilra_app::ui::{IconKind, widgets::ConfirmDialog};
@@ -53,6 +53,7 @@ impl Dialog {
     pub(super) fn confirm_mut(&mut self) -> Option<&mut ConfirmDialog> {
         match self {
             Self::Launcher(_, confirm)
+            | Self::Run(_, confirm)
             | Self::Delete(_, _, confirm)
             | Self::Elevate { confirm, .. } => Some(confirm),
             _ => None,
@@ -69,6 +70,16 @@ impl Dialog {
                     "Only run files you trust. {}.desktop will start {}.",
                     entry.id,
                     entry.argv[0].to_string_lossy()
+                )
+                .into(),
+                "Run",
+            )),
+            Self::Run(path, confirm) => Some((
+                confirm,
+                "Run this program?",
+                format!(
+                    "Only run files you trust. {} will start.",
+                    path.file_name().unwrap_or_default().to_string_lossy()
                 )
                 .into(),
                 "Run",
@@ -113,6 +124,16 @@ impl App {
                 entry,
                 ConfirmDialog::new().icon(IconKind::Run),
             ));
+            self.ops.sheet = true;
+            self.operation_damage();
+        }
+    }
+
+    /// Ask before running a file that is not an installed application.
+    pub(in crate::app) fn confirm_run(&mut self, path: PathBuf) {
+        if self.ops.confirmation.is_none() {
+            self.ops.confirmation =
+                Some(Dialog::Run(path, ConfirmDialog::new().icon(IconKind::Run)));
             self.ops.sheet = true;
             self.operation_damage();
         }

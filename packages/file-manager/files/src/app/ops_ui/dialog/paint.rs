@@ -139,7 +139,12 @@ impl Operations {
                     paint_check(brush, checkbox(card), label, *all, tint(Target::All));
                 }
             }
-            Some(Dialog::Launcher(..) | Dialog::Delete(..) | Dialog::Elevate { .. }) => {
+            Some(
+                Dialog::Launcher(..)
+                | Dialog::Run(..)
+                | Dialog::Delete(..)
+                | Dialog::Elevate { .. },
+            ) => {
                 unreachable!()
             }
             None => self.paint_progress(

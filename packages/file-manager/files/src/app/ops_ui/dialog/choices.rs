@@ -44,7 +44,7 @@ impl Dialog {
                 (Answer::Skip, "Skip"),
                 (Answer::Retry, "Retry"),
             ],
-            Self::Launcher(..) | Self::Delete(..) | Self::Elevate { .. } => &[],
+            Self::Launcher(..) | Self::Run(..) | Self::Delete(..) | Self::Elevate { .. } => &[],
         }
     }
 }

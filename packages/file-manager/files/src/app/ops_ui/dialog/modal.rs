@@ -56,7 +56,7 @@ impl Dialog {
             Self::LargeExtract { .. } => "Extract a large archive?",
             Self::Conflict { .. } => "Name already in use",
             Self::Error { .. } => "File operation stopped",
-            Self::Launcher(..) | Self::Delete(..) | Self::Elevate { .. } => "",
+            Self::Launcher(..) | Self::Run(..) | Self::Delete(..) | Self::Elevate { .. } => "",
         }
     }
 
@@ -138,9 +138,13 @@ impl Operations {
 
                 raw * Modal::DETAIL_LINE + elevated
             }
-            Some(Dialog::Launcher(..) | Dialog::Delete(..) | Dialog::Elevate { .. }) | None => {
-                PROGRESS
-            }
+            Some(
+                Dialog::Launcher(..)
+                | Dialog::Run(..)
+                | Dialog::Delete(..)
+                | Dialog::Elevate { .. },
+            )
+            | None => PROGRESS,
         };
 
         Modal::headed(area, width, height, content)
@@ -178,7 +182,12 @@ impl Operations {
 
         // Every sheet is one content-sized modal on the frosted dialog surface.
         match self.visible_dialog() {
-            Some(dialog @ (Dialog::Launcher(..) | Dialog::Delete(..) | Dialog::Elevate { .. })) => {
+            Some(
+                dialog @ (Dialog::Launcher(..)
+                | Dialog::Run(..)
+                | Dialog::Delete(..)
+                | Dialog::Elevate { .. }),
+            ) => {
                 let (confirm, title, body, _) = dialog.confirmation()?;
                 Some(confirm.card(text, area, title, &body))
             }

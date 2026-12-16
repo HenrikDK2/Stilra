@@ -28,11 +28,7 @@ fn installed(path: &Path) -> bool {
 
 const MAX_ENTRY: u64 = 1 << 20;
 
-fn read_entry(
-    path: &Path,
-    target: &Path,
-    limit: u64,
-) -> Option<(DesktopEntry, Option<PathBuf>)> {
+fn read_entry(path: &Path, target: &Path, limit: u64) -> Option<(DesktopEntry, Option<PathBuf>)> {
     let file = stilra_sys::fs::open_regular(target).ok()?;
     let mut text = String::new();
     if file.take(limit + 1).read_to_string(&mut text).ok()? as u64 > limit {

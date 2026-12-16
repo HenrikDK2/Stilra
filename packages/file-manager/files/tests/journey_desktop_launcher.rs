@@ -105,4 +105,46 @@ fn copied_launcher() {
     });
 }
 
-stilra_journey::catalog!(LAUNCHER, COPIED);
+const SCRIPT: Meta = Meta {
+    name: "executable_script",
+    risk: "Opening any file with an execute bit runs it without asking",
+    paths: &["packages/file-manager/files/src/app/ops_ui/dialog/confirm.rs"],
+    ..LAUNCHER
+};
+
+#[test]
+fn executable_script() {
+    stilra_journey::run(&SCRIPT, Options::default(), |journey: &mut Journey| {
+        let folder = journey.home().join("Downloads");
+        std::fs::create_dir_all(&folder).unwrap();
+        let marker = journey.home().join("ran");
+        let script = folder.join("tool.sh");
+        std::fs::write(&script, format!("#!/bin/sh\n: > '{}'\n", marker.display())).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
+        files_a::until_logged(journey, app, "files-idle");
+        files_b::settled(journey);
+        let before = journey.frame();
+        let center = [480, 300, 300, 170];
+        files_a::click(journey, 600, 106);
+        files_a::click(journey, 600, 106);
+        journey.until_frame("confirmation", |now| {
+            frame::max_difference(&before, now, center) > 30
+        });
+        assert!(!marker.exists());
+        journey.key("Return");
+        journey.until_frame("cancel by default", |now| {
+            frame::max_difference(&before, now, center) < 10
+        });
+        assert!(!marker.exists());
+        journey.key("Return");
+        journey.until_frame("ask again", |now| {
+            frame::max_difference(&before, now, center) > 30
+        });
+        journey.key("Tab");
+        journey.key("Return");
+        journey.until("confirmed run", |_| marker.exists());
+    });
+}
+
+stilra_journey::catalog!(LAUNCHER, COPIED, SCRIPT);

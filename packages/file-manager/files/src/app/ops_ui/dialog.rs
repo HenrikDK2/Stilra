@@ -33,6 +33,8 @@ pub(super) enum Dialog {
         focus: usize,
     },
     Launcher(Box<files_ops::launcher::Launcher>, ConfirmDialog),
+    /// Running a program that is not an installed application.
+    Run(PathBuf, ConfirmDialog),
     Delete(Kind, Vec<PathBuf>, ConfirmDialog),
     Conflict {
         details: Box<Details>,
@@ -151,7 +153,7 @@ impl Dialog {
             Self::Conflict { focus, .. }
             | Self::Error { focus, .. }
             | Self::LargeExtract { focus } => Some(self.choices()[*focus].0),
-            Self::Launcher(..) | Self::Delete(..) | Self::Elevate { .. } => None,
+            Self::Launcher(..) | Self::Run(..) | Self::Delete(..) | Self::Elevate { .. } => None,
         }
     }
 }
@@ -268,6 +270,7 @@ impl App {
         match self.ops.confirmation.as_mut().or(self.ops.dialog.as_mut()) {
             Some(
                 Dialog::Launcher(_, confirm)
+                | Dialog::Run(_, confirm)
                 | Dialog::Delete(_, _, confirm)
                 | Dialog::Elevate { confirm, .. },
             ) => {
@@ -322,6 +325,7 @@ impl App {
                 Some(Dialog::Launcher(entry, _)) => {
                     self.launch_application(&entry.id, entry.terminal, entry.argv, entry.directory)
                 }
+                Some(Dialog::Run(path, _)) => self.run_file(&path),
                 Some(Dialog::Delete(kind, paths, _)) => {
                     self.enqueue(Job::new(kind, paths, None));
                 }
