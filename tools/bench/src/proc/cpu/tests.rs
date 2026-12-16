@@ -131,11 +131,19 @@ fn live_schedstat_is_exact_and_exited_threads_use_tick_remainder() {
 fn thread_schedstat_grows_below_tick_resolution() {
     let read =
         || schedstat_ns(&fs::read_to_string("/proc/thread-self/schedstat").unwrap()).unwrap();
+    // /proc/<tid>/schedstat shows the runtime as of the last scheduler update (tick or switch),
+    // so a short spin may see no update at all; spin until one lands, bounded by a wall deadline.
     let first = read();
     let start = Instant::now();
-    while start.elapsed() < Duration::from_millis(3) {
+    while read() == first && start.elapsed() < Duration::from_secs(2) {
         std::hint::black_box(0u64);
     }
+    let elapsed = start.elapsed().as_nanos() as u64;
     let grown = read() - first;
-    assert!(grown > 0 && grown < 10_000_000, "{grown} ns");
+    // The update also books the time since the previous one, at most one tick (10 ms at 100 Hz)
+    // before `first`, and never more than the thread ran: no upper bound beyond that.
+    assert!(
+        grown > 0 && grown <= elapsed + 10_000_000,
+        "{grown} ns over {elapsed} ns"
+    );
 }
