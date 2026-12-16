@@ -1,0 +1,129 @@
+//! Paints the sign-in surface of every output.
+
+use super::{App, Result, Stage};
+use stilra_lock_screen::{
+    feel::Sample,
+    sign_in::{
+        self, Account, AccountRow, Answer, Control, OTHER_USER, PointerPaint, Surface, View,
+    },
+};
+use stilra_wlclient::OutputId;
+
+impl App {
+    pub(super) fn paint_sign_in(
+        &mut self,
+        now_ns: u64,
+        (position, paced): (f32, bool),
+        keyboard: Option<OutputId>,
+        sample: &Sample,
+    ) -> Result<bool> {
+        let (enabled, count) = self.paint_controls();
+        let user = self.other.as_ref().or_else(|| self.users.get(self.user));
+        let mut entries = [Account::default(); AccountRow::CAPACITY];
+        let visible = AccountRow::visible(position, self.users.len());
+
+        let row = if self.other.is_none() && !visible.is_empty() {
+            for (index, entry) in visible.clone().zip(&mut entries) {
+                *entry = Account {
+                    name: &self.users[index].shown,
+                    picture: self
+                        .background
+                        .portraits
+                        .iter()
+                        .find_map(|(account, picture)| {
+                            (*account == index).then_some(picture.as_deref()).flatten()
+                        }),
+                };
+            }
+
+            Some(AccountRow::new(
+                position,
+                self.users.len(),
+                &entries[..visible.len()],
+            ))
+        } else {
+            None
+        };
+        let [clock, date] = sign_in::reading(&self.time);
+        let mut view = View {
+            time: &clock,
+            date: &date,
+            user: user.map_or("Sign in", |user| &user.shown),
+            session: &self.session_labels[self.session],
+            sessions: &self.session_labels,
+            menu: self.menu,
+            accounts: self
+                .picker
+                .as_ref()
+                .map(|picker| picker.view(&self.user_labels)),
+            row,
+            account_control: (self.stage == Stage::Choose).then_some(
+                if self.users.len() > AccountRow::CAPACITY {
+                    "Switch user"
+                } else {
+                    OTHER_USER
+                },
+            ),
+            answer: if user.is_some() {
+                Self::answer(self.stage, &self.secret, self.caps)
+            } else {
+                Answer::Hidden
+            },
+            picture: self.background.manual_picture.as_deref(),
+            sleep: self.suspend,
+            shake: sample.shake,
+            pop: sample.pop,
+            note: &self.note,
+            failed: self.failed,
+            focus: self.focus,
+            field_focused: false,
+            enabled: &enabled[..count],
+            pointer: None,
+        };
+
+        let painting = &mut self.painting;
+        let revision = self.background.wallpaper_revision;
+        let wallpaper = &mut self.background.wallpaper;
+        let painted = self
+            .screens
+            .paint_rows(paced, |id, screen, size, scale, memory, rows| {
+                view.field_focused = keyboard == Some(id);
+                screen.set_levels(sample.frame.levels);
+                view.pointer = Some(PointerPaint::scoped(
+                    &self.pointer.tint,
+                    id,
+                    if self.motion.enabled() {
+                        now_ns
+                    } else {
+                        u64::MAX
+                    },
+                ));
+                screen.draw_rows(
+                    (Surface { size, scale }, rows),
+                    memory,
+                    painting,
+                    &view,
+                    (revision, wallpaper.as_mut()),
+                );
+            })?
+            != 0;
+
+        if painted && let Some(wallpaper) = wallpaper {
+            wallpaper.compact();
+        }
+
+        Ok(painted)
+    }
+
+    pub(super) fn paint_controls(&self) -> ([Control; Control::ALL.len()], usize) {
+        let mut enabled = [Control::Answer; Control::ALL.len()];
+        let mut count = 0;
+
+        for (control, slot) in self.enabled().zip(&mut enabled) {
+            *slot = control;
+            count += 1;
+        }
+
+        (enabled, count)
+    }
+}

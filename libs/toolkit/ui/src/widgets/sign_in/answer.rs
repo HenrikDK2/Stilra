@@ -49,6 +49,7 @@ pub(super) fn paint_answer<S: TextStorage, O: Copy + Eq>(
                 .placeholder("Enter Password")
                 .reserve_right(submit.width + 10)
                 .error(view.failed)
+                .pop(view.pop)
                 .paint(brush, edit, editing);
         }
         Answer::Visible(answer) => {

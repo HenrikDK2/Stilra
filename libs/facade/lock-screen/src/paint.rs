@@ -2,6 +2,7 @@
 
 use super::{
     identity::Identity,
+    motion::Levels,
     sign_in::{self, Answer, Control},
 };
 
@@ -15,7 +16,7 @@ use stilra_ui::{Shapes, Text, TextEdit};
 /// ```ignore
 /// let view = View {
 ///     identity: &account, time: &now, edit: &edit, focused: true, caps: false,
-///     note: None, failed: false, shake: 0,
+///     note: None, failed: false, shake: 0, pop: 1.0, levels: Levels::SETTLED,
 /// };
 /// ```
 pub struct View<'a> {
@@ -29,6 +30,10 @@ pub struct View<'a> {
     pub failed: bool,
     /// Horizontal field offset of the shake animation.
     pub shake: i32,
+    /// Growth of the newest password dot, 0 to 1.
+    pub pop: f32,
+    /// Entrance or exit progress of the content over the backdrop.
+    pub levels: Levels,
 }
 
 impl View<'_> {
@@ -52,6 +57,7 @@ impl View<'_> {
             sleep: false,
             failed: self.failed,
             shake: self.shake,
+            pop: self.pop,
             focus: Control::Answer,
             field_focused: self.focused,
             pointer: None,

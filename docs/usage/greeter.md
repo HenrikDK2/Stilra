@@ -10,6 +10,13 @@ Failed cancellation requires a fresh connection.
 - Accounts with the same display name also show their login name.
 - The compositor and greeter disable core dumps and process inspection.
 
+## Motion
+
+The login and lock screens share one motion: the clock, then the account card and controls rise
+and fade in over 340 ms, a wrong password shakes the field for 380 ms, each typed dot grows in
+and success fades the content out over 160 ms. Typing works from the first frame. With
+`animations = off` all of it is immediate; nothing draws once settled.
+
 ## Wallpaper
 
 Before sign-in the greeter reads an account's wallpaper with its own privileges. It accepts

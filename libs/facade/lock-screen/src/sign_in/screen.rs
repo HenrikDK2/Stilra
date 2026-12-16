@@ -2,6 +2,7 @@
 
 use super::{Painting, View};
 use crate::wallpaper::Wallpaper;
+use crate::{motion::Levels, stage};
 use std::ops::Range;
 use stilra_app::{OutputMemory, Size, wl::Scale};
 use stilra_image::BackdropBlur;
@@ -33,6 +34,8 @@ pub struct Screen {
     background: Option<Background>,
     pixels: Vec<u32>,
     account_position: Option<f32>,
+    levels: Levels,
+    scratch: Vec<u32>,
 }
 
 enum Background {
@@ -41,6 +44,11 @@ enum Background {
 }
 
 impl Screen {
+    /// Entrance or exit progress for the next paint; settled by default.
+    pub fn set_levels(&mut self, levels: Levels) {
+        self.levels = levels;
+    }
+
     /// Account row position in the last frame sent to this output.
     pub fn account_position(&self) -> Option<f32> {
         self.account_position
@@ -106,7 +114,6 @@ impl Screen {
             return;
         };
 
-        let layout = super::layout(size, view.sleep);
         let width = physical.width as usize;
         let height = size.height as i32;
 
@@ -116,7 +123,7 @@ impl Screen {
 
         let mut rows = rows.unwrap_or(0..height);
 
-        if changed {
+        if changed || !self.levels.settled() {
             rows = 0..height;
         }
 
@@ -141,7 +148,14 @@ impl Screen {
                 }
             }
 
-            painting.sign_in_region(&mut self.pixels, band, scale, view, &layout);
+            stage::paint_band(
+                &mut self.pixels,
+                (band, scale),
+                (size, view.sleep),
+                self.levels,
+                &mut self.scratch,
+                |pixels, area, layout| painting.sign_in_region(pixels, area, scale, view, layout),
+            );
             memory.copy_pixels(offset, &self.pixels);
         }
     }

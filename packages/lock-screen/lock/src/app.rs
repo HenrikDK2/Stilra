@@ -11,7 +11,7 @@ use stilra_app::{
     text_field::{self, Clipboard, ClipboardClient, Credential, Paste},
 };
 
-use stilra_lock_screen::{Identity, Painting, Screen, View, shake, sign_in};
+use stilra_lock_screen::{Identity, Painting, Screen, View, feel::Feel, motion::FRAME_NS, sign_in};
 
 use stilra_time::LocalTime;
 use stilra_ui::TextEdit;
@@ -34,6 +34,8 @@ enum Stage {
     Ready,
     /// A password check is running; input waits.
     Checking,
+    /// Access is granted; the content leaves before the lock ends.
+    Leaving,
 }
 
 pub struct App {
@@ -54,7 +56,7 @@ pub struct App {
     field_output: Option<OutputId>,
     caps: bool,
     note: Option<String>,
-    shake_started: Option<u64>,
+    feel: Feel,
     /// The lock ended (unlocked or refused); the loop leaves with this status.
     exit: Option<i32>,
 }
@@ -110,7 +112,7 @@ impl App {
         }
 
         self.note = None;
-        self.shake_started = None;
+        self.feel.stop_shake();
         self.redraw();
     }
 
@@ -128,14 +130,21 @@ impl App {
 
         match verdict {
             Verdict::Granted => {
-                self.screens.unlock();
-                self.exit = Some(0);
+                self.note = None;
+
+                if self.feel.leave(monotonic_ns()) {
+                    self.stage = Stage::Leaving;
+                    self.redraw();
+                } else {
+                    self.unlock();
+                }
+
                 return;
             }
             Verdict::Denied => {
                 println!("denied");
                 self.note = Some("Wrong password".into());
-                self.shake_started = Some(monotonic_ns());
+                self.feel.start_shake(monotonic_ns());
             }
             Verdict::Unavailable(why) => self.note = Some(format!("Cannot check password: {why}")),
         }
@@ -147,19 +156,9 @@ impl App {
         self.screens.invalidate();
     }
 
-    /// Horizontal offset of the shake at `now`; ends the animation when it is over.
-    fn shake(&mut self, now: u64) -> i32 {
-        let Some(started) = self.shake_started else {
-            return 0;
-        };
-
-        let offset = shake::offset(started, now);
-
-        if offset.is_none() {
-            self.shake_started = None;
-        }
-
-        offset.unwrap_or(0)
+    fn unlock(&mut self) {
+        self.screens.unlock();
+        self.exit = Some(0);
     }
 
     /// Draws every dirty screen and returns when the loop must wake next.
@@ -169,10 +168,15 @@ impl App {
             self.screens.invalidate_regions(sign_in::clock_region);
         }
 
-        let shake = self.shake(now);
-        let animating = self.shake_started.is_some();
+        if self.stage == Stage::Leaving && self.feel.left(now) {
+            self.unlock();
+            return Ok((now, false));
+        }
 
-        if animating || shake != 0 {
+        let typed = self.secret.value().chars().count();
+        let motion = self.feel.sample(now, typed);
+
+        if motion.moving || motion.frame.repaint {
             self.redraw();
         }
 
@@ -200,8 +204,10 @@ impl App {
             focused,
             caps: self.caps,
             note: self.note.as_deref(),
-            failed: self.shake_started.is_some() || self.note.as_deref() == Some("Wrong password"),
-            shake,
+            failed: self.feel.shaking() || self.note.as_deref() == Some("Wrong password"),
+            shake: motion.shake,
+            pop: motion.pop,
+            levels: motion.frame.levels,
         };
 
         let background = self.painting.background();
@@ -212,8 +218,15 @@ impl App {
             });
         })?;
 
-        let interval = if animating {
-            shake::FRAME_NS
+        // Start the entrance once content is on screen, then draw its first moving frame.
+        let started = painted > 0 && self.feel.begin(now);
+
+        if started {
+            self.redraw();
+        }
+
+        let interval = if motion.moving || started {
+            FRAME_NS
         } else {
             (60 - u64::from(time.second)) * 1_000_000_000
         };
@@ -258,6 +271,7 @@ pub fn run() -> Result<i32> {
         .bind(&globals, &queue)?;
     let clipboard = Clipboard::watched(&globals, &seat, &mut runtime)?;
 
+    let preference = stilra_app::motion::MotionPreference::session();
     let identity = Identity::load(auth.user());
     let screens = LockViews::request(&globals, &queue)?;
     let mut app = App {
@@ -277,7 +291,7 @@ pub fn run() -> Result<i32> {
         field_output: None,
         caps: false,
         note: None,
-        shake_started: None,
+        feel: Feel::new(|ms| preference.duration_ns(ms)),
         exit: None,
     };
 

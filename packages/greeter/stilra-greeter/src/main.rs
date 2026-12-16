@@ -4,8 +4,10 @@ mod accounts;
 mod auth;
 mod choices;
 mod input;
+mod paint;
 mod pointer;
 mod remember;
+mod transitions;
 mod view;
 
 use std::thread;
@@ -13,12 +15,13 @@ use std::thread;
 use stilra_app::{LockViews, Mailbox, Runtime, lock_views};
 use stilra_lock_screen::{
     Painting,
+    feel::Feel,
     sign_in::{AccountMotion, Control, Screen},
 };
 
 use stilra_app::text_field::{Clipboard, ClipboardClient, Credential, Paste};
 use stilra_greetd::{Client, Prompt};
-use stilra_login::{PowerAction, RequestKind};
+use stilra_login::PowerAction;
 use stilra_time::LocalTime;
 use stilra_ui::TextEdit;
 use stilra_wlclient::{OutputId, Seat};
@@ -31,6 +34,8 @@ enum Stage {
     Choose,
     Busy,
     Prompt(Prompt),
+    /// Greetd accepted the session; the content leaves before the greeter exits.
+    Leaving,
     Exit(i32),
 }
 
@@ -52,6 +57,7 @@ struct App {
     other: Option<choices::User>,
     picker: Option<accounts::Picker>,
     motion: AccountMotion,
+    feel: Feel,
     remember: remember::Remember,
     sessions: Vec<choices::Session>,
     user: usize,
@@ -171,32 +177,10 @@ impl App {
             }
             auth::Outcome::Failed(error) => self.failure(error),
             auth::Outcome::Cancelled => self.choose(),
-            auth::Outcome::Started => self.stage = Stage::Exit(0),
+            auth::Outcome::Started => self.leave(),
         }
 
         self.screens.invalidate();
-    }
-
-    fn failure(&mut self, error: String) {
-        self.choose();
-        self.note = error;
-        self.failed = true;
-    }
-
-    fn power(&mut self, action: PowerAction) {
-        self.stage = Stage::Busy;
-        self.note = "Requesting power action…".into();
-        self.failed = false;
-        self.screens.invalidate();
-        let mail = self.power.clone();
-
-        RequestKind::Power {
-            action,
-            interactive: false,
-        }
-        .spawn(move |result| {
-            let _ = mail.send(result);
-        });
     }
 }
 
@@ -290,6 +274,9 @@ fn run_greeter() -> Result<i32> {
         other: None,
         picker: None,
         motion: AccountMotion::new(user),
+        feel: Feel::new(|ms| {
+            stilra_app::animations::duration(std::time::Duration::from_millis(ms))
+        }),
         remember,
         sessions,
         session_labels,

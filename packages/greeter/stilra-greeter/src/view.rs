@@ -4,9 +4,8 @@ use super::{App, Result, Stage};
 use std::{ops::ControlFlow, path::PathBuf, thread};
 use stilra_lock_screen::{
     Identity,
-    sign_in::{
-        self, Account, AccountRow, Answer, Control, OTHER_USER, PointerPaint, Surface, View,
-    },
+    motion::FRAME_NS,
+    sign_in::{self, AccountRow, Answer, Control},
     wallpaper::Wallpaper,
 };
 
@@ -28,10 +27,10 @@ const CHOICES: &[Control] = &[
 #[derive(Default)]
 pub(super) struct Background {
     home: Option<Option<PathBuf>>,
-    wallpaper: Option<Wallpaper>,
-    wallpaper_revision: u64,
-    portraits: Vec<(usize, Option<Vec<u32>>)>,
-    manual_picture: Option<Vec<u32>>,
+    pub(super) wallpaper: Option<Wallpaper>,
+    pub(super) wallpaper_revision: u64,
+    pub(super) portraits: Vec<(usize, Option<Vec<u32>>)>,
+    pub(super) manual_picture: Option<Vec<u32>>,
     revision: u64,
     loading: bool,
 }
@@ -200,126 +199,45 @@ impl App {
             return Ok(ControlFlow::Break(status));
         }
 
+        if self.stage == Stage::Leaving && self.feel.left(now_ns) {
+            self.stage = Stage::Exit(0);
+            return Ok(ControlFlow::Break(0));
+        }
+
         self.update_clock(now_ns);
         let frame = self.motion.frame(now_ns);
+        let typed = self.secret.value().chars().count();
+        let sample = self.feel.sample(now_ns, typed);
+
+        if sample.moving || sample.frame.repaint {
+            self.screens.invalidate();
+        }
+
         self.refresh_sign_in_cursor();
         let pointer_moving = self.advance_pointer_feedback(now_ns, frame.changed);
-        let paced = frame.moving || pointer_moving;
+        let paced = frame.moving || pointer_moving || sample.moving;
 
         let keyboard = self.seat.keyboard_focus();
         let caret_deadline_ns = self.advance_caret(now_ns, keyboard);
-        let deadline_ns = self.clock_deadline_monotonic_ns.min(caret_deadline_ns);
+        let mut deadline_ns = self.clock_deadline_monotonic_ns.min(caret_deadline_ns);
+
+        if sample.moving {
+            deadline_ns = deadline_ns.min(now_ns + FRAME_NS);
+        }
 
         if !self.screens.needs_paint(paced) {
             return Ok(ControlFlow::Continue((deadline_ns, false)));
         }
 
-        let painted = self.paint_sign_in(now_ns, frame.position, paced, keyboard)?;
+        let painted = self.paint_sign_in(now_ns, (frame.position, paced), keyboard, &sample)?;
 
-        Ok(ControlFlow::Continue((deadline_ns, painted)))
-    }
-
-    fn paint_sign_in(
-        &mut self,
-        now_ns: u64,
-        position: f32,
-        paced: bool,
-        keyboard: Option<OutputId>,
-    ) -> Result<bool> {
-        let (enabled, count) = self.paint_controls();
-        let user = self.other.as_ref().or_else(|| self.users.get(self.user));
-        let mut entries = [Account::default(); AccountRow::CAPACITY];
-        let visible = AccountRow::visible(position, self.users.len());
-
-        let row = if self.other.is_none() && !visible.is_empty() {
-            for (index, entry) in visible.clone().zip(&mut entries) {
-                *entry = Account {
-                    name: &self.users[index].shown,
-                    picture: self
-                        .background
-                        .portraits
-                        .iter()
-                        .find_map(|(account, picture)| {
-                            (*account == index).then_some(picture.as_deref()).flatten()
-                        }),
-                };
-            }
-
-            Some(AccountRow::new(
-                position,
-                self.users.len(),
-                &entries[..visible.len()],
-            ))
-        } else {
-            None
-        };
-        let [clock, date] = sign_in::reading(&self.time);
-        let mut view = View {
-            time: &clock,
-            date: &date,
-            user: user.map_or("Sign in", |user| &user.shown),
-            session: &self.session_labels[self.session],
-            sessions: &self.session_labels,
-            menu: self.menu,
-            accounts: self
-                .picker
-                .as_ref()
-                .map(|picker| picker.view(&self.user_labels)),
-            row,
-            account_control: (self.stage == Stage::Choose).then_some(
-                if self.users.len() > AccountRow::CAPACITY {
-                    "Switch user"
-                } else {
-                    OTHER_USER
-                },
-            ),
-            answer: if user.is_some() {
-                Self::answer(self.stage, &self.secret, self.caps)
-            } else {
-                Answer::Hidden
-            },
-            picture: self.background.manual_picture.as_deref(),
-            sleep: self.suspend,
-            shake: 0,
-            note: &self.note,
-            failed: self.failed,
-            focus: self.focus,
-            field_focused: false,
-            enabled: &enabled[..count],
-            pointer: None,
-        };
-
-        let painting = &mut self.painting;
-        let revision = self.background.wallpaper_revision;
-        let wallpaper = &mut self.background.wallpaper;
-        let painted = self
-            .screens
-            .paint_rows(paced, |id, screen, size, scale, memory, rows| {
-                view.field_focused = keyboard == Some(id);
-                view.pointer = Some(PointerPaint::scoped(
-                    &self.pointer.tint,
-                    id,
-                    if self.motion.enabled() {
-                        now_ns
-                    } else {
-                        u64::MAX
-                    },
-                ));
-                screen.draw_rows(
-                    (Surface { size, scale }, rows),
-                    memory,
-                    painting,
-                    &view,
-                    (revision, wallpaper.as_mut()),
-                );
-            })?
-            != 0;
-
-        if painted && let Some(wallpaper) = wallpaper {
-            wallpaper.compact();
+        // Start the entrance once content is on screen, then draw its first moving frame.
+        if painted && self.feel.begin(now_ns) {
+            self.screens.invalidate();
+            deadline_ns = deadline_ns.min(now_ns + FRAME_NS);
         }
 
-        Ok(painted)
+        Ok(ControlFlow::Continue((deadline_ns, painted)))
     }
 
     fn advance_pointer_feedback(&mut self, monotonic_now_ns: u64, motion_changed: bool) -> bool {
@@ -331,17 +249,5 @@ impl App {
             self.motion.enabled() && self.pointer.tint.moving(monotonic_now_ns, |_| true);
 
         self.pointer.moving
-    }
-
-    fn paint_controls(&self) -> ([Control; Control::ALL.len()], usize) {
-        let mut enabled = [Control::Answer; Control::ALL.len()];
-        let mut count = 0;
-
-        for (control, slot) in self.enabled().zip(&mut enabled) {
-            *slot = control;
-            count += 1;
-        }
-
-        (enabled, count)
     }
 }

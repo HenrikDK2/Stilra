@@ -46,6 +46,8 @@ pub struct View<'a, S: TextStorage, O> {
     pub sleep: bool,
     pub failed: bool,
     pub shake: i32,
+    /// Growth of the newest password dot, 0 to 1; 1 when settled.
+    pub pop: f32,
     pub focus: Control,
     pub field_focused: bool,
     pub enabled: &'a [Control],

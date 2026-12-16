@@ -1,0 +1,40 @@
+//! Greeter outcomes that end or interrupt a sign-in: leaving, failure and power actions.
+
+use super::{App, Stage};
+use stilra_login::{PowerAction, RequestKind};
+
+impl App {
+    /// Fade the sign-in out, then let `frame` exit; immediately under reduced motion.
+    pub(super) fn leave(&mut self) {
+        self.note.clear();
+        self.failed = false;
+        self.stage = if self.feel.leave(stilra_wlclient::monotonic_ns()) {
+            Stage::Leaving
+        } else {
+            Stage::Exit(0)
+        };
+    }
+
+    pub(super) fn failure(&mut self, error: String) {
+        self.choose();
+        self.feel.start_shake(stilra_wlclient::monotonic_ns());
+        self.note = error;
+        self.failed = true;
+    }
+
+    pub(super) fn power(&mut self, action: PowerAction) {
+        self.stage = Stage::Busy;
+        self.note = "Requesting power action…".into();
+        self.failed = false;
+        self.screens.invalidate();
+        let mail = self.power.clone();
+
+        RequestKind::Power {
+            action,
+            interactive: false,
+        }
+        .spawn(move |result| {
+            let _ = mail.send(result);
+        });
+    }
+}

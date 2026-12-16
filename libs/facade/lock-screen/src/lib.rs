@@ -1,9 +1,12 @@
 //! Per-output wallpaper and scratch pixels.
 
+pub mod feel;
 mod identity;
+pub mod motion;
 mod paint;
 pub mod shake;
 pub mod sign_in;
+pub mod stage;
 pub mod wallpaper;
 pub use identity::Identity;
 pub use paint::{Painting, View};
@@ -40,6 +43,8 @@ pub struct Screen {
     /// Blurred wallpaper at `size`.
     background: Backdrop,
     pixels: Vec<u32>,
+    /// Backdrop rows of a zone while it fades.
+    scratch: Vec<u32>,
 }
 
 impl Screen {
@@ -78,8 +83,9 @@ impl Screen {
         }
 
         let reading = sign_in::reading(view.time);
+        let levels = view.levels;
         let view = view.sign_in(&reading);
-        let layout = sign_in::layout(size, view.sleep);
+        let surface = (size, view.sleep);
         self.pixels
             .resize(height.min(BAND_ROWS) as usize * width, 0);
 
@@ -94,7 +100,16 @@ impl Screen {
                 Backdrop::Image(source) => pixels.copy_from_slice(&source[first..][..pixels.len()]),
             }
 
-            painting.sign_in_region(pixels, band, 1.into(), &view, &layout);
+            stage::paint_band(
+                pixels,
+                (band, 1.into()),
+                surface,
+                levels,
+                &mut self.scratch,
+                |pixels, area, layout| {
+                    painting.sign_in_region(pixels, area, 1.into(), &view, layout)
+                },
+            );
             memory.copy_pixels(first, pixels);
         }
     }
