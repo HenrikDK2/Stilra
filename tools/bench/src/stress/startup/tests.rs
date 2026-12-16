@@ -80,11 +80,13 @@ fn breakdown_lists_phases_with_shares() {
                 name: "config".into(),
                 wall_ms: config,
                 cpu_ms: 1.0,
+                mega: None,
             },
             phase::Phase {
                 name: phase::GAP.into(),
                 wall_ms: 30.0 - config,
                 cpu_ms: 2.0,
+                mega: None,
             },
         ],
         ..sample::Run::default()

@@ -1,6 +1,7 @@
 //! Per-phase split of one launch from the `startup-phase` marks the apps log.
 //!
-//! Each mark is `phase=NAME cpu_ns=PROCESS_CPU mono_ns=CLOCK`. A phase is the stretch from the
+//! Each mark is a line `NAME MONO_NS PROCESS_CPU_NS INSTRUCTIONS|-` in the file named by
+//! `STILRA_STARTUP_MARKS`. A phase is the stretch from the
 //! previous mark (the bench's own spawn stamp for the first) to its mark; the stretch after the
 //! last mark to the first mapped frame is the visible gap, `unaccounted`.
 
@@ -17,6 +18,8 @@ pub(super) struct Phase {
     pub name: String,
     pub wall_ms: f64,
     pub cpu_ms: f64,
+    /// Million user instructions, where `perf_event_open` is allowed.
+    pub mega: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -24,17 +27,13 @@ pub(super) struct Mark {
     pub name: String,
     pub cpu_ns: u64,
     pub mono_ns: u64,
+    pub instructions: Option<u64>,
 }
 
-/// The marks of every log file below `dir`, in time order, first occurrence of each name.
-pub(super) fn marks(dir: &Path) -> Vec<Mark> {
-    let mut found: Vec<Mark> = Vec::new();
-
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let text = fs::read_to_string(entry.path()).unwrap_or_default();
-
-        found.extend(text.lines().filter_map(parse_mark));
-    }
+/// The marks in `file`, in time order, first occurrence of each name.
+pub(super) fn marks(file: &Path) -> Vec<Mark> {
+    let text = fs::read_to_string(file).unwrap_or_default();
+    let mut found: Vec<Mark> = text.lines().filter_map(parse_mark).collect();
 
     found.sort_by_key(|mark| mark.mono_ns);
     found.dedup_by(|later, earlier| later.name == earlier.name);
@@ -43,25 +42,15 @@ pub(super) fn marks(dir: &Path) -> Vec<Mark> {
 }
 
 pub(super) fn parse_mark(line: &str) -> Option<Mark> {
-    if !line.contains("category=startup-phase") {
-        return None;
-    }
-
-    let field = |name: &str| {
-        line.split_once(&format!("{name}="))?
-            .1
-            .split_whitespace()
-            .next()
-    };
-    let number = |name: &str| field(name)?.parse().ok();
+    let mut fields = line.split_whitespace();
+    let name = fields.next()?.trim_start_matches("startup:").to_owned();
+    let (mono_ns, cpu_ns) = (fields.next()?.parse().ok()?, fields.next()?.parse().ok()?);
 
     Some(Mark {
-        name: field("phase")?
-            .trim_matches('"')
-            .trim_start_matches("startup:")
-            .to_owned(),
-        cpu_ns: number("cpu_ns")?,
-        mono_ns: number("mono_ns")?,
+        name,
+        cpu_ns,
+        mono_ns,
+        instructions: fields.next()?.parse().ok(),
     })
 }
 
@@ -74,7 +63,7 @@ pub(super) fn split(
     marks: &[Mark],
 ) -> Vec<Phase> {
     let ms = |ns: u64| ns as f64 / 1e6;
-    let (mut at, mut cpu) = (spawned_ns, 0);
+    let (mut at, mut cpu, mut count) = (spawned_ns, 0, None::<u64>);
     let mut phases = Vec::new();
 
     for (index, mark) in marks
@@ -89,18 +78,26 @@ pub(super) fn split(
             mark.cpu_ns.saturating_sub(cpu),
         );
 
+        let mega = mark
+            .instructions
+            .zip(count)
+            .map(|(now, before)| now.saturating_sub(before) as f64 / 1e6);
+
         phases.push(Phase {
             name: name.to_owned(),
             wall_ms: ms(wall),
             cpu_ms: ms(spent),
+            mega,
         });
         (at, cpu) = (mark.mono_ns.max(at), mark.cpu_ns.max(cpu));
+        count = mark.instructions.or(count);
     }
 
     phases.push(Phase {
         name: GAP.to_owned(),
         wall_ms: ms(mapped_ns.saturating_sub(at)),
         cpu_ms: ms(total_cpu_ns.saturating_sub(cpu)),
+        mega: None,
     });
 
     phases
@@ -112,26 +109,32 @@ mod tests {
 
     #[test]
     fn marks_parse_and_split_into_phases() {
-        let line = "wall=1.5 mono_ns=2000000 pid=3 level=Debug component=files category=startup-phase phase=\"startup:config\" cpu_ns=700000 msg=phase";
-        let mark = parse_mark(line).unwrap();
+        let mark = parse_mark("startup:config 2000000 700000 5000000").unwrap();
 
         assert_eq!(
-            (mark.name.as_str(), mark.cpu_ns, mark.mono_ns),
-            ("config", 700_000, 2_000_000)
+            (
+                mark.name.as_str(),
+                mark.cpu_ns,
+                mark.mono_ns,
+                mark.instructions
+            ),
+            ("config", 700_000, 2_000_000, Some(5_000_000))
         );
-        assert!(parse_mark("category=startup version=1").is_none());
+        assert_eq!(parse_mark("main 1 2 -").unwrap().instructions, None);
 
         let marks = [
             Mark {
                 name: "main".into(),
                 cpu_ns: 400_000,
                 mono_ns: 1_000_000,
+                instructions: Some(0),
             },
             mark,
             Mark {
                 name: "wayland".into(),
                 cpu_ns: 900_000,
                 mono_ns: 3_000_000,
+                instructions: Some(7_000_000),
             },
         ];
         let phases = split(0, 10_000_000, 2_000_000, &marks);
@@ -141,5 +144,6 @@ mod tests {
         assert_eq!(phases.iter().map(|phase| phase.wall_ms).sum::<f64>(), 10.0);
         assert_eq!(phases.iter().map(|phase| phase.cpu_ms).sum::<f64>(), 2.0);
         assert_eq!((phases[0].wall_ms, phases[3].wall_ms), (1.0, 7.0));
+        assert_eq!((phases[1].mega, phases[2].mega), (Some(5.0), Some(2.0)));
     }
 }

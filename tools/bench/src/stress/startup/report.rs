@@ -1,6 +1,6 @@
 //! Tables and JSON of startup samples: medians, noise, and base against head.
 
-use super::sample::{Run, hit_rate, median_noise};
+use super::sample::{Run, median_noise};
 use super::{Options, Samples};
 use crate::micro::report::{Side, row};
 
@@ -24,23 +24,6 @@ fn cost(samples: &[(&str, Vec<Samples>)]) -> (&'static str, fn(&Run) -> Option<f
     } else {
         ("cpu ms", |run| Some(run.cpu_ms))
     }
-}
-
-fn icons(runs: &[Run]) -> String {
-    let rates = column(runs, |run| run.icons.as_ref().and_then(hit_rate));
-    let loads = column(runs, |run| {
-        run.icons.map(|icons| icons.resolver_ms + icons.load_ms)
-    });
-
-    if rates.is_empty() {
-        return "-".into();
-    }
-
-    format!(
-        "{:.0}% / {:.1} ms",
-        median_noise(&rates).0,
-        median_noise(&loads).0
-    )
 }
 
 fn side(values: &[f64]) -> Side {
@@ -71,8 +54,8 @@ pub(super) fn table(
 ) -> String {
     let (unit, pick) = cost(results);
     let mut lines = vec![format!(
-        "{:<13} {:<5} {:>9} {:>9} {:>7} {:>11} {:>15}",
-        "app", "lane", "cold ms", "warm ms", "noise", unit, "icon hit/load"
+        "{:<13} {:<5} {:>9} {:>9} {:>7} {:>11}",
+        "app", "lane", "cold ms", "warm ms", "noise", unit
     )];
 
     for (app, lanes) in results {
@@ -82,11 +65,10 @@ pub(super) fn table(
             let cold = column(&lane.cold, |run| Some(run.wall_ms));
 
             lines.push(format!(
-                "{app:<13} {label:<5} {:>9.1} {median:>9.1} {:>6.1}% {:>11.1} {:>15}",
+                "{app:<13} {label:<5} {:>9.1} {median:>9.1} {:>6.1}% {:>11.1}",
                 median_noise(&cold).0,
                 noise,
                 median_noise(&column(&lane.warm, pick)).0,
-                icons(&lane.warm),
             ));
         }
 
@@ -145,12 +127,11 @@ pub(super) fn json(labels: &[&str], results: &[(&str, Vec<Samples>)]) -> String 
     for (app, lanes) in results {
         for (label, lane) in labels.iter().zip(lanes) {
             rows.push(format!(
-                "{{\"app\":\"{app}\",\"lane\":\"{label}\",\"cold_ms\":[{}],\"warm_ms\":[{}],\"warm_cpu_ms\":[{}],\"warm_minstr\":[{}],\"icon_hit_pct\":[{}]}}",
+                "{{\"app\":\"{app}\",\"lane\":\"{label}\",\"cold_ms\":[{}],\"warm_ms\":[{}],\"warm_cpu_ms\":[{}],\"warm_minstr\":[{}]}}",
                 list(column(&lane.cold, |run| Some(run.wall_ms))),
                 list(column(&lane.warm, |run| Some(run.wall_ms))),
                 list(column(&lane.warm, |run| Some(run.cpu_ms))),
                 list(column(&lane.warm, instructions)),
-                list(column(&lane.warm, |run| run.icons.as_ref().and_then(hit_rate))),
             ));
         }
     }

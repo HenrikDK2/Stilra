@@ -8,6 +8,7 @@ mod exit;
 mod heap;
 mod recorder;
 pub mod resources;
+mod startup;
 mod wakeups;
 
 pub use chrome::json_string;
@@ -134,9 +135,9 @@ pub fn span(name: &'static str, args: impl FnOnce() -> [u64; 4]) -> Option<Span>
     })
 }
 
-/// Mark a startup phase boundary: a trace instant, plus a debug line when the `startup-phase`
-/// log category is on (`STILRA_LOG=startup-phase=debug`). The line carries the process CPU
-/// time so `just bench-startup` can split time per phase.
+/// Mark a startup phase boundary: a trace instant, plus a line in the file named by
+/// `STILRA_STARTUP_MARKS` with the clocks and instruction count `just bench-stress --startup`
+/// splits launches by.
 ///
 /// ```
 /// stilra_trace::profile::phase("startup:config");
@@ -144,12 +145,7 @@ pub fn span(name: &'static str, args: impl FnOnce() -> [u64; 4]) -> Option<Span>
 #[inline]
 pub fn phase(name: &'static str) {
     mark(false, || (name, [0; 4]));
-    stilra_log::debug!(
-        "startup-phase",
-        phase = name,
-        cpu_ns = stilra_sys::scheduling::process_cpu_ns(),
-        "phase"
-    );
+    startup::record(name);
 }
 
 /// [phase] the first time `seen` is unset; later calls cost one atomic swap.

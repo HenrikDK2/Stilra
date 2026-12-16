@@ -38,6 +38,10 @@ fn cpu(phase: &Phase) -> f64 {
     phase.cpu_ms
 }
 
+fn mega(phase: &Phase) -> f64 {
+    phase.mega.unwrap_or(f64::NAN)
+}
+
 /// One block: every phase with median wall ms, noise, CPU ms and share of the median total.
 fn block(kind: &str, runs: &[Run]) -> Vec<String> {
     let names = names(runs);
@@ -54,8 +58,8 @@ fn block(kind: &str, runs: &[Run]) -> Vec<String> {
     )
     .0;
     let mut lines = vec![format!(
-        "  {kind}  {:<12} {:>9} {:>7} {:>9} {:>7}",
-        "phase", "wall ms", "noise", "cpu ms", "share"
+        "  {kind}  {:<12} {:>9} {:>7} {:>9} {:>7} {:>9}",
+        "phase", "wall ms", "noise", "cpu ms", "share", "Minstr"
     )];
 
     for name in &names {
@@ -67,10 +71,17 @@ fn block(kind: &str, runs: &[Run]) -> Vec<String> {
         };
         let spent = median_noise(&values(runs, name, cpu)).0;
 
-        lines.push(format!(
-            "  {:<4}  {name:<12} {median:>9.1} {noise:>6.1}% {spent:>9.1} {share:>6.1}%",
-            ""
-        ));
+        let counted: Vec<f64> = values(runs, name, mega)
+            .into_iter()
+            .filter(|value| !value.is_nan())
+            .collect();
+        let instructions = if counted.is_empty() {
+            "-".to_owned()
+        } else {
+            format!("{:.1}", median_noise(&counted).0)
+        };
+
+        lines.push(format!("  {:<4}  {name:<12} {median:>9.1} {noise:>6.1}% {spent:>9.1} {share:>6.1}% {instructions:>9}", ""));
     }
 
     lines.push(format!("  {:<4}  {:<12} {total:>9.1}", "", "total"));

@@ -3,7 +3,7 @@
 use super::{Duration, Instant, Path, PathBuf, Result, Session};
 use super::{
     phase,
-    sample::{Counter, Run, counter, drop_caches, icon_stats, kill_group},
+    sample::{Counter, Run, counter, drop_caches, kill_group},
 };
 use crate::client::Pipes;
 use crate::clock::clock_ns;
@@ -171,7 +171,7 @@ impl Lane {
     }
 
     fn client(&mut self, app: &App) -> Result<Run> {
-        let logs = self.cache.join(format!("logs-{}-{}", app.name, self.runs));
+        let marks = self.cache.join(format!("marks-{}-{}", app.name, self.runs));
         let scratch = self.cache.clone();
         let picture = picture().display().to_string();
         let args: Vec<String> = app
@@ -179,11 +179,10 @@ impl Lane {
             .iter()
             .map(|a| a.replace("{picture}", &picture))
             .collect();
-        let extra = [
-            ("STILRA_SESSION".to_owned(), "1".to_owned()),
-            ("STILRA_LOG_DIR".to_owned(), logs.display().to_string()),
-            ("STILRA_LOG".to_owned(), "startup-phase=debug".to_owned()),
-        ];
+        let extra = [(
+            "STILRA_STARTUP_MARKS".to_owned(),
+            marks.display().to_string(),
+        )];
         let session = self.session.as_mut().ok_or("no session")?;
 
         let started = Instant::now();
@@ -201,16 +200,7 @@ impl Lane {
         let cpu_ms = spent_ns as f64 / 1e6;
         let instructions = counted.and_then(Counter::finish);
 
-        // The queue drains a moment after the first frame; waiting for its line is not timed.
-        let waited = Instant::now();
-        let mut icons = icon_stats(&logs);
-
-        while icons.is_none() && waited.elapsed() < Duration::from_millis(250) {
-            std::thread::park_timeout(Duration::from_millis(10));
-            icons = icon_stats(&logs);
-        }
-
-        let phases = phase::split(spawned_ns, mapped_ns, spent_ns, &phase::marks(&logs));
+        let phases = phase::split(spawned_ns, mapped_ns, spent_ns, &phase::marks(&marks));
 
         kill_group(proc.pid)?;
         scene::wait(self.session()?, app.role, |s| {
@@ -221,7 +211,6 @@ impl Lane {
             wall_ms,
             cpu_ms,
             instructions,
-            icons,
             phases,
         })
     }

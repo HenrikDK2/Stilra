@@ -56,6 +56,8 @@ impl Shared {
     }
 }
 
+static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 struct WindowLoop {
     runtime: Runtime<'static, App>,
     app: App,
@@ -64,11 +66,14 @@ struct WindowLoop {
 impl WindowLoop {
     fn open(config: &Path, request: WindowRequest, shared: Shared) -> Result<Self> {
         let (app, runtime) = services::window(config, request, shared)?;
+        stilra_app::profiling::phase("startup:window");
         Ok(Self { runtime, app })
     }
 
     fn dispatch(&mut self) -> Result<bool> {
-        self.runtime.dispatch_ready(&mut self.app, App::update)
+        let running = self.runtime.dispatch_ready(&mut self.app, App::update);
+        stilra_app::profiling::phase_once("startup:first-dispatch", &FIRST);
+        running
     }
 
     fn keep_running(&mut self) -> bool {
@@ -122,6 +127,7 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
         bus::Startup::Local(bus) => bus,
     };
 
+    stilra_app::profiling::phase("startup:bus");
     let shared = Shared::new()?;
     poll.watch(shared.0.signals.borrow().as_fd(), SIGNAL)?;
     shared.0.openings.borrow_mut().extend(first);
