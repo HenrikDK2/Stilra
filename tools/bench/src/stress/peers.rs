@@ -98,12 +98,14 @@ mod tests {
         // The command name is the executable's file name; a link gives this test its own.
         let scratch = crate::fixture_io::Scratch::new("peers-").unwrap();
         let probe = scratch.path().join("peerprobe");
-        let sleep = std::process::Command::new("which")
-            .arg("sleep")
-            .output()
-            .unwrap()
-            .stdout;
-        std::os::unix::fs::symlink(String::from_utf8(sleep).unwrap().trim(), &probe).unwrap();
+        let sleep = std::env::var_os("PATH")
+            .and_then(|paths| {
+                std::env::split_paths(&paths)
+                    .map(|dir| dir.join("sleep"))
+                    .find(|candidate| candidate.is_file())
+            })
+            .expect("sleep is on PATH");
+        std::os::unix::fs::symlink(sleep, &probe).unwrap();
         let me = std::process::id();
         let mut sleeper = std::process::Command::new(&probe).arg("5").spawn().unwrap();
         let found = child(me, "peerprobe");
