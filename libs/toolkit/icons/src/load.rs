@@ -7,7 +7,7 @@ use stilra_raster::{Canvas, Rect};
 const MAX_FILE: u64 = 4 << 20;
 
 /// Premultiplied ARGB, `side` by `side` pixels, ready for `draw_premultiplied`.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Raster {
     pub side: u32,
     pub pixels: Vec<u32>,

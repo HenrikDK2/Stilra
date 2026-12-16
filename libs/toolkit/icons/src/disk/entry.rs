@@ -54,8 +54,8 @@ pub fn encode(key: &str, found: Option<(&Path, &Raster)>) -> Option<Vec<u8>> {
     bytes.extend_from_slice(&(key.len() as u16).to_le_bytes());
     bytes.extend_from_slice(&(path.len() as u16).to_le_bytes());
     bytes.extend_from_slice(&side.to_le_bytes());
-    let (size, seconds, nanoseconds, inode) = identity(source.as_ref());
-    bytes.extend_from_slice(&size.to_le_bytes());
+    let (length, seconds, nanoseconds, inode) = identity(source.as_ref());
+    bytes.extend_from_slice(&length.to_le_bytes());
     bytes.extend_from_slice(&seconds.to_le_bytes());
     bytes.extend_from_slice(&nanoseconds.to_le_bytes());
     bytes.extend_from_slice(&inode.to_le_bytes());
@@ -85,7 +85,7 @@ fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
     let key_length = usize::from(u16::from_le_bytes(header[4..6].try_into().ok()?));
     let path_length = usize::from(u16::from_le_bytes(header[6..8].try_into().ok()?));
     let side = u32::from_le_bytes(header[8..12].try_into().ok()?);
-    let size = u64::from_le_bytes(header[12..20].try_into().ok()?);
+    let length = u64::from_le_bytes(header[12..20].try_into().ok()?);
     let seconds = i64::from_le_bytes(header[20..28].try_into().ok()?);
     let nanoseconds = u32::from_le_bytes(header[28..32].try_into().ok()?);
     let inode = u64::from_le_bytes(header[32..40].try_into().ok()?);
@@ -107,7 +107,7 @@ fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
     ));
     let current = fs::metadata(source).ok()?;
 
-    if identity(Some(&current)) != (size, seconds, nanoseconds, inode) {
+    if identity(Some(&current)) != (length, seconds, nanoseconds, inode) {
         return None;
     }
 
@@ -123,7 +123,12 @@ fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
 
 fn identity(source: Option<&fs::Metadata>) -> (u64, i64, u32, u64) {
     source.map_or((0, 0, 0, 0), |info| {
-        (info.size(), info.mtime(), info.mtime_nsec() as u32, info.ino())
+        (
+            info.size(),
+            info.mtime(),
+            info.mtime_nsec() as u32,
+            info.ino(),
+        )
     })
 }
 

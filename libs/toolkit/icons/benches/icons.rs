@@ -39,7 +39,9 @@ fn main() {
             .filter_map(|&(name, side)| lookup.theme_path(black_box(name), side))
             .count()
     });
-    bench.run("lookup/miss", || lookup.theme_path(black_box("no-such-icon-x"), 32));
+    bench.run("lookup/miss", || {
+        lookup.theme_path(black_box("no-such-icon-x"), 32)
+    });
 
     bench.run("read/common12", || {
         paths

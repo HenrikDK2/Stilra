@@ -32,6 +32,14 @@ const MAX_ROOTS_FILE: u64 = 64 << 10;
 const WRITE_BUDGET: u32 = 512;
 /// Stale stamp directories removed at most when a new stamp starts.
 const MAX_PRUNE: usize = 16;
+/// Search directories checked per process at most; checking more costs more than the
+/// theme lookups the cache saves.
+const MAX_DIRS: usize = 64;
+/// Entries queued before a background thread writes them.
+const BATCH: usize = 32;
+
+/// A raster from its source file, or `None` for an icon the themes do not have.
+type Found = Option<(PathBuf, Raster)>;
 
 pub struct Disk {
     scope: PathBuf,
@@ -42,12 +50,19 @@ pub struct Disk {
     /// Whether the stamp directory was found private; checked once, `None` before.
     stamp_private: Option<bool>,
     writes: u32,
+    /// Entries not yet written; writing never delays the caller's first frame.
+    pending: Vec<(String, Found)>,
 }
 
 impl Disk {
     /// `None` when the cache directory is missing, unsafe or not the user's own.
     pub fn open(requested: &[&str], icon_dirs: &[PathBuf], pixmaps: &[PathBuf]) -> Option<Self> {
-        Self::open_in(&stilra_os::xdg::cache_home()?, requested, icon_dirs, pixmaps)
+        Self::open_in(
+            &stilra_os::xdg::cache_home()?,
+            requested,
+            icon_dirs,
+            pixmaps,
+        )
     }
 
     fn open_in(
@@ -56,6 +71,17 @@ impl Disk {
         icon_dirs: &[PathBuf],
         pixmaps: &[PathBuf],
     ) -> Option<Self> {
+        if icon_dirs.len() + pixmaps.len() > 2 * MAX_DIRS
+            || icon_dirs.len()
+                + pixmaps
+                    .iter()
+                    .filter(|dir| !icon_dirs.contains(dir))
+                    .count()
+                > MAX_DIRS
+        {
+            return None;
+        }
+
         let owned = fs::metadata(cache).ok()?;
 
         if !owned.is_dir() || owned.uid() != stilra_sys::peercred::effective_uid() {
@@ -64,7 +90,10 @@ impl Disk {
 
         let mut scope = Fnv::new(VERSION);
         requested.iter().for_each(|name| scope.text(name));
-        icon_dirs.iter().chain(pixmaps).for_each(|dir| scope.path(dir));
+        icon_dirs
+            .iter()
+            .chain(pixmaps)
+            .for_each(|dir| scope.path(dir));
 
         let stilra = private_dir(&cache.join("stilra"))?;
         let icons = private_dir(&stilra.join("icons"))?;
@@ -76,6 +105,7 @@ impl Disk {
             stamp: None,
             stamp_private: None,
             writes: 0,
+            pending: Vec::new(),
         };
 
         if let Some(roots) = disk.recorded_roots() {
@@ -87,6 +117,7 @@ impl Disk {
 
     /// Records the roots of the resolved theme chain, moving to their stamp.
     pub fn adopt(&mut self, roots: &[&Path]) {
+        self.pending.clear();
         self.stamp = None;
         let roots: Option<Vec<PathBuf>> = roots
             .iter()
@@ -129,26 +160,43 @@ impl Disk {
         entry::read(&stamp.join(file_name(key)), key)
     }
 
-    /// Stores a raster from `source`, or that the theme has no icon for `key` (`None`).
+    /// Queues a raster from `source`, or that the theme has no icon for `key` (`None`).
+    /// Queued entries are written on a background thread.
     pub fn put(&mut self, key: &str, found: Option<(&Path, &Raster)>) {
-        let Some(stamp) = &self.stamp else { return };
-
-        if self.writes >= WRITE_BUDGET {
+        if self.stamp.is_none() || self.writes >= WRITE_BUDGET {
             return;
         }
 
         self.writes += 1;
+        let found = found.map(|(source, raster)| (source.to_path_buf(), raster.clone()));
+        self.pending.push((key.to_owned(), found));
 
-        let Some(bytes) = entry::encode(key, found) else {
+        if self.pending.len() >= BATCH {
+            self.write_later();
+        }
+    }
+
+    /// Writes queued entries on this thread.
+    pub fn flush(&mut self) {
+        if let Some(stamp) = &self.stamp {
+            write_entries(stamp, std::mem::take(&mut self.pending));
+        }
+    }
+
+    /// Writes queued entries on a background thread.
+    pub fn write_later(&mut self) {
+        let (Some(stamp), false) = (&self.stamp, self.pending.is_empty()) else {
             return;
         };
+        let stamp = stamp.clone();
+        let pending = std::mem::take(&mut self.pending);
 
-        if self.stamp_private != Some(true) {
-            self.stamp_private = Some(private_dir(stamp).is_some());
-        }
-
-        if self.stamp_private == Some(true) {
-            let _ = write_private(stamp, &file_name(key), &bytes);
+        if cfg!(test) {
+            write_entries(&stamp, pending);
+        } else {
+            let _ = std::thread::Builder::new()
+                .name("icon-cache".into())
+                .spawn(move || write_entries(&stamp, pending));
         }
     }
 
@@ -162,6 +210,29 @@ impl Disk {
 
     fn stamp_name(&self, roots: &[PathBuf]) -> String {
         stamp::stamp(roots, &self.icon_dirs, &self.pixmaps)
+    }
+}
+
+impl Drop for Disk {
+    fn drop(&mut self) {
+        self.write_later();
+    }
+}
+
+/// Writes `entries` into a private `stamp` directory, creating it if needed.
+fn write_entries(stamp: &Path, entries: Vec<(String, Found)>) {
+    if private_dir(stamp).is_none() {
+        return;
+    }
+
+    for (key, found) in entries {
+        let found = found
+            .as_ref()
+            .map(|(source, raster)| (source.as_path(), raster));
+
+        if let Some(bytes) = entry::encode(&key, found) {
+            let _ = write_private(stamp, &file_name(&key), &bytes);
+        }
     }
 }
 
@@ -225,7 +296,9 @@ fn prune(scope: &Path, keep: &str) {
 
     for child in children.flatten().take(MAX_PRUNE) {
         let stale = child.file_name() != keep
-            && child.file_type().is_ok_and(|kind| kind.is_dir() && !kind.is_symlink());
+            && child
+                .file_type()
+                .is_ok_and(|kind| kind.is_dir() && !kind.is_symlink());
 
         if stale {
             let _ = fs::remove_dir_all(child.path());

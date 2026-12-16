@@ -1,4 +1,4 @@
-use super::{Cached, Disk, key};
+use super::{Cached, Disk, MAX_DIRS, key};
 use crate::load::Raster;
 use std::{
     fs,
@@ -97,6 +97,7 @@ fn corrupt_shared_or_linked_entries_fall_back() {
     let wanted = key("a", 2, 1, true);
     let mut disk = fixture.open();
     disk.put(&wanted, Some((&fixture.source(), &raster())));
+    disk.flush();
     let entry = fixture.entry(&disk);
     let good = fs::read(&entry).unwrap();
 
@@ -147,10 +148,22 @@ fn entries_are_private() {
     let fixture = Fixture::new();
     let mut disk = fixture.open();
     disk.put(&key("a", 2, 1, true), Some((&fixture.source(), &raster())));
+    disk.flush();
     assert_eq!(mode(&fixture.entry(&disk)), 0o600);
     assert_eq!(mode(disk.stamp.as_ref().unwrap()), 0o700);
 }
 
 fn mode(path: &Path) -> u32 {
     fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn long_search_paths_skip_the_cache() {
+    let fixture = Fixture::new();
+    let dirs: Vec<PathBuf> = (0..=MAX_DIRS)
+        .map(|index| fixture.icons.join(index.to_string()))
+        .collect();
+    let cache = fixture.stage.path().join("cache");
+    assert!(Disk::open_in(&cache, &["theme"], &dirs, &[]).is_none());
+    assert!(Disk::open_in(&cache, &["theme"], &dirs[1..], &[]).is_some());
 }

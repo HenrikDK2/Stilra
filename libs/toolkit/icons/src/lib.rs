@@ -299,7 +299,10 @@ impl Icons {
         };
 
         if self.loading.is_none() {
-            let key = self.requests.pop_front()?;
+            let Some(key) = self.requests.pop_front() else {
+                resolver.flush(false);
+                return None;
+            };
             let source = self.windows.get(&key.app_id);
             let load = resolver.start(
                 &key.app_id,

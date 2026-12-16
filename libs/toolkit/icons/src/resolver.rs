@@ -63,13 +63,16 @@ impl IconLookup {
     }
 
     fn finish(&mut self, mut load: Load) -> Option<Raster> {
-        loop {
+        let found = loop {
             match self.0.advance(&mut load, None, &mut 128) {
                 LoadStep::Pending => (),
-                LoadStep::Missing => return None,
-                LoadStep::Decoded(raster) => return Some(raster),
+                LoadStep::Missing => break None,
+                LoadStep::Decoded(raster) => break Some(raster),
             }
-        }
+        };
+
+        self.0.flush(false);
+        found
     }
 }
 
@@ -96,6 +99,11 @@ impl Resolver {
     }
 
     /// Starts loading the icon for `app_id` at logical `size` and `scale`.
+    /// Writes queued disk cache entries; `here` on a worker, else in the background.
+    pub fn flush(&mut self, here: bool) {
+        self.themes.flush(here);
+    }
+
     pub fn start(&self, app_id: &str, window_name: Option<&str>, size: u32, scale: u32) -> Load {
         // Path split: `Icon=` of installed or user `.desktop` files is trusted and may be an
         // absolute file. Window names and app IDs come from clients and resolve through theme

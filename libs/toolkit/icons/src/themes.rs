@@ -1,8 +1,9 @@
 //! A theme chain read only when the shared disk cache cannot answer.
 
 use super::{
+    dirs,
     disk::{self, Cached, Disk},
-    dirs, load,
+    load,
     load::Raster,
     lookup::{Search, Step},
     theme::{self, Theme},
@@ -78,6 +79,17 @@ impl Themes {
     pub fn store(&mut self, key: &str, found: Option<(&std::path::Path, &Raster)>) {
         if let Some(disk) = self.disk() {
             disk.put(key, found);
+        }
+    }
+
+    /// Writes queued cache entries: on this thread for workers, else in the background.
+    pub fn flush(&mut self, here: bool) {
+        if let Some(Some(disk)) = &mut self.disk {
+            if here {
+                disk.flush()
+            } else {
+                disk.write_later()
+            }
         }
     }
 
