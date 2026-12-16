@@ -65,3 +65,65 @@ fn opened_source_must_match_the_selected_entry() {
     assert!(check_identity(&expected, &File::open(&first).unwrap()).is_ok());
     assert!(check_identity(&expected, &File::open(&second).unwrap()).is_err());
 }
+
+fn table(points: &[&str]) -> Vec<crate::mountinfo::Mount> {
+    let text: String = points
+        .iter()
+        .map(|point| format!("21 1 8:1 / {point} rw - ext4 /dev/sda1 rw\n"))
+        .collect();
+    crate::mountinfo::parse(text.as_bytes()).collect()
+}
+
+#[test]
+fn mount_points_inside_a_tree_are_found_but_its_own_root_and_siblings_are_not() {
+    let mounts = table(&["/", "/home/me/tree", "/home/me/tree2", "/home/me/tree/usb"]);
+    let root = Path::new("/home/me/tree");
+    assert_eq!(
+        mount_inside(&mounts, root),
+        Some(Path::new("/home/me/tree/usb"))
+    );
+    assert_eq!(mount_inside(&mounts[..3], root), None);
+    assert!(crosses_device(7, 8));
+    assert!(!crosses_device(7, 7));
+}
+
+#[test]
+fn removal_deletes_a_plain_tree_and_never_follows_links() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".remove-test-").unwrap();
+    let outside = area.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("keep"), b"x").unwrap();
+    let tree = area.path().join("tree");
+    fs::create_dir_all(tree.join("a/b")).unwrap();
+    fs::write(tree.join("a/b/file"), b"x").unwrap();
+    symlink(&outside, tree.join("link")).unwrap();
+    remove(&tree).unwrap();
+    assert!(!entry_exists(&tree).unwrap());
+    assert!(outside.join("keep").exists());
+}
+
+#[test]
+fn bind_mounted_content_survives_removal() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".mount-test-").unwrap();
+    let shared = area.path().join("shared");
+    let tree = area.path().join("tree");
+    fs::create_dir_all(&shared).unwrap();
+    fs::create_dir_all(tree.join("mnt")).unwrap();
+    fs::write(shared.join("precious"), b"x").unwrap();
+    let mounted = std::process::Command::new("mount")
+        .arg("--bind")
+        .arg(&shared)
+        .arg(tree.join("mnt"))
+        .status()
+        .is_ok_and(|status| status.success());
+    if !mounted {
+        eprintln!("skipped: bind mounts need privileges");
+        return;
+    }
+    let result = remove(&tree);
+    let _ = std::process::Command::new("umount")
+        .arg(tree.join("mnt"))
+        .status();
+    assert!(result.is_err());
+    assert!(shared.join("precious").exists());
+}

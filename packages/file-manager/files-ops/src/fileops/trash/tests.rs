@@ -86,3 +86,37 @@ fn redoing_archive_cleanup_rejects_replaced_sources() {
     assert_eq!(fs::read(source).unwrap(), b"new");
     assert!(!stored.record.exists());
 }
+
+#[test]
+fn folder_containing_a_mount_is_not_trashed() {
+    let stage =
+        stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".mount-trash-").unwrap();
+    let shared = stage.path().join("shared");
+    let folder = stage.path().join("folder");
+    fs::create_dir_all(&shared).unwrap();
+    fs::create_dir_all(folder.join("mnt")).unwrap();
+    let mounted = std::process::Command::new("mount")
+        .arg("--bind")
+        .arg(&shared)
+        .arg(folder.join("mnt"))
+        .status()
+        .is_ok_and(|status| status.success());
+    if !mounted {
+        eprintln!("skipped: bind mounts need privileges");
+        return;
+    }
+    let cancel = AtomicBool::new(false);
+    let result = put_at(
+        &folder,
+        &cancel,
+        effective_uid().unwrap(),
+        (stage.path().join("Trash"), folder.clone(), true),
+        true,
+        None,
+    );
+    let _ = std::process::Command::new("umount")
+        .arg(folder.join("mnt"))
+        .status();
+    assert!(result.is_err());
+    assert!(folder.exists());
+}

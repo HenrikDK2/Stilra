@@ -180,6 +180,10 @@ fn put_at(
         return Err(io::Error::other("Cannot move this item to Trash"));
     }
 
+    // Trashing a folder with a mount inside would carry that mount's content
+    // to Trash, where Empty Trash would later reach it.
+    stilra_os::file_tree::refuse_mounts(source)?;
+
     for directory in [&root, &files, &info] {
         trash_directory(directory, uid, home)?;
     }

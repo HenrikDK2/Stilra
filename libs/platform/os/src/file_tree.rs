@@ -10,6 +10,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod remove;
+
 /// Checks the directory entry itself, including dangling links. Other lookup errors propagate.
 pub fn entry_exists(path: &Path) -> io::Result<bool> {
     match path.symlink_metadata() {
@@ -267,14 +269,7 @@ fn check_identity(expected: &Metadata, file: &File) -> io::Result<()> {
     Ok(())
 }
 
-/// Remove a file, symlink or tree without following a final symlink.
-pub fn remove(path: &Path) -> io::Result<()> {
-    if fs::symlink_metadata(path)?.is_dir() {
-        fs::remove_dir_all(path)
-    } else {
-        fs::remove_file(path)
-    }
-}
+pub use remove::{crosses_device, mount_inside, refuse_mounts, remove};
 
 #[cfg(test)]
 #[path = "file_tree/tests.rs"]
