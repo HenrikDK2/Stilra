@@ -88,12 +88,14 @@ fn tls(router: IpAddr, interface: &str, pinned: Option<&[u8]>) -> Option<Anchor>
     }
 }
 
-fn ssh(router: IpAddr, interface: &str, kind: Option<&str>) -> Option<Anchor> {
+/// ssh's arguments. Its socket comes from `exe dial`, bound to the interface:
+/// ssh never opens one itself, so no route through another interface can
+/// carry the handshake.
+fn ssh_args(exe: &str, router: IpAddr, interface: &str, kind: Option<&str>) -> Option<Vec<String>> {
     let mut options = vec![
         "BatchMode=yes".to_string(),
         "ConnectTimeout=2".into(),
         "ConnectionAttempts=1".into(),
-        format!("BindInterface={interface}"),
         "StrictHostKeyChecking=no".into(),
         "UserKnownHostsFile=/dev/null".into(),
         "GlobalKnownHostsFile=/dev/null".into(),
@@ -107,7 +109,6 @@ fn ssh(router: IpAddr, interface: &str, kind: Option<&str>) -> Option<Anchor> {
         "IdentitiesOnly=yes".into(),
         "IdentityFile=none".into(),
         "IdentityAgent=none".into(),
-        "ProxyCommand=none".into(),
         "ControlPath=none".into(),
         "PermitLocalCommand=no".into(),
     ];
@@ -117,6 +118,14 @@ fn ssh(router: IpAddr, interface: &str, kind: Option<&str>) -> Option<Anchor> {
             anchor::ssh_algorithms(kind)
         ));
     }
+    if exe
+        .chars()
+        .any(|c| c.is_whitespace() || "'\"\\$`;&|<>()*?[]{}!#~".contains(c))
+    {
+        return None;
+    }
+    options.push(format!("ProxyCommand={exe} dial %h %p {interface}"));
+    options.push("ProxyUseFdpass=yes".into());
     let mut args: Vec<String> = ["-F", "none", "-v", "-T", "-n", "-E", "/proc/self/fd/1"]
         .iter()
         .map(|a| a.to_string())
@@ -126,6 +135,12 @@ fn ssh(router: IpAddr, interface: &str, kind: Option<&str>) -> Option<Anchor> {
     }
     args.extend(["-p", "22", "-l", "stilra-check", "--"].map(String::from));
     args.push(host(router, interface, "%"));
+    Some(args)
+}
+
+fn ssh(router: IpAddr, interface: &str, kind: Option<&str>) -> Option<Anchor> {
+    let exe = std::env::current_exe().ok()?;
+    let args = ssh_args(exe.to_str()?, router, interface, kind)?;
     let (_, out) = run(option_env!("STILRA_SSH"), &args)?;
     anchor::ssh_key(&out)
 }
@@ -164,6 +179,18 @@ mod tests {
             assert!(!safe(bad), "{bad}");
         }
         assert_eq!(prove(v6, "a b", &Method::Any), None);
+    }
+
+    #[test]
+    fn ssh_connects_only_through_the_guards_bound_socket() {
+        let router: IpAddr = "fe80::1".parse().unwrap();
+        let args = ssh_args("/guard", router, "eth0", None).unwrap();
+        let text = args.join(" ");
+        assert!(text.contains("ProxyCommand=/guard dial %h %p eth0"));
+        assert!(text.contains("ProxyUseFdpass=yes"));
+        assert!(!text.contains("BindInterface") && !text.contains("ProxyCommand=none"));
+        assert_eq!(args.last().unwrap(), "fe80::1%eth0");
+        assert_eq!(ssh_args("/a b/guard", router, "eth0", None), None);
     }
 
     /// Serve HTTPS on loopback with `cert`/`key` and run the pinned probe's

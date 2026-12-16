@@ -1,10 +1,12 @@
 //! `run BACKEND`: the root service. `close BACKEND`: empty every set.
 //! `check USER IP SHARE`: Samba's connection check. `notify`: the owner's
-//! session shows notices and offers Allow and Block.
+//! session shows notices and offers Allow and Block. `dial HOST PORT IF`:
+//! ssh's proxy command, connecting through one interface.
 #![forbid(unsafe_code)]
 
 mod connection;
 mod daemon;
+mod dial;
 mod notify;
 mod sighting;
 mod tools;
@@ -27,6 +29,7 @@ fn main() -> ExitCode {
         ["run", name] => backend(Some(name)).is_some_and(|b| daemon::run(b).is_ok()),
         ["close", name] => backend(Some(name)).is_some_and(|b| daemon::close(b).is_ok()),
         ["check", user, ip, share] => connection::check(user, ip, share),
+        ["dial", host, port, interface] => dial::run(host, port, interface),
         ["notify"] => notify::run().is_ok(),
         _ => false,
     };

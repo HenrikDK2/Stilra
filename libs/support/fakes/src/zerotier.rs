@@ -95,7 +95,6 @@ fn unit_properties(active: &str) -> Value {
 }
 
 fn changed(active: &str) -> Message {
-
     Message::signal(
         UNIT,
         PROPERTIES,
