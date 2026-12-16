@@ -198,6 +198,8 @@ fn greeter_screen_scale(screens: LockViews<App, Screen>) -> LockViews<App, Scree
 
 fn run() -> Result<i32> {
     stilra_sys::secret::disable_dumps()?;
+    // Rust's stack-overflow handler swallows a sent SIGSEGV; a fault must end the greeter.
+    stilra_sys::event::install_fault_handlers(|| {})?;
     run_greeter()
 }
 
