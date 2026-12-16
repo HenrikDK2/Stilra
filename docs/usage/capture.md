@@ -48,5 +48,5 @@ permission; only the panel may close or move them.
 The `screenshare` block in [configuration](configuration.md#defaults) controls
 quality, notification hiding, remembered permissions and excluded windows.
 [Application rules](configuration.md#application-rules) grant per-app permissions.
-The notification daemon is told to hold toasts while locked or sharing.
+Toasts are held while locked or sharing.
 Apps can also request [global shortcuts](shortcuts.md#global-shortcuts) for background actions.
