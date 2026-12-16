@@ -12,8 +12,10 @@ def helper(*args, fail=False):
     status, out = server.execute(f"{HELPER} {quoted} 2>/tmp/helper.err | cat")
     if (status != 0) != fail:
         _, err = server.execute("cat /tmp/helper.err")
-        raise Exception(f"samba-admin {args[0]} exited {status}, expected "
-                        f"{'failure' if fail else 'success'}; stderr:\n{err}")
+        raise Exception(
+            f"samba-admin {args[0]} exited {status}, expected "
+            f"{'failure' if fail else 'success'}; stderr:\n{err}"
+        )
     return out
 
 
@@ -60,10 +62,34 @@ lan.wait_until_succeeds("ping -c1 192.168.1.2")
 server.wait_until_succeeds("ping -c1 192.168.1.1")
 
 with subtest("sharing the home folder or a key folder is refused"):
-    helper("change", "/home/alice", *identity("/home/alice"), "", "", "", "",
-           "Home", "", "", "private", fail=True)
-    helper("change", "/home/alice/.ssh", *identity("/home/alice/.ssh"), "", "", "", "",
-           "Keys", "", "", "private", fail=True)
+    helper(
+        "change",
+        "/home/alice",
+        *identity("/home/alice"),
+        "",
+        "",
+        "",
+        "",
+        "Home",
+        "",
+        "",
+        "private",
+        fail=True,
+    )
+    helper(
+        "change",
+        "/home/alice/.ssh",
+        *identity("/home/alice/.ssh"),
+        "",
+        "",
+        "",
+        "",
+        "Keys",
+        "",
+        "",
+        "private",
+        fail=True,
+    )
 
 with subtest("the first share starts Samba and the guard"):
     change(None, ["Photos", "", "", "private"])
@@ -74,8 +100,10 @@ anna, anna_password = helper("add", "Anna", FOLDER).split()
 
 with subtest("a person invited before sharing cannot sign in"):
     server.succeed(f"pdbedit -L -v -u {anna} | grep 'Account Flags' | grep -q D")
-    server.succeed(f"runuser -u alice -- jq -e '.people[0].pending == \"{FOLDER}\"' "
-                   "/var/lib/stilra-samba/owners/1000.json")
+    server.succeed(
+        f"runuser -u alice -- jq -e '.people[0].pending == \"{FOLDER}\"' "
+        "/var/lib/stilra-samba/owners/1000.json"
+    )
 
 uuid = server.succeed("nmcli -g connection.uuid connection show lan").strip()
 mac = server.succeed("ip -j neigh show 192.168.1.1 | jq -r '.[0].lladdr'").strip()
@@ -122,13 +150,18 @@ with subtest("each owner reads only their own people and devices"):
     view = "/var/lib/stilra-samba/owners/1000.json"
     server.wait_until_succeeds(f"runuser -u alice -- jq -e '.pins[\"{anna}\"][0]' {view}")
     server.succeed(f"runuser -u alice -- jq -e '.people[0].name == \"Anna\"' {view}")
-    for path in [view, "/var/lib/stilra-samba/people.json", "/var/lib/stilra-samba/pins/pins.json",
-                 "/var/lib/stilra-samba/networks/1000.json"]:
+    for path in [
+        view,
+        "/var/lib/stilra-samba/people.json",
+        "/var/lib/stilra-samba/pins/pins.json",
+        "/var/lib/stilra-samba/networks/1000.json",
+    ]:
         server.fail(f"runuser -u bob -- cat {path}")
     server.fail("getent passwd | grep -q Anna")
     server.wait_until_succeeds(
-        f"runuser -u alice -- jq -e '.networks[] | select(.addresses | index(\"192.168.1.2\"))"
-        f" | select(.name == \"lan\") | .shares | index(\"Photos\")' {view}")
+        f'runuser -u alice -- jq -e \'.networks[] | select(.addresses | index("192.168.1.2"))'
+        f' | select(.name == "lan") | .shares | index("Photos")\' {view}'
+    )
     server.succeed(f"runuser -u alice -- jq -e '.devices[\"mac:{mac}\"].seen > 0' {view}")
 
 with subtest(
@@ -137,9 +170,14 @@ with subtest(
     lan.fail("smbclient -N -L //192.168.1.2")
     lan.fail(smb(lan, "guest", ""))
     for old in ["NT1", "SMB2_10"]:
-        lan.fail(smb(lan, anna, anna_password,
-                     extra=f"--option='client max protocol={old}' "
-                           f"--option='client min protocol=NT1'"))
+        lan.fail(
+            smb(
+                lan,
+                anna,
+                anna_password,
+                extra=f"--option='client max protocol={old}' --option='client min protocol=NT1'",
+            )
+        )
     lan.fail(smb(lan, anna, anna_password, extra="--option='client ntlmv2 auth=no'"))
     lan.fail(smb(lan, anna, anna_password, extra="--option='client smb encrypt=off'"))
 
@@ -148,8 +186,10 @@ with subtest("a symlink out of the share is refused"):
     lan.fail(smb(lan, anna, anna_password, "get escape/passwd /tmp/passwd"))
 
 with subtest("forged connection-check records from a local user are ignored"):
-    record = ("SYSLOG_IDENTIFIER=stilra-share-check\\nSTILRA_EVENT=refused\\nSTILRA_ACCOUNT=x\\n"
-              "STILRA_IP=192.168.1.3\\nSTILRA_SHARE=photos\\nSTILRA_DEVICE=ip:192.168.1.3\\nMESSAGE=x\\n")
+    record = (
+        "SYSLOG_IDENTIFIER=stilra-share-check\\nSTILRA_EVENT=refused\\nSTILRA_ACCOUNT=x\\n"
+        "STILRA_IP=192.168.1.3\\nSTILRA_SHARE=photos\\nSTILRA_DEVICE=ip:192.168.1.3\\nMESSAGE=x\\n"
+    )
     for _ in range(25):
         server.succeed(f"printf '{record}' | runuser -u bob -- logger --journald")
     server.sleep(3)
@@ -159,7 +199,8 @@ with subtest("a second device is refused, noticed, allowed, then blocked"):
     lan2.fail(smb(lan2, anna, anna_password))
     server.wait_until_succeeds("ls /run/stilra-share-guard/notify/1000/*.json")
     waiting = server.succeed(
-        "runuser -u alice -- jq -r '.waiting[][0]' /var/lib/stilra-samba/owners/1000.json").strip()
+        "runuser -u alice -- jq -r '.waiting[][0]' /var/lib/stilra-samba/owners/1000.json"
+    ).strip()
     helper("pin", anna, waiting)
     lan2.succeed(smb(lan2, anna, anna_password))
     helper("restrict", "ban", waiting)
@@ -180,9 +221,11 @@ with subtest("the public network never reaches a private share"):
 
 with subtest("idle guard: no wakeups, small memory"):
     pid = guard_pid()
+
     def switches():
         status = server.succeed(f"cat /proc/{pid}/status")
         return sum(int(n) for n in re.findall(r"ctxt_switches:\s+(\d+)", status))
+
     before = switches()
     server.sleep(30)
     after = switches()
@@ -213,8 +256,7 @@ with subtest("brute force with random names blocks, then bans, the source"):
         lan2.fail(smb(lan2, f"user{index}", "wrong"))
     server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
     server.succeed(
-        "nft flush set inet nixos-fw stilra-ban4 && "
-        "nft flush set inet nixos-fw stilra-banmac"
+        "nft flush set inet nixos-fw stilra-ban4 && nft flush set inet nixos-fw stilra-banmac"
     )
     server.succeed("date -s '+2 hours'")
     for index in range(10):
