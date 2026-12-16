@@ -5,12 +5,16 @@ mod steps;
 
 use dumb::paint_dumb;
 use steps::{commit_atomic, detach_cursor_plane, link_reused};
+use stilra_sys::event::Poll;
+use stilra_sys_display::device::DrmMonitor;
+use wm_core::layout::Rect;
 
 use super::{
-    Session,
+    Buffer, CursorPlane, Session,
     cursor::Target,
     frame_trace,
-    plan::{self, Result},
+    plan::{self, Plan, Result},
+    power::Power,
 };
 use crate::{render::direct::PresentPath, state::State};
 use stilra_sys_display::drm;
@@ -97,21 +101,14 @@ impl Session<'_> {
         let reused =
             self.modeset && link_reused(self.watchdog, (&self.plan, &self.blobs), req, s, seq);
 
-        // Ask the driver about the HDR modeset first: a refusal picks SDR before
-        // any frame of the failed configuration is committed.
-        if self.modeset
-            && !reused
-            && self.plan.color.hdr.is_some()
-            && s.render.output_color.is_some()
-            && let Err(e) = req.commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0)
-        {
+        if self.modeset && !reused {
             let wake = (&mut self.power, &mut self.uevents);
 
-            if super::power::wake_refused(wake, self.poll, &self.plan, s, &e) {
-                return Ok(());
+            match hdr_test_only(wake, self.poll, &self.plan, s, req) {
+                HdrProbe::Accepted => {}
+                HdrProbe::Woke => return Ok(()),
+                HdrProbe::Rejected(reason) => return self.fall_back_to_sdr(s, &reason),
             }
-
-            return self.fall_back_to_sdr(s, &format!("TEST_ONLY check rejected ({e})"));
         }
 
         Self::note_cursor_path(s, seq, self.cursor_plane.is_some(), (software, vulkan));
@@ -169,18 +166,8 @@ impl Session<'_> {
             };
 
             stilra_log::warn!("kms", "cursor plane rejected ({e}); using software cursor");
-            detach_cursor_plane(&p, [req, &mut self.initial])?;
-            s.direct_target = |_| PresentPath::Compose;
-            s.prepare_present();
-            s.dirty.add(s.bounds());
-            self.buffers[self.next].damage.add(s.bounds());
-            paint_dumb(
-                &mut self.buffers,
-                self.next,
-                self.cursor,
-                s,
-                (&self.plan, true),
-            )?;
+            let paint = (&mut self.buffers, self.next, self.cursor, &self.plan);
+            software_cursor(&p, [req, &mut self.initial], s, paint)?;
             let fb = self.buffers[self.next].fb_id();
             req.set(self.plan.plane, &self.fb, fb.into())?;
             commit(req, s)?;
@@ -190,4 +177,48 @@ impl Session<'_> {
         self.finish_frame(s, (enabled, changed), gpu)?;
         Ok(())
     }
+}
+
+enum HdrProbe {
+    Accepted,
+    Woke,
+    Rejected(String),
+}
+
+/// Asks the driver about the HDR modeset first: a refusal picks SDR before any
+/// frame of the failed configuration is committed.
+fn hdr_test_only(
+    wake: (&mut Power, &mut Option<DrmMonitor>),
+    poll: &Poll,
+    plan: &Plan,
+    state: &mut State,
+    req: &drm::AtomicRequest,
+) -> HdrProbe {
+    if plan.color.hdr.is_none() || state.render.output_color.is_none() {
+        return HdrProbe::Accepted;
+    }
+
+    match req.commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0) {
+        Ok(()) => HdrProbe::Accepted,
+        Err(e) if super::power::wake_refused(wake, poll, plan, state, &e) => HdrProbe::Woke,
+        Err(e) => HdrProbe::Rejected(format!("TEST_ONLY check rejected ({e})")),
+    }
+}
+
+/// The driver refused the cursor plane: both requests detach it and the frame
+/// is painted again with the cursor in software.
+fn software_cursor(
+    plane: &CursorPlane,
+    requests: [&mut drm::AtomicRequest; 2],
+    state: &mut State,
+    (buffers, next, cursor, plan): (&mut [Buffer; 2], usize, Rect, &Plan),
+) -> Result<()> {
+    detach_cursor_plane(plane, requests)?;
+    state.direct_target = |_| PresentPath::Compose;
+    state.prepare_present();
+    state.dirty.add(state.bounds());
+    buffers[next].damage.add(state.bounds());
+    paint_dumb(buffers, next, cursor, state, (plan, true))?;
+
+    Ok(())
 }
