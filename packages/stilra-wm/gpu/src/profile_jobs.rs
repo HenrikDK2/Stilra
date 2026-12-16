@@ -1,6 +1,6 @@
 use crate::Renderer;
 use std::os::fd::BorrowedFd;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_vulkan::vk::{GpuTiming, PipelineTiming};
 use stilra_trace::profile;
@@ -9,6 +9,17 @@ const HEAP_INTERVAL_NS: u64 = 100_000_000;
 static NEXT_SUBMIT: AtomicU64 = AtomicU64::new(1);
 
 pub struct Deep;
+
+/// Deep GPU evidence switched on at run time by `stilra-profile start --gpu` or the profile key.
+static RUNTIME: AtomicBool = AtomicBool::new(false);
+
+pub fn set_runtime(enabled: bool) {
+    RUNTIME.store(enabled, Ordering::Relaxed);
+}
+
+pub fn runtime() -> bool {
+    RUNTIME.load(Ordering::Relaxed)
+}
 
 #[derive(Clone, Copy)]
 pub struct Job {

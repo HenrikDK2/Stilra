@@ -38,7 +38,7 @@ const LOW_FUNCTION_KEYS: std::ops::RangeInclusive<u32> = 1..=10;
 const KEY_CODE_LIMIT: u32 = 768;
 
 /// US keyboard rows with the evdev code of each row's first key.
-const KEY_ROWS: [(&str, u32); 5] = [
+pub(super) const KEY_ROWS: [(&str, u32); 5] = [
     ("1234567890-=", 2),
     ("qwertyuiop[]", 16),
     ("asdfghjkl;'`", 30),

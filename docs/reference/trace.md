@@ -14,7 +14,7 @@ Fields, joins and attribution limits for the [profiler](../development/profiling
 
 # GPU jobs
 
-`State::gpu_profile_submit_id() -> Option<u64>`: successful compose; identity = process generation + `submit_id`. `STILRA_PROFILE_GPU=1`: deep evidence while recording.
+`State::gpu_profile_submit_id() -> Option<u64>`: successful compose; identity = process generation + `submit_id`. Every recording (CLI, profile key, `STILRA_PROFILE=1`) collects deep GPU evidence; `STILRA_PROFILE_GPU=1` is redundant but accepted.
 
 | Chrome event | arg0 | arg1 | arg2 | arg3 |
 | --- | --- | --- | --- | --- |

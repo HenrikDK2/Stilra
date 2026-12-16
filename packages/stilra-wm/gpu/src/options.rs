@@ -178,8 +178,7 @@ impl Selection {
         );
         phase("vk-device");
         stilra_trace::profile::phase("vk-device");
-        let graphics = if std::env::var("STILRA_PROFILE_GPU").as_deref() == Ok("1")
-            && stilra_trace::profile::enabled()
+        let graphics = if stilra_trace::profile::enabled()
         {
             stilra_sys_vulkan::vk::profile_pipelines(0, crate::profile_jobs::pipeline, || {
                 QuadPipelines::new(device)

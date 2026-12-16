@@ -4,7 +4,7 @@
 
 ## Record
 
-`stilra-profile start` and `stop`; `--perf` adds stacks. **Mod+Shift+F12** records 30 seconds; repeat to save early. `STILRA_PROFILE=1` saves ongoing recordings.
+`stilra-profile start` and `stop`; `--perf` adds stacks. Recordings time the GPU. **Mod+Shift+F12** records until pressed again, then saves. `STILRA_PROFILE=1` saves ongoing recordings.
 
 ## Stress a branch
 

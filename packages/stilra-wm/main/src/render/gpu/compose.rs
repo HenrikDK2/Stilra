@@ -26,7 +26,7 @@ impl Renderer {
             state.note_compose_damage();
         }
 
-        let job = (profiling && self.core.profile_deep.is_some()).then(|| {
+        let job = (profiling && self.core.profile_deep()).then(|| {
             Job::new(
                 state.seq,
                 state.render.sdr_output.is_some(),

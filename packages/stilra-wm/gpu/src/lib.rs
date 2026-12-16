@@ -73,11 +73,17 @@ impl Renderer {
             profile_frame: None,
             profile_job: None,
             profile_heap_sample: None,
+            // `STILRA_PROFILE_GPU=1` is redundant now (every recording is deep) but still accepted.
             profile_deep: (std::env::var("STILRA_PROFILE_GPU").as_deref() == Ok("1"))
                 .then_some(profile_jobs::Deep),
             profile_probe: None,
             mirror: dumb::Mirroring::default(),
         }
+    }
+
+    /// Deep GPU evidence: `STILRA_PROFILE_GPU=1` or the recording's run-time switch.
+    pub fn profile_deep(&self) -> bool {
+        self.profile_deep.is_some() || profile_jobs::runtime()
     }
 
     /// The renderer's Vulkan device, shared with the dma-buf copier.

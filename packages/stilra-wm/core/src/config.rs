@@ -11,6 +11,7 @@ mod animations;
 mod app;
 mod color;
 mod combo;
+mod combo_label;
 mod idle;
 mod indicator;
 mod input;
@@ -129,6 +130,18 @@ impl Keys {
                 modifiers,
                 key: stilra_input::keys::KEY_TAB,
             })
+    }
+
+    /// The combo bound to the profile key, if the config binds one.
+    pub fn profile_combo(&self) -> Option<Combo> {
+        self.overrides.iter().find_map(|(combo, action)| {
+            matches!(action, Some(Action::ProfileToggle | Action::ProfileDump)).then_some(*combo)
+        })
+    }
+
+    /// The notice shown when the profile key starts a recording.
+    pub fn profile_notice(&self) -> String {
+        combo_label::profile_notice(self.profile_combo())
     }
 
     pub fn action(&self, binding_mod: crate::keymap::Mods, combo: Combo) -> Option<Action> {

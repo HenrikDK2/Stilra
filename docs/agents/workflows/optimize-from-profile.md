@@ -6,7 +6,7 @@ Method: [performance](../PERFORMANCE.md); convergence: [scheduling](../LEAD-sche
 
 The lead first sends the owner these steps, then waits:
 
-1. Run `stilra-profile start --perf`, do the workload, then `stilra-profile stop` (or **Mod+Shift+F12** for 30 s). Extra captures are optional.
+1. Run `stilra-profile start --perf`, do the workload, then `stilra-profile stop` (or **Super+Shift+F12** to start, again to stop). Extra captures are optional.
 2. Attach the ZIPs from `~/.local/state/stilra/profiles/`.
 3. Describe the workload so checkpoints can repeat it.
 
