@@ -23,6 +23,7 @@ pub mod inotify;
 pub mod memory;
 pub mod netlink;
 pub mod oom;
+pub mod opt;
 pub mod passcred;
 pub mod peercred;
 pub mod pool;

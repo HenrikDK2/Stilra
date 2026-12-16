@@ -5,7 +5,7 @@ mod tests;
 
 const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
-    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] [--no-services] [--no-probes] [--quick] [--only NAME] ",
+    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] [--no-services] [--no-probes] [--quick] [--only NAME] [--opt MASK] ",
     "[--desktop-only | --focus-only | --hidden-workspace [--render-node /dev/dri/renderD128]] [--out DIR]"
 );
 
@@ -30,6 +30,8 @@ pub(super) struct Options {
     pub(super) workloads: Workloads,
     /// Whether the mixed run is followed by the desktop binding probe and the Firefox focus run.
     pub(super) probes: bool,
+    /// `STILRA_OPT` mask for wm and clients: `all`, `none`, `a,b` or `all,-c`.
+    pub(super) opt: Option<String>,
     pub(super) out: PathBuf,
 }
 
@@ -80,6 +82,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         perf: true,
         workloads: Workloads::default(),
         probes: true,
+        opt: None,
         out: PathBuf::from(".target/stress"),
     };
     let expanded = expand(&args[1..])?;
@@ -121,6 +124,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
                     "--rounds" => options.rounds = count()?,
                     "--size" => options.size = value.clone(),
                     "--scale" => options.scale = value.clone(),
+                    "--opt" => options.opt = Some(value.clone()),
                     "--out" => options.out = PathBuf::from(value),
                     "--render-node" => options.render_node = Some(PathBuf::from(value)),
                     _ => return Err(format!("unknown flag {flag}\n{USAGE}")),

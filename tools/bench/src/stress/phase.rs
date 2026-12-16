@@ -154,6 +154,9 @@ pub(super) fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> V
         "| phase | start mono ns | end mono ns | wall s | wm CPU s | PSS MiB | probes | lag p50 ms | p95 | max | > 50 ms |".into(),
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|".into(),
     ];
+    if let Some(mask) = crate::env::opt() {
+        rows.insert(3, format!("STILRA_OPT: {mask}"));
+    }
     rows.extend(phases.iter().map(Phase::row));
     rows.extend(super::peers::table(phases));
     let coverage = coverage(folder);

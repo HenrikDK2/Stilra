@@ -168,3 +168,16 @@ fn quick_and_only_expand_to_plain_flags_that_later_flags_override() {
     assert!(options(&["--only", "nothing"]).is_err());
     assert!(options(&["--only"]).is_err());
 }
+
+#[test]
+fn opt_mask_is_kept_verbatim() {
+    assert_eq!(options(&[]).unwrap().opt, None);
+    assert_eq!(
+        options(&["--opt", "all,-fast-path"])
+            .unwrap()
+            .opt
+            .as_deref(),
+        Some("all,-fast-path")
+    );
+    assert!(options(&["--opt"]).is_err());
+}

@@ -38,6 +38,7 @@ const GIT_ARGS: &[&str] = &[
     ":!packages/wm/wm-bench/**",
 ];
 const GATED: &[&str] = &[
+    "libs/platform/sys/src/opt.rs",
     "libs/platform/sys/src/vclock.rs",
     "libs/platform/sys/src/vclock/",
     "packages/wm/wm/src/testing/",

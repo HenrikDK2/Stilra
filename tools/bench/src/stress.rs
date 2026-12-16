@@ -179,6 +179,9 @@ pub fn run(args: &[String]) -> ExitCode {
 fn body(args: &[String]) -> Result<Duration> {
     let options = parse(args)?;
     slot::claim()?;
+    if let Some(mask) = &options.opt {
+        crate::env::set_opt(mask);
+    }
     std::fs::create_dir_all(&options.out).map_err(|e| e.to_string())?;
     if options.mode == Mode::Hidden {
         return hidden::run(&options);

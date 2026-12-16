@@ -8,6 +8,7 @@ use wayland_server::Resource;
 
 /// Start the trace recording and the wm-owned resource sampler together.
 pub(super) fn start_recording() {
+    stilra_sys::test_only!(stilra_sys::opt::set_profiling(true));
     profile::start();
     resources::start();
     // The loop thread's policy and nice decide how late its wakes run; nice is offset by 20
@@ -26,6 +27,7 @@ pub(super) fn start_recording() {
 pub(super) fn stop_recording() {
     resources::stop();
     profile::stop();
+    stilra_sys::test_only!(stilra_sys::opt::set_profiling(false));
 }
 
 /// Name the event-loop tokens `main` dispatches, so wakeup reports read as sources.
@@ -190,7 +192,7 @@ pub(super) fn overhead(
         100.0 * cost.cpu_ns as f64 / cost.elapsed_ns as f64
     };
 
-    writeln!(
+    write!(
         out,
         concat!(
             r#"{{"resource_sampler":{{"hz":{},"window_s":{},"ticks":{},"rows":{},"#,
@@ -199,7 +201,7 @@ pub(super) fn overhead(
             r#""ring_bytes_reserved":{},"ring_bytes_resident":{}}},"#,
             r#""trace_rings":{{"reserved_bytes":{},"#,
             r#""resident_bytes":{},"occupied_bytes":{},"#,
-            r#""overwritten":{}}},"loop_block_ns":{}}}"#,
+            r#""overwritten":{}}},"loop_block_ns":{}"#,
         ),
         cost.hz,
         resources::WINDOW_S,
@@ -218,5 +220,30 @@ pub(super) fn overhead(
         occupied,
         overwritten,
         loop_block_ns
-    )
+    )?;
+    opt_switches(out)?;
+    writeln!(out, "}}")
+}
+
+/// `,"opt_switches":[...]`: each `opt!` site entered so far with its state and entry count, so
+/// comparisons can say "not exercised". Test-switch builds only.
+fn opt_switches(out: &mut impl Write) -> io::Result<()> {
+    stilra_sys::test_only!({
+        out.write_all(br#","opt_switches":["#)?;
+        for (index, site) in stilra_sys::opt::report().iter().enumerate() {
+            let sep = if index == 0 { "" } else { "," };
+            write!(out, r#"{sep}{{"name":"#)?;
+            json_string(out, site.name)?;
+            write!(out, r#","file":"#)?;
+            json_string(out, site.file)?;
+            write!(
+                out,
+                r#","line":{},"on":{},"hits":{}}}"#,
+                site.line, site.on, site.hits
+            )?;
+        }
+        out.write_all(b"]")?;
+    });
+    let _ = out;
+    Ok(())
 }
