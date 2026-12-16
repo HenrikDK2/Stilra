@@ -5,6 +5,7 @@ let
   scripts = pkgs.runCommand "stilra-stress-test-scripts" { } ''
     mkdir -p "$out"
     cp ${./stress.py} "$out/stress.py"
+    cp ${./stress_command.py} "$out/stress_command.py"
     cp ${./stress_memory.py} "$out/stress_memory.py"
     cp ${./stress_timing.py} "$out/stress_timing.py"
   '';
