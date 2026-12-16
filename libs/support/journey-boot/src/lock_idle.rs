@@ -191,7 +191,12 @@ fn steps(desktop: &mut Desktop, run: &mut Run) -> io::Result<()> {
     run.boot = desktop.timings.session;
 
     // The session logs the lock's stdout; the lock prints `drawn` once its first frame shows.
-    let lock_stdout = Follow::new(&desktop.dir.home.join("state/stilra/logs/apps/lock.log"))?;
+    let lock_stdout = Follow::new(
+        &desktop
+            .dir
+            .home
+            .join("state/stilra/logs/apps/stilra-lock.log"),
+    )?;
     let locking = Instant::now();
     desktop
         .control()

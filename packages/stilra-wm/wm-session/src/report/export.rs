@@ -116,6 +116,16 @@ fn component(name: &str) -> bool {
             | "stilra-notifications-daemon"
             | "stilra-screenshot-editor"
             | "wm-portal-picker"
+            // App logs under apps/ take the binary name.
+            | "stilra-wm"
+            | "stilra-panel"
+            | "stilra-wallpaper"
+            | "stilra-lock"
+            | "stilra-files"
+            | "stilra-osd"
+            | "stilra-screenshot"
+            | "stilra-portal"
+            | "stilra-image-viewer"
     )
 }
 
