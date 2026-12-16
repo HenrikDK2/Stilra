@@ -155,6 +155,11 @@ fn dump(
 
     let reply = format!("ok {}", directory.display());
     writer.finish_async(move |result| {
+        // The dump's snapshot copies and rendered files are the largest transient heap use.
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("wm-heap-trim-dump") {
+            stilra_sys::memory::release_unused_heap();
+        }
         replier.send(&match result {
             Ok(()) => reply,
             Err(error) => format!("error {error}"),

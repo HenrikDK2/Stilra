@@ -48,6 +48,11 @@ pub fn main() -> std::process::ExitCode {
         return std::process::ExitCode::FAILURE;
     }
 
+    // opt-switch: owner=lead since=2026-12-16
+    if stilra_sys::opt!("wm-heap-tune") {
+        stilra_sys::memory::tune_heap(2);
+    }
+
     if std::env::args_os().skip(1).eq(["--display-keeper"]) {
         return keeper::serve();
     }
