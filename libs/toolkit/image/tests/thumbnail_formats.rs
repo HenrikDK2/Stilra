@@ -1,7 +1,9 @@
 //! TIFF and SVG sources become thumbnails through `Tile::decode`.
 
+#[cfg(feature = "svg")]
 use stilra_image::thumbnail::Tile;
 
+#[cfg(feature = "svg")]
 const LIMIT: usize = 1 << 20;
 
 #[cfg(feature = "svg")]
