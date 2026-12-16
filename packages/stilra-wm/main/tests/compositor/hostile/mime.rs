@@ -32,6 +32,8 @@ fn mime_flood_does_not_disconnect_the_next_focused_client() {
     }
 
     dev.set_selection(Some(&src), 0);
+    // `roundtrip` flushes once and fails on a full socket; drain the flood first.
+    flush(&ca);
     qa.roundtrip(&mut sa).unwrap();
     comp.assert_alive();
 
