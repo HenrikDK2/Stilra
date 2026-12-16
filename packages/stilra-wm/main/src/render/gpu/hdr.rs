@@ -62,6 +62,11 @@ impl NativeImages {
             return Ok(changed);
         };
 
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("hdr-gpu-skip-swap") && image.is_gpu() {
+            return Ok(changed);
+        }
+
         let (raw, rows, _) = image.native();
         let (width, height) = (surface.image_w as u32, surface.image_h as u32);
 
