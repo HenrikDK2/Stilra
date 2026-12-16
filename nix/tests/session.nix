@@ -199,8 +199,10 @@ in pkgs.testers.nixosTest {
             machine.succeed("test ! -e /dev/dri/card0")
             compositor = r"pgrep -u greeter -x '(stilra-wm|\.stilra-wm-wrap)'"
             pid = machine.succeed(compositor).strip()
-            # A non-dumpable process owns its /proc entries as root: no ptrace or core dump of keystrokes.
-            machine.succeed(f"test \"$(stat -c %U /proc/{pid})\" = root")
+            # Non-dumpable: the kernel gives the files under /proc/<pid> (not the directory) to
+            # root, so the greeter user cannot ptrace or read the process: no keystroke leaks.
+            machine.succeed(f"test \"$(stat -c %U /proc/{pid}/environ)\" = root")
+            machine.fail(f"runuser -u greeter -- cat /proc/{pid}/environ")
             cache = "/var/lib/stilra-greeter/cache"
             machine.succeed(f"grep -qzFx 'XDG_CACHE_HOME={cache}' /proc/{pid}/environ")
             machine.succeed(f"runuser -u greeter -- test -w {cache}")

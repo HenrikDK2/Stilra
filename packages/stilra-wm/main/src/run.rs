@@ -17,12 +17,12 @@ pub(crate) mod wake;
     reason = "quality backlog: extract named steps"
 )]
 pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
+    // May re-exec; `main` makes the new image non-dumpable again before reaching here.
     gpu::Selection::prepare()?;
 
-    // The greeter compositor handles every keystroke typed at the login screen. This follows
-    // `prepare`, which may re-exec and an exec resets the dumpable flag.
-    if options.greeter.is_some() {
-        stilra_sys::secret::disable_dumps()?;
+    #[cfg(feature = "testing")]
+    if crate::dumps::report()? {
+        return Ok(());
     }
 
     // Best effort: a failure only keeps the inherited soft limit.

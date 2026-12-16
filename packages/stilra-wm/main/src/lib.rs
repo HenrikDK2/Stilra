@@ -8,6 +8,7 @@ mod config;
 mod ctl;
 mod diagnostics;
 mod drag;
+mod dumps;
 mod handlers;
 mod input;
 mod keeper;
@@ -41,6 +42,12 @@ pub fn check_config(path: Option<std::path::PathBuf>) -> Result<(), Vec<String>>
 
 /// The compositor process entry: parse arguments, run, map errors to an exit code.
 pub fn main() -> std::process::ExitCode {
+    // First, before arguments, config, sockets, seat or secrets: see `dumps`.
+    if let Err(error) = dumps::protect() {
+        stilra_log::fatal(format_args!("cannot disable core dumps: {error}"));
+        return std::process::ExitCode::FAILURE;
+    }
+
     if std::env::args_os().skip(1).eq(["--display-keeper"]) {
         return keeper::serve();
     }
