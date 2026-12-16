@@ -150,7 +150,6 @@ fn preflight(mode: &str, rules: &mut Rules) {
         );
     }
 
-
     for (name, command) in [
         ("virtual clock time", "check-vclock"),
         ("label ellipses", "check-ellipsis"),
