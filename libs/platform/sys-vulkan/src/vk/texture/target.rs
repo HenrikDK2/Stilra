@@ -2,10 +2,9 @@
 //! sampled HDR dma-buf (`Uploads::convert`).
 use super::super::constants::{
     VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-    VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED,
+    VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED,
 };
 use super::super::ffi::*;
-use super::super::hdr_pipelines::VK_FORMAT_A2R10G10B10_UNORM_PACK32;
 use super::super::{Format, QuadPipelines, check};
 use super::{Texture, color_range, record_image_barrier};
 use std::io::Result;

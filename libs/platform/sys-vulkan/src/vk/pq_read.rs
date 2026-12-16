@@ -2,14 +2,14 @@
 //! have no host reader: SHADOW renders them as premultiplied A2R10G10B10 PQ
 //! codes into a ten-bit target in the frame that samples them, and the frame
 //! copies the target into a persistent host-visible buffer.
+use super::constants::{
+    VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED,
+};
 use super::ffi::*;
 use super::hdr_pipelines::OutputPipeline;
 use super::shadow::draw;
 use super::staging::Staging;
-use super::texture::{
-    Texture, VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED,
-    color_range, record_image_barrier,
-};
+use super::texture::{Texture, color_range, record_image_barrier};
 use super::upload_region::region_copy;
 use super::{Area, Canvas, Format, Uploads};
 use crate::shaders;
