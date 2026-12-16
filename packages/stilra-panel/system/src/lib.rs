@@ -185,6 +185,7 @@ impl System {
                 self.last_error = Some(error.to_string());
             }
 
+            // perf-ok: bounded by the few `Change` kinds.
             if !changes.contains(&Change::Brightness) {
                 changes.push(Change::Brightness);
             }
@@ -247,6 +248,7 @@ impl System {
         self.session = None;
 
         for service in SERVICES {
+            // perf-ok: bounded by the few `Change` kinds.
             if !changes.contains(&service) {
                 changes.push(service);
             }

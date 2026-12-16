@@ -5,6 +5,7 @@
 //! Format: one `<10 hex digits><TAB><name>` per line; `#` starts a comment.
 use std::{
     collections::BTreeMap,
+    fmt::Write as _,
     fs, io,
     io::Read,
     path::{Path, PathBuf},
@@ -139,7 +140,7 @@ impl Nicknames {
             .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
         let mut text = HEADER.to_owned();
         for (id, name) in &self.names {
-            text.push_str(&format!("{id}\t{name}\n"));
+            let _ = writeln!(text, "{id}\t{name}");
         }
         AtomicWrite::private(file).write(text.as_bytes())
     }

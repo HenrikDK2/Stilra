@@ -69,22 +69,20 @@ pub(crate) fn has_entries(content: &Content) -> bool {
 
 fn rows(content: &Content, page: usize) -> Vec<MenuRow> {
     let tray = content.services.tray.as_ref();
-    let mut ids = Vec::new();
+    // Membership only; `entries` keeps the order.
+    let mut ids = std::collections::HashSet::new();
     let mut entries = Vec::new();
 
     for item in preferences::visible_items(tray, &content.config) {
         if let Some(id) = preferences::preference_id(item)
-            && !ids.contains(&id)
+            && ids.insert(id)
         {
-            ids.push(id);
             entries.push((id, Some(item), false));
         }
     }
 
     for id in &content.config.tray_hidden {
-        if !ids.contains(&id.as_str()) {
-            ids.push(id);
-
+        if ids.insert(id.as_str()) {
             let item = tray
                 .into_iter()
                 .flat_map(Tray::items)

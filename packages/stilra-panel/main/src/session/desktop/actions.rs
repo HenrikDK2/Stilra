@@ -59,9 +59,10 @@ impl Desktop {
         windows.sort_by_key(|window| window.seq);
 
         let mut ids: Vec<&str> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
 
         for window in windows {
-            if !window.app.is_empty() && !ids.contains(&window.app.as_str()) {
+            if !window.app.is_empty() && seen.insert(window.app.as_str()) {
                 ids.push(&window.app);
             }
         }
@@ -108,10 +109,11 @@ impl Desktop {
 
     /// Asks the compositor to close the app's focused window.
     pub fn close_focused(&self, ids: &[String]) {
+        // First active window in opening order, without sorting every match.
         let focused = self
-            .ordered_matches(ids)
-            .into_iter()
-            .find(|window| window.active);
+            .matching_windows(ids)
+            .filter(|window| window.active)
+            .min_by_key(|window| window.seq);
 
         if let Some(handle) = focused.and_then(|window| window.handle.as_ref()) {
             handle.close();
@@ -212,6 +214,7 @@ fn dock_totals_include_aliases_and_previews_keep_opening_order() {
     assert!(single.focused && !single.urgent);
     let windows = desktop.app_windows(&ids);
     assert!(windows[0].minimized && windows[1].active);
+    assert_eq!(desktop.app_ids(), ["footclient", "foot"]);
 }
 
 #[test]
