@@ -26,7 +26,9 @@ pub(super) fn data_dirs(root: &Path) -> io::Result<OsString> {
         .filter(|dirs| !dirs.is_empty())
         .unwrap_or_else(|| DEFAULT.into());
     let fonts = std::env::var("JOURNEY_FONTS").ok();
-    let fonts = fonts.as_deref().and_then(|fonts| fonts.strip_suffix("/fonts"));
+    let fonts = fonts
+        .as_deref()
+        .and_then(|fonts| fonts.strip_suffix("/fonts"));
     let parent = match fonts {
         Some(fonts) => format!("{fonts}:{parent}"),
         None => parent,
