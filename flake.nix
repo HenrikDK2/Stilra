@@ -19,15 +19,15 @@
           "stilra-polkit" "desktop" "stilra-greeter" "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager"
         ];
       };
-      packagesAt = revision: buildType: pkgs: pkgs.callPackage ./nix/packages.nix {
+      packagesAt = revision: buildType: extraRustflags: pkgs: pkgs.callPackage ./nix/packages.nix {
         rust = (rust-overlay.lib.mkRustBin {} pkgs).fromRustupToolchainFile ./nix/rust-toolchain.toml;
-        inherit revision buildType;
+        inherit revision buildType extraRustflags;
       };
-      packagesFor = packagesAt (self.rev or self.dirtyRev or "unknown") "release";
+      packagesFor = packagesAt (self.rev or self.dirtyRev or "unknown") "release" "";
       # The VM test builds with a fixed revision and the vmtest profile (no fat LTO): a commit
       # hash would rebuild every derivation per commit, and fat-LTO release builds take about
       # 17 min on 4 vCPUs. Shipped release binaries stay covered by `just check` and `just build`.
-      testPackages = (packagesAt "vm-test" "vmtest" pkgs).packages;
+      testPackages = (packagesAt "vm-test" "vmtest" "" pkgs).packages;
       inherit (packagesFor pkgs) rust libraries buildInputs packages appImageReaders;
       inherit (packages) desktop compositor;
 
@@ -149,6 +149,12 @@
       # Look (gpui) compiles from source: built only on demand (`nix build .#look`), never by the dev shell.
       packages.${system} = packages // { look = lookapp.packages.${system}.default; };
       overlays.default = final: _: { stilraPackages = (packagesFor final).packages; };
+      # Overlay builder for downstream tuning (for example `-C target-cpu=x86-64-v3`). The flags
+      # reach the dependency layer and every component through one RUSTFLAGS value, so
+      # fingerprints stay consistent. Pass plain flags, e.g. "-C target-cpu=x86-64-v3".
+      lib.overlayWith = { extraRustflags ? "" }: final: _: {
+        stilraPackages = (packagesAt (self.rev or self.dirtyRev or "unknown") "release" (if extraRustflags == "" then "" else " " + extraRustflags) final).packages;
+      };
 
       homeManagerModules.stilra = mkModule ./nix/modules/home-manager.nix;
       nixosModules.stilra = mkModule ./nix/modules/nixos.nix;

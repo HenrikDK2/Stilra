@@ -82,15 +82,15 @@ Make `inputs` available through `extraSpecialArgs`:
 }
 ```
 
-Edit managed settings in Nix and apply the configuration. `programs.stilra.extraConfig`
+Edit managed settings in Nix. `programs.stilra.extraConfig`
 accepts native config text; `programs.stilra.components` selects components.
-Keep NixOS and Home Manager component choices consistent. Home Manager alone
-requires separate [PAM setup](session.md#session-lock).
+Keep NixOS and Home Manager components consistent. Home Manager alone needs [PAM setup](session.md#session-lock).
+
+Tune with the overlay `lib.overlayWith { extraRustflags = "-C target-cpu=x86-64-v3"; }`.
 
 ## Cursor and shortcuts
 
-The default cursor is `Sunity-cursors` at 24 px. Change `programs.stilra.cursor.theme`
-and `size`; an enabled `home.pointerCursor` takes precedence.
+Default cursor `Sunity-cursors`, 24 px; change `programs.stilra.cursor.theme` and `size`. `home.pointerCursor` takes precedence.
 `programs.stilra.globalShortcuts` declares [registered app shortcuts](shortcuts.md#global-shortcuts).
 
 See [options](../../nix/modules/options.nix), [example](../../nix/checks/config-example.nix) and [packages](../../nix/packages.nix).
