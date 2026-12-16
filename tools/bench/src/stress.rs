@@ -15,6 +15,7 @@ mod evidence;
 mod firefox;
 mod hidden;
 mod memory;
+mod oom;
 mod options;
 mod peers;
 mod phase;
@@ -161,7 +162,8 @@ fn trials(pid: u32, input: &mut Input, workspaces: usize, phases: &mut Vec<Phase
 
 pub fn run(args: &[String]) -> ExitCode {
     let start = Instant::now();
-    let result = body(args);
+    let killed = oom::kills();
+    let result = body(args).map_err(|e| oom::explain(e, killed));
     let elapsed = start.elapsed().as_secs_f64();
     if let Ok(workload) = &result {
         println!(
