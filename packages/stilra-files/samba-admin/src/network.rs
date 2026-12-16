@@ -47,7 +47,7 @@ pub fn parse_mac(text: &str) -> Option<[u8; 6]> {
     let mut parts = text.split(':');
     for byte in &mut bytes {
         let part = parts.next()?;
-        if part.len() != 2 || !hex(&part.to_ascii_lowercase()) {
+        if part.len() != 2 || !part.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
         *byte = u8::from_str_radix(part, 16).ok()?;
@@ -56,10 +56,15 @@ pub fn parse_mac(text: &str) -> Option<[u8; 6]> {
 }
 
 pub fn format_mac(mac: &[u8; 6]) -> String {
-    mac.iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<Vec<_>>()
-        .join(":")
+    use fmt::Write;
+    let mut text = String::with_capacity(17);
+    for (index, b) in mac.iter().enumerate() {
+        if index > 0 {
+            text.push(':');
+        }
+        _ = write!(text, "{b:02x}");
+    }
+    text
 }
 
 impl Network {
@@ -164,5 +169,20 @@ mod tests {
         assert_eq!(Availability::parse("all"), Some(Availability::All));
         assert_eq!(Availability::parse("only"), None);
         assert_eq!(Availability::parse("All"), None);
+    }
+
+    #[test]
+    fn macs_accept_either_hex_case_and_format_lowercase() {
+        let mac = [0x02, 0xab, 0xcd, 0xef, 0x00, 0x9f];
+        assert_eq!(parse_mac("02:AB:cd:Ef:00:9F"), Some(mac));
+        assert_eq!(format_mac(&mac), "02:ab:cd:ef:00:9f");
+        for bad in [
+            "+2:ab:cd:ef:00:9f",
+            "g2:ab:cd:ef:00:9f",
+            "02:ab:cd:ef:00:9",
+            "é:ab:cd:ef:00:9f",
+        ] {
+            assert_eq!(parse_mac(bad), None, "{bad}");
+        }
     }
 }

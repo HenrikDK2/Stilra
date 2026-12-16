@@ -37,12 +37,15 @@ fn snapshot() -> io::Result<ActiveNetworks> {
 /// that is not active.
 pub fn permit(network: &Network, active: &ActiveNetworks) -> Result<String, Error> {
     let connections = active.known().ok_or(Error::Unavailable)?;
+    // The wanted key is rendered at most once, on the first candidate.
+    let wanted = std::cell::OnceCell::new();
     connections
         .iter()
         .filter(|c| c.activated)
         .find(|c| {
-            c.identity()
-                .is_some_and(|identity| identity.key() == network.to_string())
+            c.identity().is_some_and(|identity| {
+                identity.key() == *wanted.get_or_init(|| network.to_string())
+            })
         })
         .map(|c| c.path.clone())
         .ok_or(Error::NotConnected)
