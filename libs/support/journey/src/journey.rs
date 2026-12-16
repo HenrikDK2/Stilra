@@ -80,6 +80,9 @@ impl Journey {
                 )
             },
         });
+        // Apps read virtual time from boot: real time a slow machine spends on their work
+        // never moves their deadlines; only the harness's settled frame skips do.
+        stilra_sys::vclock_control::freeze_shared(true).expect("freeze the apps' clocks");
 
         Self {
             meta,
@@ -136,9 +139,9 @@ impl Journey {
         &mut self.apps[index]
     }
 
-    /// Freezes (`true`) or releases the apps' clocks. Apps otherwise read real time plus
-    /// skips, so on a loaded machine their motion runs ahead of the stepped frames; frozen,
-    /// only [`Self::frames`] moves it. A frozen app's timers fire only on such a skip.
+    /// Freezes (`true`, the state from boot) or releases the apps' clocks. Released, apps
+    /// read real time plus skips, so on a loaded machine their motion and deadlines run
+    /// ahead of the stepped frames; frozen, only skips move it and timers fire only then.
     pub fn freeze_apps(&mut self, frozen: bool) {
         stilra_sys::vclock_control::freeze_shared(frozen).expect("freeze the apps' clocks");
     }
