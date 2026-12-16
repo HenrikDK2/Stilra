@@ -73,6 +73,11 @@ const MAX_MESSAGE_SIZE: usize = 1 << 27;
 /// Longest bus name, interface, member, or signature in bytes.
 const MAX_NAME_LENGTH: usize = 255;
 
+/// Error for a service whose D-Bus peer is not connected.
+pub fn unavailable() -> Error {
+    Error::new(ErrorKind::NotConnected, "service unavailable")
+}
+
 fn invalid() -> Error {
     Error::new(ErrorKind::InvalidData, "invalid D-Bus message")
 }

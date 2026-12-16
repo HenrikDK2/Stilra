@@ -10,7 +10,9 @@ pub use model::{Device, DeviceAction, Snapshot};
 
 use agent::Agent;
 use std::io;
-use stilra_dbus::{Connection, Message, ReplyTracker, Value, object_manager::ObjectMirror};
+use stilra_dbus::{
+    Connection, Message, ReplyTracker, Value, object_manager::ObjectMirror, unavailable,
+};
 
 const ADAPTER: &str = "org.bluez.Adapter1";
 const DEVICE: &str = "org.bluez.Device1";
@@ -87,10 +89,6 @@ impl BluetoothBuilder<'_> {
             last_error: None,
         })
     }
-}
-
-fn unavailable() -> io::Error {
-    io::Error::new(io::ErrorKind::NotConnected, "service unavailable")
 }
 
 impl Bluetooth {

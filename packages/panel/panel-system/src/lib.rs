@@ -19,7 +19,7 @@ use std::{
 
 use stilra_backlight::{Backlight, SYSFS};
 
-use stilra_dbus::{BusEndpoint, Connection, Service, ServiceBus};
+use stilra_dbus::{BusEndpoint, Connection, Service, ServiceBus, unavailable};
 use stilra_login::SessionControl;
 
 /// Service whose snapshot changed.
@@ -69,10 +69,6 @@ pub struct System {
     battery: Option<stilra_upower::BatteryMonitor>,
     pub clock: TimeZone,
     last_error: Option<String>,
-}
-
-fn unavailable() -> io::Error {
-    io::Error::new(io::ErrorKind::NotConnected, "service unavailable")
 }
 
 impl System {

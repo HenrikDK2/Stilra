@@ -5,6 +5,7 @@ use std::io;
 use stilra_dbus::{
     Connection, ReplyTracker,
     object_manager::{MirrorBuilder, ObjectMirror, Objects},
+    unavailable,
 };
 
 mod active;
@@ -98,10 +99,6 @@ impl Network {
     fn owner(&self) -> io::Result<&str> {
         self.mirror.owner().ok_or_else(unavailable)
     }
-}
-
-fn unavailable() -> io::Error {
-    io::Error::new(io::ErrorKind::NotConnected, "service unavailable")
 }
 
 impl stilra_dbus::Service for Network {
