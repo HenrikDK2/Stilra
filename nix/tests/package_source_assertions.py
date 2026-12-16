@@ -23,10 +23,11 @@ EXPECTED_FAILURES = {
 }
 
 
-def assert_changes(baseline, candidate, sources, derivations=None):
+def assert_changes(baseline, candidate, sources, derivations=None, stamped=None):
     for key, expected in [
         ("source", sources),
         ("derivation", sources if derivations is None else derivations),
+        ("stamped", (sources if derivations is None else derivations) if stamped is None else stamped),
     ]:
         actual = {name for name in baseline if baseline[name][key] != candidate[name][key]}
         assert actual == expected, f"{key}: changed {sorted(actual)}, expected {sorted(expected)}"
@@ -91,11 +92,16 @@ def check_identities(results):
         results["lexical-resource-edit"]["value"]["packages"],
         {"files", "panel"},
     )
-    for name in ["compiler", "flags", "revision", "release-a", "release-b"]:
+    for name in ["compiler", "flags", "release-a"]:
         assert_changes(baseline, results[name]["value"]["packages"], set(), all_names)
+    # A revision changes only the stamp step; compilation identity stays shared.
+    assert_changes(
+        baseline, results["revision"]["value"]["packages"], set(), set(), all_names
+    )
     assert_changes(
         results["release-a"]["value"]["packages"],
         results["release-b"]["value"]["packages"],
+        set(),
         set(),
         all_names,
     )
@@ -111,7 +117,7 @@ def check_identities(results):
             not results[case]["value"]["packages"][name]["scope"]["filtered"] for name in names
         ), case
     print(
-        "source identity: compiler, flags, revision, release stamping "
+        "source identity: compiler, flags, revision-only stamping, release stamping "
         "and conservative failures passed"
     )
 

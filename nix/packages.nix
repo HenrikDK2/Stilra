@@ -1,4 +1,4 @@
-{ pkgs, rust, revision ? "unknown", buildType ? "release" }:
+{ pkgs, rust, revision ? "unknown", buildType ? "release", extraRustflags ? "" }:
 let
   license = {
     fullName = "PolyForm Noncommercial License 1.0.0";
@@ -6,6 +6,18 @@ let
     url = "https://polyformproject.org/licenses/noncommercial/1.0.0";
     free = false;
   };
+
+  # The revision never enters compilation: every build compiles a fixed-width
+  # placeholder (stilra-log trims it at runtime) and `stamp` writes the revision
+  # into a copy of the finished output. A commit therefore rebuilds only the cheap
+  # stamp step, never Rust, while the reported revision stays exact.
+  stampWidth = 64;
+  pad = text: text + pkgs.lib.concatStrings (pkgs.lib.replicate (stampWidth - builtins.stringLength text) " ");
+  placeholder = pkgs.lib.fixedWidthString stampWidth "~" "STILRA-BUILD-COMMIT-PLACEHOLDER";
+  stampedRevision =
+    assert pkgs.lib.assertMsg (builtins.match "[A-Za-z0-9._-]{1,${toString stampWidth}}" revision != null)
+      "revision must be 1 to ${toString stampWidth} characters of [A-Za-z0-9._-]: ${revision}";
+    pad revision;
   platform = pkgs.makeRustPlatform { cargo = rust; rustc = rust; };
   # Keep the provisional Smithay backend dependencies together.
   libraries = with pkgs; [
@@ -21,27 +33,62 @@ let
 
   # One installable component: builds `crates` (cargo -p names) and nothing else.
   # Tests run through `just check`, never inside a nix build.
-  component = { pname, crates, inputs ? [ ], resources ? [], postInstall ? "", passthru ? {} }:
-    let source = sourceFor { inherit crates resources; };
-    in
-    platform.buildRustPackage {
-      inherit pname version postInstall buildType;
-      inherit (source) src postPatch;
-      passthru = passthru // { sourceScope = source.scope // {
-        inherit crates;
-        runtimeInputs = map pkgs.lib.getName (passthru.runtimeInputs or []);
-        installReferences = builtins.attrNames (builtins.getContext postInstall);
-      }; };
-      STILRA_BUILD_COMMIT = revision;
-      cargoLock.lockFile = ../Cargo.lock;
-      cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
-      doCheck = false;
-      separateDebugInfo = true;
-      RUSTFLAGS = "-C force-frame-pointers=yes";
-      nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
-      buildInputs = inputs;
-      meta = { inherit license; };
-    };
+  # `compile` adds compile-time attributes (tool paths the binaries embed); `relink`
+  # maps a revision-independent path embedded at compile time to its stamped output.
+  component = { pname, crates, inputs ? [ ], resources ? [], postInstall ? "", passthru ? {}
+              , compile ? {}, relink ? [] }:
+    let
+      source = sourceFor { inherit crates resources; };
+      unstamped = platform.buildRustPackage ({
+        inherit pname version postInstall buildType;
+        inherit (source) src postPatch;
+        passthru = passthru // { sourceScope = source.scope // {
+          inherit crates;
+          runtimeInputs = map pkgs.lib.getName (passthru.runtimeInputs or []);
+          installReferences = builtins.attrNames (builtins.getContext postInstall);
+        }; };
+        STILRA_BUILD_COMMIT = placeholder;
+        cargoLock.lockFile = ../Cargo.lock;
+        cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
+        doCheck = false;
+        separateDebugInfo = true;
+        RUSTFLAGS = "-C force-frame-pointers=yes" + extraRustflags;
+        nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
+        buildInputs = inputs;
+        meta = { inherit license; };
+      } // compile);
+    in stamp unstamped relink;
+
+  # Copy the finished output, relocate its own path, write the revision and point
+  # compile-time references at their stamped counterparts. The names are equal, so
+  # every replaced store path keeps its length.
+  stamp = unstamped: relink:
+    pkgs.runCommand unstamped.name {
+      outputs = [ "out" "debug" ];
+      inherit (unstamped) meta;
+      passthru = unstamped.passthru // { inherit unstamped; };
+    } ''
+      cp -a ${unstamped} "$out"
+      chmod -R u+w "$out"
+      # Only binaries linking stilra-log carry the placeholder (and report a revision).
+      sites=$(grep -rlaF -e ${placeholder} "$out" || true)
+      for site in $sites; do sed -i "s|${placeholder}|${stampedRevision}|g" "$site"; done
+      replace() {
+        test "''${#1}" = "''${#2}"
+        for file in $(grep -rlaF -e "$1" "$out" || true); do sed -i "s|$1|$2|g" "$file"; done
+        if grep -rqaF -e "$1" "$out"; then echo "$1 remains in $out" >&2; exit 1; fi
+      }
+      replace ${unstamped} "$out"
+      ${pkgs.lib.concatMapStrings (pair: "replace ${pair.from} ${pair.to}\n") relink}
+      while IFS= read -r -d "" link; do
+        target=$(readlink "$link")
+        case "$target" in
+          ${unstamped}*) ln -sfn "$out''${target#${unstamped}}" "$link" ;;
+        esac
+      done < <(find "$out" -type l -print0)
+      mkdir -p "$debug/lib/debug"
+      ln -s ${unstamped.debug}/lib/debug/.build-id "$debug/lib/debug/.build-id"
+    '';
 
   sunity-cursors = pkgs.callPackage ./sunity-cursors.nix {};
   cursorEnvironment = pkgs.lib.escapeShellArg ''
@@ -96,7 +143,7 @@ let
     pkgs.papirus-icon-theme pkgs.adwaita-icon-theme pkgs.hicolor-icon-theme
   ];
 
-  compositor = (component {
+  compositor = component {
     pname = "stilra-wm";
     crates = [ "stilra-wm" ];
     inputs = buildInputs;
@@ -117,7 +164,10 @@ let
         --run ${cursorEnvironment} --run ${profileEnvironment} \
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${sessionIcons}"'
     '';
-  }).overrideAttrs (_: { STILRA_LOCK_RECOVERY = "${lock}/bin/stilra-lock"; });
+    # Compiled against the revision-independent lock; the stamp swaps in the stamped one.
+    compile.STILRA_LOCK_RECOVERY = "${lock.unstamped}/bin/stilra-lock";
+    relink = [ { from = "${lock.unstamped}"; to = "${lock}"; } ];
+  };
 
   wallpaper = component { pname = "stilra-wallpaper"; crates = [ "stilra-wallpaper" ]; };
 
@@ -159,20 +209,20 @@ let
   };
 
   # Authenticate and check account status through the host's stilra-lock PAM service.
-  lock = (component {
+  lock = component {
     pname = "stilra-lock";
     crates = [ "stilra-lock" ];
-  }).overrideAttrs (_: { STILRA_PAMTESTER = pkgs.lib.getExe pkgs.pamtester; });
+    compile.STILRA_PAMTESTER = pkgs.lib.getExe pkgs.pamtester;
+  };
 
   # On-screen indicators and power menu.
   osd = component { pname = "stilra-osd"; crates = [ "stilra-osd" ]; };
 
-  polkit = (component {
+  polkit = component {
     pname = "stilra-polkit";
     crates = [ "stilra-polkit" ];
-  }).overrideAttrs (_: {
-    STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
-  });
+    compile.STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
+  };
 
   greeter = component {
     pname = "stilra-greeter";
@@ -187,7 +237,7 @@ let
 
   files-runtime = pkgs.symlinkJoin { name = "files-runtime"; paths = filesRuntime; };
 
-  files = (component {
+  files = component {
     pname = "stilra-files";
     crates = [ "stilra-files" ];
     passthru.runtimeInputs = filesRuntime;
@@ -204,12 +254,13 @@ let
       # Typing `files` still opens the file manager.
       ln -s stilra-files "$out/bin/files"
     '';
-  }).overrideAttrs (_: { STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar"; });
+    compile.STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar";
+  };
 
   # Only the opt-in NixOS module installs the helper and its Polkit action.
   stilra-samba-admin = pkgs.lib.makeOverridable ({ samba ? pkgs.samba }:
     let bin = "${pkgs.lib.getBin samba}/bin";
-    in (component {
+    in component {
       pname = "stilra-samba-admin";
       crates = [ "stilra-samba-admin" ];
       postInstall = ''
@@ -222,34 +273,36 @@ let
           test -x "${bin}/$tool"
         done
       '';
-    }).overrideAttrs (_: {
-      STILRA_TESTPARM = "${bin}/testparm";
-      STILRA_NET = "${bin}/net";
-      STILRA_SMBCONTROL = "${bin}/smbcontrol";
-      STILRA_SMBPASSWD = "${bin}/smbpasswd";
-      STILRA_PDBEDIT = "${bin}/pdbedit";
-      STILRA_SYSTEMCTL = "${pkgs.systemd}/bin/systemctl";
-      STILRA_GETENT = "${pkgs.getent}/bin/getent";
-    })
+      compile = {
+        STILRA_TESTPARM = "${bin}/testparm";
+        STILRA_NET = "${bin}/net";
+        STILRA_SMBCONTROL = "${bin}/smbcontrol";
+        STILRA_SMBPASSWD = "${bin}/smbpasswd";
+        STILRA_PDBEDIT = "${bin}/pdbedit";
+        STILRA_SYSTEMCTL = "${pkgs.systemd}/bin/systemctl";
+        STILRA_GETENT = "${pkgs.getent}/bin/getent";
+      };
+    }
   ) {};
 
   # Root service and Samba connection check for the opt-in sharing module.
   stilra-share-guard = pkgs.lib.makeOverridable ({ samba ? pkgs.samba }:
     let bin = "${pkgs.lib.getBin samba}/bin";
-    in (component {
+    in component {
       pname = "stilra-share-guard";
       crates = [ "stilra-share-guard" ];
-    }).overrideAttrs (_: {
-      STILRA_PDBEDIT = "${bin}/pdbedit";
-      STILRA_SMBCONTROL = "${bin}/smbcontrol";
-      STILRA_NFT = "${pkgs.nftables}/bin/nft";
-      STILRA_IPSET = "${pkgs.ipset}/bin/ipset";
-      STILRA_IP = "${pkgs.iproute2}/bin/ip";
-      STILRA_JOURNALCTL = "${pkgs.systemd}/bin/journalctl";
-      # Router key proofs for trusted networks: HTTPS, then SSH.
-      STILRA_CURL = "${pkgs.curl}/bin/curl";
-      STILRA_SSH = "${pkgs.openssh}/bin/ssh";
-    })
+      compile = {
+        STILRA_PDBEDIT = "${bin}/pdbedit";
+        STILRA_SMBCONTROL = "${bin}/smbcontrol";
+        STILRA_NFT = "${pkgs.nftables}/bin/nft";
+        STILRA_IPSET = "${pkgs.ipset}/bin/ipset";
+        STILRA_IP = "${pkgs.iproute2}/bin/ip";
+        STILRA_JOURNALCTL = "${pkgs.systemd}/bin/journalctl";
+        # Router key proofs for trusted networks: HTTPS, then SSH.
+        STILRA_CURL = "${pkgs.curl}/bin/curl";
+        STILRA_SSH = "${pkgs.openssh}/bin/ssh";
+      };
+    }
   ) {};
 
   screenshot = component { pname = "stilra-screenshot"; crates = [ "stilra-screenshot" ]; };
@@ -260,7 +313,7 @@ let
     postInstall = desktopEntry "packages/stilra-image-viewer/main/data" "image-viewer";
   };
 
-  stilra-task-manager = (component {
+  stilra-task-manager = component {
     pname = "stilra-task-manager";
     crates = [ "stilra-task-manager" ];
     postInstall = ''
@@ -272,11 +325,11 @@ let
       install -Dm644 "$data/org.stilra.task-manager.policy" "$policy"
       substituteInPlace "$policy" --replace-fail @helper@ "$out/libexec/stilra-priority"
     '';
-  }).overrideAttrs (_: {
-    preBuild = ''
+    # The helper path is the component's own output; the stamp relocates it.
+    compile.preBuild = ''
       export STILRA_PRIORITY_HELPER="$out/libexec/stilra-priority"
     '';
-  });
+  };
 
   stilra-seek = component {
     pname = "stilra-seek";

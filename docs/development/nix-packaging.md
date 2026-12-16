@@ -27,8 +27,9 @@ sources without whole-file wildcard backtracking.
 Development `.cargo` configuration stays outside Nix sources;
 packages supply frame pointers and Nix owns the target directory.
 Compiler, flags, native inputs and compile-time environment stay in derivation
-identity. Shipping revision stamps still invalidate release packages across commits;
-fixed-revision `vmtest` packages can reuse unaffected outputs.
+identity. The revision does not: Rust compiles a fixed-width placeholder and a stamp
+step copies the output, writes the revision (and relocates the output path), so a
+commit rebuilds only the stamp. Compile-time paths of sibling components are relinked there.
 
 ## Verification
 
