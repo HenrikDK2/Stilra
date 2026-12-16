@@ -284,15 +284,15 @@ mod tests {
         assert!(table.mac("eth0", wanted[0].1).is_none());
 
         // Already confirmed: no probe, no wait.
-        let mut probed = false;
+        let mut nudged = false;
         settle(
             &wanted,
             || Ok(confirmed.clone()),
-            |_| probed = true,
+            |_| nudged = true,
             |_| panic!(),
         )
         .unwrap();
-        assert!(!probed);
+        assert!(!nudged);
     }
 
     #[test]
