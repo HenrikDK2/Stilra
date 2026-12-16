@@ -96,23 +96,25 @@ fn start_daemons(desk: &mut Desk, journey: &mut Journey, run: &Path) {
     let dir = run.to_str().expect("utf-8 path");
     let env = [("XDG_RUNTIME_DIR", dir), ("PIPEWIRE_RUNTIME_DIR", dir)];
 
+    let socket = run.join("pipewire-0");
+
+    // wireplumber exits (69) when it starts before the pipewire socket exists, so it
+    // follows the socket rather than racing the daemon under load.
     for (name, args) in [
         ("pipewire", &[][..]),
         ("wireplumber", &["--profile", "policy"][..]),
     ] {
         let exe = on_path(name).expect("checked before the case");
-        let socket = journey.connect_external();
+        let external = journey.connect_external();
         desk.spawn(
             journey,
             exe.to_str().expect("utf-8 path"),
             args,
             &env,
-            Some(socket),
+            Some(external),
         );
+        desk.until(journey, "the pipewire socket", |_, _| socket.exists());
     }
-
-    let socket = run.join("pipewire-0");
-    desk.until(journey, "the pipewire socket", |_, _| socket.exists());
 }
 
 #[test]
