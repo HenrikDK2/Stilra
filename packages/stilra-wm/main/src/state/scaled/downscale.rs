@@ -7,8 +7,8 @@
 //! pass and a transient source texture as large as its damage, so surfaces
 //! committing every frame (games, video) and newly mapped surfaces keep the
 //! buffer-size texture.
-use crate::state::{Rect, State, Surface};
 use crate::scale::surface::Placement;
+use crate::state::{Rect, State, Surface};
 
 /// Least steady VRAM a downscale must save.
 const MIN_SAVING: usize = 8 << 20;
@@ -75,7 +75,8 @@ impl Surface {
             return;
         };
         let margin = margin((bounds.w, bounds.h), placement.physical);
-        self.damage.project(|rect| rect.inset_by(-margin).clip(bounds));
+        self.damage
+            .project(|rect| rect.inset_by(-margin).clip(bounds));
     }
 }
 
@@ -103,7 +104,8 @@ impl State {
         placement: Option<Placement>,
         changed: bool,
     ) {
-        let want = placement.is_some_and(|placement| self.wants_downscale(index, buffer, placement));
+        let want =
+            placement.is_some_and(|placement| self.wants_downscale(index, buffer, placement));
         let surface = &mut self.surfaces[index];
         let was = surface.downscaled();
         surface.scaling.downscale.active = want;

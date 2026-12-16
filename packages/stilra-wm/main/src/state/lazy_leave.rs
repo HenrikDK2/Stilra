@@ -63,7 +63,11 @@ impl State {
             surface.scaling.other = None;
             surface.scaling.gpu_pixels = None;
             surface.scaling.downscale.active = false;
-            let rows = if surface.alpha { surface.image_h.max(0) as usize } else { 0 };
+            let rows = if surface.alpha {
+                surface.image_h.max(0) as usize
+            } else {
+                0
+            };
             surface.solid_rows.resize(rows, None);
             surface.pixels = pixels;
         } else {

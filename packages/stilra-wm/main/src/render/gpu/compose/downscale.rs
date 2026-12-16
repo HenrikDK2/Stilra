@@ -64,7 +64,12 @@ impl Parts<'_> {
             return Ok(());
         }
 
-        spec.window = self.merged.iter().copied().reduce(Rect::union).map(scene::area);
+        spec.window = self
+            .merged
+            .iter()
+            .copied()
+            .reduce(Rect::union)
+            .map(scene::area);
         let rects = &*self.merged;
         uploads.gpu_upload_boundary(0);
         uploads.downscale(surf.id, spec, |uploads| {
