@@ -20,12 +20,8 @@ fn dump_inside_run_does_not_deadlock() {
         profile.join("stilra-wm"),
     )
     .unwrap();
-    fs::create_dir_all(root.join("scripts/fixtures")).unwrap();
-    fs::write(
-        root.join("scripts/fixtures/standard-config"),
-        "{wallpaper}\n",
-    )
-    .unwrap();
+    fs::create_dir_all(root.join("tools/fixtures")).unwrap();
+    fs::write(root.join("tools/fixtures/standard-config"), "{wallpaper}\n").unwrap();
     let tools = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .find(|dir| dir.join("mv").is_file() && dir.join("sleep").is_file())
         .expect("coreutils on PATH");

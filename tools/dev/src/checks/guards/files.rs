@@ -22,7 +22,7 @@ const ALLOWED: &[(&str, &str)] = &[
         "wallpaper decoder inputs: the test needs the encoded bytes",
     ),
     (
-        "scripts/fixtures/wallpaper.png",
+        "tools/fixtures/wallpaper.png",
         "standard wallpaper of journeys and agent screenshots (the owner's own)",
     ),
 ];

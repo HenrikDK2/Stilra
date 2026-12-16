@@ -5,13 +5,13 @@ use std::fs;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
-/// The standard desktop (`scripts/fixtures/standard-config`, as the journeys boot): built-in
+/// The standard desktop (`tools/fixtures/standard-config`, as the journeys boot): built-in
 /// defaults plus the owner's wallpaper, so a screenshot looks like the real desktop.
 pub fn write_standard_config(root: &Path) -> Result<()> {
     let repo = std::env::current_dir().map_err(|e| e.to_string())?;
-    let template = fs::read_to_string(repo.join("scripts/fixtures/standard-config"))
+    let template = fs::read_to_string(repo.join("tools/fixtures/standard-config"))
         .map_err(|e| format!("standard config: {e}"))?;
-    let wallpaper = repo.join("scripts/fixtures/wallpaper.png");
+    let wallpaper = repo.join("tools/fixtures/wallpaper.png");
     let dir = root.join("config/stilra");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let config = template.replace("{wallpaper}", &wallpaper.display().to_string());

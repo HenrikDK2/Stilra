@@ -1,4 +1,4 @@
-//! Private headless compositor session for benchmarks (port of scripts/fixtures/flow_session.py).
+//! Private headless compositor session for benchmarks (port of tools/fixtures/flow_session.py).
 //!
 //! The session owns a scratch directory used as HOME and runtime dir, one `wm` process and the
 //! client processes started through it. Dropping it kills every owned process group and removes

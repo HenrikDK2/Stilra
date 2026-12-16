@@ -11,7 +11,7 @@ Write `tests/journey_*.rs` ([launcher](../../packages/stilra-launcher/main/tests
 
 - Prefer adding a step to an existing journey. New journeys need a different app, boot mode, fixture or clearer failure.
 - Merge same-app, same-setup journeys, keeping every assertion, Meta risk, doc and path.
-- Booted journeys and `just session` screenshots use the default config plus the standard wallpaper ([config](../../scripts/fixtures/standard-config)); cases add only functional settings, never appearance.
+- Booted journeys and `just session` screenshots use the default config plus the standard wallpaper ([config](../../tools/fixtures/standard-config)); cases add only functional settings, never appearance.
 - Use [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs); never copy them.
 
 Run only in the sandbox: `just test-crates -p CRATE -- NAME`, or `scripts/dev/sandbox env cargo nextest run --cargo-profile flow --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. Plain `cargo test` collides on `XDG_RUNTIME_DIR`.

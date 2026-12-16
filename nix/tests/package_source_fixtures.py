@@ -181,7 +181,7 @@ def create_cases(base, temporary):
         "unsupported-glob",
         lambda target: replace(
             target / "Cargo.toml",
-            (target / "Cargo.toml").read_bytes().replace(b'"tools/*"', b'"tools/**"'),
+            (target / "Cargo.toml").read_bytes().replace(b'"libs/*/*"', b'"libs/**"'),
         ),
     )
 
