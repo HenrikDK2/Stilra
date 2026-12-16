@@ -200,11 +200,32 @@ fn routers_without_a_key_are_recognized_by_fingerprint_only() {
 }
 
 #[test]
-fn entries_saved_before_fingerprints_are_recognized_then_recorded() {
-    let legacy = entry(None);
+fn legacy_entries_are_recognized_then_recorded_and_fresh_ones_stay_closed() {
+    let mut legacy = entry(None);
+    legacy.pending = false;
     assert_eq!(
         verdict(&legacy, &fingerprint(1), true, None),
         Verdict::Record
     );
     assert!(recordable(&fingerprint(1), true));
+    // Trusted just now: nothing opens before the router's key is recorded,
+    // however the connection looks.
+    let fresh = entry(None);
+    assert!(fresh.pending);
+    for mac in [1, 2] {
+        assert_eq!(
+            verdict(&fresh, &fingerprint(mac), true, None),
+            Verdict::Pending
+        );
+    }
+}
+
+#[test]
+fn an_empty_key_never_opens_a_network() {
+    let empty = Anchor::Tls(Vec::new());
+    let entry = entry(Some(empty.clone()));
+    assert_eq!(
+        verdict(&entry, &fingerprint(1), true, Some(&Some(empty))),
+        Verdict::Different
+    );
 }

@@ -46,6 +46,16 @@ impl Notice {
         )
     }
 
+    /// A just-trusted network's router could not be asked for its key.
+    pub fn network_unproven(network: &str) -> Self {
+        Self::plain(
+            "This network could not be checked".into(),
+            format!(
+                "Shares stay closed on {network}. Its router did not answer; trust it again in sharing to retry."
+            ),
+        )
+    }
+
     pub fn new_device(
         person: &str,
         account: &str,

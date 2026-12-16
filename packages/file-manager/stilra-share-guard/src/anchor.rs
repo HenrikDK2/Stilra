@@ -22,6 +22,9 @@ pub enum Verdict {
     /// and router address as before. The guard records the fingerprint and
     /// key now.
     Record,
+    /// Trusted just now and not recorded yet: closed until the router's
+    /// fingerprint and key are recorded.
+    Pending,
     /// Something is not known yet, such as the router's answer: closed.
     Wait,
     /// Closed, and the owner hears that the network looks different: its
@@ -62,7 +65,11 @@ pub fn verdict(
     proof: Option<&Option<Anchor>>,
 ) -> Verdict {
     let Some((recorded, anchor)) = &entry.seen else {
-        return Verdict::Record;
+        return if entry.pending {
+            Verdict::Pending
+        } else {
+            Verdict::Record
+        };
     };
     match recorded.compare(seen, settled) {
         Compared::Different => return Verdict::Different,
@@ -70,6 +77,8 @@ pub fn verdict(
         Compared::Same => {}
     }
     match (anchor, proof) {
+        // No real key is empty; such a record can never match.
+        (Anchor::Tls(key), _) if key.is_empty() => Verdict::Different,
         (Anchor::None, _) => Verdict::Open(Strength::Recognized),
         (_, None | Some(None)) => Verdict::Wait,
         (pinned, Some(Some(proved))) if proved == pinned => Verdict::Open(Strength::Verified),

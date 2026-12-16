@@ -45,6 +45,11 @@ impl<K: Ord + Clone> Aging<K> {
         self.stale.remove(key);
     }
 
+    /// A reload starts over: expired proofs no longer count.
+    pub fn forget_stale(&mut self) {
+        self.stale.clear();
+    }
+
     pub fn retain(&mut self, keep: impl Fn(&K) -> bool) {
         self.at.retain(|k, _| keep(k));
         self.stale.retain(|k, _| keep(k));
@@ -96,5 +101,8 @@ mod tests {
         aging.expire(100 + 2 * wait, &mut proofs);
         aging.give_up(&1);
         assert_eq!(aging.stale(&1), None);
+        aging.expire(100 + 3 * wait, &mut proofs);
+        aging.forget_stale();
+        assert!(!aging.is_stale(&1));
     }
 }

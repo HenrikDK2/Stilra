@@ -32,7 +32,8 @@ pub struct Ask {
 }
 
 /// An entry to complete with the fingerprint it was seen with.
-type Record = (u32, Network, Fingerprint);
+/// The last flag: trusted just now, not a legacy entry.
+type Record = (u32, Network, Fingerprint, bool);
 
 pub struct Trusting {
     probes: Jobs<Ask, Option<Anchor>>,
@@ -72,6 +73,7 @@ impl Trusting {
     pub fn retry(&mut self) {
         self.proofs.retain(|_, proof| !matches!(proof, Some(None)));
         self.failures.clear();
+        self.aging.forget_stale();
     }
 
     /// The pause ended: expired proofs and failed attempts with tries left
@@ -93,6 +95,13 @@ impl Trusting {
                     .get(ask)
                     .is_none_or(|n| *n >= limits::PROBE_ATTEMPTS)
         });
+    }
+
+    /// The router's answer failed as often as the cap allows.
+    fn gave_up(&self, ask: &Ask) -> bool {
+        self.failures
+            .get(ask)
+            .is_some_and(|n| *n >= limits::PROBE_ATTEMPTS)
     }
 
     fn failed(&mut self, ask: &Ask) {
@@ -186,9 +195,20 @@ impl Guard {
             Verdict::Record => {
                 if anchor::recordable(&seen, settled) {
                     let key = ask(seen.routers[0].ip, Method::Any);
-                    self.record_later(key, (owner, entry.network.clone(), seen));
+                    self.record_later(key, (owner, entry.network.clone(), seen, false));
                 }
                 true
+            }
+            Verdict::Pending => {
+                if anchor::recordable(&seen, settled) {
+                    let key = ask(seen.routers[0].ip, Method::Any);
+                    let gave_up = self.trusting.gave_up(&key);
+                    self.record_later(key, (owner, entry.network.clone(), seen, true));
+                    if gave_up {
+                        self.tell_network(owner, entry, true);
+                    }
+                }
+                false
             }
             Verdict::Wait => {
                 if let Some((key, recorded)) = pinned
@@ -199,7 +219,7 @@ impl Guard {
                 false
             }
             Verdict::Different => {
-                self.tell_different(owner, entry);
+                self.tell_network(owner, entry, false);
                 false
             }
         }
@@ -213,21 +233,25 @@ impl Guard {
             return;
         }
         let list = self.trusting.records.entry(key.clone()).or_default();
-        if !list.iter().any(|(o, n, _)| (o, n) == (&entry.0, &entry.1)) {
+        if !list.iter().any(|(o, n, ..)| (o, n) == (&entry.0, &entry.1)) {
             list.push(entry);
         }
         self.ask(key);
     }
 
     fn write_record(&mut self, entry: Record, anchor: Anchor, connection: &str) {
-        let (owner, network, seen) = entry;
+        let (owner, network, seen, fresh) = entry;
+        // No real key is empty: never record one.
+        if matches!(&anchor, Anchor::Tls(key) if key.is_empty()) {
+            return;
+        }
         let sighted = self.trusting.sightings.confirm(
             now(),
             (owner, &network.to_string()),
             (&seen, &anchor),
             connection,
         );
-        if !sighted {
+        if !fresh && !sighted {
             return;
         }
         if record(owner, &network, seen, anchor).is_err() {
@@ -288,7 +312,7 @@ impl Guard {
         Ok(())
     }
 
-    fn tell_different(&mut self, owner: u32, entry: &Trusted) {
+    fn tell_network(&mut self, owner: u32, entry: &Trusted, unproven: bool) {
         let at = now();
         let told = &mut self.trusting.told;
         told.retain(|_, then| at.saturating_sub(*then) < limits::NOTICE_SECS);
@@ -297,38 +321,16 @@ impl Guard {
             return;
         }
         told.insert(key, at);
-        let text = format!("trusted network {} looks different", entry.network);
+        let (what, notice) = if unproven {
+            ("couldn't be checked", Notice::network_unproven(&entry.name))
+        } else {
+            ("looks different", Notice::network_changed(&entry.name))
+        };
+        let text = format!("trusted network {} {what}", entry.network);
         tools::journal("stilra-share-guard", &text, &[]);
-        self.notify(owner, &Notice::network_changed(&entry.name));
+        self.notify(owner, &notice);
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn ask() -> Ask {
-        Ask {
-            interface: "eth0".into(),
-            connection: "/c/1".into(),
-            router: "192.168.1.1".parse().unwrap(),
-            method: Method::Tls(vec![1]),
-        }
-    }
-
-    #[test]
-    fn a_failed_proof_is_asked_again_a_bounded_number_of_times() {
-        let mut trusting = Trusting::new().unwrap();
-        let key = ask();
-        for attempt in 1..=limits::PROBE_ATTEMPTS {
-            trusting.proofs.insert(key.clone(), Some(None));
-            trusting.failed(&key);
-            trusting.again();
-            let asked_again = !trusting.proofs.contains_key(&key);
-            assert_eq!(asked_again, attempt < limits::PROBE_ATTEMPTS, "{attempt}");
-        }
-        // A trust change starts over.
-        trusting.retry();
-        assert!(trusting.failures.is_empty() && trusting.proofs.is_empty());
-    }
-}
+mod tests;

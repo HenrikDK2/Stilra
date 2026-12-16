@@ -16,10 +16,14 @@ pub struct Trusted {
     pub network: Network,
     /// Display only. Never used to match a network.
     pub name: String,
-    /// What the network looked like, recorded the first time the guard saw it
-    /// after it was trusted. `None` until then, and for entries saved before
-    /// fingerprints existed: those are recognized by `network` alone.
+    /// What the network looked like, recorded when the guard first saw it
+    /// after it was trusted. `None` until then; entries saved before
+    /// fingerprints existed stay `None` and not `pending`: recognized by
+    /// `network` alone.
     pub seen: Option<(Fingerprint, Anchor)>,
+    /// Trusted just now and not recorded yet: unlike a legacy entry, it
+    /// opens nothing until the guard records it.
+    pub pending: bool,
 }
 
 impl Trusted {
@@ -28,6 +32,7 @@ impl Trusted {
             network,
             name,
             seen: None,
+            pending: true,
         }
     }
 
@@ -68,6 +73,9 @@ pub fn to_value(list: &[Trusted]) -> Option<Value> {
             let mut dict = Dict::new();
             dict.insert("network", Value::Str(row.network.to_string()));
             dict.insert("name", Value::Str(row.name.clone()));
+            if row.pending && row.seen.is_none() {
+                dict.insert("pending", Value::Bool(true));
+            }
             if let Some((fingerprint, anchor)) = &row.seen {
                 dict.insert("fingerprint", fingerprint.to_value());
                 dict.insert("anchor", Value::Str(anchor.to_string()));
@@ -107,11 +115,21 @@ pub fn from_value(value: &Value) -> Option<Vec<Trusted>> {
                     Anchor::parse(anchor.as_str()?)?,
                 )),
             };
-            (fields.len() == if seen.is_some() { 4 } else { 2 }).then_some(())?;
+            let pending = match row.get("pending") {
+                Value::Null => false,
+                other => other.as_bool().filter(|p| *p && seen.is_none())?,
+            };
+            let expected = if seen.is_some() {
+                4
+            } else {
+                2 + usize::from(pending)
+            };
+            (fields.len() == expected).then_some(())?;
             Some(Trusted {
                 network: Network::parse(row.get("network").as_str()?)?,
                 name: row.get("name").as_str()?.into(),
                 seen,
+                pending,
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -142,5 +160,29 @@ mod tests {
             assert_eq!(decode(bad), None);
         }
         assert_eq!(decode(b"{\"private\":[]}"), Some(Vec::new()));
+    }
+
+    #[test]
+    fn fresh_entries_are_pending_and_legacy_ones_are_not() {
+        let net = "wifi:0b8e4a3c-5a4f-4d1e-9a51-6f1e2d3c4b5a:486f6d65";
+        let fresh = Trusted::new(Network::parse(net).unwrap(), "Home".into());
+        assert!(fresh.pending);
+        let text = encode(std::slice::from_ref(&fresh)).unwrap();
+        assert!(text.contains("\"pending\""));
+        assert_eq!(decode(text.as_bytes()), Some(vec![fresh]));
+        let legacy = format!("{{\"private\":[{{\"network\":\"{net}\",\"name\":\"Home\"}}]}}");
+        let list = decode(legacy.as_bytes()).unwrap();
+        assert!(!list[0].pending && list[0].seen.is_none());
+        let twice = legacy.replace("\"name\"", "\"pending\":false,\"name\"");
+        assert_eq!(decode(twice.as_bytes()), None);
+    }
+
+    #[test]
+    fn an_empty_tls_key_never_decodes() {
+        let net = "wifi:0b8e4a3c-5a4f-4d1e-9a51-6f1e2d3c4b5a:486f6d65";
+        let text = format!(
+            "{{\"private\":[{{\"network\":\"{net}\",\"name\":\"Home\",\"fingerprint\":{{}},\"anchor\":\"tls:\"}}]}}"
+        );
+        assert_eq!(decode(text.as_bytes()), None);
     }
 }
