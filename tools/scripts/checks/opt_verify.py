@@ -14,6 +14,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+# Lavapipe shipped in the Claude cloud image, for hosts with neither Nix nor the native package set.
+CLOUD_IMAGE_ICDS = ("/opt/lavapipe/lvp_icd.json",)
 
 
 def bisect(fails, names):
@@ -54,7 +56,7 @@ def steps(paths, pixels):
 
 
 def lavapipe_manifest(env):
-    """The lavapipe ICD manifest: Nix shell (WM_APPS_MESA) or native cloud env (VK_ADD_DRIVER_FILES)."""
+    """The lavapipe ICD manifest: Nix shell (WM_APPS_MESA), native cloud env (VK_ADD_DRIVER_FILES) or the cloud image."""
     mesa = env.get("WM_APPS_MESA")
     found = (
         sorted(Path(mesa, "share/vulkan/icd.d").glob("lvp_icd*.json")) if mesa else []
@@ -62,6 +64,7 @@ def lavapipe_manifest(env):
     found += [
         Path(p) for p in env.get("VK_ADD_DRIVER_FILES", "").split(":") if "lvp_icd" in p
     ]
+    found += [Path(p) for p in CLOUD_IMAGE_ICDS if Path(p).is_file()]
     return str(found[0]) if found else None
 
 

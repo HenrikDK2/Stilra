@@ -1,4 +1,7 @@
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import opt_verify
 
@@ -37,6 +40,13 @@ class PixelEnv(unittest.TestCase):
             {"VK_DRIVER_FILES": "/y.json", "VK_ADD_DRIVER_FILES": "/x/lvp_icd.json"}
         )
         self.assertEqual(env["VK_DRIVER_FILES"], "/y.json")
+
+    def test_falls_back_to_cloud_image_icd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            icd = Path(tmp, "lvp_icd.json")
+            icd.write_text("{}")
+            with mock.patch.object(opt_verify, "CLOUD_IMAGE_ICDS", (str(icd),)):
+                self.assertEqual(opt_verify.pixel_env({})["VK_DRIVER_FILES"], str(icd))
 
 
 if __name__ == "__main__":
