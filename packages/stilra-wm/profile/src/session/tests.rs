@@ -2,9 +2,10 @@ use super::*;
 use std::os::unix::net::UnixListener;
 use stilra_os::file_tree::Stage;
 
+// Under /tmp, not TMPDIR: a long TMPDIR would push the sockets past SUN_LEN.
 fn runtime(tag: &str) -> Stage {
     Stage::with_prefix(
-        &std::env::temp_dir(),
+        Path::new("/tmp"),
         &format!(".stilra-profile-session-{tag}-"),
     )
     .unwrap()
