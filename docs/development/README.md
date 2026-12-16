@@ -37,6 +37,8 @@ Verify workflows exclude `dev` pushes. [Native CI](ci-performance.md) uses `nix 
 
 [WM reliability](../../.github/workflows/wm-reliability.yml) checks Clippy, compositor, input, KMS, Vulkan, geometry and listeners, recording capabilities and skips. [WM pixels](wm-pixels.md) compares frames. Verify scanout on [hardware](testing.md#hardware).
 
+[Flaky tests](../../.github/workflows/flaky-tests.yml) reruns unit tests nightly, non-blocking.
+
 [Agent VM](../../.github/workflows/agent-vm.yml) runs manually or on `WIP`, `agent-vm` and `agent-vm-*` pushes. It verifies desktop behavior, packages, Vulkan accounting and NixOS sessions. Four-core KVM guests check branch stress, [hidden windows](hidden-workspaces.md) and memory with seeded sources, realized shell closures and serial Cargo builds.
 
 Track executable subprocess tests to avoid parallel `ETXTBSY` failures.

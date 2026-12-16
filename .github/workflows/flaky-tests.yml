@@ -1,0 +1,96 @@
+name: Flaky tests
+
+# Scheduled and manual only. Never runs on pull requests or pushes, so it cannot block merges.
+on:
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  repeat-unit-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: mold-linker
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
+      - name: Build unit test binaries
+        shell: python3 scripts/dev/run --tee ci-flaky-build-unit-tests -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          nix develop .#ci --no-write-lock-file -c cargo nextest run --locked \
+            --cargo-profile flow --features stilra-sys/test-switches --workspace \
+            --lib --tests -E 'not binary(~journey_)' --no-run
+      - name: Run unit tests five times
+        shell: python3 scripts/dev/run --tee ci-flaky-run-unit-tests -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          mkdir -p "$RUNNER_TEMP/flaky"
+          for run in 1 2 3 4 5; do
+            set +e
+            nix develop .#ci --no-write-lock-file -c cargo nextest run --locked \
+              --cargo-profile flow --features stilra-sys/test-switches --workspace \
+              --lib --tests -E 'not binary(~journey_)' \
+              --no-fail-fast --retries 0 --color never \
+              > "$RUNNER_TEMP/flaky/run-$run.log" 2>&1
+            echo "$?" > "$RUNNER_TEMP/flaky/run-$run.status"
+            set -e
+          done
+      - name: Summarize tests that failed in some runs
+        if: always()
+        shell: python3 scripts/dev/run --tee ci-flaky-summarize -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          python3 - <<'PY'
+          import collections, os, pathlib, re, sys
+          root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'flaky'
+          ansi = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
+          line = re.compile(r'^\s*(FAIL|TIMEOUT|SIGSEGV|SIGABRT|SIGKILL|ABORT)\s+\[[^\]]*\]\s+(\S.*?)\s*$')
+          runs = sorted(root.glob('run-*.status'), key=lambda p: int(p.stem.split('-')[1]))
+          counts = collections.Counter()
+          notes = []
+          for status in runs:
+              name = status.stem
+              code = status.read_text().strip()
+              failed = set()
+              for raw in (root / f'{name}.log').read_text(errors='replace').splitlines():
+                  match = line.match(ansi.sub('', raw))
+                  if match:
+                      failed.add(match.group(2))
+              counts.update(failed)
+              if code != '0' and not failed:
+                  notes.append(f'{name}: exit {code} with no test failures parsed; see the logs artifact')
+          total = len(runs)
+          flaky = sorted(t for t, n in counts.items() if n < total)
+          consistent = sorted(t for t, n in counts.items() if n == total)
+          out = [f'## Flaky unit test scan', '', f'Completed runs: {total}', '']
+          out.append('### Failed in some runs, passed in others')
+          out += ([f'- `{t}`: failed {counts[t]} of {total}' for t in flaky] or ['None.'])
+          out += ['', '### Failed in every run (consistent, not flaky)']
+          out += ([f'- `{t}`: failed {total} of {total}' for t in consistent] or ['None.'])
+          if notes:
+              out += ['', '### Runs without parsed failures'] + [f'- {n}' for n in notes]
+          summary = os.environ.get('GITHUB_STEP_SUMMARY')
+          text = '\n'.join(out) + '\n'
+          if summary:
+              with open(summary, 'a', encoding='utf-8') as handle:
+                  handle.write(text)
+          print(text)
+          if total != 5 or any(code != '0' for code in (s.read_text().strip() for s in runs)):
+              sys.exit(1)
+          PY
+      - name: Preserve flaky test logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: flaky-test-logs
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/flaky/
