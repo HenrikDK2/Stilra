@@ -88,6 +88,23 @@ fn a_certificate_quoting_another_pem_never_yields_the_quoted_key() {
 }
 
 #[test]
+fn every_block_of_a_chain_is_a_candidate_but_only_a_pin_makes_one_proof() {
+    let router = stilra_os::base64::decode(SPKI).unwrap();
+    // The evil output quotes the router's PEM inline (never a block) and
+    // carries its own certificate; a chain adds more blocks.
+    assert_eq!(tls_candidates(EVIL).len(), 1);
+    assert_ne!(tls_candidates(EVIL)[0], router);
+    let chain = [CERTS, EVIL].concat();
+    assert_eq!(tls_candidates(&chain).len(), 2);
+    assert_eq!(tls_key(&chain), None);
+    assert!(tls_candidates(&chain).contains(&router));
+    assert!(
+        tls_candidates(b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")
+            .is_empty()
+    );
+}
+
+#[test]
 fn the_pin_is_the_base64_sha256_of_the_key() {
     let key = stilra_os::base64::decode(SPKI).unwrap();
     assert_eq!(

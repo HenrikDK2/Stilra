@@ -84,7 +84,11 @@ fn tls(router: IpAddr, interface: &str, pinned: Option<&[u8]>) -> Option<Anchor>
             Some(PINNED_MISMATCH) => Some(Anchor::Tls(Vec::new())),
             _ => None,
         },
-        None => anchor::tls_key(&out).map(Anchor::Tls),
+        // Text the server chose proves nothing: each key it shows must also
+        // pass curl's pin, which only the holder of that key can.
+        None => anchor::tls_candidates(&out)
+            .into_iter()
+            .find_map(|key| tls(router, interface, Some(&key))),
     }
 }
 
@@ -145,6 +149,15 @@ fn ssh(router: IpAddr, interface: &str, kind: Option<&str>) -> Option<Anchor> {
     anchor::ssh_key(&out)
 }
 
+/// Whether the router resets connections to both 443 and 22 (TCP RST).
+fn refused(router: IpAddr, interface: &str) -> bool {
+    let wait = Duration::from_secs(PROBE_SECS);
+    [443, 22].into_iter().all(|port| {
+        stilra_sys::dial::connect_on(router, port, interface, wait)
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused)
+    })
+}
+
 /// The key the router proved on `interface`. `Some(Anchor::None)` when, at
 /// trust time, it offered none; `None` when a pinned method failed to run
 /// to an answer (not a mismatch).
@@ -153,11 +166,11 @@ pub fn prove(router: IpAddr, interface: &str, method: &Method) -> Option<Anchor>
         return None;
     }
     match method {
-        Method::Any => Some(
-            tls(router, interface, None)
-                .or_else(|| ssh(router, interface, None))
-                .unwrap_or(Anchor::None),
-        ),
+        // "No key" is the answer only when both ports actively refuse; a
+        // timeout or an odd reply is a failed attempt, tried again later.
+        Method::Any => tls(router, interface, None)
+            .or_else(|| ssh(router, interface, None))
+            .or_else(|| refused(router, interface).then_some(Anchor::None)),
         Method::Tls(key) => tls(router, interface, Some(key)),
         Method::Ssh(kind) => ssh(router, interface, Some(kind)),
     }

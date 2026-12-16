@@ -144,32 +144,57 @@ pub fn tls_pin(key: &[u8]) -> String {
 const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
 const END: &str = "-----END CERTIFICATE-----";
 
-/// The server certificate's key from curl's `%{certs}` output, for recording
-/// at trust time only. Certificate fields are text the server chooses, so the
-/// output counts only when it holds exactly one certificate: the markers once
-/// each, alone on their lines, with nothing after the end marker. A key
-/// shown here is not proof; verifying uses [`tls_pin`].
+/// The server certificate's key from curl's `%{certs}` output, only when it
+/// holds exactly one certificate: the markers once each, alone on their
+/// lines, with nothing after the end marker. A key shown here is not proof;
+/// verifying uses [`tls_pin`].
 pub fn tls_key(output: &[u8]) -> Option<Vec<u8>> {
     let text = std::str::from_utf8(output).ok()?;
     if text.matches(BEGIN).count() != 1 || text.matches(END).count() != 1 {
         return None;
     }
-    let mut lines = text.lines();
-    lines.by_ref().find(|line| *line == BEGIN)?;
-    let mut body = String::new();
-    loop {
-        let line = lines.next()?;
-        if line == END {
-            break;
-        }
-        body.push_str(line.trim());
-    }
-    if lines.any(|rest| !rest.trim().is_empty()) {
+    let after = text.rsplit_once(END)?.1;
+    if !after.trim().is_empty() {
         return None;
     }
-    let der = stilra_os::base64::decode(&body)?;
-    Some(public_key(&der)?.to_vec())
+    tls_candidates(output).into_iter().next()
 }
+
+/// Keys of every well-formed certificate block in curl's output, at most
+/// [`MAX_CANDIDATES`]. Certificate fields are text a server chooses, so a
+/// candidate proves nothing: the caller must make the server show it holds
+/// the key (curl's pin) before trusting one.
+pub fn tls_candidates(output: &[u8]) -> Vec<Vec<u8>> {
+    let Ok(text) = std::str::from_utf8(output) else {
+        return Vec::new();
+    };
+    let mut keys: Vec<Vec<u8>> = Vec::new();
+    let mut body: Option<String> = None;
+    for line in text.lines() {
+        if line == BEGIN {
+            body = Some(String::new());
+        } else if line == END {
+            let key = body
+                .take()
+                .and_then(|b| stilra_os::base64::decode(&b))
+                .and_then(|der| Some(public_key(&der)?.to_vec()));
+            if let Some(key) = key.filter(|k| !keys.contains(k)) {
+                keys.push(key);
+            }
+        } else if let Some(open) = body.as_mut() {
+            if open.len() > 16 * 1024 {
+                body = None;
+            } else {
+                open.push_str(line.trim());
+            }
+        }
+    }
+    keys.truncate(MAX_CANDIDATES);
+    keys
+}
+
+/// Certificates of a chain worth trying at trust time.
+pub const MAX_CANDIDATES: usize = 4;
 
 /// The host key from `ssh -v`, only when the key exchange finished: ssh
 /// sends its new keys only after the host key's signature verified.
