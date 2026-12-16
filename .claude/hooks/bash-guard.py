@@ -6,15 +6,26 @@ Exit 2 with a stderr reason blocks the call; any other outcome allows it (fail o
 import json
 import os
 import re
+import shlex
 import sys
 
 HEAVY_CRATES = {"wm", "stilra-wm", "stilra-bench"}
 CARGO_HEAVY = {"build", "b", "test", "t", "nextest", "clippy", "check", "c", "bench"}
 CARGO_FLAGS = {"--workspace", "--all", "--release", "--timings", "--profile"}
+Q = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools/scripts/dev/q")
 HEAVY_MSG = (
-    "Heavy command: rerun with run_in_background: true and continue other work; "
-    "you will be notified when it finishes."
+    "Heavy command: rerun with run_in_background: true wrapped as "
+    "`tools/scripts/dev/q -s CMD` and continue other work. The completion "
+    "notice then carries only the exit code, the last 5 lines and the log path; "
+    "never cat or Monitor the whole log."
 )
+READ_MSG = (
+    "File has over 150 lines: don't read it whole. Use `just section FILE HEADING`, "
+    "`just ctx show ...`, `just read ...`, or sed -n 'A,Bp' for a range."
+)
+LIMIT = 150
+QUIET_CMDS = {"grep", "rg", "find", "python3", "python", "for", "while"}
+SHELL_META = re.compile(r"[|;&<>`$()\n]|&&")
 SLEEP_MSG = (
     "Don't poll with sleep: use run_in_background or the Monitor tool "
     "and wait for the notification."
@@ -136,9 +147,79 @@ def limits_jobs(segment):
     return False
 
 
-def verdict(command, background):
+def line_count(path, cwd):
+    try:
+        with open(os.path.join(cwd or "", os.path.expanduser(path)), "rb") as f:
+            return sum(1 for _ in f)
+    except OSError:
+        return 0
+
+
+def whole_read(segment, cwd):
+    """cat FILE or sed -n 'p'/'1,$p' FILE on a file over LIMIT lines."""
+    try:
+        toks = shlex.split(segment)
+    except ValueError:
+        return False
+    if not toks or "<" in segment:
+        return False
+    if toks[0] == "cat":
+        files = [t for t in toks[1:] if not t.startswith("-")]
+        return any(line_count(f, cwd) > LIMIT for f in files)
+    if toks[0] == "sed" and "-n" in toks:
+        args = [t for t in toks[1:] if not t.startswith("-")]
+        if len(args) < 2 or not re.fullmatch(r"(1,\$|\d+,\$|)p", args[0].replace(" ", "")):
+            return False
+        return any(line_count(f, cwd) > LIMIT for f in args[1:])
+    return False
+
+
+def git_parts(command):
+    try:
+        toks = shlex.split(command)
+    except ValueError:
+        return None
+    if SHELL_META.search(command) or len(toks) < 2 or toks[0] != "git":
+        return None
+    return toks
+
+
+def rewrite(command, cwd=None, background=False):
+    """Return a quieter equivalent command, or None to leave it alone."""
+    if background or "tools/scripts/dev/q" in command:
+        return None
+    toks = git_parts(command)
+    if toks:
+        sub, args = toks[1], toks[2:]
+        if sub == "fetch" and not {"-q", "--quiet"} & set(args):
+            return " ".join(shlex.quote(t) for t in [toks[0], sub, "-q", *args])
+        if sub in ("show", "diff"):
+            quiet = {"--full", "--stat", "--shortstat", "--numstat", "--name-only",
+                     "--name-status", "--summary", "--check", "--quiet", "-q", "-s",
+                     "--exit-code", "--no-patch", "--"}
+            if quiet & set(args) or any(a.startswith("--stat") for a in args):
+                return None
+            if any(not a.startswith("-") and (":" in a or os.path.exists(os.path.join(cwd or "", a)))
+                   for a in args):
+                return None
+            q = " ".join(shlex.quote(t) for t in args)
+            return (f"git {sub} --stat {q}; git {sub} {q} | head -200; "
+                    "echo '[hook] output capped at 200 lines; pass --full or a path for more'")
+        return None
+    if SHELL_META.search(command.replace("2>&1", "")) and not command.startswith(("for ", "while ")):
+        return None
+    first = command.split(None, 1)[0] if command.split() else ""
+    if first in QUIET_CMDS:
+        return f"{shlex.quote(os.path.normpath(Q))} bash -c {shlex.quote(command)}"
+    return None
+
+
+def verdict(command, background, cwd=None):
     if any(limits_jobs(s) for s in SPLIT.split(command)):
         return JOBS_MSG
+    piped = re.search(r"\|\s*(head|tail|wc|grep|rg|sed|awk)\b", command)
+    if not background and not piped and any(whole_read(s, cwd) for s in SPLIT.split(command)):
+        return READ_MSG
     if any(bare_cargo(s) for s in SPLIT.split(command)):
         return DEV_MSG
     for m in SLEEP.finditer(command):
@@ -157,11 +238,20 @@ def main():
         if data.get("tool_name") != "Bash":
             return 0
         tool_input = data.get("tool_input") or {}
-        reason = verdict(
-            str(tool_input.get("command") or ""),
-            bool(tool_input.get("run_in_background")),
-        )
+        command = str(tool_input.get("command") or "")
+        background = bool(tool_input.get("run_in_background"))
+        cwd = data.get("cwd") or os.getcwd()
+        reason = verdict(command, background, cwd)
+        new = None if reason else rewrite(command, cwd, background)
     except Exception:  # noqa: BLE001 - fail open
+        return 0
+    if new:
+        out = {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "allow",
+            "updatedInput": {**tool_input, "command": new},
+        }}
+        print(json.dumps(out))
         return 0
     if reason:
         print(reason, file=sys.stderr)

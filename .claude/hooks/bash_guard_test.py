@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -107,6 +108,37 @@ class GuardTests(unittest.TestCase):
             self.assertEqual(guard.verdict(cmd, False), guard.SLEEP_MSG, cmd)
         self.assertEqual(guard.verdict("sleep 30", True), guard.SLEEP_MSG)
         self.assertIsNone(guard.verdict("while true; do sleep 2; done", True))
+
+    def test_whole_file_reads(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, n in (("big.txt", 200), ("small.txt", 20)):
+                with open(os.path.join(d, name), "w") as f:
+                    f.write("x\n" * n)
+            for cmd in ("cat big.txt", "sed -n p big.txt", "sed -n '1,$p' big.txt"):
+                self.assertEqual(guard.verdict(cmd, False, d), guard.READ_MSG, cmd)
+            for cmd in ("cat small.txt", "sed -n '5,20p' big.txt", "cat big.txt | head -5"):
+                self.assertIsNone(guard.verdict(cmd, False, d), cmd)
+
+    def test_git_rewrites(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(guard.rewrite("git fetch origin dev", d), "git fetch -q origin dev")
+            self.assertIsNone(guard.rewrite("git fetch -q origin", d))
+            out = guard.rewrite("git show HEAD", d)
+            self.assertIn("git show --stat HEAD; git show HEAD | head -200", out)
+            self.assertIn("git diff --stat", guard.rewrite("git diff origin/dev", d))
+            self.assertIsNone(guard.rewrite("git diff --full HEAD", d))
+            self.assertIsNone(guard.rewrite("git show HEAD:a.txt", d))
+            self.assertIsNone(guard.rewrite("git diff HEAD -- a", d))
+            open(os.path.join(d, "a.txt"), "w").close()
+            self.assertIsNone(guard.rewrite("git diff a.txt", d))
+            self.assertIsNone(guard.rewrite("git diff HEAD | wc -l", d))
+
+    def test_q_wrap(self):
+        out = guard.rewrite("grep -rn foo src", "/")
+        self.assertIn("/tools/scripts/dev/q bash -c ", out)
+        self.assertIsNone(guard.rewrite("grep foo | head", "/"))
+        self.assertIsNone(guard.rewrite("grep -rn foo src", "/", True))
+        self.assertIsNone(guard.rewrite("ls", "/"))
 
 
 if __name__ == "__main__":
