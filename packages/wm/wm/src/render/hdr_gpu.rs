@@ -17,16 +17,16 @@ impl Image {
 
 /// Keeps the HDR image of a sampled surface `index` in step with how the
 /// renderer draws it: a pixel-less image while it converts, none otherwise.
-pub(super) fn sampled(s: &mut State, index: usize) {
-    let w = &s.surfaces[index];
-    let converts = crate::gpu::dmabuf::converts(&s.render.gpu, w);
+pub(super) fn sampled(state: &mut State, index: usize) {
+    let w = &state.surfaces[index];
+    let converts = crate::gpu::dmabuf::converts(&state.render.gpu, w);
     let src = if w.x.client.is_some() {
         ColorDescription::default()
     } else {
-        *s.surface_color(w)
+        *state.surface_color(w)
     };
 
-    let w = &mut s.surfaces[index];
+    let w = &mut state.surfaces[index];
     let full = Rect::new(0, 0, w.image_w, w.image_h);
 
     if !converts || !w.mapped {
@@ -60,5 +60,5 @@ pub(super) fn sampled(s: &mut State, index: usize) {
         w.damage.add(full);
     }
 
-    s.hdr_active |= hdr_content(&src);
+    state.hdr_active |= hdr_content(&src);
 }

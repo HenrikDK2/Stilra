@@ -52,7 +52,7 @@ WM checks callback state, shares retention policy and frosted client bindings. E
 
 Window frost samples visible content throughout fades.
 
-Viewport-scaled HDR stays whole; HDR dma-bufs stay GPU-side.
+Viewport-scaled HDR stays whole.
 
 Upload profiles preserve mixed routes.
 
