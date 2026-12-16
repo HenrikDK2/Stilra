@@ -66,6 +66,7 @@ impl PreparedLayouts {
         for (index, name) in config.keyboard_layouts.iter().enumerate() {
             let group = index as u32;
 
+            // perf-ok: small fixed list (keyboard layout groups)
             if group >= groups || choices.iter().any(|layout: &Layout| layout.name == *name) {
                 return Err(format!("invalid or duplicate keyboard layout {name}"));
             }

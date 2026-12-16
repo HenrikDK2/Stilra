@@ -76,6 +76,7 @@ pub fn deliver_key<H, S: InputSurface, D: Detail>(
             "key-delivery-surface",
             [
                 ctx.focused
+                    // perf-ok: small fixed list (keyboards, one lookup each)
                     .and_then(|focused| ctx.surfaces.iter().find(|s| s.obj() == focused))
                     .map_or(0, |surface| u64::from(surface.id())),
                 id.value(),
@@ -167,6 +168,7 @@ pub fn pass_press<H, S: InputSurface, D: Detail>(
 
     for k in &mut ctx.seat.keyboards {
         let focused = ctx.focused.filter(|s| k.serves(s));
+        // perf-ok: small fixed list (keyboards, one lookup each)
         let target = ctx.surfaces.iter().find(|s| {
             s.mapped()
                 && (s.xwindow().is_none() || Some(s.obj()) == focused)

@@ -123,6 +123,7 @@ pub fn up(touches: &mut [Touch], (device, slot): (usize, u32), serial: u32, time
 
 pub fn cancel_device(touches: &mut [Touch], device: usize) {
     for touch in touches {
+        // perf-ok: small fixed list (active touch points)
         if touch.contacts.iter().any(|c| c.device == device) {
             touch.cancel();
         }
