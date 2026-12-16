@@ -36,6 +36,7 @@ mod gate_cache;
 mod gate_full;
 mod gate_run;
 mod gate_summary;
+mod prune_targets;
 mod read;
 mod review;
 mod scope;
@@ -67,6 +68,11 @@ pub const COMMANDS: &[Command] = &[
         name: "affected",
         help: "targeted crate tests and journeys for a change: [PATH...] (default: branch + edits)",
         run: affected::run,
+    },
+    Command {
+        name: "prune-targets",
+        help: "delete build output of worktrees idle for N hours: [--hours N] [--dry-run]",
+        run: prune_targets::run,
     },
     Command {
         name: "read",
