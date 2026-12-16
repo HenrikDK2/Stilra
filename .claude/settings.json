@@ -11,6 +11,15 @@
             "command": "cat \"$CLAUDE_PROJECT_DIR/docs/agents/OWNER-RULES.md\""
           }
         ]
+      },
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf 'Available workflows (lead only: list them in your first reply, one short bullet each):\\n'; grep '^- ' \"$CLAUDE_PROJECT_DIR/docs/agents/workflows/README.md\""
+          }
+        ]
       }
     ],
     "PreToolUse": [
