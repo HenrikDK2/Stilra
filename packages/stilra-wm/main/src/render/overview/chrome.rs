@@ -44,9 +44,11 @@ impl Chrome {
             key.enabled,
         );
 
-        self.bytes.clear();
-        self.bytes
-            .extend(self.argb.iter().flat_map(|pixel| pixel.to_le_bytes()));
+        // Sized first: extending from a flattened iterator went byte by byte.
+        self.bytes.resize(self.argb.len() * 4, 0);
+        for (bytes, pixel) in self.bytes.as_chunks_mut::<4>().0.iter_mut().zip(&self.argb) {
+            bytes.copy_from_slice(&pixel.to_le_bytes());
+        }
         self.generation = self.generation.wrapping_add(1);
         self.key = Some(key);
     }

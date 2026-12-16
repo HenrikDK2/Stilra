@@ -49,7 +49,8 @@ pub use wm_gpu::COMPLETE;
 /// The root's renderer: the Vulkan renderer proper (`wm_gpu::Renderer`) and
 /// what painting `State`'s scene keeps between frames.
 pub struct Renderer {
-    pub core: wm_gpu::Renderer,
+    /// Boxed: the renderer moves in and out of `State` several times a frame.
+    pub core: Box<wm_gpu::Renderer>,
     propagation: propagation::Propagation,
     retention: retention::Retention,
     caches: effects::BlurCaches,
@@ -66,7 +67,7 @@ pub struct Renderer {
 impl Renderer {
     pub(crate) fn new(core: wm_gpu::Renderer) -> Self {
         Self {
-            core,
+            core: Box::new(core),
             propagation: propagation::Propagation::default(),
             retention: retention::Retention::default(),
             caches: effects::BlurCaches::default(),

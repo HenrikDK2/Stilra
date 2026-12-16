@@ -1,15 +1,21 @@
-//! Compositor CPU per animated frame: a workspace switch and a window open, each stepped
-//! at 60 Hz of virtual time. The reported time covers the whole animation, so divide by
-//! `FRAMES` for one frame. Run with `just bench wm animation`.
+//! Compositor CPU per animated frame, stepped at 60 Hz of virtual time with the product's
+//! default animations: a workspace switch, the overview opening and closing, and a window
+//! opening then closing. The reported time covers the whole cycle, so divide by its frame
+//! count for one frame. Each window cycle destroys its window and settles, so iterations
+//! start from the same scene. Under the software Vulkan driver most of the time is the
+//! driver's; profile `wm::backend::draw` for the compositor's own share.
+//! Run with `just bench stilra-wm animation`.
 
 use std::time::Duration;
 use stilra_microbench::Bench;
-use wm::testing::{Control, Fixture};
+use wm::testing::{Control, Fixture, Input, Options};
 
 const WINDOWS: usize = 6;
 const FRAMES: u32 = 24;
 const META: u32 = 125;
 const KEY_1: u32 = 2;
+const KEY_W: u32 = 17;
+const SETTLE: Duration = Duration::from_millis(600);
 
 fn steps(wm: &mut Fixture) {
     for _ in 0..FRAMES {
@@ -19,7 +25,10 @@ fn steps(wm: &mut Fixture) {
 
 fn main() {
     let mut bench = Bench::from_args();
-    let mut wm = Fixture::new();
+    let mut wm = Fixture::with_options(Options {
+        config: "animations {\n enabled = yes\n}\n".into(),
+        ..Options::default()
+    });
     let client = wm.add_client();
 
     for index in 0..WINDOWS {
@@ -27,18 +36,51 @@ fn main() {
             .create_window(&format!("w{index}"), 0x20_60_c0 + index as u32);
     }
 
-    wm.advance(Duration::from_millis(400));
+    wm.advance(SETTLE);
     let mut workspace = 0_u32;
 
     bench.run("animation/workspace-switch-24-frames", || {
         workspace ^= 1;
         wm.chord(&[META], KEY_1 + workspace);
         steps(&mut wm);
+        wm.advance(SETTLE);
+    });
+
+    bench.run("animation/overview-48-frames", || {
+        wm.input(Input::Key {
+            code: META,
+            down: true,
+        });
+        wm.input(Input::Key {
+            code: KEY_W,
+            down: true,
+        });
+        wm.input(Input::Key {
+            code: KEY_W,
+            down: false,
+        });
+        steps(&mut wm);
+        wm.input(Input::Key {
+            code: META,
+            down: false,
+        });
+        steps(&mut wm);
+        wm.advance(SETTLE);
     });
 
     bench.run("animation/window-open-24-frames", || {
-        wm.client(client).create_window("extra", 0x80_40_40);
+        let window = wm.client(client).create_window("extra", 0x80_40_40);
         steps(&mut wm);
-        wm.advance(Duration::from_millis(400));
+        wm.advance(SETTLE);
+        wm.client(client).destroy_window(window);
+        wm.advance(SETTLE);
+    });
+
+    bench.run("animation/window-close-24-frames", || {
+        let window = wm.client(client).create_window("extra", 0x80_40_40);
+        wm.advance(SETTLE);
+        wm.client(client).destroy_window(window);
+        steps(&mut wm);
+        wm.advance(SETTLE);
     });
 }

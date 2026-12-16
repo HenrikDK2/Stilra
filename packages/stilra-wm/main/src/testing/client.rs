@@ -156,6 +156,15 @@ impl Client {
         WindowId(index)
     }
 
+    /// Destroys the toplevel with its xdg surface and surface, as a client closing a window.
+    pub fn destroy_window(&mut self, id: WindowId) {
+        let window = &mut self.handlers.windows[id.0];
+        window.toplevel.destroy();
+        window.xdg.destroy();
+        window.surface.destroy();
+        window.closed = true;
+    }
+
     pub fn window(&self, id: WindowId) -> &Window {
         &self.handlers.windows[id.0]
     }
@@ -202,9 +211,8 @@ fn solid_buffer(
         .truncate(true)
         .open(&path)?;
     std::fs::remove_file(&path)?;
-    let pixels: Vec<u8> = std::iter::repeat_n(color.to_le_bytes(), (w * h) as usize)
-        .flatten()
-        .collect();
+    // Repeating by doubling copies; a flattened byte iterator dominated window benches.
+    let pixels = color.to_le_bytes().repeat((w * h) as usize);
     file.write_all(&pixels)?;
     let pool = shm.create_pool(file.as_fd(), pixels.len() as i32, qh, ());
     let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Xrgb8888, qh, ());
