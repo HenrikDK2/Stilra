@@ -1,9 +1,9 @@
 //! Paired memory evidence saved after each completed phase, before reports or error cleanup.
 
-use crate::common::{Result, json::Json};
 use super::profile_control;
-use crate::proc::checkpoint::{self, Checkpoint};
 use crate::clock::clock_ns;
+use crate::common::{Result, json::Json};
+use crate::proc::checkpoint::{self, Checkpoint};
 use std::fs;
 use std::path::{Path, PathBuf};
 

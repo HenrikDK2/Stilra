@@ -1,0 +1,197 @@
+//! Per-benchmark statistics and the side-by-side table.
+//!
+//! Each side keeps every sample (ns per iteration). The spread is half the interquartile range
+//! relative to the median. A change counts only beyond the noise threshold: twice the larger
+//! spread of the two sides, and never under 1%.
+
+use crate::common::Result;
+use crate::common::json::Json;
+
+/// Samples of one benchmark on one side.
+#[derive(Default, Debug)]
+pub struct Side {
+    pub iters: u64,
+    pub ns: Vec<f64>,
+}
+
+pub struct Row {
+    pub name: String,
+    pub base: f64,
+    pub head: f64,
+    /// Head relative to base, in percent; negative is faster.
+    pub delta: f64,
+    /// Larger relative spread of the two sides, in percent.
+    pub spread: f64,
+    pub threshold: f64,
+    pub verdict: &'static str,
+}
+
+/// One `--json` line of a bench target.
+pub fn parse_line(line: &str) -> Result<Side> {
+    let json = Json::parse(line).map_err(|error| format!("bench output {line:?}: {error}"))?;
+    let iters = json
+        .get("iters")
+        .as_f64()
+        .ok_or("bench output has no iters")? as u64;
+    let ns: Vec<f64> = json
+        .get("ns")
+        .items()
+        .iter()
+        .filter_map(Json::as_f64)
+        .collect();
+
+    if ns.is_empty() {
+        return Err(format!("bench output {line:?} has no samples"));
+    }
+
+    Ok(Side { iters, ns })
+}
+
+fn quantile(values: &[f64], fraction: f64) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let position = fraction * (sorted.len().saturating_sub(1)) as f64;
+    let (low, high) = (position.floor() as usize, position.ceil() as usize);
+
+    sorted[low] + (sorted[high] - sorted[low]) * (position - low as f64)
+}
+
+/// Median and relative half-IQR.
+fn summary(values: &[f64]) -> (f64, f64) {
+    let median = quantile(values, 0.5);
+    let half_iqr = (quantile(values, 0.75) - quantile(values, 0.25)) / 2.0;
+
+    (median, if median > 0.0 { half_iqr / median } else { 0.0 })
+}
+
+pub fn row(name: &str, [base, head]: &[Side; 2]) -> Row {
+    let (base_median, base_spread) = summary(&base.ns);
+    let (head_median, head_spread) = summary(&head.ns);
+    let delta = (head_median / base_median - 1.0) * 100.0;
+    let spread = base_spread.max(head_spread) * 100.0;
+    let threshold = (2.0 * spread).max(1.0);
+    let verdict = match delta {
+        d if d <= -threshold => "faster",
+        d if d >= threshold => "slower",
+        _ => "no change",
+    };
+
+    Row {
+        name: name.to_owned(),
+        base: base_median,
+        head: head_median,
+        delta,
+        spread,
+        threshold,
+        verdict,
+    }
+}
+
+/// `850 ns`, `12.4 µs`, `3.21 ms`, `1.05 s`.
+fn time(ns: f64) -> String {
+    let (value, unit) = match ns {
+        n if n >= 1e9 => (n / 1e9, "s"),
+        n if n >= 1e6 => (n / 1e6, "ms"),
+        n if n >= 1e3 => (n / 1e3, "µs"),
+        n => (n, "ns"),
+    };
+    let digits = [(100.0, 0), (10.0, 1)]
+        .iter()
+        .find(|(floor, _)| value >= *floor)
+        .map_or(2, |(_, digits)| *digits);
+
+    format!("{value:.digits$} {unit}")
+}
+
+pub fn table(rows: &[Row]) -> String {
+    let width = rows
+        .iter()
+        .map(|row| row.name.chars().count())
+        .max()
+        .unwrap_or(0)
+        .max(9);
+    let mut lines = vec![format!(
+        "{:<width$}  {:>10}  {:>10}  {:>8}  {:>7}  verdict",
+        "benchmark", "base", "head", "delta", "spread"
+    )];
+
+    for row in rows {
+        lines.push(format!(
+            "{:<width$}  {:>10}  {:>10}  {:>+7.1}%  {:>6}  {}",
+            row.name,
+            time(row.base),
+            time(row.head),
+            row.delta,
+            format!("±{:.1}%", row.spread),
+            row.verdict,
+        ));
+    }
+
+    lines.push(
+        "medians of ns per iteration; a change counts beyond 2x the larger spread (min 1%)".into(),
+    );
+    lines.join("\n")
+}
+
+pub fn json(rows: &[Row]) -> String {
+    let lines: Vec<String> = rows
+        .iter()
+        .map(|row| {
+            Json::Obj(vec![
+                ("name".into(), Json::Str(row.name.clone())),
+                ("base_ns".into(), Json::Num(row.base)),
+                ("head_ns".into(), Json::Num(row.head)),
+                ("delta_percent".into(), Json::Num(row.delta)),
+                ("spread_percent".into(), Json::Num(row.spread)),
+                ("threshold_percent".into(), Json::Num(row.threshold)),
+                ("verdict".into(), Json::Str(row.verdict.into())),
+            ])
+            .write()
+        })
+        .collect();
+
+    lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn side(ns: &[f64]) -> Side {
+        Side {
+            iters: 1,
+            ns: ns.to_vec(),
+        }
+    }
+
+    #[test]
+    fn verdicts_need_a_change_beyond_the_noise() {
+        let base = side(&[100.0, 101.0, 99.0, 100.0, 100.5]);
+        assert_eq!(
+            row("a", &[side(&base.ns), side(&[80.0, 81.0, 79.0, 80.0])]).verdict,
+            "faster"
+        );
+        assert_eq!(
+            row("a", &[side(&base.ns), side(&[120.0, 121.0, 119.0])]).verdict,
+            "slower"
+        );
+        assert_eq!(
+            row("a", &[side(&base.ns), side(&[100.4, 100.6, 99.9])]).verdict,
+            "no change"
+        );
+        let noisy = side(&[60.0, 100.0, 140.0, 100.0, 80.0, 120.0]);
+        assert_eq!(
+            row("a", &[noisy, side(&[90.0, 91.0, 89.0])]).verdict,
+            "no change"
+        );
+    }
+
+    #[test]
+    fn bench_lines_parse_and_tables_align() {
+        let parsed = parse_line(r#"{"name":"x","iters":7,"ns":[1.5,2.5]}"#).unwrap();
+        assert_eq!((parsed.iters, parsed.ns.len()), (7, 2));
+        assert!(parse_line(r#"{"name":"x","iters":7,"ns":[]}"#).is_err());
+        let text = table(&[row("parse", &[side(&[1500.0]), side(&[1200.0])])]);
+        assert!(text.contains("1.50 µs") && text.contains("-20.0%") && text.contains("faster"));
+    }
+}

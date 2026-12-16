@@ -65,7 +65,7 @@ fn routine_context_loads_overviews_without_full_reference_data() {
         "packages/file-manager/files/src/new_view.rs",
         "libs/platform/os/src/lib.rs",
         "tools/dev/src/ops/agent_context.rs",
-        "tools/bench/src/idle.rs",
+        "tools/bench/src/micro/mod.rs",
         "nix/packages.nix",
     ] {
         let run = context(&repo, &["worker", path]);
@@ -89,11 +89,7 @@ fn performance_area_loads_methodology_and_collection_guides_without_reference_ta
 #[test]
 fn data_consumers_load_their_exact_reference_without_unrelated_data() {
     let repo = fixture();
-    let references = [
-        "source-map.md",
-        "trace.md",
-        "profiler-rules.md",
-    ];
+    let references = ["source-map.md", "trace.md", "profiler-rules.md"];
 
     for (path, expected) in [
         ("libs/support/trace/src/new.rs", "trace.md"),

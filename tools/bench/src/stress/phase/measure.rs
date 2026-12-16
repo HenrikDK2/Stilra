@@ -1,10 +1,10 @@
 //! Phase timing excludes boundary observations; CPU retains work from exited threads.
 
 use super::Phase;
+use crate::clock::clock_ns;
 use crate::common::Result;
 use crate::proc::checkpoint::Checkpoint;
 use crate::proc::{process_cpu_time, sample};
-use crate::clock::clock_ns;
 use crate::stress::{Input, memory, peers};
 
 pub(in crate::stress) fn measure(

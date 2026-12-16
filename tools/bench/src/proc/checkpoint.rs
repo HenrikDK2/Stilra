@@ -1,8 +1,8 @@
 //! Bounded phase-boundary procfs reads; no thread, descriptor or full-smaps walk.
 
 use super::field;
-use crate::common::json::Json;
 use crate::clock::clock_ns;
+use crate::common::json::Json;
 use std::fs;
 use std::path::Path;
 

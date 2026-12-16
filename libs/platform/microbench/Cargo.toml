@@ -1,0 +1,8 @@
+[package]
+name = "stilra-microbench"
+version.workspace = true
+edition.workspace = true
+description = "Std-only microbenchmark harness for crate `benches/` targets run by `just bench`."
+
+[lints]
+workspace = true

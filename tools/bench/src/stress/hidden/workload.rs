@@ -4,11 +4,11 @@ use super::super::{Input, Options, Phase, Session, phase, scene};
 use super::evidence::{BUFFER_SIZE, Evidence, IDLE_MS, SETTLE_MS};
 use super::input::Replies;
 use super::proof::{Proof, Stage, shown};
-use crate::common::Result;
 use crate::client::{Pipes, Proc};
+use crate::clock::clock_ns;
+use crate::common::Result;
 use std::io::{BufReader, Read};
 use std::path::Path;
-use crate::clock::clock_ns;
 use std::time::Duration;
 
 pub(super) struct Workload<'a> {

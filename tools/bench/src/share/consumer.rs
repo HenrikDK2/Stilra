@@ -1,10 +1,10 @@
 //! PipeWire consumers on a portal stream: `wm-bench portal cast` opens the ScreenCast session
 //! through the real frontend and runs the consumer with the remote fd inherited.
 
+use super::lines::Lines;
 use super::sandbox::{Output, Sandbox, TIMEOUT};
 use crate::common::Result;
 use crate::frame::{signal, wait_exit};
-use super::lines::Lines;
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::Write;

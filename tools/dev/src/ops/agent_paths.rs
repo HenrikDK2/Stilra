@@ -1,9 +1,9 @@
 //! Source ownership routes. Directory selectors include the routes nested beneath them.
 
 use super::agent_routes::{
-    APP_API, CAPTURE, CONFIG, CONTEXT, DEPENDENCIES, DESIGN, DIAGNOSTICS, FILES,
-    GENERAL, HIDDEN_WORKSPACE, INPUT, MEMORY, NIX, PERFORMANCE, PROFILER_RULES, RENDERING, SESSION,
-    SETUP, SOURCE_MAP, TESTING, TOOLING, TRACE, UI, UI_CAPTURE, UI_FILES, UI_PANEL, UI_RENDERING,
+    APP_API, CAPTURE, CONFIG, CONTEXT, DEPENDENCIES, DESIGN, DIAGNOSTICS, FILES, GENERAL,
+    HIDDEN_WORKSPACE, INPUT, MEMORY, NIX, PERFORMANCE, PROFILER_RULES, RENDERING, SESSION, SETUP,
+    SOURCE_MAP, TESTING, TOOLING, TRACE, UI, UI_CAPTURE, UI_FILES, UI_PANEL, UI_RENDERING,
     UI_SESSION, UI_SURFACES, WINDOWING,
 };
 
@@ -113,6 +113,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/platform/os", GENERAL),
     ("libs/platform/sys", GENERAL),
     ("libs/platform/time", GENERAL),
+    ("libs/platform/microbench", PERFORMANCE),
     ("libs/platform/display", RENDERING),
     ("libs/platform/scale", RENDERING),
     ("libs/platform/sys-display", RENDERING),

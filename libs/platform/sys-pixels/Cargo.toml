@@ -5,3 +5,10 @@ edition.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+stilra-microbench.workspace = true
+
+[[bench]]
+name = "pixels"
+harness = false

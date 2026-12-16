@@ -156,11 +156,7 @@ fn docs_word_limit_exempts_only_the_named_reference_data_files() {
     let reference = ["docs", "reference"].join("/");
     repo.write("README.md", &format!("[Reference]({reference})\n"));
 
-    for name in [
-        "source-map.md",
-        "trace.md",
-        "profiler-rules.md",
-    ] {
+    for name in ["source-map.md", "trace.md", "profiler-rules.md"] {
         repo.write(&format!("{reference}/{name}"), &"data ".repeat(351));
     }
 

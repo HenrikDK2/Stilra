@@ -64,7 +64,7 @@ pub struct Parsed {
 }
 
 /// `Ok(None)` asks for the usage text (`-h`, `--help`).
-pub fn parse(argv: &[String]) -> Result<Option<Parsed>, String> {
+pub(super) fn parse(argv: &[String]) -> Result<Option<Parsed>, String> {
     let Some(first) = argv.first() else {
         return Err("missing command".into());
     };

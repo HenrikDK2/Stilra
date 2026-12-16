@@ -155,6 +155,13 @@ dependents crate:
 tables *args:
     @cargo run -q --locked -p stilra-dev -- tables {{args}}
 
+# Benchmark one crate's benches/ at two versions side by side, building only that crate:
+# CRATE [FILTER] [--base REF (origin/dev)] [--head REF|worktree (worktree)] [--rounds N] [--json].
+[positional-arguments]
+bench *args:
+    @cargo build --quiet --locked -p stilra-bench
+    @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" bench "$@"
+
 # Stress a branch or commit in isolation; keep repeated release captures, logs and a ZIP.
 [positional-arguments]
 stress reference *args:

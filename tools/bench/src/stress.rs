@@ -9,8 +9,8 @@
 //! no-input intervals avoid pointer nudges. Join their monotonic timestamps to the kept trace.
 
 mod animation;
-mod desktop;
 mod dbus;
+mod desktop;
 mod evidence;
 mod firefox;
 mod hidden;

@@ -1,31 +1,44 @@
 # Optimize resource use
 
-Select `--area performance`. Follow [profiling](profiling.md) for collection and evidence limits. Challenge conventional implementations and architecture with evidence. Preserve correctness and responsiveness.
+Select `--area performance`. Follow [profiling](profiling.md) for evidence limits. Challenge conventional designs with evidence; preserve correctness and responsiveness.
 
 ## Desktop scope
 
-Desktop (DE) optimization covers `wm`, `panel`, `launcher`, `notifications`, `on-screen-display`, `lock-screen`, `greeter`, `polkit-auth`, `screenshot` and the libraries they use. Tools (`file-manager`, `image-viewer`, `task-manager`) are excluded unless requested.
+Desktop (DE) optimization covers `wm`, `panel`, `launcher`, `notifications`, `on-screen-display`, `lock-screen`, `greeter`, `polkit-auth`, `screenshot` and their libraries. `file-manager`, `image-viewer` and `task-manager` only on request.
 
-## Resource priorities
+## Priorities
 
-Reduce CPU computation and wakeups, GPU rendering, VRAM residency, RAM duplication and retention, idle power, copies and synchronization where unnecessary. Justify caches with measured benefits. Check tradeoffs together, including workspace-switch latency.
+Reduce CPU work and wakeups, GPU rendering, VRAM, RAM duplication and retention, idle power, copies and needless synchronization. Justify caches with measurements. Check tradeoffs together, including workspace-switch latency.
 
-## Investigation cycle
+## Tools
 
-1. Retrieve existing captures first. Record revisions and noise. Match workload, hardware, driver, renderer, output, scale, instrumentation and final scene.
-2. Trace costs to owners. Distinguish compositor, clients, shared buffers, physical residency, GTT, render targets and caches where evidence permits.
-3. Rank opportunities by impact, confidence, risk and dependencies. Assign independent investigations. Examine GPU residency, texture lifecycle, scheduling, damage, occlusion, color, effects, transfers, synchronization and measurement coverage.
-4. Implement verified improvements. Compare equivalent measurements and check correctness, latency and resource regressions.
-5. After each implementation, collect investigator feedback on missed costs and profiler gaps. Improve measurements, rotate independent reviewers and launch the next investigation within scope.
+Two tools measure performance.
+
+### Desktop stress
+
+`just stress REF` drives the whole desktop at one revision in its own environment. Run it for base and head (`just stress origin/dev`, `just stress HEAD`) and compare end-to-end CPU, memory, frame pacing and wakeups; see [profiling](profiling.md#stress-a-branch).
+
+### Crate benchmarks
+
+`just bench CRATE [FILTER] [--base REF] [--head REF|worktree]` builds only `CRATE` and its dependencies, at `origin/dev` and the working tree by default, and prints base and head medians, delta, spread and a verdict. A change counts beyond twice the larger spread (at least 1%). Runs alternate base and head.
+
+Benchmarks are `benches/NAME.rs` targets with `harness = false` and the `stilra-microbench` dev-dependency:
+
+```rust
+let mut bench = stilra_microbench::Bench::from_args();
+bench.run("parse/events100", || parse(black_box(text)));
+```
+
+Both sides run the head's benchmark sources. Examples: `stilra-sys-pixels`, `stilra-json`, `stilra-font`.
+
+## Cycle
+
+Retrieve existing evidence; record revisions and noise; match workloads. Trace costs to owners, rank by impact, confidence and risk, implement, then compare equivalent measurements for correctness, latency and resource regressions.
 
 ## Acceptance
 
-Cover the requested scope. Record benefits, uncertainty, regression coverage and reasons for stopping. Classify remaining costs as unavoidable with evidence, external, accepted tradeoffs or documented future opportunities. Identify uninvestigated costs and blocked measurements. Never claim physical GPU gains from software rendering or fixtures.
+Cover the requested scope. Record benefits, uncertainty, regression coverage and why you stopped. Classify remaining costs as unavoidable, external, accepted or future. Never claim physical GPU gains from software rendering or fixtures.
 
 ## Continuous optimization
 
-Keep explicit continuous requests active across status reports, checkpoints, completed cycles, worker submissions and passing tests. Partial or blocked audits cannot establish convergence. Continue independent work.
-
-Convergence requires two consecutive complete independent audits of the same unchanged integrated target with no actionable findings. Reset the count on any actionable finding or target change. Convergence alone never ends an indefinite request. Seek meaningful new evidence without repeating checks for appearances.
-
-Respect stop requests, scope and platform limits. If an external blocker prevents all useful work, report what would unblock it. Across pauses preserve the target, scope, evidence, audit count, unresolved issues and next steps.
+Keep continuous requests active across reports and passing tests. Convergence requires two consecutive complete independent audits of the same unchanged target without actionable findings; any finding or change resets it. Respect stops and scope; report what would unblock external blockers.

@@ -201,7 +201,4 @@ fn reduce(seed: __m128i, lanes: [__m128i; 4]) -> u64 {
 }
 
 #[cfg(test)]
-#[path = "row_hash/tests/bench.rs"]
-mod bench;
-#[cfg(test)]
 mod tests;

@@ -835,6 +835,7 @@ version = "0.1.0"
 dependencies = [
  "harfrust",
  "stilra-image",
+ "stilra-microbench",
  "stilra-os",
  "stilra-raster",
  "stilra-test",
@@ -929,6 +930,9 @@ dependencies = [
 [[package]]
 name = "stilra-json"
 version = "0.1.0"
+dependencies = [
+ "stilra-microbench",
+]
 
 [[package]]
 name = "stilra-keyfile"
@@ -980,6 +984,10 @@ dependencies = [
  "stilra-os",
  "stilra-sys",
 ]
+
+[[package]]
+name = "stilra-microbench"
+version = "0.1.0"
 
 [[package]]
 name = "stilra-mpris"
@@ -1205,6 +1213,9 @@ dependencies = [
 [[package]]
 name = "stilra-sys-pixels"
 version = "0.1.0"
+dependencies = [
+ "stilra-microbench",
+]
 
 [[package]]
 name = "stilra-sys-profiling"

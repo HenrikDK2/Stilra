@@ -9,7 +9,7 @@ mod deadline;
 mod env;
 mod fixture_io;
 mod frame;
-
+mod micro;
 mod private_bus;
 mod proc;
 mod session;
@@ -27,6 +27,14 @@ pub use stilra_tool_common as common;
 pub use stilra_tool_common::Command;
 
 pub const COMMANDS: &[Command] = &[
+    Command {
+        name: "bench",
+        help: concat!(
+            "one crate's benches/ at two versions side by side: CRATE [FILTER] ",
+            "[--base REF] [--head REF|worktree] [--rounds N] [--json]"
+        ),
+        run: micro::run,
+    },
     Command {
         name: "bench-stress-ref",
         help: "stress a branch or commit in its Nix environment: REF [--runs N] [-- STRESS_ARGS...]",

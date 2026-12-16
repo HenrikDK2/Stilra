@@ -56,7 +56,6 @@ fn udmabuf() -> bool {
         .is_ok()
 }
 
-
 fn main(args: &[String]) -> Result<()> {
     let [release] = args else {
         return Err("usage: share-real RELEASE_DIR".into());

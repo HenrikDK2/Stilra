@@ -304,10 +304,8 @@ pub(super) fn run(options: &Options) -> Result<()> {
     let mut rows = vec!["# Firefox and Task Manager pointer trial\n".into()];
     let path = options.out.join("firefox-focus.md");
     let limit = if options.mode == Mode::Focus { 240 } else { 90 };
-    let _deadline = crate::deadline::Deadline::arm(
-        limit,
-        "Firefox and Task Manager trial incomplete",
-    );
+    let _deadline =
+        crate::deadline::Deadline::arm(limit, "Firefox and Task Manager trial incomplete");
     let result = capture(options, &path, &mut rows);
     rows.push(match &result {
         Ok(()) => "\nExact pair and pointer transitions confirmed.".into(),

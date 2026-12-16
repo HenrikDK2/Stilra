@@ -36,6 +36,7 @@ pub mod profgpu_checks;
 pub mod profkey;
 pub mod proflogs;
 pub mod profperf;
+pub mod profreport;
 pub mod sandbox;
 pub mod session;
 pub mod session_env;

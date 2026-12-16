@@ -44,14 +44,14 @@ jobs:
           python3 scripts/checks/review_size_test.py
           cargo test --locked -p stilra-tool-common
           cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy --test run_metrics --test cargo_runs --test check_plan --test gate_cache
-          cargo test --locked -p stilra-bench --bin stilra-bench -- stress_ref:: session:: stress::
+          cargo test --locked -p stilra-bench --bin stilra-bench -- stress_ref:: session:: stress:: micro::
           cargo test --locked -p stilra-bench --bin stilra-bench collector::
           cargo test --locked -p stilra-bench --test stress_ref
-          cargo test --locked -p stilra-profile -p stilra-trace
+          cargo test --locked -p stilra-profile -p stilra-trace -p stilra-microbench
           cargo fmt -p stilra-dev -p stilra-tool-common -- --check
-          cargo fmt -p stilra-bench -- --check
+          cargo fmt -p stilra-bench -p stilra-microbench -- --check
           cargo fmt -p stilra-profile -p stilra-trace -- --check
-          cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile -p stilra-trace --all-targets -- -D warnings
+          cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile -p stilra-trace -p stilra-microbench --all-targets -- -D warnings
           # This job starts with a fresh target and never restores Cargo artifacts.
           cargo build --locked --target-dir .target -p stilra-dev --bin stilra-dev
           .target/debug/stilra-dev check-agent-context
