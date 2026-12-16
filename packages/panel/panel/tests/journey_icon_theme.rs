@@ -45,7 +45,7 @@ fn first_frame_icon_theme() {
         )
         .expect("pin the app in the dock");
 
-        let blank = journey.frame();
+        journey.frame();
         journey.launch(env!("CARGO_BIN_EXE_panel"), &[]);
         // The panel may paint its rail before the dock: the first frame that matters is the
         // first with anything in the tile's cell, measured against the same frame's own rail.
