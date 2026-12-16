@@ -42,6 +42,7 @@ const COMPONENTS: &[&str] = &[
     "stilra-polkit",
     "stilra-screenshot",
     "stilra-task-manager",
+    "stilra-wallpaper",
     "stilra-wm",
 ];
 

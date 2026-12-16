@@ -7,6 +7,6 @@
 1 packages/stilra-wm/input/src/layouts.rs
 1 packages/stilra-wm/kms/src/persist.rs
 1 packages/stilra-wm/kms/src/plan/hdr/select.rs
-1 packages/stilra-wm/wm-wallpaper/src/options.rs
+1 packages/stilra-wallpaper/main/src/options.rs
 1 packages/stilra-wm/main/src/bin/stilra/report.rs
 1 packages/stilra-wm/main/src/bin/stilra/shortcuts.rs

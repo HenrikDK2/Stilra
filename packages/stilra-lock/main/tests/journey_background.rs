@@ -46,7 +46,7 @@ const LOCK_CURRENT_SLIDE: Meta = Meta {
     risk: "Lock chooses the first configured image or exposes a private window instead of the displayed slide",
     paths: &[
         "packages/stilra-lock/main",
-        "packages/stilra-wm/wm-wallpaper",
+        "packages/stilra-wallpaper/main",
         "libs/toolkit/image/src/wallpaper.rs",
     ],
     ..LOCK_BACKGROUND

@@ -23,7 +23,8 @@ packages/<component>/<crate>/
     profile/         bin: desktop capture/analysis/offline reports; sandbox, rolling dumps, token names
     portal/          bin stilra-portal: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings); grants/PipeWire producer/picker
     portal-picker/   consent/shortcut overlays; source grants, SlotPixels, trigger parsing/title globs; re-exported by wm-portal
-    wm-wallpaper/    bin stilra-wallpaper: layer-shell background, slideshow/transitions
+  stilra-wallpaper/
+    main/            bin stilra-wallpaper: layer-shell background, slideshow/transitions
   stilra-notifications/
     main/            bin stilra-notify: session notifications/native toasts
   stilra-panel/

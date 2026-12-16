@@ -300,7 +300,7 @@ fn reload(host: &Host, index: usize) -> io::Result<()> {
             let mut baseline = String::from_utf8_lossy(&baseline.stdout).into_owned();
             baseline += &fs::read_to_string(
                 host.repo
-                    .join("packages/stilra-wm/wm-wallpaper/src/default.conf"),
+                    .join("packages/stilra-wallpaper/main/src/default.conf"),
             )?;
             let config = home.join("config/stilra");
             let managed = home.join("managed-generation");

@@ -18,7 +18,7 @@ const ALLOWED: &[(&str, &str)] = &[
         "decoder inputs: the test needs the encoded bytes",
     ),
     (
-        "packages/stilra-wm/wm-wallpaper/tests/images/",
+        "packages/stilra-wallpaper/main/tests/images/",
         "wallpaper decoder inputs: the test needs the encoded bytes",
     ),
     (

@@ -10,7 +10,7 @@ const WALLPAPER_SLIDESHOW: Meta = Meta {
            instead of the shown image, the next image never arrives, or a zero-duration \
            transition shows a blend instead of a cut",
     doc: "docs/usage/display.md#appearance",
-    paths: &["packages/stilra-wm/wm-wallpaper", "libs/toolkit/image"],
+    paths: &["packages/stilra-wallpaper/main", "libs/toolkit/image"],
     replaces: "python journey visuals.py wallpaper (case wallpaper, slideshow slide and cut \
                steps; the mixed-scale second output stays tier 2)",
     ..Meta::DEFAULT
@@ -34,7 +34,7 @@ const WALLPAPER_DEFAULT: Meta = Meta {
            windows, or the background vanishes on an empty workspace or after switching back",
     doc: "docs/usage/display.md#appearance",
     paths: &[
-        "packages/stilra-wm/wm-wallpaper",
+        "packages/stilra-wallpaper/main",
         "packages/stilra-wm/main/src",
     ],
     replaces: "python journey wallpaper_default.py (case wallpaper-default; the HDR step stays \
