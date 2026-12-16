@@ -53,6 +53,7 @@ impl Thumbs {
     pub fn sync(&mut self, share: &WmShareV1, wanted: &[Subject], queue: &QueueHandle<State>) {
         let mut index = 0;
 
+        // perf-ok: small fixed list (wanted is only the visible grid cells)
         while index < self.entries.len() {
             if wanted.contains(&self.entries[index].subject) {
                 index += 1;
@@ -66,6 +67,7 @@ impl Thumbs {
         }
 
         for subject in wanted {
+            // perf-ok: small fixed list (entries mirror the visible grid cells)
             if !self.entries.iter().any(|entry| &entry.subject == subject) {
                 let entry = Self::start(share, subject.clone(), queue);
 

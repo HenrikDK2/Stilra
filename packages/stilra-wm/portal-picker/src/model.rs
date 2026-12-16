@@ -1,6 +1,7 @@
 //! Picker state: tab, choice, focus, filter, options. No drawing, no I/O.
 use super::data::{Catalog, Toplevel, Visibility};
 use crate::source::{SOURCE_MONITOR, SOURCE_WINDOW, Source, UltrawidePart};
+use filter::matches_filter;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -163,17 +164,14 @@ impl Model {
         let mut cards: Vec<Card> = catalog
             .toplevels
             .iter()
-            .filter(|toplevel| {
-                needle.is_empty()
-                    || toplevel.title.to_lowercase().contains(&needle)
-                    || toplevel.app_id.to_lowercase().contains(&needle)
-            })
+            .filter(|toplevel| matches_filter(toplevel, &needle))
             .map(|toplevel| Card {
                 toplevel,
                 asking: !self.context.app_id.is_empty() && toplevel.app_id == self.context.app_id,
             })
             .collect();
 
+        // perf-ok: stable order matters (equal keys keep catalog order)
         cards.sort_by_key(|card| {
             (
                 card.toplevel.state == Visibility::OtherWorkspace,
@@ -242,7 +240,13 @@ impl Model {
     /// Items in the current tab's grid zone.
     pub fn item_count(&self, catalog: &Catalog) -> usize {
         if self.tab == Tab::Windows && !self.filter.is_empty() {
-            return self.cards(catalog).len();
+            let needle = self.filter.value().to_lowercase();
+
+            return catalog
+                .toplevels
+                .iter()
+                .filter(|toplevel| matches_filter(toplevel, &needle))
+                .count();
         }
 
         self.source_count(catalog)
@@ -325,6 +329,11 @@ impl EmptyAction {
         }
     }
 }
+
+mod filter;
+
+#[cfg(test)]
+mod tests;
 
 impl Model {
     /// Buttons the Windows tab offers when its grid is empty.
