@@ -10,17 +10,26 @@ use stilra_journey::files_b::{settled, solid_png};
 use stilra_journey::panel::xdg;
 use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame};
 
-const BROWSE: Meta = Meta {
-    name: "browse",
-    risk: "Opening a folder lists the wrong place, Ctrl+D bookmarks the wrong path or not at \
-           all, collapsing a sidebar section rewrites the bookmarks or leaves its rows, an image \
-           has no thumbnail in the list or grid, or its cached thumbnail is readable by others",
+const BROWSE_FOLDERS: Meta = Meta {
+    name: "browse_folders",
+    risk: "Opening a folder lists the wrong place, Ctrl+D bookmarks the wrong \
+           path or not at all, collapsing a sidebar section rewrites the \
+           bookmarks or leaves its rows, an image has no thumbnail in the list \
+           or grid, or its cached thumbnail is readable by others, Escaped \
+           names disappear from Places or the location bar opens an outdated \
+           XDG folder, Tab discards the edited location instead of completing \
+           the only matching directory",
     doc: "docs/usage/files.md#navigation-and-devices",
     paths: &[
         "packages/file-manager/files/src/app/sidebar",
         "packages/file-manager/files/src/app/navigation",
+        "libs/platform/os/src/xdg.rs",
+        "packages/file-manager/files-ops/src/places.rs",
+        "packages/file-manager/files/src/app/pathbar",
+        "packages/file-manager/files/src/app/input",
     ],
-    replaces: "python journey files_sidebar.py browse and inspect_sidebar (case files-sidebar)",
+    replaces: "python journey files_sidebar.py browse and inspect_sidebar (case \
+              files-sidebar)",
     ..Meta::DEFAULT
 };
 
@@ -64,165 +73,150 @@ fn walk(dir: &Path) -> Vec<String> {
     found
 }
 
-#[test]
-fn browse() {
-    stilra_journey::run(&BROWSE, Options::default(), |journey: &mut Journey| {
-        let pictures = journey.home().join("Pictures");
-        std::fs::create_dir_all(&pictures).expect("folder");
-        std::fs::write(pictures.join("shot.png"), solid_png(0xeb15a1)).expect("image");
-        let home = journey.home();
-        let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
-        files_a::listed_dir(journey, app, &home);
-        settled(journey);
-        journey.shot("home");
+fn browse(journey: &mut Journey) {
+    let pictures = journey.home().join("Pictures");
+    std::fs::create_dir_all(&pictures).expect("folder");
+    std::fs::write(pictures.join("shot.png"), solid_png(0xeb15a1)).expect("image");
+    let home = journey.home();
+    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
+    files_a::listed_dir(journey, app, &home);
+    settled(journey);
+    journey.shot("home");
 
-        journey.key("Home");
-        journey.key("Return");
-        files_a::listed_dir(journey, app, &pictures);
-        settled(journey);
-        let uri = stilra_os::file_uri::encode(&pictures);
-        journey.until_frame("the image's thumbnail in the list", |f| {
-            shows_thumbnail(f, FIRST_ROW)
-        });
-
-        // Ctrl+D writes the folder as a file URI, once; collapsing and reopening Places
-        // changes the sidebar and back, and leaves the bookmarks file alone.
-        let bookmarks = xdg("XDG_CONFIG_HOME").join("gtk-3.0/bookmarks");
-        journey.key("Ctrl+d");
-        journey.until("the bookmarks file to name the folder", |_| {
-            std::fs::read_to_string(&bookmarks).is_ok_and(|text| text.contains(&uri))
-        });
-        let contents = std::fs::read(&bookmarks).expect("bookmarks");
-        settled(journey);
-        let expanded = journey.frame();
-        files_a::click(journey, 100, 77);
-        let collapsed = journey.until_frame("the Places section to collapse", |f| {
-            frame::max_difference(&expanded, f, SIDEBAR) > 20
-        });
-        settled(journey);
-        files_a::click(journey, 100, 77);
-        journey.until_frame("the Places section to reopen", |f| {
-            frame::max_difference(&expanded, f, SIDEBAR) == 0
-        });
-        assert!(frame::max_difference(&expanded, &collapsed, SIDEBAR) > 20);
-        assert_eq!(
-            std::fs::read(&bookmarks).expect("bookmarks"),
-            contents,
-            "bookmarks rewritten"
-        );
-
-        // The grid shows the thumbnail too; the cached copy is private to the user.
-        journey.key("Ctrl+2");
-        journey.until_frame("the thumbnail in the grid", |f| {
-            shows_thumbnail(f, FIRST_TILE)
-        });
-        journey.key("Ctrl+1");
-        journey.until_frame("the thumbnail back in the list", |f| {
-            shows_thumbnail(f, FIRST_ROW)
-        });
-        let thumbs = xdg("XDG_CACHE_HOME").join("wm/files/thumbs");
-        let blobs: Vec<_> = walk(&thumbs)
-            .into_iter()
-            .filter(|p| is_blob(p, &thumbs))
-            .collect();
-        assert!(!blobs.is_empty(), "the image was cached as a thumbnail");
-
-        for blob in &blobs {
-            let mode = std::fs::metadata(blob)
-                .expect("thumbnail")
-                .permissions()
-                .mode();
-            assert_eq!(mode & 0o777, 0o600, "{blob} is private");
-        }
+    journey.key("Home");
+    journey.key("Return");
+    files_a::listed_dir(journey, app, &pictures);
+    settled(journey);
+    let uri = stilra_os::file_uri::encode(&pictures);
+    journey.until_frame("the image's thumbnail in the list", |f| {
+        shows_thumbnail(f, FIRST_ROW)
     });
+
+    // Ctrl+D writes the folder as a file URI, once; collapsing and reopening Places
+    // changes the sidebar and back, and leaves the bookmarks file alone.
+    let bookmarks = xdg("XDG_CONFIG_HOME").join("gtk-3.0/bookmarks");
+    journey.key("Ctrl+d");
+    journey.until("the bookmarks file to name the folder", |_| {
+        std::fs::read_to_string(&bookmarks).is_ok_and(|text| text.contains(&uri))
+    });
+    let contents = std::fs::read(&bookmarks).expect("bookmarks");
+    settled(journey);
+    let expanded = journey.frame();
+    files_a::click(journey, 100, 77);
+    let collapsed = journey.until_frame("the Places section to collapse", |f| {
+        frame::max_difference(&expanded, f, SIDEBAR) > 20
+    });
+    settled(journey);
+    files_a::click(journey, 100, 77);
+    journey.until_frame("the Places section to reopen", |f| {
+        frame::max_difference(&expanded, f, SIDEBAR) == 0
+    });
+    assert!(frame::max_difference(&expanded, &collapsed, SIDEBAR) > 20);
+    assert_eq!(
+        std::fs::read(&bookmarks).expect("bookmarks"),
+        contents,
+        "bookmarks rewritten"
+    );
+
+    // The grid shows the thumbnail too; the cached copy is private to the user.
+    journey.key("Ctrl+2");
+    journey.until_frame("the thumbnail in the grid", |f| {
+        shows_thumbnail(f, FIRST_TILE)
+    });
+    journey.key("Ctrl+1");
+    journey.until_frame("the thumbnail back in the list", |f| {
+        shows_thumbnail(f, FIRST_ROW)
+    });
+    let thumbs = xdg("XDG_CACHE_HOME").join("wm/files/thumbs");
+    let blobs: Vec<_> = walk(&thumbs)
+        .into_iter()
+        .filter(|p| is_blob(p, &thumbs))
+        .collect();
+    assert!(!blobs.is_empty(), "the image was cached as a thumbnail");
+
+    for blob in &blobs {
+        let mode = std::fs::metadata(blob)
+            .expect("thumbnail")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600, "{blob} is private");
+    }
 }
 
-const USER_DIRS: Meta = Meta {
-    name: "configured_user_folders",
-    risk: "Escaped names disappear from Places or the location bar opens an outdated XDG folder",
-    doc: "docs/usage/files.md#navigation-and-devices",
-    paths: &[
-        "libs/platform/os/src/xdg.rs",
-        "packages/file-manager/files-ops/src/places.rs",
-    ],
-    replaces: "",
-    ..Meta::DEFAULT
-};
-
-#[test]
-fn configured_user_folders() {
-    stilra_journey::run(&USER_DIRS, Options::default(), |journey: &mut Journey| {
-        let home = journey.home();
-        let desktop = home.join(r#"Desk #1 "Work""#);
-        let downloads = home.join("Receipts");
-        std::fs::create_dir(&desktop).expect("desktop");
-        std::fs::create_dir(&downloads).expect("downloads");
-        std::fs::write(desktop.join("photo.png"), solid_png(0xeb15a1)).expect("image");
-        std::fs::write(
-            xdg("XDG_CONFIG_HOME").join("user-dirs.dirs"),
-            r#"XDG_DESKTOP_DIR="$HOME/Desk #1 \"Work\""
+fn configured_user_folders(journey: &mut Journey) {
+    let home = journey.home();
+    let desktop = home.join(r#"Desk #1 "Work""#);
+    let downloads = home.join("Receipts");
+    std::fs::create_dir(&desktop).expect("desktop");
+    std::fs::create_dir(&downloads).expect("downloads");
+    std::fs::write(desktop.join("photo.png"), solid_png(0xeb15a1)).expect("image");
+    std::fs::write(
+        xdg("XDG_CONFIG_HOME").join("user-dirs.dirs"),
+        r#"XDG_DESKTOP_DIR="$HOME/Desk #1 \"Work\""
 XDG_DOWNLOAD_DIR="$HOME/"
 XDG_DOWNLOAD_DIR="$HOME/Receipts" # updated
 XDG_DOWNLOAD_DIR="relative"
 "#,
-        )
-        .expect("user directories");
-        let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
-        files_a::listed_dir(journey, app, &home);
-        settled(journey);
+    )
+    .expect("user directories");
+    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
+    files_a::listed_dir(journey, app, &home);
+    settled(journey);
 
-        // Desktop follows Home in Places.
-        files_a::click(journey, 100, 140);
-        journey.until_frame("photo from the configured desktop", |frame| {
-            shows_thumbnail(frame, FIRST_ROW)
-        });
-        journey.shot("desktop-place");
-
-        journey.key("Ctrl+l");
-        journey.key("Ctrl+a");
-        journey.key("Shift+4");
-        journey.text("XDG_DOWNLOAD_DIR");
-        journey.key("Return");
-        files_a::listed(journey, app, &downloads, 0);
+    // Desktop follows Home in Places.
+    files_a::click(journey, 100, 140);
+    journey.until_frame("photo from the configured desktop", |frame| {
+        shows_thumbnail(frame, FIRST_ROW)
     });
+    journey.shot("desktop-place");
+
+    journey.key("Ctrl+l");
+    journey.key("Ctrl+a");
+    journey.key("Shift+4");
+    journey.text("XDG_DOWNLOAD_DIR");
+    journey.key("Return");
+    files_a::listed(journey, app, &downloads, 0);
 }
 
-const COMPLETE: Meta = Meta {
-    name: "complete_directory",
-    risk: "Tab discards the edited location instead of completing the only matching directory",
-    doc: "docs/usage/files.md#navigation-and-devices",
-    paths: &[
-        "packages/file-manager/files/src/app/pathbar",
-        "packages/file-manager/files/src/app/input",
-    ],
-    replaces: "",
-    ..Meta::DEFAULT
-};
+fn complete_directory(journey: &mut Journey) {
+    let home = journey.home();
+    let folder = home.join("Project photos");
+    std::fs::create_dir(&folder).expect("folder");
+    std::fs::write(home.join("Project notes.txt"), "").expect("file");
+    std::fs::write(folder.join("photo.png"), solid_png(0xeb15a1)).expect("image");
+    let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
+    files_a::listed_dir(journey, app, &home);
+    journey.key("Ctrl+l");
+    journey.key("Ctrl+a");
+    journey.key("Shift+4");
+    journey.text("HOME/Proj");
+    journey.key("Tab");
+    let completion = format!("files-path-completed path={folder:?}");
+    journey.until("Tab to complete the directory", |j| {
+        j.app(app).log().contains(&completion)
+    });
+    journey.key("Return");
+    journey.until_frame("photo from the completed directory", |frame| {
+        shows_thumbnail(frame, FIRST_ROW)
+    });
+}
 
 #[test]
-fn complete_directory() {
-    stilra_journey::run(&COMPLETE, Options::default(), |journey: &mut Journey| {
-        let home = journey.home();
-        let folder = home.join("Project photos");
-        std::fs::create_dir(&folder).expect("folder");
-        std::fs::write(home.join("Project notes.txt"), "").expect("file");
-        std::fs::write(folder.join("photo.png"), solid_png(0xeb15a1)).expect("image");
-        let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &home, "");
-        files_a::listed_dir(journey, app, &home);
-        journey.key("Ctrl+l");
-        journey.key("Ctrl+a");
-        journey.key("Shift+4");
-        journey.text("HOME/Proj");
-        journey.key("Tab");
-        let completion = format!("files-path-completed path={folder:?}");
-        journey.until("Tab to complete the directory", |j| {
-            j.app(app).log().contains(&completion)
-        });
-        journey.key("Return");
-        journey.until_frame("photo from the completed directory", |frame| {
-            shows_thumbnail(frame, FIRST_ROW)
-        });
-    });
+fn browse_folders() {
+    stilra_journey::run(
+        &BROWSE_FOLDERS,
+        Options::default(),
+        |journey: &mut Journey| {
+            journey.step("browse");
+            browse(journey);
+            journey.close_apps("Ctrl+w");
+            journey.step("configured user folders");
+            configured_user_folders(journey);
+            journey.close_apps("Ctrl+w");
+            journey.step("complete directory");
+            complete_directory(journey);
+        },
+    );
 }
 
-stilra_journey::catalog!(BROWSE, USER_DIRS, COMPLETE);
+stilra_journey::catalog!(BROWSE_FOLDERS);

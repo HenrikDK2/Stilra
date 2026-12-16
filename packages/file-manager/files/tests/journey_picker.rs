@@ -23,40 +23,49 @@ meta!(
     "the picker's file type filter, folder navigation or keyboard selection returns the wrong \
      path (or none) for a single-file request"
 );
-meta!(
-    MULTIPLE,
-    "picker_multiple",
-    "the multiple-file picker accepts with nothing selected or returns the wrong files"
-);
-meta!(
-    CANCEL,
-    "picker_cancel",
-    "cancelling a populated multiple-file selection still prints paths or exits non-zero"
-);
-meta!(
-    SAVE_HERE,
-    "picker_save_here",
-    "save-here returns a folder other than the one currently shown"
-);
-meta!(
-    SAVE_FILE,
-    "picker_save_file",
-    "save-file drops or alters the suggested file name"
-);
-meta!(
-    SAVE_FOCUS,
-    "picker_save_focus",
-    "Tab loses the save name or a path entry changes the name instead of navigating"
-);
-meta!(
-    REPLACE,
-    "picker_replace",
-    "saving over an existing file skips the confirmation, or a cancelled confirmation still \
-     replaces or returns it"
-);
-stilra_journey::catalog!(
-    SINGLE, MULTIPLE, CANCEL, SAVE_HERE, SAVE_FILE, SAVE_FOCUS, REPLACE
-);
+const PICKER_MODES: Meta = Meta {
+    name: "picker_modes",
+    risk: "the multiple-file picker accepts with nothing selected or returns \
+           the wrong files, cancelling a populated multiple-file selection \
+           still prints paths or exits non-zero, save-here returns a folder \
+           other than the one currently shown, save-file drops or alters the \
+           suggested file name, Tab loses the save name or a path entry \
+           changes the name instead of navigating, saving over an existing \
+           file skips the confirmation, or a cancelled confirmation still \
+           replaces or returns it",
+    doc: "docs/usage/files.md#selection-and-views",
+    paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
+    replaces: "python journey files_picker.py (case files-picker)",
+    ..Meta::DEFAULT
+};
+#[test]
+fn picker_modes() {
+    stilra_journey::run(
+        &PICKER_MODES,
+        Options::default(),
+        |journey: &mut Journey| {
+            journey.step("picker multiple");
+            picker_multiple(journey);
+            journey.close_apps("Ctrl+w");
+            journey.step("picker cancel");
+            picker_cancel(journey);
+            journey.close_apps("Ctrl+w");
+            journey.step("picker save here");
+            picker_save_here(journey);
+            journey.close_apps("Ctrl+w");
+            journey.step("picker save file");
+            picker_save_file(journey);
+            journey.close_apps("Ctrl+w");
+            journey.step("picker save focus");
+            picker_save_focus(journey);
+            journey.close_apps("Ctrl+w");
+            journey.step("picker replace");
+            picker_replace(journey);
+        },
+    );
+}
+
+stilra_journey::catalog!(PICKER_MODES, SINGLE);
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
@@ -147,143 +156,125 @@ fn picker_single() {
     });
 }
 
-#[test]
-fn picker_multiple() {
-    stilra_journey::run(&MULTIPLE, Options::default(), |journey: &mut Journey| {
-        let f = tree(journey);
-        let (app, [left, top, width, height]) = picker(journey, "multiple", &f.folder, "");
-        files_a::listed(journey, app, &f.folder, 3);
-        let (ax, ay) = (left + width - 50, top + height - 30);
-        let bounds = [ax - 6, ay - 6, 12, 12];
-        let disabled = journey.until_frame("the picker to show", |_| true);
+fn picker_multiple(journey: &mut Journey) {
+    let f = tree(journey);
+    let (app, [left, top, width, height]) = picker(journey, "multiple", &f.folder, "");
+    files_a::listed(journey, app, &f.folder, 3);
+    let (ax, ay) = (left + width - 50, top + height - 30);
+    let bounds = [ax - 6, ay - 6, 12, 12];
+    let disabled = journey.until_frame("the picker to show", |_| true);
 
-        // Accept does nothing with an empty selection; it enables once two files are picked.
-        files_a::click(journey, ax, ay);
-        journey.frames(3);
-        assert!(
-            journey.app(app).exited().is_none(),
-            "accept with nothing selected returned"
-        );
-        journey.key("Home");
-        journey.key("Down");
-        journey.key("Shift+Down");
-        journey.until_frame("Accept to enable", |f| {
-            frame::max_difference(&disabled, f, bounds) > 6
-        });
-        files_a::click(journey, ax, ay);
-        files_a::picked(journey, app, &[bytes(&f.first), bytes(&f.second)]);
+    // Accept does nothing with an empty selection; it enables once two files are picked.
+    files_a::click(journey, ax, ay);
+    journey.frames(3);
+    assert!(
+        journey.app(app).exited().is_none(),
+        "accept with nothing selected returned"
+    );
+    journey.key("Home");
+    journey.key("Down");
+    journey.key("Shift+Down");
+    journey.until_frame("Accept to enable", |f| {
+        frame::max_difference(&disabled, f, bounds) > 6
     });
+    files_a::click(journey, ax, ay);
+    files_a::picked(journey, app, &[bytes(&f.first), bytes(&f.second)]);
 }
 
-#[test]
-fn picker_cancel() {
-    stilra_journey::run(&CANCEL, Options::default(), |journey: &mut Journey| {
-        let f = tree(journey);
-        let (app, [left, top, width, height]) = picker(journey, "multiple", &f.folder, "");
-        files_a::listed(journey, app, &f.folder, 3);
-        journey.key("End");
-        files_a::click(journey, left + width - 172, top + height - 30);
-        files_a::picked(journey, app, &[]);
-    });
+fn picker_cancel(journey: &mut Journey) {
+    let f = tree(journey);
+    let (app, [left, top, width, height]) = picker(journey, "multiple", &f.folder, "");
+    files_a::listed(journey, app, &f.folder, 3);
+    journey.key("End");
+    files_a::click(journey, left + width - 172, top + height - 30);
+    files_a::picked(journey, app, &[]);
 }
 
-#[test]
-fn picker_save_here() {
-    stilra_journey::run(&SAVE_HERE, Options::default(), |journey: &mut Journey| {
-        let f = tree(journey);
-        let (app, [left, top, width, height]) = picker(journey, "save-here", &f.empty, "");
-        files_a::listed(journey, app, &f.empty, 0);
-        journey.key("Alt+Up");
-        files_a::listed(journey, app, &f.folder, 1);
-        files_a::click(journey, left + width - 50, top + height - 30);
-        let _ = (left, top);
-        files_a::picked(journey, app, &[bytes(&f.folder)]);
-    });
+fn picker_save_here(journey: &mut Journey) {
+    let f = tree(journey);
+    let (app, [left, top, width, height]) = picker(journey, "save-here", &f.empty, "");
+    files_a::listed(journey, app, &f.empty, 0);
+    journey.key("Alt+Up");
+    files_a::listed(journey, app, &f.folder, 1);
+    files_a::click(journey, left + width - 50, top + height - 30);
+    let _ = (left, top);
+    files_a::picked(journey, app, &[bytes(&f.folder)]);
 }
 
-#[test]
-fn picker_save_file() {
-    stilra_journey::run(&SAVE_FILE, Options::default(), |journey: &mut Journey| {
-        let f = tree(journey);
-        let name = "notes-é.txt";
-        let (app, _) = picker(journey, "save-file", &f.empty, name);
-        files_a::listed(journey, app, &f.empty, 0);
-        journey.key("Return");
-        files_a::picked(journey, app, &[bytes(&f.empty.join(name))]);
-    });
+fn picker_save_file(journey: &mut Journey) {
+    let f = tree(journey);
+    let name = "notes-é.txt";
+    let (app, _) = picker(journey, "save-file", &f.empty, name);
+    files_a::listed(journey, app, &f.empty, 0);
+    journey.key("Return");
+    files_a::picked(journey, app, &[bytes(&f.empty.join(name))]);
 }
 
-#[test]
-fn picker_save_focus() {
-    stilra_journey::run(&SAVE_FOCUS, Options::default(), |journey: &mut Journey| {
-        let f = tree(journey);
-        let (app, _) = picker(journey, "save-file", &f.folder, "notes.txt");
-        files_a::listed(journey, app, &f.folder, 4);
+fn picker_save_focus(journey: &mut Journey) {
+    let f = tree(journey);
+    let (app, _) = picker(journey, "save-file", &f.folder, "notes.txt");
+    files_a::listed(journey, app, &f.folder, 4);
 
-        // Reversing the first Tab returns to the selected suggested name.
-        journey.key("Tab");
-        journey.key("Shift+Tab");
-        journey.text("report");
+    // Reversing the first Tab returns to the selected suggested name.
+    journey.key("Tab");
+    journey.key("Shift+Tab");
+    journey.text("report");
 
-        // Return in the location bar visits the directory without submitting the name.
-        journey.key("Ctrl+l");
-        journey.key("Ctrl+a");
-        journey.text("empty");
-        journey.key("Return");
-        files_a::listed(journey, app, &f.empty, 0);
-        {
-            let matched = files_a::settled_frame(journey);
-            journey.shot_frame("save-name", &matched);
-        }
-        journey.key("Return");
-        files_a::picked(journey, app, &[bytes(&f.empty.join("report"))]);
-    });
+    // Return in the location bar visits the directory without submitting the name.
+    journey.key("Ctrl+l");
+    journey.key("Ctrl+a");
+    journey.text("empty");
+    journey.key("Return");
+    files_a::listed(journey, app, &f.empty, 0);
+    {
+        let matched = files_a::settled_frame(journey);
+        journey.shot_frame("save-name", &matched);
+    }
+    journey.key("Return");
+    files_a::picked(journey, app, &[bytes(&f.empty.join("report"))]);
 }
 
-#[test]
-fn picker_replace() {
-    stilra_journey::run(&REPLACE, Options::default(), |journey: &mut Journey| {
-        let f = tree(journey);
-        let (app, [left, top, width, height]) = picker(journey, "save-file", &f.folder, "a.png");
-        files_a::listed(journey, app, &f.folder, 4);
-        let (cx, cy) = (left + width / 2, top + height / 2);
-        let area = [cx - 210, cy - 68, 420, 135];
-        let before = journey.until_frame("the picker to show", |_| true);
-        journey.key("Return");
-        let confirm = journey.until_frame("the replace confirmation", |f| {
-            frame::max_difference(&before, f, area) > 40
-        });
-        files_a::settle(journey);
-        journey.shot("save-replace");
-        // Aim inside the trailing actions on the centered one-line confirmation.
-        let (accept, cancel) = ((cx + 150, cy + 34), (cx + 40, cy + 34));
-
-        // The old destructive action is inert after a move. Cancel at the
-        // new location and reopen to check that the offset was cleared.
-        files_a::drag(journey, (cx, cy - 30), (cx + 64, cy - 102));
-        files_a::settle(journey);
-        files_a::click(journey, accept.0, accept.1);
-        files_a::settle(journey);
-        assert!(journey.app(app).exited().is_none());
-        files_a::click(journey, cancel.0 + 64, cancel.1 - 72);
-        journey.until_frame("the confirmation to close", |f| {
-            frame::max_difference(&before, f, area) <= 2
-        });
-        assert_eq!(
-            std::fs::read(&f.first).expect("file"),
-            PNG,
-            "cancel kept the file"
-        );
-        assert!(
-            journey.app(app).exited().is_none(),
-            "cancel returned the path"
-        );
-        journey.key("Return");
-        journey.until_frame("the confirmation again", |f| {
-            frame::max_difference(&confirm, f, area) <= 2
-        });
-        files_a::click(journey, accept.0, accept.1);
-        files_a::picked(journey, app, &[bytes(&f.first)]);
-        let _ = f.second;
+fn picker_replace(journey: &mut Journey) {
+    let f = tree(journey);
+    let (app, [left, top, width, height]) = picker(journey, "save-file", &f.folder, "a.png");
+    files_a::listed(journey, app, &f.folder, 4);
+    let (cx, cy) = (left + width / 2, top + height / 2);
+    let area = [cx - 210, cy - 68, 420, 135];
+    let before = journey.until_frame("the picker to show", |_| true);
+    journey.key("Return");
+    let confirm = journey.until_frame("the replace confirmation", |f| {
+        frame::max_difference(&before, f, area) > 40
     });
+    files_a::settle(journey);
+    journey.shot("save-replace");
+    // Aim inside the trailing actions on the centered one-line confirmation.
+    let (accept, cancel) = ((cx + 150, cy + 34), (cx + 40, cy + 34));
+
+    // The old destructive action is inert after a move. Cancel at the
+    // new location and reopen to check that the offset was cleared.
+    files_a::drag(journey, (cx, cy - 30), (cx + 64, cy - 102));
+    files_a::settle(journey);
+    files_a::click(journey, accept.0, accept.1);
+    files_a::settle(journey);
+    assert!(journey.app(app).exited().is_none());
+    files_a::click(journey, cancel.0 + 64, cancel.1 - 72);
+    journey.until_frame("the confirmation to close", |f| {
+        frame::max_difference(&before, f, area) <= 2
+    });
+    assert_eq!(
+        std::fs::read(&f.first).expect("file"),
+        PNG,
+        "cancel kept the file"
+    );
+    assert!(
+        journey.app(app).exited().is_none(),
+        "cancel returned the path"
+    );
+    journey.key("Return");
+    journey.until_frame("the confirmation again", |f| {
+        frame::max_difference(&confirm, f, area) <= 2
+    });
+    files_a::click(journey, accept.0, accept.1);
+    files_a::picked(journey, app, &[bytes(&f.first)]);
+    let _ = f.second;
 }

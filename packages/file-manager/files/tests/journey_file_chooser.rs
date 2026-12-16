@@ -16,52 +16,55 @@ const PATHS: &[&str] = &[
 ];
 const DOC: &str = "docs/usage/files.md#launch-and-picker";
 
-const DIRECTORY: Meta = Meta {
-    name: "file_chooser_directory",
-    risk: "a Steam library directory request does not open Files at current_folder, \
-           Return does not enter the folder, or Select Folder answers another path",
+const FILE_CHOOSER_MODES: Meta = Meta {
+    name: "file_chooser_modes",
+    risk: "a Steam library directory request does not open Files at \
+           current_folder, Return does not enter the folder, or Select Folder \
+           answers another path, the chooser lists files the current filter \
+           excludes, answers other files than the selection, or drops \
+           current_filter from the response, a multiple directory request \
+           lists files or answers other than the selected directories, \
+           SaveFile answers another path than current_name in the folder, \
+           overwrites an existing file without the replace confirmation, or \
+           reports success after the confirmation is dismissed",
     doc: DOC,
     paths: PATHS,
-    replaces: "python journey file_chooser.py steam_directory (case file-chooser, step \
-               'activate Files through the public Steam library directory request')",
+    replaces: "python journey file_chooser.py steam_directory (case \
+              file-chooser, step 'activate Files through the public Steam \
+              library directory request'); python journey file_chooser.py \
+              filtered_open (case file-chooser, step 'return all eligible \
+              files through the public chooser'); python journey \
+              file_chooser.py multiple_directories (case file-chooser, step \
+              'return multiple selected directories through the public \
+              chooser'); python journey file_chooser.py download (case \
+              file-chooser, step 'save a real Firefox document through native \
+              Files'); the test makes the frontend call Firefox would cause, \
+              real Firefox stays in the full suite",
     ..Meta::DEFAULT
 };
 
-const FILTERS: Meta = Meta {
-    name: "file_chooser_filters",
-    risk: "the chooser lists files the current filter excludes, answers other files than \
-           the selection, or drops current_filter from the response",
-    doc: DOC,
-    paths: PATHS,
-    replaces: "python journey file_chooser.py filtered_open (case file-chooser, step \
-               'return all eligible files through the public chooser')",
-    ..Meta::DEFAULT
-};
+#[test]
+fn file_chooser_modes() {
+    stilra_journey::run(
+        &FILE_CHOOSER_MODES,
+        options_default(),
+        |journey: &mut Journey| {
+            journey.step("file chooser directory");
+            file_chooser_directory(journey);
+            journey.close_apps("Ctrl+w");
+            journey.step("file chooser filters");
+            file_chooser_filters(journey);
+            journey.close_apps("Ctrl+w");
+            journey.step("file chooser directories");
+            file_chooser_directories(journey);
+            journey.close_apps("Ctrl+w");
+            journey.step("file chooser save");
+            file_chooser_save(journey);
+        },
+    );
+}
 
-const DIRECTORIES: Meta = Meta {
-    name: "file_chooser_directories",
-    risk: "a multiple directory request lists files or answers other than the selected \
-           directories",
-    doc: DOC,
-    paths: PATHS,
-    replaces: "python journey file_chooser.py multiple_directories (case file-chooser, \
-               step 'return multiple selected directories through the public chooser')",
-    ..Meta::DEFAULT
-};
-
-const SAVE: Meta = Meta {
-    name: "file_chooser_save",
-    risk: "SaveFile answers another path than current_name in the folder, overwrites an \
-           existing file without the replace confirmation, or reports success after the \
-           confirmation is dismissed",
-    doc: DOC,
-    paths: PATHS,
-    replaces: "python journey file_chooser.py download (case file-chooser, step 'save a \
-               real Firefox document through native Files'); the test makes the frontend \
-               call Firefox would cause, real Firefox stays in the full suite",
-    ..Meta::DEFAULT
-};
-stilra_journey::catalog!(DIRECTORY, FILTERS, DIRECTORIES, SAVE);
+stilra_journey::catalog!(FILE_CHOOSER_MODES);
 
 const CHOOSER: &str = "org.freedesktop.impl.portal.FileChooser";
 /// The output, sized like the Python suite's logical desktop (1920x1080 at 1.15).
@@ -187,122 +190,109 @@ fn keys(journey: &mut Journey, keys: &[&str]) {
     }
 }
 
-#[test]
-fn file_chooser_directory() {
-    stilra_journey::run(&DIRECTORY, options_default(), |journey: &mut Journey| {
-        let folder = journey.home().join("steam-destination");
-        std::fs::create_dir_all(folder.join("Library")).expect("fixture folder");
-        let items = vec![
-            ("directory", Value::Bool(true)),
-            ("multiple", Value::Bool(false)),
-            ("modal", Value::Bool(false)),
-            ("current_folder", path_bytes(&folder)),
-        ];
-        let title = "Create or select new Steam library folder";
-        let mut chooser = Chooser::open(journey, "OpenFile", title, items);
+fn file_chooser_directory(journey: &mut Journey) {
+    let folder = journey.home().join("steam-destination");
+    std::fs::create_dir_all(folder.join("Library")).expect("fixture folder");
+    let items = vec![
+        ("directory", Value::Bool(true)),
+        ("multiple", Value::Bool(false)),
+        ("modal", Value::Bool(false)),
+        ("current_folder", path_bytes(&folder)),
+    ];
+    let title = "Create or select new Steam library folder";
+    let mut chooser = Chooser::open(journey, "OpenFile", title, items);
 
-        chooser.listed(journey, &folder, None);
-        keys(journey, &["Home", "Return"]);
-        let selected = folder.join("Library");
-        chooser.listed(journey, &selected, None);
-        // Select Folder, bottom right of the picker (file_chooser.py clicks it there).
-        let [x, y, w, h] = journey.content("files");
-        portalshare::click(journey, x + w - 70, y + h - 26);
-        assert_eq!(uris(&chooser.answer(journey)), vec![selected]);
-    });
+    chooser.listed(journey, &folder, None);
+    keys(journey, &["Home", "Return"]);
+    let selected = folder.join("Library");
+    chooser.listed(journey, &selected, None);
+    // Select Folder, bottom right of the picker (file_chooser.py clicks it there).
+    let [x, y, w, h] = journey.content("files");
+    portalshare::click(journey, x + w - 70, y + h - 26);
+    assert_eq!(uris(&chooser.answer(journey)), vec![selected]);
 }
 
-#[test]
-fn file_chooser_filters() {
-    stilra_journey::run(&FILTERS, options_default(), |journey: &mut Journey| {
-        let folder = journey.home().join("filters");
-        std::fs::create_dir(&folder).expect("fixture folder");
+fn file_chooser_filters(journey: &mut Journey) {
+    let folder = journey.home().join("filters");
+    std::fs::create_dir(&folder).expect("fixture folder");
 
-        for name in ["a.PNG", "b.txt", "c.bin"] {
-            std::fs::write(folder.join(name), b"").expect("fixture file");
-        }
+    for name in ["a.PNG", "b.txt", "c.bin"] {
+        std::fs::write(folder.join(name), b"").expect("fixture file");
+    }
 
-        let rule = |kind, pattern: &str| {
-            Value::Struct(vec![Value::U32(kind), Value::String(pattern.into())])
-        };
+    let rule =
+        |kind, pattern: &str| Value::Struct(vec![Value::U32(kind), Value::String(pattern.into())]);
 
-        let rules = vec![rule(0, "*.[pP][nN][gG]"), rule(1, "text/plain")];
-        let allowed = Value::Struct(vec![
-            Value::String("Images and text".into()),
-            Value::Array(ty("(us)"), rules),
-        ]);
-        let items = vec![
-            ("multiple", Value::Bool(true)),
-            ("current_folder", path_bytes(&folder)),
-            (
-                "filters",
-                Value::Array(ty("(sa(us))"), vec![allowed.clone()]),
-            ),
-            ("current_filter", allowed.clone()),
-        ];
-        let mut chooser = Chooser::open(journey, "OpenFile", "Select test files", items);
+    let rules = vec![rule(0, "*.[pP][nN][gG]"), rule(1, "text/plain")];
+    let allowed = Value::Struct(vec![
+        Value::String("Images and text".into()),
+        Value::Array(ty("(us)"), rules),
+    ]);
+    let items = vec![
+        ("multiple", Value::Bool(true)),
+        ("current_folder", path_bytes(&folder)),
+        (
+            "filters",
+            Value::Array(ty("(sa(us))"), vec![allowed.clone()]),
+        ),
+        ("current_filter", allowed.clone()),
+    ];
+    let mut chooser = Chooser::open(journey, "OpenFile", "Select test files", items);
 
-        chooser.listed(journey, &folder, Some(2));
-        keys(journey, &["Ctrl+a", "Tab", "Tab", "Tab", "Return"]);
-        let answer = chooser.answer(journey);
-        let expected: Vec<_> = ["a.PNG", "b.txt"].map(|n| folder.join(n)).into();
-        assert_eq!(uris(&answer), expected);
-        assert_eq!(answer.1.get("current_filter"), Some(&allowed));
-    });
+    chooser.listed(journey, &folder, Some(2));
+    keys(journey, &["Ctrl+a", "Tab", "Tab", "Tab", "Return"]);
+    let answer = chooser.answer(journey);
+    let expected: Vec<_> = ["a.PNG", "b.txt"].map(|n| folder.join(n)).into();
+    assert_eq!(uris(&answer), expected);
+    assert_eq!(answer.1.get("current_filter"), Some(&allowed));
 }
 
-#[test]
-fn file_chooser_directories() {
-    stilra_journey::run(&DIRECTORIES, options_default(), |journey: &mut Journey| {
-        let folder = journey.home().join("workspaces");
+fn file_chooser_directories(journey: &mut Journey) {
+    let folder = journey.home().join("workspaces");
 
-        for name in ["Alpha", "Beta"] {
-            std::fs::create_dir_all(folder.join(name)).expect("fixture folder");
-        }
+    for name in ["Alpha", "Beta"] {
+        std::fs::create_dir_all(folder.join(name)).expect("fixture folder");
+    }
 
-        std::fs::write(folder.join("ignored.txt"), b"").expect("fixture file");
-        let items = vec![
-            ("multiple", Value::Bool(true)),
-            ("directory", Value::Bool(true)),
-            ("current_folder", path_bytes(&folder)),
-        ];
-        let mut chooser = Chooser::open(journey, "OpenFile", "Select directories", items);
+    std::fs::write(folder.join("ignored.txt"), b"").expect("fixture file");
+    let items = vec![
+        ("multiple", Value::Bool(true)),
+        ("directory", Value::Bool(true)),
+        ("current_folder", path_bytes(&folder)),
+    ];
+    let mut chooser = Chooser::open(journey, "OpenFile", "Select directories", items);
 
-        chooser.listed(journey, &folder, Some(2));
-        keys(journey, &["Ctrl+a", "Tab", "Tab", "Return"]);
-        let expected: Vec<_> = ["Alpha", "Beta"].map(|n| folder.join(n)).into();
-        assert_eq!(uris(&chooser.answer(journey)), expected);
-    });
+    chooser.listed(journey, &folder, Some(2));
+    keys(journey, &["Ctrl+a", "Tab", "Tab", "Return"]);
+    let expected: Vec<_> = ["Alpha", "Beta"].map(|n| folder.join(n)).into();
+    assert_eq!(uris(&chooser.answer(journey)), expected);
 }
 
-#[test]
-fn file_chooser_save() {
-    stilra_journey::run(&SAVE, options_default(), |journey: &mut Journey| {
-        let home = journey.home();
-        let name = "portal-proof.svg";
-        let saved = home.join(name);
-        let save = |journey: &mut Journey, keys_after: &[&str]| {
-            let items = vec![
-                ("current_name", Value::String(name.into())),
-                ("current_folder", path_bytes(&home)),
-            ];
-            let mut chooser = Chooser::open(journey, "SaveFile", "Save As", items);
-            chooser.listed(journey, &home, None);
-            keys(journey, keys_after);
-            chooser.answer(journey)
-        };
+fn file_chooser_save(journey: &mut Journey) {
+    let home = journey.home();
+    let name = "portal-proof.svg";
+    let saved = home.join(name);
+    let save = |journey: &mut Journey, keys_after: &[&str]| {
+        let items = vec![
+            ("current_name", Value::String(name.into())),
+            ("current_folder", path_bytes(&home)),
+        ];
+        let mut chooser = Chooser::open(journey, "SaveFile", "Save As", items);
+        chooser.listed(journey, &home, None);
+        keys(journey, keys_after);
+        chooser.answer(journey)
+    };
 
-        // A new name saves at once, to the folder and name asked for.
-        assert_eq!(uris(&save(journey, &["Return"])), vec![saved.clone()]);
+    // A new name saves at once, to the folder and name asked for.
+    assert_eq!(uris(&save(journey, &["Return"])), vec![saved.clone()]);
 
-        // An existing name asks first; dismissing that and the picker cancels.
-        std::fs::write(&saved, b"existing contents").expect("existing file");
-        let (code, _) = save(journey, &["Return", "Escape", "Escape"]);
-        assert_eq!(code, 1, "a dismissed replace still answered success");
-        assert_eq!(std::fs::read(&saved).expect("kept"), b"existing contents");
+    // An existing name asks first; dismissing that and the picker cancels.
+    std::fs::write(&saved, b"existing contents").expect("existing file");
+    let (code, _) = save(journey, &["Return", "Escape", "Escape"]);
+    assert_eq!(code, 1, "a dismissed replace still answered success");
+    assert_eq!(std::fs::read(&saved).expect("kept"), b"existing contents");
 
-        // Confirming the replace answers the existing path.
-        let answer = save(journey, &["Return", "Tab", "Return"]);
-        assert_eq!(uris(&answer), vec![saved.clone()]);
-    });
+    // Confirming the replace answers the existing path.
+    let answer = save(journey, &["Return", "Tab", "Return"]);
+    assert_eq!(uris(&answer), vec![saved.clone()]);
 }
