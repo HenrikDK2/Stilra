@@ -246,6 +246,7 @@ pub fn stop() -> Snapshot {
         // Preserve the recording's diagnostics before consuming the private lanes.
         control.stopped_rings = Some(live_ring_bytes());
         control.snapshot = collect(control.started_ns);
+        pending::release_rings();
     }
 
     control.snapshot.clone()
@@ -309,7 +310,7 @@ fn live_ring_bytes() -> (usize, usize, usize) {
     let mut occupied = 0;
     visit_lanes(|lane| {
         reserved += lane.cap * size_of::<Sample>();
-        resident += lane.samples.capacity() * size_of::<Sample>();
+        resident += lane.samples.resident_slots() * size_of::<Sample>();
         occupied += lane.samples.len() * size_of::<Sample>();
     });
 

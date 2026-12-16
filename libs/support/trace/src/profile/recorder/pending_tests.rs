@@ -48,12 +48,13 @@ fn stopping_consumes_only_private_storage_and_keeps_wrapped_lane_order() {
     let stopped = take_private(&mut lanes, 5..10);
     assert_eq!(ids(&stopped), [2, 1, 3]);
     assert_eq!(lanes[0].overwritten, 1);
-    assert!(lanes.iter().all(|lane| lane.samples.capacity() == 0));
+    assert!(lanes.iter().all(|lane| lane.samples.resident_slots() == 0));
 }
 
 #[test]
 fn stopped_cutoffs_keep_ties_in_order_and_share_only_untrimmed_storage() {
     let recording = Pending {
+        _reader: ReadsRings(false),
         state: PendingState::Live {
             unfiltered: 0,
             samples: vec![sample(7, 3), sample(2, 1), sample(7, 2), sample(9, 4)],
@@ -67,6 +68,7 @@ fn stopped_cutoffs_keep_ties_in_order_and_share_only_untrimmed_storage() {
     .finish();
     let cutoff = |cutoff| {
         Pending {
+            _reader: ReadsRings(false),
             state: PendingState::Stopped {
                 snapshot: recording.clone(),
                 cutoff,

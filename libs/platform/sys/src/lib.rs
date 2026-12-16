@@ -10,6 +10,7 @@
     target_pointer_width = "64"
 )))]
 compile_error!("stilra-sys implements the Linux x86_64 LP64 ABI");
+pub mod anon_map;
 pub mod ancillary;
 pub mod dial;
 pub mod dmabuf;
