@@ -5,7 +5,9 @@
 //! output (lock surfaces or the background colour). Its presentation, a KMS
 //! page flip or a headless frame completion, confirms the lock. Output changes
 //! during the wait require a later frame. While the VT is away no frame can be
-//! presented, so `locked` waits for the first flip after the VT returns.
+//! presented, so `locked` waits for the first flip after the VT returns. Outputs
+//! that already show black (screen-off) count as showing the locked scene: nothing is
+//! composed for them, and their wake repaints the locked scene first.
 
 use super::{State, lock};
 use crate::trace::Event;
@@ -25,14 +27,24 @@ pub(super) struct Presentation {
 impl State {
     /// Sends `locked` now if the locked scene is shown, else after it is.
     pub(super) fn announce_lock(&mut self, object: lock::ExtSessionLockV1) {
+        let dark = self.all_outputs_dark();
         let presentation = &mut self.session_lock.presentation;
         // Nothing is displayed without outputs, and every later frame is locked.
-        presentation.shown |= self.outputs.is_empty();
+        presentation.shown |= self.outputs.is_empty() || dark;
         if presentation.shown {
             object.locked();
         } else {
             presentation.waiting = Some(object);
         }
+    }
+
+    /// Every output presented black and sleeps or may sleep: no pixel of the desktop is
+    /// visible, and damage under them is cut, so no locked frame would ever be composed.
+    /// The first frame after a wake repaints the whole output, and the scene is locked.
+    fn all_outputs_dark(&self) -> bool {
+        self.outputs
+            .iter()
+            .all(|output| self.output_may_sleep(output.id))
     }
 
     pub(super) fn reset_lock_presentation(&mut self) {

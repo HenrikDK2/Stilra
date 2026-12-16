@@ -1,7 +1,7 @@
 # Session lock
 
 Guarantees of `ext-session-lock-v1` in the compositor and of `lock --watch`.
-Tests: `session_lock::presented_tests`, `kms::timing::lock_tests` and the
+Tests: `session_lock::presented_tests`, `session_lock::powered_off_tests`, `kms::timing::lock_tests` and the
 `lock_watch` status tests.
 
 ## Locking
@@ -16,6 +16,12 @@ Tests: `session_lock::presented_tests`, `kms::timing::lock_tests` and the
   first flip after return. The session's next visible frame is always locked.
 - Unlocking before `locked` is a protocol error. A crash, a protocol error or
   `destroy` before `locked` leaves the session locked for recovery.
+- Outputs that already show black after screen-off count as showing the locked
+  scene: they stay powered off, nothing is composed or flipped for them, and
+  `locked` is sent without input once every output is dark. Outputs whose black
+  frame is still pending, or that are on, need a locked frame as above. Powering
+  an output back on repaints it fully, so the first visible frame is the locked
+  scene, never the desktop.
 - Locking adds about one composed frame and one refresh before `locked`.
 
 ## Suspend readiness

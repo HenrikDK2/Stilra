@@ -349,6 +349,8 @@ impl State {
 mod key_privacy;
 
 #[cfg(test)]
+mod powered_off_tests;
+#[cfg(test)]
 mod presented_tests;
 #[cfg(test)]
 mod recovery_tests;

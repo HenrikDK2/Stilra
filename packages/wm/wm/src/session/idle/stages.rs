@@ -92,7 +92,7 @@ impl State {
         Ok(0)
     }
 
-    pub(super) fn set_all_output_power(&mut self, on: bool) {
+    pub(crate) fn set_all_output_power(&mut self, on: bool) {
         for index in 0..self.outputs.len() {
             self.set_output_power(self.outputs[index].id, on);
         }

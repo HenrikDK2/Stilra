@@ -1,0 +1,61 @@
+//! A lock requested while the outputs are powered off needs no input to be confirmed.
+use crate::testing::pass::session_lock::LockPeer;
+
+/// Screen-off: every output composed its black frame, so damage under it is dropped.
+fn dark() -> LockPeer {
+    let mut peer = LockPeer::new();
+    peer.state.set_all_output_power(false);
+    peer.state.discard_blanked_damage();
+    let black = peer.compose();
+    peer.state.lock_frame_shown(black);
+    peer.state.dirty.clear();
+    peer.state.discard_blanked_damage();
+    assert!(!peer.state.idle.blank_shown.is_empty(), "black was shown");
+    peer
+}
+
+/// One loop turn of the backend: cut blanked damage, compose and present what is left.
+fn turn(peer: &mut LockPeer) {
+    peer.state.discard_blanked_damage();
+    if !peer.state.dirty.is_empty() {
+        let frame = peer.compose();
+        peer.state.dirty.clear();
+        peer.state.lock_frame_shown(frame);
+    }
+    peer.pump();
+}
+
+#[test]
+fn locked_arrives_without_input_while_the_outputs_are_powered_off() {
+    let mut peer = dark();
+    peer.lock();
+    turn(&mut peer);
+    assert_eq!(peer.events.locked, 1, "off and showing nothing is safe");
+    assert!(peer.state.lock_presented());
+    assert!(!peer.state.idle.outputs_off.is_empty(), "still powered off");
+}
+
+#[test]
+fn waking_after_a_lock_while_off_repaints_the_locked_scene_only() {
+    let mut peer = dark();
+    peer.lock();
+    turn(&mut peer);
+    peer.state.set_all_output_power(true);
+    peer.state.discard_blanked_damage();
+    let canvas = peer.state.outputs[0].canvas;
+    assert!(
+        peer.state.dirty.iter().any(|rect| rect.clip(canvas) == canvas),
+        "the first frame after the wake repaints the whole output"
+    );
+    assert!(peer.state.session_lock.locked(), "the scene is the locked one");
+}
+
+#[test]
+fn a_lock_while_the_black_frame_is_still_pending_waits_for_a_frame() {
+    let mut peer = LockPeer::new();
+    peer.state.set_all_output_power(false);
+    peer.lock();
+    assert_eq!(peer.events.locked, 0, "black not composed yet");
+    turn(&mut peer);
+    assert_eq!(peer.events.locked, 1);
+}
