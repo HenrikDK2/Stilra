@@ -9,17 +9,19 @@
 //! (ABBA per round) at one iteration count per benchmark to cancel drift.
 
 mod build;
+mod cache;
+mod measure;
 pub(crate) mod report;
 pub(crate) mod tree;
 
 use crate::common::{Result, cargo};
-use report::Side;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
 use tree::Tree;
 
-const USAGE: &str =
-    "usage: bench CRATE [FILTER] [--base REF] [--head REF|worktree] [--rounds N] [--json]";
+const USAGE: &str = "usage: bench CRATE [FILTER] [--base REF] [--head REF|worktree] [--rounds N] [--budget-ms N] [--json]";
 
 struct Options {
     package: String,
@@ -27,6 +29,7 @@ struct Options {
     base: String,
     head: Option<String>,
     rounds: usize,
+    budget_ms: u64,
     json: bool,
 }
 
@@ -48,7 +51,8 @@ fn parse(args: &[String]) -> Result<Options> {
         filter: None,
         base: "origin/dev".into(),
         head: None,
-        rounds: 6,
+        rounds: 20,
+        budget_ms: 1000,
         json: false,
     };
 
@@ -69,6 +73,11 @@ fn parse(args: &[String]) -> Result<Options> {
                     .ok()
                     .filter(|rounds| *rounds > 0)
                     .ok_or("--rounds takes a positive number")?;
+            }
+            "--budget-ms" => {
+                options.budget_ms = value()?
+                    .parse()
+                    .map_err(|_| "--budget-ms takes milliseconds")?;
             }
             "--json" => options.json = true,
             "-h" | "--help" => return Err(USAGE.into()),
@@ -123,43 +132,50 @@ fn resolve(name: &str) -> Result<(String, PathBuf)> {
 }
 
 fn compare(options: &Options) -> Result<()> {
+    let started = Instant::now();
     let (package, directory) = resolve(&options.package)?;
     let head = match &options.head {
         Some(reference) => Tree::checkout(reference)?,
         None => Tree::working(),
     };
-    let base = Tree::checkout(&options.base)?;
-    base.overlay(&head, &directory)?;
-
-    eprintln!(
-        "bench: {package}: base {} ({}), head {}",
-        options.base,
-        base.revision,
-        head.label()
-    );
-    let base_targets = build::targets(&base, &package)?;
     let head_targets = build::targets(&head, &package)?;
-    let mut sides = Vec::new();
+    let built = started.elapsed();
+    let mut jobs = Vec::new();
 
     for (target, head_exe) in &head_targets {
-        let Some(base_exe) = base_targets.get(target) else {
-            return Err(format!("bench target {target} missing at base"));
-        };
-
-        for name in list(head_exe, options.filter.as_deref())? {
-            eprintln!("bench: {target}/{name}");
-            sides.push(measure(&name, [base_exe, head_exe], options.rounds)?);
+        for item in measure::list(head_exe, options.filter.as_deref())? {
+            jobs.push((target.clone(), head_exe.clone(), item));
         }
     }
 
-    if sides.is_empty() {
+    if jobs.is_empty() {
         return Err("no benchmark matches".into());
     }
 
-    let rows: Vec<report::Row> = sides
-        .iter()
-        .map(|(name, sides)| report::row(name, sides))
-        .collect();
+    // Pairs compare two functions of the head binary; the base builds only for the rest.
+    let base_targets = if jobs.iter().all(|(_, _, item)| item.pair) {
+        BTreeMap::new()
+    } else {
+        base_targets(options, &package, &directory, &head)?
+    };
+    let plan = measure::Plan {
+        max_rounds: options.rounds,
+        budget: Duration::from_millis(options.budget_ms),
+    };
+    let mut rows = Vec::new();
+
+    for (target, head_exe, item) in &jobs {
+        let base_exe = if item.pair {
+            head_exe
+        } else {
+            base_targets
+                .get(target)
+                .ok_or(format!("bench target {target} missing at base"))?
+        };
+        let sides = measure::measure(item, [base_exe, head_exe], &plan)?;
+        rows.push(report::row(&item.name, &sides));
+    }
+
     println!(
         "{}",
         if options.json {
@@ -168,67 +184,43 @@ fn compare(options: &Options) -> Result<()> {
             report::table(&rows)
         }
     );
+    eprintln!(
+        "bench: head build {:.1}s, total {:.1}s",
+        built.as_secs_f64(),
+        started.elapsed().as_secs_f64()
+    );
 
     Ok(())
 }
 
-fn list(exe: &Path, filter: Option<&str>) -> Result<Vec<String>> {
-    let mut args = vec!["--list"];
-    args.extend(filter);
-    let text = output(exe, &args)?;
+/// The base executables: cached by revision and head bench sources, else built in the base lane.
+fn base_targets(
+    options: &Options,
+    package: &str,
+    directory: &Path,
+    head: &Tree,
+) -> Result<BTreeMap<String, PathBuf>> {
+    let profile = build::profile();
+    let commit = crate::common::git::output(&[
+        "rev-parse",
+        "--verify",
+        &format!("{}^{{commit}}", options.base),
+    ])
+    .map_err(|_| format!("unknown git ref {}", options.base))?;
+    let entry = cache::entry(&commit, package, &profile, &head.root, directory);
 
-    Ok(text
-        .lines()
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect())
-}
-
-/// Calibrate once on the base, then alternate base and head at that iteration count.
-fn measure(name: &str, exes: [&PathBuf; 2], rounds: usize) -> Result<(String, [Side; 2])> {
-    let calibration = run_one(exes[0], name, None, 1)?;
-    let iters = calibration.iters.to_string();
-    let mut sides = [Side::default(), Side::default()];
-
-    for round in 0..rounds {
-        let order = if round % 2 == 0 { [0, 1] } else { [1, 0] };
-
-        for side in order {
-            let sample = run_one(exes[side], name, Some(&iters), 5)?;
-            sides[side].ns.extend(sample.ns);
-            sides[side].iters = sample.iters;
-        }
+    if let Some(found) = cache::load(&entry) {
+        eprintln!("bench: base {} cached", options.base);
+        return Ok(found);
     }
 
-    Ok((name.to_owned(), sides))
-}
+    let base = Tree::checkout(&options.base)?;
+    base.overlay(head, directory)?;
+    eprintln!("bench: base {} ({})", options.base, base.revision);
+    let found = build::targets(&base, package)?;
+    cache::store(&entry, &found);
 
-fn run_one(exe: &Path, name: &str, iters: Option<&str>, samples: usize) -> Result<Side> {
-    let samples = samples.to_string();
-    let mut args = vec![name, "--exact", "--json", "--samples", &samples];
-
-    if let Some(iters) = iters {
-        args.extend(["--iters", iters]);
-    }
-
-    report::parse_line(output(exe, &args)?.lines().next().unwrap_or_default())
-}
-
-fn output(exe: &Path, args: &[&str]) -> Result<String> {
-    let result = Command::new(exe)
-        .args(args)
-        .output()
-        .map_err(|error| format!("{}: {error}", exe.display()))?;
-
-    if !result.status.success() {
-        return Err(format!(
-            "{} {args:?} failed: {}",
-            exe.display(),
-            String::from_utf8_lossy(&result.stderr).trim()
-        ));
-    }
-
-    Ok(String::from_utf8_lossy(&result.stdout).into_owned())
+    Ok(found)
 }
 
 #[cfg(test)]

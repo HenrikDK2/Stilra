@@ -99,6 +99,81 @@ impl Bench {
     }
 }
 
+impl Bench {
+    /// Time `old` against `new` under `name`, interleaved sample by sample in this process so
+    /// drift cancels. Keep both versions in one binary (an `old_` copy, or `opt_pick!` arms): one
+    /// incremental build of one target, no second source tree. `--json` adds the old samples as
+    /// `"old"`; `--list` marks the name `NAME<TAB>pair`. Calibrates on `new`.
+    pub fn run_pair<A, B>(
+        &mut self,
+        name: &str,
+        mut old: impl FnMut() -> A,
+        mut new: impl FnMut() -> B,
+    ) {
+        if !self.options.selects(name) {
+            return;
+        }
+
+        if self.options.list {
+            println!("{name}\tpair");
+            return;
+        }
+
+        let mut time_old = |iters: u64| {
+            let start = Instant::now();
+
+            for _ in 0..iters {
+                black_box(old());
+            }
+
+            start.elapsed()
+        };
+        let mut time_new = |iters: u64| {
+            let start = Instant::now();
+
+            for _ in 0..iters {
+                black_box(new());
+            }
+
+            start.elapsed()
+        };
+        let iters = self
+            .options
+            .iters
+            .unwrap_or_else(|| calibrate(&mut time_new, &self.options));
+        time_old(iters);
+        time_new(iters);
+        let (mut old_ns, mut new_ns) = (Vec::new(), Vec::new());
+
+        for sample in 0..self.options.samples {
+            let per_iter = |time: Duration| time.as_nanos() as f64 / iters as f64;
+
+            if sample % 2 == 0 {
+                old_ns.push(per_iter(time_old(iters)));
+                new_ns.push(per_iter(time_new(iters)));
+            } else {
+                new_ns.push(per_iter(time_new(iters)));
+                old_ns.push(per_iter(time_old(iters)));
+            }
+        }
+
+        if self.options.json {
+            let line = json_line(name, iters, &new_ns);
+            let old: Vec<String> = old_ns.iter().map(|value| format!("{value:.3}")).collect();
+            println!("{},\"old\":[{}]}}", &line[..line.len() - 1], old.join(","));
+        } else {
+            let (old, new) = (summary(&old_ns), summary(&new_ns));
+            println!(
+                "{name:<40} old {:>10}  new {:>10}  {:+.1}%  ({} x {iters})",
+                format_ns(old.median),
+                format_ns(new.median),
+                (new.median / old.median - 1.0) * 100.0,
+                new_ns.len()
+            );
+        }
+    }
+}
+
 /// Warm up for `--warmup-ms`, doubling the batch, then size a batch to `--sample-ms`.
 fn calibrate(batch: &mut impl FnMut(u64) -> Duration, options: &Options) -> u64 {
     let warmup = Instant::now();
@@ -171,6 +246,16 @@ mod tests {
             json_line("a\"b", 4, &[1.0, 2.5]),
             r#"{"name":"a\"b","iters":4,"ns":[1.000,2.500]}"#
         );
+    }
+
+    #[test]
+    fn pairs_report_both_sides_in_one_line() {
+        let options =
+            Options::parse(&["--iters".into(), "2".into(), "--samples".into(), "2".into()]);
+        let mut bench = Bench::with_options(options.unwrap());
+        let (mut old, mut new) = (0, 0);
+        bench.run_pair("p", || old += 1, || new += 1);
+        assert_eq!((old, new), (6, 6));
     }
 
     #[test]

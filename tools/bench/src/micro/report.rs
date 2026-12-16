@@ -47,6 +47,19 @@ pub fn parse_line(line: &str) -> Result<Side> {
     Ok(Side { iters, ns })
 }
 
+/// The `"old"` samples of a `Bench::run_pair` line.
+pub fn parse_old(line: &str) -> Option<Side> {
+    let json = Json::parse(line).ok()?;
+    let ns: Vec<f64> = json
+        .get("old")
+        .items()
+        .iter()
+        .filter_map(Json::as_f64)
+        .collect();
+
+    (!ns.is_empty()).then(|| Side { iters: 0, ns })
+}
+
 fn quantile(values: &[f64], fraction: f64) -> f64 {
     let mut sorted = values.to_vec();
     sorted.sort_unstable_by(f64::total_cmp);

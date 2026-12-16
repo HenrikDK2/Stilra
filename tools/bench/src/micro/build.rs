@@ -7,13 +7,22 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+pub fn profile() -> String {
+    std::env::var("STILRA_BENCH_PROFILE").unwrap_or_else(|_| "bench-fast".into())
+}
+
 /// Bench target name -> executable, after `cargo bench --no-run` of `package` only.
 pub fn targets(tree: &Tree, package: &str) -> Result<BTreeMap<String, PathBuf>> {
-    let profile = std::env::var("STILRA_BENCH_PROFILE").unwrap_or_else(|_| "bench-fast".into());
+    let profile = profile();
     let mut command = Command::new("cargo");
     command
         .current_dir(&tree.root)
-        .args(["bench", "--quiet", "--no-run", "--message-format=json"])
+        .args([
+            "bench",
+            "--quiet",
+            "--no-run",
+            "--message-format=json-render-diagnostics",
+        ])
         .args(["--profile", &profile, "-p", package, "--bench", "*"])
         .stderr(Stdio::inherit());
 

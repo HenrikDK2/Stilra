@@ -10,7 +10,7 @@ Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-
 
 ## Crate benchmarks
 
-`just bench CRATE [FILTER] [--base REF] [--head REF|worktree]` builds only `CRATE` and its dependencies at `origin/dev` and the working tree by default, and prints medians, delta, spread and a verdict. A change counts beyond twice the larger spread (at least 1%). Benchmarks are `benches/NAME.rs` targets with `harness = false` and the `stilra-microbench` dev-dependency; both sides run the head's sources.
+`just bench CRATE [FILTER] [--base REF] [--head REF|worktree]` builds only `CRATE` and its dependencies at `origin/dev` and the working tree by default, and prints medians, delta, spread and a verdict. A change counts beyond twice the larger spread (at least 1%). Benchmarks are `benches/NAME.rs` targets with `harness = false` and the `stilra-microbench` dev-dependency; both sides run the head's sources. `Bench::run_pair(name, old, new)` times two functions of one binary interleaved: no second tree, about 1 s per function; the base builds only for plain `run` benchmarks and is cached by revision. Sampling stops when the verdict is settled or after `--budget-ms` (1000) per function.
 
 ```rust
 let mut bench = stilra_microbench::Bench::from_args();
