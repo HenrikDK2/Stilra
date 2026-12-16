@@ -3,7 +3,7 @@
 use crate::common::{Result, json::Json};
 use std::fs;
 
-pub(super) const USAGE: &str = "usage: bench-stress-ref REF [--runs N] [--workloads FILE | -- STRESS_ARGS...] (the runner owns --out)";
+pub(super) const USAGE: &str = "usage: bench-stress-ref REF [--runs N] [--lane NAME] [--profile bench-fast|release] [--workloads FILE | -- STRESS_ARGS...] (the runner owns --out)";
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Options {
@@ -11,6 +11,9 @@ pub(super) struct Options {
     pub runs: usize,
     pub workloads: Vec<Vec<String>>,
     pub batch: bool,
+    /// Persistent build lane: one worktree and target directory reused across commits.
+    pub lane: Option<String>,
+    pub profile: String,
 }
 
 fn workloads(path: &str) -> Result<Vec<Vec<String>>> {
@@ -47,9 +50,12 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         runs: 3,
         workloads: vec![Vec::new()],
         batch: false,
+        lane: None,
+        profile: "release".into(),
     };
     let mut rest = args[1..].iter();
     let mut runs_given = false;
+    let mut profile_given = false;
     while let Some(flag) = rest.next() {
         match flag.as_str() {
             "--runs" if !runs_given => {
@@ -60,6 +66,25 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
                     .filter(|&n| n > 0)
                     .ok_or("--runs requires a positive integer")?;
                 runs_given = true;
+            }
+            "--lane" if options.lane.is_none() => {
+                let name = rest.next().ok_or("--lane requires a name")?;
+                let valid = (1..=32).contains(&name.len())
+                    && name
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c));
+                if !valid {
+                    return Err("--lane requires 1-32 characters of [A-Za-z0-9_-]".into());
+                }
+                options.lane = Some(name.clone());
+            }
+            "--profile" if !profile_given => {
+                let name = rest.next().ok_or("--profile requires a name")?;
+                if !matches!(name.as_str(), "release" | "bench-fast") {
+                    return Err("--profile must be release or bench-fast".into());
+                }
+                options.profile.clone_from(name);
+                profile_given = true;
             }
             "--workloads" if !options.batch => {
                 options.workloads = workloads(rest.next().ok_or("--workloads requires a file")?)?;
@@ -105,12 +130,28 @@ mod tests {
                 runs: 3,
                 workloads: vec![args(&["--size", "a b;$x"])],
                 batch: false,
+                lane: None,
+                profile: "release".into(),
             })
         );
         assert_eq!(
             parse(&args(&["HEAD", "--runs", "2"])).map(|options| options.runs),
             Ok(2)
         );
+    }
+
+    #[test]
+    fn lane_and_profile_are_parsed() {
+        let parsed = parse(&args(&[
+            "HEAD",
+            "--lane",
+            "perf-1",
+            "--profile",
+            "bench-fast",
+        ]))
+        .unwrap();
+        assert_eq!(parsed.lane.as_deref(), Some("perf-1"));
+        assert_eq!(parsed.profile, "bench-fast");
     }
 
     #[test]
@@ -128,6 +169,9 @@ mod tests {
             vec!["main", "--no-perf"],
             vec!["main", "other"],
             vec!["main", "--workloads"],
+            vec!["main", "--lane"],
+            vec!["main", "--lane", "a/b"],
+            vec!["main", "--profile", "dev"],
             vec!["main\nother"],
         ] {
             assert!(parse(&args(&words)).is_err(), "{words:?}");

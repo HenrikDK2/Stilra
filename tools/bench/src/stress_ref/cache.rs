@@ -1,7 +1,8 @@
-//! Reusable release-build worktrees keyed by base commit and build environment.
+//! Reusable build worktrees keyed by base commit (or lane name) and build environment.
 //!
-//! A repeat run against the same base reuses the entry's `.target`, so Cargo finds the release
-//! build up to date. Any problem with an entry falls back to a fresh, uncached worktree.
+//! A repeat run against the same base reuses the entry's `.target`, so Cargo finds the build up
+//! to date. A lane (`--lane NAME`) is keyed by name instead: the next commit is checked out in the
+//! same worktree and only changed crates rebuild. Any problem with an entry falls back to a fresh, uncached worktree.
 
 use super::{command, paths::Paths, revision};
 use crate::common::sha256::Sha256;
@@ -10,16 +11,16 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
 
-const MAX_ENTRIES: u64 = 3;
+const MAX_ENTRIES: u64 = 6;
 const MAX_GIB: u64 = 40;
 const SUBDIRECTORY: &str = "stilra-stress-build";
 
 /// `STILRA_STRESS_CACHE=0` bypasses the cache (also `STILRA_STRESS_CACHE_DIR` and `_GIB` tune it).
-fn disabled() -> bool {
+pub(super) fn disabled() -> bool {
     std::env::var("STILRA_STRESS_CACHE").is_ok_and(|v| v == "0")
 }
 
-fn base() -> Option<PathBuf> {
+pub(super) fn base() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("STILRA_STRESS_CACHE_DIR").filter(|v| !v.is_empty()) {
         // A fixed subdirectory: eviction never sees unrelated files of an override directory.
         return Some(Path::new(&dir).join(SUBDIRECTORY));
@@ -33,6 +34,7 @@ fn base() -> Option<PathBuf> {
 
 /// The commit pins sources and `flake.lock`; the rest changes the binary without changing the commit.
 fn key(root: &Path, revision: &str) -> String {
+    // `revision` is a commit, or `lane:NAME`, which never changes with the commit.
     let mut digest = Sha256::default();
     let rustc = Command::new("rustc")
         .arg("-vV")
@@ -46,7 +48,7 @@ fn key(root: &Path, revision: &str) -> String {
     ]
     .map(|name| std::env::var(name).unwrap_or_default());
     let parts = [
-        "stress-build-v1",
+        "stress-build-v2",
         revision,
         &root.to_string_lossy(),
         std::env::consts::ARCH,
@@ -102,17 +104,32 @@ fn discard(paths: &Paths, entry: &Path) {
 }
 
 /// Point `paths.worktree` at a cached checkout of `revision`; false means use the plain path.
-pub(super) fn checkout(paths: &mut Paths, revision: &str) -> bool {
+pub(super) fn checkout(paths: &mut Paths, revision: &str, lane: Option<&str>) -> bool {
     if disabled() {
         return false;
     }
     let Some(base) = base() else {
         return false;
     };
-    let entry = base.join(key(&paths.root, revision));
+    let entry = base.join(key(
+        &paths.root,
+        &lane.map_or_else(|| revision.to_owned(), |name| format!("lane:{name}")),
+    ));
     let tree = entry.join("tree");
     let log = paths.directory.join("setup.log");
     if tree.exists() {
+        if lane.is_some() {
+            // Move the lane to the new commit; ignored `.target` keeps its incremental state.
+            let moved = command::git(
+                &tree,
+                &["checkout", "--quiet", "--force", "--detach", revision],
+                &log,
+            )
+            .and_then(|_| command::git(&tree, &["clean", "-fdq"], &log));
+            if moved.is_err() {
+                eprintln!("stress: lane checkout failed: {moved:?}");
+            }
+        }
         if reusable(&tree, revision, &log) {
             // Evidence of a previous run must not be mistaken for this one's.
             let _ = fs::remove_dir_all(tree.join(".target/stress"));
@@ -120,7 +137,11 @@ pub(super) fn checkout(paths: &mut Paths, revision: &str) -> bool {
             paths.cached = true;
             paths.reused = true;
             touch(&entry);
-            println!("stress: reusing cached build {}", entry.display());
+            println!(
+                "stress: reusing cached build {} at {}",
+                entry.display(),
+                &revision[..12]
+            );
             return true;
         }
         eprintln!(

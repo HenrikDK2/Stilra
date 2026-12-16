@@ -166,7 +166,8 @@ bench *args:
     @cargo build --quiet --locked -p stilra-bench
     @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" bench "$@"
 
-# Stress a branch or commit in isolation; keep repeated release captures, logs and a ZIP.
+# Stress a branch or commit in isolation; keep repeated captures, logs and a ZIP. `--lane NAME` reuses one
+# persistent worktree and target across commits; `--profile bench-fast` (default release) builds incrementally for iteration.
 [positional-arguments]
 stress reference *args:
     @scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench

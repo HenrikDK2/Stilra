@@ -24,7 +24,16 @@ const KEEP: &[&str] = &[
     "NIX_SSL_CERT_FILE",
 ];
 
-pub(super) fn stress(worktree: &Path, args: &[String], output: &str) -> Command {
+pub(super) fn stress(
+    worktree: &Path,
+    args: &[String],
+    output: &str,
+    profile: &str,
+    environment: Option<&Path>,
+) -> Command {
+    if let Some(script) = environment {
+        return cached(worktree, args, output, profile, script);
+    }
     let mut command = Command::new("nix");
     command
         .current_dir(worktree)
@@ -46,11 +55,39 @@ pub(super) fn stress(worktree: &Path, args: &[String], output: &str) -> Command 
         "bench-stress-ref",
         "env",
         "CARGO_TARGET_DIR=.target",
-        "STILRA_BENCH_PROFILE=release",
+        &format!("STILRA_BENCH_PROFILE={profile}"),
         "just",
         "bench-stress",
     ]);
     command.args(args).args(["--out", output]);
+    command
+}
+
+/// The same isolated shell, entered by sourcing the cached `nix print-dev-env` script.
+fn cached(worktree: &Path, args: &[String], output: &str, profile: &str, script: &Path) -> Command {
+    let mut command = Command::new("bash");
+    command.current_dir(worktree).env_clear();
+    for name in KEEP {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    command
+        .args([
+            "-c",
+            "umask 077; source \"$1\"; shift; exec \"$@\"",
+            "bench-stress-ref",
+        ])
+        .arg(script)
+        .args([
+            "env",
+            "CARGO_TARGET_DIR=.target",
+            &format!("STILRA_BENCH_PROFILE={profile}"),
+            "just",
+            "bench-stress",
+        ])
+        .args(args)
+        .args(["--out", output]);
     command
 }
 

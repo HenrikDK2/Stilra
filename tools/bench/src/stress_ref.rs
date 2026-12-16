@@ -3,6 +3,7 @@
 mod artifacts;
 mod cache;
 mod command;
+mod devenv;
 mod manifest;
 mod options;
 mod paths;
@@ -38,7 +39,14 @@ fn run_one(
     let name = format!("run-{index:03}");
     let directory = paths.directory.join(&name);
     fs::create_dir(&directory)?;
-    let mut command = command::stress(&paths.worktree, args, &format!(".target/stress/{name}"));
+    let environment = devenv::script(&paths.worktree);
+    let mut command = command::stress(
+        &paths.worktree,
+        args,
+        &format!(".target/stress/{name}"),
+        &options.profile,
+        environment.as_deref(),
+    );
     manifest.state = "running";
     let mut run = Run::new(index, command::argv(&command));
     run.workload = options.batch.then(|| (workload_index + 1, args.clone()));
@@ -133,11 +141,16 @@ fn prepare(
     paths.pin(&revision)?;
     manifest.write(paths)?;
     println!(
-        "stress: {} at {revision}; release, {} runs, private runtime umask 077",
+        "stress: {} at {revision}; {}{}, {} runs, private runtime umask 077",
         options.reference,
+        options.profile,
+        options
+            .lane
+            .as_ref()
+            .map_or(String::new(), |lane| format!(", lane {lane}")),
         options.runs * options.workloads.len()
     );
-    if !cache::checkout(paths, &revision) {
+    if !cache::checkout(paths, &revision, options.lane.as_deref()) {
         revision::add(paths, &revision)?;
     }
     work.created = true;
