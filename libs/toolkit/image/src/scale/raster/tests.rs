@@ -87,3 +87,47 @@ fn exact_pairs_match_direct_kernel_at_edges_and_rounding_ties() {
         assert_eq!(output, reference);
     }
 }
+
+#[test]
+fn integer_pairs_match_direct_kernel_on_a_lock_preview_upscale() {
+    let mut state = 0x2545_f491_u32;
+    let pixels = (0..20 * 12)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state
+        })
+        .collect();
+    let source = Image {
+        width: 20,
+        height: 12,
+        pixels,
+    };
+    let raster = Raster {
+        source: &source,
+        background: 0x405060,
+        x_axis: Axis {
+            input: 20,
+            ratio: 0.125,
+            offset: 0.,
+        },
+        y_axis: Axis {
+            input: 12,
+            ratio: 0.125,
+            offset: 0.,
+        },
+        stride: 160,
+        scaled_width: 160,
+    };
+    assert!(raster.exact_pairs());
+
+    let mut reference = vec![0; 160 * 96];
+    raster.paint_exact(&mut reference);
+    let taps = TapTable::new(&raster.x_axis, raster.scaled_width);
+    let mut output = vec![0; 160 * 96];
+    raster.rows(&mut output[..160 * 40], 0, &taps, &mut [], true);
+    raster.rows(&mut output[160 * 40..], 40, &taps, &mut [], true);
+
+    assert_eq!(output, reference);
+}
