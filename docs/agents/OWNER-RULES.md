@@ -9,8 +9,8 @@ Standing owner rules. They override defaults. The lead adds new lasting rules he
 - Nobody runs full suites. Use targeted checks only; add tests only for test, performance or security tasks. PR CI runs everything; fix issues there.
 - Never remove a feature unless the owner names it. "Do that" never authorises removals.
 - No decision records, design notes or plans in docs. Keep docs lean; the page cap is 350 words.
-- Integrate by fast-forward to dev. Never force-push. PRs go from dev to main only; the owner merges.
-- Before any dev to main merge, fix every known failure first: CI failures and failures found locally, including ones that predate the change.
+- Integrate by fast-forward to dev. Never force-push. Releases: advance `staging` from dev (fast-forward or merge), PR staging to main only. CI runs on staging, not dev. CI fixes land on dev first, then are cherry-picked to staging. The owner approves the PR; auto-merge then merges when CI is green.
+- Before any staging to main merge, fix every known failure first: CI failures and failures found locally, including ones that predate the change.
 - Never weaken checks or raise baselines without owner approval.
 - Keep private data local: profile reports and the owner's email.
 - Screenshots and journeys use the default config and the standard wallpaper.
