@@ -8,6 +8,7 @@
 
 use crate::Mac;
 use std::{io, net::IpAddr};
+use stilra_sys::event::Timer;
 use stilra_sys::netlink;
 
 /// `ATF_COM`: the kernel completed address resolution for this entry.
@@ -48,7 +49,7 @@ impl NeighborTable {
             wanted,
             Self::read,
             |(interface, ip)| nudge(interface, *ip),
-            std::thread::sleep,
+            |duration| Timer::sleep(duration).map_err(io::Error::other),
         )
     }
 
@@ -98,7 +99,7 @@ fn settle(
     wanted: &[(String, IpAddr)],
     mut read: impl FnMut() -> io::Result<NeighborTable>,
     mut probe: impl FnMut(&(String, IpAddr)),
-    mut sleep: impl FnMut(std::time::Duration),
+    mut sleep: impl FnMut(std::time::Duration) -> io::Result<()>,
 ) -> io::Result<NeighborTable> {
     let mut table = read()?;
     let missing = |table: &NeighborTable| {
@@ -117,7 +118,7 @@ fn settle(
         probe(entry);
     }
     for _ in 0..POLLS {
-        sleep(POLL_EVERY);
+        sleep(POLL_EVERY)?;
         table = read()?;
         if missing(&table) == 0 {
             break;
@@ -262,7 +263,10 @@ mod tests {
                 })
             },
             |_| probes += 1,
-            |_| sleeps += 1,
+            |_| {
+                sleeps += 1;
+                Ok(())
+            },
         )
         .unwrap();
         assert_eq!((reads, probes, sleeps), (4, 1, 3));
@@ -277,7 +281,7 @@ mod tests {
                 Ok(NeighborTable::default())
             },
             |_| probes += 1,
-            |_| {},
+            |_| Ok(()),
         )
         .unwrap();
         assert_eq!((reads, probes), (1 + POLLS, 1));
