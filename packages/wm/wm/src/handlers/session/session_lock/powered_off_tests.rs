@@ -44,10 +44,16 @@ fn waking_after_a_lock_while_off_repaints_the_locked_scene_only() {
     peer.state.discard_blanked_damage();
     let canvas = peer.state.outputs[0].canvas;
     assert!(
-        peer.state.dirty.iter().any(|rect| rect.clip(canvas) == canvas),
+        peer.state
+            .dirty
+            .iter()
+            .any(|rect| rect.clip(canvas) == canvas),
         "the first frame after the wake repaints the whole output"
     );
-    assert!(peer.state.session_lock.locked(), "the scene is the locked one");
+    assert!(
+        peer.state.session_lock.locked(),
+        "the scene is the locked one"
+    );
 }
 
 #[test]

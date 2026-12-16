@@ -45,7 +45,8 @@ impl State {
             .drain(..)
             .partition(|(_, frame)| *frame <= sequence);
         idle.blank_frame = waiting;
-        idle.blank_presented.extend(done.into_iter().map(|(id, _)| id));
+        idle.blank_presented
+            .extend(done.into_iter().map(|(id, _)| id));
     }
 
     /// Drops damage inside outputs that already presented their black frame. Called before
@@ -53,8 +54,10 @@ impl State {
     pub(crate) fn discard_blanked_damage(&mut self) {
         let idle = &mut self.idle;
         idle.blank_shown.retain(|id| idle.outputs_off.contains(id));
-        idle.blank_frame.retain(|(id, _)| idle.outputs_off.contains(id));
-        idle.blank_presented.retain(|id| idle.outputs_off.contains(id));
+        idle.blank_frame
+            .retain(|(id, _)| idle.outputs_off.contains(id));
+        idle.blank_presented
+            .retain(|id| idle.outputs_off.contains(id));
 
         if idle.outputs_off.is_empty() {
             return;
