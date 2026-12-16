@@ -87,3 +87,47 @@ fn arrivals_and_replacements_during_a_long_hover_count_down_after_resume() {
         assert_eq!(notes.history().len(), 1);
     }
 }
+
+#[test]
+fn an_empty_or_sticky_only_stack_has_no_deadline_and_nothing_counting() {
+    use crate::{NAME, Notifications, notifications::PATH, strings};
+    use stilra_dbus::{Message, Value};
+
+    let notify = |timeout: i32, urgency: u8| {
+        let mut call = Message::call(
+            NAME,
+            PATH,
+            NAME,
+            "Notify",
+            vec![
+                Value::String("Idle".into()),
+                Value::U32(0),
+                Value::String(String::new()),
+                Value::String("Title".into()),
+                Value::String(String::new()),
+                strings(&[]),
+                Value::dict_sv([("urgency".into(), Value::Byte(urgency))]),
+                Value::I32(timeout),
+            ],
+        );
+        call.sender = Some(":1.100".into());
+        call
+    };
+    let mut notes = Notifications::default();
+
+    // Nothing to show: the daemon's loop arms no timer and the bar does not tick.
+    assert!(notes.deadline().is_none() && !notes.counting());
+
+    // A critical toast stays until dismissed: visible, but no expiry and no countdown.
+    notes.handle(&notify(0, URGENCY_CRITICAL), &mut vec![]);
+    assert_eq!(notes.toasts().count(), 1);
+    assert!(notes.deadline().is_none() && !notes.counting());
+
+    // A timed toast arms exactly one deadline and starts the countdown.
+    notes.handle(&notify(4000, 1), &mut vec![]);
+    assert!(notes.deadline().is_some() && notes.counting());
+
+    // Holding freezes both again.
+    notes.hold_toasts(false, true, stilra_sys::time::instant());
+    assert!(notes.deadline().is_none() && !notes.counting());
+}
