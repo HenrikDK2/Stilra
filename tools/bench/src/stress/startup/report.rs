@@ -98,12 +98,31 @@ pub(super) fn table(
         }
 
         for (label, lane) in labels.iter().zip(lanes) {
-            let settle = column(&lane.warm, |run| Some(run.settle_ms));
+            let mut rows: Vec<String> = Vec::new();
 
-            if settle.iter().any(|ms| *ms > 0.0) {
+            for row in lane.warm.iter().flat_map(|run| &run.settle) {
+                if !rows.contains(&row.name) {
+                    rows.push(row.name.clone());
+                }
+            }
+
+            if !rows.is_empty() {
+                let medians: Vec<String> = rows
+                    .iter()
+                    .map(|name| {
+                        let values = column(&lane.warm, |run| {
+                            run.settle
+                                .iter()
+                                .find(|row| &row.name == name)
+                                .map(|row| row.wall_ms)
+                        });
+                        format!("{name} {:.1}", median_noise(&values).0)
+                    })
+                    .collect();
+
                 lines.push(format!(
-                    "{app:<13} {label:<5} wm settle + dump polling after the mapped event (excluded): {:.1} ms",
-                    median_noise(&settle).0
+                    "{app:<13} {label:<5} after the mapped event (excluded), ms: {}",
+                    medians.join(", ")
                 ));
             }
         }

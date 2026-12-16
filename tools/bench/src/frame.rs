@@ -1,17 +1,19 @@
 //! Signals to the compositor of a benchmark session.
 
 use crate::common::Result;
-use std::process::{Command, Stdio};
+use crate::signal;
 
+/// Sends `USR1` or `KILL` (by name, as `kill -NAME` would) to `pid`.
 pub fn signal(pid: u32, name: &str) -> Result<()> {
-    let status = Command::new("kill")
-        .args([&format!("-{name}"), &pid.to_string()])
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|e| format!("kill: {e}"))?;
+    let number = match name {
+        "USR1" => signal::USR1,
+        "KILL" => signal::KILL,
+        other => return Err(format!("signal {other}: not supported")),
+    };
 
-    status
-        .success()
-        .then_some(())
-        .ok_or(format!("kill -{name} {pid} failed"))
+    signal::send(
+        i32::try_from(pid).map_err(|_| format!("pid {pid}"))?,
+        number,
+    )
+    .map_err(|error| format!("kill -{name} {pid}: {error}"))
 }

@@ -43,19 +43,6 @@ pub(super) fn marks(file: &Path) -> Vec<Mark> {
     found
 }
 
-/// When the compositor applied the first commit of process `pid` (monotonic ns), from its
-/// `surface-applied#PID` marks.
-pub(super) fn applied(file: &Path, pid: u32) -> Option<u64> {
-    let text = fs::read_to_string(file).ok()?;
-    let name = format!("surface-applied#{pid}");
-
-    text.lines()
-        .filter_map(parse_mark)
-        .filter(|mark| mark.name == name)
-        .map(|mark| mark.mono_ns)
-        .min()
-}
-
 pub(super) fn parse_mark(line: &str) -> Option<Mark> {
     let mut fields = line.split_whitespace();
     let name = fields.next()?.trim_start_matches("startup:").to_owned();

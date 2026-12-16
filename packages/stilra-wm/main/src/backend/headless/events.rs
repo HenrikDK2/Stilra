@@ -10,6 +10,8 @@ pub struct Events {
     independent_clocks: bool,
     dump: Option<std::path::PathBuf>,
     requested: bool,
+    /// The blocker last marked for the startup bench.
+    waiting: Option<&'static str>,
     /// `WM_TEST_ANIMATION_FRAMES`: directory that receives every completed frame.
     record: Option<std::path::PathBuf>,
     record_pause: Option<std::path::PathBuf>,
@@ -38,6 +40,7 @@ impl Events {
             independent_clocks,
             dump,
             requested: false,
+            waiting: None,
             record: stilra_sys::test_var!("WM_TEST_ANIMATION_FRAMES").map(Into::into),
             record_pause: stilra_sys::test_var!("WM_TEST_ANIMATION_FRAMES_PAUSE").map(Into::into),
             recorded: 0,
@@ -117,7 +120,9 @@ impl Events {
             // Snapshot the tracks belonging to this submission. Dispatches before
             // fence completion can retarget them or finish them entirely.
             let profile = stilra_trace::profile::enabled() && !state.gpu_busy();
+            stilra_trace::profile::phase("compose-start");
             state.headless_compose(poll)?;
+            stilra_trace::profile::phase("compose-end");
             if profile && state.gpu_busy() {
                 let motion = &state.render.anim;
                 let retiles = motion
@@ -189,6 +194,30 @@ impl Events {
         self.requested = self.dump.is_some();
     }
 
+    /// What keeps a requested dump from being written yet (the name of its startup mark).
+    fn blocker(&self, state: &crate::State) -> Option<&'static str> {
+        let frame_pending = self
+            .clock
+            .as_ref()
+            .is_some_and(fake_clock::Clock::frame_pending);
+
+        Some(if state.render.anim.active() {
+            "dump-wait:animation"
+        } else if state.render.night.fading() || state.white_ease_active() {
+            "dump-wait:ease"
+        } else if state.idle.veil.fading() {
+            "dump-wait:veil"
+        } else if state.gpu_busy() || state.lease_import_pending() {
+            "dump-wait:gpu"
+        } else if frame_pending {
+            "dump-wait:frame"
+        } else if state.render.gpu.is_some() && !state.dirty.is_empty() {
+            "dump-wait:dirty"
+        } else {
+            return None;
+        })
+    }
+
     /// Writes a requested dump once the frame is complete and animations rest.
     pub fn finish_dump(&mut self, state: &mut crate::State) -> io::Result<()> {
         if let Some(directory) = &self.record
@@ -201,24 +230,22 @@ impl Events {
             }
         }
 
-        if self.requested
-            && !state.render.anim.active()
-            && !state.render.night.fading()
-            && !state.white_ease_active()
-            && !state.idle.veil.fading()
-            && !state.gpu_busy()
-            && !state.lease_import_pending()
-            && !self
-                .clock
-                .as_ref()
-                .is_some_and(fake_clock::Clock::frame_pending)
-            && (state.render.gpu.is_none() || state.dirty.is_empty())
-        {
-            if let Some(path) = &self.dump {
-                save(path, state);
+        if self.requested {
+            let blocker = self.blocker(state);
+
+            if blocker != self.waiting {
+                self.waiting = blocker;
+                stilra_trace::profile::phase(blocker.unwrap_or("dump-wait:none"));
             }
 
-            self.requested = false;
+            if blocker.is_none() {
+                if let Some(path) = &self.dump {
+                    save(path, state);
+                    stilra_trace::profile::phase("dump-written");
+                }
+
+                self.requested = false;
+            }
         }
 
         Ok(())

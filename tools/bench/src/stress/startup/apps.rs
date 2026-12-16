@@ -4,6 +4,7 @@ use super::{Duration, Instant, Path, PathBuf, Result, Session};
 use super::{
     phase,
     sample::{Counter, Run, counter, drop_caches, kill_group},
+    wm,
 };
 use crate::client::Pipes;
 use crate::clock::clock_ns;
@@ -74,6 +75,23 @@ pub(super) fn standard_config() -> Result<String> {
 /// The standard wallpaper file.
 pub(super) fn picture() -> PathBuf {
     crate::common::repo::root().join("tools/fixtures/wallpaper.png")
+}
+
+/// Waits for the compositor's mark of the first buffer the client `owns` committed.
+fn wait_applied(session: &Session, owns: &dyn Fn(u32) -> bool, what: &str) -> Result<wm::Wm> {
+    let file = session.path.join("wm-marks");
+    let deadline = Instant::now() + Duration::from_secs(20);
+
+    loop {
+        if let Some(found) = wm::read(&file, owns) {
+            return Ok(found);
+        }
+
+        if Instant::now() > deadline {
+            return Err(format!("{what}: the wm applied no commit"));
+        }
+        std::thread::sleep(Duration::from_micros(200));
+    }
 }
 
 /// One binary directory with its own compositor session and XDG cache directory.
@@ -159,14 +177,14 @@ impl Lane {
     /// Compositor spawn to the first frame of an app the compositor starts itself.
     fn boot(&mut self, app: &App) -> Result<Run> {
         self.session = None;
-        let started = Instant::now();
+        let spawned_ns = clock_ns()? as u64;
 
         self.start(if app.name == PANEL { "panel = on" } else { "" })?;
         let session = self.session()?;
-        scene::wait(session, app.role, |s| s.visible.contains_key(app.role))?;
+        let wm = wait_applied(session, &wm::binary(app.binary), app.name)?;
 
         Ok(Run {
-            wall_ms: started.elapsed().as_secs_f64() * 1000.0,
+            wall_ms: wm.applied.saturating_sub(spawned_ns) as f64 / 1e6,
             cpu_ms: process_cpu_time(session.wm_pid).unwrap_or(0) as f64 / 1e6,
             ..Run::default()
         })
@@ -192,36 +210,30 @@ impl Lane {
         let counted = counter(proc.pid, &scratch);
         let session = self.session()?;
 
-        let applied_file = session.path.join("wm-marks");
-        let deadline = Instant::now() + Duration::from_secs(20);
-        let mut applied = None;
-
-        while applied.is_none() {
-            applied = phase::applied(&applied_file, proc.pid);
-
-            if applied.is_none() {
-                if Instant::now() > deadline {
-                    return Err(format!("{}: no applied commit from the wm", app.name));
-                }
-                std::thread::sleep(Duration::from_micros(200));
-            }
-        }
+        let wm = wait_applied(session, &wm::pid(proc.pid), app.name)?;
         let seen_ns = clock_ns()? as u64;
-        let mapped_ns = applied.map_or(seen_ns, |at| at.min(seen_ns));
+        let mapped_ns = wm.applied.min(seen_ns);
         let wall_ms = mapped_ns.saturating_sub(spawned_ns) as f64 / 1e6;
-        let mut settle_ms = 0.0;
-
-        if self.settle {
-            scene::wait_for(session, app.role, Duration::from_secs(20), |s| {
-                s.visible.contains_key(app.role)
-            })?;
-            settle_ms = (clock_ns()? as u64).saturating_sub(mapped_ns) as f64 / 1e6;
-        }
+        let mut settle = Vec::new();
         let spent_ns = process_cpu_time(proc.pid).unwrap_or(0);
         let cpu_ms = spent_ns as f64 / 1e6;
         let instructions = counted.and_then(Counter::finish);
 
-        let phases = phase::split(spawned_ns, mapped_ns, spent_ns, &phase::marks(&marks));
+        if self.settle {
+            let session = self.session()?;
+            scene::wait_for(session, app.role, Duration::from_secs(20), |s| {
+                s.visible.contains_key(app.role)
+            })?;
+            let seen = clock_ns()? as u64;
+            let second = phase::marks(&marks)
+                .iter()
+                .find(|mark| mark.name == "second-commit")
+                .map(|mark| mark.mono_ns);
+            let after = wm::read(&session.path.join("wm-marks"), &wm::pid(proc.pid)).unwrap_or(wm);
+            settle = wm::settle(&after, second, seen);
+        }
+        let found = phase::marks(&marks);
+        let phases = phase::split(spawned_ns, mapped_ns, spent_ns, &found);
 
         kill_group(proc.pid)?;
         // The next launch must find the compositor idle again.
@@ -233,7 +245,7 @@ impl Lane {
             wall_ms,
             cpu_ms,
             instructions,
-            settle_ms,
+            settle,
             phases,
         })
     }

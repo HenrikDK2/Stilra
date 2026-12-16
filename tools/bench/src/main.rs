@@ -13,6 +13,7 @@ mod micro;
 mod private_bus;
 mod proc;
 mod session;
+mod signal;
 pub use stilra_tool_common::slot;
 mod stats;
 mod stress;

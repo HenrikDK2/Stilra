@@ -12,8 +12,8 @@ pub(super) struct Run {
     pub wall_ms: f64,
     pub cpu_ms: f64,
     pub instructions: Option<u64>,
-    /// Applied-commit event to the scene dump showing it: wm settle and polling, not startup.
-    pub settle_ms: f64,
+    /// After the applied commit, not startup: pacing, app work, wm settle and dump polling.
+    pub settle: Vec<super::phase::Phase>,
     pub phases: Vec<super::phase::Phase>,
 }
 
@@ -98,12 +98,12 @@ pub(super) fn median_noise(values: &[f64]) -> (f64, f64) {
 }
 
 pub(super) fn kill_group(pid: u32) -> Result<()> {
-    Command::new("kill")
-        .args(["-KILL", "--", &format!("-{pid}")])
-        .stderr(Stdio::null())
-        .status()
-        .map(drop)
-        .map_err(|error| error.to_string())
+    let pid = i32::try_from(pid).map_err(|_| format!("pid {pid}"))?;
+
+    // The group may already be gone (ESRCH): nothing is left to stop.
+    let _ = crate::signal::send(-pid, crate::signal::KILL);
+
+    Ok(())
 }
 
 #[cfg(test)]

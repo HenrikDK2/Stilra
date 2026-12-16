@@ -227,6 +227,10 @@ impl State {
             let pointer = cursor == Some(&s.obj);
 
             if s.callback_visible(&hidden, overview, pointer) {
+                if s.committed_callbacks > 0 {
+                    crate::profile::surfaces::callback_sent(s);
+                }
+
                 for cb in s
                     .callbacks
                     .drain(..std::mem::take(&mut s.committed_callbacks))

@@ -10,6 +10,7 @@ mod breakdown;
 mod phase;
 mod report;
 mod sample;
+mod wm;
 
 use super::{Duration, Instant, Path, PathBuf, Result, Session};
 use crate::fixture_io::Scratch;

@@ -189,9 +189,13 @@ pub fn text(text: &crate::ui::Text) {
     memory("memory:Font cache", text.font_bytes(), 0, (0, 0));
 }
 
-/// Mark the first buffer handed to the compositor, once per process.
+/// Mark the first two buffers handed to the compositor, once per process.
 pub fn first_commit() {
-    static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static SEEN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
-    phase_once("startup:first-commit", &SEEN);
+    match SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
+        0 => phase("startup:first-commit"),
+        1 => phase("startup:second-commit"),
+        _ => SEEN.store(2, std::sync::atomic::Ordering::Relaxed),
+    }
 }

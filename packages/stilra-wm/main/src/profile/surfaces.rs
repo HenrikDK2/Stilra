@@ -94,14 +94,25 @@ pub(crate) fn applied(surface: &mut Surface) {
     );
 
     if surface.pending.as_set().is_some() {
-        let pid = surface.obj.client().and_then(|client| {
+        stilra_trace::profile::phase_tagged("surface-applied", client_pid(surface));
+    }
+}
+
+/// The first frame callback sent to a client, for `just bench-stress --startup`.
+pub(crate) fn callback_sent(surface: &Surface) {
+    stilra_trace::profile::phase_tagged("frame-callback", client_pid(surface));
+}
+
+fn client_pid(surface: &Surface) -> u64 {
+    surface
+        .obj
+        .client()
+        .and_then(|client| {
             client
                 .get_data::<crate::capture::policy::Origin>()
                 .and_then(|origin| origin.pid)
-        });
-
-        stilra_trace::profile::phase_tagged("surface-applied", pid.map_or(0, u64::from));
-    }
+        })
+        .map_or(0, u64::from)
 }
 
 pub(crate) fn attachment(surface: &Surface) {
