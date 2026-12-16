@@ -64,6 +64,7 @@ ui-catalog:
     cargo run -q --locked -p stilra-dev -- check-ui-home --catalog
 
 # `opt!` switch sites and their 14-day lifetime: `just opt list`, `just opt lint`.
+[positional-arguments]
 opt *args:
     @tools/scripts/dev/stilra-dev opt "$@"
 
