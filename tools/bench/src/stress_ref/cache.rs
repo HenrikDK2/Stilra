@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
 
-const MAX_ENTRIES: u64 = 6;
+/// The last two references stay built; older entries are evicted.
+const MAX_ENTRIES: u64 = 2;
 const MAX_GIB: u64 = 40;
 const SUBDIRECTORY: &str = "stilra-stress-build";
 
@@ -23,16 +24,13 @@ pub(super) fn disabled() -> bool {
     std::env::var("STILRA_STRESS_CACHE").is_ok_and(|v| v == "0")
 }
 
-pub(super) fn base() -> Option<PathBuf> {
+pub(super) fn base(root: &Path) -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("STILRA_STRESS_CACHE_DIR").filter(|v| !v.is_empty()) {
         // A fixed subdirectory: eviction never sees unrelated files of an override directory.
         return Some(Path::new(&dir).join(SUBDIRECTORY));
     }
-    let home = std::env::var_os("XDG_CACHE_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".cache")))?;
-    Some(home.join("stilra").join(SUBDIRECTORY))
+    // Inside the checkout's ignored `.target`: bounded, and gone with the container.
+    Some(root.join(".target").join(SUBDIRECTORY))
 }
 
 /// The commit pins sources and `flake.lock`; the rest changes the binary without changing the commit.
@@ -111,7 +109,7 @@ pub(super) fn checkout(paths: &mut Paths, revision: &str, lane: Option<&str>) ->
     if disabled() {
         return false;
     }
-    let Some(base) = base() else {
+    let Some(base) = base(&paths.root) else {
         return false;
     };
     let entry = base.join(key(
@@ -182,7 +180,7 @@ fn size(path: &Path) -> u64 {
 
 /// Evict the least recently used entries beyond the entry-count and size bounds; never `keep`.
 pub(super) fn evict(paths: &Paths) {
-    let Some(base) = base() else {
+    let Some(base) = base(&paths.root) else {
         return;
     };
     let keep = paths.worktree.parent().map(Path::to_path_buf);

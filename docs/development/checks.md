@@ -48,6 +48,7 @@ Agent VM formatting changes fail. Files-only Clippy supplements dependency lint.
 
 Build into `.target/`: `just build-dev` or `just build` (release).
 Tests use `flow`, benchmarks `bench-fast`, NixOS tests `vmtest`.
+One compile with stress-batch: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
 VM tests exclude shipping builds.
 
 [Launcher setup](launchers.md) covers Nix, artifact identity, worktrees, sandbox dependencies. See [Justfile](../../.justfile) and [profiling](profiling.md).

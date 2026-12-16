@@ -11,3 +11,17 @@ fi
 
 # Keep the ruff cache out of the repository root.
 export RUFF_CACHE_DIR=${RUFF_CACHE_DIR:-${root:-$PWD}/.target/ruff_cache}
+
+# Build parallelism: every core unless free memory is under ~2.5 GB per job. An explicit
+# CARGO_BUILD_JOBS wins. Never set it by hand.
+if [[ -z ${CARGO_BUILD_JOBS:-} ]]; then
+  stilra_cores=$(nproc 2>/dev/null || echo 2)
+  stilra_mem_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || true)
+  stilra_jobs=$stilra_cores
+  if [[ ${stilra_mem_kb:-} =~ ^[0-9]+$ ]]; then
+    stilra_mem_jobs=$((stilra_mem_kb / 2621440))
+    ((stilra_mem_jobs < stilra_jobs)) && stilra_jobs=$stilra_mem_jobs
+  fi
+  export CARGO_BUILD_JOBS=$((stilra_jobs < 1 ? 1 : stilra_jobs))
+  unset stilra_cores stilra_mem_kb stilra_jobs stilra_mem_jobs
+fi

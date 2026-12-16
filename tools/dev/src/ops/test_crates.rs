@@ -62,6 +62,14 @@ fn has_doctests(package: &Package) -> bool {
         })
 }
 
+/// `STILRA_TEST_PROFILE=bench-fast` reuses the stress-batch build; the default is `flow`.
+fn test_profile() -> String {
+    std::env::var("STILRA_TEST_PROFILE")
+        .ok()
+        .filter(|p| matches!(p.as_str(), "flow" | "bench-fast"))
+        .unwrap_or_else(|| "flow".into())
+}
+
 fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
 }
@@ -92,7 +100,7 @@ fn nextest_command(
         "nextest",
         "run",
         "--cargo-profile",
-        "flow",
+        &test_profile(),
         "--features",
         "stilra-sys/test-switches",
         "--config",

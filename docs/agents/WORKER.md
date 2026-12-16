@@ -7,7 +7,7 @@ Stay within delegated scope. Never contact users, delegate or accept submissions
 Lead prompts name only the task and the verify command. Assume, unless told otherwise:
 
 - Worktree `/home/user/w/<name>` from `origin/dev`; reuse a warm `/home/user/w/warm-N` for sequential tasks. Delete `.target` only when disk is low.
-- `tools/scripts/dev/dev` with `CARGO_BUILD_JOBS=2` and `CARGO_INCREMENTAL=0`.
+- `tools/scripts/dev/dev`; it picks CARGO_BUILD_JOBS itself.
 - Startup read: `just agent-context worker --area general`, `just layout [--tests]`, `just ctx outline|show`, `just affected`. Avoid broad greps.
 - Run Rust tests with `cargo nextest run -p <pkg>` or `just test-crates -p <pkg>`, never plain `cargo test`: compositor cases need one process each.
 - Before every push run `just prepush`. Clean rebases touching no queued crate: push yourself (`git push origin HEAD:dev`). Stacked or conflicting increments: SendMessage the integrator directly and report PUSHED or QUEUED to the lead.
