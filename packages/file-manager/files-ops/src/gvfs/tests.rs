@@ -1,37 +1,17 @@
-use std::{
-    os::unix::fs::PermissionsExt,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
-};
+use std::{os::unix::fs::PermissionsExt, path::Path};
 
 use super::*;
 
-struct TempDir(PathBuf);
+struct TempDir(stilra_os::file_tree::Stage);
 
 impl TempDir {
     fn new(tag: &str) -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "stilra_gvfs_test_{}_{}_{}",
-            tag,
-            std::process::id(),
-            id
-        ));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-
-        Self(path)
+        let prefix = format!(".stilra-gvfs-{tag}-");
+        Self(stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), &prefix).unwrap())
     }
 
     fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        self.0.path()
     }
 }
 

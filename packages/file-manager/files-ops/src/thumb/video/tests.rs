@@ -8,18 +8,21 @@ use std::{
 
 use super::*;
 use crate::thumb::{Limits, Scope};
+use stilra_os::file_tree::Stage;
 
 const PPM: &str = "P3 2 2 255 255 0 0 0 255 0 0 0 255 255 255 0\n";
 
 struct Fixture {
+    _stage: Stage,
     root: PathBuf,
     scripts: PathBuf,
 }
 
 impl Fixture {
     fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("stilra-video-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        let stage =
+            Stage::with_prefix(&std::env::temp_dir(), &format!(".stilra-video-{name}-")).unwrap();
+        let root = stage.path().to_path_buf();
 
         for part in ["data/thumbnailers", "bin", "run", "media"] {
             fs::create_dir_all(root.join(part)).unwrap();
@@ -30,6 +33,7 @@ impl Fixture {
         Self {
             scripts: root.join("bin"),
             root,
+            _stage: stage,
         }
     }
 
@@ -70,12 +74,6 @@ impl Fixture {
 
     fn leftovers(&self) -> usize {
         fs::read_dir(self.root.join("run")).unwrap().count()
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
     }
 }
 

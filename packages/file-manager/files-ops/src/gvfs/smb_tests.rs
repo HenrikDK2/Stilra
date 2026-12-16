@@ -1,33 +1,23 @@
-use std::{
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
-};
+use std::path::{Path, PathBuf};
 
 use super::*;
 
-struct Fixture(PathBuf);
+struct Fixture(stilra_os::file_tree::Stage);
 
 impl Fixture {
     fn new() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!("stilra_smb_{}_{}", std::process::id(), id));
-        std::fs::create_dir_all(root.join("gvfs")).unwrap();
+        let stage = stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".stilra-smb-")
+            .unwrap();
+        std::fs::create_dir_all(stage.path().join("gvfs")).unwrap();
 
-        Self(root)
+        Self(stage)
     }
 
     fn mount(&self, name: &str) -> PathBuf {
-        let path = self.0.join("gvfs").join(name);
+        let path = self.0.path().join("gvfs").join(name);
         std::fs::create_dir(&path).unwrap();
 
         path
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -100,7 +90,7 @@ fn smb_mountspec_rejects_ambiguous_malformed_or_password_metadata() {
 fn real_gio_mount_fields_reconcile_with_smb_fuse_directory() {
     let fixture = Fixture::new();
     let point = fixture.mount("smb-share:server=nas,share=public");
-    let devices = discover_with(&fake_gio(), Some(&fixture.0.join("gvfs")));
+    let devices = discover_with(&fake_gio(), Some(&fixture.0.path().join("gvfs")));
 
     assert_eq!(devices.len(), 1);
     assert_eq!(devices[0].name, "public on nas");
@@ -119,7 +109,7 @@ fn authoritative_mount_point_reconciles_differently_spelled_smb_uri() {
         point.display()
     ));
 
-    merge_gvfs_dir(&mut devices, &fixture.0.join("gvfs"));
+    merge_gvfs_dir(&mut devices, &fixture.0.path().join("gvfs"));
 
     assert_eq!(devices.len(), 1);
     assert_eq!(devices[0].name, "Team Docs on NAS");
@@ -136,7 +126,7 @@ fn smb_directory_replaces_generic_uri_for_its_authoritative_mount_point() {
         point.display()
     ));
 
-    merge_gvfs_dir(&mut devices, &fixture.0.join("gvfs"));
+    merge_gvfs_dir(&mut devices, &fixture.0.path().join("gvfs"));
 
     assert_eq!(devices.len(), 1);
     assert_eq!(devices[0].name, "docs on nas");
@@ -159,7 +149,7 @@ fn distinct_fuse_paths_remain_distinct_when_uris_match() {
     let fixture = Fixture::new();
     let first = fixture.mount("smb-share:server=nas,share=public");
     let second = fixture.mount("smb-share:share=public,server=nas");
-    let devices = mounted_devices(&fixture.0.join("gvfs"));
+    let devices = mounted_devices(&fixture.0.path().join("gvfs"));
 
     assert_eq!(devices.len(), 2);
     assert!(
@@ -178,7 +168,7 @@ fn distinct_fuse_paths_remain_distinct_when_uris_match() {
 fn mounted_smb_share_uses_drive_kind_and_readable_name() {
     let fixture = Fixture::new();
     fixture.mount("smb-share:server=nas,share=family%20photos,user=alice");
-    let devices = mounted_devices(&fixture.0.join("gvfs"));
+    let devices = mounted_devices(&fixture.0.path().join("gvfs"));
     let drive = crate::devices::Drive {
         gvfs: Some(devices[0].device_type),
         ..Default::default()
