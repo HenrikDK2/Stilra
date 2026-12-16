@@ -52,6 +52,10 @@ let
         cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
         doCheck = false;
         separateDebugInfo = true;
+        # Line tables keep backtraces and perf symbolization; full debug info
+        # (debug = 2) costs build time and cache space. `strip` stays off in Cargo so
+        # Nix's separateDebugInfo still receives the line tables in the debug output.
+        CARGO_PROFILE_RELEASE_DEBUG = "line-tables-only";
         RUSTFLAGS = "-C force-frame-pointers=yes" + extraRustflags;
         nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
         buildInputs = inputs;
