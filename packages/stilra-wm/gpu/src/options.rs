@@ -177,6 +177,7 @@ impl Selection {
             "Vulkan device selected"
         );
         phase("vk-device");
+        stilra_trace::profile::phase("vk-device");
         let graphics = if std::env::var("STILRA_PROFILE_GPU").as_deref() == Ok("1")
             && stilra_trace::profile::enabled()
         {
@@ -187,6 +188,7 @@ impl Selection {
             QuadPipelines::new(device)?
         };
         phase("vk-pipelines");
+        stilra_trace::profile::phase("vk-pipelines");
         let graphics = Rc::new(graphics);
         let canvas = Canvas::new(graphics, size.0 as u32, size.1 as u32)?;
         phase("vk-canvas");

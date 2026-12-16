@@ -13,6 +13,8 @@ pub(super) struct Wm {
     pub waits: Vec<(u64, String)>,
     /// Compositing passes: start and end.
     pub composes: Vec<(u64, u64)>,
+    /// The renderer's pipeline build at wm start (shader JIT, cold on an empty Mesa cache).
+    pub jit: Option<(u64, u64)>,
 }
 
 /// The marks of the client `owns` accepts, once its first commit was applied.
@@ -24,6 +26,8 @@ pub(super) fn read(file: &Path, owns: &dyn Fn(u32) -> bool) -> Option<Wm> {
     let mut waits = Vec::new();
     let mut starts = Vec::new();
     let mut composes = Vec::new();
+    let mut device = None::<u64>;
+    let mut jit = None::<(u64, u64)>;
 
     for mark in text.lines().filter_map(parse_mark) {
         let (name, pid) = mark.name.split_once('#').unwrap_or((&mark.name, ""));
@@ -41,6 +45,8 @@ pub(super) fn read(file: &Path, owns: &dyn Fn(u32) -> bool) -> Option<Wm> {
                     composes.push((start, mark.mono_ns));
                 }
             }
+            "vk-device" => device = device.or(Some(mark.mono_ns)),
+            "vk-pipelines" if jit.is_none() => jit = device.map(|from| (from, mark.mono_ns)),
             "dump-written" => dumps.push(mark.mono_ns),
             wait if wait.starts_with("dump-wait:") => {
                 waits.push((
@@ -58,6 +64,7 @@ pub(super) fn read(file: &Path, owns: &dyn Fn(u32) -> bool) -> Option<Wm> {
         dumps,
         waits,
         composes,
+        jit,
     })
 }
 
@@ -130,6 +137,10 @@ pub(super) fn settle(wm: &Wm, second_commit: Option<u64>, seen_ns: u64) -> Vec<P
     }
     rows.push(row("dump polling", dumped, seen_ns.max(dumped)));
 
+    if let Some((from, to)) = wm.jit {
+        rows.push(row("wm shader JIT (at wm start)", from, to));
+    }
+
     rows
 }
 
@@ -165,6 +176,7 @@ mod tests {
             dumps: vec![2_000_000, 20_000_000],
             waits: vec![(6_000_000, "animation".into()), (14_000_000, "gpu".into())],
             composes: Vec::new(),
+            jit: None,
         };
         let rows = settle(&wm, Some(8_000_000), 25_000_000);
         let ms: Vec<f64> = rows.iter().map(|row| row.wall_ms).collect();
