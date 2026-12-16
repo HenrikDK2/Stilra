@@ -30,10 +30,7 @@ mod switches_bin;
 mod uihome;
 mod vclock;
 
-pub(crate) use cargo_runs::checked;
 pub(crate) use crates::verified_references;
-pub(crate) use docs_sync::obligations;
-pub(crate) use lines::{budget, read_exempt};
 
 use crate::Command;
 

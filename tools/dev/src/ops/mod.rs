@@ -13,7 +13,6 @@ mod args;
 mod cache_files;
 mod check_cache;
 mod check_gate;
-mod check_plan;
 mod ctx;
 mod ctx_cache;
 mod ctx_cmds;
@@ -30,15 +29,12 @@ mod ctx_terms;
 mod ctx_tests;
 mod ctx_walk;
 mod docs;
-mod explore;
 mod gate;
 mod gate_cache;
 mod gate_full;
 mod gate_run;
 mod gate_summary;
 mod layout_tests;
-mod prune_caches;
-mod prune_targets;
 mod read;
 mod review;
 mod scope;
@@ -51,11 +47,6 @@ mod verdict_base;
 use crate::Command;
 
 pub const COMMANDS: &[Command] = &[
-    Command {
-        name: "check-plan",
-        help: "explain gate --changed, package checks and documentation without running them",
-        run: check_plan::run,
-    },
     Command {
         name: "agent-context",
         help: "role guidance: lead|worker [--area NAME] [PATH...] [--list | --explain] [--session ID --manifest OUT --since IN] [--max-bytes N]",
@@ -72,19 +63,9 @@ pub const COMMANDS: &[Command] = &[
         run: affected::run,
     },
     Command {
-        name: "prune-targets",
-        help: "delete build output of worktrees idle for N hours and stale shared caches: [--hours N] [--dry-run]",
-        run: prune_targets::run,
-    },
-    Command {
         name: "read",
         help: "numbered lines with a read limit",
         run: read::run,
-    },
-    Command {
-        name: "explore",
-        help: "rg hits with context, 8 KiB",
-        run: explore::run,
     },
     Command {
         name: "section",

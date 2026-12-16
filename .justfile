@@ -155,11 +155,6 @@ vm-test *cases:
     grep -h "vm-test REDUCED" "${CARGO_TARGET_DIR:-.target}/logs/vm-test.log" || true
     exit "$code"
 
-# Show direct workspace users of a crate without building.
-[positional-arguments]
-dependents crate:
-    cargo tree --locked --offline --workspace --invert "$1" --depth 1
-
 # Regenerate or check a checked-in table from data files (dev shell supplies the sources): keysyms | filename-fold [--check].
 tables *args:
     @cargo run -q --locked -p stilra-dev -- tables {{args}}
@@ -226,11 +221,6 @@ bench-stress *args:
     scripts/dev/run --tee stress-tool-build -- cargo build --quiet --locked -p stilra-bench
     target=${CARGO_TARGET_DIR:-.target}
     scripts/dev/run --tail 220 bench-stress -- scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
-
-# Report stripped bytes and analyze a separate profiling build with symbols.
-size: build
-    wc -c "${CARGO_TARGET_DIR:-.target}/release/wm"
-    cargo bloat --profile profiling --crates
 
 # Print a numbered file or inclusive line range.
 [no-exit-message]

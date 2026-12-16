@@ -16,7 +16,7 @@ Validation records worktree, inputs, compiler contents and executable identity. 
 
 ## Native caches and worktrees
 
-Canonical worktree paths isolate caches; aliases share them. Explicit targets stay private. Cloud setup preserves checkout timestamps. `just tool prune-targets` also deletes shared Mesa and fontconfig cache keys except the newest and those used within `--hours`.
+Canonical worktree paths isolate caches; aliases share them. Explicit targets stay private. Cloud setup preserves checkout timestamps.
 
 `seed-target` records revisions and retries incomplete preparation. It skips busy caches, primary checkouts and private targets. Rerun directly if the shell hook misses it.
 

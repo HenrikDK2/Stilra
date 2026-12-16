@@ -67,7 +67,7 @@ if [[ $task == all && -n ${just_root:-} ]]; then
     check "Lavapipe library" python3 -c 'import ctypes; ctypes.CDLL("libvulkan_lvp.so")'
     check "Lavapipe manifest" test -r "${native:-}/usr/share/vulkan/icd.d/lvp_icd.json"
     if scripts/dev/cloud-packages guest --check >/dev/null; then echo 'Guest packages cached'
-    else echo 'Guest packages cold (agent-shm downloads on demand)'; fi
+    else echo 'Guest packages cold (agent-guest downloads on demand)'; fi
 fi
 if [[ $task == journey && $failed != 0 ]]; then
     echo "Use a namespace-capable Nix development host or the journey CI job."

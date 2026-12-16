@@ -116,14 +116,14 @@ libs/
 tools/
   dev/               bin stilra-dev; depends only on stilra-tool-common
     src/checks/      check-* / lint / documentation links
-    src/ops/         read/explore/section/layout/ctx, gate/verdict/test-crates/review
+    src/ops/         read/section/layout/ctx, gate/verdict/test-crates/review
     src/tables/      `tables` command: checked-in keysym and filename-fold generators (just tables)
     tests/           tooling/launcher tests
   common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
   launch/            bin stilra-launch: private sessions/sandboxes, target seeding
   bench/             bin stilra-bench: stress, crate benches, share-real; no stilra-dev dependency on it
 scripts/             thin wrappers; logic in stilra-dev/stilra-bench
-  dev/               dev shell, ctx/read/explore/layout wrappers, private session/sandbox, cloud-setup, tty-check
+  dev/               dev shell, ctx/read/layout wrappers, private session/sandbox, cloud-setup, tty-check
   checks/            lint baselines/allowlists/caps, dependency register, shader pin; checks implemented in tools/dev
 nix/                 packages, NixOS/Home Manager modules, VM test: nix/tests/session.nix
   sunity-cursors.nix  compositor cursor theme

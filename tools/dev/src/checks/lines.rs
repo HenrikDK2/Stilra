@@ -58,15 +58,7 @@ fn is_source(name: &str) -> bool {
         && prefix == *b"#!"
 }
 
-pub(crate) fn budget(name: &str, exempt: &BTreeMap<String, usize>) -> Option<(usize, usize)> {
-    let path = Path::new(name);
-    if !ROOTS.iter().any(|root| path.starts_with(root)) || path.is_symlink() || !is_source(name) {
-        return None;
-    }
-    Some((count(path)?, exempt.get(name).copied().unwrap_or(LIMIT)))
-}
-
-pub(crate) fn read_exempt() -> Result<BTreeMap<String, usize>> {
+fn read_exempt() -> Result<BTreeMap<String, usize>> {
     let text =
         std::fs::read_to_string(repo::root().join(EXEMPT)).map_err(|e| format!("{EXEMPT}: {e}"))?;
     let mut exempt = BTreeMap::new();

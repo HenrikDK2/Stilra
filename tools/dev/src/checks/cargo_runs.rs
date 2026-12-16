@@ -65,7 +65,7 @@ pub fn run_clippy(_args: &[String]) -> ExitCode {
     exit(clippy(affected.as_ref()))
 }
 
-pub(crate) fn checked(package: &Package) -> bool {
+fn checked(package: &Package) -> bool {
     package.has_bin()
         || package
             .directory()

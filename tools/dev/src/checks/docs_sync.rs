@@ -136,7 +136,7 @@ fn has_content(name: &str) -> Result<bool> {
     }
 }
 
-pub(crate) fn obligations(
+fn obligations(
     reference: Option<&str>,
     mut visit: impl FnMut(&str, &[&str], bool) -> Result<()>,
 ) -> Result<()> {

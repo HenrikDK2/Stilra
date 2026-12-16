@@ -6,7 +6,6 @@ Use the [development shell](README.md). Probe: `just doctor docs|journey|nix`.
 
 | Command | Purpose |
 | --- | --- |
-| `just tool check-plan` | Scope, dependencies, budgets, docs before caching |
 | `just prepush` | Fast pre-push, no builds |
 | `just smoke-de` | Desktop smoke journeys |
 | `just affected [PATH...]` | Tests, journeys for a diff or paths |
