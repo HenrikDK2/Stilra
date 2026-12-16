@@ -1,4 +1,4 @@
-# Game profile optimization
+# Gaming performance
 
 Input: two owner captures of one game scene; they stay local, agents get ledger rows. Method: [performance](../PERFORMANCE.md); convergence: [scheduling](../LEAD-scheduling.md). Cloud agents run lavapipe: only owner checkpoints prove GPU, VRAM and latency.
 
