@@ -8,3 +8,5 @@ packages/stilra-image-viewer/main/tests/journey_resize.rs
 packages/stilra-lock/main/tests/journey_background.rs
 # notification actions: finds the toast against a uniform backdrop
 packages/stilra-notifications/main/tests/journey_actions.rs
+# wallpaper handoff: the case runs, publishes from and restarts the wallpaper itself
+packages/stilra-wallpaper/main/tests/journey_handoff.rs
