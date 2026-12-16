@@ -132,7 +132,31 @@ impl Network {
     /// Active connections, reading gateway addresses from the kernel's neighbour table.
     /// An unreadable table leaves the gateway addresses unresolved.
     pub fn active_networks(&self) -> ActiveNetworks {
-        self.active_networks_with(&NeighborTable::read().unwrap_or_default())
+        let first = self.active_networks_with(&NeighborTable::read().unwrap_or_default());
+        // An idle gateway's entry goes stale: nudge it and look again.
+        let wanted: Vec<(String, IpAddr)> = first
+            .known()
+            .unwrap_or_default()
+            .iter()
+            .filter(|c| !c.tunnel)
+            .flat_map(|c| {
+                let interface = c.interface.clone()?;
+                Some(
+                    c.gateways
+                        .iter()
+                        .filter(|g| g.mac.is_none())
+                        .map(move |g| (interface.clone(), g.ip)),
+                )
+            })
+            .flatten()
+            .collect();
+        if wanted.is_empty() {
+            return first;
+        }
+        match NeighborTable::read_confirming(&wanted) {
+            Ok(table) => self.active_networks_with(&table),
+            Err(_) => first,
+        }
     }
 
     pub fn active_networks_with(&self, neighbors: &NeighborTable) -> ActiveNetworks {

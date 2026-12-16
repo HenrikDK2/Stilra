@@ -40,6 +40,18 @@ impl NeighborTable {
         Ok(Self::from_dump(&netlink::dump_neighbors()?, &interfaces()))
     }
 
+    /// Read the table, nudging `wanted` `(interface, address)` neighbours that
+    /// the kernel has not confirmed (an idle gateway goes stale) and re-reading
+    /// until they are or about a second passed. Those still unconfirmed stay unresolved.
+    pub fn read_confirming(wanted: &[(String, IpAddr)]) -> io::Result<Self> {
+        settle(
+            wanted,
+            Self::read,
+            |(interface, ip)| nudge(interface, *ip),
+            std::thread::sleep,
+        )
+    }
+
     /// Confirmed (reachable or permanent) entries of an rtnetlink neighbour dump, named by `(index, name)` pairs.
     pub fn from_dump(dump: &[u8], names: &[(u32, String)]) -> Self {
         Self(
@@ -75,6 +87,61 @@ impl NeighborTable {
 /// NUD states whose hardware address the kernel recently confirmed: reachable, permanent.
 const RESOLVED: u16 = netlink::REACHABLE | PERMANENT;
 const PERMANENT: u16 = 0x80;
+
+/// How often and how many times a nudged neighbour is looked up again.
+const POLLS: u32 = 10;
+const POLL_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// Read once; if some `wanted` entry is unconfirmed, `probe` each such entry
+/// once and re-read every [`POLL_EVERY`] for up to [`POLLS`] times.
+fn settle(
+    wanted: &[(String, IpAddr)],
+    mut read: impl FnMut() -> io::Result<NeighborTable>,
+    mut probe: impl FnMut(&(String, IpAddr)),
+    mut sleep: impl FnMut(std::time::Duration),
+) -> io::Result<NeighborTable> {
+    let mut table = read()?;
+    let missing = |table: &NeighborTable| {
+        wanted
+            .iter()
+            .filter(|(interface, ip)| table.mac(interface, *ip).is_none())
+            .count()
+    };
+    if missing(&table) == 0 {
+        return Ok(table);
+    }
+    for entry in wanted
+        .iter()
+        .filter(|(interface, ip)| table.mac(interface, *ip).is_none())
+    {
+        probe(entry);
+    }
+    for _ in 0..POLLS {
+        sleep(POLL_EVERY);
+        table = read()?;
+        if missing(&table) == 0 {
+            break;
+        }
+    }
+    Ok(table)
+}
+
+/// One empty datagram to the discard port: the kernel re-verifies the
+/// neighbour entry (delay, probe, reachable) to deliver it. Nothing is read back.
+fn nudge(interface: &str, ip: IpAddr) {
+    use std::net::{SocketAddr, SocketAddrV6, UdpSocket};
+    let index = interfaces()
+        .into_iter()
+        .find_map(|(index, name)| (name == interface).then_some(index))
+        .unwrap_or(0);
+    let (bind, target) = match ip {
+        IpAddr::V4(_) => ("0.0.0.0:0", SocketAddr::new(ip, 9)),
+        IpAddr::V6(v6) => ("[::]:0", SocketAddr::V6(SocketAddrV6::new(v6, 9, 0, index))),
+    };
+    if let Ok(socket) = UdpSocket::bind(bind) {
+        let _ = socket.send_to(&[], target);
+    }
+}
 
 /// Interface indexes and names from sysfs.
 fn interfaces() -> Vec<(u32, String)> {
@@ -177,6 +244,55 @@ mod tests {
         );
         assert_eq!(table.mac("enp4s0", "192.168.0.9".parse().unwrap()), None);
         assert_eq!(table.0.len(), 1);
+    }
+
+    #[test]
+    fn unconfirmed_gateways_are_nudged_and_reread_until_confirmed() {
+        let wanted = [("eth0".to_string(), "10.0.0.1".parse::<IpAddr>().unwrap())];
+        let confirmed = NeighborTable::from_arp("h\n10.0.0.1 0x1 0x2 ac:84:c6:da:2b:20 * eth0\n");
+        let (mut reads, mut probes, mut sleeps) = (0, 0, 0);
+        let table = settle(
+            &wanted,
+            || {
+                reads += 1;
+                Ok(if reads >= 4 {
+                    confirmed.clone()
+                } else {
+                    NeighborTable::default()
+                })
+            },
+            |_| probes += 1,
+            |_| sleeps += 1,
+        )
+        .unwrap();
+        assert_eq!((reads, probes, sleeps), (4, 1, 3));
+        assert!(table.mac("eth0", wanted[0].1).is_some());
+
+        // Never confirmed: bounded, and still no MAC.
+        let (mut reads, mut probes) = (0, 0);
+        let table = settle(
+            &wanted,
+            || {
+                reads += 1;
+                Ok(NeighborTable::default())
+            },
+            |_| probes += 1,
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!((reads, probes), (1 + POLLS, 1));
+        assert!(table.mac("eth0", wanted[0].1).is_none());
+
+        // Already confirmed: no probe, no wait.
+        let mut probed = false;
+        settle(
+            &wanted,
+            || Ok(confirmed.clone()),
+            |_| probed = true,
+            |_| panic!(),
+        )
+        .unwrap();
+        assert!(!probed);
     }
 
     #[test]
