@@ -1,7 +1,7 @@
 use crate::capture::policy::List;
 use crate::handlers::*;
 use crate::state::Surface;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use wayland_protocols::ext::foreign_toplevel_list::v1::server::{
     ext_foreign_toplevel_handle_v1 as ext_handle, ext_foreign_toplevel_list_v1 as ext_list,
 };
@@ -92,12 +92,15 @@ fn listed(surface: &Surface) -> bool {
 
 impl Subscription {
     fn update(&mut self, state: &State, display: &DisplayHandle) {
-        self.entries.retain(|&(id, generation), entry| {
-            if state
-                .surfaces
-                .iter()
-                .any(|s| s.id == id && s.map_generation == generation && listed(s))
-            {
+        let live: HashSet<Key> = if self.entries.is_empty() {
+            HashSet::new()
+        } else {
+            let listed = state.surfaces.iter().filter(|s| listed(s));
+            listed.map(|s| (s.id, s.map_generation)).collect()
+        };
+
+        self.entries.retain(|key, entry| {
+            if live.contains(key) {
                 return true;
             }
 

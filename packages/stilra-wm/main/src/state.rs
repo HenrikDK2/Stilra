@@ -16,6 +16,8 @@ mod lazy;
 mod lazy_leave;
 mod lifecycle;
 pub use crate::output::outputs::Output;
+mod parents;
+pub(crate) use parents::SurfaceIndex;
 mod pass;
 mod scaled;
 mod shm;

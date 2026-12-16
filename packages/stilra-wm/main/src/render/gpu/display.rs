@@ -28,7 +28,7 @@ pub(super) fn sdr_shade(state: &State) -> Vec<(Area, [f32; 4])> {
     let damage = state.dirty.iter().map(|rect| rect.clip(state.bounds()));
 
     damage
-        .flat_map(|rect| state.veil_areas(rect).collect::<Vec<_>>())
+        .flat_map(move |rect| state.veil_areas(rect))
         .map(|(rect, alpha)| {
             (
                 super::scene::area(rect),

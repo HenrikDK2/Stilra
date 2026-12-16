@@ -4,7 +4,7 @@
 //! capture frame that holds their commit
 //! (`docs/usage/display.md` `# Presentation feedback`).
 
-use super::{FrameObject, tree::root_of};
+use super::{FrameObject, tree};
 use crate::{handlers::presentation, state::State};
 
 impl State {
@@ -43,6 +43,8 @@ impl State {
         let frame = presentation::Frame::offscreen(self.presentation_seq);
         let now = (frame.ns / 1_000_000) as u32;
 
+        let mut parents = None;
+
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];
 
@@ -50,7 +52,7 @@ impl State {
                 continue;
             }
 
-            if root_of(&self.surfaces, index) != Some(root) {
+            if tree::root_in(&self.surfaces, index, &mut parents) != Some(root) {
                 continue;
             }
 

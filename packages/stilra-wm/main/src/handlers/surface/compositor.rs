@@ -14,14 +14,9 @@ pub(crate) const MAX_PENDING_CALLBACKS: usize = 4096;
 const CALLBACKS_UNCOUNTED: usize = 64;
 
 impl State {
-    /// Whether the client of `obj` already has the most pending frame callbacks.
-    fn too_many_callbacks(&self, obj: &wl_surface::WlSurface) -> bool {
-        let own = self
-            .surfaces
-            .iter()
-            .find(|surface| surface.obj == *obj)
-            .map_or(0, |surface| surface.callbacks.len());
-
+    /// Whether the client of `obj`, whose own surface holds `own` pending frame callbacks,
+    /// already has the most pending frame callbacks.
+    fn too_many_callbacks(&self, obj: &wl_surface::WlSurface, own: usize) -> bool {
         if own < CALLBACKS_UNCOUNTED {
             return false;
         }
@@ -101,13 +96,16 @@ tracked_requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
     if let Frame { callback } = req {
         let callback = init.init(callback, ());
 
-        if s.too_many_callbacks(obj) {
-            obj.post_error(
-                wl_surface::Error::InvalidSize,
-                "too many pending frame callbacks",
-            );
-        } else if let Some(surf) = s.surface_mut(obj) {
-            surf.callbacks.push(callback);
+        // One lookup serves the limit check and the push; an untracked surface gets neither.
+        if let Some(index) = s.surfaces.iter().position(|surface| surface.obj == *obj) {
+            if s.too_many_callbacks(obj, s.surfaces[index].callbacks.len()) {
+                obj.post_error(
+                    wl_surface::Error::InvalidSize,
+                    "too many pending frame callbacks",
+                );
+            } else {
+                s.surfaces[index].callbacks.push(callback);
+            }
         }
 
         return;

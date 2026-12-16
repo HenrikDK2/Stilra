@@ -151,6 +151,7 @@ impl Surface {
 impl State {
     pub fn resolve_effects(&mut self) {
         let mut enabled = false;
+        let parents = crate::state::SurfaceIndex::build(&self.surfaces);
 
         for i in 0..self.surfaces.len() {
             let surface = &self.surfaces[i];
@@ -159,21 +160,7 @@ impl State {
                 continue;
             }
 
-            let mut owner = surface;
-
-            for _ in 0..self.surfaces.len() {
-                let parent = owner
-                    .sub
-                    .as_ref()
-                    .map(|s| &s.parent)
-                    .or_else(|| owner.popup.as_ref().map(|p| &p.parent));
-                let Some(next) =
-                    parent.and_then(|obj| self.surfaces.iter().find(|s| s.obj == *obj))
-                else {
-                    break;
-                };
-                owner = next;
-            }
+            let owner = &self.surfaces[parents.root(&self.surfaces, i)];
 
             let window = owner.top.is_some() || owner.x.window.is_some();
             let fullscreen = window && self.model.fullscreen(owner.id);

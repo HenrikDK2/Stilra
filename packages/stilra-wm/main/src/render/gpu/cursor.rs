@@ -66,11 +66,10 @@ impl Sprite {
         let fresh = uploads.texture_as(TEXTURE, image.width, image.height, true, Format::AR24)?;
 
         if fresh || self.uploaded != Some(generation) {
-            let bytes: Vec<u8> = image
-                .pixels
-                .iter()
-                .flat_map(|pixel| pixel.to_le_bytes())
-                .collect();
+            let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
+            for pixel in &image.pixels {
+                bytes.extend_from_slice(&pixel.to_le_bytes());
+            }
             let bounds = Rect::new(0, 0, image.width as i32, image.height as i32);
             uploads.write(TEXTURE, area(bounds), &bytes, &[])?;
             self.uploaded = Some(generation);

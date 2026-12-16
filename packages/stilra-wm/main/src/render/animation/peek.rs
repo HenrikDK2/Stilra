@@ -300,23 +300,10 @@ impl State {
 
     /// Ranks every surface of the lifted windows' trees (toplevel, subsurfaces, popups).
     fn assign_lift(&mut self, lifted: &[u32]) {
+        let index = crate::state::SurfaceIndex::build(&self.surfaces);
+
         for i in 0..self.surfaces.len() {
-            let mut s = &self.surfaces[i];
-
-            for _ in 0..self.surfaces.len() {
-                let parent = s
-                    .sub
-                    .as_ref()
-                    .map(|sub| &sub.parent)
-                    .or_else(|| s.popup.as_ref().map(|popup| &popup.parent));
-                let Some(parent) =
-                    parent.and_then(|obj| self.surfaces.iter().find(|p| p.obj == *obj))
-                else {
-                    break;
-                };
-                s = parent;
-            }
-
+            let s = &self.surfaces[index.root(&self.surfaces, i)];
             let rank = lifted
                 .iter()
                 .position(|id| *id == s.id)

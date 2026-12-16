@@ -7,8 +7,10 @@ use wm_core::layout::Rect;
 impl State {
     /// Set `Surface.captured` on every surface in a captured tree, and clear it elsewhere.
     pub(crate) fn mark_captured(&mut self) {
+        let mut parents = None;
+
         for index in 0..self.surfaces.len() {
-            let captured = root_of(&self.surfaces, index)
+            let captured = tree::root_in(&self.surfaces, index, &mut parents)
                 .is_some_and(|root| self.captures_toplevel(&self.surfaces[root]));
             let surface = &mut self.surfaces[index];
             let previous = surface.set_captured(captured);

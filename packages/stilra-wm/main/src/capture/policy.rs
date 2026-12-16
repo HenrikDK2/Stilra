@@ -256,6 +256,7 @@ impl Policy {
             }
         }
         // A more specific restriction must survive an overlapping allow.
+        // perf-ok: stable sort keeps rule order within one mode.
         self.rules.sort_by_key(|(_, mode)| match mode {
             Direct::Deny => 0,
             Direct::Ask => 1,

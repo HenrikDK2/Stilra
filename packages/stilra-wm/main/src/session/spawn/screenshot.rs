@@ -63,13 +63,19 @@ impl State {
             .filter(|surface| surface.mapped && surface.focusable_window() == Some(surface.id))
             .filter_map(|surface| surface.rect.map(|rect| (surface, rect)))
             .collect();
+        // Stack position of each window, the first one winning as `position` would.
+        let mut stack = std::collections::HashMap::new();
+
+        for (position, id) in self.model.stack().enumerate() {
+            stack.entry(id).or_insert(position);
+        }
+
+        // perf-ok: stable sort keeps surface order among windows with the same stack keys.
         windows.sort_by_key(|(surface, _)| {
-            (
-                surface.stack,
-                self.model
-                    .stack()
-                    .position(|id| Some(id) == surface.stack_root),
-            )
+            let position = surface
+                .stack_root
+                .and_then(|root| stack.get(&root).copied());
+            (surface.stack, position)
         });
 
         for (window, rect) in windows.into_iter().rev() {

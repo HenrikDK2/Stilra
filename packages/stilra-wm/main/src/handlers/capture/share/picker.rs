@@ -11,6 +11,7 @@ use crate::{
     state::Surface,
 };
 
+use std::collections::{HashMap, HashSet};
 use stilra_share_protocol::picker::Outputs;
 use wm_core::layout::Rect;
 
@@ -133,11 +134,15 @@ impl State {
         let objects = &self.share.picker.objects;
         let mut changed = output::sync(&mut outputs, self, objects);
 
+        let listed_ids: HashSet<u32> = self
+            .surfaces
+            .iter()
+            .filter(|surface| listed(surface))
+            .map(|surface| surface.id)
+            .collect();
+
         sent.retain(|held| {
-            let alive = self
-                .surfaces
-                .iter()
-                .any(|surface| surface.id == held.handle && listed(surface));
+            let alive = listed_ids.contains(&held.handle);
 
             if !alive {
                 changed = true;
@@ -150,13 +155,23 @@ impl State {
             alive
         });
 
+        // Slot of each sent handle, the first one winning as a front-to-back scan would.
+        let mut slots = HashMap::with_capacity(sent.len());
+
+        for (slot, held) in sent.iter().enumerate() {
+            slots.entry(held.handle).or_insert(slot);
+        }
+
         for surface in self.surfaces.iter().filter(|s| listed(s)) {
             let view = self.view(surface);
 
-            match sent.iter_mut().find(|held| held.handle == view.handle) {
+            match slots.get(&view.handle).map(|&slot| &mut sent[slot]) {
                 Some(held) if held.matches(&view) => continue,
                 Some(held) => *held = Toplevel::from(view),
-                None => sent.push(Toplevel::from(view)),
+                None => {
+                    slots.insert(view.handle, sent.len());
+                    sent.push(Toplevel::from(view));
+                }
             }
 
             changed = true;

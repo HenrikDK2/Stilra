@@ -128,6 +128,7 @@ impl State {
     /// Resolves parents and size hints; returns whether a hint changed geometry.
     fn update_x_parents(&mut self, windows: &mut HashMap<u32, Window>, xscale: Scale) -> bool {
         let mut geometry_changed = false;
+        let mut x_index = None;
 
         for i in 0..self.surfaces.len() {
             let Some(w) = self.surfaces[i].x.window.and_then(|id| windows.get(&id)) else {
@@ -137,10 +138,8 @@ impl State {
                 continue;
             }
             let parent = w.parent.and_then(|id| {
-                self.surfaces
-                    .iter()
-                    .find(|p| p.x.window == Some(id))
-                    .map(|p| p.id)
+                let x_index = x_index.get_or_insert_with(|| x_window_index(&self.surfaces));
+                x_index.get(&id).map(|&p| self.surfaces[p].id)
             });
             let surf = &mut self.surfaces[i];
             let parent_changed = surf.parent_id != parent;
@@ -168,6 +167,7 @@ impl State {
                 .iter()
                 .any(|surface| &surface.obj == focused && Some(surface.id) == self.model.current())
         });
+        let mut x_index = None;
 
         for i in 0..self.surfaces.len() {
             if !self.surfaces[i].mapped || !self.surfaces[i].x.floating {
@@ -178,9 +178,10 @@ impl State {
                 continue;
             };
 
-            let parent = w
-                .parent
-                .and_then(|id| self.surfaces.iter().find(|p| p.x.window == Some(id)));
+            let parent = w.parent.and_then(|id| {
+                let x_index = x_index.get_or_insert_with(|| x_window_index(&self.surfaces));
+                x_index.get(&id).map(|&p| &self.surfaces[p])
+            });
             let parent_id = parent.map(|surface| surface.id);
 
             let base = if self.session_lock.locked() || self.surfaces[i].x.transient_minimized {
@@ -298,6 +299,20 @@ impl State {
 
 /// Keep X constraints in the same physical units used by native floating
 /// windows and drag limits. An Xwayland buffer commit must not reset them.
+/// Index into `surfaces` of each X window, built once per pass: the first surface with a
+/// window wins, as a front-to-back scan would. Placement leaves `x.window` and the order alone.
+fn x_window_index(surfaces: &[Surface]) -> HashMap<u32, usize> {
+    let mut index = HashMap::with_capacity(surfaces.len());
+
+    for (i, surface) in surfaces.iter().enumerate() {
+        if let Some(window) = surface.x.window {
+            index.entry(window).or_insert(i);
+        }
+    }
+
+    index
+}
+
 fn update_size(surface: &mut Surface, w: &Window, scale: crate::scale::Scale) -> bool {
     let preferred = w.preferred_size(scale);
     let mut limits = wm_core::floating::Limits::default();

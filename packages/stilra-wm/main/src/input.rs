@@ -28,11 +28,12 @@ impl State {
         // A window with a modal dialog hands its keyboard to the dialog.
         let id = id.map(|id| self.modal_child(id).unwrap_or(id));
         let target = id.and_then(|id| self.surfaces.iter().find(|s| s.id == id));
-        let next = target.map(|s| s.obj.clone());
 
-        if next == self.focused {
+        if target.map(|s| &s.obj) == self.focused.as_ref() {
             return;
         }
+
+        let next = target.map(|s| s.obj.clone());
 
         self.share.shortcuts.leaving_focus(next.as_ref());
         self.seat.handlers.recorder.leave();

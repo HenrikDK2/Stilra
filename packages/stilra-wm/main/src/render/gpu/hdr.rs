@@ -185,7 +185,7 @@ fn sdr_shade(state: &State, damage: &[Area]) -> Vec<(Area, [f32; 4])> {
         .map(|a| Rect::new(a.x, a.y, a.width as i32, a.height as i32));
 
     rects
-        .flat_map(|rect| state.veil_areas(rect).collect::<Vec<_>>())
+        .flat_map(move |rect| state.veil_areas(rect))
         .map(|(rect, alpha)| (area(rect), [0., 0., 0., f32::from(alpha) / 255.]))
         .collect()
 }
@@ -293,13 +293,11 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         Vec::new()
     };
     let shade = sdr_shade(state, &sdr);
-    let tuning = state.render.sdr_output.as_ref().map(|tuned| {
-        (
-            super::color::LUT,
-            shader(&tuned.transform, true),
-            sdr.clone(),
-        )
-    });
+    let tuning = state
+        .render
+        .sdr_output
+        .as_ref()
+        .map(|tuned| (super::color::LUT, shader(&tuned.transform, true), sdr));
 
     if tuning.is_some() || !shade.is_empty() {
         light.tune(tuning, shade)?;

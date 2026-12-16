@@ -2,7 +2,7 @@
 //! overlaps most; subsurfaces and popups follow their root. A change
 //! resamples the shown image, resends the preferred scale and reconfigures.
 
-use super::{State, Surface};
+use super::{State, Surface, SurfaceIndex};
 use crate::output::outputs;
 use crate::scale::Scale;
 use crate::trace::Event;
@@ -62,6 +62,7 @@ impl State {
     }
 
     /// Root of surface `index`: its parent chain followed to the end.
+    // perf-ok: one walk for one surface; loops over many surfaces pass a `SurfaceIndex`.
     fn root_of(&self, index: usize) -> usize {
         let mut current = index;
 
@@ -87,6 +88,11 @@ impl State {
     /// Scale surface `index` belongs at: its output's, or its root's for
     /// subsurfaces and popups.
     pub(super) fn target_scale(&self, index: usize) -> Scale {
+        self.target_scale_in(index, None)
+    }
+
+    /// `target_scale`, with parent chains resolved through `parents` when given.
+    fn target_scale_in(&self, index: usize, parents: Option<&SurfaceIndex>) -> Scale {
         if self.outputs.len() == 1 {
             return self.outputs[0].scale;
         }
@@ -100,7 +106,11 @@ impl State {
         }
 
         if self.surfaces[index].is_child() {
-            return self.surfaces[self.root_of(index)].decoration_scale;
+            let root = parents.map_or_else(
+                || self.root_of(index),
+                |parents| parents.root(&self.surfaces, index),
+            );
+            return self.surfaces[root].decoration_scale;
         }
 
         self.outputs[self.root_output(index)].scale
@@ -110,7 +120,12 @@ impl State {
     /// Commits run it first, so a new popup or layer surface is placed at
     /// its output's scale from its first buffer.
     pub(super) fn sync_surface_scale(&mut self, index: usize) {
-        let decoration_scale = self.target_scale(index);
+        self.sync_surface_scale_in(index, None);
+    }
+
+    /// `sync_surface_scale`, with parent chains resolved through `parents` when given.
+    fn sync_surface_scale_in(&mut self, index: usize, parents: Option<&SurfaceIndex>) {
+        let decoration_scale = self.target_scale_in(index, parents);
 
         let scale = if self.surfaces[index].x.client.is_some() {
             self.xscale()
@@ -143,9 +158,14 @@ impl State {
             }
         }
 
+        // Scale changes leave the surface list and its parent links as they are.
+        let mut parents = None;
+
         for index in 0..self.surfaces.len() {
             if self.surfaces[index].is_child() {
-                self.sync_surface_scale(index);
+                let parents = (self.outputs.len() > 1)
+                    .then(|| &*parents.get_or_insert_with(|| SurfaceIndex::build(&self.surfaces)));
+                self.sync_surface_scale_in(index, parents);
             }
         }
     }
@@ -157,10 +177,11 @@ impl State {
         };
 
         self.sync_surface_scale(root);
+        let parents = SurfaceIndex::build(&self.surfaces);
 
         for index in 0..self.surfaces.len() {
-            if self.surfaces[index].is_child() && self.root_of(index) == root {
-                self.sync_surface_scale(index);
+            if self.surfaces[index].is_child() && parents.root(&self.surfaces, index) == root {
+                self.sync_surface_scale_in(index, Some(&parents));
             }
         }
     }

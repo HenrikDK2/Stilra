@@ -4,7 +4,7 @@
 //! popups land where they appear on screen relative to it; hidden windows place
 //! subsurfaces at their offsets and leave popups out.
 
-use crate::state::Surface;
+use crate::state::{Surface, SurfaceIndex};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use wm_core::layout::Rect;
 
@@ -32,12 +32,14 @@ impl Members {
             len: 0,
         };
 
+        let mut parents = None;
+
         for index in 0..surfaces.len() {
             if members.len == MAX_MEMBERS {
                 break;
             }
 
-            if root_of(surfaces, index) != Some(root) {
+            if root_in(surfaces, index, &mut parents) != Some(root) {
                 continue;
             }
 
@@ -77,7 +79,26 @@ impl Members {
     }
 }
 
+/// `root_of` for loops over many surfaces: `parents` is built on the first child surface met,
+/// so a loop over toplevels alone builds nothing.
+pub(super) fn root_in(
+    surfaces: &[Surface],
+    index: usize,
+    parents: &mut Option<SurfaceIndex>,
+) -> Option<usize> {
+    let surface = &surfaces[index];
+
+    if surface.sub.is_none() && surface.popup.is_none() {
+        return Some(index);
+    }
+
+    parents
+        .get_or_insert_with(|| SurfaceIndex::build(surfaces))
+        .tracked_root(surfaces, index)
+}
+
 /// Index of the toplevel at the root of surface `index`'s subsurface and popup tree.
+// perf-ok: one walk for one surface; loops use `root_in`.
 pub(super) fn root_of(surfaces: &[Surface], index: usize) -> Option<usize> {
     let mut current = index;
 

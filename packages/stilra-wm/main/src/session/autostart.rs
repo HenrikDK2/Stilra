@@ -57,6 +57,7 @@ impl Autostart {
             }
         }
 
+        // perf-ok: stable sort keeps configured order among starts with the same deadline.
         pending.sort_by_key(|start| start.deadline);
         self.pending = pending;
 

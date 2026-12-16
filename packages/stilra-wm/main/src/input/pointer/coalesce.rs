@@ -75,32 +75,55 @@ impl State {
             return;
         }
 
-        let surface = over.clone();
-        self.deliver_motion(surface, time, local, at_ns);
+        // The hovered surface is cloned only when the motion is held.
+        let now = monotonic_ns();
+        match self.hold_deadline(over, now) {
+            None => self.send_motion_now(time, local, at_ns, now),
+            Some(deadline) => {
+                let surface = over.clone();
+                self.hold_motion(surface, time, local, at_ns, deadline);
+            }
+        }
     }
 
     /// Delivers motion at `local` on the hovered `surface`, at once or coalesced.
-    pub(super) fn deliver_motion(
+    #[cfg(test)]
+    fn deliver_motion(&mut self, surface: WlSurface, time: u32, local: (f64, f64), at_ns: u64) {
+        let now = monotonic_ns();
+        match self.hold_deadline(&surface, now) {
+            None => self.send_motion_now(time, local, at_ns, now),
+            Some(deadline) => self.hold_motion(surface, time, local, at_ns, deadline),
+        }
+    }
+
+    /// When motion on `surface` must wait: `None` sends it at once, else the deadline to hold it to.
+    fn hold_deadline(&self, surface: &WlSurface, now: u64) -> Option<u64> {
+        let interval = self.motion_interval();
+        let out = &self.motion_out;
+
+        if self.input_lock.has_relative(surface)
+            || due(out.held.is_some(), out.sent_ns, now, interval)
+        {
+            return None;
+        }
+
+        Some(out.sent_ns + interval)
+    }
+
+    fn send_motion_now(&mut self, time: u32, local: (f64, f64), dispatch_ns: u64, now: u64) {
+        self.flush_motion();
+        self.send_motion(time, local, dispatch_ns);
+        self.motion_out.sent_ns = now;
+    }
+
+    fn hold_motion(
         &mut self,
         surface: WlSurface,
         time: u32,
         local: (f64, f64),
         dispatch_ns: u64,
+        deadline: u64,
     ) {
-        let now = monotonic_ns();
-        let interval = self.motion_interval();
-        let out = &self.motion_out;
-
-        if self.input_lock.has_relative(&surface)
-            || due(out.held.is_some(), out.sent_ns, now, interval)
-        {
-            self.flush_motion();
-            self.send_motion(time, local, dispatch_ns);
-            self.motion_out.sent_ns = now;
-            return;
-        }
-
-        let deadline = self.motion_out.sent_ns + interval;
         self.motion_out.held = Some(Held {
             surface,
             time,

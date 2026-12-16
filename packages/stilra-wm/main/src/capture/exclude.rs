@@ -199,12 +199,15 @@ impl Exclusions {
             background: scene.background,
         };
 
+        // Index of each surface id, the first one winning as a front-to-back scan would.
+        let mut indices = std::collections::HashMap::with_capacity(scene.surfaces.len());
+
+        for (index, surface) in scene.surfaces.iter().enumerate() {
+            indices.entry(surface.id).or_insert(index);
+        }
+
         for surface in ordered.ordered().filter(|surface| surface.rect.is_some()) {
-            let index = scene
-                .surfaces
-                .iter()
-                .position(|other| other.id == surface.id)
-                .unwrap_or_default();
+            let index = indices.get(&surface.id).copied().unwrap_or_default();
             let mode = self.mode(surface, scene.surfaces);
             self.order.push((index, mode));
         }

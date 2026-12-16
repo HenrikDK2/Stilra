@@ -214,41 +214,40 @@ impl State {
             return false;
         }
 
-        // Runs on every callback-only commit: the walk allocates only when a
-        // synchronized descendant exists (`Vec::new` holds no heap memory).
+        // Runs on every callback-only commit: `obj`'s own children come from one scan, and
+        // the child map is built only when a synchronized descendant needs walking
+        // (`Vec::new` holds no heap memory).
         let mut pending = Vec::new();
-        let children = Children::build(&self.surfaces);
-        let (mut parent, mut inherited) = (obj, false);
 
-        loop {
+        for surface in self
+            .surfaces
+            .iter()
+            .filter(|surface| surface.sub.as_ref().is_some_and(|sub| sub.parent == *obj))
+        {
+            if !child_settled(surface, false, &mut pending) {
+                return false;
+            }
+        }
+
+        if pending.is_empty() {
+            return true;
+        }
+
+        let children = Children::build(&self.surfaces);
+
+        while let Some(parent) = pending.pop() {
             for surface in children
                 .of(parent)
                 .iter()
                 .map(|&index| &self.surfaces[index])
             {
-                let Some(sub) = surface.sub.as_ref() else {
-                    continue;
-                };
-
-                if sub.next_offset.is_some() || sub.place.is_some() {
+                if !child_settled(surface, true, &mut pending) {
                     return false;
                 }
-
-                if inherited || sub.sync {
-                    if sub.cached {
-                        return false;
-                    }
-
-                    pending.push(&surface.obj);
-                }
             }
-
-            let Some(next) = pending.pop() else {
-                return true;
-            };
-
-            (parent, inherited) = (next, true);
         }
+
+        true
     }
 
     pub(super) fn apply_tree_layout(&mut self, tree: &Tree) {
@@ -289,4 +288,30 @@ impl State {
 
         self.position_children();
     }
+}
+
+/// Whether subsurface `surface` leaves its parent's commit settled; a synchronized one (or
+/// any below a synchronized one, `inherited`) joins `pending` so its own children are checked.
+fn child_settled<'a>(
+    surface: &'a Surface,
+    inherited: bool,
+    pending: &mut Vec<&'a WlSurface>,
+) -> bool {
+    let Some(sub) = surface.sub.as_ref() else {
+        return true;
+    };
+
+    if sub.next_offset.is_some() || sub.place.is_some() {
+        return false;
+    }
+
+    if inherited || sub.sync {
+        if sub.cached {
+            return false;
+        }
+
+        pending.push(&surface.obj);
+    }
+
+    true
 }
