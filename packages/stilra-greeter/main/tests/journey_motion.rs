@@ -1,4 +1,6 @@
-//! The greeter's entrance: content rises and fades in over the cover, then draws nothing.
+//! The greeter's entrance: content rises and fades in over the cover, then draws nothing;
+//! and the backdrop a session published for its account.
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use stilra_journey::frame::ink;
 use stilra_journey::{Control, Frame, Journey, Meta, Options, frame};
 
@@ -10,6 +12,20 @@ const GREETER_MOTION: Meta = Meta {
         "packages/stilra-greeter/main/src",
         "libs/facade/lock-screen/src",
         "libs/toolkit/ui/src/widgets/sign_in",
+    ],
+    replaces: "",
+    ..Meta::DEFAULT
+};
+
+const GREETER_BACKDROP: Meta = Meta {
+    name: "greeter_backdrop",
+    risk: "The login screen ignores the frame the account's last session published and shows \
+           another picture than the desktop will start on",
+    doc: "docs/usage/greeter.md#wallpaper",
+    paths: &[
+        "packages/stilra-greeter/main/src",
+        "libs/facade/lock-screen/src/wallpaper.rs",
+        "libs/toolkit/image/src/published.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -170,4 +186,88 @@ fn greeter_motion_reduced() {
     });
 }
 
-stilra_journey::catalog!(GREETER_MOTION);
+/// The account the case runs as, so the greeter finds its uid and published frame.
+fn own_account() -> String {
+    let uid = stilra_sys::peercred::effective_uid().to_string();
+    let passwd = std::fs::read_to_string("/etc/passwd").expect("passwd");
+
+    passwd
+        .lines()
+        .find_map(|line| {
+            let fields: Vec<_> = line.split(':').collect();
+            (fields.get(2) == Some(&uid.as_str())).then(|| fields[0].to_owned())
+        })
+        .expect("the case's own account")
+}
+
+/// Store `image` as the frame the account's session published for `output`, as the backdrop
+/// service writes it.
+fn publish(state: &std::path::Path, output: &str, image: &stilra_image::Image) {
+    let uid = stilra_sys::peercred::effective_uid();
+    let account = state.join("backdrops").join(uid.to_string());
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&account)
+        .expect("account directory");
+    let bytes = stilra_image::published::encode(image).expect("encode");
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(account.join(output))
+        .expect("frame file");
+    std::io::Write::write_all(&mut file, &bytes).expect("write the frame");
+}
+
+#[test]
+fn greeter_backdrop() {
+    stilra_journey::run(&GREETER_BACKDROP, Options::default(), |journey| {
+        // The standard wallpaper as the desktop composes it for this output.
+        let bytes = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../tools/fixtures/wallpaper.png"
+        ))
+        .expect("the standard wallpaper");
+        let source = stilra_image::decode(&bytes).expect("decode");
+        let (width, height) = (1280, 800);
+        let pixels = stilra_image::render(
+            Some(&source),
+            width,
+            height,
+            stilra_image::Mode::Fill,
+            stilra_image::published::DEFAULT_COLOR,
+        )
+        .expect("compose");
+        let image = stilra_image::Image {
+            width,
+            height,
+            pixels,
+        };
+        publish(&journey.root().join("state"), "WM-1", &image);
+
+        let greetd = journey.root().join("greetd").display().to_string();
+        let user = own_account();
+        let greeter = journey.launch_env(
+            env!("CARGO_BIN_EXE_stilra-greeter"),
+            &[],
+            &[
+                ("GREETD_SOCK", &greetd),
+                ("STILRA_GREETER_USERS", &user),
+                ("WAYLAND_DEBUG", "client"),
+            ],
+        );
+        journey.until("the greeter to draw", |journey| {
+            journey.app(greeter).log().contains(".commit()")
+        });
+        // The standard wallpaper's lilac light at the left, never the dark navy gradient.
+        journey.until_frame("the published backdrop", |frame| {
+            let [red, green, blue] = backdrop(frame);
+            red > 60 && green > 60 && blue > 90
+        });
+        journey.advance(std::time::Duration::from_secs(2));
+        journey.shot("greeter");
+    });
+}
+
+stilra_journey::catalog!(GREETER_MOTION, GREETER_BACKDROP);

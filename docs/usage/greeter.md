@@ -19,6 +19,17 @@ and success fades the content out over 160 ms. A wallpaper that loads after the 
 
 ## Wallpaper
 
-Before sign-in the greeter reads an account's wallpaper with its own privileges. It accepts
-only regular files owned by that account inside its home (links leading out are refused)
-and sources up to 16 megapixels. The lock screen runs as you and follows links.
+The login screen shows the frame each account's desktop last showed on that output, so the
+screen does not change at sign-in; the next desktop starts on that same picture without a
+fade, and the lock screen falls back to it. Slideshows and fades continue normally after.
+
+The desktop sends each finished frame (placement and color applied) to the
+`stilra-greeter-backdrop` service, which runs as the greeter user. The service names the
+account by the connection's peer credentials, checks the size (at most 8192 pixels per edge
+and 8 outputs per account) and replaces the stored raw frame atomically; only the greeter
+can read it.
+
+Until an account has published a frame, the greeter reads its wallpaper setting with its own
+privileges: `path`, `mode` and `color`, with `@default` or `solid` showing the color. It
+accepts only regular files owned by that account inside its home (links leading out are
+refused) and sources up to 16 megapixels. The lock screen runs as you and follows links.

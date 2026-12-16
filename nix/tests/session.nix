@@ -209,6 +209,10 @@ in pkgs.testers.nixosTest {
             # The greeter enables the display keeper and its console exclusion by default.
             machine.wait_for_unit("stilra-display-keeper.service")
             machine.succeed("grep -qw 'fbcon=vc:2-63' /proc/cmdline")
+            # Every account may publish its wallpaper frame; only the greeter reads the store.
+            machine.wait_for_unit("stilra-greeter-backdrop.service")
+            machine.succeed("test \"$(stat -c '%a %U' /run/stilra-greeter-backdrop/socket)\" = '666 greeter'")
+            machine.succeed("test \"$(stat -c '%a %U' /var/lib/stilra-greeter/backdrops)\" = '700 greeter'")
             if not accelerated:
                 # Software-emulated CPU (TCG): booting takes ~90 s and the compositor's 10 s
                 # first-present watchdog cannot be met, so the proof ends at the boot proof.
@@ -264,6 +268,11 @@ in pkgs.testers.nixosTest {
                         timeout=timedelta(minutes=2))
         event(r"^Reached target Current graphical user session\.$", "_UID=1000")
         machine.succeed(manager + " is-active --quiet graphical-session.target")
+        with subtest("the desktop wallpaper reaches the login screen"):
+            frames = "/var/lib/stilra-greeter/backdrops/1000"
+            machine.wait_until_succeeds(f"test -n \"$(ls -A {frames})\"", timeout=timedelta(minutes=1))
+            machine.succeed(f"test \"$(stat -c '%a %U' {frames})\" = '700 greeter'")
+            machine.fail("runuser -u alice -- ls /var/lib/stilra-greeter/backdrops")
         with subtest("store a VPN password in the PAM login keyring"):
             vpn_keyring("store")
             vpn_keyring("lookup")
