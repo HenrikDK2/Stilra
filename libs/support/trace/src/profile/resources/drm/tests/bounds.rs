@@ -40,7 +40,7 @@ fn overlong_names_are_rejected_instead_of_colliding_after_truncation() {
     ));
     assert_ne!(sample.flags & NAME_LIMIT, 0);
     assert_eq!(value(&sample, b"vram", 0), Some(300));
-    assert!(sample.regions[1].name.as_bytes().is_empty());
+    assert!(sample.regions[1].name.is_empty());
 }
 
 #[test]

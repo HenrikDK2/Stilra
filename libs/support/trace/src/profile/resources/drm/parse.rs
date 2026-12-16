@@ -1,7 +1,7 @@
 //! Standard fdinfo keys, checked units and canonical memory categories.
 use super::{
-    CONFLICT, ENGINE_LIMIT, IDENTITY_ERROR, INVALID_NAME, INVALID_VALUE, NAME_LIMIT, OVERFLOW,
-    REGION_LIMIT, Sample, Tag,
+    CONFLICT, ENGINE_LIMIT, IDENTITY_ERROR, INVALID_NAME, INVALID_VALUE, NAME_LIMIT, Name,
+    OVERFLOW, REGION_LIMIT, Sample, Tag,
 };
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -104,7 +104,7 @@ pub(super) fn identity(bytes: &[u8]) -> Result<Identity, u16> {
     })
 }
 
-fn name(bytes: &[u8]) -> Result<Tag, u16> {
+fn name(bytes: &[u8]) -> Result<Name, u16> {
     if bytes.is_empty()
         || bytes
             .iter()
@@ -114,7 +114,8 @@ fn name(bytes: &[u8]) -> Result<Tag, u16> {
         return Err(INVALID_NAME);
     }
 
-    Tag::exact(bytes).ok_or(NAME_LIMIT)
+    let tag = Tag::exact(bytes).ok_or(NAME_LIMIT)?;
+    Name::intern(tag).ok_or(NAME_LIMIT)
 }
 
 fn category(key: &[u8]) -> Option<(usize, &[u8])> {
@@ -160,7 +161,7 @@ fn memory(sample: &mut Sample, region: &[u8], index: usize, bytes: &[u8]) -> Res
             sample
                 .regions
                 .iter()
-                .position(|region| region.name.as_bytes().is_empty())
+                .position(|region| region.name.is_empty())
         })
         .ok_or(REGION_LIMIT)?;
     let region = &mut sample.regions[slot];
@@ -196,11 +197,11 @@ fn engine(sample: &mut Sample, key: &[u8], bytes: &[u8]) -> Result<(), u16> {
             sample
                 .engines
                 .iter()
-                .position(|engine| engine.name.as_bytes().is_empty())
+                .position(|engine| engine.name.is_empty())
         })
         .ok_or(ENGINE_LIMIT)?;
     let engine = &mut sample.engines[slot];
-    let duplicate = !engine.name.as_bytes().is_empty();
+    let duplicate = !engine.name.is_empty();
     engine.name = name;
     let value = match scalar(bytes) {
         Ok((value, b"ns")) => value,

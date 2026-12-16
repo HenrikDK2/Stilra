@@ -33,7 +33,7 @@ fn value(sample: &Sample, name: &[u8], category: usize) -> Option<u64> {
     let region = sample
         .regions
         .iter()
-        .find(|region| region.name.as_bytes() == name)?;
+        .find(|region| region.name.tag().as_bytes() == name)?;
     (region.present & !region.invalid & (1 << category) != 0).then_some(region.values[category])
 }
 
@@ -65,10 +65,10 @@ fn all_standard_memory_categories_keep_their_own_values_and_units() {
         assert_eq!(value(&sample, b"memory", index), Some(*expected));
     }
 
-    assert_eq!(sample.engines[0].name.as_bytes(), b"render");
+    assert_eq!(sample.engines[0].name.tag().as_bytes(), b"render");
     assert_eq!(sample.engines[0].value, 4_500_000);
-    assert!(sample.engines[1].name.as_bytes().is_empty());
-    assert!(sample.regions[1].name.as_bytes().is_empty());
+    assert!(sample.engines[1].name.is_empty());
+    assert!(sample.regions[1].name.is_empty());
 }
 
 #[test]
