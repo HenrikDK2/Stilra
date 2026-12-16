@@ -6,7 +6,7 @@ fn configure(fixture: &mut Fixture, target: usize, combo: &str) {
         Mods::SUPER,
     )
     .unwrap();
-    let id = fixture.peer(target).window;
+    let id = fixture.peer(target).probe.window;
     let state = &mut fixture.harness.state;
     let surface = state
         .surfaces

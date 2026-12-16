@@ -1,6 +1,8 @@
 //! Real protocol requests around a pointer drag, without a renderer or SHM buffers.
-use crate::{State, testing::PassHarness};
-use std::{os::unix::net::UnixStream, sync::Arc};
+use crate::{
+    State,
+    testing::{PassHarness, peer},
+};
 use wayland_client::{
     Proxy,
     protocol::{
@@ -30,12 +32,7 @@ impl Pair {
     pub fn new(source_version: u32, target_version: u32) -> Self {
         let (harness, first) = PassHarness::new(false);
         let (display, state) = harness.into_parts();
-        let (server, second) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
-        display
-            .handle()
-            .insert_client(server, Arc::new(origin))
-            .unwrap();
+        let second = peer::connect(&display, &state.policy);
         let mut pair = Self {
             state,
             display,
@@ -49,12 +46,12 @@ impl Pair {
             let seat = peer.bind::<WlSeat>(5);
             seat.get_pointer(&queue, ());
             let manager = peer.bind::<WlDataDeviceManager>(version);
-            peer.device = Some(manager.get_data_device(&seat, &queue, ()));
-            peer.surface = Some(surface);
+            peer.probe.device = Some(manager.get_data_device(&seat, &queue, ()));
+            peer.probe.surface = Some(surface);
             if index == 0 {
                 let source = manager.create_data_source(&queue, ());
                 source.offer(MIME.to_owned());
-                peer.source = Some(source);
+                peer.probe.source = Some(source);
             }
             pair.pump();
             pair.state.surfaces.last_mut().unwrap().rect =
@@ -64,19 +61,21 @@ impl Pair {
     }
 
     pub fn pump(&mut self) {
-        for peer in self.peers.iter_mut().flatten() {
-            peer.dispatch();
-        }
-        self.display.dispatch_clients(&mut self.state).unwrap();
-        self.state.cleanup();
-        self.state.flush_client_events(&mut self.display).unwrap();
-        for peer in self.peers.iter_mut().flatten() {
-            peer.dispatch();
-        }
+        peer::pump(&mut self.peers, || {
+            self.display.dispatch_clients(&mut self.state).unwrap();
+            self.state.cleanup();
+            self.state.flush_client_events(&mut self.display).unwrap();
+        });
     }
 
     pub fn start(&mut self, actions: DndAction) -> WlDataOffer {
-        let source = self.peers[0].as_ref().unwrap().source.as_ref().unwrap();
+        let source = self.peers[0]
+            .as_ref()
+            .unwrap()
+            .probe
+            .source
+            .as_ref()
+            .unwrap();
         if source.version() >= 3 {
             source.set_actions(actions);
         }
@@ -84,9 +83,9 @@ impl Pair {
         self.pump();
         self.button(true);
         let peer = self.peers[0].as_ref().unwrap();
-        peer.device.as_ref().unwrap().start_drag(
-            peer.source.as_ref(),
-            peer.surface.as_ref().unwrap(),
+        peer.probe.device.as_ref().unwrap().start_drag(
+            peer.probe.source.as_ref(),
+            peer.probe.surface.as_ref().unwrap(),
             None,
             peer.probe.press_serial,
         );

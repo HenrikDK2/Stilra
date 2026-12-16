@@ -1,8 +1,8 @@
+use crate::testing::peer::record_globals;
 use std::collections::{BTreeMap, BTreeSet};
 use stilra_wlclient::noop_core;
 pub(super) use wayland_client::protocol::{
-    wl_compositor::WlCompositor, wl_keyboard, wl_pointer, wl_registry, wl_seat::WlSeat,
-    wl_surface::WlSurface,
+    wl_compositor::WlCompositor, wl_keyboard, wl_pointer, wl_seat::WlSeat, wl_surface::WlSurface,
 };
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 pub(super) use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
@@ -54,6 +54,9 @@ pub(super) struct Probe {
     pub axis_stops: usize,
     /// Explicit configured background-key routing is a separate legacy contract.
     pub background_keys: bool,
+    /// Compositor id of the client's window, set by the fixture.
+    pub window: u32,
+    pub surface: Option<WlSurface>,
     focus: Option<WlSurface>,
     pressed: BTreeSet<u32>,
 }
@@ -63,23 +66,7 @@ noop_core!(
     KeyboardManager, VirtualKeyboard, PointerManager, InhibitManager, Inhibitor, VirtualPointer
 );
 
-impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
-    fn event(
-        state: &mut Self,
-        _: &wl_registry::WlRegistry,
-        event: wl_registry::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_registry::Event::Global {
-            name, interface, ..
-        } = event
-        {
-            state.globals.insert(interface, name);
-        }
-    }
-}
+record_globals!(Probe);
 
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for Probe {
     fn event(

@@ -56,7 +56,9 @@ impl Fixture {
         display.dispatch_clients(&mut state).unwrap();
         state.flush_client_events(&mut display).unwrap();
         peer.dispatch();
-        let pointer = peer.bind::<WlSeat>().get_pointer(&peer.queue.handle(), ());
+        let pointer = peer
+            .bind_default::<WlSeat>()
+            .get_pointer(&peer.queue.handle(), ());
         let mut fixture = Self {
             state,
             display,
@@ -76,10 +78,13 @@ impl Fixture {
 
     fn window(&mut self, rect: Rect) {
         let queue = self.peer.queue.handle();
-        let surface = self.peer.bind::<WlCompositor>().create_surface(&queue, ());
+        let surface = self
+            .peer
+            .bind_default::<WlCompositor>()
+            .create_surface(&queue, ());
         let xdg = self
             .peer
-            .bind::<XdgWmBase>()
+            .bind_default::<XdgWmBase>()
             .get_xdg_surface(&surface, &queue, ());
         xdg.get_toplevel(&queue, ());
         surface.commit();
@@ -121,7 +126,7 @@ impl Fixture {
     }
 
     pub fn constraint(&mut self, mode: Mode, lifetime: manager::Lifetime) -> Constraint {
-        let manager = self.peer.bind::<manager::ZwpPointerConstraintsV1>();
+        let manager = self.peer.bind_default::<manager::ZwpPointerConstraintsV1>();
         let surface = &self.windows[0].1;
         let queue = self.peer.queue.handle();
         let object = match mode {
@@ -168,7 +173,7 @@ impl Fixture {
 
     pub fn relative_pointer(&mut self) {
         self.peer
-            .bind::<relative_manager::ZwpRelativePointerManagerV1>()
+            .bind_default::<relative_manager::ZwpRelativePointerManagerV1>()
             .get_relative_pointer(&self.pointer, &self.peer.queue.handle(), ());
         self.pump();
     }

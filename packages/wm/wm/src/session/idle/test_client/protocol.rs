@@ -1,11 +1,11 @@
 //! Wire events and nonblocking transport for idle resource lifecycle tests.
-use std::{collections::BTreeMap, os::unix::net::UnixStream};
+use crate::testing::peer::record_globals;
+use std::collections::BTreeMap;
 use stilra_wlclient::noop_core;
 use wayland_client::{
-    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum,
+    Connection, Dispatch, QueueHandle, WEnum,
     protocol::{
-        wl_compositor::WlCompositor, wl_output::WlOutput, wl_registry, wl_seat::WlSeat,
-        wl_surface::WlSurface,
+        wl_compositor::WlCompositor, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface,
     },
 };
 use wayland_protocols::{
@@ -39,23 +39,7 @@ noop_core!(
     ZwpIdleInhibitorV1, ZwlrOutputPowerManagerV1
 );
 
-impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
-    fn event(
-        state: &mut Self,
-        _: &wl_registry::WlRegistry,
-        event: wl_registry::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_registry::Event::Global {
-            name, interface, ..
-        } = event
-        {
-            state.globals.insert(interface, name);
-        }
-    }
-}
+record_globals!(Probe);
 
 impl Dispatch<ext_idle_notification_v1::ExtIdleNotificationV1, u32> for Probe {
     fn event(
@@ -92,43 +76,4 @@ impl Dispatch<zwlr_output_power_v1::ZwlrOutputPowerV1, ()> for Probe {
     }
 }
 
-pub(super) struct Peer {
-    connection: Connection,
-    registry: wl_registry::WlRegistry,
-    pub queue: EventQueue<Probe>,
-    pub probe: Probe,
-}
-
-impl Peer {
-    pub fn new(stream: UnixStream) -> Self {
-        stream.set_nonblocking(true).unwrap();
-        let connection = Connection::from_socket(stream).unwrap();
-        let queue = connection.new_event_queue();
-        let registry = connection.display().get_registry(&queue.handle(), ());
-        Self {
-            connection,
-            registry,
-            queue,
-            probe: Probe::default(),
-        }
-    }
-
-    pub fn bind<P: Proxy + 'static>(&self, version: u32) -> P
-    where
-        Probe: Dispatch<P, ()>,
-    {
-        self.registry.bind(
-            self.probe.globals[P::interface().name],
-            version,
-            &self.queue.handle(),
-            (),
-        )
-    }
-
-    pub fn dispatch(&mut self) {
-        self.connection.flush().unwrap();
-        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
-            .unwrap_or_else(|error| panic!("idle client dispatch failed: {error}"));
-        self.connection.flush().unwrap();
-    }
-}
+pub(super) type Peer = crate::testing::peer::Peer<Probe>;

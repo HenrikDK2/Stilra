@@ -1,11 +1,8 @@
 //! Client event decoding and nonblocking dispatch for the parenting fixture.
-use std::{
-    net::Shutdown,
-    os::{fd::AsFd, unix::net::UnixStream},
-};
+use std::os::unix::net::UnixStream;
 use stilra_wlclient::{noop_core, xdg_ack, xdg_ping};
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle,
+    Connection, Dispatch, QueueHandle,
     protocol::{wl_compositor::WlCompositor, wl_registry, wl_surface::WlSurface},
 };
 use wayland_protocols::xdg::{
@@ -88,37 +85,7 @@ impl Dispatch<zxdg_imported_v2::ZxdgImportedV2, ()> for Probe {
     }
 }
 
-pub(super) struct Peer {
-    connection: Connection,
-    pub queue: EventQueue<Probe>,
-    pub probe: Probe,
-}
-
-impl Peer {
-    pub fn new(stream: UnixStream) -> Self {
-        stream.set_nonblocking(true).unwrap();
-        let connection = Connection::from_socket(stream).unwrap();
-        let queue = connection.new_event_queue();
-        connection.display().get_registry(&queue.handle(), ());
-        Self {
-            connection,
-            queue,
-            probe: Probe::default(),
-        }
-    }
-
-    pub fn disconnect(self) {
-        let fd = self.connection.as_fd().try_clone_to_owned().unwrap();
-        UnixStream::from(fd).shutdown(Shutdown::Both).unwrap();
-    }
-
-    pub fn dispatch(&mut self) {
-        self.connection.flush().unwrap();
-        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
-            .unwrap_or_else(|error| panic!("foreign client dispatch failed: {error}"));
-        self.connection.flush().unwrap();
-    }
-}
+pub(super) type Peer = crate::testing::peer::Peer<Probe>;
 
 #[test]
 fn disconnect_closes_transport_with_a_duplicate_descriptor() {

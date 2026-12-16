@@ -22,10 +22,10 @@ fn chord(fixture: &mut Fixture, modifiers: &[u32], key: u32) {
 fn inhibited() -> Fixture {
     let mut fixture = Fixture::new();
     let peer = fixture.peer(0);
-    let surface = peer.surface.clone().unwrap();
-    peer.bind::<InhibitManager>().inhibit_shortcuts(
+    let surface = peer.probe.surface.clone().unwrap();
+    peer.bind_default::<InhibitManager>().inhibit_shortcuts(
         &surface,
-        &peer.bind::<WlSeat>(),
+        &peer.bind_default::<WlSeat>(),
         &peer.queue.handle(),
         (),
     );

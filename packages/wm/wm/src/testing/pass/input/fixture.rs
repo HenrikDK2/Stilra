@@ -1,55 +1,8 @@
 use super::*;
+use crate::testing::peer;
 use std::os::fd::AsFd;
-use wayland_client::{Connection, Dispatch, EventQueue, Proxy};
 
-pub(super) struct Peer {
-    connection: Connection,
-    pub queue: EventQueue<Probe>,
-    registry: wl_registry::WlRegistry,
-    pub probe: Probe,
-    pub window: u32,
-    pub surface: Option<WlSurface>,
-}
-
-impl Peer {
-    fn new(stream: UnixStream) -> Self {
-        stream.set_nonblocking(true).unwrap();
-        let connection = Connection::from_socket(stream).unwrap();
-        let queue = connection.new_event_queue();
-        let registry = connection.display().get_registry(&queue.handle(), ());
-        Self {
-            connection,
-            queue,
-            registry,
-            probe: Probe::default(),
-            window: 0,
-            surface: None,
-        }
-    }
-
-    pub fn bind<P: Proxy + 'static>(&self) -> P
-    where
-        Probe: Dispatch<P, ()>,
-    {
-        self.registry.bind(
-            self.probe.globals[P::interface().name],
-            if P::interface().name == "wl_seat" {
-                5
-            } else {
-                1
-            },
-            &self.queue.handle(),
-            (),
-        )
-    }
-
-    fn dispatch(&mut self) {
-        self.connection.flush().unwrap();
-        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
-            .unwrap_or_else(|error| panic!("input dispatch failed: {error}"));
-        self.connection.flush().unwrap();
-    }
-}
+pub(super) type Peer = crate::testing::peer::Peer<Probe>;
 
 pub(super) struct Fixture {
     pub harness: PassHarness,
@@ -90,13 +43,7 @@ impl Fixture {
     }
 
     pub fn add_peer(&mut self) -> usize {
-        let (server, client) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &self.harness.state.policy);
-        self.harness
-            .display
-            .handle()
-            .insert_client(server, Arc::new(origin))
-            .unwrap();
+        let client = peer::connect(&self.harness.display, &self.harness.state.policy);
         let index = self.clients.len();
         self.clients.push(Some(Peer::new(client)));
         self.initialize(index);
@@ -107,20 +54,23 @@ impl Fixture {
         self.pump();
         let peer = self.peer(index);
         let queue = &peer.queue.handle();
-        peer.surface = Some(peer.bind::<WlCompositor>().create_surface(queue, ()));
-        let seat = peer.bind::<WlSeat>();
+        peer.probe.surface = Some(
+            peer.bind_default::<WlCompositor>()
+                .create_surface(queue, ()),
+        );
+        let seat = peer.bind_default::<WlSeat>();
         seat.get_keyboard(queue, ());
         seat.get_pointer(queue, ());
         self.pump();
         let surface = self.harness.state.surfaces.last_mut().unwrap();
         surface.rect = Some(Rect::new(index as i32 * 500, 0, 400, 400));
         let id = surface.id;
-        self.peer(index).window = id;
+        self.peer(index).probe.window = id;
     }
 
     pub fn add_surface(&mut self, index: usize) -> u32 {
         let peer = self.peer(index);
-        peer.bind::<WlCompositor>()
+        peer.bind_default::<WlCompositor>()
             .create_surface(&peer.queue.handle(), ());
         self.pump();
         let surface = self.harness.state.surfaces.last_mut().unwrap();
@@ -129,19 +79,15 @@ impl Fixture {
     }
 
     pub fn pump(&mut self) {
-        for peer in self.clients.iter_mut().flatten() {
-            peer.dispatch();
-        }
-        self.harness.dispatch_and_flush();
-        self.harness.state.cleanup();
-        self.harness.flush_wayland();
-        for peer in self.clients.iter_mut().flatten() {
-            peer.dispatch();
-        }
+        peer::pump(&mut self.clients, || {
+            self.harness.dispatch_and_flush();
+            self.harness.state.cleanup();
+            self.harness.flush_wayland();
+        });
     }
 
     pub fn focus(&mut self, index: usize) {
-        let id = self.peer(index).window;
+        let id = self.peer(index).probe.window;
         self.harness.state.change_focus(Some(id));
         self.harness
             .state
@@ -151,11 +97,9 @@ impl Fixture {
 
     pub fn keyboard(&mut self, index: usize) -> VirtualKeyboard {
         let peer = self.peer(index);
-        let keyboard = peer.bind::<KeyboardManager>().create_virtual_keyboard(
-            &peer.bind::<WlSeat>(),
-            &peer.queue.handle(),
-            (),
-        );
+        let keyboard = peer
+            .bind_default::<KeyboardManager>()
+            .create_virtual_keyboard(&peer.bind_default::<WlSeat>(), &peer.queue.handle(), ());
         let (keymap, size) = crate::input::sealed_us_keymap().unwrap();
         keyboard.keymap(1, keymap.as_fd(), size);
         self.pump();
@@ -164,9 +108,9 @@ impl Fixture {
 
     pub fn pointer(&mut self, index: usize) -> VirtualPointer {
         let peer = self.peer(index);
-        let pointer =
-            peer.bind::<PointerManager>()
-                .create_virtual_pointer(None, &peer.queue.handle(), ());
+        let pointer = peer
+            .bind_default::<PointerManager>()
+            .create_virtual_pointer(None, &peer.queue.handle(), ());
         self.pump();
         pointer
     }
@@ -174,8 +118,8 @@ impl Fixture {
     pub fn ime(&mut self) -> (usize, VirtualKeyboard, TextInput) {
         let index = self.add_peer();
         let peer = self.peer(index);
-        let method = peer.bind::<MethodManager>().get_input_method(
-            &peer.bind::<WlSeat>(),
+        let method = peer.bind_default::<MethodManager>().get_input_method(
+            &peer.bind_default::<WlSeat>(),
             &peer.queue.handle(),
             (),
         );
@@ -187,8 +131,8 @@ impl Fixture {
 
     pub fn text_input(&mut self, index: usize) -> TextInput {
         let app = self.peer(index);
-        let input = app.bind::<TextManager>().get_text_input(
-            &app.bind::<WlSeat>(),
+        let input = app.bind_default::<TextManager>().get_text_input(
+            &app.bind_default::<WlSeat>(),
             &app.queue.handle(),
             (),
         );

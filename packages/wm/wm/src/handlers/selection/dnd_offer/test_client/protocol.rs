@@ -1,11 +1,12 @@
 //! Wire events and nonblocking transport for the two-client DND fixture.
-use std::{collections::BTreeMap, os::unix::net::UnixStream};
+use crate::testing::peer::record_globals;
+use std::collections::BTreeMap;
 use stilra_wlclient::noop_core;
 use wayland_client::{
-    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum,
+    Connection, Dispatch, QueueHandle, WEnum,
     protocol::{
         wl_compositor::WlCompositor, wl_data_device, wl_data_device_manager::WlDataDeviceManager,
-        wl_data_offer::WlDataOffer, wl_data_source, wl_pointer, wl_registry, wl_seat::WlSeat,
+        wl_data_offer::WlDataOffer, wl_data_source, wl_pointer, wl_seat::WlSeat,
         wl_surface::WlSurface,
     },
 };
@@ -25,27 +26,14 @@ pub(super) struct Probe {
     pub offer: Option<WlDataOffer>,
     pub drops: usize,
     pub events: Vec<SourceEvent>,
+    pub surface: Option<WlSurface>,
+    pub device: Option<wl_data_device::WlDataDevice>,
+    pub source: Option<wl_data_source::WlDataSource>,
 }
 
 noop_core!(Probe: WlCompositor, WlSurface, WlSeat, WlDataDeviceManager, WlDataOffer);
 
-impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
-    fn event(
-        state: &mut Self,
-        _: &wl_registry::WlRegistry,
-        event: wl_registry::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_registry::Event::Global {
-            name, interface, ..
-        } = event
-        {
-            state.globals.insert(interface, name);
-        }
-    }
-}
+record_globals!(Probe);
 
 impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
     fn event(
@@ -109,49 +97,4 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for Probe {
     }
 }
 
-pub(super) struct Peer {
-    connection: Connection,
-    registry: wl_registry::WlRegistry,
-    pub queue: EventQueue<Probe>,
-    pub probe: Probe,
-    pub surface: Option<WlSurface>,
-    pub device: Option<wl_data_device::WlDataDevice>,
-    pub source: Option<wl_data_source::WlDataSource>,
-}
-
-impl Peer {
-    pub fn new(stream: UnixStream) -> Self {
-        stream.set_nonblocking(true).unwrap();
-        let connection = Connection::from_socket(stream).unwrap();
-        let queue = connection.new_event_queue();
-        let registry = connection.display().get_registry(&queue.handle(), ());
-        Self {
-            connection,
-            registry,
-            queue,
-            probe: Probe::default(),
-            surface: None,
-            device: None,
-            source: None,
-        }
-    }
-
-    pub fn bind<P: Proxy + 'static>(&self, version: u32) -> P
-    where
-        Probe: Dispatch<P, ()>,
-    {
-        self.registry.bind(
-            self.probe.globals[P::interface().name],
-            version,
-            &self.queue.handle(),
-            (),
-        )
-    }
-
-    pub fn dispatch(&mut self) {
-        self.connection.flush().unwrap();
-        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
-            .unwrap_or_else(|error| panic!("DND client dispatch failed: {error}"));
-        self.connection.flush().unwrap();
-    }
-}
+pub(super) type Peer = crate::testing::peer::Peer<Probe>;

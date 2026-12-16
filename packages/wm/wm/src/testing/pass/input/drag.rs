@@ -29,8 +29,8 @@ impl Dispatch<WlDataDevice, ()> for Probe {
 fn reset_cancels_a_valid_drag_target_before_releasing_its_button() {
     let mut fixture = Fixture::new();
     let peer = fixture.peer(0);
-    let device = peer.bind::<WlDataDeviceManager>().get_data_device(
-        &peer.bind::<WlSeat>(),
+    let device = peer.bind_default::<WlDataDeviceManager>().get_data_device(
+        &peer.bind_default::<WlSeat>(),
         &peer.queue.handle(),
         (),
     );
@@ -39,7 +39,7 @@ fn reset_cancels_a_valid_drag_target_before_releasing_its_button() {
     let peer = fixture.peer(0);
     device.start_drag(
         None,
-        peer.surface.as_ref().unwrap(),
+        peer.probe.surface.as_ref().unwrap(),
         None,
         peer.probe.pointer_serial,
     );

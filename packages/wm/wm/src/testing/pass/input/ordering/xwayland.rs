@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) fn pending(fixture: &mut Fixture) {
-    let id = fixture.peer(0).window;
+    let id = fixture.peer(0).probe.window;
     let surface = fixture
         .harness
         .state

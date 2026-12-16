@@ -1,10 +1,9 @@
 //! Two clients around the ordinary dispatch/cleanup/pass boundary, without a renderer.
-use crate::{State, testing::PassHarness};
-use std::{
-    os::{fd::AsFd, unix::net::UnixStream},
-    sync::Arc,
-    time::Duration,
+use crate::{
+    State,
+    testing::{PassHarness, peer},
 };
+use std::{os::fd::AsFd, time::Duration};
 use stilra_sys::{event::wait_readable, time::monotonic_ns};
 use wayland_client::protocol::{
     wl_compositor::WlCompositor, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface,
@@ -60,12 +59,7 @@ impl Pair {
             suspend: None,
             ..IdleConfig::default()
         });
-        let (server, second) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
-        display
-            .handle()
-            .insert_client(server, Arc::new(origin))
-            .unwrap();
+        let second = peer::connect(&display, &state.policy);
         let mut pair = Self {
             state,
             display,
@@ -77,13 +71,12 @@ impl Pair {
     }
 
     pub fn pump(&mut self) {
-        for peer in self.peers.iter_mut().flatten() {
-            peer.dispatch();
-        }
-        self.display.dispatch_clients(&mut self.state).unwrap();
-        self.state.cleanup();
-        self.state.before_draw(&self.display.handle());
-        self.flush();
+        peer::pump(&mut self.peers, || {
+            self.display.dispatch_clients(&mut self.state).unwrap();
+            self.state.cleanup();
+            self.state.before_draw(&self.display.handle());
+            self.state.flush_client_events(&mut self.display).unwrap();
+        });
     }
 
     fn flush(&mut self) {

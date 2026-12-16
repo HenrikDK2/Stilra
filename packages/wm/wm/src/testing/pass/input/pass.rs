@@ -3,7 +3,7 @@ use super::*;
 fn configure(fixture: &mut Fixture, target: usize) {
     let config = Config::parse("app target {\n global-keys = B\n}\n", Mods::SUPER).unwrap();
     assert_eq!(config.keys.pass[0].combo.key, KEY);
-    let id = fixture.peer(target).window;
+    let id = fixture.peer(target).probe.window;
     let state = &mut fixture.harness.state;
     let surface = state
         .surfaces
@@ -89,7 +89,7 @@ fn removing_a_focused_pass_recipient_keeps_its_forwarded_hold() {
     keyboard.key(2, KEY, 1);
     fixture.pump();
     assert_eq!(fixture.keys(0), [(KEY, true)]);
-    let id = fixture.peer(0).window;
+    let id = fixture.peer(0).probe.window;
     let state = &mut fixture.harness.state;
     wm_input::keyboard::release_window(
         &mut state.seat.keyboards,

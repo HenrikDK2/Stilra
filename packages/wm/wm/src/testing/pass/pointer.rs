@@ -1,8 +1,9 @@
 //! Ordinary pointer grabs keep delivery paired across clients and cancellation.
 use super::*;
+use crate::testing::peer;
 use stilra_wlclient::noop_core;
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, WEnum,
+    Connection, Dispatch, QueueHandle, WEnum,
     protocol::{
         wl_compositor::WlCompositor, wl_pointer, wl_registry, wl_seat::WlSeat,
         wl_surface::WlSurface,
@@ -69,32 +70,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
     }
 }
 
-struct Peer {
-    connection: Connection,
-    queue: EventQueue<Probe>,
-    probe: Probe,
-}
-
-impl Peer {
-    fn new(stream: UnixStream) -> Self {
-        stream.set_nonblocking(true).unwrap();
-        let connection = Connection::from_socket(stream).unwrap();
-        let queue = connection.new_event_queue();
-        connection.display().get_registry(&queue.handle(), ());
-        Self {
-            connection,
-            queue,
-            probe: Probe::default(),
-        }
-    }
-
-    fn dispatch(&mut self) {
-        self.connection.flush().unwrap();
-        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
-            .unwrap_or_else(|error| panic!("pointer dispatch failed: {error}"));
-        self.connection.flush().unwrap();
-    }
-}
+type Peer = peer::Peer<Probe>;
 
 struct Pair {
     harness: PassHarness,
@@ -106,13 +82,7 @@ struct Pair {
 impl Pair {
     fn new() -> Self {
         let (harness, first) = PassHarness::new(false);
-        let (server, second) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &harness.state.policy);
-        harness
-            .display
-            .handle()
-            .insert_client(server, Arc::new(origin))
-            .unwrap();
+        let second = peer::connect(&harness.display, &harness.state.policy);
         let mut pair = Self {
             harness,
             clients: [first, second].map(|stream| Some(Peer::new(stream))),
@@ -140,15 +110,11 @@ impl Pair {
     }
 
     fn pump(&mut self) {
-        for client in self.clients.iter_mut().flatten() {
-            client.dispatch();
-        }
-        self.harness.dispatch_and_flush();
-        self.harness.state.cleanup();
-        self.harness.flush_wayland();
-        for client in self.clients.iter_mut().flatten() {
-            client.dispatch();
-        }
+        peer::pump(&mut self.clients, || {
+            self.harness.dispatch_and_flush();
+            self.harness.state.cleanup();
+            self.harness.flush_wayland();
+        });
     }
 
     fn move_to(&mut self, client: usize) {

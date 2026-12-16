@@ -1,6 +1,8 @@
 //! Two ordinary Wayland clients with native toplevels and foreign-handle events.
-use crate::{State, testing::PassHarness};
-use std::{os::unix::net::UnixStream, sync::Arc};
+use crate::{
+    State,
+    testing::{PassHarness, peer},
+};
 use wayland_client::{Proxy, protocol::wl_surface::WlSurface};
 use wayland_protocols::xdg::{
     foreign::zv2::client::{zxdg_exported_v2, zxdg_imported_v2},
@@ -36,12 +38,7 @@ impl Pair {
     pub fn new() -> Self {
         let (harness, first) = PassHarness::new(false);
         let (display, state) = harness.into_parts();
-        let (server, second) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
-        display
-            .handle()
-            .insert_client(server, Arc::new(origin))
-            .unwrap();
+        let second = peer::connect(&display, &state.policy);
         let mut pair = Self {
             state,
             display,
@@ -53,15 +50,11 @@ impl Pair {
     }
 
     pub fn pump(&mut self) {
-        for peer in self.peers.iter_mut().flatten() {
-            peer.dispatch();
-        }
-        self.display.dispatch_clients(&mut self.state).unwrap();
-        self.state.cleanup();
-        self.state.flush_client_events(&mut self.display).unwrap();
-        for peer in self.peers.iter_mut().flatten() {
-            peer.dispatch();
-        }
+        peer::pump(&mut self.peers, || {
+            self.display.dispatch_clients(&mut self.state).unwrap();
+            self.state.cleanup();
+            self.state.flush_client_events(&mut self.display).unwrap();
+        });
     }
 
     pub fn window(&mut self, peer: usize) -> Window {

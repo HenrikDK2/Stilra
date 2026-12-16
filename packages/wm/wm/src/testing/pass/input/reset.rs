@@ -94,7 +94,9 @@ fn lock_focus_cannot_receive_an_old_key_release_during_reset() {
     let mut fixture = Fixture::new();
     fixture.key(KEY, true);
     let peer = fixture.peer(0);
-    let _lock = peer.bind::<Manager>().lock(&peer.queue.handle(), ());
+    let _lock = peer
+        .bind_default::<Manager>()
+        .lock(&peer.queue.handle(), ());
     fixture.pump();
     assert!(fixture.harness.state.session_lock.locked());
     fixture.harness.state.reset_input();

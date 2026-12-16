@@ -46,6 +46,8 @@ mod frame;
 mod hdr;
 mod input;
 pub mod pass;
+#[cfg(test)]
+pub(crate) mod peer;
 mod query;
 pub(crate) mod wayland;
 mod xwayland;

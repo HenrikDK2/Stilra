@@ -31,7 +31,9 @@ fn cursor_surface_committed_after_lock_is_not_drawn() {
     let mut fixture = Fixture::new();
     let slot = request_empty_cursor(&mut fixture, 0);
     let peer = fixture.peer(0);
-    let _lock = peer.bind::<Manager>().lock(&peer.queue.handle(), ());
+    let _lock = peer
+        .bind_default::<Manager>()
+        .lock(&peer.queue.handle(), ());
     fixture.pump();
     assert!(fixture.harness.state.session_lock.locked());
     let state = &mut fixture.harness.state;

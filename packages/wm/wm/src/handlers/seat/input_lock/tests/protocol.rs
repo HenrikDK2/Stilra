@@ -1,12 +1,10 @@
 //! Ordinary constraint and relative-pointer events over a private socket pair.
-use std::{collections::BTreeMap, os::unix::net::UnixStream};
+use crate::testing::peer::record_globals;
+use std::collections::BTreeMap;
 use stilra_wlclient::{noop_core, xdg_ack, xdg_ping};
 use wayland_client::{
-    Connection, Dispatch, EventQueue, Proxy, QueueHandle,
-    protocol::{
-        wl_compositor::WlCompositor, wl_pointer, wl_registry, wl_seat::WlSeat,
-        wl_surface::WlSurface,
-    },
+    Connection, Dispatch, QueueHandle,
+    protocol::{wl_compositor::WlCompositor, wl_pointer, wl_seat::WlSeat, wl_surface::WlSurface},
 };
 pub(super) use wayland_protocols::wp::{
     pointer_constraints::zv1::client::{
@@ -33,23 +31,7 @@ noop_core!(
     relative_manager::ZwpRelativePointerManagerV1
 );
 
-impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
-    fn event(
-        state: &mut Self,
-        _: &wl_registry::WlRegistry,
-        event: wl_registry::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_registry::Event::Global {
-            name, interface, ..
-        } = event
-        {
-            state.globals.insert(interface, name);
-        }
-    }
-}
+record_globals!(Probe);
 
 xdg_ping!(Probe);
 
@@ -134,47 +116,4 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
     }
 }
 
-pub(super) struct Peer {
-    connection: Connection,
-    pub queue: EventQueue<Probe>,
-    registry: wl_registry::WlRegistry,
-    pub probe: Probe,
-}
-
-impl Peer {
-    pub fn new(stream: UnixStream) -> Self {
-        stream.set_nonblocking(true).unwrap();
-        let connection = Connection::from_socket(stream).unwrap();
-        let queue = connection.new_event_queue();
-        let registry = connection.display().get_registry(&queue.handle(), ());
-        Self {
-            connection,
-            queue,
-            registry,
-            probe: Probe::default(),
-        }
-    }
-
-    pub fn bind<P: Proxy + 'static>(&self) -> P
-    where
-        Probe: Dispatch<P, ()>,
-    {
-        self.registry.bind(
-            self.probe.globals[P::interface().name],
-            if P::interface().name == "wl_seat" {
-                5
-            } else {
-                1
-            },
-            &self.queue.handle(),
-            (),
-        )
-    }
-
-    pub fn dispatch(&mut self) {
-        self.connection.flush().unwrap();
-        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
-            .unwrap_or_else(|error| panic!("constraint event dispatch failed: {error}"));
-        self.connection.flush().unwrap();
-    }
-}
+pub(super) type Peer = crate::testing::peer::Peer<Probe>;
