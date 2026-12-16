@@ -9,13 +9,24 @@ use stilra_app::Size;
 use stilra_ui::{Rect, Scale};
 
 /// Linear mix of two opaque pixels by `amount` (0 keeps `base`, 1 keeps `top`).
-fn mix(base: u32, top: u32, amount: u32) -> u32 {
+pub(crate) fn mix(base: u32, top: u32, amount: u32) -> u32 {
     let channel = |shift: u32| {
         let (a, b) = ((base >> shift) & 0xff, (top >> shift) & 0xff);
         ((a * (256 - amount) + b * amount) >> 8) << shift
     };
 
     0xff00_0000 | channel(16) | channel(8) | channel(0)
+}
+
+/// Mix each row of `pixels` (`width` wide) from its gradient colour (0) to its own pixels (1).
+pub(crate) fn crossfade(pixels: &mut [u32], width: usize, rows: &[u32], amount: f32) {
+    let amount = (amount * 256.0) as u32;
+
+    for (row, color) in pixels.chunks_mut(width).zip(rows) {
+        for pixel in row {
+            *pixel = mix(*color, *pixel, amount);
+        }
+    }
 }
 
 /// Paint `band` of a surface. `pixels` holds the band's rows over the backdrop; `paint` draws

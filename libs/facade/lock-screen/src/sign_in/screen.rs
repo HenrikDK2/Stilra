@@ -36,6 +36,10 @@ pub struct Screen {
     account_position: Option<f32>,
     levels: Levels,
     scratch: Vec<u32>,
+    /// Gradient rows kept for the wallpaper's crossfade.
+    gradient: Vec<u32>,
+    /// Share of the gradient still showing through, and whether it changed since the last paint.
+    fade: (f32, bool),
 }
 
 enum Background {
@@ -47,6 +51,12 @@ impl Screen {
     /// Entrance or exit progress for the next paint; settled by default.
     pub fn set_levels(&mut self, levels: Levels) {
         self.levels = levels;
+    }
+
+    /// How far the wallpaper has replaced the gradient: 0 gradient, 1 wallpaper (the default).
+    pub fn set_backdrop_mix(&mut self, amount: f32) {
+        let gradient = 1.0 - amount.clamp(0.0, 1.0);
+        self.fade = (gradient, self.fade.1 || gradient != self.fade.0);
     }
 
     /// Account row position in the last frame sent to this output.
@@ -101,12 +111,13 @@ impl Screen {
                     )
                     .ok()
             });
+            self.gradient = gradient(physical.height as usize, base, theme.text3);
             self.background = Some(match blurred {
                 Some(mut pixels) if !pixels.is_empty() => {
                     stilra_ui::wash(&mut pixels, theme.lock_scrim);
                     Background::Wallpaper(pixels)
                 }
-                _ => Background::Gradient(gradient(physical.height as usize, base, theme.text3)),
+                _ => Background::Gradient(self.gradient.clone()),
             });
         }
 
@@ -123,7 +134,11 @@ impl Screen {
 
         let mut rows = rows.unwrap_or(0..height);
 
-        if changed || !self.levels.settled() {
+        let (gradient_share, mix_changed) = self.fade;
+        let mix = 1.0 - gradient_share;
+        self.fade.1 = false;
+
+        if changed || mix_changed || mix < 1.0 || !self.levels.settled() {
             rows = 0..height;
         }
 
@@ -145,6 +160,10 @@ impl Screen {
                 }
                 Background::Wallpaper(pixels) => {
                     self.pixels.copy_from_slice(&pixels[offset..end * width]);
+
+                    if mix < 1.0 {
+                        stage::crossfade(&mut self.pixels, width, &self.gradient[first..end], mix);
+                    }
                 }
             }
 

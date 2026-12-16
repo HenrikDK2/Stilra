@@ -33,6 +33,10 @@ pub(super) struct Background {
     pub(super) manual_picture: Option<Vec<u32>>,
     revision: u64,
     loading: bool,
+    /// The wallpaper replacing the gradient after the first paint.
+    pub(super) fade: Option<stilra_app::motion::Transition>,
+    /// A frame has been painted, so a late wallpaper crossfades instead of popping.
+    shown: bool,
 }
 
 #[derive(Default)]
@@ -41,6 +45,9 @@ pub(super) struct Appearance {
     portraits: Vec<(usize, Option<Vec<u32>>)>,
     manual_picture: Option<Vec<u32>>,
 }
+
+/// The gradient hands over to a wallpaper that arrives after the first frame.
+const BACKDROP_FADE: std::time::Duration = std::time::Duration::from_millis(250);
 
 // Keep nearby portraits alive while the row is scrolling.
 const PORTRAIT_RADIUS: usize = AccountRow::CAPACITY + 2;
@@ -135,6 +142,16 @@ impl App {
             self.start_wallpaper();
         } else {
             if let Some((home, wallpaper)) = assets.wallpaper {
+                if self.background.shown
+                    && self.background.wallpaper.is_none()
+                    && wallpaper.is_some()
+                {
+                    let ns = stilra_app::animations::duration(BACKDROP_FADE);
+                    self.background.fade = (ns > 0).then(|| {
+                        stilra_app::motion::Transition::new(stilra_wlclient::monotonic_ns(), ns)
+                    });
+                }
+
                 self.background.home = Some(home);
                 self.background.wallpaper = wallpaper;
                 self.background.wallpaper_revision += 1;
@@ -209,19 +226,31 @@ impl App {
         let typed = self.secret.value().chars().count();
         let sample = self.feel.sample(now_ns, typed);
 
-        if sample.moving || sample.frame.repaint {
+        let mut fading = false;
+
+        if let Some(fade) = self.background.fade {
+            if fade.active(now_ns) {
+                fading = true;
+            } else {
+                // One more paint at full wallpaper, then nothing.
+                self.background.fade = None;
+                self.screens.invalidate();
+            }
+        }
+
+        if sample.moving || sample.frame.repaint || fading {
             self.screens.invalidate();
         }
 
         self.refresh_sign_in_cursor();
         let pointer_moving = self.advance_pointer_feedback(now_ns, frame.changed);
-        let paced = frame.moving || pointer_moving || sample.moving;
+        let paced = frame.moving || pointer_moving || sample.moving || fading;
 
         let keyboard = self.seat.keyboard_focus();
         let caret_deadline_ns = self.advance_caret(now_ns, keyboard);
         let mut deadline_ns = self.clock_deadline_monotonic_ns.min(caret_deadline_ns);
 
-        if sample.moving {
+        if sample.moving || fading {
             deadline_ns = deadline_ns.min(now_ns + FRAME_NS);
         }
 
@@ -230,6 +259,8 @@ impl App {
         }
 
         let painted = self.paint_sign_in(now_ns, (frame.position, paced), keyboard, &sample)?;
+
+        self.background.shown |= painted;
 
         // Start the entrance once content is on screen, then draw its first moving frame.
         if painted && self.feel.begin(now_ns) {

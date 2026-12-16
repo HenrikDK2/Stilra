@@ -1,5 +1,5 @@
 //! The greeter's entrance: content rises and fades in over the cover, then draws nothing.
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels};
+use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, frame};
 
 const GREETER_MOTION: Meta = Meta {
     name: "greeter_motion",
@@ -33,6 +33,9 @@ fn commits(journey: &mut Journey, greeter: usize) -> usize {
         .count()
 }
 
+const WALLPAPER: &[u8] =
+    include_bytes!("../../../../libs/toolkit/image/tests/images/2x2-baseline.jpg");
+
 fn run(animations: &str, check: impl FnOnce(&mut Journey, usize)) {
     let options = Options {
         size: (800, 600),
@@ -52,6 +55,17 @@ fn run(animations: &str, check: impl FnOnce(&mut Journey, usize)) {
             root.join("share").display(),
             std::env::var("XDG_DATA_DIRS").unwrap_or_default()
         );
+        let image = root.join("wallpaper.jpg");
+        std::fs::write(&image, WALLPAPER).expect("wallpaper image");
+        let config = root.join("default-config");
+        std::fs::write(
+            &config,
+            format!(
+                "wallpaper {{\n path = {}\n mode = fill\n}}\n",
+                image.display()
+            ),
+        )
+        .expect("wallpaper config");
         let greetd = root.join("greetd").display().to_string();
         journey.freeze_apps(true);
         let greeter = journey.launch_env(
@@ -61,6 +75,7 @@ fn run(animations: &str, check: impl FnOnce(&mut Journey, usize)) {
                 ("GREETD_SOCK", &greetd),
                 ("STILRA_GREETER_USERS", "journey"),
                 ("XDG_DATA_DIRS", &data),
+                ("STILRA_DEFAULT_CONFIG", &config.display().to_string()),
                 ("WAYLAND_DEBUG", "client"),
                 ("WM_TEST_ANIMATIONS", animations),
             ],
@@ -94,6 +109,53 @@ fn greeter_motion() {
         let settled = journey.frame();
         assert!(ink(&first, CARD) * 2 < ink(&settled, CARD), "starts hidden");
         assert!(ink(&middle, CARD) < ink(&settled, CARD), "grows in");
+    });
+}
+
+/// Background colour clear of the content.
+fn backdrop(frame: &Frame) -> [u8; 3] {
+    frame.rgb(20, 300)
+}
+
+#[test]
+fn greeter_crossfade() {
+    run("on", |journey, greeter| {
+        let gradient = backdrop(&journey.frame());
+        let mut seen = vec![gradient];
+        // The wallpaper loads on its own thread; step until it shows, then through the fade.
+        journey.until("the wallpaper to arrive", |journey| {
+            journey.frames(1);
+            let color = backdrop(&journey.frame());
+            seen.push(color);
+            color != gradient
+        });
+        journey.shot("crossfade-first");
+        for _ in 0..40 {
+            journey.frames(1);
+            seen.push(backdrop(&journey.frame()));
+        }
+        journey.shot("crossfade-end");
+        journey.freeze_apps(false);
+        journey.advance(std::time::Duration::from_secs(2));
+        let settled = backdrop(&journey.frame());
+        assert!(
+            frame::distance(gradient, settled) > 12,
+            "the wallpaper shows"
+        );
+        let between = seen
+            .iter()
+            .filter(|&&color| color != gradient && color != settled)
+            .count();
+        assert!(
+            between >= 1,
+            "the gradient eases into the wallpaper: {seen:?}"
+        );
+        let before = commits(journey, greeter);
+        journey.advance(std::time::Duration::from_secs(2));
+        assert!(
+            commits(journey, greeter) <= before + 1,
+            "a settled backdrop is idle"
+        );
     });
 }
 

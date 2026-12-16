@@ -81,6 +81,10 @@ impl App {
             pointer: None,
         };
 
+        let mix = self
+            .background
+            .fade
+            .map_or(1.0, |fade| fade.ease_out(now_ns));
         let painting = &mut self.painting;
         let revision = self.background.wallpaper_revision;
         let wallpaper = &mut self.background.wallpaper;
@@ -89,6 +93,7 @@ impl App {
             .paint_rows(paced, |id, screen, size, scale, memory, rows| {
                 view.field_focused = keyboard == Some(id);
                 screen.set_levels(sample.frame.levels);
+                screen.set_backdrop_mix(mix);
                 view.pointer = Some(PointerPaint::scoped(
                     &self.pointer.tint,
                     id,
