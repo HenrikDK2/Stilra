@@ -8,7 +8,7 @@ The lead sends the owner these steps, then waits:
 
 1. Run `stilra-profile start --perf`, do the workload, then `stilra-profile stop` (or **Super+Shift+F12** to start/stop).
 2. Attach ZIPs from `~/.local/state/stilra/profiles/`.
-3. Describe the workload once; no repeats needed.
+3. Describe the workload once.
 
 Captures stay with the lead.
 
@@ -36,7 +36,7 @@ Rotate after ~5 fixes. A package closes after 3 fixes under 1% or its budget; ha
 
 Never ask the owner to repeat workloads or run checkpoints; keep optimizing from the captures given. Switches are accepted on local evidence plus `just opt-verify` and the lag p95 veto. GPU and VRAM never worsen to save CPU or RAM.
 
-Haiku folds accepted switches, removes rejected ones. New owner captures, when supplied, rebuild the ledger.
+Haiku folds accepted switches, removes rejected ones. Only confirmed regressions are rejected; other switches stay on and get remeasured. New owner captures, when supplied, rebuild the ledger.
 
 ## Stop
 
