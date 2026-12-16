@@ -1,6 +1,6 @@
 //! Fail if a tracked source file exceeds 300 code lines.
 //!
-//! Files listed in scripts/checks/line-limit-exempt ("<lines> <path>") predate the rule:
+//! Files listed in scripts/checks/baselines/line-limit-exempt ("<lines> <path>") predate the rule:
 //! they may not grow past the recorded size and must leave the list once split.
 
 use crate::common::{Result, finish, git, repo};
@@ -10,7 +10,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 const LIMIT: usize = 300;
-const EXEMPT: &str = "scripts/checks/line-limit-exempt";
+const EXEMPT: &str = "scripts/checks/baselines/line-limit-exempt";
 const ROOTS: &[&str] = &["packages", "libs", "scripts", "tools"];
 
 /// Code lines: non-blank, not starting with a comment marker. None for non-UTF-8 files.

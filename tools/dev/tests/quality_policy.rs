@@ -24,9 +24,9 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
     let repo = Repo::new("test/size", "size");
 
     for name in [
-        "scripts/checks/crate-size-caps",
-        "scripts/checks/error-result-baseline",
-        "scripts/checks/line-limit-exempt",
+        "scripts/checks/baselines/crate-size-caps",
+        "scripts/checks/baselines/error-result-baseline",
+        "scripts/checks/baselines/line-limit-exempt",
         "libs/toolkit/image/tests/images/fixture.png",
         "packages/stilra-wallpaper/main/tests/images/fixture.png",
         "scripts/fixtures/wallpaper.png",
@@ -69,7 +69,7 @@ fn quality_checks_names_without_rewriting_formatting() {
     let repo = Repo::new("test/quality", "quality");
     let path = "tools/sample/src/lib.rs";
     let compact = "fn first() {\n}\nfn second() {\n    let x = 1; let y = 2;\n}\n";
-    repo.write("scripts/checks/quality-baseline", "");
+    repo.write("scripts/checks/baselines/quality-baseline", "");
     repo.write(path, compact);
     repo.commit("quality fixtures");
 

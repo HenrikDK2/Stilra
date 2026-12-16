@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::ExitCode;
 
-const BASELINE: &str = "scripts/checks/quality-baseline";
+const BASELINE: &str = "scripts/checks/baselines/quality-baseline";
 
 pub type Issue = (&'static str, usize);
 

@@ -1,5 +1,5 @@
 //! Crate size review: 25000 Rust source lines is a review target, not a gate.
-//! Named targets in scripts/checks/crate-size-caps retain architecture context.
+//! Named targets in scripts/checks/baselines/crate-size-caps retain architecture context.
 //! Large crates and stale targets are reported without failing lint.
 
 use crate::common::{Result, finish, repo};
@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::process::ExitCode;
 
 const CEILING: usize = 25_000;
-const CAPS: &str = "scripts/checks/crate-size-caps";
+const CAPS: &str = "scripts/checks/baselines/crate-size-caps";
 const ROOTS: &[&str] = &["packages", "libs", "tools"];
 
 struct Cap {

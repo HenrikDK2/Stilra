@@ -177,7 +177,10 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("tools/launch", TESTING),
     ("scripts/dev", TOOLING),
     ("scripts/checks", TOOLING),
-    ("scripts/checks/dependency-register.toml", DEPENDENCIES),
+    (
+        "scripts/checks/baselines/dependency-register.toml",
+        DEPENDENCIES,
+    ),
     (".justfile", TOOLING),
     (".cargo", TOOLING),
     (".github", TOOLING),

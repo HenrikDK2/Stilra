@@ -3,7 +3,7 @@
 //! Clickable labels (menu items, rows, buttons) never end in "…" or "..." unless truncated
 //! (docs/development/design.md). The ellipsis is for ongoing activity, placeholders, prompts and
 //! truncation markers. Every such literal in packages/ and libs/ is listed once per file in
-//! scripts/checks/ellipsis-allowlist as `path|kind|text`, so a new one needs review. Entries that
+//! scripts/checks/baselines/ellipsis-allowlist as `path|kind|text`, so a new one needs review. Entries that
 //! no longer match must leave the list. Kinds: activity, placeholder, prompt, truncation, syntax
 //! (usage and diagnostic text that is not interface copy).
 
@@ -13,7 +13,7 @@ use crate::ops::ctx_rust::{Kind, lex};
 use std::collections::BTreeSet;
 use std::process::ExitCode;
 
-const ALLOWLIST: &str = "scripts/checks/ellipsis-allowlist";
+const ALLOWLIST: &str = "scripts/checks/baselines/ellipsis-allowlist";
 const DESIGN: &str = "docs/development/design.md";
 const KINDS: [&str; 5] = ["activity", "placeholder", "prompt", "truncation", "syntax"];
 
