@@ -10,4 +10,4 @@ Reassess on completion, blockage or new evidence. Keep independent work moving. 
 
 ## Health and cloud briefs
 
-Before fanning out a plan, run one `haiku` health check on fresh `dev` (`just health`); fix failures first. Cloud briefs quote [Cloud host facts](SHARED.md#cloud-host-facts) verbatim. Worker briefs forbid stress batches, benchmarks and build-measure-tweak loops; measurement goes to a separate `haiku` session and any problem it shows becomes a new fix.
+Before fanning out a plan, run one `haiku` health check on fresh `dev` (`just health`); fix failures first. Cloud briefs reference "WORKER.md Cloud brief" and contain only the task, files, constraints and checks; constraints quote [Cloud host facts](SHARED.md#cloud-host-facts) verbatim. Worker briefs forbid stress batches, benchmarks and build-measure-tweak loops. Run one `haiku` measurement batch per landed group, not one session per switch; any problem it shows becomes a new fix.
