@@ -235,6 +235,7 @@ impl Location {
                 .parts
                 .first()
                 .zip(other.parts.first())
+                // perf-ok: Unicode to_lowercase has no allocation-free equivalent; the exact match runs first.
                 .is_some_and(|(a, b)| a == b || a.to_lowercase() == b.to_lowercase())
     }
 

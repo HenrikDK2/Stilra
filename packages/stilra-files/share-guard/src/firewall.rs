@@ -37,6 +37,7 @@ struct Elements {
 fn elements(drops: &[Drop], zerotier_networks: &[u64], allow: &BTreeSet<Pair>) -> Elements {
     let mut out = Elements::default();
     for drop in drops {
+        // perf-ok: one ban entry per dropped device; each pushed String is the output itself.
         let timeout = drop
             .secs
             .map_or(String::new(), |s| format!(" timeout {s}s"));

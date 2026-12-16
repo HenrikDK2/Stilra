@@ -260,6 +260,7 @@ impl Payload {
             let mut candidate = OsString::from(name);
 
             if number > 1 {
+                // perf-ok: retried only on a name collision, next to a file-system probe.
                 candidate.push(format!(" ({number})"));
             }
 

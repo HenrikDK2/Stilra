@@ -132,6 +132,7 @@ impl Levels {
 pub fn free_name(parent: &Path, name: &str, format: ArchiveFormat) -> String {
     let suffix = format.suffix();
 
+    // perf-ok: each candidate is a file-system probe; the String is small next to symlink_metadata.
     (1..=u32::MAX)
         .map(|number| match number {
             1 => format!("{name}.{suffix}"),
@@ -315,6 +316,7 @@ impl Compression {
             let destination = if number == 1 {
                 destination.to_owned()
             } else {
+                // perf-ok: retried only on a name collision; the join needs an owned path anyway.
                 self.destination
                     .join(format!("{} ({number}).{format}", self.name))
             };

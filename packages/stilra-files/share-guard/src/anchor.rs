@@ -213,6 +213,7 @@ pub fn ssh_key(output: &[u8]) -> Option<Anchor> {
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("debug1: Server host key: ") {
             let (kind, digest) = rest.trim().split_once(' ')?;
+            // perf-ok: once per host-key line; Anchor::parse is the untrusted-input validator, kept unchanged.
             found = Anchor::parse(&format!("ssh:{kind}:{digest}"));
         } else if line.starts_with("debug1: SSH2_MSG_NEWKEYS received") {
             return found;

@@ -195,6 +195,7 @@ fn effective(rows: &Catalog, items: &[Export]) -> Result<(), Error> {
         return Err(Error::Unavailable);
     }
     for share in items {
+        // perf-ok: map keys are lowercase Strings; a borrowed lookup needs a key type change in a security path.
         let row = rows
             .get(&share.name.to_ascii_lowercase())
             .ok_or(Error::Changed)?;
