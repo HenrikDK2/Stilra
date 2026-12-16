@@ -25,16 +25,12 @@ fn resize(to: i32) -> Result<(), wayland_client::DispatchError> {
 }
 
 #[test]
-fn resizing_a_pool_to_its_size_is_allowed() {
-    resize(4096).expect("same-size resize");
-}
-
-#[test]
-fn growing_a_pool_is_allowed() {
-    resize(8192).expect("grow");
-}
-
-#[test]
-fn shrinking_a_pool_is_a_protocol_error() {
-    assert!(resize(2048).is_err());
+fn resizing_a_pool_is_allowed_to_its_size_or_larger_and_never_smaller() {
+    for (name, size, allowed) in [
+        ("same-size resize", 4096, true),
+        ("grow", 8192, true),
+        ("shrink", 2048, false),
+    ] {
+        assert_eq!(resize(size).is_ok(), allowed, "{name}");
+    }
 }

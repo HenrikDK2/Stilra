@@ -43,18 +43,10 @@ fn check_independent_change(change: &str) {
 }
 
 #[test]
-fn removed_lower_source_invalidates_surviving_backdrop() {
-    check_independent_change("removal");
-}
-
-#[test]
-fn reordered_lower_source_invalidates_surviving_backdrop() {
-    check_independent_change("reorder");
-}
-
-#[test]
-fn lower_alpha_modifier_invalidates_surviving_backdrop() {
-    check_independent_change("alpha-modifier");
+fn removed_reordered_and_alpha_changed_lower_sources_invalidate_surviving_backdrop() {
+    for change in ["removal", "reorder", "alpha-modifier"] {
+        check_independent_change(change);
+    }
 }
 
 #[test]
