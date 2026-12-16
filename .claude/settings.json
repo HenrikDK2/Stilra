@@ -2,7 +2,14 @@
   "autoCompactEnabled": true,
   "autoCompactWindow": 300000,
   "permissions": {
-    "allow": ["mcp__claude-code-remote__send_message"]
+    "allow": [
+      "mcp__claude-code-remote__send_message",
+      "Bash(git push origin HEAD:dev)",
+      "Bash(git push -u origin HEAD:dev)",
+      "Bash(git push origin HEAD:opt/*)",
+      "Bash(git push -u origin opt/*)",
+      "Bash(git push -u origin claude/*)"
+    ]
   },
   "hooks": {
     "SessionStart": [
