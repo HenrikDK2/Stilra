@@ -1,6 +1,6 @@
 //! Minimal DNS wire codec, shared by unicast DNS, mDNS and LLMNR (RFC 1035,
 //! 6762, 4795): build one question, read PTR answers.
-use std::net::IpAddr;
+use std::{fmt::Write as _, net::IpAddr};
 
 pub(crate) const PTR: u16 = 12;
 const IN: u16 = 1;
@@ -20,9 +20,10 @@ pub(crate) fn reverse_name(ip: IpAddr) -> String {
             format!("{d}.{c}.{b}.{a}.in-addr.arpa")
         }
         IpAddr::V6(v6) => {
-            let mut name = String::new();
+            // 32 nibbles with dots, then "ip6.arpa".
+            let mut name = String::with_capacity(72);
             for byte in v6.octets().iter().rev() {
-                name.push_str(&format!("{:x}.{:x}.", byte & 0xf, byte >> 4));
+                let _ = write!(name, "{:x}.{:x}.", byte & 0xf, byte >> 4);
             }
             name + "ip6.arpa"
         }

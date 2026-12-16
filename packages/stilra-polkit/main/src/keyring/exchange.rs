@@ -141,6 +141,7 @@ impl Exchange {
 
         if let Some(secret) = secret {
             let (iv, sealed) = self.encrypt(secret)?;
+            // perf-ok: keyring crypto, once per exchange; left as reviewed.
             text.push_str(&format!(
                 "secret={}\niv={}\n",
                 base64::encode(&sealed),
