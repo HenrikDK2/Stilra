@@ -36,7 +36,8 @@ pub struct Meta {
     pub name: &'static str,
     /// The failure this case exists to catch, in one sentence.
     pub risk: &'static str,
-    /// Behaviour-doc section it protects: `docs/usage/<file>.md#<heading>`.
+    /// Behaviour-doc section it protects: `docs/usage/<file>.md#<heading>`; a merged
+    /// case that protects several lists them separated by spaces.
     pub doc: &'static str,
     /// Repository paths whose change selects the case (prefixes).
     pub paths: &'static [&'static str],
@@ -82,15 +83,22 @@ impl Meta {
     /// Problems with the metadata, checked against the repository at `root`.
     fn problems(&self, root: &Path) -> Vec<String> {
         let mut problems = Vec::new();
-        let (file, heading) = self.doc.split_once('#').unwrap_or((self.doc, ""));
 
-        match std::fs::read_to_string(root.join(file)) {
-            Ok(text)
-                if text
-                    .lines()
-                    .any(|line| anchor(line) == Some(heading.into())) => {}
-            Ok(_) => problems.push(format!("{}: no heading #{heading} in {file}", self.name)),
-            Err(error) => problems.push(format!("{}: doc {file}: {error}", self.name)),
+        if self.doc.trim().is_empty() {
+            problems.push(format!("{}: a doc section is required", self.name));
+        }
+
+        for doc in self.doc.split_whitespace() {
+            let (file, heading) = doc.split_once('#').unwrap_or((doc, ""));
+
+            match std::fs::read_to_string(root.join(file)) {
+                Ok(text)
+                    if text
+                        .lines()
+                        .any(|line| anchor(line) == Some(heading.into())) => {}
+                Ok(_) => problems.push(format!("{}: no heading #{heading} in {file}", self.name)),
+                Err(error) => problems.push(format!("{}: doc {file}: {error}", self.name)),
+            }
         }
 
         for path in self.paths {
