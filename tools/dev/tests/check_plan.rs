@@ -27,7 +27,7 @@ fn workspace() -> Repo {
             &format!("{root}/Cargo.toml"),
             &format!("[package]\nname='{name}'\nversion='0.1.0'\nedition='2024'\n{deps}\n"),
         );
-        repo.write(&format!("{root}/src/lib.rs"), "");
+        repo.write(&format!("{root}/src/lib.rs"), "//! Fixture crate.\n");
     }
     // Keep the repository's checked test-only upward edges in this small graph.
     for (name, kind, deps) in [
@@ -50,16 +50,22 @@ fn workspace() -> Repo {
                 &format!("libs/support/{dep}/Cargo.toml"),
                 &format!("[package]\nname='{dep}'\nversion='0.1.0'\n"),
             );
-            repo.write(&format!("libs/support/{dep}/src/lib.rs"), "");
+            repo.write(
+                &format!("libs/support/{dep}/src/lib.rs"),
+                "//! Fixture crate.\n",
+            );
             manifest.push_str(&format!("{dep}={{path='../../support/{dep}'}}\n"));
         }
         repo.write(&format!("libs/platform/{name}/Cargo.toml"), &manifest);
-        repo.write(&format!("libs/platform/{name}/src/lib.rs"), "");
+        repo.write(
+            &format!("libs/platform/{name}/src/lib.rs"),
+            "//! Fixture crate.\n",
+        );
     }
     repo.write("libs/support/input", "fixture");
     repo.write(
         LEAF,
-        "pub const DATA: &str = include_str!(\"../../input\");\n",
+        "//! Fixture leaf.\npub const DATA: &str = include_str!(\"../../input\");\n",
     );
     repo.write("scripts/checks/line-limit-exempt", "");
     assert!(
@@ -113,7 +119,7 @@ fn remote_tags_staged_renames_and_head_reversions() {
     );
     repo.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
     plan(&repo, &["branch: empty delta", "journey: required"]);
-    repo.write(LEAF, "pub fn changed() {}\n");
+    repo.write(LEAF, "//! Fixture leaf.\npub fn changed() {}\n");
     repo.commit("leaf");
     repo.git(&["tag", "main"]);
     repo.git(&["tag", "origin/main"]);
