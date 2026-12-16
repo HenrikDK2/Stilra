@@ -213,9 +213,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("real")).unwrap();
         let log = dir.join("log");
-        for args in [&["init", "-q", "real"][..]] {
-            command::git(&dir, args, &log).unwrap();
-        }
+        command::git(&dir, &["init", "-q", "real"], &log).unwrap();
         let tree = dir.join("real");
         assert!(!target_ok(&tree, &log), "missing .target is not reusable");
         fs::create_dir(tree.join(".target")).unwrap();
