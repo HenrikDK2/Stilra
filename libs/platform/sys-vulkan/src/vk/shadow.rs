@@ -40,6 +40,20 @@ impl Uploads<'_> {
         Ok(true)
     }
 
+    /// Frees render target `id` (`shadow_target`), whose shadow nothing shows.
+    /// Other textures of `id` stay.
+    pub fn release_shadow_target(&mut self, id: u32) {
+        let canvas = &mut self.canvas;
+
+        if canvas
+            .textures
+            .get(&id)
+            .is_some_and(|texture| !texture.framebuffer.is_null())
+        {
+            canvas.remove_texture(id);
+        }
+    }
+
     /// Overwrites render target `target` (`shadow_target`) with `source`, a
     /// dma-buf this frame samples or an uploaded texture, converted by SHADOW
     /// with `transform` and stretched over the whole target.

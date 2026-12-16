@@ -74,7 +74,7 @@ pub(in super::super) fn draw(
         {
             record_draw(span, state, surface, &place, clip, focus);
         }
-    } else if !lazy::without_texture(surface) {
+    } else if !lazy::without_texture(surface) && !lazy::shadowless(surface) {
         if !fused {
             blit(frame, surface.id, &place, clip, opacity)?;
         }

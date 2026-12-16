@@ -203,6 +203,17 @@ pub(super) fn without_texture(surface: &Surface) -> bool {
     (surface.image_w <= 0 || surface.image_h <= 0) || skipped
 }
 
+/// Whether the renderer draws `surface` only in the light pass, from its native
+/// image: a converted dma-buf on the "direct" or "copy" path, which paints every
+/// pixel and which no capture or SDR output sees, has no SDR shadow texture.
+pub(super) fn shadowless(surface: &Surface) -> bool {
+    surface.rect.is_some()
+        && surface.visual.is_none()
+        && surface.hdr.as_deref().is_some_and(|image| {
+            image.is_gpu() && matches!(image.path.get(), Some("direct" | "copy"))
+        })
+}
+
 /// Makes texture `id`; true when its pixels must all be uploaded.
 pub(super) fn texture(
     uploads: &mut Uploads<'_>,

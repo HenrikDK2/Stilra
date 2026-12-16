@@ -65,17 +65,20 @@ pub(super) fn draw(
     shadows: &mut HashMap<u32, Drawn>,
 ) -> Result<()> {
     let (width, height) = (surface.image_w as u32, surface.image_h as u32);
-    let fresh = uploads.shadow_target(surface.id, width, height)?;
     let path = surface.hdr.as_ref().and_then(|image| image.path.get());
     let clear = path == Some("over");
 
     // The light pass paints a "direct" or "copy" image over every pixel of the
     // shadow, and no capture or SDR output sees it (`hdr_surface::plan`): the
-    // CPU path draws none either. Forget it, so leaving the path redraws it.
-    if matches!(path, Some("direct" | "copy")) {
+    // CPU path draws none either, and the scene skips the surface
+    // (`lazy::shadowless`). Free it; leaving the path allocates and redraws it.
+    if super::super::lazy::shadowless(surface) {
+        uploads.release_shadow_target(surface.id);
         shadows.remove(&surface.id);
         return Ok(());
     }
+
+    let fresh = uploads.shadow_target(surface.id, width, height)?;
 
     let drawn = Drawn {
         source: source(surface),
