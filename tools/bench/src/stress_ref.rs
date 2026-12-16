@@ -202,7 +202,9 @@ fn complete(paths: &Paths, manifest: &mut Manifest, work: &Work) -> Result<()> {
         ),
     }
     if paths.cached {
+        let started = Instant::now();
         cache::evict(paths);
+        timing::record(paths, "cleanup", None, started, true);
     } else if work.created && !work.incomplete && written.is_ok() && archived.is_ok() {
         let started = Instant::now();
         let removed = revision::remove(paths);
