@@ -76,6 +76,11 @@ let
   # real workspace crates over the stubs.
   restoreArtifacts = ''
     tar --zstd -xf ${cargoArtifacts}/target.tar.zst
+    # The layer's stub executables must never be installed: cargo's install hook copies
+    # every executable in the profile directory, and a stub exits 0 without running.
+    find target -mindepth 2 -maxdepth 3 -type f -executable -not -name '*.so' \
+      -not -path '*/deps/*' -not -path '*/build/*' -not -path '*/.fingerprint/*' \
+      -not -path '*/incremental/*' -delete
     # Artifacts must postdate the freshly copied vendor directory (build scripts
     # rerun when their inputs are newer) and predate the real workspace sources.
     find target -exec touch {} +
