@@ -17,6 +17,7 @@ mod ellipsis;
 mod guards;
 mod lines;
 mod lint;
+mod opt;
 mod pystyle;
 mod quality;
 mod quality_api;
@@ -104,6 +105,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-test-switches",
         help: "test switches stay out of shipped binaries [--release|--binaries F...|--self-test]",
         run: switches::run,
+    },
+    Command {
+        name: "opt",
+        help: "opt! switch lifetimes: list | lint (owner tag, 14-day expiry)",
+        run: opt::run,
     },
     Command {
         name: "check-quality",

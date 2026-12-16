@@ -103,6 +103,7 @@ fn preflight(mode: &str, rules: &mut Rules) {
     ] {
         rules.tool(name, &[command]);
     }
+    rules.tool("opt switch lifetimes", &["opt", "lint"]);
 
     if let Some(packages) = &packages {
         rules.run("dependency policy", || deps::check(packages));

@@ -61,6 +61,10 @@ doc-budget *paths:
 ui-catalog:
     cargo run -q --locked -p stilra-dev -- check-ui-home --catalog
 
+# `opt!` switch sites and their 14-day lifetime: `just opt list`, `just opt lint`.
+opt *args:
+    @scripts/dev/stilra-dev opt "$@"
+
 # The repository dev tool (tools/dev): `just tool check-docs`; `just tool` lists its commands.
 [positional-arguments]
 tool *args:
