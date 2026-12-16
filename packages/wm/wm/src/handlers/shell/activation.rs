@@ -15,12 +15,16 @@ use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path, sync::Mutex};
 use wayland_protocols::xdg::activation::v1::server::{
     xdg_activation_token_v1 as token, xdg_activation_v1 as activation,
 };
+use wayland_server::backend::ClientId;
 
 /// How long a token stays fresh, before `WM_TEST_TIME_SCALE`.
 const LIFETIME_NS: u64 = 10_000_000_000;
 
-/// Issued tokens kept; older ones are forgotten (and so stale).
+/// Tokens the compositor issued for processes it starts; older ones are forgotten.
 const KEPT_TOKENS: usize = 32;
+
+/// Live tokens one client may hold; its older ones are forgotten.
+const CLIENT_TOKENS: usize = 8;
 
 /// How many input serials back still count as recent.
 const RECENT_SERIALS: u32 = 64;
@@ -39,6 +43,9 @@ struct Issued {
     name: String,
     valid: bool,
     issued_ns: u64,
+    /// The client that asked for it; `None` for tokens the compositor issued itself, which
+    /// clients' tokens never push out.
+    owner: Option<u64>,
 }
 
 /// Issued tokens and windows waiting for attention.
@@ -87,22 +94,47 @@ impl Activation {
         true
     }
 
-    /// A new unguessable token name.
+    /// A new unguessable token name for a process the compositor starts.
     pub fn issue(&mut self, valid: bool) -> String {
+        self.issue_for(valid, None)
+    }
+
+    /// A token for `client`'s request, or the compositor's own when it is `None`.
+    pub fn issue_for(&mut self, valid: bool, client: Option<&ClientId>) -> String {
+        let owner = client.map(|client| self.keys.hash_one(client));
+        self.issue_owned(valid, owner)
+    }
+
+    fn issue_owned(&mut self, valid: bool, owner: Option<u64>) -> String {
         self.count += 1;
 
         let now = stilra_sys::time::monotonic_ns();
         let secret = self.keys.hash_one((self.count, now));
         let name = format!("wm-{secret:016x}-{}", self.count);
+        let lifetime = self.lifetime_ns;
+        self.issued
+            .retain(|issued| now.saturating_sub(issued.issued_ns) <= lifetime);
 
-        if self.issued.len() == KEPT_TOKENS {
-            self.issued.remove(0);
+        let kept = if owner.is_some() {
+            CLIENT_TOKENS
+        } else {
+            KEPT_TOKENS
+        };
+        let same = |issued: &Issued| issued.owner == owner;
+
+        let held = self.issued.iter().filter(|i| same(i)).count();
+
+        if held >= kept
+            && let Some(oldest) = self.issued.iter().position(same)
+        {
+            self.issued.remove(oldest);
         }
 
         self.issued.push(Issued {
             name: name.clone(),
             valid,
             issued_ns: now,
+            owner,
         });
 
         name
@@ -184,7 +216,8 @@ requests!(
             token::Request::Commit => {
                 request.committed = true;
                 let valid = state.token_valid(object, &request);
-                let name = state.activation.issue(valid);
+                let client = object.client().map(|client| client.id());
+                let name = state.activation.issue_for(valid, client.as_ref());
 
                 if valid && let Some(app_id) = &request.app_id {
                     state.launch_started(app_id, &name, request.app_image.as_deref());
@@ -271,3 +304,6 @@ impl State {
         self.panel.dirty |= self.activation.urgent.len() != before;
     }
 }
+
+#[cfg(test)]
+mod tests;
