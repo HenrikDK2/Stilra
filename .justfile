@@ -32,6 +32,11 @@ workspace-tests:
 test-crates +args:
     @scripts/dev/stilra-dev test-crates --no-doc "$@"
 
+# Targeted crate tests and journeys for a change: `just affected [PATH...]`.
+[positional-arguments]
+affected *paths:
+    @scripts/dev/stilra-dev affected "$@"
+
 [private]
 workspace-test-artifacts:
     @scripts/dev/sandbox env {{workspace_test}} --no-run --message-format=json

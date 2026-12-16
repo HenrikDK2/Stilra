@@ -1,5 +1,6 @@
 //! Repository code lookup, verification and review commands.
 
+mod affected;
 pub(crate) mod agent_context;
 mod agent_documents;
 mod agent_manifest;
@@ -61,6 +62,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-agent-context",
         help: "validate every agent document route and native entrypoint",
         run: agent_context::run_check,
+    },
+    Command {
+        name: "affected",
+        help: "targeted crate tests and journeys for a change: [PATH...] (default: branch + edits)",
+        run: affected::run,
     },
     Command {
         name: "read",
