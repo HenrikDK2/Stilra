@@ -30,3 +30,5 @@ if [[ -n ${STILRA_CLOUD_CACHE:-} && -z ${CARGO_BUILD_BUILD_DIR:-}${CARGO_TARGET_
         sha256sum | cut -c1-20)
     export CARGO_BUILD_BUILD_DIR="$STILRA_CLOUD_CACHE/build-$key"
 fi
+# Link with mold when the native package set provides it; CI and release builds keep cc otherwise.
+if command -v mold >/dev/null; then export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=mold-linker; fi

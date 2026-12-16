@@ -103,6 +103,8 @@
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (libraries ++ [ pkgs.vulkan-loader ]) + ":/run/opengl-driver/lib";
           shellHook = ''
             export PATH=${flowClippy}/bin:$PATH
+            # Plain cargo build/test links with mold in the dev shell; nix package builds never see this.
+            export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=mold-linker
             # A seeded target can have profile directories without a cache tag.
             if [ -x scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
                [ ! -e .target/flow ] && [ ! -e .target/debug ]; then

@@ -49,3 +49,5 @@ Native verification remains uncached. Cross-revision input correctness, net
 resource savings, transfer/storage bytes and aggregate peak memory remain
 unproved. Reconsider caching only with equivalent-workload measurements and
 verified invalidation; preserve real embedded revision identity and required tests.
+
+Dev profiles keep line tables only, none for dependencies; the dev shell links with mold.
