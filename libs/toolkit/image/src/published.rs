@@ -21,7 +21,7 @@ use std::{
         net::UnixStream,
     },
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use stilra_os::{AtomicWrite, xdg};
 use stilra_sys::{fs::open_regular, peercred};
@@ -153,12 +153,13 @@ pub fn publish(socket: &Path, output: &str, image: &Image) -> io::Result<()> {
 /// Reads that give up once the whole exchange passes its deadline.
 struct Bounded<'a> {
     stream: &'a UnixStream,
-    deadline: Instant,
+    /// `stilra_sys::time::monotonic_ns` value after which reads fail.
+    deadline: u64,
 }
 
 impl Read for Bounded<'_> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        if Instant::now() >= self.deadline {
+        if stilra_sys::time::monotonic_ns() >= self.deadline {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
                 "published frame: too slow",
@@ -177,7 +178,8 @@ pub fn receive(stream: &UnixStream, directory: &Path) -> io::Result<()> {
     stream.set_write_timeout(Some(STEP))?;
     let mut reader = Bounded {
         stream,
-        deadline: Instant::now() + DEADLINE,
+        deadline: stilra_sys::time::monotonic_ns()
+            .saturating_add(u64::try_from(DEADLINE.as_nanos()).unwrap_or(u64::MAX)),
     };
     let mut length = [0];
     reader.read_exact(&mut length)?;
