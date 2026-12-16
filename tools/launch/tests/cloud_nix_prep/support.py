@@ -2,24 +2,22 @@
 
 import json
 import os
-import signal
-import subprocess
 import sys
-import tempfile
 import time
-import unittest
 from pathlib import Path
 
-from fake_nix import PATH_A, PATH_B, state
-
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+from fake_nix import PATH_A, PATH_B, state
+from launch_case import LaunchCase
 
 
-class PreparationCase(unittest.TestCase):
+class PreparationCase(LaunchCase):
+    root_prefix = "stilra-nix-prep-"
+
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="stilra-nix-prep-")
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        super().setUp()
         self.write("flake.nix", "fixture flake\n")
         self.write(
             "flake.lock",
@@ -46,36 +44,14 @@ class PreparationCase(unittest.TestCase):
         self.write("state.json", json.dumps({"valid": [PATH_A, PATH_B]}))
         self.stamp = self.root / ".target/dev-env/cloud-nix-prep.stamp"
 
-    def write(self, name, contents):
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(contents)
-        return path
-
     def start(self, mode="normal", action="main"):
-        child = subprocess.Popen(
+        return self.spawn(
             [sys.executable, str(HERE / "runner.py"), str(self.root), mode, action],
             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
         )
-        self.addCleanup(self.stop, child)
-        return child
-
-    def stop(self, child):
-        if child.poll() is None:
-            os.killpg(child.pid, signal.SIGKILL)
-        child.communicate()
 
     def finish(self, child):
-        try:
-            output, error = child.communicate(timeout=5)
-        except subprocess.TimeoutExpired:
-            self.stop(child)
-            self.fail("preparation fixture retained a lock")
-        return subprocess.CompletedProcess(child.args, child.returncode, output, error)
+        return super().finish(child, reason="preparation fixture retained a lock")
 
     def invoke(self, mode="normal", action="main"):
         return self.finish(self.start(mode, action))
@@ -84,14 +60,6 @@ class PreparationCase(unittest.TestCase):
         result = self.invoke(mode, action)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
-
-    def events(self):
-        log = self.root / "calls.jsonl"
-        return (
-            [json.loads(line) for line in log.read_text().splitlines()]
-            if log.exists()
-            else []
-        )
 
     def count(self, *prefix):
         return sum(event[: len(prefix)] == list(prefix) for event in self.events())

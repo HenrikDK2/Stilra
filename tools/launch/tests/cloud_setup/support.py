@@ -4,20 +4,23 @@ import json
 import os
 import shutil
 import subprocess
-import tempfile
-import unittest
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
+sys.path.insert(0, str(HERE.parent))
+
+from launch_case import LaunchCase
+
 FIRST_DATE = 946684800
 
 
-class SetupCase(unittest.TestCase):
+class SetupCase(LaunchCase):
+    root_prefix = "stilra-cloud-setup-"
+
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="stilra-cloud-setup-")
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        super().setUp()
         self.env = os.environ.copy()
         for name in (
             "CARGO_TARGET_DIR",
@@ -77,12 +80,6 @@ debug = 0
         self.first_head = self.commit("initial OLD", FIRST_DATE)
         self.assert_build("OLD", fresh=False)
         self.stamp = self.root / ".target/dev-env/mtimes.stamp"
-
-    def write(self, name, contents):
-        path = self.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(contents)
-        return path
 
     def command(self, args, env=None):
         result = subprocess.run(
