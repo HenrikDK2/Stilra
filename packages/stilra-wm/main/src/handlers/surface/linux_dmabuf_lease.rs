@@ -49,10 +49,11 @@ impl State {
         }
 
         let spare = surface.dma.spare.take();
+        let wait = !surface.dma.writes_dropped;
         surface.dma.active_copy =
             self.render
                 .copier
-                .start(image, spare, &self.dma_poll, self.render.gpu.as_ref());
+                .start(image, spare, &self.dma_poll, self.render.gpu.as_ref(), wait);
         surface.dma.restoring = surface.dma.active_copy.is_some();
 
         let id = surface.id.into();
@@ -72,7 +73,7 @@ impl State {
         let copy = self
             .render
             .copier
-            .start(image, None, &poll, self.render.gpu.as_ref())?;
+            .start(image, None, &poll, self.render.gpu.as_ref(), true)?;
         poll.wait().ok()?;
 
         let mut pixels = copy.pixels().ok()??.to_vec();

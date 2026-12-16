@@ -218,10 +218,19 @@ impl Device {
         modifier: u64,
         planes: &[Plane<'_>],
     ) -> Result<Copy> {
-        self.copy_dmabuf_reusing(ImageSize { width, height }, format, modifier, planes, None)
+        self.copy_dmabuf_reusing(
+            ImageSize { width, height },
+            format,
+            modifier,
+            planes,
+            None,
+            true,
+        )
     }
 
     /// Reuse a completed copy's host allocation when the device and byte count match.
+    /// Without `wait_for_writes` the submission does not wait for the producer's fence
+    /// (one that never signals).
     pub fn copy_dmabuf_reusing(
         self: &Rc<Self>,
         size: ImageSize,
@@ -229,6 +238,7 @@ impl Device {
         modifier: u64,
         planes: &[Plane<'_>],
         previous: Option<HostBuffer>,
+        wait_for_writes: bool,
     ) -> Result<Copy> {
         let HostLayout { stride, len } = HostLayout::new(&size, format)?;
         let ImageSize { width, height } = size;
@@ -239,7 +249,7 @@ impl Device {
 
         work.begin()?;
         work.record_copy(&planes::copy_regions(format, &size));
-        let completion = work.submit(Some(producer_fence))?;
+        let completion = work.submit(wait_for_writes.then_some(producer_fence))?;
 
         // Readers of the dma-buf now see this copy as an implicit read fence.
         import_sync_file(source_fd, Access::Read, completion.as_fd())?;

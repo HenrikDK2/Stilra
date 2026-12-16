@@ -112,3 +112,43 @@ fn pending_fence_holds_the_commit_until_it_signals_or_times_out() {
         "a timed-out commit marks its writes dropped"
     );
 }
+
+/// A commit the copier reads starts its copy only once the fence signaled or timed out:
+/// the copy's submit would otherwise wait on the producer inside the renderer's queue, and
+/// no copy is in flight to block a later buffer replace or surface destroy.
+#[test]
+fn copy_waits_for_the_fence_and_starts_unfenced_after_the_timeout() {
+    let mut case = TreeCase::new();
+    let pending = Timer::new().unwrap();
+    let timeout = Timer::new().unwrap();
+    timeout.set(60_000_000_000).unwrap();
+    {
+        let head = case.state.surfaces[0].dma.queue.front_mut().unwrap();
+        head.copy = CopyState::Start;
+        head.fence = Some(pending.as_fd().try_clone_to_owned().unwrap());
+        head.fence_timeout = Some(timeout);
+    }
+
+    case.state.ready_dma();
+    let surface = &case.state.surfaces[0];
+    let head = surface.dma.queue.front().unwrap();
+    assert!(
+        head.copy == CopyState::Start,
+        "no copy while the fence is pending"
+    );
+    assert!(surface.dma.active_copy.is_none());
+
+    head.fence_timeout.as_ref().unwrap().set(1).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    case.state.ready_dma();
+    let surface = &case.state.surfaces[0];
+    assert!(surface.dma.writes_dropped || surface.dma.queue.is_empty());
+    assert!(
+        surface
+            .dma
+            .queue
+            .front()
+            .is_none_or(|head| head.copy != CopyState::Start && head.fence.is_none()),
+        "the timed-out commit starts its copy without the producer wait"
+    );
+}

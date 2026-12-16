@@ -99,13 +99,14 @@ impl Copier {
         previous: Option<HostBuffer>,
         poll: &stilra_sys::event::Poll,
         gpu: Option<&crate::gpu::Renderer>,
+        wait_for_writes: bool,
     ) -> Option<Copy> {
         // Eight-byte pixels have no host reader; the renderer's ten-bit copy serves.
         if image.half_float() {
             return None;
         }
 
-        let copy = self.copy(image, previous, gpu).ok()?;
+        let copy = self.copy(image, previous, gpu, wait_for_writes).ok()?;
         poll.watch(copy.completion(), super::fence::TOKEN).ok()?;
         Some(copy)
     }
@@ -115,6 +116,7 @@ impl Copier {
         image: &Image,
         previous: Option<HostBuffer>,
         gpu: Option<&crate::gpu::Renderer>,
+        wait_for_writes: bool,
     ) -> io::Result<Copy> {
         self.prepare_with(|| Self::open(gpu.map(|g| g.core.device().clone())))?;
 
@@ -149,6 +151,7 @@ impl Copier {
                 image.modifier,
                 &planes[..1 + image.metadata.len()],
                 previous,
+                wait_for_writes,
             )
         });
 

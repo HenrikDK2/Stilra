@@ -188,6 +188,7 @@ impl State {
                 surface.dma.spare.take(),
                 &self.dma_poll,
                 self.render.gpu.as_ref(),
+                !head.fence_dropped,
             );
         }
 

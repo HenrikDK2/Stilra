@@ -121,13 +121,7 @@ impl State {
             && gpu_image.is_none()
             && image.is_some_and(|image| image.map.is_none())
             && !gpu_fence;
-        let (fence, shown) = pending_acquire(
-            acquire,
-            // The copier waits on a buffer it copies itself.
-            image.filter(|_| gpu_image.is_none()),
-            &self.dma_poll,
-            gpu_reader,
-        );
+        let (fence, shown) = pending_acquire(acquire, image, &self.dma_poll, gpu_reader);
 
         let fence = match fence.and_then(|fence| {
             if stilra_trace::profile::enabled()
@@ -160,7 +154,9 @@ impl State {
         // starts once the point signaled.
         let explicit = !matches!(shown, ShownAcquire::Implicit);
         let explicit_wait = explicit && fence.is_some();
-        let needs_copy = gpu_image.is_some() && (!idle || explicit_wait);
+        // The copy starts once the fence signaled or timed out: its submit shares the
+        // renderer's queue, and a stuck producer fence would stall every later frame.
+        let needs_copy = gpu_image.is_some() && (!idle || fence.is_some());
 
         if idle {
             if let Some(image) = gpu_image {
@@ -179,12 +175,13 @@ impl State {
                     return false;
                 }
 
-                if !explicit_wait {
+                if fence.is_none() {
                     surface.dma.active_copy = self.render.copier.start(
                         image,
                         surface.dma.spare.take(),
                         &self.dma_poll,
                         self.render.gpu.as_ref(),
+                        true,
                     );
                 }
             }
@@ -235,7 +232,9 @@ impl State {
         // A pending fence queues the commit instead: KMS would wait for it with no
         // timeout, and a stuck fence stalls the plane.
         // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("kms-latch-fence") && self.latch_fence_pending(index, &acquire) {
+        let gpu_fence = stilra_sys::opt!("gpu-implicit-fence");
+
+        if gpu_fence && self.latch_fence_pending(index, &acquire) {
             return Some(acquire);
         }
 
