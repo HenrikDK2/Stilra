@@ -86,7 +86,10 @@ class LogGuard:
         raise RuntimeError(self.failure)
 
     def begin(self, name, rules=()):
-        """Rules are (category, full message regex, reason or bug reference)."""
+        """Rules are (category, full message regex, reason or bug reference[, "Error"]).
+
+        Rules excuse warnings; an error is excused only when its rule names "Error".
+        """
         with self.lock:
             self.scan()
             self.record_time()
@@ -128,9 +131,12 @@ class LogGuard:
                     )
 
                     if record:
-                        if record[1] == "Warn" and any(
-                            category == record[2] and re.fullmatch(pattern, record[3])
-                            for category, pattern, _ in self.rules
+                        if any(
+                            level == record[1]
+                            and category == record[2]
+                            and re.fullmatch(pattern, record[3])
+                            for category, pattern, _, *level_given in self.rules
+                            for level in [level_given[0] if level_given else "Warn"]
                         ):
                             continue
                     elif daemon_warning and DAEMON_PROBLEM.search(line):
