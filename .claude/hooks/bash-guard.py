@@ -27,6 +27,8 @@ BARE_CARGO = {"build", "b", "test", "t", "nextest", "clippy", "check", "c", "ben
 SPLIT = re.compile(r"&&|\|\||[;|\n&]")
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPERS = {"time", "nice", "env", "exec", "command", "sudo"}
+JOBS_MSG = "Builds always use all cores; do not limit jobs."
+LIMIT_VARS = ("CARGO_BUILD_JOBS", "NEXTEST_TEST_THREADS", "RUST_TEST_THREADS")
 POLL_LOOP = re.compile(r"\b(while|until)\b.*\bsleep\b", re.DOTALL)
 SLEEP = re.compile(r"(?:^|[\s;&|(])sleep\s+([^;&|\n)]+)")
 UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -106,7 +108,37 @@ def bare_cargo(segment):
     return bool(rest) and (rest[0] in BARE_CARGO or rest[0].endswith(("-test", "-build")))
 
 
+def limits_jobs(segment):
+    """A segment that sets a job or test-thread limit, or passes -j N / --jobs N to cargo or just."""
+    toks = segment.split()
+    cmd = None
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        name, _, value = t.partition("=")
+        if ASSIGN.match(t):
+            if name in LIMIT_VARS and (name == "CARGO_BUILD_JOBS" or value.isdigit()):
+                return True
+        elif t == "export" or t in WRAPPERS or t.endswith("tools/scripts/dev/dev") or t == "dev":
+            pass
+        else:
+            cmd = t.rsplit("/", 1)[-1]
+            args = toks[i + 1 :]
+            break
+        i += 1
+    if cmd not in ("cargo", "just"):
+        return False
+    for j, a in enumerate(args):
+        if re.fullmatch(r"(?:--jobs=|-j)\d+", a):
+            return True
+        if a in ("-j", "--jobs") and j + 1 < len(args) and args[j + 1].isdigit():
+            return True
+    return False
+
+
 def verdict(command, background):
+    if any(limits_jobs(s) for s in SPLIT.split(command)):
+        return JOBS_MSG
     if any(bare_cargo(s) for s in SPLIT.split(command)):
         return DEV_MSG
     for m in SLEEP.finditer(command):

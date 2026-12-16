@@ -14,7 +14,7 @@ Everyone reads [owner rules](OWNER-RULES.md) first.
 
 - Run cargo and just only via `tools/scripts/dev/dev` (pinned rustc; host rustc fails).
 - Clones are shallow (depth 50).
-- `dev` sets CARGO_BUILD_JOBS from cores and free RAM; never set it by hand.
+- Builds always use all cores; never limit jobs.
 - Vulkan is lavapipe: GPU, VRAM, latency numbers are simulated, not evidence.
 - Stress runs auto-size to host RAM; `-- --quick` if one OOMs.
 - `bench-stress --opt` and stress-batch already enable `stilra-sys/test-switches`.

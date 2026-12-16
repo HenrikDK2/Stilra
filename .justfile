@@ -16,7 +16,7 @@ build-dev:
 
 test: journey workspace-tests
 
-workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test --quiet --locked --workspace'
+workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-$(nproc)}" cargo flow-test --quiet --locked --workspace'
 
 [private]
 workspace-tests:
