@@ -18,9 +18,7 @@ use stilra_fakes::netsecrets::{
     self, AGENT, Agent, NM, Profile, expect_error, expect_secret, get_secrets,
 };
 
-use stilra_journey::{
-    Control, Frame, Journey, Meta, Options, Rect, frame, lockgreet, lockgreet::Worker,
-};
+use stilra_journey::{Frame, Journey, Meta, Options, Rect, frame, lockgreet, lockgreet::Worker};
 
 const NETWORK_SECRETS: Meta = Meta {
     name: "network_secrets",

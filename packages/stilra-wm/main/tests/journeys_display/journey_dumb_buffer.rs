@@ -7,7 +7,7 @@
 //! takes, as an oversized cursor on KMS) by Vulkan's display pass, not by the CPU.
 
 use std::time::{Duration, Instant};
-use stilra_journey::{Control, Journey, Meta, Options, capture};
+use stilra_journey::{Journey, Meta, Options, capture};
 
 const DUMB_BUFFER: Meta = Meta {
     name: "dumb_buffer",

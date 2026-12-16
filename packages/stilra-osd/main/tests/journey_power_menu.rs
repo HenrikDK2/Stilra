@@ -2,7 +2,7 @@
 //! leaves, opens a confirmation for Log out, returns on Cancel, and Escape leaves no mark.
 
 use stilra_journey::frame::{self, Rect};
-use stilra_journey::{BUTTON_LEFT, Control, Frame, Journey, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Frame, Journey, Meta, Options};
 
 const OSD_POWER_MENU: Meta = Meta {
     name: "osd_power_menu",

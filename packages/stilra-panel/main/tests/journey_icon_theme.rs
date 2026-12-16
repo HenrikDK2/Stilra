@@ -2,7 +2,7 @@
 use stilra_journey::frame::Pixels;
 use stilra_journey::icon_theme::install_icon_theme;
 use stilra_journey::panel::{panel_control, xdg};
-use stilra_journey::{Control, Journey, Meta, Options};
+use stilra_journey::{Journey, Meta, Options};
 
 const FIRST_FRAME: Meta = Meta {
     name: "first_frame_icon_theme",

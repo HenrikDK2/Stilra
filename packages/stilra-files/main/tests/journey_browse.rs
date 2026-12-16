@@ -8,7 +8,7 @@ use std::path::Path;
 use stilra_journey::files_a;
 use stilra_journey::files_b::{settled, solid_png};
 use stilra_journey::panel::xdg;
-use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Frame, Journey, Meta, Options, Pixels, frame};
 
 const BROWSE_FOLDERS: Meta = Meta {
     name: "browse_folders",

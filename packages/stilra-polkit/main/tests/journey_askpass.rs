@@ -1,7 +1,7 @@
 //! `stilra-ssh-askpass` against the in-process compositor: the detached OpenSSH credential
 //! and confirmation prompts answer on stdout only when submitted, and leave nothing behind.
 
-use stilra_journey::{Control, Journey, Meta, Options, frame, lockgreet};
+use stilra_journey::{Journey, Meta, Options, frame, lockgreet};
 
 const SSH_ASKPASS: Meta = Meta {
     name: "ssh_askpass",

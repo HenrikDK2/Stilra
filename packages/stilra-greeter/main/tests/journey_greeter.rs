@@ -13,7 +13,7 @@ use std::{
 
 use stilra_fakes::greetd::{Greetd, Reply, Request};
 use stilra_journey::{
-    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame,
+    BUTTON_LEFT, Frame, Journey, Meta, Options, Pixels, Rect, frame,
     lockgreet::{SHAPE_DEFAULT, SHAPE_POINTER, SHAPE_TEXT, Shapes},
 };
 

@@ -2,7 +2,7 @@
 //! focus, and the action reaching the client at integer output scales.
 
 use stilra_journey::{
-    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, frame,
+    BUTTON_LEFT, Frame, Journey, Meta, Options, frame,
     notify::{DISMISSED, Desk, Note, Value},
 };
 

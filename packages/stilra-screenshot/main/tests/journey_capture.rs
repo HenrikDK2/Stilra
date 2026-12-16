@@ -5,7 +5,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use stilra_journey::{BUTTON_LEFT, Control, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Meta, Options};
 
 const CAPTURE_EDITOR: Meta = Meta {
     name: "capture_editor",

@@ -1,7 +1,7 @@
 //! The first Task Manager frame with process rows already draws the installed icon theme.
 use std::{env, io, os::unix::fs::symlink};
 use stilra_journey::{
-    Control, Journey, Meta, Options, Pixels, Rect, frame,
+    Journey, Meta, Options, Pixels, Rect, frame,
     icon_theme::install_icon_theme,
     panel::{write, xdg},
 };

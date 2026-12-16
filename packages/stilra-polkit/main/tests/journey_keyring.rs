@@ -9,9 +9,7 @@ use stilra_dbus::{Kind, Message, Value, testing::TestBus};
 use stilra_fakes::bus::Peer;
 use stilra_fakes::exchange::Exchange;
 use stilra_fakes::prompter::{self, CALLBACK, NAME};
-use stilra_journey::{
-    Control, Frame, Journey, Meta, Options, Pixels, Rect, lockgreet, lockgreet::Worker,
-};
+use stilra_journey::{Frame, Journey, Meta, Options, Pixels, Rect, lockgreet, lockgreet::Worker};
 
 const KEYRING_PROMPT: Meta = Meta {
     name: "keyring_prompt",

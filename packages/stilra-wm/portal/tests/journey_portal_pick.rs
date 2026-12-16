@@ -3,7 +3,7 @@
 //! gives the screen back. The test owns the frontend name, as in journey_portal.rs.
 
 use stilra_journey::portalshare::{self, Desk, Message, Value, options, response};
-use stilra_journey::{Control, Journey, Meta, Options};
+use stilra_journey::{Journey, Meta, Options};
 
 const PICK: Meta = Meta {
     name: "portal_pick_color",

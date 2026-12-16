@@ -1,8 +1,6 @@
 //! Exercise the real listing worker, double-click and application launch.
 use std::os::unix::fs::PermissionsExt;
-use stilra_journey::{
-    Control, Journey, Meta, Options, Pixels, files_a, files_b, frame, panel::xdg,
-};
+use stilra_journey::{Journey, Meta, Options, Pixels, files_a, files_b, frame, panel::xdg};
 
 const LAUNCHER_ENTRIES: Meta = Meta {
     name: "launcher_entries",

@@ -8,7 +8,7 @@ use std::process::Command;
 
 use stilra_journey::appsmisc::rows::{BODY, BUTTON_RIGHT, ROW_Y, click, compress_dialog};
 use stilra_journey::files_b::settled;
-use stilra_journey::{Control, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Journey, Meta, Options, Pixels, frame};
 
 const EXTRACT: Meta = Meta {
     name: "archive_extract",

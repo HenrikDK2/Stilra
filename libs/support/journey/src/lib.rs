@@ -22,6 +22,7 @@
 //! `false`: the skip is recorded as SKIPPED (see `stilra_test::needs`), never a pass.
 //! State and input go through the fixture; looks are checked on frame pixels.
 
+pub mod activity;
 mod app;
 pub mod appsmisc;
 pub mod capture;

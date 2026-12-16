@@ -6,9 +6,7 @@
 use std::sync::mpsc::{self, Receiver, Sender};
 use stilra_dbus::{Kind, Message, testing::TestBus};
 use stilra_fakes::polkit::{Authority, HELPER_SCRIPT};
-use stilra_journey::{
-    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame, lockgreet,
-};
+use stilra_journey::{BUTTON_LEFT, Frame, Journey, Meta, Options, Pixels, Rect, frame, lockgreet};
 
 const POLKIT_DIALOG: Meta = Meta {
     name: "polkit_dialog",

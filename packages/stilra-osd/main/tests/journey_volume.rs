@@ -6,7 +6,7 @@ use stilra_fakes::pulse_answer::Event;
 use stilra_fakes::pulse_state::Mic;
 use stilra_journey::frame;
 use stilra_journey::panel::{Events, pulse_socket};
-use stilra_journey::{Control, Journey, Meta, Options};
+use stilra_journey::{Journey, Meta, Options};
 
 const OSD_VOLUME: Meta = Meta {
     name: "osd_volume",

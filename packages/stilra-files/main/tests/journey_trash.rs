@@ -2,9 +2,7 @@
 //! payloads and their trashinfo records, whatever shape the metadata is in.
 
 use std::path::{Path, PathBuf};
-use stilra_journey::{
-    Control, Frame, Journey, Meta, Options, Rect, files_a, frame::Pixels, frame::rgb,
-};
+use stilra_journey::{Frame, Journey, Meta, Options, Rect, files_a, frame::Pixels, frame::rgb};
 
 macro_rules! meta {
     ($const:ident, $name:literal, $risk:literal) => {

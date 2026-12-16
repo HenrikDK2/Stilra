@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use stilra_journey::files_a;
 use stilra_journey::files_b::{settled, solid_png};
 use stilra_journey::panel::{recording_handler, write, xdg};
-use stilra_journey::{BUTTON_RIGHT, Control, Frame, Journey, Meta, Options, frame};
+use stilra_journey::{BUTTON_RIGHT, Frame, Journey, Meta, Options, frame};
 
 const OPEN_DEFAULT: Meta = Meta {
     name: "open_default",

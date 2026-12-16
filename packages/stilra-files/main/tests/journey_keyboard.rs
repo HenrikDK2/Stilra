@@ -1,6 +1,6 @@
 //! Keyboard navigation must move focus without conflating it with selection.
 
-use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame};
+use stilra_journey::{Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame};
 
 const KEYBOARD_NAVIGATION: Meta = Meta {
     name: "keyboard_navigation",

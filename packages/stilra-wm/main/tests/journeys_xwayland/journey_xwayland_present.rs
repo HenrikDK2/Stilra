@@ -5,7 +5,7 @@
 use crate::xwayland;
 
 use stilra_fakes::x11_clients as clients;
-use stilra_journey::{Control, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Journey, Meta, Options, Pixels, frame};
 use wm::testing::Sprite;
 use xwayland::{fifo, release, serve_until, shows, x_client};
 

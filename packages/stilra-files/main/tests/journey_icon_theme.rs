@@ -1,6 +1,6 @@
 //! The first Files frame already draws the installed icon theme, never the built-in glyphs.
 use stilra_journey::{
-    Control, Journey, Meta, Options, Pixels, files_a, frame, icon_theme::install_icon_theme,
+    Journey, Meta, Options, Pixels, files_a, frame, icon_theme::install_icon_theme,
 };
 
 const FIRST_FRAME: Meta = Meta {

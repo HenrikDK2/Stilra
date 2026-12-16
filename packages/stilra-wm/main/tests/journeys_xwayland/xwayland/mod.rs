@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use stilra_fakes::x11;
-use stilra_journey::{Control, Frame, Journey, Pixels, Rect};
+use stilra_journey::{Frame, Journey, Pixels, Rect};
 use wm::testing::XDisplay;
 
 /// X server replies and event deliveries are real-time; generous against a loaded host.

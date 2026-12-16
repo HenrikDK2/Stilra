@@ -3,7 +3,7 @@
 
 use stilra_journey::Pixels;
 use stilra_journey::panel::{panel_control, png, xdg};
-use stilra_journey::{BUTTON_LEFT, Control, Journey, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Journey, Meta, Options};
 
 const DOCK_DRAG: Meta = Meta {
     name: "dock_drag",

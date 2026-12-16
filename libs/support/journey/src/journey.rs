@@ -5,7 +5,9 @@
 //! `journey.animation()`, `journey.input(Input::Button { .. })`. This type adds only
 //! what a case needs on top: apps, waits, key combos and text, layers and shots.
 
-use crate::{App, Frame, Meta, input, shot};
+mod settle;
+
+use crate::{App, Frame, Meta, activity::Activity, input, shot};
 use std::{
     ops::{Deref, DerefMut},
     path::PathBuf,
@@ -57,6 +59,8 @@ pub struct Journey {
     frame: Duration,
     /// The merged-case step in progress (see [`Journey::step`]); empty before the first.
     step: String,
+    /// App threads that kept the last wait from going quiet, for failure messages.
+    busy: Vec<String>,
 }
 
 impl Journey {
@@ -84,6 +88,7 @@ impl Journey {
             root,
             frame,
             step: String::new(),
+            busy: Vec::new(),
         }
     }
 
@@ -138,22 +143,25 @@ impl Journey {
         stilra_sys::vclock_control::freeze_shared(frozen).expect("freeze the apps' clocks");
     }
 
-    /// Advances the virtual clock by whole frames; each returns idle-acknowledged.
+    /// Advances the virtual clock by whole frames, each only once the apps have settled
+    /// ([`Self::settle`]), so a slow app never sees its deadlines pass mid-work.
     pub fn frames(&mut self, count: u32) {
         for _ in 0..count {
+            self.settle();
             self.fixture.advance(self.frame);
         }
     }
 
     /// Serves the compositor until `ready` holds. The clock stays frozen while a
-    /// wakeup is ready (child processes are talking); when the compositor is idle it
-    /// advances one frame, after at most one frame of real time, so child processes
-    /// get the time they need. Fails after [`WAIT_LIMIT`] worth of quiet frames (no
-    /// wakeup and no app CPU time: a starved app under load does not use up the
-    /// budget), after three times that in all, or when an app exits while waited on.
+    /// wakeup is ready (child processes are talking) or while an app's process tree is
+    /// still working (a thread runs, or used CPU during the last frame of real time):
+    /// it advances one frame only once everything is idle, so an app's deadlines never
+    /// overtake work in flight however slow the machine. Fails after [`WAIT_LIMIT`]
+    /// worth of quiet frames (no wakeup and no app CPU time: a starved app under load
+    /// does not use up the budget), after three times that in all (frames held for a
+    /// working app count too), or when an app exits while waited on.
     pub fn until(&mut self, what: &str, mut ready: impl FnMut(&mut Self) -> bool) {
         let (mut waited, mut total) = (Duration::ZERO, Duration::ZERO);
-        let mut cpu = self.cpu_ticks();
         self.fixture.advance(Duration::ZERO);
 
         while !ready(self) {
@@ -171,27 +179,35 @@ impl Journey {
 
             if waited > WAIT_LIMIT || total > 3 * WAIT_LIMIT {
                 let apps: Vec<_> = self.apps.iter_mut().map(App::report).collect();
-                let shot = self.shot("timeout");
+                let frame = self.fixture.frame();
+                let shot = self.shot_frame("timeout", &frame);
                 panic!(
                     "{}waiting for {what}: timed out after {waited:?} quiet, {total:?} in all; \
-                     last frame {}\n{}",
+                     still busy: {:?}; last frame {}\n{}",
                     self.step,
+                    self.busy,
                     shot.display(),
                     apps.join("\n")
                 );
             }
 
+            let before = self.activity();
             let busy = !self.apps.is_empty()
                 && wait_readable(self.fixture.wakeups(), self.frame).expect("wait for wakeups");
-            let step = if busy { Duration::ZERO } else { self.frame };
-            let used = self.cpu_ticks();
+            let now = self.activity();
+            let working = before.busy_since(&now);
+            self.busy = before.busy_threads(&now);
+            let step = if busy || working {
+                Duration::ZERO
+            } else {
+                self.frame
+            };
 
-            if used == cpu {
+            if !working {
                 waited += step;
             }
 
-            total += step;
-            cpu = used;
+            total += if working { self.frame } else { step };
             self.fixture.advance(step);
         }
     }
@@ -205,9 +221,12 @@ impl Journey {
         busy
     }
 
-    /// CPU ticks used by all running apps, to see whether any made progress.
-    fn cpu_ticks(&self) -> u64 {
-        self.apps.iter().map(App::cpu_ticks).sum()
+    /// What all apps' process trees are doing now.
+    pub fn activity(&self) -> Activity {
+        self.apps
+            .iter()
+            .map(App::activity)
+            .fold(Activity::default(), Activity::join)
     }
 
     /// Serves the compositor with the clock frozen until `ready` holds or the apps
@@ -292,22 +311,9 @@ impl Journey {
         self.fixture.input(Input::Key { code, down });
     }
 
-    /// Serves until a presented frame satisfies `ready`, and returns it.
-    pub fn until_frame(&mut self, what: &str, mut ready: impl FnMut(&Frame) -> bool) -> Frame {
-        let mut found = None;
-        self.until(what, |journey| {
-            let frame = journey.frame();
-            let done = ready(&frame);
-            found = done.then_some(frame);
-            done
-        });
-
-        found.expect("the matching frame")
-    }
-
     /// Writes the current frame to `<target>/journey-shots/<case>/<name>.png`.
     pub fn shot(&mut self, name: &str) -> PathBuf {
-        let frame = self.fixture.frame();
+        let frame = self.frame();
         self.shot_frame(name, &frame)
     }
 

@@ -7,7 +7,7 @@
 
 use stilra_journey::frame::{self, max_difference};
 use stilra_journey::portalshare::{self, Desk};
-use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, Rect};
+use stilra_journey::{Frame, Journey, Meta, Options, Pixels, Rect};
 
 const CONSENT: Meta = Meta {
     name: "portal_direct_consent",

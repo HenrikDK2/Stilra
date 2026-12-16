@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use stilra_journey::files_b::{settled, solid_png};
-use stilra_journey::{Control, Frame, Journey, Meta, Options, frame};
+use stilra_journey::{Frame, Journey, Meta, Options, frame};
 
 const FILE_OPS: Meta = Meta {
     name: "file_ops",

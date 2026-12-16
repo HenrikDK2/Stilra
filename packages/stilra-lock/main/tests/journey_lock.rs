@@ -7,9 +7,7 @@
 //! compositor starts itself is the tier-2 case `lock_idle`. A test client window stands
 //! for the private desktop the lock must hide.
 
-use stilra_journey::{
-    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, frame, lockgreet,
-};
+use stilra_journey::{BUTTON_LEFT, Frame, Journey, Meta, Options, Pixels, frame, lockgreet};
 
 const LOCK_PASSWORD: Meta = Meta {
     name: "lock_password",

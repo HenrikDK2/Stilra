@@ -4,7 +4,7 @@
 //! would from `xdg-desktop-portal` (whose permission store is not Stilra's).
 
 use stilra_journey::portalshare::{self, Desk, Message, Value, options, response};
-use stilra_journey::{Control, Journey, Meta, Options};
+use stilra_journey::{Journey, Meta, Options};
 
 #[path = "journey_portal/settings.rs"]
 mod settings;

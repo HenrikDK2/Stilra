@@ -1,7 +1,7 @@
 //! Performance uses the live history collected while Processes was open.
 
 use stilra_journey::{
-    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame, panel::click,
+    BUTTON_LEFT, Frame, Journey, Meta, Options, Pixels, Rect, frame, panel::click,
 };
 
 const PERFORMANCE: Meta = Meta {

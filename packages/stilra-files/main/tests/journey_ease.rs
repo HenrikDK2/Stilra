@@ -5,7 +5,7 @@ use std::os::unix::fs::PermissionsExt;
 
 use stilra_journey::files_a;
 use stilra_journey::files_b::settled;
-use stilra_journey::{BUTTON_LEFT, BUTTON_RIGHT, Control, Frame, Journey, Meta, Options, Pixels};
+use stilra_journey::{BUTTON_LEFT, BUTTON_RIGHT, Frame, Journey, Meta, Options, Pixels};
 
 const DIALOG_EASE: Meta = Meta {
     name: "dialog_ease",

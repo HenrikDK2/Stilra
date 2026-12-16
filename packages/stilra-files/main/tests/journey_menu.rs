@@ -4,7 +4,7 @@
 
 use stilra_journey::files_a::{self, pixel};
 use stilra_journey::files_b::{settled, solid_png};
-use stilra_journey::{BUTTON_LEFT, BUTTON_RIGHT, Control, Frame, Journey, Meta, Options, frame};
+use stilra_journey::{BUTTON_LEFT, BUTTON_RIGHT, Frame, Journey, Meta, Options, frame};
 
 const INSPECT_MENU: Meta = Meta {
     name: "inspect_menu",

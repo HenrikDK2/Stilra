@@ -9,7 +9,7 @@
 
 Write `tests/journey_*.rs` ([launcher](../../packages/stilra-launcher/main/tests/journey_placement.rs), [Files](../../packages/stilra-files/main/tests/journey_grid_names.rs)); `wm`: add a `mod` to `tests/<group>/main.rs`; assert visible results with bound waits.
 
-- Prefer adding a step to an existing journey. New journeys need a different app, boot mode, fixture or clearer failure.
+- Prefer adding steps to existing journeys. New ones need a different app, boot mode, fixture or clearer failure.
 - Merge same-app, same-setup journeys, keeping every assertion, Meta risk, doc and path.
 - Booted journeys and `just session` screenshots use the default config plus the standard wallpaper ([config](../../tools/fixtures/standard-config)); cases add only functional settings, never appearance.
 - Use [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs); never copy them.
@@ -18,14 +18,14 @@ Run only in the sandbox: `just test-crates -p CRATE -- NAME`, or `tools/scripts/
 
 - The sandbox clears its environment; pass extra variables as `env` arguments. Fixture variables need `/etc/stilra/headless-fixtures`, which the sandbox provides.
 - Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'` and `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`.
-- Scratch paths: read `$TMPDIR`; never hard-code `/tmp`.
+- Scratch paths: `$TMPDIR`, never `/tmp`.
 - Mesa shader cache: `<target>/journey-cache/mesa`; `STILRA_JOURNEY_COLD_CACHE=1` disables it.
 
 ## Harness
 
 Journeys need user namespaces and Bubblewrap, isolating homes, sockets, services and networks. Leases prevent reuse; [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify sandbox and fake teardown before release.
 
-Advance virtual time before painting strictly increasing timestamps. Bus [fakes](../../libs/support/fakes/src/polkit.rs) re-own names. Disconnect fixtures assert EOF and protocol invalidation. Session readiness checks keep deadlines; `guest/session-diagnostics.json` captures process, DRM and journal state.
+Virtual time advances and `frame()` samples only once all app process trees idle; `frame_unsettled(reason)` is allowlisted by `check-unsettled`. Bus [fakes](../../libs/support/fakes/src/polkit.rs) re-own names. Disconnect fixtures assert EOF and protocol invalidation. Session readiness checks keep deadlines; `guest/session-diagnostics.json` captures process, DRM and journal state.
 
 ## VM
 
