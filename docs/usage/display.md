@@ -62,7 +62,7 @@ Renderer options, profiles and GPU recovery are in [CLI](cli.md#renderer-selecti
 ## Updates and app buffers
 
 Hidden windows receive frames only for captures and previews.
-KMS sends frame callbacks once a flip queues content; repaint lead floor: 1 ms.
+KMS sends frame callbacks once a flip queues content; repaint lead floor: 1 ms. A late flip widens the lead only when the compositor's own compose or GPU time caused it, not a late client or buffer, and the lead decays proportionally back to the floor.
 Vulkan samples supported GPU buffers in place, converting HDR and ten-bit content.
 Shared-memory buffers import directly
 where supported and copy automatically otherwise.

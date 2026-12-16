@@ -45,11 +45,18 @@ impl Lead {
         }
     }
 
-    /// Rises at once, decays by `DECAY_NS` per frame.
+    /// Rises at once, decays by `DECAY_NS` per frame, or with `kms-lead-tail` by a
+    /// quarter of the excess over the target (at least `DECAY_NS`).
     fn push(&mut self, demand: u64, period: u64) {
         self.replace(self.next, demand);
         self.next = (self.next + 1) % WINDOW;
-        self.held = self.target(period).max(self.held.saturating_sub(DECAY_NS));
+        let target = self.target(period);
+        let mut step = DECAY_NS;
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("kms-lead-tail") {
+            step = step.max(self.held.saturating_sub(target) / 4);
+        }
+        self.held = target.max(self.held.saturating_sub(step));
     }
 
     /// A late flip and its measured demand describe one frame. Counting both
@@ -109,6 +116,9 @@ pub struct Timing {
     lead: Option<Lead>,
     armed: Option<u64>,
     expected: Option<u64>,
+    /// When the compositor's own work for the current frame was done, client
+    /// waits excluded. `None` while unknown (no measurement, or a lost fence).
+    ready: Option<u64>,
     /// When the repaint timer was serviced for `armed`.
     woke: u64,
     /// A GPU frame whose render fence has not been reported yet.
@@ -131,6 +141,7 @@ impl Timing {
             lead: None,
             armed: None,
             expected: None,
+            ready: None,
             woke: 0,
             gpu: None,
         }
@@ -146,6 +157,7 @@ impl Timing {
     pub fn wake(&mut self, deadline: u64) {
         self.armed = Some(deadline);
         self.expected = Some(self.next_vblank(deadline));
+        self.ready = None;
     }
 
     /// The timer was serviced at `now`, after the deadline it was set for.
@@ -200,6 +212,7 @@ impl Timing {
         self.armed = None;
         self.gpu = None;
         self.expected = None;
+        self.ready = None;
     }
 
     /// Records one frame's demand, split into wake delay, compose and GPU time.
@@ -211,22 +224,33 @@ impl Timing {
             "frame-demand",
             [deadline, woke - deadline, composed - woke, ready - composed]
         );
+        self.ready = Some(ready);
         self.sample(ready - deadline);
     }
 
-    /// A flip landing a refresh late means the lead was too short, whatever we measured.
+    /// A flip landing a refresh late means the lead was too short, whatever we
+    /// measured. With `kms-lead-tail` only a frame whose own compose or GPU time
+    /// ran up to the vblank counts; a frame the compositor finished in time was
+    /// held back by a client or a buffer that was not ready.
     pub fn flip_landed(&mut self, timestamp: u64) {
-        // The fence report never arrived (it signals before the flip); keep the CPU part.
-        if let Some(frame) = self.gpu.take() {
+        // The fence report never arrived (it signals before the flip); keep the CPU
+        // part. The GPU time is unknown, so the frame still counts as self-caused.
+        let lost_fence = self.gpu.take().inspect(|frame| {
             self.demand(frame.deadline, frame.woke, frame.done, frame.done);
-        }
+        });
+        let ready = self.ready.take().filter(|_| lost_fence.is_none());
 
         if let Some(expected) = self.expected.take()
             && timestamp > expected + self.period / 2
         {
-            self.lead
-                .get_or_insert_with(Lead::new)
-                .late_flip(self.period);
+            // opt-switch: owner=lead since=2026-12-16
+            let own = !stilra_sys::opt!("kms-lead-tail")
+                || ready.is_none_or(|ready| ready + MARGIN_NS > expected);
+            if own {
+                self.lead
+                    .get_or_insert_with(Lead::new)
+                    .late_flip(self.period);
+            }
         }
     }
 
