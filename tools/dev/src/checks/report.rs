@@ -20,7 +20,7 @@ pub fn finding(location: &str, rule: &str, problem: &str, fix: &str, doc: &str) 
 fn at(path: &Path, matches: impl Fn(&str) -> bool) -> String {
     let line = std::fs::read_to_string(path)
         .ok()
-        .and_then(|text| text.lines().position(|line| matches(line)))
+        .and_then(|text| text.lines().position(matches))
         .map_or(1, |index| index + 1);
     let file = repo::relative(path).unwrap_or(path);
 
