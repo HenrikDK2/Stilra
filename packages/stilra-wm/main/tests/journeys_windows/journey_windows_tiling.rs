@@ -213,9 +213,9 @@ fn windows_tiling_gaps() {
             .iter()
             .map(|app_id| rect(journey, app_id))
             .collect();
-        rects.sort();
+        rects.sort_unstable();
         let mut expected = vec![master, upper, lower];
-        expected.sort();
+        expected.sort_unstable();
         assert_eq!(rects, expected, "master and stack tiles keep exact gaps");
         for app_id in ["gap-a", "gap-b", "gap-c"] {
             let window = journey.window(app_id);
