@@ -4,7 +4,7 @@
 use std::path::Path;
 use stilra_journey::frame::{self, Rect};
 use stilra_journey::panel::{click, panel_control};
-use stilra_journey::{BUTTON_LEFT, Frame, Journey, Meta, Options, Pixels};
+use stilra_journey::{BUTTON_LEFT, Frame, Input, Journey, Meta, Options, Pixels};
 
 const PANEL_RESOURCES: Meta = Meta {
     name: "panel_resources",
@@ -90,7 +90,14 @@ fn panel_resources() {
         journey.until("the panel", |j| j.layer("panel").is_some());
         journey.until_frame("the rail chevron", |f| ink(f, [24, 704, 24, 24]).is_some());
 
-        // The counters move while the dashboard is closed, then it opens on a number.
+        // The panel takes its CPU baseline when the pointer approaches the tray, so rest the
+        // pointer there first; then the counters move while the dashboard is closed and it
+        // opens on a number.
+        journey.input(Input::PointerTo {
+            x: f64::from(CHEVRON.0),
+            y: f64::from(CHEVRON.1),
+        });
+        journey.frames(20);
         cpu(&directory, 9, 191);
         journey.frames(60);
         click(journey, CHEVRON, BUTTON_LEFT);
