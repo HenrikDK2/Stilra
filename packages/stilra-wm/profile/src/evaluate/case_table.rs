@@ -61,7 +61,7 @@ pub(super) const CASES: &[Case] = &[
         "full-upload",
         cases::full_upload,
         Some("full-upload"),
-        Some("wm-gpu/src/lib.rs::upload_damage"),
+        Some("gpu/src/lib.rs::upload_damage"),
         Some(7),
     ),
     case(
@@ -89,7 +89,7 @@ pub(super) const CASES: &[Case] = &[
         "duplicate-copy",
         cases::duplicate_copy,
         Some("duplicate-copy"),
-        Some("wm-gpu/src/lib.rs::upload_damage"),
+        Some("gpu/src/lib.rs::upload_damage"),
         None,
     ),
     case(

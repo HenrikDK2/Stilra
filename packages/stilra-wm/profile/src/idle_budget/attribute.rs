@@ -112,7 +112,9 @@ fn entry(function: &str) -> String {
             if *krate == "wm" {
                 path
             } else {
-                format!("{}/src/{path}", krate.replace('_', "-"))
+                let dir = krate.replace('_', "-");
+                let dir = dir.strip_prefix("wm-").unwrap_or(&dir);
+                format!("{dir}/src/{path}")
             }
         }
         _ => function.to_owned(),
@@ -172,7 +174,7 @@ mod tests {
 
     #[test]
     fn entries_follow_the_crate_source_root() {
-        assert_eq!(entry("wm_gpu::lib::upload"), "wm-gpu/src/lib.rs::upload");
+        assert_eq!(entry("wm_gpu::lib::upload"), "gpu/src/lib.rs::upload");
         assert_eq!(
             entry("<wm::state::State>::apply"),
             "<wm::state::State>::apply"
