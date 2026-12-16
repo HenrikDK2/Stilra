@@ -446,7 +446,6 @@ dependencies = [
  "stilra-journey",
  "stilra-log",
  "stilra-login",
- "stilra-os",
  "stilra-sys",
  "stilra-ui",
  "stilra-wlclient",
@@ -464,7 +463,6 @@ dependencies = [
  "stilra-dbus",
  "stilra-desktop",
  "stilra-fakes",
- "stilra-font",
  "stilra-icons",
  "stilra-image",
  "stilra-journey",
@@ -492,10 +490,8 @@ dependencies = [
  "stilra-dbus",
  "stilra-mpris",
  "stilra-notifications",
- "stilra-os",
  "stilra-pulse",
  "stilra-sys",
- "stilra-test",
 ]
 
 [[package]]
@@ -842,7 +838,6 @@ dependencies = [
  "stilra-microbench",
  "stilra-os",
  "stilra-raster",
- "stilra-test",
 ]
 
 [[package]]
@@ -857,7 +852,6 @@ name = "stilra-greeter"
 version = "0.1.0"
 dependencies = [
  "stilra-app",
- "stilra-config",
  "stilra-desktop",
  "stilra-fakes",
  "stilra-greetd",
@@ -1337,10 +1331,6 @@ dependencies = [
 [[package]]
 name = "stilra-x11"
 version = "0.1.0"
-dependencies = [
- "stilra-os",
- "stilra-test",
-]
 
 [[package]]
 name = "subtle"
@@ -1609,7 +1599,6 @@ name = "wm-gpu"
 version = "0.1.0"
 dependencies = [
  "stilra-log",
- "stilra-os",
  "stilra-sys",
  "stilra-sys-vulkan",
  "stilra-trace",
@@ -1668,19 +1657,15 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-desktop",
- "stilra-font",
  "stilra-image",
  "stilra-journey",
- "stilra-keymap",
  "stilra-log",
  "stilra-os",
  "stilra-pipewire",
- "stilra-raster",
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-sys-profiling",
  "stilra-time",
- "stilra-ui",
  "stilra-wlclient",
  "wayland-backend",
  "wayland-client",
@@ -1696,12 +1681,9 @@ dependencies = [
  "stilra-app",
  "stilra-color",
  "stilra-config",
- "stilra-font",
  "stilra-image",
  "stilra-keymap",
- "stilra-log",
  "stilra-os",
- "stilra-raster",
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-ui",

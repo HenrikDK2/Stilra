@@ -14,7 +14,6 @@ harfrust = { version = "=0.16.2", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 stilra-microbench.workspace = true
-stilra-test = { workspace = true }
 
 [[bench]]
 name = "text"
