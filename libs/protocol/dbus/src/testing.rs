@@ -125,15 +125,32 @@ impl ScriptedPeer {
     }
 
     /// Blocks until a message accepted by `matches` arrives and returns it.
+    ///
+    /// Panics when the bus hangs up; background servers that outlive their
+    /// test use [`ScriptedPeer::receive_until_closed`] instead.
     pub fn receive(&mut self, matches: impl Fn(&Message) -> bool) -> Message {
+        self.receive_until_closed(matches)
+            .expect("the bus closed while a message was awaited")
+    }
+
+    /// Like [`ScriptedPeer::receive`], but returns `None` once the bus has
+    /// hung up (daemon killed at the end of the test). Any other I/O error
+    /// still panics.
+    pub fn receive_until_closed(&mut self, matches: impl Fn(&Message) -> bool) -> Option<Message> {
         loop {
             if let Some(index) = self.pending.iter().position(&matches) {
-                return self.pending.remove(index);
+                return Some(self.pending.remove(index));
             }
 
-            match wait_ready(self.bus.as_fd(), self.bus.wants_write()) {
-                Ready::Writable => self.bus.flush().unwrap(),
-                Ready::Readable => self.pending.extend(self.bus.poll_read().unwrap()),
+            let result = match wait_ready(self.bus.as_fd(), self.bus.wants_write()) {
+                Ready::Writable => self.bus.flush().map(|()| Vec::new()),
+                Ready::Readable => self.bus.poll_read(),
+            };
+
+            match result {
+                Ok(messages) => self.pending.extend(messages),
+                Err(error) if closed(&error) => return None,
+                Err(error) => panic!("bus I/O failed: {error}"),
             }
         }
     }
@@ -145,4 +162,11 @@ impl ScriptedPeer {
 
         message
     }
+}
+
+fn closed(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset | ErrorKind::BrokenPipe
+    )
 }

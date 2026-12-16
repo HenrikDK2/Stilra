@@ -50,7 +50,9 @@ fn panel_notice_card() {
         let mut server = Server::attach(&mut host.bus).expect("attach the history server");
         std::thread::spawn(move || {
             loop {
-                let message = host.receive(|_| true);
+                let Some(message) = host.receive_until_closed(|_| true) else {
+                    return;
+                };
 
                 if server.dispatch(&mut host.bus, &message).is_err() {
                     return;
