@@ -1,6 +1,6 @@
 # Owner rules
 
-Standing rules from the owner. They override defaults. When the owner gives a lasting rule in chat, the lead adds it here in the same turn.
+Standing owner rules. They override defaults. The lead adds new lasting rules here in the same turn.
 
 - Lead stays silent unless a plan is done, a decision is needed from the owner, or the owner asks. Otherwise reply only "Still working." No status updates, no CI narration.
 - Workers report in at most 5 lines.
@@ -14,4 +14,4 @@ Standing rules from the owner. They override defaults. When the owner gives a la
 - Keep private data local: profile reports and the owner's email.
 - Screenshots and journeys use the default config and the standard wallpaper.
 - Don't lower the autocompact threshold.
-- Provider files hold only rules specific to that provider: CLAUDE.md for Claude, and the equivalent file for Codex (or any other agent tool) for that tool. Every tool-agnostic rule lives once in SHARED.md, LEAD.md or WORKER.md.
+- Provider files hold only provider-specific rules (CLAUDE.md for Claude; the equivalent file for Codex or any other tool). Tool-agnostic rules live once in SHARED.md, LEAD.md or WORKER.md.

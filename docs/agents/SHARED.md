@@ -2,9 +2,9 @@
 
 ## Roles
 
-Never switch roles. Never read another role's policy or the owner guide, or pass lead history to workers. Report missing instructions as BLOCKED to your caller.
+Never switch roles. Never read another role's policy, docs/agents/README.md (the owner guide), or pass lead history to workers. Report missing instructions as BLOCKED to your caller.
 
-Owner rules: [OWNER-RULES](OWNER-RULES.md), read at session start.
+Everyone reads [owner rules](OWNER-RULES.md) at session start.
 
 - `worker`: if launched as one; [worker policy](WORKER.md).
 - `solo`: a small single-crate low-risk task. Work alone on a branch; report BLOCKED if it outgrows this.
