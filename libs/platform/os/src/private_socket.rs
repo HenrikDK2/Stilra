@@ -109,6 +109,15 @@ pub fn bind_group_stream(path: &Path) -> io::Result<UnixListener> {
     Ok(listener)
 }
 
+/// Bind a blocking service listener every local user may connect to (0666).
+/// The service must name each peer by its credentials and bound what it accepts.
+pub fn bind_public_stream(path: &Path) -> io::Result<UnixListener> {
+    check_parent(path, 0o022)?;
+    let listener = UnixListener::bind(path)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666))?;
+    Ok(listener)
+}
+
 /// Bind a nonblocking, owner-only datagram socket at `path`, in a private directory.
 pub fn bind_datagram(path: &Path) -> io::Result<UnixDatagram> {
     check_parent(path, 0o077)?;
@@ -159,6 +168,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
         assert!(bind_group_stream(&dir.join("service")).is_err());
+        assert!(bind_public_stream(&dir.join("public")).is_err());
         let error = bind_stream(&dir.join("a")).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         assert!(bind_datagram(&dir.join("b")).is_err());
@@ -173,6 +183,11 @@ mod tests {
             io::ErrorKind::PermissionDenied
         );
 
+        assert!(bind_public_stream(&dir.join("public")).is_ok());
+        assert_eq!(
+            std::fs::metadata(dir.join("public")).unwrap().mode() & 0o777,
+            0o666
+        );
         let service = dir.join("service");
         let listener = bind_group_stream(&service).unwrap();
         assert_eq!(std::fs::metadata(&service).unwrap().mode() & 0o777, 0o660);

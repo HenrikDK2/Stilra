@@ -7,7 +7,8 @@ edition.workspace = true
 workspace = true
 
 [features]
-slideshow = ["dep:stilra-os", "dep:stilra-sys"]
+slideshow = ["published"]
+published = ["dep:stilra-os", "dep:stilra-sys"]
 thumbnail-cache = ["dep:stilra-os", "dep:stilra-sys"]
 svg = ["dep:stilra-svg"]
 

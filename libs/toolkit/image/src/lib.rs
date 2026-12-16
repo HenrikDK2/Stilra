@@ -31,6 +31,10 @@ pub use scale::{Mode, render, render_with_workers};
 
 #[cfg(feature = "slideshow")]
 mod playlist;
+#[cfg(feature = "published")]
+pub mod published;
+#[cfg(feature = "published")]
+pub mod shown;
 #[cfg(feature = "slideshow")]
 pub use playlist::Playlist;
 #[cfg(feature = "slideshow")]
