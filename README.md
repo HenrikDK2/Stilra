@@ -3,70 +3,48 @@
 **This project is for personal use, is unstable, and is written entirely by AI.**
 
 Stilra is a tiling Wayland desktop for Linux, written in Rust. It includes a
-compositor, launcher, panel, file manager and desktop utilities. Windows tile
-across ten workspaces or float freely; X11 apps run through XWayland. Live hardware
-currently supports one connected display.
+compositor, launcher, panel, file manager and desktop utilities.
 
-## Try it
+## Features
 
-You need x86_64 Linux, Nix with flakes, and a Vulkan GPU or Mesa's lavapipe renderer.
+- Tile windows across ten workspaces, or float them freely.
+- Run X11 apps through XWayland.
+- Set shortcuts, app rules and display options in one plain-text file. Valid changes reload automatically.
+- Switch HDR and capture or share your screen.
+- Save a diagnostic ZIP with a single command.
+
+## Requirements
+
+- x86_64 Linux with Nix and flakes enabled.
+- A local graphics session with Vulkan, from a GPU or Mesa's lavapipe software renderer.
+- Live hardware currently supports one connected display.
+
+See the [installation guide](docs/usage/install.md) for details.
+
+## Quick start
 
 ```sh
 nix profile install github:HenrikDK2/Stilra#desktop
 ```
 
-Then run `stilra-session` from a local TTY. Read [installation](docs/usage/install.md)
-for display-manager, terminal and lock-screen setup.
+Then run `stilra-session` from a local TTY. The [installation guide](docs/usage/install.md)
+covers the display manager, terminal and lock-screen setup.
 
-## Develop
+## Usage
 
-```sh
-git clone https://github.com/HenrikDK2/Stilra.git
-cd Stilra
-nix develop
-```
+- **Shortcuts:** see [shortcuts](docs/usage/shortcuts.md).
+- **Settings:** edit `~/.config/stilra/config`. See [configuration](docs/usage/configuration.md).
+- **Commands:** `stilra hdr`, `stilra shortcuts` and `stilra report` control a running desktop. See the [CLI reference](docs/usage/cli.md).
 
-The shell provides the pinned tools and shows common commands when you enter it.
-Run these from the repository root:
+## Documentation
 
-| Task | Command |
-| --- | --- |
-| Check tools and dependencies | `just doctor` |
-| Build the development compositor | `just build-dev` |
-| Build and test affected code | `just verdict` |
-| Check your change before submitting | `just gate --changed` |
-| Check documentation | `just check-docs` |
-| See all commands | `just --list` |
+- [All documentation](docs/README.md): guides grouped by task, from installation to architecture.
+- [Troubleshooting](docs/usage/troubleshooting.md): common problems and how to report them.
 
-See [development](docs/development/README.md) for setup and [checks](docs/development/checks.md) for coverage.
+## Contributing
 
-Agent worktrees under `.claude/worktrees/` are git-ignored.
-
-## Profile and stress-test
-
-Inside the development shell:
-
-```sh
-just stress main
-just stress HEAD --runs 1 -- --rounds 1
-```
-
-`main` fetches the remote branch and runs three isolated release captures. `HEAD`
-tests your current commit, excluding uncommitted changes. Captures, logs and a ZIP
-are saved under `.target/stress/`.
-
-`just bench-stress --hidden-workspace` checks window retention; see the [workload guide](docs/development/hidden-workspaces.md).
-
-For a running, installed Stilra desktop, `stilra-profile record 30s` records a
-profile. The [profiling guide](docs/development/profiling.md) explains saved reports,
-CPU and memory evidence, and measurement limits.
-Follow the [optimization guide](docs/development/performance.md) for comparing improvements.
-
-## More help
-
-[CLI](docs/usage/cli.md) · [All documentation](docs/README.md) ·
-[Documentation rules](docs/development/documentation.md) · [AI workflow](docs/agents/README.md).
-Agents start with [AGENTS.md](AGENTS.md).
+Read the [development guide](docs/development/README.md) before you change code. It covers
+the development shell, checks and the contribution workflow.
 
 ## License
 
