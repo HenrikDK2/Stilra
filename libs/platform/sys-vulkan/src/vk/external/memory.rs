@@ -258,6 +258,7 @@ impl Work {
             )?;
         }
 
+        crate::vk::alloc_tag::record(memory, crate::vk::Category::ClientImport, req.size);
         Ok(memory)
     }
 }

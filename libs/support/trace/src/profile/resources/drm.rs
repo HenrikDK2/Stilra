@@ -10,7 +10,7 @@ use std::io::{self, Write};
 
 const FDS: usize = 32;
 const CLIENTS: usize = 16;
-const REGIONS: usize = 2;
+const REGIONS: usize = 4;
 const ENGINES: usize = 2;
 const FDINFO_BYTES: usize = 4096;
 const SCANNED_FDS: usize = 512;

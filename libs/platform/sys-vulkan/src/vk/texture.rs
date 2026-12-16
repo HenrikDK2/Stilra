@@ -143,7 +143,16 @@ impl Texture {
             (functions.image_requirements)(device, self.image, &mut requirements);
         }
 
-        self.memory = self.graphics.allocate_memory(requirements, 0, null())?;
+        self.memory = self.graphics.allocate_memory(
+            requirements,
+            0,
+            null(),
+            if self.attachment {
+                super::Category::RenderTargets
+            } else {
+                super::Category::ShmUpload
+            },
+        )?;
         self.allocation_bytes = requirements.size as usize;
 
         // Without alpha, sample alpha as ONE so XRGB content is opaque.
@@ -331,6 +340,7 @@ impl Drop for Texture {
             (functions.destroy_framebuffer)(device, self.framebuffer, null());
             (functions.destroy_view)(device, self.view, null());
             (functions.destroy_image)(device, self.image, null());
+            super::alloc_tag::release(self.memory);
             (functions.free_memory)(device, self.memory, null());
         }
     }

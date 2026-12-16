@@ -56,6 +56,7 @@ impl Drop for Imported {
         // Missing handles are null. Freeing the memory closes the imported dma-buf.
         unsafe {
             (functions.destroy_buffer)(device, self.buffer, null());
+            super::alloc_tag::release(self.memory);
             (functions.free_memory)(device, self.memory, null());
         }
     }

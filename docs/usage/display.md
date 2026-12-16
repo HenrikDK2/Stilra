@@ -19,10 +19,10 @@ output {
 
 ## HDR
 
-HDR requires display, GPU and driver support, else Stilra uses SDR.
-Physical HDR and direct scanout still need [hardware testing](../development/testing.md).
+HDR needs display, GPU and driver support, else SDR.
+Physical HDR and scanout need [hardware testing](../development/testing.md).
 [HDR commands](cli.md#desktop-commands) inspect or change modes.
-Failed HDR preparation reports errors, preserving session and input resources.
+Failed HDR preparation reports errors and preserves the session.
 
 ## Color management
 
@@ -32,7 +32,7 @@ Wayland apps can supply color descriptions.
 ## Animations
 
 `animations` sets transition speed and duration; `animations = off` disables them.
-Stilra respects reduced motion.
+Reduced motion is respected.
 
 ## Appearance
 
@@ -53,20 +53,21 @@ In `files`, `translucent = no` disables glass for Files and Properties.
 Unreadable PNG, JPEG or WebP images use placeholders or solid colors.
 Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
 
-Restart GTK apps after portal updates for grayscale smoothing and slight hinting at fractional scales.
+Restart GTK apps after portal updates for grayscale smoothing at fractional scales.
 
 ## Renderer selection and recovery
 
 Vulkan scans out two images per output (a third while flips lag) on DRM/KMS.
-`stilra-wm --renderer software` selects slower software rendering for diagnosis.
+`stilra-wm --renderer software` selects slow software rendering for diagnosis.
+Profiles tag Vulkan allocations by category; `driver/untagged` is the remainder.
 
 GPU recovery requires lavapipe from the system Mesa.
-Renderer replacement retries unchanged GPU buffers. Failed completion uses source
-restoration or repaint requests for texture-only images.
+Renderer replacement retries unchanged GPU buffers. Failed completion restores sources
+or requests repaints for texture-only images.
 
 ## Updates and app buffers
 
-Hidden windows normally receive frames only for captures and previews.
+Hidden windows receive frames only for captures and previews.
 Vulkan samples supported GPU buffers in place, converting HDR and ten-bit content.
 Shared-memory buffers import directly
 where supported and copy automatically otherwise.

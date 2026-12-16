@@ -16,7 +16,7 @@ fn aggregate_export_preserves_categories_and_observed_zero_without_fake_identity
         r#""category":"shared","bytes":null,"status":"unavailable","reason":"not_reported""#
     ));
     assert!(text.contains(r#""category":"resident","bytes":0,"status":"partial""#));
-    assert!(text.contains(r#""fds":32,"clients":16,"regions":2,"engines":2,"name_bytes":24,"fdinfo_bytes":4096,"scanned_fds":512"#));
+    assert!(text.contains(r#""fds":32,"clients":16,"regions":4,"engines":2,"name_bytes":24,"fdinfo_bytes":4096,"scanned_fds":512"#));
     println!("ROLLING_DRM_JSON={text}");
 }
 

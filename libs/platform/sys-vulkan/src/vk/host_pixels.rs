@@ -118,6 +118,7 @@ impl HostPixels {
             HOST_COHERENT_MEMORY,
             HOST_COHERENT_MEMORY,
             from_ref(&import).cast(),
+            super::Category::Staging,
         )?;
 
         // SAFETY: compatible host-visible memory, retained until buffer destruction.
@@ -149,6 +150,7 @@ impl Drop for HostPixels {
         // SAFETY: the owner drains the submission first. Missing handles are null.
         unsafe {
             (functions.destroy_buffer)(device, self.buffer, null());
+            super::alloc_tag::release(self.memory);
             (functions.free_memory)(device, self.memory, null());
         }
     }

@@ -2,6 +2,8 @@
 //! keeps implicit layers out before any threads start, without mutating the
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
+mod alloc_tag;
+pub use alloc_tag::{Category, tagged_memory};
 mod blur;
 mod blur_kernel;
 mod blur_passes;

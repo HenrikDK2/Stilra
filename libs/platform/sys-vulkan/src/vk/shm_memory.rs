@@ -86,7 +86,10 @@ impl QuadPipelines {
             };
 
             match check(code, "vkAllocateMemory") {
-                Ok(()) => return Ok(memory),
+                Ok(()) => {
+                    super::alloc_tag::record(memory, super::Category::ShmUpload, requirements.size);
+                    return Ok(memory);
+                }
                 Err(error) => {
                     failure = ShmFailure {
                         cause: Cause::new(Step::Allocate, vk_errno(code)),
