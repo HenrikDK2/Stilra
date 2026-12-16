@@ -78,6 +78,7 @@ fn gauge(row: &Value) -> Result<(Key, Value), &'static str> {
             | "surface"
             | "capture_stream"
             | "vulkan_heap"
+            | "tagged"
             | "effect_cache"
             | "renderer_texture"
     ) {
