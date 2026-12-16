@@ -169,6 +169,7 @@ fn dedupes(scan: &Scan, decls: &Decls, out: &mut Vec<Hit>) -> Vec<usize> {
             continue;
         };
         let (name, col) = (last_ident(&c[1]), c.get(0).map_or(0, |m| m.start()));
+        // perf-ok: one short string per statement
         let pushed = format!(r"\b{}\.push\(", regex_lite::escape(name));
         let window = scan.code[n..scan.test_from.min(n + 5)].join(" ");
         let loops = in_loop(scan, n, col).is_some() && !bound_around(scan, n, col, name);
@@ -194,6 +195,7 @@ fn dedupes(scan: &Scan, decls: &Decls, out: &mut Vec<Hit>) -> Vec<usize> {
 fn lookups(scan: &Scan, decls: &Decls, skip: &[usize], out: &mut Vec<Hit>) {
     let found = re!(r"([A-Za-z_][\w.]*)\.(contains\(|iter\(\)\s*\.(?:find|position|any)\()");
     for n in (0..scan.test_from)
+        // perf-ok: skip list holds a few names
         .filter(|n| !skip.contains(n) && scan.frame[*n].iter().any(Option::is_some))
     {
         let text = window(scan, n);
@@ -279,6 +281,7 @@ pub fn check() -> Result<()> {
             continue;
         };
         for hit in rules(&source).1 {
+            // perf-ok: one short name per hit
             let place = format!("{path}:{}", hit.line + 1);
             issues.push(finding(&place, hit.id, &hit.problem, hit.fix, DOC));
         }
