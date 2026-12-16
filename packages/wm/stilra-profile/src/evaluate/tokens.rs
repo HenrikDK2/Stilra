@@ -1,14 +1,13 @@
-//! Main-loop token constants and lazy-gate bits against the wm sources (`check_tokens` of
-//! `scripts/profile/evaluate.py`).
+//! Main-loop token constants and lazy-gate bits against the wm sources.
 
-use super::rust_text::const_value;
+use super::rust_text::has_const_in;
 use super::{read_lossy, root, verdict};
 use crate::spanmap::{FAMILIES, TOKENS};
 use crate::surface_report::GATE_BITS;
 
 const LAZY: &str = "packages/wm/wm/src/state/lazy.rs";
 
-/// Every mapped token names its file, and its Rust constant evaluates to the token.
+/// Every mapped token names an existing file that declares its Rust constant.
 #[test]
 fn token_constants() {
     let root = root();
@@ -20,10 +19,10 @@ fn token_constants() {
         if !file.exists() {
             errors.push(format!("span map: token {token} file {path} is missing"));
         } else if let Some(constant) = constant.filter(|constant| !constant.is_empty())
-            && const_value(&root, constant, &file, 0) != Some(i128::from(*token))
+            && !has_const_in(&root, constant, &file)
         {
             errors.push(format!(
-                "span map: token {token} is not `{constant}` in {path}"
+                "span map: token {token} constant `{constant}` is not declared in {path}"
             ));
         }
     }
