@@ -22,7 +22,9 @@ const SESSION: &str = "org.freedesktop.portal.Session";
 const DBUS: &str = "org.freedesktop.DBus";
 const DBUS_PATH: &str = "/org/freedesktop/DBus";
 /// `RequestName` flag: fail instead of queueing behind an owner.
+#[cfg(test)]
 const DO_NOT_QUEUE: u32 = 4;
+#[cfg(test)]
 const PRIMARY_OWNER: u32 = 1;
 
 const MONITOR: u32 = 1;
@@ -126,6 +128,7 @@ impl Bus {
     }
 
     /// Sends without waiting for an answer (replies to calls the bus routed to us).
+    #[cfg(test)]
     pub fn send(&mut self, message: Message) -> io::Result<()> {
         self.connection.send(message).map(drop)
     }
@@ -135,6 +138,7 @@ impl Bus {
     }
 
     /// Becomes primary owner of `name` or fails (`RequestName` with DO_NOT_QUEUE).
+    #[cfg(test)]
     pub fn own(&mut self, name: &str) -> io::Result<()> {
         let body = vec![Value::String(name.into()), Value::U32(DO_NOT_QUEUE)];
         let reply = self.bus_call("RequestName", body)?;

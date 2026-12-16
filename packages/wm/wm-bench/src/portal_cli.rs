@@ -6,27 +6,16 @@
 //!   prints `stream node=N serial=S size=WxH source_type=T` per stream, then runs PROGRAM with
 //!   the session's PipeWire fd inherited (`{fd}` and `{serial}` in ARGS are replaced), prints
 //!   `spawned pid=P`, waits for it, closes the session and exits with its status.
-//! - `agents ADDRESS`: owns the login1, PolicyKit and NetworkManager names, prints `owned`,
-//!   answers the polkit agents' startup calls (`answered MEMBER` each) and keeps the names
-//!   until stdin closes.
 
 use std::{
-    io::{self, Read, Write},
+    io::{self, Write},
     process::Command,
 };
 
 use crate::portal::{Bus, Cast};
-use stilra_dbus::{Kind, Value};
 
 const USAGE: &str = "usage: wm-bench portal wait-owner ADDRESS NAME... | \
-    cast ADDRESS -- PROGRAM ARGS... | agents ADDRESS";
-
-/// Names the idle fixture owns in place of logind, polkitd and NetworkManager.
-const AGENT_NAMES: [&str; 3] = [
-    "org.freedesktop.login1",
-    "org.freedesktop.PolicyKit1",
-    "org.freedesktop.NetworkManager",
-];
+    cast ADDRESS -- PROGRAM [ARGS]";
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -47,7 +36,6 @@ pub fn main(args: &[String]) -> Result<i32> {
             cast(address, program, rest)
         }
 
-        [command, address] if command == "agents" => agents(address),
         _ => Err(USAGE.into()),
     }
 }
@@ -94,45 +82,4 @@ fn cast(address: &str, program: &str, args: &[String]) -> Result<i32> {
     });
 
     Ok(code)
-}
-
-fn agents(address: &str) -> Result<i32> {
-    let mut bus = Bus::connect(address)?;
-
-    for name in AGENT_NAMES {
-        bus.own(name)?;
-    }
-
-    println!("owned");
-    let mut answers = vec![
-        ("GetSessionByPID", vec![Value::Path("/session".into())]),
-        (
-            "Get",
-            vec![Value::Variant(Box::new(Value::String("bench".into())))],
-        ),
-        ("RegisterAuthenticationAgent", vec![]),
-        ("RegisterWithCapabilities", vec![]),
-    ];
-
-    while !answers.is_empty() {
-        let call = bus.receive(|message| {
-            message.kind == Kind::Call
-                && answers
-                    .iter()
-                    .any(|(member, _)| message.member.as_deref() == Some(*member))
-        })?;
-        let index = answers
-            .iter()
-            .position(|(member, _)| call.member.as_deref() == Some(*member))
-            .unwrap_or_default();
-        let (member, body) = answers.remove(index);
-        bus.send(call.reply(body))?;
-        println!("answered {member}");
-    }
-
-    // Hold the names (and the agents' registrations) until the session ends.
-    let mut rest = Vec::new();
-    io::stdin().read_to_end(&mut rest)?;
-
-    Ok(0)
 }

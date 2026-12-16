@@ -2,7 +2,7 @@
 //!
 //! The fixture's own test clients paint one flat colour, which the compositor keeps
 //! as a solid pixel and never as a texture alone. Cases about textured-only surfaces
-//! (hidden commits, device loss) need real image content, like the Python suite's
+//! (hidden commits, device loss) need real image content, like the former Python suite's
 //! `wm-bench surface step`: [`Painter`] commits a pattern per [`Painter::paint`] and
 //! otherwise answers a configure of unchanged size without drawing.
 //!

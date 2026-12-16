@@ -17,7 +17,7 @@ mod surface_mode;
 mod syncobj;
 mod udmabuf;
 use std::{
-    env, fs,
+    env,
     io::{self, BufRead, Write},
     os::fd::AsFd,
 };
@@ -44,13 +44,11 @@ const MAX_DIMENSION: i32 = 8192;
 const USAGE: &str = "usage: wm-bench COMMAND\n\
     \n\
     commands:\n\
-    \x20 wallpaper WxH SEED PATH\n\
     \x20 key [tap:|down:|up:]COMBO...\n\
     \x20 stream\n\x20 share-session\n\
     \x20 pointer [move X Y | button left|right down|up | scroll DY | drag left|right X Y]\n\
-    \x20 surface [still|animate|gated [FRAMES]|commits|step|\
-    keys|ready-keys|ready-motion|key-frames|pacing-frames]\n\
-    \x20 portal wait-owner ADDRESS NAME... | cast ADDRESS -- PROGRAM ARGS... | agents ADDRESS\n\
+    \x20 surface [still|animate] [stress]\n\
+    \x20 portal wait-owner ADDRESS NAME... | cast ADDRESS -- PROGRAM ARGS...\n\
     ";
 
 /// Wayland dispatch state for clients that only bind globals and send requests.
@@ -60,34 +58,11 @@ ignore_registry!(State);
 
 noop_core!(State: wl_seat::WlSeat, ZwpVirtualKeyboardManagerV1, ZwpVirtualKeyboardV1);
 
-/// Write a deterministic `WxH` wallpaper as binary PPM.
-fn make_wallpaper(args: &[String]) -> Result<()> {
-    let [size, seed, path] = args else {
-        return Err("expected size, seed and output path".into());
-    };
-
-    let (width, height) = size.split_once('x').ok_or("invalid wallpaper size")?;
-    let (width, height) = (width.parse::<usize>()?, height.parse::<usize>()?);
-    let valid_range = 1..=MAX_DIMENSION as usize;
-
-    if !valid_range.contains(&width) || !valid_range.contains(&height) {
-        return Err("invalid wallpaper size".into());
-    }
-
-    let mut out = io::BufWriter::new(fs::File::create(path)?);
-    writeln!(out, "P6\n{width} {height}\n255")?;
-    content::draw(&mut out, "wallpaper", width, height, seed.parse()?, "ppm")?;
-    out.flush()?;
-
-    Ok(())
-}
-
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     let command_args = args.get(1..).unwrap_or_default();
 
     match args.first().map(String::as_str) {
-        Some("wallpaper") => make_wallpaper(command_args),
         Some("pointer") => pointer::run(command_args),
         Some("key") => keyboard::run(command_args, false),
         Some("surface") => surface::run(command_args),

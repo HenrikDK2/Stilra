@@ -1,5 +1,5 @@
 use super::Result;
-use crate::surface_mode::{FirstCallback, Mode, requested_progress_frames, requested_size};
+use crate::surface_mode::{Mode, requested_size};
 use std::io::{self, Write};
 use stilra_wlclient::{ignore_registry, noop_core, xdg_ping};
 
@@ -9,23 +9,11 @@ use wayland_client::{
     protocol::{wl_buffer, wl_callback, wl_compositor, wl_seat, wl_shm, wl_shm_pool, wl_surface},
 };
 
-use wayland_protocols::wp::tearing_control::v1::client::{
-    wp_tearing_control_manager_v1::WpTearingControlManagerV1,
-    wp_tearing_control_v1::{PresentationHint, WpTearingControlV1},
-};
-
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_wm_base};
 
-mod burst;
 mod keyboard;
-mod progress;
-mod subsurface;
 mod toplevel;
-
-use toplevel::Activation;
-
-noop_core!(Surface: WpTearingControlManagerV1, WpTearingControlV1);
 
 /// Benchmark client state: one surface, its buffers and the mode driving commits.
 pub(crate) struct Surface {
@@ -35,25 +23,17 @@ pub(crate) struct Surface {
     /// Bound when `WM_BENCH_BUFFER=udmabuf|gpu`: buffers go through linux-dmabuf.
     dmabuf: Option<ZwpLinuxDmabufV1>,
     pub(super) mode: Mode,
-    first_callback: FirstCallback,
     /// Size from the latest toplevel configure, applied on the next surface configure.
     pending_size: Option<(i32, i32)>,
-    /// Activation tracking for `activate-frames`.
-    activation: Activation,
-    /// Child surface of `subsurface-frames`.
-    sub: Option<subsurface::Sub>,
     /// Every buffer is still held by the compositor; commit resumes on release.
     waiting_for_release: bool,
     /// The first frame was committed.
     started: bool,
-    /// Frame callbacks left before `progress_frames` is printed.
-    callbacks_until_progress: Option<u32>,
-    progress_frames: u32,
+    /// `suspended` flag of the latest toplevel configure; changes print `suspended 0|1`.
+    suspended: bool,
     /// Bound when `WM_BENCH_SYNCOBJ=1`: commits carry syncobj points.
     sync: Option<crate::syncobj::ExplicitSync>,
     pub(crate) presentation: Option<crate::presentation::Presentation>,
-    /// `burst` mode: only the first commit of a burst asks for the next frame callback.
-    burst_first: bool,
     /// `WM_BENCH_BUFFER_SCALE`: buffer pixels per surface unit.
     pub(super) buffer_scale: i32,
 }
@@ -61,11 +41,6 @@ pub(crate) struct Surface {
 impl Surface {
     /// Attach the next free buffer and commit, or wait for a release.
     pub(super) fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
-        if self.mode.has_subsurface() && !self.sub_frame(queue_handle) {
-            self.waiting_for_release = true;
-            return;
-        }
-
         let frame = self
             .buffers
             .attach(&self.surface, queue_handle, self.sync.as_mut())
@@ -73,11 +48,7 @@ impl Surface {
         self.waiting_for_release = frame.is_none();
         let Some(frame) = frame else { return };
 
-        let wants_callback = self.mode.animates()
-            || self.mode == Mode::ResizeFrames
-            || self.mode == Mode::ActivateFrames
-            || self.first_callback == FirstCallback::ReportShown;
-        if wants_callback && self.burst_wants_callback() {
+        if self.mode.animates() {
             self.surface.frame(queue_handle, ());
         }
 
@@ -85,24 +56,8 @@ impl Surface {
             presentation.request(&self.surface, queue_handle, frame.render_fence);
         }
 
-        let commit_stamp = matches!(
-            self.mode,
-            Mode::Commits | Mode::KeyFrames | Mode::PacingFrames
-        )
-        .then(stilra_sys::time::monotonic_ns);
         self.surface.commit();
-
-        if let Some(commit_stamp) = commit_stamp {
-            println!("commit {commit_stamp}");
-        }
     }
-}
-
-/// Read one stdin line and report whether it equals `expected`.
-/// Read errors count as a mismatch.
-fn stdin_line_is(expected: &str) -> bool {
-    let mut line = String::new();
-    io::stdin().read_line(&mut line).is_ok() && line.trim() == expected
 }
 
 noop_core!(
@@ -120,10 +75,6 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Surface {
         queue_handle: &QueueHandle<Self>,
     ) {
         state.buffers.release(buffer);
-
-        if let Some(sub) = &mut state.sub {
-            sub.buffers.release(buffer);
-        }
 
         if state.waiting_for_release {
             state.frame(queue_handle);
@@ -147,44 +98,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
             return;
         }
 
-        if state.extra_mode_callback(queue_handle) {
-            return;
-        }
-
-        if state.mode.report_driven_frame() {
-            return;
-        }
-
-        let first_callback = std::mem::replace(&mut state.first_callback, FirstCallback::Commit);
-
-        match first_callback {
-            FirstCallback::ReportShown => {
-                println!("shown");
-                return;
-            }
-            FirstCallback::WaitForStart => {
-                if stdin_line_is("start") {
-                    state.frame(queue_handle);
-                }
-
-                return;
-            }
-            FirstCallback::Commit => {}
-        }
-
-        if state.mode == Mode::Step {
-            println!("shown");
-
-            if stdin_line_is("next") {
-                state.frame(queue_handle);
-            }
-
-            return;
-        }
-
-        state.count_progress();
-
-        if !state.burst_callback(queue_handle) {
+        if state.mode.animates() {
             state.frame(queue_handle);
         }
     }
@@ -225,21 +139,14 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
 
         let resized_still = new_size.is_some() && !state.mode.animates();
 
-        let redraw = std::mem::take(&mut state.activation.redraw_pending) && state.started;
-
-        if !state.started || resized_still || redraw {
+        if !state.started || resized_still {
             state.started = true;
             state.frame(queue_handle);
-
-            if state.mode == Mode::ActivateFrames && redraw {
-                state.activation.callbacks += 1;
-            }
         }
     }
 }
 
-/// Run the surface client. `args` are the arguments after `surface`: mode, then
-/// the progress frame count.
+/// Run the surface client. `args` are the arguments after `surface`: mode, then an option.
 pub(super) fn run(args: &[String]) -> Result<()> {
     let conn = super::private_connection()?;
     let (globals, mut queue) = registry_queue_init::<Surface>(&conn)?;
@@ -251,7 +158,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     let size = requested_size()?;
     let mode = Mode::parse(args.first().map(String::as_str));
 
-    mode.bind_seat(&seat, queue_handle);
+    seat.get_keyboard(queue_handle, ());
 
     if crate::gpu::requested() {
         crate::gpu::advertise(&conn, &globals)?;
@@ -284,46 +191,25 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     } else {
         None
     };
-    let parts = subsurface::Parts {
-        compositor: &compositor,
-        shm: &shm,
-        dmabuf: dmabuf.as_ref(),
-    };
-
-    let sub = subsurface::Sub::for_mode(mode, args, &globals, &parts, &surface, queue_handle)?;
     let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
     let top = xdg_surface.get_toplevel(queue_handle, ());
 
     toplevel::configure(&top, args.get(1).map(String::as_str));
-
-    if args.get(1).is_some_and(|argument| argument == "tearing") {
-        let manager = globals.bind::<WpTearingControlManagerV1, _, _>(queue_handle, 1..=1, ())?;
-        let control = manager.get_tearing_control(&surface, queue_handle, ());
-        control.set_presentation_hint(PresentationHint::Async);
-        top.set_fullscreen(None);
-    }
-
     surface.commit();
     io::stdout().flush()?;
 
-    let progress_frames = requested_progress_frames(mode, args.get(1))?;
     let mut state = Surface {
         surface,
         buffers,
         shm,
         dmabuf,
         mode,
-        first_callback: mode.first_callback_action(),
         pending_size: None,
-        activation: Activation::default(),
-        sub,
         waiting_for_release: false,
         started: false,
-        callbacks_until_progress: mode.counts_progress().then_some(progress_frames),
-        progress_frames,
+        suspended: false,
         sync,
         presentation,
-        burst_first: true,
         buffer_scale,
     };
 
