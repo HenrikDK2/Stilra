@@ -37,11 +37,25 @@ impl Stack {
             .filter_map(|card| card.timer)
     }
 
-    /// Filled part of every remaining-time bar at `now`, in logical pixels.
+    /// Filled part of every opaque card's remaining-time bar at `now`, in logical pixels.
     pub fn timer_fills(&self, history: &Notifications, now: Instant) -> Vec<Rect> {
+        self.fills(history, now, |card| card.alpha == 255)
+    }
+
+    /// Bar fills of cards still fading; painted under the fade so they fade with the card.
+    pub fn fading_fills(&self, history: &Notifications, now: Instant) -> Vec<Rect> {
+        self.fills(history, now, |card| card.alpha < 255)
+    }
+
+    fn fills(
+        &self,
+        history: &Notifications,
+        now: Instant,
+        pick: impl Fn(&crate::toast::Card) -> bool,
+    ) -> Vec<Rect> {
         self.cards
             .iter()
-            .filter(|card| card.alpha == 255)
+            .filter(|card| pick(card))
             .filter_map(|card| {
                 let item = history.history().iter().find(|item| item.id == card.id)?;
                 let (area, left) = card.timer.zip(history.time_left(item, now))?;
@@ -87,15 +101,21 @@ impl Stack {
         }
     }
 
+    /// Paint the cards, and the actions on them, whose fade state is `fading`. Fading cards
+    /// are painted and faded first so an opaque neighbour is never dimmed or wiped by them.
     pub fn paint(
         &self,
         brush: &mut Brush,
         history: &Notifications,
-        (pointer, feedback): (&Interact, &crate::motion::ActionTint),
+        (pointer, feedback, fading): (&Interact, &crate::motion::ActionTint, bool),
         focus: &Focus,
         reply: &crate::reply::Reply,
     ) {
-        for card in &self.cards {
+        for card in self
+            .cards
+            .iter()
+            .filter(|card| (card.alpha < 255) == fading)
+        {
             if let Some(count) = card.more {
                 more_card(brush, card.area, count);
                 continue;
@@ -151,6 +171,11 @@ impl Stack {
             let Some(label) = &target.label else {
                 continue;
             };
+
+            let alpha = self.cards.iter().find(|card| card.id == target.card);
+            if alpha.is_none_or(|card| (card.alpha < 255) != fading) {
+                continue;
+            }
 
             let mut state = pointer.state(index);
             state.focus = focus.current() == Some(index);

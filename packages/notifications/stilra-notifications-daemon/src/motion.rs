@@ -3,13 +3,15 @@
 use stilra_app::motion::{MotionPreference, Transition};
 use stilra_ui::Rect;
 
-const ENTER_MS: u64 = 280;
+const ENTER_MS: u64 = 240;
 const EXIT_MS: u64 = 190;
 const REFLOW_MS: u64 = 260;
 /// Neighbours start gliding just after a card leaves, so the motion reads as one chain.
 const REFLOW_LAG_MS: u64 = 40;
 /// Logical distance a card travels while it settles in.
 pub const SLIDE: i32 = 48;
+/// A card that pushes others down waits until they have mostly cleared its slot.
+const PUSH_LAG_MS: u64 = 60;
 /// Shorter travel on the way out: the fade does most of the work.
 const EXIT_SLIDE: i32 = 24;
 
@@ -85,7 +87,19 @@ impl<P: Clone> Motion<P> {
 
     /// Reconcile the tracks with the cards of the new layout, newest first.
     pub fn sync(&mut self, now: u64, live: &[(u32, Rect, P)]) {
-        let enter = self.transition(now, ENTER_MS);
+        let displaced = live.iter().any(|(id, area, _)| {
+            self.tracks
+                .iter()
+                .any(|track| track.id == *id && track.area != *area && track.gone.is_none())
+        });
+        let enter = if displaced {
+            Transition::new(
+                now + PUSH_LAG_MS * self.unit / 1000,
+                ENTER_MS * self.unit / 1000,
+            )
+        } else {
+            self.transition(now, ENTER_MS)
+        };
         let exit = self.transition(now, EXIT_MS);
 
         for track in &mut self.tracks {

@@ -31,9 +31,9 @@ fn enter_slides_and_fades_then_settles_and_stops() {
     assert!(alpha > 0 && alpha < 255);
     assert!(f32::from(alpha) / 255.0 < 1.0 - dx as f32 / SLIDE as f32);
     assert!(motion.active(60 * MS));
-    assert!(motion.active(279 * MS));
-    assert!(!motion.active(280 * MS));
-    assert_eq!(pose(&motion, 280 * MS, 1), (0, 255, 0));
+    assert!(motion.active(239 * MS));
+    assert!(!motion.active(240 * MS));
+    assert_eq!(pose(&motion, 240 * MS, 1), (0, 255, 0));
 }
 
 #[test]
@@ -108,4 +108,19 @@ fn arrivals_push_neighbours_at_once() {
     assert!(pose(&motion, t + 20 * MS, 1).2 > 0);
     assert_eq!(pose(&motion, t + 400 * MS, 1).2, 90);
     assert!(!motion.active(t + 400 * MS));
+}
+
+#[test]
+fn a_pushing_card_waits_for_its_slot_to_clear() {
+    let mut motion = Motion::with(Edge::Right, 1_000_000_000);
+    motion.sync(0, &live(&[1]));
+    let t = 1_000 * MS;
+    motion.sync(t, &[(2, card(0), ()), (1, card(90), ())]);
+    // Invisible and parked off to the side while the old card moves away.
+    assert_eq!(pose(&motion, t + 50 * MS, 2).1, 0);
+    assert!(pose(&motion, t + 50 * MS, 1).2 > 45);
+    assert!(pose(&motion, t + 200 * MS, 2).1 > 0);
+    assert!(motion.active(t + 299 * MS));
+    assert!(!motion.active(t + 300 * MS));
+    assert_eq!(pose(&motion, t + 300 * MS, 2), (0, 255, 0));
 }

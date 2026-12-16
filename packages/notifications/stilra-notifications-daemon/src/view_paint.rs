@@ -1,6 +1,6 @@
 use super::*;
 use stilra_notifications::Notifications;
-use stilra_ui::Theme;
+use stilra_ui::{Theme, widgets::Brush};
 
 impl State {
     pub fn repaint(&mut self) {
@@ -45,6 +45,9 @@ impl State {
         let requested = &mut self.last_frame;
         let area = Rect::new(0, 0, size.width as i32, size.height as i32);
         let full = self.bars.full();
+        let fading_fills = self
+            .stack
+            .fading_fills(history, stilra_sys::time::instant());
         let painted = view.paint(&self.shm, queue, |physical, buffer| {
             if animating && clock.ready() {
                 clock.request(&surface, queue);
@@ -70,16 +73,21 @@ impl State {
                     |shapes| {
                         pixels.fill(0);
                         let mut widgets = Widgets::new(&mut self.text, theme, shapes);
-                        widgets.draw(pixels, area, scale, |brush| {
+                        let paint = |brush: &mut Brush, fading| {
                             self.stack.paint(
                                 brush,
                                 history,
-                                (&self.pointer, &self.tint),
+                                (&self.pointer, &self.tint, fading),
                                 &self.focus,
                                 &self.reply,
                             );
+                        };
+                        widgets.draw(pixels, area, scale, |brush| {
+                            paint(brush, true);
+                            Stack::paint_timers(brush, &fading_fills);
                         });
                         self.stack.fade(pixels, stride, scale);
+                        widgets.draw(pixels, area, scale, |brush| paint(brush, false));
                         self.bars.capture(&self.stack, pixels, stride, scale);
                         widgets.draw(pixels, area, scale, |brush| {
                             Stack::paint_timers(brush, &fills)
