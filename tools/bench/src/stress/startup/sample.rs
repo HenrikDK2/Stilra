@@ -89,7 +89,15 @@ pub(super) fn counter(pid: u32, dir: &Path) -> Option<Counter> {
 
     let file = dir.join(format!("perf-{pid}.txt"));
     let child = Command::new("perf")
-        .args(["stat", "-x,", "-e", "instructions:u", "-p", &pid.to_string(), "-o"])
+        .args([
+            "stat",
+            "-x,",
+            "-e",
+            "instructions:u",
+            "-p",
+            &pid.to_string(),
+            "-o",
+        ])
         .arg(&file)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -127,7 +135,11 @@ pub(super) fn median_noise(values: &[f64]) -> (f64, f64) {
         sorted[low] + (sorted[high] - sorted[low]) * (position - low as f64)
     };
     let median = at(0.5);
-    let noise = if median > 0.0 { (at(0.75) - at(0.25)) / 2.0 / median * 100.0 } else { 0.0 };
+    let noise = if median > 0.0 {
+        (at(0.75) - at(0.25)) / 2.0 / median * 100.0
+    } else {
+        0.0
+    };
 
     (median, noise)
 }

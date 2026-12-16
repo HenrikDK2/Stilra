@@ -1,9 +1,12 @@
 //! The apps measured and the compositor lane each one launches in.
 
-use super::{phase, sample::{Counter, Run, counter, drop_caches, icon_stats, kill_group}};
-use crate::clock::clock_ns;
 use super::{Duration, Instant, Path, PathBuf, Result, Session};
+use super::{
+    phase,
+    sample::{Counter, Run, counter, drop_caches, icon_stats, kill_group},
+};
 use crate::client::Pipes;
+use crate::clock::clock_ns;
 use crate::proc::process_cpu_time;
 use crate::stress::scene;
 use std::fs;
@@ -26,8 +29,18 @@ pub(super) struct App {
 /// The panel starts with the compositor, so it is measured per session start.
 pub(super) const PANEL: &str = "panel";
 
-const fn app(name: &'static str, role: &'static str, binary: &'static str, args: &'static [&'static str]) -> App {
-    App { name, role, binary, args }
+const fn app(
+    name: &'static str,
+    role: &'static str,
+    binary: &'static str,
+    args: &'static [&'static str],
+) -> App {
+    App {
+        name,
+        role,
+        binary,
+        args,
+    }
 }
 
 pub(super) const APPS: &[App] = &[
@@ -35,8 +48,18 @@ pub(super) const APPS: &[App] = &[
     app("wallpaper", "wallpaper", "stilra-wallpaper", &[]),
     app("launcher", "stilra-seek", "stilra-seek", &[]),
     app("files", "files", "stilra-files", &[]),
-    app("task-manager", "stilra-task-manager", "stilra-task-manager", &[]),
-    app("image-viewer", "image-viewer", "stilra-image-viewer", &["{picture}"]),
+    app(
+        "task-manager",
+        "stilra-task-manager",
+        "stilra-task-manager",
+        &[],
+    ),
+    app(
+        "image-viewer",
+        "image-viewer",
+        "stilra-image-viewer",
+        &["{picture}"],
+    ),
 ];
 
 /// The standard desktop: built-in defaults plus the standard wallpaper.
@@ -78,14 +101,23 @@ impl Lane {
     fn start(&mut self, extra_config: &str) -> Result<()> {
         let cache = self.cache.display().to_string();
         let spec = scene::spec();
-        let path = format!("{}:{}", self.bin.display(), std::env::var("PATH").unwrap_or_default());
+        let path = format!(
+            "{}:{}",
+            self.bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
         let env = [
             ("XDG_CACHE_HOME", Some(cache.as_str())),
             ("WM_TEST_STRESS", Some(spec.as_str())),
             ("PATH", Some(path.as_str())),
         ];
 
-        self.session = Some(Session::start_env(&self.bin, &["--size", "1280x800"], &env, Some(&format!("{}\n{extra_config}\n", self.config)))?);
+        self.session = Some(Session::start_env(
+            &self.bin,
+            &["--size", "1280x800"],
+            &env,
+            Some(&format!("{}\n{extra_config}\n", self.config)),
+        )?);
 
         Ok(())
     }
@@ -142,7 +174,11 @@ impl Lane {
         let logs = self.cache.join(format!("logs-{}-{}", app.name, self.runs));
         let scratch = self.cache.clone();
         let picture = picture().display().to_string();
-        let args: Vec<String> = app.args.iter().map(|a| a.replace("{picture}", &picture)).collect();
+        let args: Vec<String> = app
+            .args
+            .iter()
+            .map(|a| a.replace("{picture}", &picture))
+            .collect();
         let extra = [
             ("STILRA_SESSION".to_owned(), "1".to_owned()),
             ("STILRA_LOG_DIR".to_owned(), logs.display().to_string()),
@@ -156,7 +192,9 @@ impl Lane {
         let counted = counter(proc.pid, &scratch);
         let session = self.session()?;
 
-        scene::wait_for(session, app.role, Duration::from_secs(20), |s| s.visible.contains_key(app.role))?;
+        scene::wait_for(session, app.role, Duration::from_secs(20), |s| {
+            s.visible.contains_key(app.role)
+        })?;
         let wall_ms = started.elapsed().as_secs_f64() * 1000.0;
         let mapped_ns = clock_ns()? as u64;
         let spent_ns = process_cpu_time(proc.pid).unwrap_or(0);
@@ -175,8 +213,16 @@ impl Lane {
         let phases = phase::split(spawned_ns, mapped_ns, spent_ns, &phase::marks(&logs));
 
         kill_group(proc.pid)?;
-        scene::wait(self.session()?, app.role, |s| !s.visible.contains_key(app.role))?;
+        scene::wait(self.session()?, app.role, |s| {
+            !s.visible.contains_key(app.role)
+        })?;
 
-        Ok(Run { wall_ms, cpu_ms, instructions, icons, phases })
+        Ok(Run {
+            wall_ms,
+            cpu_ms,
+            instructions,
+            icons,
+            phases,
+        })
     }
 }

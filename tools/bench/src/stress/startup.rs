@@ -47,8 +47,18 @@ fn parse(args: &[String]) -> Result<Options> {
     let mut positional = Vec::new();
 
     while let Some(word) = words.next() {
-        let mut value = || words.next().cloned().ok_or(format!("{word} needs a value\n{USAGE}"));
-        let count = |text: String| text.parse().ok().filter(|n| *n > 0).ok_or(format!("{word} takes a positive number"));
+        let mut value = || {
+            words
+                .next()
+                .cloned()
+                .ok_or(format!("{word} needs a value\n{USAGE}"))
+        };
+        let count = |text: String| {
+            text.parse()
+                .ok()
+                .filter(|n| *n > 0)
+                .ok_or(format!("{word} takes a positive number"))
+        };
 
         match word.as_str() {
             "--base" => options.base = Some(value()?.into()),
@@ -58,7 +68,11 @@ fn parse(args: &[String]) -> Result<Options> {
             "--apps" => {
                 options.apps = value()?
                     .split(',')
-                    .map(|name| APPS.iter().find(|app| app.name == name).ok_or(format!("unknown app {name}")))
+                    .map(|name| {
+                        APPS.iter()
+                            .find(|app| app.name == name)
+                            .ok_or(format!("unknown app {name}"))
+                    })
                     .collect::<Result<_>>()?;
             }
             flag if flag.starts_with('-') => return Err(format!("unknown option {flag}\n{USAGE}")),
@@ -76,7 +90,13 @@ fn parse(args: &[String]) -> Result<Options> {
 }
 
 fn measure(app: &App, lanes: &mut [Lane], options: &Options) -> Result<Vec<Samples>> {
-    let mut samples: Vec<Samples> = lanes.iter().map(|_| Samples { cold: Vec::new(), warm: Vec::new() }).collect();
+    let mut samples: Vec<Samples> = lanes
+        .iter()
+        .map(|_| Samples {
+            cold: Vec::new(),
+            warm: Vec::new(),
+        })
+        .collect();
 
     for round in 0..options.cold_runs {
         for index in order(lanes.len(), round) {

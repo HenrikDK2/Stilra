@@ -21,7 +21,12 @@ fn names(runs: &[Run]) -> Vec<String> {
 
 fn values(runs: &[Run], name: &str, pick: fn(&Phase) -> f64) -> Vec<f64> {
     runs.iter()
-        .flat_map(|run| run.phases.iter().filter(|phase| phase.name == name).map(pick))
+        .flat_map(|run| {
+            run.phases
+                .iter()
+                .filter(|phase| phase.name == name)
+                .map(pick)
+        })
         .collect()
 }
 
@@ -41,15 +46,31 @@ fn block(kind: &str, runs: &[Run]) -> Vec<String> {
         return Vec::new();
     }
 
-    let total = median_noise(&runs.iter().map(|run| run.phases.iter().map(wall).sum()).collect::<Vec<_>>()).0;
-    let mut lines = vec![format!("  {kind}  {:<12} {:>9} {:>7} {:>9} {:>7}", "phase", "wall ms", "noise", "cpu ms", "share")];
+    let total = median_noise(
+        &runs
+            .iter()
+            .map(|run| run.phases.iter().map(wall).sum())
+            .collect::<Vec<_>>(),
+    )
+    .0;
+    let mut lines = vec![format!(
+        "  {kind}  {:<12} {:>9} {:>7} {:>9} {:>7}",
+        "phase", "wall ms", "noise", "cpu ms", "share"
+    )];
 
     for name in &names {
         let (median, noise) = median_noise(&values(runs, name, wall));
-        let share = if total > 0.0 { median / total * 100.0 } else { 0.0 };
+        let share = if total > 0.0 {
+            median / total * 100.0
+        } else {
+            0.0
+        };
         let spent = median_noise(&values(runs, name, cpu)).0;
 
-        lines.push(format!("  {:<4}  {name:<12} {median:>9.1} {noise:>6.1}% {spent:>9.1} {share:>6.1}%", ""));
+        lines.push(format!(
+            "  {:<4}  {name:<12} {median:>9.1} {noise:>6.1}% {spent:>9.1} {share:>6.1}%",
+            ""
+        ));
     }
 
     lines.push(format!("  {:<4}  {:<12} {total:>9.1}", "", "total"));
@@ -58,7 +79,10 @@ fn block(kind: &str, runs: &[Run]) -> Vec<String> {
 
 /// Per-phase wall ms of head against base, one row per phase seen by both.
 fn compare(head: &[Run], base: &[Run], kind: &str) -> Vec<String> {
-    let side = |runs: &[Run], name: &str| Side { iters: 0, ns: values(runs, name, wall) };
+    let side = |runs: &[Run], name: &str| Side {
+        iters: 0,
+        ns: values(runs, name, wall),
+    };
 
     names(head)
         .iter()
@@ -66,7 +90,10 @@ fn compare(head: &[Run], base: &[Run], kind: &str) -> Vec<String> {
         .map(|name| {
             let row = row(name, &[side(base, name), side(head, name)]);
 
-            format!("  {kind} {name:<12} {:.1} -> {:.1} ms ({:+.1}% {})", row.base, row.head, row.delta, row.verdict)
+            format!(
+                "  {kind} {name:<12} {:.1} -> {:.1} ms ({:+.1}% {})",
+                row.base, row.head, row.delta, row.verdict
+            )
         })
         .collect()
 }
@@ -94,5 +121,12 @@ pub(super) fn lines(labels: &[&str], app: &str, lanes: &[Samples]) -> Vec<String
 
 #[cfg(test)]
 pub(super) fn lines_for_test(runs: Vec<Run>) -> Vec<String> {
-    lines(&["head"], "files", &[Samples { cold: Vec::new(), warm: runs }])
+    lines(
+        &["head"],
+        "files",
+        &[Samples {
+            cold: Vec::new(),
+            warm: runs,
+        }],
+    )
 }

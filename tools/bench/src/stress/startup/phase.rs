@@ -47,11 +47,19 @@ pub(super) fn parse_mark(line: &str) -> Option<Mark> {
         return None;
     }
 
-    let field = |name: &str| line.split_once(&format!("{name}="))?.1.split_whitespace().next();
+    let field = |name: &str| {
+        line.split_once(&format!("{name}="))?
+            .1
+            .split_whitespace()
+            .next()
+    };
     let number = |name: &str| field(name)?.parse().ok();
 
     Some(Mark {
-        name: field("phase")?.trim_matches('"').trim_start_matches("startup:").to_owned(),
+        name: field("phase")?
+            .trim_matches('"')
+            .trim_start_matches("startup:")
+            .to_owned(),
         cpu_ns: number("cpu_ns")?,
         mono_ns: number("mono_ns")?,
     })
@@ -59,17 +67,33 @@ pub(super) fn parse_mark(line: &str) -> Option<Mark> {
 
 /// Phases between `spawned_ns` and `mapped_ns` (both on the monotonic clock); `total_cpu_ns`
 /// is the process CPU time at the first frame.
-pub(super) fn split(spawned_ns: u64, mapped_ns: u64, total_cpu_ns: u64, marks: &[Mark]) -> Vec<Phase> {
+pub(super) fn split(
+    spawned_ns: u64,
+    mapped_ns: u64,
+    total_cpu_ns: u64,
+    marks: &[Mark],
+) -> Vec<Phase> {
     let ms = |ns: u64| ns as f64 / 1e6;
     let (mut at, mut cpu) = (spawned_ns, 0);
     let mut phases = Vec::new();
 
-    for (index, mark) in marks.iter().filter(|mark| mark.mono_ns <= mapped_ns).enumerate() {
+    for (index, mark) in marks
+        .iter()
+        .filter(|mark| mark.mono_ns <= mapped_ns)
+        .enumerate()
+    {
         let name = if index == 0 { EXEC } else { &mark.name };
         // The entry mark's CPU time already includes exec and dynamic linking.
-        let (wall, spent) = (mark.mono_ns.saturating_sub(at), mark.cpu_ns.saturating_sub(cpu));
+        let (wall, spent) = (
+            mark.mono_ns.saturating_sub(at),
+            mark.cpu_ns.saturating_sub(cpu),
+        );
 
-        phases.push(Phase { name: name.to_owned(), wall_ms: ms(wall), cpu_ms: ms(spent) });
+        phases.push(Phase {
+            name: name.to_owned(),
+            wall_ms: ms(wall),
+            cpu_ms: ms(spent),
+        });
         (at, cpu) = (mark.mono_ns.max(at), mark.cpu_ns.max(cpu));
     }
 
@@ -91,13 +115,24 @@ mod tests {
         let line = "wall=1.5 mono_ns=2000000 pid=3 level=Debug component=files category=startup-phase phase=\"startup:config\" cpu_ns=700000 msg=phase";
         let mark = parse_mark(line).unwrap();
 
-        assert_eq!((mark.name.as_str(), mark.cpu_ns, mark.mono_ns), ("config", 700_000, 2_000_000));
+        assert_eq!(
+            (mark.name.as_str(), mark.cpu_ns, mark.mono_ns),
+            ("config", 700_000, 2_000_000)
+        );
         assert!(parse_mark("category=startup version=1").is_none());
 
         let marks = [
-            Mark { name: "main".into(), cpu_ns: 400_000, mono_ns: 1_000_000 },
+            Mark {
+                name: "main".into(),
+                cpu_ns: 400_000,
+                mono_ns: 1_000_000,
+            },
             mark,
-            Mark { name: "wayland".into(), cpu_ns: 900_000, mono_ns: 3_000_000 },
+            Mark {
+                name: "wayland".into(),
+                cpu_ns: 900_000,
+                mono_ns: 3_000_000,
+            },
         ];
         let phases = split(0, 10_000_000, 2_000_000, &marks);
         let names: Vec<_> = phases.iter().map(|phase| phase.name.as_str()).collect();
