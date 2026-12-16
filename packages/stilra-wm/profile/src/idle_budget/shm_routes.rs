@@ -4,11 +4,13 @@
 use crate::json::Value;
 use crate::obj;
 use std::collections::HashMap;
+use stilra_sys::shm_route::Cause;
 
 /// Surfaces whose applied commits copied on the CPU fewer times than this are left out.
 const MIN_CPU_COMMITS: i64 = 10;
 
-/// Name of a `shm-route` arg2 code (`render/gpu/shm_holds/miss.rs::Miss`).
+/// Name of a `shm-route` reason code (`render/gpu/shm_holds/miss.rs::Miss`), the low byte
+/// of arg2; the failing import step and errno above it decode with `Cause::decode`.
 pub fn reason(code: i64) -> &'static str {
     match code {
         0 => "held for the GPU copy",
@@ -30,14 +32,15 @@ pub fn reason(code: i64) -> &'static str {
 /// Per surface: applied commits, how many the GPU copied, buffer bytes, and CPU-copy
 /// reasons of both stages, largest first. Surfaces that are mostly held are omitted.
 pub fn summarize(routes: &[crate::events::Event], commits: &[crate::events::Event]) -> Value {
-    // (surface, applied, held, bytes, [(stage, code, count)])
+    // (surface, applied, held, bytes, [(stage, arg2, count)]); arg2 keeps step and errno.
     type Row = (i64, i64, i64, i64, Vec<(i64, i64, i64)>);
     let mut rows: Vec<Row> = Vec::new();
     let mut index: HashMap<i64, usize> = HashMap::new();
 
     for event in routes {
         let args = &event["args"];
-        let (surface, stage, code) = (args["arg0"].i(), args["arg1"].i(), args["arg2"].i());
+        let (surface, stage, arg2) = (args["arg0"].i(), args["arg1"].i(), args["arg2"].i());
+        let code = arg2 & 0xff;
 
         let at = *index.entry(surface).or_insert_with(|| {
             rows.push((surface, 0, 0, 0, Vec::new()));
@@ -56,10 +59,10 @@ pub fn summarize(routes: &[crate::events::Event], commits: &[crate::events::Even
             match row
                 .4
                 .iter_mut()
-                .find(|item| item.0 == stage && item.1 == code)
+                .find(|item| item.0 == stage && item.1 == arg2)
             {
                 Some(item) => item.2 += 1,
-                None => row.4.push((stage, code, 1)),
+                None => row.4.push((stage, arg2, 1)),
             }
         }
     }
@@ -89,11 +92,15 @@ pub fn summarize(routes: &[crate::events::Event], commits: &[crate::events::Even
                 reasons.sort_by_key(|item| std::cmp::Reverse(item.2));
                 let reasons: Vec<Value> = reasons
                     .into_iter()
-                    .map(|(stage, code, count)| {
+                    .map(|(stage, arg2, count)| {
+                        let (code, cause) = Cause::decode(arg2 as u64);
+
                         obj! {
                             "stage" => if stage == 0 { "prepare" } else { "apply" },
-                            "code" => code,
-                            "reason" => reason(code),
+                            "code" => code as i64,
+                            "reason" => reason(code as i64),
+                            "step" => cause.step.name(),
+                            "errno" => i64::from(cause.errno),
                             "commits" => count,
                         }
                     })
@@ -112,6 +119,14 @@ pub fn summarize(routes: &[crate::events::Event], commits: &[crate::events::Even
     )
 }
 
+/// ` [step <name>, errno N]` of a reason that names its failing step; empty otherwise.
+fn failure(item: &Value) -> String {
+    match item["step"].s() {
+        "" | "none" => String::new(),
+        step => format!(" [step {step}, errno {}]", item["errno"].i()),
+    }
+}
+
 /// One line per surface for a finding: `#13 (pid 7) 285/285 commits of 42 MiB on the
 /// CPU: <reason> 280, ...`.
 pub fn sentence(routes: &Value) -> Option<String> {
@@ -126,8 +141,9 @@ pub fn sentence(routes: &Value) -> Option<String> {
                 .take(2)
                 .map(|item| {
                     format!(
-                        "{} at {} ×{}",
+                        "{}{} at {} ×{}",
                         item["reason"].s(),
+                        failure(item),
                         item["stage"].s(),
                         item["commits"].i()
                     )
@@ -173,10 +189,11 @@ pub fn markdown(routes: &Value) -> Vec<String> {
 
         for item in row["reasons"].items() {
             lines.push(format!(
-                "  - {} ×{} · {}",
+                "  - {} ×{} · {}{}",
                 item["stage"].s(),
                 item["commits"].i(),
-                item["reason"].s()
+                item["reason"].s(),
+                failure(item)
             ));
         }
     }
@@ -192,6 +209,25 @@ mod tests {
 
     fn event(text: &str) -> crate::events::Event {
         Rc::new(json::parse(text.as_bytes()).unwrap())
+    }
+
+    #[test]
+    fn refusals_name_their_step_and_errno() {
+        // arg2 = code 5 | step allocate (9) << 8 | errno ENOMEM (12) << 16.
+        let arg2 = 5 | 9 << 8 | 12 << 16;
+        let routes: Vec<_> = (0..12)
+            .map(|_| {
+                event(&format!(
+                    r#"{{"args": {{"arg0": 7, "arg1": 1, "arg2": {arg2}, "arg3": 8388608}}}}"#
+                ))
+            })
+            .collect();
+        let summary = summarize(&routes, &[]);
+        let text = sentence(&summary).unwrap();
+
+        assert!(text.contains("[step allocate, errno 12]"), "{text}");
+        assert!(text.contains("import refused"), "{text}");
+        assert_eq!(summary.items()[0]["reasons"].items()[0]["code"].i(), 5);
     }
 
     #[test]

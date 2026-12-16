@@ -27,6 +27,7 @@ use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 use wm_core::layout::Rect;
 
+mod failure;
 mod hooks;
 mod imports;
 use imports::Imports;

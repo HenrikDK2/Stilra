@@ -34,6 +34,7 @@ pub mod scheduling;
 pub mod secret;
 pub mod shared_mapping;
 pub mod shm_dmabuf;
+pub mod shm_route;
 pub mod socket;
 mod socket_message;
 pub mod syscall;

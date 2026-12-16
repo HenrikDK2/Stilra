@@ -13,6 +13,7 @@ use std::io::{Error, Result};
 use std::os::fd::{AsRawFd, BorrowedFd, IntoRawFd};
 use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
+use stilra_sys::shm_route::{Cause, Step};
 
 /// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
 const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
@@ -60,15 +61,70 @@ impl Drop for Imported {
     }
 }
 
+/// A failed import: the failing step with its errno, and the error to report.
+pub struct ShmFailure {
+    pub cause: Cause,
+    pub error: Error,
+}
+
+/// The errno a failed Vulkan result stands for in a [`Cause`].
+pub(super) fn vk_errno(code: i32) -> i32 {
+    /// `VK_ERROR_OUT_OF_HOST_MEMORY`, `VK_ERROR_OUT_OF_DEVICE_MEMORY`.
+    const OUT_OF_MEMORY: [i32; 2] = [-1, -2];
+    const DEVICE_LOST: i32 = -4;
+    /// `VK_ERROR_INVALID_EXTERNAL_HANDLE`.
+    const INVALID_EXTERNAL_HANDLE: i32 = -1_000_072_003;
+
+    match code {
+        code if OUT_OF_MEMORY.contains(&code) => 12,
+        DEVICE_LOST => 19,
+        INVALID_EXTERNAL_HANDLE => 22,
+        _ => 5,
+    }
+}
+
+/// `check` of a Vulkan call of `step`.
+fn vk(code: i32, call: &str, step: Step) -> std::result::Result<(), ShmFailure> {
+    check(code, call).map_err(|error| ShmFailure {
+        cause: Cause::new(step, vk_errno(code)),
+        error,
+    })
+}
+
+/// A failure that is no Vulkan result: `errno` stands for it.
+fn fail(step: Step, errno: i32, message: &str) -> ShmFailure {
+    ShmFailure {
+        cause: Cause::new(step, errno),
+        error: Error::other(message.to_owned()),
+    }
+}
+
 impl Canvas {
     /// Imports `len` bytes of `dmabuf` as a transfer source. Fails when the device
     /// cannot import dma-bufs into buffers; callers then copy on the CPU.
     pub fn import_shm_source(&self, dmabuf: BorrowedFd<'_>, len: u64) -> Result<ShmSource> {
+        self.import_shm_step(dmabuf, len)
+            .map_err(|failure| failure.error)
+    }
+
+    /// [`Self::import_shm_source`] naming the failing step and its errno.
+    pub fn import_shm_step(
+        &self,
+        dmabuf: BorrowedFd<'_>,
+        len: u64,
+    ) -> std::result::Result<ShmSource, ShmFailure> {
+        /// `ENOTSUP`.
+        const UNSUPPORTED: i32 = 95;
+
         let graphics = self.target.graphics.clone();
         let device = &graphics.device;
 
         if !device.copy_supported {
-            return Err(Error::other("dma-buf import unsupported"));
+            return Err(fail(
+                Step::VkCaps,
+                UNSUPPORTED,
+                "dma-buf import unsupported",
+            ));
         }
 
         let query = PhysicalDeviceExternalBufferInfo {
@@ -85,7 +141,11 @@ impl Canvas {
         }
 
         if caps.external_memory_properties.external_memory_features & FEATURE_IMPORTABLE == 0 {
-            return Err(Error::other("dma-buf buffer import unsupported"));
+            return Err(fail(
+                Step::VkCaps,
+                UNSUPPORTED,
+                "dma-buf buffer import unsupported",
+            ));
         }
 
         let external = ExternalMemoryBufferCreateInfo {
@@ -100,7 +160,12 @@ impl Canvas {
             ..Default::default()
         };
 
-        let fds = FdImportFns::load(device.instance.functions.device_proc, device.device)?;
+        let fds = FdImportFns::load(device.instance.functions.device_proc, device.device).map_err(
+            |error| ShmFailure {
+                cause: Cause::of(&error, Step::VkCaps),
+                error,
+            },
+        )?;
         let mut imported = Imported {
             graphics: graphics.clone(),
             buffer: null_mut(),
@@ -111,12 +176,15 @@ impl Canvas {
         let mut requirements = MemoryRequirements::default();
         let mut types = MemoryFdPropertiesKHR::default();
         // Vulkan owns the descriptor it imports; the caller keeps its own.
-        let file = dmabuf.try_clone_to_owned()?;
+        let file = dmabuf.try_clone_to_owned().map_err(|error| ShmFailure {
+            cause: Cause::of(&error, Step::FdProps),
+            error,
+        })?;
 
         // SAFETY: the external memory extensions are enabled with `copy_supported`;
         // the descriptor is live and the outputs are writable storage.
         unsafe {
-            check(
+            vk(
                 (graphics.functions.create_buffer)(
                     device.device,
                     &info,
@@ -124,20 +192,22 @@ impl Canvas {
                     &mut imported.buffer,
                 ),
                 "vkCreateBuffer",
+                Step::ImageCreate,
             )?;
             (graphics.functions.buffer_requirements)(
                 device.device,
                 imported.buffer,
                 &mut requirements,
             );
-            check(
+            vk(
                 (fds.fd_props)(device.device, DMA_BUF, file.as_raw_fd(), &mut types),
                 "vkGetMemoryFdPropertiesKHR",
+                Step::FdProps,
             )?;
         }
 
         if requirements.size > len {
-            return Err(Error::other("buffer exceeds dma-buf size"));
+            return Err(fail(Step::MemoryType, 22, "buffer exceeds dma-buf size"));
         }
 
         let import = ImportMemoryFdInfoKHR {
@@ -148,13 +218,12 @@ impl Canvas {
 
         requirements.memory_type_bits &= types.memory_type_bits;
         requirements.size = len;
-        imported.memory =
-            graphics.allocate_memory_preferred(requirements, 0, 0, from_ref(&import).cast())?;
+        imported.memory = graphics.allocate_imported(requirements, from_ref(&import).cast())?;
         let _ = file.into_raw_fd();
 
         // SAFETY: compatible imported memory, retained until buffer destruction.
         unsafe {
-            check(
+            vk(
                 (graphics.functions.bind_buffer)(
                     device.device,
                     imported.buffer,
@@ -162,6 +231,7 @@ impl Canvas {
                     0,
                 ),
                 "vkBindBufferMemory",
+                Step::Bind,
             )?;
         }
 
@@ -219,5 +289,19 @@ impl Uploads<'_> {
             .pinned(id, rect.width as usize * rect.height as usize * 4);
 
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::vk_errno;
+
+    #[test]
+    fn vulkan_results_map_to_errnos() {
+        assert_eq!(vk_errno(-1), 12);
+        assert_eq!(vk_errno(-2), 12);
+        assert_eq!(vk_errno(-4), 19);
+        assert_eq!(vk_errno(-1_000_072_003), 22);
+        assert_eq!(vk_errno(-3), 5);
     }
 }

@@ -2,6 +2,7 @@
 use super::{Rect, State};
 use crate::render::direct::DirectPresent;
 use crate::render::gpu::shm_holds::Miss;
+use stilra_sys::shm_route::Cause;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
 /// `shm-route` stage of a commit being prepared (arg1).
@@ -10,12 +11,28 @@ const PREPARE: u64 = 0;
 const APPLY: u64 = 1;
 
 /// `shm-route`: arg0 surface, arg1 stage (0 prepare, 1 apply), arg2 0 when the GPU
-/// copies the commit from the client's pages, else the `Miss` code, arg3 buffer bytes.
-fn route(surface: u32, stage: u64, miss: Option<Miss>, bounds: Rect) {
+/// copies the commit from the client's pages, else the `Miss` code in the low byte, the
+/// failing import step (`shm_route::Step`) in the next and its errno above
+/// (`Cause::encode`), arg3 buffer bytes.
+fn route(surface: u32, stage: u64, miss: Option<Miss>, cause: Cause, bounds: Rect) {
     stilra_trace::profile::instant!("shm-route", {
         let bytes = bounds.w.max(0) as u64 * bounds.h.max(0) as u64 * 4;
 
-        [surface.into(), stage, miss.map_or(0, Miss::code), bytes]
+        [
+            surface.into(),
+            stage,
+            miss.map_or(0, |miss| {
+                // Only an import refusal has a step; the cause may be left from an earlier one.
+                let cause = if miss == Miss::Refused {
+                    cause
+                } else {
+                    Cause::NONE
+                };
+
+                cause.encode(miss.code())
+            }),
+            bytes,
+        ]
     });
 }
 
@@ -62,7 +79,19 @@ impl State {
             }
         });
 
-        route(self.surfaces[index].id, PREPARE, answer.err(), bounds);
+        let cause = self
+            .render
+            .gpu
+            .as_ref()
+            .map_or(Cause::NONE, |gpu| gpu.shm_cause());
+
+        route(
+            self.surfaces[index].id,
+            PREPARE,
+            answer.err(),
+            cause,
+            bounds,
+        );
 
         answer.is_ok()
     }
@@ -106,7 +135,9 @@ impl State {
             }
         });
 
-        route(id, APPLY, held.err(), bounds);
+        let cause = gpu.shm_cause();
+
+        route(id, APPLY, held.err(), cause, bounds);
 
         if held.is_err() {
             gpu.flush_shm_hold(id);

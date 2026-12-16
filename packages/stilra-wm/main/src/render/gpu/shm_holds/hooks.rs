@@ -4,6 +4,7 @@ use crate::render::direct::DirectPresent;
 use crate::render::gpu::{Renderer, shm_import::ShmImport};
 use crate::state::State;
 use stilra_sys::event::{Poll, Timer};
+use stilra_sys::shm_route::Cause;
 use stilra_sys::time::monotonic_ns;
 use wayland_server::backend::ObjectId;
 use wayland_server::protocol::wl_buffer::WlBuffer;
@@ -81,6 +82,11 @@ impl Renderer {
     /// Why the last hold or expectation of a commit answered no.
     pub(crate) fn shm_miss(&self) -> Option<Miss> {
         self.shm_holds.imports.miss
+    }
+
+    /// The step and errno behind the last `Miss::Refused` answer.
+    pub(crate) fn shm_cause(&self) -> Cause {
+        self.shm_holds.imports.cause()
     }
 
     /// Copies texture `id`'s held damage on the CPU: a reader or a newer CPU commit
