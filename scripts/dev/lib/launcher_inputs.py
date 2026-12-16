@@ -225,10 +225,10 @@ def snapshot(root, tool, environment, compiler=None, previous=None):
         "Cargo.toml",
         "Cargo.lock",
         "nix/rust-toolchain.toml",
-        "scripts/dev/launcher_cache.py",
-        "scripts/dev/launcher_inputs.py",
-        "scripts/dev/launcher_graph.py",
-        "scripts/dev/launcher_artifacts.py",
+        "scripts/dev/lib/launcher_cache.py",
+        "scripts/dev/lib/launcher_inputs.py",
+        "scripts/dev/lib/launcher_graph.py",
+        "scripts/dev/lib/launcher_artifacts.py",
     ):
         file(os.path.join(root, name))
     for path in selectors(root, environment):

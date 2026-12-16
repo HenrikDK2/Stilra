@@ -8,4 +8,4 @@ if [[ -n ${STILRA_BENCH_BIN:-} ]]; then
 fi
 # The launcher attests an unredirected compiler: build host tools without sccache.
 unset RUSTC_WRAPPER CARGO_INCREMENTAL
-exec python3 -I -S "$root/scripts/dev/launcher_cache.py" "$root" stilra-bench "$@"
+exec python3 -I -S "$root/scripts/dev/lib/launcher_cache.py" "$root" stilra-bench "$@"

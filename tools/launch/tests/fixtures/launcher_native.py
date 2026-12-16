@@ -25,7 +25,7 @@ def reject(module, state, units, directories, locker=None):
 
 
 def denials(root, base, state, units, directories):
-    module = runpy.run_path(str(root / "scripts/dev/launcher_cache.py"))
+    module = runpy.run_path(str(root / "scripts/dev/lib/launcher_cache.py"))
     selected = next(item for item in units if item["target"]["name"] == "regex_lite")
     identity = module["inputs"].identity
     before = {path: identity(path) for path in selected["filenames"]}

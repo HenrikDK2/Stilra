@@ -35,10 +35,10 @@ with timing, tempfile.TemporaryDirectory(prefix="stilra-launcher-") as temporary
                        LAUNCHER_TEST_CARGO=real_cargo)
 
     def workspace(path):
-        (path / "scripts/dev").mkdir(parents=True)
+        (path / "scripts/dev/lib").mkdir(parents=True)
         (path / ".cargo").mkdir()
         (path / "nix").mkdir()
-        for name in ("stilra-dev", "stilra-bench", "stilra-launch", "launcher_cache.py", "launcher_inputs.py", "launcher_graph.py", "launcher_artifacts.py"):
+        for name in ("stilra-dev", "stilra-bench", "stilra-launch", "lib/launcher_cache.py", "lib/launcher_inputs.py", "lib/launcher_graph.py", "lib/launcher_artifacts.py"):
             shutil.copy2(source / "scripts/dev" / name, path / "scripts/dev" / name)
         shutil.copy2(source / ".cargo/config.toml", path / ".cargo/config.toml")
         shutil.copy2(source / "nix/rust-toolchain.toml", path / "nix/rust-toolchain.toml")
