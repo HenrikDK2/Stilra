@@ -125,7 +125,7 @@ fn packages(scoped: bool) -> Result<()> {
         .filter(|package| checked(package))
         .map(|package| package.name.clone())
         .collect();
-    names.sort();
+    names.sort_unstable();
 
     if scoped
         && let Some(affected) =
@@ -152,7 +152,7 @@ fn packages(scoped: bool) -> Result<()> {
     });
 
     let mut results = results.into_inner().unwrap_or_default();
-    results.sort();
+    results.sort_unstable();
     let passed = results.iter().filter(|(_, ok, _)| *ok).count();
 
     for (_, _, report) in &results {

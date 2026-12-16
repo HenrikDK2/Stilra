@@ -151,7 +151,10 @@ impl View {
         let mut best: Option<&Crate> = None;
 
         for krate in &self.crates {
-            let inside = krate.dir.is_empty() || path.starts_with(&format!("{}/", krate.dir));
+            let inside = krate.dir.is_empty()
+                || path
+                    .strip_prefix(krate.dir.as_str())
+                    .is_some_and(|r| r.starts_with('/'));
 
             if inside && best.is_none_or(|b| krate.dir.len() > b.dir.len()) {
                 best = Some(krate);
@@ -218,7 +221,7 @@ fn listed(root: &Path) -> Result<Vec<String>> {
         .filter(|p| !p.is_empty() && indexable(p))
         .map(str::to_string)
         .collect();
-    paths.sort();
+    paths.sort_unstable();
     paths.dedup();
 
     Ok(paths)

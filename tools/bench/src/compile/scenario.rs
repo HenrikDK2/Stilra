@@ -2,6 +2,7 @@
 
 use crate::common::json::Json;
 use crate::common::{Result, cargo, git};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -37,7 +38,7 @@ pub fn edit(file: &Path, n: usize) -> Result<()> {
         .filter(|line| !line.starts_with(MARK))
         .collect();
     let mut out = kept.join("\n");
-    out += &format!("\n{MARK}{n};\n");
+    let _ = write!(out, "\n{MARK}{n};\n");
     fs::write(file, out).map_err(|e| format!("{}: {e}", file.display()))
 }
 

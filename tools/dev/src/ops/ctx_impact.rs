@@ -9,7 +9,7 @@ use super::ctx_cmds::{enclosing, qualified, short};
 use super::ctx_history::CoChange;
 use super::ctx_index::View;
 use super::ctx_walk::Item;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const MAX_SITES: usize = 24;
 
@@ -183,7 +183,9 @@ fn file_impact(view: &View, path: &str, history: Option<&CoChange>) -> Vec<Strin
     // crates that can see it.
     let file_name = path.rsplit('/').next().unwrap_or(path);
     let stem = file_name.rsplit_once('.').map_or(file_name, |(s, _)| s);
-    let allowed: Option<&[usize]> = path.ends_with(".py").then(|| view.referencing(stem));
+    let allowed: Option<HashSet<usize>> = path
+        .ends_with(".py")
+        .then(|| view.referencing(stem).iter().copied().collect());
     let own: BTreeSet<String> = crate_name.map(str::to_string).into_iter().collect();
     let visible = crate_name.map(|_| reverse_deps(view, &own));
 
@@ -195,7 +197,7 @@ fn file_impact(view: &View, path: &str, history: Option<&CoChange>) -> Vec<Strin
         for &other in view.referencing(&item.name) {
             let opath = &view.paths[other];
 
-            if other == fid || allowed.is_some_and(|a| !a.contains(&other)) {
+            if other == fid || allowed.as_ref().is_some_and(|a| !a.contains(&other)) {
                 continue;
             }
 
@@ -210,7 +212,7 @@ fn file_impact(view: &View, path: &str, history: Option<&CoChange>) -> Vec<Strin
     }
 
     let mut ranked: Vec<_> = users.into_iter().collect();
-    ranked.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(b.0)));
+    ranked.sort_unstable_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(b.0)));
     out.push(format!("used by ({} files):", ranked.len()));
 
     for (user, names) in ranked.iter().take(MAX_SITES) {

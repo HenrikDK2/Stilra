@@ -204,7 +204,7 @@ pub(super) fn evict(paths: &Paths) {
             (used, size(&p), p)
         })
         .collect();
-    entries.sort();
+    entries.sort_unstable();
     let mut total: u64 = entries.iter().map(|e| e.1).sum();
     let mut count = entries.len() as u64;
     for (_, bytes, path) in entries {

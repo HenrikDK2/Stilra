@@ -38,23 +38,21 @@ impl CoChange {
             self.window.pop_front();
         }
 
-        self.window.push_back(files.clone());
-
         for path in &files {
             *self.count.entry(path.clone()).or_insert(0) += 1;
         }
 
-        if files.len() > WIDE {
-            return;
-        }
+        if files.len() <= WIDE {
+            for path in &files {
+                let row = self.pairs.entry(path.clone()).or_default();
 
-        for path in &files {
-            let row = self.pairs.entry(path.clone()).or_default();
-
-            for other in files.iter().filter(|o| *o != path) {
-                *row.entry(other.clone()).or_insert(0) += 1;
+                for other in files.iter().filter(|o| *o != path) {
+                    *row.entry(other.clone()).or_insert(0) += 1;
+                }
             }
         }
+
+        self.window.push_back(files);
     }
 
     /// Changes within the recent window, by path.
@@ -76,7 +74,7 @@ impl CoChange {
 
         let total = f64::from(self.count.get(path).copied().unwrap_or(1).max(1));
         let mut ranked: Vec<(&String, &u32)> = row.iter().collect();
-        ranked.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        ranked.sort_unstable_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
 
         ranked
             .into_iter()
@@ -91,7 +89,7 @@ impl CoChange {
             self.head.clone().unwrap_or_default()
         );
         let mut counts: Vec<_> = self.count.iter().collect();
-        counts.sort();
+        counts.sort_unstable();
 
         for (path, n) in counts {
             let _ = writeln!(out, "c\t{path}\t{n}");
@@ -102,7 +100,7 @@ impl CoChange {
 
         for (path, row) in rows {
             let mut cells: Vec<_> = row.iter().collect();
-            cells.sort();
+            cells.sort_unstable();
 
             for (other, n) in cells {
                 let _ = writeln!(out, "p\t{path}\t{other}\t{n}");

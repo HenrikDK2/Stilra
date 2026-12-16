@@ -91,7 +91,7 @@ fn store(directory: &Path, entry: &Path, key: &str) {
         })
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
-    entries.sort();
+    entries.sort_unstable();
     let excess = entries.len().saturating_sub(MAX_ENTRIES);
     for (_, old) in entries.into_iter().take(excess) {
         let _ = std::fs::remove_file(old);

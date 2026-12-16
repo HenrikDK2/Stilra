@@ -3,7 +3,7 @@
 /// Value at `int(fraction * len)` of the sorted data, clamped to the last element.
 pub fn percentile(values: &[f64], fraction: f64) -> f64 {
     let mut sorted = values.to_vec();
-    sorted.sort_by(f64::total_cmp);
+    sorted.sort_unstable_by(f64::total_cmp);
     let index = (fraction * sorted.len() as f64) as usize;
 
     sorted[index.min(sorted.len() - 1)]

@@ -18,7 +18,7 @@ pub struct Step {
 }
 
 pub fn median(values: &mut [f64]) -> f64 {
-    values.sort_by(f64::total_cmp);
+    values.sort_unstable_by(f64::total_cmp);
     match values.len() {
         0 => f64::NAN,
         n if n % 2 == 1 => values[n / 2],
@@ -60,7 +60,7 @@ fn slowest(samples: &[Sample]) -> Vec<(String, f64)> {
         .iter()
         .flat_map(|s| s.units.iter().map(|u| &u.0))
         .collect();
-    names.sort();
+    names.sort_unstable();
     names.dedup();
     let mut rows: Vec<(String, f64)> = names
         .into_iter()

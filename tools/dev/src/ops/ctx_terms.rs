@@ -21,26 +21,24 @@ const SHORT: &[&str] = &[
 
 pub type Terms = BTreeMap<String, f32>;
 
-fn stem(word: &str) -> String {
+fn stem(mut word: String) -> String {
     let length = word.chars().count();
 
     if length > 4 && word.ends_with("ies") {
-        return format!("{}y", &word[..word.len() - 3]);
+        word.truncate(word.len() - 3);
+        word.push('y');
+    } else if length > 5 && word.ends_with("ing") {
+        word.truncate(word.len() - 3);
+    } else if length > 4 && word.ends_with("ed") && !word.ends_with("eed") {
+        word.truncate(word.len() - 2);
+    } else if length > 3
+        && word.ends_with('s')
+        && !["ss", "us", "is"].iter().any(|e| word.ends_with(e))
+    {
+        word.truncate(word.len() - 1);
     }
 
-    if length > 5 && word.ends_with("ing") {
-        return word[..word.len() - 3].to_string();
-    }
-
-    if length > 4 && word.ends_with("ed") && !word.ends_with("eed") {
-        return word[..word.len() - 2].to_string();
-    }
-
-    if length > 3 && word.ends_with('s') && !["ss", "us", "is"].iter().any(|e| word.ends_with(e)) {
-        return word[..word.len() - 1].to_string();
-    }
-
-    word.to_string()
+    word
 }
 
 /// Raw words of TEXT: `[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+`, lowercased. Only ASCII
@@ -89,7 +87,7 @@ pub fn split(text: &str) -> Vec<String> {
     words(text)
         .into_iter()
         .filter(|word| word.chars().count() > 2 || SHORT.contains(&word.as_str()))
-        .map(|word| stem(&word))
+        .map(stem)
         .collect()
 }
 
@@ -123,5 +121,9 @@ mod tests {
             ["window", "state"]
         );
         assert_eq!(split("HTTPServer v2 ui"), ["http", "server", "ui"]);
+        assert_eq!(
+            split("queries parsing parsed need class bus"),
+            ["query", "pars", "pars", "need", "class", "bus"]
+        );
     }
 }

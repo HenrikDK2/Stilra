@@ -40,25 +40,25 @@ pub fn table(events: &[Json], limit: usize) -> Vec<String> {
         spans.entry(name).or_default().push(ms);
     }
 
-    let mut ranked: Vec<(&str, Vec<f64>)> = spans.into_iter().collect();
-
-    for (_, durations) in &mut ranked {
-        durations.sort_by(f64::total_cmp);
-    }
-
-    let total = |durations: &[f64]| durations.iter().sum::<f64>();
-    ranked.sort_by(|a, b| total(&b.1).total_cmp(&total(&a.1)));
+    let mut ranked: Vec<(&str, f64, Vec<f64>)> = spans
+        .into_iter()
+        .map(|(name, mut durations)| {
+            durations.sort_unstable_by(f64::total_cmp);
+            (name, durations.iter().sum::<f64>(), durations)
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
     let mut rows = vec![
         "| main-thread span | count | total ms | p99 ms | max ms |".to_owned(),
         "|---|---:|---:|---:|---:|".to_owned(),
     ];
 
-    for (name, durations) in ranked.into_iter().take(limit) {
+    for (name, total, durations) in ranked.into_iter().take(limit) {
         let p99 = durations[(durations.len() - 1) * 99 / 100];
         rows.push(format!(
             "| {name} | {} | {:.1} | {p99:.1} | {:.1} |",
             durations.len(),
-            total(&durations),
+            total,
             durations.last().copied().unwrap_or(0.0)
         ));
     }

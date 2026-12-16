@@ -7,6 +7,7 @@ use super::{is_product, rust_sources};
 use crate::common::rx::re;
 use crate::common::{Result, repo};
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 const BASELINE: &str = "scripts/checks/baselines/error-result-baseline";
 
@@ -66,7 +67,7 @@ fn write_baseline(counts: &BTreeMap<String, usize>) -> Result<()> {
     );
 
     for (path, count) in counts {
-        text.push_str(&format!("{count} {path}\n"));
+        let _ = writeln!(text, "{count} {path}");
     }
 
     std::fs::write(repo::root().join(BASELINE), text)

@@ -142,7 +142,7 @@ fn candidates(name: &str) -> Result<Vec<PathBuf>> {
             .collect()
     })
     .unwrap_or_default();
-    related.sort();
+    related.sort_unstable();
     let mut all = first;
 
     for path in related.into_iter().chain(markdown_files(Path::new("docs"))) {

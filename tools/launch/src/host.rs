@@ -67,7 +67,7 @@ fn unmounted(home: &Path, mounted: &[PathBuf]) -> Vec<PathBuf> {
         };
 
         let mut entries: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-        entries.sort();
+        entries.sort_unstable();
 
         for entry in entries {
             if inside.iter().any(|p| **p == entry) {

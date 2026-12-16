@@ -185,7 +185,7 @@ impl Session {
 
         Ok(rows
             .into_iter()
-            .map(|row| row.get(1..).unwrap_or_default().to_vec())
+            .map(|row| row.into_iter().skip(1).collect())
             .collect())
     }
 

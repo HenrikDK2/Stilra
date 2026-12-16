@@ -43,7 +43,7 @@ fn captures(path: &Path, found: &mut Vec<PathBuf>, depth: usize) {
             .map(|e| e.path())
             .filter(|p| p.is_dir())
             .collect();
-        children.sort();
+        children.sort_unstable();
         for child in children {
             captures(&child, found, depth + 1);
         }

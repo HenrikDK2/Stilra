@@ -180,7 +180,7 @@ fn eligible(own: &str, candidates: &[usize]) -> Result<Vec<usize>> {
             ))
         })
         .collect();
-    entries.sort();
+    entries.sort_unstable();
     let mut blocked = BTreeSet::new();
 
     for (_, path) in entries {

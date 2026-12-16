@@ -74,7 +74,7 @@ fn journeys(crates: &[&Package], changes: &BTreeSet<String>, root: &Path) -> Vec
         let owns = changes.iter().any(|c| under(c, own));
         let tests = package.directory().join("tests");
         let mut files = crate::common::scan::files_with_extension(&tests, "rs");
-        files.sort();
+        files.sort_unstable();
         for file in files.iter().filter(|f| {
             f.file_name()
                 .and_then(|n| n.to_str())

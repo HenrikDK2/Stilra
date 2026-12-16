@@ -6,6 +6,7 @@ use super::agent_manifest_path::Pending;
 use super::agent_options::Selection;
 use super::agent_routes;
 use crate::common::Result;
+use std::fmt::Write as _;
 use std::io::Write;
 
 pub(super) struct Packet {
@@ -23,11 +24,12 @@ fn bodies(selected: &Selection<'_>, documents: &[Document], reused: &[bool]) -> 
 
     if selected.since.is_some() {
         let unchanged = reused.iter().filter(|&&reused| reused).count();
-        output.push_str(&format!(
+        let _ = write!(
+            output,
             "Context continuation: {unchanged} of {} required documents unchanged for session {}.\n\n",
             documents.len(),
             selected.session.unwrap_or_default()
-        ));
+        );
 
         if unchanged == documents.len() {
             output.push_str(
@@ -38,11 +40,12 @@ fn bodies(selected: &Selection<'_>, documents: &[Document], reused: &[bool]) -> 
 
     for (document, &reused) in documents.iter().zip(reused) {
         if !reused {
-            output.push_str(&format!(
+            let _ = write!(
+                output,
                 "## Source: {}\n\n{}\n\n",
                 document.path,
                 document.body.trim_end()
-            ));
+            );
         }
     }
 
@@ -115,13 +118,13 @@ fn metadata(
         if selected.explain {
             output.push_str(&explanation(selected, document));
         } else {
-            output.push_str(&format!("{}\n", document.path));
+            let _ = writeln!(output, "{}", document.path);
         }
     }
 
     if selected.explain {
         for warning in warnings {
-            output.push_str(&format!("{warning}\n"));
+            let _ = writeln!(output, "{warning}");
         }
 
         output.push_str(&totals(documents, reused, packet_bytes));

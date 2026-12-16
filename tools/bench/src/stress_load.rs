@@ -137,7 +137,7 @@ impl Launcher {
                 let profile = session.join(&format!("firefox-{}", self.firefox));
                 self.firefox += 1;
                 fs::create_dir_all(&profile).map_err(|e| e.to_string())?;
-                let args = [
+                let args: Vec<String> = [
                     "--new-instance",
                     "--no-remote",
                     "--profile",
@@ -145,8 +145,8 @@ impl Launcher {
                     &self.page.display().to_string(),
                 ]
                 .map(str::to_owned)
-                .to_vec();
-                let env = [
+                .into();
+                let env: Vec<(String, String)> = [
                     ("MOZ_ENABLE_WAYLAND", "1"),
                     ("MOZ_DISABLE_CONTENT_SANDBOX", "1"),
                     ("MOZ_DISABLE_RDD_SANDBOX", "1"),
@@ -155,7 +155,7 @@ impl Launcher {
                     ("MOZ_CRASHREPORTER_DISABLE", "1"),
                 ]
                 .map(|(k, v)| (k.to_owned(), v.to_owned()))
-                .to_vec();
+                .into();
 
                 ("firefox".into(), args, env)
             }

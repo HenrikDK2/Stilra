@@ -36,7 +36,7 @@ fn idf(total: f64, hits: usize) -> f64 {
 
 /// `{key: score}` for `[(term, [(key, weight)])]` with per-key length `lens(key)`.
 fn bm25<K: Hash + Eq + Copy>(
-    postings: &[Vec<(K, f32)>],
+    postings: &[impl AsRef<[(K, f32)]>],
     total: f64,
     lens: &dyn Fn(K) -> f64,
     avg: f64,
@@ -44,7 +44,7 @@ fn bm25<K: Hash + Eq + Copy>(
 ) -> HashMap<K, f64> {
     let mut scores = HashMap::new();
 
-    for plist in postings.iter().filter(|p| !p.is_empty()) {
+    for plist in postings.iter().map(AsRef::as_ref).filter(|p| !p.is_empty()) {
         let weight_idf = idf(total, plist.len());
 
         for &(key, weight) in plist {
@@ -59,7 +59,7 @@ fn bm25<K: Hash + Eq + Copy>(
 
 fn sorted_files(view: &View, scores: &HashMap<usize, f64>) -> Files {
     let mut files: Files = scores.iter().map(|(&f, &s)| (f, s)).collect();
-    files.sort_by(|a, b| {
+    files.sort_unstable_by(|a, b| {
         b.1.total_cmp(&a.1)
             .then_with(|| view.paths[a.0].cmp(&view.paths[b.0]))
     });
@@ -69,7 +69,7 @@ fn sorted_files(view: &View, scores: &HashMap<usize, f64>) -> Files {
 
 fn rerank(view: &View, scores: &mut HashMap<usize, f64>, history: &CoChange) {
     let mut seeds: Vec<(usize, f64)> = scores.iter().map(|(&f, &s)| (f, s)).collect();
-    seeds.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    seeds.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     seeds.truncate(SEEDS);
     let top = seeds.first().map_or(1.0, |s| s.1);
     let mut bonus: HashMap<usize, f64> = HashMap::new();
@@ -169,8 +169,7 @@ pub fn rank(view: &View, text: &str, history: Option<&CoChange>, limit: usize) -
 
     #[expect(clippy::cast_precision_loss, reason = "file counts are small")]
     let total = view.paths.len() as f64;
-    let file_post: Vec<Vec<(usize, f32)>> =
-        terms.iter().map(|t| view.postings(t).to_vec()).collect();
+    let file_post: Vec<&[(usize, f32)]> = terms.iter().map(|t| view.postings(t)).collect();
     let mut scores = bm25(&file_post, total, &|f| f64::from(view.lens[f]), view.avg, B);
     let sym_post: Vec<Vec<((usize, usize), f32)>> = terms
         .iter()
@@ -240,7 +239,7 @@ pub fn rank(view: &View, text: &str, history: Option<&CoChange>, limit: usize) -
             (f, i, score)
         })
         .collect();
-    symbols.sort_by(|a, b| {
+    symbols.sort_unstable_by(|a, b| {
         b.2.total_cmp(&a.2)
             .then_with(|| view.paths[a.0].cmp(&view.paths[b.0]))
             .then(a.1.cmp(&b.1))

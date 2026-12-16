@@ -65,7 +65,7 @@ fn budget_lines(paths: &[String]) -> Result<Vec<String>> {
         }
     }
 
-    rows.sort();
+    rows.sort_unstable();
     Ok(rows
         .into_iter()
         .map(|(left, words, path)| {

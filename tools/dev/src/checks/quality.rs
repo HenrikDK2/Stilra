@@ -6,6 +6,7 @@ use super::quality_mask::mask;
 use super::report::{STYLE, finding};
 use crate::common::{Result, finish, git, repo};
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -65,10 +66,11 @@ fn read_baseline() -> Result<BTreeMap<(String, String), usize>> {
 }
 
 fn write_baseline(counts: &BTreeMap<(String, String), usize>) -> Result<()> {
-    let text: String = counts
-        .iter()
-        .map(|((path, rule), count)| format!("{count} {rule} {path}\n"))
-        .collect();
+    let mut text = String::new();
+
+    for ((path, rule), count) in counts {
+        let _ = writeln!(text, "{count} {rule} {path}");
+    }
 
     std::fs::write(repo::root().join(BASELINE), text).map_err(|e| format!("{BASELINE}: {e}"))
 }

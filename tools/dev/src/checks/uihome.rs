@@ -56,7 +56,7 @@ fn candidates() -> Result<Vec<String>> {
         .map(String::from)
         .collect();
 
-    names.sort();
+    names.sort_unstable();
 
     Ok(names)
 }

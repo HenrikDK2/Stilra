@@ -86,7 +86,7 @@ pub fn suite_environment() -> Vec<(String, String)> {
         }
     }
 
-    env.sort();
+    env.sort_unstable();
 
     env
 }
@@ -94,7 +94,7 @@ pub fn suite_environment() -> Vec<(String, String)> {
 /// Hash `paths` (sorted, deduplicated) into `digest`; their stamps, or an error text.
 pub fn add_files(digest: &mut Sha256, paths: &[PathBuf]) -> Result<Vec<(PathBuf, Stamp)>, String> {
     let mut unique: Vec<&PathBuf> = paths.iter().collect();
-    unique.sort();
+    unique.sort_unstable();
     unique.dedup();
     let mut before = Vec::with_capacity(unique.len());
 
@@ -209,7 +209,7 @@ pub fn add_external(digest: &mut Sha256) -> Result<(), String> {
         );
     }
 
-    paths.sort();
+    paths.sort_unstable();
     paths.dedup();
 
     for path in paths {

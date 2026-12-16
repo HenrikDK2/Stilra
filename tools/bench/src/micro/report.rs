@@ -49,7 +49,7 @@ pub fn parse_line(line: &str) -> Result<Side> {
 
 fn quantile(values: &[f64], fraction: f64) -> f64 {
     let mut sorted = values.to_vec();
-    sorted.sort_by(f64::total_cmp);
+    sorted.sort_unstable_by(f64::total_cmp);
     let position = fraction * (sorted.len().saturating_sub(1)) as f64;
     let (low, high) = (position.floor() as usize, position.ceil() as usize);
 

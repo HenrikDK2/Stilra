@@ -4,6 +4,7 @@ use crate::common::cargo::{Package, parse_packages};
 use crate::common::json::Json;
 use crate::common::{process, repo};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::path::Path;
 
 fn manifest_key() -> Result<String, String> {
@@ -16,7 +17,7 @@ fn manifest_key() -> Result<String, String> {
         .filter(|n| !n.is_empty())
         .map(str::to_string)
         .collect();
-    names.sort();
+    names.sort_unstable();
     let mut key = String::new();
 
     for name in names {
@@ -26,7 +27,7 @@ fn manifest_key() -> Result<String, String> {
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_nanos());
-        key.push_str(&format!("{name} {nanos} {}\n", meta.len()));
+        let _ = writeln!(key, "{name} {nanos} {}", meta.len());
     }
 
     Ok(key)
@@ -152,7 +153,7 @@ pub fn resolve(names: &[String], packages: &[Package]) -> Resolved {
                 .map(|alias| (ratio(&chars, &alias.chars().collect::<Vec<_>>()), alias))
                 .filter(|(score, _)| *score >= 0.5)
                 .collect();
-            scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.cmp(a.1)));
+            scored.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.cmp(a.1)));
             let near: BTreeSet<&String> = scored
                 .iter()
                 .take(4)

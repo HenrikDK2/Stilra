@@ -248,7 +248,7 @@ impl<'a> Graph<'a> {
             .map(|(owner, dep)| format!("{owner} -> {dep}"))
             .filter(|key| !used.contains(key))
             .collect();
-        stale.sort();
+        stale.sort_unstable();
         problems.extend(
             stale
                 .into_iter()
