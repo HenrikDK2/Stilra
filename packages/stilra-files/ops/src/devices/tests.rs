@@ -181,3 +181,22 @@ fn nested_missing_destination_resolves_symlinked_mount_ancestor() {
         None,
     ));
 }
+
+#[test]
+fn either_virtual_matches_both_single_checks() {
+    let runtime = stilra_os::xdg::runtime_dir().unwrap_or_else(|| "/run/user/0".into());
+    let paths = [
+        Path::new("/home/user/notes.txt").to_path_buf(),
+        Path::new("/tmp").to_path_buf(),
+        runtime.join("gvfs/mtp:host=Pixel/a.jpg"),
+    ];
+    for first in &paths {
+        for second in &paths {
+            assert_eq!(
+                is_either_virtual_fs(first, second),
+                is_virtual_fs(first) || is_virtual_fs(second),
+                "{first:?} {second:?}"
+            );
+        }
+    }
+}

@@ -29,7 +29,7 @@ const ENOSYS: i32 = 38;
 const EOPNOTSUPP: i32 = 95;
 
 pub(super) fn is_virtual(source: &Path, destination: &Path) -> bool {
-    crate::devices::is_virtual_fs(source) || crate::devices::is_virtual_fs(destination)
+    crate::devices::is_either_virtual_fs(source, destination)
 }
 
 pub(super) fn publish(

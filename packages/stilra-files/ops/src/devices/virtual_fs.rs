@@ -15,6 +15,17 @@ pub fn is_virtual_fs(path: &Path) -> bool {
     is_virtual_fs_in(path, &mounts, runtime.as_deref())
 }
 
+/// Whether either path is virtual, reading mountinfo and the runtime dir once for both.
+pub fn is_either_virtual_fs(first: &Path, second: &Path) -> bool {
+    let runtime = stilra_os::xdg::runtime_dir();
+    let runtime = runtime.as_deref();
+    let Ok(mounts) = fs::read("/proc/self/mountinfo") else {
+        return is_gvfs_path(first, runtime) || is_gvfs_path(second, runtime);
+    };
+
+    is_virtual_fs_in(first, &mounts, runtime) || is_virtual_fs_in(second, &mounts, runtime)
+}
+
 pub(super) fn is_virtual_fs_in(path: &Path, mountinfo: &[u8], runtime_dir: Option<&Path>) -> bool {
     let resolved = resolve_for_mount(path);
     let check = resolved.as_deref().unwrap_or(path);

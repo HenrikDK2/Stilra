@@ -13,7 +13,7 @@ mod virtual_fs;
 use crate::gvfs::{self, GvfsDeviceType};
 pub use local::{LocalShare, local_shares, sharing};
 use virtual_fs::is_gvfs_fuse;
-pub use virtual_fs::is_virtual_fs;
+pub use virtual_fs::{is_either_virtual_fs, is_virtual_fs};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeviceKind {
