@@ -9,6 +9,9 @@ import re
 import shlex
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from raw_read_guard import RAW_MSG, raw_read_in  # noqa: E402
+
 HEAVY_CRATES = {"wm", "stilra-wm", "stilra-bench"}
 CARGO_HEAVY = {"build", "b", "test", "t", "nextest", "clippy", "check", "c", "bench"}
 CARGO_FLAGS = {"--workspace", "--all", "--release", "--timings", "--profile"}
@@ -215,6 +218,8 @@ def rewrite(command, cwd=None, background=False):
 
 
 def verdict(command, background, cwd=None):
+    if raw_read_in(command):
+        return RAW_MSG
     if any(limits_jobs(s) for s in SPLIT.split(command)):
         return JOBS_MSG
     piped = re.search(r"\|\s*(head|tail|wc|grep|rg|sed|awk)\b", command)

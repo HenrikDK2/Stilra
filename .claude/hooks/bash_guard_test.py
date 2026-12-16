@@ -73,6 +73,48 @@ SLEEPS = [
     "cd x && sleep 11",
     "while true; do ls; sleep 2; done",
 ]
+RAW_BLOCKED = [
+    'grep -n "x" -r dir | head -3; sed -n 80,140p file.rs',
+    "grep -rn foo src | head",
+    "rg foo src",
+    "find . -name '*.rs'",
+    "cat a.rs",
+    "cat a.rs b.rs | head -20",
+    "head -20 a.rs",
+    "tail -n 30 a.rs",
+    "sed -n 80,140p file.rs",
+    "sed -n '5p' file.rs",
+    "sed -n '10,$p' file.rs",
+    "awk '/x/ {print $1}' a.rs",
+    "ls -R src",
+    "ls -laR src",
+    "cd x && grep foo a.rs",
+    "echo hi || cat a.rs",
+    "echo hi\ncat a.rs",
+    "FOO=1 grep foo a.rs",
+    "for f in a b; do grep foo $f; done",
+    "(cat a.rs)",
+    "tools/scripts/dev/dev grep foo a.rs",
+]
+RAW_ALLOWED = [
+    "git log --oneline | head -5",
+    "git diff | grep foo",
+    "tools/scripts/dev/dev cargo check -p x 2>&1 | grep error",
+    "cargo fmt 2>&1 | tail -5",
+    "ls | head",
+    "ls src",
+    "sed -i 's/a/b/' file.rs",
+    "sed -i -n 's/a/b/p' file.rs",
+    "sed -n 's/a/b/p'",
+    "cat > f.txt <<'EOF'\ngrep foo\ncat x\nEOF",
+    "cat <<EOF > f.txt\nhead x\nEOF",
+    "python3 -c \"print(1)\ncat\"",
+    "python3 edit.py",
+    "tools/scripts/dev/q grep -rn foo src",
+    "tools/scripts/dev/q bash -c 'grep foo a.rs; cat b.rs | head'",
+    "tools/scripts/dev/q -s find . -name x",
+    "echo 'a; grep b'",
+]
 
 
 class GuardTests(unittest.TestCase):
@@ -114,10 +156,20 @@ class GuardTests(unittest.TestCase):
             for name, n in (("big.txt", 200), ("small.txt", 20)):
                 with open(os.path.join(d, name), "w") as f:
                     f.write("x\n" * n)
-            for cmd in ("cat big.txt", "sed -n p big.txt", "sed -n '1,$p' big.txt"):
-                self.assertEqual(guard.verdict(cmd, False, d), guard.READ_MSG, cmd)
-            for cmd in ("cat small.txt", "sed -n '5,20p' big.txt", "cat big.txt | head -5"):
-                self.assertIsNone(guard.verdict(cmd, False, d), cmd)
+            for cmd in ("cat big.txt", "sed -n p big.txt", "sed -n '1,$p' big.txt",
+                        "cat small.txt", "sed -n '5,20p' big.txt", "cat big.txt | head -5"):
+                self.assertEqual(guard.verdict(cmd, False, d), guard.RAW_MSG, cmd)
+            self.assertTrue(guard.whole_read("cat big.txt", d))
+            self.assertFalse(guard.whole_read("cat small.txt", d))
+
+    def test_raw_reads_blocked(self):
+        for cmd in RAW_BLOCKED:
+            self.assertEqual(guard.verdict(cmd, False), guard.RAW_MSG, cmd)
+            self.assertEqual(guard.verdict(cmd, True), guard.RAW_MSG, cmd)
+
+    def test_raw_reads_allowed(self):
+        for cmd in RAW_ALLOWED:
+            self.assertIsNone(guard.verdict(cmd, False), cmd)
 
     def test_git_rewrites(self):
         with tempfile.TemporaryDirectory() as d:
