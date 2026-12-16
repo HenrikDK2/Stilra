@@ -14,23 +14,37 @@ unsafe extern "C" {
     fn madvise(addr: *mut std::ffi::c_void, len: usize, advice: i32) -> i32;
 }
 
-/// Page-out `libLLVM` mappings; returns resident KiB of those mappings before and after.
+/// Release `libLLVM` mappings; returns resident KiB of those mappings before and after.
+///
+/// `MADV_PAGEOUT` skips pages other processes map, and the Nix `libLLVM` is mapped by about
+/// 15 of them, so `vk-llvm-dontneed` also drops our PTEs of its clean file-backed ranges.
 pub(super) fn release(driver: &str) -> (u64, u64) {
     // opt-switch: owner=lead since=2026-12-16
-    if !stilra_sys::opt!("vk-llvm-pageout") || driver.contains("llvmpipe") {
+    let pageout = stilra_sys::opt!("vk-llvm-pageout");
+    // opt-switch: owner=lead since=2026-12-16
+    let dontneed = stilra_sys::opt!("vk-llvm-dontneed");
+
+    if !(pageout || dontneed) || driver.contains("llvmpipe") {
         return (0, 0);
     }
 
     let before = resident_kib();
-    let Ok(maps) = fs::read_to_string("/proc/self/maps") else {
-        return (before, before);
-    };
 
-    for (start, end) in llvm_ranges(&maps) {
-        // SAFETY: the range is a live mapping of this process; PAGEOUT never alters contents.
-        unsafe {
-            madvise(start as *mut _, end - start, MADV_PAGEOUT);
+    if pageout && let Ok(maps) = fs::read_to_string("/proc/self/maps") {
+        for (start, end) in llvm_ranges(&maps) {
+            // SAFETY: the range is a live mapping of this process; PAGEOUT never alters contents.
+            unsafe {
+                madvise(start as *mut _, end - start, MADV_PAGEOUT);
+            }
         }
+    }
+
+    if dontneed {
+        stilra_sys::clean_maps::release(0, |path| {
+            path.rsplit('/')
+                .next()
+                .is_some_and(|name| name.starts_with("libLLVM"))
+        });
     }
 
     (before, resident_kib())
