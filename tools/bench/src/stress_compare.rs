@@ -16,7 +16,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: stilra-bench stress-compare BASE_RUNDIR... -- HEAD_RUNDIR... [--all] (each side needs 2+ runs)";
+const USAGE: &str = "usage: stilra-bench stress-compare BASE_RUNDIR... -- HEAD_RUNDIR... [--all] | --noise RUNDIR... (each side needs 2+ runs)";
 const MIN_GAIN: f64 = 2.0;
 const METRICS: &[(&str, &str)] = &[
     ("cpu_s", "CPU s"),
@@ -178,7 +178,31 @@ fn compare(base: &[load::Rows], head: &[load::Rows], all: bool) -> String {
     lines.join("\n")
 }
 
+/// `--noise RUNDIR...`: mean, standard deviation and CV of whole-run metrics over identical runs.
+fn noise(paths: &[String]) -> Result<String> {
+    let by_key = samples(&side(paths)?);
+    let mut lines = vec![
+        "| process | metric | runs | mean | sigma | CV |".to_owned(),
+        "|---|---|---:|---:|---:|---:|".to_owned(),
+    ];
+    for ((process, phase, metric), values) in &by_key {
+        if phase != "all" || !METRICS.iter().any(|(m, _)| m == metric) {
+            continue;
+        }
+        let n = values.len() as f64;
+        let mean = values.iter().sum::<f64>() / n;
+        let sigma = (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt();
+        let cv = if mean > 0.0 { 100.0 * sigma / mean } else { 0.0 };
+        lines.push(format!("| {process} | {} | {n} | {mean:.3} | {sigma:.3} | {cv:.1}% |", label(metric)));
+    }
+    Ok(lines.join("\n"))
+}
+
 fn run_inner(args: &[String]) -> Result<()> {
+    if args.first().is_some_and(|a| a == "--noise") {
+        println!("{}", noise(&args[1..])?);
+        return Ok(());
+    }
     let all = args.iter().any(|a| a == "--all");
     let args: Vec<String> = args.iter().filter(|a| *a != "--all").cloned().collect();
     let split = args.iter().position(|a| a == "--").ok_or(USAGE)?;
