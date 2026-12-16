@@ -85,8 +85,19 @@ pub fn exe_digest(directory: &Path) -> Option<String> {
 fn key(directory: &Path) -> Option<String> {
     let mut digest = Sha256::default();
     digest.update(exe_digest(directory)?.as_bytes());
-    digest.update(&git_list(&["ls-files", "-s", "-z"])?);
-    let dirty = git_list(&["ls-files", "-z", "-m", "-o", "--exclude-standard"])?;
+    // The three listings walk the tree independently: run them side by side.
+    let (staged, modified, untracked) = std::thread::scope(|scope| {
+        let staged = scope.spawn(|| git_list(&["ls-files", "-s", "-z"]));
+        let modified = scope.spawn(|| git_list(&["ls-files", "-z", "-m"]));
+        let untracked = git_list(&["ls-files", "-z", "-o", "--exclude-standard"]);
+        (
+            staged.join().ok().flatten(),
+            modified.join().ok().flatten(),
+            untracked,
+        )
+    });
+    digest.update(&staged?);
+    let dirty = [modified?, untracked?].concat();
     for name in dirty.split(|b| *b == 0).filter(|n| !n.is_empty()) {
         let path = Path::new(std::str::from_utf8(name).ok()?);
         digest.update(name);
