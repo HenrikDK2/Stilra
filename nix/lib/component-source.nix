@@ -2,7 +2,7 @@
 let
   # Registry procedural macros can read arbitrary caller resources. Pin the
   # reviewed dependency implementations, broadening until any change is audited.
-  auditedLockHash = "5918ede51c06f25b70b20ca999af621a703c41a75cede076fbe1036ea2a7ecf4";
+  auditedLockHash = "4cc3b5061829483b4859946553339304b1ef02897c468073533618c1fde44f52";
   unreviewedLock = builtins.hashFile "sha256" (root + "/Cargo.lock") != auditedLockHash;
   workspace = (builtins.fromTOML (builtins.readFile (root + "/Cargo.toml"))).workspace;
   join = parent: child: if parent == "" then child else "${parent}/${child}";
