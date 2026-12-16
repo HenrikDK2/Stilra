@@ -5,7 +5,8 @@ declared runtime inputs and installer references. [Packages](../../nix/packages.
 retain separate Cargo invocations and default features, but reuse one dependency layer:
 third-party crates compile once from stub workspace members (each component's own
 features, `feature-unification = package`) and every component restores that target
-directory. The layer is build-only: never push it to a cache. This evaluates metadata,
+directory. The layer is build-only: never push it to a cache. Installed outputs drop every Rust toolchain
+reference (`remove-references-to`), so the toolchain is not part of any runtime closure. This evaluates metadata,
 without building or checking the installed closure.
 
 ## Source identity

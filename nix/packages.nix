@@ -26,6 +26,7 @@ let
   buildInputs = libraries ++ [ pkgs.wayland-protocols ];
 
   version = (builtins.fromTOML (builtins.readFile ../Cargo.toml)).workspace.package.version;
+  toolchainClosure = pkgs.writeClosure [ rust ];
   sourceFor = import ./lib/component-source.nix { inherit (pkgs) lib; };
 
   desktopEntry = directory: name:
@@ -51,7 +52,7 @@ let
     # Nix's separateDebugInfo still receives the line tables in the debug output.
     CARGO_PROFILE_RELEASE_DEBUG = "line-tables-only";
     RUSTFLAGS = "-C force-frame-pointers=yes" + extraRustflags;
-    nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper pkgs.zstd ];
+    nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper pkgs.removeReferencesTo pkgs.zstd ];
     buildInputs = buildInputs;
   };
   # Third-party dependencies of every component, compiled once from stub workspace
@@ -103,6 +104,13 @@ let
         cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
         separateDebugInfo = true;
         buildInputs = inputs;
+        # Panic locations and debug strings name toolchain store paths; the binaries
+        # never run from them. Cut each toolchain path from the runtime closure.
+        postFixup = ''
+          for toolchain in $(grep -E '^/nix/store/[a-z0-9]{32}-(rust|clippy|cargo)' ${toolchainClosure}); do
+            find "$out" -type f -exec remove-references-to -t "$toolchain" '{}' +
+          done
+        '';
         meta = { inherit license; };
       } // builtins.removeAttrs compile [ "preBuild" ] // {
         preBuild = restoreArtifacts + (compile.preBuild or "");
