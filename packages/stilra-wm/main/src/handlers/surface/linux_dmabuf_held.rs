@@ -104,7 +104,7 @@ mod tests {
             .unwrap();
 
         state.new_surface(first);
-        state.new_surface(second.clone());
+        state.new_surface(second);
         state.surfaces[0].dma.current = Some(current.clone());
         state.surfaces[1].sub = Some(Box::new(crate::handlers::Subsurface::caching(
             role,
