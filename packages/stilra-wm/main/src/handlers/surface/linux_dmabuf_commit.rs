@@ -114,6 +114,9 @@ pub(super) struct Commit {
     pub(super) content: Option<crate::handlers::content_type::Kind>,
     pub(super) color: Color,
     pub(super) fence: Option<OwnedFd>,
+    /// Expires when a GPU buffer's fence stays pending too long: the commit then applies
+    /// without it (`defer_dma`).
+    pub(super) fence_timeout: Option<stilra_sys::event::Timer>,
     /// The shm damage copy running off the event loop (`state/shm_copy.rs`).
     pub(super) shm_copy: Option<crate::state::shm_copy::Ticket>,
     /// The buffer came with an explicit acquire point (`fence` waits on it).
@@ -165,6 +168,7 @@ impl Commit {
             content: None,
             color: Color::default(),
             fence,
+            fence_timeout: None,
             shm_copy: None,
             explicit,
             buffer: Update::Preserve,

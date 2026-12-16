@@ -55,3 +55,48 @@ fn recovery_observes_every_tree_attachment_and_the_final_reordered_layout() {
             .all(|surface| !surface.dma.recovery_pending())
     );
 }
+
+/// A pending fence holds the queue head; a fence that never signals is dropped once its
+/// timer expires, so the commit applies and the queue cannot grow without bound.
+#[test]
+fn pending_fence_holds_the_commit_until_it_signals_or_times_out() {
+    let mut case = TreeCase::new();
+    let pending = Timer::new().unwrap();
+    let timeout = Timer::new().unwrap();
+    timeout.set(60_000_000_000).unwrap();
+    {
+        let head = case.state.surfaces[0].dma.queue.front_mut().unwrap();
+        head.fence = Some(pending.as_fd().try_clone_to_owned().unwrap());
+        head.fence_timeout = Some(timeout);
+    }
+
+    case.state.ready_dma();
+    let head = case.state.surfaces[0].dma.queue.front().unwrap();
+    assert!(
+        head.fence.is_some(),
+        "a pending fence keeps the commit queued"
+    );
+    assert!(head.fence_timeout.is_some());
+
+    // Expire the timeout (the head's own timer fd is the one polled).
+    case.state.surfaces[0]
+        .dma
+        .queue
+        .front()
+        .unwrap()
+        .fence_timeout
+        .as_ref()
+        .unwrap()
+        .set(1)
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    case.state.ready_dma();
+    assert!(
+        case.state.surfaces[0]
+            .dma
+            .queue
+            .iter()
+            .all(|commit| commit.fence.is_none() && commit.fence_timeout.is_none()),
+        "the timed-out fence is dropped"
+    );
+}

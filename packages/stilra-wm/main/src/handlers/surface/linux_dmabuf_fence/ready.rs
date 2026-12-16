@@ -12,6 +12,17 @@ impl State {
             // A later fence may wake epoll before the head of the queue.
             for commit in &mut surface.dma.queue {
                 if let Some(fd) = &commit.fence {
+                    if commit
+                        .fence_timeout
+                        .as_ref()
+                        .is_some_and(|timer| sync_file_ready(timer.as_fd()).unwrap_or(true))
+                    {
+                        // A never-signaling fence must not hold the surface back.
+                        commit.fence = None;
+                        commit.fence_timeout = None;
+                        continue;
+                    }
+
                     match sync_file_ready(fd.as_fd()) {
                         Ok(true) => {
                             stilra_trace::profile::instant!(
@@ -19,6 +30,7 @@ impl State {
                                 [u64::from(surface.id), commit.profile_received_ns, 0, 0]
                             );
                             commit.fence = None;
+                            commit.fence_timeout = None;
                         }
                         Ok(false) => {}
                         Err(_) => {

@@ -1,3 +1,5 @@
+#[path = "linux_dmabuf_fence/acquire.rs"]
+mod acquire;
 #[path = "linux_dmabuf_fence/coalesce.rs"]
 mod coalesce;
 #[path = "linux_dmabuf_fence/fallback.rs"]
@@ -6,6 +8,7 @@ mod fallback;
 mod ready;
 
 use super::{Image, commit::Commit};
+use acquire::{acquire_delay, fence_timeout, pending_acquire, test_acquire};
 
 use crate::handlers::linux_drm_syncobj::{Acquire, FenceWaiter, ShownAcquire};
 use crate::state::State;
@@ -68,6 +71,13 @@ impl State {
         };
 
         let surface = &mut self.surfaces[index];
+        // opt-switch: owner=lead since=2026-12-16
+        let gpu_fence = stilra_sys::opt!("gpu-implicit-fence");
+        let gpu_buffer = surface
+            .pending
+            .as_set()
+            .and_then(|buffer| buffer.data::<Image>())
+            .is_some_and(|image| image.map.is_none());
         let timing = surface.timing.constraint(surface.sub.is_some());
         let timing_blocked = tree.is_some()
             || timing
@@ -100,8 +110,12 @@ impl State {
 
         // Vulkan samples a GPU buffer in place when the commit applies now: it waits on
         // a pending acquire fence itself.
-        let gpu_reader =
-            idle && gpu_image.is_none() && image.is_some_and(|image| image.map.is_none());
+        // With `gpu-implicit-fence` the commit waits for the fence instead, so the output
+        // submit never waits on a client's unfinished GPU work.
+        let gpu_reader = idle
+            && gpu_image.is_none()
+            && image.is_some_and(|image| image.map.is_none())
+            && !gpu_fence;
         let (fence, shown) = pending_acquire(acquire, image, &self.dma_poll, gpu_reader);
 
         let fence = match fence.and_then(|fence| {
@@ -177,6 +191,11 @@ impl State {
         }
 
         let mut commit = Commit::snapshot(surface, callbacks, fence, needs_copy, explicit);
+        commit.fence_timeout = commit
+            .fence
+            .as_ref()
+            .filter(|_| gpu_buffer && gpu_fence)
+            .and_then(|_| fence_timeout(&self.dma_poll));
         commit.tree = tree.cloned();
         commit.shm_copy = shm_copy;
         commit.timing_blocked |= tree.is_some();
@@ -238,61 +257,6 @@ impl State {
 
         latch
     }
-}
-
-/// Test switch `WM_TEST_FRAME_PROFILE_DELAY=acquire`: fake-KMS profiles delay the acquire.
-fn acquire_delay() -> bool {
-    stilra_sys::test_var!("WM_TEST_FRAME_PROFILE_DELAY").is_some_and(|v| v == "acquire")
-}
-
-// Use a pollable timer for the fake KMS fixture. The real deferred-commit queue
-// sees the same readiness transitions as it would with a sync file.
-fn test_acquire(poll: &Poll) -> io::Result<OwnedFd> {
-    let timer = Timer::new()?;
-    let fd = timer.as_fd().try_clone_to_owned()?;
-    poll.watch(fd.as_fd(), TOKEN)?;
-    timer.set(20_000_000)?;
-
-    Ok(fd)
-}
-
-/// The implicit write fence of a CPU-readable dma-buf, watched by `poll`, or `None`
-/// once its rendering finished.
-fn pending_acquire(
-    acquire: Acquire,
-    image: Option<&Image>,
-    poll: &Poll,
-    gpu_reader: bool,
-) -> (io::Result<Option<OwnedFd>>, ShownAcquire<OwnedFd>) {
-    let waiter = if gpu_reader {
-        FenceWaiter::Reader
-    } else {
-        FenceWaiter::Compositor
-    };
-
-    match acquire.wait(waiter, poll) {
-        Ok(Some(explicit)) => (Ok(explicit.wait), explicit.shown),
-        Ok(None) => (implicit_fence(image, poll), ShownAcquire::Implicit),
-        Err(error) => (Err(error), ShownAcquire::Implicit),
-    }
-}
-
-fn implicit_fence(
-    image: Option<&Image>,
-    poll: &stilra_sys::event::Poll,
-) -> io::Result<Option<OwnedFd>> {
-    let Some(image) = image.filter(|image| image.map.is_some()) else {
-        return Ok(None);
-    };
-
-    let fd = export_sync_file(image.fd.as_fd(), Access::Read)?;
-
-    if sync_file_ready(fd.as_fd())? {
-        return Ok(None);
-    }
-
-    poll.watch(fd.as_fd(), TOKEN)?;
-    Ok(Some(fd))
 }
 
 impl Pending {
