@@ -95,17 +95,19 @@ impl Options {
     }
 
     /// Applies one `--option value` pair.
-    fn set(&mut self, key: &str, v: String) -> ParseResult {
+    fn set(&mut self, key: &str, value: String) -> ParseResult {
         match key {
-            "--config" => self.config = Some(PathBuf::from(v)),
-            "--greeter" if PathBuf::from(&v).is_absolute() => self.greeter = Some(PathBuf::from(v)),
-            "--kms-snapshot" => self.kms_options.snapshot = Some(v.into()),
-            "--card" => self.kms_options.card = Some(v.into()),
-            "--output" => self.kms_options.output = Some(v),
-            "--mode" => self.kms_options.mode = Some(v),
-            "--vrr" => self.kms_options.vrr = Some(v),
+            "--config" => self.config = Some(PathBuf::from(value)),
+            "--greeter" if PathBuf::from(&value).is_absolute() => {
+                self.greeter = Some(PathBuf::from(value))
+            }
+            "--kms-snapshot" => self.kms_options.snapshot = Some(value.into()),
+            "--card" => self.kms_options.card = Some(value.into()),
+            "--output" => self.kms_options.output = Some(value),
+            "--mode" => self.kms_options.mode = Some(value),
+            "--vrr" => self.kms_options.vrr = Some(value),
             "--hdr" => {
-                let on = match v.as_str() {
+                let on = match value.as_str() {
                     "on" => true,
                     "off" => false,
                     _ => return Err("expected --hdr off|on".into()),
@@ -114,39 +116,41 @@ impl Options {
                 self.kms_options.hdr = on;
                 self.kms_options.hdr_flag = Some(on);
             }
-            "--xwayland-keys" => self.xkeys = v.parse()?,
-            "--xwayland" => self.xmode = v.parse()?,
-            "--trace-events" => self.trace_events = v.parse()?,
-            "--renderer" => self.renderer = v.parse()?,
-            "--gpu-retry" => self.gpu_retry = v.parse()?,
-            "--planes" => self.planes = Some(v.parse()?),
-            "--kms-fake" => self.kms_options.fake = Some(v.parse()?),
+            "--xwayland-keys" => self.xkeys = value.parse()?,
+            "--xwayland" => self.xmode = value.parse()?,
+            "--trace-events" => self.trace_events = value.parse()?,
+            "--renderer" => self.renderer = value.parse()?,
+            "--gpu-retry" => self.gpu_retry = value.parse()?,
+            "--planes" => self.planes = Some(value.parse()?),
+            "--kms-fake" => self.kms_options.fake = Some(value.parse()?),
             "--scanout" => {
-                self.kms_options.scanout = match v.as_str() {
+                self.kms_options.scanout = match value.as_str() {
                     "auto" => true,
                     "off" => false,
                     _ => return Err("expected --scanout auto|off".into()),
                 }
             }
             "--render-threads" => {
-                self.render_threads = v.parse::<std::num::NonZeroUsize>()?.get();
+                self.render_threads = value.parse::<std::num::NonZeroUsize>()?.get();
             }
             "--refresh" => {
-                self.refresh = v.parse()?;
+                self.refresh = value.parse()?;
 
                 if !(1..=1000).contains(&self.refresh) {
                     return Err("refresh must be 1..1000 Hz".into());
                 }
             }
             "--socket" => {
-                if std::path::Path::new(&v).file_name() != Some(v.as_ref()) || v.is_empty() {
+                if std::path::Path::new(&value).file_name() != Some(value.as_ref())
+                    || value.is_empty()
+                {
                     return Err("expected socket basename".into());
                 }
 
-                self.name = Some(v)
+                self.name = Some(value)
             }
             "--size" => {
-                let (w, h) = v.split_once('x').ok_or("expected WxH")?;
+                let (w, h) = value.split_once('x').ok_or("expected WxH")?;
                 self.size = (w.parse()?, h.parse()?);
 
                 if !(5..=8192).contains(&self.size.0) || !(5..=8192).contains(&self.size.1) {
@@ -154,24 +158,24 @@ impl Options {
                 }
             }
             "--outputs" => {
-                self.outputs = v.parse()?;
+                self.outputs = value.parse()?;
 
                 if !(1..=8).contains(&self.outputs) {
                     return Err("--outputs takes 1 to 8".into());
                 }
             }
-            "--trace" => self.path = Some(PathBuf::from(v)),
-            "--dump" => self.dump = Some(PathBuf::from(v)),
-            "--terminal" => self.terminal = Some(v),
-            "--launcher" => self.launcher = Some(v),
+            "--trace" => self.path = Some(PathBuf::from(value)),
+            "--dump" => self.dump = Some(PathBuf::from(value)),
+            "--terminal" => self.terminal = Some(value),
+            "--launcher" => self.launcher = Some(value),
             "--mod" => {
-                self.modifier = match v.as_str() {
+                self.modifier = match value.as_str() {
                     "alt" => wm_core::keymap::Mods::ALT,
                     "super" => wm_core::keymap::Mods::SUPER,
                     _ => return Err("unknown modifier".into()),
                 }
             }
-            "--backend" => self.backend = v,
+            "--backend" => self.backend = value,
             _ => return Err(format!("unknown option {key}").into()),
         }
 
