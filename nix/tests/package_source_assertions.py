@@ -2,13 +2,12 @@
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
 from package_source_fixtures import clone_tree, source_entries
 from package_source_timing import PACKAGES, phase
-
 
 EXPECTED_FAILURES = {
     "unsupported-glob",

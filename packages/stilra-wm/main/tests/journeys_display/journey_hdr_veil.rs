@@ -18,7 +18,7 @@ const HDR_VEIL: Meta = Meta {
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",
     ],
-    replaces: "scripts/journey/suite.py SOFTWARE_CASES capture-veil (a capture under the \
+    replaces: "the removed journey suite.py SOFTWARE_CASES capture-veil (a capture under the \
                veil ran only on the software renderer)",
     ..Meta::DEFAULT
 };

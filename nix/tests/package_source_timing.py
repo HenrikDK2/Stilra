@@ -1,9 +1,8 @@
 """Bounded, inclusive wall-time diagnostics for the sequential source checks."""
 
-from contextlib import contextmanager
 import json
 import time
-
+from contextlib import contextmanager
 
 PHASES = {
     "source-checks",

@@ -4,10 +4,10 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 from package_source_assertions import EXPECTED_FAILURES, check_graphs, check_identities
 from package_source_fixtures import create_cases

@@ -54,6 +54,10 @@ class SessionFixture:
         self.launcher = launcher
         self.runtime = root / "runtime"
         self.state = self.runtime / "process.json"
+        fixtures = root / "tools/fixtures"
+        fixtures.mkdir(parents=True)
+        (fixtures / "standard-config").write_text('wallpaper = "{wallpaper}"\n')
+        (fixtures / "wallpaper.png").write_bytes(b"")
         profile = root / "target/bench-fast"
         profile.mkdir(parents=True)
         (profile / "stilra-wm").symlink_to(Path(__file__).with_name("wm.sh"))

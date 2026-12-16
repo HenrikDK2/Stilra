@@ -21,7 +21,7 @@ const HDR_POINTER: Meta = Meta {
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",
     ],
-    replaces: "scripts/journey/suite.py SOFTWARE_CASES hdr-parity (the pointer in mixed \
+    replaces: "the removed journey suite.py SOFTWARE_CASES hdr-parity (the pointer in mixed \
                HDR/SDR frames ran only on the software renderer)",
     ..Meta::DEFAULT
 };

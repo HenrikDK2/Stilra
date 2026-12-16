@@ -2,8 +2,8 @@
 
 import argparse
 import json
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 from package_source_timing import PACKAGES
 

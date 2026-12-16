@@ -3,12 +3,12 @@
 import argparse
 import contextlib
 import json
-from pathlib import Path
 import pwd
 import shlex
 import subprocess
 import time
 from datetime import timedelta
+from pathlib import Path
 
 COMMAND_BYTES = 32768
 EXCERPT_CHARS = 8192

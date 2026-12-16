@@ -5,15 +5,14 @@ import re
 import select
 import signal
 import subprocess
-import tempfile
 import sys
+import tempfile
 import threading
 import time
 from contextlib import ExitStack
 from pathlib import Path
 
 from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
-
 
 DAEMON_PROBLEM = re.compile(r"^\[[WE]\]\[|^[WE] \d\d:|-(?:WARNING|CRITICAL|ERROR) \*\*:")
 
