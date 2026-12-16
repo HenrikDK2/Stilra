@@ -17,7 +17,7 @@ just build-dev
 
 Read [style](coding-style.md), [architecture](architecture.md), [usage](../README.md) and [documentation rules](documentation.md). Use [checks](checks.md), [context](context.md), [performance methodology](performance.md), [`just stress main`](profiling.md#stress-a-branch) and `just --list`.
 
-Start isolated worktrees from fresh `origin/dev`. Confirm focused tests run. Agents run only targeted local checks; [checks](checks.md) lists PR CI's checks. Agent rules are in [SHARED](../agents/SHARED.md). One authorized integrator pushes checked increments to `dev`. If rejected, fetch, reconcile and retest. Never force-push.
+Start isolated worktrees from fresh `origin/dev`. Agent rules, including local checks, are in [SHARED](../agents/SHARED.md); [checks](checks.md) lists PR CI's. One authorized integrator pushes checked increments to `dev`. If rejected, fetch, reconcile and retest. Never force-push.
 
 Before review, align local `main` with fresh `origin/main`. Run `just check-docs` for Markdown alone. Open PRs only from `dev` to `main` once remote `dev` matches the tested commit. Coordinate fixes. Keep parallel work local until merge. Each push retriggers applicable PR checks, including drafts.
 
