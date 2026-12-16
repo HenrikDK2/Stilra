@@ -142,7 +142,10 @@ fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
             format!("unix:path={}", at("no-system-bus").display()),
         )
         .env("LC_ALL", "C.UTF-8")
-        .env("TZ", "UTC");
+        .env("TZ", "UTC")
+        // The re-executed binary runs every selected case under this one root (HOME,
+        // runtime dir, app logs), so its cases must not overlap.
+        .env("RUST_TEST_THREADS", "1");
 
     if std::env::var_os("LP_NUM_THREADS").is_none() {
         command.env("LP_NUM_THREADS", LAVAPIPE_THREADS);
