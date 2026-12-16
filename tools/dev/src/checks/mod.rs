@@ -24,6 +24,8 @@ mod perf_decl;
 mod perf_decl_scan;
 mod perf_loops;
 mod perf_names;
+#[cfg(test)]
+mod perf_names_tests;
 mod perf_run;
 mod perf_scan;
 #[cfg(test)]
