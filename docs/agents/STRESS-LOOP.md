@@ -5,12 +5,14 @@ Fast optimization iterations; method in [performance method](PERFORMANCE.md), wa
 ## Iterate
 
 - `just stress REF --lane NAME --profile bench-fast -- --quick` builds in a persistent per-name lane (incremental; about 1 minute warm). One lane per agent.
-- `just stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|instructions|cpu-per-frame] [--auto-foldover] -- STRESS_ARGS` screens several `opt!` switches at once: a Plackett-Burman design in random order, an all-off center run per wave, at least 16 runs, `--opt MASK` on every run. `STRESS_ARGS` must be a mixed workload (`--quick`, `--only mixed|panel`): `--only desktop|focus` and `--hidden-workspace` write only coverage, no CPU, lag or PSS, so the batch refuses them. `batch.md` gives each switch effect ± SE for the metric (default total wm+panel CPU s) plus the lag p95 and PSS veto metrics, with a verdict (gain, regression, neutral, not exercised). Aliasing: `--auto-foldover` adds mirror rows when an interaction confounds a main effect.
+- `just stress-batch REF --switches a,b,c [--design pb|foldover|ofat] [--replicates N] [--metric cpu-s|instructions|cpu-per-frame] [--auto-foldover] -- STRESS_ARGS` screens several `opt!` switches at once: Plackett-Burman design, random order, an all-off center run per wave, at least 16 runs. `STRESS_ARGS` must be a mixed workload (`--quick`, `--only mixed|panel`); coverage-only modes are refused. `batch.md` gives each switch effect ± SE (default total wm+panel CPU s), lag p95 and PSS vetoes, and a verdict. Aliasing: `--auto-foldover` adds mirror rows when an interaction confounds a main effect.
+- Host fit: `bench-stress` scales the mix you did not set toward `--quick` when MemAvailable, the memory cgroup limit or CPUs cannot hold it, printing one `auto-sized` line. Explicit flags win; `--no-fit` disables. `stress.md` and `batch.md` record the effective mix.
+- Preflight: `stress-batch` first does one quick all-on run and stops with one reason (OOM, build error, no counters, no metrics); `--no-preflight` skips it. `batch.md` lists each failed run's cause.
 - `just stress-batch --analyze DIR` rewrites the report of a finished batch.
 
 ## Noise
 
-Eight identical quick runs: wm CPU s varies 3.5% (σ), wm CPU per frame 8%, panel CPU per frame 15%, input lag p95 15%, PSS 21%. Per-frame metrics cannot show a 2% gain in quick mode; judge total CPU seconds.
+Quick runs vary: wm CPU s 3.5% (σ), per-frame CPU 8-15%, lag p95 15%, PSS 21%; judge total CPU seconds.
 
 ## Accept
 
