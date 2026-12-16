@@ -11,7 +11,6 @@ Write `tests/journey_*.rs` ([launcher](../../packages/launcher/stilra-seek/tests
 
 - Prefer adding a step to an existing journey. New journeys need a different app, boot mode, fixture or clearer failure.
 - Merge same-app, same-setup journeys, keeping every assertion, Meta risk, doc and path.
-- A case needing something the host may lack (GPU feature, PipeWire, a device) asks `stilra_test::needs(case, capability, check)` (`stilra_journey::needs`) first and returns on `false`. The skip prints `journey-skip: CASE: needs CAP: WHY` (and appends to `STILRA_JOURNEY_SKIPS`), never counts as a pass, and `scripts/checks/journey_skips.py` totals skips apart from passes. Under `CI`, a capability the image provides (`CI_PROVIDES`, or `STILRA_CI_PROVIDES`) panics instead of skipping. No ad-hoc `return` on a host check.
 - Use [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs); never copy them.
 
 Run only in the sandbox: `just test-crates -p CRATE -- NAME`, or `scripts/dev/sandbox env cargo nextest run --cargo-profile flow --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. Plain `cargo test` collides on `XDG_RUNTIME_DIR`.

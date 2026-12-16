@@ -18,6 +18,8 @@
 //!
 //! One case per process (nextest): [`run`] re-executes the test once into a private
 //! environment (see `env.rs`), the compositor fixture once more for its clock page.
+//! A case needing something the host may lack asks [`needs`] first and returns on
+//! `false`: the skip is recorded as SKIPPED (see `stilra_test::needs`), never a pass.
 //! State and input go through the fixture; looks are checked on frame pixels.
 
 mod app;
