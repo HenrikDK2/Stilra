@@ -13,8 +13,8 @@ pub(super) enum Verdict {
 }
 
 /// The verdict on `cause`. Without `retry` every failure refuses the buffer for good. With it,
-/// a failure of a device-wide step is the device latch's, a transient errno of the buffer's
-/// own steps waits (`backoff` is the wait it had), and the rest refuses.
+/// a failure of a device-wide step (a capability probe) is the device latch's, a transient
+/// errno of any other step waits, per buffer, never longer than the cap (`backoff` is the wait it had), and the rest refuses.
 pub(super) fn judge(retry: bool, cause: Cause, backoff: Option<u64>, now: u64) -> Verdict {
     if !retry {
         return Verdict::Refused;
@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn device_failures_belong_to_the_latch() {
         let mut failures = Failures::default();
-        let denied = cause(Step::Allocate, 22);
+        let denied = cause(Step::VkCaps, 22);
 
         assert_eq!(judge(true, denied, None, 0), Verdict::Device);
         assert_eq!(failures.blocked(true, 0), None);
@@ -150,6 +150,53 @@ mod tests {
         let mut off = Failures::default();
         off.failed(false, denied, (800, 600, 1 << 21), 0);
         assert_eq!(off.blocked(true, 0), None);
+    }
+
+    #[test]
+    fn one_clients_buffer_failures_never_block_another_client() {
+        let mut failures = Failures::default();
+
+        for step in [
+            Step::ImageCreate,
+            Step::FdProps,
+            Step::MemoryType,
+            Step::Allocate,
+            Step::Bind,
+        ] {
+            for errno in [22_i32, 5, 12] {
+                let failed = cause(step, errno);
+
+                failures.failed(true, failed, (8000, 8000, 1 << 28), 0);
+                assert_eq!(failures.blocked(true, 0), None, "{step:?} errno {errno}");
+                assert_eq!(failures.blocked(true, 1 << 40), None);
+
+                match judge(true, failed, None, 0) {
+                    Verdict::Refused => assert!(!transient(errno as u16)),
+                    Verdict::Retry { retry_at, backoff } => {
+                        assert!(transient(errno as u16));
+                        assert_eq!((retry_at, backoff), (latch::RETRY_NS, latch::RETRY_NS));
+                    }
+                    Verdict::Device => panic!("{step:?} must not be device-wide"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_buffers_backoff_stays_under_the_cap() {
+        let nomem = cause(Step::Allocate, 12);
+        let mut backoff = None;
+
+        for _ in 0..40 {
+            let Verdict::Retry { backoff: next, .. } = judge(true, nomem, backoff, 0) else {
+                panic!("ENOMEM retries");
+            };
+
+            assert!(next <= latch::RETRY_MAX_NS);
+            backoff = Some(next);
+        }
+
+        assert_eq!(backoff, Some(latch::RETRY_MAX_NS));
     }
 
     #[test]

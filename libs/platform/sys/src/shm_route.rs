@@ -77,17 +77,10 @@ impl Step {
     }
 
     /// Whether the step depends on the device only, so one failure speaks for every
-    /// buffer; the other steps judge one client buffer.
+    /// buffer. Every other step, the Vulkan ones that take a client's size or its
+    /// dma-buf included, judges one buffer and never blocks another client.
     pub fn device_wide(self) -> bool {
-        matches!(
-            self,
-            Self::VkCaps
-                | Self::ImageCreate
-                | Self::FdProps
-                | Self::MemoryType
-                | Self::Allocate
-                | Self::Bind
-        )
+        matches!(self, Self::VkCaps)
     }
 }
 
