@@ -83,7 +83,7 @@ fn dump(
 
     let rings = profile::ring_bytes();
     let overwritten = pending.overwritten();
-    let outputs = frames::output_names(state);
+    let outputs = output_names(state);
     let app_ids = wm_profile_probe::app_ids::snapshot();
     super::private::create_private_dir(&directory)?;
 
@@ -162,4 +162,13 @@ fn dump(
     });
 
     Ok(directory)
+}
+
+/// Output ids and names, copied on the loop thread so the render needs no `State`.
+fn output_names(state: &State) -> Vec<(u64, String)> {
+    state
+        .outputs
+        .iter()
+        .map(|head| (u64::from(head.id), head.name.clone()))
+        .collect()
 }

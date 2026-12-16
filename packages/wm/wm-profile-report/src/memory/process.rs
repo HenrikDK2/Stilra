@@ -4,7 +4,7 @@ use stilra_sys::time::monotonic_ns;
 use stilra_sys_profiling::heap_profile::{self, AllocatorStats};
 
 #[derive(Clone, Copy)]
-pub(in crate::profile) struct Window {
+pub struct Window {
     pub start_ns: u64,
     pub end_ns: u64,
 }
@@ -26,7 +26,7 @@ impl Window {
     }
 }
 
-pub(in crate::profile) fn kib(rollup: &str, key: &str) -> Option<u64> {
+pub fn kib(rollup: &str, key: &str) -> Option<u64> {
     rollup.lines().find_map(|line| {
         line.strip_prefix(key)?
             .strip_prefix(':')?
@@ -47,7 +47,7 @@ const ROLLUP: [(&str, &str); 7] = [
     ("swap_pss_kib", "SwapPss"),
 ];
 
-pub(in crate::profile) struct BeforeCopy {
+pub struct BeforeCopy {
     pid: u32,
     process_start_ticks: Option<u64>,
     window: Window,
@@ -59,7 +59,7 @@ impl BeforeCopy {
     pub fn read() -> Self {
         let start = monotonic_ns();
         let pid = std::process::id();
-        let process_start_ticks = crate::profile::surfaces::owner_start_ticks(pid);
+        let process_start_ticks = wm_profile_probe::surfaces::owner_start_ticks(pid);
         let allocator = heap_profile::allocator_stats();
         let text = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
         Self {
@@ -116,10 +116,7 @@ pub(super) fn write_rollup(out: &mut impl Write, text: &str) -> io::Result<()> {
     rollup_values(out, &ROLLUP.map(|(_, key)| kib(text, key)))
 }
 
-pub(super) fn write_allocator(
-    out: &mut impl Write,
-    stats: Option<AllocatorStats>,
-) -> io::Result<()> {
+pub fn write_allocator(out: &mut impl Write, stats: Option<AllocatorStats>) -> io::Result<()> {
     match stats {
         Some(stats) => write!(
             out,
@@ -133,10 +130,7 @@ pub(super) fn write_allocator(
     }
 }
 
-pub(in crate::profile) fn write_windows(
-    out: &mut impl Write,
-    windows: &[(&str, Option<Window>)],
-) -> io::Result<()> {
+pub fn write_windows(out: &mut impl Write, windows: &[(&str, Option<Window>)]) -> io::Result<()> {
     out.write_all(br#", "observation_windows":{"#)?;
     for (index, (name, window)) in windows.iter().enumerate() {
         if index != 0 {

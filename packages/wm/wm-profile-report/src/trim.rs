@@ -77,7 +77,7 @@ fn reply(before: Usage, after: Usage, held_before: &str, held_after: &str) -> St
 }
 
 /// Call `malloc_trim(0)` and describe the change in RSS, anonymous memory and allocator heap.
-pub(super) fn run() -> io::Result<String> {
+pub fn run() -> io::Result<String> {
     let before = usage()?;
     let heap_before = heap(heap_profile::allocator_stats());
     stilra_sys::memory::release_unused_heap();

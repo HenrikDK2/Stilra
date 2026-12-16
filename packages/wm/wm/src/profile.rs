@@ -2,21 +2,17 @@ mod bisect;
 mod capture;
 mod dump;
 mod evidence;
-mod frames;
 pub(crate) mod issue;
 mod memory;
 pub(crate) mod motion;
-mod offload;
 pub(crate) mod pixels;
-mod private;
 pub(crate) use wm_session::report;
-mod retention;
 mod session;
 pub(crate) mod storage;
 pub(crate) mod surfaces;
-mod trim;
 
 pub(crate) use capture::Capture;
+use wm_profile_report::{frames, offload, private, retention, trim};
 
 use crate::State;
 use std::{

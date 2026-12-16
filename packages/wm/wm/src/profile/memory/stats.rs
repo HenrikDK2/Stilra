@@ -2,7 +2,6 @@
 use super::{
     Window,
     gauges::{Gauge, SurfaceIdentity},
-    process::write_allocator,
 };
 use crate::{
     State,
@@ -15,6 +14,7 @@ use std::{
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_profiling::heap_profile::{self, AllocatorStats};
 use stilra_trace::profile;
+use wm_profile_report::memory::write_allocator;
 
 const MAX_GAUGES: usize = 4096;
 const ROW_CHUNK: usize = 256;

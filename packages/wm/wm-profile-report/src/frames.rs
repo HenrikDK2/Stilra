@@ -68,7 +68,7 @@ impl Stages {
     }
 }
 
-pub(super) fn write(
+pub fn write(
     out: &mut impl Write,
     snapshot: &Snapshot,
     outputs: &[(u64, String)],
@@ -163,15 +163,6 @@ pub(super) fn write(
     }
 
     Ok(())
-}
-
-/// Output ids and names, copied on the loop thread so the render needs no `State`.
-pub(super) fn output_names(state: &crate::State) -> Vec<(u64, String)> {
-    state
-        .outputs
-        .iter()
-        .map(|head| (u64::from(head.id), head.name.clone()))
-        .collect()
 }
 
 struct Rows<'a> {

@@ -4,7 +4,7 @@ Use `just layout WORD` for a filtered view, or `just layout --tests WORD` for a 
 
 ```text
 packages/<component>/<crate>/
-  wm/                tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-capture, wm-session, wm-profile-probe, wm-input, wm-xwayland; then wm
+  wm/                tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
     stilra-session.target  systemd graphical user target
     wm/              bins: wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
     wm-core/         config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
@@ -16,6 +16,7 @@ packages/<component>/<crate>/
     wm-session/      resolve/spawn/respawn/reap commands/companions; report writes session logs/facts/config as DEFLATE ZIP
     wm-input/        seat, key routing/delivery, modifiers/layouts, touch, pointer space, cursor themes
     wm-profile-probe/  motion/surface/app-id profiler instants; no State
+    wm-profile-report/ profile bundle writers: frames.jsonl timeline, memory snapshot, off-loop writer, trim; no State
     wm-xwayland/     Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost
     wm-bench/        bin: stress clients: key/pointer injection, surfaces, portal casts
     stilra-profile/  bin: desktop capture/analysis/offline reports; sandbox, rolling dumps, token names

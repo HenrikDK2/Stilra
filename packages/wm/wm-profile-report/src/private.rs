@@ -1,7 +1,7 @@
 use std::{fs, io};
 
 /// Create `directory` and missing parents readable by this user only.
-pub(super) fn create_private_dir(directory: &std::path::Path) -> io::Result<()> {
+pub fn create_private_dir(directory: &std::path::Path) -> io::Result<()> {
     use std::os::unix::fs::DirBuilderExt;
 
     fs::DirBuilder::new()

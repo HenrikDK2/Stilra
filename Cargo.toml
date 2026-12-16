@@ -74,6 +74,7 @@ wm-capture = { path = "packages/wm/wm-capture" }
 wm-session = { path = "packages/wm/wm-session" }
 wm-input = { path = "packages/wm/wm-input" }
 wm-profile-probe = { path = "packages/wm/wm-profile-probe" }
+wm-profile-report = { path = "packages/wm/wm-profile-report" }
 wm-xwayland = { path = "packages/wm/wm-xwayland" }
 wm-portal-picker = { path = "packages/wm/wm-portal-picker" }
 wm = { path = "packages/wm/wm" }

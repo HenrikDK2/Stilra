@@ -28,13 +28,13 @@ enum Message {
 const YIELD: Duration = Duration::from_micros(100);
 
 /// Files written by a worker thread in submission order.
-pub(super) struct Writer {
+pub struct Writer {
     jobs: mpsc::Sender<Message>,
     worker: JoinHandle<io::Result<()>>,
 }
 
 impl Writer {
-    pub(super) fn start() -> io::Result<Self> {
+    pub fn start() -> io::Result<Self> {
         let (jobs, queue) = mpsc::channel::<Message>();
         let builder = std::thread::Builder::new().name("profile-dump".into());
         let worker = stilra_sys::event::spawn_signal_blocked(builder, move || {
@@ -63,7 +63,7 @@ impl Writer {
     }
 
     /// Queue a file whose contents `write` produces on the worker thread.
-    pub(super) fn file(
+    pub fn file(
         &self,
         path: PathBuf,
         write: impl FnOnce(&mut BufWriter<&mut std::fs::File>) -> io::Result<()> + Send + 'static,
@@ -79,12 +79,12 @@ impl Writer {
     }
 
     /// Queue work that writes its own files.
-    pub(super) fn job(&self, run: impl FnOnce() -> io::Result<()> + Send + 'static) {
+    pub fn job(&self, run: impl FnOnce() -> io::Result<()> + Send + 'static) {
         let _ = self.jobs.send(Message::Job(Box::new(run)));
     }
 
     /// Render on the calling thread, then queue the bytes. Yields first and last.
-    pub(super) fn rendered(
+    pub fn rendered(
         &self,
         path: PathBuf,
         render: impl FnOnce(&mut Vec<u8>) -> io::Result<()>,
@@ -99,7 +99,7 @@ impl Writer {
     }
 
     /// Return at once; `done` runs on the worker after every queued file is on disk.
-    pub(super) fn finish_async(self, done: impl FnOnce(io::Result<()>) + Send + 'static) {
+    pub fn finish_async(self, done: impl FnOnce(io::Result<()>) + Send + 'static) {
         let _ = self.jobs.send(Message::Done(Box::new(done)));
         // The worker ends itself after `done`; nothing joins it.
         drop(self.worker);
@@ -107,7 +107,7 @@ impl Writer {
 
     /// Block until every queued file is on disk.
     #[cfg(test)]
-    pub(super) fn finish(self) -> io::Result<()> {
+    pub fn finish(self) -> io::Result<()> {
         drop(self.jobs);
         self.worker
             .join()

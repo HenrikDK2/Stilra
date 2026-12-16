@@ -73,7 +73,7 @@ fn surfaces(out: &mut impl Write, holders: &Holders) -> io::Result<()> {
     out.write_all(b"]")
 }
 
-pub(in crate::profile) fn write(
+pub fn write(
     out: &mut impl Write,
     recording: &Snapshot,
     maps: &ProcessMaps,

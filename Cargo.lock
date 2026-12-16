@@ -1541,6 +1541,7 @@ dependencies = [
  "wm-kms",
  "wm-output",
  "wm-profile-probe",
+ "wm-profile-report",
  "wm-session",
  "wm-xwayland",
 ]
@@ -1700,6 +1701,17 @@ dependencies = [
  "stilra-sys-vulkan",
  "stilra-trace",
  "wm-core",
+]
+
+[[package]]
+name = "wm-profile-report"
+version = "0.1.0"
+dependencies = [
+ "stilra-os",
+ "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-trace",
+ "wm-profile-probe",
 ]
 
 [[package]]

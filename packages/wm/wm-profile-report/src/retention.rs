@@ -1,4 +1,4 @@
-pub(super) fn priority(name: &str) -> bool {
+pub fn priority(name: &str) -> bool {
     matches!(
         name,
         "event-handler"

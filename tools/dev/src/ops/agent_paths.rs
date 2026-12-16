@@ -52,6 +52,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/wm/wm-kms", RENDERING),
     ("packages/wm/wm-capture", &[CAPTURE]),
     ("packages/wm/wm-profile-probe", PERFORMANCE),
+    ("packages/wm/wm-profile-report", PERFORMANCE),
     ("packages/wm/stilra-profile", PERFORMANCE),
     ("packages/wm/stilra-profile/src/proc", MEMORY),
     ("packages/wm/stilra-profile/src/memory", MEMORY),

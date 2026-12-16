@@ -57,7 +57,7 @@ packages/wm/wm-core/src/phase.rs
 packages/wm/wm/src/handlers/desktop/panel/capture.rs
 packages/wm/wm/src/input/key_delivery.rs
 packages/wm/wm/src/profile.rs
-packages/wm/wm/src/profile/offload.rs
+packages/wm/wm-profile-report/src/offload.rs
 packages/wm/wm-core/src/damage.rs
 packages/wm/wm/src/session/autostart.rs
 packages/wm/wm-session/src/spawn.rs

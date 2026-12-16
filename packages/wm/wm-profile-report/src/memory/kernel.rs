@@ -131,7 +131,7 @@ struct Totals {
 /// `/proc/self/smaps` and the region tables, read on the loop thread right after the gauges.
 /// The dump worker formats them later; read there, a surface buffer made or freed meanwhile
 /// counted on the kernel side only and opened a pixel-ledger gap the gauges never had.
-pub(in crate::profile) struct ProcessMaps {
+pub struct ProcessMaps {
     smaps: String,
     named: Vec<(usize, usize, &'static str)>,
     owners: Vec<(u64, u32)>,
@@ -139,7 +139,7 @@ pub(in crate::profile) struct ProcessMaps {
 }
 
 impl ProcessMaps {
-    pub(in crate::profile) fn read() -> Self {
+    pub fn read() -> Self {
         let start = stilra_sys::time::monotonic_ns();
         let smaps = std::fs::read_to_string("/proc/self/smaps").unwrap_or_default();
         let named = stilra_sys::vma::regions();
@@ -265,10 +265,7 @@ fn write_sites(out: &mut impl Write) -> io::Result<Window> {
 }
 
 /// Appends `,"kernel":…,"allocator":…,"heap_sites":…` members to an open JSON object.
-pub(in crate::profile) fn write_process(
-    out: &mut impl Write,
-    maps: &ProcessMaps,
-) -> io::Result<[Window; 3]> {
+pub fn write_process(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<[Window; 3]> {
     out.write_all(b",")?;
     write_kernel(out, maps)?;
     let start = stilra_sys::time::monotonic_ns();

@@ -1,15 +1,11 @@
 mod gauges;
-mod kernel;
-mod process;
-mod smaps;
-mod snapshot;
 mod stats;
 mod surfaces;
 
-pub(in crate::profile) use kernel::{ProcessMaps, write_process};
-pub(in crate::profile) use process::{BeforeCopy, Window, kib, write_windows};
-pub(in crate::profile) use snapshot::write as write_snapshot;
 pub(super) use stats::start as start_stats;
+pub(in crate::profile) use wm_profile_report::memory::{
+    BeforeCopy, ProcessMaps, Window, write_snapshot,
+};
 
 use gauges::Gauge;
 use stilra_sys_profiling::heap_profile::SamplingAllocator;
