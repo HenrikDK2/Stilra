@@ -117,3 +117,23 @@ fn exited_worker_cpu_remains_in_the_process_counter_after_join() {
         "exiting the worker subtracted its accumulated CPU"
     );
 }
+
+#[test]
+fn live_schedstat_is_exact_and_exited_threads_use_tick_remainder() {
+    assert_eq!(schedstat_ns("123456789 5 7\n").unwrap(), 123_456_789);
+    assert!(schedstat_ns("").is_err());
+    // 10 ticks total, 8 alive: 2 ticks (20 ms) remain for exited threads.
+    assert_eq!(combine(80_123_456, 8, 10, 100).unwrap(), 100_123_456);
+    assert_eq!(combine(5, 10, 8, 100).unwrap(), 5);
+}
+
+#[test]
+fn own_process_cpu_grows_below_tick_resolution() {
+    let pid = std::process::id();
+    let first = time(pid).unwrap();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_millis(3) {
+        std::hint::black_box(0u64);
+    }
+    assert!(time(pid).unwrap() > first);
+}

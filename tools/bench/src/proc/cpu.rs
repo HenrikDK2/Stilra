@@ -1,5 +1,6 @@
-//! Process-lifetime user and system CPU ticks retain work from exited threads.
-//! The nanosecond return unit does not imply finer precision than CLK_TCK.
+//! Process CPU in nanoseconds: live threads from `schedstat` (exact), plus the work of exited
+//! threads, which only the process-lifetime `stat` ticks keep, at CLK_TCK resolution. Short phases
+//! see exact deltas unless a thread exits inside them.
 
 use crate::common::{Result, process};
 use std::fs;
@@ -69,22 +70,56 @@ fn nanoseconds(ticks: u64, hertz: u64) -> Result<u64> {
     u64::try_from(total).map_err(|_| "process CPU nanoseconds overflow".into())
 }
 
-/// Process-wide cumulative CPU, in nanoseconds at the kernel's exported tick resolution.
+/// First `schedstat` field: nanoseconds the task has run.
+fn schedstat_ns(text: &str) -> Result<u64> {
+    unsigned(text.split_whitespace().next().unwrap_or(""), "schedstat run time")
+}
+
+/// Exited threads' share: process ticks beyond the ticks of the threads still alive.
+fn combine(live_ns: u64, live_ticks: u64, total_ticks: u64, hertz: u64) -> Result<u64> {
+    let exited = nanoseconds(total_ticks.saturating_sub(live_ticks), hertz)?;
+    live_ns.checked_add(exited).ok_or_else(|| "process CPU nanoseconds overflow".into())
+}
+
+/// Process-wide cumulative CPU in nanoseconds; exact for live threads, ticks for exited ones.
 pub fn time(pid: u32) -> Result<u64> {
     if pid == 0 {
         return Err("invalid CPU process PID 0".into());
     }
     let hertz = hertz()?;
+    let (mut live_ns, mut live_ticks) = (0u64, 0u64);
+    let mut exact = false;
+    if let Ok(tasks) = fs::read_dir(format!("/proc/{pid}/task")) {
+        for task in tasks.flatten() {
+            let path = task.path();
+            // A thread that exits between listing and reading simply joins the exited share.
+            let (Ok(stat), Ok(sched)) = (
+                fs::read_to_string(path.join("stat")),
+                fs::read_to_string(path.join("schedstat")),
+            ) else {
+                continue;
+            };
+            if let (Ok(ticks), Ok(ns)) = (stat_ticks(&stat), schedstat_ns(&sched)) {
+                live_ticks += ticks;
+                live_ns += ns;
+                exact = true;
+            }
+        }
+    }
     let path = format!("/proc/{pid}/stat");
     let text = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
-    nanoseconds(stat_ticks(&text)?, hertz)
+    let total = stat_ticks(&text)?;
+    if !exact {
+        return nanoseconds(total, hertz);
+    }
+    combine(live_ns, live_ticks, total, hertz)
 }
 
 /// Report the actual conversion basis; do not imply scheduler-runtime precision.
 pub fn basis() -> String {
     match hertz() {
         Ok(hertz) => format!(
-            "WM CPU uses process-lifetime `/proc/<pid>/stat` utime + stime, including exited threads: {hertz} ticks/s ({:.3} ms per tick). Compare captures with the same CPU accounting.",
+            "WM CPU is live-thread `schedstat` nanoseconds plus exited-thread `/proc/<pid>/stat` utime + stime ticks ({hertz} ticks/s, {:.3} ms per tick; only exited threads are quantized). Compare captures with the same CPU accounting.",
             1000.0 / hertz as f64
         ),
         Err(error) => format!(
