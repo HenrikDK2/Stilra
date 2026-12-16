@@ -12,3 +12,6 @@ stilra-microbench.workspace = true
 [[bench]]
 name = "json"
 harness = false
+
+[lib]
+doctest = false

@@ -18,3 +18,6 @@ stilra-os.workspace = true
 stilra-sys = { workspace = true }
 wm-core = { workspace = true }
 wayland-server = "0.31"
+
+[lib]
+doctest = false

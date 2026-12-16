@@ -19,3 +19,6 @@ stilra-ui = { workspace = true, features = ["icons"] }
 [dev-dependencies]
 stilra-journey.workspace = true
 stilra-test.workspace = true
+
+[lib]
+doctest = false

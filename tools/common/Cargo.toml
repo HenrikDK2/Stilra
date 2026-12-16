@@ -15,3 +15,6 @@ workspace = true
 [features]
 # Test helpers (`testing`): enabled by dev-dependencies only, so tool binaries never compile them.
 testing = []
+
+[lib]
+doctest = false

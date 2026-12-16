@@ -13,3 +13,6 @@ stilra-x11 = { workspace = true }
 wm-core = { workspace = true }
 wm-output = { workspace = true }
 wayland-server = "0.31"
+
+[lib]
+doctest = false

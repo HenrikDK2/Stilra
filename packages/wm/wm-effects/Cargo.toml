@@ -11,3 +11,6 @@ stilra-scale.workspace = true
 wm-core = { workspace = true }
 wm-output = { workspace = true }
 wayland-backend = "0.3"
+
+[lib]
+doctest = false

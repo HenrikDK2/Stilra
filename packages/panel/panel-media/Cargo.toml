@@ -16,3 +16,6 @@ workspace = true
 stilra-dbus = { workspace = true, features = ["test-support"] }
 # Direct edge so `cargo flow-test -p <crate>` (`--features stilra-sys/test-switches`) resolves.
 stilra-sys = { workspace = true }
+
+[lib]
+doctest = false

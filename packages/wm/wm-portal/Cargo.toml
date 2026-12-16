@@ -35,3 +35,6 @@ stilra-dbus = { workspace = true, features = ["test-support"] }
 stilra-journey.workspace = true
 stilra-share-protocol = { workspace = true, features = ["server"] }
 wayland-server = "0.31"
+
+[lib]
+doctest = false

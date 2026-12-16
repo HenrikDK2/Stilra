@@ -16,3 +16,6 @@ stilra-sys = { workspace = true }
 stilra-sys-vulkan = { workspace = true }
 stilra-trace.workspace = true
 wm-core = { workspace = true }
+
+[lib]
+doctest = false

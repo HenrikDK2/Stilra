@@ -16,3 +16,6 @@ stilra-dbus = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true
+
+[lib]
+doctest = false

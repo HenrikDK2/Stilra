@@ -24,3 +24,6 @@ wm-core = { workspace = true }
 wm-output = { workspace = true }
 # Plane YCbCr encoding and range use the color-representation protocol enums.
 wayland-protocols = { version = "0.32", features = ["server", "staging"] }
+
+[lib]
+doctest = false

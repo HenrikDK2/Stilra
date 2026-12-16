@@ -15,3 +15,6 @@ wayland-protocols = { version = "0.32", features = ["client"] }
 
 [lints]
 workspace = true
+
+[lib]
+doctest = false

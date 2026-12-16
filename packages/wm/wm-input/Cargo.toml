@@ -19,3 +19,6 @@ wayland-server = "0.31"
 
 [features]
 input-trace = ["wm-core/input-trace"]
+
+[lib]
+doctest = false

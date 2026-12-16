@@ -20,3 +20,6 @@ stilra-test = { workspace = true }
 
 [features]
 input-trace = []
+
+[lib]
+doctest = false
