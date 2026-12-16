@@ -23,8 +23,8 @@ const DOCK_PEEK: Meta = Meta {
 
 const COLORS: [[u8; 3]; 4] = [[224, 56, 120], [67, 175, 96], [231, 141, 54], [52, 92, 214]];
 const FADED: u8 = 8;
-/// Popup grid: right of the rail, below the workspace pills.
-const GRID: Rect = [84, 80, 460, 230];
+/// Popup grid of app `a`: right of the rail, level with its tile.
+const GRID: Rect = [84, 0, 460, 214];
 /// Dock tiles of apps `a` and `c`: cases see no installed apps, so nothing is pinned
 /// and the running apps start below the workspace pills.
 const TILE_A: (i32, i32) = (36, 102);
@@ -112,7 +112,7 @@ fn stacking(journey: &Journey) -> Vec<u32> {
 }
 
 /// Card centres of the popup of the app at `tile`, once it is drawn. The cards sit
-/// side by side in window order below the rail's workspace pills; thumbnails are not
+/// side by side in window order, level with the tile; thumbnails are not
 /// needed to hover them (the harness compositor never feeds the preview streams).
 fn open_popup(journey: &mut Journey, tile: (i32, i32), cards: usize) -> Vec<(i32, i32)> {
     let before = journey.frame();
@@ -121,7 +121,7 @@ fn open_popup(journey: &mut Journey, tile: (i32, i32), cards: usize) -> Vec<(i32
         stilra_journey::frame::max_difference(f, &before, GRID) > 30
     });
 
-    (0..cards as i32).map(|i| (190 + 226 * i, 205)).collect()
+    (0..cards as i32).map(|i| (190 + 226 * i, tile.1 + 7)).collect()
 }
 
 #[test]
