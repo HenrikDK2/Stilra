@@ -27,7 +27,7 @@ pub(crate) fn glob(directory: &Path, suffix: &str) -> Vec<PathBuf> {
                 .is_some_and(|name| name.ends_with(suffix) && !name.starts_with('.'))
         })
         .collect();
-    paths.sort();
+    paths.sort_unstable();
 
     paths
 }
@@ -77,6 +77,7 @@ fn wakeups(directory: &Path) -> Vec<Value> {
         }
     }
 
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by(|left, right| {
         (-left["per_s"].f())
             .partial_cmp(&-right["per_s"].f())

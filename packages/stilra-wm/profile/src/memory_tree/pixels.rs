@@ -77,6 +77,7 @@ pub fn reconcile(snapshot: &Value) -> Value {
     } else {
         Value::Float(0.0)
     };
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by(|left, right| {
         (-left.1["bytes"].f())
             .partial_cmp(&-right.1["bytes"].f())

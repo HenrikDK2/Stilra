@@ -85,6 +85,7 @@ fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
         })
         .collect();
     let mut sites = data["timers"].items().to_vec();
+    // perf-ok: stable order matters (ties keep input order)
     sites.sort_by_key(|timer| std::cmp::Reverse(timer["arms"].as_i128()));
     sites.truncate(TOP);
     let unattached: Vec<Value> = timers
@@ -170,7 +171,7 @@ fn glob(directory: &Path, suffix: &str) -> Vec<PathBuf> {
         .filter(|entry| entry.file_name().to_string_lossy().ends_with(suffix))
         .map(|entry| entry.path())
         .collect();
-    paths.sort();
+    paths.sort_unstable();
 
     paths
 }
@@ -226,7 +227,7 @@ pub fn summarize(directory: &Path, seconds: f64) -> Value {
         .collect();
     let costs = self_cost(&raw, &wake, seconds);
     let session = load(&directory.join("session.recording.json"));
-    problems.sort();
+    problems.sort_unstable();
     problems.dedup();
     problems.truncate(10);
 

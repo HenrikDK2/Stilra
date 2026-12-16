@@ -4,7 +4,19 @@ use crate::perf::{Frame, Sample, command, splitlines};
 use crate::report::progress::{Scope, Stage};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
+use std::fmt::{LowerHex, Write};
 use std::path::{Path, PathBuf};
+
+/// One lowercase hex address per line, as `addr2line` reads them on stdin.
+pub fn hex_lines<T: LowerHex>(addresses: &[T]) -> String {
+    let mut input = String::with_capacity(addresses.len() * 9);
+
+    for address in addresses {
+        let _ = writeln!(input, "{address:x}");
+    }
+
+    input
+}
 
 /// Python `int(field, 16)` (an optional `0x` prefix).
 fn hex(field: &str) -> Option<i128> {
@@ -73,10 +85,7 @@ fn inline_names(
         );
     }
 
-    let input: String = order
-        .iter()
-        .map(|address| format!("{address:x}\n"))
-        .collect();
+    let input = hex_lines(&order);
     let argv = [
         OsStr::new("addr2line"),
         OsStr::new("-a"),
@@ -186,3 +195,6 @@ pub fn resolve_split(
         }
     });
 }
+
+#[cfg(test)]
+mod tests;

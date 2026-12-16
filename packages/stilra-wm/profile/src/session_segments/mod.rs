@@ -67,7 +67,7 @@ impl Recording {
             .filter(|name| name.starts_with("seg-") && name.ends_with(".seg") && name.len() >= 8)
             .map(|name| root.join(name))
             .collect();
-        files.sort();
+        files.sort_unstable();
         let rows = files
             .into_iter()
             .filter(|path| path.is_file())
@@ -282,7 +282,9 @@ impl Iterator for Segments<'_> {
             }
 
             self.recording.analysed += 1;
+            // perf-ok: stable order matters (ties keep input order)
             older.sort_by_key(|record| record.stamp);
+            // perf-ok: `pending` owns its events; `older` and `names` are rebuilt per segment
             let events: Vec<Value> = older
                 .iter()
                 .map(|record| event(name_of(&names, record), record, self.pid))

@@ -25,6 +25,7 @@ const OPTIONAL_WHY: &[(&str, &str)] = &[
 
 pub fn missing(context: &Context, data: &Value, directory: &Path) -> Vec<Value> {
     let mut rows: Vec<(String, String)> = Vec::new();
+    // perf-ok: small fixed list
     let present = |name: &str| {
         context.instant_names().any(|known| known == name)
             || context.spans.iter().any(|span| span["name"].s() == name)

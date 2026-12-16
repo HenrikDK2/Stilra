@@ -4,6 +4,7 @@
 //! Python's `f"{x:.Nf}"`, so plain `format!("{x:.2}")` is used for `:.2f`.
 
 use crate::json::{Value, repr_f64};
+use std::fmt::Write;
 
 /// Integer value of a JSON value, 0 when it holds none.
 pub fn int(value: &Value) -> i128 {
@@ -119,7 +120,7 @@ pub fn repr_str(text: &str) -> String {
                 out.push(char);
             }
             _ if (char as u32) < 0x20 || char as u32 == 0x7f => {
-                out.push_str(&format!("\\x{:02x}", char as u32))
+                let _ = write!(out, "\\x{:02x}", char as u32);
             }
             _ => out.push(char),
         }

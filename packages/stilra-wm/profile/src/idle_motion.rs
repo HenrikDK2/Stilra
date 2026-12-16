@@ -167,6 +167,7 @@ pub fn summarize(events: &Events) -> Value {
         .iter()
         .map(|name| {
             let mut rows: Vec<&Value> = events.get(name).iter().map(|event| &**event).collect();
+            // perf-ok: stable order matters (ties keep input order)
             rows.sort_by(|left, right| num::cmp(&left["ts"], &right["ts"]));
             rows
         })
@@ -220,6 +221,7 @@ fn number(value: &Value, unit: &str) -> String {
 
 fn sorted_pairs(counter: &Value, pair: &str, separator: &str) -> String {
     let mut items: Vec<(&crate::json::Key, &Value)> = counter.entries().collect();
+    // perf-ok: stable order matters (ties keep input order)
     items.sort_by(|left, right| left.0.cmp(right.0));
 
     items

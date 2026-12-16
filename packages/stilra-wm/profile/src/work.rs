@@ -117,6 +117,7 @@ impl Costs {
                 }
                 row
             }).collect();
+            // perf-ok: stable order matters (ties keep input order)
             rows.sort_by_key(|row| {
                 std::cmp::Reverse(if gauge {
                     row["peak"].i()

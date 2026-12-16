@@ -108,6 +108,7 @@ impl<T> Ordered<T> {
 
 /// Stable sort by `-(row[field] or 0)`.
 fn sort_descending(rows: &mut [Value], field: &str) {
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by(|left, right| {
         (-left[field].f())
             .partial_cmp(&-right[field].f())

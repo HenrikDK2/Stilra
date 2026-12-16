@@ -9,6 +9,7 @@ pub use data::{FAMILIES, OPTIONAL, SPANS, TOKENS};
 pub const WM: &str = "packages/stilra-wm/main/src/";
 
 fn row(name: &str) -> Option<&'static data::Span> {
+    // perf-ok: small fixed list
     SPANS.iter().find(|row| row.0 == name)
 }
 
@@ -41,6 +42,7 @@ pub fn entries(names: &[&str]) -> Vec<String> {
                 .or_else(|| path.strip_prefix("packages/stilra-wm/"));
             let text = format!("{}::{function}", short.unwrap_or(path));
 
+            // perf-ok: small fixed list
             if !found.contains(&text) {
                 found.push(text);
             }

@@ -97,6 +97,7 @@ fn land_automatic(pending: &Path, directory: &Path) -> io::Result<()> {
             ))
         })
         .collect();
+    // perf-ok: stable order matters (ties keep input order)
     previous.sort_by_key(|item| std::cmp::Reverse(item.0));
 
     for (_, expired) in previous.iter().skip(KEEP_AUTOMATIC) {

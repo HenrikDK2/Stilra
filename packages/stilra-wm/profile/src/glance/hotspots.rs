@@ -6,6 +6,7 @@ use crate::diag_stats::Context;
 use crate::json::Value;
 use crate::{obj, spanmap};
 use std::collections::BTreeMap;
+use std::fmt::Write;
 
 #[derive(Default)]
 struct Cost {
@@ -36,6 +37,7 @@ impl Cost {
 }
 
 fn ranked(mut rows: Vec<Value>) -> Vec<Value> {
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by_key(|row| std::cmp::Reverse(row["self_ns"].as_i128()));
     rows.truncate(8);
     rows
@@ -71,6 +73,7 @@ fn window(context: &Context, start: i64, end: i64) -> Value {
         )
     };
     let mut owners: Vec<_> = owners.into_iter().collect();
+    // perf-ok: stable order matters (ties keep input order)
     owners.sort_by_key(|(_, cost)| std::cmp::Reverse(cost.total));
     let surfaces: Vec<_> = owners
         .into_iter()
@@ -158,11 +161,12 @@ fn dispatch(window: &Value) -> String {
         && !draw.is_null()
     {
         let us = draw["self_ns"].f() / 1000.;
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             " · prepare-draw {:.2} µs/call · {:.2} µs/handler",
             us / draw["count"].f(),
             us / n as f64
-        ));
+        );
     }
     text
 }

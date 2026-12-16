@@ -40,13 +40,14 @@ pub fn exclusive_spans(records: &[Value], evidence: &[Value]) -> Vec<Value> {
         }
     }
 
-    for (thread, samples) in by_thread.iter() {
-        let mut spans = partitions.get(&key_of(thread)).cloned().unwrap_or_default();
+    for (thread, mut samples) in by_thread.into_items() {
+        let mut spans = partitions.remove(&key_of(&thread)).unwrap_or_default();
+        // perf-ok: stable order matters (ties keep input order)
         spans.sort_by_key(|span| start(span));
         let starts: Vec<i128> = spans.iter().map(|span| start(span)).collect();
         let mut active: Vec<&Value> = Vec::new();
         let mut cursor = 0;
-        let mut samples = samples.clone();
+        // perf-ok: stable order matters (ties keep input order)
         samples.sort_by_key(|sample| start(sample));
 
         for sample in samples {
@@ -56,7 +57,7 @@ pub fn exclusive_spans(records: &[Value], evidence: &[Value]) -> Vec<Value> {
             cursor = stop;
             active.retain(|span| timestamp < end(span));
             let kind = exclusive_kind(&active);
-            let slot = coverage.entry(crate::list![thread, kind], || (0, 0));
+            let slot = coverage.entry(crate::list![&thread, kind], || (0, 0));
             slot.0 += 1;
             slot.1 += sample["args"]["period_ns"].as_i128().unwrap_or(0);
         }

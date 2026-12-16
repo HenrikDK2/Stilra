@@ -109,6 +109,7 @@ impl Ordered<i128> {
     pub fn most_common(&self) -> Vec<(&Value, i128)> {
         let mut rows: Vec<(&Value, i128)> =
             self.iter().map(|(key, weight)| (key, *weight)).collect();
+        // perf-ok: stable order matters (ties keep input order)
         rows.sort_by_key(|row| std::cmp::Reverse(row.1));
 
         rows

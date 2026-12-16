@@ -41,7 +41,7 @@ pub fn sidecars(
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .filter(|name| name.ends_with(".evidence.json") && name != "stacks.evidence.json")
         .collect();
-    names.sort();
+    names.sort_unstable();
     let mut records = Vec::new();
     let mut rejected = Dict::new();
 
@@ -114,6 +114,7 @@ pub fn frame_windows(owner: &Dict, frames: &[Value]) -> Vec<Value> {
             )
         })
         .collect();
+    // perf-ok: stable order matters (ties keep input order)
     worst.sort_by(|left, right| num::cmp(&right.0, &left.0));
 
     worst
@@ -231,6 +232,7 @@ fn input_links(events: &Analyzer, frames: &[Value]) -> Vec<Link> {
         .chain(events.get("pointer-delivery-surface"))
         .map(|event| &**event)
         .collect();
+    // perf-ok: stable order matters (ties keep input order)
     deliveries.sort_by_key(|event| stamp(event));
     let mut candidates: Ordered<i64> = Ordered::new();
 

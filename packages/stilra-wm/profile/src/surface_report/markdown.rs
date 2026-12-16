@@ -55,6 +55,7 @@ fn why_not_lazy(clients: &[Value]) -> Vec<App> {
         }
     }
 
+    // perf-ok: stable order matters (ties keep input order)
     apps.sort_by_key(|app| -app.surfaces);
 
     apps
@@ -89,6 +90,7 @@ fn upload_lines(clients: &[Value], lines: &mut Vec<String>) {
         ]
         .map(str::to_owned),
     );
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by(|a, b| crate::num::cmp(&b["upload"]["bytes"], &a["upload"]["bytes"]));
 
     for row in rows.into_iter().take(12) {
@@ -129,6 +131,7 @@ fn lazy_lines(clients: &[Value], lines: &mut Vec<String>) {
 
     for app in apps.iter().take(12) {
         let mut bits = app.bits.entries.clone();
+        // perf-ok: stable order matters (ties keep input order)
         bits.sort_by_key(|(_, count)| -count);
         let bits: Vec<String> = bits
             .iter()
@@ -136,6 +139,7 @@ fn lazy_lines(clients: &[Value], lines: &mut Vec<String>) {
             .collect();
         let total: f64 = app.dwell.iter().map(|(_, ms)| ms).sum();
         let mut held = app.dwell.clone();
+        // perf-ok: stable order matters (ties keep input order)
         held.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
         let held: Vec<String> = held
             .iter()

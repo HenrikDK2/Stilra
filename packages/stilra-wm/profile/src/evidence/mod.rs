@@ -209,7 +209,7 @@ pub fn sidecars(directory: &Path, capture: &Value) -> Value {
         .filter_map(|entry| entry.file_name().into_string().ok())
         .filter(|name| name.ends_with(".evidence.json") && name != "collector.evidence.json")
         .collect();
-    names.sort();
+    names.sort_unstable();
     let mut accepted = Vec::new();
     let mut rejected = Dict::new();
 

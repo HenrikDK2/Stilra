@@ -148,6 +148,7 @@ fn input_links(events: &dyn Source, frames: &[Value], coverage: Option<&Value>) 
         .chain(events.bucket("pointer-delivery-surface"))
         .map(|event| &**event)
         .collect();
+    // perf-ok: stable order matters (ties keep input order)
     deliveries.sort_by_key(|event| stamp(event));
 
     for event in deliveries {
@@ -230,6 +231,7 @@ fn input_links(events: &dyn Source, frames: &[Value], coverage: Option<&Value>) 
         row.insert("status", response_status(frame));
     }
 
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by_key(|row| row.get("dispatch_ns").map_or(0, Value::i));
 
     rows.into_iter().map(Value::Dict).collect()

@@ -29,7 +29,7 @@ pub(super) fn descriptors(process: &Path) -> (Vec<PathBuf>, bool) {
         }
     }
 
-    paths.sort();
+    paths.sort_unstable();
     (paths, complete)
 }
 

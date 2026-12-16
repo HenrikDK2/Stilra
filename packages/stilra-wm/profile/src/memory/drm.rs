@@ -8,11 +8,14 @@ use super::series::{Series, part};
 use crate::json::Value;
 use crate::{num, obj, resources};
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write;
 
 #[derive(Default)]
 pub(super) struct Drm {
     series: Series,
     coverage: Vec<(String, Value)>,
+    /// `coverage` position by identity.
+    coverage_index: HashMap<String, usize>,
     known: HashMap<String, HashSet<String>>,
     sequence: usize,
 }
@@ -44,7 +47,7 @@ fn key(process: &Value, entry: &Value, sequence: usize) -> String {
         || process["started"].is_null()
         || entry["identity_scope"].s() == "unavailable"
     {
-        key.push_str(&format!("\u{1f}{}\u{1f}{sequence}", part(&entry["fd"])));
+        let _ = write!(key, "\u{1f}{}\u{1f}{sequence}", part(&entry["fd"]));
     }
 
     key
@@ -146,9 +149,11 @@ impl Drm {
 
     fn coverage(&mut self, process: &Value, stamp: &Value) {
         let identity = process_key(process);
-        let position = match self.coverage.iter().position(|(key, _)| key == &identity) {
-            Some(position) => position,
+        let position = match self.coverage_index.get(&identity) {
+            Some(position) => *position,
             None => {
+                self.coverage_index
+                    .insert(identity.clone(), self.coverage.len());
                 self.coverage.push((identity, obj! {
                     "pid" => &process["pid"], "started" => &process["started"], "name" => &process["name"],
                 }));

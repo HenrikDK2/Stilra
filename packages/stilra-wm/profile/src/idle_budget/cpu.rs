@@ -38,6 +38,7 @@ fn thread_cpu(threads: &Value) -> Vec<Value> {
         .entries()
         .map(|(_, entry)| (&entry[0], (entry[1].f() + entry[2].f()) / 100.0))
         .collect();
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by(|left, right| right.1.total_cmp(&left.1));
     let rows = rows.into_iter().filter(|row| row.1 != 0.0).take(TOP);
 
@@ -204,6 +205,7 @@ pub fn summarize_cpu(
     }
 
     let mut ordered: Vec<(&Value, &Bucket)> = sources.iter().collect();
+    // perf-ok: stable order matters (ties keep input order)
     ordered.sort_by_key(|row| std::cmp::Reverse(row.1.samples));
     let overall = merged(&ordered);
 

@@ -4,7 +4,7 @@
 use crate::json::Value;
 use crate::list;
 use crate::perf::{checked_debug, command, debug_roots, elf_id, parse_address, splitlines};
-use crate::perf_symbols::{load_segments, virtual_address};
+use crate::perf_symbols::{hex_lines, load_segments, virtual_address};
 use crate::tally::{Counter, Ordered};
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -60,7 +60,7 @@ fn symbolize(
         return HashMap::new();
     }
 
-    let input: String = order.iter().map(|vaddr| format!("{vaddr:x}\n")).collect();
+    let input = hex_lines(&order);
     let argv = ["addr2line", "-a", "-f", "-i", "-C", "-e"].map(OsStr::new);
     let mut argv = argv.to_vec();
     argv.push(target.as_os_str());
@@ -133,7 +133,7 @@ impl Module {
                 (number(0), number(1), number(2), row[3].s().to_owned())
             })
             .collect();
-        maps.sort();
+        maps.sort_unstable();
 
         Self { maps }
     }

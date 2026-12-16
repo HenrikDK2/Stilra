@@ -122,6 +122,7 @@ fn process_cpu(context: &Context, begin: i64, end: i64) -> Value {
             )
         })
         .collect();
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
 
     Value::List(rows.into_iter().take(6).map(|row| row.1).collect())
@@ -164,6 +165,7 @@ fn select(found: Vec<Dict>) -> Vec<Dict> {
         chosen.push(best.clone());
     }
 
+    // perf-ok: stable order matters (ties keep input order)
     chosen.sort_by(|a, b| {
         tier(b).cmp(&tier(a)).then_with(|| {
             cost(b)

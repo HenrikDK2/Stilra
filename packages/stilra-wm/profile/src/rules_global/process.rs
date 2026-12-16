@@ -149,6 +149,7 @@ pub fn process_cpu(
         }
     }
 
+    // perf-ok: stable order matters (ties keep input order)
     ranked.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
     let split: Vec<String> = ranked
         .iter()

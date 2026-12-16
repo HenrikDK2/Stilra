@@ -71,6 +71,7 @@ pub fn distribution(values: impl IntoIterator<Item = Value>) -> Value {
         return Value::Null;
     }
 
+    // perf-ok: stable order matters (ties keep input order)
     ordered.sort_by(cmp);
     let count = ordered.len();
     let rank = |rank: usize| ordered[(rank * count).div_ceil(100) - 1].clone();
@@ -117,6 +118,7 @@ pub fn summarize_frames(frames: &[Value], applied: &Applied) -> (Vec<Value>, Val
         stage_findings(output, rows, &compose, &mut findings);
     }
 
+    // perf-ok: stable order matters (ties keep input order)
     findings.sort_by(|a, b| {
         let count = |row: &Value| {
             if row.has("count") {

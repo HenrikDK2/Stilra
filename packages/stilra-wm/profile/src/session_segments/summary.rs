@@ -4,6 +4,7 @@ use super::Recording;
 use crate::json::Value;
 use crate::num;
 use crate::py::str_of;
+use std::fmt::Write;
 
 /// Followed by how many segments the event sections keep.
 const EVERY_SEGMENT_COUNTED: &str = " · every segment is counted below, but trace.json and the \
@@ -21,6 +22,7 @@ fn or_none(value: Option<i64>) -> Value {
 /// The eight event names with the most busy time over the whole session.
 fn busiest(recording: &Recording, span: &Value) -> Vec<Value> {
     let mut busiest: Vec<&(String, [i128; 2])> = recording.totals.iter().collect();
+    // perf-ok: stable order matters (ties keep input order)
     busiest.sort_by(|left, right| right.1[1].cmp(&left.1[1]).then(right.1[0].cmp(&left.1[0])));
 
     busiest
@@ -88,11 +90,12 @@ pub fn summary(recording: &Recording, frames_from_ns: Option<i64>, end_ns: i64) 
     );
 
     if skipped != 0 {
-        line += &format!(" ({skipped} unreadable)");
+        let _ = write!(line, " ({skipped} unreadable)");
     }
 
     if field("pruned_segments").truthy() {
-        line += &format!(
+        let _ = write!(
+            line,
             " · PRUNED {} oldest segments ({:.1} MiB): nothing before monotonic {} ns is recorded",
             str_of(&field("pruned_segments")),
             field("pruned_bytes").f() / mib,
@@ -111,7 +114,8 @@ pub fn summary(recording: &Recording, frames_from_ns: Option<i64>, end_ns: i64) 
         (frames_from_ns.filter(|frames| *frames != 0), first, last)
         && frames > first
     {
-        line += &format!(
+        let _ = write!(
+            line,
             " · frame sections cover only the newest {:.1} s",
             (last - frames) as f64 / 1e9
         );

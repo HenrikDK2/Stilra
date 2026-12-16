@@ -114,6 +114,7 @@ pub fn mappings(path: &Path) -> Value {
 
         let (field, value) = line.split_once(':').unwrap_or((line, ""));
 
+        // perf-ok: small fixed list
         if let (Some(index), Some(key)) =
             (FIELDS.iter().position(|(name, _)| *name == field), &current)
         {

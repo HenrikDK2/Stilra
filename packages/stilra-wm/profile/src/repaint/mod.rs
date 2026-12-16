@@ -96,6 +96,7 @@ pub fn evidence(events: &[crate::events::Event], frames: &mut [Value]) {
         .filter(|event| work_kind(event["name"].s()).is_some() && event["ph"].s() == "X")
         .map(|event| (end(event), event))
         .collect();
+    // perf-ok: stable order matters (ties keep input order)
     work.sort_by_key(|(end, _)| *end);
 
     for frame in frames.iter_mut() {
@@ -133,6 +134,7 @@ pub fn evidence(events: &[crate::events::Event], frames: &mut [Value]) {
                 let mut causes = vec![Value::from(cause.as_str())];
 
                 for previous in frame["contributing_causes"].items() {
+                    // perf-ok: small fixed list
                     if !causes.contains(previous) {
                         causes.push(previous.clone());
                     }

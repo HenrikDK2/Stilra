@@ -66,33 +66,32 @@ struct Export<'a> {
 impl Export<'_> {
     /// File `event` into its buckets; moves it into the last one (clones only for extra buckets).
     fn bucket(&self, merged: &mut Merged, event: Value) {
-        let name = event["name"].s().to_owned();
+        let name = event["name"].s();
         let compositor = self.name == "wm.trace.json";
-        merged.work.observe(compositor, &name, &event);
-        let analyzer = compositor && self.analyzer_kinds.contains(name.as_str());
-        let mut targets: Vec<&str> = Vec::new();
+        merged.work.observe(compositor, name, &event);
+        let analyzer = compositor && self.analyzer_kinds.contains(name);
+        // `None` stands for the event's own name, read back once the event is kept.
+        let mut targets: Vec<Option<&'static str>> = Vec::new();
 
         if event["ph"].s() == "C" && name.starts_with("memory:") {
-            targets.push("memory");
+            targets.push(Some("memory"));
         }
 
         if compositor {
-            if diag_stats::is_kind(&name) && event["ph"].s() != "M" {
-                targets.push("diagnosis");
+            if diag_stats::is_kind(name) && event["ph"].s() != "M" {
+                targets.push(Some("diagnosis"));
             }
 
-            if repaint_event(&name) {
-                targets.push("repaint");
+            if repaint_event(name) {
+                targets.push(Some("repaint"));
             }
 
-            if NAMED.contains(&name.as_str())
-                || crate::attribution::FRAME_KINDS.contains(&name.as_str())
-            {
-                targets.push(&name);
+            if NAMED.contains(&name) || crate::attribution::FRAME_KINDS.contains(&name) {
+                targets.push(None);
             }
 
-            if FLOW.contains(&name.as_str()) {
-                targets.push("flow");
+            if FLOW.contains(&name) {
+                targets.push(Some("flow"));
             }
 
             if name == "surface-applied" {
@@ -104,7 +103,7 @@ impl Export<'_> {
             }
 
             if gpu_clients::observed(&event) {
-                targets.push("gpu_clients");
+                targets.push(Some("gpu_clients"));
             }
         }
 
@@ -116,10 +115,14 @@ impl Export<'_> {
         let event = Rc::new(event);
 
         if analyzer {
-            merged.events.analyzer.push(&name, Rc::clone(&event));
+            merged
+                .events
+                .analyzer
+                .push(event["name"].s(), Rc::clone(&event));
         }
 
         for target in targets {
+            let target = target.unwrap_or_else(|| event["name"].s());
             merged.events.push(target, Rc::clone(&event));
         }
     }
@@ -150,7 +153,7 @@ pub fn merge(
                 .is_some_and(|n| n.ends_with(".trace.json"))
         })
         .collect();
-    paths.sort();
+    paths.sort_unstable();
     let mut stream = BufWriter::with_capacity(1 << 20, fs::File::create(target)?);
     stream.write_all(br#"{"displayTimeUnit":"ns","traceEvents":["#)?;
     let mut first = true;

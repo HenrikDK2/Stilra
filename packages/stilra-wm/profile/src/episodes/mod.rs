@@ -81,6 +81,7 @@ pub fn describe(context: &Context, episode: &Episode) -> Dict {
     let cpu: i64 = stats.stages.values().map(|row| row.cpu).sum();
     let wait: i64 = stats.stages.values().map(|row| row.wait).sum();
     let mut commits: Vec<(&i128, &crate::diag_stats::Commit)> = stats.commits.iter().collect();
+    // perf-ok: stable order matters (ties keep input order)
     commits.sort_by_key(|row| -row.1.total);
     let count: i64 = stats.commits.values().map(|row| row.count).sum();
     let by = |pick: fn(&crate::diag_stats::Stage) -> i64| -> Value {

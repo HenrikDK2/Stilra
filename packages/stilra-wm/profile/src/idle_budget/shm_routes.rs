@@ -3,6 +3,7 @@
 
 use crate::json::Value;
 use crate::obj;
+use std::collections::HashMap;
 
 /// Surfaces whose applied commits copied on the CPU fewer times than this are left out.
 const MIN_CPU_COMMITS: i64 = 10;
@@ -32,18 +33,16 @@ pub fn summarize(routes: &[crate::events::Event], commits: &[crate::events::Even
     // (surface, applied, held, bytes, [(stage, code, count)])
     type Row = (i64, i64, i64, i64, Vec<(i64, i64, i64)>);
     let mut rows: Vec<Row> = Vec::new();
+    let mut index: HashMap<i64, usize> = HashMap::new();
 
     for event in routes {
         let args = &event["args"];
         let (surface, stage, code) = (args["arg0"].i(), args["arg1"].i(), args["arg2"].i());
 
-        let at = match rows.iter().position(|row| row.0 == surface) {
-            Some(at) => at,
-            None => {
-                rows.push((surface, 0, 0, 0, Vec::new()));
-                rows.len() - 1
-            }
-        };
+        let at = *index.entry(surface).or_insert_with(|| {
+            rows.push((surface, 0, 0, 0, Vec::new()));
+            rows.len() - 1
+        });
 
         let row = &mut rows[at];
         row.3 = row.3.max(args["arg3"].i());
@@ -66,18 +65,27 @@ pub fn summarize(routes: &[crate::events::Event], commits: &[crate::events::Even
     }
 
     rows.retain(|row| row.1 - row.2 >= MIN_CPU_COMMITS);
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by_key(|row| std::cmp::Reverse((row.1 - row.2) * row.3));
 
+    let mut first_commit: HashMap<i64, &crate::events::Event> = HashMap::new();
+
+    for event in commits {
+        first_commit
+            .entry(event["args"]["arg0"].i())
+            .or_insert(event);
+    }
+
     let pid_of = |surface: i64| {
-        commits
-            .iter()
-            .find(|event| event["args"]["arg0"].i() == surface)
+        first_commit
+            .get(&surface)
             .map_or(Value::Null, |event| event["args"]["arg1"].clone())
     };
 
     Value::from(
         rows.into_iter()
             .map(|(surface, applied, held, bytes, mut reasons)| {
+                // perf-ok: stable order matters (ties keep input order)
                 reasons.sort_by_key(|item| std::cmp::Reverse(item.2));
                 let reasons: Vec<Value> = reasons
                     .into_iter()

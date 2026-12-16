@@ -68,7 +68,8 @@ pub fn ranked(weights: &Counter) -> Value {
 }
 
 struct Thread {
-    thread: Vec<Value>,
+    /// `key_of` of the thread ids (`tid`, `thread_start_ticks`), computed once.
+    ids_key: String,
     cpu: bool,
     ends: Vec<i128>,
     rows: Vec<usize>,
@@ -96,14 +97,16 @@ impl StackIndex {
 
         for (group, mut rows) in groups.into_items() {
             let thread = group[0].items().to_vec();
+            // perf-ok: stable order matters (ties keep input order)
             rows.sort_by_key(|row| end(&records[*row]));
             let ends = rows.iter().map(|row| end(&records[*row])).collect();
             let cpu = group[1].s() == "stack-cpu";
+            let ids_key = key_of(&Value::List(thread[2..].to_vec()));
             threads
                 .entry(key_of(&Value::List(thread[..2].to_vec())))
                 .or_default()
                 .push(Thread {
-                    thread,
+                    ids_key,
                     cpu,
                     ends,
                     rows,
@@ -126,13 +129,13 @@ impl StackIndex {
 
         for participant in participants {
             let owner = key_of(&Value::List(key(participant, &IDENTITY)));
+            let wanted = (!participant["tid"].is_null())
+                .then(|| key_of(&Value::List(key(participant, &THREAD[2..]))));
 
             for thread in self.threads.get(&owner).into_iter().flatten() {
-                let ids = key(participant, &THREAD[2..]);
-
-                if !participant["tid"].is_null()
-                    && key_of(&Value::List(thread.thread[2..].to_vec()))
-                        != key_of(&Value::List(ids))
+                if wanted
+                    .as_ref()
+                    .is_some_and(|wanted| *wanted != thread.ids_key)
                 {
                     continue;
                 }

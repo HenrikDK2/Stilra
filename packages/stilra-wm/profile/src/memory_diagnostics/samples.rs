@@ -46,6 +46,7 @@ pub(super) fn peak(samples: &[Value], phase: Window, expected: Option<Identity>)
             missing_pss += 1;
         }
     }
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by_key(|(read, _)| read.start);
     let observed = rows.iter().max_by_key(|(_, pss)| pss);
     let leading = rows.first().map(|(read, _)| read.start - phase.start);

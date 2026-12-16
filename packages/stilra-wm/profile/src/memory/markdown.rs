@@ -56,6 +56,7 @@ fn process_lines(data: &Value, components: &[&Value], lines: &mut Vec<String>) {
                 .map(move |row| (component, row))
         })
         .collect();
+    // perf-ok: stable order matters (ties keep input order)
     largest.sort_by(|left, right| descending(left.1["peak"].f(), right.1["peak"].f()));
     lines.extend(["".into(), "Largest resident sources by process".into()]);
     lines.extend(largest.iter().take(10).map(|(component, row)| {
@@ -152,6 +153,7 @@ pub fn markdown(data: &Value) -> Vec<String> {
     }
 
     let mut components: Vec<&Value> = data["processes"].items().iter().collect();
+    // perf-ok: stable order matters (ties keep input order)
     components
         .sort_by(|left, right| descending(left["latest_pss_kib"].f(), right["latest_pss_kib"].f()));
     process_lines(data, &components, &mut lines);

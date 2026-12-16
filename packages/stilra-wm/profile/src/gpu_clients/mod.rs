@@ -104,6 +104,7 @@ fn clock_summary(samples: &[Value], frames: &[Value]) -> Value {
     let mut result = Dict::new();
 
     for (device, mut rows) in by_device {
+        // perf-ok: stable order matters (ties keep input order)
         rows.sort_by(|a, b| num::cmp(&a["mono_ns"], &b["mono_ns"]));
         let mut groups: Vec<(&str, Vec<&Value>)> = Vec::new();
 

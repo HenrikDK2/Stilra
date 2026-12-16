@@ -82,6 +82,7 @@ fn groups(classes: &[Value]) -> Dict {
             .and_then(|dict| dict.get_mut("children"))
             .and_then(Value::as_list_mut)
         {
+            // perf-ok: stable order matters (ties keep input order)
             children.sort_by(|left, right| by_descending(left, right, "pss_kib"));
         }
     }
@@ -157,6 +158,7 @@ fn tree(snapshot: &Value) -> Value {
         && sites["estimated_live_bytes"].is_number())
     .then(|| kib(&sites["estimated_live_bytes"]));
     let live = num::add(&in_use, &mapped);
+    // perf-ok: stable order matters (ties keep input order)
     groups.sort_by(|left, right| by_descending(&left.1, &right.1, "pss_kib"));
     let retained = num::sub(&heap_pss, &in_use);
     let mut allocator_row = allocator.as_dict().cloned().unwrap_or_default();

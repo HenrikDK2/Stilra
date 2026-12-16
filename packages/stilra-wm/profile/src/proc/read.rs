@@ -11,7 +11,10 @@ pub const PROC: &str = "/proc";
 pub fn read(path: &Path) -> String {
     fs::read(path).map_or_else(
         |_| String::new(),
-        |bytes| String::from_utf8_lossy(&bytes).into_owned(),
+        |bytes| {
+            String::from_utf8(bytes)
+                .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
+        },
     )
 }
 

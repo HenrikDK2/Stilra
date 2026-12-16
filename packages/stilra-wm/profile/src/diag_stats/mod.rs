@@ -100,6 +100,7 @@ impl<'a> Context<'a> {
             .filter(|event| event["ph"].s() == "X")
             .map(|event| (stamp(event), event))
             .collect();
+        // perf-ok: stable order matters (ties keep input order)
         spans.sort_by(|a, b| {
             a.0.cmp(&b.0).then_with(|| {
                 b.1["dur"]
@@ -123,6 +124,7 @@ impl<'a> Context<'a> {
                 .copied()
                 .zip(row.events.iter().copied())
                 .collect();
+            // perf-ok: stable order matters (ties keep input order)
             pairs.sort_by_key(|pair| pair.0);
             row.stamps = pairs.iter().map(|pair| pair.0).collect();
             row.events = pairs.into_iter().map(|pair| pair.1).collect();

@@ -60,7 +60,7 @@ pub fn exit_evidence(
             ))
         })
         .collect();
-    candidates.sort();
+    candidates.sort_unstable();
     candidates.reverse();
     let mut published = Vec::new();
 

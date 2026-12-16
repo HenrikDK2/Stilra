@@ -190,7 +190,7 @@ pub fn symbolize(addresses: &[String], modules: &Value) -> Names {
             )
         })
         .collect();
-    bases.sort();
+    bases.sort_unstable();
     let mut by_module: Vec<(String, Vec<(String, i128)>)> = Vec::new();
     let mut names = Names::new();
     let unknown = || vec![("?".to_owned(), "?".to_owned())];

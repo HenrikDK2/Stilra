@@ -56,6 +56,7 @@ pub fn commit_flows(events: &Events) -> Vec<Value> {
             .map(|event| &**event)
             .filter(|event| event["name"].s() == name)
             .collect();
+        // perf-ok: stable order matters (ties keep input order)
         rows.sort_by_key(|event| stamp(event));
         rows
     };

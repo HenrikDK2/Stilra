@@ -31,6 +31,7 @@ pub(super) fn retained(records: &[Value]) -> Value {
         }
     };
 
+    // perf-ok: stable order matters (ties keep input order)
     events.sort_by(|left, right| stamp(left).total_cmp(&stamp(right)));
 
     for row in events {

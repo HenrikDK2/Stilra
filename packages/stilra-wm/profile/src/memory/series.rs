@@ -110,7 +110,7 @@ impl Series {
         });
         let sign = num::cmp(&elapsed, &Value::Int(0));
         let updates = [
-            ("net_bytes", elapsed.clone()),
+            ("net_bytes", elapsed),
             ("increases", Value::Int(i64::from(sign.is_gt()))),
             ("decreases", Value::Int(i64::from(sign.is_lt()))),
             ("intervals", Value::Int(1)),
@@ -125,6 +125,7 @@ impl Series {
     /// Python `ranking(series)`: by descending peak, then source.
     pub fn ranking(&self) -> Vec<Value> {
         let mut rows = self.rows.clone();
+        // perf-ok: stable order matters (ties keep input order)
         rows.sort_by(|left, right| {
             num::cmp(&right["peak"], &left["peak"])
                 .then_with(|| left["source"].s().cmp(right["source"].s()))

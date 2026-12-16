@@ -102,6 +102,7 @@ fn allocator_lines(data: &Value, lines: &mut Vec<String>) {
             "Gauges (may overlap the classes above)".into(),
         ]);
         let mut gauges: Vec<&Value> = data["gauges"].items().iter().collect();
+        // perf-ok: stable order matters (ties keep input order)
         gauges.sort_by(|left, right| by_descending(left, right, "bytes"));
 
         for row in gauges.iter().take(12) {
@@ -144,6 +145,7 @@ fn heap_lines(data: &Value, lines: &mut Vec<String>) {
         str_of(&heap["live_samples"]), str_of(&heap["dropped"])
     ));
     let mut subsystems: Vec<(&crate::json::Key, &Value)> = heap["by_subsystem"].entries().collect();
+    // perf-ok: stable order matters (ties keep input order)
     subsystems.sort_by(|left, right| {
         (-left.1.f())
             .partial_cmp(&-right.1.f())

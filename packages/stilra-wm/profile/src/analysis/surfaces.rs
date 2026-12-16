@@ -50,6 +50,7 @@ pub fn surface_apps(frames: &[Value], applied: &Applied) -> Value {
     }
 
     let mut ids: Vec<Value> = ids.into_values().collect();
+    // perf-ok: stable order matters (ties keep input order)
     ids.sort_by(cmp);
 
     Value::List(

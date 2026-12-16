@@ -18,6 +18,7 @@ fn devices(pid: i64) -> Vec<PathBuf> {
             continue;
         };
 
+        // perf-ok: small fixed list
         if target.parent() == Some(Path::new("/dev/dri")) && !nodes.contains(&name_of(&target)) {
             nodes.push(name_of(&target));
         }
@@ -33,12 +34,13 @@ fn devices(pid: i64) -> Vec<PathBuf> {
         let amdgpu =
             fs::canonicalize(path.join("driver")).is_ok_and(|driver| name_of(&driver) == "amdgpu");
 
+        // perf-ok: small fixed list
         if path.join("gpu_busy_percent").is_file() && amdgpu && !result.contains(&path) {
             result.push(path);
         }
     }
 
-    result.sort();
+    result.sort_unstable();
 
     result
 }

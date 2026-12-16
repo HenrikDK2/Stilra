@@ -98,6 +98,7 @@ pub fn heap_sites(heap: &Value, modules: Option<&Value>) -> Option<Value> {
         merge_site(&mut merged, &mut index, site, &frames);
     }
 
+    // perf-ok: stable order matters (ties keep input order)
     merged.sort_by(|left, right| {
         (-left["live_bytes"].f())
             .partial_cmp(&-right["live_bytes"].f())

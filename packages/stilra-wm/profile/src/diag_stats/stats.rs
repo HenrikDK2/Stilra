@@ -206,6 +206,7 @@ fn buffer_stats(context: &Context, begin: i64, end: i64) -> Ordered<i128, Buffer
         .window_instants("surface-buffer", begin, end)
         .to_vec();
     events.extend_from_slice(context.window_instants("surface-buffer-geometry", begin, end));
+    // perf-ok: stable order matters (ties keep input order)
     events.sort_by_key(|event| stamp(event));
 
     for event in events {

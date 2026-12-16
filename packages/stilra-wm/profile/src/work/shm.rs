@@ -92,6 +92,7 @@ impl Transfers {
                 }
             })
             .collect();
+        // perf-ok: stable order matters (ties keep input order)
         commits.sort_by_key(|row| std::cmp::Reverse(row["copied_bytes"].as_i128()));
         data.insert("commit_copies", commits);
 
@@ -110,6 +111,7 @@ impl Transfers {
                 }
             })
             .collect();
+        // perf-ok: stable order matters (ties keep input order)
         requests.sort_by_key(|row| std::cmp::Reverse(row["requested_bytes"].as_i128()));
         data.insert("shm_requests", requests);
     }

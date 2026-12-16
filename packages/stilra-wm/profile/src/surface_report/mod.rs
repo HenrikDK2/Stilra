@@ -123,6 +123,7 @@ pub fn observe(row: &mut Blank, name: &str, args: &Value, ts_us: f64) {
             row.gate_mask = Some(mask.clone());
 
             for bit in bits(int(mask)) {
+                // perf-ok: small fixed list
                 if !row.gate_bits.contains(&bit) {
                     row.gate_bits.push(bit);
                 }

@@ -52,6 +52,7 @@ pub fn client_summary(events: &[crate::events::Event], surfaces: &Value) -> Valu
         .reduce(f64::max)
         .unwrap_or(0.0);
     let mut ordered: Vec<&Value> = events.iter().map(|event| &**event).collect();
+    // perf-ok: stable order matters (ties keep input order)
     ordered.sort_by(|a, b| {
         a["ts"]
             .f()
@@ -96,6 +97,7 @@ pub fn client_summary(events: &[crate::events::Event], surfaces: &Value) -> Valu
         result.push((i128::from(cpu) + row.gpu_ns, Value::Dict(out)));
     }
 
+    // perf-ok: stable order matters (ties keep input order)
     result.sort_by_key(|(cost, _)| -cost);
 
     Value::List(result.into_iter().map(|(_, row)| row).collect())

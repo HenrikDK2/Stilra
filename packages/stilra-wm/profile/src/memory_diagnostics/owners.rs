@@ -72,6 +72,7 @@ fn changes(first: &Owner, last: &Owner, valid: bool) -> (Vec<Value>, usize, usiz
             positive.push(row);
         }
     }
+    // perf-ok: stable order matters (ties keep input order)
     positive.sort_by_key(|row| std::cmp::Reverse(uint(&row["delta_bytes"]).unwrap_or(0)));
     (positive, compared, unavailable)
 }
@@ -118,6 +119,7 @@ fn surface_groups(owner: &Owner) -> Value {
             }
         })
         .collect();
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by_key(|row| std::cmp::Reverse(row["bytes"].as_i128()));
     let omitted = rows.len().saturating_sub(TOP);
     rows.truncate(TOP);
@@ -152,6 +154,7 @@ pub(super) fn compare(directory: &Path, before: &Value, after: &Value, capture: 
         .filter(|(key, _)| key.kind == "surface")
         .map(|(_, row)| row.clone())
         .collect();
+    // perf-ok: stable order matters (ties keep input order)
     surfaces.sort_by_key(|row| std::cmp::Reverse(uint(&row["bytes"]).unwrap_or(0)));
     let surfaces_omitted = surfaces.len().saturating_sub(TOP);
     surfaces.truncate(TOP);

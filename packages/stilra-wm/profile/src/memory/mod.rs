@@ -35,6 +35,8 @@ fn key(parts: &[&Value]) -> String {
 struct State {
     overall: Series,
     processes: Vec<(String, Value)>,
+    /// `processes` position by identity.
+    process_index: HashMap<String, usize>,
     /// `pid` → `(started, name)` in first-seen order.
     identities: HashMap<String, Vec<(Value, Value)>>,
     drm: drm::Drm,
@@ -42,11 +44,13 @@ struct State {
 
 impl State {
     fn component(&mut self, identity: &str) -> &mut Value {
-        let position = match self.processes.iter().position(|(name, _)| name == identity) {
-            Some(position) => position,
+        let position = match self.process_index.get(identity) {
+            Some(position) => *position,
             None => {
                 self.processes
                     .push((identity.to_owned(), obj! { "sources" => Value::Null }));
+                self.process_index
+                    .insert(identity.to_owned(), self.processes.len() - 1);
                 self.processes.len() - 1
             }
         };

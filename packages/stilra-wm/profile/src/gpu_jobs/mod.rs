@@ -307,6 +307,7 @@ pub fn slow_stages(events: &[crate::events::Event]) -> Value {
         }
     }
 
+    // perf-ok: stable order matters (ties keep input order)
     rows.sort_by(|a, b| crate::num::cmp(&b.1["duration_ns"], &a.1["duration_ns"]));
 
     Value::Dict(rows)

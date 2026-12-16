@@ -4,12 +4,36 @@ use super::key;
 use super::series::{Series, part};
 use crate::json::Value;
 use crate::{num, py};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+/// Slots in first-seen order with O(1) membership.
+#[derive(Default)]
+pub(super) struct Slots {
+    order: Vec<String>,
+    seen: HashSet<String>,
+}
+
+impl Slots {
+    fn contains(&self, slot: &str) -> bool {
+        self.seen.contains(slot)
+    }
+
+    fn insert(&mut self, slot: &str) {
+        if !self.seen.contains(slot) {
+            self.seen.insert(slot.to_owned());
+            self.order.push(slot.to_owned());
+        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &String> {
+        self.order.iter()
+    }
+}
 
 pub(super) struct Owners<'a> {
     pub series: Series,
-    pub live: HashMap<String, Vec<String>>,
-    pub sampled: HashMap<String, Vec<String>>,
+    pub live: HashMap<String, Slots>,
+    pub sampled: HashMap<String, Slots>,
     pub apps: HashMap<String, Value>,
     pub idle: &'a Value,
 }
@@ -85,7 +109,7 @@ impl Owners<'_> {
                 .live
                 .get(&process_key)
                 .into_iter()
-                .flatten()
+                .flat_map(Slots::iter)
                 .filter(|slot| !sampled.contains(slot))
             {
                 self.series
@@ -111,9 +135,7 @@ impl Owners<'_> {
         );
         let sampled = self.sampled.entry(process_key).or_default();
 
-        if !sampled.contains(&slot) {
-            sampled.push(slot.clone());
-        }
+        sampled.insert(&slot);
 
         if let Some(previous) = self
             .series
@@ -129,7 +151,7 @@ impl Owners<'_> {
             .map_or_else(|| Value::from(py::str_of(pid)), |(_, name)| name.clone());
         let labels = [
             ("pid", pid.clone()),
-            ("process_start_ticks", start.clone()),
+            ("process_start_ticks", start),
             ("name", label),
             ("source", Value::from(source)),
             ("detail", Value::from(detail.as_str())),
@@ -147,3 +169,6 @@ impl Owners<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

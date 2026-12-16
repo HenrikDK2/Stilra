@@ -288,6 +288,7 @@ fn joins(index: &Index) -> Vec<Value> {
 
     for (_, rows) in &index.wallpaper.rows {
         let mut sorted = rows.clone();
+        // perf-ok: stable order matters (ties keep input order)
         sorted.sort_by(by_time);
         let mut parent: Option<&Row> = None;
 
@@ -309,6 +310,7 @@ fn joins(index: &Index) -> Vec<Value> {
     for (_, rows) in &index.wire.rows {
         if rows.len() == 2 {
             let mut sorted = rows.clone();
+            // perf-ok: stable order matters (ties keep input order)
             sorted.sort_by(by_time);
             let (origin, target) = (&sorted[0].value, &sorted[1].value);
 

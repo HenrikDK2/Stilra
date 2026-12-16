@@ -159,6 +159,7 @@ fn no_change_frames(
         }
     };
 
+    // perf-ok: stable order matters (ties keep input order)
     frames.sort_by(|a, b| num::cmp(&order(a), &order(b)));
     let mut last: Vec<(Value, Vec<(Value, Value)>)> = Vec::new();
     let mut same: Vec<(Value, i64)> = Vec::new();
@@ -170,6 +171,7 @@ fn no_change_frames(
             .iter()
             .map(|row| (row["surface_id"].clone(), row["commit_sequence"].clone()))
             .collect();
+        // perf-ok: stable order matters (ties keep input order)
         key.sort_by(|a, b| num::cmp(&a.0, &b.0).then_with(|| num::cmp(&a.1, &b.1)));
         let output = &frame["output"];
         bump(&mut total, output, 1);
