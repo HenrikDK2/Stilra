@@ -24,7 +24,7 @@ Switches expire after 14 days (`just opt lint`, part of `just lint`): remove the
 
 ## Function iteration
 
-Prefer `just bench CRATE [FILTER]` for function-level work; `just stress` only for whole-system evidence and the per-batch confirmation. `bench.run_pair(name, old, new)` keeps an `old_` copy in one bench binary. Two-revision mode caches its base.
+Prefer `just bench CRATE [FILTER]` for function-level work; `just stress` only for whole-system evidence and the per-batch confirmation. Keep warm edit-to-verdict under 5 s (small fixtures; image 3.8 s, font 4.6 s). `bench.run_pair(name, old, new)` keeps an `old_` copy in one bench binary. Two-revision mode caches its base.
 
 ## Compile cost
 
