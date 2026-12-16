@@ -57,6 +57,9 @@ pub struct App {
     caps: bool,
     note: Option<String>,
     feel: Feel,
+    /// Clock reading of the last motion frame: a wakeup at the same instant (a buffer
+    /// release) has nothing new to draw.
+    motion_at: u64,
     /// The lock ended (unlocked or refused); the loop leaves with this status.
     exit: Option<i32>,
 }
@@ -176,7 +179,8 @@ impl App {
         let typed = self.secret.value().chars().count();
         let motion = self.feel.sample(now, typed);
 
-        if motion.moving || motion.frame.repaint {
+        if (motion.moving || motion.frame.repaint) && now != self.motion_at {
+            self.motion_at = now;
             self.redraw();
         }
 
@@ -292,6 +296,7 @@ pub fn run() -> Result<i32> {
         caps: false,
         note: None,
         feel: Feel::new(|ms| preference.duration_ns(ms)),
+        motion_at: 0,
         exit: None,
     };
 
