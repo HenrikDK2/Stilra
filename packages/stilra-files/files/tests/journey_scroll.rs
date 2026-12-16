@@ -68,7 +68,8 @@ fn scroll_burst() {
         Options::default(),
         |journey: &mut Journey| {
             let folder = items(journey, "feel", "feel-item", 400);
-            let app = files_a::launch_animated(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
+            let app =
+                files_a::launch_animated(journey, env!("CARGO_BIN_EXE_stilra-files"), &folder, "");
             let [x, y, _, _] = journey.content("files");
             journey.pointer_to(x + 340, y + 340);
             journey.until("Files to paint", |j| {

@@ -298,8 +298,10 @@ fn reload(host: &Host, index: usize) -> io::Result<()> {
                 .args(["config", "default"])
                 .output()?;
             let mut baseline = String::from_utf8_lossy(&baseline.stdout).into_owned();
-            baseline +=
-                &fs::read_to_string(host.repo.join("packages/stilra-wm/wm-wallpaper/src/default.conf"))?;
+            baseline += &fs::read_to_string(
+                host.repo
+                    .join("packages/stilra-wm/wm-wallpaper/src/default.conf"),
+            )?;
             let config = home.join("config/stilra");
             let managed = home.join("managed-generation");
             fs::write(&managed, wallpaper("#be3024"))?;

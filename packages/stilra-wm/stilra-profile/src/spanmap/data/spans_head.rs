@@ -18,7 +18,10 @@ pub(super) const HEAD: &[Span] = &[
                 "packages/stilra-wm/wm/src/handlers/surface/subsurface_commit.rs",
                 "commit",
             ),
-            ("packages/stilra-wm/wm/src/handlers/surface/shm.rs", "copy_damage"),
+            (
+                "packages/stilra-wm/wm/src/handlers/surface/shm.rs",
+                "copy_damage",
+            ),
         ],
     ),
     (
@@ -58,19 +61,28 @@ pub(super) const HEAD: &[Span] = &[
         "upload",
         "cpu",
         "compose",
-        &[("packages/stilra-wm/wm/src/render/gpu/compose.rs", "draw_scene")],
+        &[(
+            "packages/stilra-wm/wm/src/render/gpu/compose.rs",
+            "draw_scene",
+        )],
     ),
     (
         "blur",
         "cpu",
         "compose",
-        &[("packages/stilra-wm/wm/src/render/gpu/compose.rs", "draw_scene")],
+        &[(
+            "packages/stilra-wm/wm/src/render/gpu/compose.rs",
+            "draw_scene",
+        )],
     ),
     (
         "scale",
         "cpu",
         "compose",
-        &[("packages/stilra-wm/wm/src/state/scaled.rs", "finish_scaled_import")],
+        &[(
+            "packages/stilra-wm/wm/src/state/scaled.rs",
+            "finish_scaled_import",
+        )],
     ),
     (
         "icc",
@@ -102,20 +114,29 @@ pub(super) const HEAD: &[Span] = &[
         "compose",
         &[
             ("packages/stilra-wm/wm/src/render/gpu/kms.rs", "kms_compose"),
-            ("packages/stilra-wm/wm/src/render/gpu/mod.rs", "headless_compose"),
+            (
+                "packages/stilra-wm/wm/src/render/gpu/mod.rs",
+                "headless_compose",
+            ),
         ],
     ),
     (
         "frame-callbacks",
         "cpu",
         "frame-callbacks",
-        &[("packages/stilra-wm/wm/src/state/frame_callbacks.rs", "callbacks")],
+        &[(
+            "packages/stilra-wm/wm/src/state/frame_callbacks.rs",
+            "callbacks",
+        )],
     ),
     (
         "presentation-feedback",
         "cpu",
         "flip",
-        &[("packages/stilra-wm/wm/src/backend/kms/timing.rs", "complete")],
+        &[(
+            "packages/stilra-wm/wm/src/backend/kms/timing.rs",
+            "complete",
+        )],
     ),
     (
         "surface-scene",
@@ -142,7 +163,10 @@ pub(super) const HEAD: &[Span] = &[
         "surface-resample",
         "cpu",
         "surface-import",
-        &[("packages/stilra-wm/wm-profile-probe/src/surfaces.rs", "resample")],
+        &[(
+            "packages/stilra-wm/wm-profile-probe/src/surfaces.rs",
+            "resample",
+        )],
     ),
     (
         "surface-readback",

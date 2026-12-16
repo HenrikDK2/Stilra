@@ -37,7 +37,10 @@ pub(super) const TAIL: &[Span] = &[
         "repaint-wait",
         "wait",
         "pacing",
-        &[("packages/stilra-wm/wm/src/backend/kms/pacing.rs", "profile_wait")],
+        &[(
+            "packages/stilra-wm/wm/src/backend/kms/pacing.rs",
+            "profile_wait",
+        )],
     ),
     (
         "repaint-scheduled",
@@ -52,19 +55,28 @@ pub(super) const TAIL: &[Span] = &[
         "surface-buffer",
         "marker",
         "evidence",
-        &[("packages/stilra-wm/wm/src/profile/surfaces.rs", "attachment")],
+        &[(
+            "packages/stilra-wm/wm/src/profile/surfaces.rs",
+            "attachment",
+        )],
     ),
     (
         "surface-buffer-geometry",
         "marker",
         "evidence",
-        &[("packages/stilra-wm/wm/src/profile/surfaces.rs", "attachment")],
+        &[(
+            "packages/stilra-wm/wm/src/profile/surfaces.rs",
+            "attachment",
+        )],
     ),
     (
         "surface-client",
         "marker",
         "evidence",
-        &[("packages/stilra-wm/wm/src/profile/surfaces.rs", "attachment")],
+        &[(
+            "packages/stilra-wm/wm/src/profile/surfaces.rs",
+            "attachment",
+        )],
     ),
     (
         "surface-applied",
@@ -88,7 +100,10 @@ pub(super) const TAIL: &[Span] = &[
         "surface-lazy-gate",
         "marker",
         "evidence",
-        &[("packages/stilra-wm/wm-profile-probe/src/surfaces.rs", "lazy_gate")],
+        &[(
+            "packages/stilra-wm/wm-profile-probe/src/surfaces.rs",
+            "lazy_gate",
+        )],
     ),
     (
         "shm-route",
@@ -100,19 +115,28 @@ pub(super) const TAIL: &[Span] = &[
         "surface-buffer-viewport",
         "marker",
         "evidence",
-        &[("packages/stilra-wm/wm/src/profile/surfaces.rs", "attachment")],
+        &[(
+            "packages/stilra-wm/wm/src/profile/surfaces.rs",
+            "attachment",
+        )],
     ),
     (
         "surface-oversized",
         "marker",
         "evidence",
-        &[("packages/stilra-wm/wm-profile-probe/src/surfaces.rs", "oversized")],
+        &[(
+            "packages/stilra-wm/wm-profile-probe/src/surfaces.rs",
+            "oversized",
+        )],
     ),
     (
         "frame-paint-area",
         "marker",
         "scene",
-        &[("packages/stilra-wm/wm/src/render/gpu/scene.rs", "paint_rects")],
+        &[(
+            "packages/stilra-wm/wm/src/render/gpu/scene.rs",
+            "paint_rects",
+        )],
     ),
     (
         "surface-upload-path",

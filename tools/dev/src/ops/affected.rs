@@ -224,7 +224,10 @@ fn journey_catalog() {}
         assert_eq!(names, ["wm_render"]);
         assert_eq!(
             paths,
-            ["packages/stilra-wm/wm/src/render", "libs/platform/sys-vulkan"]
+            [
+                "packages/stilra-wm/wm/src/render",
+                "libs/platform/sys-vulkan"
+            ]
         );
         assert_eq!(parse("fn plain() {}"), (vec![], vec![]));
     }

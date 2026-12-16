@@ -30,7 +30,10 @@ const XWAYLAND_DRI3: Meta = Meta {
     risk: "an X11 window presents no pixels, or Xwayland advertises DRI3 without a render \
            node (or hides it with one)",
     doc: "docs/usage/desktop.md#xwayland",
-    paths: &["packages/stilra-wm/wm/src/xwayland", "packages/stilra-wm/wm-xwayland/src"],
+    paths: &[
+        "packages/stilra-wm/wm/src/xwayland",
+        "packages/stilra-wm/wm-xwayland/src",
+    ],
     replaces: "python journey xwayland_dri3.py xwayland_dri3 (case xwayland-dri3)",
     ..Meta::DEFAULT
 };
@@ -40,7 +43,10 @@ const XWAYLAND_GLAMOR_FALLBACK: Meta = Meta {
     risk: "a glamor Xwayland that fails to start drops the first X11 client instead of \
            restarting once with -shm",
     doc: "docs/usage/desktop.md#xwayland",
-    paths: &["packages/stilra-wm/wm/src/xwayland", "packages/stilra-wm/wm-xwayland/src"],
+    paths: &[
+        "packages/stilra-wm/wm/src/xwayland",
+        "packages/stilra-wm/wm-xwayland/src",
+    ],
     replaces: "python journey xwayland_dri3.py xwayland_glamor_fallback (case \
                xwayland-glamor-fallback; the PATH stand-in replaced by the fixture's \
                glamor stub, the same script)",

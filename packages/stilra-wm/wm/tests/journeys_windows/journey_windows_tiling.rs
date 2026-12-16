@@ -13,7 +13,10 @@ const WINDOWS_TILING_SPLIT: Meta = Meta {
     risk: "a second window does not split the output in exact halves, or a Super-drag of \
            the only tile with Shift neither previews nor drops back into its full slot",
     doc: "docs/usage/desktop.md#floating",
-    paths: &["packages/stilra-wm/wm/src/state", "packages/stilra-wm/wm-core/src/layout"],
+    paths: &[
+        "packages/stilra-wm/wm/src/state",
+        "packages/stilra-wm/wm-core/src/layout",
+    ],
     replaces: "python journey window_tiling.py normal_default and center_drop (case windows; \
                foot replaced by in-process test clients)",
     ..Meta::DEFAULT

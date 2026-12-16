@@ -35,7 +35,8 @@ fn files_frost() {
 
         let folder = files_a::folder(j, "Downloads", &[]);
         std::fs::create_dir(folder.join("Archive")).expect("test folder");
-        let files = files_a::FilesFixture::system(env!("CARGO_BIN_EXE_stilra-files")).launch(j, &folder);
+        let files =
+            files_a::FilesFixture::system(env!("CARGO_BIN_EXE_stilra-files")).launch(j, &folder);
         let app = files.app;
         files_a::listed(j, app, &folder, 1);
         j.key("Home");

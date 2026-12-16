@@ -247,7 +247,9 @@ fn explicit_uncached_runs_and_dirty_trees_still_execute_the_stage() {
     fixture.run(true, "0", &[]);
     assert_eq!(fixture.markers(), 1);
     assert!(!fixture.run(true, "0", &["--no-cache"]).contains("cached"));
-    fixture.repo.write("packages/stilra-wm/a.rs", "uncommitted\n");
+    fixture
+        .repo
+        .write("packages/stilra-wm/a.rs", "uncommitted\n");
     assert!(!fixture.run(true, "0", &[]).contains("cached"));
     assert_eq!(fixture.calls(), 3);
     assert_eq!(fixture.markers(), 1);

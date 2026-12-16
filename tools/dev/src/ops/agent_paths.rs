@@ -57,10 +57,19 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/stilra-profile", PERFORMANCE),
     ("packages/stilra-wm/stilra-profile/src/proc", MEMORY),
     ("packages/stilra-wm/stilra-profile/src/memory", MEMORY),
-    ("packages/stilra-wm/stilra-profile/src/memory_diagnostics", MEMORY),
+    (
+        "packages/stilra-wm/stilra-profile/src/memory_diagnostics",
+        MEMORY,
+    ),
     ("packages/stilra-wm/stilra-profile/src/resources", MEMORY),
-    ("packages/stilra-wm/stilra-profile/src/episodes", &[PROFILER_RULES]),
-    ("packages/stilra-wm/stilra-profile/src/rules", &[PROFILER_RULES]),
+    (
+        "packages/stilra-wm/stilra-profile/src/episodes",
+        &[PROFILER_RULES],
+    ),
+    (
+        "packages/stilra-wm/stilra-profile/src/rules",
+        &[PROFILER_RULES],
+    ),
     (
         "packages/stilra-wm/stilra-profile/src/rule_text.rs",
         &[PROFILER_RULES],
@@ -69,7 +78,10 @@ const ROUTES: &[(&str, &[&str])] = &[
         "packages/stilra-wm/stilra-profile/src/evaluate/thresholds.rs",
         &[PROFILER_RULES],
     ),
-    ("packages/stilra-wm/stilra-profile/src/evaluate/span_map.rs", TRACE),
+    (
+        "packages/stilra-wm/stilra-profile/src/evaluate/span_map.rs",
+        TRACE,
+    ),
     ("packages/stilra-wm/wm-bench", PERFORMANCE),
     ("packages/stilra-wm/wm", &[WINDOWING]),
     ("packages/stilra-wm/wm/src/render", RENDERING),

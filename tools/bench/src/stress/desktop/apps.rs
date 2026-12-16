@@ -7,7 +7,8 @@ impl Desktop<'_> {
     /// Starts `binary` and waits for its surface `role` (app id or layer namespace).
     fn launch(&mut self, binary: &str, role: &str, args: &[&str]) -> Result<()> {
         let start = Instant::now();
-        self.session.spawn(&self.bin.join(binary), args, &[], QUIET)?;
+        self.session
+            .spawn(&self.bin.join(binary), args, &[], QUIET)?;
         self.mapped(role, start)
     }
 
@@ -52,7 +53,11 @@ impl Desktop<'_> {
     }
 
     pub(super) fn shell(&mut self) -> Result<()> {
-        self.launch("stilra-ssh-askpass", "stilra-ssh-askpass", &["Fixture prompt"])?;
+        self.launch(
+            "stilra-ssh-askpass",
+            "stilra-ssh-askpass",
+            &["Fixture prompt"],
+        )?;
         self.dismiss("stilra-ssh-askpass")?;
         let rail = self
             .wait("panel rail", |s| s.panel_width > 0 && s.popup.is_none())?

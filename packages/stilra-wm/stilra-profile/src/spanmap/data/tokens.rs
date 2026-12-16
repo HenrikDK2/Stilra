@@ -8,7 +8,12 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
         "packages/stilra-wm/wm/src/session/socket.rs",
         None,
     ),
-    (2, "wayland clients", "packages/stilra-wm/wm/src/main.rs", None),
+    (
+        2,
+        "wayland clients",
+        "packages/stilra-wm/wm/src/main.rs",
+        None,
+    ),
     (3, "signals", "packages/stilra-wm/wm/src/main.rs", None),
     (
         5,
@@ -40,7 +45,12 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
         "packages/stilra-wm/wm/src/session/socket.rs",
         None,
     ),
-    (10, "overlay timer", "packages/stilra-wm/wm/src/main.rs", None),
+    (
+        10,
+        "overlay timer",
+        "packages/stilra-wm/wm/src/main.rs",
+        None,
+    ),
     (
         11,
         "autostart",

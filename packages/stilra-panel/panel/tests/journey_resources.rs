@@ -11,7 +11,10 @@ const PANEL_RESOURCES: Meta = Meta {
     risk: "the dashboard reads CPU and RAM only after it opens, never refreshes them, shows \
            the wrong number, or does not widen its slot for a wider number",
     doc: "docs/usage/panel.md#system-controls",
-    paths: &["packages/stilra-panel/panel", "packages/stilra-panel/panel-system"],
+    paths: &[
+        "packages/stilra-panel/panel",
+        "packages/stilra-panel/panel-system",
+    ],
     replaces: "python journey panel_resources.py (CPU and RAM readings; battery states and \
                 tray service switches need the system-bus fixtures, not ported)",
     ..Meta::DEFAULT

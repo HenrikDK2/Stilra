@@ -13,10 +13,7 @@ const OSD_VOLUME: Meta = Meta {
     risk: "a volume key press writes the wrong volume to the sound server, takes the step \
            from a stale reading, or shows no indicator",
     doc: "docs/usage/apps.md#on-screen-controls",
-    paths: &[
-        "packages/stilra-osd/osd",
-        "libs/facade/app/src/overlay",
-    ],
+    paths: &["packages/stilra-osd/osd", "libs/facade/app/src/overlay"],
     replaces: "python journey shell_cases.py osd 'volume key changes volume and shows the \
                 indicator' (Pulse fake; the golden pixels, Caps Lock and brightness keys not \
                 ported)",

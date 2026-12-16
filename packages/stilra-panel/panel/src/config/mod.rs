@@ -46,7 +46,10 @@ impl crate::State {
 const DEFAULT: &str = include_str!("default.conf");
 
 pub fn explicit_path() -> Result<Option<PathBuf>, &'static str> {
-    stilra_config::config_flag(env::args_os().skip(1), "usage: stilra-panel [--config FILE]")
+    stilra_config::config_flag(
+        env::args_os().skip(1),
+        "usage: stilra-panel [--config FILE]",
+    )
 }
 
 pub fn startup(explicit: Option<&Path>) -> (Option<PathBuf>, Config) {

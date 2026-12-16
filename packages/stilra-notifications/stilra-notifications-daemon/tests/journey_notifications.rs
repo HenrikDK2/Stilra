@@ -27,7 +27,10 @@ const NOTIFICATIONS_RELOAD: Meta = Meta {
     risk: "a saved exclusion does not apply to a running daemon, or applies to other apps, or a \
            replacement from an excluded app still reaches history",
     doc: "docs/usage/configuration.md#validation-and-reload",
-    paths: &["packages/stilra-notifications", "libs/services/notifications"],
+    paths: &[
+        "packages/stilra-notifications",
+        "libs/services/notifications",
+    ],
     replaces: "python journey notification_cases.py exclusions (case notifications)",
     ..Meta::DEFAULT
 };

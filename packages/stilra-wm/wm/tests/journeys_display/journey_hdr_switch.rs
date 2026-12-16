@@ -10,7 +10,10 @@ const HDR_SWITCH: Meta = Meta {
            word or unknown output changes state, an `hdr-metadata` value drops HDR, or a \
            runtime switch rewrites the user config",
     doc: "docs/usage/display.md#hdr",
-    paths: &["packages/stilra-wm/wm/src/ctl", "packages/stilra-wm/wm-kms/src/plan"],
+    paths: &[
+        "packages/stilra-wm/wm/src/ctl",
+        "packages/stilra-wm/wm-kms/src/plan",
+    ],
     replaces: "python journey hdr_cases.py switch (case hdr-switch) and \
                python journey hdr_metadata.py (case hdr-metadata); the `stilra` CLI \
                transport is replaced by the control line protocol in process",

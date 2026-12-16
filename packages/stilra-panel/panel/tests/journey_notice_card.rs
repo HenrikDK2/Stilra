@@ -14,7 +14,10 @@ const NOTICE_CARD: Meta = Meta {
     risk: "the history entry omits the notification image, cuts the body to fewer lines, or \
            shows no action buttons, or overflowing history hides Clear all and blocks scrolling",
     doc: "docs/usage/panel.md#system-controls",
-    paths: &["packages/stilra-panel/panel", "packages/stilra-panel/panel-media"],
+    paths: &[
+        "packages/stilra-panel/panel",
+        "packages/stilra-panel/panel-media",
+    ],
     replaces: "python journey notification_tray.py (entry card; switch alignment not ported)",
     ..Meta::DEFAULT
 };

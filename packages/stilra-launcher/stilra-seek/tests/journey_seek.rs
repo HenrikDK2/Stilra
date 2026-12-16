@@ -17,7 +17,10 @@ const SEEK_OPEN: Meta = Meta {
            an app folder in an editor, stretches an image result, or opens it with \
            something but the default app",
     doc: "docs/usage/capture.md#seek",
-    paths: &["packages/stilra-launcher/stilra-seek", "libs/services/desktop"],
+    paths: &[
+        "packages/stilra-launcher/stilra-seek",
+        "libs/services/desktop",
+    ],
     replaces: "python journey seek_folders.py open_result and hidden-tree \
                steps; seek.py launch_paths (typo + icon, artwork + default app)",
     ..Meta::DEFAULT

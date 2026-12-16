@@ -9,7 +9,10 @@ const MOVE_TRAILS: Meta = Meta {
     risk: "a moved window leaves stale copies of its focus outline (trails) because the \
            compositor does not repaint the area it vacated",
     doc: "docs/usage/desktop.md#focus-indicator",
-    paths: &["packages/stilra-wm/wm/src", "packages/stilra-wm/wm-core/src"],
+    paths: &[
+        "packages/stilra-wm/wm/src",
+        "packages/stilra-wm/wm-core/src",
+    ],
     replaces: "python journey window_move_trails.py scene (case window-move-trails, SDR \
                outline drag; foot replaced by an in-process test client)",
     ..Meta::DEFAULT

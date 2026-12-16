@@ -6,7 +6,10 @@ const RECORDER: Meta = Meta {
     name: "recorder_side_buttons",
     risk: "thumb buttons fail to reach a keyboard-only recorder, leak into global key rules, or release in another window",
     doc: "docs/usage/configuration.md#application-rules",
-    paths: &["packages/stilra-wm/wm/src/input", "packages/stilra-wm/wm-core/src/config"],
+    paths: &[
+        "packages/stilra-wm/wm/src/input",
+        "packages/stilra-wm/wm-core/src/config",
+    ],
     replaces: "",
     ..Meta::DEFAULT
 };

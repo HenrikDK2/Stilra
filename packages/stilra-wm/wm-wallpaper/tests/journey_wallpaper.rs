@@ -33,7 +33,10 @@ const WALLPAPER_DEFAULT: Meta = Meta {
     risk: "the owner wallpaper block (path = @default, solid #1e1e2e) does not paint behind \
            windows, or the background vanishes on an empty workspace or after switching back",
     doc: "docs/usage/display.md#appearance",
-    paths: &["packages/stilra-wm/wm-wallpaper", "packages/stilra-wm/wm/src"],
+    paths: &[
+        "packages/stilra-wm/wm-wallpaper",
+        "packages/stilra-wm/wm/src",
+    ],
     replaces: "python journey wallpaper_default.py (case wallpaper-default; the HDR step stays \
                tier 2)",
     ..Meta::DEFAULT
@@ -95,7 +98,10 @@ fn window(journey: &mut Journey) {
 fn launch(journey: &mut Journey, config: &Path) -> usize {
     let config = config.to_str().expect("utf-8 path");
 
-    journey.launch(env!("CARGO_BIN_EXE_stilra-wallpaper"), &["--config", config])
+    journey.launch(
+        env!("CARGO_BIN_EXE_stilra-wallpaper"),
+        &["--config", config],
+    )
 }
 
 #[test]

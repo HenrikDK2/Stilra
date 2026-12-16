@@ -107,7 +107,13 @@ fn picker(
     folder: &std::path::Path,
     name: &str,
 ) -> (usize, [i32; 4]) {
-    let app = files_a::launch_picker(journey, env!("CARGO_BIN_EXE_stilra-files"), mode, folder, name);
+    let app = files_a::launch_picker(
+        journey,
+        env!("CARGO_BIN_EXE_stilra-files"),
+        mode,
+        folder,
+        name,
+    );
     let content = journey.content("files");
 
     (app, content)

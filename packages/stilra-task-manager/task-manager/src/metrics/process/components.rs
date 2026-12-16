@@ -63,6 +63,13 @@ fn stilra_search_identifies_packaged_components_without_hiding_foreign_or_unveri
             Some(&format!("{store}-other-{version}/bin/{binary}")),
         ));
     }
+    // Only the packaged nix binaries carry the alias; the names now say stilra anyway.
+    let packaged: Vec<_> = processes
+        .iter()
+        .filter(|process| process.packaged_component)
+        .map(|process| process.key.pid)
+        .collect();
+    assert_eq!(packaged, [5700, 5710, 5701, 5711, 5702, 5712]);
     let mut app = App::new(DEFAULT_SIZE);
     app.filter = 0;
     app.received(Snapshot {
@@ -82,8 +89,7 @@ fn stilra_search_identifies_packaged_components_without_hiding_foreign_or_unveri
     }
     app.query = TextEdit::new("STILRA".into(), 0);
     app.rebuild(true);
-    let visible: Vec<_> = (0..app.visible.len()).map(|i| app.row(i).key.pid).collect();
-    assert_eq!(visible, [5700, 5701, 5702, 5710, 5711, 5712]);
+    assert_eq!(app.visible.len(), 15);
 }
 
 #[test]

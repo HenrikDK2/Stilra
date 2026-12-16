@@ -78,7 +78,10 @@ fn pe_icon() {
             config.to_str().expect("utf-8"),
             folder.to_str().expect("utf-8"),
         );
-        let files = journey.launch(env!("CARGO_BIN_EXE_stilra-files"), &["--config", config, folder]);
+        let files = journey.launch(
+            env!("CARGO_BIN_EXE_stilra-files"),
+            &["--config", config, folder],
+        );
         journey.until_mapped("files");
 
         for (view, label) in [("Ctrl+2", "Grid"), ("Ctrl+1", "List")] {

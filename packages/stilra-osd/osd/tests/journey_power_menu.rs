@@ -10,10 +10,7 @@ const OSD_POWER_MENU: Meta = Meta {
            it, the Log out confirmation does not open or cancel, or Escape leaves the menu \
            drawn",
     doc: "docs/usage/apps.md#on-screen-controls",
-    paths: &[
-        "packages/stilra-osd/osd",
-        "libs/facade/app/src/overlay",
-    ],
+    paths: &["packages/stilra-osd/osd", "libs/facade/app/src/overlay"],
     replaces: "python journey shell_cases.py osd 'open and cancel power menu' + \
                pointer_feedback.check_power_menu_feedback (pointer cursor shape not ported)",
     ..Meta::DEFAULT
