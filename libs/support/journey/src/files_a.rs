@@ -34,7 +34,7 @@ pub fn launch_animated(journey: &mut Journey, exe: &str, folder: &Path, extra: &
 }
 
 /// Makes the Image Viewer an installed handler (its desktop entry in the private data
-/// home, a stub `image-viewer` on PATH) so Files opens images in its embedded viewer;
+/// home, a stub `stilra-image-viewer` on PATH) so Files opens images in its embedded viewer;
 /// returns the PATH for the app.
 fn viewer_path(journey: &Journey) -> String {
     use std::os::unix::fs::PermissionsExt;
