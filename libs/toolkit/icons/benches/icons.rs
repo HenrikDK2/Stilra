@@ -78,4 +78,5 @@ fn main() {
     });
 
     bench.run("file-symbols/load", stilra_icons::FileSymbols::load);
+    bench.run("file-symbols/tiles", stilra_icons::FileSymbols::load_tiles);
 }

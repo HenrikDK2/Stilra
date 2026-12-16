@@ -6,10 +6,11 @@ use super::{
     load,
     load::Raster,
     lookup::{Search, Step},
+    spread,
     theme::{self, Theme},
 };
 
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
 pub struct Themes {
     requested: Vec<String>,
@@ -18,6 +19,8 @@ pub struct Themes {
     chain: Option<Vec<Theme>>,
     /// Opened on first use; `None` inside when the cache is unavailable or switched off.
     disk: Option<Option<Disk>>,
+    /// Names no theme or pixmap directory has at any size.
+    absent: HashSet<String>,
 }
 
 impl Themes {
@@ -28,6 +31,7 @@ impl Themes {
             pixmaps: dirs::pixmap_dirs(),
             chain: None,
             disk: None,
+            absent: HashSet::new(),
         }
     }
 
@@ -96,6 +100,10 @@ impl Themes {
     /// The first theme file for `name` at a physical `side` that decodes, searching
     /// every context at once (no application preference).
     pub fn named(&mut self, name: &str, side: u32) -> Option<Raster> {
+        if self.absent.contains(name) {
+            return None;
+        }
+
         let key = disk::key(name, side, 1, false);
 
         match self.cached(&key) {
@@ -106,12 +114,14 @@ impl Themes {
 
         let mut search = Search::named(name, side);
         let mut budget = u32::MAX;
+        let mut files = false;
 
         loop {
             let (chain, pixmaps) = self.parts();
             let Step::Found(path) = search.step(chain, pixmaps, &mut budget) else {
                 break;
             };
+            files = true;
 
             if let Some(raster) = load::load(&path, side) {
                 self.store(&key, Some((&path, &raster)));
@@ -119,8 +129,81 @@ impl Themes {
             }
         }
 
+        // A search falls back to the closest size, so a name without any file is
+        // missing at every other side too.
+        if !files {
+            self.absent.insert(name.to_owned());
+        }
+
         self.store(&key, None);
         None
+    }
+
+    /// [`Self::named`] for many icons, decoding the files the cache lacks on several threads.
+    pub fn named_all(&mut self, wanted: &[(&str, u32)]) -> Vec<Option<Raster>> {
+        // opt-switch: owner=icons since=2026-12-16
+        if !stilra_sys::opt!("icon-parallel-decode") {
+            return wanted
+                .iter()
+                .map(|&(name, side)| self.named(name, side))
+                .collect();
+        }
+
+        let mut found = Vec::with_capacity(wanted.len());
+        let mut misses = Vec::new();
+        let keys: Vec<String> = wanted
+            .iter()
+            .map(|&(name, side)| disk::key(name, side, 1, false))
+            .collect();
+        for (index, &(name, side)) in wanted.iter().enumerate() {
+            let cached = if self.absent.contains(name) {
+                Cached::Missing
+            } else {
+                self.cached(&keys[index])
+            };
+
+            found.push(match cached {
+                Cached::Hit(raster) => Some(raster),
+                Cached::Missing => None,
+                Cached::Unknown => {
+                    match self.first_file(name, side) {
+                        Some(path) => misses.push((index, path)),
+                        None => {
+                            self.absent.insert(name.to_owned());
+                            self.store(&keys[index], None);
+                        }
+                    }
+
+                    None
+                }
+            });
+        }
+
+        let decoded = spread::map(&misses, |(index, path)| load::load(path, wanted[*index].1));
+
+        for ((index, path), raster) in misses.iter().zip(decoded) {
+            let (name, side) = wanted[*index];
+            found[*index] = match raster {
+                Some(raster) => {
+                    self.store(&keys[*index], Some((path, &raster)));
+                    Some(raster)
+                }
+                // The search continues past a file that fails to decode.
+                None => self.named(name, side),
+            };
+        }
+
+        found
+    }
+
+    fn first_file(&mut self, name: &str, side: u32) -> Option<PathBuf> {
+        let (chain, pixmaps) = self.parts();
+        let mut budget = u32::MAX;
+
+        match Search::named(name, side).step(chain, pixmaps, &mut budget) {
+            Step::Found(path) => Some(path),
+            Step::Missing | Step::Pending => None,
+        }
     }
 
     /// A chain read up front, without the disk cache.
@@ -132,6 +215,7 @@ impl Themes {
             pixmaps,
             chain: Some(chain),
             disk: Some(None),
+            absent: HashSet::new(),
         }
     }
 }

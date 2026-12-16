@@ -36,9 +36,9 @@ const MAX_ROOTS_FILE: u64 = 64 << 10;
 const WRITE_BUDGET: u32 = 512;
 /// Stale stamp directories removed at most when a new stamp starts.
 const MAX_PRUNE: usize = 16;
-/// Search directories checked per process at most; checking more costs more than the
-/// theme lookups the cache saves.
-const MAX_DIRS: usize = 64;
+/// Search directories checked per process at most, bounding the `stat` calls a stamp
+/// costs. Sessions use about 20; 265-entry development shells still gain from the cache.
+const MAX_DIRS: usize = 1024;
 /// Entries queued before a background thread writes them.
 const BATCH: usize = 32;
 

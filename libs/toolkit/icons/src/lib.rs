@@ -20,6 +20,7 @@ mod lookup;
 mod pixel_icon;
 mod resolver;
 mod root;
+mod spread;
 mod theme;
 mod theme_cache;
 mod themes;

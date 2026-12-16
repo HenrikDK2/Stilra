@@ -73,19 +73,18 @@ impl FileSymbols {
         let mut themes = Themes::new(THEMES);
         let mut symbols = Vec::new();
 
-        for &(kind, name) in NAMES {
-            let resolutions = sizes(kind);
+        let wanted: Vec<(IconKind, &str, u32)> = NAMES
+            .iter()
+            .flat_map(|&(kind, name)| sizes(kind).iter().map(move |&side| (kind, name, side)))
+            .collect();
+        let names: Vec<(&str, u32)> = wanted.iter().map(|&(_, name, side)| (name, side)).collect();
+        let mut found = wanted.iter().zip(themes.named_all(&names)).peekable();
 
-            if resolutions.is_empty() {
-                continue;
-            }
-
+        while let Some(&(&(kind, name, _), _)) = found.peek() {
             let first = symbols.len();
 
-            for &side in resolutions {
-                if let Some(raster) = themes.named(name, side) {
-                    symbols.push((kind, raster));
-                }
+            while let Some((_, raster)) = found.next_if(|((next, ..), _)| *next == kind) {
+                symbols.extend(raster.map(|raster| (kind, raster)));
             }
 
             if first == symbols.len() {
