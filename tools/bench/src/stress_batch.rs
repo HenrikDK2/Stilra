@@ -91,6 +91,18 @@ fn parse(args: &[String]) -> Result<Options> {
     if o.stress_args.iter().any(|a| a == "--opt" || a == "--out") {
         return Err("the batch owns --opt and --out".into());
     }
+    let args = &o.stress_args;
+    let probe_only = args.iter().any(|a| {
+        matches!(
+            a.as_str(),
+            "--desktop-only" | "--focus-only" | "--hidden-workspace"
+        )
+    }) || args
+        .windows(2)
+        .any(|w| w[0] == "--only" && matches!(w[1].as_str(), "desktop" | "focus"));
+    if probe_only {
+        return Err("desktop, focus and hidden-workspace runs write only a coverage table: no CPU, lag, PSS or switch hits; use a mixed workload such as `-- --quick` or `--only panel`".into());
+    }
     Ok(o)
 }
 
