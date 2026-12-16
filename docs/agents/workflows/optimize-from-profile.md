@@ -1,4 +1,4 @@
-# Hotspot sweep
+# Optimize from profile
 
 Input: one or more owner captures of any workload; they stay local, agents get ledger rows. Method: [performance](../PERFORMANCE.md); convergence: [scheduling](../LEAD-scheduling.md). Cloud agents run lavapipe: only owner checkpoints prove GPU, VRAM and latency.
 
