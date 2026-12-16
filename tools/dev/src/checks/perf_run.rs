@@ -7,6 +7,7 @@ use super::report::finding;
 use crate::common::{Result, finish, process, repo};
 use std::collections::HashSet;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const DOC: &str = "docs/agents/PERFORMANCE.md#static-check";
 
@@ -56,23 +57,43 @@ fn scan_files(paths: &[String], memory: Option<&Clean>) -> (Vec<String>, Vec<u12
     (issues, clean)
 }
 
+/// Files per grab of a worker: small enough to balance the load, large enough to be cheap.
+const BATCH: usize = 8;
+
 pub fn check() -> Result<()> {
     let paths = sources()?;
     let memory = Clean::open();
     let workers = std::thread::available_parallelism().map_or(1, usize::from);
-    let size = paths.len().div_ceil(workers).max(1);
-    let (mut issues, mut clean) = (Vec::new(), HashSet::new());
+    let batches: Vec<&[String]> = paths.chunks(BATCH).collect();
+    let next = AtomicUsize::new(0);
+    let mut results = Vec::new();
+    let mut clean = HashSet::new();
     std::thread::scope(|scope| {
-        let jobs: Vec<_> = paths
-            .chunks(size)
-            .map(|chunk| scope.spawn(|| scan_files(chunk, memory.as_ref())))
+        let jobs: Vec<_> = (0..workers.min(batches.len()))
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let at = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(batch) = batches.get(at) else {
+                            break;
+                        };
+                        let (issues, ok) = scan_files(batch, memory.as_ref());
+                        done.push((at, issues, ok));
+                    }
+                    done
+                })
+            })
             .collect();
         for job in jobs {
-            let (found, ok) = job.join().unwrap_or_default();
-            issues.extend(found);
-            clean.extend(ok);
+            for (at, issues, ok) in job.join().unwrap_or_default() {
+                results.push((at, issues));
+                clean.extend(ok);
+            }
         }
     });
+    results.sort_by_key(|(at, _)| *at);
+    let issues: Vec<String> = results.into_iter().flat_map(|(_, issues)| issues).collect();
     if let Some(memory) = &memory {
         memory.save(&clean);
     }
