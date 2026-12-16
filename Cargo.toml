@@ -131,6 +131,17 @@ opt-level = 2
 [profile.dev.package.stilra-dev]
 opt-level = 2
 
+# Icon decoding runs before an app's first frame, which waits for it at most 100 ms; unoptimized,
+# debug sessions and parallel journey cases overrun that wait and paint built-in glyphs instead.
+[profile.dev.package.stilra-svg]
+opt-level = 2
+
+[profile.dev.package.stilra-image]
+opt-level = 2
+
+[profile.dev.package.stilra-raster]
+opt-level = 2
+
 [profile.release]
 opt-level = 2
 lto = "fat"

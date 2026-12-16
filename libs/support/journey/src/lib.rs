@@ -16,7 +16,8 @@
 //! stilra_journey::catalog!(SEEK_PLACEMENT);
 //! ```
 //!
-//! One case per process (nextest): [`run`] re-executes the test once into a private
+//! One case per process (nextest; under `cargo test` [`run`] starts each case in a
+//! process of its own): [`run`] re-executes the test once into a private
 //! environment (see `env.rs`), the compositor fixture once more for its clock page.
 //! A case needing something the host may lack asks [`needs`] first and returns on
 //! `false`: the skip is recorded as SKIPPED (see `stilra_test::needs`), never a pass.
@@ -72,7 +73,9 @@ pub fn run_with_env(
     environment: &[(&str, &str)],
     case: impl FnOnce(&mut Journey),
 ) {
-    let root = env::ensure(meta.name, environment);
+    let Some(root) = env::ensure(meta.name, environment) else {
+        return;
+    };
     let _watchdog = stilra_test::Watchdog::start(meta.name, CASE_LIMIT);
     let mut journey = Journey::boot(meta, root, options);
     case(&mut journey);

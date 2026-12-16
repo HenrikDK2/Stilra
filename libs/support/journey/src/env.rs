@@ -52,13 +52,54 @@ const KEEP_PREFIX: &[&str] = &["CARGO_", "NEXTEST_"];
 const DIRS: &[&str] = &["home", "config", "data", "state", "cache", "runtime"];
 
 /// The case's private root, after re-executing into it if this process is not yet.
-pub(crate) fn ensure(name: &str, environment: &[(&str, &str)]) -> PathBuf {
+/// `None` when the case already ran in a process of its own (see [`isolate`]).
+pub(crate) fn ensure(name: &str, environment: &[(&str, &str)]) -> Option<PathBuf> {
     if let Some(root) = std::env::var_os(ROOT) {
-        return root.into();
+        return Some(root.into());
+    }
+
+    if let Some(test) = shared_process_test() {
+        isolate(&test);
+        return None;
     }
 
     let error = reexec(name, environment);
     panic!("journey: enter the case environment: {error}");
+}
+
+/// The running test's path when this process may run other tests beside it (plain
+/// `cargo test`): a re-exec would carry them all into this case's root and logs.
+fn shared_process_test() -> Option<String> {
+    if std::env::args().any(|arg| arg == "--exact") {
+        return None;
+    }
+    std::thread::current()
+        .name()
+        .filter(|name| *name != "main")
+        .map(str::to_owned)
+}
+
+/// Runs `test` alone in a child process of this binary, which enters its own root, and
+/// relays its output to this test's captured output.
+fn isolate(test: &str) {
+    let exe = std::env::current_exe().expect("journey: locate the test binary");
+    let output = Command::new(exe)
+        .args([
+            test,
+            "--exact",
+            "--include-ignored",
+            "--test-threads=1",
+            "--nocapture",
+        ])
+        .output()
+        .expect("journey: run the case in its own process");
+    print!("{}", String::from_utf8_lossy(&output.stdout));
+    eprint!("{}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "journey: case {test} failed: {}",
+        output.status
+    );
 }
 
 /// Create `root` fresh and private: a stale directory of a reused pid is replaced only when it
@@ -147,10 +188,7 @@ fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
             format!("unix:path={}", at("no-system-bus").display()),
         )
         .env("LC_ALL", "C.UTF-8")
-        .env("TZ", "UTC")
-        // The re-executed binary runs every selected case under this one root (HOME,
-        // runtime dir, app logs), so its cases must not overlap.
-        .env("RUST_TEST_THREADS", "1");
+        .env("TZ", "UTC");
 
     if std::env::var_os("LP_NUM_THREADS").is_none() {
         command.env("LP_NUM_THREADS", LAVAPIPE_THREADS);
