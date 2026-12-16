@@ -5,7 +5,7 @@
 
 use super::{Journey, WAIT_LIMIT};
 use crate::Frame;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use stilra_sys::event::wait_readable;
 use wm::testing::Control;
 
@@ -13,9 +13,10 @@ impl Journey {
     /// Serves with the clock frozen until a frame of real time passes with no wakeup and
     /// no app thread running or using CPU. No virtual time passes. Panics, naming the
     /// threads still busy, when the apps never go quiet within three times
-    /// [`WAIT_LIMIT`] of real time.
+    /// [`WAIT_LIMIT`] worth of frames.
     pub fn settle(&mut self) {
-        let start = Instant::now();
+        // Each round counts a whole frame, as in `until`: no real-time read.
+        let mut spent = Duration::ZERO;
         self.fixture.advance(Duration::ZERO);
 
         while !self.apps.is_empty() {
@@ -29,8 +30,9 @@ impl Journey {
             }
 
             self.busy = before.busy_threads(&now);
+            spent += self.frame;
             assert!(
-                start.elapsed() < 3 * WAIT_LIMIT,
+                spent < 3 * WAIT_LIMIT,
                 "{}the apps never settled; still busy: {:?}",
                 self.step,
                 self.busy

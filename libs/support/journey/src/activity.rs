@@ -77,12 +77,22 @@ impl Activity {
     /// The threads that kept the tree busy between `self` and `now`, for a failure message.
     pub fn busy_threads(&self, now: &Self) -> Vec<String> {
         let mut busy = now.running.clone();
+        let before: std::collections::HashMap<&str, u64> = self
+            .threads
+            .iter()
+            .map(|(label, cpu)| (label.as_str(), *cpu))
+            .collect();
+
+        let named: std::collections::HashSet<&str> = now
+            .running
+            .iter()
+            .filter_map(|entry| entry.split(' ').next())
+            .collect();
 
         for (label, cpu) in &now.threads {
-            let before = self.threads.iter().find(|(old, _)| old == label);
-            let named = busy.iter().any(|entry| entry.starts_with(label.as_str()));
+            let named = named.contains(label.as_str());
 
-            if !named && before.is_none_or(|(_, old)| old != cpu) {
+            if !named && before.get(label.as_str()) != Some(cpu) {
                 busy.push(format!("{label} used CPU"));
             }
         }
