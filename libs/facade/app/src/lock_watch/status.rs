@@ -7,7 +7,6 @@ use std::{
     io::{self, Read},
     os::{fd::AsFd, unix::net::UnixStream},
     sync::Mutex,
-    time::Instant,
 };
 
 pub(super) fn channel() -> Result<Option<UnixStream>> {
@@ -99,10 +98,10 @@ fn refused_child_waits_for_presentation_then_releases_delay() {
     assert!(!state.wanted && !state.running);
     assert_eq!(state.failures, 0);
     assert!(!state.release_delay(true), "locked frame not yet confirmed");
-    state.refused_at = Some(Instant::now() - REFUSED_GRACE);
+    state.refused_at = Some(stilra_sys::time::instant() - REFUSED_GRACE);
     assert!(state.release_delay(true), "bounded wait elapsed");
     assert!(!state.release_delay(false));
-    state.refused_at = Some(Instant::now());
+    state.refused_at = Some(stilra_sys::time::instant());
     state.drawn = true;
     assert!(state.release_delay(true), "presentation confirmed");
 }
