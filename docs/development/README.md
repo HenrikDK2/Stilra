@@ -19,7 +19,7 @@ Read [style](coding-style.md), [architecture](architecture.md), [usage](../READM
 
 Start isolated worktrees from fresh `origin/dev`. One authorized integrator pushes checked increments to `dev`. If rejected, fetch, reconcile and retest. Never force-push.
 
-Before review, align local `main` with fresh `origin/main`. Run `just check-docs` for Markdown alone. Open PRs only from `dev` to `main` once remote `dev` matches the tested commit. Coordinate fixes. Keep parallel work local until merge. Each push retriggers applicable PR checks, including drafts.
+Before review, align local `main` with fresh `origin/main`. Run `just check-docs` for Markdown alone. Release: advance `staging` from `dev`; open PRs only from `staging` to `main` once remote `staging` matches the tested commit. `staging` gates `main`. Coordinate fixes. Keep parallel work local until merge. Each push retriggers applicable PR checks, including drafts.
 
 Require passing checks and approvals on latest revision. Merge by merge commit. Refresh refs. Recreate deleted `dev` at `origin/main` or fast-forward it. If `dev` advanced, merge `origin/main` and retest.
 
@@ -27,7 +27,7 @@ Require passing checks and approvals on latest revision. Merge by merge commit. 
 
 ## CI verification
 
-[Dev checks](../../.github/workflows/dev-checks.yml) runs rustfmt, Python lint and docs on `dev` pushes. [Native CI](ci-performance.md) uses `nix develop .#ci`.
+[Dev checks](../../.github/workflows/dev-checks.yml) runs rustfmt, Python lint and docs on `staging` pushes and PRs into `main`. [Native CI](ci-performance.md) uses `nix develop .#ci`.
 
 [Agent policy](../../.github/workflows/agent-policy.yml) checks tooling, context, documentation, profiling, stress and branch isolation.
 
