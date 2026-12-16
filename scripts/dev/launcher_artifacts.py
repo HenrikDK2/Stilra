@@ -91,8 +91,12 @@ def ownership(state, tool, artifacts, owners, digest, identity):
     return sorted(dirty)
 
 
+class Unsafe(ValueError):
+    """Exact in-place invalidation is not provable; let Cargo clean the crate instead."""
+
+
 def unsafe():
-    raise ValueError(
+    raise Unsafe(
         "cannot safely invalidate reused regex-lite development artifacts; "
         "clean their development outputs with Cargo, then rerun the launcher"
     )

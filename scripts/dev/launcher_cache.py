@@ -215,10 +215,20 @@ def validate(root, tool, environment, stack):
         )
         if dirty:
             if "regex-lite@0.1.9" in dirty:
-                artifacts.invalidate(
-                    after, units, directories, locked, inputs.identity, directory_lock
-                )
-                dirty.remove("regex-lite@0.1.9")
+                try:
+                    artifacts.invalidate(
+                        after,
+                        units,
+                        directories,
+                        locked,
+                        inputs.identity,
+                        directory_lock,
+                    )
+                    dirty.remove("regex-lite@0.1.9")
+                except artifacts.Unsafe:
+                    # Exact deletion is unprovable (other toolchain, shared or seeded
+                    # build dir): have Cargo rebuild just this crate under its own locks.
+                    pass
             packages = [arg for name in dirty for arg in ("-p", name)]
             run(
                 root,
