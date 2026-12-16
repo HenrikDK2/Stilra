@@ -40,7 +40,7 @@ fn timed(frame: &[u32], out: &mut [u32], convert: impl Fn(&[u32], &mut [u32])) -
         *ms = start.elapsed().as_secs_f64() * 1000.;
     }
 
-    times.sort_by(f64::total_cmp);
+    times.sort_unstable_by(f64::total_cmp);
 
     (times[TIMING_RUNS / 2 - 1] + times[TIMING_RUNS / 2]) / 2.
 }

@@ -158,13 +158,13 @@ impl ItemSelection {
         let strength = self.opacity().max(progress);
         let ink = brush.theme.text1;
         let end = brush.text.line_end(name, STYLE, first, scale);
-        let head = name[..end].to_owned();
-        let tail = name[end..].trim_start().to_owned();
+        let head = &name[..end];
+        let tail = name[end..].trim_start();
         let mut wide = widest(brush, name, &lines, width);
 
         if progress < 1.0 {
-            let short = paint_line(brush, &head, first, ink, false)
-                .max(paint_line(brush, &tail, first, ink, false));
+            let short = paint_line(brush, head, first, ink, false)
+                .max(paint_line(brush, tail, first, ink, false));
             wide = short + (((wide - short) as f32) * progress).round() as i32;
         }
 
@@ -178,10 +178,10 @@ impl ItemSelection {
 
         if progress < 1.0 {
             let faded = fade(ink, 1.0 - progress);
-            paint_line(brush, &head, first, faded, true);
+            paint_line(brush, head, first, faded, true);
 
             if !tail.is_empty() {
-                paint_line(brush, &tail, first.offset(0, LINE), faded, true);
+                paint_line(brush, tail, first.offset(0, LINE), faded, true);
             }
         }
 

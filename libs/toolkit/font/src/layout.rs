@@ -92,7 +92,7 @@ impl<'a> Layout<'a> {
                         harfrust::Script::UNKNOWN,
                     ]
                     .contains(&own);
-                    let split = self.find_glyph(ch).0 != index
+                    let split = (at != 0 && self.find_glyph(ch).0 != index)
                         || (at != 0 && self.color_unit(&text[start + at..], ch).is_some())
                         || (!weak && script.is_some_and(|s| s != own));
                     script = script.or((!weak).then_some(own));
@@ -219,9 +219,13 @@ impl<'a> Layout<'a> {
             .map(|(index, unit, _)| index + unit.len())
             .collect();
         let mut end = 0;
+        let mut buffer = String::with_capacity(text.len() + ELLIPSIS.len());
 
         for &candidate in ends.iter().rev() {
-            if self.measure(&format!("{}{ELLIPSIS}", &text[..candidate])) <= width {
+            buffer.clear();
+            buffer.push_str(&text[..candidate]);
+            buffer.push_str(ELLIPSIS);
+            if self.measure(&buffer) <= width {
                 end = candidate;
                 break;
             }
