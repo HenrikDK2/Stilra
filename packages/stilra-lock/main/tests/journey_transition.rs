@@ -140,8 +140,10 @@ fn lock_interruption() {
         // second public lock client is refused while the session stays locked.
         let printed = lockgreet::prepare_recovery(journey, env!("CARGO_BIN_EXE_stilra-lock"));
         journey.app(first).kill();
-        journey.frames(2);
-        let blank = journey.frame().rgb(120, 120);
+        // Before the supervised replacement connects and starts its own fade.
+        let early = "checks the dead owner's fade before its replacement connects";
+        journey.frames_unsettled(early, 2);
+        let blank = journey.frame_unsettled(early).rgb(120, 120);
         assert!(blank[1] < blank[2] && blank[2] < entering[2]);
         assert!(!journey.animation().running, "cancel a dead owner's fade");
 

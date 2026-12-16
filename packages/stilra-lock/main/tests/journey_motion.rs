@@ -49,6 +49,19 @@ fn launch(journey: &mut Journey, helper: &std::path::Path) -> usize {
     lock
 }
 
+const MOTION: &str = "samples mid-animation by design";
+
+/// Steps the frozen clock `count` frames, then samples once the lock has drawn that time:
+/// it repaints without pause mid-animation, so the second commit after the step has it.
+fn stepped(journey: &mut Journey, lock: usize, count: u32) -> Frame {
+    journey.frames_unsettled(MOTION, count);
+    let before = commits(journey, lock);
+    journey.until("the lock to draw the stepped time", |journey| {
+        commits(journey, lock) >= before + 2
+    });
+    journey.frame_unsettled(MOTION)
+}
+
 /// The password field, where the shake shows.
 const FIELD: [i32; 4] = [215, 283, 210, 34];
 
@@ -64,13 +77,10 @@ fn lock_motion() {
         let lock = launch(journey, &helper);
 
         // Entrance: content grows in over the cover, then settles.
-        let first = journey.frame();
-        journey.shot("enter-start");
-        let middle = {
-            journey.frames(14);
-            journey.frame()
-        };
-        journey.shot("enter-middle");
+        let first = journey.frame_unsettled(MOTION);
+        journey.shot_frame("enter-start", &first);
+        let middle = stepped(journey, lock, 14);
+        journey.shot_frame("enter-middle", &middle);
         journey.freeze_apps(false);
         journey.advance(std::time::Duration::from_secs(2));
         let settled = journey.frame();
@@ -101,11 +111,12 @@ fn lock_motion() {
         });
         let swinging: Vec<Frame> = (0..40)
             .map(|_| {
-                journey.frames(1);
-                journey.frame()
+                journey.frames_unsettled(MOTION, 1);
+                journey.frame_unsettled(MOTION)
             })
             .collect();
-        journey.shot("shake");
+        let shake = journey.frame_unsettled(MOTION);
+        journey.shot_frame("shake", &shake);
         journey.advance(std::time::Duration::from_secs(1));
         let rested = journey.frame();
         assert!(
@@ -127,11 +138,12 @@ fn lock_motion() {
         journey.key("Return");
         let full = ink(&settled, CARD);
         journey.until("the content to fade out under the lock", |journey| {
-            journey.frames(1);
-            let now = ink(&journey.frame(), CARD);
+            journey.frames_unsettled(MOTION, 1);
+            let now = ink(&journey.frame_unsettled(MOTION), CARD);
             now * 5 < full * 4
         });
-        journey.shot("leaving");
+        let leaving = journey.frame_unsettled(MOTION);
+        journey.shot_frame("leaving", &leaving);
         journey.freeze_apps(false);
         assert!(journey.until_exit(lock));
     });

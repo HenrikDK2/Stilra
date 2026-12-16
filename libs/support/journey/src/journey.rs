@@ -152,6 +152,16 @@ impl Journey {
         }
     }
 
+    /// [`Self::frames`] without the settle: for motion cases whose app animates across
+    /// the stepped frames and so never goes quiet. `reason` as for
+    /// [`Self::frame_unsettled`]; `check-unsettled` keeps callers allowlisted.
+    pub fn frames_unsettled(&mut self, reason: &str, count: u32) {
+        assert!(!reason.trim().is_empty(), "frames_unsettled needs a reason");
+        for _ in 0..count {
+            self.fixture.advance(self.frame);
+        }
+    }
+
     /// Serves the compositor until `ready` holds. The clock stays frozen while a
     /// wakeup is ready (child processes are talking) or while an app's process tree is
     /// still working (a thread runs, or used CPU during the last frame of real time):

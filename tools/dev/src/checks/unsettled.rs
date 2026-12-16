@@ -2,9 +2,9 @@
 //! the allowlist.
 //!
 //! `Journey::frame`, `shot` and `until_frame` sample only once no app thread works, so a
-//! case never reads a frame an app is still loading into. `frame_unsettled` and
-//! `until_frame_unsettled` (with a reason) skip that wait for cases that check an
-//! unsettled state on purpose; reading the fixture's frame directly bypasses it. Files
+//! case never reads a frame an app is still loading into. `frame_unsettled`,
+//! `until_frame_unsettled` and `frames_unsettled` (with a reason) skip that wait for
+//! cases that check an unsettled state on purpose; reading the fixture's frame directly bypasses it. Files
 //! doing either must be listed in tools/scripts/checks/baselines/unsettled-frame-allowlist;
 //! listed files that no longer match must leave the list.
 
@@ -14,9 +14,10 @@ use std::collections::BTreeSet;
 use std::process::ExitCode;
 
 const ALLOWLIST: &str = "tools/scripts/checks/baselines/unsettled-frame-allowlist";
-const PATTERN: &str = r"frame_unsettled\(|Control::frame\(|Fixture::frame\(|fixture\.frame\(\)";
+const PATTERN: &str = r"frames?_unsettled\(|Control::frame\(|Fixture::frame\(|fixture\.frame\(\)";
 const NEEDLES: &[&str] = &[
     "frame_unsettled(",
+    "frames_unsettled(",
     "Control::frame(",
     "Fixture::frame(",
     "fixture.frame()",
