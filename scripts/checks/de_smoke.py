@@ -131,7 +131,9 @@ def execute(plan, logs):
             failed.append(case)
         elif not run([*base, *test, case, *flags], logs / f"{case}.log"):
             failed.append(case)
-    print(f"smoke: {len(plan) - len(failed)} passed, {len(SKIPPED)} skipped, {len(failed)} failed")
+    print(
+        f"smoke: {len(plan) - len(failed)} passed, {len(SKIPPED)} skipped, {len(failed)} failed"
+    )
     if failed:
         raise SystemExit(
             f"Failed desktop smoke cases: {', '.join(failed)}"

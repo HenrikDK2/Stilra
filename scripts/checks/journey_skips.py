@@ -33,7 +33,9 @@ def main():
     parser.add_argument("logs", nargs="*")
     parser.add_argument("--fail-on-skip", action="store_true")
     args = parser.parse_args()
-    texts = [Path(p).read_text(errors="replace") for p in args.logs] or [sys.stdin.read()]
+    texts = [Path(p).read_text(errors="replace") for p in args.logs] or [
+        sys.stdin.read()
+    ]
     found = [s for text in texts for s in skips(text)]
     report = summary(found)
     print(report)
