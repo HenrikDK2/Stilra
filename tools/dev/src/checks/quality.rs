@@ -3,6 +3,7 @@
 
 use super::quality_api::{api_names, test_names};
 use super::quality_mask::mask;
+use super::report::{STYLE, finding};
 use crate::common::{Result, finish, git, repo};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -104,16 +105,25 @@ fn scan(paths: &[String]) -> Result<Vec<(String, Vec<Issue>)>> {
     Ok(results)
 }
 
+/// The concrete change that clears a finding; the baseline itself is never raised.
+fn fix_for(rule: &str) -> &'static str {
+    match rule {
+        "single-letter-api" => "rename the single-letter name to say what it holds",
+        "vague-test-name" => "rename the test to state the behavior it checks",
+        _ => "rename the item; never raise the baseline",
+    }
+}
+
 pub fn check(paths: &[String], mode: &str) -> Result<()> {
     let mut counts: BTreeMap<(String, String), usize> = BTreeMap::new();
-    let mut locations: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut locations: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
 
     for (path, issues) in scan(paths)? {
         for (rule, number) in issues {
             let key = (path.clone(), rule.to_string());
 
             *counts.entry(key.clone()).or_default() += 1;
-            locations.entry(key).or_default().push(number.to_string());
+            locations.entry(key).or_default().push(number);
         }
     }
 
@@ -141,12 +151,18 @@ pub fn check(paths: &[String], mode: &str) -> Result<()> {
         .filter(|(key, count)| **count > limits.get(*key).copied().unwrap_or(0))
         .map(|(key, count)| {
             let cap = limits.get(key).copied().unwrap_or(0);
+            let lines: Vec<String> = locations[key].iter().map(usize::to_string).collect();
+            let location = format!("{}:{}", key.0, locations[key][0]);
 
-            format!(
-                "{}: {} {count} > {cap} (lines {})",
-                key.0,
-                key.1,
-                locations[key].join(", ")
+            finding(
+                &location,
+                &key.1,
+                &format!(
+                    "{count} found, baseline allows {cap} (lines {})",
+                    lines.join(", ")
+                ),
+                fix_for(&key.1),
+                STYLE,
             )
         })
         .collect();

@@ -6,6 +6,7 @@
 //! stilra-sys clock or be listed in scripts/checks/vclock-time-allowlist. Listed files that no
 //! longer match must leave the list.
 
+use super::report::{CONTRACTS, finding, locate_any};
 use crate::common::{Result, finish, process, repo};
 use std::collections::BTreeSet;
 use std::process::ExitCode;
@@ -56,7 +57,13 @@ pub fn check() -> Result<()> {
     let mut issues: Vec<String> = found
         .difference(&listed)
         .map(|path| {
-            format!("{path}: reads real time ({PATTERN}); use stilra-sys monotonic_ns/Timer")
+            finding(
+                &locate_any(path, &["Instant::now", "thread::sleep"]),
+                "real-time-read",
+                &format!("reads real time ({PATTERN})"),
+                "use stilra-sys monotonic_ns or Timer",
+                CONTRACTS,
+            )
         })
         .collect();
     issues.extend(

@@ -84,6 +84,15 @@ fn quality_checks_names_without_rewriting_formatting() {
     let run = check(&repo, &["check-quality", path]);
     assert_ne!(run.code, 0);
     assert!(run.stderr.contains("vague-test-name"));
+    assert!(run.stderr.contains(&format!("{path}:1 vague-test-name: ")));
+    assert!(
+        run.stderr
+            .contains("Fix: rename the test to state the behavior it checks")
+    );
+    assert!(
+        run.stderr
+            .contains("(docs/development/coding-style.md#code-and-ownership)")
+    );
 }
 
 #[test]

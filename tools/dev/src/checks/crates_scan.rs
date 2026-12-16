@@ -1,6 +1,7 @@
 //! Source scan of the crate-graph check: unsafe opt-outs, banned idioms, cross-package includes.
 
 use super::crates::{Graph, LIBS, SYS_EDGES, group_of};
+use super::report::{CONTRACTS, finding, locate};
 use crate::common::repo;
 use crate::common::scan::{Tok, any, files_with_extension, find_all};
 use std::collections::BTreeMap;
@@ -97,19 +98,33 @@ fn source_problems(name: &str, relative: &str, text: &str) -> Vec<String> {
     let listed = UNSAFE_FILES.iter().any(|(path, _)| *path == relative);
 
     if !sys && !listed && unsafe_opt_out(text) {
-        problems.push(format!(
-            "{relative}: unsafe_code outside UNSAFE_CRATES; use a sys crate"
+        problems.push(finding(
+            &locate(relative, "unsafe_code"),
+            "unsafe-outside-sys",
+            "unsafe_code is opted out outside UNSAFE_CRATES",
+            "move the unsafe call behind a sys crate",
+            CONTRACTS,
         ));
     }
 
     if symlink_exists_probe(text) {
-        problems.push(format!(
-            "{relative}: use file_tree::entry_exists to retain lookup errors"
+        problems.push(finding(
+            &locate(relative, ".symlink_metadata()"),
+            "symlink-probe",
+            "symlink_metadata().is_ok() hides lookup errors",
+            "call file_tree::entry_exists to keep the error",
+            CONTRACTS,
         ));
     }
 
     if relative != FILE_URI_OWNER && banned_file_uri(text) {
-        problems.push(format!("{relative}: use stilra_os::file_uri::encode(path)"));
+        problems.push(finding(
+            &locate(relative, "file://"),
+            "file-uri",
+            "file URI built by hand",
+            "call stilra_os::file_uri::encode(path)",
+            CONTRACTS,
+        ));
     }
 
     problems

@@ -1,0 +1,74 @@
+//! Exceptions to the crate-graph rules in `crates.rs`: component tiers, test-only and harness
+//! edges, and the sys-crate edges. Each entry carries its reason; stale entries fail the check.
+
+/// Crates split out of a component, lowest tier first. A listed crate depends only on listed
+/// crates of a lower tier in its component; unlisted crates of the component (the composition
+/// root and tools) sit on top. Keeps extracted compositor crates from reaching back into `wm`.
+pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[(
+    "wm",
+    &[
+        "wm-core",
+        "wm-portal-picker",
+        "wm-output",
+        "wm-effects",
+        "wm-gpu",
+        "wm-kms",
+        "wm-capture",
+        "wm-session",
+        "wm-profile-probe",
+        "wm-input",
+        "wm-xwayland",
+    ],
+)];
+
+/// Dev-dependency edges allowed for tests only: (crate, dependency, reason). They may break
+/// the layer order and the libs-only rule.
+pub(super) const TEST_ONLY: &[(&str, &str, &str)] = &[(
+    "stilra-keymap",
+    "stilra-test",
+    "robustness tests use the shared allocation probe",
+)];
+/// Normal edges of test-harness libs crates. Allowed only while every dependent takes the
+/// harness as a dev-dependency, so no product build links through it.
+pub(super) const HARNESS: &[(&str, &str, &str)] = &[
+    (
+        "stilra-fakes",
+        "stilra-dbus",
+        "fake bus services speak the real D-Bus wire code",
+    ),
+    (
+        "stilra-fakes",
+        "stilra-wlclient",
+        "fake compositor clients use the real client helpers",
+    ),
+    (
+        "stilra-journey",
+        "stilra-dbus",
+        "journey harness inspects the fake session bus",
+    ),
+    (
+        "stilra-journey",
+        "stilra-image",
+        "journey harness decodes captured frames",
+    ),
+    (
+        "stilra-journey",
+        "wm",
+        "tier-1 journey harness drives the in-process compositor fixture",
+    ),
+    (
+        "stilra-journey-boot",
+        "stilra-dbus",
+        "boot harness starts the session bus",
+    ),
+];
+
+/// Low-level crates that own safe system wrappers (docs/development/architecture.md#contracts),
+/// and the only allowed edges between them: crate -> sys crates it may depend on.
+pub const SYS_EDGES: &[(&str, &[&str])] = &[
+    ("stilra-sys", &[]),
+    ("stilra-sys-display", &["stilra-sys"]),
+    ("stilra-sys-pixels", &[]),
+    ("stilra-sys-profiling", &["stilra-sys"]),
+    ("stilra-sys-vulkan", &["stilra-sys"]),
+];
