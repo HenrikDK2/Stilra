@@ -80,6 +80,11 @@ pub const COMMANDS: &[Command] = &[
         run: docs::run,
     },
     Command {
+        name: "doc-budget",
+        help: "words left per capped docs page, fewest first [paths]",
+        run: docs_style::budget,
+    },
+    Command {
         name: "check-docs-sync",
         help: "code changes require a project documentation update [--base REF]",
         run: docs_sync::run,

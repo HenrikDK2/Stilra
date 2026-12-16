@@ -52,6 +52,11 @@ prepush:
 check-docs:
     @env -u STILRA_DEV_BIN scripts/dev/stilra-dev lint docs
 
+# Words left per capped docs page, fewest first; run before editing a capped page. Optional paths.
+[positional-arguments]
+doc-budget *paths:
+    @cargo run -q --locked -p stilra-dev -- doc-budget "$@"
+
 # Print the shared UI components (generated from libs/toolkit/ui widgets/mod.rs docs; nothing is committed).
 ui-catalog:
     cargo run -q --locked -p stilra-dev -- check-ui-home --catalog
