@@ -33,7 +33,8 @@ pub enum Verdict {
 pub enum Method {
     /// At trust time: HTTPS on 443, else SSH on 22.
     Any,
-    Tls,
+    /// HTTPS, proved by curl's own check of this `SubjectPublicKeyInfo`.
+    Tls(Vec<u8>),
     /// SSH, limited to the pinned host key type.
     Ssh(String),
 }
@@ -42,7 +43,7 @@ impl Method {
     pub fn for_anchor(anchor: &Anchor) -> Option<Self> {
         match anchor {
             Anchor::None => None,
-            Anchor::Tls(_) => Some(Self::Tls),
+            Anchor::Tls(key) => Some(Self::Tls(key.clone())),
             Anchor::Ssh { kind, .. } => Some(Self::Ssh(kind.clone())),
         }
     }
@@ -128,16 +129,40 @@ pub fn public_key(certificate: &[u8]) -> Option<&[u8]> {
     element(fields).filter(|e| e.tag == 0x30).map(|e| e.whole)
 }
 
-/// The server certificate's key from curl's `%{certs}` output. curl prints
-/// certificates only after the handshake finished, so a key here was proven.
+/// curl's `--pinnedpubkey` value for a `SubjectPublicKeyInfo`. With it curl
+/// ends the handshake unless the server holds that key (exit 90): nothing is
+/// parsed from text a server could shape.
+pub fn tls_pin(key: &[u8]) -> String {
+    let digest = stilra_os::sha256::digest(key);
+    format!("sha256//{}", stilra_os::base64::encode(&digest))
+}
+
+const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
+const END: &str = "-----END CERTIFICATE-----";
+
+/// The server certificate's key from curl's `%{certs}` output, for recording
+/// at trust time only. Certificate fields are text the server chooses, so the
+/// output counts only when it holds exactly one certificate: the markers once
+/// each, alone on their lines, with nothing after the end marker. A key
+/// shown here is not proof; verifying uses [`tls_pin`].
 pub fn tls_key(output: &[u8]) -> Option<Vec<u8>> {
     let text = std::str::from_utf8(output).ok()?;
-    let start = text.find("-----BEGIN CERTIFICATE-----")? + 27;
-    let end = start + text[start..].find("-----END CERTIFICATE-----")?;
-    let body: String = text[start..end]
-        .chars()
-        .filter(|c| !c.is_ascii_whitespace())
-        .collect();
+    if text.matches(BEGIN).count() != 1 || text.matches(END).count() != 1 {
+        return None;
+    }
+    let mut lines = text.lines();
+    lines.by_ref().find(|line| *line == BEGIN)?;
+    let mut body = String::new();
+    loop {
+        let line = lines.next()?;
+        if line == END {
+            break;
+        }
+        body.push_str(line.trim());
+    }
+    if lines.any(|rest| !rest.trim().is_empty()) {
+        return None;
+    }
     let der = stilra_os::base64::decode(&body)?;
     Some(public_key(&der)?.to_vec())
 }

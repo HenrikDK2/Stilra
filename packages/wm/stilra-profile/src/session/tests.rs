@@ -20,7 +20,7 @@ fn paths_follow_python_naming() {
         PathBuf::from("/run/user/1000/wayland-1.profile")
     );
     // hashlib.sha256(b"/run/user/1000/wayland-1").hexdigest()[:12]
-    let key = &crate::sha256::hex(b"/run/user/1000/wayland-1")[..12];
+    let key = &stilra_os::sha256::hex(b"/run/user/1000/wayland-1")[..12];
     assert_eq!(
         session.control,
         PathBuf::from(format!("/run/user/1000/profile-{key}.sock"))

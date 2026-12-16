@@ -38,7 +38,7 @@ impl Session {
         let socket = host::normalized(&runtime.join(&display));
         let mut profile = socket.clone().into_os_string();
         profile.push(".profile");
-        let key = &crate::sha256::hex(socket.as_os_str().as_encoded_bytes())[..12];
+        let key = &stilra_os::sha256::hex(socket.as_os_str().as_encoded_bytes())[..12];
 
         Ok(Self {
             display,

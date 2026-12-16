@@ -59,6 +59,43 @@ fn a_finished_tls_handshake_yields_the_certificate_key() {
     assert_eq!(tls_key(text.as_bytes()), None);
 }
 
+/// A certificate of the attacker's own that carries the router's PEM in its
+/// Netscape comment, as `curl -w '%{certs}'` prints it for a server that
+/// completed TLS with the attacker's key.
+const EVIL: &[u8] = include_bytes!("curl-certs-evil.txt");
+
+#[test]
+fn a_certificate_quoting_another_pem_never_yields_the_quoted_key() {
+    assert_eq!(tls_key(EVIL), None);
+    // Standalone marker lines inside a field do not help either.
+    let text = String::from_utf8_lossy(CERTS);
+    let (head, tail) = text.split_once("Version:2\n").unwrap();
+    let quoted = format!(
+        "{head}Comment:\n{}\n{tail}",
+        text.lines()
+            .skip(15)
+            .take(19)
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    assert_eq!(quoted.matches("-----BEGIN").count(), 2);
+    assert_eq!(tls_key(quoted.as_bytes()), None);
+    // Text after the certificate is not part of it.
+    let trailing = format!("{}Comment:-----BEGIN CERTIFICATE-----\n", text);
+    assert_eq!(tls_key(trailing.as_bytes()), None);
+    let spliced = text.replace("-----END CERTIFICATE-----", "x-----END CERTIFICATE-----");
+    assert_eq!(tls_key(spliced.as_bytes()), None);
+}
+
+#[test]
+fn the_pin_is_the_base64_sha256_of_the_key() {
+    let key = stilra_os::base64::decode(SPKI).unwrap();
+    assert_eq!(
+        tls_pin(&key),
+        "sha256//9lNBabuzE+D7cKrf8zoq2RO35nSHNcdxwo9biP6S9O4="
+    );
+}
+
 #[test]
 fn certificate_parsing_survives_every_truncation() {
     let text = std::str::from_utf8(CERTS).unwrap();
@@ -98,7 +135,10 @@ fn a_router_that_proves_its_key_is_verified() {
         Verdict::Open(Strength::Verified)
     );
     assert_eq!(verdict(&entry, &seen, true, None), Verdict::Wait);
-    assert_eq!(Method::for_anchor(&tls()), Some(Method::Tls));
+    assert_eq!(
+        Method::for_anchor(&tls()),
+        Some(Method::Tls(stilra_os::base64::decode(SPKI).unwrap()))
+    );
 }
 
 #[test]

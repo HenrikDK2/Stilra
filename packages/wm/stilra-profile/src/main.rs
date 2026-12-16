@@ -52,7 +52,6 @@ mod sandbox;
 mod services;
 mod session;
 mod session_segments;
-mod sha256;
 mod spanmap;
 mod stack_windows;
 mod stacks;

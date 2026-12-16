@@ -112,7 +112,7 @@ fn inspect(text: &str, pids: &BTreeSet<String>, builds: &mut Dict, wm: &mut Dict
             wm.insert("config", config.clone());
 
             if let Ok(bytes) = std::fs::read(crate::py::str_of(&config)) {
-                wm.insert("config_sha256", crate::sha256::hex(&bytes));
+                wm.insert("config_sha256", stilra_os::sha256::hex(&bytes));
             }
         }
     }

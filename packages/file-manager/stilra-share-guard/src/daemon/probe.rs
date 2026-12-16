@@ -25,26 +25,22 @@ fn host(router: IpAddr, interface: &str, separator: &str) -> String {
     }
 }
 
-fn run(path: Option<&str>, args: &[String]) -> Option<Vec<u8>> {
+fn run(path: Option<&str>, args: &[String]) -> Option<(bool, Vec<u8>)> {
     let mut command = tools::command(path).ok()?;
     command.args(args);
     let limit = Duration::from_secs(PROBE_SECS + 2);
-    // Exit codes say nothing here: curl may time out after the handshake.
     run_timeout(command, limit, || false, PROBE_OUTPUT)
         .ok()
-        .map(|(_, out)| out)
+        .map(|(status, out)| (status.success(), out))
 }
 
-fn tls(router: IpAddr, interface: &str) -> Option<Anchor> {
-    let url = match router {
-        IpAddr::V6(_) => format!("https://[{}]/", host(router, interface, "%25")),
-        IpAddr::V4(_) => format!("https://{router}/"),
-    };
+/// curl's arguments for one probe. `pinned`: the key the router must hold,
+/// checked by curl itself; without it, curl prints the key it saw.
+fn curl_args(url: &str, interface: &str, pinned: Option<&[u8]>) -> Vec<String> {
     let secs = PROBE_SECS.to_string();
-    let args = [
+    let mut args: Vec<String> = [
         "-q",
         "--silent",
-        "--head",
         "--insecure",
         "--proto",
         "=https",
@@ -58,13 +54,29 @@ fn tls(router: IpAddr, interface: &str) -> Option<Anchor> {
         &format!("if!{interface}"),
         "--output",
         "/dev/null",
-        "--write-out",
-        "%{certs}",
-        &url,
-    ];
-    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-    let out = run(option_env!("STILRA_CURL"), &args)?;
-    anchor::tls_key(&out).map(Anchor::Tls)
+    ]
+    .map(String::from)
+    .into();
+    match pinned {
+        Some(key) => args.extend(["--pinnedpubkey".into(), anchor::tls_pin(key)]),
+        None => args.extend(["--head", "--write-out", "%{certs}"].map(String::from)),
+    }
+    args.push(url.into());
+    args
+}
+
+/// A pinned probe proves the key only when curl exits cleanly.
+fn tls(router: IpAddr, interface: &str, pinned: Option<&[u8]>) -> Option<Anchor> {
+    let url = match router {
+        IpAddr::V6(_) => format!("https://[{}]/", host(router, interface, "%25")),
+        IpAddr::V4(_) => format!("https://{router}/"),
+    };
+    let args = curl_args(&url, interface, pinned);
+    let (success, out) = run(option_env!("STILRA_CURL"), &args)?;
+    match pinned {
+        Some(key) => success.then(|| Anchor::Tls(key.to_vec())),
+        None => anchor::tls_key(&out).map(Anchor::Tls),
+    }
 }
 
 fn ssh(router: IpAddr, interface: &str, kind: Option<&str>) -> Option<Anchor> {
@@ -105,7 +117,7 @@ fn ssh(router: IpAddr, interface: &str, kind: Option<&str>) -> Option<Anchor> {
     }
     args.extend(["-p", "22", "-l", "stilra-check", "--"].map(String::from));
     args.push(host(router, interface, "%"));
-    let out = run(option_env!("STILRA_SSH"), &args)?;
+    let (_, out) = run(option_env!("STILRA_SSH"), &args)?;
     anchor::ssh_key(&out)
 }
 
@@ -117,11 +129,11 @@ pub fn prove(router: IpAddr, interface: &str, method: &Method) -> Option<Anchor>
     }
     match method {
         Method::Any => Some(
-            tls(router, interface)
+            tls(router, interface, None)
                 .or_else(|| ssh(router, interface, None))
                 .unwrap_or(Anchor::None),
         ),
-        Method::Tls => tls(router, interface),
+        Method::Tls(key) => tls(router, interface, Some(key)),
         Method::Ssh(kind) => ssh(router, interface, Some(kind)),
     }
 }
@@ -142,5 +154,46 @@ mod tests {
             assert!(!safe(bad), "{bad}");
         }
         assert_eq!(prove(v6, "a b", &Method::Any), None);
+    }
+
+    /// Serve HTTPS on loopback with `cert`/`key` and run the pinned probe's
+    /// curl arguments against it; the exit status is the proof.
+    fn pinned_exit(cert: &str, key: &str, port: u16, pinned: &[u8]) -> Option<bool> {
+        use std::process::{Command, Stdio};
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/anchor");
+        let mut server = Command::new("openssl")
+            .args(["s_server", "-accept", &port.to_string(), "-www", "-cert"])
+            .args([dir.join(cert), dir.join(key)].map(|p| p.into_os_string()))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        // s_server prints ACCEPT once it listens.
+        let mut line = String::new();
+        let out = server.stdout.take()?;
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(out), &mut line).ok()?;
+        let args = curl_args(&format!("https://127.0.0.1:{port}/"), "lo", Some(pinned));
+        let status = Command::new("curl").args(&args).status();
+        let _ = server.kill();
+        let _ = server.wait();
+        Some(status.ok()?.success())
+    }
+
+    #[test]
+    fn a_pinned_probe_succeeds_only_against_the_pinned_key() {
+        let router = stilra_os::base64::decode(include_str!("../anchor/router.spki")).unwrap();
+        let args = curl_args("https://192.168.1.1/", "eth0", Some(&router));
+        assert!(args.iter().any(|a| a == "--pinnedpubkey"));
+        assert!(!args.iter().any(|a| a == "--write-out"));
+        // Needs curl and openssl on PATH; the Nix build has neither here.
+        let Some(good) = pinned_exit("router.pem", "router.key", 18443, &router) else {
+            return;
+        };
+        assert!(good);
+        assert_eq!(
+            pinned_exit("evil.pem", "evil.key", 18444, &router),
+            Some(false)
+        );
     }
 }

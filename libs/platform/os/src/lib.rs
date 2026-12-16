@@ -22,6 +22,7 @@ pub mod mountinfo;
 pub mod permissions;
 pub mod private_socket;
 pub mod random;
+pub mod sha256;
 pub mod time;
 pub mod usage;
 pub mod xdg;

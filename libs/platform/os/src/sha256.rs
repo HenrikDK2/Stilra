@@ -1,4 +1,4 @@
-//! SHA-256 (FIPS 180-4) for `hashlib.sha256(...).hexdigest()`.
+//! SHA-256 (FIPS 180-4), as `hashlib.sha256(...).digest()` or `.hexdigest()`.
 
 const K: [u32; 64] = [
     0x428a_2f98,
@@ -120,6 +120,14 @@ fn compress(state: &mut [u32; 8], block: &[u8]) {
 
 /// Lowercase hex digest of `data`.
 pub fn hex(data: &[u8]) -> String {
+    digest(data)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// The 32-byte digest of `data`.
+pub fn digest(data: &[u8]) -> [u8; 32] {
     let mut state: [u32; 8] = [
         0x6a09_e667,
         0xbb67_ae85,
@@ -149,7 +157,11 @@ pub fn hex(data: &[u8]) -> String {
         compress(&mut state, block);
     }
 
-    state.iter().map(|word| format!("{word:08x}")).collect()
+    let mut out = [0; 32];
+    for (chunk, word) in out.as_chunks_mut::<4>().0.iter_mut().zip(state) {
+        *chunk = word.to_be_bytes();
+    }
+    out
 }
 
 #[cfg(test)]
