@@ -35,7 +35,7 @@ Verify workflows exclude `dev` pushes. [Native CI](ci-performance.md) uses `nix 
 
 [DE reliability](../../.github/workflows/de-reliability.yml) checks packages, services and recovery. In Nix, `just smoke-de` checks selected journeys against compiled catalogs using Bubblewrap. `--list` previews candidates. CI retains logs and captures. Guide-only pushes skip DE on `de-review-*`. New runs supersede branch or PR checks. Dispatches stay independent. Cancelled runs do not verify revisions.
 
-[WM reliability](../../.github/workflows/wm-reliability.yml) checks Clippy, compositor, input, KMS, Vulkan, geometry and listeners, recording capabilities and skips. [WM pixels](wm-pixels.md) compares frames. Verify scanout on [hardware](testing.md#hardware).
+[WM reliability](../../.github/workflows/wm-reliability.yml) checks Clippy, compositor, input, KMS, Vulkan, geometry and listeners, recording capabilities and skips. [WM pixels](wm-pixels.md) compares frames. Verify scanout on [hardware](testing.md#hardware); release owners run [hardware checks](hardware-checks.md).
 
 [Flaky tests](../../.github/workflows/flaky-tests.yml) reruns unit tests nightly, non-blocking.
 
