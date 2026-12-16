@@ -45,6 +45,11 @@ pub const COMMANDS: &[Command] = &[
         run: guards::run,
     },
     Command {
+        name: "crate-sizes",
+        help: "Rust src lines per crate as TAB rows: crate, lines, target, listed|default",
+        run: guards::crate_sizes,
+    },
+    Command {
         name: "check-lines",
         help: "300 code-line limit for tracked sources",
         run: lines::run,

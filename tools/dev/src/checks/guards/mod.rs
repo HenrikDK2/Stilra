@@ -84,6 +84,8 @@ pub fn code_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
         .map(|(index, line)| (index + 1, line))
 }
 
+pub use size::table as crate_sizes;
+
 pub fn run(args: &[String]) -> ExitCode {
     finish(check(args))
 }

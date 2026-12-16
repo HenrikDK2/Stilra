@@ -2,8 +2,9 @@
 //! Named targets in scripts/checks/crate-size-caps retain architecture context.
 //! Large crates and stale targets are reported without failing lint.
 
-use crate::common::{Result, repo};
+use crate::common::{Result, finish, repo};
 use std::collections::BTreeMap;
+use std::process::ExitCode;
 
 const CEILING: usize = 25_000;
 const CAPS: &str = "scripts/checks/crate-size-caps";
@@ -59,6 +60,31 @@ fn sizes() -> Result<BTreeMap<String, usize>> {
     }
 
     Ok(sizes)
+}
+
+/// `crate-sizes`: one `crate<TAB>lines<TAB>target<TAB>source` row per crate, the counts `check-guards` reports.
+pub fn table(args: &[String]) -> ExitCode {
+    finish(rows(args))
+}
+
+fn rows(args: &[String]) -> Result<()> {
+    if !args.is_empty() {
+        return Err("usage: crate-sizes".to_string());
+    }
+
+    let text = std::fs::read_to_string(repo::root().join(CAPS))
+        .map_err(|error| format!("{CAPS}: {error}"))?;
+    let caps = parse(&text)?;
+
+    for (directory, lines) in sizes()? {
+        let (target, source) = match caps.get(&directory) {
+            Some(entry) => (entry.cap, "listed"),
+            None => (CEILING, "default"),
+        };
+        println!("{directory}\t{lines}\t{target}\t{source}");
+    }
+
+    Ok(())
 }
 
 fn round_up(lines: usize) -> usize {
