@@ -220,9 +220,17 @@ fn an_unusable_process_descriptor_cannot_fall_back_to_a_recycled_pid() {
 
 #[test]
 fn untrusted_ancestors_and_unprivileged_self_are_rejected() {
-    assert!(!trusted_ancestors(std::path::Path::new(
-        "/tmp/gcr-ssh-agent"
-    )));
+    // A shared sticky directory, whatever the runner's own /tmp is (a sandbox's is private).
+    let shared = std::env::temp_dir().join(format!("stilra-ancestors-{}", std::process::id()));
+    fs::create_dir_all(&shared).unwrap();
+    fs::set_permissions(
+        &shared,
+        std::os::unix::fs::PermissionsExt::from_mode(0o1777),
+    )
+    .unwrap();
+    let rejected = !trusted_ancestors(&shared.join("gcr-ssh-agent"));
+    fs::remove_dir_all(&shared).unwrap();
+    assert!(rejected);
     assert!(!trusted_ancestors(std::path::Path::new("gcr-ssh-agent")));
     assert!(trusted_program(std::process::id()).is_none());
 }
