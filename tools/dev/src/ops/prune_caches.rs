@@ -40,7 +40,7 @@ fn keys(cache: &Path) -> Vec<(SystemTime, PathBuf)> {
         .map(|path| (newest(&path, 2), path))
         .collect();
 
-    keys.sort_by(|a, b| b.0.cmp(&a.0));
+    keys.sort_by_key(|key| std::cmp::Reverse(key.0));
     keys
 }
 
