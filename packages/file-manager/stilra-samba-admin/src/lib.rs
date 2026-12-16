@@ -47,6 +47,8 @@ pub enum Error {
     Failed,
     /// See [`safety::check`] for the reason.
     Unsafe,
+    /// The network to trust is not the one this computer is connected to.
+    NotConnected,
 }
 
 impl Error {
@@ -59,6 +61,7 @@ impl Error {
             Self::Invalid => "Check the folder, share name and local accounts.",
             Self::Failed => "Samba couldn’t confirm the change. Check sharing again.",
             Self::Unsafe => "This folder can’t be shared.",
+            Self::NotConnected => "Connect to this network first, then mark it private.",
         }
     }
 
@@ -71,6 +74,7 @@ impl Error {
             Self::Invalid => 6,
             Self::Failed => 7,
             Self::Unsafe => 8,
+            Self::NotConnected => 9,
         }
     }
 }
@@ -84,6 +88,7 @@ pub fn result(status: ExitStatus) -> Result<(), Error> {
         Some(5) => Err(Error::Conflict),
         Some(6) => Err(Error::Invalid),
         Some(8) => Err(Error::Unsafe),
+        Some(9) => Err(Error::NotConnected),
         _ => Err(Error::Failed),
     }
 }

@@ -1118,7 +1118,9 @@ name = "stilra-samba-admin"
 version = "0.1.0"
 dependencies = [
  "stilra-announce",
+ "stilra-dbus",
  "stilra-json",
+ "stilra-network",
  "stilra-os",
  "stilra-sys",
 ]

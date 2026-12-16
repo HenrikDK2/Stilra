@@ -11,7 +11,7 @@ On the host only (a [Stilra system](nix.md)), add:
 ```
 
 Samba then requires SMB3, signing, encryption and NTLMv2, with no guests.
-Samba and `stilra-share-guard` run only while something is shared.
+Samba and `stilra-share-guard` run only while sharing.
 
 ## Share and invite
 
@@ -26,9 +26,9 @@ subnets.
 
 ## Trusted networks
 
-Marking a network private records its routers, subnet and LLDP port and pins
-the router's HTTPS or SSH key; shares stay closed until that works (you get a
-notice if the router never answers). Every 30 minutes the router proves that
+Only the network you are connected to can be marked private. Marking records its routers, subnet and LLDP port and pins
+the router's HTTPS or SSH key; shares stay closed until that works (a notice
+if the router never answers). Every 30 minutes the router proves that
 key: **Verified**.
 Keyless routers are only **Recognized**. A different key or fingerprint keeps
 shares closed and asks you to trust the network again; failures retry. Older
@@ -37,7 +37,7 @@ marks are recorded after two sightings ten minutes apart.
 **Verified** means the key holder answered, not that you are home: relays to
 the real router (WAN or global-IPv6 management, a compromised home device),
 stolen keys and controlled routers pass. A spoofed ICMP refusal
-can record "no key"; an impostor seen twice on an older mark is pinned.
+can record "no key"; an older mark may pin an impostor.
 Elsewhere use private ZeroTier networks. Passwords are always required.
 
 ## Devices and bans

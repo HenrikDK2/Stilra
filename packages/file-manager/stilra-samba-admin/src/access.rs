@@ -160,6 +160,9 @@ pub(super) fn grant(owner: u32, operation: &str, args: &[String]) -> Result<(), 
             let network = Network::parse(network)
                 .filter(Network::local)
                 .ok_or(Error::Invalid)?;
+            // Only the network this computer is on: the guard pins whatever
+            // it first sees under the entry.
+            crate::current::permit(&network, &crate::current::read())?;
             let name = name.clone();
             with_trust(owner, |list| {
                 list.retain(|t| t.network != network);
