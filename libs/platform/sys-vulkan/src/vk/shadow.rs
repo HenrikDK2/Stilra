@@ -1,13 +1,13 @@
 //! SDR shadows of HDR surface images drawn on the GPU: SHADOW converts a
 //! sampled dma-buf (`Uploads::dmabuf`) or an uploaded texture into a BGRA8
 //! surface texture that the scene then draws like an uploaded one.
-use super::Uploads;
 use super::blur::begin;
 use super::canvas::{Area, Paint};
 use super::ffi::*;
 use super::hdr_pipelines::OutputPipeline;
 use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
 use super::texture::Texture;
+use super::{Canvas, Uploads};
 use crate::shaders;
 use std::io::{Error, Result};
 use std::ptr::{from_ref, null};
@@ -59,16 +59,6 @@ impl Uploads<'_> {
     /// with `transform` and stretched over the whole target.
     pub fn convert(&mut self, source: u32, target: u32, transform: &shaders::Color) -> Result<()> {
         let canvas = &mut self.canvas;
-        let recording = canvas.recording;
-        let set = match canvas.dmabufs.binding(source) {
-            Some(binding) => binding.set,
-            None => canvas
-                .textures
-                .get(&source)
-                .map(|texture| texture.set(recording))
-                .ok_or_else(|| Error::other("unknown shadow source"))?,
-        };
-
         let texture = canvas
             .textures
             .get(&target)
@@ -76,67 +66,97 @@ impl Uploads<'_> {
             .cloned()
             .ok_or_else(|| Error::other("unknown shadow target"))?;
 
-        let (width, height, _) = texture.dimensions;
-        let graphics = canvas.target.graphics.clone();
-        let pipeline = graphics.output_pipeline(OutputPipeline::Shadow)?;
-        let command = canvas.slot.command;
-        let extent = Extent2D { width, height };
-
-        texture.attachment_barrier(command, recording, true);
-        begin(
-            canvas,
-            graphics.layer_pass,
-            texture.framebuffer,
-            Rect2D {
-                offset: Offset2D::default(),
-                extent,
-            },
-        );
-
-        let whole = Area {
-            x: 0,
-            y: 0,
-            width,
-            height,
-        };
-        let mut paint = Paint {
-            canvas,
-            origin: (0, 0),
-            extent,
-        };
-        let drawn = paint.set_area(whole, whole);
-        let functions = &graphics.functions;
-
-        // SAFETY: the layer pass on the target's framebuffer is active; the set
-        // samples an image in GENERAL layout kept alive by the canvas through
-        // completion, and the push matches SHADOW's layout.
-        unsafe {
-            if drawn.is_ok() {
-                (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-                (functions.bind_set)(
-                    command,
-                    VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    graphics.layout,
-                    0,
-                    1,
-                    &set,
-                    0,
-                    null(),
-                );
-                (functions.push)(
-                    command,
-                    graphics.layout,
-                    STAGE_FRAGMENT,
-                    0,
-                    size_of::<shaders::Color>() as u32,
-                    from_ref(transform).cast(),
-                );
-                (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
-            }
-            (functions.end_pass)(command);
-        }
-
-        texture.attachment_barrier(command, recording, false);
-        drawn
+        draw(canvas, source, &texture, OutputPipeline::Shadow, transform)
     }
+}
+
+/// Descriptor set of `source`: a dma-buf this frame samples or an uploaded texture.
+fn source_set(canvas: &Canvas, source: u32) -> Result<Handle> {
+    match canvas.dmabufs.binding(source) {
+        Some(binding) => Ok(binding.set),
+        None => canvas
+            .textures
+            .get(&source)
+            .map(|texture| texture.set(canvas.recording))
+            .ok_or_else(|| Error::other("unknown shadow source")),
+    }
+}
+
+/// Records SHADOW pipeline `kind` drawing `source` over all of render target
+/// `texture`, with the barriers around its pass. Call outside a render pass.
+pub(super) fn draw(
+    canvas: &mut Canvas,
+    source: u32,
+    texture: &Texture,
+    kind: OutputPipeline,
+    transform: &shaders::Color,
+) -> Result<()> {
+    let set = source_set(canvas, source)?;
+    let recording = canvas.recording;
+    let (width, height, _) = texture.dimensions;
+    let graphics = canvas.target.graphics.clone();
+    let pipeline = graphics.output_pipeline(kind)?;
+    let pass = match kind {
+        OutputPipeline::ShadowPq => graphics.hdr.pass,
+        _ => graphics.layer_pass,
+    };
+    let command = canvas.slot.command;
+    let extent = Extent2D { width, height };
+
+    texture.attachment_barrier(command, recording, true);
+    begin(
+        canvas,
+        pass,
+        texture.framebuffer,
+        Rect2D {
+            offset: Offset2D::default(),
+            extent,
+        },
+    );
+
+    let whole = Area {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    };
+    let mut paint = Paint {
+        canvas,
+        origin: (0, 0),
+        extent,
+    };
+    let drawn = paint.set_area(whole, whole);
+    let functions = &graphics.functions;
+
+    // SAFETY: the pass on the target's framebuffer is active; the set samples
+    // an image in GENERAL layout kept alive by the canvas through completion,
+    // and the push matches SHADOW's layout.
+    unsafe {
+        if drawn.is_ok() {
+            (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            (functions.bind_set)(
+                command,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                graphics.layout,
+                0,
+                1,
+                &set,
+                0,
+                null(),
+            );
+            (functions.push)(
+                command,
+                graphics.layout,
+                STAGE_FRAGMENT,
+                0,
+                size_of::<shaders::Color>() as u32,
+                from_ref(transform).cast(),
+            );
+            (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+        }
+        (functions.end_pass)(command);
+    }
+
+    texture.attachment_barrier(command, recording, false);
+    drawn
 }

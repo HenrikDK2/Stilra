@@ -55,6 +55,7 @@ pub use memory::{CanvasMemory, HeapMemory, TextureMemory};
 mod mirror;
 mod pipeline_build;
 mod pipelines;
+mod pq_read;
 mod quad;
 mod readback;
 pub use readback::CapturePlanes;

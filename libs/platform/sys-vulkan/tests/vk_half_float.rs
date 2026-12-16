@@ -1,6 +1,7 @@
 //! FP16 dma-buf buffers (DRM `ABGR16161616F` / `XBGR16161616F`) drawn as linear
 //! scRGB light through the light pass: known half-float words give the PQ codes
 //! `pq_encode` predicts, and values above 1.0 keep their range and roll off.
+//! Host readers get the same codes as an AR30 copy (`Uploads::read_pq`).
 use std::rc::Rc;
 use stilra_sys_vulkan::shaders::Color;
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, Format, QuadPipelines};
@@ -167,6 +168,83 @@ fn half_float_values_above_one_roll_off() {
         "monotonic: {codes:?}"
     );
     assert!(codes[4] < 1023, "bounded by the output peak: {codes:?}");
+}
+
+/// Reads FP16 `words` back through `Uploads::read_pq`: packed A2R10G10B10 words.
+fn read_pq(size: (u32, u32), words: &[u8], color: &Color) -> Option<Vec<u32>> {
+    let mut canvas = canvas(size.0, size.1)?;
+    let area = full(size.0, size.1);
+    let mut uploads = canvas.uploads().unwrap();
+    uploads
+        .texture_as(1, size.0, size.1, true, Format::AB4H)
+        .ok()?;
+    uploads.write(1, area, words, &[]).unwrap();
+    uploads.read_pq((1, 7), size, color).unwrap();
+    let mut paint = uploads.paint();
+    paint.overwrite(area, [0.; 4]).unwrap();
+    let fence = paint.submit().unwrap();
+    canvas.completed().unwrap();
+    drop(fence);
+    let codes = canvas.take_pq(7).unwrap().expect("ten-bit copy").to_vec();
+    assert!(canvas.take_pq(7).unwrap().is_none(), "a copy is taken once");
+
+    Some(
+        codes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|word| u32::from_le_bytes(*word))
+            .collect(),
+    )
+}
+
+/// The host copy of an FP16 buffer holds the AR30 codes `pq_encode` predicts,
+/// premultiplied by coverage widened to two bits, as ten-bit CPU rows read them.
+#[test]
+fn half_float_reads_back_as_pq_ar30() {
+    let size = (64, 8);
+    let values = [0.25, 0.5, 1., 2., 4., 8., 12.5, 0.];
+    let alphas = [1., 0.75];
+    // Each row band has one alpha; each column bar one value.
+    let words: Vec<u8> = (0..size.0 * size.1)
+        .flat_map(|i| {
+            let value = values[(i % size.0) as usize * values.len() / size.0 as usize];
+            let alpha = alphas[(i / size.0) as usize * alphas.len() / size.1 as usize];
+            let rgb = half(value * alpha);
+            [rgb, rgb, rgb, half(alpha)].map(u16::to_le_bytes)
+        })
+        .flatten()
+        .collect();
+
+    // Coverage counts: no OPAQUE flag.
+    let color = Color {
+        src_tf: 4,
+        ..scrgb_color([0.; 4], 10000.)
+    };
+    let Some(codes) = read_pq(size, &words, &color) else {
+        return eprintln!("skipped: no Vulkan device or FP16 texture");
+    };
+
+    for (band, alpha) in alphas.iter().enumerate() {
+        let coverage = (alpha * 3_f32).round();
+        let y = band as u32 * size.1 / alphas.len() as u32 + 1;
+
+        for (bar, value) in values.iter().enumerate() {
+            let x = bar as u32 * size.0 / values.len() as u32 + 2;
+            let word = codes[(y * size.0 + x) as usize];
+            let code = (pq_encode(value * SCRGB_WHITE) * 1023.).round();
+            let expected = (code * coverage / 3.).round() as i64;
+
+            assert_eq!(word >> 30, coverage as u32, "{value} at alpha {alpha}");
+            for channel in [20, 10, 0] {
+                let got = i64::from(word >> channel & 0x3ff);
+                assert!(
+                    (got - expected).abs() <= 1,
+                    "{value} at alpha {alpha}: code {got}, expected {expected}"
+                );
+            }
+        }
+    }
 }
 
 const PQ_M1: f32 = 2610. / 16384.;

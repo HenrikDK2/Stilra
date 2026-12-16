@@ -5,6 +5,7 @@ use super::super::constants::{
     VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED,
 };
 use super::super::ffi::*;
+use super::super::hdr_pipelines::VK_FORMAT_A2R10G10B10_UNORM_PACK32;
 use super::super::{Format, QuadPipelines, check};
 use super::{Texture, color_range, record_image_barrier};
 use std::io::Result;
@@ -18,7 +19,17 @@ impl Texture {
         width: u32,
         height: u32,
     ) -> Result<Self> {
-        let mut texture = Self::unallocated(graphics, (width, height, true), Format::AR24, false)?;
+        Self::target_as(graphics, (width, height), Format::AR24)
+    }
+
+    /// A render target of `format`: BGRA8 on `layer_pass`, or A2R10G10B10
+    /// (`Format::AR30`) on the ten-bit `hdr.pass`.
+    pub(in super::super) fn target_as(
+        graphics: Rc<QuadPipelines>,
+        (width, height): (u32, u32),
+        format: Format,
+    ) -> Result<Self> {
+        let mut texture = Self::unallocated(graphics, (width, height, true), format, false)?;
         texture.attachment = true;
 
         texture.allocate()?;
@@ -35,8 +46,13 @@ impl Texture {
 
     fn attach(&mut self) -> Result<()> {
         let (width, height, _) = self.dimensions;
+        let ten_bit = self.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32;
         let info = FramebufferCreateInfo {
-            render_pass: self.graphics.layer_pass,
+            render_pass: if ten_bit {
+                self.graphics.hdr.pass
+            } else {
+                self.graphics.layer_pass
+            },
             attachment_count: 1,
             p_attachments: &self.view,
             width,
@@ -45,8 +61,8 @@ impl Texture {
             ..Default::default()
         };
 
-        // SAFETY: the view is a BGRA8 color attachment of this size, matching the
-        // single-attachment GENERAL-layout layer pass.
+        // SAFETY: the view is a color attachment of this size whose format matches
+        // the chosen single-attachment GENERAL-layout pass.
         unsafe {
             check(
                 (self.graphics.functions.create_framebuffer)(

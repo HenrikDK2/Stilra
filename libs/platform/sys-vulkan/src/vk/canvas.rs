@@ -92,6 +92,8 @@ pub struct Canvas {
     pub(super) tune: Option<super::sdr::Tune>,
     /// Displayed-frame mirror for CPU scanout buffers, and SDR display sprites.
     pub(super) mirror: super::mirror::Mirror,
+    /// Ten-bit PQ copies of sampled surfaces for host readers (`Uploads::read_pq`).
+    pub(super) pq_reads: super::pq_read::PqReads,
 }
 
 impl Canvas {
@@ -133,6 +135,7 @@ impl Canvas {
             scene_light: false,
             tune: None,
             mirror: Default::default(),
+            pq_reads: Default::default(),
         })
     }
 
@@ -157,6 +160,7 @@ impl Canvas {
         self.drop_orphaned_pixels();
         self.retired_sources.clear();
         self.dmabufs.complete();
+        self.pq_reads.reap();
         self.commits.complete();
         self.effects.reap_completed();
 
@@ -188,6 +192,7 @@ impl Canvas {
         self.drop_orphaned_pixels();
         self.retired_sources.clear();
         self.dmabufs.rewind();
+        self.pq_reads.reap();
         self.uploads.rewind();
         self.commits.stats.end_frame();
         self.effects.rewind();
@@ -365,6 +370,7 @@ impl Canvas {
         let (waits, stages) = self.dmabufs.waits();
         let fd = self.slot.submit_waiting(waits, stages)?;
         self.capture_ready = self.capture_area.is_some();
+        self.pq_reads.submitted(self.recording);
         self.dmabufs.publish(fd.as_fd());
         self.created.clear();
 
