@@ -43,6 +43,14 @@ pub struct Plane<'a> {
     pub stride: u32,
 }
 
+/// The dma-buf allocation to copy: its dimensions, format, modifier and planes.
+pub struct DmabufSource<'a> {
+    pub size: ImageSize,
+    pub format: Format,
+    pub modifier: u64,
+    pub planes: &'a [Plane<'a>],
+}
+
 /// Keeps imported resources alive. Dropping pending work waits for its submission.
 pub struct Copy {
     work: Work,
@@ -219,10 +227,12 @@ impl Device {
         planes: &[Plane<'_>],
     ) -> Result<Copy> {
         self.copy_dmabuf_reusing(
-            ImageSize { width, height },
-            format,
-            modifier,
-            planes,
+            DmabufSource {
+                size: ImageSize { width, height },
+                format,
+                modifier,
+                planes,
+            },
             None,
             true,
         )
@@ -233,13 +243,16 @@ impl Device {
     /// (one that never signals).
     pub fn copy_dmabuf_reusing(
         self: &Rc<Self>,
-        size: ImageSize,
-        format: Format,
-        modifier: u64,
-        planes: &[Plane<'_>],
+        source: DmabufSource<'_>,
         previous: Option<HostBuffer>,
         wait_for_writes: bool,
     ) -> Result<Copy> {
+        let DmabufSource {
+            size,
+            format,
+            modifier,
+            planes,
+        } = source;
         let HostLayout { stride, len } = HostLayout::new(&size, format)?;
         let ImageSize { width, height } = size;
 

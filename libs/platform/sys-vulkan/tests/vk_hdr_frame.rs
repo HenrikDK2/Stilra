@@ -32,6 +32,14 @@ fn color(dst_tf: u32, flags: u32) -> Color {
     }
 }
 
+/// How the frame's light is written.
+#[derive(Clone, Copy, PartialEq)]
+enum Output {
+    Light,
+    /// COLOR_PQ writes the codes directly (`Paint::light_encoded`).
+    Encoded,
+}
+
 /// Which of the passes under the opaque image a frame still records.
 #[derive(Clone, Copy)]
 struct Variant {
@@ -39,41 +47,40 @@ struct Variant {
     frame: bool,
     /// The scene blits the shadow; without it the surface owns no shadow target.
     scene: bool,
-    /// COLOR_PQ writes the codes directly (`Paint::light_encoded`).
-    encoded: bool,
+    output: Output,
 }
 
 const CURRENT: Variant = Variant {
     shadow: true,
     frame: true,
     scene: true,
-    encoded: false,
+    output: Output::Light,
 };
 const NO_SHADOW: Variant = Variant {
     shadow: false,
     frame: true,
     scene: true,
-    encoded: false,
+    output: Output::Light,
 };
 const NO_UNDER: Variant = Variant {
     shadow: false,
     frame: false,
     scene: true,
-    encoded: false,
+    output: Output::Light,
 };
 /// A "direct" surface: no shadow target, no scene blit, no frame conversion.
 const DIRECT: Variant = Variant {
     shadow: false,
     frame: false,
     scene: false,
-    encoded: false,
+    output: Output::Light,
 };
 const ENCODED: Variant = Variant {
-    encoded: true,
+    output: Output::Encoded,
     ..CURRENT
 };
 const ENCODED_DIRECT: Variant = Variant {
-    encoded: true,
+    output: Output::Encoded,
     ..DIRECT
 };
 
@@ -120,7 +127,7 @@ fn frame(canvas: &mut Canvas, (width, height): (u32, u32), variant: Variant, upl
         paint.blit(2, area, area, 1.).unwrap();
     }
 
-    let mut light = if variant.encoded {
+    let mut light = if variant.output == Output::Encoded {
         paint.light_encoded().unwrap()
     } else {
         paint.light().unwrap()

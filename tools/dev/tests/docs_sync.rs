@@ -226,6 +226,19 @@ fn remote_main_is_used_when_local_main_is_absent() {
 }
 
 #[test]
+fn origin_dev_is_the_fallback_when_main_is_absent() {
+    let repo = Repo::new("test/dev-fallback", "dev-fallback");
+    repo.git(&["update-ref", "refs/remotes/origin/dev", "HEAD"]);
+    repo.write(SOURCE, "pub fn changed() {}\n");
+    repo.commit("code without docs");
+
+    let run = check(&repo, &[]);
+    assert_eq!(run.code, 1, "{}", run.stderr);
+    assert!(run.stderr.contains("origin/dev"), "{}", run.stderr);
+    assert!(run.stderr.contains("documentation update"));
+}
+
+#[test]
 fn missing_default_baseline_requires_an_explicit_reference() {
     let repo = Repo::new("test/missing-base", "missing-base");
     repo.write(SOURCE, "pub fn changed() {}\n");
