@@ -1,5 +1,7 @@
 //! The udmabuf import of each client buffer, and what bounds them.
-use super::failure::{Failures, Verdict, judge, wrap_cause};
+mod failed;
+
+use super::failure::{Failures, wrap_cause};
 use super::miss::{Miss, UNWRITTEN_RETRY_NS, next_backoff};
 use crate::handlers::Buffer;
 use crate::render::gpu::shm_import::ShmImport;
@@ -307,27 +309,9 @@ impl Imports {
                 return Err(Miss::Unwritten);
             }
             Err((false, cause)) => {
-                self.failures
-                    .failed(retry, cause, (layout.width, layout.height, len), now);
+                let size = (layout.width, layout.height, len);
 
-                match judge(retry, cause, backoff, now) {
-                    Verdict::Refused => {
-                        self.slots.insert(key, Slot::Refused(cause));
-                    }
-                    Verdict::Retry { retry_at, backoff } => {
-                        self.slots.insert(
-                            key,
-                            Slot::Backoff {
-                                retry_at,
-                                backoff,
-                                cause,
-                            },
-                        );
-                    }
-                    Verdict::Device => {}
-                }
-
-                return Err(self.refused(cause));
+                return Err(self.import_failed(key, cause, (retry, backoff), size, now));
             }
         };
 

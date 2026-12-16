@@ -20,7 +20,7 @@ impl State {
                         // A never-signaling fence must not hold the surface back.
                         commit.fence = None;
                         commit.fence_timeout = None;
-                        commit.fence_dropped = true;
+                        commit.acquire.dropped = true;
                         continue;
                     }
 
@@ -188,7 +188,7 @@ impl State {
                 surface.dma.spare.take(),
                 &self.dma_poll,
                 self.render.gpu.as_ref(),
-                !gate_passed() && !head.fence_dropped,
+                !gate_passed() && !head.acquire.dropped,
             );
         }
 
@@ -238,12 +238,12 @@ impl State {
             && gate_passed();
         commit.swap(surface);
         // Its acquire point signaled before it got here.
-        surface.show_acquire(if commit.explicit {
+        surface.show_acquire(if commit.acquire.explicit {
             ShownAcquire::Signaled
         } else {
             ShownAcquire::Implicit
         });
-        surface.dma.writes_dropped |= gated || commit.fence_dropped;
+        surface.dma.writes_dropped |= gated || commit.acquire.dropped;
         let mut pending_callbacks = surface.callbacks.split_off(surface.committed_callbacks);
         surface.callbacks.append(&mut commit.callbacks);
         let id = surface.id;

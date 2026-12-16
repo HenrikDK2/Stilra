@@ -11,7 +11,7 @@ impl Commit {
         self.tree.is_none()
             && !self.roleless
             && !self.timing_blocked
-            && !self.explicit
+            && !self.acquire.explicit
             && self.callbacks.is_empty()
             && self.presentation.is_empty()
             && self.shm_lease.is_none()

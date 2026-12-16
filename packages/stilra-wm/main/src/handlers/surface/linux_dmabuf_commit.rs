@@ -96,6 +96,15 @@ impl CopyState {
     }
 }
 
+/// How a commit's buffer is acquired.
+#[derive(Clone, Copy)]
+pub(super) struct AcquireFlags {
+    /// The buffer came with an explicit acquire point (`fence` waits on it).
+    pub(super) explicit: bool,
+    /// `fence_timeout` expired: the renderer must not wait for this commit's writes.
+    pub(super) dropped: bool,
+}
+
 pub(super) struct Commit {
     pub(super) roleless: bool,
     pub(super) copy: CopyState,
@@ -117,12 +126,9 @@ pub(super) struct Commit {
     /// Expires when a GPU buffer's fence stays pending too long: the commit then applies
     /// without it (`defer_dma`).
     pub(super) fence_timeout: Option<stilra_sys::event::Timer>,
-    /// `fence_timeout` expired: the renderer must not wait for this commit's writes.
-    pub(super) fence_dropped: bool,
     /// The shm damage copy running off the event loop (`state/shm_copy.rs`).
     pub(super) shm_copy: Option<crate::state::shm_copy::Ticket>,
-    /// The buffer came with an explicit acquire point (`fence` waits on it).
-    pub(super) explicit: bool,
+    pub(super) acquire: AcquireFlags,
     pub(super) buffer: Update<WlBuffer>,
     pub(super) damage: Vec<wm_core::layout::Rect>,
     pub(super) callbacks: Vec<WlCallback>,
@@ -171,9 +177,11 @@ impl Commit {
             color: Color::default(),
             fence,
             fence_timeout: None,
-            fence_dropped: false,
             shm_copy: None,
-            explicit,
+            acquire: AcquireFlags {
+                explicit,
+                dropped: false,
+            },
             buffer: Update::Preserve,
             damage: Vec::new(),
             opaque: None,

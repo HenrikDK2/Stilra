@@ -135,3 +135,18 @@ impl State {
             .count()
     }
 }
+
+/// `fence`, or a fake pollable one when the test profile delays acquires on the fake KMS
+/// clock (`fake` and a pending buffer): the commit then sees a real readiness transition.
+pub(super) fn delayed_acquire(
+    fence: io::Result<Option<OwnedFd>>,
+    fake: bool,
+    poll: &Poll,
+) -> io::Result<Option<OwnedFd>> {
+    match fence {
+        Ok(None) if fake && stilra_trace::profile::enabled() && acquire_delay() => {
+            test_acquire(poll).map(Some)
+        }
+        other => other,
+    }
+}
