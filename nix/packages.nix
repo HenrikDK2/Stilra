@@ -110,6 +110,8 @@ let
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon pkgs.xwayland ]} \
         --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.libnotify ]} \
         --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.zstd ]}
+      # `stilra config check` compiles named keyboard layouts with xkbcli.
+      wrapProgram "$out/bin/stilra" --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon ]}
       wrapProgram "$out/bin/stilra-session" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd pkgs.libnotify ]} \
         --run ${cursorEnvironment} --run ${profileEnvironment} \
