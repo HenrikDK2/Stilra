@@ -37,6 +37,14 @@ fn hdr() -> ColorDescription {
     }
 }
 
+/// Convert the rows of `band`, which starts at row `first` of `frame`.
+fn convert_band(kernel: Kernel<'_>, frame: &[u32], first: usize, band: &mut [u32]) {
+    for (i, dst) in band.as_chunks_mut::<FRAME_WIDTH>().0.iter_mut().enumerate() {
+        let at = (first + i) * FRAME_WIDTH;
+        kernel(black_box(&frame[at..at + FRAME_WIDTH]), dst);
+    }
+}
+
 fn main() {
     let mut bench = Bench::from_args();
     let sdr = Transform::new(&ColorDescription::default(), &pq(600.), Options::default())
@@ -68,11 +76,7 @@ fn main() {
 
                 bench.run(&format!("pool_{name}/h{height}-t{threads}"), || {
                     pool.run_rows_mut(rows, FRAME_WIDTH, 1, |first, band| {
-                        for (i, dst) in band.as_chunks_mut::<FRAME_WIDTH>().0.iter_mut().enumerate()
-                        {
-                            let at = (first + i) * FRAME_WIDTH;
-                            kernel(black_box(&frame[at..at + FRAME_WIDTH]), dst);
-                        }
+                        convert_band(kernel, &frame, first, band);
                     });
                 });
             }

@@ -4,7 +4,7 @@ use stilra_image::decode;
 use stilra_microbench::{Bench, black_box};
 
 #[path = "../tests/tiff_fixture/mod.rs"]
-#[allow(dead_code, reason = "the fixture serves more tests than this bench")]
+#[expect(dead_code, reason = "the fixture serves more tests than this bench")]
 mod tiff_fixture;
 
 use tiff_fixture::{Compression, Spec, build};

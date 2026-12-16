@@ -4,7 +4,7 @@
 //! `pipewire` and `wireplumber` beside it. `WM_TEST_PORTAL_PICK` shares the output; Start
 //! must answer one stream with its node and serial, and `gst-launch-1.0 pipewiresrc` must
 //! negotiate BGRx at the output size, pull the first buffer and see the same pixels as the
-//! compositor's frame. Replaces the manual `share-real` check.
+//! compositor's frame.
 //!
 //! Precondition: `pipewire`, `wireplumber` and `gst-launch-1.0` on PATH (the dev shell has
 //! them); otherwise the case prints `skipped:` and passes. Not covered, as they need a
@@ -28,8 +28,7 @@ const STREAM: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: true,
-    replaces: "just share-real (gst pipewiresrc caps and first buffer, consumer pixels against \
-               the frame dump)",
+    replaces: "gst pipewiresrc caps and first buffer, consumer pixels against the frame dump",
 };
 stilra_journey::catalog!(STREAM);
 
@@ -117,6 +116,10 @@ fn start_daemons(desk: &mut Desk, journey: &mut Journey, run: &Path) {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one end-to-end case through the portal, pipewire and gst"
+)]
 fn portal_cast_stream_pipewire() {
     let missing: Vec<_> = ["pipewire", "wireplumber", "gst-launch-1.0"]
         .into_iter()
