@@ -199,7 +199,6 @@ pub fn merge(
 
     counters(inputs.samples, inputs.ticks, &mut write)?;
     thread_counters(inputs.samples, &mut write)?;
-    drop(write);
     stream.write_all(b"]}")?;
     stream
         .into_inner()
