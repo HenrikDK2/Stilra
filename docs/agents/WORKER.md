@@ -2,13 +2,24 @@
 
 Stay within delegated scope. Never contact users, delegate or accept submissions.
 
+## Standard task
+
+Lead prompts name only the task and the verify command. Assume, unless told otherwise:
+
+- Worktree `/home/user/w/<name>` from `origin/dev`; reuse a warm `/home/user/w/warm-N` (keeps `.target`, sccache on) for sequential tasks. Delete `.target` only when disk is low.
+- `scripts/dev/dev` with `CARGO_BUILD_JOBS=2` and `CARGO_INCREMENTAL=0`.
+- Startup read: `just agent-context worker --area general`, then `just layout`, `just layout --tests`, `just ctx outline|show` and `just affected`. Avoid broad greps or doc reads.
+- Before every push run `just prepush`. Clean rebases touching no queued crate: push yourself (`git push origin HEAD:dev`, fast-forward only). Stacked or conflicting increments: SendMessage the integrator directly and report PUSHED or QUEUED to the lead. The lead does not relay.
+- Commit trailers given by the session.
+- After a clean rebase that touched none of your files, skip rerunning checks.
+
 Inspect work and renders against the brief, references and contracts. On owner feedback, check sibling cases, fix the shared cause within scope and add a focused regression where applicable. Revise internally and recheck before submission.
 
-Before every push run `just prepush`. Push single-crate or docs-only increments not stacked on unlanded work yourself: rebase onto `origin/dev`, then `git push origin HEAD:dev` (fast-forward only). Route conflicting or stacked increments to the integrator.
+## Reports
 
-Send only compact parent records.
+The first line of every report is `DONE <sha>`, `BLOCKED <reason>` or `PUSHED <sha>`. Hand-back reports are at most 150 words: status, SHAs, checks (write "pass" when all passed; list only failures), blockers. No tables or examples unless asked.
 
-- SUBMITTED once per batch or revision. Identify artifact, tested revision or diff, docs consulted or changed, actual checks, assumptions and gaps. Separate static, simulated, integrated and live evidence.
-- BLOCKED once per distinct issue needing parent input. Give evidence and recommendation. Update only with decision-changing evidence. Pause only dependent work.
+- SUBMITTED once per batch or revision: artifact, tested revision or diff, docs changed, checks, gaps. Label evidence static, simulated, integrated or live.
+- BLOCKED once per distinct issue needing parent input: evidence and recommendation. Update only with decision-changing evidence. Pause only dependent work.
 
-Agent builds through `scripts/dev/dev` compile via sccache (default on when installed; CI off), shared by all worktrees, `CARGO_INCREMENTAL=0`, 20G cap in `~/.cache/sccache`; `STILRA_SCCACHE=0` opts out. Free idle worktrees' build output with `just tool prune-targets --hours 24 [--dry-run]`.
+Builds use sccache (default on when installed; CI off), shared by all worktrees, `CARGO_INCREMENTAL=0`, 20G cap in `~/.cache/sccache`; `STILRA_SCCACHE=0` opts out, `1` opts in for humans. Free idle worktrees' build output with `just tool prune-targets --hours 24 [--dry-run]`.

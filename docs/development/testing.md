@@ -29,10 +29,8 @@ Advance virtual time before painting strictly increasing timestamps. Bus [fakes]
 
 ## VM
 
-KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching under `vmtest`. Log: `.target/logs/vm-test.log`. `guest/session-diagnostics.json` captures process, DRM and journal state. [Stress VM](../../nix/tests/stress.nix) checks HEAD and [hidden-window lifecycle](hidden-workspaces.md) in independent sandboxes.
+KVM [CI](README.md#ci-verification) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching under `vmtest`. Log: `.target/logs/vm-test.log`.
 
 ## Hardware
 
-Headless tests cannot prove GPU, display or input behavior. Configure [NixOS](../usage/nix.md), select **Stilra** or run `stilra-session` from a TTY; keep another TTY/SSH ready. [TTY launcher](../../scripts/dev/tty-check): `scripts/dev/tty-check --dry-run`, then `scripts/dev/tty-check`. Requires a foreground VT, no graphical session, SysRq (`kernel.sysrq=1`), SSH and a confirmed login from another device. Recovery: `loginctl terminate-session ID` from another TTY/SSH. Record GPU, display, driver, commit, `stilra report`.
-
-Check display/input, launch/logout, window movement, fullscreen, scaling, hotplug and VT switching. HDR and SHM GPU copy/exported scanout need hardware checks: modes, SDR fallback, VT color restoration. Direct scanout is off by default; `--scanout auto` needs fullscreen playback, popups, cursor movement and restored composition.
+Headless tests cannot prove GPU, display or input behavior. Harness, VM, stress and hardware details, including the TTY launcher and recovery: [testing hardware](testing-hardware.md).

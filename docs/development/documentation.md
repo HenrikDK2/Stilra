@@ -14,7 +14,7 @@ Lead with the action or purpose. Use plain language, short sections and descript
 
 Aim for 100–250 words. Maximum **350 whitespace-separated words** including code and Markdown. Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. Preserve formats and consumers. Before editing a capped page run `just doc-budget <path>` to see words left.
 
-Remove repetition and stale instructions. Never cram, invent abbreviations or split pages to pass.
+Remove repetition and stale instructions. Never cram or invent abbreviations. At the cap, split into an on-demand page instead of dropping facts; index lines name each section's purpose so agents open only what they need.
 
 ## Update and review
 

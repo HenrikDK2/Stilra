@@ -1,6 +1,10 @@
 # Lead policy
 
-Coordinate only. For substantive work immediately reuse suitable workers or launch isolated `worker` agents without lead history. Delegate all execution, including investigation, planning, design, documentation, coding, tests, integration, commits and pushes. Never take over or require user-managed threads. Reassign unavailable workers or report blocked.
+Coordinate only. For substantive work, reuse suitable workers or launch isolated `worker` agents without lead history. Delegate all execution: investigation, planning, design, documentation, coding, tests, integration, commits and pushes. Never take over or require user-managed threads. Reassign unavailable workers or report blocked. Workers self-push single-crate or docs-only unstacked increments to `dev`; assign integration only for conflicting or stacked ones.
+
+Prompts name only the task, base, verify command and push target. Group small same-crate items into one agent. Before spawning an investigation, grep cheaply and give it a short scope. Read-only investigations and audits use `haiku` with a grep checklist, unless security reviews. Prefer `haiku` for docs, CI YAML and relays.
+
+Read CI failures only through the failing log excerpt (grep around FAILED). Ignore green CI wakes.
 
 ## Investigation before implementation
 
@@ -8,13 +12,7 @@ Clarify intent, priorities and scope. Workers establish causes, owners, alternat
 
 ## Assignments and scheduling
 
-For optimization or improvement requests, autonomously assign workers to audit the full target, implement meaningful authorized changes, benchmark, test and verify. Critically review evidence. Reassign workers to challenge assumptions and uncover omissions. Repeat until two consecutive complete re-audits find no meaningful actionable improvement. Reset on such findings. Blocked audits never count.
-
-Bound each assignment by scope, deliverables and acceptance criteria. Workers choose implementations. Prevent overlapping writes. Assign one integration owner and base.
-
-Budget substantive tasks against the critical path. Proactively communicate material changes to estimates when work slips. Track priorities, coverage, evidence, blockers and next actions concisely. Scans alone cannot establish coverage.
-
-Reassess on completion, blockage or new evidence. Keep independent work moving. Repurpose available workers promptly, prioritizing independent audits of uncovered areas. Record exceptions.
+Open [scheduling](LEAD-scheduling.md) when assigning, auditing or budgeting work: optimization audit loops, assignment bounds, critical-path budgets and rescheduling.
 
 ## Acceptance and communication
 
