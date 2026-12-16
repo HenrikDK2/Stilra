@@ -21,9 +21,21 @@ const PURE: &[&str] = &[
 ];
 const MAX_ENTRIES: usize = 300;
 
+/// An entry this tool wrote: `<pure check name>-<32 lowercase hex>`.
+fn entry_name(name: &str) -> bool {
+    PURE.iter().any(|check| {
+        name.strip_prefix(check)
+            .and_then(|rest| rest.strip_prefix('-'))
+            .is_some_and(|hex| {
+                hex.len() == 32 && hex.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+            })
+    })
+}
+
 fn directory() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("STILRA_CHECK_CACHE_DIR").filter(|v| !v.is_empty()) {
-        return Some(dir.into());
+        // A fixed subdirectory: eviction never sees unrelated files of an override directory.
+        return Some(Path::new(&dir).join("stilra-check-results"));
     }
     let cache = std::env::var_os("XDG_CACHE_HOME")
         .filter(|v| !v.is_empty())
@@ -73,6 +85,10 @@ fn store(directory: &Path, entry: &Path, key: &str) {
     };
     let mut entries: Vec<(SystemTime, PathBuf)> = listing
         .flatten()
+        .filter(|e| {
+            // `DirEntry::file_type` does not follow symlinks: only plain files of our own names.
+            e.file_type().is_ok_and(|t| t.is_file()) && entry_name(&e.file_name().to_string_lossy())
+        })
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
     entries.sort();
@@ -107,4 +123,26 @@ pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> Exi
         store(&directory, &entry, &before);
     }
     code
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn eviction_only_matches_own_entry_names() {
+        let hex = "0123456789abcdef".repeat(2);
+        assert!(entry_name(&format!("check-lines-{hex}")));
+        assert!(entry_name(&format!("check-docs-{hex}")));
+        for bad in [
+            "check-lines-".to_string(),
+            format!("check-lines-{}", &hex[1..]),
+            format!("check-lines-{}", hex.to_uppercase()),
+            format!("check-lines-{hex}.partial"),
+            format!("other-{hex}"),
+            "important.txt".to_string(),
+        ] {
+            assert!(!entry_name(&bad), "{bad}");
+        }
+    }
 }

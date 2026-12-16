@@ -10,7 +10,10 @@ use std::{
     ffi::OsString,
     fs::DirBuilder,
     io,
-    os::unix::{fs::DirBuilderExt, process::CommandExt},
+    os::unix::{
+        fs::{DirBuilderExt, MetadataExt},
+        process::CommandExt,
+    },
     path::{Path, PathBuf},
     process::Command,
 };
@@ -56,16 +59,50 @@ pub(crate) fn ensure(name: &str, environment: &[(&str, &str)]) -> PathBuf {
     panic!("journey: enter the case environment: {error}");
 }
 
+/// Create `root` fresh and private: a stale directory of a reused pid is replaced only when it
+/// is a real directory we own; the new one is verified as ours, mode 0700, and not a symlink.
+fn create_root(root: &Path) -> io::Result<()> {
+    match DirBuilder::new().mode(0o700).create(root) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            verify_private(root, false)?;
+            std::fs::remove_dir_all(root)?;
+            DirBuilder::new().mode(0o700).create(root)?;
+        }
+        Err(error) => return Err(error),
+    }
+    verify_private(root, true)
+}
+
+fn verify_private(path: &Path, strict_mode: bool) -> io::Result<()> {
+    let meta = std::fs::symlink_metadata(path)?;
+    let me = std::fs::metadata("/proc/self")?.uid();
+    let bad = if !meta.is_dir() {
+        Some("is not a plain directory")
+    } else if meta.uid() != me {
+        Some("is not owned by the current user")
+    } else if strict_mode && meta.mode() & 0o777 != 0o700 {
+        Some("is not mode 0700")
+    } else {
+        None
+    };
+    match bad {
+        Some(why) => Err(io::Error::other(format!(
+            "journey root {} {why}",
+            path.display()
+        ))),
+        None => Ok(()),
+    }
+}
+
 fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
     let root = std::env::temp_dir().join(format!("stilra-journey-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    if let Err(error) = create_root(&root) {
+        return error;
+    }
 
     for dir in DIRS {
-        if let Err(error) = DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(root.join(dir))
-        {
+        if let Err(error) = DirBuilder::new().mode(0o700).create(root.join(dir)) {
             return error;
         }
     }
@@ -133,4 +170,24 @@ fn shader_cache(command: &mut Command, exe: &Path) {
 
     let cache = crate::shot::target_dir(exe).join("journey-cache/mesa");
     command.env("MESA_SHADER_CACHE_DIR", cache);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn root_is_private_and_symlinks_are_refused() {
+        let base = std::env::temp_dir().join(format!("stilra-envtest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir(&base).unwrap();
+        let root = base.join("root");
+        create_root(&root).unwrap();
+        assert_eq!(std::fs::metadata(&root).unwrap().mode() & 0o777, 0o700);
+        create_root(&root).unwrap(); // stale directory of our own is replaced
+        let link = base.join("link");
+        std::os::unix::fs::symlink(&base, &link).unwrap();
+        assert!(create_root(&link).is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

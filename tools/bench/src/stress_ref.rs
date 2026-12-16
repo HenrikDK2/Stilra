@@ -144,8 +144,8 @@ fn prepare(
     // A selected source tree must not supply a tracked target directory or symlink.
     match fs::symlink_metadata(paths.worktree.join(".target")) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        // A cache entry's own `.target` is the reused build, not selected source.
-        Ok(_) if paths.cached => {}
+        // A reused entry's own `.target` was validated as an untracked directory.
+        Ok(_) if paths.reused => {}
         Err(error) => return Err(error),
         Ok(_) => {
             return Err(io::Error::other(

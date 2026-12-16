@@ -12,6 +12,7 @@ use std::time::SystemTime;
 
 const MAX_ENTRIES: u64 = 3;
 const MAX_GIB: u64 = 40;
+const SUBDIRECTORY: &str = "stilra-stress-build";
 
 /// `STILRA_STRESS_CACHE=0` bypasses the cache (also `STILRA_STRESS_CACHE_DIR` and `_GIB` tune it).
 fn disabled() -> bool {
@@ -20,13 +21,14 @@ fn disabled() -> bool {
 
 fn base() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("STILRA_STRESS_CACHE_DIR").filter(|v| !v.is_empty()) {
-        return Some(dir.into());
+        // A fixed subdirectory: eviction never sees unrelated files of an override directory.
+        return Some(Path::new(&dir).join(SUBDIRECTORY));
     }
     let home = std::env::var_os("XDG_CACHE_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".cache")))?;
-    Some(home.join("stilra/stress-build"))
+    Some(home.join("stilra").join(SUBDIRECTORY))
 }
 
 /// The commit pins sources and `flake.lock`; the rest changes the binary without changing the commit.
@@ -67,8 +69,20 @@ fn touch(entry: &Path) {
         .and_then(|file| file.set_modified(SystemTime::now()));
 }
 
+/// The entry's own `.target` must be a real directory that the commit does not track.
+fn target_ok(tree: &Path, log: &Path) -> bool {
+    fs::symlink_metadata(tree.join(".target")).is_ok_and(|meta| meta.is_dir())
+        && command::git(tree, &["ls-files", "--", ".target"], log).is_ok_and(|l| l.is_empty())
+}
+
+/// A cache entry directory name: exactly the 32 lowercase hex digits of `key`.
+fn entry_name(name: &str) -> bool {
+    name.len() == 32 && name.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 fn reusable(tree: &Path, revision: &str, log: &Path) -> bool {
     tree.join(".git").exists()
+        && target_ok(tree, log)
         && command::git(tree, &["rev-parse", "HEAD"], log).is_ok_and(|head| head == revision)
         && command::git(
             tree,
@@ -104,6 +118,7 @@ pub(super) fn checkout(paths: &mut Paths, revision: &str) -> bool {
             let _ = fs::remove_dir_all(tree.join(".target/stress"));
             paths.worktree = tree;
             paths.cached = true;
+            paths.reused = true;
             touch(&entry);
             println!("stress: reusing cached build {}", entry.display());
             return true;
@@ -156,8 +171,11 @@ pub(super) fn evict(paths: &Paths) {
     };
     let mut entries: Vec<(SystemTime, u64, PathBuf)> = listing
         .flatten()
+        .filter(|e| {
+            // `DirEntry::file_type` does not follow symlinks.
+            e.file_type().is_ok_and(|t| t.is_dir()) && entry_name(&e.file_name().to_string_lossy())
+        })
         .map(|e| e.path())
-        .filter(|p| p.is_dir())
         .map(|p| {
             let used = fs::metadata(p.join("used"))
                 .and_then(|m| m.modified())
@@ -178,5 +196,38 @@ pub(super) fn evict(paths: &Paths) {
         discard(paths, &path);
         count -= 1;
         total = total.saturating_sub(bytes);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entry_names_and_targets_are_validated() {
+        assert!(entry_name(&"a0".repeat(16)));
+        for bad in ["", "tree", &"A0".repeat(16), &"a0".repeat(17)] {
+            assert!(!entry_name(bad));
+        }
+        let dir = std::env::temp_dir().join(format!("stilra-cache-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("real")).unwrap();
+        let log = dir.join("log");
+        for args in [&["init", "-q", "real"][..]] {
+            command::git(&dir, args, &log).unwrap();
+        }
+        let tree = dir.join("real");
+        assert!(!target_ok(&tree, &log), "missing .target is not reusable");
+        fs::create_dir(tree.join(".target")).unwrap();
+        assert!(target_ok(&tree, &log));
+        fs::remove_dir(tree.join(".target")).unwrap();
+        std::os::unix::fs::symlink("/", tree.join(".target")).unwrap();
+        assert!(!target_ok(&tree, &log), "symlink .target is rejected");
+        fs::remove_file(tree.join(".target")).unwrap();
+        fs::create_dir(tree.join(".target")).unwrap();
+        fs::write(tree.join(".target/x"), "x").unwrap();
+        command::git(&tree, &["add", "-f", ".target/x"], &log).unwrap();
+        assert!(!target_ok(&tree, &log), "tracked .target is rejected");
+        let _ = fs::remove_dir_all(&dir);
     }
 }
