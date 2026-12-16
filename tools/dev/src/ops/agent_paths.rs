@@ -50,6 +50,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/wm/wm-effects", RENDERING),
     ("packages/wm/wm-gpu", RENDERING),
     ("packages/wm/wm-kms", RENDERING),
+    ("packages/wm/wm-ctl", RENDERING),
     ("packages/wm/wm-capture", &[CAPTURE]),
     ("packages/wm/wm-profile-probe", PERFORMANCE),
     ("packages/wm/wm-profile-report", PERFORMANCE),

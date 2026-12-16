@@ -152,7 +152,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         144115188075855889,
         "control socket",
-        "packages/wm/wm/src/ctl.rs",
+        "packages/wm/wm-ctl/src/lib.rs",
         Some("TOKEN"),
     ),
     (

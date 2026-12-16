@@ -1535,6 +1535,7 @@ dependencies = [
  "wm",
  "wm-capture",
  "wm-core",
+ "wm-ctl",
  "wm-effects",
  "wm-gpu",
  "wm-input",
@@ -1583,6 +1584,17 @@ dependencies = [
  "stilra-sys-display",
  "stilra-test",
  "stilra-trace",
+]
+
+[[package]]
+name = "wm-ctl"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-os",
+ "stilra-sys",
+ "wm-core",
+ "wm-kms",
 ]
 
 [[package]]

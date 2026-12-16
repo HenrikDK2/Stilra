@@ -206,7 +206,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
                 let kms = Parts::new(devices.as_ref(), &mut kms, &poll, watchdog.as_ref());
                 let mut target =
                     ctl::Live::new(&mut s, &mut kms_options, kms, config_path.as_deref());
-                ctl::run(&mut target, line)
+                ctl::run(&mut target, line).map_err(|refusal| refusal.0)
             })?,
             backend::kms::hdr_auto::TOKEN => hdr.fired()?,
             profile::BISECT_TIMER => profile.as_mut().unwrap().expire_bisect(&mut s)?,

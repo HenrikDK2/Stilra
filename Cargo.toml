@@ -66,6 +66,7 @@ stilra-wlclient = { path = "libs/protocol/wlclient" }
 panel-media = { path = "packages/panel/panel-media" }
 panel-system = { path = "packages/panel/panel-system" }
 wm-core = { path = "packages/wm/wm-core" }
+wm-ctl = { path = "packages/wm/wm-ctl" }
 wm-output = { path = "packages/wm/wm-output" }
 wm-effects = { path = "packages/wm/wm-effects" }
 wm-gpu = { path = "packages/wm/wm-gpu" }

@@ -13,6 +13,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[(
         "wm-effects",
         "wm-gpu",
         "wm-kms",
+        "wm-ctl",
         "wm-capture",
         "wm-session",
         "wm-profile-probe",

@@ -4,7 +4,7 @@ Use `just layout WORD` for a filtered view, or `just layout --tests WORD` for a 
 
 ```text
 packages/<component>/<crate>/
-  wm/                tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
+  wm/                tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
     stilra-session.target  systemd graphical user target
     wm/              bins: wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts), stilra-session (launcher)
     wm-core/         config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
@@ -12,6 +12,7 @@ packages/<component>/<crate>/
     wm-effects/      blur grids/regions, paint order, backdrop damage history
     wm-gpu/          Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
     wm-kms/          KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
+    wm-ctl/          stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: wm src/ctl/live.rs
     wm-capture/      client-buffer views/function-pointer FD resolver, damage/copies/downscale, exclusion overlays, share rings/frames/trace
     wm-session/      resolve/spawn/respawn/reap commands/companions; report writes session logs/facts/config as DEFLATE ZIP
     wm-input/        seat, key routing/delivery, modifiers/layouts, touch, pointer space, cursor themes

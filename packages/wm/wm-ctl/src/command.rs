@@ -3,8 +3,10 @@
 //! Request: `hdr on|auto|off|toggle|status [OUTPUT] [--persist]`.
 //! Reply: `ok <text>` or `err <text>`; the text may span lines.
 
+use super::Refusal;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Action {
+pub enum Action {
     On,
     /// HDR signalling only while HDR content is visible.
     Auto,
@@ -14,16 +16,16 @@ pub(crate) enum Action {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct HdrCommand {
+pub struct HdrCommand {
     pub action: Action,
     pub output: Option<String>,
     /// Also write `hdr = on|auto|off` into the user config.
     pub persist: bool,
 }
 
-pub(crate) const USAGE: &str = "usage: hdr on|auto|off|toggle|status [OUTPUT] [--persist]";
+pub const USAGE: &str = "usage: hdr on|auto|off|toggle|status [OUTPUT] [--persist]";
 
-pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
+pub fn parse(line: &str) -> Result<HdrCommand, Refusal> {
     let mut words = line.split_whitespace();
 
     if words.next() != Some("hdr") {
@@ -94,7 +96,7 @@ mod tests {
             "hdr compare",
             "hdr status --verbose",
         ] {
-            assert_eq!(parse(line), Err(USAGE.to_owned()), "{line}");
+            assert_eq!(parse(line), Err(Refusal::from(USAGE)), "{line}");
         }
     }
 }

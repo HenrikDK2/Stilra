@@ -149,7 +149,7 @@ impl Fixture {
     pub fn ctl(&mut self, line: &str) -> Result<String, String> {
         let path = Self::config_path();
         let mut target = ctl::Live::new(&mut self.state, &mut self.hdr.options, None, Some(&path));
-        let reply = ctl::run(&mut target, line);
+        let reply = ctl::run(&mut target, line).map_err(|refusal| refusal.0);
         self.after_wakeup()
             .expect("loop tail after a control request");
 

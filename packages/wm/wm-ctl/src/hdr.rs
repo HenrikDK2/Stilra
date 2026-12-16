@@ -1,11 +1,14 @@
 //! `hdr on|off|toggle|status`: validate everything first, then switch.
 
-use super::command::{Action, HdrCommand};
+use super::{
+    Refusal,
+    command::{Action, HdrCommand},
+};
 use std::{fmt::Write, path::PathBuf};
 use wm_core::config::HdrMode;
 
 #[derive(Clone)]
-pub(crate) struct OutputStatus {
+pub struct OutputStatus {
     pub name: String,
     pub hdr: bool,
     /// Why the output cannot enter HDR; `None` when it can.
@@ -26,7 +29,7 @@ pub(crate) struct OutputStatus {
 }
 
 /// What the commands act on: the compositor, or a fake in tests.
-pub(crate) trait Target {
+pub trait Target {
     fn outputs(&mut self) -> Vec<OutputStatus>;
     /// The complete diagnostics text of the active output.
     fn report(&mut self) -> String;
@@ -105,7 +108,7 @@ fn report(target: &mut impl Target, names: &[String]) -> String {
         .join("\n")
 }
 
-pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<String, String> {
+pub fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<String, Refusal> {
     let all = target.outputs();
 
     let chosen: Vec<&OutputStatus> = match &command.output {
@@ -126,7 +129,7 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
         return Ok(report(target, &names));
     }
 
-    switch(target, command, &chosen, &names)
+    switch(target, command, &chosen, &names).map_err(Refusal)
 }
 
 /// `on|auto|off|toggle`: validates every output, then sets the modes.
