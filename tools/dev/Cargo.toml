@@ -9,6 +9,9 @@ description = "Repository development tools: checks, gates, tests, reviews and s
 stilra-tool-common = { path = "../common" }
 regex-lite = { version = "=0.1.9", default-features = false, features = ["std", "string"] }
 
+[dev-dependencies]
+stilra-tool-common = { path = "../common", features = ["testing"] }
+
 [lints]
 workspace = true
 

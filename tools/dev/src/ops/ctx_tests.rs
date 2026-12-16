@@ -2,8 +2,9 @@
 
 use super::ctx_walk::rust_items;
 use super::{ctx_cmds, ctx_history, ctx_impact, ctx_index};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
+use stilra_tool_common::testing::TempDir;
 
 const CLOCK: &str = r##"//! Virtual clock.
 use std::time::Duration;
@@ -67,10 +68,9 @@ fn git(root: &Path, args: &[&str]) {
     );
 }
 
-fn repo(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("stilra-dev-ctx-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
+fn repo(name: &str) -> TempDir {
+    let dir = TempDir::new(&format!("stilra-dev-ctx-{name}"));
+    let root = dir.path();
     git(&root, &["init", "-q", "-b", "main"]);
     git(&root, &["config", "user.email", "t@example.invalid"]);
     git(&root, &["config", "user.name", "t"]);
@@ -101,7 +101,7 @@ fn repo(name: &str) -> PathBuf {
     git(&root, &["add", "-A"]);
     git(&root, &["commit", "-qm", "clock: virtual clock and user"]);
 
-    root
+    dir
 }
 
 #[test]
@@ -136,7 +136,8 @@ fn items_spans_and_kinds() {
 
 #[test]
 fn queries_see_edits_and_new_files_at_once() {
-    let root = repo("queries");
+    let dir = repo("queries");
+    let root = dir.path();
     let (view, parsed) = ctx_index::ensure(&root).unwrap();
     assert!(parsed >= 5 && view.find_symbol("brand_new_symbol").is_empty());
     let history = ctx_history::ensure(&root).unwrap();
@@ -181,12 +182,12 @@ fn queries_see_edits_and_new_files_at_once() {
             .find_symbol("untracked_helper")
             .is_empty()
     );
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn history_extends_incrementally() {
-    let root = repo("history");
+    let dir = repo("history");
+    let root = dir.path();
     ctx_history::ensure(&root).unwrap();
     write(
         &root,
@@ -208,5 +209,4 @@ fn history_extends_incrementally() {
             .any(|(p, c)| p == "libs/clock/src/lib.rs" && *c > 0.9),
         "{partners:?}"
     );
-    let _ = std::fs::remove_dir_all(&root);
 }
