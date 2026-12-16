@@ -1,16 +1,17 @@
 //! Per-user disk cache of theme icon rasters shared by every Stilra app.
 //!
-//! Entries live in `$XDG_CACHE_HOME/stilra/icons/<scope>/<stamp>/<key hash>`. The scope
+//! Entries live in one pack, `$XDG_CACHE_HOME/stilra/icons/<scope>/<stamp>/pack`. The scope
 //! hashes the requested themes and the icon search directories; its `roots` file lists the
 //! theme roots of the resolved inheritance chain. The stamp hashes the `stat` of every
 //! search directory and listed root, so an installed, removed or rebuilt theme starts a
 //! new stamp. Each raster entry also records its source file, which is checked on a hit.
 //!
-//! Every directory is the user's own, mode 0700; entries are 0600, opened without
+//! Every directory is the user's own, mode 0700; files are 0600, opened without
 //! following links, and size- and format-checked. Anything unexpected reads as unknown,
 //! so the caller falls back to the normal theme lookup.
 
 mod entry;
+mod pack;
 mod stamp;
 
 use super::load::Raster;
@@ -19,13 +20,16 @@ use std::{
     io::Write,
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU32, Ordering},
 };
 
 pub use entry::Cached;
+use pack::Pack;
 use stamp::Fnv;
 
 /// Bumped when the entry format or the raster pipeline changes.
-const VERSION: &str = "stilra-icons-1";
+const VERSION: &str = "stilra-icons-2";
+const PACK_FILE: &str = "pack";
 const ROOTS_FILE: &str = "roots";
 const MAX_ROOTS_FILE: u64 = 64 << 10;
 /// Entries one process may write; a client cycling app IDs cannot fill the disk.
@@ -47,8 +51,8 @@ pub struct Disk {
     pixmaps: Vec<PathBuf>,
     /// Directory of the current stamp, once the theme chain is known.
     stamp: Option<PathBuf>,
-    /// Whether the stamp directory was found private; checked once, `None` before.
-    stamp_private: Option<bool>,
+    /// The current stamp's pack, opened on first use; `None` inside when unreadable.
+    pack: Option<Option<Pack>>,
     writes: u32,
     /// Entries not yet written; writing never delays the caller's first frame.
     pending: Vec<(String, Found)>,
@@ -98,7 +102,7 @@ impl Disk {
             icon_dirs: icon_dirs.to_vec(),
             pixmaps: pixmaps.to_vec(),
             stamp: None,
-            stamp_private: None,
+            pack: None,
             writes: 0,
             pending: Vec::new(),
         };
@@ -137,22 +141,19 @@ impl Disk {
         }
 
         self.stamp = Some(path);
-        self.stamp_private = None;
+        self.pack = None;
     }
 
     pub fn get(&mut self, key: &str) -> Cached {
         let Some(stamp) = &self.stamp else {
             return Cached::Unknown;
         };
-        let private = *self
-            .stamp_private
-            .get_or_insert_with(|| is_private_dir(stamp));
+        let pack = self
+            .pack
+            .get_or_insert_with(|| Pack::open(&stamp.join(PACK_FILE)));
 
-        if !private {
-            return Cached::Unknown;
-        }
-
-        entry::read(&stamp.join(file_name(key)), key)
+        pack.as_ref()
+            .map_or(Cached::Unknown, |pack| pack.get(key_hash(key), key))
     }
 
     /// Queues a raster from `source`, or that the theme has no icon for `key` (`None`).
@@ -214,20 +215,35 @@ impl Drop for Disk {
     }
 }
 
-/// Writes `entries` into a private `stamp` directory, creating it if needed.
+/// Merges `entries` into the pack of a private `stamp` directory, creating it if needed.
+/// Concurrent writers may drop each other's entries; those are looked up and stored again.
 fn write_entries(stamp: &Path, entries: Vec<(String, Found)>) {
     if private_dir(stamp).is_none() {
         return;
     }
 
+    let path = stamp.join(PACK_FILE);
+    let mut merged = Pack::open(&path)
+        .map(|pack| pack.entries())
+        .unwrap_or_default();
+
     for (key, found) in entries {
         let found = found
             .as_ref()
             .map(|(source, raster)| (source.as_path(), raster));
+        let hash = key_hash(&key);
+
+        if merged.len() >= pack::MAX_ENTRIES && !merged.contains_key(&hash) {
+            continue;
+        }
 
         if let Some(bytes) = entry::encode(&key, found) {
-            let _ = write_private(stamp, &file_name(&key), &bytes);
+            merged.insert(hash, bytes);
         }
+    }
+
+    if let Some(bytes) = pack::encode(&merged) {
+        let _ = write_private(stamp, PACK_FILE, &bytes);
     }
 }
 
@@ -236,10 +252,10 @@ pub fn key(name: &str, size: u32, scale: u32, applications: bool) -> String {
     format!("{name}\n{size}\n{scale}\n{}", u8::from(applications))
 }
 
-fn file_name(key: &str) -> String {
+fn key_hash(key: &str) -> u64 {
     let mut hash = Fnv::new(VERSION);
     hash.text(key);
-    hash.hex()
+    hash.value()
 }
 
 /// Creates `path` as a 0700 directory if needed; `None` unless it is a real directory
@@ -269,7 +285,9 @@ fn is_private_dir(path: &Path) -> bool {
 
 /// Writes a 0600 file next to its final name and renames it into place.
 fn write_private(directory: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
-    let temporary = directory.join(format!(".{name}.{}", std::process::id()));
+    static WRITES: AtomicU32 = AtomicU32::new(0);
+    let serial = WRITES.fetch_add(1, Ordering::Relaxed);
+    let temporary = directory.join(format!(".{name}.{}.{serial}", std::process::id()));
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)

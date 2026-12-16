@@ -39,10 +39,9 @@ impl Fixture {
         self.icons.join("theme/16/a.svg")
     }
 
-    /// The single entry file a test wrote.
-    fn entry(&self, disk: &Disk) -> PathBuf {
-        let stamp = disk.stamp.clone().unwrap();
-        fs::read_dir(stamp).unwrap().next().unwrap().unwrap().path()
+    /// The pack a test wrote.
+    fn pack(&self, disk: &Disk) -> PathBuf {
+        disk.stamp.clone().unwrap().join(super::PACK_FILE)
     }
 }
 
@@ -98,30 +97,37 @@ fn corrupt_shared_or_linked_entries_fall_back() {
     let mut disk = fixture.open();
     disk.put(&wanted, Some((&fixture.source(), &raster())));
     disk.flush();
-    let entry = fixture.entry(&disk);
-    let good = fs::read(&entry).unwrap();
+    let pack = fixture.pack(&disk);
+    let good = fs::read(&pack).unwrap();
+    let fresh = |key: &str| fixture.open().get(key);
 
     let truncated = &good[..good.len() - 1];
     let mut magic = good.clone();
     magic[0] ^= 1;
-    for bad in [truncated, &magic[..], &[][..]] {
-        fs::write(&entry, bad).unwrap();
-        assert!(matches!(disk.get(&wanted), Cached::Unknown));
+    let mut pixels = good.clone();
+    *pixels.last_mut().unwrap() ^= 1;
+    let mut entry_magic = good.clone();
+    entry_magic[8 + 20] ^= 1;
+    for bad in [truncated, &magic[..], &entry_magic[..], &[][..]] {
+        fs::write(&pack, bad).unwrap();
+        assert!(matches!(fresh(&wanted), Cached::Unknown));
     }
 
-    fs::write(&entry, &good).unwrap();
-    assert!(hit(disk.get(&wanted)).is_some());
-    assert!(matches!(disk.get(&key("b", 2, 1, true)), Cached::Unknown));
+    fs::write(&pack, &pixels).unwrap();
+    assert!(hit(fresh(&wanted)).is_some_and(|found| found != raster().pixels));
+    fs::write(&pack, &good).unwrap();
+    assert_eq!(hit(fresh(&wanted)), Some(raster().pixels));
+    assert!(matches!(fresh(&key("b", 2, 1, true)), Cached::Unknown));
 
-    fs::set_permissions(&entry, fs::Permissions::from_mode(0o644)).unwrap();
-    assert!(matches!(disk.get(&wanted), Cached::Unknown));
+    fs::set_permissions(&pack, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(matches!(fresh(&wanted), Cached::Unknown));
 
     let elsewhere = fixture.stage.path().join("elsewhere");
     fs::write(&elsewhere, &good).unwrap();
     fs::set_permissions(&elsewhere, fs::Permissions::from_mode(0o600)).unwrap();
-    fs::remove_file(&entry).unwrap();
-    symlink(&elsewhere, &entry).unwrap();
-    assert!(matches!(disk.get(&wanted), Cached::Unknown));
+    fs::remove_file(&pack).unwrap();
+    symlink(&elsewhere, &pack).unwrap();
+    assert!(matches!(fresh(&wanted), Cached::Unknown));
 }
 
 #[test]
@@ -149,7 +155,7 @@ fn entries_are_private() {
     let mut disk = fixture.open();
     disk.put(&key("a", 2, 1, true), Some((&fixture.source(), &raster())));
     disk.flush();
-    assert_eq!(mode(&fixture.entry(&disk)), 0o600);
+    assert_eq!(mode(&fixture.pack(&disk)), 0o600);
     assert_eq!(mode(disk.stamp.as_ref().unwrap()), 0o700);
 }
 

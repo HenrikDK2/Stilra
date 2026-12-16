@@ -25,7 +25,6 @@ const HEADER: usize = 40;
 pub const MAX_SIDE: u32 = 512;
 const MAX_KEY: usize = 1024;
 const MAX_PATH: usize = 4096;
-const MAX_ENTRY: u64 = (HEADER + MAX_KEY + MAX_PATH) as u64 + (MAX_SIDE * MAX_SIDE * 4) as u64;
 
 pub enum Cached {
     Hit(Raster),
@@ -68,14 +67,8 @@ pub fn encode(key: &str, found: Option<(&Path, &Raster)>) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-pub fn read(path: &Path, key: &str) -> Cached {
-    open_private(path, MAX_ENTRY)
-        .and_then(|file| read_all(file, MAX_ENTRY))
-        .and_then(|bytes| decode(&bytes, key))
-        .unwrap_or(Cached::Unknown)
-}
-
-fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
+/// Checks one entry read for `key`; `None` when malformed, for another key or stale.
+pub fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
     let header = bytes.get(..HEADER)?;
 
     if &header[..4] != MAGIC {
