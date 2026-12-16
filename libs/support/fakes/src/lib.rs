@@ -25,7 +25,6 @@ pub mod bus;
 pub mod exchange;
 pub mod filechooser;
 pub mod greetd;
-pub mod json;
 pub mod keyring;
 pub mod netsecrets;
 pub mod polkit;

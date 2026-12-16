@@ -1,11 +1,11 @@
 //! A private greetd on a Unix socket (Python `greeter_cases.py`): the test plays greetd's side
 //! of one conversation, request by request.
 
-use crate::json::{Json, object, quote};
 use std::io::{Read, Result, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::Duration;
+use stilra_json::{Value, parse, quote};
 
 /// One decoded greetd request.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -79,30 +79,24 @@ impl Greetd {
 }
 
 fn decode(text: &str) -> Option<Request> {
-    let mut fields = object(text)?;
-    let mut text_of = |key: &str| match fields.remove(key) {
-        Some(Json::Text(text)) => Some(text),
-        _ => None,
-    };
-
-    let kind = text_of("type")?;
-    let username = text_of("username");
-
-    let response = match fields.remove("response") {
-        Some(Json::Text(text)) => Some(Some(text)),
-        Some(Json::Null) => Some(None),
-        _ => None,
-    };
-
-    let mut list_of = |key: &str| match fields.remove(key) {
-        Some(Json::List(items)) => items,
-        _ => vec![],
+    let root = parse(text.as_bytes()).ok()?;
+    let text_of = |key: &str| root.get(key).as_str().map(str::to_string);
+    let list_of = |key: &str| {
+        root.get(key)
+            .items()
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_string))
+            .collect()
     };
 
     Some(Request {
-        kind,
-        username,
-        response,
+        kind: text_of("type")?,
+        username: text_of("username"),
+        response: match root.get("response") {
+            Value::Str(text) => Some(Some(text.clone())),
+            Value::Null if root.has("response") => Some(None),
+            _ => None,
+        },
         cmd: list_of("cmd"),
         env: list_of("env"),
     })

@@ -9,6 +9,7 @@
 //! ```
 
 use std::{fmt::Write as _, io::Write as _, path::Path};
+use stilra_json::quote;
 
 /// How a case drives time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,25 +115,6 @@ fn anchor(line: &str) -> Option<String> {
     Some(slug)
 }
 
-fn quote(text: &str) -> String {
-    let mut quoted = String::from("\"");
-
-    for c in text.chars() {
-        match c {
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            c if u32::from(c) < 0x20 => {
-                let _ = write!(quoted, "\\u{:04x}", u32::from(c));
-            }
-            c => quoted.push(c),
-        }
-    }
-
-    quoted.push('"');
-
-    quoted
-}
-
 /// Body of the `journey_catalog` test that [`catalog!`](crate::catalog) generates:
 /// validates every case's metadata and, with `STILRA_JOURNEY_CATALOG` set to a file,
 /// appends one JSON line per case to it.
@@ -195,6 +177,6 @@ mod tests {
 
     #[test]
     fn json_escapes_quotes_and_controls() {
-        assert_eq!(quote("a\"b\\c\n"), "\"a\\\"b\\\\c\\u000a\"");
+        assert_eq!(quote("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
     }
 }

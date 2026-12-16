@@ -5,7 +5,8 @@
 use crate::control::Frame;
 use crate::host::Host;
 use crate::proflogs::{Case, chord};
-use crate::profperf::{need, options, session_with, wait_app_matching};
+use crate::profperf::{options, session_with, wait_app_matching};
+use crate::profreport::need;
 use crate::session::Desktop;
 use std::fs;
 use std::io;

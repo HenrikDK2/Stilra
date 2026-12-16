@@ -5,7 +5,8 @@
 use crate::control::Frame;
 use crate::host::Host;
 use crate::proflogs::Case;
-use crate::profperf::{need, options, session, start, stop, wait_app};
+use crate::profperf::{options, session, start, stop, wait_app};
+use crate::profreport::need;
 use std::fs;
 use std::io;
 use std::time::Duration;

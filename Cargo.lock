@@ -821,6 +821,7 @@ dependencies = [
  "hkdf",
  "sha2",
  "stilra-dbus",
+ "stilra-json",
  "stilra-sys",
  "stilra-test",
  "stilra-wlclient",
@@ -903,6 +904,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-image",
+ "stilra-json",
  "stilra-sys",
  "stilra-test",
  "wayland-client",
@@ -916,6 +918,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-fakes",
+ "stilra-json",
  "stilra-sys",
  "stilra-test",
  "wayland-backend",

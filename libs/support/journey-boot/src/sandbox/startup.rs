@@ -1,9 +1,9 @@
 //! The bounded Bubblewrap info frame and its validated init process identity.
 
 use super::{children, namespace_of};
-use crate::minijson::{self, Json};
 use std::io::{self, Read};
 use std::os::fd::AsFd;
+use stilra_json::Value;
 use stilra_sys::{event::Poll, peercred::PeerProcess};
 
 // Bubblewrap 0.9/0.13 emit child-pid and at most six namespace IDs: under 512 bytes,
@@ -19,20 +19,13 @@ pub(super) fn read_pid(reader: impl Read) -> io::Result<u32> {
         return Err(invalid());
     }
 
-    let Some(Json::Obj(fields)) = minijson::parse(&text) else {
-        return Err(invalid());
-    };
-    let mut pids = fields.iter().filter(|(name, _)| name == "child-pid");
-    let Some((_, Json::Num(_))) = pids.next() else {
-        return Err(invalid());
-    };
-
-    if pids.next().is_some() {
-        return Err(invalid());
+    // The parser keeps the last of repeated keys; the token scan below rejects a repeat.
+    match stilra_json::parse(text.as_bytes()) {
+        Ok(Value::Dict(fields)) if matches!(fields.get("child-pid"), Some(Value::Int(_))) => {}
+        _ => return Err(invalid()),
     }
 
-    // minijson stores f64 numbers. Parse this protocol's decimal token exactly so a
-    // fractional value cannot round into an accepted PID, and reject non-JSON +/zero prefixes.
+    // Parse this protocol's decimal token exactly: reject a repeated key and zero prefixes.
     let mut key = text.split("\"child-pid\"");
     let value = key.nth(1).ok_or_else(invalid)?;
     if key.next().is_some() {

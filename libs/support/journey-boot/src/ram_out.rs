@@ -3,6 +3,7 @@
 
 use crate::ram_proc::Row;
 use std::fmt::Write;
+use stilra_json::quote;
 
 /// One sampled phase: rows right after the trigger and after the compositor settled.
 pub struct Phase {
@@ -25,26 +26,6 @@ pub struct Scenario {
     pub peaks: Vec<Row>,
     pub started_at_ns: u128,
     pub finished_at_ns: u128,
-}
-
-fn quote(text: &str) -> String {
-    let mut out = String::from("\"");
-
-    for character in text.chars() {
-        match character {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            control if (control as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", control as u32);
-            }
-            other => out.push(other),
-        }
-    }
-
-    out.push('"');
-
-    out
 }
 
 fn row_json(row: &Row, peak: bool) -> String {

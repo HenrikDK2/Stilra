@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-json.workspace = true
 stilra-image = { workspace = true }
 stilra-sys = { workspace = true, features = ["test-switches"] }
 stilra-test = { workspace = true }
