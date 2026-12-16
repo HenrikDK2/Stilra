@@ -244,7 +244,7 @@ impl State {
     fn arm_idle_timer(&mut self, next: Option<u64>) {
         let result = match next {
             Some(due) => self.idle.timer.set_at(due),
-            None if self.idle.armed => self.idle.timer.set(0),
+            None if self.idle.deadline.is_some() => self.idle.timer.set(0),
             None => Ok(()),
         };
 
@@ -252,7 +252,7 @@ impl State {
             stilra_log::warn!("app", "idle timer: {error}");
         }
 
-        self.idle.armed = next.is_some();
+        self.idle.deadline = next;
     }
 }
 

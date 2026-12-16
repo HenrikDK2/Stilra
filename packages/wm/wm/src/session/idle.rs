@@ -60,10 +60,13 @@ pub(crate) struct Inhibitor {
     waiting_for_wake: bool,
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "quality backlog: group the input, inhibit and timer flags"
-)]
+/// Whether idle may suspend the machine, and the logind request in flight.
+#[derive(Default)]
+pub(crate) struct Suspend {
+    pub(crate) enabled: bool,
+    request: Option<stilra_login::PendingRequest>,
+}
+
 pub(crate) struct Idle {
     pub(crate) config: IdleConfig,
     timer: Timer,
@@ -76,8 +79,8 @@ pub(crate) struct Idle {
     /// Monotonic time the session last stopped being inhibited; idle counts from here.
     released_ns: u64,
     was_inhibited: bool,
-    /// The timer holds a deadline.
-    armed: bool,
+    /// The deadline the timer holds, if any.
+    deadline: Option<u64>,
     /// Stages that already ran since the last input.
     fired: [bool; stages::COUNT],
     pub(crate) inhibitors: Vec<Inhibitor>,
@@ -85,8 +88,7 @@ pub(crate) struct Idle {
     pub(crate) portal_inhibits:
         std::collections::HashSet<(wayland_server::backend::ObjectId, String)>,
     pub(crate) screensaver_inhibited: bool,
-    suspend: Option<stilra_login::PendingRequest>,
-    pub(crate) suspend_enabled: bool,
+    pub(crate) suspend: Suspend,
     pub(crate) watches: Vec<Watch>,
     pub(crate) veil: Veil,
     /// Output IDs blanked by screen-off or a client request.
@@ -104,13 +106,12 @@ impl Idle {
             input_seen: false,
             released_ns: 0,
             was_inhibited: false,
-            armed: false,
+            deadline: None,
             fired: [false; stages::COUNT],
             inhibitors: Vec::new(),
             portal_inhibits: Default::default(),
             screensaver_inhibited: false,
-            suspend: None,
-            suspend_enabled: false,
+            suspend: Suspend::default(),
             watches: Vec::new(),
             veil: Veil::default(),
             outputs_off: Vec::new(),

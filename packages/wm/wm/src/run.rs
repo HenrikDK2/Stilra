@@ -139,7 +139,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     s.fake_kms_clock = fake_clock.is_some();
     kms_options.start_planes(&mut s, planes, plan.as_ref())?;
     s.direct_dmabuf = backend == "headless";
-    s.idle.suspend_enabled = session::suspend_enabled(restricted, &backend);
+    s.idle.suspend.enabled = session::suspend_enabled(restricted, &backend);
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend);

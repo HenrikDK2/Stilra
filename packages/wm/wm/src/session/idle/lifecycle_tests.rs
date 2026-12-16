@@ -11,7 +11,7 @@ fn quiet_hidden_inhibitor_and_power_observer_teardown_is_pruned() {
         let power = pair.power(0);
         assert_eq!(pair.power_modes(0), [Mode::On]);
         assert!(!pair.state.idle.was_inhibited);
-        assert!(!pair.state.idle.armed);
+        assert!(pair.state.idle.deadline.is_none());
         if disconnect {
             pair.disconnect(0);
         } else {
@@ -38,7 +38,7 @@ fn a_dead_inhibited_watch_is_pruned_without_a_deadline() {
         let _inhibitor = pair.inhibit(1, &surface);
         let watch = pair.watch(0, 1_000, false);
         assert!(pair.state.idle.was_inhibited);
-        assert!(!pair.state.idle.armed);
+        assert!(pair.state.idle.deadline.is_none());
         assert!(pair.events(&watch).is_empty());
         if disconnect {
             pair.disconnect(0);
@@ -49,7 +49,7 @@ fn a_dead_inhibited_watch_is_pruned_without_a_deadline() {
         assert!(pair.state.idle.watches.is_empty());
         assert_eq!(pair.state.idle.inhibitors.len(), 1);
         assert!(pair.state.idle.was_inhibited);
-        assert!(!pair.state.idle.armed);
+        assert!(pair.state.idle.deadline.is_none());
     }
 }
 
