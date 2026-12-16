@@ -1,10 +1,11 @@
 # Coding style and implementation rules
 
-Use existing component patterns and the pinned [development environment](README.md). Linked sources define the contracts.
+Use existing component patterns and the pinned [development environment](README.md).
 
 ## Code and ownership
 
-- Rustfmt owns formatting. Keep files ≤300 code lines, functions ≤100, complexity ≤25, nesting ≤6 and arguments ≤6. Split by concern; never compress code to pass limits. Recorded exceptions cannot grow.
+- Rustfmt owns formatting. Keep files ≤300 code lines (`just tool check-lines`), functions ≤100, complexity ≤25, nesting ≤6 and arguments ≤6. Split by concern; never compress code to pass limits. Recorded exceptions cannot grow.
+- Unit tests use one layout: `#[cfg(test)] mod tests;` in `foo.rs` with code in `foo/tests.rs`. Move other test files only when touching them anyway; no mass renames.
 - Follow [component contracts](architecture.md#contracts), including dependency registration.
 - Before editing, locate the owner, inspect nearby APIs and find similar callers across the workspace. Reuse shared logic. Extract duplicated behavior into the appropriate [`libs/` tier](architecture.md#contracts) and migrate applicable callers. Keep application policy local.
 - Apply the [first-use UI rule](design.md#desktop-consistency) even for a single consumer. Reuse or extend the highest suitable shared component. Otherwise expose a minimal shared API for the new element’s layout, painting and interaction and use it immediately. Avoid speculative frameworks.
@@ -22,4 +23,4 @@ For UI work, follow the [design rules](design.md), [app API](architecture.md#app
 
 ## Changes and verification
 
-Keep changes scoped; resolve unknowns from source/docs. Follow mandatory [documentation maintenance](documentation.md#update-and-review) and run focused [checks](checks.md). Record failures and unrun coverage accurately; never weaken baselines or acceptance criteria.
+Keep changes scoped. Run focused [checks](checks.md). Record failures and unrun coverage accurately; never weaken baselines.
