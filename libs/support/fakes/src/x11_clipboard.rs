@@ -1,15 +1,16 @@
-//! The raw X11 clipboard clients of the `xwayland_clipboard` journeys, with command lines
-//! `x11-clipboard CLASS FIFO LOG own TEXT` and `x11-clipboard CLASS FIFO LOG paste`.
+//! The raw X11 clipboard clients of the `xwayland_clipboard` journeys. Each maps a 300x200
+//! window of its own colour, so a journey can click it to give it focus.
 //!
-//! The owner holds `CLIPBOARD` and answers `SelectionRequest` for `UTF8_STRING` and `TARGETS`
-//! (anything else is refused); the first FIFO byte makes it exit, which drops the connection so
-//! the server clears the selection. The paste client asks for `UTF8_STRING` on the first FIFO
-//! byte and logs the result. Log lines: `ready`, `served utf8|targets`, `refused`, `pasted TEXT`,
+//! The owner takes `CLIPBOARD` on the first byte of its copy FIFO, as a user's copy would, and
+//! answers `SelectionRequest` for `UTF8_STRING` and `TARGETS` (anything else is refused); the
+//! first byte of its exit FIFO makes it exit, which drops the connection so the server clears
+//! the selection. The paste client asks for `UTF8_STRING` on the first FIFO byte and logs the
+//! result. Log lines: `ready`, `owned`, `served utf8|targets`, `refused`, `pasted TEXT`,
 //! `refused`, `timeout`.
 
 use crate::x11::{OP_CONVERT_SELECTION, OP_SEND_EVENT, OP_SET_SELECTION_OWNER, X};
 
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::Path;
 use std::sync::{
     Arc,
@@ -36,14 +37,35 @@ fn log_to(path: &Path) -> io::Result<std::fs::File> {
         .open(path)
 }
 
-/// A small window that owns or requests the selection.
-fn holder(x: &mut X, label: &str) -> io::Result<u32> {
+/// A mapped 300x200 window of `color` that owns or requests the selection.
+fn holder(x: &mut X, label: &str, color: u32) -> io::Result<u32> {
     let id = x.new_id();
-    let (root, white) = (x.root, x.white);
-    x.create_window(id, root, (10, 10), 0x2, &[white])?;
+    let root = x.root;
+    x.create_window(id, root, (300, 200), 0x2, &[color])?;
     x.set_class(id, label)?;
+    x.map(id)?;
 
     Ok(id)
+}
+
+/// Sets `flag` once a byte arrives on `fifo`.
+fn on_byte(fifo: &Path) -> Arc<AtomicBool> {
+    let flag = Arc::new(AtomicBool::new(false));
+    let (set, fifo) = (flag.clone(), fifo.to_path_buf());
+    std::thread::spawn(move || {
+        if crate::x11_clients::wait_byte(&fifo).is_ok() {
+            set.store(true, Ordering::SeqCst);
+        }
+    });
+
+    flag
+}
+
+/// The FIFOs and log of an [`own`] client.
+pub struct Owner<'a> {
+    pub copy: &'a Path,
+    pub exit: &'a Path,
+    pub log: &'a Path,
 }
 
 /// Body of the SendEvent request carrying a SelectionNotify to `requestor`.
@@ -65,36 +87,29 @@ pub fn notify_message(
     body
 }
 
-/// Owns CLIPBOARD with `text` until the first FIFO byte.
-pub fn own(mut x: X, label: &str, fifo: &Path, log: &Path, text: &str) -> io::Result<()> {
-    let window = holder(&mut x, label)?;
+/// Takes CLIPBOARD with `text` on the first copy byte and serves it until the first exit byte.
+pub fn own(mut x: X, label: &str, color: u32, owner: &Owner, text: &str) -> io::Result<()> {
+    let window = holder(&mut x, label, color)?;
     let (clipboard, utf8, targets) = (
         x.atom("CLIPBOARD")?,
         x.atom("UTF8_STRING")?,
         x.atom("TARGETS")?,
     );
-    x.request(
-        OP_SET_SELECTION_OWNER,
-        0,
-        &[
-            window.to_le_bytes(),
-            clipboard.to_le_bytes(),
-            0u32.to_le_bytes(),
-        ]
-        .concat(),
-    )?;
+    x.sync()?;
     x.set_read_timeout(Some(POLL))?;
-    let stop = Arc::new(AtomicBool::new(false));
-    let flag = stop.clone();
-    let fifo = fifo.to_path_buf();
-    std::thread::spawn(move || {
-        let _ = std::fs::File::open(fifo).and_then(|mut file| file.read_exact(&mut [0u8; 1]));
-        flag.store(true, Ordering::SeqCst);
-    });
-    let mut out = log_to(log)?;
+    let (copy, stop) = (on_byte(owner.copy), on_byte(owner.exit));
+    let mut taken = false;
+    let mut out = log_to(owner.log)?;
     out.write_all(b"ready\n")?;
 
     while !stop.load(Ordering::SeqCst) {
+        if !taken && copy.load(Ordering::SeqCst) {
+            let body = [window, clipboard, 0].map(u32::to_le_bytes).concat();
+            x.request(OP_SET_SELECTION_OWNER, 0, &body)?;
+            out.write_all(b"owned\n")?;
+            taken = true;
+        }
+
         let event = match x.read32() {
             Ok(event) => event,
             Err(error)
@@ -151,8 +166,8 @@ pub fn own(mut x: X, label: &str, fifo: &Path, log: &Path, text: &str) -> io::Re
 }
 
 /// Asks for CLIPBOARD as `UTF8_STRING` on the first FIFO byte and logs the answer.
-pub fn paste(mut x: X, label: &str, fifo: &Path, log: &Path) -> io::Result<()> {
-    let window = holder(&mut x, label)?;
+pub fn paste(mut x: X, label: &str, color: u32, fifo: &Path, log: &Path) -> io::Result<()> {
+    let window = holder(&mut x, label, color)?;
     let (clipboard, utf8, transfer) = (
         x.atom("CLIPBOARD")?,
         x.atom("UTF8_STRING")?,

@@ -1,16 +1,15 @@
-//! The clipboard bridge between X11 and Wayland clients: text copied in one is pasted
-//! byte-for-byte in the other, and the offer ends with its owner. Real Xwayland; the X11
-//! clients are the raw stand-ins of `stilra-fakes`; see `xwayland/mod.rs`.
+//! The clipboard bridge between X11 and Wayland clients, the way a user drives it: copy in
+//! the focused client, click the other one, paste there. Text arrives byte-for-byte and the
+//! offer ends with its owner. Real Xwayland; the X11 clients are the raw stand-ins of
+//! `stilra-fakes`; see `xwayland/clipboard.rs`. What the bridge refuses is in
+//! `journey_xwayland_clipboard_policy.rs`.
 
 use crate::xwayland;
 
-use std::io::Read;
-use std::path::PathBuf;
-use stilra_fakes::x11_clipboard as clipboard;
-use stilra_journey::{BUTTON_LEFT, Journey, Meta, Options};
-use xwayland::{QUIET, click, fifo, lines, release, serve_for, serve_until, x_client};
+use stilra_journey::{Meta, Options};
+use xwayland::clipboard::{Owner, Paster, WAYLAND_TEXT, X_TEXT, focus_native, native, pasted};
 
-const PATHS: &[&str] = &[
+pub const PATHS: &[&str] = &[
     "packages/stilra-wm/xwayland/src",
     "packages/stilra-wm/main/src/xwayland",
     "packages/stilra-wm/main/src/handlers/selection",
@@ -19,8 +18,8 @@ const PATHS: &[&str] = &[
 
 const X_TO_WAYLAND: Meta = Meta {
     name: "xwayland_clipboard_x11_to_wayland",
-    risk: "text copied in an X11 client is not offered to the focused Wayland client, or \
-           arrives altered when it pastes",
+    risk: "text copied in the focused X11 client is not offered to a Wayland client once it \
+           takes focus, or arrives altered when it pastes",
     doc: "docs/usage/desktop.md#xwayland",
     paths: PATHS,
     replaces: "none (X11 clipboard bridge had no case)",
@@ -29,8 +28,8 @@ const X_TO_WAYLAND: Meta = Meta {
 
 const WAYLAND_TO_X: Meta = Meta {
     name: "xwayland_clipboard_wayland_to_x11",
-    risk: "text copied in a Wayland client is refused or altered when an X11 client pastes \
-           it",
+    risk: "text copied in a Wayland client is refused or altered when a focused X11 client \
+           pastes it",
     doc: "docs/usage/desktop.md#xwayland",
     paths: PATHS,
     replaces: "none (X11 clipboard bridge had no case)",
@@ -47,94 +46,21 @@ const OWNER_EXIT: Meta = Meta {
     ..Meta::DEFAULT
 };
 
-/// Text with multibyte characters and a newline, to catch re-encoding and truncation.
-const X_TEXT: &str = "x11-text ä€\nsecond line";
-const WAYLAND_TEXT: &str = "wl-text ö€\nsecond line";
-
-/// A focused Wayland client; returns its id.
-fn focused_client(journey: &mut Journey) -> wm::testing::ClientId {
-    let client = journey.add_client();
-    journey.client(client).create_window("native", 0x20_40_60);
-    journey.until_mapped("native");
-    journey.pointer_to(400, 500);
-    click(journey, BUTTON_LEFT);
-    serve_for(journey, QUIET);
-
-    client
-}
-
-/// An X11 owner of CLIPBOARD holding `text`; returns its exit FIFO.
-fn owner(journey: &mut Journey, name: &str, text: &str) -> PathBuf {
-    let home = journey.home();
-    let display = journey.listen_x11(&home);
-    let (exit, log) = (fifo(journey, name), home.join(format!("{name}.log")));
-    let (path, out, label, text) = (
-        exit.clone(),
-        log.clone(),
-        format!("journey-{name}"),
-        text.to_owned(),
-    );
-    x_client(&display, move |x| {
-        let _ = clipboard::own(x, &label, &path, &out, &text);
-    });
-    serve_until(journey, "the X11 owner to be ready", |_| {
-        lines(&log).first().is_some_and(|line| line == "ready")
-    });
-
-    exit
-}
-
-/// An X11 paste client that asks on the first byte of the returned FIFO; its log path too.
-fn paster(journey: &mut Journey, name: &str) -> (PathBuf, PathBuf) {
-    let home = journey.home();
-    let display = journey.listen_x11(&home);
-    let (ask, log) = (fifo(journey, name), home.join(format!("{name}.log")));
-    let (path, out, label) = (ask.clone(), log.clone(), format!("journey-{name}"));
-    x_client(&display, move |x| {
-        let _ = clipboard::paste(x, &label, &path, &out);
-    });
-    serve_until(journey, "the X11 paste client to be ready", |_| {
-        lines(&log).first().is_some_and(|line| line == "ready")
-    });
-
-    (ask, log)
-}
-
-/// The Wayland client's paste, read to EOF while the compositor is served.
-fn pasted(journey: &mut Journey, client: wm::testing::ClientId) -> Vec<u8> {
-    let mut reader = journey
-        .client(client)
-        .paste()
-        .expect("an offered selection");
-    let mut bytes = Vec::new();
-    let mut done = false;
-    serve_until(journey, "the pasted text to arrive", |_| {
-        let mut chunk = [0u8; 4096];
-
-        while !done {
-            match reader.read(&mut chunk) {
-                Ok(0) => done = true,
-                Ok(n) => bytes.extend_from_slice(&chunk[..n]),
-                Err(_) => break,
-            }
-        }
-
-        done
-    });
-
-    bytes
-}
-
 #[test]
 fn xwayland_clipboard_x11_to_wayland() {
     stilra_journey::run(&X_TO_WAYLAND, Options::default(), |journey| {
-        let client = focused_client(journey);
+        let client = native(journey);
+        let home = journey.home();
+        let display = journey.listen_x11(&home);
+        let owner = Owner::start(journey, &display, X_TEXT);
+        owner.focus(journey);
+        owner.copy(journey);
         assert!(!journey.client(client).has_selection());
-        owner(journey, "x11-owner", X_TEXT);
-        serve_until(journey, "the X11 text to be offered", |j| {
+
+        focus_native(journey);
+        xwayland::serve_until(journey, "the X11 text to be offered", |j| {
             j.client(client).has_selection()
         });
-
         assert_eq!(pasted(journey, client), X_TEXT.as_bytes());
     });
 }
@@ -142,47 +68,45 @@ fn xwayland_clipboard_x11_to_wayland() {
 #[test]
 fn xwayland_clipboard_wayland_to_x11() {
     stilra_journey::run(&WAYLAND_TO_X, Options::default(), |journey| {
-        let client = focused_client(journey);
-        let (ask, log) = paster(journey, "x11-paste");
+        let client = native(journey);
+        let home = journey.home();
+        let display = journey.listen_x11(&home);
+        let paster = Paster::start(journey, &display);
+        focus_native(journey);
         journey.client(client).copy(WAYLAND_TEXT);
-        serve_for(journey, QUIET);
-        release(&ask);
-        serve_until(journey, "the X11 paste to finish", |_| {
-            lines(&log).len() >= 2
-        });
+        xwayland::serve_for(journey, xwayland::QUIET);
 
-        // The log is line based; the text has a newline, so compare the joined tail.
-        let logged = lines(&log)[1..].join("\n");
-        assert_eq!(logged, format!("pasted {WAYLAND_TEXT}"));
+        paster.focus(journey);
+        assert_eq!(paster.paste(journey), format!("pasted {WAYLAND_TEXT}"));
     });
 }
 
 #[test]
 fn xwayland_clipboard_owner_exit() {
     stilra_journey::run(&OWNER_EXIT, Options::default(), |journey| {
-        let client = focused_client(journey);
-        let exit = owner(journey, "x11-owner", X_TEXT);
-        serve_until(journey, "the X11 text to be offered", |j| {
+        let client = native(journey);
+        let home = journey.home();
+        let display = journey.listen_x11(&home);
+        let owner = Owner::start(journey, &display, X_TEXT);
+        owner.focus(journey);
+        owner.copy(journey);
+        focus_native(journey);
+        xwayland::serve_until(journey, "the X11 text to be offered", |j| {
             j.client(client).has_selection()
         });
 
-        release(&exit);
-        serve_until(journey, "the offer to end with its owner", |j| {
+        owner.exit();
+        xwayland::serve_until(journey, "the offer to end with its owner", |j| {
             !j.client(client).has_selection()
         });
 
         // The bridge still works afterwards: a Wayland copy reaches a new X11 paste.
-        let (ask, log) = paster(journey, "x11-paste");
+        let paster = Paster::start(journey, &display);
+        focus_native(journey);
         journey.client(client).copy(WAYLAND_TEXT);
-        serve_for(journey, QUIET);
-        release(&ask);
-        serve_until(journey, "the X11 paste to finish", |_| {
-            lines(&log).len() >= 2
-        });
-        assert_eq!(
-            lines(&log)[1..].join("\n"),
-            format!("pasted {WAYLAND_TEXT}")
-        );
+        xwayland::serve_for(journey, xwayland::QUIET);
+        paster.focus(journey);
+        assert_eq!(paster.paste(journey), format!("pasted {WAYLAND_TEXT}"));
     });
 }
 

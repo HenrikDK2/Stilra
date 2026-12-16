@@ -5,6 +5,8 @@
 
 #![allow(dead_code, reason = "each case binary uses a subset of the helpers")]
 
+pub mod clipboard;
+
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use stilra_fakes::x11;
