@@ -22,9 +22,9 @@ Use the [development shell](README.md). Probe with `just doctor docs`, `journey`
 
 `(CI)`: PR CI.
 
-`check-*` skip unchanged content (`~/.cache/stilra`); `STILRA_CHECK_CACHE=0` reruns.
+`check-*` skip unchanged (`~/.cache/stilra`); `STILRA_CHECK_CACHE=0` reruns.
 
-Shared inputs select all crates and journeys. Cache hits require unchanged clean HEAD,
+Shared inputs select all crates and journeys. Cache hits require unchanged HEAD,
 scope, environment, CPU.
 Logs: `.target/logs/`. See [CI measurements](ci-performance.md), [cache decisions](ci-cache.md).
 
