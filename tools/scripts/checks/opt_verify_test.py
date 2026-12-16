@@ -34,7 +34,7 @@ class PixelsApplicable(unittest.TestCase):
                 ["packages/stilra-wm/portal/tests/journey_portal_cast_stream.rs"]
             )
         )
-        self.assertFalse(opt_verify.pixels_applicable(["docs/a.md"]))
+        self.assertFalse(opt_verify.pixels_applicable(["README.md"]))
 
     def test_wm_sources_and_empty_set_are_applicable(self):
         self.assertTrue(
@@ -42,7 +42,7 @@ class PixelsApplicable(unittest.TestCase):
         )
         self.assertTrue(
             opt_verify.pixels_applicable(
-                ["docs/a.md", "packages/stilra-wm/kms/src/timing.rs"]
+                ["README.md", "packages/stilra-wm/kms/src/timing.rs"]
             )
         )
         self.assertTrue(opt_verify.pixels_applicable([]))

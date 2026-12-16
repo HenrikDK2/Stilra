@@ -127,7 +127,9 @@ def main():
             print("opt-verify: fails with no switches on; not caused by an opt! switch")
             continue
         if run(command, names):
-            print("opt-verify: failed once, passed on rerun; not attributed to any switch")
+            print(
+                "opt-verify: failed once, passed on rerun; not attributed to any switch"
+            )
             continue
         culprit = bisect(
             lambda subset, command=command: not run(command, subset), names
