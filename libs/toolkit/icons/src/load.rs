@@ -26,8 +26,16 @@ pub fn load(path: &Path, side: u32) -> Option<Raster> {
     decode(&bytes, side)
 }
 
+/// Largest source an icon may declare, in pixels, checked from its header before allocation.
+const MAX_SOURCE_PIXELS: usize = 16 * 1024 * 1024;
+
+/// Decodes a raster icon, rejecting headers that claim more than `MAX_SOURCE_PIXELS`.
+fn decode_image(bytes: &[u8]) -> Result<stilra_image::Image, stilra_image::Error> {
+    stilra_image::decode_within(bytes, MAX_SOURCE_PIXELS)
+}
+
 pub(super) fn decode(bytes: &[u8], side: u32) -> Option<Raster> {
-    if let Ok(image) = stilra_image::decode(bytes) {
+    if let Ok(image) = decode_image(bytes) {
         return Some(scale_image(&image, side));
     }
 
@@ -113,4 +121,30 @@ fn average(block: [u32; 4]) -> u32 {
     };
 
     ((alpha_sum + 2) / 4) << 24 | channel(16) << 16 | channel(8) << 8 | channel(0)
+}
+
+#[cfg(test)]
+mod tests {
+    /// A tiny lossless WebP whose header claims 8000 by 8000 pixels (64 Mpx raw).
+    fn huge_webp() -> Vec<u8> {
+        let packed: u32 = 7999 | (7999 << 14);
+        let mut chunk = vec![0x2f];
+        chunk.extend_from_slice(&packed.to_le_bytes());
+        chunk.extend_from_slice(&[0; 8]);
+        let mut file = b"RIFF".to_vec();
+        file.extend_from_slice(&(4 + 8 + chunk.len() as u32).to_le_bytes());
+        file.extend_from_slice(b"WEBPVP8L");
+        file.extend_from_slice(&(chunk.len() as u32).to_le_bytes());
+        file.extend_from_slice(&chunk);
+        file
+    }
+
+    #[test]
+    fn oversized_header_is_rejected_before_decoding() {
+        assert_eq!(
+            super::decode_image(&huge_webp()).err(),
+            Some("image exceeds pixel limit")
+        );
+        assert!(super::decode(&huge_webp(), 32).is_none());
+    }
 }
