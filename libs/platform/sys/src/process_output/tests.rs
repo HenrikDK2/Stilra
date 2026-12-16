@@ -205,3 +205,27 @@ fn strict_reader_drains_diagnostics_and_preserves_nonzero_status() {
     assert_eq!(value, *b"x");
     assert_eq!(diagnostics.len(), 4096);
 }
+
+fn session_of(stat: &str) -> String {
+    let after = stat.rsplit_once(')').unwrap().1;
+    after.split_whitespace().nth(3).unwrap().to_owned()
+}
+
+#[test]
+fn checked_children_start_in_their_own_session() {
+    let output = ProcessOutput::default();
+    let mine = session_of(&std::fs::read_to_string("/proc/self/stat").unwrap());
+    let mut theirs = String::new();
+    let status = output
+        .try_run_checked(
+            shell("cat /proc/$$/stat"),
+            |line| {
+                theirs.push_str(&String::from_utf8_lossy(line));
+                Ok(())
+            },
+            || Ok(()),
+        )
+        .unwrap();
+    assert!(status.success());
+    assert_ne!(session_of(&theirs), mine);
+}

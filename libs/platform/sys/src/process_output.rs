@@ -2,10 +2,7 @@
 
 use std::{
     io::{self, BufRead, BufReader, Write},
-    os::{
-        fd::OwnedFd,
-        unix::{net::UnixStream, process::CommandExt},
-    },
+    os::{fd::OwnedFd, unix::net::UnixStream},
     process::{Command, ExitStatus, Stdio},
     sync::{
         Mutex,
@@ -104,7 +101,10 @@ impl ProcessOutput {
         line: impl FnMut(&[u8]) -> io::Result<()>,
         check: impl FnMut() -> io::Result<()>,
     ) -> io::Result<ExitStatus> {
-        command.stdin(Stdio::null()).process_group(0);
+        // A new session is also a new process group, and leaves no controlling
+        // terminal: a helper writing to the tty would otherwise stop on SIGTTOU.
+        command.stdin(Stdio::null());
+        crate::inherit::new_session(&mut command);
         self.capture(command, line, check)
     }
 
