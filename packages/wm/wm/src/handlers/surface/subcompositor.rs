@@ -1,6 +1,10 @@
 use crate::handlers::*;
 use crate::{render::Damage, state::Surface};
+use std::collections::HashMap;
 use wl_surface::WlSurface;
+
+/// Deepest subsurface chain a client may build; every commit walks the tree.
+pub(crate) const MAX_SUBSURFACE_DEPTH: usize = 64;
 pub struct Subsurface {
     pub role: wl_subsurface::WlSubsurface,
     pub parent: WlSurface,
@@ -66,10 +70,21 @@ requests!(
             // DataInit::post_error only handles global binds.
             let role = init.init(id, surface.clone());
             let mut ancestor = Some(&parent);
+            let mut depth = 0;
 
             while let Some(p) = ancestor {
                 if p == &surface {
                     obj.post_error(wl_subcompositor::Error::BadParent, "cyclic subsurface");
+                    return;
+                }
+
+                depth += 1;
+
+                if depth > MAX_SUBSURFACE_DEPTH {
+                    obj.post_error(
+                        wl_subcompositor::Error::BadParent,
+                        "subsurface chain too deep",
+                    );
                     return;
                 }
 
@@ -284,7 +299,20 @@ impl State {
     }
 
     pub fn position_children(&mut self) {
-        for _ in 0..self.surfaces.len() {
+        if self.surfaces.iter().all(|s| s.sub.is_none()) {
+            return;
+        }
+
+        // Surfaces are not reordered below, so one index serves every pass.
+        let index: HashMap<_, _> = self
+            .surfaces
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.obj.id(), i))
+            .collect();
+
+        // Each pass settles one more level of the tree.
+        for _ in 0..=MAX_SUBSURFACE_DEPTH {
             let mut changed = false;
 
             for i in 0..self.surfaces.len() {
@@ -293,7 +321,9 @@ impl State {
                 };
 
                 let Some(sub) = &s.sub else { continue };
-                let parent = self.surfaces.iter().find(|w| w.obj == sub.parent);
+                let parent = index
+                    .get(&sub.parent.id())
+                    .and_then(|&parent| self.surfaces.get(parent));
                 let stack = parent.map_or(0, |parent| parent.stack);
                 let rect = parent
                     .and_then(|p| p.rect.map(|_| (p.buffer_rect(), p.scale)))

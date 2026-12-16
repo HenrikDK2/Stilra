@@ -1,7 +1,9 @@
 //! A parent and its synchronized descendants share one commit boundary.
 
 use crate::handlers::{Resource, State, wl_surface::WlSurface};
-use std::rc::Rc;
+use crate::state::Surface;
+use std::{collections::HashMap, rc::Rc};
+use wayland_server::backend::ObjectId;
 use wm_core::layout::Rect;
 
 impl super::subcompositor::Subsurface {
@@ -18,6 +20,28 @@ impl super::subcompositor::Subsurface {
             size.0,
             size.1,
         )
+    }
+}
+
+/// Indices into `State::surfaces` of every subsurface, by parent: one pass over the surfaces
+/// instead of one per tree level. Valid until the surfaces are reordered.
+struct Children(HashMap<ObjectId, Vec<usize>>);
+
+impl Children {
+    fn build(surfaces: &[Surface]) -> Self {
+        let mut children = HashMap::<ObjectId, Vec<usize>>::new();
+
+        for (index, surface) in surfaces.iter().enumerate() {
+            if let Some(sub) = &surface.sub {
+                children.entry(sub.parent.id()).or_default().push(index);
+            }
+        }
+
+        Self(children)
+    }
+
+    fn of(&self, parent: &WlSurface) -> &[usize] {
+        self.0.get(&parent.id()).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -110,10 +134,12 @@ impl State {
         pending.push((root.clone(), false));
         let mut members = Vec::new();
         let mut layout = Vec::new();
+        let children = Children::build(&self.surfaces);
 
         while let Some((parent, inherited)) = pending.pop() {
-            for surface in &mut self.surfaces {
-                let Some(sub) = surface.sub.as_mut().filter(|sub| sub.parent == parent) else {
+            for &index in children.of(&parent) {
+                let surface = &mut self.surfaces[index];
+                let Some(sub) = surface.sub.as_mut() else {
                     continue;
                 };
 
@@ -191,11 +217,16 @@ impl State {
         // Runs on every callback-only commit: the walk allocates only when a
         // synchronized descendant exists (`Vec::new` holds no heap memory).
         let mut pending = Vec::new();
+        let children = Children::build(&self.surfaces);
         let (mut parent, mut inherited) = (obj, false);
 
         loop {
-            for surface in &self.surfaces {
-                let Some(sub) = surface.sub.as_ref().filter(|sub| sub.parent == *parent) else {
+            for surface in children
+                .of(parent)
+                .iter()
+                .map(|&index| &self.surfaces[index])
+            {
+                let Some(sub) = surface.sub.as_ref() else {
                     continue;
                 };
 
