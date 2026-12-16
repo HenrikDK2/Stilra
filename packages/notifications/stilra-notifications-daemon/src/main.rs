@@ -1,3 +1,4 @@
+//! Notifications daemon (binary stilra-notify): session notifications and native toasts.
 #![forbid(unsafe_code)]
 
 mod bars;

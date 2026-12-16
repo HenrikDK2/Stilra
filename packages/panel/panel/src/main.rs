@@ -1,3 +1,4 @@
+//! Layer-shell panel binary.
 #![forbid(unsafe_code)]
 #[path = "rail/app_menu.rs"]
 mod app_menu;

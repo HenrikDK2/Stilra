@@ -1,3 +1,4 @@
+//! Files binaries: the file manager, native selection and the files-portal FileChooser.
 mod app;
 
 use std::{env, io, path::PathBuf};

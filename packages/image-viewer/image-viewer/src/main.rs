@@ -1,3 +1,4 @@
+//! Still image viewer binary with the Files picker; decoding and input here, view and paint in stilra-ui.
 #![forbid(unsafe_code)]
 
 use std::{

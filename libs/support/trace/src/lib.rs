@@ -1,3 +1,4 @@
+//! Journey and bench tracing: thread profiling and Chrome export with profile control.
 use std::{
     fs::File,
     io::{self, BufWriter, Write},

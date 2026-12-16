@@ -1,3 +1,4 @@
+//! Panel system controls and state: network, Bluetooth and power through the service libraries.
 #![forbid(unsafe_code)]
 pub use stilra_time::{Date, LocalTime, MonthSelection, TimeZone};
 mod alerts;

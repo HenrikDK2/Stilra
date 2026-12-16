@@ -1,3 +1,4 @@
+//! PolicyKit authentication helper: challenges, NetworkManager secrets and SSH askpass.
 mod authority_loss;
 mod dialog;
 mod keyring;

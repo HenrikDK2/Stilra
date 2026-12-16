@@ -1,3 +1,4 @@
+//! Task manager binary: resource views and process control.
 #![forbid(unsafe_code)]
 
 use stilra_task_manager::actions;

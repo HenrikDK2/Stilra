@@ -1,3 +1,4 @@
+//! Seek binary: keyboard overlay for apps, filenames and arithmetic.
 use std::os::fd::AsFd;
 
 use stilra_app::{

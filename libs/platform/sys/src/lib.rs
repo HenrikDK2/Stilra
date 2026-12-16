@@ -1,3 +1,4 @@
+//! Safe system wrappers: syscalls, event loop and clocks, memory mappings, dmabuf and thread scheduling.
 #![expect(
     unsafe_code,
     reason = "This crate owns the safe wrappers for system interfaces."

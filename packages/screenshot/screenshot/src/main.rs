@@ -1,3 +1,4 @@
+//! Screenshot binary: still capture and annotation.
 #![forbid(unsafe_code)]
 
 fn main() -> std::process::ExitCode {
