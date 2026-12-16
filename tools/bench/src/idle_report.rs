@@ -16,12 +16,12 @@ const BASE_SLACK: [(&str, f64); 14] = [
     ("cpu", 0.5),
     ("wakes_s", 5.0),
     ("faults_s", 20.0),
-    ("turns_per_frame", 0.5),
+    ("ctxt_per_frame", 0.5),
     ("pixels", 2.0),
     ("rss", 10.0),
-    // callback-loop: loop turns per client callback cycle; strace-counted syscalls per turn.
-    ("turns_per_cycle", 0.1),
-    ("syscalls_per_turn", 0.5),
+    // callback-loop: main-thread voluntary context switches per client callback cycle; strace-counted syscalls per switch.
+    ("ctxt_per_cycle", 0.1),
+    ("syscalls_per_ctxt", 0.5),
     // kms-frames: `gpu frame fence` wakes/s and main-thread `fence` spans per frame.
     ("fence_wakes_s", 0.5),
     ("fence_spans_per_frame", 0.05),
@@ -31,21 +31,21 @@ const BASE_SLACK: [(&str, f64); 14] = [
     ("pixels_after", 2.0),
     ("parked_after", 2.0),
 ];
-/// notification: daemon wakes and commits per second, wm frames and loop turns per second, while
+/// notification: daemon wakes and commits per second, wm frames and main-thread context switches per second, while
 /// the countdown bar runs and while hover pauses it.
 const NOTIFICATION: [(&str, f64); 4] = [
     ("daemon_wakes_s", 5.0),
     ("daemon_commits_s", 2.0),
     ("frames_s", 1.0),
-    ("wm_turns_s", 5.0),
+    ("wm_ctxt_s", 5.0),
 ];
 const COLUMNS: [(&str, &str, usize); 9] = [
     ("utime %", "utime", 2),
     ("stime %", "stime", 2),
     ("wakes/s", "wakes_s", 1),
-    ("turns/s", "turns_s", 1),
+    ("ctxt/s", "ctxt_s", 1),
     ("frames/s", "frames_s", 1),
-    ("turns/frame", "turns_per_frame", 2),
+    ("ctxt/frame", "ctxt_per_frame", 2),
     ("faults/s", "faults_s", 0),
     ("pixels MiB", "pixels", 1),
     ("RSS MiB", "rss", 1),

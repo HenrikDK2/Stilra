@@ -1,5 +1,5 @@
 //! Profiler-free wm probes shared by the idle benchmarks: `/proc/PID/stat` CPU and faults,
-//! per-thread context switches (the leader's voluntary switches count main-loop turns),
+//! per-thread context switches (the leader's voluntary switches are a proxy, not event-loop turns),
 //! `smaps_rollup` and per-class `smaps` PSS.
 
 use crate::common::{Result, process};
@@ -71,7 +71,8 @@ pub struct Counters {
     pub stime: f64,
     pub minflt: f64,
     pub wakes: f64,
-    pub turns: f64,
+    /// Voluntary context switches of the main thread; one per blocking wait, not per loop turn.
+    pub ctxt: f64,
 }
 
 pub fn counters(pid: u32) -> Result<Counters> {
@@ -107,7 +108,7 @@ pub fn counters(pid: u32) -> Result<Counters> {
         stime: number(STIME) / hertz,
         minflt: number(MINFLT),
         wakes: switches as f64,
-        turns: *leader.get("voluntary_ctxt_switches").unwrap_or(&0) as f64,
+        ctxt: *leader.get("voluntary_ctxt_switches").unwrap_or(&0) as f64,
     })
 }
 
@@ -126,8 +127,8 @@ pub fn rates(before: &Counters, after: &Counters) -> BTreeMap<String, f64> {
     put("minflt", after.minflt - before.minflt);
     put("faults_s", (after.minflt - before.minflt) / elapsed);
     put("wakes_s", (after.wakes - before.wakes) / elapsed);
-    put("turns", after.turns - before.turns);
-    put("turns_s", (after.turns - before.turns) / elapsed);
+    put("ctxt", after.ctxt - before.ctxt);
+    put("ctxt_s", (after.ctxt - before.ctxt) / elapsed);
 
     out
 }

@@ -3,8 +3,9 @@
 //!
 //! A private D-Bus daemon and `stilra-notify` run next to the headless wm (5120x1440@120, scale
 //! 1.15, Vulkan). One 20 s toast is shown; window `countdown` samples the daemon's wakes/s, the
-//! wm's composed frames/s and loop turns/s after the entry motion settled, then the pointer moves
-//! onto the toast and window `paused` samples the same once the hover has stopped the countdown.
+//! wm's composed frames/s and main-thread context switches/s after the entry motion settled,
+//! then the pointer moves onto the toast and window `paused` samples the same once the hover
+//! has stopped the countdown.
 //! Plain passes read `/proc` and the wm trace; daemon commits/s need the profiler's `client-commit`
 //! spans, so they come from the one profiled pass and fill the plain rows. Calls go through
 //! `gdbus` (no D-Bus client library in this crate).
@@ -29,7 +30,7 @@ const METRICS: [&str; 4] = [
     "daemon_wakes_s",
     "daemon_commits_s",
     "frames_s",
-    "wm_turns_s",
+    "wm_ctxt_s",
 ];
 const NAME: &str = "org.freedesktop.Notifications";
 const TOAST_MS: u32 = 20000;
@@ -40,7 +41,7 @@ const SETTLE: Duration = Duration::from_millis(1500);
 const HOVER: (u32, u32) = (4930, 70);
 
 pub const HEADER: &str = concat!(
-    "| scenario | window | daemon wakes/s | daemon commits/s | wm frames/s | wm turns/s |\n",
+    "| scenario | window | daemon wakes/s | daemon commits/s | wm frames/s | wm ctxt/s |\n",
     "|---|---|---:|---:|---:|---:|"
 );
 
@@ -227,7 +228,7 @@ fn windows_row(samples: Vec<(&str, Sample)>, trace: &str, directory: Option<&Pat
         let mut put = |key: &str, value: f64| run.metrics.insert(format!("{name}_{key}"), value);
         put("daemon_wakes_s", daemon_rates["wakes_s"]);
         put("daemon_cpu", daemon_rates["cpu"]);
-        put("wm_turns_s", wm_rates["turns_s"]);
+        put("wm_ctxt_s", wm_rates["ctxt_s"]);
         put("wm_cpu", wm_rates["cpu"]);
         put(
             "frames_s",
@@ -245,7 +246,8 @@ fn windows_row(samples: Vec<(&str, Sample)>, trace: &str, directory: Option<&Pat
                 .map(|(source, rate)| format!("{source} {rate:.1}"))
                 .collect();
             run.notes.push(format!(
-                "{name} wm wakes/s by source (profiled): {}",
+                "{name} wm event-loop turns/s {:.1}; wakes/s by source (profiled): {}",
+                profile.get("turns_s"),
                 list.join(", ")
             ));
         }

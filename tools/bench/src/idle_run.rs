@@ -231,19 +231,19 @@ pub fn measure(
     );
     let (commits, cycles) = (load.counts.commits as f64, load.counts.cycles as f64);
     run.metrics.extend(memory);
-    let turns = run.metrics["turns"];
+    let ctxt = run.metrics["ctxt"];
     let (minflt, cpu) = (run.metrics["minflt"], run.metrics["cpu"]);
     let mut put =
         |key: &str, value: Option<f64>| value.map(|v| run.metrics.insert(key.to_owned(), v));
     put("frames_s", Some(frames / window));
-    put("turns_per_frame", (frames > 0.0).then(|| turns / frames));
+    put("ctxt_per_frame", (frames > 0.0).then(|| ctxt / frames));
     put("commits", Some(commits));
     put(
         "faults_per_commit",
         (commits > 0.0).then(|| minflt / commits),
     );
     put("cycles_s", Some(cycles / window));
-    put("turns_per_cycle", (cycles > 0.0).then(|| turns / cycles));
+    put("ctxt_per_cycle", (cycles > 0.0).then(|| ctxt / cycles));
     put(
         "cpu_per_cycle_us",
         (cycles > 0.0).then(|| 1e4 * cpu / (cycles / window)),

@@ -24,16 +24,16 @@ pub fn fill_pixels(plain: &mut [Run], profiled: &Run) -> &'static str {
 
 /// Syscalls per turn come from the separate strace pass (strace slows the wm, so it never shares
 /// a window with the gated CPU and wakes); strace inflates the turn counter, so convert via the
-/// untraced turns/cycle.
+/// untraced ctxt switches/cycle.
 pub fn fill_syscalls(plain: &mut [Run], traced: &Run) {
     let per_cycle = traced.get("syscalls_per_cycle").unwrap_or(0.0);
 
     for run in plain {
         run.metrics.insert("syscalls_per_cycle".into(), per_cycle);
 
-        if let Some(turns) = run.get("turns_per_cycle") {
+        if let Some(turns) = run.get("ctxt_per_cycle") {
             run.metrics
-                .insert("syscalls_per_turn".into(), per_cycle / turns);
+                .insert("syscalls_per_ctxt".into(), per_cycle / turns);
         }
     }
 }
@@ -82,11 +82,11 @@ pub fn describe_syscalls(label: &str, plain: &[Run], traced: &Run) -> Vec<String
 
     vec![format!(
         "  {label} syscalls (strace -c -f over {:.0} cycles/s): \
-            {:.2}/cycle = {:.2}/turn at {:.2} turns/cycle; per cycle: {}",
+            {:.2}/cycle = {:.2}/ctxt switch at {:.2} ctxt switches/cycle; per cycle: {}",
         traced.get("cycles_s").unwrap_or(0.0),
         traced.get("syscalls_per_cycle").unwrap_or(0.0),
-        mean(plain, "syscalls_per_turn"),
-        mean(plain, "turns_per_cycle"),
+        mean(plain, "syscalls_per_ctxt"),
+        mean(plain, "ctxt_per_cycle"),
         top.join(", ")
     )]
 }
@@ -105,9 +105,9 @@ pub fn describe(label: &str, plain: &[Run], profiled: &Run) -> Vec<String> {
 
     if mean(plain, "cycles_s") != 0.0 {
         lines.push(format!(
-            "  {label} E3: {:.1} cycles/s, {:.2} turns/cycle, {:.0} us CPU/cycle, CPU {:.2} %",
+            "  {label} E3: {:.1} cycles/s, {:.2} ctxt switches/cycle, {:.0} us CPU/cycle, CPU {:.2} %",
             mean(plain, "cycles_s"),
-            mean(plain, "turns_per_cycle"),
+            mean(plain, "ctxt_per_cycle"),
             mean(plain, "cpu_per_cycle_us"),
             mean(plain, "cpu")
         ));
