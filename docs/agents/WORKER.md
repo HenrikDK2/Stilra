@@ -10,17 +10,16 @@ Lead prompts name only the task and the verify command. Assume, unless told othe
 - `tools/scripts/dev/dev` with `CARGO_BUILD_JOBS=2` and `CARGO_INCREMENTAL=0`.
 - Startup read: `just agent-context worker --area general`, `just layout [--tests]`, `just ctx outline|show`, `just affected`. Avoid broad greps.
 - Run Rust tests with `cargo nextest run -p <pkg>` or `just test-crates -p <pkg>`, never plain `cargo test`: compositor cases need one process each.
-- Before every push run `just prepush`. Clean rebases touching no queued crate: push yourself (`git push origin HEAD:dev`). Stacked or conflicting increments: SendMessage the integrator directly and report PUSHED or QUEUED to the lead. The lead does not relay.
+- Before every push run `just prepush`. Clean rebases touching no queued crate: push yourself (`git push origin HEAD:dev`). Stacked or conflicting increments: SendMessage the integrator directly and report PUSHED or QUEUED to the lead.
 - Use the session's commit trailers.
 - After a clean rebase touching none of your files, skip rechecks.
 - Never check out, reset or move the lead's branch from a worktree.
-- Long builds and stress runs: follow [long workloads](LONG-WORKLOADS.md).
-- Prove correctness only; measurement follows [batch measurement](PERFORMANCE.md#batch-measurement).
+- Long builds: follow [long workloads](LONG-WORKLOADS.md).
+- Implementation workers stop after targeted tests and push. They never run stress batches, benchmarks or build-measure-tweak loops. Measurement runs in a separate `haiku` session; if it shows a problem, the lead assigns a new fix.
 - Optimization tasks: read [performance method](PERFORMANCE.md) first. Security-sensitive areas: send your design (at most 1 page) for review before coding.
-- Opus workers stop and report once code and targeted tests pass; long verification goes to haiku.
 - Cloud: missing `just`? `cargo install just --locked`; report unrun checks.
 
-Inspect work against brief and contracts. On owner feedback, check sibling cases, fix the shared cause within scope and add a focused regression where applicable. Recheck before submitting.
+Inspect work against brief and contracts. On owner feedback, check sibling cases, fix the shared cause within scope and add a focused regression.
 
 ## Reports
 
