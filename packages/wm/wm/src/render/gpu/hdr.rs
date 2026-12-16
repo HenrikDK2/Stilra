@@ -10,6 +10,7 @@
 use super::coalesce;
 use super::scene::{area, visible};
 use crate::backend::sprite::sprite_rect;
+use crate::effects::Scene;
 use crate::profile::surfaces;
 use crate::render::Damage;
 use crate::render::hdr_surface::Image;
@@ -145,6 +146,19 @@ pub(super) fn shader(transform: &Transform, opaque: bool) -> Color {
     }
 }
 
+/// Whether an opaque "direct" or "copy" image paints every pixel of `damage`
+/// in the light pass, as `submit` clips it.
+fn covered(scene: &Scene<'_>, state: &State, damage: Rect) -> bool {
+    scene.ordered().any(|surface| {
+        let path = surface.hdr.as_deref().and_then(Image::output_path);
+
+        path.is_some_and(|path| path != "over")
+            && surface.rect.is_some()
+            && !state.overlay_shows(surface.id)
+            && surface.buffer_rect().clip(surface.content()).clip(damage) == damage
+    })
+}
+
 /// Damage on SDR outputs beside an HDR output, which SDR tuning shades.
 fn sdr_damage(state: &State) -> Vec<Area> {
     let heads = state.outputs.iter().filter(|output| !output.hdr);
@@ -209,8 +223,11 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         .collect();
 
     for &damage in &pq {
-        light.frame(area(damage), &frame)?;
-        record_pass(1, damage, &frame);
+        // An opaque image over all of `damage` replaces the frame there.
+        if !covered(&scene, state, damage) {
+            light.frame(area(damage), &frame)?;
+            record_pass(1, damage, &frame);
+        }
 
         // Bottom to top, so translucent images blend over lower ones once.
         for surface in scene.ordered() {

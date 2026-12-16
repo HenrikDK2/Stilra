@@ -66,17 +66,27 @@ pub(super) fn draw(
 ) -> Result<()> {
     let (width, height) = (surface.image_w as u32, surface.image_h as u32);
     let fresh = uploads.shadow_target(surface.id, width, height)?;
-    let clear = surface
-        .hdr
-        .as_ref()
-        .is_some_and(|image| image.path.get() == Some("over"));
+    let path = surface.hdr.as_ref().and_then(|image| image.path.get());
+    let clear = path == Some("over");
+
+    // The light pass paints a "direct" or "copy" image over every pixel of the
+    // shadow, and no capture or SDR output sees it (`hdr_surface::plan`): the
+    // CPU path draws none either. Forget it, so leaving the path redraws it.
+    if matches!(path, Some("direct" | "copy")) {
+        shadows.remove(&surface.id);
+        return Ok(());
+    }
+
     let drawn = Drawn {
         source: source(surface),
         clear,
         alpha: surface.alpha,
     };
 
-    if !fresh && !refresh && shadows.get(&surface.id) == Some(&drawn) {
+    // A cleared shadow holds no pixels of the buffer, so new commits keep it.
+    let unchanged = shadows.get(&surface.id) == Some(&drawn);
+
+    if !fresh && unchanged && (clear || !refresh) {
         return Ok(());
     }
 
