@@ -1,0 +1,237 @@
+//! Per-user disk cache of theme icon rasters shared by every Stilra app.
+//!
+//! Entries live in `$XDG_CACHE_HOME/stilra/icons/<scope>/<stamp>/<key hash>`. The scope
+//! hashes the requested themes and the icon search directories; its `roots` file lists the
+//! theme roots of the resolved inheritance chain. The stamp hashes the `stat` of every
+//! search directory and listed root, so an installed, removed or rebuilt theme starts a
+//! new stamp. Each raster entry also records its source file, which is checked on a hit.
+//!
+//! Every directory is the user's own, mode 0700; entries are 0600, opened without
+//! following links, and size- and format-checked. Anything unexpected reads as unknown,
+//! so the caller falls back to the normal theme lookup.
+
+mod entry;
+mod stamp;
+
+use super::load::Raster;
+use std::{
+    fs::{self, DirBuilder, OpenOptions},
+    io::Write,
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+};
+
+pub use entry::Cached;
+use stamp::Fnv;
+
+/// Bumped when the entry format or the raster pipeline changes.
+const VERSION: &str = "stilra-icons-1";
+const ROOTS_FILE: &str = "roots";
+const MAX_ROOTS_FILE: u64 = 64 << 10;
+/// Entries one process may write; a client cycling app IDs cannot fill the disk.
+const WRITE_BUDGET: u32 = 512;
+/// Stale stamp directories removed at most when a new stamp starts.
+const MAX_PRUNE: usize = 16;
+
+pub struct Disk {
+    scope: PathBuf,
+    icon_dirs: Vec<PathBuf>,
+    pixmaps: Vec<PathBuf>,
+    /// Directory of the current stamp, once the theme chain is known.
+    stamp: Option<PathBuf>,
+    /// Whether the stamp directory was found private; checked once, `None` before.
+    stamp_private: Option<bool>,
+    writes: u32,
+}
+
+impl Disk {
+    /// `None` when the cache directory is missing, unsafe or not the user's own.
+    pub fn open(requested: &[&str], icon_dirs: &[PathBuf], pixmaps: &[PathBuf]) -> Option<Self> {
+        Self::open_in(&stilra_os::xdg::cache_home()?, requested, icon_dirs, pixmaps)
+    }
+
+    fn open_in(
+        cache: &Path,
+        requested: &[&str],
+        icon_dirs: &[PathBuf],
+        pixmaps: &[PathBuf],
+    ) -> Option<Self> {
+        let owned = fs::metadata(cache).ok()?;
+
+        if !owned.is_dir() || owned.uid() != stilra_sys::peercred::effective_uid() {
+            return None;
+        }
+
+        let mut scope = Fnv::new(VERSION);
+        requested.iter().for_each(|name| scope.text(name));
+        icon_dirs.iter().chain(pixmaps).for_each(|dir| scope.path(dir));
+
+        let stilra = private_dir(&cache.join("stilra"))?;
+        let icons = private_dir(&stilra.join("icons"))?;
+        let scope = private_dir(&icons.join(scope.hex()))?;
+        let mut disk = Self {
+            scope,
+            icon_dirs: icon_dirs.to_vec(),
+            pixmaps: pixmaps.to_vec(),
+            stamp: None,
+            stamp_private: None,
+            writes: 0,
+        };
+
+        if let Some(roots) = disk.recorded_roots() {
+            disk.stamp = Some(disk.scope.join(disk.stamp_name(&roots)));
+        }
+
+        Some(disk)
+    }
+
+    /// Records the roots of the resolved theme chain, moving to their stamp.
+    pub fn adopt(&mut self, roots: &[&Path]) {
+        self.stamp = None;
+        let roots: Option<Vec<PathBuf>> = roots
+            .iter()
+            .map(|root| {
+                let text = root.to_str()?;
+                (!text.contains('\n')).then(|| PathBuf::from(text))
+            })
+            .collect();
+
+        let Some(roots) = roots else { return };
+
+        if self.recorded_roots().as_ref() != Some(&roots) {
+            let text: Vec<&str> = roots.iter().filter_map(|root| root.to_str()).collect();
+            let _ = write_private(&self.scope, ROOTS_FILE, text.join("\n").as_bytes());
+        }
+
+        let stamp = self.stamp_name(&roots);
+        let path = self.scope.join(&stamp);
+
+        if !path.is_dir() {
+            prune(&self.scope, &stamp);
+        }
+
+        self.stamp = Some(path);
+        self.stamp_private = None;
+    }
+
+    pub fn get(&mut self, key: &str) -> Cached {
+        let Some(stamp) = &self.stamp else {
+            return Cached::Unknown;
+        };
+        let private = *self
+            .stamp_private
+            .get_or_insert_with(|| is_private_dir(stamp));
+
+        if !private {
+            return Cached::Unknown;
+        }
+
+        entry::read(&stamp.join(file_name(key)), key)
+    }
+
+    /// Stores a raster from `source`, or that the theme has no icon for `key` (`None`).
+    pub fn put(&mut self, key: &str, found: Option<(&Path, &Raster)>) {
+        let Some(stamp) = &self.stamp else { return };
+
+        if self.writes >= WRITE_BUDGET {
+            return;
+        }
+
+        self.writes += 1;
+
+        let Some(bytes) = entry::encode(key, found) else {
+            return;
+        };
+
+        if self.stamp_private != Some(true) {
+            self.stamp_private = Some(private_dir(stamp).is_some());
+        }
+
+        if self.stamp_private == Some(true) {
+            let _ = write_private(stamp, &file_name(key), &bytes);
+        }
+    }
+
+    fn recorded_roots(&self) -> Option<Vec<PathBuf>> {
+        let path = self.scope.join(ROOTS_FILE);
+        let file = entry::open_private(&path, MAX_ROOTS_FILE)?;
+        let text = String::from_utf8(entry::read_all(file, MAX_ROOTS_FILE)?).ok()?;
+
+        Some(text.lines().map(PathBuf::from).collect())
+    }
+
+    fn stamp_name(&self, roots: &[PathBuf]) -> String {
+        stamp::stamp(roots, &self.icon_dirs, &self.pixmaps)
+    }
+}
+
+/// The key of one raster: icon name, logical size, scale and search mode.
+pub fn key(name: &str, size: u32, scale: u32, applications: bool) -> String {
+    format!("{name}\n{size}\n{scale}\n{}", u8::from(applications))
+}
+
+fn file_name(key: &str) -> String {
+    let mut hash = Fnv::new(VERSION);
+    hash.text(key);
+    hash.hex()
+}
+
+/// Creates `path` as a 0700 directory if needed; `None` unless it is a real directory
+/// owned by this user and closed to everyone else.
+fn private_dir(path: &Path) -> Option<PathBuf> {
+    match DirBuilder::new().mode(0o700).create(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(_) => return None,
+    }
+
+    is_private_dir(path).then(|| path.to_path_buf())
+}
+
+/// Whether `path` is a directory, not a link, owned by this user and closed to others.
+fn is_private_dir(path: &Path) -> bool {
+    stilra_sys::fs::open_directory(path)
+        .and_then(|directory| directory.metadata())
+        .is_ok_and(|info| {
+            info.uid() == stilra_sys::peercred::effective_uid() && info.mode() & 0o077 == 0
+        })
+}
+
+/// Writes a 0600 file next to its final name and renames it into place.
+fn write_private(directory: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+    let temporary = directory.join(format!(".{name}.{}", std::process::id()));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(entry::O_NOFOLLOW)
+        .open(&temporary)?;
+    let written = file
+        .write_all(bytes)
+        .and_then(|()| fs::rename(&temporary, directory.join(name)));
+
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+
+    written
+}
+
+/// Removes stamp directories other than `keep`; running apps of an older stamp fall back.
+fn prune(scope: &Path, keep: &str) {
+    let Ok(children) = fs::read_dir(scope) else {
+        return;
+    };
+
+    for child in children.flatten().take(MAX_PRUNE) {
+        let stale = child.file_name() != keep
+            && child.file_type().is_ok_and(|kind| kind.is_dir() && !kind.is_symlink());
+
+        if stale {
+            let _ = fs::remove_dir_all(child.path());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

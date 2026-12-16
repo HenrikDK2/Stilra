@@ -1,10 +1,12 @@
 //! Application ID to raster: desktop entry, theme chain, file search, decode.
 
 use super::{
-    dirs, load,
+    disk::{self, Cached},
+    load,
     load::Raster,
     lookup::{Search, Step},
-    theme::{self, Theme},
+    theme,
+    themes::Themes,
 };
 
 use crate::{AppIcons, Desktop};
@@ -40,7 +42,8 @@ impl IconLookup {
         }
         let mut search = Search::new(strip_extension(name), side, 1);
         loop {
-            match search.step(&mut self.0.chain, &self.0.pixmaps, &mut 128) {
+            let (chain, pixmaps) = self.0.themes.parts();
+            match search.step(chain, pixmaps, &mut 128) {
                 Step::Found(path) => return Some(path),
                 Step::Missing => return None,
                 Step::Pending => (),
@@ -70,11 +73,11 @@ impl IconLookup {
     }
 }
 
-/// Everything read from disk once, when the first icon is wanted.
+/// Everything read from disk once, when the first icon is wanted; the theme chain only
+/// when the shared cache misses.
 pub struct Resolver {
-    chain: Vec<Theme>,
+    themes: Themes,
     applications: Box<dyn AppIcons>,
-    pixmaps: Vec<PathBuf>,
 }
 
 pub(super) enum LoadStep {
@@ -86,24 +89,9 @@ pub(super) enum LoadStep {
 impl Resolver {
     /// `requested` lists the configured theme and its fallbacks in priority order.
     pub fn build(requested: &[&str], applications: Box<dyn AppIcons>) -> Self {
-        let icon_dirs = dirs::icon_dirs();
-        let chain = theme::chain(requested, &icon_dirs);
-
-        if let Some(name) = requested.first()
-            && !chain.iter().any(|theme| theme.name == *name)
-        {
-            stilra_log::warn!(
-                "icon",
-                requested = name,
-                fallback = chain.first().map(|theme| theme.name.as_str()),
-                "icon theme unavailable"
-            );
-        }
-
         Self {
-            chain,
+            themes: Themes::new(requested),
             applications,
-            pixmaps: dirs::pixmap_dirs(),
         }
     }
 
@@ -156,19 +144,46 @@ impl Resolver {
             let path = if candidate.is_absolute() {
                 candidate.is_file().then(|| candidate.to_path_buf())
             } else {
+                let key = disk::key(strip_extension(name), load.size, load.scale, true);
+
+                if load.search.is_none() {
+                    match self.themes.cached(&key) {
+                        Cached::Hit(raster) => return LoadStep::Decoded(raster),
+                        Cached::Missing => {
+                            load.name += 1;
+                            continue;
+                        }
+                        Cached::Unknown if !self.themes.is_read() => {
+                            // Reading the theme indexes is a step of its own.
+                            self.themes.parts();
+                            *budget = 0;
+                        }
+                        Cached::Unknown => {}
+                    }
+                }
+
                 let search = load.search.get_or_insert_with(|| {
                     Search::new(strip_extension(name), load.size, load.scale)
                 });
+                let (chain, pixmaps) = self.themes.parts();
 
-                match search.step(&mut self.chain, &self.pixmaps, budget) {
+                match search.step(chain, pixmaps, budget) {
                     Step::Found(path) => Some(path),
                     Step::Pending => return LoadStep::Pending,
-                    Step::Missing => None,
+                    Step::Missing => {
+                        self.themes.store(&key, None);
+                        None
+                    }
                 }
             };
 
             if let Some(path) = path {
                 if let Some(raster) = load::load(&path, pixel_size) {
+                    if !candidate.is_absolute() {
+                        let key = disk::key(strip_extension(name), load.size, load.scale, true);
+                        self.themes.store(&key, Some((&path, &raster)));
+                    }
+
                     return LoadStep::Decoded(raster);
                 }
 

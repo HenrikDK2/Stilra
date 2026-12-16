@@ -21,9 +21,11 @@ fn named_icons_try_the_next_format_after_a_decode_failure() {
     ).unwrap();
     fs::write(apps.join("empty.png"), []).unwrap();
     let mut lookup = super::IconLookup(Resolver {
-        chain: crate::theme::chain(&["theme"], &[stage.path().to_path_buf()]),
+        themes: crate::themes::Themes::with_chain(
+            crate::theme::chain(&["theme"], &[stage.path().to_path_buf()]),
+            Vec::new(),
+        ),
         applications: (Desktop::NONE.applications)(),
-        pixmaps: Vec::new(),
     });
 
     let raster = lookup.named("sample", 16, 1).unwrap();
@@ -95,9 +97,11 @@ fn rejects_special_and_oversized_artwork_and_resolves_linked_icon() {
     oversized.resize((4 << 20) + 1, b' ');
     fs::write(apps.join("oversized.png"), oversized).unwrap();
     let mut lookup = super::IconLookup(Resolver {
-        chain: crate::theme::chain(&["fixture"], &[stage.path().to_path_buf()]),
+        themes: crate::themes::Themes::with_chain(
+            crate::theme::chain(&["fixture"], &[stage.path().to_path_buf()]),
+            vec![],
+        ),
         applications: (Desktop::NONE.applications)(),
-        pixmaps: vec![],
     });
     assert!(lookup.named("oversized", 16, 1).is_none());
     assert_eq!(lookup.named("linked", 16, 1).unwrap().side, 16);
