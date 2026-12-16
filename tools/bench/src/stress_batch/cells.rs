@@ -73,6 +73,10 @@ pub fn judged_process(batch: &Batch, name: &str) -> &'static str {
 
 /// Whether a primary or veto metric of `process` belongs to the judged set of a switch.
 pub fn judged(metric_process: &str, key: &str, target: &str) -> bool {
+    // Worst-phase values are single noisy samples: they can veto but never earn a gain.
+    if matches!(key, "pss_mib" | "lag_p95_ms") {
+        return false;
+    }
     let primary = PRIMARY.iter().any(|(_, _, k, _)| *k == key);
     match target {
         "wm" => matches!(metric_process, "wm" | "wm+panel"),
