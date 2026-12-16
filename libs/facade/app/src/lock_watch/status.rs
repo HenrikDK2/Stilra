@@ -2,7 +2,7 @@
 //! L reserves recovery for the compositor, D confirms a mapped lock surface
 //! after the locked scene was presented,
 //! U ends that lock. The watcher can never grant access to the desktop.
-use super::{REFUSED_GRACE, Result, Screen, Supervision};
+use super::{Result, Screen, Supervision};
 use std::{
     io::{self, Read},
     os::{fd::AsFd, unix::net::UnixStream},
@@ -85,6 +85,7 @@ fn retry_and_suspend_follow_the_replacement_until_unlock() {
 
 #[test]
 fn refused_child_waits_for_presentation_then_releases_delay() {
+    use super::REFUSED_GRACE;
     let screen = Mutex::new(Screen {
         supervision: Supervision::Watching,
         wanted: true,
