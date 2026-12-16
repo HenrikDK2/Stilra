@@ -4,7 +4,9 @@ mod read;
 #[cfg(test)]
 mod tests;
 
-use crate::{ACTIVE, DEVICE, IP4, IP6, Identity, Mac, NeighborTable, Network, Prefix, ROOT, Ssid};
+use crate::{
+    ACTIVE, DEVICE, DHCP4, IP4, IP6, Identity, Mac, NeighborTable, Network, Prefix, ROOT, Ssid,
+};
 use std::net::IpAddr;
 use stilra_dbus::object_manager::ObjectChange;
 
@@ -66,6 +68,10 @@ pub struct ActiveConnection {
     pub addresses: Vec<IpAddr>,
     /// IPv4 gateway first, then IPv6. Empty for tunnels, which have no link-layer gateway.
     pub gateways: Vec<Gateway>,
+    /// The DHCPv4 server identifier of the current lease.
+    pub dhcp_server: Option<IpAddr>,
+    /// The first LLDP neighbour as `chassis-id/port-id`, when LLDP is enabled on the link.
+    pub lldp: Option<String>,
 }
 
 impl ActiveConnection {
@@ -147,10 +153,16 @@ impl Network {
 }
 
 /// Object kinds an identity is read from, by NetworkManager path segment.
-const OBJECTS: [&str; 4] = ["ActiveConnection", "Devices", "IP4Config", "IP6Config"];
+const OBJECTS: [&str; 5] = [
+    "ActiveConnection",
+    "Devices",
+    "IP4Config",
+    "IP6Config",
+    "DHCP4Config",
+];
 
 pub(super) fn identity_interface(interface: &str) -> bool {
-    matches!(interface, ACTIVE | DEVICE | IP4 | IP6)
+    matches!(interface, ACTIVE | DEVICE | IP4 | IP6 | DHCP4)
 }
 
 pub(super) fn identity_change(change: &ObjectChange<'_>) -> bool {

@@ -38,6 +38,7 @@ const AP: &str = "org.freedesktop.NetworkManager.AccessPoint";
 const ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
 const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
 const IP6: &str = "org.freedesktop.NetworkManager.IP6Config";
+const DHCP4: &str = "org.freedesktop.NetworkManager.DHCP4Config";
 const PROFILE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
 
 enum Pending {
@@ -67,7 +68,7 @@ pub struct Network {
 
 /// Interfaces whose property changes the snapshot reads. `AccessPoint` is followed by
 /// [`Network::watch_access_points`] and the connected point instead.
-const WATCHED: [&str; 7] = [NM, WIFI, WIRED, ACTIVE, DEVICE, IP4, IP6];
+const WATCHED: [&str; 8] = [NM, WIFI, WIRED, ACTIVE, DEVICE, IP4, IP6, DHCP4];
 
 impl Network {
     pub fn attach(bus: &mut Connection) -> io::Result<Self> {

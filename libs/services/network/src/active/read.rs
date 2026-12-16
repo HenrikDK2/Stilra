@@ -2,7 +2,7 @@
 
 use super::{ActiveConnection, ActiveNetworks, Gateway, Kind, WifiAccess};
 use crate::{
-    ACTIVE, DEVICE, IP4, IP6, NM, NeighborTable, Prefix, ROOT, Ssid, WIFI, ethernet::field,
+    ACTIVE, DEVICE, DHCP4, IP4, IP6, NM, NeighborTable, Prefix, ROOT, Ssid, WIFI, ethernet::field,
     model::access_point,
 };
 use std::net::IpAddr;
@@ -82,6 +82,10 @@ fn connection(
         prefixes: Vec::new(),
         addresses: Vec::new(),
         gateways: Vec::new(),
+        dhcp_server: linked(props, "Dhcp4Config")
+            .and_then(|config| objects.get(config, DHCP4))
+            .and_then(dhcp_server),
+        lldp: device.and_then(|(_, device)| lldp(device)),
     };
 
     if kind == Kind::Wifi {
@@ -112,6 +116,28 @@ fn connection(
     }
 
     Some(connection)
+}
+
+/// The lease's server identifier, as NetworkManager reports the DHCP options.
+fn dhcp_server(config: &Properties) -> Option<IpAddr> {
+    match field(config.get("Options")?, "dhcp_server_identifier")? {
+        Value::String(text) => text.parse().ok(),
+        _ => None,
+    }
+}
+
+/// `chassis-id/port-id` of the first LLDP neighbour. Bounded, printable text only.
+fn lldp(device: &Properties) -> Option<String> {
+    let neighbour = items(device.get("LldpNeighbors")).first()?;
+    let text = |key| match field(neighbour, key) {
+        Some(Value::String(text))
+            if (1..=255).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_graphic()) =>
+        {
+            Some(text.as_str())
+        }
+        _ => None,
+    };
+    Some(format!("{}/{}", text("chassis-id")?, text("port-id")?))
 }
 
 fn interface(device: &Properties) -> Option<&str> {

@@ -7,14 +7,13 @@ edition.workspace = true
 stilra-dbus = { workspace = true, features = ["object-manager"] }
 stilra-desktop = { workspace = true, optional = true }
 stilra-keyfile = { workspace = true, optional = true }
-stilra-sys = { workspace = true, optional = true }
+stilra-sys.workspace = true
 
 [features]
-secret-agent = ["dep:stilra-desktop", "dep:stilra-sys", "dep:stilra-keyfile"]
+secret-agent = ["dep:stilra-desktop", "dep:stilra-keyfile"]
 
 [dev-dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }
-stilra-sys = { workspace = true }
 
 [lints]
 workspace = true

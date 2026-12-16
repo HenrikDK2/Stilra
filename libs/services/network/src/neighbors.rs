@@ -1,12 +1,12 @@
 //! Hardware addresses of neighbours, as the kernel resolved them.
 //!
-//! Only the IPv4 table is read for now, from `/proc/net/arp`: it needs no privilege, no
-//! `unsafe` and no extra dependency. The IPv6 neighbour cache has no procfs view, so
-//! IPv6-only gateways resolve to no address. [`NeighborTable::read`] is the one place to
-//! switch to the rtnetlink neighbour dump of `stilra_sys::netlink` once that is on `dev`.
+//! [`NeighborTable::read`] dumps the kernel's ARP and NDP tables over rtnetlink, which
+//! needs no privilege, so IPv6-only gateways resolve too. Where rtnetlink is refused it
+//! falls back to the IPv4-only `/proc/net/arp`.
 
 use crate::Mac;
 use std::{io, net::IpAddr};
+use stilra_sys::netlink;
 
 /// `ATF_COM`: the kernel completed address resolution for this entry.
 const COMPLETE: u32 = 0x2;
@@ -35,7 +35,28 @@ pub struct NeighborTable(Vec<Neighbor>);
 impl NeighborTable {
     /// Read the kernel's current table. An error means the table is unknown, not empty.
     pub fn read() -> io::Result<Self> {
-        Ok(Self::from_arp(&std::fs::read_to_string("/proc/net/arp")?))
+        match netlink::dump_neighbors() {
+            Ok(dump) => Ok(Self::from_dump(&dump, &interfaces())),
+            Err(_) => Ok(Self::from_arp(&std::fs::read_to_string("/proc/net/arp")?)),
+        }
+    }
+
+    /// Resolved entries of an rtnetlink neighbour dump, named by `(index, name)` pairs.
+    pub fn from_dump(dump: &[u8], names: &[(u32, String)]) -> Self {
+        Self(
+            netlink::neighbors(dump)
+                .into_iter()
+                .filter(|entry| entry.state & RESOLVED != 0)
+                .filter_map(|entry| {
+                    let (_, name) = names.iter().find(|(index, _)| *index == entry.index)?;
+                    Some(Neighbor {
+                        interface: name.clone(),
+                        ip: entry.ip,
+                        mac: Mac(entry.mac).filter_hardware()?,
+                    })
+                })
+                .collect(),
+        )
     }
 
     /// Parse `/proc/net/arp`. Unresolved entries and the header are skipped.
@@ -53,6 +74,31 @@ impl NeighborTable {
             .iter()
             .find(|entry| entry.interface == interface && entry.ip == ip)
             .map(|entry| entry.mac)
+    }
+}
+
+/// NUD states whose hardware address is known: reachable, stale, delay, probe, permanent.
+const RESOLVED: u16 = netlink::REACHABLE | netlink::STALE | netlink::DELAY | netlink::PROBE | 0x80;
+
+/// Interface indexes and names from sysfs.
+fn interfaces() -> Vec<(u32, String)> {
+    let Ok(entries) = std::fs::read_dir("/sys/class/net") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .take(1024)
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let text = std::fs::read_to_string(entry.path().join("ifindex")).ok()?;
+            Some((text.trim().parse().ok()?, name))
+        })
+        .collect()
+}
+
+impl Mac {
+    fn filter_hardware(self) -> Option<Self> {
+        (self.0 != [0; 6]).then_some(self)
     }
 }
 
@@ -91,6 +137,50 @@ mod tests {
         );
         assert_eq!(table.mac("wlan0", "192.168.0.1".parse().unwrap()), None);
         assert_eq!(table.mac("enp4s0", "10.160.107.45".parse().unwrap()), None);
+    }
+
+    fn neighbour_message(family: u8, index: u32, state: u16, ip: &[u8], mac: &[u8]) -> Vec<u8> {
+        let attribute = |kind: u16, value: &[u8]| {
+            let mut bytes = ((4 + value.len()) as u16).to_ne_bytes().to_vec();
+            bytes.extend(kind.to_ne_bytes());
+            bytes.extend(value);
+            bytes.resize(bytes.len().next_multiple_of(4), 0);
+            bytes
+        };
+        let mut body = vec![family, 0, 0, 0];
+        body.extend(index.to_ne_bytes());
+        body.extend(state.to_ne_bytes());
+        body.extend([0, 0]);
+        body.extend(attribute(1, ip));
+        body.extend(attribute(2, mac));
+        let mut message = ((16 + body.len()) as u32).to_ne_bytes().to_vec();
+        message.extend(28u16.to_ne_bytes());
+        message.extend([0; 10]);
+        message.extend(body);
+        message
+    }
+
+    #[test]
+    fn dumps_resolve_ipv6_routers_by_interface_name() {
+        let router: std::net::Ipv6Addr = "fe80::1".parse().unwrap();
+        let mac = [0xac, 0x84, 0xc6, 0xda, 0x2b, 0x20];
+        let mut dump = neighbour_message(10, 3, netlink::STALE, &router.octets(), &mac);
+        dump.extend(neighbour_message(2, 3, 0x01, &[192, 168, 0, 9], &mac));
+        dump.extend(neighbour_message(
+            2,
+            9,
+            netlink::REACHABLE,
+            &[10, 0, 0, 1],
+            &mac,
+        ));
+        let table = NeighborTable::from_dump(&dump, &[(3, "enp4s0".into())]);
+
+        assert_eq!(
+            table.mac("enp4s0", IpAddr::V6(router)),
+            Mac::parse("ac:84:c6:da:2b:20")
+        );
+        assert_eq!(table.mac("enp4s0", "192.168.0.9".parse().unwrap()), None);
+        assert_eq!(table.0.len(), 1);
     }
 
     #[test]
