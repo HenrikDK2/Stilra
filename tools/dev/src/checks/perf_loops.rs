@@ -51,8 +51,8 @@ fn allocations(scan: &Scan, out: &mut Vec<Hit>) {
     let alloc = re!(
         r"^format!\(|\.(?:to_string|to_lowercase|to_uppercase|to_ascii_lowercase|to_ascii_uppercase)\(\)$"
     );
-    for n in (0..scan.test_from)
-        .filter(|&n| scan.code[n].contains("let ") && scan.frame[n].iter().any(Option::is_some))
+    for n in
+        (0..scan.test_from).filter(|&n| scan.code[n].contains("let ") && !scan.frame[n].is_empty())
     {
         let Some(c) = binding.captures(&scan.code[n]) else {
             continue;
@@ -142,8 +142,7 @@ fn polling(scan: &Scan, frame: usize) -> bool {
 fn invariant_io(scan: &Scan, out: &mut Vec<Hit>) {
     let call = re!(r"\b(?:fs::(?:read\w*|canonicalize)|env::var(?:_os)?)\(|\.canonicalize\(\)");
     let starts = |n: usize| !scan.code[n].trim_start().starts_with('.');
-    for n in (0..scan.test_from).filter(|&n| starts(n) && scan.frame[n].iter().any(Option::is_some))
-    {
+    for n in (0..scan.test_from).filter(|&n| starts(n) && !scan.frame[n].is_empty()) {
         let text = logical(scan, n);
         for found in call.find_iter(&text) {
             let Some(frame) = in_loop(scan, n, found.start()) else {

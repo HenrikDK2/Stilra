@@ -212,17 +212,8 @@ fn token_at(text: &str, at: usize) -> (Kind, usize) {
 /// Tokens of TEXT with comments kept (doc vs plain).
 pub fn lex(text: &str) -> Vec<Token> {
     let mut tokens = Vec::new();
-    let (mut at, mut line, mut counted) = (0, 1, 0);
-
-    while at < text.len() {
-        let first = text[at..].chars().next().unwrap_or(' ');
-
-        if first.is_whitespace() {
-            at += first.len_utf8();
-            continue;
-        }
-
-        let (kind, end) = token_at(text, at);
+    let (mut line, mut counted) = (1, 0);
+    lex_each(text, |kind, at, end| {
         line += text[counted..at].matches('\n').count();
         counted = at;
         tokens.push(Token {
@@ -231,10 +222,23 @@ pub fn lex(text: &str) -> Vec<Token> {
             offset: at,
             line,
         });
+    });
+    tokens
+}
+
+/// Calls `each(kind, start, end)` per token without allocating.
+pub fn lex_each(text: &str, mut each: impl FnMut(Kind, usize, usize)) {
+    let mut at = 0;
+    while at < text.len() {
+        let first = text[at..].chars().next().unwrap_or(' ');
+        if first.is_whitespace() {
+            at += first.len_utf8();
+            continue;
+        }
+        let (kind, end) = token_at(text, at);
+        each(kind, at, end);
         at = end;
     }
-
-    tokens
 }
 
 #[cfg(test)]

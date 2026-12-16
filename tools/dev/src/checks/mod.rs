@@ -19,8 +19,11 @@ mod lines;
 mod lint;
 mod opt;
 mod perf;
+mod perf_cache;
 mod perf_decl;
 mod perf_loops;
+mod perf_names;
+mod perf_run;
 mod perf_scan;
 #[cfg(test)]
 mod perf_tests;
@@ -70,7 +73,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         name: "check-perf",
         help: "performance anti-patterns (stable sorts, linear lookups, loop allocation and I/O); escape with // perf-ok: reason",
-        run: perf::run,
+        run: perf_run::run,
     },
     Command {
         name: "check-vclock",

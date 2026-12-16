@@ -4,14 +4,9 @@
 //! Rules here: stable sorts of primitives, linear dedupe and linear lookups in loops.
 //! Loop allocation, loop I/O and clone-before-compare rules are in `perf_loops`.
 
-use super::perf_decl::{Decls, collect};
+use super::perf_decl::Decls;
 use super::perf_loops;
 use super::perf_scan::{Scan, re, scan};
-use super::report::finding;
-use crate::common::{Result, finish, process, repo};
-use std::process::ExitCode;
-
-const DOC: &str = "docs/agents/PERFORMANCE.md#static-check";
 
 pub struct Hit {
     pub line: usize,
@@ -72,7 +67,8 @@ pub fn in_loop(scan: &Scan, line: usize, col: usize) -> Option<usize> {
     let row = &scan.frame[line];
     row.get(col.min(row.len().saturating_sub(1)))
         .copied()
-        .flatten()
+        .filter(|&id| id != u32::MAX)
+        .map(|id| id as usize)
 }
 
 /// Names bound by any loop around the position.
@@ -196,7 +192,16 @@ fn lookups(scan: &Scan, decls: &Decls, skip: &[usize], out: &mut Vec<Hit>) {
     let found = re!(r"([A-Za-z_][\w.]*)\.(contains\(|iter\(\)\s*\.(?:find|position|any)\()");
     for n in (0..scan.test_from)
         // perf-ok: skip list holds a few names
-        .filter(|n| !skip.contains(n) && scan.frame[*n].iter().any(Option::is_some))
+        .filter(|n| !skip.contains(n) && !scan.frame[*n].is_empty())
+        .filter(|&n| {
+            let line = &scan.code[n];
+            line.contains(".contains(")
+                || line.contains(".iter()")
+                || scan
+                    .code
+                    .get(n + 1)
+                    .is_some_and(|l| l.trim_start().starts_with('.'))
+        })
     {
         let text = window(scan, n);
         for c in found
@@ -240,7 +245,7 @@ fn searches_by_key(rest: &str) -> bool {
 /// Findings of one source file, before `perf-ok` filtering.
 pub fn rules(source: &str) -> (Scan, Vec<Hit>) {
     let scan = scan(source);
-    let decls = collect(&scan.code[..scan.test_from]);
+    let decls = Decls::new(&scan.code[..scan.test_from]);
     let mut hits = Vec::new();
     sorts(&scan, &decls, &mut hits);
     let deduped = dedupes(&scan, &decls, &mut hits);
@@ -249,67 +254,4 @@ pub fn rules(source: &str) -> (Scan, Vec<Hit>) {
     hits.retain(|hit| !excused(&scan, hit));
     hits.sort_by_key(|hit| (hit.line, hit.id));
     (scan, hits)
-}
-
-fn sources() -> Result<Vec<String>> {
-    let listing = process::stdout(
-        "git",
-        &[
-            "ls-files",
-            "--",
-            "libs/**/*.rs",
-            "packages/**/*.rs",
-            "tools/**/*.rs",
-        ],
-    )?;
-    Ok(String::from_utf8_lossy(&listing)
-        .lines()
-        .filter(|p| {
-            !["/tests/", "/benches/", "/examples/"]
-                .iter()
-                .any(|d| p.contains(d))
-        })
-        .filter(|p| !p.rsplit('/').next().unwrap_or(p).contains("test"))
-        .map(str::to_string)
-        .collect())
-}
-
-fn scan_files(paths: &[String]) -> Vec<String> {
-    let mut issues = Vec::new();
-    for path in paths {
-        let Ok(source) = std::fs::read_to_string(repo::root().join(path)) else {
-            continue;
-        };
-        for hit in rules(&source).1 {
-            // perf-ok: one short name per hit
-            let place = format!("{path}:{}", hit.line + 1);
-            issues.push(finding(&place, hit.id, &hit.problem, hit.fix, DOC));
-        }
-    }
-    issues
-}
-
-pub fn check() -> Result<()> {
-    let paths = sources()?;
-    let workers = std::thread::available_parallelism().map_or(1, usize::from);
-    let size = paths.len().div_ceil(workers).max(1);
-    let mut issues = Vec::new();
-    std::thread::scope(|scope| {
-        let jobs: Vec<_> = paths
-            .chunks(size)
-            .map(|chunk| scope.spawn(|| scan_files(chunk)))
-            .collect();
-        for job in jobs {
-            issues.extend(job.join().unwrap_or_default());
-        }
-    });
-    if issues.is_empty() {
-        Ok(())
-    } else {
-        Err(issues.join("\n"))
-    }
-}
-
-pub fn run(_args: &[String]) -> ExitCode {
-    finish(check())
 }

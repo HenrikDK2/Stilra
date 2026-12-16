@@ -5,7 +5,7 @@
 //! error computing the key runs the check. Only a pass is stored. `STILRA_CHECK_CACHE=0` bypasses it.
 
 use crate::common::process;
-use crate::common::sha256::Sha256;
+use crate::common::sha256::{Sha256, sha256};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::SystemTime;
@@ -33,7 +33,7 @@ fn entry_name(name: &str) -> bool {
     })
 }
 
-fn directory() -> Option<PathBuf> {
+pub fn directory() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("STILRA_CHECK_CACHE_DIR").filter(|v| !v.is_empty()) {
         // A fixed subdirectory: eviction never sees unrelated files of an override directory.
         return Some(Path::new(&dir).join("stilra-check-results"));
@@ -49,10 +49,42 @@ fn git_list(args: &[&str]) -> Option<Vec<u8>> {
     process::stdout("git", args).ok()
 }
 
+/// Content digest of the running binary. It is remembered next to the results under the binary's
+/// path, size and modification time, so hashing the file happens once per build.
+pub fn exe_digest(directory: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let exe = std::env::current_exe().ok()?;
+    let meta = std::fs::metadata(&exe).ok()?;
+    let stamp = format!(
+        "{}\n{}\n{}\n{}.{}\n",
+        exe.display(),
+        meta.len(),
+        meta.ino(),
+        meta.mtime(),
+        meta.mtime_nsec()
+    );
+    let name = sha256(exe.as_os_str().as_encoded_bytes());
+    let note = directory.join(format!("exe-{}", &name[..32]));
+    if let Some(hex) = std::fs::read_to_string(&note)
+        .ok()
+        .and_then(|text| text.strip_prefix(&stamp).map(|hex| hex.trim().to_string()))
+        .filter(|hex| hex.len() == 64)
+    {
+        return Some(hex);
+    }
+    let hex = sha256(&std::fs::read(&exe).ok()?);
+    let _ = std::fs::create_dir_all(directory);
+    let partial = note.with_extension("partial");
+    if std::fs::write(&partial, format!("{stamp}{hex}")).is_ok() {
+        let _ = std::fs::rename(&partial, &note);
+    }
+    Some(hex)
+}
+
 /// Hex digest over the tool binary and the repository content, or None when not computable.
-fn key() -> Option<String> {
+fn key(directory: &Path) -> Option<String> {
     let mut digest = Sha256::default();
-    digest.update(&std::fs::read(std::env::current_exe().ok()?).ok()?);
+    digest.update(exe_digest(directory)?.as_bytes());
     digest.update(&git_list(&["ls-files", "-s", "-z"])?);
     let dirty = git_list(&["ls-files", "-z", "-m", "-o", "--exclude-standard"])?;
     for name in dirty.split(|b| *b == 0).filter(|n| !n.is_empty()) {
@@ -108,7 +140,7 @@ pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> Exi
     ) else {
         return check(args);
     };
-    let Some(before) = key() else {
+    let Some(before) = key(&directory) else {
         return check(args);
     };
     let entry = directory.join(format!("{name}-{}", &before[..32]));
@@ -120,7 +152,7 @@ pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> Exi
     }
 
     let code = check(args);
-    if code == ExitCode::SUCCESS && key().as_deref() == Some(&before) {
+    if code == ExitCode::SUCCESS && key(&directory).as_deref() == Some(&before) {
         store(&directory, &entry, &before);
     }
     code

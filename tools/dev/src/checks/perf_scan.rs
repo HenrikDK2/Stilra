@@ -1,7 +1,8 @@
 //! Lexical scan for the perf check: code with comments and literals blanked, and the loop frame
 //! (`for`, `while`, `loop` or an iterator closure) that encloses every byte.
 
-use crate::ops::ctx_rust::{Kind, lex};
+use super::perf_names::{assigned, borrowed, idents, mutated};
+use crate::ops::ctx_rust::{Kind, lex_each};
 use std::collections::BTreeSet;
 
 /// A compiled-once regex from a literal pattern.
@@ -52,9 +53,8 @@ const ITER_SOURCES: [&str; 17] = [
     ".rev(",
     "..",
 ];
-const KEYWORDS: [&str; 12] = [
-    "mut", "ref", "in", "let", "if", "else", "as", "move", "self", "true", "false", "return",
-];
+
+const NONE: u32 = u32::MAX;
 
 pub struct Frame {
     /// Names the loop binds: pattern, closure parameters and `let`s inside it.
@@ -71,7 +71,7 @@ pub struct Scan {
     pub raw: Vec<String>,
     pub code: Vec<String>,
     /// Innermost frame per line and byte.
-    pub frame: Vec<Vec<Option<usize>>>,
+    pub frame: Vec<Vec<u32>>,
     /// First line of the statement each line belongs to.
     pub stmt: Vec<usize>,
     pub frames: Vec<Frame>,
@@ -82,37 +82,25 @@ pub struct Scan {
 /// Source with comments and literals blanked; names inside `{name}` placeholders stay visible.
 fn blank(source: &str) -> String {
     let mut bytes = source.as_bytes().to_vec();
-    for token in lex(source) {
-        if !matches!(token.kind, Kind::Cmt | Kind::Doc | Kind::Str | Kind::Chr) {
-            continue;
+    lex_each(source, |kind, start, end| {
+        if !matches!(kind, Kind::Cmt | Kind::Doc | Kind::Str | Kind::Chr) {
+            return;
         }
-        let range = token.offset..token.offset + token.value.len();
-        let mut keep = vec![false; range.len()];
-        if token.kind == Kind::Str {
-            for found in re!(r"\{([A-Za-z_]\w*)").captures_iter(&token.value) {
+        let mut keep = vec![false; end - start];
+        if kind == Kind::Str && source[start..end].contains('{') {
+            for found in re!(r"\{([A-Za-z_]\w*)").captures_iter(&source[start..end]) {
                 if let Some(name) = found.get(1) {
                     keep[name.start()..name.end()].fill(true);
                 }
             }
         }
-        for (byte, keep) in bytes[range].iter_mut().zip(keep) {
+        for (byte, keep) in bytes[start..end].iter_mut().zip(keep) {
             if *byte != b'\n' && !keep {
                 *byte = b' ';
             }
         }
-    }
+    });
     String::from_utf8(bytes).unwrap_or_default()
-}
-
-/// Lowercase identifiers of a pattern or parameter list.
-pub fn idents(text: &str) -> Vec<String> {
-    re!(r"[A-Za-z_][A-Za-z0-9_]*")
-        .find_iter(text)
-        .map(|found| found.as_str())
-        .filter(|name| name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_'))
-        .filter(|name| !KEYWORDS.contains(name))
-        .map(str::to_string)
-        .collect()
 }
 
 /// Names bound by a loop head (`for PAT in`, `while let PAT =`), or None when it is no loop.
@@ -135,7 +123,17 @@ fn loop_names(head: &str) -> Option<Vec<String>> {
 
 /// Closure parameters when `head` ends in `.adapter(` and `rest` starts a closure.
 fn closure_names(head: &str, rest: &str) -> Option<Vec<String>> {
-    let name = re!(r"\.(\w+)\($").captures(head)?.get(1)?.as_str();
+    let rest_trim = rest.trim_start();
+    if !(rest_trim.starts_with('|') || rest_trim.starts_with("move")) {
+        return None;
+    }
+    let before = head.strip_suffix('(')?;
+    let name = &before[before
+        .rfind(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .map_or(0, |i| i + 1)..];
+    if name.is_empty() || !before[..before.len() - name.len()].ends_with('.') {
+        return None;
+    }
     let params = re!(r"^\s*(?:move\s+)?\|([^|]*)\|").captures(rest)?;
     let iterates = ALWAYS_LOOPS.contains(&name) || ITER_SOURCES.iter().any(|s| head.contains(s));
     (CLOSURE_LOOPS.contains(&name) && iterates).then(|| idents(&params[1]))
@@ -175,11 +173,15 @@ impl Scan {
     }
 
     fn walk(&mut self, n: usize, st: &mut State) {
-        let line = self.code[n].clone();
-        let mut ctx = vec![None; line.len() + 1];
+        let line = std::mem::take(&mut self.code[n]);
+        let mut ctx = vec![NONE; line.len() + 1];
+        let mut inside = false;
         let mut started = false;
         for (i, c) in line.char_indices() {
-            ctx[i] = st.active.last().copied();
+            if let Some(&id) = st.active.last() {
+                ctx[i] = id as u32;
+                inside = true;
+            }
             if !c.is_whitespace() && !started {
                 started = true;
                 if st.head.trim().is_empty() {
@@ -224,38 +226,47 @@ impl Scan {
             }
         }
         st.head.push(' ');
-        let inside = ctx.iter().any(Option::is_some);
-        self.frame[n] = ctx;
         if inside {
+            self.frame[n] = ctx;
             self.names(n, &line);
         }
+        self.code[n] = line;
     }
 
     /// Records `let` bindings, match-arm bindings and mutated names of line `n`.
     fn names(&mut self, n: usize, line: &str) {
-        let at = |col: usize| self.frame[n].get(col).copied().flatten();
+        let at = |col: usize| {
+            self.frame[n]
+                .get(col)
+                .copied()
+                .filter(|&id| id != NONE)
+                .map(|id| id as usize)
+        };
         let mut bound = Vec::new();
-        for found in re!(r"\blet\s+([^=;]+?)\s*(?::[^=]*)?=").captures_iter(line) {
-            bound.push((at(found.get(0).map_or(0, |m| m.start())), idents(&found[1])));
+        if line.contains("let") {
+            for found in re!(r"\blet\s+([^=;]+?)\s*(?::[^=]*)?=").captures_iter(line) {
+                bound.push((at(found.get(0).map_or(0, |m| m.start())), idents(&found[1])));
+            }
         }
         if let Some(arrow) = line.find("=>") {
             bound.push((at(arrow), idents(&line[..arrow])));
         }
         let mut varying = Vec::new();
-        for (pattern, group) in [
-            (re!(r"([A-Za-z_][\w.]*)\s*(?:[-+*/%|&^]|<<|>>)?=[^=>]"), 1),
-            (re!(r"&mut\s+([A-Za-z_][\w.]*)"), 1),
-            (
-                re!(
-                    r"([A-Za-z_][\w.]*)\.(?:push|push_str|clear|insert|pop|remove|truncate|extend|next|take|set|swap|retain)\("
-                ),
-                1,
-            ),
-        ] {
-            for found in pattern.captures_iter(line) {
-                let col = found.get(0).map_or(0, |m| m.start());
-                varying.push((at(col), found[group].to_string()));
-            }
+        let mut note = |found: Vec<(usize, &str)>| {
+            varying.extend(
+                found
+                    .into_iter()
+                    .map(|(col, name)| (at(col), name.to_string())),
+            );
+        };
+        if line.contains('=') {
+            note(assigned(line));
+        }
+        if line.contains("&mut") {
+            note(borrowed(line));
+        }
+        if line.contains('(') {
+            note(mutated(line));
         }
         for (id, names) in bound {
             if let Some(id) = id {
