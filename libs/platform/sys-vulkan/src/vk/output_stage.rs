@@ -3,6 +3,9 @@
 //! RGBA16F image, where translucent layers blend in light; ENCODE then writes
 //! the damaged light as ten-bit PQ codes into an A2R10G10B10 image, which
 //! frame dumps read. Both images persist, so a frame converts only its damage.
+//! A frame whose damage has opaque sources only can skip the light image: COLOR_PQ
+//! writes the codes directly (`Paint::light_encoded`), and the light image is
+//! allocated on the first frame that needs it.
 use super::blur::begin;
 use super::canvas::{Area, Canvas, Paint};
 use super::constants::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
@@ -14,7 +17,6 @@ use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
 use super::QuadPipelines;
 use crate::shaders;
 use std::io::{Error, Result};
-use std::os::fd::OwnedFd;
 use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
 
@@ -25,32 +27,36 @@ const STAGE_FRAGMENT: u32 = 0x10;
 /// target. The pool starts null, so a partial construction drops cleanly.
 pub(super) struct OutputStage {
     graphics: Rc<QuadPipelines>,
-    light: EffectImage,
-    codes: Option<EffectImage>,
+    /// Allocated by the first frame that blends in light.
+    light: Option<EffectImage>,
+    pub(super) codes: Option<EffectImage>,
     pool: Handle,
     /// Samples the canvas target, which is in `GENERAL` while the stage runs.
     frame: Handle,
     /// Target view `frame` points at; scanout swapchains rotate targets.
     frame_view: Handle,
-    /// Whether a submitted frame wrote both images, so passes keep their texels.
-    written: bool,
+    /// Whether a submitted frame wrote the codes, so passes keep their texels.
+    pub(super) written: bool,
+    /// Whether a submitted frame wrote the light image.
+    pub(super) lit: bool,
 }
 
 impl OutputStage {
     pub(super) fn image_bytes(&self) -> usize {
-        self.light.bytes() + self.codes.as_ref().map_or(0, EffectImage::bytes)
+        self.light.as_ref().map_or(0, EffectImage::bytes)
+            + self.codes.as_ref().map_or(0, EffectImage::bytes)
     }
 
-    fn new(canvas: &Canvas) -> Result<Self> {
+    fn new(canvas: &Canvas, direct: bool) -> Result<Self> {
         let graphics = canvas.target.graphics.clone();
         let Extent2D { width, height } = canvas.target.extent;
 
         // Prepare the light pass and display overlays with the HDR target.
         // The first software pointer or veil can then use it immediately.
-        graphics.output_pipeline(OutputPipeline::Color)?;
+        graphics.output_pipeline(color_pipeline(direct))?;
         graphics.output_pipeline(OutputPipeline::Display)?;
         let mut stage = Self {
-            light: EffectImage::new(graphics.clone(), Kind::Float, width, height)?,
+            light: None,
             codes: canvas
                 .pq_chain
                 .is_empty()
@@ -61,6 +67,7 @@ impl OutputStage {
             frame: null_mut(),
             frame_view: canvas.target.view,
             written: false,
+            lit: false,
         };
 
         let view = canvas.target.view;
@@ -74,18 +81,30 @@ impl OutputStage {
         self.frame
     }
 
-    /// The set sampling the light image.
-    pub(super) fn light_set(&self) -> Handle {
-        self.light.set
+    /// The set sampling the light image, once a frame allocated it.
+    pub(super) fn light_set(&self) -> Option<Handle> {
+        self.light.as_ref().map(|light| light.set)
     }
 
-    /// Barrier before a pass into one of the images: discard until written once.
-    fn before(&self) -> Stage {
-        if self.written {
-            Stage::Preserve
-        } else {
-            Stage::Discard
-        }
+    pub(super) fn light_image(&self) -> Option<&EffectImage> {
+        self.light.as_ref()
+    }
+}
+
+/// Barrier before a pass into an image: discard until a frame wrote it once.
+pub(super) fn before(written: bool) -> Stage {
+    if written {
+        Stage::Preserve
+    } else {
+        Stage::Discard
+    }
+}
+
+fn color_pipeline(direct: bool) -> OutputPipeline {
+    if direct {
+        OutputPipeline::ColorPq
+    } else {
+        OutputPipeline::Color
     }
 }
 
@@ -107,11 +126,24 @@ impl Drop for OutputStage {
 /// frame under every damaged rect first, then draw HDR surfaces bottom to top.
 pub struct Light<'a> {
     pub(super) paint: Paint<'a>,
+    /// The code framebuffer COLOR_PQ draws into, when the light image is skipped.
+    pub(super) direct: Option<Handle>,
 }
 
 impl<'a> Paint<'a> {
     /// Ends the SDR scene pass and begins the light pass.
     pub fn light(self) -> Result<Light<'a>> {
+        self.begin_light(false)
+    }
+
+    /// Like `light`, but every draw writes PQ codes directly, skipping the light
+    /// image: sources must be opaque, `submit` takes no ICC cube and no `shown`
+    /// sprite over codes.
+    pub fn light_encoded(self) -> Result<Light<'a>> {
+        self.begin_light(true)
+    }
+
+    fn begin_light(self, direct: bool) -> Result<Light<'a>> {
         let canvas = self.canvas;
         let command = canvas.slot.command;
 
@@ -124,7 +156,7 @@ impl<'a> Paint<'a> {
         }
 
         if canvas.hdr.is_none() {
-            canvas.hdr = Some(OutputStage::new(canvas)?);
+            canvas.hdr = Some(OutputStage::new(canvas, direct)?);
         }
 
         let view = match &canvas.sdr {
@@ -148,22 +180,27 @@ impl<'a> Paint<'a> {
             );
         }
 
-        let graphics = canvas.target.graphics.clone();
-        let stage = canvas.hdr.as_ref().unwrap();
-        stage.light.barrier(command, stage.before());
-
         let extent = canvas.target.extent;
-        let render_area = Rect2D {
-            offset: Offset2D::default(),
-            extent,
+        let direct = if direct {
+            Some(canvas.begin_codes())
+        } else {
+            let graphics = canvas.target.graphics.clone();
+            let stage = canvas.hdr.as_mut().unwrap();
+            if stage.light.is_none() {
+                let light =
+                    EffectImage::new(graphics.clone(), Kind::Float, extent.width, extent.height)?;
+                stage.light = Some(light);
+            }
+            let light = stage.light.as_ref().unwrap();
+            light.barrier(command, before(stage.lit));
+            let framebuffer = light.framebuffer;
+            let render_area = Rect2D {
+                offset: Offset2D::default(),
+                extent,
+            };
+            begin(canvas, graphics.float_pass, framebuffer, render_area);
+            None
         };
-
-        begin(
-            canvas,
-            graphics.float_pass,
-            stage.light.framebuffer,
-            render_area,
-        );
 
         Ok(Light {
             paint: Paint {
@@ -171,6 +208,7 @@ impl<'a> Paint<'a> {
                 origin: (0, 0),
                 extent,
             },
+            direct,
         })
     }
 }
@@ -228,7 +266,12 @@ impl Light<'_> {
         let functions = &graphics.functions;
         let command = canvas.slot.command;
 
-        let pipeline = graphics.output_pipeline(OutputPipeline::Color)?;
+        // COLOR_PQ writes codes without blending, so only opaque sources may use it.
+        if self.direct.is_some() && transform.src_tf & shaders::OPAQUE == 0 {
+            return Err(Error::other("encoded light draws need opaque sources"));
+        }
+
+        let pipeline = graphics.output_pipeline(color_pipeline(self.direct.is_some()))?;
 
         // SAFETY: the light pass is active; the set samples an image in GENERAL
         // layout that lives through completion, and the push matches COLOR.
@@ -256,134 +299,5 @@ impl Light<'_> {
         }
 
         Ok(())
-    }
-
-    /// Ends the light pass, PQ-encodes `damage`, records captures, draws the
-    /// display-only `shown` codes (`frame` converts the SDR frame) and the
-    /// `overlay` rects, and submits the frame.
-    pub fn submit(
-        self,
-        damage: impl IntoIterator<Item = Area>,
-        icc: Option<(u32, &shaders::Color)>,
-        (frame, shown): (&shaders::Color, &[super::Shown]),
-        overlay: impl Iterator<Item = (Area, [f32; 4])>,
-    ) -> Result<OwnedFd> {
-        let Paint { canvas, extent, .. } = self.paint;
-        let graphics = canvas.target.graphics.clone();
-        let functions = &graphics.functions;
-        let command = canvas.slot.command;
-
-        // SAFETY: `Paint::light` began exactly one inline subpass.
-        unsafe { (functions.end_pass)(command) };
-        canvas.slot.gpu_boundary("gpu-hdr-light");
-
-        let stage = canvas.hdr.as_ref().unwrap();
-        let light = stage.light.set;
-        stage.light.barrier(command, Stage::Written);
-
-        let framebuffer = if let Some(codes) = &stage.codes {
-            codes.barrier(command, stage.before());
-            codes.framebuffer
-        } else {
-            canvas.acquire_pq();
-            canvas.pq_chain[canvas.current].framebuffer
-        };
-
-        let render_area = Rect2D {
-            offset: Offset2D::default(),
-            extent,
-        };
-
-        begin(canvas, graphics.hdr.pass, framebuffer, render_area);
-
-        let cube = icc.map(|(texture, _)| canvas.textures[&texture].set(canvas.recording));
-        let sets = [light, cube.unwrap_or(null_mut())];
-
-        let (pipeline, layout) = graphics.encode_pipeline(cube.is_some())?;
-
-        // SAFETY: the active code pass matches the pipeline. The sets sample
-        // the finished light and the optional cube and live through submission.
-        unsafe {
-            (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            (functions.bind_set)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                layout,
-                0,
-                if cube.is_some() { 2 } else { 1 },
-                sets.as_ptr(),
-                0,
-                null(),
-            );
-
-            if let Some((_, params)) = icc {
-                (functions.push)(
-                    command,
-                    layout,
-                    STAGE_FRAGMENT,
-                    0,
-                    size_of::<shaders::Color>() as u32,
-                    from_ref(params).cast(),
-                );
-            }
-        }
-
-        let mut paint = Paint {
-            canvas,
-            origin: (0, 0),
-            extent,
-        };
-
-        let output = Area {
-            x: 0,
-            y: 0,
-            width: extent.width,
-            height: extent.height,
-        };
-
-        for clip in damage {
-            paint.set_area(output, clip)?;
-
-            // SAFETY: pipeline and set are bound inside the active pass.
-            unsafe { (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0) };
-        }
-
-        let canvas = paint.canvas;
-
-        // SAFETY: the code pass began above as exactly one inline subpass.
-        unsafe { (functions.end_pass)(command) };
-        canvas.slot.gpu_boundary("gpu-hdr-code");
-
-        if !canvas.scene_light {
-            canvas.transition(
-                VK_IMAGE_LAYOUT_GENERAL,
-                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            );
-        }
-
-        canvas.hdr.as_mut().unwrap().written = true;
-        canvas.record_capture_codes()?;
-        canvas.after_capture(framebuffer, extent, (frame, shown), overlay)?;
-        canvas.release_pq();
-
-        match canvas.tune.take() {
-            Some(tune) => canvas.submit_tuned(tune),
-            None => canvas.submit_frame(),
-        }
-    }
-}
-
-impl Canvas {
-    pub(super) fn code_image(&self) -> Option<Handle> {
-        self.hdr
-            .as_ref()
-            .filter(|stage| stage.written)
-            .and_then(|stage| {
-                stage
-                    .codes
-                    .as_ref()
-                    .map(|codes| codes.image)
-                    .or_else(|| self.pq_chain.get(self.current).map(|target| target.image))
-            })
     }
 }

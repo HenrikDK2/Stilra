@@ -39,28 +39,42 @@ struct Variant {
     frame: bool,
     /// The scene blits the shadow; without it the surface owns no shadow target.
     scene: bool,
+    /// COLOR_PQ writes the codes directly (`Paint::light_encoded`).
+    encoded: bool,
 }
 
 const CURRENT: Variant = Variant {
     shadow: true,
     frame: true,
     scene: true,
+    encoded: false,
 };
 const NO_SHADOW: Variant = Variant {
     shadow: false,
     frame: true,
     scene: true,
+    encoded: false,
 };
 const NO_UNDER: Variant = Variant {
     shadow: false,
     frame: false,
     scene: true,
+    encoded: false,
 };
 /// A "direct" surface: no shadow target, no scene blit, no frame conversion.
 const DIRECT: Variant = Variant {
     shadow: false,
     frame: false,
     scene: false,
+    encoded: false,
+};
+const ENCODED: Variant = Variant {
+    encoded: true,
+    ..CURRENT
+};
+const ENCODED_DIRECT: Variant = Variant {
+    encoded: true,
+    ..DIRECT
 };
 
 fn source(width: u32, height: u32) -> Vec<u8> {
@@ -106,7 +120,11 @@ fn frame(canvas: &mut Canvas, (width, height): (u32, u32), variant: Variant, upl
         paint.blit(2, area, area, 1.).unwrap();
     }
 
-    let mut light = paint.light().unwrap();
+    let mut light = if variant.encoded {
+        paint.light_encoded().unwrap()
+    } else {
+        paint.light().unwrap()
+    };
 
     if variant.frame {
         light.frame(area, &color(1, 256)).unwrap();
@@ -141,6 +159,55 @@ fn opaque_image_hides_the_shadow_and_the_frame_conversion() {
     assert_eq!(codes[0], codes[2], "the frame conversion shows through");
 }
 
+/// COLOR_PQ writes the codes ENCODE writes from the light image, bit for bit: over
+/// the frame conversion and the image, and with partial damage over earlier codes.
+#[test]
+fn encoded_light_matches_the_light_image() {
+    let (width, height) = (96, 64);
+    let Some(mut canvas) = canvas(width, height) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    let upload = source(width, height);
+    let half = Area {
+        width: width / 2,
+        ..full(width, height)
+    };
+    let damage = Area {
+        x: 8,
+        y: 4,
+        width: 40,
+        height: 30,
+    };
+    let mut codes = Vec::new();
+
+    for encoded in [false, true] {
+        let variant = if encoded { ENCODED } else { CURRENT };
+        frame(&mut canvas, (width, height), variant, &upload);
+        let mut uploads = canvas.uploads().unwrap();
+        uploads.write(1, full(width, height), &upload, &[]).unwrap();
+        let mut paint = uploads.paint();
+        paint.overwrite(damage, [0.4, 0.2, 0.7, 1.]).unwrap();
+        let mut light = if encoded {
+            paint.light_encoded().unwrap()
+        } else {
+            paint.light().unwrap()
+        };
+        light.frame(damage, &color(1, 256)).unwrap();
+        light
+            .texture(1, full(width, height), half, &color(1, 256))
+            .unwrap();
+        let fence = light
+            .submit([damage], None, (&color(1, 256), &[]), std::iter::empty())
+            .unwrap();
+        canvas.completed().unwrap();
+        drop(fence);
+        codes.push(canvas.dump_codes().unwrap().expect("PQ codes"));
+    }
+
+    assert!(codes[0].iter().any(|byte| *byte != 0), "image is drawn");
+    assert!(codes[0] == codes[1], "encoded light changes the codes");
+}
+
 #[test]
 #[ignore = "timing: cargo test -p stilra-sys-vulkan --test vk_hdr_frame -- --ignored --nocapture"]
 fn reports_frame_conversion_timing() {
@@ -158,6 +225,8 @@ fn reports_frame_conversion_timing() {
         ("frame+image", NO_SHADOW),
         ("image only", NO_UNDER),
         ("direct (no target, no blit)", DIRECT),
+        ("encoded shadow+frame+image", ENCODED),
+        ("encoded direct", ENCODED_DIRECT),
     ] {
         frame(&mut canvas, size, variant, &upload);
         let mut times: Vec<f64> = (0..15)

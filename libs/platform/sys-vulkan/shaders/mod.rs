@@ -66,6 +66,7 @@ shader!(BLUR, "blur.frag.spv");
 shader!(FROSTED, "frosted.frag.spv");
 shader!(COLOR, "color.frag.spv");
 shader!(ENCODE, "encode.frag.spv");
+shader!(COLOR_PQ, "color_pq.frag.spv");
 shader!(ICC, "icc.frag.spv");
 shader!(DISPLAY, "display.frag.spv");
 shader!(SHADOW, "shadow.frag.spv");
@@ -123,6 +124,9 @@ pub struct Blur {
     /// Pass 4: position of the clamped source inside a larger texture.
     pub src_offset: [i32; 2],
 }
+
+/// `Color::src_tf` flag: the source is opaque, its alpha channel undefined.
+pub const OPAQUE: u32 = 1 << 8;
 
 /// `Color::src_tf` flag of SHADOW: write transparent black.
 pub const SHADOW_CLEAR: u32 = 1 << 9;

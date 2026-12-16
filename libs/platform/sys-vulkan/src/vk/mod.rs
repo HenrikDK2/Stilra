@@ -29,6 +29,7 @@ mod shm_source;
 pub use shm_source::ShmSource;
 mod display_codes;
 pub use display_codes::Shown;
+mod output_encode;
 mod output_stage;
 pub use output_stage::Light;
 mod staging;

@@ -18,6 +18,7 @@ mod effects;
 mod fallback;
 mod ghost;
 mod hdr;
+mod hdr_direct;
 mod kms;
 mod lazy;
 pub mod lost;
