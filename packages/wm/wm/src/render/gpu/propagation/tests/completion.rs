@@ -1,7 +1,6 @@
 use super::equivalence::{Pair, resize};
 use super::*;
 
-mod cost;
 mod fixtures;
 use fixtures::{Case, seed, with_bulk, with_sparse};
 

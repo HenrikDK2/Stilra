@@ -9,7 +9,6 @@ use wayland_client::{
     protocol::{wl_buffer, wl_callback, wl_compositor, wl_seat, wl_shm, wl_shm_pool, wl_surface},
 };
 
-use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_wm_base};
 
 mod keyboard;
@@ -20,8 +19,6 @@ pub(crate) struct Surface {
     pub(super) surface: wl_surface::WlSurface,
     buffers: crate::buffers::Buffers,
     shm: wl_shm::WlShm,
-    /// Bound when `WM_BENCH_BUFFER=udmabuf|gpu`: buffers go through linux-dmabuf.
-    dmabuf: Option<ZwpLinuxDmabufV1>,
     pub(super) mode: Mode,
     /// Size from the latest toplevel configure, applied on the next surface configure.
     pending_size: Option<(i32, i32)>,
@@ -31,9 +28,6 @@ pub(crate) struct Surface {
     started: bool,
     /// `suspended` flag of the latest toplevel configure; changes print `suspended 0|1`.
     suspended: bool,
-    /// Bound when `WM_BENCH_SYNCOBJ=1`: commits carry syncobj points.
-    sync: Option<crate::syncobj::ExplicitSync>,
-    pub(crate) presentation: Option<crate::presentation::Presentation>,
     /// `WM_BENCH_BUFFER_SCALE`: buffer pixels per surface unit.
     pub(super) buffer_scale: i32,
 }
@@ -41,19 +35,18 @@ pub(crate) struct Surface {
 impl Surface {
     /// Attach the next free buffer and commit, or wait for a release.
     pub(super) fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
-        let frame = self
+        let attached = self
             .buffers
-            .attach(&self.surface, queue_handle, self.sync.as_mut())
+            .attach(&self.surface)
             .expect("update frame buffer");
-        self.waiting_for_release = frame.is_none();
-        let Some(frame) = frame else { return };
+        self.waiting_for_release = !attached;
+
+        if !attached {
+            return;
+        }
 
         if self.mode.animates() {
             self.surface.frame(queue_handle, ());
-        }
-
-        if let Some(presentation) = &mut self.presentation {
-            presentation.request(&self.surface, queue_handle, frame.render_fence);
         }
 
         self.surface.commit();
@@ -93,11 +86,6 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
         _: &Connection,
         queue_handle: &QueueHandle<Self>,
     ) {
-        if let Some(presentation) = &mut state.presentation {
-            presentation.callback();
-            return;
-        }
-
         if state.mode.animates() {
             state.frame(queue_handle);
         }
@@ -132,7 +120,6 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
                 size,
                 state.mode.animates(),
                 Some(&state.buffers.atlas),
-                state.dmabuf.as_ref(),
             )
             .expect("resize benchmark buffers");
         }
@@ -160,37 +147,8 @@ pub(super) fn run(args: &[String]) -> Result<()> {
 
     seat.get_keyboard(queue_handle, ());
 
-    if crate::gpu::requested() {
-        crate::gpu::advertise(&conn, &globals)?;
-    }
-
-    let dmabuf = if crate::udmabuf::requested() || crate::gpu::requested() {
-        Some(globals.bind::<ZwpLinuxDmabufV1, _, _>(queue_handle, 2..=4, ())?)
-    } else {
-        None
-    };
-    let buffers = crate::buffers::Buffers::new(
-        &shm,
-        queue_handle,
-        size,
-        mode.animates(),
-        None,
-        dmabuf.as_ref(),
-    )?;
+    let buffers = crate::buffers::Buffers::new(&shm, queue_handle, size, mode.animates(), None)?;
     let surface = crate::surface_mode::scaled_surface(&compositor, queue_handle, buffer_scale);
-    let game = crate::gpu::renders();
-    let sync = (game || crate::syncobj::requested())
-        .then(|| crate::syncobj::ExplicitSync::new(&globals, queue_handle, &surface))
-        .transpose()?;
-    let presentation = if game {
-        Some(crate::presentation::Presentation::new(globals.bind(
-            queue_handle,
-            2..=2,
-            (),
-        )?))
-    } else {
-        None
-    };
     let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
     let top = xdg_surface.get_toplevel(queue_handle, ());
 
@@ -202,14 +160,11 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         surface,
         buffers,
         shm,
-        dmabuf,
         mode,
         pending_size: None,
         waiting_for_release: false,
         started: false,
         suspended: false,
-        sync,
-        presentation,
         buffer_scale,
     };
 

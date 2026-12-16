@@ -101,7 +101,6 @@ impl State {
             return;
         };
 
-        let start = planner.measures().then(stilra_sys::time::monotonic_ns);
         let bounds = self.bounds();
         let scene = crate::effects::Scene {
             surfaces: &self.surfaces,
@@ -174,11 +173,6 @@ impl State {
 
         if let Some(next) = planner.finish(bounds, cursor, self.cursor.generation()) {
             self.trace.push(Event::Planes(next));
-        }
-
-        if let Some(start) = start {
-            let elapsed = stilra_sys::time::monotonic_ns() - start;
-            self.trace.push(Event::Number("planes-ns", elapsed));
         }
 
         self.planes = Some(planner);

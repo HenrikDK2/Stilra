@@ -21,7 +21,7 @@ pub(crate) fn initial_frame(
     {
         state.reveal_login();
         state.render.copier.prepare(state.render.gpu.as_ref());
-        headless.draw(state, poll, false, None)?;
+        headless.draw(state, poll, None)?;
     } else {
         crate::render::gpu::initial_frame(state, poll)?;
     }
@@ -36,13 +36,13 @@ pub(crate) fn initial_frame(
 pub(crate) fn draw(
     (kms, headless): (&mut Option<kms::Session<'_>>, &mut headless::Events),
     (state, poll): (&mut State, &Poll),
-    (kms_device, measure): (bool, bool),
+    kms_device: bool,
     input: Option<&mut wayland_server::Display<State>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(kms) = kms {
         kms.draw(state, input)?
     } else if !kms_device {
-        headless.draw(state, poll, measure, input)?;
+        headless.draw(state, poll, input)?;
     }
 
     #[cfg(feature = "testing")]

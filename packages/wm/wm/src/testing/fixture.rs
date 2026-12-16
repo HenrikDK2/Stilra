@@ -172,7 +172,7 @@ impl Fixture {
         s.before_draw(&self.display.handle());
         let backends = (&mut None, &mut self.headless);
         let input = s.pending_input(serial, &mut self.display);
-        backend::draw(backends, (s, &self.poll), (false, false), input)?;
+        backend::draw(backends, (s, &self.poll), false, input)?;
         s.schedule_diagnostics();
         s.flush_capture();
         s.flush_client_events(&mut self.display)?;

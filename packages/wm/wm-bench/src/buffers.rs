@@ -3,19 +3,15 @@ use crate::damage::{
     BROWSER_TOOLBAR_HEIGHT, DAMAGED_LINE_ROWS, DamageMode, SHADOW_WIDTH, TEXT_LINE_HEIGHT,
 };
 
-use crate::slot_buffers::{AttachedFrame, Slot, SlotBuffers};
+use crate::slot_buffers::{Layout, Slot, SlotBuffers};
 use crate::surface::Surface;
-use crate::{Result, content, udmabuf};
-use std::{env, fs, os::fd::AsFd, os::unix::fs::FileExt, rc::Rc};
-
-use stilra_sys::memory::OutputMemory;
+use crate::{Result, content};
+use std::{env, fs, os::unix::fs::FileExt, rc::Rc};
 
 use wayland_client::{
     QueueHandle,
     protocol::{wl_buffer, wl_shm, wl_surface},
 };
-
-use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 
 mod atlas;
 use atlas::Atlas;
@@ -57,7 +53,6 @@ fn draw_shadow(frame: &mut [u8], stride_pixels: usize, (width, height): (i32, i3
 /// Two release-paced buffers plus the atlas that scrolls through them.
 pub struct Buffers {
     file: fs::File,
-    mapped: Option<OutputMemory>,
     slots: Vec<Slot>,
     pub(crate) atlas: Rc<Atlas>,
     /// Atlas row offsets, one per animation frame.
@@ -89,15 +84,14 @@ impl Buffers {
         size: (i32, i32),
         animate: bool,
         previous: Option<&Rc<Atlas>>,
-        dmabuf: Option<&ZwpLinuxDmabufV1>,
     ) -> Result<Self> {
         let (width, height) = size;
         let kind = env::var("WM_BENCH_CONTENT")
             .unwrap_or_else(|_| if animate { "video" } else { "terminal" }.into());
         let kind = content::canonical(&kind);
-        let mut offsets = content::offsets(kind, animate);
+        let offsets = content::offsets(kind, animate);
         let scroll = offsets.iter().copied().max().unwrap_or(0);
-        let scratch = atlas::scratch_dir(kind, animate, dmabuf.is_some());
+        let scratch = atlas::scratch_dir(kind, animate);
         let atlas = Atlas::fit(
             previous,
             kind,
@@ -110,14 +104,7 @@ impl Buffers {
         let damage_mode = DamageMode::from_env()?;
 
         let buffer_bytes = stride as i32 * height;
-        let map_shm = dmabuf.is_none() && env::var("WM_BENCH_SHM_MAPPED").as_deref() == Ok("1");
-
-        let (mapped, file) = if map_shm {
-            let (mapping, file) = OutputMemory::wayland_pool(2 * buffer_bytes as usize)?;
-            (Some(mapping), file)
-        } else {
-            (None, stilra_sys::memory::anonymous_file()?)
-        };
+        let file = stilra_sys::memory::anonymous_file()?;
         let shadow = env::var("WM_BENCH_SHADOW").as_deref() == Ok("1");
 
         // Newly extended SHM is zero-filled, which already represents black XRGB.
@@ -135,36 +122,25 @@ impl Buffers {
             draw_shadow(&mut initial, atlas.width, size);
         }
 
-        let layout = udmabuf::Layout {
+        let layout = Layout {
             width,
             height,
             stride: stride as i32,
             alpha: shadow,
         };
 
-        let factory = SlotBuffers::new(shm, &file, layout, 2, dmabuf, queue_handle)?;
+        let factory = SlotBuffers::new(shm, &file, layout, 2, queue_handle)?;
         let mut slots = Vec::new();
 
         for slot_index in 0..2 {
             file.write_all_at(&initial, (slot_index * buffer_bytes) as u64)?;
-            slots.push(factory.buffer(slot_index, &initial)?);
-
-            if slot_index == 0 && crate::gpu::requested() && damage_mode == DamageMode::Quarter {
-                initial.resize(buffer_bytes as usize, 0);
-                tint_quarter(&mut initial, stride, size);
-            }
-        }
-
-        // Fixed slots never scroll: frames reattach them unchanged.
-        if factory.fixed() {
-            offsets.truncate(1);
+            slots.push(factory.buffer(slot_index));
         }
 
         drop(factory);
 
         Ok(Self {
             file,
-            mapped,
             slots,
             atlas,
             offsets,
@@ -186,17 +162,12 @@ impl Buffers {
     }
 
     /// Update and attach the next free slot. Returns None when both are busy.
-    pub(crate) fn attach(
-        &mut self,
-        surface: &wl_surface::WlSurface,
-        queue: &QueueHandle<Surface>,
-        sync: Option<&mut crate::syncobj::ExplicitSync>,
-    ) -> Result<Option<AttachedFrame>> {
+    pub(crate) fn attach(&mut self, surface: &wl_surface::WlSurface) -> Result<bool> {
         let Some(slot_index) = (0..2)
             .map(|distance| (distance + self.next) % 2)
             .find(|&index| !self.slots[index].busy)
         else {
-            return Ok(None);
+            return Ok(false);
         };
 
         let patch = self.patch();
@@ -208,31 +179,19 @@ impl Buffers {
             self.write_patch(slot_index, &patch);
         }
 
-        if self.slots[slot_index].rendered {
-            sync.as_ref()
-                .expect("GPU game needs explicit sync")
-                .wait_release(slot_index)?;
-        }
-
-        let render_fence = self.slots[slot_index].refresh(queue)?;
-
-        if let Some(sync) = sync {
-            sync.points(slot_index, render_fence.as_ref().map(AsFd::as_fd))?;
-        }
-
         surface.attach(Some(&self.slots[slot_index].buffer), 0, 0);
         self.damage(surface, &patch);
         self.frame = self.frame.wrapping_add(1);
         self.slots[slot_index].busy = true;
         self.next = (slot_index + 1) % 2;
 
-        Ok(Some(AttachedFrame { render_fence }))
+        Ok(true)
     }
 
     /// Rectangle that changes between animated frames.
     fn patch(&self) -> Patch {
         let (width, height) = self.size;
-        let (damage_width, damage_height) = self.damage_mode.extent(self.size);
+        let (damage_width, damage_height) = self.size;
         let margin = if self.shadow { SHADOW_WIDTH } else { 0 };
         let top = margin.max(if self.browser {
             BROWSER_TOOLBAR_HEIGHT
@@ -261,16 +220,13 @@ impl Buffers {
         let width = self.size.0;
         let slot_base = slot_index * self.stride * self.size.1 as usize;
         let source = self.offsets[self.frame % self.offsets.len()] * self.stride;
-        let mut write = |start, end| {
+        let write = |start, end| {
             let bytes = &self.atlas.animated_pixels()[source + start..source + end];
             let target = slot_base + start;
 
-            if let Some(mapped) = &mut self.mapped {
-                mapped.copy(target, bytes)
-            } else {
-                self.file.write_all_at(bytes, target as u64)
-            }
-            .expect("write benchmark patch");
+            self.file
+                .write_all_at(bytes, target as u64)
+                .expect("write benchmark patch");
         };
 
         // A full-width patch is contiguous: copy it with one write.
@@ -305,16 +261,6 @@ impl Buffers {
                 (patch.right - patch.left).max(0),
                 (patch.bottom - patch.top).max(0),
             );
-        }
-    }
-}
-
-fn tint_quarter(pixels: &mut [u8], stride: usize, size: (i32, i32)) {
-    let (width, height) = DamageMode::Quarter.extent(size);
-
-    for row in pixels.chunks_exact_mut(stride).take(height as usize) {
-        for pixel in row[..width as usize * 4].as_chunks_mut::<4>().0 {
-            pixel[2] ^= 0x80;
         }
     }
 }

@@ -302,8 +302,6 @@ pub struct Planner {
     current: Option<Plan>,
     /// `Cursor::generation` the plan was made for: a bigger image leaves the plane.
     cursor_generation: u64,
-    /// Trace planner time per frame (`WM_BENCH_COMPOSE`).
-    measure: bool,
 }
 
 impl Planner {
@@ -314,7 +312,6 @@ impl Planner {
             composed_above: Vec::new(),
             current: None,
             cursor_generation: 0,
-            measure: stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some(),
         })
     }
 
@@ -348,12 +345,6 @@ impl Planner {
         if !self.model.rejected.contains(&(slot, format)) {
             self.model.rejected.push((slot, format));
         }
-    }
-
-    /// Planner time per frame is traced (`WM_BENCH_COMPOSE`).
-    #[inline]
-    pub fn measures(&self) -> bool {
-        self.measure
     }
 
     /// Starts a frame: the emptied layer list the caller fills bottom to top.

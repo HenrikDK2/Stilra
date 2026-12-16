@@ -81,12 +81,11 @@ impl State {
         gpu: Renderer,
         cause: Error,
         poll: &Poll,
-        measure: bool,
     ) -> Result<()> {
         self.dirty.add(self.bounds());
         self.gpu_lost(gpu, cause, poll);
 
-        self.headless_compose(poll, measure)
+        self.headless_compose(poll)
     }
 
     /// Handles a poll wakeup of the renderer: a frame fence or the retry timer.

@@ -104,7 +104,6 @@ impl Events {
         &mut self,
         state: &mut crate::State,
         poll: &stilra_sys::event::Poll,
-        measure: bool,
         input: Option<&mut wayland_server::Display<crate::State>>,
     ) -> io::Result<()> {
         state.discard_blanked_damage();
@@ -118,7 +117,7 @@ impl Events {
             // Snapshot the tracks belonging to this submission. Dispatches before
             // fence completion can retarget them or finish them entirely.
             let profile = stilra_trace::profile::enabled() && !state.gpu_busy();
-            state.headless_compose(poll, measure)?;
+            state.headless_compose(poll)?;
             if profile && state.gpu_busy() {
                 let motion = &state.render.anim;
                 let retiles = motion

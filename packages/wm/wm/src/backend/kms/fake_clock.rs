@@ -43,7 +43,6 @@ pub(crate) struct Clock {
     sequence: u32,
     cursor: Option<wm_core::layout::Rect>,
     cursor_generation: u64,
-    measure: bool,
     drag_stall: Option<Duration>,
     profile_test: Option<profile_test::Delay>,
     /// Simulated render time of every full frame (`WM_TEST_GPU_LATENCY_MS`): the fence
@@ -76,7 +75,6 @@ pub(super) fn clock(options: &Options, refresh: u32) -> Option<Clock> {
         sequence: 0,
         cursor: None,
         cursor_generation: 0,
-        measure: stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some(),
         drag_stall: stilra_sys::test_string!("WM_TEST_KMS_DRAG_STALL_MS")
             .and_then(|value| value.parse::<u64>().ok())
             .filter(|millis| *millis != 0)

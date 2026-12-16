@@ -1,9 +1,8 @@
 //! Frame composition for the fake KMS clock.
 
 use super::Clock;
-use crate::{state::State, trace::Event};
+use crate::state::State;
 use std::io;
-use stilra_sys::time::monotonic_ns;
 use stilra_trace::profile;
 
 impl Clock {
@@ -14,7 +13,6 @@ impl Clock {
         cursor_only: bool,
     ) -> io::Result<()> {
         let sequence = state.seq.wrapping_add(1);
-        let start = (self.measure && !cursor_only).then(monotonic_ns);
         let compose = super::super::frame_trace::begin(state, enabled, || self.profile_target());
 
         if cursor_only {
@@ -30,13 +28,6 @@ impl Clock {
         if profile::enabled() {
             let plane = state.fake_cursor_attached();
             super::super::frame_trace::planes(sequence, !plane, plane);
-        }
-
-        if let Some(start) = start {
-            state.trace.push(Event::Number(
-                "fake-compose-ns",
-                monotonic_ns().saturating_sub(start),
-            ));
         }
 
         Ok(())
@@ -56,6 +47,6 @@ impl Clock {
             state.dirty.add(state.bounds());
         }
 
-        state.headless_compose(&state.dma_poll.clone(), self.measure)
+        state.headless_compose(&state.dma_poll.clone())
     }
 }

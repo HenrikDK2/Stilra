@@ -5,10 +5,7 @@ use super::profile_probe::Probe;
 use super::{Renderer, color, cursor, effects, ghost, hdr, lost, overview, scene};
 
 use crate::diagnostics::{Frames, VulkanStages};
-use crate::{
-    state::{State, Surface},
-    trace::Event,
-};
+use crate::state::{State, Surface};
 use std::{io::Result, os::fd::OwnedFd};
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_vulkan::vk::Uploads;
@@ -41,9 +38,7 @@ impl Renderer {
         self.core.profile_job = None;
         self.core.profile_frame = profiling.then(|| state.seq.wrapping_add(1));
         let warning_start = Frames::start(state.presentation_clock);
-        let trace_enabled = state.trace.enabled();
-        let trace = self.core.trace_stages && trace_enabled;
-        let start = warning_start.or_else(|| trace.then(monotonic_ns));
+        let start = warning_start;
         let mut prepared = (0, 0);
 
         if start.is_some() {
@@ -100,10 +95,6 @@ impl Renderer {
 
             if warning_start.is_some() {
                 state.record_compose(start, end, stages);
-            }
-
-            if trace && let (Some(stages), Ok((_, refiltered))) = (stages, &result) {
-                state.trace.push(Event::VulkanCompose(stages, *refiltered));
             }
         }
 

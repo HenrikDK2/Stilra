@@ -1,21 +1,17 @@
-//! `wm-bench`: input injection and the clients of the desktop stress run and share-real.
+//! `wm-bench`: input injection and the clients of the desktop stress run.
 mod buffers;
 mod content;
 mod damage;
-mod gpu;
 mod keyboard;
 mod pointer;
 mod portal;
 mod portal_cli;
 #[cfg(test)]
 mod portal_tests;
-mod presentation;
 mod share_session;
 mod slot_buffers;
 mod surface;
 mod surface_mode;
-mod syncobj;
-mod udmabuf;
 use std::{
     env,
     io::{self, BufRead, Write},

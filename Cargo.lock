@@ -728,7 +728,6 @@ dependencies = [
 name = "stilra-bench"
 version = "0.1.0"
 dependencies = [
- "regex-lite",
  "stilra-tool-common",
 ]
 
@@ -743,6 +742,7 @@ dependencies = [
 name = "stilra-color"
 version = "0.1.0"
 dependencies = [
+ "stilra-microbench",
  "stilra-sys",
  "stilra-sys-pixels",
  "stilra-test",
@@ -885,6 +885,7 @@ version = "0.1.0"
 dependencies = [
  "image-webp",
  "png",
+ "stilra-microbench",
  "stilra-os",
  "stilra-svg",
  "stilra-sys",
@@ -1550,8 +1551,6 @@ dependencies = [
  "stilra-dbus",
  "stilra-keymap",
  "stilra-sys",
- "stilra-sys-display",
- "stilra-sys-vulkan",
  "stilra-wlclient",
  "wayland-client",
  "wayland-protocols",

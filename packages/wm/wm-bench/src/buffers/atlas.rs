@@ -2,8 +2,8 @@
 use crate::{MAX_DIMENSION, Result, content};
 use std::{env, fs::File, io, os::unix::fs::FileExt, path::Path, rc::Rc};
 
-pub(super) fn scratch_dir(kind: &str, animate: bool, dmabuf: bool) -> Option<&'static Path> {
-    if animate || dmabuf || kind != "terminal" {
+pub(super) fn scratch_dir(kind: &str, animate: bool) -> Option<&'static Path> {
+    if animate || kind != "terminal" {
         return None;
     }
 
@@ -115,9 +115,8 @@ mod tests {
         ] {
             assert!(!stress_filler(enabled, args(s)));
         }
-        assert!(scratch_dir("video", false, false).is_none());
-        assert!(scratch_dir("terminal", true, false).is_none());
-        assert!(scratch_dir("terminal", false, true).is_none());
+        assert!(scratch_dir("video", false).is_none());
+        assert!(scratch_dir("terminal", true).is_none());
     }
 
     #[test]

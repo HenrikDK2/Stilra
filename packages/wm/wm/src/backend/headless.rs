@@ -153,8 +153,7 @@ pub fn arm_callbacks(
 
 /// A frame whose client buffer presents directly (Vulkan composes nothing): plans the
 /// presentation and records the frame.
-pub fn present_direct(s: &mut crate::state::State, measure: bool) {
-    let start = measure.then(stilra_sys::time::monotonic_ns);
+pub fn present_direct(s: &mut crate::state::State) {
     let changed = if s.outputs.len() > 1
         && s.dirty.is_empty()
         && s.scanout.is_none()
@@ -170,18 +169,6 @@ pub fn present_direct(s: &mut crate::state::State, measure: bool) {
     if !s.fake_kms_clock {
         s.dma_release.submit();
         s.finish_dma_release();
-    }
-
-    if let Some(start) = start {
-        let elapsed = stilra_sys::time::monotonic_ns() - start;
-        s.trace.push(crate::trace::Event::Number(
-            if changed {
-                "compose-ns"
-            } else {
-                "compose-idle-ns"
-            },
-            elapsed,
-        ));
     }
 
     if changed {

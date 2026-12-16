@@ -183,7 +183,6 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     )?;
     let mut latency = session::ready(name, xserver.as_ref())?;
     stilra_trace::profile::instant!("wm-startup", [5, 0, 0, 0]);
-    let measure_compose = stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some();
 
     starts.configure(&s)?;
     stilra_trace::profile::instant!("wm-startup", [6, 0, 0, 0]);
@@ -295,12 +294,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
 
         let drawn = (&mut kms, &mut headless);
         let input = s.pending_input(serial, &mut d);
-        backend::draw(
-            drawn,
-            (&mut s, &poll),
-            (devices.is_some(), measure_compose),
-            input,
-        )?;
+        backend::draw(drawn, (&mut s, &poll), devices.is_some(), input)?;
 
         profile::Control::flush_captures(profile.as_ref(), &mut s);
         s.schedule_diagnostics();

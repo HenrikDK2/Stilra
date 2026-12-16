@@ -159,12 +159,6 @@ impl State {
             let gpu = self.render.gpu.as_mut().unwrap();
             gpu.core.publish_gpu_profile();
 
-            if let Some(start) = gpu.core.measured_ns.take() {
-                // Recording, submission and GPU execution until the fence wakes the loop.
-                let elapsed = stilra_sys::time::monotonic_ns() - start;
-                self.trace.push(Event::Number("gpu-compose-ns", elapsed));
-            }
-
             self.seq += 1;
             self.trace_frame(None, self.seq, self.fake_kms_clock);
             if !self.fake_kms_clock {
@@ -183,7 +177,7 @@ impl State {
         Ok(())
     }
 
-    pub fn headless_compose(&mut self, poll: &Poll, measure: bool) -> Result<()> {
+    pub fn headless_compose(&mut self, poll: &Poll) -> Result<()> {
         self.note_headless_cursor();
 
         let Some(pending) = self
@@ -217,7 +211,7 @@ impl State {
         gpu.imports.begin_compose(&mut self.trace);
 
         if gpu.imports.lost {
-            return self.gpu_lost_compose(gpu, lost::import_error(), poll, measure);
+            return self.gpu_lost_compose(gpu, lost::import_error(), poll);
         }
 
         if compose_now {
@@ -235,18 +229,11 @@ impl State {
             if direct {
                 gpu.propagation.clear();
                 gpu.caches.clear();
-                crate::backend::headless::present_direct(self, measure);
+                crate::backend::headless::present_direct(self);
             } else {
-                let start = measure.then(stilra_sys::time::monotonic_ns);
                 crate::render::hdr_surface::plan(self);
                 gpu.propagation.apply(self, &mut gpu.caches);
                 gpu.merge_dirty(self);
-
-                if measure {
-                    let pixels = self.dirty.iter().map(|rect| rect.w as u64 * rect.h as u64);
-                    self.trace
-                        .push(Event::Number("gpu-damage-px", pixels.sum()));
-                }
 
                 if dumb::emulating() {
                     gpu.request_mirror(self);
@@ -255,7 +242,7 @@ impl State {
                 let (fd, refiltered) = match gpu.resize_headless(self).and_then(|()| gpu.draw(self))
                 {
                     Ok(frame) => frame,
-                    Err(cause) => return self.gpu_lost_compose(gpu, cause, poll, measure),
+                    Err(cause) => return self.gpu_lost_compose(gpu, cause, poll),
                 };
 
                 if refiltered != 0 {
@@ -278,15 +265,6 @@ impl State {
                 );
                 gpu.core.pending = Some(fd);
                 self.dirty.clear();
-
-                if let Some(start) = start {
-                    self.trace.push(Event::Number(
-                        "compose-ns",
-                        stilra_sys::time::monotonic_ns() - start,
-                    ));
-                }
-
-                gpu.core.measured_ns = start;
             }
         }
 
@@ -303,5 +281,5 @@ impl State {
 
 pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
     state.render.copier.prepare(state.render.gpu.as_ref());
-    state.headless_compose(poll, false)
+    state.headless_compose(poll)
 }

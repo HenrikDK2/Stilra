@@ -45,15 +45,12 @@ pub struct Renderer {
     pub merged: Vec<Rect>,
     /// How shm commits reach textures, decided once for this device.
     pub shm_import: shm_import::ShmImport,
-    /// Start of the measured frame in flight, for its GPU-inclusive compose time.
-    pub measured_ns: Option<u64>,
     pub profile_fence: Option<stilra_trace::profile::Span>,
     pub profile_frame: Option<u64>,
     pub profile_job: Option<profile_jobs::Job>,
     pub profile_heap_sample: Option<u64>,
     pub profile_deep: Option<profile_jobs::Deep>,
     pub profile_probe: Option<std::path::PathBuf>,
-    pub trace_stages: bool,
     /// Readback of frames into the mirror (dumb buffers).
     pub mirror: dumb::Mirroring,
 }
@@ -72,7 +69,6 @@ impl Renderer {
             completed_callbacks: false,
             merged: Vec::new(),
             shm_import,
-            measured_ns: None,
             profile_fence: None,
             profile_frame: None,
             profile_job: None,
@@ -80,7 +76,6 @@ impl Renderer {
             profile_deep: (std::env::var("STILRA_PROFILE_GPU").as_deref() == Ok("1"))
                 .then_some(profile_jobs::Deep),
             profile_probe: None,
-            trace_stages: stilra_sys::test_var!("WM_BENCH_COMPOSE_STAGES").is_some(),
             mirror: dumb::Mirroring::default(),
         }
     }
