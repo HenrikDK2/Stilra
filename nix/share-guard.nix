@@ -109,6 +109,10 @@ in {
     systemd.services.samba-smbd = {
       wantedBy = lib.mkForce [ "multi-user.target" ];
       partOf = [ "stilra-share.target" ];
+      # smbd listens on every interface and relies on the guard's chain, so
+      # it never outlives the guard: stopping the guard or the firewall
+      # (which stops the guard) stops smbd too.
+      bindsTo = [ "stilra-share-guard.service" ];
       after = [ "stilra-share-guard.service" ];
       unitConfig.ConditionPathExists = active;
       serviceConfig = sandbox // {
@@ -129,6 +133,8 @@ in {
       description = "Stilra file sharing guard";
       wantedBy = [ "multi-user.target" ];
       partOf = [ "stilra-share.target" firewallUnit ];
+      # A restarted guard brings smbd back, which stopped with it.
+      wants = [ "samba-smbd.service" ];
       after = [ firewallUnit "NetworkManager.service" "zerotierone.service" ];
       unitConfig = {
         ConditionPathExists = active;

@@ -224,6 +224,15 @@ with subtest("a user's listener on ZeroTier's port never gets the token"):
     server.succeed("sleep 5; ! grep -q secrettoken /tmp/zt-seen 2>/dev/null")
     server.succeed("systemctl stop fake-zt.service || true")
 
+with subtest("stopping the firewall stops smbd with the guard instead of exposing it"):
+    server.succeed("systemctl stop nftables.service")
+    server.wait_until_fails("systemctl is-active samba-smbd.service")
+    server.fail("systemctl is-active stilra-share-guard.service")
+    lan.fail("timeout 5 bash -c '</dev/tcp/192.168.1.2/445'")
+    server.succeed("systemctl start nftables.service stilra-share-guard.service")
+    server.wait_for_unit("samba-smbd.service")
+    server.wait_until_succeeds("nft list set inet nixos-fw stilra-allow4 | grep -q 192.168.1.0/24")
+
 with subtest("stopping the last share stops both and empties the sets"):
     change(["Photos", anna, "", "private"], None)
     server.wait_until_fails("systemctl is-active samba-smbd.service")
