@@ -65,6 +65,10 @@ ui-catalog:
 opt *args:
     @scripts/dev/stilra-dev opt "$@"
 
+# Run affected tests, journeys and the wm-pixels scenes with every opt! switch on and both branches compared; bisects a failure to its switch. `just opt-verify [--switches a,b] [--no-pixels] [PATH...]`. Never for timing.
+opt-verify *args:
+    @python3 scripts/checks/opt_verify.py {{args}}
+
 # The repository dev tool (tools/dev): `just tool check-docs`; `just tool` lists its commands.
 [positional-arguments]
 tool *args:

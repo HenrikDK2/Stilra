@@ -53,7 +53,9 @@ fn tag_of(line: &str) -> Option<(String, i64)> {
 }
 
 fn site_name(line: &str) -> Option<&str> {
-    let start = line.find("opt!(\"")? + 6;
+    let start = ["opt!(\"", "opt_pick!(\""]
+        .iter()
+        .find_map(|key| line.find(key).map(|at| at + key.len()))?;
     let end = line[start..].find('"')?;
     (!line.trim_start().starts_with("//")).then_some(&line[start..start + end])
 }
@@ -83,8 +85,8 @@ fn sites() -> Result<Vec<Site>> {
         "git",
         &[
             "grep",
-            "-l",
-            "opt!(\"",
+            "-lE",
+            "opt(_pick)?!\\(\"",
             "--",
             "*.rs",
             ":!libs/platform/sys/src/opt.rs",

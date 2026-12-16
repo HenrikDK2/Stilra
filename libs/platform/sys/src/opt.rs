@@ -49,6 +49,8 @@ mod sites {
         line: u32,
         /// 0 unresolved, 1 off, 2 on.
         state: AtomicU8,
+        /// 0 unresolved, 1 no, 2 verify both branches (`STILRA_OPT_VERIFY`).
+        verify: AtomicU8,
         hits: AtomicU64,
     }
 
@@ -68,6 +70,7 @@ mod sites {
                 file,
                 line,
                 state: AtomicU8::new(0),
+                verify: AtomicU8::new(0),
                 hits: AtomicU64::new(0),
             }
         }
@@ -81,6 +84,22 @@ mod sites {
             if PROFILING.load(Relaxed) {
                 self.hits.fetch_add(1, Relaxed);
             }
+            state == 2
+        }
+
+        /// Whether `STILRA_OPT_VERIFY` (`name`, `a,b`, `all`, `all,-c`; unset means none) asks
+        /// for both branches of this site to run and be compared.
+        #[inline]
+        pub fn verify(&'static self) -> bool {
+            let state = match self.verify.load(Relaxed) {
+                0 => {
+                    let spec = std::env::var("STILRA_OPT_VERIFY").ok();
+                    let on = spec.is_some_and(|spec| super::resolve(Some(&spec), self.name));
+                    self.verify.store(1 + u8::from(on), Relaxed);
+                    1 + u8::from(on)
+                }
+                state => state,
+            };
             state == 2
         }
 
@@ -121,6 +140,63 @@ macro_rules! opt {
     }};
 }
 
+/// Choose between `$new` and `$old` by switch `$name`. With `STILRA_OPT_VERIFY` naming the
+/// switch, both pure expressions run and the macro panics when they differ; the result follows
+/// the switch. Without `test-switches` it is `$new`, and `$old` is dead code.
+#[cfg(feature = "test-switches")]
+#[macro_export]
+macro_rules! opt_pick {
+    ($name:literal, $new:expr, $old:expr) => {{
+        static SITE: $crate::opt::Site = $crate::opt::Site::new($name, file!(), line!());
+        let on = SITE.get();
+        if SITE.verify() {
+            let (new, old) = ($new, $old);
+            ::core::assert!(
+                new == old,
+                "opt-verify {}: old and new branches differ at {}:{}\n old: {old:?}\n new: {new:?}",
+                $name,
+                file!(),
+                line!()
+            );
+            if on { new } else { old }
+        } else if on {
+            $new
+        } else {
+            $old
+        }
+    }};
+}
+
+/// Choose between `$new` and `$old` by switch `$name`; see the `test-switches` form.
+#[cfg(not(feature = "test-switches"))]
+#[macro_export]
+macro_rules! opt_pick {
+    ($name:literal, $new:expr, $old:expr) => {
+        $new
+    };
+}
+
+/// `true` when `STILRA_OPT_VERIFY` names `$name`: for sites that cannot use [`opt_pick!`]
+/// (effects, large state) to run both branches and compare a digest, as `commit_fast` does.
+/// Always `false` without `test-switches`.
+#[cfg(feature = "test-switches")]
+#[macro_export]
+macro_rules! opt_verify {
+    ($name:literal) => {{
+        static SITE: $crate::opt::Site = $crate::opt::Site::new($name, file!(), line!());
+        SITE.verify()
+    }};
+}
+
+/// `true` when `STILRA_OPT_VERIFY` names `$name`; always `false` here.
+#[cfg(not(feature = "test-switches"))]
+#[macro_export]
+macro_rules! opt_verify {
+    ($name:literal) => {
+        false
+    };
+}
+
 /// `true` when optimization `$name` (a string literal) is on: always in builds without
 /// `test-switches`, else per `STILRA_OPT`.
 #[cfg(not(feature = "test-switches"))]
@@ -143,6 +219,29 @@ mod tests {
         assert!(resolve(Some("a,b"), "a") && !resolve(Some("a,b"), "c"));
         assert!(!resolve(Some("all,-c"), "c") && resolve(Some("all,-c"), "a"));
         assert!(!resolve(Some(""), "a"));
+    }
+
+    #[cfg(feature = "test-switches")]
+    #[test]
+    fn pick_follows_the_switch_and_catches_differences() {
+        assert_eq!(crate::opt_pick!("pick-same", 1 + 1, 2), 2);
+        let caught = std::panic::catch_unwind(|| {
+            let site = || crate::opt_pick!("pick-diff", 1, 2);
+            site()
+        });
+        // Verify is off by default: no panic, switch default (on) picks the new branch.
+        assert_eq!(caught.ok(), Some(1));
+        assert!(!crate::opt_verify!("pick-same"));
+    }
+
+    #[cfg(feature = "test-switches")]
+    #[test]
+    fn verify_panics_on_difference() {
+        // SAFETY: no other test reads this variable name.
+        unsafe { std::env::set_var("STILRA_OPT_VERIFY", "pick-boom") };
+        let caught = std::panic::catch_unwind(|| crate::opt_pick!("pick-boom", 1, 2));
+        assert!(caught.is_err());
+        assert_eq!(crate::opt_pick!("pick-ok", 3, 3), 3);
     }
 
     #[cfg(feature = "test-switches")]

@@ -46,6 +46,7 @@ jobs:
         shell: python3 scripts/dev/run --tee ci-verify-tooling-and-agent-contracts -- bash --noprofile --norc -euo pipefail {0}
         run: |
           python3 scripts/checks/review_size_test.py
+          python3 scripts/checks/opt_verify_test.py
           cargo test --locked -p stilra-tool-common
           cargo test --locked -p stilra-dev --bin stilra-dev --test agent_context --test docs_sync --test quality_policy --test run_metrics --test cargo_runs --test gate_cache
           cargo test --locked -p stilra-bench --bin stilra-bench -- stress_ref:: session:: stress:: micro::
