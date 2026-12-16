@@ -21,6 +21,7 @@ mod opt;
 mod perf;
 mod perf_cache;
 mod perf_decl;
+mod perf_decl_scan;
 mod perf_loops;
 mod perf_names;
 mod perf_run;

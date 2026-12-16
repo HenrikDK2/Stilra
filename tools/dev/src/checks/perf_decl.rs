@@ -1,7 +1,7 @@
 //! Declared container kinds per name for the perf check: a name is a `Vec` only when every
 //! declaration of it in the file says so.
 
-use super::perf_scan::re;
+use super::perf_decl_scan::{let_decl, typed_names};
 use std::collections::BTreeMap;
 
 const PRIMITIVES: [&str; 17] = [
@@ -138,44 +138,26 @@ impl<'a> Decls<'a> {
     }
 }
 
-/// Whether the line has a `:` that does not precede another `:`: a necessary condition of a typed name.
-fn single_colon(line: &str) -> bool {
-    let bytes = line.as_bytes();
-    bytes
-        .iter()
-        .enumerate()
-        .any(|(i, &b)| b == b':' && bytes.get(i + 1) != Some(&b':'))
-}
-
 fn collect(code: &[String]) -> Table {
     let mut decls = Table::default();
     for line in code
         .iter()
         .filter(|l| l.contains(':') || l.contains("let "))
     {
-        if let Some(found) = line
-            .contains("let")
-            .then(|| re!(r"\blet\s+(?:mut\s+)?([a-z_]\w*)\s*(:[^=]*)?(?:=(.*))?").captures(line))
-            .flatten()
-        {
-            let annotated = found.get(2).map(|m| m.as_str()[1..].to_string());
-            let init = found.get(3).map_or("", |m| m.as_str());
+        if let Some((name, annotated, init)) = let_decl(line) {
+            let init = init.unwrap_or("");
             let turbofish = init
                 .find("collect::<")
                 .and_then(|at| vec_type(&init[at + 10..], false));
             let elem = match annotated {
-                Some(ty) => vec_type(&ty, true),
+                Some(ty) => vec_type(ty, true),
                 None => vec_type(init, false).or(turbofish),
             };
-            decls.note(&found[1], elem);
+            decls.note(name, elem);
             continue;
         }
-        if !single_colon(line) {
-            continue;
-        }
-        for found in re!(r"\b([a-z_]\w*)\s*:(?:[^:]|$)").captures_iter(line) {
-            let rest = &line[found.get(0).map_or(0, |m| m.end() - 1)..];
-            decls.note(&found[1], vec_type(rest, true));
+        for (name, from) in typed_names(line) {
+            decls.note(name, vec_type(&line[from..], true));
         }
     }
     decls
