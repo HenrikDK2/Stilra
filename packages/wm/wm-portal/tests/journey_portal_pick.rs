@@ -50,10 +50,8 @@ fn portal_pick_color() {
     stilra_journey::run(&PICK, options, |journey: &mut Journey| {
         let client = journey.add_client();
         journey.client(client).create_window("pick", 0x2a_8c_5e);
-        journey.until("the pick window to map", |j| {
-            j.window("pick").content.is_some()
-        });
-        let [x, y, width, height] = journey.window("pick").content.expect("laid out");
+        journey.until_mapped("pick");
+        let [x, y, width, height] = journey.content("pick");
         let point = (x + width / 3, y + height / 3);
         let before = journey.frame();
         let expected = before.rgb(point.0 as usize, point.1 as usize);

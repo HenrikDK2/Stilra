@@ -7,7 +7,7 @@
 //! frontend, so they stay in the full suite.
 
 use stilra_journey::portalshare::{self, Desk, Message, Value, options, response};
-use stilra_journey::{Control, Journey, Meta, Options};
+use stilra_journey::{Journey, Meta, Options};
 
 const CAST: Meta = Meta {
     name: "portal_cast_picker_cancel",
@@ -90,9 +90,7 @@ fn portal_cast_picker_cancel() {
     stilra_journey::run(&CAST, setup, |journey: &mut Journey| {
         let client = journey.add_client();
         journey.client(client).create_window("shared", 0x2a_8c_5e);
-        journey.until("the window to map", |j| {
-            j.window("shared").content.is_some()
-        });
+        journey.until_mapped("shared");
         let mut desk = Desk::start(journey);
         desk.wm_portal(journey, env!("CARGO_BIN_EXE_wm-portal"), &[]);
 

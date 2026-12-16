@@ -6,7 +6,7 @@
 use stilra_journey::appsmisc::rows::{BUTTON_RIGHT, ROW_Y, click};
 use stilra_journey::files_a::until_logged;
 use stilra_journey::files_b::settled;
-use stilra_journey::{Control, Journey, Meta, Options};
+use stilra_journey::{Journey, Meta, Options};
 
 const SHARING: Meta = Meta {
     name: "sharing_popover",
@@ -85,11 +85,7 @@ fn sharing_popover() {
             &["--config", args[0], args[1]],
             &env,
         );
-        journey.until("Files to map its window", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some("files"))
-        });
+        journey.until_mapped("files");
         settled(journey);
 
         // An unsafe folder opens the popover with one reason and nothing to switch.

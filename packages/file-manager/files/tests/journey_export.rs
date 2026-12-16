@@ -1,7 +1,7 @@
 //! What Files puts on the Wayland clipboard: a copied or cut file reaches other programs
 //! as a `text/uri-list` of its own path, read here by the real `wl-paste`.
 
-use stilra_journey::{Control, Journey, Meta, Options, Pixels};
+use stilra_journey::{Journey, Meta, Options, Pixels};
 use stilra_journey::{files_a, files_b::settled};
 
 const CLIPBOARD_EXPORT: Meta = Meta {
@@ -53,11 +53,7 @@ fn clipboard_export() {
                 folder.to_str().expect("utf-8"),
             );
             journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, dir]);
-            journey.until("Files to map its window", |j| {
-                j.windows()
-                    .iter()
-                    .any(|w| w.app_id.as_deref() == Some("files"))
-            });
+            journey.until_mapped("files");
             settled(journey);
 
             journey.key("Home");

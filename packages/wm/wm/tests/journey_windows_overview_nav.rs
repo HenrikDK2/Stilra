@@ -73,11 +73,7 @@ fn window_on(journey: &mut Journey, number: usize, color: u32) -> wm::testing::C
     let client = journey.add_client();
     let app_id = format!("on-{number}");
     journey.client(client).create_window(&app_id, color);
-    journey.until(&format!("{app_id} to map"), |j| {
-        j.windows()
-            .iter()
-            .any(|w| w.app_id.as_deref() == Some(app_id.as_str()) && w.rect.is_some())
-    });
+    journey.until_mapped(&app_id);
 
     client
 }

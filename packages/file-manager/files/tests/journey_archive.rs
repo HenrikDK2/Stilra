@@ -59,11 +59,7 @@ fn config(home: &Path, extra: &str) -> String {
 fn map_files(journey: &mut Journey, config: &str, dir: &Path, env: &[(&str, &str)]) -> usize {
     let dir = dir.to_str().expect("utf-8");
     let files = journey.launch_env(env!("CARGO_BIN_EXE_files"), &["--config", config, dir], env);
-    journey.until("Files to map its window", |j| {
-        j.windows()
-            .iter()
-            .any(|w| w.app_id.as_deref() == Some("files"))
-    });
+    journey.until_mapped("files");
     settled(journey);
 
     files

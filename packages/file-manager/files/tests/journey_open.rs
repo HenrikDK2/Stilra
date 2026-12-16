@@ -227,11 +227,7 @@ fn open_associated() {
                     ("XDG_DATA_DIRS", private),
                 ],
             );
-            journey.until("Files window", |j| {
-                j.windows()
-                    .iter()
-                    .any(|w| w.app_id.as_deref() == Some("files"))
-            });
+            journey.until_mapped("files");
             files_a::until_logged(journey, app, "files-idle");
             settled(journey);
             journey.key("Home");

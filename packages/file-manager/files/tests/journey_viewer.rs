@@ -105,7 +105,7 @@ fn open(journey: &mut Journey, transition: &str) -> (Viewer, Frame) {
         .launch(journey, &folder)
         .app;
     files_a::listed(journey, app, &folder, COLORS.len());
-    let [x, y, width, height] = journey.window("files").content.expect("laid out");
+    let [x, y, width, height] = journey.content("files");
     // 12px surround, 52px toolbar, 12px lower inset.
     let viewer = Viewer {
         app,

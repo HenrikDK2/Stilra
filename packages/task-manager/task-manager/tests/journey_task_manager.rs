@@ -2,7 +2,7 @@
 
 use std::{env, io, os::unix::fs::symlink, time::Duration};
 use stilra_journey::{
-    BUTTON_LEFT, BUTTON_RIGHT, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect, frame,
+    BUTTON_LEFT, BUTTON_RIGHT, Control, Frame, Journey, Meta, Options, Pixels, Rect, frame,
     panel::{click, png, write, xdg},
 };
 
@@ -86,14 +86,10 @@ fn resize_columns(journey: &mut Journey, [x, y, w, _]: Rect) {
     });
 
     let divider = x + 24 + ((w - 48) * 28 + 50) / 100 - 12;
-    let drag = |x| Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y + 282),
-    };
-    journey.input(drag(divider));
+    journey.pointer_to(divider, y + 282);
     journey.frames(2);
     journey.button(BUTTON_LEFT, true);
-    journey.input(drag(divider - 50));
+    journey.pointer_to(divider - 50, y + 282);
     journey.button(BUTTON_LEFT, false);
     journey.until_frame("drag moves the PID column with its divider", |frame| {
         pid(frame).is_some_and(|x| x.abs_diff(original - 50) <= 2)
@@ -154,12 +150,8 @@ fn task_manager_priority() {
     stilra_journey::run(&TASK_MANAGER, Options::default(), |journey| {
         workers(journey);
         let app = journey.launch(env!("CARGO_BIN_EXE_stilra-task-manager"), &[]);
-        journey.until("Task Manager to map", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some(APP_ID) && w.content.is_some())
-        });
-        let content = journey.window(APP_ID).content.expect("window content");
+        journey.until_mapped(APP_ID);
+        let content = journey.content(APP_ID);
         let [x, y, _, _] = content;
         // Selected filter labels use the amber accent instead of grey.
         let selected = |f: &Frame, left| {
@@ -265,12 +257,8 @@ fn task_manager_copy_detail() {
     stilra_journey::run(&COPY_DETAIL, Options::default(), |j| {
         workers(j);
         j.launch(env!("CARGO_BIN_EXE_stilra-task-manager"), &[]);
-        j.until("task manager", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some(APP_ID) && w.content.is_some())
-        });
-        let [x, y, _, _] = j.window(APP_ID).content.expect("content");
+        j.until_mapped(APP_ID);
+        let [x, y, _, _] = j.content(APP_ID);
         click(j, (x + 70, y + 232), BUTTON_LEFT);
         j.key("Ctrl+f");
         j.text("tmprobe-two");

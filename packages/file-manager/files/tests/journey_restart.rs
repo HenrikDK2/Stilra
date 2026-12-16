@@ -1,9 +1,7 @@
 //! Files keeps what the user set across a full restart: the sidebar width and the view
 //! (mode, zoom, hidden files).
 
-use stilra_journey::{
-    BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame,
-};
+use stilra_journey::{BUTTON_LEFT, Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame};
 
 macro_rules! meta {
     ($const:ident, $name:literal, $risk:literal) => {
@@ -67,7 +65,7 @@ fn restart_sidebar() {
         let folder = tree(journey, &["A.txt"]);
         let exe = env!("CARGO_BIN_EXE_files");
         let app = files_a::launch(journey, exe, &folder, "");
-        let [_, y, _, h] = journey.window("files").content.expect("laid out");
+        let [_, y, _, h] = journey.content("files");
         let row = y + h / 2;
         let frame = journey.until_frame("the sidebar edge to show", |f| edge(f, row).is_some());
         let original = edge(&frame, row).expect("edge");
@@ -106,7 +104,7 @@ fn restart_view() {
         let folder = tree(journey, &["01", "02", "03", ".hidden"]);
         let exe = env!("CARGO_BIN_EXE_files");
         let app = files_a::launch(journey, exe, &folder, "");
-        let [x, y, w, h] = journey.window("files").content.expect("laid out");
+        let [x, y, w, h] = journey.content("files");
         let area: Rect = [x + 240, y + 56, w - 240, h - 90];
         files_a::settle(journey);
         let default = journey.until_frame("the default view", |_| true);

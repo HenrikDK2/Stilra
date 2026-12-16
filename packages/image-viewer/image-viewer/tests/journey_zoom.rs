@@ -22,20 +22,16 @@ const RED: [u8; 3] = [200, 30, 30];
 const BLUE: [u8; 3] = [30, 60, 200];
 const SIDE: (usize, usize) = (2400, 1500);
 
-fn content(journey: &Journey) -> [i32; 4] {
-    journey.window(APP_ID).content.expect("window content")
-}
-
 /// Stage size: the card is the window, with a 52 px header and a 12 px margin.
 fn stage(journey: &Journey) -> (i32, i32) {
-    let [_, _, width, height] = content(journey);
+    let [_, _, width, height] = journey.content(APP_ID);
 
     (width - 24, height - 64)
 }
 
 /// Width of the red half on the stage's middle row.
 fn red(journey: &mut Journey) -> i32 {
-    let [_, y, _, height] = content(journey);
+    let [_, y, _, height] = journey.content(APP_ID);
     let frame = journey.frame();
 
     files_a::span(&frame, y + 52 + (height - 64) / 2, RED).map_or(0, |(from, to)| to - from)
@@ -79,13 +75,9 @@ fn image_viewer_zoom() {
         std::fs::write(home.join("b-dusk.png"), files_b::landscape_png(1600, 1067))
             .expect("fixture image");
         journey.launch(env!("CARGO_BIN_EXE_image-viewer"), &["a-halves.png"]);
-        journey.until("the viewer to map", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some(APP_ID) && w.content.is_some())
-        });
+        journey.until_mapped(APP_ID);
 
-        let [x, y, width, _] = content(journey);
+        let [x, y, width, _] = journey.content(APP_ID);
         let (stage_width, stage_height) = stage(journey);
         let centre = (x + 12 + stage_width / 2, y + 52 + stage_height / 2);
         let fit =

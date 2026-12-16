@@ -2,7 +2,7 @@
 //! take Files down.
 
 use stilra_journey::files_b::{LEAF, dib_icon, pe, resource_tree, solid_png};
-use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Frame, Journey, Meta, Options, Pixels, frame};
 
 const PE_ICON: Meta = Meta {
     name: "pe_icon",
@@ -79,11 +79,7 @@ fn pe_icon() {
             folder.to_str().expect("utf-8"),
         );
         let files = journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, folder]);
-        journey.until("Files to map its window", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some("files"))
-        });
+        journey.until_mapped("files");
 
         for (view, label) in [("Ctrl+2", "Grid"), ("Ctrl+1", "List")] {
             journey.key(view);

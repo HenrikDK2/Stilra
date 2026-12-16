@@ -43,7 +43,7 @@ fn device_loss_foreign() {
             // The second frame lands in a texture only; after it the painter, like any
             // client with nothing new to show, answers configures without drawing.
             let mut painter = Painter::open(journey, "idle", 0);
-            let content = journey.window("idle").content.expect("laid out");
+            let content = journey.content("idle");
             painter.paint(journey, 1);
             painter.until(journey, "the idle window to show", |journey, _| {
                 shows(&journey.frame(), content, 1, TOLERANCE) >= SHOWN

@@ -2,7 +2,7 @@
 //! for every mode, driven through window input.
 
 use std::path::PathBuf;
-use stilra_journey::{Control, Journey, Meta, Options, files_a, frame};
+use stilra_journey::{Journey, Meta, Options, files_a, frame};
 
 macro_rules! meta {
     ($const:ident, $name:literal, $risk:literal) => {
@@ -99,7 +99,7 @@ fn picker(
     name: &str,
 ) -> (usize, [i32; 4]) {
     let app = files_a::launch_picker(journey, env!("CARGO_BIN_EXE_files"), mode, folder, name);
-    let content = journey.window("files").content.expect("laid out");
+    let content = journey.content("files");
 
     (app, content)
 }

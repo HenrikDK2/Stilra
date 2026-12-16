@@ -5,7 +5,7 @@
 use stilra_fakes::udisks::Udisks;
 use stilra_journey::appsmisc::{Bus, rows};
 use stilra_journey::files_b::settled;
-use stilra_journey::{BUTTON_LEFT, Control, Frame, Journey, Meta, Options, Pixels, Rect};
+use stilra_journey::{BUTTON_LEFT, Frame, Journey, Meta, Options, Pixels, Rect};
 
 const REMOVABLE: Meta = Meta {
     name: "removable_drive",
@@ -68,11 +68,7 @@ fn removable_drive() {
                 ("DBUS_SYSTEM_BUS_ADDRESS", bus.address.as_str()),
             ],
         );
-        journey.until("Files to map its window", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some("files"))
-        });
+        journey.until_mapped("files");
         journey.until("the drive row", |j| {
             j.app(files)
                 .log()
@@ -80,7 +76,7 @@ fn removable_drive() {
         });
         settled(journey);
         // The drive row: a click mounts it through UDisks and opens its mount point.
-        let [x, y, width, height] = journey.window("files").content.expect("laid out");
+        let [x, y, width, height] = journey.content("files");
         // Home and Trash, Network with Connect, empty Bookmarks, then System and USB.
         let usb = y + 364;
         journey.click(x + 100, usb);

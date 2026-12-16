@@ -63,7 +63,7 @@ fn start(journey: &mut Journey, view: &str) -> Rect {
     );
     files_a::listed(journey, app, &folder, names.len());
 
-    journey.window("files").content.expect("laid out")
+    journey.content("files")
 }
 
 fn ring(frame: &Frame, area: Rect) -> Option<Rect> {
@@ -234,7 +234,7 @@ fn small_folder(journey: &mut Journey) -> Rect {
         "files {\n view = list\n sidebar-width = 240\n list-size = 42\n}\n",
     );
     files_a::listed(journey, app, &folder, names.len());
-    journey.window("files").content.expect("laid out")
+    journey.content("files")
 }
 
 #[test]

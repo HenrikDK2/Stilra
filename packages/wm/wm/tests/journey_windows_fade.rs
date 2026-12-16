@@ -51,7 +51,7 @@ fn open(journey: &mut Journey, color: u32) -> [i32; 4] {
     });
     journey.frames(1);
 
-    journey.window("journey-a").content.expect("laid out")
+    journey.content("journey-a")
 }
 
 fn middle([x, y, w, h]: [i32; 4]) -> (usize, usize) {

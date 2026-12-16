@@ -37,7 +37,7 @@ fn hidden_commit() {
                 .client(neighbour)
                 .create_window("neighbour", 0x30_40_50);
             let mut painter = Painter::open(journey, "hidden", 0);
-            let content = journey.window("hidden").content.expect("laid out");
+            let content = journey.content("hidden");
             // A second visible frame: once a frame uploaded the first, the window is held
             // as a texture only, and this commit goes straight to the texture.
             painter.paint(journey, 1);

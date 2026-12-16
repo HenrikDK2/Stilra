@@ -6,7 +6,7 @@
 //! serves one client, so each request gets a fresh backend.
 
 use stilra_journey::portalshare::{self, Desk, Message, Type, Value, options, response};
-use stilra_journey::{Control, Journey, Meta, Options};
+use stilra_journey::{Journey, Meta, Options};
 
 use std::path::{Path, PathBuf};
 
@@ -206,7 +206,7 @@ fn file_chooser_directory() {
         let selected = folder.join("Library");
         chooser.listed(journey, &selected, None);
         // Select Folder, bottom right of the picker (file_chooser.py clicks it there).
-        let [x, y, w, h] = journey.window("files").content.expect("the picker window");
+        let [x, y, w, h] = journey.content("files");
         portalshare::click(journey, x + w - 70, y + h - 26);
         assert_eq!(uris(&chooser.answer(journey)), vec![selected]);
     });

@@ -63,12 +63,8 @@ fn first_rows_icon_theme() {
         worker(journey);
         let blank = journey.frame();
         journey.launch(env!("CARGO_BIN_EXE_stilra-task-manager"), &[]);
-        journey.until("Task Manager to map", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some(APP_ID) && w.content.is_some())
-        });
-        let [x, y, w, _] = journey.window(APP_ID).content.expect("window content");
+        journey.until_mapped(APP_ID);
+        let [x, y, w, _] = journey.content(APP_ID);
         let list = [x + 24, y + 300, w - 48, 150];
         let first = journey.until_frame("the first Task Manager frame", |f| {
             frame::changed(&blank, f, 8).is_some_and(|area| area[2] > 400 && area[3] > 400)

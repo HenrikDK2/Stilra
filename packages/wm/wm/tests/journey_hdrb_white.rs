@@ -156,7 +156,7 @@ fn white(journey: &mut Journey) -> (u16, String) {
 
 /// Highest code of the white window's centre: the PQ code of the SDR white.
 fn code(journey: &mut Journey) -> u16 {
-    let [x, y, w, h] = journey.window("swatch").content.expect("laid out");
+    let [x, y, w, h] = journey.content("swatch");
     let codes = journey.codes();
     let area = [(x + w / 2) as usize - 4, (y + h / 2) as usize - 4, 8, 8];
 
@@ -309,7 +309,7 @@ fn hdr_brightness() {
             Vec::<String>::new()
         );
         journey.frames(2);
-        let [x, y, w, h] = journey.window("swatch").content.expect("laid out");
+        let [x, y, w, h] = journey.content("swatch");
         let lit = journey
             .codes()
             .at((x + w / 2) as usize, (y + h / 2) as usize);

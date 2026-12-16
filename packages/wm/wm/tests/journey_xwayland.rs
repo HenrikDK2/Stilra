@@ -67,11 +67,7 @@ fn listening(journey: &mut Journey, name: &str, bare: bool) -> PathBuf {
 
     let client = journey.add_client();
     journey.client(client).create_window("native", 0x20_40_60);
-    journey.until("the native window to map", |j| {
-        j.windows()
-            .iter()
-            .any(|w| w.app_id.as_deref() == Some("native"))
-    });
+    journey.until_mapped("native");
     journey.pointer_to(400, 500);
     click(journey, BUTTON_LEFT);
     serve_for(journey, QUIET);

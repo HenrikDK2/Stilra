@@ -118,9 +118,7 @@ fn portal_screenshot_access() {
     stilra_journey::run(&ACCESS, options_default(), |journey: &mut Journey| {
         let client = journey.add_client();
         journey.client(client).create_window("shot", 0x30_80_c0);
-        journey.until("the shot window to map", |j| {
-            j.window("shot").content.is_some()
-        });
+        journey.until_mapped("shot");
         let mut desk = start(journey);
 
         // Deny (focused first) on the card centred on the output, then Grant beside it.
@@ -146,7 +144,7 @@ fn portal_screenshot_access() {
         );
 
         let frame = journey.frame();
-        let [x, y, width, height] = journey.window("shot").content.expect("laid out");
+        let [x, y, width, height] = journey.content("shot");
         let (px, py) = ((x + width / 2) as usize, (y + height / 2) as usize);
         let shot = Desk::impl_call(
             SCREENSHOT_IMPL,

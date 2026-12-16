@@ -2,9 +2,7 @@
 //! gamut PQ codes and the HDR-tagged surface at its own luminance, the SDR output keeps
 //! SDR codes, a window spanning both converts per output, and Vulkan composes the frame.
 
-use stilra_journey::{
-    BUTTON_LEFT, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, hdr, hdr::Codes,
-};
+use stilra_journey::{BUTTON_LEFT, Control, Journey, KEY_LEFTMETA, Meta, Options, hdr, hdr::Codes};
 
 const HDR_MIXED: Meta = Meta {
     name: "hdr_mixed",
@@ -64,26 +62,16 @@ fn float_across(journey: &mut Journey, app_id: &str, dx: i32) {
     journey.until("Super+T to float the window", |j| j.window(app_id).floating);
     let [left, top, width, height] = journey.window(app_id).rect.expect("laid out");
     let (x, y) = (left + width / 2, top + height / 2);
-    let to = |x: i32| Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    };
-
-    let press = |down| Input::Button {
-        code: BUTTON_LEFT,
-        down,
-    };
-
     journey.send_key(KEY_LEFTMETA, true);
-    journey.input(to(x));
-    journey.input(press(true));
+    journey.pointer_to(x, y);
+    journey.button(BUTTON_LEFT, true);
 
     for step in 1..=8 {
-        journey.input(to(x + dx * step / 8));
+        journey.pointer_to(x + dx * step / 8, y);
         journey.frames(1);
     }
 
-    journey.input(press(false));
+    journey.button(BUTTON_LEFT, false);
     journey.send_key(KEY_LEFTMETA, false);
     let boundary = SIZE.0;
     journey.until("the window to straddle both outputs", |j| {

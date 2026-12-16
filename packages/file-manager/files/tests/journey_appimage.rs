@@ -1,7 +1,7 @@
 //! Embedded AppImage icons for every archive layout people download, in Grid and List.
 
 use stilra_journey::appsmisc::{LAYOUTS, appimages};
-use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Frame, Journey, Meta, Options, Pixels, frame};
 
 const APPIMAGE_ICONS: Meta = Meta {
     name: "appimage_icons",
@@ -49,11 +49,7 @@ fn appimage_icons() {
                 folder.to_str().expect("utf-8"),
             );
             journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, folder]);
-            journey.until("Files to map its window", |j| {
-                j.windows()
-                    .iter()
-                    .any(|w| w.app_id.as_deref() == Some("files"))
-            });
+            journey.until_mapped("files");
 
             for (view, label) in [("Ctrl+2", "Grid"), ("Ctrl+1", "List")] {
                 journey.key(view);

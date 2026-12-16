@@ -121,7 +121,7 @@ fn network_dialog() {
             let folder = files_a::folder(journey, "NetworkFixture", &["kept-local.txt".into()]);
             let app = files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
             files_a::listed(journey, app, &folder, 1);
-            let content = journey.window("files").content.expect("laid out");
+            let content = journey.content("files");
             let [x, y, width, height] = content;
             let card = centered(content, 268);
             let areas = [
@@ -200,7 +200,7 @@ fn sidebar_network() {
             "files {\n sidebar-width = 160\n}\n",
         );
         files_a::listed(journey, app, &folder, 1);
-        let content = journey.window("files").content.expect("laid out");
+        let content = journey.content("files");
         let [x, y, width, height] = content;
         park(journey, content);
 

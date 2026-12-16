@@ -1,6 +1,6 @@
 //! Files Grid view: a selected tile's long name sits whole inside its caption pill.
 
-use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame};
+use stilra_journey::{Frame, Journey, Meta, Options, Pixels, Rect, files_a, frame};
 
 const GRID_CLIP: Meta = Meta {
     name: "grid_clip",
@@ -65,7 +65,7 @@ fn grid_clip() {
         names.extend((0..30).map(|n| format!("t-{n:02}.txt")));
         let folder = files_a::folder(journey, "Zips", &names);
         files_a::launch(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
-        let [x, y, w, h] = journey.window("files").content.expect("laid out");
+        let [x, y, w, h] = journey.content("files");
         let area = [x + 240, y + 60, (w - 260).min(600), h - 70];
 
         journey.key("Ctrl+2");

@@ -7,7 +7,7 @@
 //! one for the handle, two (top and bottom border) for the outline.
 
 use stilra_journey::{
-    BUTTON_RIGHT, Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame,
+    BUTTON_RIGHT, Control, Frame, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame,
 };
 
 const WINDOW_HANDLE_DAMAGE: Meta = Meta {
@@ -108,18 +108,13 @@ fn toggle(journey: &mut Journey, expected: usize, step: &str) {
 
 /// Super+right-drags corner `(x, y)` of the focused floating window through RESIZE.
 fn resize(journey: &mut Journey, expected: usize, (mut x, mut y): (i32, i32)) {
-    let point = |x: i32, y: i32| Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    };
-
     journey.send_key(KEY_LEFTMETA, true);
-    journey.input(point(x, y));
+    journey.pointer_to(x, y);
     journey.button(BUTTON_RIGHT, true);
 
     for (dx, dy) in RESIZE {
         (x, y) = (x + dx, y + dy);
-        journey.input(point(x, y));
+        journey.pointer_to(x, y);
         journey.frames(1);
     }
 

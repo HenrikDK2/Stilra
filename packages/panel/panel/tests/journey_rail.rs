@@ -104,7 +104,7 @@ fn panel_rail() {
             tile[0], RAIL,
             "the tile starts right after the rail, with no gap"
         );
-        let content = journey.window("rail-tile").content.expect("laid out");
+        let content = journey.content("rail-tile");
         assert!(
             content[0] >= RAIL,
             "the window content stays out of the rail"

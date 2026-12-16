@@ -7,7 +7,7 @@ mod xwayland;
 use std::io::Read;
 use std::path::PathBuf;
 use stilra_fakes::x11_clipboard as clipboard;
-use stilra_journey::{BUTTON_LEFT, Control, Journey, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Journey, Meta, Options};
 use xwayland::{QUIET, click, fifo, lines, release, serve_for, serve_until, x_client};
 
 const PATHS: &[&str] = &[
@@ -55,11 +55,7 @@ const WAYLAND_TEXT: &str = "wl-text ö€\nsecond line";
 fn focused_client(journey: &mut Journey) -> wm::testing::ClientId {
     let client = journey.add_client();
     journey.client(client).create_window("native", 0x20_40_60);
-    journey.until("the native window to map", |j| {
-        j.windows()
-            .iter()
-            .any(|w| w.app_id.as_deref() == Some("native"))
-    });
+    journey.until_mapped("native");
     journey.pointer_to(400, 500);
     click(journey, BUTTON_LEFT);
     serve_for(journey, QUIET);

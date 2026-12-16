@@ -1,6 +1,6 @@
 //! Files Grid view: the focused tile overlays its whole name on the selection pill.
 
-use stilra_journey::{Control, Frame, Journey, Meta, Options, Pixels, Rect, frame};
+use stilra_journey::{Frame, Journey, Meta, Options, Pixels, Rect, frame};
 
 const GRID_NAMES: Meta = Meta {
     name: "grid_names",
@@ -65,15 +65,10 @@ fn grid_names() {
         let folder = folder.to_str().expect("utf-8 path");
         let files = env!("CARGO_BIN_EXE_files");
         journey.launch(files, &["--config", config, folder]);
-        journey.until("Files to map its window", |journey| {
-            journey
-                .windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some("files"))
-        });
+        journey.until_mapped("files");
         // The first tile row and the row below it (files_grid_names.py `area`), past the
         // header and sidebar, which use the pill colour for their own selection.
-        let [x, y, _, _] = journey.window("files").content.expect("laid out");
+        let [x, y, _, _] = journey.content("files");
         let area = [x + 240, y + 60, 560, 330];
 
         journey.key("Ctrl+2");

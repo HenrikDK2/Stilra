@@ -127,12 +127,8 @@ fn resources(journey: &mut Journey, [x, y, w, _]: Rect) -> Frame {
 fn task_manager_performance() {
     stilra_journey::run(&PERFORMANCE, Options::default(), |journey| {
         journey.launch(env!("CARGO_BIN_EXE_stilra-task-manager"), &[]);
-        journey.until("Task Manager to map", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some(APP_ID) && w.content.is_some())
-        });
-        let content = journey.window(APP_ID).content.expect("window content");
+        journey.until_mapped(APP_ID);
+        let content = journey.content(APP_ID);
         let [x, y, w, h] = content;
         let status = [x + w - 144, y + h - 30, 136, 24];
         let table = journey.until_frame("live process table", |f| live(f, status));

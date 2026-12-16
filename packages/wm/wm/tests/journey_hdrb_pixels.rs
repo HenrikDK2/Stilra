@@ -123,7 +123,7 @@ fn point(journey: &mut Journey, (x, y): (i32, i32)) {
 
 /// A point inside `app_id`'s content at fractions `(fx, fy)` of it.
 fn inside(journey: &Journey, app_id: &str, (fx, fy): (f64, f64)) -> (i32, i32) {
-    let [x, y, w, h] = journey.window(app_id).content.expect("laid out");
+    let [x, y, w, h] = journey.content(app_id);
 
     (
         x + (f64::from(w) * fx) as i32,

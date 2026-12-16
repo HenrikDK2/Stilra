@@ -129,11 +129,7 @@ fn file_ops() {
             &["--config", config, dir],
             &[("WM_FILES_TRACE", "1")],
         );
-        journey.until("Files to map its window", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some("files"))
-        });
+        journey.until_mapped("files");
         settled(journey);
 
         // Rows: dest, second.png, shot.png.

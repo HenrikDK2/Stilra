@@ -10,7 +10,7 @@ use stilra_journey::appsmisc::rows::{ROW_Y, click, compress_dialog};
 use stilra_journey::files_a;
 use stilra_journey::files_b::settled;
 use stilra_journey::frame::Pixels;
-use stilra_journey::{BUTTON_LEFT, Control, Frame, Journey, Meta, Options, frame};
+use stilra_journey::{BUTTON_LEFT, Frame, Journey, Meta, Options, frame};
 
 const COMPRESS_MENU: Meta = Meta {
     name: "compress_menu",
@@ -100,11 +100,7 @@ fn compress_menu() {
                 folder.to_str().expect("utf-8"),
             );
             journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, dir]);
-            journey.until("Files to map its window", |j| {
-                j.windows()
-                    .iter()
-                    .any(|w| w.app_id.as_deref() == Some("files"))
-            });
+            journey.until_mapped("files");
             settled(journey);
 
             // A folder: its row is archived, named after it.
@@ -215,11 +211,7 @@ fn compress_encrypted() {
                 folder.to_str().unwrap(),
             ],
         );
-        journey.until("Files window", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some("files"))
-        });
+        journey.until_mapped("files");
         settled(journey);
         open_dialog(journey, 0);
         journey.key("Tab");

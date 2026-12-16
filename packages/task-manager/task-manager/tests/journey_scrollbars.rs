@@ -52,12 +52,8 @@ fn task_manager_scrollbars() {
             &[],
             &[("WM_TEST_ANIMATIONS", "on"), ("STILRA_MOTION_SPEED", "1")],
         );
-        journey.until("Task Manager to map", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some(APP_ID) && w.content.is_some())
-        });
-        let [x, y, w, h] = journey.window(APP_ID).content.expect("window content");
+        journey.until_mapped(APP_ID);
+        let [x, y, w, h] = journey.content(APP_ID);
         let status = [x + w - 144, y + h - 30, 136, 24];
         let live = |f: &Frame| {
             f.pixels(status)

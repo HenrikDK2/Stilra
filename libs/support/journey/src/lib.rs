@@ -38,6 +38,7 @@ pub mod notify;
 pub mod panel;
 pub mod portalshare;
 mod shot;
+mod window;
 
 pub use app::App;
 pub use catalog::{Clock, Meta};

@@ -5,7 +5,7 @@
 //! user sees (fullscreen fills the output).
 
 use stilra_journey::{
-    BUTTON_LEFT, BUTTON_RIGHT, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame,
+    BUTTON_LEFT, BUTTON_RIGHT, Control, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame,
 };
 
 const WINDOWS_SEND: Meta = Meta {
@@ -91,17 +91,12 @@ fn windows_send() {
 
 /// Holds Super and drags `button` from `from` through `path`, one frame per step.
 fn drag(journey: &mut Journey, button: u32, from: (i32, i32), path: &[(i32, i32)]) {
-    let point = |(x, y): (i32, i32)| Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    };
-
     journey.send_key(KEY_LEFTMETA, true);
-    journey.input(point(from));
+    journey.pointer_to(from.0, from.1);
     journey.button(button, true);
 
     for &step in path {
-        journey.input(point(step));
+        journey.pointer_to(step.0, step.1);
         journey.frames(1);
     }
 

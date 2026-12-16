@@ -48,11 +48,7 @@ fn outlines(journey: &mut Journey) -> (Option<Rect>, Option<Rect>) {
 fn open(journey: &mut Journey, app_id: &str, color: u32) {
     let client = journey.add_client();
     journey.client(client).create_window(app_id, color);
-    journey.until(&format!("{app_id} to map"), |j| {
-        j.windows()
-            .iter()
-            .any(|w| w.app_id.as_deref() == Some(app_id) && w.rect.is_some())
-    });
+    journey.until_mapped(app_id);
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! a window share's display-only indicator. Vulkan composes every frame, each
 //! capture holds its output's encoding and the indicator shows on both outputs.
 
-use stilra_journey::{BUTTON_LEFT, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, hdr};
+use stilra_journey::{BUTTON_LEFT, Control, Journey, KEY_LEFTMETA, Meta, Options, hdr};
 
 const HDR_CAPTURE: Meta = Meta {
     name: "hdr_capture",
@@ -64,26 +64,16 @@ fn float_across(journey: &mut Journey, app_id: &str) {
     let [left, top, width, height] = journey.window(app_id).rect.expect("laid out");
     let (x, y) = (left + width / 2, top + height / 2);
     let dx = SIZE.0 + SIZE.0 / 2 - x;
-    let to = |x: i32| Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    };
-
-    let press = |down| Input::Button {
-        code: BUTTON_LEFT,
-        down,
-    };
-
     journey.send_key(KEY_LEFTMETA, true);
-    journey.input(to(x));
-    journey.input(press(true));
+    journey.pointer_to(x, y);
+    journey.button(BUTTON_LEFT, true);
 
     for step in 1..=8 {
-        journey.input(to(x + dx * step / 8));
+        journey.pointer_to(x + dx * step / 8, y);
         journey.frames(1);
     }
 
-    journey.input(press(false));
+    journey.button(BUTTON_LEFT, false);
     journey.send_key(KEY_LEFTMETA, false);
     journey.frames(4);
     let [x, _, w, _] = journey.window(app_id).rect.expect("laid out");
