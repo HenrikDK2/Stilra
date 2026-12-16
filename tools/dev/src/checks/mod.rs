@@ -18,6 +18,12 @@ mod guards;
 mod lines;
 mod lint;
 mod opt;
+mod perf;
+mod perf_decl;
+mod perf_loops;
+mod perf_scan;
+#[cfg(test)]
+mod perf_tests;
 mod pystyle;
 mod quality;
 mod quality_api;
@@ -60,6 +66,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-ellipsis",
         help: "string literals ending in an ellipsis outside the reviewed allowlist",
         run: ellipsis::run,
+    },
+    Command {
+        name: "check-perf",
+        help: "performance anti-patterns (stable sorts, linear lookups, loop allocation and I/O); escape with // perf-ok: reason",
+        run: perf::run,
     },
     Command {
         name: "check-vclock",

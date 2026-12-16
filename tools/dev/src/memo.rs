@@ -17,6 +17,7 @@ const PURE: &[&str] = &[
     "check-crates",
     "check-ellipsis",
     "check-vclock",
+    "check-perf",
     "check-ui-home",
 ];
 const MAX_ENTRIES: usize = 300;

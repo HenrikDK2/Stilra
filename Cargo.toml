@@ -93,6 +93,11 @@ unsafe_code = "deny"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 too_many_lines = "deny"
+format_push_string = "warn"
+format_collect = "warn"
+stable_sort_primitive = "warn"
+needless_collect = "warn"
+redundant_clone = "warn"
 cognitive_complexity = "deny"
 excessive_nesting = "deny"
 many_single_char_names = "deny"
