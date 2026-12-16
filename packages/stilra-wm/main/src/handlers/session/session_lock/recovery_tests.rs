@@ -61,6 +61,9 @@ fn disconnected() -> (wayland_server::Display<State>, State) {
     state.prepare_present();
     state.seq += 1;
     state.lock_frame_shown(state.seq);
+    // Sibling tests fork helper processes that briefly inherit this fd, so
+    // dropping it alone may not hang up; shutdown acts on the shared socket.
+    socket.shutdown(std::net::Shutdown::Both).unwrap();
     drop(socket);
     display.dispatch_clients(&mut state).unwrap();
     assert!(state.session_lock.locked());

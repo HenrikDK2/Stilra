@@ -45,6 +45,7 @@ fn completed_explicit_acquire_needs_no_plane_fence() {
 #[test]
 fn failed_readiness_is_refused_without_a_plane_fence() {
     let (fence, peer) = UnixStream::pair().unwrap();
+    peer.shutdown(std::net::Shutdown::Both).unwrap();
     drop(peer);
     assert!(sync_file_ready(fence.as_fd()).is_err());
     let result = acquire_fence(fence.as_fd(), ShownAcquire::Fence(fence.as_fd()), false);

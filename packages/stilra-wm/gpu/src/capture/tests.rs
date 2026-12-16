@@ -7,6 +7,7 @@ fn rejected_flip_watches_held_fence_once_even_without_capture() {
     let (fence, peer) = std::os::unix::net::UnixStream::pair().unwrap();
 
     readback.hold(fence.into(), &poll).unwrap();
+    peer.shutdown(std::net::Shutdown::Both).unwrap();
     drop(peer);
     assert!(poll.try_wait().unwrap().is_none());
     readback.watch_held(&poll).unwrap();
@@ -30,6 +31,7 @@ fn window_delivery_waits_and_wakes_without_a_scene_copy() {
     readback.hold(fence.into(), &poll).unwrap();
     assert!(poll.try_wait().unwrap().is_none());
     assert!(readback.holds_fence());
+    peer.shutdown(std::net::Shutdown::Both).unwrap();
     drop(peer);
     assert_eq!(poll.try_wait().unwrap(), Some(CAPTURE));
     assert!(
