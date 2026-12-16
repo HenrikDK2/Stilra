@@ -83,7 +83,14 @@ mod tests {
         assert!(installed_helper(Path::new("libexec/stilra-priority")).is_err());
         assert!(installed_helper(Path::new("/usr/bin/true")).is_err());
         let sandbox = stilra_test::Sandbox::new("priority");
-        let path = sandbox.create_dir("libexec").join("stilra-priority");
+        let directory = sandbox.create_dir("libexec");
+        // Writable by anyone, whoever owns the sandbox: a runner that is root owns it too.
+        std::fs::set_permissions(
+            &directory,
+            std::os::unix::fs::PermissionsExt::from_mode(0o777),
+        )
+        .unwrap();
+        let path = directory.join("stilra-priority");
         std::fs::write(&path, b"untrusted").unwrap();
         assert!(installed_helper(&path).is_err());
     }
