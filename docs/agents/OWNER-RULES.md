@@ -10,6 +10,7 @@ Standing owner rules. They override defaults. The lead adds new lasting rules he
 - Never remove a feature unless the owner names it. "Do that" never authorises removals.
 - No decision records, design notes or plans in docs. Keep docs lean; the page cap is 350 words.
 - Integrate by fast-forward to dev. Never force-push. PRs go from dev to main only; the owner merges.
+- Before any dev to main merge, fix every known failure first: CI failures and failures found locally, including ones that predate the change.
 - Never weaken checks or raise baselines without owner approval.
 - Keep private data local: profile reports and the owner's email.
 - Screenshots and journeys use the default config and the standard wallpaper.
