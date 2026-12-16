@@ -139,15 +139,17 @@ impl Guard {
             .filter_map(|e| uid_of(&e.owner))
             .collect();
         let mut open = BTreeMap::new();
+        // Built at most once; the connections do not change across owners.
+        let live = std::cell::OnceCell::<Vec<String>>::new();
         for owner in owners {
             let list = std::fs::read(trust::path(owner))
                 .ok()
                 .and_then(|bytes| trust::decode(&bytes))
                 .unwrap_or_default();
-            let paths: Vec<String> = connections.iter().map(|c| c.path.clone()).collect();
+            let paths = live.get_or_init(|| connections.iter().map(|c| c.path.clone()).collect());
             if active.known().is_some()
-                && list.iter().any(|e| stale(e, &paths, now()))
-                && forget_pending(owner, &paths).is_ok()
+                && list.iter().any(|e| stale(e, paths, now()))
+                && forget_pending(owner, paths).is_ok()
             {
                 // Granted on a connection that ended, or too long ago.
                 self.dirty = true;
