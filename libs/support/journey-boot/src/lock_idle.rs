@@ -24,10 +24,12 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
+/// The solid `wallpaper` block replaces the standard wallpaper: the centre check needs a uniform
+/// backdrop (a picture made the centre region non-uniform).
 /// Files autostarts so a listed window holds focus; idle lock after 60 s of (virtual) idle,
 /// far beyond the real boot time, so only the clock skip below triggers it.
 const CONFIG: &str = "app files {\n start = files\n}\n\
-idle {\n dim = off\n lock = 60s\n screen-off = off\n}\noutput {\n scale = 1.2\n}\n";
+idle {\n dim = off\n lock = 60s\n screen-off = off\n}\noutput {\n scale = 1.2\n}\nwallpaper {\n mode = solid\n}\n";
 /// Physical screen-centre region (1920x1080 output): Files' empty list, the lock's prompt.
 const CENTRE: [usize; 4] = [700, 480, 520, 260];
 const WAIT: Duration = Duration::from_secs(10);

@@ -65,7 +65,7 @@ impl Desktop {
     pub fn prepare(host: &Host, options: &Options) -> io::Result<Self> {
         let dir = CaseDir::create(&host.repo, &options.name)?;
         let runtime = flags::runtime_dir(host.uid);
-        let config = crate::standard::config(&host.repo, &dir.home)? + &options.config;
+        let config = crate::standard::config(&host.repo, &dir.home, &options.config)?;
         fs::write(dir.home.join("config/stilra/config"), config)?;
 
         for entry in &options.desktop_entries {
