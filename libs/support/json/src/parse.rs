@@ -157,7 +157,11 @@ impl Parser<'_> {
                 dict.insert(key, value);
             } else {
                 if index.is_empty() {
-                    index.extend(dict.iter().enumerate().map(|(at, (key, _))| (key.clone(), at)));
+                    index.extend(
+                        dict.iter()
+                            .enumerate()
+                            .map(|(at, (key, _))| (key.clone(), at)),
+                    );
                 }
 
                 match index.get(&key) {

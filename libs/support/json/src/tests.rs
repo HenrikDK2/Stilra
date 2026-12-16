@@ -90,7 +90,12 @@ fn a_repeated_split_member_is_rejected() {
 
 #[test]
 fn unpaired_surrogate_escapes_are_rejected() {
-    for text in [r#""\ud800""#, r#""\udc00""#, r#""\ud800\u0041""#, r#""\ud800x""#] {
+    for text in [
+        r#""\ud800""#,
+        r#""\udc00""#,
+        r#""\ud800\u0041""#,
+        r#""\ud800x""#,
+    ] {
         assert_eq!(rejected(text), "unpaired surrogate", "{text}");
     }
 
@@ -106,7 +111,9 @@ fn raw_control_characters_and_invalid_utf8_are_rejected() {
 
 #[test]
 fn numbers_follow_the_json_grammar_within_limits() {
-    for text in ["01", "-", "1.", ".5", "-.5", "1e", "1e+", "+1", "--1", "1-2", "0x10"] {
+    for text in [
+        "01", "-", "1.", ".5", "-.5", "1e", "1e+", "+1", "--1", "1-2", "0x10",
+    ] {
         assert!(parse(text.as_bytes()).is_err(), "{text}");
     }
 
@@ -115,16 +122,27 @@ fn numbers_follow_the_json_grammar_within_limits() {
     let long = "1".repeat(1000);
     assert_eq!(rejected(&long), "number too long");
     assert_eq!(rejected(&format!("0.{long}")), "number too long");
-    assert_eq!(rejected("170141183460469231731687303715884105728"), "integer out of range");
+    assert_eq!(
+        rejected("170141183460469231731687303715884105728"),
+        "integer out of range"
+    );
     assert!(parse(b"170141183460469231731687303715884105727").is_ok());
     assert!(parse(b"1e999").is_ok());
 }
 
 #[test]
 fn nesting_up_to_the_depth_limit_parses() {
-    let at_limit = format!("{}{}", "[".repeat(super::MAX_DEPTH), "]".repeat(super::MAX_DEPTH));
+    let at_limit = format!(
+        "{}{}",
+        "[".repeat(super::MAX_DEPTH),
+        "]".repeat(super::MAX_DEPTH)
+    );
     assert!(parse(at_limit.as_bytes()).is_ok());
 
-    let over = format!("{}{}", "[".repeat(super::MAX_DEPTH + 1), "]".repeat(super::MAX_DEPTH + 1));
+    let over = format!(
+        "{}{}",
+        "[".repeat(super::MAX_DEPTH + 1),
+        "]".repeat(super::MAX_DEPTH + 1)
+    );
     assert_eq!(rejected(&over), "nesting too deep");
 }

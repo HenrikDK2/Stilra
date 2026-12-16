@@ -62,7 +62,10 @@ impl Peers {
         }
 
         let link = self.link.as_mut()?;
-        let request = Message::bus("GetConnectionCredentials", vec![Value::String(sender.into())]);
+        let request = Message::bus(
+            "GetConnectionCredentials",
+            vec![Value::String(sender.into())],
+        );
         let reply = wait_reply(link, request, TIMEOUT_NS, |serial, messages| {
             messages
                 .into_iter()
@@ -77,6 +80,18 @@ impl Peers {
             }
         }
     }
+}
+
+/// Whether the call asks the daemon to open a file.
+pub(crate) fn names_path(hints: &std::collections::BTreeMap<&str, &Value>, icon: &str) -> bool {
+    ["image-path", "image_path", "sound-file"]
+        .iter()
+        .filter_map(|hint| match hints.get(hint) {
+            Some(Value::String(value)) => Some(value.as_str()),
+            _ => None,
+        })
+        .chain([icon])
+        .any(|value| crate::local_path(value).is_some())
 }
 
 fn credentials(reply: &Message) -> Option<Peer> {
