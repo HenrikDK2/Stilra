@@ -192,3 +192,67 @@ fn successful_selection_updates_live_feedback_and_rejection_sends_nothing() {
     assert_eq!(wire.last(1).last().unwrap().1, 8);
     assert_eq!(wire.copier().accepted_formats().last().unwrap().1, 8);
 }
+
+fn with_half_float(modifier: u64) -> Shared {
+    let mut formats = FORMATS.to_vec();
+
+    for &(fourcc, _, _) in HALF_FLOAT {
+        formats.push((fourcc, modifier, 1));
+    }
+
+    Arc::new(Feedback::with_formats(formats).unwrap())
+}
+
+fn offers_half_float(offered: &[(u32, u64)]) -> bool {
+    HALF_FLOAT
+        .iter()
+        .all(|&(fourcc, _, _)| offered.contains(&(u32::from_le_bytes(fourcc), 7)))
+}
+
+#[test]
+fn half_float_is_withdrawn_when_the_renderer_device_is_lost_or_replaced() {
+    let mut wire = Wire::new();
+    let renderer = Rc::new(1);
+    let software = Rc::new(2);
+    wire.copier()
+        .prepare_with(|| candidate(&renderer, Some(with_half_float(7))))
+        .unwrap();
+    wire.request(1);
+    assert!(offers_half_float(wire.last(1)));
+
+    // The renderer's device is lost: listeners see the linear table again.
+    wire.copier().failed_device(&renderer);
+    wire.pump();
+    assert!(wire.last(1).iter().all(|(_, modifier)| *modifier == 0));
+
+    // A replacement without a Vulkan renderer offers no half-float either.
+    wire.copier().reset();
+    wire.copier()
+        .reconsider_with(|| candidate(&software, Some(table(7))))
+        .unwrap();
+    wire.pump();
+    assert!(!wire.last(1).iter().any(|&(fourcc, _)| {
+        HALF_FLOAT
+            .iter()
+            .any(|&(half, _, _)| u32::from_le_bytes(half) == fourcc)
+    }));
+}
+
+#[test]
+fn half_float_returns_with_the_next_vulkan_renderer() {
+    let mut wire = Wire::new();
+    let first = Rc::new(1);
+    let second = Rc::new(2);
+    wire.copier()
+        .prepare_with(|| candidate(&first, Some(with_half_float(7))))
+        .unwrap();
+    wire.request(1);
+    wire.copier().failed_device(&first);
+    wire.pump();
+    wire.copier().reset();
+    wire.copier()
+        .reconsider_with(|| candidate(&second, Some(with_half_float(7))))
+        .unwrap();
+    wire.pump();
+    assert!(offers_half_float(wire.last(1)));
+}
