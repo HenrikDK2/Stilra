@@ -1,6 +1,7 @@
 //! Acquire fences of deferred dma-buf commits.
 
 use super::*;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Test switch `WM_TEST_FRAME_PROFILE_DELAY=acquire`: fake-KMS profiles delay the acquire.
 pub(super) fn acquire_delay() -> bool {
@@ -23,7 +24,28 @@ pub(super) fn test_acquire(poll: &Poll) -> io::Result<OwnedFd> {
 /// later is its own corruption, and must not stall the shared queue.
 pub(crate) fn gate_passed() -> bool {
     // opt-switch: owner=lead since=2026-12-16
-    stilra_sys::opt!("gpu-implicit-fence")
+    stilra_sys::opt!("gpu-implicit-fence") && !NO_EXPORT.load(Ordering::Relaxed)
+}
+
+/// The kernel lacks `export_sync_file` (before 6.0): no gate ever observed a fence, so
+/// the renderer keeps waiting on the implicit fence itself.
+static NO_EXPORT: AtomicBool = AtomicBool::new(false);
+
+/// Test hook: pretends the kernel can (not) export sync files.
+#[cfg(test)]
+pub(super) fn set_export_supported(supported: bool) {
+    NO_EXPORT.store(!supported, Ordering::Relaxed);
+}
+
+/// Exports the buffer's implicit write fence, remembering whether the kernel can.
+pub(super) fn export_write_fence(image: &Image) -> io::Result<OwnedFd> {
+    let fence = export_sync_file(image.fd.as_fd(), Access::Read);
+
+    if image.map.is_none() {
+        NO_EXPORT.store(fence.is_err(), Ordering::Relaxed);
+    }
+
+    fence
 }
 
 /// The implicit write fence of a dma-buf, watched by `poll`, or `None`
@@ -68,7 +90,7 @@ pub(super) fn implicit_fence(
         return Ok(None);
     };
 
-    let fd = match export_sync_file(image.fd.as_fd(), Access::Read) {
+    let fd = match export_write_fence(image) {
         Ok(fd) => fd,
         // Kernels without the ioctl keep the old behavior for GPU buffers: the renderer waits.
         Err(_) if image.map.is_none() => return Ok(None),
@@ -94,7 +116,7 @@ impl State {
                 .pending
                 .as_set()
                 .and_then(|buffer| buffer.data::<Image>())
-                .and_then(|image| export_sync_file(image.fd.as_fd(), Access::Read).ok())
+                .and_then(|image| export_write_fence(image).ok())
                 .is_some_and(|fence| pending(fence.as_fd())),
             Acquire::Signaled | Acquire::Unsubmitted(_) => false,
         }

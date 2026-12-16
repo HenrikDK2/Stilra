@@ -9,6 +9,8 @@ mod ready;
 
 use super::{Image, commit::Commit};
 pub(crate) use acquire::gate_passed;
+#[cfg(test)]
+use acquire::set_export_supported;
 use acquire::{acquire_delay, fence_timeout, pending_acquire, test_acquire};
 
 use crate::handlers::linux_drm_syncobj::{Acquire, FenceWaiter, ShownAcquire};

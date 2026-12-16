@@ -153,32 +153,62 @@ fn copy_waits_for_the_fence_and_starts_unfenced_after_the_timeout() {
     );
 }
 
-/// Once a commit passed its gate with the fence signaled, later write fences on the
-/// buffer are never waited on: the renderer sees a signaled acquire (and the copier, which
-/// follows `writes_dropped`, starts without the producer wait).
-#[test]
-fn fence_attached_after_the_gate_is_not_waited_on() {
-    let mut case = TreeCase::new();
+/// Applies the fixture's head commit behind an already signaled gate fence.
+fn apply_gated(case: &mut TreeCase) {
     let done = Timer::new().unwrap();
     done.set(1).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(20));
     case.state.surfaces[0].dma.queue.front_mut().unwrap().fence =
         Some(done.as_fd().try_clone_to_owned().unwrap());
     case.state.ready_dma();
+    assert!(case.state.surfaces[0].dma.queue.is_empty());
+}
+
+/// Once a commit passed its gate with the fence signaled, later write fences on the
+/// buffer are never waited on: the renderer sees a signaled acquire and the copier
+/// (`gate_passed()` gives its `wait_for_writes`) starts without the producer wait.
+#[test]
+fn fence_attached_after_the_gate_is_not_waited_on() {
+    let mut case = TreeCase::new();
+    set_export_supported(true);
+    if !gate_passed() {
+        // Switch off: the old wait stays (covered by the no-export test).
+        return;
+    }
+
+    apply_gated(&mut case);
 
     let surface = &case.state.surfaces[0];
+    let image = surface
+        .dma
+        .current
+        .as_ref()
+        .unwrap()
+        .data::<Image>()
+        .unwrap();
+    assert!(image.map.is_none());
     assert!(
-        surface.dma.queue.is_empty() || surface.dma.queue.front().unwrap().fence.is_none(),
-        "the signaled gate fence is consumed"
-    );
-    let gpu = surface
-        .pending
-        .as_set()
-        .and_then(|buffer| buffer.data::<Image>())
-        .is_some_and(|image| image.map.is_none());
-    assert!(
-        !gpu || surface.dma.writes_dropped,
+        surface.dma.writes_dropped,
         "a gated GPU buffer stops waiting"
     );
-    assert!(!gpu || matches!(surface.shown_acquire(), ShownAcquire::Signaled));
+    // A fence a client attaches now changes nothing: the state holds no fd to re-read.
+    assert!(matches!(surface.shown_acquire(), ShownAcquire::Signaled));
+    assert!(
+        gate_passed(),
+        "the copier starts with wait_for_writes=false"
+    );
+}
+
+/// Without `export_sync_file` no gate observed the fence: the renderer keeps waiting on
+/// the implicit fence itself, and the copier waits for writes.
+#[test]
+fn kernel_without_export_keeps_the_implicit_wait() {
+    let mut case = TreeCase::new();
+    set_export_supported(false);
+    apply_gated(&mut case);
+
+    let surface = &case.state.surfaces[0];
+    assert!(!surface.dma.writes_dropped);
+    assert!(matches!(surface.shown_acquire(), ShownAcquire::Implicit));
+    assert!(!gate_passed());
 }

@@ -230,6 +230,12 @@ impl State {
         // flight. Apply the original commit to its original state slots,
         // including the role-less snapshot and buffer release.
         let later_role = commit.roleless.then(|| surface.sub.take()).flatten();
+        let gated = commit
+            .buffer
+            .as_set()
+            .and_then(|buffer| buffer.data::<Image>())
+            .is_some_and(|image| image.map.is_none())
+            && gate_passed();
         commit.swap(surface);
         // Its acquire point signaled before it got here.
         surface.show_acquire(if commit.explicit {
@@ -237,7 +243,7 @@ impl State {
         } else {
             ShownAcquire::Implicit
         });
-        surface.dma.writes_dropped |= commit.fence_dropped;
+        surface.dma.writes_dropped |= gated || commit.fence_dropped;
         let mut pending_callbacks = surface.callbacks.split_off(surface.committed_callbacks);
         surface.callbacks.append(&mut commit.callbacks);
         let id = surface.id;
