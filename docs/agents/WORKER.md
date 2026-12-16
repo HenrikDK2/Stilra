@@ -12,7 +12,8 @@ Lead prompts name only the task and the verify command. Assume, unless told othe
 - Before every push run `just prepush`. Clean rebases touching no queued crate: push yourself (`git push origin HEAD:dev`, fast-forward only; never force-push). Stacked or conflicting increments: SendMessage the integrator directly and report PUSHED or QUEUED to the lead. The lead does not relay.
 - Commit trailers given by the session.
 - After a clean rebase that touched none of your files, skip rerunning checks.
-- Commit on your worktree branch and push with `git push origin HEAD:<target>`. Never check out, reset or move the lead's branch from a worktree.
+- Never check out, reset or move the lead's branch from a worktree.
+- Long builds and stress runs: follow [long workloads](../development/long-workloads.md).
 - Cloud containers may lack `just` or Nix: install `just` with `cargo install just --locked`; if Nix is missing, report which targeted checks could not run.
 
 Inspect work and renders against the brief, references and contracts. On owner feedback, check sibling cases, fix the shared cause within scope and add a focused regression where applicable. Revise internally and recheck before submission.
