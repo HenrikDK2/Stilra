@@ -55,6 +55,8 @@ pub struct Journey {
     root: PathBuf,
     /// One output refresh: what an idle wait advances the clock by.
     frame: Duration,
+    /// The merged-case step in progress (see [`Journey::step`]); empty before the first.
+    step: String,
 }
 
 impl Journey {
@@ -81,7 +83,16 @@ impl Journey {
             apps: Vec::new(),
             root,
             frame,
+            step: String::new(),
         }
+    }
+
+    /// Starts a named step of a case that merges several behaviours on one boot.
+    /// The label is printed (nextest shows it with a failure) and named by every
+    /// wait that fails, so a failure says which part broke.
+    pub fn step(&mut self, label: &str) {
+        self.step = format!("step '{label}': ");
+        eprintln!("journey {}", self.step.trim_end_matches(": "));
     }
 
     /// The case's private root (HOME and the XDG directories live below it).
@@ -151,15 +162,20 @@ impl Journey {
                 .iter_mut()
                 .find_map(|app| (!app.retired && app.exited().is_some()).then_some(app))
             {
-                panic!("waiting for {what}: app exited: {}", app.report());
+                panic!(
+                    "{}waiting for {what}: app exited: {}",
+                    self.step,
+                    app.report()
+                );
             }
 
             if waited > WAIT_LIMIT || total > 3 * WAIT_LIMIT {
                 let apps: Vec<_> = self.apps.iter_mut().map(App::report).collect();
                 let shot = self.shot("timeout");
                 panic!(
-                    "waiting for {what}: timed out after {waited:?} quiet, {total:?} in all; \
+                    "{}waiting for {what}: timed out after {waited:?} quiet, {total:?} in all; \
                      last frame {}\n{}",
+                    self.step,
                     shot.display(),
                     apps.join("\n")
                 );
