@@ -1,7 +1,6 @@
 //! Repository benchmark tool: the desktop stress run (`just stress`), the side-by-side crate
-//! microbenchmarks (`just bench`) and the real-PipeWire portal check (`just share-real`).
+//! microbenchmarks (`just bench`).
 
-mod capture;
 mod client;
 mod clock;
 mod collector;
@@ -13,7 +12,6 @@ mod micro;
 mod private_bus;
 mod proc;
 mod session;
-mod share;
 pub use stilra_tool_common::slot;
 mod stats;
 mod stress;
@@ -49,14 +47,6 @@ pub const COMMANDS: &[Command] = &[
             "[--panel-services] [--out DIR]"
         ),
         run: stress::run,
-    },
-    Command {
-        name: "share-real",
-        help: concat!(
-            "portal screen sharing against real PipeWire and xdg-desktop-portal: ",
-            "BIN_DIR"
-        ),
-        run: share::run,
     },
 ];
 

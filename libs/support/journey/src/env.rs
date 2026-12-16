@@ -39,6 +39,7 @@ const KEEP: &[&str] = &[
     "TMPDIR",
     "LP_NUM_THREADS",
     "DBUS_TEST_SESSION_CONFIG",
+    "GST_PLUGIN_SYSTEM_PATH_1_0",
     "RUST_BACKTRACE",
     "RUST_LOG",
     "CARGO_TARGET_DIR",

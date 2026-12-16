@@ -121,7 +121,7 @@ tools/
     tests/           tooling/launcher tests
   common/            stilra-tool-common: cargo/git/JSON/TOML/regex-lite/process helpers
   launch/            bin stilra-launch: private sessions/sandboxes, target seeding
-  bench/             bin stilra-bench: stress, crate benches, share-real; no stilra-dev dependency on it
+  bench/             bin stilra-bench: stress, crate benches; no stilra-dev dependency on it
 scripts/             thin wrappers; logic in stilra-dev/stilra-bench
   dev/               dev shell, ctx/read/layout wrappers, private session/sandbox, cloud-setup, tty-check
   checks/            lint baselines/allowlists/caps, dependency register, shader pin; checks implemented in tools/dev

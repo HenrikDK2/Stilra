@@ -101,6 +101,11 @@ impl Desk {
         desk
     }
 
+    /// The case's private directory, where backends keep their sockets and logs.
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
+    }
+
     pub fn address(&self) -> &str {
         self.daemon.address()
     }

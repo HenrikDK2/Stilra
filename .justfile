@@ -265,12 +265,6 @@ ctx +args:
 [positional-arguments]
 show file name:
     @./scripts/dev/show "$@"
-# Check portal streams against real PipeWire, xdg-desktop-portal and libpipewire consumers
-# in a private sandbox. Manual: needs daemons, so not part of `check`.
-share-real:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-portal -p wm-bench --bins --example flow-client
-    @cargo build --quiet --locked -p stilra-bench
-    scripts/dev/sandbox .target/debug/stilra-bench share-real "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}"
 
 # Explain the Nix source selection and declared runtime inputs of a Rust component.
 [positional-arguments]

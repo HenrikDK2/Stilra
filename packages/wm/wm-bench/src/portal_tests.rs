@@ -2,7 +2,7 @@
 //! dbus-daemon: CreateSession -> SelectSources -> Start -> OpenPipeWireRemote answer through
 //! Request.Response signals on the paths the client derives, and the remote arrives as a
 //! working descriptor. (wm-portal serves only the impl interfaces; the frontend's
-//! OpenPipeWireRemote needs PipeWire, which `just share-real` runs for real.)
+//! OpenPipeWireRemote needs PipeWire, which the portal_cast_stream_pipewire journey runs for real.)
 
 use std::{
     io::{Read, Write},

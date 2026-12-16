@@ -71,8 +71,8 @@
             libnotify pulseaudio sound-theme-freedesktop
             papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
             shared-mime-info  # MIME globs Files resolves; packaged Files wraps the same database
-            # `just share-real`: private PipeWire, portal frontend and real stream consumers.
-            pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
+            # journey portal_cast_stream_pipewire: private PipeWire and a real stream consumer.
+            pipewire wireplumber gst_all_1.gstreamer gst_all_1.gst-plugins-base
           ] ++ appImageReaders ++ lib.optionals interactive [
             foot alacritty chromium firefox weston cage
             hyperfine perf strace bpftrace heaptrack cargo-bloat
@@ -95,7 +95,6 @@
             sha256 = "1v0nf7mppsbm37xwr9zfpl16ha7dcaxdj70b079igizbwa61h08s";
             stripRoot = false;
           }}";
-          XDG_DESKTOP_PORTAL_LIBEXEC = "${pkgs.xdg-desktop-portal}/libexec";
           # gst-launch-1.0 finds pipewiresrc and the base elements only through this path.
           GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" [
             pkgs.pipewire pkgs.gst_all_1.gstreamer pkgs.gst_all_1.gst-plugins-base
