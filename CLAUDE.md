@@ -25,3 +25,4 @@ Mechanical reruns and result collection use `haiku`, the cheapest model.
 ## Claude Code hooks
 
 - A SessionStart compact hook re-injects docs/agents/OWNER-RULES.md.
+- The `PreToolUse` Bash hook `scripts/agents/bash-guard.py` enforces background runs for heavy commands and blocks `sleep` polling.

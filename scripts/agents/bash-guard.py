@@ -1,0 +1,120 @@
+"""Claude Code PreToolUse hook for Bash: heavy commands run in the background, no sleep polling.
+
+Exit 2 with a stderr reason blocks the call; any other outcome allows it (fail open).
+"""
+
+import json
+import re
+import sys
+
+HEAVY_CRATES = {"wm", "stilra-wm", "stilra-bench"}
+CARGO_HEAVY = {"build", "b", "test", "t", "nextest", "clippy", "check", "c", "bench"}
+CARGO_FLAGS = {"--workspace", "--all", "--release", "--timings", "--profile"}
+HEAVY_MSG = (
+    "Heavy command: rerun with run_in_background: true and continue other work; "
+    "you will be notified when it finishes."
+)
+SLEEP_MSG = (
+    "Don't poll with sleep: use run_in_background or the Monitor tool "
+    "and wait for the notification."
+)
+SPLIT = re.compile(r"&&|\|\||[;|\n&]")
+ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+WRAPPERS = {"time", "nice", "env", "exec", "command", "sudo"}
+POLL_LOOP = re.compile(r"\b(while|until)\b.*\bsleep\b", re.DOTALL)
+SLEEP = re.compile(r"(?:^|[\s;&|(])sleep\s+([^;&|\n)]+)")
+UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+def sleep_seconds(args):
+    total = 0.0
+    for word in args.split():
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)([smhd]?)", word)
+        if m:
+            total += float(m.group(1)) * UNITS[m.group(2)]
+        elif word == "infinity":
+            return float("inf")
+    return total
+
+
+def words(segment):
+    toks = segment.split()
+    while toks:
+        t = toks[0]
+        if (
+            ASSIGN.match(t)
+            or t in WRAPPERS
+            or t.endswith("scripts/dev/dev")
+            or t == "dev"
+        ):
+            toks = toks[1:]
+        else:
+            break
+    return toks
+
+
+def heavy_cargo(toks):
+    rest = [t for t in toks[1:] if not t.startswith("+")]
+    if not rest or rest[0] not in CARGO_HEAVY:
+        return False
+    args = rest[1:]
+    if any(a in CARGO_FLAGS or a.startswith("--profile=") for a in args):
+        return True
+    pkgs = []
+    for i, a in enumerate(args):
+        if a in ("-p", "--package") and i + 1 < len(args):
+            pkgs.append(args[i + 1])
+        elif a.startswith("--package="):
+            pkgs.append(a.split("=", 1)[1])
+        elif a.startswith("-p") and len(a) > 2:
+            pkgs.append(a[2:])
+    return not pkgs or any(p in HEAVY_CRATES for p in pkgs)
+
+
+def heavy(segment):
+    toks = words(segment)
+    if len(toks) < 2:
+        return False
+    cmd, sub = toks[0].rsplit("/", 1)[-1], toks[1]
+    if cmd == "cargo":
+        return heavy_cargo(toks)
+    if cmd == "just":
+        rest = [t for t in toks[1:] if not t.startswith("-")]
+        name = rest[0] if rest else ""
+        return name in ("stress", "session") or name.startswith("bench-")
+    if cmd == "nix":
+        return sub == "build" or toks[1:3] == ["flake", "check"]
+    return False
+
+
+def verdict(command, background):
+    for m in SLEEP.finditer(command):
+        if sleep_seconds(m.group(1)) > 10:
+            return SLEEP_MSG
+    if not background and POLL_LOOP.search(command):
+        return SLEEP_MSG
+    if not background and any(heavy(s) for s in SPLIT.split(command)):
+        return HEAVY_MSG
+    return None
+
+
+def main():
+    try:
+        data = json.load(sys.stdin)
+        if data.get("tool_name") != "Bash":
+            return 0
+        tool_input = data.get("tool_input") or {}
+        reason = verdict(
+            str(tool_input.get("command") or ""),
+            bool(tool_input.get("run_in_background")),
+        )
+    except Exception:  # noqa: BLE001 - fail open
+        return 0
+    if reason:
+        print(reason, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
