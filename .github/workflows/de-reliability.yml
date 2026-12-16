@@ -3,7 +3,7 @@ name: DE reliability
 on:
   workflow_dispatch:
   push:
-    branches: ['de-review-*']
+    branches: [staging]
     # Preserve mixed pushes, executable fixtures and machine-readable references.
     paths-ignore:
       - '*.md'
@@ -12,57 +12,6 @@ on:
       - 'docs/contracts/*.md'
       - 'docs/development/*.md'
       - 'docs/usage/*.md'
-  pull_request:
-    paths:
-      - '.github/workflows/de-reliability.yml'
-      - 'tools/scripts/dev/run'
-      - 'tools/scripts/dev/sandbox'
-      - 'tools/scripts/dev/mold-linker'
-      - 'tools/scripts/checks/ci-summary.py'
-      - 'tools/scripts/checks/de_smoke*.py'
-      - '**/Cargo.toml'
-      - '**/build.rs'
-      - '.cargo/config.toml'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'flake.nix'
-      - 'flake.lock'
-      - 'nix/**'
-      - 'packages/stilra-files/**'
-      - 'packages/stilra-greeter/**'
-      - 'packages/stilra-image-viewer/**'
-      - 'packages/stilra-launcher/**'
-      - 'packages/stilra-lock/**'
-      - 'packages/stilra-notifications/**'
-      - 'packages/stilra-osd/**'
-      - 'packages/stilra-panel/**'
-      - 'packages/stilra-polkit/**'
-      - 'packages/stilra-screenshot/**'
-      - 'packages/stilra-task-manager/**'
-      - 'packages/stilra-wm/portal-picker/**'
-      - 'libs/facade/app/**'
-      - 'libs/platform/keymap/**'
-      - 'libs/platform/os/**'
-      - 'libs/platform/scale/**'
-      - 'libs/platform/sys/**'
-      - 'libs/platform/sys-profiling/**'
-      - 'libs/protocol/dbus/**'
-      - 'libs/protocol/wlclient/**'
-      - 'libs/protocol/share-protocol/**'
-      - 'libs/services/**'
-      - 'libs/support/fakes/**'
-      - 'libs/support/journey/**'
-      - 'libs/support/journey-boot/**'
-      - 'libs/support/log/**'
-      - 'libs/support/test/**'
-      - 'libs/platform/sys-vulkan/**'
-      - 'packages/stilra-wm/main/**'
-      - 'libs/toolkit/color/**'
-      - 'libs/toolkit/font/**'
-      - 'libs/toolkit/raster/**'
-      - 'libs/toolkit/icons/**'
-      - 'libs/toolkit/image/**'
-      - 'libs/toolkit/ui/**'
 
 concurrency:
   # Supersede only earlier checks on the same review branch or pull request.

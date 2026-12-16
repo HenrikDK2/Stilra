@@ -46,4 +46,4 @@ Keep shipping and test configurations distinct. Independent default-feature
 checks catch dependencies hidden by feature unification.
 Cargo honors `CARGO_BUILD_JOBS` or configured jobs.
 Retain required workloads and visible-result assertions. Cancellation stays within
-each workflow and branch or pull request; cancelled runs do not establish successful checks.
+each workflow and ref; cancelled runs do not establish successful checks.

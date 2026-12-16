@@ -1,11 +1,10 @@
 name: Dev checks
 
-# Light gate on pushes to staging and on PRs into main: rustfmt, Python lint and docs only. No tests, journeys or smoke runs.
+# Light gate on pushes to staging: rustfmt, Python lint and docs only. No tests, journeys or smoke runs.
 on:
+  workflow_dispatch:
   push:
     branches: [staging]
-  pull_request:
-    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

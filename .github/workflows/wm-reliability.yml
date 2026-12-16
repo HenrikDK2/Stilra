@@ -2,7 +2,8 @@ name: WM reliability
 
 on:
   workflow_dispatch:
-  pull_request:
+  push:
+    branches: [staging]
     paths:
       - '.github/workflows/wm-reliability.yml'
       - 'tools/scripts/dev/run'
