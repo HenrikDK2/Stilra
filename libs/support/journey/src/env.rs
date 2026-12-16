@@ -148,6 +148,7 @@ fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
     }
 
     shader_cache(&mut command, &exe);
+    font_cache(&root);
 
     command.exec()
 }
@@ -181,6 +182,29 @@ fn shader_cache(command: &mut Command, exe: &Path) {
         .env("MESA_SHADER_CACHE_MAX_SIZE", CACHE_MAX_SIZE);
 }
 
+/// Fontconfig scans the font directories into `$XDG_CACHE_HOME/fontconfig`; link that
+/// private directory to a shared one keyed by the fonts configuration (its store path)
+/// so no case rescans the fonts. Best effort: a failure leaves the cache private.
+fn font_cache(root: &Path) {
+    let (Some(shared), Some(fonts)) = (shared_cache_root(), std::env::var("FONTCONFIG_FILE").ok())
+    else {
+        return;
+    };
+
+    let shared = shared
+        .join("stilra/fontconfig")
+        .join(fnv(&[fonts.as_bytes()]));
+
+    if DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&shared)
+        .is_ok()
+    {
+        let _ = std::os::unix::fs::symlink(shared, root.join("cache/fontconfig"));
+    }
+}
+
 fn shared_cache_root() -> Option<PathBuf> {
     let absolute = |path: OsString| Some(PathBuf::from(path)).filter(|path| path.is_absolute());
 
@@ -208,10 +232,13 @@ fn cache_key() -> String {
         })
         .unwrap_or_default();
 
-    let hash = mesa
-        .bytes()
-        .chain([0])
-        .chain(cpu.bytes())
+    fnv(&[mesa.as_bytes(), cpu.as_bytes()])
+}
+
+fn fnv(parts: &[&[u8]]) -> String {
+    let hash = parts
+        .iter()
+        .flat_map(|part| part.iter().copied().chain([0]))
         .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
             (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
         });
