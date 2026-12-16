@@ -21,6 +21,10 @@ fn blank(state: &mut State, clock: &mut Clock) -> wm_core::layout::Rect {
     state.discard_blanked_damage();
     assert!(!clock.power_gate(state), "the black frame is drawn first");
     assert!(!clock.powered_off());
+    // The black frame is composed and its flip completes.
+    state.note_black_composing();
+    state.seq += 1;
+    state.lock_frame_shown(state.seq);
     state.dirty.clear();
     canvas
 }

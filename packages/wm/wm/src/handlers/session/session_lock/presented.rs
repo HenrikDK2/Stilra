@@ -38,7 +38,7 @@ impl State {
         }
     }
 
-    /// Every output presented black and sleeps or may sleep: no pixel of the desktop is
+    /// Every output's black frame was presented and it sleeps or may sleep: no pixel of the desktop is
     /// visible, and damage under them is cut, so no locked frame would ever be composed.
     /// The first frame after a wake repaints the whole output, and the scene is locked.
     fn all_outputs_dark(&self) -> bool {
@@ -73,11 +73,11 @@ impl State {
 
     /// The display shows frame `sequence` on every output.
     pub(crate) fn lock_frame_shown(&mut self, sequence: u64) {
+        self.black_frame_shown(sequence);
+        let dark = self.all_outputs_dark();
         let presentation = &mut self.session_lock.presentation;
-        if !self.session_lock.locked
-            || presentation.shown
-            || presentation.frame.is_none_or(|frame| sequence < frame)
-        {
+        let by_frame = presentation.frame.is_some_and(|frame| sequence >= frame);
+        if !self.session_lock.locked || presentation.shown || !(by_frame || dark) {
             return;
         }
         presentation.shown = true;

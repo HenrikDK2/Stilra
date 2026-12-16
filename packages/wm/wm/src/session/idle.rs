@@ -98,6 +98,10 @@ pub(crate) struct Idle {
     pub(crate) outputs_off: Vec<u32>,
     /// Blanked outputs whose black frame was composed; their damage is dropped.
     pub(crate) blank_shown: Vec<u32>,
+    /// Blanked outputs and the sequence of the frame that painted them black.
+    pub(crate) blank_frame: Vec<(u32, u64)>,
+    /// Blanked outputs whose black frame was presented: nothing else is visible on them.
+    pub(crate) blank_presented: Vec<u32>,
     pub(crate) power_objects: Vec<power::ZwlrOutputPowerV1>,
     /// Lock programs the idle Lock stage started; tests count instead of spawning.
     #[cfg(test)]
@@ -124,6 +128,8 @@ impl Idle {
             veil: Veil::default(),
             outputs_off: Vec::new(),
             blank_shown: Vec::new(),
+            blank_frame: Vec::new(),
+            blank_presented: Vec::new(),
             power_objects: Vec::new(),
             #[cfg(test)]
             lock_starts: 0,

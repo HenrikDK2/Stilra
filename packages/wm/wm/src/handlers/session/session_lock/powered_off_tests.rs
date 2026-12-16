@@ -59,3 +59,27 @@ fn a_lock_while_the_black_frame_is_still_pending_waits_for_a_frame() {
     turn(&mut peer);
     assert_eq!(peer.events.locked, 1);
 }
+
+#[test]
+fn a_lock_between_the_black_compose_and_its_flip_waits_for_the_flip() {
+    let mut peer = LockPeer::new();
+    peer.state.set_all_output_power(false);
+    peer.state.discard_blanked_damage();
+    let black = peer.compose();
+    peer.state.dirty.clear();
+    peer.state.discard_blanked_damage();
+    assert!(!peer.state.idle.blank_shown.is_empty(), "black composed");
+
+    // The old desktop frame may still be on screen: its flip does not count.
+    peer.lock();
+    turn(&mut peer);
+    peer.state.lock_frame_shown(black - 1);
+    peer.pump();
+    assert_eq!(peer.events.locked, 0, "black not presented yet");
+    assert!(!peer.state.output_may_sleep(peer.state.outputs[0].id));
+
+    peer.state.lock_frame_shown(black);
+    peer.pump();
+    assert_eq!(peer.events.locked, 1, "the flip confirms the lock");
+    assert!(peer.state.output_may_sleep(peer.state.outputs[0].id));
+}
