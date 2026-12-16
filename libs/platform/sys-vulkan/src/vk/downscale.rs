@@ -266,14 +266,14 @@ fn native(texture: &Texture, spec: &Downscale) -> bool {
         && texture.format == Format::AR24.raw()
 }
 
-fn union(a: Option<Area>, b: Option<Area>) -> Option<Area> {
-    let (a, b) = match (a, b) {
-        (Some(a), Some(b)) => (a, b),
-        (a, b) => return a.or(b),
+fn union(first: Option<Area>, second: Option<Area>) -> Option<Area> {
+    let (first, second) = match (first, second) {
+        (Some(first), Some(second)) => (first, second),
+        (first, second) => return first.or(second),
     };
-    let (x, y) = (a.x.min(b.x), a.y.min(b.y));
-    let right = (a.x + a.width as i32).max(b.x + b.width as i32);
-    let bottom = (a.y + a.height as i32).max(b.y + b.height as i32);
+    let (x, y) = (first.x.min(second.x), first.y.min(second.y));
+    let right = (first.x + first.width as i32).max(second.x + second.width as i32);
+    let bottom = (first.y + first.height as i32).max(second.y + second.height as i32);
     Some(Area {
         x,
         y,
@@ -282,10 +282,10 @@ fn union(a: Option<Area>, b: Option<Area>) -> Option<Area> {
     })
 }
 
-fn clip(a: Area, bounds: Area) -> Area {
-    let (x, y) = (a.x.max(bounds.x), a.y.max(bounds.y));
-    let right = (a.x + a.width as i32).min(bounds.x + bounds.width as i32);
-    let bottom = (a.y + a.height as i32).min(bounds.y + bounds.height as i32);
+fn clip(area: Area, bounds: Area) -> Area {
+    let (x, y) = (area.x.max(bounds.x), area.y.max(bounds.y));
+    let right = (area.x + area.width as i32).min(bounds.x + bounds.width as i32);
+    let bottom = (area.y + area.height as i32).min(bounds.y + bounds.height as i32);
     Area {
         x,
         y,

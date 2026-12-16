@@ -66,8 +66,8 @@ pub(super) fn overlay(
     }
 }
 
-fn mix(a: f32, b: f32, weight: f32) -> f32 {
-    a + (b - a) * weight
+fn mix(from: f32, to: f32, weight: f32) -> f32 {
+    from + (to - from) * weight
 }
 
 #[cfg(test)]

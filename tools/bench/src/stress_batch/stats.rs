@@ -90,9 +90,9 @@ fn inc_beta(shape_a: f64, shape_b: f64, x: f64) -> f64 {
     }
 }
 
-/// Two-sided p value of Student's `t` with `df` degrees of freedom.
-pub fn p_value(t: f64, df: f64) -> f64 {
-    inc_beta(df / 2.0, 0.5, df / (df + t * t))
+/// Two-sided p value of Student's t with `df` degrees of freedom.
+pub fn p_value(t_stat: f64, df: f64) -> f64 {
+    inc_beta(df / 2.0, 0.5, df / (df + t_stat * t_stat))
 }
 
 /// Two-sided 95% critical value of Student's t.
@@ -138,34 +138,40 @@ impl Est {
     }
 
     /// Inverse-variance pool of two independent estimates of one effect.
-    pub fn pool(a: Est, b: Est) -> Est {
-        let (wa, wb) = (1.0 / a.se.max(1e-12).powi(2), 1.0 / b.se.max(1e-12).powi(2));
+    pub fn pool(first: Est, second: Est) -> Est {
+        let (wa, wb) = (
+            1.0 / first.se.max(1e-12).powi(2),
+            1.0 / second.se.max(1e-12).powi(2),
+        );
         Est {
-            value: (a.value * wa + b.value * wb) / (wa + wb),
+            value: (first.value * wa + second.value * wb) / (wa + wb),
             se: (1.0 / (wa + wb)).sqrt(),
-            df: a.df + b.df,
+            df: first.df + second.df,
         }
     }
 }
 
-/// Trimmed mean (`k` dropped per end) with the Tukey-McLaughlin standard error from the
-/// winsorized spread; `k = 0` is the ordinary one-sample t.
-pub fn trimmed(values: &[f64], k: usize) -> Option<Est> {
+/// Trimmed mean (`trim` dropped per end) with the Tukey-McLaughlin standard error from the
+/// winsorized spread; `trim = 0` is the ordinary one-sample t.
+pub fn trimmed(values: &[f64], trim: usize) -> Option<Est> {
     let n = values.len();
-    if n < 2 * k + 2 {
+    if n < 2 * trim + 2 {
         return None;
     }
     let mut v = values.to_vec();
     v.sort_by(f64::total_cmp);
-    let kept = &v[k..n - k];
-    let wins: Vec<f64> = v.iter().map(|x| x.clamp(v[k], v[n - k - 1])).collect();
+    let kept = &v[trim..n - trim];
+    let wins: Vec<f64> = v
+        .iter()
+        .map(|x| x.clamp(v[trim], v[n - trim - 1]))
+        .collect();
     let m = mean(&wins);
     let var = wins.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n as f64 - 1.0);
-    let shrink = 1.0 - 2.0 * k as f64 / n as f64;
+    let shrink = 1.0 - 2.0 * trim as f64 / n as f64;
     Some(Est {
         value: mean(kept),
         se: var.sqrt() / (shrink * (n as f64).sqrt()),
-        df: (n - 2 * k) as f64 - 1.0,
+        df: (n - 2 * trim) as f64 - 1.0,
     })
 }
 
