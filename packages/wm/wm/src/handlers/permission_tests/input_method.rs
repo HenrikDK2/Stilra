@@ -1,4 +1,5 @@
 use super::*;
+use stilra_wlclient::noop_core;
 use wayland_client::protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface};
 use wayland_protocols::{
     ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1,
@@ -12,11 +13,7 @@ use wayland_protocols_misc::zwp_input_method_v2::client::{
     zwp_input_method_v2::{self as method, ZwpInputMethodV2 as Method},
 };
 
-delegate_noop!(Probe: ignore Manager);
-delegate_noop!(Probe: ignore ZwpTextInputManagerV3);
-delegate_noop!(Probe: ignore ZwpTextInputV3);
-delegate_noop!(Probe: ignore WlCompositor);
-delegate_noop!(Probe: ignore WlSurface);
+noop_core!(Probe: Manager, ZwpTextInputManagerV3, ZwpTextInputV3, WlCompositor, WlSurface);
 
 impl Dispatch<Method, ()> for Probe {
     fn event(

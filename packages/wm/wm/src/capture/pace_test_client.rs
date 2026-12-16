@@ -11,8 +11,9 @@ use stilra_share_protocol::client::{
     wm_share_source_v1::WmShareSourceV1,
     wm_share_v1::{CursorMode, Memory, SizeMode, UltrawidePart, WmShareV1},
 };
+use stilra_wlclient::noop_core;
 use wayland_client::{
-    Connection, Dispatch, EventQueue, Proxy, delegate_noop,
+    Connection, Dispatch, EventQueue, Proxy,
     protocol::{wl_compositor::WlCompositor, wl_registry::WlRegistry, wl_surface::WlSurface},
 };
 use wayland_protocols::{
@@ -26,15 +27,10 @@ use wayland_protocols::{
 use wayland_server::Display;
 use wm_core::layout::Rect;
 
-delegate_noop!(Probe: ignore WmShareV1);
-delegate_noop!(Probe: ignore WmShareSourceV1);
-delegate_noop!(Probe: ignore WlCompositor);
-delegate_noop!(Probe: ignore WlSurface);
-delegate_noop!(Probe: ignore XdgWmBase);
-delegate_noop!(Probe: ignore XdgSurface);
-delegate_noop!(Probe: ignore XdgToplevel);
-delegate_noop!(Probe: ignore ExtSessionLockManagerV1);
-delegate_noop!(Probe: ignore ExtSessionLockV1);
+noop_core!(
+    Probe: WmShareV1, WmShareSourceV1, WlCompositor, WlSurface, XdgWmBase, XdgSurface, XdgToplevel,
+    ExtSessionLockManagerV1, ExtSessionLockV1
+);
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Source {

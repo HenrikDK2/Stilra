@@ -1,7 +1,8 @@
 //! Ordinary pointer grabs keep delivery paired across clients and cancellation.
 use super::*;
+use stilra_wlclient::noop_core;
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop,
+    Connection, Dispatch, EventQueue, QueueHandle, WEnum,
     protocol::{
         wl_compositor::WlCompositor, wl_pointer, wl_registry, wl_seat::WlSeat,
         wl_surface::WlSurface,
@@ -18,9 +19,7 @@ struct Probe {
     buttons: Vec<(u32, bool)>,
 }
 
-delegate_noop!(Probe: ignore WlCompositor);
-delegate_noop!(Probe: ignore WlSeat);
-delegate_noop!(Probe: ignore WlSurface);
+noop_core!(Probe: WlCompositor, WlSeat, WlSurface);
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
     fn event(

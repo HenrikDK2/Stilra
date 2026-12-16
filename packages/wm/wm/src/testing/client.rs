@@ -18,11 +18,11 @@ use std::{
     io::{self, Write},
     os::{fd::AsFd, unix::net::UnixStream},
 };
+use stilra_wlclient::{noop_core, xdg_ping};
 
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle,
     backend::WaylandError,
-    delegate_noop,
     protocol::{
         wl_buffer::WlBuffer, wl_callback::WlCallback, wl_compositor::WlCompositor, wl_registry,
         wl_shm, wl_shm_pool::WlShmPool, wl_surface::WlSurface,
@@ -269,20 +269,7 @@ impl Dispatch<WlCallback, u32> for Handlers {
     }
 }
 
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Handlers {
-    fn event(
-        _: &mut Self,
-        base: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            base.pong(serial);
-        }
-    }
-}
+xdg_ping!(Handlers);
 
 impl Dispatch<xdg_surface::XdgSurface, usize> for Handlers {
     fn event(
@@ -347,7 +334,4 @@ impl Dispatch<wl_shm::WlShm, ()> for Handlers {
     }
 }
 
-delegate_noop!(Handlers: ignore WlCompositor);
-delegate_noop!(Handlers: ignore WlSurface);
-delegate_noop!(Handlers: ignore WlShmPool);
-delegate_noop!(Handlers: ignore WlBuffer);
+noop_core!(Handlers: WlCompositor, WlSurface, WlShmPool, WlBuffer);

@@ -1,13 +1,13 @@
 //! Icon replacement over a Wayland socket, including destroy before sync.
-use super::{Client, Handlers, delegate_noop, solid_buffer};
+use super::{Client, Handlers, solid_buffer};
 use crate::testing::PassHarness;
+use stilra_wlclient::noop_core;
 use wayland_protocols::xdg::toplevel_icon::v1::client::{
     xdg_toplevel_icon_manager_v1, xdg_toplevel_icon_v1 as icon,
 };
 
 pub(super) type Manager = xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1;
-delegate_noop!(Handlers: ignore Manager);
-delegate_noop!(Handlers: ignore icon::XdgToplevelIconV1);
+noop_core!(Handlers: Manager, icon::XdgToplevelIconV1);
 
 #[test]
 fn oversized_square_icon_preserves_previous_and_next_images() {

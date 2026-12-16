@@ -1,7 +1,8 @@
 //! A real toplevel configure recipient; pixel residency is supplied without a GPU.
 use super::State;
 use crate::state::PixelStorage;
-use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, delegate_noop, protocol::*};
+use stilra_wlclient::{noop_core, xdg_ping};
+use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_server::Display;
 use wm_core::layout::Rect;
@@ -47,23 +48,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
     }
 }
 
-delegate_noop!(Client: ignore wl_compositor::WlCompositor);
-delegate_noop!(Client: ignore wl_surface::WlSurface);
+noop_core!(Client: wl_compositor::WlCompositor, wl_surface::WlSurface);
 
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Client {
-    fn event(
-        _: &mut Self,
-        object: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            object.pong(serial);
-        }
-    }
-}
+xdg_ping!(Client);
 
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Client {
     fn event(

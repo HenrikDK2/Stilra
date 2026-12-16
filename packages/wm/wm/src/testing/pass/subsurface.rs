@@ -1,6 +1,7 @@
 //! A Wayland parent with one synchronized child, before either attaches a buffer.
 use super::{Display, State};
-use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop, protocol::*};
+use stilra_wlclient::noop_core;
+use wayland_client::{Connection, Dispatch, QueueHandle, protocol::*};
 
 #[derive(Default)]
 struct Client {
@@ -36,13 +37,12 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
     }
 }
 
-delegate_noop!(Client: ignore wl_compositor::WlCompositor);
-delegate_noop!(Client: ignore wl_subcompositor::WlSubcompositor);
-delegate_noop!(Client: ignore wl_surface::WlSurface);
-delegate_noop!(Client: ignore wl_subsurface::WlSubsurface);
+noop_core!(
+    Client: wl_compositor::WlCompositor, wl_subcompositor::WlSubcompositor, wl_surface::WlSurface,
+    wl_subsurface::WlSubsurface
+);
 
-delegate_noop!(Client: ignore wl_callback::WlCallback);
-delegate_noop!(Client: ignore wl_region::WlRegion);
+noop_core!(Client: wl_callback::WlCallback, wl_region::WlRegion);
 
 struct Handles {
     parent: wl_surface::WlSurface,

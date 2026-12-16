@@ -1,5 +1,6 @@
 use super::*;
 use std::os::{fd::AsFd, unix::net::UnixStream};
+use stilra_wlclient::noop_core;
 use wayland_client::protocol::{
     wl_compositor::WlCompositor,
     wl_data_device::{self, WlDataDevice},
@@ -28,8 +29,7 @@ pub(super) struct Selections {
     focused: Option<WlDataOffer>,
 }
 
-delegate_noop!(Probe: ignore WlDataDeviceManager);
-delegate_noop!(Probe: ignore WlDataOffer);
+noop_core!(Probe: WlDataDeviceManager, WlDataOffer);
 
 impl Dispatch<WlDataDevice, ()> for Probe {
     fn event(
@@ -71,9 +71,7 @@ fn ordinary_client_keeps_focused_paste_without_data_control() {
 
 macro_rules! check_control {
     ($protocol:ident, $manager:ident, $device:ident, $offer:ident, $source:ident, $version:literal, $test:ident) => {
-        delegate_noop!(Probe: ignore $manager);
-        delegate_noop!(Probe: ignore $offer);
-        delegate_noop!(Probe: ignore $source);
+        noop_core!(Probe: $manager, $offer, $source);
         impl Dispatch<$device, ()> for Probe {
             fn event(state:&mut Self, _: &$device, event: $protocol::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
                 match event {

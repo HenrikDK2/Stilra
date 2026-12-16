@@ -10,11 +10,12 @@ workspace = true
 [features]
 # In-process compositor fixture for tests (`src/testing`) and the tier-2 control global
 # (`src/handlers/test_control.rs`); never in product builds.
-testing = ["stilra-sys/virtual-time-control", "wm-gpu/testing", "wm-kms/testing", "wm-capture/testing", "wm-session/testing"]
+testing = ["stilra-sys/virtual-time-control", "wm-gpu/testing", "wm-kms/testing", "wm-capture/testing", "wm-session/testing", "dep:stilra-wlclient"]
 input-trace = ["wm-core/input-trace", "wm-input/input-trace"]
 
 [dependencies]
 stilra-log.workspace = true
+stilra-wlclient = { workspace = true, optional = true }
 stilra-dbus.workspace = true
 stilra-login.workspace = true
 stilra-color = { workspace = true }

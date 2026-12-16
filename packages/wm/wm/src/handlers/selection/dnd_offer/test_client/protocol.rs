@@ -1,7 +1,8 @@
 //! Wire events and nonblocking transport for the two-client DND fixture.
 use std::{collections::BTreeMap, os::unix::net::UnixStream};
+use stilra_wlclient::noop_core;
 use wayland_client::{
-    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop,
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum,
     protocol::{
         wl_compositor::WlCompositor, wl_data_device, wl_data_device_manager::WlDataDeviceManager,
         wl_data_offer::WlDataOffer, wl_data_source, wl_pointer, wl_registry, wl_seat::WlSeat,
@@ -26,11 +27,7 @@ pub(super) struct Probe {
     pub events: Vec<SourceEvent>,
 }
 
-delegate_noop!(Probe: ignore WlCompositor);
-delegate_noop!(Probe: ignore WlSurface);
-delegate_noop!(Probe: ignore WlSeat);
-delegate_noop!(Probe: ignore WlDataDeviceManager);
-delegate_noop!(Probe: ignore WlDataOffer);
+noop_core!(Probe: WlCompositor, WlSurface, WlSeat, WlDataDeviceManager, WlDataOffer);
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
     fn event(

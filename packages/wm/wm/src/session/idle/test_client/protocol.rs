@@ -1,7 +1,8 @@
 //! Wire events and nonblocking transport for idle resource lifecycle tests.
 use std::{collections::BTreeMap, os::unix::net::UnixStream};
+use stilra_wlclient::noop_core;
 use wayland_client::{
-    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop,
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum,
     protocol::{
         wl_compositor::WlCompositor, wl_output::WlOutput, wl_registry, wl_seat::WlSeat,
         wl_surface::WlSurface,
@@ -33,14 +34,10 @@ pub(super) struct Probe {
     pub power_modes: Vec<zwlr_output_power_v1::Mode>,
 }
 
-delegate_noop!(Probe: ignore WlCompositor);
-delegate_noop!(Probe: ignore WlSurface);
-delegate_noop!(Probe: ignore WlOutput);
-delegate_noop!(Probe: ignore WlSeat);
-delegate_noop!(Probe: ignore ExtIdleNotifierV1);
-delegate_noop!(Probe: ignore ZwpIdleInhibitManagerV1);
-delegate_noop!(Probe: ignore ZwpIdleInhibitorV1);
-delegate_noop!(Probe: ignore ZwlrOutputPowerManagerV1);
+noop_core!(
+    Probe: WlCompositor, WlSurface, WlOutput, WlSeat, ExtIdleNotifierV1, ZwpIdleInhibitManagerV1,
+    ZwpIdleInhibitorV1, ZwlrOutputPowerManagerV1
+);
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
     fn event(

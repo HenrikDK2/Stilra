@@ -3,15 +3,16 @@ use std::{
     net::Shutdown,
     os::{fd::AsFd, unix::net::UnixStream},
 };
+use stilra_wlclient::{noop_core, xdg_ack, xdg_ping};
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
+    Connection, Dispatch, EventQueue, QueueHandle,
     protocol::{wl_compositor::WlCompositor, wl_registry, wl_surface::WlSurface},
 };
 use wayland_protocols::xdg::{
     foreign::zv2::client::{
         zxdg_exported_v2, zxdg_exporter_v2, zxdg_imported_v2, zxdg_importer_v2,
     },
-    shell::client::{xdg_surface, xdg_toplevel::XdgToplevel, xdg_wm_base},
+    shell::client::{xdg_toplevel::XdgToplevel, xdg_wm_base},
 };
 
 #[derive(Default)]
@@ -24,11 +25,10 @@ pub(super) struct Probe {
     pub destroyed: Vec<zxdg_imported_v2::ZxdgImportedV2>,
 }
 
-delegate_noop!(Probe: ignore WlCompositor);
-delegate_noop!(Probe: ignore WlSurface);
-delegate_noop!(Probe: ignore XdgToplevel);
-delegate_noop!(Probe: ignore zxdg_exporter_v2::ZxdgExporterV2);
-delegate_noop!(Probe: ignore zxdg_importer_v2::ZxdgImporterV2);
+noop_core!(
+    Probe: WlCompositor, WlSurface, XdgToplevel, zxdg_exporter_v2::ZxdgExporterV2,
+    zxdg_importer_v2::ZxdgImporterV2
+);
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
     fn event(
@@ -54,35 +54,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
     }
 }
 
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Probe {
-    fn event(
-        _: &mut Self,
-        object: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            object.pong(serial);
-        }
-    }
-}
+xdg_ping!(Probe);
 
-impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
-    fn event(
-        _: &mut Self,
-        object: &xdg_surface::XdgSurface,
-        event: xdg_surface::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_surface::Event::Configure { serial } = event {
-            object.ack_configure(serial);
-        }
-    }
-}
+xdg_ack!(Probe);
 
 impl Dispatch<zxdg_exported_v2::ZxdgExportedV2, ()> for Probe {
     fn event(

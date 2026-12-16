@@ -1,6 +1,7 @@
 //! Real callback and presentation resources; renderer completion is injected by tests.
 use super::State;
-use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, delegate_noop, protocol::*};
+use stilra_wlclient::noop_core;
+use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 use wayland_server::Display;
 use wm_core::layout::Rect;
@@ -46,11 +47,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
     }
 }
 
-delegate_noop!(Client: ignore wl_compositor::WlCompositor);
-delegate_noop!(Client: ignore wl_subcompositor::WlSubcompositor);
-delegate_noop!(Client: ignore wl_subsurface::WlSubsurface);
-delegate_noop!(Client: ignore wl_surface::WlSurface);
-delegate_noop!(Client: ignore wl_output::WlOutput);
+noop_core!(
+    Client: wl_compositor::WlCompositor, wl_subcompositor::WlSubcompositor,
+    wl_subsurface::WlSubsurface, wl_surface::WlSurface, wl_output::WlOutput
+);
 
 impl Dispatch<wp_presentation::WpPresentation, ()> for Client {
     fn event(

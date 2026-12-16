@@ -1,7 +1,8 @@
 //! Ordinary constraint and relative-pointer events over a private socket pair.
 use std::{collections::BTreeMap, os::unix::net::UnixStream};
+use stilra_wlclient::{noop_core, xdg_ack, xdg_ping};
 use wayland_client::{
-    Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop,
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle,
     protocol::{
         wl_compositor::WlCompositor, wl_pointer, wl_registry, wl_seat::WlSeat,
         wl_surface::WlSurface,
@@ -16,7 +17,7 @@ pub(super) use wayland_protocols::wp::{
         zwp_relative_pointer_manager_v1 as relative_manager, zwp_relative_pointer_v1 as relative,
     },
 };
-use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel::XdgToplevel, xdg_wm_base};
+use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
 
 #[derive(Default)]
 pub(super) struct Probe {
@@ -27,12 +28,10 @@ pub(super) struct Probe {
     pub leaves: usize,
 }
 
-delegate_noop!(Probe: ignore WlCompositor);
-delegate_noop!(Probe: ignore WlSurface);
-delegate_noop!(Probe: ignore WlSeat);
-delegate_noop!(Probe: ignore XdgToplevel);
-delegate_noop!(Probe: ignore manager::ZwpPointerConstraintsV1);
-delegate_noop!(Probe: ignore relative_manager::ZwpRelativePointerManagerV1);
+noop_core!(
+    Probe: WlCompositor, WlSurface, WlSeat, XdgToplevel, manager::ZwpPointerConstraintsV1,
+    relative_manager::ZwpRelativePointerManagerV1
+);
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
     fn event(
@@ -52,35 +51,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
     }
 }
 
-impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Probe {
-    fn event(
-        _: &mut Self,
-        object: &xdg_wm_base::XdgWmBase,
-        event: xdg_wm_base::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_wm_base::Event::Ping { serial } = event {
-            object.pong(serial);
-        }
-    }
-}
+xdg_ping!(Probe);
 
-impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
-    fn event(
-        _: &mut Self,
-        object: &xdg_surface::XdgSurface,
-        event: xdg_surface::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let xdg_surface::Event::Configure { serial } = event {
-            object.ack_configure(serial);
-        }
-    }
-}
+xdg_ack!(Probe);
 
 impl Dispatch<locked::ZwpLockedPointerV1, ()> for Probe {
     fn event(

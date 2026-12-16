@@ -1,12 +1,11 @@
 use super::*;
-use wayland_client::delegate_noop;
+use stilra_wlclient::noop_core;
 use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_manager_v1::ExtSessionLockManagerV1 as Manager,
     ext_session_lock_v1::ExtSessionLockV1 as Lock,
 };
 
-delegate_noop!(Probe: ignore Manager);
-delegate_noop!(Probe: ignore Lock);
+noop_core!(Probe: Manager, Lock);
 
 #[test]
 fn focus_leave_and_reset_cannot_donate_a_release_to_new_focus() {

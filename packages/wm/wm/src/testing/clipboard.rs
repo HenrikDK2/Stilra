@@ -4,9 +4,10 @@ use std::{
     io::Write,
     os::{fd::AsFd, unix::net::UnixStream},
 };
+use stilra_wlclient::noop_core;
 
 use wayland_client::{
-    Connection, Dispatch, QueueHandle, delegate_noop,
+    Connection, Dispatch, QueueHandle,
     protocol::{
         wl_data_device::{self, WlDataDevice},
         wl_data_device_manager::WlDataDeviceManager,
@@ -111,6 +112,4 @@ impl Dispatch<WlDataSource, ()> for Handlers {
     }
 }
 
-delegate_noop!(Handlers: ignore WlDataOffer);
-delegate_noop!(Handlers: ignore WlDataDeviceManager);
-delegate_noop!(Handlers: ignore WlSeat);
+noop_core!(Handlers: WlDataOffer, WlDataDeviceManager, WlSeat);

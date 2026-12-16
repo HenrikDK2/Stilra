@@ -1,7 +1,8 @@
 //! Real synchronized surfaces with queued offsets and a stacking-order change.
 use super::*;
 use crate::{handlers::staged::Update, state::PixelStorage};
-use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop, protocol::*};
+use stilra_wlclient::noop_core;
+use wayland_client::{Connection, Dispatch, QueueHandle, protocol::*};
 use wayland_server::{Display, protocol::wl_surface::WlSurface};
 use wm_core::layout::Rect;
 
@@ -33,10 +34,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
     }
 }
 
-delegate_noop!(Client: ignore wl_compositor::WlCompositor);
-delegate_noop!(Client: ignore wl_subcompositor::WlSubcompositor);
-delegate_noop!(Client: ignore wl_surface::WlSurface);
-delegate_noop!(Client: ignore wl_subsurface::WlSubsurface);
+noop_core!(
+    Client: wl_compositor::WlCompositor, wl_subcompositor::WlSubcompositor, wl_surface::WlSurface,
+    wl_subsurface::WlSubsurface
+);
 
 pub(super) struct TreeCase {
     _display: Display<State>,

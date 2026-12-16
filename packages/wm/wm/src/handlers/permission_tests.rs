@@ -1,6 +1,7 @@
 //! Private socket pairs against the real Wayland globals and request dispatch.
 use crate::state::State;
 use std::collections::BTreeMap;
+use stilra_wlclient::noop_core;
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop,
     protocol::{wl_registry, wl_seat::WlSeat},
@@ -108,12 +109,7 @@ mod virtual_input {
         zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1 as PointerManager,
         zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1 as Pointer,
     };
-    delegate_noop!(Probe: ignore KeyboardManager);
-    delegate_noop!(Probe: ignore Keyboard);
-    delegate_noop!(Probe: ignore PointerManager);
-    delegate_noop!(Probe: ignore Pointer);
-    delegate_noop!(Probe: ignore LockManager);
-    delegate_noop!(Probe: ignore Lock);
+    noop_core!(Probe: KeyboardManager, Keyboard, PointerManager, Pointer, LockManager, Lock);
 
     #[test]
     fn dropping_virtual_modifiers_uses_current_physical_keys() {

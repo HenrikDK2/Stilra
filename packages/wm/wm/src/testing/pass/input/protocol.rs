@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
+use stilra_wlclient::noop_core;
 pub(super) use wayland_client::protocol::{
     wl_compositor::WlCompositor, wl_keyboard, wl_pointer, wl_registry, wl_seat::WlSeat,
     wl_surface::WlSurface,
 };
-use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
+use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 pub(super) use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
     zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1 as InhibitManager,
     zwp_keyboard_shortcuts_inhibitor_v1::ZwpKeyboardShortcutsInhibitorV1 as Inhibitor,
@@ -57,19 +58,10 @@ pub(super) struct Probe {
     pressed: BTreeSet<u32>,
 }
 
-delegate_noop!(Probe: ignore WlCompositor);
-delegate_noop!(Probe: ignore WlSurface);
-delegate_noop!(Probe: ignore WlSeat);
-delegate_noop!(Probe: ignore TextManager);
-delegate_noop!(Probe: ignore TextInput);
-delegate_noop!(Probe: ignore MethodManager);
-delegate_noop!(Probe: ignore Method);
-delegate_noop!(Probe: ignore KeyboardManager);
-delegate_noop!(Probe: ignore VirtualKeyboard);
-delegate_noop!(Probe: ignore PointerManager);
-delegate_noop!(Probe: ignore InhibitManager);
-delegate_noop!(Probe: ignore Inhibitor);
-delegate_noop!(Probe: ignore VirtualPointer);
+noop_core!(
+    Probe: WlCompositor, WlSurface, WlSeat, TextManager, TextInput, MethodManager, Method,
+    KeyboardManager, VirtualKeyboard, PointerManager, InhibitManager, Inhibitor, VirtualPointer
+);
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
     fn event(

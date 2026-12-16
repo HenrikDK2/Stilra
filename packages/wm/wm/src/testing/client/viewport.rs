@@ -1,14 +1,14 @@
 //! A magnified client changing only a small part of a cropped image.
 
-use super::{Client, Handlers, delegate_noop, wl_shm};
+use super::{Client, Handlers, wl_shm};
 use crate::testing::PassHarness;
 use std::os::fd::AsFd;
 use stilra_sys::memory::OutputMemory;
+use stilra_wlclient::noop_core;
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 pub(super) type Viewporter = wp_viewporter::WpViewporter;
-delegate_noop!(Handlers: ignore Viewporter);
-delegate_noop!(Handlers: ignore wp_viewport::WpViewport);
+noop_core!(Handlers: Viewporter, wp_viewport::WpViewport);
 
 #[test]
 fn magnified_pixel_update_matches_a_complete_repaint() {
