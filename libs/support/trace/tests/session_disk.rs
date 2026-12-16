@@ -4,6 +4,7 @@
     unsafe_code,
     reason = "Sets the process environment before any thread exists."
 )]
+use stilra_test::Sandbox;
 use stilra_trace::profile;
 
 const EVENTS: u64 = 60_000;
@@ -17,11 +18,11 @@ fn status() -> String {
 
 #[test]
 fn session_segments_grow_prune_and_merge_into_the_dump() {
-    let root = std::env::temp_dir().join(format!("stilra-session-test-{}", std::process::id()));
+    let sandbox = Sandbox::new("stilra-session-test");
 
     // SAFETY: the only test of this binary; nothing else reads the environment concurrently.
     unsafe {
-        std::env::set_var("XDG_STATE_HOME", &root);
+        std::env::set_var("XDG_STATE_HOME", sandbox.path());
         std::env::set_var("STILRA_PROFILE", "1");
     }
 
@@ -76,14 +77,14 @@ fn session_segments_grow_prune_and_merge_into_the_dump() {
         .filter(|path| path.extension().is_some_and(|ext| ext == "seg"))
         .min()
         .unwrap();
-    let hidden = root.join("hidden.seg");
+    let hidden = sandbox.join("hidden.seg");
     std::fs::rename(&oldest, &hidden).unwrap();
     let tail = events(&profile::snapshot());
     std::fs::rename(hidden, oldest).unwrap();
     assert!(!tail.is_empty() && tail.len() < full.len());
     assert!(full.ends_with(&tail));
 
-    let target = root.join("dump");
+    let target = sandbox.join("dump");
     std::fs::create_dir_all(&target).unwrap();
     let linked = profile::link_session_segments(&target).unwrap();
     assert!(linked > 0 && target.join("session-segments/index.json").exists());
@@ -109,5 +110,4 @@ fn session_segments_grow_prune_and_merge_into_the_dump() {
     };
 
     assert!(!pruned.contains("\"pruned_segments\":0,"), "{pruned}");
-    let _ = std::fs::remove_dir_all(root);
 }

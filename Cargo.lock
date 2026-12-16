@@ -724,6 +724,9 @@ dependencies = [
 [[package]]
 name = "stilra-backlight"
 version = "0.1.0"
+dependencies = [
+ "stilra-test",
+]
 
 [[package]]
 name = "stilra-bench"
@@ -1274,6 +1277,7 @@ dependencies = [
  "stilra-os",
  "stilra-sys",
  "stilra-sys-profiling",
+ "stilra-test",
 ]
 
 [[package]]
