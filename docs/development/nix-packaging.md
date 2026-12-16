@@ -2,7 +2,10 @@
 
 Run `just explain-package files` for selected crates, resources, fallback reasons,
 declared runtime inputs and installer references. [Packages](../../nix/packages.nix)
-retain separate Cargo invocations and default features. This evaluates metadata,
+retain separate Cargo invocations and default features, but reuse one dependency layer:
+third-party crates compile once from stub workspace members (each component's own
+features, `feature-unification = package`) and every component restores that target
+directory. The layer is build-only: never push it to a cache. This evaluates metadata,
 without building or checking the installed closure.
 
 ## Source identity

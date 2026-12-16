@@ -31,36 +31,82 @@ let
   desktopEntry = directory: name:
     ''install -Dm644 "${directory}/${name}.desktop" "$out/share/applications/${name}.desktop"'';
 
+  # Every crate a component builds. The dependency layer compiles all of them as
+  # empty stubs, so third-party crates compile once for all components.
+  workspaceCrates = [
+    "stilra-wm" "stilra-wallpaper" "stilra-portal" "stilra-panel" "stilra-lock" "stilra-osd"
+    "stilra-polkit" "stilra-greeter" "stilra-files" "stilra-samba-admin" "stilra-share-guard"
+    "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager" "stilra-seek"
+    "stilra-profile" "stilra-notifications-daemon"
+  ];
+  # Attributes shared by the dependency layer and every component, so Cargo's
+  # fingerprints (profile, flags, toolchain, native inputs) agree and dependency
+  # artifacts are reused.
+  compileCommon = {
+    inherit version buildType;
+    cargoLock.lockFile = ../Cargo.lock;
+    doCheck = false;
+    # Line tables keep backtraces and perf symbolization; full debug info
+    # (debug = 2) costs build time and cache space. `strip` stays off in Cargo so
+    # Nix's separateDebugInfo still receives the line tables in the debug output.
+    CARGO_PROFILE_RELEASE_DEBUG = "line-tables-only";
+    RUSTFLAGS = "-C force-frame-pointers=yes" + extraRustflags;
+    nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper pkgs.zstd ];
+    buildInputs = buildInputs;
+  };
+  # Third-party dependencies of every component, compiled once from stub workspace
+  # members. Only Cargo.lock, manifests, the toolchain and flags change it. Build-only.
+  cargoArtifacts =
+    let source = sourceFor { crates = []; stubBody = "fn main() {}"; };
+    in platform.buildRustPackage (compileCommon // {
+      pname = "stilra-dependencies";
+      inherit (source) src postPatch;
+      cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) workspaceCrates;
+      # Each component keeps the features its own build selects, never the union.
+      CARGO_RESOLVER_FEATURE_UNIFICATION = "package";
+      dontFixup = true;
+      installPhase = ''
+        mkdir -p "$out"
+        tar -cf - target | zstd -T"$NIX_BUILD_CORES" -3 -o "$out/target.tar.zst"
+      '';
+    });
+  # Unpack the dependency artifacts; sources are touched so Cargo rebuilds the
+  # real workspace crates over the stubs.
+  restoreArtifacts = ''
+    tar --zstd -xf ${cargoArtifacts}/target.tar.zst
+    # Artifacts must postdate the freshly copied vendor directory (build scripts
+    # rerun when their inputs are newer) and predate the real workspace sources.
+    find target -exec touch {} +
+    sleep 1
+    find . -path ./target -prune -o -type f -exec touch {} +
+  '';
+
   # One installable component: builds `crates` (cargo -p names) and nothing else.
   # Tests run through `just check`, never inside a nix build.
   # `compile` adds compile-time attributes (tool paths the binaries embed); `relink`
   # maps a revision-independent path embedded at compile time to its stamped output.
   component = { pname, crates, inputs ? [ ], resources ? [], postInstall ? "", passthru ? {}
               , compile ? {}, relink ? [] }:
+    assert pkgs.lib.assertMsg (pkgs.lib.all (crate: builtins.elem crate workspaceCrates) crates)
+      "${pname}: add its crates to workspaceCrates";
     let
       source = sourceFor { inherit crates resources; };
-      unstamped = platform.buildRustPackage ({
-        inherit pname version postInstall buildType;
+      unstamped = platform.buildRustPackage (compileCommon // {
+        inherit pname postInstall;
         inherit (source) src postPatch;
-        passthru = passthru // { sourceScope = source.scope // {
+        passthru = passthru // { inherit cargoArtifacts; sourceScope = source.scope // {
           inherit crates;
           runtimeInputs = map pkgs.lib.getName (passthru.runtimeInputs or []);
           installReferences = builtins.attrNames (builtins.getContext postInstall);
         }; };
         STILRA_BUILD_COMMIT = placeholder;
-        cargoLock.lockFile = ../Cargo.lock;
         cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
-        doCheck = false;
         separateDebugInfo = true;
-        # Line tables keep backtraces and perf symbolization; full debug info
-        # (debug = 2) costs build time and cache space. `strip` stays off in Cargo so
-        # Nix's separateDebugInfo still receives the line tables in the debug output.
-        CARGO_PROFILE_RELEASE_DEBUG = "line-tables-only";
-        RUSTFLAGS = "-C force-frame-pointers=yes" + extraRustflags;
-        nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
         buildInputs = inputs;
         meta = { inherit license; };
-      } // compile);
+      } // builtins.removeAttrs compile [ "preBuild" ] // {
+        preBuild = restoreArtifacts + (compile.preBuild or "");
+      });
     in stamp unstamped relink;
 
   # Copy the finished output, relocate its own path, write the revision and point

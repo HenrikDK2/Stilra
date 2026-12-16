@@ -104,7 +104,7 @@ let
       [ "Cargo.toml" "Cargo.lock" "packages" "libs" "tools" ]);
   };
 in
-{ crates, resources ? [] }:
+{ crates, resources ? [], stubBody ? ''compile_error!("Nix component source omitted a compiled target");'' }:
 let
   skipInspection = assert audited.checked; hasSymlinks || externalTargets;
   selected = if skipInspection then [] else closure crates;
@@ -129,7 +129,7 @@ in {
   postPatch = lib.optionalString (filtered && stubs != []) ''
     mkdir -p -- ${lib.escapeShellArgs (lib.unique (map builtins.dirOf stubs))}
     for target in ${lib.escapeShellArgs stubs}; do
-      printf '%s\n' 'compile_error!("Nix component source omitted a compiled target");' > "$target"
+      printf '%s\n' ${lib.escapeShellArg stubBody} > "$target"
     done
   '';
   scope = {
