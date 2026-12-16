@@ -42,7 +42,17 @@ fn replacement<S: Service<Event = bool>>(
     snapshot: impl Fn(bool) -> FixtureObjects,
     state: impl Fn(&S) -> Option<bool>,
 ) {
-    let Some(bus) = TestBus::start() else { return };
+    let bus = TestBus::start();
+
+    if !stilra_test::needs(
+        "panel-system owners",
+        "dbus-daemon",
+        stilra_test::needs::check::some(&bus, "dbus-daemon did not start"),
+    ) {
+        return;
+    }
+
+    let bus = bus.unwrap();
     let mut first = bus.peer();
     claim(&mut first, name);
     let mut client = bus.peer();

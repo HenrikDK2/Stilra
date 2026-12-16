@@ -67,6 +67,9 @@ def passed(code, output):
     )
 
 
+SKIPPED = []
+
+
 def run(command, log):
     start = time.monotonic()
     with log.open("wb") as stream:
@@ -76,6 +79,8 @@ def run(command, log):
     output = log.read_text(errors="replace")
     print(output, end="")
     print(f"{log.stem}: {time.monotonic() - start:.2f}s", flush=True)
+    if "journey-skip: " in output:
+        SKIPPED.append(log.stem)
     return passed(result.returncode, output)
 
 
@@ -126,8 +131,12 @@ def execute(plan, logs):
             failed.append(case)
         elif not run([*base, *test, case, *flags], logs / f"{case}.log"):
             failed.append(case)
+    print(f"smoke: {len(plan) - len(failed)} passed, {len(SKIPPED)} skipped, {len(failed)} failed")
     if failed:
-        raise SystemExit(f"Failed desktop smoke cases: {', '.join(failed)}")
+        raise SystemExit(
+            f"Failed desktop smoke cases: {', '.join(failed)}"
+            + (f" (skipped, not passed: {', '.join(SKIPPED)})" if SKIPPED else "")
+        )
 
 
 def main():

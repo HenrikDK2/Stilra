@@ -512,6 +512,7 @@ dependencies = [
  "stilra-network",
  "stilra-os",
  "stilra-sys",
+ "stilra-test",
  "stilra-time",
  "stilra-upower",
 ]

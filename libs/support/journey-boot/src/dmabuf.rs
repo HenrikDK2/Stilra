@@ -12,7 +12,6 @@ use crate::profreport::need;
 use crate::session::Desktop;
 use std::fs;
 use std::io;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 const KEY_F1: u32 = 59;
@@ -49,9 +48,11 @@ fn steps(desktop: &mut Desktop) -> io::Result<()> {
 }
 
 fn run(host: &Host, index: usize) -> io::Result<()> {
-    if !Path::new("/dev/udmabuf").exists() {
-        println!("dmabuf-rgba skipped: no /dev/udmabuf");
-
+    if !stilra_test::needs(
+        "dmabuf-rgba",
+        "udmabuf",
+        stilra_test::needs::check::exists("/dev/udmabuf"),
+    ) {
         return Ok(());
     }
 

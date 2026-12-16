@@ -45,6 +45,7 @@ pub use catalog::{Clock, Meta};
 pub use frame::{Frame, Pixels, Rect};
 pub use input::{BUTTON_LEFT, BUTTON_RIGHT, LEFTMETA as KEY_LEFTMETA};
 pub use journey::{Journey, Options};
+pub use stilra_test::needs;
 pub use wm::testing::Codes;
 pub use wm::testing::{AnimationState, Control, Fixture, Input, LayerInfo, WindowInfo};
 
