@@ -1,6 +1,7 @@
 //! Log selection for a report (current session, deduplicated) and the 7-day retention.
 use std::{
     collections::HashMap,
+    fmt::Write as _,
     fs,
     io::{self, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -88,7 +89,8 @@ fn tail(path: &Path) -> io::Result<String> {
 
     let mut bytes = Vec::new();
     file.take(FILE_CAP).read_to_end(&mut bytes)?;
-    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let text = String::from_utf8(bytes)
+        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
 
     // A cut file starts mid-row.
     Ok(if length > FILE_CAP {
@@ -108,7 +110,9 @@ pub fn session_rows(text: &str, since: u64) -> String {
     let mut inside = false;
 
     for row in text.lines() {
-        if let Some(at) = wall(row) {
+        let stamped = wall(row);
+
+        if let Some(at) = stamped {
             inside = at >= since;
         }
 
@@ -116,11 +120,7 @@ pub fn session_rows(text: &str, since: u64) -> String {
             continue;
         }
 
-        let key = if wall(row).is_some() {
-            content(row)
-        } else {
-            row
-        };
+        let key = if stamped.is_some() { content(row) } else { row };
         let count = seen.entry(key).or_insert(0);
         *count += 1;
 
@@ -135,7 +135,7 @@ pub fn session_rows(text: &str, since: u64) -> String {
         let repeats = seen[key] - 1;
 
         if repeats > 0 {
-            out.push_str(&format!("# {repeats} identical rows dropped: {key}\n"));
+            let _ = writeln!(out, "# {repeats} identical rows dropped: {key}");
         }
     }
 
@@ -191,7 +191,7 @@ pub fn session_logs(dir: &Path, since: u64) -> Vec<(String, String)> {
     };
 
     let mut names: Vec<PathBuf> = read.filter_map(|entry| Some(entry.ok()?.path())).collect();
-    names.sort();
+    names.sort_unstable();
     let mut logs = Vec::new();
 
     for path in names {

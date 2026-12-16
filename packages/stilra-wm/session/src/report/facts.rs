@@ -43,7 +43,7 @@ fn gpus() -> Vec<String> {
                 .then(|| (name, entry.path()))
         })
         .collect();
-    cards.sort();
+    cards.sort_unstable();
 
     cards
         .into_iter()
