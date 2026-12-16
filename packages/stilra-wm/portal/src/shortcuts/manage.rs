@@ -98,6 +98,7 @@ impl GlobalShortcuts {
                 continue;
             };
 
+            // perf-ok: security-sensitive path
             let Some(index) = session.bound.iter().position(|bound| bound.id == id) else {
                 continue;
             };

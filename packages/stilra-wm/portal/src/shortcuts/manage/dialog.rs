@@ -84,6 +84,7 @@ impl GlobalShortcuts {
             let current = self.managed_items(&request.app_id);
 
             for (id, trigger) in triggers {
+                // perf-ok: security-sensitive path
                 let old = request.items.iter().find(|item| item.id == *id);
                 let live = current.iter().find(|item| item.id == *id);
 

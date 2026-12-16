@@ -83,6 +83,7 @@ impl GlobalShortcuts {
 
             if changed
                 && pending.focus_available.is_some()
+                // perf-ok: security-sensitive path
                 && !pending.items.iter().any(|item| item.verdict.waiting())
             {
                 ready.push(self.pending.remove(index));

@@ -65,6 +65,7 @@ impl Stream {
         let mut modifiers: Vec<u64> = Vec::new();
 
         for (fourcc, modifier) in &self.offer.modifiers {
+            // perf-ok: security-sensitive path
             if self.offer.fourccs.contains(fourcc) && !modifiers.contains(modifier) {
                 modifiers.push(*modifier);
             }

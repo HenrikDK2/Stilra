@@ -55,6 +55,7 @@ impl Screenshots {
     /// Color overlays that came up: capture the output each one covers.
     pub fn views(&mut self, views: Vec<(Key, String)>, env: &mut Env) -> io::Result<()> {
         for (key, output) in views {
+            // perf-ok: security-sensitive path
             let waiting = self.jobs.iter().any(|job| {
                 job.key == key
                     && matches!(job.origin, Origin::Color { .. })

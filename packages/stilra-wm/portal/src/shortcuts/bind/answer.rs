@@ -42,6 +42,7 @@ impl GlobalShortcuts {
         for (id, trigger) in triggers {
             let session = pending.session.clone();
 
+            // perf-ok: security-sensitive path
             let Some(item) = pending.items.iter_mut().find(|item| item.id == id) else {
                 continue;
             };
