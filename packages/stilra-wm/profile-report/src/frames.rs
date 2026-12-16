@@ -36,6 +36,7 @@ struct Stages([Option<u64>; STAGES.len()]);
 
 impl Stages {
     fn add(&mut self, name: &str, duration: u64) {
+        // perf-ok: small fixed list
         if let Some(index) = STAGES.iter().position(|stage| *stage == name) {
             let stage = &mut self.0[index];
             *stage = Some(stage.unwrap_or(0).saturating_add(duration));
@@ -182,6 +183,7 @@ impl Rows<'_> {
         let [frame, output, refresh_ns, _] = sample.args;
         write!(out, r#"{{"frame":{frame},"output":"#)?;
 
+        // perf-ok: small fixed list (one entry per output)
         if let Some((_, name)) = self.outputs.iter().find(|(id, _)| *id == output) {
             json_string(out, name)?;
         } else {

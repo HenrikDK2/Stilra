@@ -1,7 +1,7 @@
 //! Kernel truth for `memory.snapshot.json`: `/proc/self/smaps` by mapping class, allocator
 //! totals, sampled heap call sites and the module map that symbolises their addresses.
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     io::{self, Write},
 };
 
@@ -19,7 +19,8 @@ fn class(
     vmas: &[Vma],
     index: usize,
     named: &[(usize, usize, &str)],
-    owners: &[(u64, u32)],
+    owners: &HashMap<u64, u32>,
+    comms: &mut HashMap<u32, String>,
 ) -> String {
     let vma = &vmas[index];
     let path = vma.path.as_str();
@@ -44,9 +45,11 @@ fn class(
     }
 
     if vma.inode != 0
-        && let Some((_, pid)) = owners.iter().find(|(inode, _)| *inode == vma.inode)
+        && let Some(pid) = owners.get(&vma.inode)
     {
-        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+        let comm = comms.entry(*pid).or_insert_with(|| {
+            std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default()
+        });
 
         return format!("shm:client pid {pid} {}", comm.trim());
     }
@@ -157,12 +160,19 @@ impl ProcessMaps {
 /// mappings, which a reader can match against the sampled call sites.
 fn write_kernel(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<()> {
     let vmas = parse(&maps.smaps);
-    let (named, owners) = (&maps.named, &maps.owners);
+    let named = &maps.named;
+    let mut owners: HashMap<u64, u32> = HashMap::new();
+
+    for (inode, pid) in &maps.owners {
+        owners.entry(*inode).or_insert(*pid);
+    }
+
+    let mut comms: HashMap<u32, String> = HashMap::new();
     let mut classes: BTreeMap<String, Totals> = BTreeMap::new();
     let mut plain: Vec<&Vma> = Vec::new();
 
     for (index, vma) in vmas.iter().enumerate() {
-        let name = class(&vmas, index, named, owners);
+        let name = class(&vmas, index, named, &owners, &mut comms);
 
         if name == "anon:plain" {
             plain.push(vma);
@@ -180,6 +190,7 @@ fn write_kernel(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<()> {
     }
 
     let mut ranked: Vec<_> = classes.iter().collect();
+    // perf-ok: stable order matters (ties keep input order)
     ranked.sort_by_key(|(name, totals)| (std::cmp::Reverse(totals.pss), *name));
     write!(out, r#""kernel":{{"vmas":{},"classes":["#, vmas.len())?;
 
@@ -207,6 +218,7 @@ fn write_kernel(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<()> {
         )?;
     }
 
+    // perf-ok: stable order matters (ties keep input order)
     plain.sort_by_key(|vma| std::cmp::Reverse(vma.pss));
     out.write_all(br#"],"top_plain_anon":["#)?;
 
@@ -277,3 +289,6 @@ pub fn write_process(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<[Wi
     let sites = write_sites(out)?;
     Ok([maps.window, window, sites])
 }
+
+#[cfg(test)]
+mod tests;

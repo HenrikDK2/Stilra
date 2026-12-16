@@ -54,15 +54,15 @@ impl Frame<'_> {
             _ => "null",
         };
 
-        let gpu_done_source =
-            source.map_or_else(|| "null".to_owned(), |name| format!("\"{name}\""));
-
         write!(out, ",\"wm_latency_grant\":{grant}")?;
-        write!(
-            out,
-            ",\"gpu_done_source\":{gpu_done_source},\"cursor_only\":{}",
-            self.cursor_only
-        )
+        out.write_all(br#","gpu_done_source":"#)?;
+
+        match source {
+            Some(name) => write!(out, "\"{name}\"")?,
+            None => out.write_all(b"null")?,
+        }
+
+        write!(out, ",\"cursor_only\":{}", self.cursor_only)
     }
 }
 
