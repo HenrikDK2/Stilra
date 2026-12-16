@@ -85,7 +85,7 @@ agent-context +args:
 
 [private]
 lint-format:
-    @cargo fmt --all -- --check
+    @scripts/dev/fmt-check
 
 [private]
 lint-clippy:
