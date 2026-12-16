@@ -63,7 +63,7 @@
         shell = interactive: pkgs.mkShell {
           inherit buildInputs;
           packages = with pkgs; [
-            rust bubblewrap pkg-config mold just glslang spirv-tools
+            rust bubblewrap pkg-config mold sccache just glslang spirv-tools
             (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
             dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git python3 ruff
             glibc.getent # Files ownership choices

@@ -6,4 +6,6 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 if [[ -n ${STILRA_LAUNCH_BIN:-} ]]; then
   exec "$STILRA_LAUNCH_BIN" "$@"
 fi
+# The launcher attests an unredirected compiler: build host tools without sccache.
+unset RUSTC_WRAPPER CARGO_INCREMENTAL
 exec python3 -I -S "$root/scripts/dev/launcher_cache.py" "$root" stilra-launch "$@"

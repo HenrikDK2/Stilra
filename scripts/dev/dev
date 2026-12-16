@@ -16,6 +16,7 @@ root=$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 
 # Already in the shell (nix develop, direnv, or this wrapper): just run.
 if [ -n "${STILRA_DEV_ENV:-}" ] && [ "$#" -gt 0 ]; then
+  source "$root/scripts/dev/shared-cache"
   exec "$@"
 fi
 
@@ -30,6 +31,7 @@ if ! command -v nix >/dev/null; then
     echo "$1 missing. Run scripts/dev/cloud-setup or scripts/dev/doctor." >&2
     exit 127
   fi
+  source "$root/scripts/dev/shared-cache"
   exec "$@"
 fi
 
@@ -238,5 +240,6 @@ if [[ -n ${NIX_BUILD_TOP:-} && ${NIX_BUILD_TOP##*/} = nix-shell.* ]]; then
   export TEMP=$TMPDIR TEMPDIR=$TMPDIR
   rmdir "$stale" 2>/dev/null || true
 fi
+source "$root/scripts/dev/shared-cache"
 cd "$stilra_env_origin"
 exec "$@"
