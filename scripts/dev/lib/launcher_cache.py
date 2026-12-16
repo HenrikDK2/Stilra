@@ -65,14 +65,24 @@ def compiler(root, environment):
 
     if not graph.default_compiler(environment, inputs.selectors(root, environment)):
         return None
-    version = run(root, environment, ["rustc", "-Vv"])
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(3) as pool:
+        queries = [
+            pool.submit(run, root, environment, command)
+            for command in (
+                ["rustc", "-Vv"],
+                ["cargo", "-V"],
+                ["rustc", "--print", "sysroot"],
+            )
+        ]
+        version, cargo_version, sysroot = (query.result() for query in queries)
     release = next(
         (line[9:] for line in version.splitlines() if line.startswith("release: ")), ""
     )
-    cargo_version = run(root, environment, ["cargo", "-V"])
     if cargo_version.split()[1] != release:
         return None
-    sysroot = run(root, environment, ["rustc", "--print", "sysroot"]).strip()
+    sysroot = sysroot.strip()
     commands = [
         shutil.which(name, path=environment.get("PATH")) for name in ("cargo", "rustc")
     ]
