@@ -87,16 +87,26 @@ pub(super) fn parse_id(reply: &str) -> Option<u32> {
         .ok()
 }
 
-/// Ids the driver created, so it can close them when the workload ends.
-type Sent = Vec<u32>;
+/// Ids that may still be on screen, so the driver can close them when the workload ends.
+/// Toasts expire after `TOAST_MS`, so only the burst in flight and the urgent ones remain.
+#[derive(Default)]
+struct Sent {
+    burst: Vec<u32>,
+    urgent: Vec<u32>,
+}
 
 fn send(address: &str, toast: &Toast, sent: &mut Sent) -> Option<u32> {
     let parameters = parameters(toast);
     let parameters: Vec<&str> = parameters.iter().map(String::as_str).collect();
     let reply = call(address, NAME, PATH, &format!("{NAME}.Notify"), &parameters).ok()?;
     let id = parse_id(&reply)?;
-    if !sent.contains(&id) {
-        sent.push(id);
+    let ids = if toast.urgent {
+        &mut sent.urgent
+    } else {
+        &mut sent.burst
+    };
+    if !ids.contains(&id) {
+        ids.push(id);
     }
 
     Some(id)
@@ -123,13 +133,26 @@ fn burst(address: &str, stop: &AtomicBool, sent: &mut Sent) {
         image: false,
         urgent: false,
     };
+    // A stop request ends the burst at its next step, so the final close is not delayed by it.
     let pause = || std::thread::sleep(GAP);
+    let stopped = || stop.load(Ordering::Relaxed);
+    // The previous burst's toasts expired during the rest.
+    sent.burst.clear();
     let first = send(address, &plain("Build finished"), sent);
     pause();
+    if stopped() {
+        return;
+    }
     let second = send(address, &plain("Backup complete"), sent);
     pause();
+    if stopped() {
+        return;
+    }
     send(address, &plain("Update available"), sent);
     pause();
+    if stopped() {
+        return;
+    }
     send(
         address,
         &Toast {
@@ -139,6 +162,9 @@ fn burst(address: &str, stop: &AtomicBool, sent: &mut Sent) {
         sent,
     );
     pause();
+    if stopped() {
+        return;
+    }
     let actions = &["default", "Open", "reply", "Reply"];
     send(
         address,
@@ -149,6 +175,9 @@ fn burst(address: &str, stop: &AtomicBool, sent: &mut Sent) {
         sent,
     );
     pause();
+    if stopped() {
+        return;
+    }
     if let Some(id) = first {
         send(
             address,
@@ -159,10 +188,16 @@ fn burst(address: &str, stop: &AtomicBool, sent: &mut Sent) {
             sent,
         );
         pause();
+        if stopped() {
+            return;
+        }
     }
     if let Some(id) = second {
         close(address, id);
         pause();
+        if stopped() {
+            return;
+        }
     }
     if !stop.load(Ordering::Relaxed) {
         send(
@@ -176,11 +211,11 @@ fn burst(address: &str, stop: &AtomicBool, sent: &mut Sent) {
     }
 }
 
-/// Send bursts until `stop`, then close every toast it created, urgent ones included, so the
+/// Send bursts until `stop`, then close the toasts still showing, urgent ones included, so the
 /// daemon's settle and idle phases measure an empty stack, not a workload that is still sending.
 pub(super) fn spawn(stop: Arc<AtomicBool>, address: String) -> JoinHandle<()> {
     std::thread::spawn(move || {
-        let mut sent = Sent::new();
+        let mut sent = Sent::default();
         while !stop.load(Ordering::Relaxed) {
             burst(&address, &stop, &mut sent);
             // Sleep in slices so a stop request ends the thread promptly.
@@ -191,9 +226,13 @@ pub(super) fn spawn(stop: Arc<AtomicBool>, address: String) -> JoinHandle<()> {
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
-        for id in sent {
-            close(&address, id);
-        }
+        // Closing is one process each: run them together so the stop does not stall the run.
+        std::thread::scope(|scope| {
+            for id in sent.burst.into_iter().chain(sent.urgent) {
+                let address = &address;
+                scope.spawn(move || close(address, id));
+            }
+        });
     })
 }
 

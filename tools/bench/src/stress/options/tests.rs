@@ -89,7 +89,13 @@ fn established_mixed_desktop_and_focus_defaults_are_unchanged() {
 
 #[test]
 fn panel_services_belong_to_the_mixed_run_with_a_panel() {
-    assert!(!options(&[]).unwrap().workloads.panel_services);
+    // Mixed runs with a panel serve the panel's services by default.
+    assert!(options(&[]).unwrap().workloads.panel_services);
+    assert!(!options(&["--no-services"]).unwrap().workloads.any());
+    assert!(!options(&["--rounds", "0"]).unwrap().workloads.any());
+    for flag in ["--hidden-workspace", "--desktop-only", "--focus-only"] {
+        assert!(!options(&[flag]).unwrap().workloads.any());
+    }
     assert!(
         options(&["--panel-services"])
             .unwrap()
@@ -120,9 +126,13 @@ fn workload_flags_are_independent_and_share_the_mixed_run_rules() {
             && all.workloads.notify_burst
             && all.workloads.any()
     );
-    let none = options(&[]).unwrap();
+    let none = options(&["--no-services"]).unwrap();
     assert!(!none.workloads.zerotier && !none.workloads.notify_burst && !none.workloads.any());
-    assert!(!options(&["--zerotier"]).unwrap().workloads.notify_burst);
+    assert!(
+        options(&[]).unwrap().workloads.zerotier && options(&[]).unwrap().workloads.notify_burst
+    );
+    let one = options(&["--no-services", "--zerotier"]).unwrap();
+    assert!(one.workloads.zerotier && !one.workloads.notify_burst);
     for flag in ["--zerotier", "--notify-burst"] {
         assert!(options(&[flag, "--desktop-only"]).is_err());
         assert!(options(&[flag, "--hidden-workspace"]).is_err());

@@ -5,7 +5,7 @@ mod tests;
 
 const USAGE: &str = concat!(
     "usage: bench-stress BIN_DIR [--windows N] [--firefox N] [--files N] [--terminals N] ",
-    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] ",
+    "[--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] [--panel-services] [--zerotier] [--notify-burst] [--no-services] ",
     "[--desktop-only | --focus-only | --hidden-workspace [--render-node /dev/dri/renderD128]] [--out DIR]"
 );
 
@@ -81,6 +81,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
     };
     let mut rest = args[1..].iter();
     let mut windows_set = false;
+    let mut bare = false;
     let mut mixed_flags = Vec::new();
     while let Some(flag) = rest.next() {
         match flag.as_str() {
@@ -91,6 +92,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
             "--panel-services" => options.workloads.panel_services = true,
             "--zerotier" => options.workloads.zerotier = true,
             "--notify-burst" => options.workloads.notify_burst = true,
+            "--no-services" => bare = true,
             _ => {
                 let value = rest
                     .next()
@@ -122,6 +124,14 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
         }
     }
     validate(&mut options, windows_set, &mixed_flags)?;
+    // The panel's services run by default beside the window churn of a mixed run.
+    if !bare && options.mode == Mode::Mixed && options.rounds > 0 {
+        options.workloads = Workloads {
+            panel_services: true,
+            zerotier: true,
+            notify_burst: true,
+        };
+    }
     Ok(options)
 }
 

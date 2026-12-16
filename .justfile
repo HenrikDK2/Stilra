@@ -175,7 +175,7 @@ stress reference *args:
 # Desktop stress run: ~100 windows (Firefox, Files, foot, fillers) at 5120x1440 scale 1.15, cursor bursts, Dashboard, previews,
 # Super+W, overlapping retiles, reorders, sends and toggles. Per-phase lag, CPU and frame pacing in .target/stress. The panel and
 # its daemons report CPU and wakeups; `--panel-services` feeds the panel fixtures, `--zerotier` a fake ZeroTier host and
-# `--notify-burst` notification bursts.
+# `--notify-burst` notification bursts; all three run by default in mixed runs, `--no-services` turns them off.
 [positional-arguments]
 bench-stress *args:
     #!/usr/bin/env bash
@@ -183,11 +183,12 @@ bench-stress *args:
     # Match stress::parse: the last --files / --rounds wins.
     # Forward every argument unchanged so the runner still reports invalid inputs.
     build_stress() {
-        local files=default rounds=default mode=default services=0
+        local files=default rounds=default mode=default services=1
         while (( $# )); do
             case "$1" in
                 --no-perf) shift; continue ;;
                 --panel-services) services=1; shift; continue ;;
+                --no-services) services=0; shift; continue ;;
                 --zerotier|--notify-burst) shift; continue ;;
                 --desktop-only|--focus-only|--hidden-workspace) mode=$1; shift; continue ;;
                 --files) files=${2-} ;;
@@ -214,7 +215,7 @@ bench-stress *args:
             [[ $files =~ ^[+]?0+$ ]] || bins+=(--bin files)
         fi
         # --panel-services serves the panel's buses with its fixture example (mixed run only).
-        (( ! services )) || [[ $mode != default ]] || bins+=(--example panel-fixtures)
+        (( ! services )) || [[ $mode != default || $rounds =~ ^[+]?0+$ ]] || bins+=(--example panel-fixtures)
         scripts/dev/run --tee stress-release-build -- cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" "${packages[@]}" "${bins[@]}"
     }
     build_stress "$@"
