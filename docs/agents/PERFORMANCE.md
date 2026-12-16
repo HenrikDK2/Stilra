@@ -4,7 +4,7 @@ Scope, tools and priorities are in [performance](../development/performance.md);
 
 ## Cycle
 
-Reuse evidence; record revisions and noise; match workloads. Trace costs to owners, rank by impact, confidence and risk, implement, then compare equivalent measurements for correctness, latency and resource regressions.
+Reuse evidence; record revisions and noise. Trace costs to owners, rank by impact, confidence and risk, implement, then compare equivalent measurements for correctness, latency and resource regressions.
 
 ## Acceptance
 
