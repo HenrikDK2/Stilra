@@ -37,7 +37,6 @@ def default_compiler(environment, selector_paths):
 
 def verify(state):
     import tarfile
-
     import tomllib
 
     try:
