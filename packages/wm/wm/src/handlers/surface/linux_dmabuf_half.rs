@@ -1,5 +1,6 @@
 use super::Image;
 use crate::state::{PixelStorage, Surface};
+use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_core::layout::Rect;
 
 impl Image {
@@ -22,5 +23,31 @@ impl Image {
         surface.damage.clear();
         surface.damage.add(Rect::new(0, 0, w, h));
         true
+    }
+}
+
+impl crate::state::State {
+    /// Shows `pixels`, the renderer's ten-bit PQ copy (`gpu::dmabuf::pq_read`) of
+    /// `buffer`, the half-float attachment surface `index` still shows, through the
+    /// CPU path as a landed lease import does. A newer attachment drops them.
+    pub(crate) fn land_half_float(&mut self, index: usize, buffer: &WlBuffer, pixels: &[u8]) {
+        let surface = &mut self.surfaces[index];
+
+        if surface.dma.current.as_ref() != Some(buffer) {
+            return;
+        }
+
+        if surface.pixels.len() != pixels.len() {
+            surface.pixels = PixelStorage::new(pixels.len());
+        }
+
+        surface.pixels.copy_from_slice(pixels);
+        surface.solid_rows.clear();
+
+        self.apply_restored(index, buffer, |_, surface, w, h, _| {
+            surface.dma.replace_placeholder(false);
+            surface.damage.add(Rect::new(0, 0, w, h));
+            true
+        });
     }
 }

@@ -147,6 +147,7 @@ impl State {
                 self.trace.push(crate::trace::Event::Text(text.into()));
             }
 
+            dmabuf::land_reads(self);
             self.finish_gpu_capture()?;
             self.present_emulated()?;
 

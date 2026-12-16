@@ -42,6 +42,12 @@ impl State {
             return;
         };
 
+        // No host reader: the renderer reads it back as ten-bit PQ codes.
+        if image.half_float() {
+            crate::gpu::dmabuf::read_half_float(self, index);
+            return;
+        }
+
         let spare = surface.dma.spare.take();
         surface.dma.active_copy =
             self.render
@@ -111,6 +117,23 @@ impl State {
             return false;
         };
 
+        // The placeholder flag set at start makes this a full-image copy.
+        self.apply_restored(index, &buffer, |image, surface, width, height, new| {
+            let imported = image.import(surface, width, height, new);
+            surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
+            imported
+        })
+    }
+
+    /// Shows the restored pixels of `buffer`, surface `index`'s current attachment,
+    /// written by `import`, through the CPU path; true while a recovery copy runs.
+    pub(super) fn apply_restored(
+        &mut self,
+        index: usize,
+        buffer: &WlBuffer,
+        import: impl FnOnce(&Image, &mut crate::state::Surface, i32, i32, bool) -> bool,
+    ) -> bool {
+        let surface = &mut self.surfaces[index];
         let image = buffer.data::<Image>().expect("leases hold dma-bufs");
         let size = (image.width, image.height);
         let next = surface
@@ -132,12 +155,9 @@ impl State {
         let pending_damage = surface.damage.iter().collect::<Vec<_>>();
         surface.damage.clear();
 
-        // The placeholder flag set at start makes this a full-image copy.
-        if image.import(surface, width, height, false) {
+        if import(image, surface, width, height, false) {
             crate::render::direct::trace_import(&mut self.trace, surface.id);
         }
-
-        surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
 
         crate::gpu::dmabuf::stop_sampling(&mut self.render.gpu, surface.id);
         self.finish_scaled_import(index);

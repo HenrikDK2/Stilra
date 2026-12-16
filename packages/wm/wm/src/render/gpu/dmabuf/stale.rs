@@ -31,6 +31,7 @@ impl Imports {
     pub(in super::super) fn forget(&mut self, id: u32) {
         self.stale.remove(&id);
         self.shadows.remove(&id);
+        self.reads.forget(id);
     }
 
     /// Marks `surface.pixels` as not holding the sampled buffer, sized for it.

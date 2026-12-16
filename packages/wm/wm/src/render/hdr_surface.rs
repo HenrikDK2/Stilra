@@ -124,7 +124,8 @@ pub(crate) fn import(s: &mut State, index: usize) {
     let src = if w.x.client.is_some() {
         ColorDescription::default()
     } else {
-        *s.surface_color(w)
+        // A half-float buffer's pixels are its PQ copy (`gpu::dmabuf::pq_read`).
+        *crate::gpu::dmabuf::pixels_color(w)
     };
     let pool = s.pixel_pool.as_ref();
     let surface = &mut s.surfaces[index];

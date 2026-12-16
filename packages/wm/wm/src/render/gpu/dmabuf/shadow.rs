@@ -36,7 +36,7 @@ pub(super) fn places(mode: Sampling, image: &Image, placement: Placement) -> boo
 }
 
 /// The description `surface`'s buffer converts from, as `hdr_surface::import` reads it.
-fn source(surface: &Surface) -> ColorDescription {
+pub(super) fn source(surface: &Surface) -> ColorDescription {
     surface
         .hdr
         .as_deref()

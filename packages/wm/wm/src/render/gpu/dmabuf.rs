@@ -2,6 +2,7 @@
 //! no host copy, no texture upload. The frame waits for the client's writes
 //! on the GPU (`Uploads::dmabuf`).
 mod color;
+mod pq_read;
 mod retention;
 mod shadow;
 mod stale;
@@ -14,6 +15,7 @@ use crate::trace::{Event, Trace};
 pub(crate) use color::Sampling;
 use color::sampling;
 pub(crate) use color::{refresh_color, restore_color_pixels};
+pub(crate) use pq_read::{land_reads, pixels_color, read_half_float};
 use std::collections::HashMap;
 use stilra_sys_vulkan::vk::{
     Canvas, DmabufDraw, DmabufTexture, Uploads, WriteFence,
@@ -40,6 +42,8 @@ pub(super) struct Imports {
     stale: HashMap<u32, Sampling>,
     /// What the SDR shadow of each `Sampling::Convert` surface was drawn from.
     shadows: HashMap<u32, shadow::Drawn>,
+    /// Half-float buffers read back as ten-bit PQ copies.
+    reads: pq_read::Reads,
     /// An import reported a lost device; the next compose falls back to lavapipe.
     pub(super) lost: bool,
 }
@@ -162,6 +166,7 @@ impl Imports {
 
         if mode == Sampling::Convert {
             shadow::draw(uploads, surface, refresh, &mut self.shadows)?;
+            self.record_read(uploads, surface)?;
         }
 
         stilra_trace::profile::instant!("surface-zero-copy", [surface.id.into(), 0, 0, 0]);
@@ -213,7 +218,8 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
         return true;
     }
 
-    if surface.captured {
+    // Half-float has no copier; its captures read the PQ copy (`pq_read`).
+    if surface.captured && !image.half_float() {
         return true;
     }
 
@@ -258,7 +264,7 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
         .render
         .gpu
         .as_mut()
-        .filter(|_| !surface.scaling.resample && !surface.captured)
+        .filter(|_| !surface.scaling.resample && (!surface.captured || image.half_float()))
     else {
         return false;
     };

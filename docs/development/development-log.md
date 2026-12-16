@@ -46,11 +46,11 @@ Launchers serve guidance. Review previews preserve manual logs.
 
 WM row history tracks generations and retries. Delayed comparisons require full copies. Negative coordinates retain rounding.
 
-WM checks callback state, shares retention policy and frosted client bindings. Eligible wallpaper blurs skip an intermediate layer.
+WM checks callback state, shares retention policy and frosted client bindings. Eligible wallpaper blurs skip intermediate layers.
 
-Window frost samples visible content throughout fades.
+Window frost samples visible content mid-fade.
 
-Viewport-scaled HDR stays whole.
+Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
 
 Upload profiles preserve mixed routes.
 
