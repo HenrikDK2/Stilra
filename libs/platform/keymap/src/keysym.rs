@@ -19,13 +19,31 @@ const KEYPAD_FIRST: u32 = 0xff80;
 const KEYPAD_LAST: u32 = 0xffbd;
 
 struct Tables {
-    by_name: HashMap<&'static str, u32>,
+    /// Names in `keysyms.txt` order, which is sorted by name: binary search, no hashing.
+    by_name: Vec<(&'static str, u32)>,
 
-    /// Keysym -> code point, for keysyms outside the direct ranges.
-    to_unicode: HashMap<u32, u32>,
+    /// Keysym -> code point, sorted by keysym, for keysyms outside the direct ranges.
+    to_unicode: Vec<(u32, u32)>,
 
-    /// Code point -> lowest keysym that produces it, for the same keysyms.
-    from_unicode: HashMap<u32, u32>,
+    /// Code point -> lowest keysym that produces it, sorted by code point.
+    from_unicode: Vec<(u32, u32)>,
+}
+
+impl Tables {
+    fn by_name(&self, name: &str) -> Option<u32> {
+        let found = self
+            .by_name
+            .binary_search_by(|(entry, _)| (*entry).cmp(name));
+
+        found.ok().map(|at| self.by_name[at].1)
+    }
+}
+
+/// Value of `key` in `pairs`, sorted by key.
+fn sorted_get(pairs: &[(u32, u32)], key: u32) -> Option<u32> {
+    let found = pairs.binary_search_by_key(&key, |&(entry, _)| entry);
+
+    found.ok().map(|at| pairs[at].1)
 }
 
 fn tables() -> &'static Tables {
@@ -35,9 +53,9 @@ fn tables() -> &'static Tables {
 
 fn build_tables() -> Tables {
     let mut tables = Tables {
-        by_name: HashMap::with_capacity(TABLE.len() / 16),
-        to_unicode: HashMap::new(),
-        from_unicode: HashMap::new(),
+        by_name: Vec::with_capacity(TABLE.len() / 16),
+        to_unicode: Vec::new(),
+        from_unicode: Vec::new(),
     };
 
     for line in TABLE.lines() {
@@ -50,14 +68,30 @@ fn build_tables() -> Tables {
             continue;
         };
 
-        tables.by_name.insert(name, value);
+        tables.by_name.push((name, value));
 
         if let Some(code_point) = code_point {
-            tables.to_unicode.insert(value, code_point);
-            let lowest = tables.from_unicode.entry(code_point).or_insert(value);
-            *lowest = (*lowest).min(value);
+            tables.to_unicode.push((value, code_point));
+            tables.from_unicode.push((code_point, value));
         }
     }
+
+    // The file is sorted by name; keep lookups correct if a regeneration is not.
+    if !tables.by_name.is_sorted_by(|left, right| left.0 < right.0) {
+        tables.by_name.sort_by(|left, right| left.0.cmp(right.0));
+        tables.by_name.dedup_by(|later, first| later.0 == first.0);
+    }
+
+    // A keysym listed twice keeps its last code point: reverse, then a stable sort and
+    // dedup keep the first of each run.
+    tables.to_unicode.reverse();
+    tables.to_unicode.sort_by_key(|&(keysym, _)| keysym);
+    tables.to_unicode.dedup_by_key(|&mut (keysym, _)| keysym);
+    // Several keysyms can produce one code point: keep the lowest.
+    tables.from_unicode.sort_unstable();
+    tables
+        .from_unicode
+        .dedup_by_key(|&mut (code_point, _)| code_point);
 
     tables
 }
@@ -73,7 +107,7 @@ pub(crate) fn name(keysym: u32) -> Option<&'static str> {
     let names = NAMES.get_or_init(|| {
         let mut names = HashMap::new();
 
-        for (&name, &value) in &tables().by_name {
+        for &(name, value) in &tables().by_name {
             names
                 .entry(value)
                 .and_modify(|first: &mut &'static str| *first = (*first).min(name))
@@ -88,7 +122,7 @@ pub(crate) fn name(keysym: u32) -> Option<&'static str> {
 
 /// Keysym for a name: table names, `U20AC` and `0x1008ff13` forms.
 pub(crate) fn from_name(name: &str) -> Option<u32> {
-    if let Some(&value) = tables().by_name.get(name) {
+    if let Some(value) = tables().by_name(name) {
         return Some(value);
     }
 
@@ -124,10 +158,7 @@ pub(crate) fn to_char(keysym: u32) -> Option<char> {
         return char::from_u32(keysym - UNICODE_OFFSET);
     }
 
-    tables()
-        .to_unicode
-        .get(&keysym)
-        .and_then(|&code_point| char::from_u32(code_point))
+    sorted_get(&tables().to_unicode, keysym).and_then(char::from_u32)
 }
 
 /// Keysym for a character: Latin-1 directly, then a named keysym, then the
@@ -139,7 +170,7 @@ pub(crate) fn from_char(character: char) -> u32 {
         return code_point;
     }
 
-    if let Some(&keysym) = tables().from_unicode.get(&code_point) {
+    if let Some(keysym) = sorted_get(&tables().from_unicode, code_point) {
         return keysym;
     }
 
