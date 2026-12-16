@@ -12,7 +12,7 @@ use std::path::Path;
 pub(super) const EXEC: &str = "exec+ld.so";
 /// Last row: whatever happens after the final mark until the frame is mapped.
 pub(super) const GAP: &str = "unaccounted";
-/// Last row after the app's first buffer commit: compositor map, composite and scene-dump latency.
+/// Last row after the app's first buffer commit: the compositor receiving and applying it.
 pub(super) const MAPPED: &str = "commit→mapped";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -41,6 +41,19 @@ pub(super) fn marks(file: &Path) -> Vec<Mark> {
     found.dedup_by(|later, earlier| later.name == earlier.name);
 
     found
+}
+
+/// When the compositor applied the first commit of process `pid` (monotonic ns), from its
+/// `surface-applied#PID` marks.
+pub(super) fn applied(file: &Path, pid: u32) -> Option<u64> {
+    let text = fs::read_to_string(file).ok()?;
+    let name = format!("surface-applied#{pid}");
+
+    text.lines()
+        .filter_map(parse_mark)
+        .filter(|mark| mark.name == name)
+        .map(|mark| mark.mono_ns)
+        .min()
 }
 
 pub(super) fn parse_mark(line: &str) -> Option<Mark> {

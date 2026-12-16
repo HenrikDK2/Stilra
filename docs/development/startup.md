@@ -18,9 +18,9 @@ Warm launches reuse the session and XDG cache after one unmeasured launch; the m
 
 ## Phases
 
-Set `STILRA_STARTUP_MARKS=FILE` and apps append one line per mark (`stilra_trace::profile::phase`): name, clock, process CPU and user instructions. Without it a mark costs one cached check. A phase is the time since the previous mark: `exec+ld.so` (spawn to entry), `wayland`, `bus`, `window`, `first-commit` (first buffer handed to the compositor), then `commit→mapped` (compositor map, composite and scene-dump latency, with the client idle). Apps without a commit mark end in `unaccounted`. Each phase shows wall ms, noise, CPU ms, Minstr (needs perf counters) and share of the total.
+Set `STILRA_STARTUP_MARKS=FILE` and apps append one line per mark (`stilra_trace::profile::phase`): name, clock, process CPU and user instructions. Without it a mark costs one cached check. A phase is the time since the previous mark: `exec+ld.so` (spawn to entry), `wayland`, `bus`, `window`, `first-commit` (first buffer handed to the compositor), then `commit→mapped` (the compositor receiving and applying that commit, from the wm's own `surface-applied` mark). Apps without a commit mark end in `unaccounted`. Each phase shows wall ms, noise, CPU ms, Minstr (needs perf counters) and share of the total.
 
-The total ends at the first mapped frame in the compositor. In-app first-frame timers stop at the commit, so they read lower by `commit→mapped`.
+The total ends when the compositor applies the first commit (an event, not a poll). `--settle` also waits for the scene dump and lists the wm's settle and polling time after it as excluded. In-app timers stop at the commit, so they read lower by `commit→mapped`. Panel and wallpaper still use the scene dump.
 
 With `--base`, each phase prints `base -> head` with a verdict. `--json` prints raw samples.
 

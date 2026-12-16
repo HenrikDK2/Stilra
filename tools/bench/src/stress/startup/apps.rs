@@ -84,10 +84,11 @@ pub(super) struct Lane {
     config: String,
     session: Option<Session>,
     runs: usize,
+    settle: bool,
 }
 
 impl Lane {
-    pub(super) fn new(label: &str, bin: &Path, scratch: &Path, config: &str) -> Self {
+    pub(super) fn new(label: &str, bin: &Path, scratch: &Path, config: &str, settle: bool) -> Self {
         Self {
             label: label.to_owned(),
             bin: bin.to_owned(),
@@ -95,6 +96,7 @@ impl Lane {
             config: config.to_owned(),
             session: None,
             runs: 0,
+            settle,
         }
     }
 
@@ -185,17 +187,36 @@ impl Lane {
         )];
         let session = self.session.as_mut().ok_or("no session")?;
 
-        let started = Instant::now();
         let spawned_ns = clock_ns()? as u64;
         let proc = session.spawn(&self.bin.join(app.binary), &args, &extra, QUIET)?;
         let counted = counter(proc.pid, &scratch);
         let session = self.session()?;
 
-        scene::wait_for(session, app.role, Duration::from_secs(20), |s| {
-            s.visible.contains_key(app.role)
-        })?;
-        let wall_ms = started.elapsed().as_secs_f64() * 1000.0;
-        let mapped_ns = clock_ns()? as u64;
+        let applied_file = session.path.join("wm-marks");
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut applied = None;
+
+        while applied.is_none() {
+            applied = phase::applied(&applied_file, proc.pid);
+
+            if applied.is_none() {
+                if Instant::now() > deadline {
+                    return Err(format!("{}: no applied commit from the wm", app.name));
+                }
+                std::thread::sleep(Duration::from_micros(200));
+            }
+        }
+        let seen_ns = clock_ns()? as u64;
+        let mapped_ns = applied.map_or(seen_ns, |at| at.min(seen_ns));
+        let wall_ms = mapped_ns.saturating_sub(spawned_ns) as f64 / 1e6;
+        let mut settle_ms = 0.0;
+
+        if self.settle {
+            scene::wait_for(session, app.role, Duration::from_secs(20), |s| {
+                s.visible.contains_key(app.role)
+            })?;
+            settle_ms = (clock_ns()? as u64).saturating_sub(mapped_ns) as f64 / 1e6;
+        }
         let spent_ns = process_cpu_time(proc.pid).unwrap_or(0);
         let cpu_ms = spent_ns as f64 / 1e6;
         let instructions = counted.and_then(Counter::finish);
@@ -203,6 +224,7 @@ impl Lane {
         let phases = phase::split(spawned_ns, mapped_ns, spent_ns, &phase::marks(&marks));
 
         kill_group(proc.pid)?;
+        // The next launch must find the compositor idle again.
         scene::wait(self.session()?, app.role, |s| {
             !s.visible.contains_key(app.role)
         })?;
@@ -211,6 +233,7 @@ impl Lane {
             wall_ms,
             cpu_ms,
             instructions,
+            settle_ms,
             phases,
         })
     }

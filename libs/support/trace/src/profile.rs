@@ -145,7 +145,13 @@ pub fn span(name: &'static str, args: impl FnOnce() -> [u64; 4]) -> Option<Span>
 #[inline]
 pub fn phase(name: &'static str) {
     mark(false, || (name, [0; 4]));
-    startup::record(name);
+    startup::record(name, None);
+}
+
+/// [phase] for another process's event, logged as `name#tag` (only the startup mark file).
+#[inline]
+pub fn phase_tagged(name: &'static str, tag: u64) {
+    startup::record(name, Some(tag));
 }
 
 /// [phase] the first time `seen` is unset; later calls cost one atomic swap.

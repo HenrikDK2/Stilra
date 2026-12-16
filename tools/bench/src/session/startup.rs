@@ -19,6 +19,10 @@ impl Session {
             .map_or("*", |(_, v)| v);
         let mut wm_env = vec![("VK_LOADER_LAYERS_DISABLE".to_owned(), layers.to_owned())];
         wm_env.push((
+            "STILRA_STARTUP_MARKS".to_owned(),
+            self.path.join("wm-marks").display().to_string(),
+        ));
+        wm_env.push((
             "WM_TEST_VIRTUAL_INPUT".to_owned(),
             self.bin.join("wm-bench").display().to_string(),
         ));

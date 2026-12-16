@@ -12,6 +12,8 @@ pub(super) struct Run {
     pub wall_ms: f64,
     pub cpu_ms: f64,
     pub instructions: Option<u64>,
+    /// Applied-commit event to the scene dump showing it: wm settle and polling, not startup.
+    pub settle_ms: f64,
     pub phases: Vec<super::phase::Phase>,
 }
 

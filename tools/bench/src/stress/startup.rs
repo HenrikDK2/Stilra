@@ -25,6 +25,8 @@ struct Options {
     apps: Vec<&'static App>,
     runs: usize,
     cold_runs: usize,
+    /// Also wait for the scene dump after the mapped event and report the wm settle time.
+    settle: bool,
     json: bool,
 }
 
@@ -42,6 +44,7 @@ fn parse(args: &[String]) -> Result<Options> {
         apps: APPS.iter().collect(),
         runs: 5,
         cold_runs: 0,
+        settle: false,
         json: false,
     };
     let mut positional = Vec::new();
@@ -61,6 +64,7 @@ fn parse(args: &[String]) -> Result<Options> {
         };
 
         match word.as_str() {
+            "--settle" => options.settle = true,
             "--base" => options.base = Some(value()?.into()),
             "--runs" => options.runs = count(value()?)?,
             "--cold-runs" => {
@@ -142,10 +146,22 @@ fn body(args: &[String]) -> Result<()> {
     let options = parse(args)?;
     let scratch = Scratch::new("startup").map_err(|error| error.to_string())?;
     let config = apps::standard_config()?;
-    let mut lanes = vec![Lane::new("head", &options.bin, scratch.path(), &config)];
+    let mut lanes = vec![Lane::new(
+        "head",
+        &options.bin,
+        scratch.path(),
+        &config,
+        options.settle,
+    )];
 
     if let Some(base) = &options.base {
-        lanes.push(Lane::new("base", base, scratch.path(), &config));
+        lanes.push(Lane::new(
+            "base",
+            base,
+            scratch.path(),
+            &config,
+            options.settle,
+        ));
     }
 
     let mut results = Vec::new();

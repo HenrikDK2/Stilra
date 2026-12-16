@@ -97,6 +97,17 @@ pub(super) fn table(
             ));
         }
 
+        for (label, lane) in labels.iter().zip(lanes) {
+            let settle = column(&lane.warm, |run| Some(run.settle_ms));
+
+            if settle.iter().any(|ms| *ms > 0.0) {
+                lines.push(format!(
+                    "{app:<13} {label:<5} wm settle + dump polling after the mapped event (excluded): {:.1} ms",
+                    median_noise(&settle).0
+                ));
+            }
+        }
+
         lines.extend(super::breakdown::lines(labels, app, lanes));
     }
 
@@ -105,9 +116,9 @@ pub(super) fn table(
         options.runs, options.cold_runs
     ));
     lines.push(
-        "cold: fresh session and XDG cache, page cache dropped where permitted; first mapped frame via the headless scene dump; panel and wallpaper = compositor start to their frame".into(),
+        "cold: fresh session and XDG cache, page cache dropped where permitted; first mapped frame = the wm's applied-commit event (panel and wallpaper: the scene dump); panel and wallpaper = compositor start to their frame".into(),
     );
-    lines.push("phases: time from the previous app-logged mark; commit→mapped = first buffer commit to the mapped frame (compositor and scene-dump latency); unaccounted = last mark to it".into());
+    lines.push("phases: time from the previous app-logged mark; commit→mapped = first buffer commit to the compositor applying it (event from the wm); unaccounted = last mark to it".into());
 
     if unit == "cpu ms" {
         lines.push(
