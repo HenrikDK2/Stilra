@@ -15,7 +15,8 @@ static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 /// partial one: write a unique temporary file next to it, fsync, rename.
 ///
 /// Missing parent directories are created. An existing file keeps its
-/// permissions unless [`private`](Self::private) is used. Data is fsynced
+/// permissions unless [`private`](Self::private) or
+/// [`exact_mode`](Self::exact_mode) is used. Data is fsynced
 /// unless [`without_sync`](Self::without_sync) is set.
 ///
 /// ```no_run
@@ -33,6 +34,8 @@ pub struct AtomicWrite {
     path: PathBuf,
     mode: Option<u32>,
     private: bool,
+    /// Never take the permissions of what is at the path now.
+    exact: bool,
     sync: bool,
 }
 
@@ -43,6 +46,7 @@ impl AtomicWrite {
             path: path.into(),
             mode: None,
             private: false,
+            exact: false,
             sync: true,
         }
     }
@@ -58,6 +62,16 @@ impl AtomicWrite {
     /// Permission bits for a new file. Private writes always use mode 0600.
     pub fn mode(mut self, mode: u32) -> Self {
         self.mode = Some(mode);
+
+        self
+    }
+
+    /// Create the file with exactly `mode`, and never copy the permissions
+    /// of whatever is at the path now, which a symlink could point anywhere.
+    /// For files written where another user controls the directory.
+    pub fn exact_mode(mut self, mode: u32) -> Self {
+        self.mode = Some(mode);
+        self.exact = true;
 
         self
     }
@@ -128,6 +142,9 @@ impl AtomicWrite {
         if self.private {
             use std::os::unix::fs::PermissionsExt;
             output.set_permissions(fs::Permissions::from_mode(0o600))?;
+        } else if self.exact {
+            use std::os::unix::fs::PermissionsExt;
+            output.set_permissions(fs::Permissions::from_mode(self.mode.unwrap_or(0o600)))?;
         } else if let Ok(existing) = self.path.metadata() {
             output.set_permissions(existing.permissions())?;
         }
@@ -226,5 +243,32 @@ impl Drop for PreparedWrite {
         if let Some(path) = &self.temporary {
             let _ = fs::remove_file(path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+
+    #[test]
+    fn an_exact_mode_ignores_what_a_symlink_points_at() {
+        let dir = crate::file_tree::Stage::with_prefix(Path::new("/tmp"), ".atomic-").unwrap();
+        let target = dir.path().join("target");
+        fs::write(&target, "x").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o777)).unwrap();
+        let link = dir.path().join("link");
+        symlink(&target, &link).unwrap();
+        AtomicWrite::new(&link)
+            .exact_mode(0o644)
+            .write(b"y")
+            .unwrap();
+        assert_eq!(fs::metadata(&link).unwrap().mode() & 0o777, 0o644);
+        assert_eq!(fs::read_to_string(&target).unwrap(), "x");
+        // Without it the replacement would have taken the target's mode.
+        let other = dir.path().join("other");
+        symlink(&target, &other).unwrap();
+        AtomicWrite::new(&other).write(b"z").unwrap();
+        assert_eq!(fs::metadata(&other).unwrap().mode() & 0o777, 0o777);
     }
 }

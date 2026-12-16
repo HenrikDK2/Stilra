@@ -227,13 +227,16 @@ fn leave(root: &Path, uid: u32, serial: u64, notice: &Notice) -> io::Result<bool
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
         Err(e) => return Err(e),
     }
-    if fs::read_dir(&directory)?.count() >= notice::MAX_WAITING {
+    // The owner controls this directory: look at no more than the cap.
+    if fs::read_dir(&directory)?.take(notice::MAX_WAITING).count() >= notice::MAX_WAITING {
         return Ok(false);
     }
     let name = format!("{}-{serial}.json", stilra_samba_admin::devices::now());
+    // Never over an existing name, and never with a planted symlink's
+    // permissions: both are the owner's to place.
     AtomicWrite::new(directory.join(name))
-        .mode(0o644)
-        .write(notice.encode().as_bytes())?;
+        .exact_mode(0o644)
+        .write_numbered(notice.encode().as_bytes())?;
     Ok(true)
 }
 
@@ -259,5 +262,31 @@ mod tests {
             fs::read_dir(&directory).unwrap().count(),
             notice::MAX_WAITING
         );
+    }
+
+    #[test]
+    fn a_planted_symlink_neither_loses_the_notice_nor_lends_its_permissions() {
+        let stage = Stage::with_prefix(Path::new("/tmp"), ".notices-").unwrap();
+        let uid = stilra_sys::peercred::effective_uid();
+        let directory = stage.path().join(uid.to_string());
+        let target = stage.path().join("target");
+        fs::write(&target, "mine").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o777)).unwrap();
+        fs::create_dir_all(&directory).unwrap();
+        let now = stilra_samba_admin::devices::now();
+        for at in now.saturating_sub(2)..now + 3 {
+            std::os::unix::fs::symlink(&target, directory.join(format!("{at}-1.json"))).unwrap();
+        }
+        let notice = Notice::lockout("Anna", "Photos");
+        assert!(leave(stage.path(), uid, 1, &notice).unwrap());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "mine");
+        assert_eq!(fs::metadata(&target).unwrap().mode() & 0o777, 0o777);
+        let made: Vec<_> = fs::read_dir(&directory)
+            .unwrap()
+            .flatten()
+            .filter(|e| !e.file_type().unwrap().is_symlink())
+            .collect();
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].metadata().unwrap().mode() & 0o777, 0o644);
     }
 }
