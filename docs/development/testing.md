@@ -1,5 +1,7 @@
 # Testing
 
+Agents run these only for test tasks ([rules](../agents/SHARED.md)).
+
 - `just test-crates -p PACKAGE -- TEST_NAME`: package tests/journeys.
 - `just journey [CASE]`: session tests.
 - `just journey --full`: extended cases.

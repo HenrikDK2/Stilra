@@ -2,16 +2,17 @@
 
 ## Agent model selection
 
-When launching agents, workers included, choose the model automatically from the task. Always pass the family alias so the latest version is used; never pin a model ID or version. Never leave the model unset, since agents otherwise inherit the launcher's model.
+Choose the model per agent from the task, workers included. Pass the family alias, never a pinned ID or version; never leave it unset.
 
-- `haiku`: automation and mechanical work: running scripts, routine checks, formatting, renames, and documentation or instruction edits.
-- `sonnet`: the default for everyday work: bug fixes, including finding their cause, small features and well-scoped code changes.
-- `opus`: only clearly hard work: large or cross-component redesigns, architecture and design, full audits, and bugs a `sonnet` attempt failed to fix.
+- `haiku`: automation and mechanical work: scripts, routine checks, formatting, renames, documentation and instruction edits.
+- `sonnet`: everyday work: bug fixes (including finding their cause), small features, well-scoped changes.
+- `opus`: only clearly hard work: cross-component redesigns, architecture, full audits, and bugs a `sonnet` attempt failed to fix.
 
 Pick the lowest level that can do the task. When unsure, use `sonnet`.
 
-## Session defaults
+## Session
 
+- Roles, solo mode and agent rules: [shared agent rules](docs/agents/SHARED.md).
 - Start every session from fresh `origin/dev`. Act as lead unless launched as a worker.
 - Integration into `dev` follows [SHARED](docs/agents/SHARED.md): workers push their own clean increments; one integrator handles only stacked or conflicting ones. Never force-push `dev`. Pull requests remain `dev` to `main` only.
 - At most 4 agents compile at once in this container; others wait or move to cloud sessions.
