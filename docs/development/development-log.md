@@ -2,7 +2,7 @@
 
 ## Desktop
 
-WM culls occluded draws. Panel skips title-only layouts. Approved [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility, keeping live panel and dock blur.
+WM culls occluded draws. Panel skips title-only layouts. Approved [ZeroTier B R1](../usage/panel.md#zerotier) collapses IDs. [Frost R2](../usage/display.md#appearance) supersedes R1 with 7% background visibility, keeping panel and dock blur.
 
 Approved Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), direct [SMB](../usage/files.md#network-shares) and [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress** and 272px minimum width.
 
@@ -14,7 +14,7 @@ Approved Files R1 layout 2 centers confirmations over full-window dimming; dialo
 
 Approved Files R4 manages shares and share-only accounts through administrator approval on a dedicated worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates the SMB dialog, picker and sidebar.
 
-Approved login/unlock fades last 300/260 ms from presentation. Account switches retain 220 ms.
+Approved login/unlock fades last 300/260 ms. Account switches retain 220 ms.
 
 Approved disclosures reverse over 100 ms. Dashboard and Task Manager retain timing.
 
@@ -22,7 +22,7 @@ Approved disclosures reverse over 100 ms. Dashboard and Task Manager retain timi
 
 ## Maintenance
 
-Executable lookup and file openers check type; D-Bus decoding is bounded.
+Executable lookup, file openers check type; D-Bus decoding bounded; release passes share one snapshot.
 
 Files fixtures configure palette, motion and viewer.
 
