@@ -36,6 +36,8 @@ pub const MAX_EDGE: usize = 8192;
 pub const MAX_PIXELS: usize = 8192 * 4608;
 /// Frames kept per account; a new output name beyond this is refused.
 pub const MAX_OUTPUTS: usize = 8;
+/// Pixels an account's frames may hold together, bounding the greeter's memory and the disk.
+pub const MAX_ACCOUNT_PIXELS: usize = 2 * MAX_PIXELS;
 const MAX_NAME: usize = 63;
 const SOCKET: &str = "/run/stilra-greeter-backdrop/socket";
 /// Each read or write must progress within `STEP`; a whole frame within `DEADLINE`.
@@ -206,6 +208,10 @@ pub fn receive(stream: &UnixStream, directory: &Path) -> io::Result<()> {
         return Err(invalid("too many outputs"));
     }
 
+    if pixels_of_others(&account, &name)? + width * height > MAX_ACCOUNT_PIXELS {
+        return Err(invalid("account total"));
+    }
+
     AtomicWrite::private(&target)
         .without_sync()
         .write_with(|file| {
@@ -287,23 +293,47 @@ fn stored(account: &Path) -> io::Result<Vec<String>> {
     Ok(names)
 }
 
+/// Pixels held by the account's frames other than `name`, judged by file size.
+fn pixels_of_others(account: &Path, name: &str) -> io::Result<usize> {
+    let mut total = 0usize;
+
+    for other in stored(account)?.iter().filter(|other| *other != name) {
+        let size = fs::symlink_metadata(account.join(other))?.len() as usize;
+        total = total.saturating_add(size.saturating_sub(HEADER) / 4);
+    }
+
+    Ok(total)
+}
+
 /// Every frame published for `uid`, by output name. Unreadable or malformed frames are skipped.
 pub fn read_account(directory: &Path, uid: u32) -> Vec<(String, Image)> {
     let Ok(account) = account_directory(directory, uid, false) else {
         return Vec::new();
     };
 
+    let mut budget = MAX_ACCOUNT_PIXELS;
+
     stored(&account)
         .unwrap_or_default()
         .into_iter()
         .take(MAX_OUTPUTS)
-        .filter_map(|name| Some((name.clone(), read(&account.join(&name)).ok()?)))
+        .filter_map(|name| {
+            let image = read_within(&account.join(&name), budget).ok()?;
+            budget -= image.pixels.len();
+
+            Some((name, image))
+        })
         .collect()
 }
 
 /// Read one stored frame. Only a private regular file of this user with exactly the declared
 /// size and opaque pixels is accepted; a link is never followed.
 pub fn read(path: &Path) -> io::Result<Image> {
+    read_within(path, MAX_PIXELS)
+}
+
+/// Like `read`, refusing a frame of more than `budget` pixels before allocating it.
+fn read_within(path: &Path, budget: usize) -> io::Result<Image> {
     let mut file = open_regular(path)?;
     let meta = file.metadata()?;
 
@@ -315,6 +345,10 @@ pub fn read(path: &Path) -> io::Result<Image> {
     file.read_exact(&mut head)?;
     let (width, height) = parse_header(&head)?;
     let size = width * height * 4;
+
+    if width * height > budget {
+        return Err(invalid("account total"));
+    }
 
     if meta.len() != (HEADER + size) as u64 {
         return Err(invalid("length"));

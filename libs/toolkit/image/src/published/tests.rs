@@ -241,3 +241,28 @@ fn publish_sends_over_the_service_socket() {
     assert_eq!(read_account(&directory, me())[0].1.pixels, frame.pixels);
     assert!(publish(&socket, "../x", &frame).is_err());
 }
+
+/// Named risk: many large frames together exhausting the greeter's memory or the disk.
+#[test]
+fn an_account_total_is_bounded_before_allocating() {
+    let sandbox = Sandbox::new("published-total");
+    let directory = sandbox.join("backdrops");
+    let frame = image(2, 2, 0xff00_ff00);
+    exchange(&directory, "DP-1", &frame).unwrap();
+    let account = directory.join(me().to_string());
+
+    // A stored frame as large as the account may hold leaves no room for another output.
+    let big = fs::File::create(account.join("DP-2")).unwrap();
+    big.set_len((HEADER + MAX_ACCOUNT_PIXELS * 4) as u64)
+        .unwrap();
+    assert!(exchange(&directory, "DP-3", &frame).is_err());
+    assert!(!account.join("DP-3").exists());
+    // Replacing a frame counts only the others.
+    fs::remove_file(account.join("DP-2")).unwrap();
+    exchange(&directory, "DP-1", &frame).unwrap();
+
+    // The reader refuses a frame over its remaining budget without allocating it.
+    let path = account.join("DP-1");
+    assert!(read_within(&path, 3).is_err());
+    assert_eq!(read_within(&path, 4).unwrap().pixels.len(), 4);
+}
