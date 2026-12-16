@@ -32,7 +32,7 @@ pub(super) fn decide(
     let packed = !yuv
         && matches!(
             format,
-            b"AR24" | b"XR24" | b"AB24" | b"XB24" | b"AR30" | b"XR30"
+            b"AR24" | b"XR24" | b"AB24" | b"XB24" | b"AR30" | b"XR30" | b"AB30" | b"XB30"
         );
     let ten_bit = !yuv && format[2] == b'3';
 

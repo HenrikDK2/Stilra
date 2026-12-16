@@ -74,3 +74,17 @@ fn copied_rgb_preserves_alpha_padding_and_uncopied_pixels() {
         assert_eq!(&packed[8..], &source[8..]);
     }
 }
+
+#[test]
+fn abgr_ten_bit_words_exchange_red_and_blue() {
+    for format in [*b"XB30", *b"AB30"] {
+        let mut image = Image::unmapped_for_test();
+        image.format = format;
+        let word = 3u32 << 30 | 0x155 << 20 | 0x2aa << 10 | 0x0f3;
+        let mut pixels = [word.to_le_bytes(), word.to_le_bytes()].concat();
+        image.normalize_channels(&mut pixels, 8, 4, 1);
+        let swapped = 3u32 << 30 | 0x0f3 << 20 | 0x2aa << 10 | 0x155;
+        assert_eq!(u32::from_le_bytes(pixels[..4].try_into().unwrap()), swapped);
+        assert_eq!(u32::from_le_bytes(pixels[4..].try_into().unwrap()), word);
+    }
+}

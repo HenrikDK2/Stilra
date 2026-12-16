@@ -38,7 +38,14 @@ pub fn export_image_as(
 ) -> Result<(OwnedFd, Vec<(u64, u32)>)> {
     if !matches!(
         format,
-        Format::AR24 | Format::XR24 | Format::AB24 | Format::XB24 | Format::AR30 | Format::XR30
+        Format::AR24
+            | Format::XR24
+            | Format::AB24
+            | Format::XB24
+            | Format::AR30
+            | Format::XR30
+            | Format::AB30
+            | Format::XB30
     ) {
         return Err(Error::other("expected packed RGB export format"));
     }

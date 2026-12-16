@@ -229,7 +229,24 @@ impl Image {
         width: usize,
         rows: usize,
     ) {
-        if width == 0 || !matches!(&self.format, b"AB24" | b"XB24") {
+        if width == 0 {
+            return;
+        }
+
+        // ABGR2101010 words: exchange the red and blue fields.
+        if matches!(&self.format, b"AB30" | b"XB30") {
+            for row in dst.chunks_mut(stride).take(rows) {
+                for pixel in row[..width].as_chunks_mut::<4>().0 {
+                    let word = u32::from_le_bytes(*pixel);
+                    let (red, blue) = (word & 0x3ff, word >> 20 & 0x3ff);
+                    *pixel = (word & 0xc00f_fc00 | red << 20 | blue).to_le_bytes();
+                }
+            }
+
+            return;
+        }
+
+        if !matches!(&self.format, b"AB24" | b"XB24") {
             return;
         }
 

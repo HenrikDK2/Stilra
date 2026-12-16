@@ -10,6 +10,9 @@ const VK_FORMAT_R8G8B8A8_UNORM: u32 = 37;
 /// `VK_FORMAT_A2R10G10B10_UNORM_PACK32`, layout of DRM `XRGB2101010` / `ARGB2101010`.
 const VK_FORMAT_A2R10G10B10_UNORM_PACK32: u32 = 58;
 
+/// `VK_FORMAT_A2B10G10R10_UNORM_PACK32`, layout of DRM `XBGR2101010` / `ABGR2101010`.
+const VK_FORMAT_A2B10G10R10_UNORM_PACK32: u32 = 64;
+
 /// `VK_FORMAT_G8B8G8R8_422_UNORM`, memory layout of DRM `YUYV`.
 const VK_FORMAT_G8B8G8R8_422_UNORM: u32 = 1000156000;
 
@@ -58,6 +61,8 @@ pub enum Format {
     AB24,
     XR30,
     AR30,
+    XB30,
+    AB30,
     /// Y'CbCr 4:2:0: a luma plane and an interleaved CbCr plane, 8 bits.
     NV12,
     /// Like `NV12` with 16-bit samples holding 10 bits in the high bits.
@@ -129,6 +134,7 @@ impl Format {
             Format::XR24 | Format::AR24 => VK_FORMAT_B8G8R8A8_UNORM,
             Format::XB24 | Format::AB24 => VK_FORMAT_R8G8B8A8_UNORM,
             Format::XR30 | Format::AR30 => VK_FORMAT_A2R10G10B10_UNORM_PACK32,
+            Format::XB30 | Format::AB30 => VK_FORMAT_A2B10G10R10_UNORM_PACK32,
             Format::NV12 => VK_FORMAT_G8_B8R8_2PLANE_420_UNORM,
             Format::P010 => VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16,
             Format::YUYV => VK_FORMAT_G8B8G8R8_422_UNORM,
@@ -146,6 +152,8 @@ impl Format {
             b"AB24" => Format::AB24,
             b"XR30" => Format::XR30,
             b"AR30" => Format::AR30,
+            b"XB30" => Format::XB30,
+            b"AB30" => Format::AB30,
             b"NV12" => Format::NV12,
             b"P010" => Format::P010,
             b"YUYV" => Format::YUYV,
@@ -162,7 +170,14 @@ impl Format {
     /// Plane geometry; host copies store the planes tightly packed, in order.
     pub(super) fn planes(self) -> &'static [PlaneShape] {
         match self {
-            Self::XR24 | Self::AR24 | Self::XB24 | Self::AB24 | Self::XR30 | Self::AR30 => &PACKED,
+            Self::XR24
+            | Self::AR24
+            | Self::XB24
+            | Self::AB24
+            | Self::XR30
+            | Self::AR30
+            | Self::XB30
+            | Self::AB30 => &PACKED,
             Format::NV12 => &NV12,
             Format::P010 => &P010,
             Format::YUYV => &YUYV,

@@ -30,6 +30,8 @@ const FORMATS: &[([u8; 4], u64, u32)] = &[
     (*b"AB24", 0, 1),
     (*b"XR30", 0, 1),
     (*b"AR30", 0, 1),
+    (*b"XB30", 0, 1),
+    (*b"AB30", 0, 1),
     // Y'CbCr: decoded on the CPU from system-memory dma-bufs (`yuv`).
     (*b"NV12", 0, 2),
     (*b"P010", 0, 2),
