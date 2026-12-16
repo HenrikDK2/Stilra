@@ -112,7 +112,7 @@ impl Journey {
     /// Starts the real wallpaper app on the standard config and waits for its surface, so
     /// every case begins on the desktop the owner sees.
     fn start_wallpaper(&mut self) {
-        let exe = desktop::sibling_binary("stilra-wallpaper");
+        let exe = desktop::wallpaper_binary();
         let config = desktop::wallpaper_config(&self.root);
         let config = config.to_str().expect("utf-8 config path");
         let app = App::spawn(

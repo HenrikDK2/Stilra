@@ -75,6 +75,9 @@ pub fn run_with_env(
     environment: &[(&str, &str)],
     case: impl FnOnce(&mut Journey),
 ) {
+    if options.desktop.standard() {
+        desktop::ensure_wallpaper();
+    }
     let Some(root) = env::ensure(meta.name, environment) else {
         return;
     };

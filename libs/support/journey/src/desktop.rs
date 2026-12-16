@@ -52,21 +52,52 @@ impl Desktop {
     }
 }
 
-/// Where the sibling app binary `name` lives: in the profile folder above the test
-/// executable (`<target>/<profile>/<name>`), built by the workspace's flow build.
-pub(crate) fn sibling_binary(name: &str) -> PathBuf {
-    let exe = std::env::current_exe().expect("test executable path");
-    let found = exe
-        .ancestors()
-        .skip(1)
-        .map(|dir| dir.join(name))
-        .find(|path| path.is_file());
+const WALLPAPER: &str = "stilra-wallpaper";
 
-    found.unwrap_or_else(|| {
-        panic!(
-            "journey: {name} is missing beside {exe:?}; build it first (cargo flow-build -p {name})"
-        )
-    })
+/// The cargo profile folder above the test executable (`<target>/<profile>`).
+fn profile_dir(exe: &Path) -> PathBuf {
+    exe.ancestors()
+        .skip(1)
+        .find(|dir| dir.join("build").is_dir() && dir.file_name().is_some_and(|n| n != "build"))
+        .expect("journey: locate the cargo profile folder")
+        .to_path_buf()
+}
+
+/// Where the wallpaper app lives (`<target>/<profile>/stilra-wallpaper`).
+pub(crate) fn wallpaper_binary() -> PathBuf {
+    profile_dir(&std::env::current_exe().expect("test executable path")).join(WALLPAPER)
+}
+
+/// Builds the wallpaper app beside the test executable when it is missing, so no entry point
+/// (nextest, `cargo test -p X`, CI) needs a build step of its own. Runs before the case
+/// environment is entered, while cargo still has its own HOME and toolchain. Cargo's target
+/// directory lock serialises concurrent cases; the finished binary appears atomically.
+pub(crate) fn ensure_wallpaper() {
+    let exe = std::env::current_exe().expect("test executable path");
+    let dir = profile_dir(&exe);
+
+    if dir.join(WALLPAPER).is_file() {
+        return;
+    }
+
+    let profile = match dir.file_name().and_then(|n| n.to_str()) {
+        Some("debug") | None => "dev",
+        Some(name) => name,
+    };
+    let target = dir.parent().expect("target folder");
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let status = std::process::Command::new(cargo)
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
+        .args(["build", "--locked", "--profile", profile, "-p", WALLPAPER])
+        .args(["--features", "stilra-sys/test-switches", "--target-dir"])
+        .arg(target)
+        .status()
+        .expect("journey: run cargo to build the wallpaper");
+
+    assert!(
+        status.success() && dir.join(WALLPAPER).is_file(),
+        "journey: building {WALLPAPER} failed ({status})"
+    );
 }
 
 /// Writes the standard wallpaper block where the wallpaper app reads its config.
