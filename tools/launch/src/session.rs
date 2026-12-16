@@ -84,7 +84,6 @@ impl Session {
             ("XDG_STATE_HOME".into(), path("state")),
             ("WAYLAND_DISPLAY".into(), "wm-session".into()),
             ("WM_PORTAL".into(), String::new()),
-            ("WM_TEST_COMPANIONS".into(), "off".into()),
             ("WM_TEST_SHARE_DIRECT".into(), "allow".into()),
         ];
 
@@ -171,6 +170,7 @@ impl Session {
             })?;
         }
 
+        crate::session_runtime::write_standard_config(&self.root)?;
         let log = File::create(self.root.join("stderr")).map_err(|e| e.to_string())?;
         let profile = std::env::var("STILRA_BENCH_PROFILE").unwrap_or_else(|_| "bench-fast".into());
         let mut child: Child = self

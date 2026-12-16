@@ -1,0 +1,5 @@
+# Standard desktop of journeys and agent screenshots: the built-in defaults plus this wallpaper.
+# `{wallpaper}` becomes the path of scripts/fixtures/wallpaper.png (the owner's own wallpaper).
+wallpaper {
+    path = {wallpaper}
+}

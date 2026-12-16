@@ -29,7 +29,7 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
         "scripts/checks/line-limit-exempt",
         "libs/toolkit/image/tests/images/fixture.png",
         "packages/wm/wm-wallpaper/tests/images/fixture.png",
-        "scripts/fixtures/demo-wallpaper.png",
+        "scripts/fixtures/wallpaper.png",
     ] {
         repo.write(name, "");
     }
