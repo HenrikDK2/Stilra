@@ -294,5 +294,5 @@ fn file_chooser_save(journey: &mut Journey) {
 
     // Confirming the replace answers the existing path.
     let answer = save(journey, &["Return", "Tab", "Return"]);
-    assert_eq!(uris(&answer), vec![saved.clone()]);
+    assert_eq!(uris(&answer), vec![saved]);
 }
