@@ -24,6 +24,22 @@ fn from(row: &Value) -> String {
     }
 }
 
+/// Kernel vs user share of the samples, or why the kernel part is missing.
+fn kernel_line(cpu: &Value) -> String {
+    match cpu["kernel_included"].as_bool() {
+        Some(true) => format!(
+            "  - kernel {:.1}% / user {:.1}% of samples ({} in kernel mode)",
+            cpu["kernel_percent"].f(),
+            100.0 - cpu["kernel_percent"].f(),
+            str_of(&cpu["kernel_samples"]),
+        ),
+        Some(false) => "  - kernel samples excluded (perf_event_paranoid > 1 without CAP_PERFMON, \
+            or the timer sampler): user-mode only, syscall-heavy threads are understated"
+            .into(),
+        None => "  - kernel/user split unavailable (capture predates kernel sampling)".into(),
+    }
+}
+
 fn cpu_lines(lines: &mut Vec<String>, cpu: &Value, duration: f64) {
     lines.push(format!(
         "- {} ({}) CPU sampler: {}",
@@ -60,6 +76,8 @@ fn cpu_lines(lines: &mut Vec<String>, cpu: &Value, duration: f64) {
         str_of(&cpu["lost"]),
         str_of(&cpu["uncovered_threads"]),
     ));
+
+    lines.push(kernel_line(cpu));
 
     for row in cpu["top"].items() {
         lines.push(format!(

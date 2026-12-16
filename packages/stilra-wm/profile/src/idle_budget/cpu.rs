@@ -147,6 +147,7 @@ pub fn summarize_cpu(
     let component = data["component"].s();
     let unknown = vec![crate::list!["?", "", 0]];
     let mut sources: Ordered<Bucket> = Ordered::new();
+    let mut kernel = 0_i64;
 
     for sample in data["samples"].items() {
         let (tid, token) = (&sample[1], &sample[3]);
@@ -180,6 +181,7 @@ pub fn summarize_cpu(
             frames.extend(table.get(&address).unwrap_or(&unknown));
         }
 
+        kernel += i64::from(sample[4].as_i64() == Some(1));
         let bucket = sources.entry(label.into(), Bucket::default);
         bucket.samples += 1;
 
@@ -237,6 +239,17 @@ pub fn summarize_cpu(
     }
 
     summary.insert("samples", overall.samples);
+    // Absent in captures from before kernel sampling: the split is then unknown.
+    summary.insert("kernel_included", data["kernel_included"].clone());
+    summary.insert("kernel_samples", kernel);
+    summary.insert(
+        "kernel_percent",
+        if overall.samples != 0 {
+            Value::Float(round(100.0 * kernel as f64 / samples, 1))
+        } else {
+            Value::Null
+        },
+    );
     summary.insert("cpu_s", round(samples / hz, 3));
     summary.insert("cpu_percent", percent);
     summary.insert("lost", data["lost"].clone());

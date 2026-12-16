@@ -28,6 +28,9 @@ const CLOCK_MONOTONIC: i32 = 1;
 const PERF_FLAG_FD_CLOEXEC: u64 = 8;
 const RECORD_LOST: u32 = 2;
 const RECORD_SAMPLE: u32 = 9;
+/// `perf_event_header.misc` CPU-mode bits and their kernel value.
+const MISC_CPUMODE_MASK: u16 = 7;
+const MISC_KERNEL: u16 = 1;
 /// Callchain entries at or above this are `PERF_CONTEXT_*` markers, not addresses.
 const CONTEXT_FLOOR: u64 = 0xffff_ffff_ffff_f000;
 const MAX_STACK: u16 = 64;
@@ -90,7 +93,10 @@ impl Ring {
             let body = copy(ring, at, length, &mut whole);
 
             match kind {
-                RECORD_SAMPLE => out.extend(sample(&body[8..])),
+                RECORD_SAMPLE => {
+                    let misc = u16::from_ne_bytes([body[4], body[5]]);
+                    out.extend(sample(&body[8..], misc & MISC_CPUMODE_MASK == MISC_KERNEL));
+                }
                 RECORD_LOST => {
                     *lost += body
                         .get(16..24)
@@ -122,6 +128,8 @@ pub(super) struct PerfSampler {
     data: usize,
     rings: Vec<Ring>,
     lost: u64,
+    /// Whether kernel-mode samples are recorded (else user-only after a refused open).
+    kernel: bool,
     /// Threads that could not be sampled (ring limit, exited), for the status line.
     uncovered: u32,
 }
@@ -129,13 +137,13 @@ pub(super) struct PerfSampler {
 // SAFETY: the mappings are only touched through `&mut self`; the raw pointers own no thread state.
 unsafe impl Send for PerfSampler {}
 
-fn attr(hz: u64, watermark: u32) -> [u64; 16] {
+fn attr(hz: u64, watermark: u32, kernel: bool) -> [u64; 16] {
     let mut raw = [0u64; 16];
     raw[0] = u64::from(PERF_TYPE_SOFTWARE) | (128u64 << 32);
     raw[1] = PERF_COUNT_SW_TASK_CLOCK;
     raw[2] = hz;
     raw[3] = SAMPLE_IP | SAMPLE_TID | SAMPLE_TIME | SAMPLE_CALLCHAIN;
-    raw[5] = FLAG_EXCLUDE_KERNEL
+    raw[5] = if kernel { 0 } else { FLAG_EXCLUDE_KERNEL }
         | FLAG_EXCLUDE_HV
         | FLAG_FREQ
         | FLAG_WATERMARK
@@ -201,14 +209,25 @@ fn open_ring(attr: &[u64; 16], tid: u32, data: usize) -> io::Result<Ring> {
 impl PerfSampler {
     pub(super) fn open(hz: u64, pages_log2: u32) -> io::Result<Self> {
         let data = PAGE << pages_log2;
-        let raw = attr(hz, (data / 2) as u32);
+        let watermark = (data / 2) as u32;
         // The main thread (tid == pid) lives as long as the process: probe with it so the
-        // error names the real cause, then cover the rest.
-        let lead = open_ring(&raw, std::process::id(), data)?;
+        // error names the real cause, then cover the rest. Kernel samples need
+        // `perf_event_paranoid <= 1` or CAP_PERFMON; without them (EACCES/EPERM) go user-only.
+        let (raw, kernel, lead) =
+            match open_ring(&attr(hz, watermark, true), std::process::id(), data) {
+                Ok(lead) => (attr(hz, watermark, true), true, lead),
+                Err(error) if matches!(error.raw_os_error(), Some(1 | 13)) => {
+                    let raw = attr(hz, watermark, false);
+                    let lead = open_ring(&raw, std::process::id(), data)?;
+                    (raw, false, lead)
+                }
+                Err(error) => return Err(error),
+            };
         let mut sampler = Self {
             attr: raw,
             data,
             rings: vec![lead],
+            kernel,
             lost: 0,
             uncovered: 0,
         };
@@ -243,6 +262,11 @@ impl PerfSampler {
                 Err(_) => self.uncovered += 1,
             }
         }
+    }
+
+    /// Whether samples taken in kernel mode are recorded.
+    pub fn kernel_included(&self) -> bool {
+        self.kernel
     }
 
     /// Threads without a ring (limit reached or just exited).
@@ -298,7 +322,7 @@ fn copy<'a>(ring: &'a [u8], at: usize, length: usize, scratch: &'a mut Vec<u8>) 
 }
 
 /// Body layout for IP|TID|TIME|CALLCHAIN: ip, pid:tid, time, nr, nr × ip.
-fn sample(body: &[u8]) -> Option<CpuSample> {
+fn sample(body: &[u8], kernel: bool) -> Option<CpuSample> {
     let word = |index: usize| -> Option<u64> {
         Some(u64::from_ne_bytes(
             body.get(index * 8..index * 8 + 8)?.try_into().ok()?,
@@ -316,5 +340,9 @@ fn sample(body: &[u8]) -> Option<CpuSample> {
         time_ns: word(2)?,
         tid: (ids >> 32) as u32,
         frames,
+        kernel,
     })
 }
+
+#[cfg(test)]
+mod tests;

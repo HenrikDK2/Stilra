@@ -221,8 +221,21 @@ pub(super) fn overhead(
         overwritten,
         loop_block_ns
     )?;
+    cpu_sampler(out)?;
     opt_switches(out)?;
     writeln!(out, "}}")
+}
+
+/// `,"cpu_sampler":{...}`: whether kernel-mode samples are recorded. `kernel_included` false means
+/// the open was refused (`perf_event_paranoid` > 1 without CAP_PERFMON) or the timer backend runs,
+/// so syscall-heavy threads read low; null means no sampler. Counts only, no sample content.
+fn cpu_sampler(out: &mut impl Write) -> io::Result<()> {
+    let (included, kernel) = profile::cpu_kernel_samples();
+    let included = included.map_or("null", |on| if on { "true" } else { "false" });
+    write!(
+        out,
+        r#","cpu_sampler":{{"kernel_included":{included},"kernel_samples":{kernel}}}"#
+    )
 }
 
 /// `,"opt_switches":[...]`: each `opt!` site entered so far with its state and entry count, so

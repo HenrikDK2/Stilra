@@ -117,12 +117,17 @@ pub fn write_samples(out: &mut impl Write, component: &str) -> io::Result<()> {
         out,
         concat!(
             r#","hz":{},"lost":{},"uncovered_threads":{},"dropped_rows":{},"#,
+            r#""kernel_included":{},"kernel_samples":{},"#,
             r#""started_ns":{},"drain_cpu_ns":{},"store_bytes":{},"threads":{{"#
         ),
         store.hz,
         store.lost,
         store.uncovered,
         store.dropped_rows,
+        store
+            .kernel_included
+            .map_or("null", |on| if on { "true" } else { "false" }),
+        store.kernel_rows,
         store.started_ns,
         thread_cpu_ns(),
         store.rows.capacity() * size_of::<Row>()
@@ -155,8 +160,12 @@ pub fn write_samples(out: &mut impl Write, component: &str) -> io::Result<()> {
 
         write!(
             out,
-            "[{},{},{},{}]",
-            row.time_ns, row.tid, row.stack as i64, row.source
+            "[{},{},{},{},{}]",
+            row.time_ns,
+            row.tid(),
+            row.stack as i64,
+            row.source,
+            u8::from(row.kernel())
         )?;
     }
 

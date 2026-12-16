@@ -52,3 +52,42 @@ fn queued_at_dump_is_independent_of_flush_threshold() {
     session.set("queued_bytes", 39074992);
     assert!(text(&session).contains("flush threshold 1.0 MiB, queued at status read 39074992 B"));
 }
+
+#[test]
+fn cpu_summary_labels_kernel_share_and_excluded_kernel_samples() {
+    let sample = |kernel: i64| {
+        vec![
+            Value::from(1),
+            Value::from(7),
+            Value::from(0),
+            Value::from(0),
+            Value::from(kernel),
+        ]
+    };
+    let data = |included: Value, rows: Vec<Vec<Value>>| {
+        obj! {
+            "component" => "wm", "pid" => 3, "status" => "mode=perf", "hz" => 100,
+            "kernel_included" => included,
+            "stacks" => vec![Value::from(vec![Value::from(0x1000)])],
+            "samples" => rows.into_iter().map(Value::from).collect::<Vec<_>>(),
+        }
+    };
+    let text = |data: &Value| {
+        let cpu = cpu::summarize_cpu(data, &HashMap::new(), 10.0, &mut Vec::new());
+        markdown(&obj! {"cpu" => vec![cpu]}).join("\n")
+    };
+
+    let included = data(
+        true.into(),
+        vec![sample(1), sample(1), sample(1), sample(0)],
+    );
+    assert!(
+        text(&included).contains("kernel 75.0% / user 25.0% of samples (3 in kernel mode)"),
+        "{}",
+        text(&included)
+    );
+    let user_only = data(false.into(), vec![sample(0)]);
+    assert!(text(&user_only).contains("kernel samples excluded"));
+    let old = data(Value::Null, vec![sample(0)]);
+    assert!(text(&old).contains("kernel/user split unavailable"));
+}
