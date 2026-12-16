@@ -1,7 +1,10 @@
-# Sourced by dev. STILRA_SCCACHE=1 compiles through sccache so worktrees share compiled
-# dependencies (cache in ~/.cache/sccache); unset it defaults on inside Claude Code agents.
-# Incremental state is off then: sccache cannot cache it, and it is the per-worktree bulk.
-if [[ ${STILRA_SCCACHE:-${CLAUDECODE:+1}} == 1 ]] && command -v sccache >/dev/null &&
+# Sourced by dev. Compiles through sccache so worktrees share compiled dependencies
+# (cache in $XDG_CACHE_HOME/sccache, 20G cap). Default on when sccache exists; STILRA_SCCACHE=0
+# opts out, and CI (CI=true) stays off unless STILRA_SCCACHE=1. Incremental state is off then:
+# sccache cannot cache it, and it is the per-worktree bulk.
+if [[ ${STILRA_SCCACHE:-${CI:+0}} != 0 ]] && command -v sccache >/dev/null &&
    [[ -z ${RUSTC_WRAPPER:-} ]]; then
   export RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0
+  export SCCACHE_DIR=${SCCACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/sccache}
+  export SCCACHE_CACHE_SIZE=${SCCACHE_CACHE_SIZE:-20G}
 fi
