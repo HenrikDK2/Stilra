@@ -1,16 +1,18 @@
 use super::{Frame, Sample, Write, end, io};
 
+/// Whether the frame ran at a variable refresh rate, missed its vblank or showed stale content.
+#[derive(Clone, Copy)]
+pub(super) struct Verdict {
+    pub variable: bool,
+    pub missed: bool,
+    pub stale: bool,
+}
+
 impl Frame<'_> {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "quality backlog: group the frame verdict"
-    )]
     pub(super) fn write_flags(
         &self,
         out: &mut impl Write,
-        variable: bool,
-        missed: bool,
-        stale: bool,
+        verdict: Verdict,
         causes: &[&str],
         source: Option<&str>,
     ) -> io::Result<()> {
@@ -20,6 +22,11 @@ impl Frame<'_> {
             _ => "null",
         };
 
+        let Verdict {
+            variable,
+            missed,
+            stale,
+        } = verdict;
         write!(
             out,
             ",\"vrr\":{variable},\"direct_scanout\":{},\"cursor\":{cursor}",

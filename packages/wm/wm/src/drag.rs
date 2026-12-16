@@ -280,43 +280,42 @@ impl State {
         false
     }
 
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: rename local bindings"
-    )]
     pub fn drag_motion(&mut self, x: i32, y: i32) -> bool {
-        let Some(d) = self.drag else { return false };
-        let Some(s) = self
+        let Some(grab) = self.drag else { return false };
+        let Some(surface) = self
             .surfaces
             .iter_mut()
-            .find(|s| s.id == d.id && s.rect.is_some())
+            .find(|surface| surface.id == grab.id && surface.rect.is_some())
         else {
             return true;
         };
-        let r = d
-            .geometry
-            .motion(d.edge.point(x, y), d.resize, s.limits, s.border_width());
-        let old_buffer = s.buffer_rect();
-        let old_content = s.content();
+        let placed = grab.geometry.motion(
+            grab.edge.point(x, y),
+            grab.resize,
+            surface.limits,
+            surface.border_width(),
+        );
+        let old_buffer = surface.buffer_rect();
+        let old_content = surface.content();
 
-        if d.resize {
-            s.anchor_buffer = (d.geometry.left, d.geometry.top);
-            s.prefer_size = false;
+        if grab.resize {
+            surface.anchor_buffer = (grab.geometry.left, grab.geometry.top);
+            surface.prefer_size = false;
         }
 
-        let before = self.model.rect(d.id);
-        self.model.place(d.id, r);
-        let wanted = self.model.rect(d.id);
-        let new = wanted.map(|r| s.tile(r, true, s.border));
+        let before = self.model.rect(grab.id);
+        self.model.place(grab.id, placed);
+        let wanted = self.model.rect(grab.id);
+        let new = wanted.map(|placed| surface.tile(placed, true, surface.border));
 
-        if s.rect == new {
-            if d.resize
+        if surface.rect == new {
+            if grab.resize
                 && let Some(wanted) = wanted.filter(|_| wanted != before)
             {
                 // A wanted size change can leave the committed tile untouched.
                 // On one output only the toplevel configure then needs updating.
-                if self.outputs.len() == 1 && s.top.is_some() && s.border {
-                    s.queue_arranged_toplevel(wanted, true, false);
+                if self.outputs.len() == 1 && surface.top.is_some() && surface.border {
+                    surface.queue_arranged_toplevel(wanted, true, false);
                     self.cancel_workspace_swipe();
                 } else {
                     self.arrange();
@@ -324,28 +323,30 @@ impl State {
             }
         } else {
             self.panel.dirty = true;
-            self.x.windows_changed |= s.x.window.is_some();
-            let old = s.rect.unwrap();
+            self.x.windows_changed |= surface.x.window.is_some();
+            let old = surface.rect.unwrap();
             let rect = new.unwrap();
 
-            self.dirty.moved(s, old, rect, self.render.effects_enabled);
+            self.dirty
+                .moved(surface, old, rect, self.render.effects_enabled);
 
-            s.rect = new;
+            surface.rect = new;
 
-            if d.resize && !self.render.effects_enabled && old_buffer == s.buffer_rect() {
+            if grab.resize && !self.render.effects_enabled && old_buffer == surface.buffer_rect() {
                 // Buffer and backdrop stay fixed in the shared content area.
-                self.dirty.outside(rect, old_content.clip(s.content()));
+                self.dirty
+                    .outside(rect, old_content.clip(surface.content()));
             } else {
                 self.dirty.add(rect);
             }
 
-            if d.resize {
+            if grab.resize {
                 self.arrange()
             } else {
                 // Dragged onto another output: the window takes its scale now;
                 // the configure in its new logical units goes out on drop.
                 if self.outputs.len() > 1 {
-                    self.assign_dragged_surface_scales(d.id);
+                    self.assign_dragged_surface_scales(grab.id);
                 }
 
                 self.position_children();

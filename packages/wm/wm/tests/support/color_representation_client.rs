@@ -1,12 +1,9 @@
 use super::*;
 use wayland_client::protocol::wl_shm;
 
-#[expect(
-    clippy::items_after_statements,
-    reason = "quality backlog: move local items"
-)]
 pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     use repr::{AlphaMode::*, Coefficients::*, Range::*};
+    use repr_manager::Event::*;
     use wayland_client::Proxy;
 
     let (conn, globals, mut queue) = crate::harness::connect::<Probe>()?;
@@ -22,7 +19,6 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let (interface, code) = match mode {
         "color-repr-valid" => {
             queue.roundtrip(&mut probe)?;
-            use repr_manager::Event::*;
             assert!(matches!(probe.representations.pop(), Some(Done)));
             assert_eq!(probe.representations.len(), 10);
 

@@ -56,12 +56,8 @@ pub fn setup_layer(
     }
 }
 
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: rename local bindings"
-)]
 pub fn patches(
-    s: &mut Client,
+    client: &mut Client,
     queue: &mut wayland_client::EventQueue<Client>,
     file: &std::fs::File,
     pool: &wl_shm_pool::WlShmPool,
@@ -80,7 +76,7 @@ pub fn patches(
         &queue.handle(),
         (),
     );
-    let slots = [s.buffer.clone(), next];
+    let slots = [client.buffer.clone(), next];
     let mut current = 0;
     eprintln!("background ready");
 
@@ -89,14 +85,14 @@ pub fn patches(
         let recommit = line == "recommit";
 
         if line == "check-held" {
-            queue.roundtrip(s)?;
-            assert_eq!(s.busy, [slots[current].clone()]);
+            queue.roundtrip(client)?;
+            assert_eq!(client.busy, [slots[current].clone()]);
             eprintln!("current held, previous released");
             continue;
         }
 
         current ^= 1;
-        assert!(!s.busy.contains(&slots[current]));
+        assert!(!client.busy.contains(&slots[current]));
 
         let (x, y, w, h) = if recommit {
             (0, 0, 320, 240)
@@ -112,8 +108,8 @@ pub fn patches(
                 _ => return Err("expected x y width height color|red green blue".into()),
             };
 
-            for v in y..y + h {
-                let start = ((v * 320 + x) * 4) as usize;
+            for row in y..y + h {
+                let start = ((row * 320 + x) * 4) as usize;
 
                 for pixel in image[start..start + w as usize * 4].as_chunks_mut::<4>().0 {
                     *pixel = [blue as u8, green as u8, red as u8, unused as u8];
@@ -123,15 +119,15 @@ pub fn patches(
             file.write_all_at(&image, (size * current) as u64)?;
             (x, y, w, h)
         };
-        s.busy.push(slots[current].clone());
-        s.surface.attach(Some(&slots[current]), 0, 0);
-        s.surface.damage(x, y, w, h);
-        s.surface.frame(&queue.handle(), ());
-        s.surface.commit();
-        s.done = false;
+        client.busy.push(slots[current].clone());
+        client.surface.attach(Some(&slots[current]), 0, 0);
+        client.surface.damage(x, y, w, h);
+        client.surface.frame(&queue.handle(), ());
+        client.surface.commit();
+        client.done = false;
 
-        while !s.done {
-            queue.blocking_dispatch(s)?;
+        while !client.done {
+            queue.blocking_dispatch(client)?;
         }
 
         eprintln!("patch shown");

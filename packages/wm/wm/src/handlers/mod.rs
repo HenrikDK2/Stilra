@@ -238,10 +238,10 @@ pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::R
     Ok(())
 }
 
-pub use surface::shm::Buffer;
 pub(crate) use surface::shm::DIFF_MIN_ROWS;
 pub(crate) use surface::shm::ShmRetirement;
 pub(crate) use surface::shm::warm as shm_warm;
+pub use surface::shm::{Buffer, Image};
 
 pub use surface::subcompositor::Subsurface;
 

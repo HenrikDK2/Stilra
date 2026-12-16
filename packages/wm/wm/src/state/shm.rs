@@ -1,5 +1,5 @@
 use super::{PixelStorage, Rect, State, Surface};
-use crate::handlers::Buffer;
+use crate::handlers::{Buffer, Image};
 use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
 
@@ -223,10 +223,12 @@ impl State {
             let readable = buffer.copy_damage(
                 map,
                 damage,
-                bounds.w as usize,
                 new_image,
-                &mut surface.pixels,
-                &mut surface.solid_rows,
+                Image {
+                    width: bounds.w as usize,
+                    pixels: &mut surface.pixels,
+                    solid_rows: &mut surface.solid_rows,
+                },
                 &mut self.row_scratch,
             );
 

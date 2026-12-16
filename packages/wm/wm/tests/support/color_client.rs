@@ -148,10 +148,6 @@ fn check_info(events: &[info::Event]) {
     assert_eq!(mask, 127);
 }
 
-#[expect(
-    clippy::similar_names,
-    reason = "quality backlog: distinguish local bindings"
-)]
 pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     if mode.starts_with("color-repr-") {
         return representation::run(mode);
@@ -182,8 +178,10 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=1, ())?;
     let wl = compositor.create_surface(q, ());
-    let out = globals.bind::<wl_output::WlOutput, _, _>(q, 1..=2, ())?;
-    let output = manager.get_output(&out, q, ()).get_image_description(q, ());
+    let wl_output = globals.bind::<wl_output::WlOutput, _, _>(q, 1..=2, ())?;
+    let output = manager
+        .get_output(&wl_output, q, ())
+        .get_image_description(q, ());
     let preferred = manager
         .get_surface_feedback(&wl, q, ())
         .get_preferred(q, ());
@@ -241,18 +239,18 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     creator.set_max_fall(400);
     let image = creator.create(q, ());
     queue.roundtrip(&mut probe)?;
-    let managed = manager.get_surface(&wl, q, ());
-    managed.set_image_description(&image, manager::RenderIntent::Perceptual);
+    let surface_color = manager.get_surface(&wl, q, ());
+    surface_color.set_image_description(&image, manager::RenderIntent::Perceptual);
     wl.commit();
-    managed.unset_image_description();
+    surface_color.unset_image_description();
     wl.commit();
-    managed.set_image_description(&image, manager::RenderIntent::Perceptual);
+    surface_color.set_image_description(&image, manager::RenderIntent::Perceptual);
     wl.commit();
     wl.commit();
-    managed.destroy();
+    surface_color.destroy();
     wl.commit();
-    let managed = manager.get_surface(&wl, q, ());
-    managed.set_image_description(&image, manager::RenderIntent::Perceptual);
+    let surface_color = manager.get_surface(&wl, q, ());
+    surface_color.set_image_description(&image, manager::RenderIntent::Perceptual);
     image.destroy();
     wl.commit();
     queue.roundtrip(&mut probe)?;

@@ -118,73 +118,68 @@ requests!(
     repr::WpColorRepresentationSurfaceV1,
     WlSurface,
     |s, obj, req, wl, _init| {
-        #[expect(
-            clippy::items_after_statements,
-            reason = "quality backlog: move local items"
-        )]
-        {
-            let Some(state) = s
-                .surface_mut(wl)
-                .filter(|surface| surface.obj.is_alive())
-                .and_then(|surface| surface.representation.as_mut())
-                .filter(|state| state.object.as_ref() == Some(obj))
-            else {
-                if !matches!(req, repr::Request::Destroy) {
-                    obj.post_error(repr::Error::Inert, "surface destroyed");
-                }
+        use repr::Request::*;
 
-                return;
-            };
-
-            let mut pending = state.pending.unwrap_or_default();
-            use repr::Request::*;
-
-            match req {
-                SetAlphaMode {
-                    alpha_mode: WEnum::Value(mode),
-                } if ALPHA_MODES.contains(&mode) => {
-                    pending.alpha_mode = Some(mode);
-                }
-                SetAlphaMode { .. } => {
-                    obj.post_error(repr::Error::AlphaMode, "unsupported alpha mode");
-                    return;
-                }
-                SetCoefficientsAndRange {
-                    coefficients: WEnum::Value(coefficients),
-                    range: WEnum::Value(range),
-                } if COEFFICIENTS.contains(&coefficients) && RANGES.contains(&range) => {
-                    pending.coefficients_and_range = Some((coefficients, range));
-                }
-                SetCoefficientsAndRange { .. } => {
-                    obj.post_error(
-                        repr::Error::Coefficients,
-                        "unsupported coefficients and range",
-                    );
-                    return;
-                }
-                SetChromaLocation {
-                    chroma_location: WEnum::Value(location),
-                } => {
-                    pending.chroma_location = Update::Set(location);
-                }
-                SetChromaLocation { .. } => {
-                    obj.post_error(repr::Error::ChromaLocation, "invalid chroma location");
-                    return;
-                }
-                Destroy => {
-                    state.object = None;
-                    let defaults = SurfaceRepresentation::default();
-                    pending = PendingRepresentation {
-                        alpha_mode: Some(defaults.alpha_mode),
-                        coefficients_and_range: Some((defaults.coefficients, defaults.range)),
-                        chroma_location: Update::Clear,
-                    };
-                }
-                _ => return,
+        let Some(state) = s
+            .surface_mut(wl)
+            .filter(|surface| surface.obj.is_alive())
+            .and_then(|surface| surface.representation.as_mut())
+            .filter(|state| state.object.as_ref() == Some(obj))
+        else {
+            if !matches!(req, repr::Request::Destroy) {
+                obj.post_error(repr::Error::Inert, "surface destroyed");
             }
 
-            state.pending = Some(pending);
+            return;
+        };
+
+        let mut pending = state.pending.unwrap_or_default();
+
+        match req {
+            SetAlphaMode {
+                alpha_mode: WEnum::Value(mode),
+            } if ALPHA_MODES.contains(&mode) => {
+                pending.alpha_mode = Some(mode);
+            }
+            SetAlphaMode { .. } => {
+                obj.post_error(repr::Error::AlphaMode, "unsupported alpha mode");
+                return;
+            }
+            SetCoefficientsAndRange {
+                coefficients: WEnum::Value(coefficients),
+                range: WEnum::Value(range),
+            } if COEFFICIENTS.contains(&coefficients) && RANGES.contains(&range) => {
+                pending.coefficients_and_range = Some((coefficients, range));
+            }
+            SetCoefficientsAndRange { .. } => {
+                obj.post_error(
+                    repr::Error::Coefficients,
+                    "unsupported coefficients and range",
+                );
+                return;
+            }
+            SetChromaLocation {
+                chroma_location: WEnum::Value(location),
+            } => {
+                pending.chroma_location = Update::Set(location);
+            }
+            SetChromaLocation { .. } => {
+                obj.post_error(repr::Error::ChromaLocation, "invalid chroma location");
+                return;
+            }
+            Destroy => {
+                state.object = None;
+                let defaults = SurfaceRepresentation::default();
+                pending = PendingRepresentation {
+                    alpha_mode: Some(defaults.alpha_mode),
+                    coefficients_and_range: Some((defaults.coefficients, defaults.range)),
+                    chroma_location: Update::Clear,
+                };
+            }
+            _ => return,
         }
+
+        state.pending = Some(pending);
     }
 );
 
@@ -208,19 +203,6 @@ impl RepresentationState {
 
     pub fn discard_cache(&mut self) {
         self.cached = None;
-    }
-}
-
-impl State {
-    #[expect(
-        dead_code,
-        reason = "quality backlog: Buffer interpretation entry point."
-    )]
-    pub fn surface_representation(&self, surface: &Surface) -> SurfaceRepresentation {
-        surface
-            .representation
-            .as_ref()
-            .map_or_else(SurfaceRepresentation::default, |state| state.current)
     }
 }
 

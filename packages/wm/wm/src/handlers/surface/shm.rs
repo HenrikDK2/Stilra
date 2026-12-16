@@ -29,6 +29,13 @@ pub struct Buffer {
     pub ten_bit: bool,
 }
 
+/// The retained image a damaged rectangle is copied into.
+pub struct Image<'a> {
+    pub width: usize,
+    pub pixels: &'a mut [u8],
+    pub solid_rows: &'a mut [Option<[u8; 4]>],
+}
+
 impl Buffer {
     pub(crate) fn image_span(&self, image: Rect) -> usize {
         (image.h as usize - 1) * self.stride + image.w as usize * 4
@@ -45,24 +52,19 @@ impl Buffer {
 
     /// Copies from the view selected once for this import, without reopening it
     /// between damaged rectangles or scratch batches.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "quality backlog: group related parameters"
-    )]
-    #[expect(
-        clippy::similar_names,
-        reason = "quality backlog: distinguish local bindings"
-    )]
     pub fn copy_damage(
         &self,
         map: &Mapping,
         rect: wm_core::layout::Rect,
-        image_width: usize,
         new_image: bool,
-        pixels: &mut [u8],
-        solid_rows: &mut [Option<[u8; 4]>],
+        image: Image<'_>,
         scratch: &mut [u8],
     ) -> bool {
+        let Image {
+            width: image_width,
+            pixels,
+            solid_rows,
+        } = image;
         let _tag = stilra_sys_profiling::heap_profile::Tag::new(
             stilra_sys_profiling::heap_profile::Subsystem::Shm,
         );
@@ -132,15 +134,15 @@ impl Buffer {
                     continue;
                 }
 
-                let dest = &mut pixels[index * stride..(index + 1) * stride];
+                let target = &mut pixels[index * stride..(index + 1) * stride];
 
                 if let Some(old) = solid.take()
                     && width < stride
                 {
-                    dest.as_chunks_mut::<4>().0.fill(old);
+                    target.as_chunks_mut::<4>().0.fill(old);
                 }
 
-                dest[x..x + width].copy_from_slice(row);
+                target[x..x + width].copy_from_slice(row);
             }
         }
 

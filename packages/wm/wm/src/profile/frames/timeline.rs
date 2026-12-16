@@ -4,7 +4,7 @@ mod presentation;
 
 use super::{optional, surfaces::Commits};
 use evidence::FrameTimes;
-use flags::write_atomic;
+use flags::{Verdict, write_atomic};
 use std::{
     collections::HashMap,
     io::{self, Write},
@@ -135,10 +135,6 @@ impl<'a> Timeline<'a> {
         Self { frames }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "quality backlog: extract named steps"
-    )]
     pub(super) fn write(
         &self,
         out: &mut impl Write,
@@ -150,24 +146,51 @@ impl<'a> Timeline<'a> {
         let empty = Frame::default();
         let frame = self.frames.get(&sample.args[0]).unwrap_or(&empty);
         let refresh = sample.args[2];
-        let presented = flip.map(|event| event.args[1]);
         let times = FrameTimes::new(frame, refresh, commits.input);
-        let FrameTimes {
-            variable,
-            planned,
-            deadline,
-            target,
-            wake,
-            compose_end,
-            gpu_done,
-            gpu_done_source,
-            scheduling,
-            ..
-        } = times;
-        // Derived, no kernel tracepoints: slack the GPU left before the flip, and how long
-        // the flip took after the final real atomic commit returned.
+        let derived = Derived::new(frame, &times, sample, flip, compose_ns, commits);
+        frame.write_times(out, &times, &derived, flip, commits)?;
+        write!(
+            out,
+            r#","repaint_timer_basis":"{}""#,
+            frame.timer_basis(&times)
+        )?;
+        let verdict = Verdict {
+            variable: times.variable,
+            missed: derived.missed,
+            stale: derived.stale,
+        };
+        frame.write_flags(out, verdict, &derived.causes, times.gpu_done_source)?;
+        frame.write_present_mode(out, flip)?;
+        write_atomic(out, &frame.commits)
+    }
+}
+
+/// Values derived from the raw samples; no kernel tracepoints exist for them.
+struct Derived {
+    /// Slack the GPU left before the flip.
+    gpu_slack: Option<u64>,
+    /// How long the flip took after the final real atomic commit returned.
+    commit_to_flip: Option<u64>,
+    commit_age: Option<u64>,
+    input_to_photon: Option<u64>,
+    missed: bool,
+    stale: bool,
+    causes: Vec<&'static str>,
+}
+
+impl Derived {
+    fn new(
+        frame: &Frame<'_>,
+        times: &FrameTimes,
+        sample: &Sample,
+        flip: Option<&Sample>,
+        compose_ns: Option<u64>,
+        commits: &Commits,
+    ) -> Self {
+        let refresh = sample.args[2];
+        let presented = flip.map(|event| event.args[1]);
         let gpu_slack = presented
-            .zip(gpu_done)
+            .zip(times.gpu_done)
             .and_then(|(presented, done)| presented.checked_sub(done));
         let commit_to_flip = presented
             .zip(
@@ -186,10 +209,13 @@ impl<'a> Timeline<'a> {
             .zip(commits.input)
             .and_then(|(presented, input)| presented.checked_sub(input));
         let rejected = sample.name == "frame-rejected";
-        let missed = target.zip(presented).is_some_and(|(planned, actual)| {
-            // DRM timestamps truncate to microseconds. Half a period also tolerates grid drift.
-            actual > planned.saturating_add(refresh / 2)
-        });
+        let missed = times
+            .target
+            .zip(presented)
+            .is_some_and(|(planned, actual)| {
+                // DRM timestamps truncate to microseconds. Half a period also tolerates grid drift.
+                actual > planned.saturating_add(refresh / 2)
+            });
         let stale = refresh != 0 && commit_age.is_some_and(|age| age > refresh);
         let compose_duration = frame
             .compose
@@ -210,6 +236,45 @@ impl<'a> Timeline<'a> {
             Vec::new()
         };
 
+        Self {
+            gpu_slack,
+            commit_to_flip,
+            commit_age,
+            input_to_photon,
+            missed,
+            stale,
+            causes,
+        }
+    }
+}
+
+impl Frame<'_> {
+    fn write_times(
+        &self,
+        out: &mut impl Write,
+        times: &FrameTimes,
+        derived: &Derived,
+        flip: Option<&Sample>,
+        commits: &Commits,
+    ) -> io::Result<()> {
+        let frame = self;
+        let FrameTimes {
+            planned,
+            deadline,
+            target,
+            wake,
+            compose_end,
+            gpu_done,
+            scheduling,
+            ..
+        } = *times;
+        let Derived {
+            gpu_slack,
+            commit_to_flip,
+            commit_age,
+            input_to_photon,
+            ..
+        } = *derived;
         for (name, value) in [
             ("input_arrival_ns", commits.input),
             ("input_to_photon_ns", input_to_photon),
@@ -277,7 +342,13 @@ impl<'a> Timeline<'a> {
             optional(out, value)?;
         }
 
-        let timer_basis = match (frame.armed, frame.wake) {
+        Ok(())
+    }
+
+    fn timer_basis(&self, times: &FrameTimes) -> &'static str {
+        let frame = self;
+        let (variable, deadline) = (times.variable, times.deadline);
+        match (frame.armed, frame.wake) {
             (Some(_), Some(_)) => "armed-and-woke",
             (Some(_), None) => "wake-unobserved",
             (None, Some(_)) => "arm-unobserved",
@@ -285,11 +356,7 @@ impl<'a> Timeline<'a> {
             _ if variable => "variable-refresh",
             _ if deadline.is_some() => "estimated-from-vblank",
             _ => "unobserved",
-        };
-        write!(out, r#","repaint_timer_basis":"{timer_basis}""#)?;
-        frame.write_flags(out, variable, missed, stale, &causes, gpu_done_source)?;
-        frame.write_present_mode(out, flip)?;
-        write_atomic(out, &frame.commits)
+        }
     }
 }
 
