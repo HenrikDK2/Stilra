@@ -17,7 +17,7 @@ Lead prompts name only the task and the verify command. Assume, unless told othe
 - Long builds and stress runs: follow [long workloads](LONG-WORKLOADS.md).
 - Cloud containers may lack `just` or Nix: `cargo install just --locked`; report checks that could not run.
 
-Inspect work and renders against the brief, references and contracts. On owner feedback, check sibling cases, fix the shared cause within scope and add a focused regression where applicable. Revise internally and recheck before submission.
+Inspect work against the brief and contracts. On owner feedback, check sibling cases, fix the shared cause within scope and add a focused regression where applicable. Recheck before submitting.
 
 ## Reports
 
