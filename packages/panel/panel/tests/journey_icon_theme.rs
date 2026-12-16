@@ -51,7 +51,8 @@ fn first_frame_icon_theme() {
         // first with anything in the tile's cell, measured against the same frame's own rail.
         let first = journey.until_frame("the first panel frame with the dock tile", |f| {
             let rail = f.rgb(30, 300);
-            f.pixels([14, 80, 44, 46]).any(|(_, _, pixel)| pixel != rail)
+            f.pixels([14, 80, 44, 46])
+                .any(|(_, _, pixel)| pixel != rail)
         });
         journey.shot_frame("first-frame", &first);
 
