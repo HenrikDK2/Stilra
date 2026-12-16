@@ -153,6 +153,8 @@ fn run_inner(args: &[String]) -> Result<()> {
             &o.lane,
             "--profile",
             "bench-fast",
+            "--runs",
+            "1",
             "--workloads",
         ])
         .arg(&file)
