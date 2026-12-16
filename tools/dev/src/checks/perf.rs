@@ -6,6 +6,7 @@
 
 use super::perf_decl::Decls;
 use super::perf_loops;
+use super::perf_names::calls;
 use super::perf_scan::{Scan, re, scan};
 
 pub struct Hit {
@@ -189,7 +190,6 @@ fn dedupes(scan: &Scan, decls: &Decls, out: &mut Vec<Hit>) -> Vec<usize> {
 }
 
 fn lookups(scan: &Scan, decls: &Decls, skip: &[usize], out: &mut Vec<Hit>) {
-    let found = re!(r"([A-Za-z_][\w.]*)\.(contains\(|iter\(\)\s*\.(?:find|position|any)\()");
     for n in (0..scan.test_from)
         // perf-ok: skip list holds a few names
         .filter(|n| !skip.contains(n) && !scan.frame[*n].is_empty())
@@ -204,13 +204,12 @@ fn lookups(scan: &Scan, decls: &Decls, skip: &[usize], out: &mut Vec<Hit>) {
         })
     {
         let text = window(scan, n);
-        for c in found
-            .captures_iter(&text)
-            .filter(|c| c.get(0).is_some_and(|m| m.start() < scan.code[n].len()))
+        for c in calls(&text)
+            .into_iter()
+            .filter(|c| c.col < scan.code[n].len())
         {
-            let (name, col) = (last_ident(&c[1]), c.get(0).map_or(0, |m| m.start()));
-            let tail = c.get(2).map_or(0, |m| m.end());
-            let by_key = c[2].starts_with("contains") || searches_by_key(&text[tail..]);
+            let (name, col) = (last_ident(c.receiver), c.col);
+            let by_key = c.contains || searches_by_key(&text[c.tail..]);
             if by_key
                 && in_loop(scan, n, col).is_some()
                 && decls.is_vec(name)

@@ -142,7 +142,15 @@ fn polling(scan: &Scan, frame: usize) -> bool {
 fn invariant_io(scan: &Scan, out: &mut Vec<Hit>) {
     let call = re!(r"\b(?:fs::(?:read\w*|canonicalize)|env::var(?:_os)?)\(|\.canonicalize\(\)");
     let starts = |n: usize| !scan.code[n].trim_start().starts_with('.');
-    for n in (0..scan.test_from).filter(|&n| starts(n) && !scan.frame[n].is_empty()) {
+    let needles = ["fs::", "env::var", ".canonicalize("];
+    let mentions = |n: usize| {
+        let lines = scan.code[n..].iter().enumerate();
+        lines
+            .take_while(|(k, l)| *k == 0 || l.trim_start().starts_with('.'))
+            .any(|(_, l)| needles.iter().any(|k| l.contains(k)))
+    };
+    for n in (0..scan.test_from).filter(|&n| starts(n) && !scan.frame[n].is_empty() && mentions(n))
+    {
         let text = logical(scan, n);
         for found in call.find_iter(&text) {
             let Some(frame) = in_loop(scan, n, found.start()) else {
