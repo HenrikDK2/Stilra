@@ -142,7 +142,7 @@ fn a_router_that_proves_its_key_is_verified() {
 }
 
 #[test]
-fn another_key_or_a_silent_router_keeps_shares_closed() {
+fn another_key_closes_shares_and_a_silent_router_only_waits() {
     let entry = entry(Some(tls()));
     let seen = fingerprint(1);
     let other = Some(Anchor::Tls(vec![0x30, 0]));
@@ -152,11 +152,14 @@ fn another_key_or_a_silent_router_keeps_shares_closed() {
     );
     let ssh = Some(ssh_key(SSH.as_bytes()).unwrap());
     assert_eq!(verdict(&entry, &seen, true, Some(&ssh)), Verdict::Different);
-    // Timed out or refused.
+    // Another TLS key, as curl's pin check reports it.
+    let mismatch = Some(Anchor::Tls(Vec::new()));
     assert_eq!(
-        verdict(&entry, &seen, true, Some(&None)),
+        verdict(&entry, &seen, true, Some(&mismatch)),
         Verdict::Different
     );
+    // Timed out, refused or too busy to ask proves nothing: wait and retry.
+    assert_eq!(verdict(&entry, &seen, true, Some(&None)), Verdict::Wait);
 }
 
 #[test]

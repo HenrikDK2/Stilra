@@ -25,13 +25,16 @@ fn host(router: IpAddr, interface: &str, separator: &str) -> String {
     }
 }
 
-fn run(path: Option<&str>, args: &[String]) -> Option<(bool, Vec<u8>)> {
+/// curl's exit status for a pinned key that did not match.
+const PINNED_MISMATCH: i32 = 90;
+
+fn run(path: Option<&str>, args: &[String]) -> Option<(Option<i32>, Vec<u8>)> {
     let mut command = tools::command(path).ok()?;
     command.args(args);
     let limit = Duration::from_secs(PROBE_SECS + 2);
     run_timeout(command, limit, || false, PROBE_OUTPUT)
         .ok()
-        .map(|(status, out)| (status.success(), out))
+        .map(|(status, out)| (status.code(), out))
 }
 
 /// curl's arguments for one probe. `pinned`: the key the router must hold,
@@ -65,16 +68,22 @@ fn curl_args(url: &str, interface: &str, pinned: Option<&[u8]>) -> Vec<String> {
     args
 }
 
-/// A pinned probe proves the key only when curl exits cleanly.
+/// A pinned probe proves the key only when curl exits cleanly. Only curl's
+/// own pin mismatch counts as another key (an empty one); any other failure
+/// proves nothing.
 fn tls(router: IpAddr, interface: &str, pinned: Option<&[u8]>) -> Option<Anchor> {
     let url = match router {
         IpAddr::V6(_) => format!("https://[{}]/", host(router, interface, "%25")),
         IpAddr::V4(_) => format!("https://{router}/"),
     };
     let args = curl_args(&url, interface, pinned);
-    let (success, out) = run(option_env!("STILRA_CURL"), &args)?;
+    let (code, out) = run(option_env!("STILRA_CURL"), &args)?;
     match pinned {
-        Some(key) => success.then(|| Anchor::Tls(key.to_vec())),
+        Some(key) => match code {
+            Some(0) => Some(Anchor::Tls(key.to_vec())),
+            Some(PINNED_MISMATCH) => Some(Anchor::Tls(Vec::new())),
+            _ => None,
+        },
         None => anchor::tls_key(&out).map(Anchor::Tls),
     }
 }
@@ -122,7 +131,8 @@ fn ssh(router: IpAddr, interface: &str, kind: Option<&str>) -> Option<Anchor> {
 }
 
 /// The key the router proved on `interface`. `Some(Anchor::None)` when, at
-/// trust time, it offered none; `None` when a pinned method proved nothing.
+/// trust time, it offered none; `None` when a pinned method failed to run
+/// to an answer (not a mismatch).
 pub fn prove(router: IpAddr, interface: &str, method: &Method) -> Option<Anchor> {
     if !safe(interface) {
         return None;
@@ -158,26 +168,28 @@ mod tests {
 
     /// Serve HTTPS on loopback with `cert`/`key` and run the pinned probe's
     /// curl arguments against it; the exit status is the proof.
-    fn pinned_exit(cert: &str, key: &str, port: u16, pinned: &[u8]) -> Option<bool> {
+    fn pinned_exit(cert: &str, key: &str, port: u16, pinned: &[u8]) -> Option<i32> {
         use std::process::{Command, Stdio};
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/anchor");
         let mut server = Command::new("openssl")
             .args(["s_server", "-accept", &port.to_string(), "-www", "-cert"])
-            .args([dir.join(cert), dir.join(key)].map(|p| p.into_os_string()))
+            .arg(dir.join(cert))
+            .arg("-key")
+            .arg(dir.join(key))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .ok()?;
         // s_server prints ACCEPT once it listens.
-        let mut line = String::new();
         let out = server.stdout.take()?;
-        std::io::BufRead::read_line(&mut std::io::BufReader::new(out), &mut line).ok()?;
+        let mut lines = std::io::BufRead::lines(std::io::BufReader::new(out));
+        let _ready = lines.find(|line| line.as_ref().is_ok_and(|text| text == "ACCEPT"))?;
         let args = curl_args(&format!("https://127.0.0.1:{port}/"), "lo", Some(pinned));
         let status = Command::new("curl").args(&args).status();
         let _ = server.kill();
         let _ = server.wait();
-        Some(status.ok()?.success())
+        status.ok()?.code()
     }
 
     #[test]
@@ -190,10 +202,10 @@ mod tests {
         let Some(good) = pinned_exit("router.pem", "router.key", 18443, &router) else {
             return;
         };
-        assert!(good);
+        assert_eq!(good, 0);
         assert_eq!(
             pinned_exit("evil.pem", "evil.key", 18444, &router),
-            Some(false)
+            Some(PINNED_MISMATCH)
         );
     }
 }

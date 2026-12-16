@@ -34,6 +34,7 @@ const ZEROTIER: u64 = 6;
 const NAMES: u64 = 7;
 const PROBES: u64 = 8;
 const RETRY: u64 = 9;
+const PROBE_RETRY: u64 = 10;
 const SIGUSR1: u32 = 10;
 
 /// Empty every set; nothing shared means nothing allowed.
@@ -134,6 +135,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
     poll.watch(guard.names.as_fd(), NAMES)?;
     poll.watch(guard.trusting.probes().as_fd(), PROBES)?;
     poll.watch(guard.retry.as_fd(), RETRY)?;
+    poll.watch(guard.trusting.pause.as_fd(), PROBE_RETRY)?;
     guard.refresh()?;
     tools::ready();
     loop {
@@ -161,6 +163,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
             NAMES => guard.names_ready()?,
             PROBES => guard.probes_ready()?,
             RETRY => guard.retry_due()?,
+            PROBE_RETRY => guard.probes_retry_due()?,
             STOP => return Ok(()),
             _ => {}
         }

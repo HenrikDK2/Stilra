@@ -264,6 +264,13 @@ impl Guard {
         super::tools::journal("stilra-share-guard", &text, &[]);
     }
 
+    /// The pause before another router proof ended.
+    pub fn probes_retry_due(&mut self) -> io::Result<()> {
+        self.trusting.retry_failed()?;
+        self.dirty = true;
+        Ok(())
+    }
+
     /// The pause ended: recompute and write again.
     pub fn retry_due(&mut self) -> io::Result<()> {
         self.retry.expired()?;

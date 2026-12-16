@@ -24,7 +24,8 @@ pub enum Verdict {
     Record,
     /// Something is not known yet, such as the router's answer: closed.
     Wait,
-    /// Closed, and the owner hears that the network looks different.
+    /// Closed, and the owner hears that the network looks different: its
+    /// fingerprint changed or its router proved another key.
     Different,
 }
 
@@ -33,7 +34,8 @@ pub enum Verdict {
 pub enum Method {
     /// At trust time: HTTPS on 443, else SSH on 22.
     Any,
-    /// HTTPS, proved by curl's own check of this `SubjectPublicKeyInfo`.
+    /// HTTPS, proved by curl's own check of this `SubjectPublicKeyInfo`. An
+    /// empty key in an answer stands for "a different key".
     Tls(Vec<u8>),
     /// SSH, limited to the pinned host key type.
     Ssh(String),
@@ -50,7 +52,9 @@ impl Method {
 }
 
 /// `proof` is the router's latest answer on this link: `None` before it
-/// answered, `Some(None)` when it proved no key (refused, timed out).
+/// answered, `Some(None)` when the attempt failed (refused, timed out, no
+/// slot to run in). A failure proves nothing either way: shares stay closed
+/// and the attempt is repeated; only a key that differs means another network.
 pub fn verdict(
     entry: &Trusted,
     seen: &Fingerprint,
@@ -67,7 +71,7 @@ pub fn verdict(
     }
     match (anchor, proof) {
         (Anchor::None, _) => Verdict::Open(Strength::Recognized),
-        (_, None) => Verdict::Wait,
+        (_, None | Some(None)) => Verdict::Wait,
         (pinned, Some(Some(proved))) if proved == pinned => Verdict::Open(Strength::Verified),
         _ => Verdict::Different,
     }

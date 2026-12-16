@@ -25,3 +25,7 @@ pub const CONNECTION_BURST: u32 = 30;
 
 /// Remember at most this many sources between events.
 pub const TRACKED_SOURCES: usize = 4096;
+
+/// Tries for a router's proof of its key on one connection; more failures
+/// wait for the next trust change or connection.
+pub const PROBE_ATTEMPTS: u32 = 4;

@@ -18,7 +18,7 @@ use stilra_share_guard::{
     notice::Notice,
 };
 
-use super::{jobs::Jobs, probe, react::with_lock, state::Guard};
+use super::{jobs::Jobs, probe, react::with_lock, retry::Retry, state::Guard};
 use crate::tools;
 
 /// A router's answer holds for one connection: reconnecting asks again.
@@ -39,6 +39,10 @@ pub struct Trusting {
     /// `None` while asking; then what the router proved.
     proofs: BTreeMap<Ask, Option<Option<Anchor>>>,
     records: BTreeMap<Ask, Vec<Record>>,
+    /// Failed attempts per connection and router.
+    failures: BTreeMap<Ask, u32>,
+    /// Pauses between attempts while a router's proof keeps failing.
+    pub pause: Retry,
     /// When each owner last heard that a network looks different.
     told: BTreeMap<(u32, String), u64>,
 }
@@ -49,6 +53,8 @@ impl Trusting {
             probes: Jobs::new("share-anchor", 4)?,
             proofs: BTreeMap::new(),
             records: BTreeMap::new(),
+            failures: BTreeMap::new(),
+            pause: Retry::new()?,
             told: BTreeMap::new(),
         })
     }
@@ -57,10 +63,36 @@ impl Trusting {
         &self.probes
     }
 
-    /// The helper changed something, maybe a new trust: routers that
-    /// proved nothing are asked again.
+    /// The helper changed something, maybe a new trust: routers whose
+    /// attempts failed are asked again from the start.
     pub fn retry(&mut self) {
         self.proofs.retain(|_, proof| !matches!(proof, Some(None)));
+        self.failures.clear();
+    }
+
+    /// The pause ended: failed attempts with tries left are asked again.
+    pub fn retry_failed(&mut self) -> io::Result<()> {
+        self.pause.expired()?;
+        self.again();
+        Ok(())
+    }
+
+    fn again(&mut self) {
+        let failures = &self.failures;
+        self.proofs.retain(|ask, proof| {
+            !matches!(proof, Some(None))
+                || failures
+                    .get(ask)
+                    .is_none_or(|n| *n >= limits::PROBE_ATTEMPTS)
+        });
+    }
+
+    fn failed(&mut self, ask: &Ask) {
+        let count = self.failures.entry(ask.clone()).or_default();
+        *count += 1;
+        if *count < limits::PROBE_ATTEMPTS {
+            self.pause.failed();
+        }
     }
 }
 
@@ -191,8 +223,9 @@ impl Guard {
     }
 
     fn record_later(&mut self, key: Ask, entry: Record) {
-        if let Some(Some(answer)) = self.trusting.proofs.get(&key) {
-            let anchor = answer.clone().unwrap_or(Anchor::None);
+        // A failed attempt records nothing: the router is asked again.
+        if let Some(Some(Some(anchor))) = self.trusting.proofs.get(&key) {
+            let anchor = anchor.clone();
             self.write_record(entry, anchor);
             return;
         }
@@ -229,6 +262,13 @@ impl Guard {
     /// Routers that answered.
     pub fn probes_ready(&mut self) -> io::Result<()> {
         for (key, answer) in self.trusting.probes.answers()? {
+            if answer.is_none() {
+                self.trusting.failed(&key);
+                self.trusting.proofs.insert(key, Some(None));
+                self.dirty = true;
+                continue;
+            }
+            self.trusting.failures.remove(&key);
             // A key proven at trust time also counts for this connection.
             if let Some(method) = answer.as_ref().and_then(Method::for_anchor) {
                 let verify = Ask {
@@ -260,5 +300,35 @@ impl Guard {
         let text = format!("trusted network {} looks different", entry.network);
         tools::journal("stilra-share-guard", &text, &[]);
         self.notify(owner, &Notice::network_changed(&entry.name));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ask() -> Ask {
+        Ask {
+            interface: "eth0".into(),
+            connection: "/c/1".into(),
+            router: "192.168.1.1".parse().unwrap(),
+            method: Method::Tls(vec![1]),
+        }
+    }
+
+    #[test]
+    fn a_failed_proof_is_asked_again_a_bounded_number_of_times() {
+        let mut trusting = Trusting::new().unwrap();
+        let key = ask();
+        for attempt in 1..=limits::PROBE_ATTEMPTS {
+            trusting.proofs.insert(key.clone(), Some(None));
+            trusting.failed(&key);
+            trusting.again();
+            let asked_again = !trusting.proofs.contains_key(&key);
+            assert_eq!(asked_again, attempt < limits::PROBE_ATTEMPTS, "{attempt}");
+        }
+        // A trust change starts over.
+        trusting.retry();
+        assert!(trusting.failures.is_empty() && trusting.proofs.is_empty());
     }
 }
