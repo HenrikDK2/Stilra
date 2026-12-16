@@ -1,0 +1,103 @@
+//! Uploads one surface's pixels for the frame: texture, commits or damaged rects.
+
+use super::super::{coalesce, dmabuf, hdr, lazy, pinned, shm_holds};
+use super::{State, Surface, texture_alpha};
+use crate::profile::surfaces;
+use lazy::upload_commits;
+use std::{collections::HashMap, io::Result};
+use stilra_sys_vulkan::vk::Uploads;
+use wm_core::layout::Rect;
+
+/// The renderer's per-surface upload state, borrowed beside the open `Uploads`.
+pub(super) struct Parts<'a> {
+    pub damage: &'a mut HashMap<u32, ((i32, i32), crate::render::Damage)>,
+    pub merged: &'a mut Vec<Rect>,
+    pub holds: &'a mut shm_holds::Holds,
+    pub native: &'a mut hdr::NativeImages,
+    pub imports: &'a mut dmabuf::Imports,
+}
+
+impl Parts<'_> {
+    pub(super) fn upload(
+        &mut self,
+        uploads: &mut Uploads<'_>,
+        state: &State,
+        surf: &Surface,
+    ) -> Result<()> {
+        // Hidden workspaces defer uploads; windows sliding out of one still draw.
+        let shown = surf.rect.is_some()
+            || surf.visual.is_some()
+            || (state.render.anim.overview.visible() && surf.mapped);
+
+        if !shown || state.overlay_shows(surf.id) || lazy::without_texture(surf) {
+            // A textured-only surface has no pixels to defer with: its commits go to
+            // the texture now, so staging does not hold them while it is hidden.
+            if surf.lazy && surf.mapped && !lazy::without_texture(surf) {
+                upload_commits(uploads, self.damage, self.holds, surf.id)?;
+            }
+
+            return Ok(());
+        }
+
+        if surf.solid_pixel.is_some() {
+            return Ok(());
+        }
+
+        let alpha = texture_alpha(surf, state.render.effects_enabled);
+        let damage = self.damage.get(&surf.id).map(|(_, damage)| damage);
+        let repaint = self.native.upload(uploads, surf, damage, self.merged)?;
+
+        // Client dma-bufs are sampled in place; nothing to upload.
+        let damaged = damage.is_some_and(|damage| !damage.is_empty());
+        if self
+            .imports
+            .bind(uploads, surf, (alpha, damaged || repaint))?
+        {
+            self.damage.remove(&surf.id);
+            return Ok(());
+        }
+
+        let native = surf.native_scaled_image();
+        let (width, height) = native.map_or((surf.image_w, surf.image_h), |image| {
+            (image.width, image.height)
+        });
+        let bounds = Rect::new(0, 0, width, height);
+
+        let size = (width as u32, height as u32);
+        let fresh = lazy::texture(uploads, surf.id, size, alpha, native.is_some())?;
+        let pixels = native.map_or(&surf.pixels, |image| &image.pixels);
+
+        if surf.lazy {
+            upload_commits(uploads, self.damage, self.holds, surf.id)?;
+            return Ok(());
+        }
+
+        if fresh || repaint {
+            let mut upload = surfaces::upload_rects(surf.id, &[bounds], bounds);
+            uploads.gpu_upload_boundary(0);
+            pinned::write(uploads, surf, bounds, pixels, width)?;
+            surfaces::upload_routes(&mut upload, surf.id, &[uploads.write_stats_take(surf.id)]);
+            uploads.gpu_upload_boundary(surf.id);
+        } else if let Some((_, damage)) = self.damage.get(&surf.id) {
+            coalesce::coalesce(
+                damage.iter().map(|r| r.clip(bounds)),
+                coalesce::UPLOAD,
+                self.merged,
+            );
+
+            if !self.merged.is_empty() {
+                let mut upload = surfaces::upload_rects(surf.id, self.merged, bounds);
+                uploads.gpu_upload_boundary(0);
+
+                pinned::write_all(uploads, surf, self.merged, pixels, width)?;
+                surfaces::upload_routes(&mut upload, surf.id, &[uploads.write_stats_take(surf.id)]);
+                uploads.gpu_upload_boundary(surf.id);
+            }
+        }
+
+        if let Some((_, damage)) = self.damage.get_mut(&surf.id) {
+            damage.clear();
+        }
+        Ok(())
+    }
+}
