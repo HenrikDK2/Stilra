@@ -41,6 +41,8 @@ stilra_env_flock=$(type -P flock) || {
 }
 stilra_env_flock=$(realpath -e -- "$stilra_env_flock")
 cd "$root"
+source "$root/tools/scripts/dev/shallow-share"
+stilra_share_shallow "$root" || true
 dir=.target/dev-env
 mkdir -p "$dir"
 exec {stilra_env_lock}>"$dir/.environment.lock"
