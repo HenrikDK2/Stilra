@@ -107,11 +107,14 @@ impl State {
             key,
         };
 
-        // A shortcut inhibitor on the focused surface takes every key, global keys included.
+        // A shortcut inhibitor on the focused surface takes every key, global keys included,
+        // except the capture kill switches and the lock.
         let shortcuts = !self.shortcuts_inhibited();
-        let action = shortcuts
-            .then(|| self.seat.keys.action(self.seat.binding(), combo))
-            .flatten();
+        let action = self
+            .seat
+            .keys
+            .action(self.seat.binding(), combo)
+            .filter(|action| shortcuts || self.inhibitor_only() && action.survives_inhibitor());
         if self.seat.routes[i] == KeyRoute::Pass
             || (shortcuts
                 && !self.seat.keys.pass.is_empty()

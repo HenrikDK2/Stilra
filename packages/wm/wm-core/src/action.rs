@@ -50,6 +50,13 @@ pub enum Action {
 }
 
 impl Action {
+    /// Whether a client's keyboard shortcut inhibitor cannot take this action: the capture
+    /// kill switches and the lock keep working so an app cannot hide a capture or the lock key.
+    pub fn survives_inhibitor(self) -> bool {
+        matches!(self, Self::SharePrivate | Self::ShareStop)
+            || self == Self::Spawn(crate::keymap::LOCK_COMMAND)
+    }
+
     /// Stable name used in traces; arguments are not included.
     pub fn name(self) -> &'static str {
         match self {
@@ -79,6 +86,32 @@ impl Action {
             Self::IssueReport => "report",
             Self::SharePrivate => "share private",
             Self::ShareStop => "share stop",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keymap::LOCK_COMMAND;
+
+    #[test]
+    fn only_the_kill_switches_and_the_lock_survive_an_inhibitor() {
+        for action in [
+            Action::SharePrivate,
+            Action::ShareStop,
+            Action::Spawn(LOCK_COMMAND),
+        ] {
+            assert!(action.survives_inhibitor(), "{}", action.name());
+        }
+
+        for action in [
+            Action::Close,
+            Action::Exit,
+            Action::Workspace(1),
+            Action::Spawn(LOCK_COMMAND + 1),
+        ] {
+            assert!(!action.survives_inhibitor(), "{}", action.name());
         }
     }
 }

@@ -5,6 +5,7 @@ mod cursor;
 mod drag;
 mod fixture;
 mod ime;
+mod inhibit;
 mod ordering;
 mod ownership;
 mod pass;

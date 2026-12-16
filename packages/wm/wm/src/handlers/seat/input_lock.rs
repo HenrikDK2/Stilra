@@ -78,6 +78,12 @@ impl State {
 
     /// The focused surface asked for every key, compositor shortcuts included,
     /// or the session is locked and only the lock client may see keys.
+    /// Whether only a client's inhibitor (not the greeter or a session lock) holds the shortcuts
+    /// back, so the actions that survive it (`Action::survives_inhibitor`) still run.
+    pub(crate) fn inhibitor_only(&self) -> bool {
+        !self.greeter && !self.session_lock.locked()
+    }
+
     pub(crate) fn shortcuts_inhibited(&self) -> bool {
         self.greeter || self.session_lock.locked() || self.input_lock.inhibited()
     }

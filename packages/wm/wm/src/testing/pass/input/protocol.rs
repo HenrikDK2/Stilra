@@ -4,6 +4,10 @@ pub(super) use wayland_client::protocol::{
     wl_surface::WlSurface,
 };
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
+pub(super) use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
+    zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1 as InhibitManager,
+    zwp_keyboard_shortcuts_inhibitor_v1::ZwpKeyboardShortcutsInhibitorV1 as Inhibitor,
+};
 pub(super) use wayland_protocols::wp::text_input::zv3::client::{
     zwp_text_input_manager_v3::ZwpTextInputManagerV3 as TextManager,
     zwp_text_input_v3::ZwpTextInputV3 as TextInput,
@@ -63,6 +67,8 @@ delegate_noop!(Probe: ignore Method);
 delegate_noop!(Probe: ignore KeyboardManager);
 delegate_noop!(Probe: ignore VirtualKeyboard);
 delegate_noop!(Probe: ignore PointerManager);
+delegate_noop!(Probe: ignore InhibitManager);
+delegate_noop!(Probe: ignore Inhibitor);
 delegate_noop!(Probe: ignore VirtualPointer);
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
