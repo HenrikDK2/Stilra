@@ -8,6 +8,7 @@ mod naming;
 mod observe;
 mod probe;
 mod react;
+mod retry;
 mod state;
 mod trusting;
 mod zerotier_files;
@@ -32,6 +33,7 @@ const STOP: u64 = 5;
 const ZEROTIER: u64 = 6;
 const NAMES: u64 = 7;
 const PROBES: u64 = 8;
+const RETRY: u64 = 9;
 const SIGUSR1: u32 = 10;
 
 /// Empty every set; nothing shared means nothing allowed.
@@ -131,6 +133,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
     guard.zerotier_changed(zerotier.bridged());
     poll.watch(guard.names.as_fd(), NAMES)?;
     poll.watch(guard.trusting.probes().as_fd(), PROBES)?;
+    poll.watch(guard.retry.as_fd(), RETRY)?;
     guard.refresh()?;
     tools::ready();
     loop {
@@ -157,6 +160,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
             }
             NAMES => guard.names_ready()?,
             PROBES => guard.probes_ready()?,
+            RETRY => guard.retry_due()?,
             STOP => return Ok(()),
             _ => {}
         }

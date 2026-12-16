@@ -41,6 +41,11 @@ impl Prefix {
         Some(Self { address, length })
     }
 
+    /// Every address of `other` lies in `self`.
+    pub fn covers(&self, other: &Self) -> bool {
+        self.length <= other.length && self.contains(other.address)
+    }
+
     pub fn contains(&self, ip: IpAddr) -> bool {
         Self::new(ip, self.length).is_some_and(|p| p.address == self.address)
             && ip.is_ipv4() == self.address.is_ipv4()

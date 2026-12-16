@@ -1,7 +1,9 @@
 //! Firewall set contents. The NixOS module declares the sets empty and the
 //! rules that use them; the guard only replaces elements. Each update writes
-//! bans before allows, so a refill after a firewall reload never admits a
-//! banned source, and an empty allow set drops every SMB connection.
+//! bans before allows, in separate transactions so a refused allow list never
+//! keeps a ban from applying, and an empty allow set drops every SMB
+//! connection. Allow sets are interval sets, which refuse overlapping
+//! prefixes: each interface keeps only prefixes no wider prefix covers.
 use std::{collections::BTreeSet, fmt::Write, net::IpAddr};
 use stilra_samba_admin::{devices::Device, network::format_mac};
 
@@ -50,7 +52,7 @@ fn elements(drops: &[Drop], zerotier_networks: &[u64], allow: &BTreeSet<Pair>) -
             }
         }
     }
-    for pair in allow {
+    for pair in collapse(allow) {
         let net = format!("{}/{}", pair.prefix.address, pair.prefix.length);
         let list = if pair.prefix.address.is_ipv4() {
             &mut out.allow4
@@ -62,6 +64,26 @@ fn elements(drops: &[Drop], zerotier_networks: &[u64], allow: &BTreeSet<Pair>) -
     out
 }
 
+/// The pairs of `allow` without any whose prefix another pair of the same
+/// interface covers (equal prefixes count once).
+pub fn collapse(allow: &BTreeSet<Pair>) -> Vec<&Pair> {
+    let mut sorted: Vec<&Pair> = allow.iter().collect();
+    sorted.sort_by_key(|pair| (&pair.interface, pair.prefix.length));
+    let mut kept: Vec<&Pair> = Vec::new();
+    for pair in sorted {
+        let covered = kept.iter().any(|wider| {
+            wider.interface == pair.interface
+                && wider.prefix.address.is_ipv4() == pair.prefix.address.is_ipv4()
+                && wider.prefix.covers(&pair.prefix)
+        });
+        if !covered {
+            kept.push(pair);
+        }
+    }
+    kept.sort();
+    kept
+}
+
 fn nft_set(out: &mut String, name: &str, items: &[String]) {
     let _ = writeln!(out, "flush set {TABLE} {name}");
     if !items.is_empty() {
@@ -69,11 +91,16 @@ fn nft_set(out: &mut String, name: &str, items: &[String]) {
     }
 }
 
-fn nft(elements: &Elements) -> String {
+fn nft_bans(elements: &Elements) -> String {
     let mut out = String::new();
     nft_set(&mut out, "stilra-ban4", &elements.ban4);
     nft_set(&mut out, "stilra-ban6", &elements.ban6);
     nft_set(&mut out, "stilra-banmac", &elements.banmac);
+    out
+}
+
+fn nft_allows(elements: &Elements) -> String {
+    let mut out = String::new();
     let pairs = |list: &[(String, String)]| -> Vec<String> {
         list.iter().map(|(i, n)| format!("\"{i}\" . {n}")).collect()
     };
@@ -91,7 +118,7 @@ fn ipset_set(out: &mut String, name: &str, kind: &str, items: &[String]) {
     let _ = writeln!(out, "swap {staged} {name}\ndestroy {staged}");
 }
 
-fn ipset(elements: &Elements) -> String {
+fn ipset_bans(elements: &Elements) -> String {
     let permanent = |list: &[String]| -> Vec<String> {
         list.iter()
             .map(|item| {
@@ -122,6 +149,11 @@ fn ipset(elements: &Elements) -> String {
         "hash:mac timeout 0",
         &permanent(&elements.banmac),
     );
+    out
+}
+
+fn ipset_allows(elements: &Elements) -> String {
+    let mut out = String::new();
     let pairs = |list: &[(String, String)]| -> Vec<String> {
         list.iter().map(|(i, n)| format!("{n},{i}")).collect()
     };
@@ -140,18 +172,34 @@ fn ipset(elements: &Elements) -> String {
     out
 }
 
-/// Input for `nft -f -` or `ipset restore`.
+/// Inputs for `nft -f -` or `ipset restore`: the ban sets, then the allow
+/// sets, to apply as two transactions in this order.
+pub fn scripts(
+    backend: Backend,
+    drops: &[Drop],
+    zerotier_networks: &[u64],
+    allow: &BTreeSet<Pair>,
+) -> [String; 2] {
+    let e = elements(drops, zerotier_networks, allow);
+    match backend {
+        Backend::Nftables => [nft_bans(&e), nft_allows(&e)],
+        Backend::Iptables => [ipset_bans(&e), ipset_allows(&e)],
+    }
+}
+
+/// Both inputs in one.
 pub fn script(
     backend: Backend,
     drops: &[Drop],
     zerotier_networks: &[u64],
     allow: &BTreeSet<Pair>,
 ) -> String {
-    let e = elements(drops, zerotier_networks, allow);
-    match backend {
-        Backend::Nftables => nft(&e),
-        Backend::Iptables => ipset(&e),
-    }
+    scripts(backend, drops, zerotier_networks, allow).concat()
+}
+
+/// Empties the allow sets only: what a refused update falls back to.
+pub fn close_allows(backend: Backend) -> String {
+    scripts(backend, &[], &[], &BTreeSet::new())[1].clone()
 }
 
 #[cfg(test)]

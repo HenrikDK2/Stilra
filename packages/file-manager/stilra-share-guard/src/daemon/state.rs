@@ -20,6 +20,7 @@ use stilra_share_guard::{
 use super::{
     jobs::Jobs,
     observe::{self, Joined},
+    retry::Retry,
     trusting::Trusting,
 };
 
@@ -63,6 +64,8 @@ pub struct Guard {
     pub names: Jobs<Pending, Option<String>>,
     /// Trusted local networks: fingerprints and router proofs.
     pub trusting: Trusting,
+    /// Pauses between attempts while the firewall refuses updates.
+    pub retry: Retry,
     pub dirty: bool,
 }
 
@@ -109,6 +112,7 @@ impl Guard {
             notices: 0,
             names: Jobs::new("share-names", 4)?,
             trusting: Trusting::new()?,
+            retry: Retry::new()?,
             reach: None,
             bridged: Default::default(),
             dirty: true,
@@ -238,9 +242,37 @@ impl Guard {
             }
             self.reach = Some(reach);
         }
-        self.apply_firewall()
+        self.firewall();
+        Ok(())
     }
 
+    /// A refused update never stops the guard: the allow sets are emptied
+    /// (closed), and the update is tried again after a growing pause.
+    fn firewall(&mut self) {
+        if self.apply_firewall().is_ok() {
+            self.retry.succeeded();
+            return;
+        }
+        let closed = firewall::close_allows(self.backend);
+        let ended = super::apply(self.backend, &closed).is_ok();
+        self.retry.failed();
+        let text = format!(
+            "the firewall refused an update; shares stay {} and it retries in {}s",
+            if ended { "closed" } else { "as they were" },
+            self.retry.secs()
+        );
+        super::tools::journal("stilra-share-guard", &text, &[]);
+    }
+
+    /// The pause ended: recompute and write again.
+    pub fn retry_due(&mut self) -> io::Result<()> {
+        self.retry.expired()?;
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// Bans and allows go in separate transactions, bans first, so a refused
+    /// allow list never keeps a ban from applying.
     pub fn apply_firewall(&mut self) -> io::Result<()> {
         let now = devices::now();
         self.blocks.retain(|(_, until, _)| *until > now);
@@ -262,10 +294,12 @@ impl Guard {
         }));
         let networks: Vec<u64> = self.allowed.zerotier.values().copied().collect();
         let union = pairs::union(&self.allowed.shares);
-        super::apply(
-            self.backend,
-            &firewall::script(self.backend, &drops, &networks, &union),
-        )
+        let scripts = firewall::scripts(self.backend, &drops, &networks, &union);
+        let results: Vec<_> = scripts
+            .iter()
+            .map(|s| super::apply(self.backend, s))
+            .collect();
+        results.into_iter().collect()
     }
 }
 
