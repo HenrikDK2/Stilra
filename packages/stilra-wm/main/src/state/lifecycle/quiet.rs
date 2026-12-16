@@ -2,13 +2,12 @@
 
 use super::*;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
 
 /// Client disconnects since start; `Origin::disconnected` and its peers bump it.
 static DISCONNECTS: AtomicU64 = AtomicU64::new(0);
 
 /// An idle poll rescans object liveness at least this often, in case a disconnect went unnoticed.
-const SAFETY_SWEEP: Duration = Duration::from_secs(1);
+const SAFETY_SWEEP_NS: u64 = 1_000_000_000;
 
 pub(crate) fn note_disconnect() {
     DISCONNECTS.fetch_add(1, Ordering::Relaxed);
@@ -18,20 +17,20 @@ pub(crate) fn note_disconnect() {
 #[derive(Default)]
 pub(crate) struct QuietScan {
     seen: u64,
-    last: Option<Instant>,
+    last: Option<u64>,
 }
 
 impl QuietScan {
     /// Whether an empty poll must scan: a disconnect since the last scan, or the safety sweep.
-    pub(crate) fn due(&mut self, now: Instant, disconnects: u64) -> bool {
+    pub(crate) fn due(&mut self, now_ns: u64, disconnects: u64) -> bool {
         let due = self
             .last
-            .is_none_or(|last| now.duration_since(last) >= SAFETY_SWEEP)
+            .is_none_or(|last| now_ns.saturating_sub(last) >= SAFETY_SWEEP_NS)
             || disconnects != self.seen;
 
         if due {
             self.seen = disconnects;
-            self.last = Some(now);
+            self.last = Some(now_ns);
         }
 
         due
@@ -43,9 +42,10 @@ impl State {
     pub(super) fn tracked_scan_due(&mut self) -> bool {
         // opt-switch: owner=lead since=2026-12-16
         !stilra_sys::opt!("wm-cleanup-quiet-poll")
-            || self
-                .quiet_scan
-                .due(Instant::now(), DISCONNECTS.load(Ordering::Relaxed))
+            || self.quiet_scan.due(
+                stilra_sys::time::monotonic_ns(),
+                DISCONNECTS.load(Ordering::Relaxed),
+            )
     }
 
     /// Whether `forget_dead_consents` has no dialogs or gated lists to look at.
@@ -66,19 +66,13 @@ mod tests {
 
     #[test]
     fn quiet_scan_follows_disconnects_and_the_safety_sweep() {
-        let start = Instant::now();
+        let start = stilra_sys::time::monotonic_ns();
         let mut scan = QuietScan::default();
         assert!(scan.due(start, 0), "first poll scans");
-        assert!(
-            !scan.due(start + Duration::from_millis(10), 0),
-            "idle skips"
-        );
-        assert!(!scan.due(start + Duration::from_millis(990), 0));
-        assert!(
-            scan.due(start + Duration::from_millis(1000), 0),
-            "safety sweep"
-        );
-        let t = start + Duration::from_millis(1100);
+        assert!(!scan.due(start + 10_000_000, 0), "idle skips");
+        assert!(!scan.due(start + 990_000_000, 0));
+        assert!(scan.due(start + 1000_000_000, 0), "safety sweep");
+        let t = start + 1100_000_000;
         assert!(!scan.due(t, 0));
         assert!(scan.due(t, 1), "disconnect scans on the next poll");
         assert!(!scan.due(t, 1), "and only once");
