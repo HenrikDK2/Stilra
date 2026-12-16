@@ -4,7 +4,7 @@
 
 `README.md` introduces Stilra. Link each guide from the [docs index](../README.md), directly or through its section.
 
-Under `docs/`, use `usage/` for installation and desktop behavior, `development/` for contributors, `agents/` for agent workflows, `reference/` for machine inputs, `contracts/` for observable guarantees. [Vision](../vision.md) records owner-approved principles.
+Under `docs/`, use `usage/` for installation and desktop behavior, `development/` for contributors, `agents/` for all agent instructions, `reference/` for machine inputs, `contracts/` for observable guarantees. [Vision](../vision.md) records owner-approved principles.
 
 ## Rules
 

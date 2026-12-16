@@ -14,4 +14,4 @@ Standing owner rules. They override defaults. The lead adds new lasting rules he
 - Keep private data local: profile reports and the owner's email.
 - Screenshots and journeys use the default config and the standard wallpaper.
 - Don't lower the autocompact threshold.
-- Provider files hold only provider-specific rules (CLAUDE.md for Claude; the equivalent file for Codex or any other tool). Tool-agnostic rules live once in SHARED.md, LEAD.md or WORKER.md.
+- All agent instructions live under docs/agents/. Other docs hold project reference only; provider files (CLAUDE.md etc.) hold only provider-specific rules. Tool-agnostic rules live once in SHARED.md, LEAD.md or WORKER.md.

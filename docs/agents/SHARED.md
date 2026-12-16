@@ -14,7 +14,7 @@ Everyone reads [owner rules](OWNER-RULES.md) at session start.
 
 Honor explicit stops; ambiguous cancellation pauses only the nearest disputed task. Clarify with your caller; continue independent work. Reuse decisions, investigate first, batch questions.
 
-Read [performance](../development/performance.md) before optimization assignments or audits. Workers submit bounded work.
+Read [performance method](PERFORMANCE.md) before optimization assignments or audits. Workers submit bounded work.
 
 Before edits or scope changes run `just agent-context ROLE --list PATH...`. Read new and changed sources. Add `--area ui` for visuals/interactions and `--area performance` for optimization. Reuse [context](../development/context.md) via `--since` only for this task. Missing or conflicting guidance blocks dependent work. Use `just ctx`, `just section` or `rg`; never load all docs.
 

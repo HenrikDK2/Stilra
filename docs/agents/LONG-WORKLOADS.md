@@ -1,6 +1,6 @@
 # Long workloads
 
-Builds and stress runs take minutes. Keep the machine busy and measure only what matters. Method is in [performance](performance.md); commands are in [profiling](profiling.md#stress-a-branch).
+Builds and stress runs take minutes. Keep the machine busy and measure only what matters. Method is in [performance method](PERFORMANCE.md); commands are in [profiling](../development/profiling.md#stress-a-branch).
 
 ## Waiting
 
@@ -17,7 +17,7 @@ Builds and stress runs take minutes. Keep the machine busy and measure only what
 
 - Measure incremental compile time: make a one-line edit in a hot crate.
 - Run cold builds only for final evidence.
-- Run at most one compile-heavy job per container.
+- At most 4 agents compile at once; at most one of them runs a heavy job (full build, stress run, cold timing).
 
 ## Stress runs
 

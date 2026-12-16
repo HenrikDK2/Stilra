@@ -13,7 +13,7 @@ Lead prompts name only the task and the verify command. Assume, unless told othe
 - Commit trailers given by the session.
 - After a clean rebase that touched none of your files, skip rerunning checks.
 - Never check out, reset or move the lead's branch from a worktree.
-- Long builds and stress runs: follow [long workloads](../development/long-workloads.md).
+- Long builds and stress runs: follow [long workloads](LONG-WORKLOADS.md).
 - Cloud containers may lack `just` or Nix: install `just` with `cargo install just --locked`; if Nix is missing, report which targeted checks could not run.
 
 Inspect work and renders against the brief, references and contracts. On owner feedback, check sibling cases, fix the shared cause within scope and add a focused regression where applicable. Revise internally and recheck before submission.
