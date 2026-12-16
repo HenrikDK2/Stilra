@@ -29,6 +29,8 @@ pub(super) fn apply_property(
                 }
             }
             Some(Metadata::Class { class, .. }) => {
+                let class = wm_core::text::clamp_bytes(class);
+
                 if window.class != class {
                     window.class.clear();
                     window.class.extend_from_slice(class);

@@ -28,6 +28,7 @@ impl XTitles {
         let title = match value {
             Some(Metadata::Title { bytes, encoding }) => {
                 let bytes = bytes.split(|byte| *byte == 0).next().unwrap_or_default();
+                let bytes = wm_core::text::clamp_bytes(bytes);
                 // X11 STRING (atom 31) uses Latin-1. _NET_WM_NAME uses UTF-8.
                 Some(if encoding == 31 {
                     bytes.iter().copied().map(char::from).collect()
@@ -44,6 +45,6 @@ impl XTitles {
             self.legacy = title;
         }
 
-        host.title_changed(window, self.current());
+        host.title_changed(window, wm_core::text::clamp(self.current()));
     }
 }

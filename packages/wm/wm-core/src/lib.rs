@@ -12,4 +12,5 @@ pub mod keymap;
 pub mod layout;
 pub mod phase;
 pub mod pixels;
+pub mod text;
 pub mod trace;

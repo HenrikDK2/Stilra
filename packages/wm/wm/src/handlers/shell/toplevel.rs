@@ -178,6 +178,7 @@ tracked_requests!(
 
         match req {
             xdg_toplevel::Request::SetAppId { app_id } => {
+                let app_id = wm_core::text::clamp(&app_id).to_owned();
                 top.pass_combos.clear();
                 top.pass_combos.extend(
                     s.seat
@@ -273,7 +274,7 @@ tracked_requests!(
                 }
             }
             xdg_toplevel::Request::SetTitle { title } if top.title != title => {
-                top.title = title;
+                top.title = wm_core::text::clamp(&title).to_owned();
                 s.foreign.changed();
             }
             _ => {}

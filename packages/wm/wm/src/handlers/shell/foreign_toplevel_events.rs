@@ -61,8 +61,10 @@ impl Entry {
 
         let mut changed = self.initial;
 
-        if self.initial || self.title != surface.title {
-            self.title.clone_from(&surface.title);
+        let title = wm_core::text::clamp(&surface.title);
+
+        if self.initial || self.title != title {
+            title.clone_into(&mut self.title);
 
             match &self.handle {
                 Handle::Ext(h) => h.title(self.title.clone()),
@@ -72,7 +74,7 @@ impl Entry {
             changed = true;
         }
 
-        let app_id = surface.app_id.as_deref().unwrap_or_default();
+        let app_id = wm_core::text::clamp(surface.app_id.as_deref().unwrap_or_default());
 
         if self.initial || self.app_id != app_id {
             app_id.clone_into(&mut self.app_id);
