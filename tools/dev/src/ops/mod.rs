@@ -36,6 +36,7 @@ mod gate_cache;
 mod gate_full;
 mod gate_run;
 mod gate_summary;
+mod layout_tests;
 mod prune_targets;
 mod read;
 mod review;

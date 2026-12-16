@@ -31,6 +31,13 @@ fn layout_lines() -> Result<Vec<String>> {
 }
 
 fn layout(words: &[String]) -> Result<()> {
+    if words.first().is_some_and(|word| word == "--tests") {
+        let [_, word] = words else {
+            return Err("usage: layout --tests WORD".into());
+        };
+        return super::layout_tests::run(word);
+    }
+
     if words.is_empty() {
         return Err("usage: layout <word>...".into());
     }

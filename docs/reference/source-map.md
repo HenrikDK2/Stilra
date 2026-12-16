@@ -1,6 +1,6 @@
 # Source map
 
-Use `just layout WORD` for a filtered view. The command reads the first fenced block; preserve its indentation. Packages own behavior; shared libraries provide mechanisms.
+Use `just layout WORD` for a filtered view, or `just layout --tests WORD` for a crate's test files, journeys and owning doc. The command reads the first fenced block; preserve its indentation. Packages own behavior; shared libraries provide mechanisms.
 
 ```text
 packages/<component>/<crate>/
