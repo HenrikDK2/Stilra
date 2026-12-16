@@ -114,7 +114,7 @@ fn compare(base: &[load::Rows], head: &[load::Rows], all: bool) -> String {
             iters: 1,
             ns: ns.clone(),
         };
-        let r = row(&key.2, &[side(b), side(h)]);
+        let r = row(key.2, &[side(b), side(h)]);
         let word = verdict(&r);
         let (process, phase, metric) = key;
         if metric == &"cpu_ms_per_frame"
