@@ -10,7 +10,7 @@
 
 mod build;
 mod report;
-mod tree;
+pub(crate) mod tree;
 
 use crate::common::{Result, cargo};
 use report::Side;

@@ -38,9 +38,15 @@ impl Tree {
 
     /// The detached worktree of `reference`, created or reset to it.
     pub fn checkout(reference: &str) -> Result<Tree> {
+        Self::lane(".target/b", reference, reference)
+    }
+
+    /// A persistent worktree `BASE/w-NAME` (target `BASE/t-NAME`) reset to `reference`; the
+    /// target directory stays warm between runs.
+    pub fn lane(base: &str, name: &str, reference: &str) -> Result<Tree> {
         let commit = git::output(&["rev-parse", "--verify", &format!("{reference}^{{commit}}")])
             .map_err(|_| format!("unknown git ref {reference}"))?;
-        let slug: String = reference
+        let slug: String = name
             .chars()
             .map(|c| {
                 if c.is_ascii_alphanumeric() || c == '.' {
@@ -50,7 +56,7 @@ impl Tree {
                 }
             })
             .collect();
-        let base = repo::root().join(".target/b");
+        let base = repo::root().join(base);
         let root = base.join(format!("w-{slug}"));
 
         if root.join(".git").exists() {

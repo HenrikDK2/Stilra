@@ -4,6 +4,7 @@
 mod client;
 mod clock;
 mod collector;
+mod compile;
 mod deadline;
 mod env;
 mod fixture_io;
@@ -32,6 +33,15 @@ pub const COMMANDS: &[Command] = &[
             "[--base REF] [--head REF|worktree] [--rounds N] [--json]"
         ),
         run: micro::run,
+    },
+    Command {
+        name: "compile",
+        help: concat!(
+            "compile cost of a change, base against head in warm lanes (perf instructions): ",
+            "[--base REF] [--head REF] [--profile flow|bench-fast|release] [--touch CRATE]... ",
+            "[--package PKG]... [--runs N] [--prefixes]"
+        ),
+        run: compile::run,
     },
     Command {
         name: "bench-stress-ref",

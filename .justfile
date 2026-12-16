@@ -69,6 +69,10 @@ opt *args:
 opt-verify *args:
     @python3 scripts/checks/opt_verify.py {{args}}
 
+# Compile cost of a change, base against head in warm lanes (perf instructions; wall time and per-unit timings without perf): `just compile-bench [--base REF] [--head REF] [--profile flow|bench-fast|release] [--touch CRATE]... [--prefixes]`.
+compile-bench *args:
+    @scripts/dev/stilra-bench compile {{args}}
+
 # The repository dev tool (tools/dev): `just tool check-docs`; `just tool` lists its commands.
 [positional-arguments]
 tool *args:
