@@ -36,8 +36,10 @@ impl Clean {
             .ok()
             .map(|bytes| {
                 bytes
-                    .chunks_exact(16)
-                    .filter_map(|c| Some(u128::from_le_bytes(c.try_into().ok()?)))
+                    .as_chunks::<16>()
+                    .0
+                    .iter()
+                    .map(|c| u128::from_le_bytes(*c))
                     .collect()
             })
             .unwrap_or_default();
