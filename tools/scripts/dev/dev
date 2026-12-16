@@ -14,10 +14,31 @@ set -euo pipefail
 stilra_env_origin=$PWD
 root=$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 
+# Quiet cargo: build-like subcommands print warnings, errors and a summary; the full
+# log is .target/last.log. Failures print everything but progress lines. Exit code kept.
+# STILRA_DEV_QUIET=0 shows raw cargo output.
+stilra_run() {
+  local sub=${2:-}
+  if [[ ${1:-} != cargo || ${STILRA_DEV_QUIET:-1} = 0 || ! $sub =~ ^(build|b|check|c|clippy|doc)$ ]]; then
+    exec "$@"
+  fi
+  local log=$root/.target/last.log rc=0
+  mkdir -p "$root/.target"
+  CARGO_TERM_COLOR=never "$@" >"$log" 2>&1 || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    awk '/^warning/ {w=1} /^$/ {w=0} w' "$log"
+    tail -n 1 "$log"
+  else
+    grep -vE '^ +(Compiling|Checking|Fresh|Downloaded|Downloading|Updating|Locking|Blocking|Building|Documenting) ' "$log" || true
+  fi
+  echo "full log: $log" >&2
+  exit "$rc"
+}
+
 # Already in the shell (nix develop, direnv, or this wrapper): just run.
 if [ -n "${STILRA_DEV_ENV:-}" ] && [ "$#" -gt 0 ]; then
   source "$root/tools/scripts/dev/shared-cache"
-  exec "$@"
+  stilra_run "$@"
 fi
 
 if ! command -v nix >/dev/null; then
@@ -32,7 +53,7 @@ if ! command -v nix >/dev/null; then
     exit 127
   fi
   source "$root/tools/scripts/dev/shared-cache"
-  exec "$@"
+  stilra_run "$@"
 fi
 
 stilra_env_flock=$(type -P flock) || {
@@ -244,4 +265,4 @@ if [[ -n ${NIX_BUILD_TOP:-} && ${NIX_BUILD_TOP##*/} = nix-shell.* ]]; then
 fi
 source "$root/tools/scripts/dev/shared-cache"
 cd "$stilra_env_origin"
-exec "$@"
+stilra_run "$@"

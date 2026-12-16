@@ -17,3 +17,4 @@ Standing owner rules. They override defaults. The lead adds new lasting rules he
 - Don't lower the autocompact threshold.
 - Never ask the owner to repeat a workload or checkpoint; keep optimizing from the captures given.
 - All agent instructions live under docs/agents/. Other docs hold project reference only; provider files (CLAUDE.md etc.) hold only provider-specific rules. Tool-agnostic rules live once in SHARED.md, LEAD.md or WORKER.md.
+- Batch independent tool calls in one turn; never send a turn only to say a job is still running. A turn guard reminds you.

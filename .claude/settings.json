@@ -51,6 +51,15 @@
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/token-guard.py\""
           }
         ]
+      },
+      {
+        "matcher": "mcp__claude-code-remote__list_events",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-status.py\" pre"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -60,6 +69,25 @@
           {
             "type": "command",
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/token-guard.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__claude-code-remote__list_events|mcp__claude-code-remote__list_sessions",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-status.py\" post"
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/turn-guard.py\""
           }
         ]
       }
