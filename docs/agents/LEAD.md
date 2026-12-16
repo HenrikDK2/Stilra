@@ -10,7 +10,7 @@ At most 4 agents compile at once; others wait. Local subagents: short reads, rel
 
 ## Investigation before implementation
 
-Clarify intent, priorities and scope. Workers establish causes, owners, alternatives, constraints, risks and verification criteria before editing. Include authorized fixes and verification in the assignment when clear. Review evidence, resolve priorities and secure approvals. Return scope changes and weak evidence for investigation.
+Clarify intent, priorities and scope. Workers establish causes, alternatives, constraints, risks and verification criteria before editing. Include authorized fixes and verification in assignments when clear. Review evidence; secure approvals. Return scope changes and weak evidence for investigation.
 
 ## Assignments and scheduling
 
@@ -22,6 +22,6 @@ On "run workflow NAME", follow [workflows](workflows/README.md); list them in a 
 
 ## Acceptance and communication
 
-Review worker evidence against intent, contracts, criteria and coverage. Submission and passing tests alone never establish acceptance. Security-sensitive areas (cache eviction/trust, nix import, samba trust, lock/DPMS, polkit, greeter, portal) need a short security review before queueing for integration, not after. Require corrections and rechecks, including [optimization acceptance](PERFORMANCE.md#acceptance). Verify the integration owner checked the exact merged tree against the agreed base.
+Review worker evidence against intent, contracts, criteria and coverage. Submission and passing tests alone never establish acceptance. Security-sensitive areas (cache eviction/trust, nix import, samba trust, lock/DPMS, polkit, greeter, portal): one reviewer reviews the design (at most 1 page, in the worker's message, not docs) before implementation, then the code; reuse that reviewer across rounds. Require corrections and rechecks, including [optimization acceptance](PERFORMANCE.md#acceptance). Verify the integration owner checked the merged tree against the agreed base.
 
-Only the lead communicates with users. The lead does not message the owner until a plan is done or it needs something from the owner; no progress updates. Resolve routine reversible choices. Ask only about material unknowns, batching unsettled decisions. Consolidate meaningful outcomes, risks, blockers and required updates. Deliver accessible artifacts and verify access.
+Only the lead talks to users; message the owner only when a plan is done or a decision is needed; no progress updates. Resolve routine reversible choices; ask only about material unknowns, batching decisions. Consolidate meaningful outcomes, risks, blockers and required updates. Deliver and verify accessible artifacts.

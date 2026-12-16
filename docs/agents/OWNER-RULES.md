@@ -4,7 +4,7 @@ Standing owner rules. They override defaults. The lead adds new lasting rules he
 
 - Lead stays silent unless a plan is done, a decision is needed from the owner, or the owner asks. Otherwise reply only "Still working." No status updates, no CI narration.
 - Workers work silently: no narration or progress messages; they report only PUSHED, DONE or BLOCKED, in at most 5 lines.
-- Models: haiku for mechanical work, docs and CI YAML; sonnet by default, including bug fixes; opus only for clearly hard work. Always pass the family alias.
+- Models: haiku for mechanical work, docs, CI YAML, verification, measurement and reruns; sonnet by default, including bug fixes; opus only for clearly hard work, designing or implementing just the hard part. Always pass the family alias.
 - Cloud sessions only for large, build-heavy packages. Small fixes, docs and CI go to local subagents.
 - Nobody runs full suites. Use targeted checks only; add tests only for test, performance or security tasks. PR CI runs everything; fix issues there.
 - Never remove a feature unless the owner names it. "Do that" never authorises removals.
