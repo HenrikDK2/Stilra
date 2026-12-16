@@ -8,3 +8,6 @@ if [[ ${STILRA_SCCACHE:-${CI:+0}} != 0 ]] && command -v sccache >/dev/null &&
   export SCCACHE_DIR=${SCCACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/sccache}
   export SCCACHE_CACHE_SIZE=${SCCACHE_CACHE_SIZE:-20G}
 fi
+
+# Keep the ruff cache out of the repository root.
+export RUFF_CACHE_DIR=${RUFF_CACHE_DIR:-${root:-$PWD}/.target/ruff_cache}

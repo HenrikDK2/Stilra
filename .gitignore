@@ -8,7 +8,6 @@
 /.direnv/
 __pycache__/
 *.py[cod]
-/.ruff_cache/
 /.claude/worktrees/
 
 # Editor state
