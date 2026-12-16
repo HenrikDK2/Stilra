@@ -7,7 +7,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 /// Rounds before the verdict may settle, and the sample count of one run.
-const MIN_ROUNDS: usize = 3;
+const MIN_ROUNDS: usize = 4;
 const SAMPLES: usize = 5;
 /// Warm-up of the calibration run; each timed run warms once more at the fixed count.
 const WARMUP_MS: &str = "30";
@@ -74,13 +74,43 @@ pub fn measure(item: &Listed, exes: [&Path; 2], plan: &Plan) -> Result<[Side; 2]
     Ok(sides)
 }
 
-/// The verdict cannot flip with more samples of the same noise: the delta is well outside the
-/// threshold, or well inside it.
+/// The verdict cannot flip with more samples of the same noise: the delta is well inside the
+/// threshold, or well outside it in both halves of the samples (a lucky early spread settles
+/// nothing).
 fn settled(name: &str, sides: &[Side; 2]) -> bool {
     let row = report::row(name, sides);
     let size = row.delta.abs();
 
-    size >= row.threshold * 1.5 || size <= row.threshold * 0.5
+    if size <= row.threshold * 0.5 {
+        return true;
+    }
+
+    size >= row.threshold * 1.5
+        && halves(sides).iter().all(|half| {
+            let part = report::row(name, half);
+            part.delta.signum() == row.delta.signum() && part.delta.abs() >= row.threshold
+        })
+}
+
+/// The first and second half of the samples of both sides.
+fn halves(sides: &[Side; 2]) -> [[Side; 2]; 2] {
+    let part = |second: bool| {
+        sides.each_ref().map(|side| {
+            let middle = side.ns.len() / 2;
+            let ns = if second {
+                &side.ns[middle..]
+            } else {
+                &side.ns[..middle]
+            };
+
+            Side {
+                iters: side.iters,
+                ns: ns.to_vec(),
+            }
+        })
+    };
+
+    [part(false), part(true)]
 }
 
 /// The new (head) side, and the old samples of a pair.
@@ -119,4 +149,29 @@ pub fn output(exe: &Path, args: &[&str]) -> Result<String> {
     }
 
     Ok(String::from_utf8_lossy(&result.stdout).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn side(ns: &[f64]) -> Side {
+        Side {
+            iters: 1,
+            ns: ns.to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_difference_seen_in_one_half_only_is_not_settled() {
+        let base = side(&[100.0; 8]);
+        let lucky = side(&[150.0, 150.0, 150.0, 150.0, 100.0, 100.0, 100.0, 100.0]);
+        assert!(!settled("x", &[base, lucky]));
+    }
+
+    #[test]
+    fn a_steady_difference_and_a_steady_tie_settle() {
+        assert!(settled("x", &[side(&[100.0; 8]), side(&[150.0; 8])]));
+        assert!(settled("x", &[side(&[100.0; 8]), side(&[100.0; 8])]));
+    }
 }
