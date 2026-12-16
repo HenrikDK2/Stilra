@@ -62,6 +62,12 @@ float mapNits(float y) {
     return pqDecode(p.tone.x + p.tone.y * (roll + p.tone.w * pow(1.0 - roll, 4.0)));
 }
 
+// Straight source signal as the transfer reads it: [0, 1], except linear light
+// (scRGB), which keeps its extended range above 1.0.
+vec3 sourceSignal(vec3 straight) {
+    return SRC_TF == LINEAR ? max(straight, 0.0) : clamp(straight, 0.0, 1.0);
+}
+
 // Straight source signal in [0, 1] to destination-linear light in cd/m².
 vec3 toLight(vec3 signal) {
     vec3 light = vec3(decode(signal.r), decode(signal.g), decode(signal.b));

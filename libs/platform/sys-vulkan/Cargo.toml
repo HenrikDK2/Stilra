@@ -9,6 +9,9 @@ workspace = true
 [dependencies]
 stilra-sys = { workspace = true }
 
+[dev-dependencies]
+stilra-color = { workspace = true }
+
 [features]
 # GPU buffer producer for test and bench clients (vk::external::producer).
 flow-client = []

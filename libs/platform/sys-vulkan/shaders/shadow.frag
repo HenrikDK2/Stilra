@@ -30,7 +30,7 @@ void main() {
     if ((p.src_tf & OPAQUE) != 0u) texel.a = 1.0;
     float coverage = round(texel.a * 255.0);
     if (coverage == 0.0) { pixel = vec4(0.0); return; }
-    vec3 light = toLight(clamp(texel.rgb / texel.a, 0.0, 1.0));
+    vec3 light = toLight(sourceSignal(texel.rgb / texel.a));
     vec3 signal = vec3(encode(light.r), encode(light.g), encode(light.b));
     pixel = vec4(round(signal * coverage), coverage) / 255.0;
 }

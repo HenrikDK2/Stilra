@@ -12,6 +12,6 @@ void main() {
     vec4 texel = texture(source, uv);
     if ((p.src_tf & OPAQUE) != 0u) texel.a = 1.0;
     if (texel.a == 0.0) { pixel = vec4(0.0); return; }
-    vec3 signal = clamp(texel.rgb / texel.a, 0.0, 1.0);
+    vec3 signal = sourceSignal(texel.rgb / texel.a);
     pixel = vec4(toLight(signal) * texel.a, texel.a);
 }
