@@ -56,6 +56,9 @@ let
     nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper pkgs.removeReferencesTo pkgs.zstd ];
     buildInputs = buildInputs;
   };
+  # Executables cargo leaves in a profile directory (never build scripts or dependencies).
+  profileExecutables = ''find target -mindepth 2 -maxdepth 3 -type f -executable -not -name '*.so' \
+      -not -path '*/deps/*' -not -path '*/build/*' -not -path '*/.fingerprint/*' -not -path '*/incremental/*' '';
   # Third-party dependencies of every component, compiled once from stub workspace
   # members. Only Cargo.lock, manifests, the toolchain and flags change it. Build-only.
   cargoArtifacts =
@@ -69,6 +72,9 @@ let
       dontFixup = true;
       installPhase = ''
         mkdir -p "$out"
+        # Stub executables, recorded so a component can prove it never installs one.
+        ${profileExecutables} -exec sha256sum '{}' + | cut -d' ' -f1 | sort -u > "$out/stub-executables.sha256"
+        test -s "$out/stub-executables.sha256"
         tar -cf - target | zstd -T"$NIX_BUILD_CORES" -3 -o "$out/target.tar.zst"
       '';
     });
@@ -78,9 +84,7 @@ let
     tar --zstd -xf ${cargoArtifacts}/target.tar.zst
     # The layer's stub executables must never be installed: cargo's install hook copies
     # every executable in the profile directory, and a stub exits 0 without running.
-    find target -mindepth 2 -maxdepth 3 -type f -executable -not -name '*.so' \
-      -not -path '*/deps/*' -not -path '*/build/*' -not -path '*/.fingerprint/*' \
-      -not -path '*/incremental/*' -delete
+    ${profileExecutables} -delete
     # Artifacts must postdate the freshly copied vendor directory (build scripts
     # rerun when their inputs are newer) and predate the real workspace sources.
     find target -exec touch {} +
@@ -99,7 +103,16 @@ let
     let
       source = sourceFor { inherit crates resources; };
       unstamped = platform.buildRustPackage (compileCommon // {
-        inherit pname postInstall;
+        inherit pname;
+        # Fails the build when an installed binary is byte-identical to a dependency-layer stub.
+        postInstall = ''
+          for installed in "$out"/bin/*; do
+            if [ -f "$installed" ] && grep -qxF "$(sha256sum "$installed" | cut -d' ' -f1)" ${cargoArtifacts}/stub-executables.sha256; then
+              echo "$installed is an empty stub from the dependency layer" >&2
+              exit 1
+            fi
+          done
+        '' + postInstall;
         inherit (source) src postPatch;
         passthru = passthru // { inherit cargoArtifacts; sourceScope = source.scope // {
           inherit crates;
