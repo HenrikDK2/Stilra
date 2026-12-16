@@ -1,2 +1,0 @@
-# Match the dev shell Python (tomllib is stdlib from 3.11) so import sorting agrees across ruff versions.
-target-version = "py311"

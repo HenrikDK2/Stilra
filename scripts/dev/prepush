@@ -18,8 +18,8 @@ cargo fmt --all -- --check
 just tool check-lines
 
 if ((${#python[@]})); then
-  ruff check --quiet "${python[@]}"
-  ruff check --quiet --select I "${python[@]}"
+  ruff check --quiet --target-version py311 "${python[@]}"
+  ruff check --quiet --select I --target-version py311 "${python[@]}"
 fi
 
 if [[ -n $docs ]]; then
