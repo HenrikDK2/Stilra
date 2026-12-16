@@ -6,20 +6,22 @@ Use the [development shell](README.md). Probe with `just doctor docs`, `journey`
 
 | Command | Purpose |
 | --- | --- |
-| `just tool check-plan` | Explain changed scope, dependencies, budgets and docs before caching |
-| `just smoke-de` | Run desktop smoke journeys |
-| `just verdict` | Affected code |
+| `just tool check-plan` | Changed scope, dependencies, budgets and docs before caching |
+| `just smoke-de` | Desktop smoke journeys |
+| `just verdict` | Affected code (CI) |
 | `just check-docs` | Documentation and context |
 | `just tool check-agent-context` | Guidance and entrypoints |
 | `just tool check-docs-sync [--base REF]` | Documentation coverage |
 | `just lint` | Format changed Rust; source checks/scoped Clippy |
-| `just gate --changed` | Lint, affected tests, relevant journeys |
-| `just gate` | Lint, all test crates, normal journeys |
-| `just check` | Formatting, lints, packages, tests, journeys, release builds |
-| `just full` | Uncached gate, extended journeys, NixOS VMs |
+| `just gate --changed` | Lint, affected tests, relevant journeys (CI) |
+| `just gate` | Lint, all test crates, normal journeys (CI) |
+| `just check` | Formatting, lints, packages, tests, journeys, release builds (CI) |
+| `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
+
+`(CI)`: PR CI only.
 
 Shared inputs select all crates and journeys. Cache hits require unchanged clean HEAD,
-scope, environment and CPU settings.
+scope, environment and CPU.
 Logs in `.target/logs/`. See [CI measurements](ci-performance.md) and [cache decisions](ci-cache.md).
 
 `just test-crates -p PACKAGE -- TEST_NAME` targets tests.
