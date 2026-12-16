@@ -37,6 +37,7 @@ mod gate_full;
 mod gate_run;
 mod gate_summary;
 mod layout_tests;
+mod prune_caches;
 mod prune_targets;
 mod read;
 mod review;
@@ -72,7 +73,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "prune-targets",
-        help: "delete build output of worktrees idle for N hours: [--hours N] [--dry-run]",
+        help: "delete build output of worktrees idle for N hours and stale shared caches: [--hours N] [--dry-run]",
         run: prune_targets::run,
     },
     Command {

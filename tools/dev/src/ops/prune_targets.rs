@@ -3,8 +3,10 @@
 //! Deletes `<profile>/{build,deps,incremental,.fingerprint,examples}` and the executables of every
 //! profile under a worktree's `.target` when the worktree saw no build or `git` activity for N hours.
 //! Keeps `dev-env` (the Nix GC-root profile). Busy targets (a live Cargo lock) are skipped.
+//! Also prunes the shared Mesa and fontconfig caches (see `prune_caches`).
 
 use super::args::Args;
+use super::prune_caches;
 use crate::common::{Result, finish, git};
 use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
@@ -177,6 +179,13 @@ fn command(args: &[String]) -> Result<()> {
                 println!("{:>10}  {}", megabytes(freed), root.display());
             }
             Err(why) => println!("{:>10}  {} ({why})", "-", root.display()),
+        }
+    }
+
+    if let Some(root) = prune_caches::root() {
+        for (path, freed) in prune_caches::prune(&root, idle, dry) {
+            total += freed;
+            println!("{:>10}  {}", megabytes(freed), path.display());
         }
     }
 
