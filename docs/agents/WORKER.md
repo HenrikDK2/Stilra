@@ -4,6 +4,8 @@ Stay within delegated scope. Never contact users, delegate or accept submissions
 
 Inspect work and renders against the brief, references and contracts. On owner feedback, check sibling cases, fix the shared cause within scope and add a focused regression where applicable. Revise internally and recheck before submission.
 
+Before every push run `just prepush`. Push single-crate or docs-only increments not stacked on unlanded work yourself: rebase onto `origin/dev`, then `git push origin HEAD:dev` (fast-forward only). Route conflicting or stacked increments to the integrator.
+
 Send only compact parent records.
 
 - SUBMITTED once per batch or revision. Identify artifact, tested revision or diff, docs consulted or changed, actual checks, assumptions and gaps. Separate static, simulated, integrated and live evidence.

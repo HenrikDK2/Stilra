@@ -6,9 +6,10 @@ Use the [development shell](README.md). Probe with `just doctor docs`, `journey`
 
 | Command | Purpose |
 | --- | --- |
-| `just tool check-plan` | Changed scope, dependencies, budgets and docs before caching |
+| `just tool check-plan` | Changed scope, dependencies, budgets, docs before caching |
+| `just prepush` | Fast pre-push checks, no builds |
 | `just smoke-de` | Desktop smoke journeys |
-| `just affected [PATH...]` | Tests and journeys to run for a diff or paths |
+| `just affected [PATH...]` | Tests and journeys for a diff or paths |
 | `just verdict` | Affected code (CI) |
 | `just check-docs` | Documentation and context |
 | `just tool check-agent-context` | Guidance and entrypoints |
@@ -22,10 +23,10 @@ Use the [development shell](README.md). Probe with `just doctor docs`, `journey`
 `(CI)`: PR CI.
 
 Shared inputs select all crates and journeys. Cache hits require unchanged clean HEAD,
-scope, environment and CPU.
-Logs: `.target/logs/`. See [CI measurements](ci-performance.md) and [cache decisions](ci-cache.md).
+scope, environment, CPU.
+Logs: `.target/logs/`. See [CI measurements](ci-performance.md), [cache decisions](ci-cache.md).
 
-[Testing](testing.md) covers journeys and hardware.
+[Testing](testing.md) covers journeys, hardware.
 
 Agent VM tests Files addresses, discovery, mounts and GVfs.
 Network journeys capture breadcrumbs, errors and cancellation. Discovery/opening requires session verification. DE reliability
@@ -33,7 +34,7 @@ covers desktop PRs (journeys, UI, portal picker), Polkit, panel history
 and 1×/2× notifications with `fonts-noto-core` and `fonts-noto-mono`. See [CI triggers](README.md#ci-verification).
 WM reliability tests bounded agent recovery.
 Desktop compares cached blur pixels against full lavapipe refiltering.
-Unavailable devices and missing artifacts fail; stress preserves captures and errors. Packages test profilers, stage snapshots and control sockets.
+Unavailable devices and missing artifacts fail; stress preserves captures and errors. Packages test profilers, stage snapshots, control sockets.
 `agent-vm-files-` and `agent-vm-wm-` branches retain scoped lint logs and patches;
 formatting changes fail. Files-only Clippy supplements dependency lint.
 
@@ -41,13 +42,13 @@ formatting changes fail. Files-only Clippy supplements dependency lint.
 
 [Documentation checks](documentation.md#update-and-review) include uncommitted changes.
 [Agent policy](../../.github/workflows/agent-policy.yml) uses verified,
-pinned `just` for recipe fixtures. [Context](context.md) selects guidance.
+pinned `just` for fixtures. [Context](context.md) selects guidance.
 
 ## Build profile
 
 Build into `.target/` with `just build-dev` or `just build` (release).
-Tests use `flow`, development benchmarks `bench-fast` and NixOS tests `vmtest`.
+Tests use `flow`, development benchmarks `bench-fast`, NixOS tests `vmtest`.
 VM tests exclude shipping builds.
 
 [Launcher setup](launchers.md) covers Nix, artifact identity, worktrees and
-sandbox dependencies. See the [Justfile](../../.justfile) and [profiling](profiling.md).
+sandbox dependencies. See [Justfile](../../.justfile) and [profiling](profiling.md).

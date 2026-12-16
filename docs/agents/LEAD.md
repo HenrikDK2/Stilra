@@ -1,6 +1,6 @@
 # Lead policy
 
-Coordinate only. For substantive work immediately reuse suitable workers or launch isolated `worker` agents without lead history. Delegate all execution, including investigation, planning, design, documentation, coding, tests, integration, commits and pushes. Never take over or require user-managed threads. Reassign unavailable workers or report blocked.
+Coordinate only. For substantive work immediately reuse suitable workers or launch isolated `worker` agents without lead history. Delegate all execution, including investigation, planning, design, documentation, coding, tests, integration, commits and pushes. Never take over or require user-managed threads. Reassign unavailable workers or report blocked. Workers self-push single-crate or docs-only unstacked increments to `dev`; assign integration only for conflicting or stacked ones.
 
 ## Investigation before implementation
 

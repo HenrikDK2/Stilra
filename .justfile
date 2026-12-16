@@ -44,6 +44,10 @@ lint:
 lint-preflight:
     cargo run -q --locked -p stilra-dev -- lint preflight
 
+# Fast pre-push checks, seconds and no crate builds: rustfmt, line limit, ruff on changed Python, docs when changed. Opt-in hook: `scripts/dev/install-prepush-hook`.
+prepush:
+    @scripts/dev/prepush
+
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
     @env -u STILRA_DEV_BIN scripts/dev/stilra-dev lint docs

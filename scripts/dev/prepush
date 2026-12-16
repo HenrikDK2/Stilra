@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Fast pre-push checks (seconds, no crate builds): rustfmt, line limit, ruff on changed Python, docs when changed.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+cd "$root"
+
+base=$(git merge-base HEAD origin/dev 2>/dev/null || echo origin/dev)
+changed=$({
+  git diff --name-only --diff-filter=ACMR "$base" --
+  git ls-files --others --exclude-standard
+} | sort -u)
+
+mapfile -t python < <(grep -E '\.py$' <<<"$changed" || true)
+docs=$(grep -E '\.md$' <<<"$changed" || true)
+
+cargo fmt --all -- --check
+just tool check-lines
+
+if ((${#python[@]})); then
+  ruff check --quiet "${python[@]}"
+  ruff check --quiet --select I "${python[@]}"
+fi
+
+if [[ -n $docs ]]; then
+  just check-docs
+fi
+
+echo "prepush: ok"
