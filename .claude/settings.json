@@ -9,6 +9,10 @@
           {
             "type": "command",
             "command": "cat \"$CLAUDE_PROJECT_DIR/docs/agents/OWNER-RULES.md\""
+          },
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/token-guard.py\""
           }
         ]
       },
@@ -29,6 +33,26 @@
           {
             "type": "command",
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/bash-guard.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Grep|Agent|Task|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/token-guard.py\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/token-guard.py\""
           }
         ]
       }

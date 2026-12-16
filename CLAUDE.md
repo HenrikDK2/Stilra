@@ -26,3 +26,4 @@ Mechanical reruns and result collection use `haiku`, the cheapest model.
 
 - A SessionStart compact hook re-injects docs/agents/OWNER-RULES.md.
 - The `PreToolUse` Bash hook `.claude/hooks/bash-guard.py` enforces background runs for heavy commands and blocks `sleep` polling.
+- `.claude/hooks/token-guard.py` (Read, Grep, Agent, Bash PreToolUse; Read/Edit PostToolUse; SessionStart compact resets it) denies once with a cheaper alternative: whole Read or `cat` of a file over 400 lines, unchanged re-reads, bare-symbol content Grep, broad path-less Agent prompts, unbounded `git log`. The identical repeat passes; errors allow. Tests: `python3 -I .claude/hooks/token_guard_test.py`.
