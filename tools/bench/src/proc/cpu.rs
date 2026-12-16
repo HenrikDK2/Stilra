@@ -4,7 +4,8 @@
 
 use crate::common::{Result, process};
 use std::fs;
-use std::sync::OnceLock;
+use std::collections::BTreeMap;
+use std::sync::{Mutex, OnceLock};
 
 fn unsigned(text: &str, field: &str) -> Result<u64> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -109,10 +110,29 @@ pub fn time(pid: u32) -> Result<u64> {
     let path = format!("/proc/{pid}/stat");
     let text = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
     let total = stat_ticks(&text)?;
-    if !exact {
-        return nanoseconds(total, hertz);
-    }
-    combine(live_ns, live_ticks, total, hertz)
+    let value = if exact {
+        combine(live_ns, live_ticks, total, hertz)?
+    } else {
+        nanoseconds(total, hertz)?
+    };
+    Ok(monotonic(pid, &text, value))
+}
+
+/// A thread exit swaps its exact runtime for floored ticks; never report a drop for one process.
+fn monotonic(pid: u32, stat: &str, value: u64) -> u64 {
+    static LAST: Mutex<BTreeMap<(u32, String), u64>> = Mutex::new(BTreeMap::new());
+    // Field 22 (process start time) tells a reused PID from the same process.
+    let started = stat
+        .rsplit_once(')')
+        .and_then(|(_, tail)| tail.split_whitespace().nth(19))
+        .unwrap_or_default()
+        .to_owned();
+    let Ok(mut last) = LAST.lock() else {
+        return value;
+    };
+    let seen = last.entry((pid, started)).or_insert(value);
+    *seen = (*seen).max(value);
+    *seen
 }
 
 /// Report the actual conversion basis; do not imply scheduler-runtime precision.
