@@ -67,6 +67,8 @@ pub use readback::CapturePlanes;
 mod scanout;
 mod sdr;
 mod shadow;
+mod downscale;
+pub use downscale::{Downscale, DownscaleSource, inner as downscale_inner};
 pub use scanout::ScanoutImage;
 mod target;
 mod timestamps;

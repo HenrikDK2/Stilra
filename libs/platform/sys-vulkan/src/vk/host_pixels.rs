@@ -237,12 +237,11 @@ impl Uploads<'_> {
             .textures
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
-        let (width, height, _) = texture.dimensions;
         if texture.pixel_bytes != 4 || canvas.host_pixels_failed {
             return Ok(false);
         }
-        let Some(copy) =
-            imported_copy_region(rect, (width, height), pin.len() as u64, offset, stride)
+        let size = texture.logical_size();
+        let Some(copy) = imported_copy_region(rect, size, pin.len() as u64, offset, stride)
         else {
             return Ok(false);
         };
@@ -290,6 +289,9 @@ impl Uploads<'_> {
 
         let texture = &canvas.textures[&id];
         let source = &canvas.pixels[&id];
+        let Some(copy) = texture.place(copy) else {
+            return Ok(true);
+        };
 
         canvas.before_upload();
 

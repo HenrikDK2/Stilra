@@ -33,6 +33,8 @@ pub struct SurfaceScale {
     /// With native Vulkan sampling, `other` holds the upload and CPU readers
     /// share a physical copy built on demand for the current commit.
     pub gpu_pixels: Option<std::cell::OnceCell<PixelStorage>>,
+    /// GPU downscale of a native-scaled image into a physical-size texture.
+    pub downscale: crate::state::Downscale,
 }
 
 /// Image parked by the swap between buffer-size and physical pixels.

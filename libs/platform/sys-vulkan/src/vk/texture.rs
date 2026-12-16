@@ -14,6 +14,9 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 mod target;
+mod window;
+
+use window::Window;
 
 // `VkImageLayout` values from vulkan_core.h.
 
@@ -55,6 +58,10 @@ pub(super) struct Texture {
     pub format: u32,
     pub linear: bool,
     pub pixel_bytes: usize,
+    /// Set on partial downscale sources; see `window`.
+    window: Option<Window>,
+    /// Buffer size a downscale target resamples (`vk::Downscale`).
+    downscaled: Cell<Option<(u32, u32)>>,
 }
 
 impl Texture {
@@ -100,6 +107,8 @@ impl Texture {
             format: format.raw(),
             linear,
             pixel_bytes: format.planes()[0].bytes as usize,
+            window: None,
+            downscaled: Cell::new(None),
         })
     }
 

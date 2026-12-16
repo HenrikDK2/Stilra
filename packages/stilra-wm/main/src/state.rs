@@ -22,6 +22,7 @@ pub(crate) use id_index::IdLookups;
 pub(crate) use parents::SurfaceIndex;
 mod pass;
 mod scaled;
+pub(crate) use scaled::Downscale;
 mod shm;
 pub(crate) mod shm_copy;
 mod shm_gpu;

@@ -249,13 +249,15 @@ impl Uploads<'_> {
             .textures
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
-        let (width, height, _) = texture.dimensions;
         if texture.pixel_bytes != 4 {
             return Ok(false);
         }
-        let Some(copy) = imported_copy_region(rect, (width, height), source.len(), offset, stride)
+        let Some(copy) = imported_copy_region(rect, texture.logical_size(), source.len(), offset, stride)
         else {
             return Ok(false);
+        };
+        let Some(copy) = texture.place(copy) else {
+            return Ok(true);
         };
 
         canvas.retired_sources.push(source.clone());

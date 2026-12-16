@@ -231,6 +231,10 @@ impl State {
     fn detect_textured_corners(&mut self, index: usize) -> Corners {
         let surface = &self.surfaces[index];
 
+        // A downscale target holds no buffer-size image to read.
+        if surface.downscaled() {
+            return surface.outline_corners;
+        }
         let Some(mut gpu) = self.render.gpu.take() else {
             return surface.outline_corners;
         };

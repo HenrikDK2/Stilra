@@ -1,6 +1,8 @@
 //! Commit-time placement of buffers that do not match physical size.
 
 mod crop;
+mod downscale;
+pub(crate) use downscale::Downscale;
 mod error;
 use error::post_placement_error;
 mod gpu;
@@ -128,6 +130,11 @@ impl State {
         if placement_changed && let Some(rect) = surface.rect {
             self.dirty.add(rect);
         }
+
+        if !surface.pending.is_preserved() || retained.is_some() {
+            self.plan_downscale(index, buffer, next, placement_changed);
+        }
+        let surface = &mut self.surfaces[index];
 
         // Importers update the buffer-size image; park the physical one.
         surface.restore_row_crop();
