@@ -16,7 +16,24 @@ fn stage(what: &str, error: impl std::fmt::Display) -> Box<dyn std::error::Error
     format!("fixture boot: {what}: {error}").into()
 }
 
+/// Compositor cases share a per-process virtual clock and global statics, so each needs its
+/// own process (nextest sets `NEXTEST`). Under `cargo test` they interfere; fail loudly.
+/// Lib unit tests are exempt (`cfg(test)`).
+#[cfg(not(test))]
+fn require_one_case_per_process() {
+    if std::env::var_os("NEXTEST").is_none() {
+        panic!(
+            "compositor cases need one process each: run `cargo nextest run -p stilra-wm` \
+             (or `just test-crates -p stilra-wm`), not `cargo test`"
+        );
+    }
+}
+
+#[cfg(test)]
+fn require_one_case_per_process() {}
+
 pub(super) fn boot(options: Options) -> Result<Fixture> {
+    require_one_case_per_process();
     clock::ensure_process_env()?;
     let clock = clock::Clock::open().map_err(|e| stage("open the virtual clock", e))?;
     let modifier = wm_core::keymap::Mods::SUPER;
