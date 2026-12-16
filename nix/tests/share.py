@@ -1,5 +1,5 @@
-# Stilra file sharing: on-demand services, firewall pairs, pinning, bans
-# and Samba hardening. Helper calls run as root with PKEXEC_UID, as pkexec
+# Stilra file sharing: on-demand services, firewall pairs, trusted network
+# fingerprints and router keys, pinning, bans and Samba hardening. Helper calls run as root with PKEXEC_UID, as pkexec
 # would after authorization.
 import re
 
@@ -92,6 +92,26 @@ with subtest("marking it private opens it and the first device pins"):
     lan.succeed(smb(lan, anna, anna_password, "get hello.txt /tmp/hello.txt"))
     server.succeed(f"grep -q {anna} /var/lib/stilra-samba/pins/pins.json")
 
+NETWORKS = "/var/lib/stilra-samba/networks/1000.json"
+ALLOWED = "nft list set inet nixos-fw stilra-allow4 | grep -q 192.168.1.0/24"
+
+with subtest("trusting records the fingerprint and pins the router's key"):
+    server.wait_until_succeeds(f"jq -e '.private[0].anchor | startswith(\"ssh:\")' {NETWORKS}")
+    server.succeed(f"jq -e '.private[0].fingerprint.routers[0] == \"192.168.1.1 {mac}\"' {NETWORKS}")
+    server.succeed(f"jq -e '.private[0].fingerprint.prefixes == [\"192.168.1.0/24\"]' {NETWORKS}")
+
+with subtest("a router with another key keeps shares closed until trusted again"):
+    lan.succeed("rm /etc/ssh/ssh_host_* && ssh-keygen -A && systemctl restart sshd")
+    server.succeed("nmcli connection down lan && nmcli connection up lan")
+    server.wait_until_succeeds(f"! {ALLOWED}")
+    server.wait_until_succeeds("grep -l 'looks different' /run/stilra-share-guard/notify/1000/*.json")
+    lan.fail(smb(lan, anna, anna_password) + " --timeout=5")
+    server.succeed("rm -f /run/stilra-share-guard/notify/1000/*.json")
+    helper("trust", f"ethernet:{uuid}:{mac}", "Home")
+    server.wait_until_succeeds(ALLOWED)
+    server.wait_until_succeeds(f"jq -e '.private[0].anchor | startswith(\"ssh:\")' {NETWORKS}")
+    lan.succeed(smb(lan, anna, anna_password))
+
 with subtest("each owner reads only their own people and devices"):
     view = "/var/lib/stilra-samba/owners/1000.json"
     server.wait_until_succeeds(f"runuser -u alice -- jq -e '.pins[\"{anna}\"][0]' {view}")
@@ -105,13 +125,14 @@ with subtest("each owner reads only their own people and devices"):
         f" | select(.name == \"lan\") | .shares | index(\"Photos\")' {view}")
     server.succeed(f"runuser -u alice -- jq -e '.devices[\"mac:{mac}\"].seen > 0' {view}")
 
-with subtest("hardening: guests, anonymous, old protocols and NTLMv1 are refused"):
+with subtest("hardening: guests, anonymous, old protocols, NTLMv1 and unencrypted sessions are refused"):
     lan.fail("smbclient -N -L //192.168.1.2")
     lan.fail(smb(lan, "guest", ""))
     for old in ["NT1", "SMB2_10"]:
         lan.fail(smb(lan, anna, anna_password,
                      extra=f"--option='client max protocol={old}' --option='client min protocol=NT1'"))
     lan.fail(smb(lan, anna, anna_password, extra="--option='client ntlmv2 auth=no'"))
+    lan.fail(smb(lan, anna, anna_password, extra="--option='client smb encrypt=off'"))
 
 with subtest("a symlink out of the share is refused"):
     server.succeed(f"ln -s /etc {FOLDER}/escape && chown -h alice {FOLDER}/escape")

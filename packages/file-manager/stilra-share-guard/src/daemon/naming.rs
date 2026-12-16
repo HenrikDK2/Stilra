@@ -14,10 +14,7 @@ use stilra_share_guard::{
     notice::{self, Notice},
 };
 
-use super::{
-    names::Ask,
-    state::{Guard, Pending},
-};
+use super::state::{Guard, Pending};
 use crate::tools;
 
 fn read_known() -> KnownDevices {
@@ -96,11 +93,13 @@ impl Guard {
             self.tell(pending, named.as_deref());
             return;
         }
-        let ask = Ask {
-            ip: source.ip,
-            then: pending,
+        let ip = source.ip;
+        let lookup = move || {
+            stilra_announce::Lookup::system()
+                .name(ip)
+                .map(|(name, _)| name)
         };
-        if let Err(failed) = self.names.ask(ask) {
+        if let Err(failed) = self.names.run(pending, lookup, || None) {
             let text = format!("no name lookup: {failed}");
             tools::journal("stilra-share-guard", &text, &[]);
         }

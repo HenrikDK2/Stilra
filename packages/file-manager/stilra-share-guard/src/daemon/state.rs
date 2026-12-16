@@ -5,10 +5,10 @@ use stilra_dbus::Connection;
 use stilra_network::Network as Manager;
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
-    Export, Network,
+    Export,
     devices::{self, Bans, Device},
     people::Person,
-    trust, uid_of,
+    uid_of,
 };
 use stilra_share_guard::{
     defense::Defense,
@@ -18,8 +18,9 @@ use stilra_share_guard::{
 };
 
 use super::{
-    names::Names,
+    jobs::Jobs,
     observe::{self, Joined},
+    trusting::Trusting,
 };
 
 /// A new-device notice waiting for the device's name.
@@ -59,7 +60,9 @@ pub struct Guard {
     /// The networks owners last saw.
     reach: Option<Vec<stilra_samba_admin::reach::Reachable>>,
     /// New LAN devices waiting for their announced name.
-    pub names: Names<Pending>,
+    pub names: Jobs<Pending, Option<String>>,
+    /// Trusted local networks: fingerprints and router proofs.
+    pub trusting: Trusting,
     pub dirty: bool,
 }
 
@@ -104,7 +107,8 @@ impl Guard {
             gateways: Vec::new(),
             probed: Default::default(),
             notices: 0,
-            names: Names::new()?,
+            names: Jobs::new("share-names", 4)?,
+            trusting: Trusting::new()?,
             reach: None,
             bridged: Default::default(),
             dirty: true,
@@ -135,6 +139,7 @@ impl Guard {
         if strikes {
             self.save_bans();
         }
+        self.trusting.retry();
         self.dirty = true;
     }
 
@@ -171,18 +176,6 @@ impl Guard {
         Ok(())
     }
 
-    fn trust(&self) -> BTreeMap<u32, Vec<Network>> {
-        let mut map = BTreeMap::new();
-        for owner in self.exports.iter().filter_map(|e| uid_of(&e.owner)) {
-            let list = std::fs::read(trust::path(owner))
-                .ok()
-                .and_then(|b| trust::decode(&b))
-                .unwrap_or_default();
-            map.insert(owner, list.into_iter().map(|t| t.network).collect());
-        }
-        map
-    }
-
     /// Recompute everything and replace the firewall sets in one go.
     pub fn refresh(&mut self) -> io::Result<()> {
         self.dirty = false;
@@ -201,6 +194,7 @@ impl Guard {
             .collect();
         probe_gateways(&active, &mut self.probed);
         let observed = observe::observed(&active, self.joined.as_deref());
+        let trust = self.open_networks(&active);
         let owners: BTreeMap<_, _> = self
             .exports
             .iter()
@@ -218,7 +212,6 @@ impl Guard {
                 })
             })
             .collect();
-        let trust = self.trust();
         let shares_allowed = pairs::allowed(&shares, &trust, &observed);
         let zerotier = match &observed {
             Observed::Known(_) => self
@@ -288,14 +281,31 @@ fn probe_gateways(
             if !probed.insert(gateway.ip) {
                 continue;
             }
-            let bind = if gateway.ip.is_ipv4() {
+            let target = match gateway.ip {
+                // A link-local router is only reachable through its interface.
+                std::net::IpAddr::V6(v6) if v6.is_unicast_link_local() => {
+                    let Some(scope) = connection.interface.as_deref().and_then(index) else {
+                        continue;
+                    };
+                    std::net::SocketAddrV6::new(v6, 9, 0, scope).into()
+                }
+                ip => std::net::SocketAddr::new(ip, 9),
+            };
+            let bind = if target.is_ipv4() {
                 "0.0.0.0:0"
             } else {
                 "[::]:0"
             };
             if let Ok(socket) = std::net::UdpSocket::bind(bind) {
-                let _ = socket.send_to(&[], (gateway.ip, 9));
+                let _ = socket.send_to(&[], target);
             }
         }
     }
+}
+
+fn index(interface: &str) -> Option<u32> {
+    let path = std::path::Path::new("/sys/class/net")
+        .join(interface)
+        .join("ifindex");
+    std::fs::read_to_string(path).ok()?.trim().parse().ok()
 }

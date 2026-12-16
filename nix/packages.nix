@@ -242,6 +242,9 @@ let
       STILRA_IPSET = "${pkgs.ipset}/bin/ipset";
       STILRA_IP = "${pkgs.iproute2}/bin/ip";
       STILRA_JOURNALCTL = "${pkgs.systemd}/bin/journalctl";
+      # Router key proofs for trusted networks: HTTPS, then SSH.
+      STILRA_CURL = "${pkgs.curl}/bin/curl";
+      STILRA_SSH = "${pkgs.openssh}/bin/ssh";
     })
   ) {};
 

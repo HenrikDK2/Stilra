@@ -154,7 +154,7 @@ pub(super) fn grant(owner: u32, operation: &str, args: &[String]) -> Result<(), 
             let name = name.clone();
             with_trust(owner, |list| {
                 list.retain(|t| t.network != network);
-                list.push(Trusted { network, name });
+                list.push(Trusted::new(network, name));
             })
         }
         ("pin", [account, text]) => {

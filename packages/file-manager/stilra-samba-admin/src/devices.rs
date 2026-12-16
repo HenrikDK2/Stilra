@@ -42,11 +42,11 @@ impl Device {
 }
 
 impl fmt::Display for Device {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ZeroTier(node) => write!(f, "zt:{node:010x}"),
-            Self::Mac(mac) => write!(f, "mac:{}", format_mac(mac)),
-            Self::Ip(ip) => write!(f, "ip:{ip}"),
+            Self::ZeroTier(node) => write!(formatter, "zt:{node:010x}"),
+            Self::Mac(mac) => write!(formatter, "mac:{}", format_mac(mac)),
+            Self::Ip(ip) => write!(formatter, "ip:{ip}"),
         }
     }
 }

@@ -10,7 +10,7 @@ Approved Files R1 covers [previews](../usage/apps.md#image-viewer), [breadcrumbs
 
 Approved Create archive R3 shows source, optional size and icon.
 
-Approved Files R1 layout 2 centers confirmations over full-window dimming. Approved R1 dialogs move by heading.
+Approved Files R1 layout 2 centers confirmations over full-window dimming; dialogs move by heading.
 
 Approved Files R4 manages shares and share-only accounts through administrator approval on a dedicated worker. [Guarded](../usage/samba.md) sharing pins devices. Network R5 B updates the SMB dialog, picker and sidebar.
 
@@ -28,15 +28,13 @@ Files fixtures configure palette, motion and viewer.
 
 Files resolves effective shortcuts, separates network operations, rejects stale metadata.
 
-Properties reuses application data.
+Properties reuses app data. Seek refreshes artwork changes. Panel tracks Bluetooth owners.
 
-Seek refreshes changed artwork.
-
-Panel covers Bluetooth ownership changes.
+[Trusted networks](../usage/samba.md#trusted-networks) pin router keys.
 
 ZeroTier clips disclosure blur, sleeps closed.
 
-Apps share clipboard readiness, seat setup, key symbols, menu sizing and configuration traversal.
+Apps share clipboard readiness, seat setup, key symbols, menu sizing, configuration traversal, rtnetlink and base64 parsing.
 
 SSH prompt construction stays separate.
 
@@ -58,6 +56,6 @@ Upload profiles preserve mixed routes.
 
 ## CI performance
 
-Nix 2.31.2 ABBA measured CPU 17.0→6.4 seconds and peak RSS 159→250 MiB guarding 87 scans. Batching 5,938 entries reduced commands 6,822→15 and time 60.05→0.55 seconds (one ABBA, tmpfs).
+Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s (one ABBA, tmpfs).
 
 Synthetic corner checks improved 4.87→1.26 ms (five ABBA blocks).

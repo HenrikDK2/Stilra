@@ -4,6 +4,7 @@
 //! Every module here is pure; the daemon owns the I/O.
 #![forbid(unsafe_code)]
 
+pub mod anchor;
 pub mod audit;
 pub mod check;
 pub mod defense;

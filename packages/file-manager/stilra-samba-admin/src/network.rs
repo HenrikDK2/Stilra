@@ -97,13 +97,13 @@ impl Network {
 }
 
 impl fmt::Display for Network {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Wifi { uuid, ssid } => write!(f, "wifi:{uuid}:{ssid}"),
+            Self::Wifi { uuid, ssid } => write!(formatter, "wifi:{uuid}:{ssid}"),
             Self::Ethernet { uuid, gateway } => {
-                write!(f, "ethernet:{uuid}:{}", format_mac(gateway))
+                write!(formatter, "ethernet:{uuid}:{}", format_mac(gateway))
             }
-            Self::ZeroTier(id) => write!(f, "zerotier:{id:016x}"),
+            Self::ZeroTier(id) => write!(formatter, "zerotier:{id:016x}"),
         }
     }
 }
@@ -119,11 +119,11 @@ impl Availability {
 }
 
 impl fmt::Display for Availability {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Private => f.write_str("private"),
-            Self::All => f.write_str("all"),
-            Self::Only(network) => write!(f, "only {network}"),
+            Self::Private => formatter.write_str("private"),
+            Self::All => formatter.write_str("all"),
+            Self::Only(network) => write!(formatter, "only {network}"),
         }
     }
 }

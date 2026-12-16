@@ -1,11 +1,9 @@
-//! A new LAN device in a notice is named by the name it announces (Bonjour,
-//! NetBIOS or LLMNR, asked of the device only), with its hardware address as fallback.
-//! Each new device is asked once, on its own short-lived thread bounded by
-//! the lookup timeout; the answer wakes the guard's loop through an
+//! Work that waits on the network, such as asking a new LAN device for its
+//! name or a router for its key, runs on short-lived threads bounded by the
+//! work's own timeout; each answer wakes the guard's loop through an
 //! eventfd. The loop itself never waits on the network.
 use std::{
     io,
-    net::IpAddr,
     os::fd::{AsFd, BorrowedFd},
     sync::{
         Arc,
@@ -14,30 +12,26 @@ use std::{
     },
     thread,
 };
-use stilra_announce::Lookup;
 use stilra_sys::eventfd::EventFd;
 
-/// More new devices at once than this get their address straight away.
-const MAX_LOOKUPS: usize = 4;
 const STACK: usize = 64 * 1024;
 
-/// What the answer is for; handed back unchanged with the name.
-pub struct Ask<T> {
-    pub ip: IpAddr,
-    pub then: T,
-}
-
-pub struct Names<T> {
+pub struct Jobs<T, R> {
+    name: &'static str,
+    /// More jobs at once than this get the fallback answer straight away.
+    limit: usize,
     wake: EventFd,
-    sender: Sender<(T, Option<String>)>,
-    receiver: Receiver<(T, Option<String>)>,
+    sender: Sender<(T, R)>,
+    receiver: Receiver<(T, R)>,
     running: Arc<AtomicUsize>,
 }
 
-impl<T: Clone + Send + 'static> Names<T> {
-    pub fn new() -> io::Result<Self> {
+impl<T: Send + 'static, R: Send + 'static> Jobs<T, R> {
+    pub fn new(name: &'static str, limit: usize) -> io::Result<Self> {
         let (sender, receiver) = mpsc::channel();
         Ok(Self {
+            name,
+            limit,
             wake: EventFd::new(0, false)?,
             sender,
             receiver,
@@ -45,43 +39,56 @@ impl<T: Clone + Send + 'static> Names<T> {
         })
     }
 
-    /// Start one lookup. When too many are running or no thread starts, the
-    /// answer is `None` at once.
-    pub fn ask(&self, ask: Ask<T>) -> io::Result<()> {
-        let sender = self.sender.clone();
-        let wake = self.wake.try_clone()?;
-        if self.running.fetch_add(1, Ordering::AcqRel) >= MAX_LOOKUPS {
+    /// Start `job`; `then` comes back with its answer. When too many run or
+    /// no thread starts, the answer is `fallback` at once.
+    pub fn run(
+        &self,
+        then: T,
+        job: impl FnOnce() -> R + Send + 'static,
+        fallback: impl FnOnce() -> R,
+    ) -> io::Result<()> {
+        if self.running.fetch_add(1, Ordering::AcqRel) >= self.limit {
             self.running.fetch_sub(1, Ordering::AcqRel);
-            let _ = sender.send((ask.then, None));
-            return wake.signal(1);
+            let _ = self.sender.send((then, fallback()));
+            return self.wake.signal(1);
         }
-        let running = self.running.clone();
-        let fallback = ask.then.clone();
+        let (sender, wake, running) = (
+            self.sender.clone(),
+            self.wake.try_clone()?,
+            self.running.clone(),
+        );
+        // The thread owns `then` only once it started; a failed start hands it back.
+        let (handoff, start) = mpsc::sync_channel::<T>(1);
         let spawned = thread::Builder::new()
-            .name("share-names".into())
+            .name(self.name.into())
             .stack_size(STACK)
             .spawn(move || {
-                let name = Lookup::system().name(ask.ip).map(|(name, _)| name);
+                let Ok(then) = start.recv() else {
+                    running.fetch_sub(1, Ordering::AcqRel);
+                    return;
+                };
+                let answer = job();
                 running.fetch_sub(1, Ordering::AcqRel);
-                let _ = sender.send((ask.then, name));
+                let _ = sender.send((then, answer));
                 let _ = wake.signal(1);
             });
         if spawned.is_err() {
             self.running.fetch_sub(1, Ordering::AcqRel);
-            let _ = self.sender.send((fallback, None));
+            let _ = self.sender.send((then, fallback()));
             return self.wake.signal(1);
         }
+        let _ = handoff.send(then);
         Ok(())
     }
 
     /// Answers that arrived since the last call.
-    pub fn answers(&self) -> io::Result<Vec<(T, Option<String>)>> {
+    pub fn answers(&self) -> io::Result<Vec<(T, R)>> {
         self.wake.read()?;
         Ok(self.receiver.try_iter().collect())
     }
 }
 
-impl<T> AsFd for Names<T> {
+impl<T, R> AsFd for Jobs<T, R> {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.wake.as_fd()
     }
@@ -94,23 +101,34 @@ mod tests {
 
     #[test]
     fn answers_wake_the_loop_and_overflow_falls_back_at_once() {
-        let names = Names::new().unwrap();
+        let jobs = Jobs::new("test-jobs", 4).unwrap();
         let poll = Poll::new().unwrap();
-        poll.watch(names.as_fd(), 1).unwrap();
-        // Nothing listens on loopback's name ports: the lookup ends unanswered.
-        let ip = IpAddr::from([127, 0, 0, 1]);
-        for index in 0..MAX_LOOKUPS + 2 {
-            names.ask(Ask { ip, then: index }).unwrap();
+        poll.watch(jobs.as_fd(), 1).unwrap();
+        // Jobs hold until released, so four are running when the rest arrive.
+        let (release, gate) = mpsc::channel::<()>();
+        let gate = Arc::new(std::sync::Mutex::new(gate));
+        for index in 0..6 {
+            let gate = gate.clone();
+            let held = move || {
+                let _ = gate.lock().unwrap().recv();
+                Some(index)
+            };
+            jobs.run(index, held, || None).unwrap();
+        }
+        for _ in 0..4 {
+            release.send(()).unwrap();
         }
         let mut got = Vec::new();
-        while got.len() < MAX_LOOKUPS + 2 {
+        while got.len() < 6 {
             assert_eq!(poll.wait().unwrap(), 1);
-            got.extend(names.answers().unwrap());
+            got.extend(jobs.answers().unwrap());
         }
         got.sort();
+        let answered = got.iter().filter(|(_, answer)| answer.is_some()).count();
         assert_eq!(
             got.iter().map(|(i, _)| *i).collect::<Vec<_>>(),
             [0, 1, 2, 3, 4, 5]
         );
+        assert_eq!(answered, 4);
     }
 }

@@ -32,7 +32,7 @@ fn locked(account: &str) -> bool {
 }
 
 /// The helper's state lock, held while the guard writes shared state.
-fn with_lock<T>(write: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+pub(super) fn with_lock<T>(write: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
     let lock = OpenOptions::new()
         .create(true)
         .append(true)

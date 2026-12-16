@@ -39,7 +39,7 @@ fn static_exports_reserve_names_and_paths() {
     assert_eq!(declarations(b"{}", &[row()]), Err(Error::Unavailable));
 }
 #[test]
-fn samba_must_report_the_expected_effective_restrictions() {
+fn samba_must_report_smb3_signing_encryption_and_other_restrictions() {
     let text = format!(
         "[global]\nregistry shares = No\ndomain logons = No\nusername map =\nusername map script =\n\
          server role = auto\nsecurity = USER\nserver min protocol = SMB3_11\nserver smb encrypt = required\n\
@@ -78,6 +78,12 @@ fn samba_must_report_the_expected_effective_restrictions() {
     for weak in [
         "ntlm auth = yes",
         "server min protocol = SMB2_10",
+        "server min protocol = SMB2_02",
+        "server smb encrypt = desired",
+        "server smb encrypt = if_required",
+        "server smb encrypt = off",
+        "server signing = auto",
+        "server signing = disabled",
         "map to guest = Bad User",
     ] {
         let (key, _) = weak.split_once(" = ").unwrap();

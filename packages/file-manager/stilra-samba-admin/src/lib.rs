@@ -6,6 +6,7 @@ mod accounts;
 pub mod client;
 mod config;
 pub mod devices;
+pub mod fingerprint;
 pub mod known;
 pub mod network;
 pub mod pending;

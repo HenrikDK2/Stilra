@@ -38,6 +38,14 @@ impl Notice {
         )
     }
 
+    /// A trusted network's fingerprint or router key no longer matches.
+    pub fn network_changed(network: &str) -> Self {
+        Self::plain(
+            "This network looks different".into(),
+            format!("Shares stay closed on {network}. If it is yours, trust it again in sharing."),
+        )
+    }
+
     pub fn new_device(
         person: &str,
         account: &str,
@@ -119,6 +127,12 @@ mod tests {
         assert_eq!(
             blocked.body,
             "Too many failed sign-ins from 192.168.1.9 on Photos."
+        );
+        let changed = Notice::network_changed("Home");
+        assert_eq!(changed.title, "This network looks different");
+        assert_eq!(
+            changed.body,
+            "Shares stay closed on Home. If it is yours, trust it again in sharing."
         );
         let device = Device::ZeroTier(0x89_e92c_eee5);
         let new = Notice::new_device(

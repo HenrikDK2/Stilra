@@ -69,16 +69,16 @@ fn nft_set(out: &mut String, name: &str, items: &[String]) {
     }
 }
 
-fn nft(e: &Elements) -> String {
+fn nft(elements: &Elements) -> String {
     let mut out = String::new();
-    nft_set(&mut out, "stilra-ban4", &e.ban4);
-    nft_set(&mut out, "stilra-ban6", &e.ban6);
-    nft_set(&mut out, "stilra-banmac", &e.banmac);
+    nft_set(&mut out, "stilra-ban4", &elements.ban4);
+    nft_set(&mut out, "stilra-ban6", &elements.ban6);
+    nft_set(&mut out, "stilra-banmac", &elements.banmac);
     let pairs = |list: &[(String, String)]| -> Vec<String> {
         list.iter().map(|(i, n)| format!("\"{i}\" . {n}")).collect()
     };
-    nft_set(&mut out, "stilra-allow4", &pairs(&e.allow4));
-    nft_set(&mut out, "stilra-allow6", &pairs(&e.allow6));
+    nft_set(&mut out, "stilra-allow4", &pairs(&elements.allow4));
+    nft_set(&mut out, "stilra-allow6", &pairs(&elements.allow6));
     out
 }
 
@@ -91,7 +91,7 @@ fn ipset_set(out: &mut String, name: &str, kind: &str, items: &[String]) {
     let _ = writeln!(out, "swap {staged} {name}\ndestroy {staged}");
 }
 
-fn ipset(e: &Elements) -> String {
+fn ipset(elements: &Elements) -> String {
     let permanent = |list: &[String]| -> Vec<String> {
         list.iter()
             .map(|item| {
@@ -108,19 +108,19 @@ fn ipset(e: &Elements) -> String {
         &mut out,
         "stilra-ban4",
         "hash:ip family inet timeout 0",
-        &permanent(&e.ban4),
+        &permanent(&elements.ban4),
     );
     ipset_set(
         &mut out,
         "stilra-ban6",
         "hash:ip family inet6 timeout 0",
-        &permanent(&e.ban6),
+        &permanent(&elements.ban6),
     );
     ipset_set(
         &mut out,
         "stilra-banmac",
         "hash:mac timeout 0",
-        &permanent(&e.banmac),
+        &permanent(&elements.banmac),
     );
     let pairs = |list: &[(String, String)]| -> Vec<String> {
         list.iter().map(|(i, n)| format!("{n},{i}")).collect()
@@ -129,13 +129,13 @@ fn ipset(e: &Elements) -> String {
         &mut out,
         "stilra-allow4",
         "hash:net,iface family inet",
-        &pairs(&e.allow4),
+        &pairs(&elements.allow4),
     );
     ipset_set(
         &mut out,
         "stilra-allow6",
         "hash:net,iface family inet6",
-        &pairs(&e.allow6),
+        &pairs(&elements.allow6),
     );
     out
 }

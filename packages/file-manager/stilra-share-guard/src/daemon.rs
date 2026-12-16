@@ -1,13 +1,15 @@
-//! The root service. It sleeps in epoll on five sources: the system bus
-//! (NetworkManager), `ip monitor` (links, addresses, neighbours), the
-//! journal (Samba's sign-in audit and the connection check), ZeroTier's
-//! saved network configurations and signals. No timers: idle means no
-//! wakeups.
-mod names;
+//! The root service. It sleeps in epoll on the system bus (NetworkManager),
+//! `ip monitor` (links, addresses, neighbours), the journal (Samba's sign-in
+//! audit and the connection check), ZeroTier's saved network configurations,
+//! signals and the answers of name lookups and router proofs. No timers:
+//! idle means no wakeups.
+mod jobs;
 mod naming;
 mod observe;
+mod probe;
 mod react;
 mod state;
+mod trusting;
 mod zerotier_files;
 
 use std::{
@@ -29,6 +31,7 @@ const SIGNAL: u64 = 4;
 const STOP: u64 = 5;
 const ZEROTIER: u64 = 6;
 const NAMES: u64 = 7;
+const PROBES: u64 = 8;
 const SIGUSR1: u32 = 10;
 
 /// Empty every set; nothing shared means nothing allowed.
@@ -127,6 +130,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
     poll.watch(zerotier.as_fd(), ZEROTIER)?;
     guard.zerotier_changed(zerotier.bridged());
     poll.watch(guard.names.as_fd(), NAMES)?;
+    poll.watch(guard.trusting.probes().as_fd(), PROBES)?;
     guard.refresh()?;
     tools::ready();
     loop {
@@ -152,6 +156,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
                 }
             }
             NAMES => guard.names_ready()?,
+            PROBES => guard.probes_ready()?,
             STOP => return Ok(()),
             _ => {}
         }

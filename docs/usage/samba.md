@@ -1,6 +1,6 @@
 # Share a folder from NixOS
 
-Only the host needs Samba. On a standalone [Stilra system](nix.md), add:
+On the host only (a [Stilra system](nix.md)), add:
 
 ```nix
 {
@@ -10,44 +10,52 @@ Only the host needs Samba. On a standalone [Stilra system](nix.md), add:
 }
 ```
 
-The module hardens Samba (SMB3, encryption, signing, NTLMv2; no guests,
-printers or NetBIOS), enables userdb and adds firewall rules. Samba and
-`stilra-share-guard` run only while something is shared.
+Samba then requires SMB3, signing, encryption and NTLMv2, with no guests,
+printers or NetBIOS. Samba and `stilra-share-guard` run only while something
+is shared.
 
 ## Share and invite
 
-In [Files](files.md#network-shares), right-click a folder under your home
-folder and choose **Share on network**. Home, hidden and key folders such
-as `.ssh` cannot be shared. Each person gets
-a share-only account with a generated name and password: no login, shell
-or home. Files are read and written as you. Someone you invite before the
-folder is shared gets the chosen permission once it is.
+In [Files](files.md#network-shares), right-click a folder under home: **Share
+on network** (not home, hidden or key folders).
+**Add person** creates a share-only account (no login, shell or home) and
+shows its password once. Invitees get access once shared. Files are written
+as you.
 
-The popover's switch shares it. **Add person** shows a one-time password
-to send with the **Address**.
+**Available on**: private networks (private ZeroTier networks and local ones
+you marked private), one network or all. The firewall admits only their
+subnets; Samba rechecks folders per connection.
 
-**Available on** chooses private networks (private ZeroTier networks and
-local networks you marked private), one network or all. The firewall
-admits only those links' subnets; Samba rechecks each folder on every
-connection.
+## Trusted networks
+
+Marking a network private records its routers' addresses, DHCP
+server, subnet and LLDP switch port, and pins the router's HTTPS or SSH
+key. Each connection, the router proves that key in a credential-free handshake:
+**Verified**. Keyless routers are only **Recognized**. Any
+mismatch keeps shares closed and asks you to trust the network again.
+Earlier marks are recorded on their next connection.
+
+Stolen router keys or a controlled router still pass; elsewhere use private
+ZeroTier networks. Passwords are always required.
 
 ## Devices and bans
 
-A person's first sign-in pins that device. Another device waits for
-**Allow** or **Block**. Five wrong passwords pause the account for 30
-minutes; a second pause within 24 hours blocks the person and every device
-that tried. Ten wrong passwords from one device within an hour block it for an
-hour (waiting for Allow does not count); a second block within 24 hours is permanent. Allow or unblock from the menus. **Block** bans the device on every share here. ZeroTier networks
-with an active bridge are refused: a bridge can pose as any member.
-Devices show their name or address.
+A first sign-in pins that device; others wait for **Allow** or **Block**.
+Five wrong passwords pause the account for 30 minutes; a second pause within
+24 hours blocks the person and every device that tried. Ten from one device
+within an hour block it for an hour (waiting excepted); a second block within
+24 hours is permanent. **Block** bans on every share here; menus allow or
+unblock. Bridged ZeroTier networks are
+refused.
 
 ## Privacy
 
-Only you read your people, devices, bans and networks. Generated account names are
-visible to local users; display names do not. Saved ZeroTier settings apply at once; the guard asks the service only if root owns its port.
-
-Sign-ins: `journalctl -t stilra-share-check`.
+Only you read your people, devices, bans and networks. Local users see
+account names only. Saved ZeroTier settings apply at once; the
+guard asks ZeroTier only if root owns its port. Sign-ins:
+`journalctl -t stilra-share-check`.
 
 ## Existing shares
 
-Keep configured shares in Nix, or remove the declaration, rebuild and recreate it in Files.
+Keep configured shares in Nix, or remove the declaration, rebuild and
+recreate them in Files.

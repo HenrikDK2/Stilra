@@ -34,6 +34,16 @@ fn state() -> State {
         network: Network::parse("ethernet:0b8e4a3c-5a4f-4d1e-9a51-6f1e2d3c4b5a:02:00:00:00:00:09")
             .unwrap(),
         name: "Home".into(),
+        seen: Some((
+            crate::fingerprint::Fingerprint {
+                routers: vec![crate::fingerprint::Router {
+                    ip: "192.168.1.1".parse().unwrap(),
+                    mac: Some([2, 0, 0, 0, 0, 9]),
+                }],
+                ..Default::default()
+            },
+            crate::fingerprint::Anchor::None,
+        )),
     };
     State {
         people: vec![
