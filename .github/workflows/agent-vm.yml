@@ -316,6 +316,7 @@ jobs:
           test -c /dev/kvm
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
             if ! command -v setfacl >/dev/null; then
+              sudo find /etc/apt/sources.list.d -mindepth 1 -maxdepth 1 -type f ! -name ubuntu.sources -delete
               sudo apt-get update
               sudo apt-get install -y acl
             fi

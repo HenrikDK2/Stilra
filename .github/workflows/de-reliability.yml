@@ -92,6 +92,7 @@ jobs:
           test -n "$version"
           rustup toolchain install "$version" --profile minimal --component rustfmt --component clippy
           rustup default "$version"
+          sudo find /etc/apt/sources.list.d -mindepth 1 -maxdepth 1 -type f ! -name ubuntu.sources -delete
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dbus fonts-noto-core fonts-noto-mono
       - name: Check desktop packages
@@ -186,6 +187,7 @@ jobs:
       - name: Enable the packaged Bubblewrap sandbox
         shell: python3 scripts/dev/run --tee ci-enable-the-packaged-bubblewrap-sandbox -- bash --noprofile --norc -euo pipefail {0}
         run: |
+          sudo find /etc/apt/sources.list.d -mindepth 1 -maxdepth 1 -type f ! -name ubuntu.sources -delete
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bubblewrap apparmor apparmor-profiles
           sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \

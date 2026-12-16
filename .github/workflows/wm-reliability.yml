@@ -63,6 +63,7 @@ jobs:
         shell: python3 scripts/dev/run --tee ci-install-software-vulkan -- bash --noprofile --norc -euo pipefail {0}
         run: |
           set -euo pipefail
+          sudo find /etc/apt/sources.list.d -mindepth 1 -maxdepth 1 -type f ! -name ubuntu.sources -delete
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y libvulkan1 mesa-vulkan-drivers vulkan-tools
           vulkaninfo --summary 2>&1 | tee "$RUNNER_TEMP/wm-vulkan.log"
