@@ -131,7 +131,7 @@ robustness target="" iterations="20000":
 # Repository tools run on the host. Tier 2 needs every session binary and both fixture examples.
 [positional-arguments]
 journey *cases:
-    @cargo flow-build --quiet --locked --workspace --exclude stilra-dev --exclude stilra-bench --exclude stilra-tables --exclude stilra-launch \
+    @cargo flow-build --quiet --locked --workspace --exclude stilra-dev --exclude stilra-bench --exclude stilra-launch \
         --bins --example panel-fixtures --example flow-client --features wm/testing || exit; \
     "${CARGO_TARGET_DIR:-.target}/flow/journey-boot" gate "$@"
 
@@ -207,8 +207,7 @@ bench-ram-snapshot dir:
 
 # Regenerate or check a checked-in table from data files (dev shell supplies the sources): keysyms | filename-fold [--check].
 tables *args:
-    @cargo build --quiet --locked -p stilra-tables
-    @.target/debug/stilra-tables {{args}}
+    @cargo run -q --locked -p stilra-dev -- tables {{args}}
 
 # Idle budget (RSS/PSS split, CPU, wakes/s; SDR/HDR, 0/5 windows, profiler on/off, pointer motion) plus the
 # owner-desktop scenarios at scale 1.15 on the fake-clock KMS path; fails above thresholds and idle_limits.json.

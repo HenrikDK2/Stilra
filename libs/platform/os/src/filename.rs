@@ -95,7 +95,7 @@ impl Filter {
 }
 
 // Sorted fixed-size records: scalar as LE u32, followed by up to 12 UTF-8 bytes.
-// `stilra-tables filename-fold` (Unicode 16.0 UCD): NFC(drop marks(NFD(case fold))) per
+// `just tables filename-fold` (Unicode 16.0 UCD): NFC(drop marks(NFD(case fold))) per
 // scalar.
 const FOLD: &[u8] = include_bytes!("filename-fold.bin");
 const RECORD: usize = 16;

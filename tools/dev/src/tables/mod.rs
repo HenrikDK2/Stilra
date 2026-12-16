@@ -1,33 +1,35 @@
-//! `stilra-tables keysyms|filename-fold`: regenerate checked-in lookup tables from data
-//! files. Offline tools, never run by tests or builds.
+//! `stilra-dev tables keysyms|filename-fold`: regenerate checked-in lookup tables from data
+//! files (`just tables`). Offline tools, never run by tests or builds.
 
+mod fold;
+mod keysyms;
+mod unicode;
+
+use crate::Command;
 use std::process::ExitCode;
 use stilra_tool_common::{Result, finish, repo};
 
-#[path = "tables_fold.rs"]
-mod fold;
-#[path = "tables_keysyms.rs"]
-mod keysyms;
-#[path = "tables_unicode.rs"]
-mod unicode;
+pub const COMMANDS: &[Command] = &[Command {
+    name: "tables",
+    help: "regenerate checked-in lookup tables: keysyms | filename-fold [--check]",
+    run,
+}];
 
 const USAGE: &str = concat!(
-    "usage: stilra-tables keysyms [XKBCOMMON_SRC_DIR] [--check]\n",
-    "       stilra-tables filename-fold [UCD_DIR] [--check]\n",
+    "usage: stilra-dev tables keysyms [XKBCOMMON_SRC_DIR] [--check]\n",
+    "       stilra-dev tables filename-fold [UCD_DIR] [--check]\n",
     "  defaults: $STILRA_XKBCOMMON_SRC, $STILRA_UCD (dev shell)"
 );
+
+fn run(args: &[String]) -> ExitCode {
+    finish(body(args))
+}
 
 fn dir(rest: &[&str], variable: &str) -> Result<String> {
     rest.get(1)
         .map(|arg| (*arg).to_string())
         .or_else(|| std::env::var(variable).ok())
         .ok_or_else(|| USAGE.to_string())
-}
-
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-
-    finish(body(&args))
 }
 
 fn body(args: &[String]) -> Result<()> {

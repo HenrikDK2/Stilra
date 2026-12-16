@@ -87,7 +87,7 @@
           FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.inter pkgs.noto-fonts pkgs.noto-fonts-color-emoji ]; };
           XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";
           WM_APPS_MESA = "${pkgs.mesa}";
-          # `stilra-tables`: sources of the checked-in keysym and filename-fold tables. The UCD
+          # `just tables` (stilra-dev tables): sources of the checked-in keysym and filename-fold tables. The UCD
           # is pinned to the Unicode version of libs/platform/os/src/filename-fold.bin.
           STILRA_XKBCOMMON_SRC = "${pkgs.libxkbcommon.src}";
           STILRA_UCD = "${pkgs.fetchzip {

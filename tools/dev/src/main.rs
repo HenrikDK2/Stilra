@@ -6,13 +6,14 @@
 
 mod checks;
 mod ops;
+mod tables;
 
 use std::process::ExitCode;
 
 pub use stilra_tool_common as common;
 pub use stilra_tool_common::Command;
 
-const GROUPS: &[&[Command]] = &[checks::COMMANDS, ops::COMMANDS];
+const GROUPS: &[&[Command]] = &[checks::COMMANDS, ops::COMMANDS, tables::COMMANDS];
 
 fn usage() -> ExitCode {
     eprintln!("usage: stilra-dev <command> [args]\n");
