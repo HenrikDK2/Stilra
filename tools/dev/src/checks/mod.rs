@@ -41,6 +41,7 @@ mod sources;
 mod switches;
 mod switches_bin;
 mod uihome;
+mod unsettled;
 mod vclock;
 
 pub(crate) use crates::verified_references;
@@ -77,6 +78,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-perf",
         help: "performance anti-patterns (stable sorts, linear lookups, loop allocation and I/O); escape with // perf-ok: reason",
         run: perf_run::run,
+    },
+    Command {
+        name: "check-unsettled",
+        help: "journey frame samples that skip the settle wait outside the allowlist",
+        run: unsettled::run,
     },
     Command {
         name: "check-vclock",

@@ -1,0 +1,2 @@
+# Journey sources that sample frames before the apps settle, on purpose
+# (check-unsettled). Each call names its reason.

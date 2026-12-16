@@ -108,6 +108,7 @@ fn manifests_changed(changes: Option<&Changes>) -> bool {
 fn preflight(mode: &str, rules: &mut Rules) {
     let mut tools: Vec<(&str, &[&str])> = vec![
         ("virtual clock time", &["check-vclock"]),
+        ("unsettled frames", &["check-unsettled"]),
         ("label ellipses", &["check-ellipsis"]),
         ("test switches", &["check-test-switches"]),
         ("build shape", &["check-build-shape"]),
@@ -152,6 +153,7 @@ fn preflight(mode: &str, rules: &mut Rules) {
 
     for (name, command) in [
         ("virtual clock time", "check-vclock"),
+        ("unsettled frames", "check-unsettled"),
         ("label ellipses", "check-ellipsis"),
         ("performance patterns", "check-perf"),
         ("test switches", "check-test-switches"),
