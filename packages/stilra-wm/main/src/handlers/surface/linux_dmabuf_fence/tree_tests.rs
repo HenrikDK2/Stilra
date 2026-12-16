@@ -99,4 +99,16 @@ fn pending_fence_holds_the_commit_until_it_signals_or_times_out() {
             .all(|commit| commit.fence.is_none() && commit.fence_timeout.is_none()),
         "the timed-out fence is dropped"
     );
+    // The applied commit left no write wait: the renderer sees a signaled acquire.
+    let shown = case.state.surfaces.iter().all(|surface| {
+        !surface.dma.writes_dropped || matches!(surface.shown_acquire(), ShownAcquire::Signaled)
+    });
+    assert!(shown);
+    assert!(
+        case.state
+            .surfaces
+            .iter()
+            .any(|surface| surface.dma.writes_dropped),
+        "a timed-out commit marks its writes dropped"
+    );
 }

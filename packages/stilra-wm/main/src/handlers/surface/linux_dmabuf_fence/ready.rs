@@ -20,6 +20,7 @@ impl State {
                         // A never-signaling fence must not hold the surface back.
                         commit.fence = None;
                         commit.fence_timeout = None;
+                        commit.fence_dropped = true;
                         continue;
                     }
 
@@ -235,6 +236,7 @@ impl State {
         } else {
             ShownAcquire::Implicit
         });
+        surface.dma.writes_dropped |= commit.fence_dropped;
         let mut pending_callbacks = surface.callbacks.split_off(surface.committed_callbacks);
         surface.callbacks.append(&mut commit.callbacks);
         let id = surface.id;

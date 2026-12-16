@@ -244,6 +244,9 @@ impl Surface {
 
     pub(crate) fn shown_acquire(&self) -> ShownAcquire<BorrowedFd<'_>> {
         match self.sync.as_ref().map(|sync| &sync.shown) {
+            None | Some(ShownAcquire::Implicit) if self.dma.writes_dropped => {
+                ShownAcquire::Signaled
+            }
             None | Some(ShownAcquire::Implicit) => ShownAcquire::Implicit,
             Some(ShownAcquire::Signaled) => ShownAcquire::Signaled,
             Some(ShownAcquire::Fence(fence)) => ShownAcquire::Fence(fence.as_fd()),
@@ -254,6 +257,8 @@ impl Surface {
     /// keep the shown buffer change nothing.
     pub(crate) fn show_acquire(&mut self, acquire: ShownAcquire<OwnedFd>) {
         if let Some(buffer) = self.pending.as_set() {
+            self.dma.writes_dropped = false;
+
             // Readers that only know implicit fences (the copier after the buffer leaves
             // a plane) then wait on the acquire fence too. Best effort, like
             // `DmabufFrame::publish`: KMS and Vulkan get the fence directly.

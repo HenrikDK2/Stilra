@@ -26,11 +26,16 @@ use stilra_sys::event::{Poll, Timer};
 use stilra_sys_vulkan::vk::external::Copy;
 pub(crate) const TOKEN: u64 = u64::MAX - 1;
 
+/// Fenced GPU commits one client may keep queued across its surfaces.
+const FENCED_PER_CLIENT: usize = 128;
+
 #[derive(Default)]
 pub(crate) struct Pending {
     pub(super) queue: VecDeque<Commit>,
     pub(super) fallback: fallback::Fallback,
     pub(super) retain_pixels: bool,
+    /// The shown buffer's write fence timed out: nothing waits on its implicit fence.
+    pub(crate) writes_dropped: bool,
     pub(crate) active_copy: Option<Copy>,
     /// `active_copy` imports the current buffer after it left a plane
     /// (`State::import_lease`); later commits queue behind it.
@@ -116,7 +121,13 @@ impl State {
             && gpu_image.is_none()
             && image.is_some_and(|image| image.map.is_none())
             && !gpu_fence;
-        let (fence, shown) = pending_acquire(acquire, image, &self.dma_poll, gpu_reader);
+        let (fence, shown) = pending_acquire(
+            acquire,
+            // The copier waits on a buffer it copies itself.
+            image.filter(|_| gpu_image.is_none()),
+            &self.dma_poll,
+            gpu_reader,
+        );
 
         let fence = match fence.and_then(|fence| {
             if stilra_trace::profile::enabled()
@@ -199,9 +210,29 @@ impl State {
         commit.tree = tree.cloned();
         commit.shm_copy = shm_copy;
         commit.timing_blocked |= tree.is_some();
+        let fenced = commit.fence_timeout.is_some();
         commit.enqueue(surface, &mut self.commit_scheduler);
 
+        if fenced && self.fenced_commits(index) > FENCED_PER_CLIENT {
+            self.surfaces[index]
+                .obj
+                .post_error(0u32, "too many fenced commits");
+        }
+
         true
+    }
+
+    /// Fenced commits (each holds a fence and a timer descriptor) queued by `index`'s client.
+    fn fenced_commits(&self, index: usize) -> usize {
+        let client = self.surfaces[index].obj.client().map(|client| client.id());
+
+        // perf-ok: runs only for a GPU commit that waits on a pending fence.
+        self.surfaces
+            .iter()
+            .filter(|surface| surface.obj.client().map(|client| client.id()) == client)
+            .flat_map(|surface| surface.dma.queue.iter())
+            .filter(|commit| commit.fence_timeout.is_some())
+            .count()
     }
 
     /// Latches the commit for a KMS plane with its acquire fence (`None`), or hands

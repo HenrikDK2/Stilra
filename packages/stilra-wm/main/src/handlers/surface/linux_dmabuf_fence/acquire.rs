@@ -53,8 +53,8 @@ pub(super) fn implicit_fence(
     image: Option<&Image>,
     poll: &stilra_sys::event::Poll,
 ) -> io::Result<Option<OwnedFd>> {
-    // opt-switch: owner=lead since=2026-12-16
     // GPU dma-bufs gate the commit on the implicit write fence too.
+    // opt-switch: owner=lead since=2026-12-16
     let gpu = stilra_sys::opt!("gpu-implicit-fence");
     let Some(image) = image.filter(|image| gpu || image.map.is_some()) else {
         return Ok(None);
