@@ -131,6 +131,14 @@ impl OutputColor {
     }
 
     pub fn cleanup(&mut self) {
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("wm-cleanup-skip-empty")
+            && self.pending_done.is_empty()
+            && self.outputs.is_empty()
+            && self.feedback.is_empty()
+        {
+            return;
+        }
         // The Wayland backend installs new object data after the request returns.
         for info in self.pending_done.drain(..).filter(Resource::is_alive) {
             info.done();

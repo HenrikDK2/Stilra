@@ -28,6 +28,12 @@ pub struct Primary {
     generation: u64,
 }
 
+impl Primary {
+    pub(super) fn is_unused(&self) -> bool {
+        self.devices.is_empty() && self.source.is_none() && self.control.is_none()
+    }
+}
+
 /// What a primary offer remembers: its owner and the round it was made in.
 struct Snapshot {
     owner: Option<Owner>,

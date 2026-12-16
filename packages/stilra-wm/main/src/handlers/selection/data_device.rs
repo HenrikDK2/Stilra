@@ -20,6 +20,16 @@ pub struct Clipboard {
     pub writes: Vec<(std::fs::File, std::sync::Arc<[u8]>)>,
 }
 
+impl Clipboard {
+    fn is_unused(&self) -> bool {
+        self.devices.is_empty()
+            && self.source.is_none()
+            && self.control.is_none()
+            && self.controls.is_empty()
+            && self.primary.is_unused()
+    }
+}
+
 struct Offer {
     owner: Option<Owner>,
     generation: u64,
@@ -269,6 +279,10 @@ impl State {
     }
 
     pub fn clipboard_cleanup(&mut self, policy_changed: bool) {
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("wm-cleanup-skip-empty") && self.clipboard.is_unused() {
+            return;
+        }
         // Full executable checks belong on reload and use, never every frame.
         if policy_changed {
             self.clipboard.controls.retain(|device| device.is_alive());
