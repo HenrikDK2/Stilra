@@ -74,3 +74,34 @@ pub(super) fn implicit_fence(
     poll.watch(fd.as_fd(), TOKEN)?;
     Ok(Some(fd))
 }
+
+impl State {
+    /// The pending commit's acquire fence is unsignaled (implicit write fence or explicit point).
+    pub(super) fn latch_fence_pending(&self, index: usize, acquire: &Acquire) -> bool {
+        let pending = |fence: std::os::fd::BorrowedFd<'_>| !sync_file_ready(fence).unwrap_or(true);
+
+        match acquire {
+            Acquire::Fence(fence) => pending(fence.as_fd()),
+            Acquire::Implicit => self.surfaces[index]
+                .pending
+                .as_set()
+                .and_then(|buffer| buffer.data::<Image>())
+                .and_then(|image| export_sync_file(image.fd.as_fd(), Access::Read).ok())
+                .is_some_and(|fence| pending(fence.as_fd())),
+            Acquire::Signaled | Acquire::Unsubmitted(_) => false,
+        }
+    }
+
+    /// Fenced commits (each holds a fence and a timer descriptor) queued by `index`'s client.
+    pub(super) fn fenced_commits(&self, index: usize) -> usize {
+        let client = self.surfaces[index].obj.client().map(|client| client.id());
+
+        // perf-ok: runs only for a GPU commit that waits on a pending fence.
+        self.surfaces
+            .iter()
+            .filter(|surface| surface.obj.client().map(|client| client.id()) == client)
+            .flat_map(|surface| surface.dma.queue.iter())
+            .filter(|commit| commit.fence_timeout.is_some())
+            .count()
+    }
+}

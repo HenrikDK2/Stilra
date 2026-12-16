@@ -222,19 +222,6 @@ impl State {
         true
     }
 
-    /// Fenced commits (each holds a fence and a timer descriptor) queued by `index`'s client.
-    fn fenced_commits(&self, index: usize) -> usize {
-        let client = self.surfaces[index].obj.client().map(|client| client.id());
-
-        // perf-ok: runs only for a GPU commit that waits on a pending fence.
-        self.surfaces
-            .iter()
-            .filter(|surface| surface.obj.client().map(|client| client.id()) == client)
-            .flat_map(|surface| surface.dma.queue.iter())
-            .filter(|commit| commit.fence_timeout.is_some())
-            .count()
-    }
-
     /// Latches the commit for a KMS plane with its acquire fence (`None`), or hands
     /// `acquire` back. KMS can wait on an acquire point's fence, but not on a point
     /// no fence was submitted for.
@@ -242,6 +229,13 @@ impl State {
         let unsubmitted = matches!(acquire, Acquire::Unsubmitted(_));
 
         if unsubmitted || !self.latch_for_scanout(index) {
+            return Some(acquire);
+        }
+
+        // A pending fence queues the commit instead: KMS would wait for it with no
+        // timeout, and a stuck fence stalls the plane.
+        // opt-switch: owner=lead since=2026-12-16
+        if stilra_sys::opt!("kms-latch-fence") && self.latch_fence_pending(index, &acquire) {
             return Some(acquire);
         }
 
