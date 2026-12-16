@@ -7,26 +7,24 @@ use std::{
 };
 
 use stilra_sys::{event::Poll, inotify::DirectoryWatch};
+use stilra_test::Sandbox;
 
 struct Fixture {
-    directory: PathBuf,
+    directory: Sandbox,
     watch: DirectoryWatch,
     _poll: Poll,
 }
 
 impl Fixture {
     fn new(name: &str, nodes: &[&str]) -> Self {
-        let directory =
-            std::env::temp_dir().join(format!("stilra-hotplug-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&directory);
-        fs::create_dir_all(&directory).unwrap();
+        let directory = Sandbox::new(&format!("stilra-hotplug-{name}"));
 
         for node in nodes {
             fs::write(directory.join(node), b"").unwrap();
         }
 
         let poll = Poll::new().unwrap();
-        let watch = watch_nodes(&poll, &directory, 1).unwrap();
+        let watch = watch_nodes(&poll, directory.path(), 1).unwrap();
 
         Self {
             directory,
@@ -40,13 +38,7 @@ impl Fixture {
     }
 
     fn changes(&self) -> Changes {
-        Changes::drain(&self.watch, &self.directory).unwrap()
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.directory);
+        Changes::drain(&self.watch, self.directory.path()).unwrap()
     }
 }
 
