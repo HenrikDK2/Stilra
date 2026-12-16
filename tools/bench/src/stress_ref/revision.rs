@@ -134,6 +134,16 @@ pub(super) fn add_standalone(paths: &Paths, revision: &str) -> io::Result<()> {
     let info = paths.worktree.join(".git/objects/info");
     fs::create_dir_all(&info)?;
     fs::write(info.join("alternates"), format!("{objects}\n"))?;
+    // A shallow caller repository lacks the commits below its boundary; the standalone checkout
+    // must share that boundary or tools walking history (Nix flakes) fail on missing objects.
+    let shallow = command::git(
+        &paths.root,
+        &["rev-parse", "--path-format=absolute", "--git-path", "shallow"],
+        &log,
+    )?;
+    if Path::new(&shallow).is_file() {
+        fs::copy(&shallow, paths.worktree.join(".git/shallow"))?;
+    }
     command::git(
         &paths.worktree,
         &["checkout", "--quiet", "--force", "--detach", revision],
