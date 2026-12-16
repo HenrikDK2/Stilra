@@ -1,6 +1,6 @@
 //! Display metadata only. Controls and process protections keep using the kernel identity.
 use super::Process;
-use std::{collections::HashMap, fs, io::Read, path::Path, sync::Arc};
+use std::{borrow::Cow, collections::HashMap, fs, io::Read, path::Path, sync::Arc};
 use stilra_desktop::Applications;
 
 const COMM_BYTES: usize = 15;
@@ -23,6 +23,7 @@ impl Process {
     }
 
     pub fn matches_name(&self, needle: &str) -> bool {
+        // perf-ok: Unicode to_lowercase (final-sigma rule) has no allocation-free equivalent.
         self.name.to_lowercase().contains(needle)
             || (self.identity.is_some() && self.display_name().to_lowercase().contains(needle))
             || ("stilra".contains(needle)
@@ -126,9 +127,10 @@ impl Catalog {
         }
         // Only consult the pinned exe link for a potentially truncated wrapper
         // or launcher. Never infer a name from a disagreeing executable path.
-        let key = comm.to_ascii_lowercase();
+        let mut buffer = [0; COMM_BYTES];
+        let short = lowercase(comm, &mut buffer);
         let executable = (comm.len() == COMM_BYTES
-            && (comm.starts_with('.') || self.names.contains_key(&key)))
+            && (comm.starts_with('.') || self.names.contains_key(&*short)))
         .then(|| fs::read_link(path.join("exe")).ok())
         .flatten();
         let full = executable
@@ -136,14 +138,25 @@ impl Catalog {
             .and_then(Path::file_name)
             .and_then(|name| name.to_str())
             .filter(|name| name.starts_with(comm));
-        let key = full.map_or(key, str::to_ascii_lowercase);
-        if let Some((_, identity)) = self.names.get(&key) {
+        let key = full.map_or(short, |name| Cow::Owned(name.to_ascii_lowercase()));
+        if let Some((_, identity)) = self.names.get(&*key) {
             return identity.clone();
         }
         let name = full.unwrap_or(comm);
         let unwrapped = name.strip_prefix('.')?.strip_suffix("-wrapped")?;
         (!unwrapped.is_empty()).then(|| background(unwrapped))
     }
+}
+
+/// ASCII-lowercases a kernel comm on the stack; longer names fall back to a String.
+fn lowercase<'a>(name: &'a str, buffer: &'a mut [u8; COMM_BYTES]) -> Cow<'a, str> {
+    let Some(bytes) = buffer.get_mut(..name.len()) else {
+        return Cow::Owned(name.to_ascii_lowercase());
+    };
+    bytes.copy_from_slice(name.as_bytes());
+    bytes.make_ascii_lowercase();
+    // ASCII lowercasing keeps UTF-8 valid.
+    std::str::from_utf8(bytes).map_or_else(|_| Cow::Owned(name.to_ascii_lowercase()), Cow::Borrowed)
 }
 
 /// Search alias only. The desktop's short executable names are generic, so

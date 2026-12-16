@@ -22,7 +22,7 @@ mod tests;
 use frame::draw;
 pub(crate) use frame::frame;
 pub(crate) use performance::graph_regions;
-pub(crate) use readings::{memory, percent, rate};
+pub(crate) use readings::{memory, percent, rate, write_memory, write_percent, write_rate};
 
 const BODY: Style = Style::new(13, 400);
 const SMALL: Style = Style::new(12, 400);

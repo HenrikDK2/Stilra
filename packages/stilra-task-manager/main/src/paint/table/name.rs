@@ -55,9 +55,14 @@ fn application(
     let side = if tree { 20 } else { 22 };
     let icon = cell.place(side, side, 0., 0.5);
     let theme = brush.theme;
-    let themed = themed_name(process);
-    let app_id = process.desktop_id().unwrap_or(&themed);
+    // The themed name is only needed without a desktop id or for the glyph fallback.
+    let mut themed = None;
+    let app_id = match process.desktop_id() {
+        Some(id) => id,
+        None => themed.insert(themed_name(process)).as_str(),
+    };
     if !brush.painter.app_icon(icons, app_id, icon, ICON_SIDE) {
+        let themed = themed.unwrap_or_else(|| themed_name(process));
         let (glyph, ink) = match themed.as_str() {
             "task manager" | "stilra-task-man" => (IconKind::Activity, theme.accent_text),
             "system-file-manager" => (IconKind::Folder, theme.accent_text),

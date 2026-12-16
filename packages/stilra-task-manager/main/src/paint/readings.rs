@@ -1,48 +1,81 @@
 use super::{UNAVAILABLE, inset};
 use crate::{metrics::Point, performance::Metric};
+use std::fmt::Write;
 use stilra_ui::{Brush, Rect, Scale, Text, text::Style};
 
 const GB: f64 = 1_000_000_000.0;
 
 pub(crate) fn memory(bytes: u64) -> String {
+    let mut text = String::new();
+    write_memory(&mut text, bytes);
+    text
+}
+
+/// Appends the memory reading to `out`, so per-row painting can reuse one buffer.
+pub(crate) fn write_memory(out: &mut String, bytes: u64) {
     let size = bytes as f64;
-    match bytes {
-        0 => "0 MB".to_owned(),
-        1..1_000 => format!("{bytes} B"),
-        1_000..1_000_000 => format!("{:.0} KB", size / 1_000.0),
-        1_000_000..1_000_000_000 => format!("{:.0} MB", size / 1_000_000.0),
-        _ => format!("{:.2} GB", size / GB),
-    }
+    let _ = match bytes {
+        0 => write!(out, "0 MB"),
+        1..1_000 => write!(out, "{bytes} B"),
+        1_000..1_000_000 => write!(out, "{:.0} KB", size / 1_000.0),
+        1_000_000..1_000_000_000 => write!(out, "{:.0} MB", size / 1_000_000.0),
+        _ => write!(out, "{:.2} GB", size / GB),
+    };
 }
 
 pub(crate) fn percent(cpu: Option<f64>) -> String {
-    cpu.map_or_else(|| UNAVAILABLE.to_owned(), |usage| format!("{usage:.1}%"))
+    let mut text = String::new();
+    write_percent(&mut text, cpu);
+    text
+}
+
+pub(crate) fn write_percent(out: &mut String, cpu: Option<f64>) {
+    match cpu {
+        Some(usage) => _ = write!(out, "{usage:.1}%"),
+        None => out.push_str(UNAVAILABLE),
+    }
 }
 
 fn speed(bytes: Option<f64>) -> (String, &'static str) {
+    let mut number = String::new();
+    let unit = write_speed(&mut number, bytes);
+    (number, unit)
+}
+
+/// Appends the number and returns its unit, empty when unavailable.
+fn write_speed(out: &mut String, bytes: Option<f64>) -> &'static str {
     let Some(value) = bytes else {
-        return (UNAVAILABLE.to_owned(), "");
+        out.push_str(UNAVAILABLE);
+        return "";
     };
     if value > 0. && value < 1000. {
-        return (format!("{value:.0}"), "B/s");
+        _ = write!(out, "{value:.0}");
+        return "B/s";
     }
     let mut reading = value / 1000.;
     for unit in ["KB/s", "MB/s", "GB/s", "TB/s"] {
         if reading < 999.5 {
             let places = usize::from(unit != "KB/s");
-            return (format!("{reading:.places$}"), unit);
+            _ = write!(out, "{reading:.places$}");
+            return unit;
         }
         reading /= 1000.;
     }
-    (format!("{reading:.0}"), "PB/s")
+    _ = write!(out, "{reading:.0}");
+    "PB/s"
 }
 
 pub(crate) fn rate(bytes: Option<f64>) -> String {
-    let (number, unit) = speed(bytes);
-    if unit.is_empty() {
-        number
-    } else {
-        format!("{number} {unit}")
+    let mut text = String::new();
+    write_rate(&mut text, bytes);
+    text
+}
+
+pub(crate) fn write_rate(out: &mut String, bytes: Option<f64>) {
+    let unit = write_speed(out, bytes);
+    if !unit.is_empty() {
+        out.push(' ');
+        out.push_str(unit);
     }
 }
 

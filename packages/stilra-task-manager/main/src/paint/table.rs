@@ -5,8 +5,11 @@ use stilra_ui::{
     widgets::{Badge, Button, Tooltip, column_dividers},
 };
 
-use super::{BODY, SMALL, alpha, green, inset, memory, percent, rate, state, symbol};
+use super::{
+    BODY, SMALL, alpha, green, inset, state, symbol, write_memory, write_percent, write_rate,
+};
 use crate::{App, Hit, LEVELS, Layout, Process, level, table::Kind};
+use std::fmt::Write;
 
 const RSS_NOTE: &str = "Summed RSS · Shared pages may count more than once";
 
@@ -227,18 +230,24 @@ fn status(brush: &mut Brush, process: &Process, cell: Rect, style: Style) {
 fn values(brush: &mut Brush, process: &Process, kind: &Kind, cells: [Rect; 8], width: i32) {
     let theme = brush.theme;
     let style = if width >= 960 { BODY } else { SMALL };
+    // One buffer serves every formatted cell of the row.
+    let mut text = String::new();
     if !cells[1].is_empty() {
-        let pid = if matches!(kind, Kind::Group(_)) {
-            super::UNAVAILABLE.to_owned()
+        if matches!(kind, Kind::Group(_)) {
+            text.push_str(super::UNAVAILABLE);
         } else {
-            process.key.pid.to_string()
-        };
-        brush.label_left(&pid, style, cells[1], theme.text2);
+            _ = write!(text, "{}", process.key.pid);
+        }
+        brush.label_left(&text, style, cells[1], theme.text2);
     }
     status(brush, process, cells[2], style);
     let cpu = cells[3];
-    brush.label_left(&percent(process.cpu), style, cpu, theme.text1);
-    brush.label_left(&memory(process.memory), style, cells[4], theme.text1);
+    text.clear();
+    write_percent(&mut text, process.cpu);
+    brush.label_left(&text, style, cpu, theme.text1);
+    text.clear();
+    write_memory(&mut text, process.memory);
+    brush.label_left(&text, style, cells[4], theme.text1);
     for (cell, value) in [(cells[5], process.disk), (cells[6], process.network)] {
         if !cell.is_empty() {
             let ink = if value.unwrap_or_default() > 0. {
@@ -246,7 +255,9 @@ fn values(brush: &mut Brush, process: &Process, kind: &Kind, cells: [Rect; 8], w
             } else {
                 theme.text3
             };
-            brush.label_left(&rate(value), style, cell, ink);
+            text.clear();
+            write_rate(&mut text, value);
+            brush.label_left(&text, style, cell, ink);
         }
     }
     if !cells[7].is_empty() {

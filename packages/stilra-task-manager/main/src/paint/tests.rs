@@ -172,6 +172,7 @@ fn scrolling_shows_a_temporary_overlay_without_reflow_in_both_views() {
     }
 }
 
+mod formatting;
 mod trends;
 
 #[test]

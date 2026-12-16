@@ -7,9 +7,23 @@ use stilra_app::wl::{KeyMods, monotonic_ns};
 pub(crate) use tree::{Kind, Row, RowKey};
 
 fn matches(process: &Process, needle: &str) -> bool {
-    needle.is_empty()
-        || process.matches_name(needle)
-        || process.key.pid.to_string().contains(needle)
+    needle.is_empty() || process.matches_name(needle) || pid_contains(process.key.pid, needle)
+}
+
+/// Whether the decimal PID contains `needle`, formatted on the stack.
+fn pid_contains(pid: u32, needle: &str) -> bool {
+    let mut digits = [0; 10];
+    let mut start = digits.len();
+    let mut rest = pid;
+    loop {
+        start -= 1;
+        digits[start] = b'0' + (rest % 10) as u8;
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    std::str::from_utf8(&digits[start..]).is_ok_and(|text| text.contains(needle))
 }
 
 fn compare(left_row: &Process, right_row: &Process, column: usize, descending: bool) -> Ordering {
@@ -292,3 +306,6 @@ impl App {
         self.layout.scroll_px = self.scroll.offset();
     }
 }
+
+#[cfg(test)]
+mod tests;

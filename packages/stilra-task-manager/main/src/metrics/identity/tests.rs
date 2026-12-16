@@ -267,3 +267,18 @@ fn exact_client_id_wins_over_suffix_and_window_class() {
     let catalog = Catalog::scan(&Applications::scan(&[path.into()]));
     assert_eq!(catalog.resolve(path, "steam").unwrap().name, "Steam");
 }
+
+#[test]
+fn lowercase_matches_std_for_short_and_long_names() {
+    for name in [
+        "",
+        "Steam",
+        "ABCDEFGHIJKLMNO",
+        "ABCDEFGHIJKLMNOP",
+        "Ünï-Code",
+        ".X-wrapped",
+    ] {
+        let mut buffer = [0; COMM_BYTES];
+        assert_eq!(lowercase(name, &mut buffer), name.to_ascii_lowercase());
+    }
+}
