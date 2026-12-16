@@ -64,10 +64,6 @@ impl NeighborTable {
         Self(text.lines().filter_map(arp_entry).collect())
     }
 
-    pub fn from_entries(entries: impl IntoIterator<Item = Neighbor>) -> Self {
-        Self(entries.into_iter().collect())
-    }
-
     /// The resolved hardware address of `ip` on `interface`.
     pub fn mac(&self, interface: &str, ip: IpAddr) -> Option<Mac> {
         self.0

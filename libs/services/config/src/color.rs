@@ -48,11 +48,6 @@ impl Color {
     pub fn rgb(self) -> u32 {
         self.0.to_u32() >> 8
     }
-
-    /// The color as a shared straight-alpha value.
-    pub fn as_rgba(self) -> Rgba {
-        self.0
-    }
 }
 
 impl Word<'_> {

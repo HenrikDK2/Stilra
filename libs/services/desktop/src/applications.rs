@@ -79,13 +79,6 @@ impl Applications {
         }
     }
 
-    /// Picks localized names for `locale` instead of the environment's.
-    pub fn with_locale(mut self, locale: Locale) -> Self {
-        self.locale = locale;
-
-        self
-    }
-
     /// The entry for a window's `app_id`: exact file name, then case-insensitive, then
     /// reverse-DNS suffix (`org.x.Name`), then `StartupWMClass` and `Exec` basename.
     pub fn find(&self, app_id: &str) -> Option<DesktopEntry> {
