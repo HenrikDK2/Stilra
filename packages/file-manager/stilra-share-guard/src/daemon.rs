@@ -9,6 +9,7 @@ mod naming;
 mod observe;
 mod probe;
 mod react;
+mod recording;
 mod retry;
 mod sightings;
 mod state;

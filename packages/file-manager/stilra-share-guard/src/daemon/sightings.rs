@@ -24,13 +24,11 @@ impl Sightings {
     pub fn confirm(
         &mut self,
         at: u64,
-        owner: u32,
-        network: &str,
-        seen: &Fingerprint,
-        anchor: &Anchor,
+        who: (u32, &str),
+        (seen, anchor): (&Fingerprint, &Anchor),
         connection: &str,
     ) -> bool {
-        let key = (owner, network.to_owned());
+        let key = (who.0, who.1.to_owned());
         if let Some(first) = self.0.get(&key) {
             if &first.seen != seen || &first.anchor != anchor {
                 self.0.remove(&key);
@@ -78,7 +76,7 @@ mod tests {
         let gap = limits::SIGHTING_GAP_SECS;
         let (one, key) = (fingerprint(1), Anchor::Tls(vec![1]));
         let mut see = |at, seen: &Fingerprint, anchor: &Anchor, conn: &str| {
-            sightings.confirm(at, 1000, "wifi:x", seen, anchor, conn)
+            sightings.confirm(at, (1000, "wifi:x"), (seen, anchor), conn)
         };
         assert!(!see(100, &one, &key, "/c/1"));
         // Same connection, however late, or too soon on another: not yet.
@@ -95,7 +93,7 @@ mod tests {
         let gap = limits::SIGHTING_GAP_SECS;
         let anchor = Anchor::Tls(vec![1]);
         let mut see = |at, mac, anchor: &Anchor, conn: &str| {
-            sightings.confirm(at, 1000, "wifi:x", &fingerprint(mac), anchor, conn)
+            sightings.confirm(at, (1000, "wifi:x"), (&fingerprint(mac), anchor), conn)
         };
         assert!(!see(0, 9, &anchor, "/c/1"));
         // The evil twin first, the real router later: nothing is pinned.
